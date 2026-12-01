@@ -255,8 +255,11 @@ public sealed class LandscapeFixerStep : LauncherStep
 	protected override string? OutputPlugin => "LandscapeFixer.esp";
 
 	// it keeps one settings file per Mod Organizer instance, named after the folder holding that instance's ModOrganizer.ini
-	protected override string SettingsFile(RunContext a_ctx) =>
-		Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LandscapeFixer", "instances", InstanceFile(a_ctx.Mo2.IniPath));
+	protected override string SettingsFile(RunContext a_ctx) => SettingsFileOf(a_ctx.Mo2);
+
+	// (its window saves there too: what Set up your tools keeps of it)
+	public static string SettingsFileOf(Mo2Instance a_mo2) =>
+		Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LandscapeFixer", "instances", InstanceFile(a_mo2.IniPath));
 
 	public static string InstanceFile(string a_ini) =>
 		string.Concat(Path.GetFileName(Path.GetDirectoryName(Path.GetFullPath(a_ini)))!.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)) + ".json";
@@ -698,11 +701,52 @@ public sealed class PandoraStep : IStep
 		foreach (var i in StepKit.CheckOutputDir(a_c, Key, a_s.Str("output_dir"))) yield return i;
 	}
 
+	// Pandora keeps the patches it is set to (each on or off, their order) in this file of the folder it builds into, and saves it
+	// once a build has finished (its source: OutputPaths, ModSettingsService.LoadAsync, LaunchElementViewModel). With no such
+	// file there it takes every patch in name order
+	public static string Picks(string a_dir) => Path.Combine(a_dir, "Pandora_Engine", "ActiveMods.json");
+
+	// A run points Pandora at the step's folder, emptied first, so the patches the player set were never there: the newest of
+	// what was saved is put there first - the set Set up your tools kept, the last run's (in the output mod), the one Pandora
+	// saved building into the game's Data (Mod Organizer's overwrite). Null: none saved anywhere
+	public static string? NewestPicks(IEnumerable<(string File, DateTime AtUtc)> a_saved) =>
+		a_saved.Where(s => File.Exists(s.File)).OrderByDescending(s => s.AtUtc).Select(s => s.File).FirstOrDefault();
+
+	public static List<(string File, DateTime AtUtc)> SavedPicks(RunContext a_ctx, string a_mod)
+	{
+		var saved = new List<(string, DateTime)>();
+		if (ToolSettings.Load(a_ctx.Setup, "pandora") is { } learned &&
+		    learned.Files.FirstOrDefault(f => Path.GetFileName(f.Live).Equals("ActiveMods.json", StringComparison.OrdinalIgnoreCase)) is { } kept) {
+			var stored = Path.Combine(ToolSettings.Folder(a_ctx.Setup, "pandora"), kept.Stored);
+			if (Files.IsUnder(stored, ToolSettings.Folder(a_ctx.Setup, "pandora"))) {
+				saved.Add((stored, learned.At.ToUniversalTime()));
+			}
+		}
+		foreach (var f in new[] { Picks(a_ctx.Mo2.ModDir(a_mod)), Picks(a_ctx.Mo2.OverwriteDir) }) {
+			// one the run already changed (the kept set put in place before the step) counts as it stood before the run: its copy in
+			// the run's backup, which keeps its time - none when there was none. The file there now is the kept set again, stamped
+			// now, and would win over a newer list saved before the run
+			var changed = a_ctx.Journal.Kept.LastOrDefault(k => !k.Done && Files.SamePath(k.Path, f));
+			if ((changed == null ? f : changed.Backup) is { } was) {
+				saved.Add((was, File.Exists(was) ? File.GetLastWriteTimeUtc(was) : DateTime.MinValue));
+			}
+		}
+		return saved;
+	}
+
 	public void Run(RunContext a_ctx, StepSettings a_s)
 	{
 		var outDir = a_s.Req("output_dir");
 		var image = a_s.Str("image") ?? "Pandora Behaviour Engine+.exe";
+		var mod = a_s.OutputMod!;
+		var picksFrom = NewestPicks(SavedPicks(a_ctx, mod));
+		var picks = picksFrom != null ? Files.ReadShared(picksFrom) : null;
 		StepKit.ParkDir(a_ctx, outDir, "Pandora output");
+		if (picks != null) {
+			Directory.CreateDirectory(Path.GetDirectoryName(Picks(outDir))!);
+			Files.WriteAtomic(Picks(outDir), picks);
+			a_ctx.Log.Detail($"Pandora: the patches it was set to, from {picksFrom}");
+		}
 		var t0 = DateTime.UtcNow;
 		var settings = Path.Combine(a_ctx.Mo2.OverwriteDir, "Settings.json");
 		var before = File.Exists(settings) ? Files.ReadShared(settings) : null;
@@ -756,7 +800,6 @@ public sealed class PandoraStep : IStep
 		if (errs.Count > 0) {
 			throw new StepFailedException("Pandora logged errors: " + string.Join(" | ", errs.Take(3)));
 		}
-		var mod = a_s.OutputMod!;
 		var keepSettings = Path.Combine(a_ctx.Mo2.ModDir(mod), "Settings.json");
 		var own = File.Exists(keepSettings) ? File.ReadAllBytes(keepSettings) : null;
 		StepKit.IntoMod(a_ctx, Key, outDir, mod, 3);

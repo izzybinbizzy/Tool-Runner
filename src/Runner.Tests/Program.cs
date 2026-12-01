@@ -11873,7 +11873,7 @@ public static class Program
 		Check(w.Title == null && w.Exe == exe && w.Image == "FasterNGIO.exe", "opened by its program path (no Executables entry is needed)");
 		// what its window keeps is found where FasterNGIO writes it, and is no file "outside their folder" for a run
 		var ini = Path.Combine(ToolSettings.FasterNgioSettingsDir, "settings.ini");
-		Check(ToolSettings.Outside(new ToolSettings.Learned { Files = [new ToolSettings.LearnedFile { Live = ini, Stored = "files\\1 settings.ini" }] }, mo2, new StepSettings(grass)) == null,
+		Check(ToolSettings.Outside(new ToolSettings.Learned { Files = [new ToolSettings.LearnedFile { Live = ini, Stored = "files\\1 settings.ini" }] }, mo2, new StepSettings(grass), "grass") == null,
 			"its settings.ini in FasterNGIO's folder is one of the tool's own");
 
 		// every choice the window writes (FasterNGIO's LauncherSettings::Save), each as its command-line option
@@ -11895,6 +11895,105 @@ public static class Program
 		Equal("--world all --threads 4", GrassStep.Args(defaults, "--threads 4"), "the step's own arguments after the window's");
 		Equal("--seasons off --world 0x3C", GrassStep.Args("seasons=off\n", "--world 0x3C"), "a world typed on the step is the step's, with no default beside it");
 		Check(GrassStep.WrapperRefuses(exe, GrassStep.Args(saved, null)) == null, "and nothing of it is refused by the wrapper's own check");
+	}
+
+	// Set up your tools said "left as it is" for xLODGen and Landscape Fixer after both had saved their settings: each keeps them
+	// in a file outside every folder that was looked at (xLODGen's LOD options in xEdit's Plugins.sseviewsettings in the local
+	// app-data folder, Landscape Fixer's one file per Mod Organizer instance in the app-data folder). Those files are looked at
+	// now and a run may put them in place. Pandora's run gets the patches it was set to (it reads them from the folder it builds
+	// into, which a run empties first)
+	static void T_SettingsAToolKeepsElsewhereAreLearned()
+	{
+		using var f = new FakeMo2();
+		var tool = Path.Combine(f.Root, "Tools", "xLODGen");
+		Directory.CreateDirectory(tool);
+		var exe = Path.Combine(tool, "xLODGenx64.exe");
+		File.WriteAllText(exe, "");
+		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
+		File.WriteAllText(ini, File.ReadAllText(ini).Replace("[customExecutables]\r\nsize=1\r\n", "[customExecutables]\r\nsize=2\r\n" +
+			$"2\\title=xLODGenx64\r\n2\\binary={exe.Replace('\\', '/')}\r\n2\\arguments=\r\n", StringComparison.Ordinal));
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+		var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+		// Landscape Fixer: the file of this instance, named after the folder that holds its ModOrganizer.ini
+		var lf = ToolSettings.SavedElsewhere(mo2, "landscapefixer", null);
+		Equal(Path.Combine(appData, "LandscapeFixer", "instances", "MO2.json"), string.Join("|", lf), "Landscape Fixer's file for this instance");
+		Check(ToolSettings.Outside(new ToolSettings.Learned { Files = [new ToolSettings.LearnedFile { Live = lf[0], Stored = "files\\1 MO2.json" }] }, mo2,
+			new StepSettings(new JsonObject()), "landscapefixer") == null, "learned there, it is no file outside for a run");
+		Check(ToolSettings.Outside(new ToolSettings.Learned { Files = [new ToolSettings.LearnedFile { Live = lf[0], Stored = "files\\1 MO2.json" }] }, mo2,
+			new StepSettings(new JsonObject()), "synthesis") != null, "for another tool it still is");
+
+		// xLODGen: xEdit's settings file of the game, and the one its log names
+		var xs = new StepSettings(new JsonObject { ["executable"] = "xLODGenx64" });
+		Equal(Path.Combine(localAppData, "Skyrim Special Edition", "Plugins.sseviewsettings"), string.Join("|", ToolSettings.SavedElsewhere(mo2, "xlodgen", exe)),
+			"with no log yet: the game's file beside its plugins.txt");
+		var named = Path.Combine(f.Root, "Elsewhere", "Plugins.sseviewsettings");
+		File.WriteAllText(Path.Combine(tool, "SSELODGen_log.txt"), "SSELODGen 4.1.5o starting session\r\nUsing ini: C:\\x\\Skyrim.ini\r\nUsing settings file: " + named + "\r\n" +
+			new string('x', 200) + "\r\n");
+		File.WriteAllText(Path.Combine(tool, "Other_log.txt"), "Using settings file: " + Path.Combine(f.Root, "Elsewhere", "any.ini") + "\r\n");
+		var xe = ToolSettings.SavedElsewhere(mo2, "xlodgen", exe);
+		Check(xe.Contains(named, StringComparer.OrdinalIgnoreCase), "the file its log says it used: " + string.Join(" | ", xe));
+		Check(!xe.Any(x => x.EndsWith("any.ini", StringComparison.OrdinalIgnoreCase)), "a log line naming any other file is no place to write");
+		Equal(named, ToolSettings.UsedSettingsFile(Path.Combine(tool, "SSELODGen_log.txt")), "read off the log's head");
+		Equal(0, ToolSettings.SavedElsewhere(mo2, "synthesis", exe).Count, "a tool that keeps its settings beside its program adds nothing");
+		// a root that is a file: found whatever its name ends in, and one written while the window was open is a change
+		Directory.CreateDirectory(Path.GetDirectoryName(named)!);
+		var before = ToolSettings.Scan([tool, named], []);
+		Check(!before.ContainsKey(named), "not there before");
+		File.WriteAllText(named, "[SSE LOD Options]\r\nTerrainLOD=1\r\n");
+		Equal(named, string.Join("|", ToolSettings.Changed(before, ToolSettings.Scan([tool, named], []))), "written by its window: kept (its name ends in no settings kind)");
+		var seen = ToolSettings.Scan([tool, named], []);
+		Thread.Sleep(50);
+		File.WriteAllText(named, "[SSE LOD Options]\r\nTerrainLOD=1\r\nTerrainQualityLOD4=5\r\n");
+		Equal(named, string.Join("|", ToolSettings.Changed(seen, ToolSettings.Scan([tool, named], []))), "and changed again: kept again");
+		var xLearned = new ToolSettings.Learned { Files = [new ToolSettings.LearnedFile { Live = named, Stored = "files\\1 Plugins.sseviewsettings" }] };
+		Check(ToolSettings.Outside(xLearned, mo2, xs, "xlodgen") == null, "learned there, it is no file outside for xLODGen's run");
+		Check(ToolSettings.Outside(xLearned, mo2, xs, "texgen") != null, "nor a place another step may write");
+
+		// Pandora: the newest of the patches it was set to that is there
+		var t0 = DateTime.UtcNow;
+		var a = Path.Combine(f.Root, "picks a.json");
+		var b = Path.Combine(f.Root, "picks b.json");
+		File.WriteAllText(a, "[]");
+		File.WriteAllText(b, "[]");
+		Equal(b, PandoraStep.NewestPicks([(a, t0), (b, t0.AddMinutes(1)), (Path.Combine(f.Root, "gone.json"), t0.AddHours(1))]), "the newest that is there");
+		Equal(null, PandoraStep.NewestPicks([(Path.Combine(f.Root, "gone.json"), t0)]), "none saved: none (Pandora's default)");
+		Equal(Path.Combine(f.Root, "Out", "Pandora_Engine", "ActiveMods.json"), PandoraStep.Picks(Path.Combine(f.Root, "Out")), "where Pandora reads them");
+		f.WriteSetup(("pandora", new JsonObject { ["executable"] = "Pandora", ["output_mod"] = "Output P", ["output_dir"] = Path.Combine(f.Root, "Out") }));
+		var lastRun = PandoraStep.Picks(Path.Combine(f.Mods, "Output P"));
+		Directory.CreateDirectory(Path.GetDirectoryName(lastRun)!);
+		File.WriteAllText(lastRun, "[{\"code\":\"last run\"}]");
+		File.SetLastWriteTimeUtc(lastRun, t0.AddDays(-1));
+		var ctx = StepContext(f, "pandora");
+		using (ctx.Log) {
+			Equal(lastRun, PandoraStep.NewestPicks(PandoraStep.SavedPicks(ctx, "Output P")), "never set up: the last run's");
+			var inOverwrite = PandoraStep.Picks(f.Overwrite);
+			Directory.CreateDirectory(Path.GetDirectoryName(inOverwrite)!);
+			File.WriteAllText(inOverwrite, "[{\"code\":\"set up\"}]");
+			ToolSettings.Keep(ctx.Setup, "pandora", "Pandora", [inOverwrite]);
+			File.SetLastWriteTimeUtc(inOverwrite, t0.AddDays(-2));
+			var picked = PandoraStep.NewestPicks(PandoraStep.SavedPicks(ctx, "Output P"))!;
+			Check(Files.IsUnder(picked, ToolSettings.Folder(ctx.Setup, "pandora")) && File.ReadAllText(picked).Contains("set up", StringComparison.Ordinal),
+				"set up since the last run: the kept set - " + picked);
+			// a list Pandora saved after the set up, which the run replaced with the kept set before the step (as Apply does): the
+			// list as it stood before the run is the newest, never the kept set stamped now
+			var preRun = Path.Combine(f.Root, "kept before the run.json");
+			File.WriteAllText(preRun, "[{\"code\":\"saved after the set up\"}]");
+			File.SetLastWriteTimeUtc(preRun, DateTime.UtcNow.AddMinutes(5));
+			ctx.Journal.Kept.Add(new KeptFile { Path = inOverwrite, Backup = preRun, Seq = ctx.Journal.NextSeq() });
+			File.WriteAllText(inOverwrite, "[{\"code\":\"set up\"}]");
+			Equal(preRun, PandoraStep.NewestPicks(PandoraStep.SavedPicks(ctx, "Output P")), "a newer list from before the run wins over the kept set put in place");
+			// one the run put in place where there was none counts as none
+			ctx.Journal.Kept[^1].Backup = null;
+			Check(Files.IsUnder(PandoraStep.NewestPicks(PandoraStep.SavedPicks(ctx, "Output P"))!, ToolSettings.Folder(ctx.Setup, "pandora")),
+				"nothing there before the run: the kept set");
+		}
+		// a file root in a folder left out (the step's output) is left out too
+		var outFile = Path.Combine(f.Root, "Out", "settings.json");
+		Directory.CreateDirectory(Path.GetDirectoryName(outFile)!);
+		File.WriteAllText(outFile, "{}");
+		Check(!ToolSettings.Scan([outFile], [Path.Combine(f.Root, "Out")]).ContainsKey(outFile), "never a file of the output folder");
 	}
 
 	// A tool set up from Set up your tools while the player has Mod Organizer open (his find 2026-11-30: nothing opened, "even with

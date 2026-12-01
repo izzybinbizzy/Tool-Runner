@@ -157,8 +157,9 @@ public static partial class ToolSettings
 	}
 
 	// the folders a tool's settings are learned from: its program's folder (and below), MO2's overwrite (a tool inside a mod
-	// writes new files there), any folder the step names, and FasterNGIO's own settings folder for FasterNGIO
-	static List<string> Roots(Mo2Instance a_mo2, StepSettings a_s, string? a_exe)
+	// writes new files there), any folder the step names, FasterNGIO's settings folder for FasterNGIO, and the files a tool
+	// keeps in a place of its choosing (SavedElsewhere)
+	static List<string> Roots(Mo2Instance a_mo2, StepSettings a_s, string? a_exe, string a_step)
 	{
 		var roots = new List<string> { a_mo2.OverwriteDir };
 		if (a_exe is { Length: > 0 }) {
@@ -168,7 +169,62 @@ public static partial class ToolSettings
 		if (IsFasterNgio(a_s)) {
 			roots.Add(FasterNgioSettingsDir);
 		}
+		roots.AddRange(SavedElsewhere(a_mo2, a_step, a_exe));
 		return roots;
+	}
+
+	// The settings file a tool writes outside its program's folder, by the tool's own source and logs: Landscape Fixer keeps one
+	// per Mod Organizer instance in its app-data folder; xLODGen, an xEdit program, keeps its LOD options in xEdit's
+	// "Plugins.sseviewsettings" beside the game's plugins.txt in the local app-data folder (the file its log names under "Using
+	// settings file:" too). Neither was looked at, so whatever the player saved there was "nothing new"
+	public static List<string> SavedElsewhere(Mo2Instance a_mo2, string a_step, string? a_exe) => a_step switch {
+		"landscapefixer" => [Steps.LandscapeFixerStep.SettingsFileOf(a_mo2)],
+		"xlodgen" => XEditSettings(a_mo2, a_exe),
+		_ => [],
+	};
+
+	// xEdit's settings file for this game (xEdit names it after the plugins.txt it reads, in the game's folder of the local
+	// app-data folder - the GOG copy's has its own folder name), and every one a log of the tool beside its program names
+	public static List<string> XEditSettings(Mo2Instance a_mo2, string? a_exe)
+	{
+		var game = QuietGame.IsGog(a_mo2.GameDir) ? "Skyrim Special Edition GOG" : "Skyrim Special Edition";
+		var outList = new List<string> { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), game, "Plugins.sseviewsettings") };
+		var dir = a_exe is { Length: > 0 } ? Path.GetDirectoryName(a_exe) : null;
+		if (dir == null || !Directory.Exists(dir)) {
+			return outList;
+		}
+		try {
+			foreach (var log in Directory.EnumerateFiles(dir, "*_log.txt")) {
+				// (only xEdit's settings file by its name: a line of a log is no licence to write anywhere else)
+				if (UsedSettingsFile(log) is { } named && named.EndsWith("viewsettings", StringComparison.OrdinalIgnoreCase) && !outList.Contains(named, StringComparer.OrdinalIgnoreCase)) {
+					outList.Add(named);
+				}
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// a folder that cannot be listed adds nothing: the game's own file still stands
+		}
+		return outList;
+	}
+
+	// what an xEdit program's log says it used ("Using settings file: <path>", among its first lines - its log of a large load
+	// order runs to megabytes, so only the head is read); null when it names none
+	public static string? UsedSettingsFile(string a_log)
+	{
+		try {
+			using var fs = new FileStream(a_log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+			// its first 64 KB at most (a log with no line breaks is never read whole)
+			var head = new byte[(int)Math.Min(fs.Length, 1 << 16)];
+			var got = fs.ReadAtLeast(head, head.Length, false);
+			foreach (var line in Files.DecodeText(head[..got], out _).Split('\n').Take(60)) {
+				const string Mark = "Using settings file: ";
+				var at = line.IndexOf(Mark, StringComparison.Ordinal);
+				if (at >= 0 && line[(at + Mark.Length)..].Trim() is { Length: > 0 } path && Path.IsPathFullyQualified(path)) {
+					return path;
+				}
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+		}
+		return null;
 	}
 
 	// Mod Organizer's own record of a mod (meta.ini right inside a mod's folder) is never a tool's setting: Mod Organizer rewrites
@@ -198,7 +254,8 @@ public static partial class ToolSettings
 	// the player went on from it, and not with nothing to set up.
 	public static bool OfferFirst(bool a_everRan, bool a_offered, int a_tools) => !a_everRan && !a_offered && a_tools > 0;
 
-	// every settings-like file under these folders (4 levels), with its time and size
+	// every settings-like file under these folders (4 levels), with its time and size; a root that is a file is that settings
+	// file itself, whatever its name ends in
 	public static Dictionary<string, (DateTime Time, long Size)> Scan(IEnumerable<string> a_roots, IReadOnlyCollection<string> a_skip)
 	{
 		var outList = new Dictionary<string, (DateTime, long)>(StringComparer.OrdinalIgnoreCase);
@@ -223,8 +280,22 @@ public static partial class ToolSettings
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			}
 		}
-		foreach (var r in a_roots.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase)) {
-			Walk(r, 0);
+		foreach (var r in a_roots.Distinct(StringComparer.OrdinalIgnoreCase)) {
+			if (Directory.Exists(r)) {
+				Walk(r, 0);
+				continue;
+			}
+			// (a file in a folder left out - the step's output - is left out as well)
+			if (a_skip.Any(s => Files.IsUnder(r, s))) {
+				continue;
+			}
+			try {
+				var fi = new FileInfo(r);
+				if (fi.Exists && fi.Length < 2_000_000) {
+					outList[r] = (fi.LastWriteTimeUtc, fi.Length);
+				}
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) {
+			}
 		}
 		return outList;
 	}
@@ -459,7 +530,7 @@ public static partial class ToolSettings
 		var (title, exe, image) = (window.Title, window.Exe, window.Image);
 		var tool = ToolName(a_step, s);
 		// never its output folder
-		var roots = Roots(mo2, s, exe);
+		var roots = Roots(mo2, s, exe, a_step);
 		var skip = new[] { s.Str("output_dir") }.OfType<string>().ToList();
 		var before = Scan(roots, skip);
 		var opened = DateTime.UtcNow;
@@ -622,7 +693,8 @@ public static partial class ToolSettings
 		}
 		// a Stop that came while the tool ended (between two looks) keeps nothing of it, as one a moment earlier would have
 		a_ct.ThrowIfCancellationRequested();
-		var changed = Changed(before, Scan(roots, skip)).Where(f => !f.EndsWith("_Debug_log.txt", StringComparison.OrdinalIgnoreCase) && !IsModRecord(mo2, f)).ToList();
+		// the places asked again: a log the tool wrote while it was open can name its settings file for the first time
+		var changed = Changed(before, Scan(Roots(mo2, s, exe, a_step), skip)).Where(f => !f.EndsWith("_Debug_log.txt", StringComparison.OrdinalIgnoreCase) && !IsModRecord(mo2, f)).ToList();
 		// a tool that keeps its window's values in no file (TexGen, DynDOLOD) still writes them into its debug log when it runs
 		var values = VarsLog(exe, a_step) is { } vl && File.GetLastWriteTimeUtc(vl) >= opened ? ReadVars(vl) : [];
 		if (changed.Count == 0 && values.Count == 0) {
@@ -634,12 +706,13 @@ public static partial class ToolSettings
 	}
 
 	// The first file of a learned record that lies in none of the folders this tool's settings are learned from - the tool's own
-	// folder, Mod Organizer's overwrite, a folder the step names - or null. Such a record was edited by hand, or learned before
-	// the tool moved to another folder: a run would write a file there every time, and the tool where it is now reads none of it
-	public static string? Outside(Learned a_learned, Mo2Instance a_mo2, StepSettings a_s)
+	// folder, Mod Organizer's overwrite, a folder the step names, the file the tool keeps elsewhere - or null. Such a record was
+	// edited by hand, or learned before the tool moved to another folder: a run would write a file there every time, and the
+	// tool where it is now reads none of it
+	public static string? Outside(Learned a_learned, Mo2Instance a_mo2, StepSettings a_s, string a_step)
 	{
 		var exe = a_s.Str("executable") is { } title ? a_mo2.Executable(title)?.Binary : IsFasterNgio(a_s) ? a_s.Str("fasterngio_exe") : null;
-		var roots = Roots(a_mo2, a_s, exe);
+		var roots = Roots(a_mo2, a_s, exe, a_step);
 		return a_learned.Files.FirstOrDefault(f => !roots.Any(r => Files.IsUnder(f.Live, r)))?.Live;
 	}
 
@@ -658,7 +731,7 @@ public static partial class ToolSettings
 			throw new StepFailedException($"its learned settings name a file outside their folder ({bad.Stored}) - learn its settings again");
 		}
 		// ... and never writes one anywhere but where this tool's settings are learned from (the check before a run says so first)
-		if (Outside(l, a_ctx.Mo2, new StepSettings(a_ctx.Setup.StepSettings(a_step) ?? [])) is { } outside) {
+		if (Outside(l, a_ctx.Mo2, new StepSettings(a_ctx.Setup.StepSettings(a_step) ?? []), a_step) is { } outside) {
 			throw new StepFailedException($"its learned settings name a file outside their folder: {outside} is in none of the folders this tool's settings are learned from " +
 				"(has the tool moved?) - learn its settings again");
 		}
