@@ -133,7 +133,7 @@ public static class RunnerErrors
 		E("TR-316", "AnvilLOD needs DynDOLOD's folder", "AnvilLOD reads DynDOLOD's rule files and does not know where DynDOLOD is.",
 			"Set DynDOLOD's folder in Settings > Steps > AnvilLOD."),
 		E("TR-317", "would read as a command (|would read as a command of its own", "FasterNGIO runs through a command line, and its program path or its arguments hold a character that command line would read as a command.",
-			"Take that character out of the grass step's arguments (Settings > Steps > Grass cache), or move FasterNGIO to a folder whose path has none of & | < > ^ \"."),
+			"Take that character out of FasterNGIO's arguments (Settings > Command line, under STEPS > GRASS CACHE), or move FasterNGIO to a folder whose path has none of & | < > ^ \" and set its program again (Settings > Steps > Grass cache)."),
 		E("TR-318", "a quote mark (\") stands in", "ACMOS is started with its road set and its LOD folder between quote marks, and one of them holds a quote mark too.",
 			"Open Settings > Steps > ACMOS Road Generator and take the quote mark out of the road set's name or the terrain LOD folder."),
 		E("TR-310", "the PGPatcher settings set is missing|but the PGPatcher settings have PGLite Mode", "PGPatcher's saved settings do not match this profile.",
