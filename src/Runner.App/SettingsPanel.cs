@@ -110,7 +110,7 @@ public static class SettingsPanel
 			("sanity_min", JsonValueKind.Number, "3"), ("settle_s", JsonValueKind.Number, "30"), .. ModsWhileItRuns, .. OfferOfFasterArchives],
 		["cleansave"] = [("settle_s", JsonValueKind.Number, "10"), .. BeforeASaveLoads, .. OfferOfFasterArchives],
 		["playsave"] = [("save", JsonValueKind.String, "none"), ("wait_s", JsonValueKind.Number, "60"), ("dyndolod_wait_s", JsonValueKind.Number, "30"), ("settle_s", JsonValueKind.Number, "10"), .. BeforeASaveLoads, .. OfferOfFasterArchives],
-		["grass"] = [("stall_min", JsonValueKind.Number, "10"), ("min_files", JsonValueKind.Number, "100"), ("fasterngio_args", JsonValueKind.String, "--world all"),
+		["grass"] = [("stall_min", JsonValueKind.Number, "10"), ("min_files", JsonValueKind.Number, "100"), ("fasterngio_args", JsonValueKind.String, "the window's choices, else --world all"),
 			("first_start_min", JsonValueKind.Number, "5"), ("stuck_min", JsonValueKind.Number, "20"), ("max_restarts", JsonValueKind.Number, "15"), ("max_idle_restarts", JsonValueKind.Number, "3"),
 			("disable_during", JsonValueKind.Array, "none"), .. OfferOfFasterArchives],
 		["pgpatcher"] = [("pglite_check", JsonValueKind.False, "off"), ("settings", JsonValueKind.String, "none"), ("live_settings", JsonValueKind.String, StepsOwn), ("pgpatcher_mod", JsonValueKind.String, StepsOwn),
