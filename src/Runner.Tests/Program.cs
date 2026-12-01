@@ -9144,8 +9144,12 @@ public static class Program
 			new() { ["step"] = "texgen", ["settings"] = new JsonObject { ["output_mod"] = "TexGen Output" } },
 			new() { ["step"] = "dyndolod", ["settings"] = new JsonObject { ["lodWorlds"] = new JsonArray("Tamriel", "Solstheim") } },
 			new() { ["step"] = "pandora", ["settings"] = new JsonObject() },
+			new() { ["step"] = "grass", ["settings"] = new JsonObject { ["fasterngio_args"] = "--world all --overwrite" } },
 		};
 		Equal("TexGen", string.Join(", ", ToolRunner.App.SettingsPanel.StepsWith(steps, "texgen out", -1)), "a value");
+		// a command-line setting is a row of the Command line page, found and counted there: never a step to open on the Steps page
+		Equal("", string.Join(", ", ToolRunner.App.SettingsPanel.StepsWith(steps, "--overwrite", -1)), "a command-line setting's value");
+		Equal("", string.Join(", ", ToolRunner.App.SettingsPanel.StepsWith(steps, "fasterngio_args", -1)), "or its name");
 		Equal("DynDOLOD", string.Join(", ", ToolRunner.App.SettingsPanel.StepsWith(steps, "solstheim", -1)), "a list's item, any case");
 		Equal("TexGen", string.Join(", ", ToolRunner.App.SettingsPanel.StepsWith(steps, "output_mod", -1)), "a setting's own name");
 		Equal("", string.Join(", ", ToolRunner.App.SettingsPanel.StepsWith(steps, "TexGen Output", 0)), "never the step already open");

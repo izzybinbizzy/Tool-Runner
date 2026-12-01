@@ -1416,8 +1416,10 @@ public static class SettingsPanel
 		if (a_q.Trim() == "") {
 			return [];
 		}
+		// (a step's command-line settings are rows of the Command line page, every step's at once: the search finds them there
+		// and counts them among its hits, so they never send the player to the Steps page)
 		return a_steps.Select((s, i) => (s, i)).Where(x => x.i != a_skip && x.s["settings"] is JsonObject o &&
-				o.Any(p => Has(p.Key) || Named(p.Key, Setup.Str(x.s, "step") ?? "") || Holds(p.Value)))
+				o.Any(p => !CommandKeys.Contains(p.Key) && (Has(p.Key) || Named(p.Key, Setup.Str(x.s, "step") ?? "") || Holds(p.Value))))
 			.Select(x => StepCatalog.Name(Setup.Str(x.s, "step") ?? "")).Distinct(StringComparer.Ordinal).ToList();
 	}
 
