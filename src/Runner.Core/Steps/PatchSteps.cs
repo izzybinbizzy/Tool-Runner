@@ -723,7 +723,13 @@ public sealed class PandoraStep : IStep
 			}
 		}
 		foreach (var f in new[] { Picks(a_ctx.Mo2.ModDir(a_mod)), Picks(a_ctx.Mo2.OverwriteDir) }) {
-			saved.Add((f, File.Exists(f) ? File.GetLastWriteTimeUtc(f) : DateTime.MinValue));
+			// one the run already changed (the kept set put in place before the step) counts as it stood before the run: its copy in
+			// the run's backup, which keeps its time - none when there was none. The file there now is the kept set again, stamped
+			// now, and would win over a newer list saved before the run
+			var changed = a_ctx.Journal.Kept.LastOrDefault(k => !k.Done && Files.SamePath(k.Path, f));
+			if ((changed == null ? f : changed.Backup) is { } was) {
+				saved.Add((was, File.Exists(was) ? File.GetLastWriteTimeUtc(was) : DateTime.MinValue));
+			}
 		}
 		return saved;
 	}

@@ -11976,7 +11976,24 @@ public static class Program
 			var picked = PandoraStep.NewestPicks(PandoraStep.SavedPicks(ctx, "Output P"))!;
 			Check(Files.IsUnder(picked, ToolSettings.Folder(ctx.Setup, "pandora")) && File.ReadAllText(picked).Contains("set up", StringComparison.Ordinal),
 				"set up since the last run: the kept set - " + picked);
+			// a list Pandora saved after the set up, which the run replaced with the kept set before the step (as Apply does): the
+			// list as it stood before the run is the newest, never the kept set stamped now
+			var preRun = Path.Combine(f.Root, "kept before the run.json");
+			File.WriteAllText(preRun, "[{\"code\":\"saved after the set up\"}]");
+			File.SetLastWriteTimeUtc(preRun, DateTime.UtcNow.AddMinutes(5));
+			ctx.Journal.Kept.Add(new KeptFile { Path = inOverwrite, Backup = preRun, Seq = ctx.Journal.NextSeq() });
+			File.WriteAllText(inOverwrite, "[{\"code\":\"set up\"}]");
+			Equal(preRun, PandoraStep.NewestPicks(PandoraStep.SavedPicks(ctx, "Output P")), "a newer list from before the run wins over the kept set put in place");
+			// one the run put in place where there was none counts as none
+			ctx.Journal.Kept[^1].Backup = null;
+			Check(Files.IsUnder(PandoraStep.NewestPicks(PandoraStep.SavedPicks(ctx, "Output P"))!, ToolSettings.Folder(ctx.Setup, "pandora")),
+				"nothing there before the run: the kept set");
 		}
+		// a file root in a folder left out (the step's output) is left out too
+		var outFile = Path.Combine(f.Root, "Out", "settings.json");
+		Directory.CreateDirectory(Path.GetDirectoryName(outFile)!);
+		File.WriteAllText(outFile, "{}");
+		Check(!ToolSettings.Scan([outFile], [Path.Combine(f.Root, "Out")]).ContainsKey(outFile), "never a file of the output folder");
 	}
 
 	// A tool set up from Set up your tools while the player has Mod Organizer open (his find 2026-11-30: nothing opened, "even with

@@ -285,6 +285,10 @@ public static partial class ToolSettings
 				Walk(r, 0);
 				continue;
 			}
+			// (a file in a folder left out - the step's output - is left out as well)
+			if (a_skip.Any(s => Files.IsUnder(r, s))) {
+				continue;
+			}
 			try {
 				var fi = new FileInfo(r);
 				if (fi.Exists && fi.Length < 2_000_000) {
@@ -689,7 +693,8 @@ public static partial class ToolSettings
 		}
 		// a Stop that came while the tool ended (between two looks) keeps nothing of it, as one a moment earlier would have
 		a_ct.ThrowIfCancellationRequested();
-		var changed = Changed(before, Scan(roots, skip)).Where(f => !f.EndsWith("_Debug_log.txt", StringComparison.OrdinalIgnoreCase) && !IsModRecord(mo2, f)).ToList();
+		// the places asked again: a log the tool wrote while it was open can name its settings file for the first time
+		var changed = Changed(before, Scan(Roots(mo2, s, exe, a_step), skip)).Where(f => !f.EndsWith("_Debug_log.txt", StringComparison.OrdinalIgnoreCase) && !IsModRecord(mo2, f)).ToList();
 		// a tool that keeps its window's values in no file (TexGen, DynDOLOD) still writes them into its debug log when it runs
 		var values = VarsLog(exe, a_step) is { } vl && File.GetLastWriteTimeUtc(vl) >= opened ? ReadVars(vl) : [];
 		if (changed.Count == 0 && values.Count == 0) {
