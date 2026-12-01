@@ -11948,9 +11948,9 @@ public static class Program
 		Mo2Control.CompanionRefresh = TimeSpan.FromMilliseconds(400);
 		try {
 			var silent = new Mo2Control(mo2, "Test", RunLog.Null) { RunningProbe = () => true, CompanionOn = true };
-			Check(!silent.SwitchInside("Tool Mod", true, CancellationToken.None) && silent.Running, "a silent companion: no switch, and Mod Organizer still counts as open");
+			Check(!silent.SwitchInside("Tool Mod", true, CancellationToken.None, out _) && silent.Running, "a silent companion: no switch, and Mod Organizer still counts as open");
 			var off = new Mo2Control(mo2, "Test", RunLog.Null) { RunningProbe = () => true };
-			Check(!off.SwitchInside("Tool Mod", true, CancellationToken.None), "the option off: never switched inside");
+			Check(!off.SwitchInside("Tool Mod", true, CancellationToken.None, out _), "the option off: never switched inside");
 			var folder = Path.Combine(f.Instance, "plugins", "data", "ToolRunner");
 			Directory.CreateDirectory(folder);
 			var asked = new System.Collections.Concurrent.ConcurrentQueue<string>();
@@ -11974,11 +11974,16 @@ public static class Program
 			// (the stand-in companion is stopped whatever a check below throws, so a failure never leaves it running)
 			try {
 				var withIt = new Mo2Control(mo2, "Test", RunLog.Null) { RunningProbe = () => true, CompanionOn = true };
-				Check(!withIt.SwitchInside("Tool Mod", true, CancellationToken.None), "a companion from before this ask answers \"ok\": no switch");
-				Volatile.Write(ref answerWith, "set 1");
-				Check(withIt.SwitchInside("Tool Mod", true, CancellationToken.None), "the companion says the mod is on now: switched inside");
+				Check(!withIt.SwitchInside("Tool Mod", true, CancellationToken.None, out _), "a companion from before this ask answers \"ok\": no switch");
+				Volatile.Write(ref answerWith, "set 1 was 0");
+				Check(withIt.SwitchInside("Tool Mod", true, CancellationToken.None, out var was) && !was, "the companion says the mod is on now and was off: switched inside, by this ask");
 				Check(asked.LastOrDefault() == "set 1 Tool Mod", "what was asked: " + (asked.LastOrDefault() ?? "nothing"));
-				Check(!withIt.SwitchInside("Tool Mod", false, CancellationToken.None), "asked off, still on: no switch");
+				// a tick Mod Organizer's list holds before its delayed writer puts it in the profile's file: the player's, said so
+				Volatile.Write(ref answerWith, "set 1 was 1");
+				Check(withIt.SwitchInside("Tool Mod", true, CancellationToken.None, out was) && was, "on already in Mod Organizer's list: the answer says so");
+				Check(!withIt.SwitchInside("Tool Mod", false, CancellationToken.None, out was) && !was, "asked off, still on: no switch, and nothing said of before");
+				Volatile.Write(ref answerWith, "set 1");
+				Check(withIt.SwitchInside("Tool Mod", true, CancellationToken.None, out was) && !was, "an answer without how it stood before: switched, not counted as the player's");
 			} finally {
 				stop.Cancel();
 				answering.Wait();
@@ -11988,8 +11993,9 @@ public static class Program
 			Mo2Control.CompanionRefresh = waitWas;
 		}
 		var plugin = Mo2MenuEntry.Text(@"D:\Tools\Tool Runner.exe");
-		Check(plugin.Contains("mods.setActive(mod, flag == \"1\")", StringComparison.Ordinal) && plugin.Contains("mobase.ModState.ACTIVE", StringComparison.Ordinal),
-			"the plugin switches the mod in Mod Organizer itself and answers how it stands");
+		Check(plugin.Contains("mods.setActive(mod, flag == \"1\")", StringComparison.Ordinal) && plugin.Contains("mobase.ModState.ACTIVE", StringComparison.Ordinal) &&
+			plugin.Contains("f\"set {1 if on else 0} was {1 if was else 0}\"", StringComparison.Ordinal),
+			"the plugin switches the mod in Mod Organizer itself and answers how it stands and how it stood");
 		// Mod Organizer rewrites a mod's meta.ini at its update checks while a tool is open: never one of the tool's settings
 		Check(ToolSettings.IsModRecord(mo2, Path.Combine(f.Mods, "Tool Mod", "meta.ini")), "a mod's own meta.ini is Mod Organizer's record");
 		Check(!ToolSettings.IsModRecord(mo2, Path.Combine(f.Mods, "Tool Mod", "config", "meta.ini")), "a meta.ini deeper in a tool's folder is the tool's");

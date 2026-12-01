@@ -82,9 +82,15 @@ public static class Companion
 	// A mod switched on or off INSIDE the open Mod Organizer, by Mod Organizer itself (its mod list's setActive): nothing is
 	// written into the profile's files under it and nothing has to be read back in, so a change the player makes in it at the
 	// same time is never written over. True only when the plugin says the mod now stands that way; a plugin from before this
-	// ask answers "ok", which is no
-	public static bool Switch(Mo2Instance a_mo2, string a_profile, string a_mod, bool a_on, TimeSpan a_wait, CancellationToken a_ct) =>
-		Answer(a_mo2, a_profile, $"set {(a_on ? 1 : 0)} {a_mod}", a_wait, a_ct) == $"set {(a_on ? 1 : 0)}";
+	// ask answers "ok", which is no. a_wasOn: the plugin says the mod already stood on in Mod Organizer's list before the switch
+	// (a tick that list holds before its delayed writer puts it in the profile's file)
+	public static bool Switch(Mo2Instance a_mo2, string a_profile, string a_mod, bool a_on, TimeSpan a_wait, CancellationToken a_ct, out bool a_wasOn)
+	{
+		var now = $"set {(a_on ? 1 : 0)}";
+		var answer = Answer(a_mo2, a_profile, $"{now} {a_mod}", a_wait, a_ct);
+		a_wasOn = answer == now + " was 1";
+		return answer == now || answer is not null && answer.StartsWith(now + " was ", StringComparison.Ordinal);
+	}
 }
 
 // Our own add-on for Root Builder setups, Root Builder Profiles (izzydoingit), offered from Settings where Root Builder

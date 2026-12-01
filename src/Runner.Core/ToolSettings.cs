@@ -511,10 +511,16 @@ public static partial class ToolSettings
 			}
 			return false;
 		}
-		bool Inside(string a_mod, bool a_on, CancellationToken a_token)
+		// a_wasOn: whether Mod Organizer's list held the mod on before the switch (a tick it had not written to the profile's file
+		// yet), as the companion answered - known even when the file is late; null with no such answer
+		bool Inside(string a_mod, bool a_on, CancellationToken a_token, out bool? a_wasOn)
 		{
-			if (inside && control.SwitchInside(a_mod, a_on, a_token) && OnDisk(a_mod, a_on, a_token)) {
-				return true;
+			a_wasOn = null;
+			if (inside && control.SwitchInside(a_mod, a_on, a_token, out var was)) {
+				a_wasOn = was;
+				if (OnDisk(a_mod, a_on, a_token)) {
+					return true;
+				}
 			}
 			if (inside) {
 				a_log.Warn($"Mod Organizer's companion did not switch \"{a_mod}\" (add the Tools menu entry again in Settings > Tools, then start Mod Organizer once) - Mod Organizer closes for it");
@@ -526,7 +532,7 @@ public static partial class ToolSettings
 		}
 		if (!keepOpen || companion) {
 			UndoLeftSwitch(a_setup, profile, a_log, a_switchOff: inside ? mod => {
-				if (!Inside(mod, false, a_ct)) {
+				if (!Inside(mod, false, a_ct, out _)) {
 					profile.SetMods([], [mod], a_log);
 				}
 				return true;
@@ -541,15 +547,25 @@ public static partial class ToolSettings
 			// the tool's mod switched on inside the put-back's reach: a Stop or a failure while it is switched (or after) still
 			// switches it off again below, and the record is written first so a cut-off put-back leaves it to the next run
 			// read again right before the switch: a player who ticked the mod since the first read keeps it, and the put-back
-			// never switches off a tick that was not this attempt's
+			// never switches off a tick that was not this attempt's. An open Mod Organizer holds a tick in its list before its
+			// delayed writer puts it in the file: the companion says how the mod stood there, and a Mod Organizer closed for the
+			// switch has written its list by then
 			if (pending != null && profile.IsOn(pending)) {
 				pending = null;
 			}
 			if (pending != null) {
 				Files.WriteAtomic(SwitchRecord(a_setup), SwitchText(pending, mo2, a_setup.Profile));
 				toolMod = pending;
-				if (!Inside(toolMod, true, a_ct)) {
+				var switched = Inside(toolMod, true, a_ct, out var wasOn);
+				// (no answer of the companion: Mod Organizer is closed by now, and its file holds what its list held)
+				var theirs = wasOn ?? profile.IsOn(toolMod);
+				if (!switched && !theirs) {
 					profile.SetMods([toolMod], [], a_log);
+				}
+				if (theirs) {
+					a_log.Detail($"the mod \"{toolMod}\" was switched on in Mod Organizer already - it stays on after the tool closes");
+					toolMod = null;
+					Files.Delete(SwitchRecord(a_setup));
 				}
 			}
 			using var proc = title != null ? control.RunExecutable(title, image, null, a_ct, TimeSpan.FromMinutes(5)) : Mo2Control.Open(OpenFasterNgio(control, window, a_ct), image);
@@ -583,7 +599,7 @@ public static partial class ToolSettings
 						// kept open with the companion: switched off inside Mod Organizer; else (or when Mod Organizer was closed meanwhile,
 						// or its companion does not do it) Mod Organizer closes first and the profile's file is written. The record goes
 						// only once the mod is off
-						if (!(inside && control.Running && Inside(toolMod, false, quick?.Token ?? a_ct))) {
+						if (!(inside && control.Running && Inside(toolMod, false, quick?.Token ?? a_ct, out _))) {
 							control.CompanionOn = false;
 							control.Close(quick == null ? null : PutBackWait, quick?.Token ?? a_ct);
 							profile.SetMods([], [toolMod], a_log);

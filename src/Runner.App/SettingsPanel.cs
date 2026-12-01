@@ -1074,7 +1074,7 @@ public static class SettingsPanel
 			if (!HasCommandLine(key, o)) {
 				continue;
 			}
-			// (written into the setup only when something is typed: a step that had no settings keeps none)
+			// (a step with no settings gets an empty set here, as the Steps page gives it when the step is picked)
 			if (step["settings"] is not JsonObject) {
 				step["settings"] = o;
 			}
