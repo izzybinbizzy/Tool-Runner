@@ -132,7 +132,7 @@ public static class RunnerErrors
 			"Save a preset from DynDOLOD's window and name it in Settings > Steps > DynDOLOD, or switch the step's terrain underside option off."),
 		E("TR-316", "AnvilLOD needs DynDOLOD's folder", "AnvilLOD reads DynDOLOD's rule files and does not know where DynDOLOD is.",
 			"Set DynDOLOD's folder in Settings > Steps > AnvilLOD."),
-		E("TR-317", "would read as a command (", "FasterNGIO runs through a command line, and its program path or its arguments hold a character that command line would read as a command.",
+		E("TR-317", "would read as a command (|would read as a command of its own", "FasterNGIO runs through a command line, and its program path or its arguments hold a character that command line would read as a command.",
 			"Take that character out of the grass step's arguments (Settings > Steps > Grass cache), or move FasterNGIO to a folder whose path has none of & | < > ^ \"."),
 		E("TR-318", "a quote mark (\") stands in", "ACMOS is started with its road set and its LOD folder between quote marks, and one of them holds a quote mark too.",
 			"Open Settings > Steps > ACMOS Road Generator and take the quote mark out of the road set's name or the terrain LOD folder."),
