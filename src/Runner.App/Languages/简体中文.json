@@ -177,6 +177,7 @@
   "Extra arguments": "额外参数",
   "Extra arguments (one per line)": "额外参数（每行一个）",
   "Faster Archives' repack offer": "Faster Archives 的重新打包提示",
+  "FasterNGIO left as it is gets the step's command-line options only. ": "保持原样的 FasterNGIO 只会得到该步骤的命令行选项。",
   "FasterNGIO's arguments": "FasterNGIO 的参数",
   "FasterNGIO's program": "FasterNGIO 的程序",
   "Fewest files that counts as a result": "算作结果的最少文件数",

@@ -177,6 +177,7 @@
   "Extra arguments": "Zusätzliche Argumente",
   "Extra arguments (one per line)": "Zusätzliche Argumente (eines pro Zeile)",
   "Faster Archives' repack offer": "Das Umpack-Angebot von Faster Archives",
+  "FasterNGIO left as it is gets the step's command-line options only. ": "FasterNGIO bekommt unverändert nur die Befehlszeilenoptionen des Schritts. ",
   "FasterNGIO's arguments": "Argumente von FasterNGIO",
   "FasterNGIO's program": "Programm von FasterNGIO",
   "Fewest files that counts as a result": "Mindestzahl an Dateien, die als Ergebnis zählt",

@@ -82,7 +82,9 @@ public static class ToolsDialog
 		top.Children.Add(new TextBlock {
 			Text = (a_beforeFirstRun ? WindowWords.F($"\"{a_setup.Name}\" has not run yet. ") : "") + WindowWords.Word(
 			       "Every tool has settings - which worlds it builds, presets, options. Open a tool here, set it up the way every run should use it, then save " +
-			       "and close it: the settings are kept with this setup and used for every run. A tool left as it is runs with the settings it last saved. ") + WindowWords.Word(a_beforeFirstRun ? "You can come back to this any time: Tools, at the top of the window." : "To change a tool's settings later, set it up again here."),
+			       "and close it: the settings are kept with this setup and used for every run. A tool left as it is runs with the settings it last saved. ") +
+				// FasterNGIO's command line reads nothing of its window's file: left as it is, it gets the step's options alone
+				(a_tools.Any(t => t.CommandLineOnly) ? WindowWords.Word("FasterNGIO left as it is gets the step's command-line options only. ") : "") + WindowWords.Word(a_beforeFirstRun ? "You can come back to this any time: Tools, at the top of the window." : "To change a tool's settings later, set it up again here."),
 			Style = (Style)a_owner.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 14),
 		});
 

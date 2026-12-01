@@ -177,6 +177,7 @@
   "Extra arguments": "추가 인수",
   "Extra arguments (one per line)": "추가 인수 (한 줄에 하나)",
   "Faster Archives' repack offer": "Faster Archives의 다시 압축 제안",
+  "FasterNGIO left as it is gets the step's command-line options only. ": "그대로 둔 FasterNGIO에는 단계의 명령줄 옵션만 전달됩니다. ",
   "FasterNGIO's arguments": "FasterNGIO 인수",
   "FasterNGIO's program": "FasterNGIO 프로그램",
   "Fewest files that counts as a result": "결과로 치는 최소 파일 수",

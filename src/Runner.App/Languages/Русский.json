@@ -177,6 +177,7 @@
   "Extra arguments": "Дополнительные аргументы",
   "Extra arguments (one per line)": "Дополнительные аргументы (по одному в строке)",
   "Faster Archives' repack offer": "Предложение Faster Archives переупаковать архивы",
+  "FasterNGIO left as it is gets the step's command-line options only. ": "FasterNGIO, оставленный как есть, получает только параметры командной строки шага. ",
   "FasterNGIO's arguments": "Аргументы FasterNGIO",
   "FasterNGIO's program": "Программа FasterNGIO",
   "Fewest files that counts as a result": "Наименьшее число файлов, которое считается результатом",

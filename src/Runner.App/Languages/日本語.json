@@ -177,6 +177,7 @@
   "Extra arguments": "追加の引数",
   "Extra arguments (one per line)": "追加の引数 (1 行に 1 つ)",
   "Faster Archives' repack offer": "Faster Archives の再パック提案",
+  "FasterNGIO left as it is gets the step's command-line options only. ": "そのままにした FasterNGIO には、ステップのコマンドライン オプションだけが渡されます。",
   "FasterNGIO's arguments": "FasterNGIO の引数",
   "FasterNGIO's program": "FasterNGIO のプログラム",
   "Fewest files that counts as a result": "結果とみなす最少ファイル数",
