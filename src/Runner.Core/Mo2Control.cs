@@ -245,14 +245,15 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	public static TimeSpan CompanionRefresh { get; set; } = TimeSpan.FromMinutes(3);
 
 	// Mod Organizer held open for a write of the profile, closing nothing and waiting on nothing (a tool set up through the
-	// Mod Organizer the player has open): true once the companion answered; false when the option is off, Mod Organizer is not
-	// open, or the companion is silent - then nothing is written under it
+	// Mod Organizer the player has open): true once the companion answered and had Mod Organizer save its lists - a tick the
+	// player made a moment ago is on disk then, so the write builds on it and the read back after it cannot drop it; false
+	// when the option is off, Mod Organizer is not open, or the companion is silent - then nothing is written under it
 	public bool Hold(CancellationToken a_ct)
 	{
 		if (!CompanionOn || !IsRunning()) {
 			return false;
 		}
-		if (HeldOpen || Companion.Ask(Mo2, ProfileName, "ping", CompanionPing, a_ct)) {
+		if (HeldOpen || Companion.Ask(Mo2, ProfileName, "ping", CompanionPing, a_ct) && Companion.Ask(Mo2, ProfileName, "save", CompanionRefresh, a_ct)) {
 			HeldOpen = true;
 			return true;
 		}

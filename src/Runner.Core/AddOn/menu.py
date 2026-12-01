@@ -4,8 +4,8 @@ Opens the program's window on the profile Mod Organizer shows. The program write
 out, delete this file from Mod Organizer's plugins folder.
 
 It is also the companion: a run that keeps Mod Organizer open (an option) writes "ask <id>.txt" into this plugin's data folder, naming the instance and
-profile it runs on. Only that Mod Organizer answers. "ping" is answered at once; "refresh" reads the mod and plugin lists back in, without saving them
-first, and is answered when that is over.
+profile it runs on. Only that Mod Organizer answers. "ping" is answered at once; "save" writes the lists as Mod Organizer holds them (a tick the player
+just made included) and reads them back in; "refresh" reads them back in without saving them first. Each is answered when it is over.
 """
 
 import os
@@ -74,7 +74,7 @@ class Entry(mobase.IPluginTool):
                 if not self._mine(base, profile):
                     continue
                 os.remove(path)
-                if what == "refresh":
+                if what in ("refresh", "save"):
                     self._refreshing = True
 
                     def finished(a_id=ask_id):
@@ -82,7 +82,7 @@ class Entry(mobase.IPluginTool):
                         self._answer(a_id)
 
                     self._org.onNextRefresh(finished, False)
-                    self._org.refresh(False)
+                    self._org.refresh(what == "save")
                     return
                 self._answer(ask_id)
             except (OSError, ValueError):

@@ -10183,7 +10183,10 @@ public static class Program
 		Equal(0, Directory.GetFiles(folder).Length, "and nothing left behind");
 		var entry = Mo2MenuEntry.Text(@"D:\Tools\Tool Runner.exe");
 		Check(entry.Contains("self._mine(base, profile)", StringComparison.Ordinal), "the plugin answers only for its own instance and profile");
-		Check(entry.Contains("onNextRefresh", StringComparison.Ordinal) && entry.Contains("refresh(False)", StringComparison.Ordinal), "the plugin reads the lists back in, without saving its own over them");
+		// "refresh" reads the lists back in without saving Mod Organizer's over them; "save" writes Mod Organizer's first (a tick the
+		// player just made), before a write of the program's
+		Check(entry.Contains("onNextRefresh", StringComparison.Ordinal) && entry.Contains("what in (\"refresh\", \"save\")", StringComparison.Ordinal) &&
+			entry.Contains("refresh(what == \"save\")", StringComparison.Ordinal), "the plugin reads the lists back in without saving them, and saves them first when asked to");
 		Check(!Mo2MenuEntry.Present(mo2), "no entry yet");
 		Mo2MenuEntry.Add(mo2, @"D:\Tools\Tool Runner.exe");
 		Check(Mo2MenuEntry.Present(mo2), "the entry is there");

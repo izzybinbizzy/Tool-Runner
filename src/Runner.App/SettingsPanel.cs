@@ -950,7 +950,9 @@ public static class SettingsPanel
 				var learned = ToolSettings.Load(setupNow, stepKey);
 				var name = ToolSettings.ToolName(stepKey, new StepSettings(o));
 				var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)a_w.FindResource("MutedText"), Margin = new Thickness(0, 4, 0, 6),
-					Text = learned == null ? WindowWords.Word("Settings not learned yet: the tool runs with the settings it last saved.") :
+					Text = learned == null ? WindowWords.Word(ToolSettings.IsFasterNgio(new StepSettings(o))
+							? "Settings not learned yet: a run gives FasterNGIO the step's command-line options only."
+							: "Settings not learned yet: the tool runs with the settings it last saved.") :
 						WindowWords.F($"Settings learned {learned.At.ToLocalTime().ToString("MMM d HH:mm", InvariantCulture)} ({learned.Files.Count} file(s)) - every run uses them.") };
 				var learn = new Button { Content = "Learn settings (opens the tool)", Style = (Style)a_w.FindResource("Ghost"),
 					HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 12) };

@@ -391,7 +391,18 @@ public static class Runner
 				control.AllowCloseTheirs = false;
 			}
 			NoteChanges(mo2, a_req.DataDir, RunWho(journal), log);
-			ToolSettings.UndoLeftSwitch(setup, profile, log);
+			// a Mod Organizer held open (Keep MO2 open) reads the mod switched off again back in before its record goes, and is
+			// held again for the run
+			ToolSettings.UndoLeftSwitch(setup, profile, log, () => {
+				control.ReadBackInIfHeld(cts.Token);
+				// (the same Mod Organizer Start was allowed to close: a companion that stopped answering closes it as above)
+				control.AllowCloseTheirs = true;
+				try {
+					control.Close(null, cts.Token);
+				} finally {
+					control.AllowCloseTheirs = false;
+				}
+			});
 			BackupProfile(ctx);
 			// the output mods this run is about to make go on record BEFORE the first is made: a failure or a crash from here
 			// on finds them there and takes the empty ones out again (a failed run leaves no empty output in Mod Organizer)

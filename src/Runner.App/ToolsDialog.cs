@@ -20,8 +20,8 @@ public static class ToolsDialog
 	}
 
 	// what a tool's row says about it
-	public static string StateOf(ToolSettings.Learned? a_learned) => a_learned == null
-		? "not set up yet - runs with the settings the tool last saved"
+	public static string StateOf(ToolSettings.Learned? a_learned, bool a_commandLineOnly = false) => a_learned == null
+		? a_commandLineOnly ? "not set up yet - runs with the step's command-line options only" : "not set up yet - runs with the settings the tool last saved"
 		: WindowWords.F($"set up {a_learned.At.ToLocalTime().ToString("MMM d HH:mm", InvariantCulture)} - every run uses those settings");
 
 	// what it says once its window has closed. a_error: why its settings were not kept (null: they were)
@@ -91,7 +91,7 @@ public static class ToolsDialog
 		var list = new StackPanel();
 		foreach (var tool in a_tools) {
 			var name = new TextBlock { Text = tool.Name, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-			var state = new TextBlock { Text = StateOf(tool.Learned), Style = (Style)a_owner.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
+			var state = new TextBlock { Text = StateOf(tool.Learned, tool.CommandLineOnly), Style = (Style)a_owner.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
 				Margin = new Thickness(12, 0, 12, 0) };
 			var open = new Button { Content = WindowWords.Word(tool.Learned == null ? "Set it up" : "Set up again"), Style = (Style)a_owner.FindResource("Ghost"), VerticalAlignment = VerticalAlignment.Center,
 				ToolTip = WindowWords.F($"Opens {tool.Name} through Mod Organizer (an open Mod Organizer stays open when it can)") };

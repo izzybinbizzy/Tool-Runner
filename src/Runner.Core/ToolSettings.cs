@@ -181,13 +181,15 @@ public static partial class ToolSettings
 	public const string SavedNothing = "saved no settings file while it was open";
 
 	// a tool of the setup the player can set up in its own window: its step, its name, what is kept of it so far
-	public sealed record ToSet(string Step, string Name, Learned? Learned);
+	// a_commandLineOnly: the tool reads nothing of its window's file when a run starts it (FasterNGIO): until it is set up here, a
+	// run gives it the step's command-line options alone
+	public sealed record ToSet(string Step, string Name, Learned? Learned, bool CommandLineOnly = false);
 
 	// Every switched-on step of the setup whose tool has a window of its own, in the setup's order (each
 	// patcher set up by hand before the first run, and again whenever wanted). A step listed twice is one tool. One that
 	// uses its old output for now is switched on all the same: its tool is set up here for the run that builds it again
 	public static List<ToSet> ToSetUp(Setup a_setup) =>
-		[.. a_setup.OnSteps.Where(s => CanLearn(new StepSettings(s.Settings))).DistinctBy(s => s.Key).Select(s => new ToSet(s.Key, ToolName(s.Key, new StepSettings(s.Settings)), Load(a_setup, s.Key)))];
+		[.. a_setup.OnSteps.Where(s => CanLearn(new StepSettings(s.Settings))).DistinctBy(s => s.Key).Select(s => new ToSet(s.Key, ToolName(s.Key, new StepSettings(s.Settings)), Load(a_setup, s.Key), IsFasterNgio(new StepSettings(s.Settings))))];
 
 	// the tool a player sets up, by its own name: FasterNGIO for the grass step it builds, else the step's
 	public static string ToolName(string a_step, StepSettings a_s) => IsFasterNgio(a_s) ? "FasterNGIO" : StepCatalog.Name(a_step);
@@ -291,7 +293,9 @@ public static partial class ToolSettings
 	// names this Mod Organizer and profile counts: two setups can share a profile, and a mod one of them left on would be read
 	// by the other as the player's own tick and kept on at every put-back. A record that cannot be undone stops what asked,
 	// for the same reason - and so that a later Learn never writes over a record that still stands.
-	public static void UndoLeftSwitch(Setup a_setup, Profile a_profile, RunLog a_log)
+	// a_readBack: with Mod Organizer held open, what was switched off is read back into it BEFORE any record goes - a read back
+	// that fails leaves Mod Organizer holding the mod on, and only the record switches it off later
+	public static void UndoLeftSwitch(Setup a_setup, Profile a_profile, RunLog a_log, Action? a_readBack = null)
 	{
 		var own = SwitchRecord(a_setup);
 		List<string> records;
@@ -307,6 +311,8 @@ public static partial class ToolSettings
 			// looked at through this setup's own record alone, another setup's would be missed and its mod read as the player's tick
 			throw new StepFailedException($"the setups folder could not be looked through for a mod that learning a tool's settings left on ({e.Message}) - make the folder readable, then start again");
 		}
+		var undone = new List<string>();
+		var wrote = false;
 		foreach (var record in records) {
 			try {
 				// read without asking first whether it is there: "is it there" answers no for a record that cannot be looked
@@ -328,10 +334,22 @@ public static partial class ToolSettings
 				}
 				if (mod != "" && a_profile.IsOn(mod)) {
 					a_profile.SetMods([], [mod], a_log);
+					wrote = true;
 					a_log.Warn($"the mod \"{mod}\" was left on when learning a tool's settings was cut off - it is off again");
 				}
-				Files.Delete(record);
+				undone.Add(record);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or KeyNotFoundException) {
+				throw new StepFailedException($"a mod left on when learning a tool's settings was cut off could not be switched off ({e.Message}) - " +
+					$"close what holds the profile's files and start again (or untick it in Mod Organizer yourself and delete \"{Path.GetFileName(record)}\" beside the setups)");
+			}
+		}
+		if (wrote) {
+			a_readBack?.Invoke();
+		}
+		foreach (var record in undone) {
+			try {
+				Files.Delete(record);
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 				throw new StepFailedException($"a mod left on when learning a tool's settings was cut off could not be switched off ({e.Message}) - " +
 					$"close what holds the profile's files and start again (or untick it in Mod Organizer yourself and delete \"{Path.GetFileName(record)}\" beside the setups)");
 			}
@@ -457,7 +475,15 @@ public static partial class ToolSettings
 		var profile = new Profile(mo2, a_setup.Profile, () => control.Running);
 		string? toolMod = null;
 		if (!keepOpen || companion) {
-			UndoLeftSwitch(a_setup, profile, a_log);
+			// held open: the mod switched off again is read into Mod Organizer before its record goes, then held again for the
+			// tool's own switch (a companion that stops answering leaves the plain rule: Mod Organizer closes)
+			UndoLeftSwitch(a_setup, profile, a_log, () => {
+				control.ReadBackInIfHeld(a_ct);
+				if (companion && !control.Hold(a_ct)) {
+					control.CompanionOn = false;
+					control.Close(null, a_ct);
+				}
+			});
 			toolMod = title == null ? null : StepKit.ToolMod(mo2, profile, title);
 			if (toolMod != null) {
 				StepKit.NoPluginIn(mo2, toolMod, tool);
