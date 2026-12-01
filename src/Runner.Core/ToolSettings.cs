@@ -481,7 +481,7 @@ public static partial class ToolSettings
 		// holding a plugin is left to the player, as in a run). Only that mod is unticked after: what the player changed in Mod
 		// Organizer meanwhile stays
 		var profile = new Profile(mo2, a_setup.Profile, () => control.Running);
-		string? toolMod = null;
+		string? toolMod = null, pending = null;
 		var inside = keepOpen && companion;
 		// a mod switched inside the open Mod Organizer; when its companion does not do it (an older Tools menu entry), the plain
 		// rule: Mod Organizer closes and the profile's file is written (false: written that way)
@@ -505,17 +505,22 @@ public static partial class ToolSettings
 				}
 				return true;
 			} : null);
-			toolMod = title == null ? null : StepKit.ToolMod(mo2, profile, title);
-			if (toolMod != null) {
-				StepKit.NoPluginIn(mo2, toolMod, tool);
-				Files.WriteAtomic(SwitchRecord(a_setup), SwitchText(toolMod, mo2, a_setup.Profile));
-				if (!Inside(toolMod, true, a_ct)) {
-					profile.SetMods([toolMod], [], a_log);
-				}
+			pending = title == null ? null : StepKit.ToolMod(mo2, profile, title);
+			if (pending != null) {
+				StepKit.NoPluginIn(mo2, pending, tool);
 			}
 		}
 		var started = false;
 		try {
+			// the tool's mod switched on inside the put-back's reach: a Stop or a failure while it is switched (or after) still
+			// switches it off again below, and the record is written first so a cut-off put-back leaves it to the next run
+			if (pending != null) {
+				Files.WriteAtomic(SwitchRecord(a_setup), SwitchText(pending, mo2, a_setup.Profile));
+				toolMod = pending;
+				if (!Inside(toolMod, true, a_ct)) {
+					profile.SetMods([toolMod], [], a_log);
+				}
+			}
 			using var proc = title != null ? control.RunExecutable(title, image, null, a_ct, TimeSpan.FromMinutes(5)) : Mo2Control.Open(OpenFasterNgio(control, window, a_ct), image);
 			started = true;
 			a_log.Say($"{tool} is open - set it up as you want it, save, and close it");
