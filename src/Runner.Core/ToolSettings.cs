@@ -335,7 +335,11 @@ public static partial class ToolSettings
 				if (!here) {
 					continue;
 				}
-				if (mod != "" && a_profile.IsOn(mod)) {
+				// switched off inside an open Mod Organizer whatever the file says: the file can still read off while Mod Organizer
+				// holds the mod on and has not written it yet (a set up cut off right after the switch) - switching it off there is
+				// harmless when it is off already, and settles both its list and its file
+				var wasOn = mod != "" && a_profile.IsOn(mod);
+				if (mod != "" && (a_switchOff != null || wasOn)) {
 					if (a_switchOff != null) {
 						if (!a_switchOff(mod)) {
 							throw new IOException("Mod Organizer did not switch it off");
@@ -344,7 +348,9 @@ public static partial class ToolSettings
 						a_profile.SetMods([], [mod], a_log);
 						wrote = true;
 					}
-					a_log.Warn($"the mod \"{mod}\" was left on when learning a tool's settings was cut off - it is off again");
+					if (wasOn) {
+						a_log.Warn($"the mod \"{mod}\" was left on when learning a tool's settings was cut off - it is off again");
+					}
 				}
 				undone.Add(record);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or KeyNotFoundException) {
@@ -534,6 +540,11 @@ public static partial class ToolSettings
 		try {
 			// the tool's mod switched on inside the put-back's reach: a Stop or a failure while it is switched (or after) still
 			// switches it off again below, and the record is written first so a cut-off put-back leaves it to the next run
+			// read again right before the switch: a player who ticked the mod since the first read keeps it, and the put-back
+			// never switches off a tick that was not this attempt's
+			if (pending != null && profile.IsOn(pending)) {
+				pending = null;
+			}
 			if (pending != null) {
 				Files.WriteAtomic(SwitchRecord(a_setup), SwitchText(pending, mo2, a_setup.Profile));
 				toolMod = pending;

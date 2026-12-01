@@ -221,7 +221,7 @@ public static class RunnerErrors
 		E("TR-429", "the game did not run", "DevBench, the mod the in-game steps work through, answered one of the step's calls with an error.",
 			"Update DevBench and make sure it is ticked in this profile, then run again from this step. If it fails the same way, send a bug report with this run (History > Help me report a bug)."),
 		E("TR-430", "has no window to set it up in|runs no window of its own", "This step's tool has no window to set it up in.",
-			"Its options are the ones on the step's page in Settings > Steps."),
+			"Its options are on the step's page in Settings > Steps, and its command-line options on Settings > Command line."),
 		E("TR-431", "would not list the running programs", "Windows did not hand over its list of running programs, so the step could not tell whether the game is open.",
 			"Run again from this step in a moment. If it keeps happening, a security program is in the way: allow Tool Runner in it."),
 		E("TR-432", "could not be held by this program", "Windows would not let this program hold a program the run started - as it does when that program runs as administrator and this one does not.",

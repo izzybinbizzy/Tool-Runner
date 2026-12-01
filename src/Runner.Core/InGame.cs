@@ -481,7 +481,7 @@ public static partial class InGame
 			}
 			var mine = NewestPlayerSave(a_ctx.Profile, OurRuns(a_ctx), Character(a_ctx));
 			return $"your newest save \"{newest}\" was made by this run's game (in QASmoke, DynDOLOD maybe off) - to play, load a save made while playing" +
-				(mine != null ? $" (\"{mine}\" is the newest)" : "") + ", never one a run made";
+				(mine != null ? $" (\"{mine}\" is the newest)" : "") + " or a run's \"ready to play\" save, never one of its other saves";
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			return null;
 		}

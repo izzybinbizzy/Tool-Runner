@@ -1004,9 +1004,15 @@ public static class SettingsPanel
 					s_showLearn?.Invoke();
 					status.Text = WindowWords.F($"opening {name} ...");
 					// (settings learned before this attempt stay in use when the window saves nothing - read now, not when the page was drawn)
-					var hadLearned = ToolSettings.Load(setupNow, stepKey) != null;
+					var hadLearned = false;
 					ToolOpen.Result result;
 					try {
+						// (inside the cleanup's reach: a record another program holds open must not leave this button stuck)
+						try {
+							hadLearned = ToolSettings.Load(setupNow, stepKey) != null;
+						} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+							hadLearned = false;
+						}
 						using (a_w.Working(WindowWords.F($"{name} is open to learn the settings"))) {
 							result = await now.Go(setupNow, stepKey,
 								why => Ask.Show(a_w, WindowWords.F($"{name} cannot open yet"), $"{ToolsDialog.Capital(why)}.\n\n" +
@@ -1399,13 +1405,16 @@ public static class SettingsPanel
 			return WindowWords.Word("Find a setting - type a word (Ctrl+F)");
 		}
 		var others = StepsWith(a_steps, a_q, a_open);
+		var commands = StepsWith(a_steps, a_q, -1, true);
 		return (a_hits == 0 ? WindowWords.Word("No setting here has that word.") : WindowWords.Format("{0} setting(s) found.", a_hits)) +
-			(others.Count == 0 ? "" : " " + WindowWords.Format("Also in the settings of: {0} (pick it on the Steps page).", string.Join(", ", others)));
+			(others.Count == 0 ? "" : " " + WindowWords.Format("Also in the settings of: {0} (pick it on the Steps page).", string.Join(", ", others))) +
+			(commands.Count == 0 ? "" : " " + WindowWords.Format("In the command-line settings of: {0} (the Command line page).", string.Join(", ", commands)));
 	}
 
 	// the steps (all but a_skip) whose settings hold a_q - in a setting's name, its label (in English and as the step editor
-	// shows it, in the window's language) or its value
-	public static List<string> StepsWith(IReadOnlyList<JsonObject> a_steps, string a_q, int a_skip)
+	// shows it, in the window's language) or its value. a_commandLine: their command-line settings instead, by name or value (the
+	// Command line page shows every step's, and its search finds them by their labels only)
+	public static List<string> StepsWith(IReadOnlyList<JsonObject> a_steps, string a_q, int a_skip, bool a_commandLine = false)
 	{
 		bool Has(string? a_t) => (a_t ?? "").Contains(a_q, StringComparison.OrdinalIgnoreCase);
 		// a setting's label as the window shows it: its English words, and the words of the language in use
@@ -1418,10 +1427,12 @@ public static class SettingsPanel
 		if (a_q.Trim() == "") {
 			return [];
 		}
-		// (a step's command-line settings are rows of the Command line page, every step's at once: the search finds them there
-		// and counts them among its hits, so they never send the player to the Steps page)
-		return a_steps.Select((s, i) => (s, i)).Where(x => x.i != a_skip && x.s["settings"] is JsonObject o &&
-				o.Any(p => !CommandKeys.Contains(p.Key) && (Has(p.Key) || Named(p.Key, Setup.Str(x.s, "step") ?? "") || Holds(p.Value))))
+		// (a step's command-line settings are rows of the Command line page, not of the Steps page: they never send the player
+		// to the Steps page, and are named on their own with a_commandLine)
+		return a_steps.Select((s, i) => (s, i)).Where(x => (a_commandLine || x.i != a_skip) && x.s["settings"] is JsonObject o &&
+				o.Any(p => a_commandLine
+					? CommandKeys.Contains(p.Key) && (Has(p.Key) || Holds(p.Value))
+					: !CommandKeys.Contains(p.Key) && (Has(p.Key) || Named(p.Key, Setup.Str(x.s, "step") ?? "") || Holds(p.Value))))
 			.Select(x => StepCatalog.Name(Setup.Str(x.s, "step") ?? "")).Distinct(StringComparer.Ordinal).ToList();
 	}
 

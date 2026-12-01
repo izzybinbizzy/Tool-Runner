@@ -9150,6 +9150,10 @@ public static class Program
 		// a command-line setting is a row of the Command line page, found and counted there: never a step to open on the Steps page
 		Equal("", string.Join(", ", ToolRunner.App.SettingsPanel.StepsWith(steps, "--overwrite", -1)), "a command-line setting's value");
 		Equal("", string.Join(", ", ToolRunner.App.SettingsPanel.StepsWith(steps, "fasterngio_args", -1)), "or its name");
+		// and found among the command-line settings, by its value or its name (the Command line page's search reads labels only)
+		Equal("Grass cache", string.Join(", ", ToolRunner.App.SettingsPanel.StepsWith(steps, "--overwrite", -1, true)), "a command-line value is found there");
+		Equal("Grass cache", string.Join(", ", ToolRunner.App.SettingsPanel.StepsWith(steps, "fasterngio_args", 3, true)), "and its name, whichever step is open");
+		Equal("", string.Join(", ", ToolRunner.App.SettingsPanel.StepsWith(steps, "texgen out", -1, true)), "never a setting of the Steps page");
 		Equal("DynDOLOD", string.Join(", ", ToolRunner.App.SettingsPanel.StepsWith(steps, "solstheim", -1)), "a list's item, any case");
 		Equal("TexGen", string.Join(", ", ToolRunner.App.SettingsPanel.StepsWith(steps, "output_mod", -1)), "a setting's own name");
 		Equal("", string.Join(", ", ToolRunner.App.SettingsPanel.StepsWith(steps, "TexGen Output", 0)), "never the step already open");
