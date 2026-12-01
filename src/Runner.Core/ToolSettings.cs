@@ -278,6 +278,8 @@ public static partial class ToolSettings
 
 	// how long putting that mod back may wait for Mod Organizer to close after a Stop (the offline tests shorten it)
 	public static TimeSpan PutBackWait { get; set; } = TimeSpan.FromSeconds(30);
+	// how long a mod switched inside an open Mod Organizer may take to reach the profile's file (its delayed writer)
+	public static TimeSpan SwitchWritten { get; set; } = TimeSpan.FromSeconds(15);
 
 	// what a record holds: the mod, then the Mod Organizer and the profile it was switched on in (an older record holds the mod
 	// alone - it is its own setup's)
@@ -485,9 +487,27 @@ public static partial class ToolSettings
 		var inside = keepOpen && companion;
 		// a mod switched inside the open Mod Organizer; when its companion does not do it (an older Tools menu entry), the plain
 		// rule: Mod Organizer closes and the profile's file is written (false: written that way)
+		// Mod Organizer's answer is its list in memory; the profile's file follows through its delayed writer. Done only once the
+		// file says so too: a Mod Organizer that closed or crashed before writing it would leave the record gone and the tick kept
+		bool OnDisk(string a_mod, bool a_on, CancellationToken a_token)
+		{
+			var clock = System.Diagnostics.Stopwatch.StartNew();
+			while (clock.Elapsed < SwitchWritten) {
+				try {
+					if (profile.IsOn(a_mod) == a_on) {
+						return true;
+					}
+				} catch (IOException) {
+					// (Mod Organizer writing it this moment)
+				}
+				a_token.WaitHandle.WaitOne(200);
+				a_token.ThrowIfCancellationRequested();
+			}
+			return false;
+		}
 		bool Inside(string a_mod, bool a_on, CancellationToken a_token)
 		{
-			if (inside && control.SwitchInside(a_mod, a_on, a_token)) {
+			if (inside && control.SwitchInside(a_mod, a_on, a_token) && OnDisk(a_mod, a_on, a_token)) {
 				return true;
 			}
 			if (inside) {
