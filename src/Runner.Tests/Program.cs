@@ -11967,14 +11967,18 @@ public static class Program
 					Thread.Sleep(20);
 				}
 			});
-			var withIt = new Mo2Control(mo2, "Test", RunLog.Null) { RunningProbe = () => true, CompanionOn = true };
-			Check(!withIt.SwitchInside("Tool Mod", true, CancellationToken.None), "a companion from before this ask answers \"ok\": no switch");
-			Volatile.Write(ref answerWith, "set 1");
-			Check(withIt.SwitchInside("Tool Mod", true, CancellationToken.None), "the companion says the mod is on now: switched inside");
-			Check(asked.LastOrDefault() == "set 1 Tool Mod", "what was asked: " + (asked.LastOrDefault() ?? "nothing"));
-			Check(!withIt.SwitchInside("Tool Mod", false, CancellationToken.None), "asked off, still on: no switch");
-			stop.Cancel();
-			answering.Wait();
+			// (the stand-in companion is stopped whatever a check below throws, so a failure never leaves it running)
+			try {
+				var withIt = new Mo2Control(mo2, "Test", RunLog.Null) { RunningProbe = () => true, CompanionOn = true };
+				Check(!withIt.SwitchInside("Tool Mod", true, CancellationToken.None), "a companion from before this ask answers \"ok\": no switch");
+				Volatile.Write(ref answerWith, "set 1");
+				Check(withIt.SwitchInside("Tool Mod", true, CancellationToken.None), "the companion says the mod is on now: switched inside");
+				Check(asked.LastOrDefault() == "set 1 Tool Mod", "what was asked: " + (asked.LastOrDefault() ?? "nothing"));
+				Check(!withIt.SwitchInside("Tool Mod", false, CancellationToken.None), "asked off, still on: no switch");
+			} finally {
+				stop.Cancel();
+				answering.Wait();
+			}
 			Equal(0, Directory.GetFiles(folder).Length, "nothing left behind");
 		} finally {
 			Mo2Control.CompanionRefresh = waitWas;
