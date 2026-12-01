@@ -294,8 +294,9 @@ public static partial class ToolSettings
 	// by the other as the player's own tick and kept on at every put-back. A record that cannot be undone stops what asked,
 	// for the same reason - and so that a later Learn never writes over a record that still stands.
 	// a_readBack: with Mod Organizer held open, what was switched off is read back into it BEFORE any record goes - a read back
-	// that fails leaves Mod Organizer holding the mod on, and only the record switches it off later
-	public static void UndoLeftSwitch(Setup a_setup, Profile a_profile, RunLog a_log, Action? a_readBack = null)
+	// that fails leaves Mod Organizer holding the mod on, and only the record switches it off later. a_switchOff: the mod is
+	// switched off inside the open Mod Organizer instead (nothing written under it); its record goes once Mod Organizer did it
+	public static void UndoLeftSwitch(Setup a_setup, Profile a_profile, RunLog a_log, Action? a_readBack = null, Func<string, bool>? a_switchOff = null)
 	{
 		var own = SwitchRecord(a_setup);
 		List<string> records;
@@ -333,8 +334,14 @@ public static partial class ToolSettings
 					continue;
 				}
 				if (mod != "" && a_profile.IsOn(mod)) {
-					a_profile.SetMods([], [mod], a_log);
-					wrote = true;
+					if (a_switchOff != null) {
+						if (!a_switchOff(mod)) {
+							throw new IOException("Mod Organizer did not switch it off");
+						}
+					} else {
+						a_profile.SetMods([], [mod], a_log);
+						wrote = true;
+					}
 					a_log.Warn($"the mod \"{mod}\" was left on when learning a tool's settings was cut off - it is off again");
 				}
 				undone.Add(record);
@@ -453,10 +460,11 @@ public static partial class ToolSettings
 		var control = new Mo2Control(mo2, a_setup.Profile, a_log) { AllowCloseTheirs = true };
 		var keepOpen = KeepsOpen(a_setup, mo2, s, control, out var companion);
 		if (keepOpen && companion) {
-			// the profile may be written while it stays open: the companion reads it back in before the tool starts. A companion
-			// that does not answer (Mod Organizer started before its menu entry was added) leaves the plain rule
+			// a mod the tool needs is switched inside the open Mod Organizer by the companion: Mod Organizer itself sets it, nothing
+			// is written into the profile's files under it, and a tick the player makes meanwhile is never written over. A
+			// companion that does not answer (Mod Organizer started before its menu entry was added) leaves the plain rule
 			control.CompanionOn = true;
-			if (!control.Hold(a_ct)) {
+			if (!Companion.Ask(mo2, a_setup.Profile, "ping", Mo2Control.CompanionPing, a_ct)) {
 				control.CompanionOn = false;
 				companion = false;
 				keepOpen = NothingToWrite(a_setup, mo2, s);
@@ -467,28 +475,43 @@ public static partial class ToolSettings
 			control.Close(null, a_ct);
 		}
 		if (keepOpen) {
-			a_log.Detail($"Mod Organizer is open: {tool} opens through it{(companion ? " (the companion reads any change of the mod list back in)" : "")}");
+			a_log.Detail($"Mod Organizer is open: {tool} opens through it{(companion ? " (a mod it needs is switched inside Mod Organizer)" : "")}");
 		}
 		// a tool inside a switched-off mod: Mod Organizer cannot start it from there, so that mod is on while the tool is open (one
 		// holding a plugin is left to the player, as in a run). Only that mod is unticked after: what the player changed in Mod
 		// Organizer meanwhile stays
 		var profile = new Profile(mo2, a_setup.Profile, () => control.Running);
 		string? toolMod = null;
+		var inside = keepOpen && companion;
+		// a mod switched inside the open Mod Organizer; when its companion does not do it (an older Tools menu entry), the plain
+		// rule: Mod Organizer closes and the profile's file is written (false: written that way)
+		bool Inside(string a_mod, bool a_on, CancellationToken a_token)
+		{
+			if (inside && control.SwitchInside(a_mod, a_on, a_token)) {
+				return true;
+			}
+			if (inside) {
+				a_log.Warn($"Mod Organizer's companion did not switch \"{a_mod}\" (add the Tools menu entry again in Settings > Tools, then start Mod Organizer once) - Mod Organizer closes for it");
+				inside = false;
+				control.CompanionOn = false;
+				control.Close(null, a_token);
+			}
+			return false;
+		}
 		if (!keepOpen || companion) {
-			// held open: the mod switched off again is read into Mod Organizer before its record goes, then held again for the
-			// tool's own switch (a companion that stops answering leaves the plain rule: Mod Organizer closes)
-			UndoLeftSwitch(a_setup, profile, a_log, () => {
-				control.ReadBackInIfHeld(a_ct);
-				if (companion && !control.Hold(a_ct)) {
-					control.CompanionOn = false;
-					control.Close(null, a_ct);
+			UndoLeftSwitch(a_setup, profile, a_log, a_switchOff: inside ? mod => {
+				if (!Inside(mod, false, a_ct)) {
+					profile.SetMods([], [mod], a_log);
 				}
-			});
+				return true;
+			} : null);
 			toolMod = title == null ? null : StepKit.ToolMod(mo2, profile, title);
 			if (toolMod != null) {
 				StepKit.NoPluginIn(mo2, toolMod, tool);
 				Files.WriteAtomic(SwitchRecord(a_setup), SwitchText(toolMod, mo2, a_setup.Profile));
-				profile.SetMods([toolMod], [], a_log);
+				if (!Inside(toolMod, true, a_ct)) {
+					profile.SetMods([toolMod], [], a_log);
+				}
 			}
 		}
 		var started = false;
@@ -521,15 +544,14 @@ public static partial class ToolSettings
 					// Stop is never held up by Mod Organizer
 					using var quick = a_ct.IsCancellationRequested ? new CancellationTokenSource(PutBackWait) : null;
 					try {
-						// a Mod Organizer kept open by the companion stays open for this write too; else it closes first
-						if (!control.Hold(quick?.Token ?? a_ct)) {
+						// kept open with the companion: switched off inside Mod Organizer; else (or when Mod Organizer was closed meanwhile,
+						// or its companion does not do it) Mod Organizer closes first and the profile's file is written. The record goes
+						// only once the mod is off
+						if (!(inside && control.Running && Inside(toolMod, false, quick?.Token ?? a_ct))) {
+							control.CompanionOn = false;
 							control.Close(quick == null ? null : PutBackWait, quick?.Token ?? a_ct);
+							profile.SetMods([], [toolMod], a_log);
 						}
-						profile.SetMods([], [toolMod], a_log);
-						// kept open: the mod list just written is read back in, or Mod Organizer would write its old one over it. Only
-						// then the record goes: a read back that fails leaves Mod Organizer holding the list with the mod on, and the
-						// record is what lets the next run or tool set up switch it off again
-						control.ReadBackInIfHeld(quick?.Token ?? a_ct);
 						Files.Delete(SwitchRecord(a_setup));
 					} catch (OperationCanceledException) {
 						a_log.Warn($"the mod \"{toolMod}\" stays on until the next run or the next tool set up here - or untick it in Mod Organizer");

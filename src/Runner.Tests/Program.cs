@@ -10183,10 +10183,7 @@ public static class Program
 		Equal(0, Directory.GetFiles(folder).Length, "and nothing left behind");
 		var entry = Mo2MenuEntry.Text(@"D:\Tools\Tool Runner.exe");
 		Check(entry.Contains("self._mine(base, profile)", StringComparison.Ordinal), "the plugin answers only for its own instance and profile");
-		// "refresh" reads the lists back in without saving Mod Organizer's over them; "save" writes Mod Organizer's first (a tick the
-		// player just made), before a write of the program's
-		Check(entry.Contains("onNextRefresh", StringComparison.Ordinal) && entry.Contains("what in (\"refresh\", \"save\")", StringComparison.Ordinal) &&
-			entry.Contains("refresh(what == \"save\")", StringComparison.Ordinal), "the plugin reads the lists back in without saving them, and saves them first when asked to");
+		Check(entry.Contains("onNextRefresh", StringComparison.Ordinal) && entry.Contains("refresh(False)", StringComparison.Ordinal), "the plugin reads the lists back in, without saving its own over them");
 		Check(!Mo2MenuEntry.Present(mo2), "no entry yet");
 		Mo2MenuEntry.Add(mo2, @"D:\Tools\Tool Runner.exe");
 		Check(Mo2MenuEntry.Present(mo2), "the entry is there");
@@ -11936,16 +11933,51 @@ public static class Program
 		// without the option the old rule stands (the Tools menu entry alone changes nothing)
 		setup.Root["keepMo2Open"] = false;
 		Check(!ToolSettings.KeepsOpen(setup, mo2, inMod, open, out _), "the entry alone does not keep it open");
-		// a companion that answers nothing holds nothing open (Hold false): nothing is written under the open Mod Organizer
-		Mo2Control.CompanionPing = TimeSpan.FromMilliseconds(200);
+		// a mod switched inside the open Mod Organizer by its companion (Mod Organizer itself sets it, nothing written under it):
+		// only the answer that says the mod now stands that way counts - a silent companion, or one from before this ask (it
+		// answers "ok"), is no switch, and Mod Organizer still counts as open
+		var waitWas = Mo2Control.CompanionRefresh;
+		Mo2Control.CompanionRefresh = TimeSpan.FromMilliseconds(400);
 		try {
 			var silent = new Mo2Control(mo2, "Test", RunLog.Null) { RunningProbe = () => true, CompanionOn = true };
-			Check(!silent.Hold(CancellationToken.None) && silent.Running, "a silent companion: not held, and Mod Organizer still counts as open");
+			Check(!silent.SwitchInside("Tool Mod", true, CancellationToken.None) && silent.Running, "a silent companion: no switch, and Mod Organizer still counts as open");
 			var off = new Mo2Control(mo2, "Test", RunLog.Null) { RunningProbe = () => true };
-			Check(!off.Hold(CancellationToken.None), "the option off: never held");
+			Check(!off.SwitchInside("Tool Mod", true, CancellationToken.None), "the option off: never switched inside");
+			var folder = Path.Combine(f.Instance, "plugins", "data", "ToolRunner");
+			Directory.CreateDirectory(folder);
+			var asked = new System.Collections.Concurrent.ConcurrentQueue<string>();
+			using var stop = new CancellationTokenSource();
+			var answerWith = "ok";
+			var answering = Task.Run(() => {
+				while (!stop.IsCancellationRequested) {
+					foreach (var ask in Directory.GetFiles(folder, "ask *.txt")) {
+						var id = Path.GetFileNameWithoutExtension(ask)[4..];
+						try {
+							var what = File.ReadAllText(ask).Split('\n')[0];
+							asked.Enqueue(what);
+							File.WriteAllText(Path.Combine(folder, $"done {id}.txt"), Volatile.Read(ref answerWith));
+							File.Delete(ask);
+						} catch (IOException) {
+						}
+					}
+					Thread.Sleep(20);
+				}
+			});
+			var withIt = new Mo2Control(mo2, "Test", RunLog.Null) { RunningProbe = () => true, CompanionOn = true };
+			Check(!withIt.SwitchInside("Tool Mod", true, CancellationToken.None), "a companion from before this ask answers \"ok\": no switch");
+			Volatile.Write(ref answerWith, "set 1");
+			Check(withIt.SwitchInside("Tool Mod", true, CancellationToken.None), "the companion says the mod is on now: switched inside");
+			Check(asked.LastOrDefault() == "set 1 Tool Mod", "what was asked: " + (asked.LastOrDefault() ?? "nothing"));
+			Check(!withIt.SwitchInside("Tool Mod", false, CancellationToken.None), "asked off, still on: no switch");
+			stop.Cancel();
+			answering.Wait();
+			Equal(0, Directory.GetFiles(folder).Length, "nothing left behind");
 		} finally {
-			Mo2Control.CompanionPing = TimeSpan.FromSeconds(5);
+			Mo2Control.CompanionRefresh = waitWas;
 		}
+		var plugin = Mo2MenuEntry.Text(@"D:\Tools\Tool Runner.exe");
+		Check(plugin.Contains("mods.setActive(mod, flag == \"1\")", StringComparison.Ordinal) && plugin.Contains("mobase.ModState.ACTIVE", StringComparison.Ordinal),
+			"the plugin switches the mod in Mod Organizer itself and answers how it stands");
 		// Mod Organizer rewrites a mod's meta.ini at its update checks while a tool is open: never one of the tool's settings
 		Check(ToolSettings.IsModRecord(mo2, Path.Combine(f.Mods, "Tool Mod", "meta.ini")), "a mod's own meta.ini is Mod Organizer's record");
 		Check(!ToolSettings.IsModRecord(mo2, Path.Combine(f.Mods, "Tool Mod", "config", "meta.ini")), "a meta.ini deeper in a tool's folder is the tool's");

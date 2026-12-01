@@ -244,21 +244,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	public static TimeSpan CompanionPing { get; set; } = TimeSpan.FromSeconds(5);
 	public static TimeSpan CompanionRefresh { get; set; } = TimeSpan.FromMinutes(3);
 
-	// Mod Organizer held open for a write of the profile, closing nothing and waiting on nothing (a tool set up through the
-	// Mod Organizer the player has open): true once the companion answered and had Mod Organizer save its lists - a tick the
-	// player made a moment ago is on disk then, so the write builds on it and the read back after it cannot drop it; false
-	// when the option is off, Mod Organizer is not open, or the companion is silent - then nothing is written under it
-	public bool Hold(CancellationToken a_ct)
-	{
-		if (!CompanionOn || !IsRunning()) {
-			return false;
-		}
-		if (HeldOpen || Companion.Ask(Mo2, ProfileName, "ping", CompanionPing, a_ct) && Companion.Ask(Mo2, ProfileName, "save", CompanionRefresh, a_ct)) {
-			HeldOpen = true;
-			return true;
-		}
-		return false;
-	}
+	// a mod switched on or off inside the open Mod Organizer by the companion (Companion.Switch): false when the option is off,
+	// Mod Organizer is not open, or the companion did not do it (silent, or a plugin from before this ask)
+	public bool SwitchInside(string a_mod, bool a_on, CancellationToken a_ct) =>
+		CompanionOn && IsRunning() && Companion.Switch(Mo2, ProfileName, a_mod, a_on, CompanionRefresh, a_ct);
 
 	// what was written while it was held is read back in now (nothing when it was not held)
 	public void ReadBackInIfHeld(CancellationToken a_ct)
