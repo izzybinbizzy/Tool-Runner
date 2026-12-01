@@ -1003,6 +1003,8 @@ public static class SettingsPanel
 					s_learningSays = t => status.Text = t;
 					s_showLearn?.Invoke();
 					status.Text = WindowWords.F($"opening {name} ...");
+					// (settings learned before this attempt stay in use when the window saves nothing - read now, not when the page was drawn)
+					var hadLearned = ToolSettings.Load(setupNow, stepKey) != null;
 					ToolOpen.Result result;
 					try {
 						using (a_w.Working(WindowWords.F($"{name} is open to learn the settings"))) {
@@ -1023,7 +1025,7 @@ public static class SettingsPanel
 					s_learningSays = null;
 					var outcome = (result.Learned is { } l
 						? WindowWords.F($"Learned: {l.Files.Count} settings file(s) ({string.Join(", ", l.Files.Select(f => Path.GetFileName(f.Live)))}) - every run uses them.")
-						: result.How == ToolOpen.Ending.Failed ? WindowWords.Format("Not learned: {0}", result.Why) : WindowWords.Format("Not learned: {0}", ToolsDialog.Outcome(name, result, commandLineOnly))) + ToolsDialog.StillOn(now.StillOn);
+						: result.How == ToolOpen.Ending.Failed ? WindowWords.Format("Not learned: {0}", result.Why) : WindowWords.Format("Not learned: {0}", ToolsDialog.Outcome(name, result, commandLineOnly && !hadLearned))) + ToolsDialog.StillOn(now.StillOn);
 					s_showLearn?.Invoke();
 					// on the view that shows that step now, and on the main window's message line too (the settings window may be
 					// on another step by now, or closed)
