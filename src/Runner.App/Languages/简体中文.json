@@ -709,6 +709,7 @@
   "landscape textures": "地形贴图",
   "leave it alone - warn me only": "不动它——只提醒我",
   "leave it to me (unanswered, the step stops)": "留给我处理（未回答则步骤停止）",
+  "left as it is: {0} saved nothing new, so a run gives it the step's command-line options only": "保持原样：{0} 没有保存新内容，因此运行时只把该步骤的命令行选项传给它",
   "left as it is: {0} saved nothing new, so it runs with the settings it had": "保持原样：{0} 没有保存新内容，因此会按原有设置运行",
   "left out for a new game": "因是新游戏而跳过",
   "left out: a new game has no save to keep clean": "已跳过：新游戏没有需要保持干净的存档",

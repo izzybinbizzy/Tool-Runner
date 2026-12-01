@@ -709,6 +709,7 @@
   "landscape textures": "지형 텍스처",
   "leave it alone - warn me only": "건드리지 않기 - 경고만",
   "leave it to me (unanswered, the step stops)": "나에게 맡기기 (답이 없으면 단계가 멈춤)",
+  "left as it is: {0} saved nothing new, so a run gives it the step's command-line options only": "그대로 둠: {0}이(가) 새로 저장한 것이 없으므로 실행 시 단계의 명령줄 옵션만 전달됩니다",
   "left as it is: {0} saved nothing new, so it runs with the settings it had": "그대로 둠: {0}이(가) 새로 저장한 것이 없어 기존 설정으로 실행됩니다",
   "left out for a new game": "새 게임이라 건너뜀",
   "left out: a new game has no save to keep clean": "건너뜀: 새 게임에는 깨끗하게 유지할 세이브가 없음",

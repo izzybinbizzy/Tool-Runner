@@ -709,6 +709,7 @@
   "landscape textures": "地形テクスチャ",
   "leave it alone - warn me only": "触らない - 警告だけする",
   "leave it to me (unanswered, the step stops)": "自分に任せる (返答がなければステップは止まります)",
+  "left as it is: {0} saved nothing new, so a run gives it the step's command-line options only": "そのまま: {0} は新しく何も保存しなかったため、実行時にはステップのコマンドライン オプションだけが渡されます",
   "left as it is: {0} saved nothing new, so it runs with the settings it had": "そのまま: {0} は新しい内容を保存しなかったため、これまでの設定で動きます",
   "left out for a new game": "新しいゲームのため省略",
   "left out: a new game has no save to keep clean": "省略: 新しいゲームにはきれいに保つセーブがありません",

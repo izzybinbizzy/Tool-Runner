@@ -709,6 +709,7 @@
   "landscape textures": "textures de paysage",
   "leave it alone - warn me only": "ne pas y toucher - seulement m'avertir",
   "leave it to me (unanswered, the step stops)": "me la laisser (sans réponse, l'étape s'arrête)",
+  "left as it is: {0} saved nothing new, so a run gives it the step's command-line options only": "laissé tel quel : {0} n'a rien enregistré de nouveau, donc un traitement ne lui donne que les options de ligne de commande de l'étape",
   "left as it is: {0} saved nothing new, so it runs with the settings it had": "laissé tel quel : {0} n'a rien enregistré de nouveau, il fonctionne donc avec les réglages qu'il avait",
   "left out for a new game": "omise pour une nouvelle partie",
   "left out: a new game has no save to keep clean": "omise : une nouvelle partie n'a pas de sauvegarde à garder propre",

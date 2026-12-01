@@ -709,6 +709,7 @@
   "landscape textures": "текстуры ландшафта",
   "leave it alone - warn me only": "не трогать - только предупреждать",
   "leave it to me (unanswered, the step stops)": "оставить мне (без ответа шаг останавливается)",
+  "left as it is: {0} saved nothing new, so a run gives it the step's command-line options only": "оставлено как есть: {0} не сохранил ничего нового, поэтому запуск передаёт ему только параметры командной строки шага",
   "left as it is: {0} saved nothing new, so it runs with the settings it had": "оставлен как есть: {0} не сохранил ничего нового, поэтому работает с прежними настройками",
   "left out for a new game": "пропущен для новой игры",
   "left out: a new game has no save to keep clean": "пропущен: у новой игры нет сохранения, которое нужно держать чистым",

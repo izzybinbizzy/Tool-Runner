@@ -949,6 +949,7 @@ public static class SettingsPanel
 			if (ToolSettings.CanLearn(new StepSettings(o)) && a_vm.Setup is { } setupNow && IsFor(setupNow)) {
 				var learned = ToolSettings.Load(setupNow, stepKey);
 				var name = ToolSettings.ToolName(stepKey, new StepSettings(o));
+				var commandLineOnly = ToolSettings.IsFasterNgio(new StepSettings(o));
 				var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)a_w.FindResource("MutedText"), Margin = new Thickness(0, 4, 0, 6),
 					Text = learned == null ? WindowWords.Word(ToolSettings.IsFasterNgio(new StepSettings(o))
 							? "Settings not learned yet: a run gives FasterNGIO the step's command-line options only."
@@ -1022,7 +1023,7 @@ public static class SettingsPanel
 					s_learningSays = null;
 					var outcome = (result.Learned is { } l
 						? WindowWords.F($"Learned: {l.Files.Count} settings file(s) ({string.Join(", ", l.Files.Select(f => Path.GetFileName(f.Live)))}) - every run uses them.")
-						: result.How == ToolOpen.Ending.Failed ? WindowWords.Format("Not learned: {0}", result.Why) : WindowWords.Format("Not learned: {0}", ToolsDialog.Outcome(name, result))) + ToolsDialog.StillOn(now.StillOn);
+						: result.How == ToolOpen.Ending.Failed ? WindowWords.Format("Not learned: {0}", result.Why) : WindowWords.Format("Not learned: {0}", ToolsDialog.Outcome(name, result, commandLineOnly))) + ToolsDialog.StillOn(now.StillOn);
 					s_showLearn?.Invoke();
 					// on the view that shows that step now, and on the main window's message line too (the settings window may be
 					// on another step by now, or closed)

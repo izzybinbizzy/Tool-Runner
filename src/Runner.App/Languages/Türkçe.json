@@ -709,6 +709,7 @@
   "landscape textures": "arazi dokuları",
   "leave it alone - warn me only": "dokunma - yalnızca uyar",
   "leave it to me (unanswered, the step stops)": "bana bırak (yanıtlanmazsa adım durur)",
+  "left as it is: {0} saved nothing new, so a run gives it the step's command-line options only": "olduğu gibi bırakıldı: {0} yeni bir şey kaydetmedi, bu yüzden bir çalıştırma ona yalnızca adımın komut satırı seçeneklerini verir",
   "left as it is: {0} saved nothing new, so it runs with the settings it had": "olduğu gibi bırakıldı: {0} yeni bir şey kaydetmedi, bu yüzden sahip olduğu ayarlarla çalışır",
   "left out for a new game": "yeni oyun için atlandı",
   "left out: a new game has no save to keep clean": "atlandı: yeni bir oyunun temiz tutulacak kaydı yok",

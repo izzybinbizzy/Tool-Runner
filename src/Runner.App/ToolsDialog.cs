@@ -17,6 +17,7 @@ public static class ToolsDialog
 		public required TextBlock State { get; init; }
 		public required Button Open { get; init; }
 		public bool SetUp { get; set; }
+		public bool CommandLineOnly { get; init; }
 	}
 
 	// what a tool's row says about it
@@ -25,16 +26,20 @@ public static class ToolsDialog
 		: WindowWords.F($"set up {a_learned.At.ToLocalTime().ToString("MMM d HH:mm", InvariantCulture)} - every run uses those settings");
 
 	// what it says once its window has closed. a_error: why its settings were not kept (null: they were)
-	public static string AfterItsWindow(string a_name, ToolSettings.Learned? a_learned, string? a_error) =>
+	// a_commandLineOnly: a tool whose command line reads nothing of its window's file (FasterNGIO) - left as it is, a run gives it
+	// the step's command-line options alone, never what its window last saved
+	public static string AfterItsWindow(string a_name, ToolSettings.Learned? a_learned, string? a_error, bool a_commandLineOnly = false) =>
 		a_learned != null ? WindowWords.F($"set up now ({a_learned.Files.Count} settings file(s) kept) - every run uses them") :
-		a_error != null && a_error.Contains(ToolSettings.SavedNothing, StringComparison.Ordinal) ? WindowWords.F($"left as it is: {a_name} saved nothing new, so it runs with the settings it had") :
+		a_error != null && a_error.Contains(ToolSettings.SavedNothing, StringComparison.Ordinal)
+			? a_commandLineOnly ? WindowWords.F($"left as it is: {a_name} saved nothing new, so a run gives it the step's command-line options only")
+				: WindowWords.F($"left as it is: {a_name} saved nothing new, so it runs with the settings it had") :
 		WindowWords.Format("not set up: {0}", a_error ?? WindowWords.Word("its window gave no settings"));
 
 	// what a tool's row says once its opening has ended, however it ended
-	public static string Outcome(string a_name, ToolOpen.Result a_r) => a_r.How switch {
+	public static string Outcome(string a_name, ToolOpen.Result a_r, bool a_commandLineOnly = false) => a_r.How switch {
 		ToolOpen.Ending.NotNow => WindowWords.F($"not opened: {a_r.Why} - close it, then set {a_name} up"),
 		ToolOpen.Ending.Stopped => a_r.Why ?? WindowWords.Word("stopped waiting"),
-		_ => AfterItsWindow(a_name, a_r.Learned, a_r.Why),
+		_ => AfterItsWindow(a_name, a_r.Learned, a_r.Why, a_commandLineOnly),
 	};
 
 	public static string Capital(string a_text) => a_text.Length == 0 ? a_text : char.ToUpperInvariant(a_text[0]) + a_text[1..];
@@ -106,7 +111,7 @@ public static class ToolsDialog
 			grid.Children.Add(state);
 			grid.Children.Add(open);
 			list.Children.Add(grid);
-			rows.Add(new Row { Step = tool.Step, Name = tool.Name, State = state, Open = open, SetUp = tool.Learned != null });
+			rows.Add(new Row { Step = tool.Step, Name = tool.Name, State = state, Open = open, SetUp = tool.Learned != null, CommandLineOnly = tool.CommandLineOnly });
 		}
 		if (rows.Count == 0) {
 			list.Children.Add(new TextBlock { Text = "None of this setup's switched-on steps has a tool to set up.", TextWrapping = TextWrapping.Wrap });
@@ -187,7 +192,7 @@ public static class ToolsDialog
 					}));
 			}
 			opening = null;
-			a_r.State.Text = Outcome(a_r.Name, result) + StillOn(o.StillOn);
+			a_r.State.Text = Outcome(a_r.Name, result, a_r.CommandLineOnly) + StillOn(o.StillOn);
 			var learned = result.Learned;
 			if (learned != null) {
 				a_r.SetUp = true;

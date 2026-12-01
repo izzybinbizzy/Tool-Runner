@@ -709,6 +709,7 @@
   "landscape textures": "текстури ландшафту",
   "leave it alone - warn me only": "не чіпати - лише попереджати",
   "leave it to me (unanswered, the step stops)": "залишити мені (без відповіді крок зупиняється)",
+  "left as it is: {0} saved nothing new, so a run gives it the step's command-line options only": "залишено як є: {0} не зберіг нічого нового, тож запуск передає йому лише параметри командного рядка кроку",
   "left as it is: {0} saved nothing new, so it runs with the settings it had": "залишено як є: {0} не зберіг нічого нового, тому працює з попередніми налаштуваннями",
   "left out for a new game": "пропущено для нової гри",
   "left out: a new game has no save to keep clean": "пропущено: у нової гри немає збереження, яке треба тримати чистим",
