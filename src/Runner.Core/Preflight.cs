@@ -18,7 +18,7 @@ public static class Preflight
 		a_setup.EnabledSteps.Where(s => a_steps.Contains(s.Key)).SelectMany(OutputsOf)
 			.GroupBy(x => x.Mod, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1 && !g.All(x => x.Key is "xlodgen" or "acmos"))
 			.Select(g => new Issue("", true, $"{string.Join(" and ", g.Select(x => StepCatalog.Name(x.Key)).Distinct())} have the same output mod, \"{g.Key}\" - " +
-				"the one that runs later would move the other's new output into the backup: give each a mod of its own"));
+				"the one that runs later would move the other's new output into the backup: give each a separate output mod"));
 
 	// the mods a step builds: its output mod, and each shader cache's own (the shader step keeps them in its list of caches)
 	static IEnumerable<(string Key, string Mod)> OutputsOf(Setup.StepEntry a_s)
@@ -65,7 +65,7 @@ public static class Preflight
 			return outList;
 		}
 		if (InsideMo2()) {
-			outList.Add(new Issue("", true, "the runner was started from inside Mod Organizer - start it on its own (it closes and opens Mod Organizer itself)"));
+			outList.Add(new Issue("", true, "the runner was started from inside Mod Organizer - start it by itself (it closes and opens Mod Organizer itself)"));
 		}
 		// Skyrim Special Edition (the Anniversary Edition is the same game) and nothing else: a Mod Organizer that manages Skyrim VR,
 		// Enderal, the 2011 game or Fallout is told so before a tool is pointed at a game it was not made for
@@ -164,7 +164,7 @@ public static class Preflight
 					outList.Add(new Issue(key, true, $"its learned settings name a file outside their folder: {outside} is in none of the folders this tool's settings are " +
 						"learned from (has the tool moved?) - learn its settings again"));
 				} else if (ToolUpdates.Yours(a_mo2, s).Exe is { } exe && File.GetLastWriteTimeUtc(exe) > l.At) {
-					outList.Add(new Issue(key, false, "the tool was updated after its settings were learned - open its window once (Learn its settings) to check them"));
+					outList.Add(new Issue(key, false, "the tool was updated after its settings were learned - learn its settings again (Tools, at the top of the window) to check them"));
 				}
 			}
 		}

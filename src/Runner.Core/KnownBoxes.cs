@@ -59,6 +59,6 @@ public static class KnownBoxes
 			var way = a_b.Buttons[DevBench.CloseIndex(a_b.Buttons, -1, a_b.Buttons.Count)];
 			return new(BoxMove.Press, way, $"the game shows a box this run does not know - {Describe(a_b)} - closed with \"{way}\"");
 		}
-		return new(BoxMove.Stop, null, $"the game shows a box this run does not know - {Describe(a_b)}. Answer it in the game once (or switch off what asks: the mod, or its own setting for that question), then run again from this step");
+		return new(BoxMove.Stop, null, $"the game shows a box this run does not know - {Describe(a_b)}. Answer it in the game once (or switch off what asks: the mod, or the mod's setting for that question), then run again from this step");
 	}
 }

@@ -303,11 +303,11 @@ public static class StepKit
 			         // (a run empties this folder into its backup: one that is, holds or lies in that backup would be moved into itself)
 			         (a_c.Setup.BackupDir, "this setup's backup folder") }) {
 			if (!string.IsNullOrEmpty(root) && (Files.IsUnder(a_dir, root) || Files.IsUnder(root, a_dir))) {
-				yield return new Issue(a_step, true, $"{a_label} {a_dir} is in (or holds) {what} - use an empty folder of its own");
+				yield return new Issue(a_step, true, $"{a_label} {a_dir} is in (or holds) {what} - use a separate empty folder");
 			}
 		}
 		if (KeptFolder(a_dir) is { } kept) {
-			yield return new Issue(a_step, true, $"{a_label} {a_dir} is (or holds) {kept} - a run empties this folder into its backup: use an empty folder of its own");
+			yield return new Issue(a_step, true, $"{a_label} {a_dir} is (or holds) {kept} - a run empties this folder into its backup: use a separate empty folder");
 		}
 	}
 

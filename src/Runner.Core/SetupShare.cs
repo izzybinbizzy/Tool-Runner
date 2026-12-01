@@ -45,7 +45,7 @@ public static partial class SetupShare
 		foreach (var set in a_setup.Steps.Where(s => s.Key == "pgpatcher").Select(s => new StepSettings(s.Settings).Str("settings")).OfType<string>()
 			         .Where(s => s.Trim() != "").Distinct(StringComparer.OrdinalIgnoreCase)) {
 			removed.Add($"the PGPatcher settings set \"{set}\" it names - its file is not in the copy: make one of that name beside the setup " +
-				$"(pgpatcher settings\\{set}.json), or name your own set");
+				$"(pgpatcher settings\\{set}.json), or name another set");
 		}
 		// the player's names masked in the values only - a key is the setup's own wording, and a name equal to one ("Steps") must
 		// not rename it; nor is a step's own key a name
@@ -244,7 +244,7 @@ public static partial class SetupShare
 		// (the program keeps files of its own beside the setups: a setup under one of their names was never listed, and was
 		// written over when a step next finished)
 		if (Setup.IsStore(dst)) {
-			return new(null, [$"\"{name}\" is the name of one of the program's own files"], true);
+			return new(null, [$"\"{name}\" is the name of one of Tool Runner's files"], true);
 		}
 		if (File.Exists(dst)) {
 			return new(null, ["a setup with that name exists: " + dst]);
@@ -280,11 +280,11 @@ public static partial class SetupShare
 			lines.Add("its backups and its scratch folder are kept where a new setup keeps them: " + a_data);
 		}
 		if (commands > 0) {
-			lines.Add($"its {commands} own command(s) to run before or after a run were taken out - a setup from elsewhere runs no command on this PC; add your own in Settings");
+			lines.Add($"the setup's {commands} command(s) to run before or after a run were taken out - a setup from elsewhere runs no command on this PC; add any wanted in Settings");
 		}
 		if (programs.Count > 0) {
 			// a setup from elsewhere starts no program the player did not point it at, and allows no add-on for them
-			lines.Add("taken out - set your own in Settings: " + string.Join("; ", programs));
+			lines.Add("taken out - set them in Settings: " + string.Join("; ", programs));
 		}
 		return new(dst, lines);
 	}

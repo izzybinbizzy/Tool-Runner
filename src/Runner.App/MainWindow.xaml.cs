@@ -468,7 +468,7 @@ public partial class MainWindow : Window
 		}
 		var warn = _vm.WarningsIfMovedTo(a_row, a_to);
 		if (warn.Count > 0 && !Ask.Show(this, "Out of the recommended order",
-			    WindowWords.Word("Moving this step breaks the order the tools' own instructions give. Things could go wrong if they run out of order:") + "\n\n• " +
+			    WindowWords.Word("Moving this step breaks the order the tools' instructions give. Things could go wrong if they run out of order:") + "\n\n• " +
 			    string.Join("\n• ", warn) + "\n\n" + WindowWords.Word("Move it anyway?"), "Move anyway", "Keep the order")) {
 			return;
 		}
@@ -806,7 +806,7 @@ public partial class MainWindow : Window
 		ShowLogHere(false);
 		LogHide.IsEnabled = false;
 		LogPop.Content = WindowWords.Word("_Bring back");
-		LogPop.ToolTip = WindowWords.Word("Closes the log's own window and shows the log here again (Ctrl+L brings that window forward)");
+		LogPop.ToolTip = WindowWords.Word("Closes the separate log window and shows the log here again (Ctrl+L brings that window forward)");
 		w.PreviewKeyDown += OnKeys;
 		w.Closed += (_, _) => {
 			_logWindow = null;
@@ -814,7 +814,7 @@ public partial class MainWindow : Window
 			_followOut = null;
 			LogHide.IsEnabled = true;
 			LogPop.Content = WindowWords.Word("Pop ou_t");
-			LogPop.ToolTip = WindowWords.Word("The log in a window of its own: size it, move it to another screen (Ctrl+L)");
+			LogPop.ToolTip = WindowWords.Word("The log in a separate window: size it, move it to another screen (Ctrl+L)");
 			if (!_closingAll) {
 				ShowLogHere(_logWasHere);
 			}
@@ -1120,7 +1120,7 @@ public partial class MainWindow : Window
 			report.IsEnabled = false;
 			try {
 				var zip = await Task.Run(() => BugReport.Make(AppPaths.Data, row == null ? null : Journal.Load(row.Folder), Path.Combine(AppPaths.Data, "Bug reports"), AppVersion));
-				if (Ask.Show(Over("history"), "Bug report made", WindowWords.F($"It is ready: {Path.GetFileName(zip)}") + "\n\n" + WindowWords.Word(row == null ? "It holds the program's own notes, the setup it ran and the versions of Windows, Mod Organizer, the game and each tool." : "It holds this run's logs and record, the setup it ran and the versions of Windows, Mod Organizer, the game and each tool.") + " " +
+				if (Ask.Show(Over("history"), "Bug report made", WindowWords.F($"It is ready: {Path.GetFileName(zip)}") + "\n\n" + WindowWords.Word(row == null ? "It holds Tool Runner's notes, the setup it ran and the versions of Windows, Mod Organizer, the game and each tool." : "It holds this run's logs and record, the setup it ran and the versions of Windows, Mod Organizer, the game and each tool.") + " " +
 				    WindowWords.Word("Your Windows user name and your PC's name are masked. Nothing was sent anywhere.") + "\n\n" +
 				    WindowWords.Word("To report the bug: open an issue on the program's GitHub page, say what happened and what you expected, and attach this zip."),
 				    "Show the zip and open the issue page", "Close")) {

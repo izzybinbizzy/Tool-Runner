@@ -5,7 +5,8 @@ out, delete this file from Mod Organizer's plugins folder.
 
 It is also the companion: a run that keeps Mod Organizer open (an option) writes "ask <id>.txt" into this plugin's data folder, naming the instance and
 profile it runs on. Only that Mod Organizer answers. "ping" is answered at once; "refresh" reads the mod and plugin lists back in, without saving them
-first, and is answered when that is over.
+first, and is answered when that is over; "set 1 <mod>" / "set 0 <mod>" switches that mod on or off in Mod Organizer itself (nothing written under it)
+and answers how the mod stands now and how it stood before ("set 1 was 0").
 """
 
 import os
@@ -47,11 +48,23 @@ class Entry(mobase.IPluginTool):
     def _folder(self):
         return os.path.join(self._org.pluginDataPath(), "ToolRunner")
 
-    def _answer(self, ask_id):
+    def _answer(self, ask_id, text="ok"):
         done = os.path.join(self._folder(), f"done {ask_id}.txt")
         with open(done + ".part", "w", encoding="utf-8") as f:
-            f.write("ok")
+            f.write(text)
         os.replace(done + ".part", done)
+
+    def _set(self, flag, mod):
+        """the mod switched on ("1") or off in Mod Organizer itself; the answer is how it stands afterwards and how it stood
+        before (Mod Organizer's list, which a tick reaches before the profile's file does)"""
+        mods = self._org.modList()
+        try:
+            was = bool(mods.state(mod) & mobase.ModState.ACTIVE)
+            mods.setActive(mod, flag == "1")
+            on = bool(mods.state(mod) & mobase.ModState.ACTIVE)
+        except Exception:
+            return "set ?"
+        return f"set {1 if on else 0} was {1 if was else 0}"
 
     def _mine(self, base, profile):
         here = os.path.normcase(os.path.normpath(self._org.basePath()))
@@ -84,6 +97,9 @@ class Entry(mobase.IPluginTool):
                     self._org.onNextRefresh(finished, False)
                     self._org.refresh(False)
                     return
+                if what.startswith("set ") and what[4:6] in ("1 ", "0 "):
+                    self._answer(ask_id, self._set(what[4], what[6:]))
+                    continue
                 self._answer(ask_id)
             except (OSError, ValueError):
                 self._refreshing = False

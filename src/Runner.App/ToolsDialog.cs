@@ -17,24 +17,29 @@ public static class ToolsDialog
 		public required TextBlock State { get; init; }
 		public required Button Open { get; init; }
 		public bool SetUp { get; set; }
+		public bool CommandLineOnly { get; init; }
 	}
 
 	// what a tool's row says about it
-	public static string StateOf(ToolSettings.Learned? a_learned) => a_learned == null
-		? "not set up yet - it runs with whatever its own window last saved"
+	public static string StateOf(ToolSettings.Learned? a_learned, bool a_commandLineOnly = false) => a_learned == null
+		? a_commandLineOnly ? "not set up yet - runs with the step's command-line options only" : "not set up yet - runs with the settings the tool last saved"
 		: WindowWords.F($"set up {a_learned.At.ToLocalTime().ToString("MMM d HH:mm", InvariantCulture)} - every run uses those settings");
 
 	// what it says once its window has closed. a_error: why its settings were not kept (null: they were)
-	public static string AfterItsWindow(string a_name, ToolSettings.Learned? a_learned, string? a_error) =>
+	// a_commandLineOnly: a tool whose command line reads nothing of its window's file (FasterNGIO) - left as it is, a run gives it
+	// the step's command-line options alone, never what its window last saved
+	public static string AfterItsWindow(string a_name, ToolSettings.Learned? a_learned, string? a_error, bool a_commandLineOnly = false) =>
 		a_learned != null ? WindowWords.F($"set up now ({a_learned.Files.Count} settings file(s) kept) - every run uses them") :
-		a_error != null && a_error.Contains(ToolSettings.SavedNothing, StringComparison.Ordinal) ? WindowWords.F($"left as it is: {a_name} saved nothing new, so it runs with the settings it had") :
+		a_error != null && a_error.Contains(ToolSettings.SavedNothing, StringComparison.Ordinal)
+			? a_commandLineOnly ? WindowWords.F($"left as it is: {a_name} saved nothing new, so a run gives it the step's command-line options only")
+				: WindowWords.F($"left as it is: {a_name} saved nothing new, so it runs with the settings it had") :
 		WindowWords.Format("not set up: {0}", a_error ?? WindowWords.Word("its window gave no settings"));
 
 	// what a tool's row says once its opening has ended, however it ended
-	public static string Outcome(string a_name, ToolOpen.Result a_r) => a_r.How switch {
+	public static string Outcome(string a_name, ToolOpen.Result a_r, bool a_commandLineOnly = false) => a_r.How switch {
 		ToolOpen.Ending.NotNow => WindowWords.F($"not opened: {a_r.Why} - close it, then set {a_name} up"),
 		ToolOpen.Ending.Stopped => a_r.Why ?? WindowWords.Word("stopped waiting"),
-		_ => AfterItsWindow(a_name, a_r.Learned, a_r.Why),
+		_ => AfterItsWindow(a_name, a_r.Learned, a_r.Why, a_commandLineOnly),
 	};
 
 	public static string Capital(string a_text) => a_text.Length == 0 ? a_text : char.ToUpperInvariant(a_text[0]) + a_text[1..];
@@ -76,9 +81,10 @@ public static class ToolsDialog
 		top.Children.Add(new TextBlock { Text = "SET UP YOUR TOOLS", Style = (Style)a_owner.FindResource("H1"), Margin = new Thickness(0, 0, 0, 6), FontSize = (double)a_owner.FindResource("SizeHeading1") });
 		top.Children.Add(new TextBlock {
 			Text = (a_beforeFirstRun ? WindowWords.F($"\"{a_setup.Name}\" has not run yet. ") : "") + WindowWords.Word(
-			       "Each tool has settings of its own - which worlds it builds, its presets, its options. Open a tool here, set it up in its own window the way every run " +
-			       "should use it, then save and close it: its settings are kept with this setup and used for every run. A tool you leave as it is runs with whatever its own " +
-			       "window last saved. ") + WindowWords.Word(a_beforeFirstRun ? "You can come back to this any time: Tools, at the top of the window." : "To change a tool's settings later, set it up again here."),
+			       "Every tool has settings - which worlds it builds, presets, options. Open a tool here, set it up the way every run should use it, then save " +
+			       "and close it: the settings are kept with this setup and used for every run. A tool left as it is runs with the settings it last saved. ") +
+				// FasterNGIO's command line reads nothing of its window's file: left as it is, it gets the step's options alone
+				(a_tools.Any(t => t.CommandLineOnly && t.Learned == null) ? WindowWords.Word("FasterNGIO left as it is gets the step's command-line options only. ") : "") + WindowWords.Word(a_beforeFirstRun ? "You can come back to this any time: Tools, at the top of the window." : "To change a tool's settings later, set it up again here."),
 			Style = (Style)a_owner.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 14),
 		});
 
@@ -92,10 +98,10 @@ public static class ToolsDialog
 		var list = new StackPanel();
 		foreach (var tool in a_tools) {
 			var name = new TextBlock { Text = tool.Name, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-			var state = new TextBlock { Text = StateOf(tool.Learned), Style = (Style)a_owner.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
+			var state = new TextBlock { Text = StateOf(tool.Learned, tool.CommandLineOnly), Style = (Style)a_owner.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
 				Margin = new Thickness(12, 0, 12, 0) };
 			var open = new Button { Content = WindowWords.Word(tool.Learned == null ? "Set it up" : "Set up again"), Style = (Style)a_owner.FindResource("Ghost"), VerticalAlignment = VerticalAlignment.Center,
-				ToolTip = WindowWords.F($"Opens {tool.Name} in its own window, through Mod Organizer (Mod Organizer is closed first if it is open)") };
+				ToolTip = WindowWords.F($"Opens {tool.Name} through Mod Organizer (an open Mod Organizer stays open when it can)") };
 			System.Windows.Automation.AutomationProperties.SetName(open, $"{open.Content}: {tool.Name}");
 			var grid = new Grid { Margin = new Thickness(0, 4, 0, 4) };
 			grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) });
@@ -107,10 +113,10 @@ public static class ToolsDialog
 			grid.Children.Add(state);
 			grid.Children.Add(open);
 			list.Children.Add(grid);
-			rows.Add(new Row { Step = tool.Step, Name = tool.Name, State = state, Open = open, SetUp = tool.Learned != null });
+			rows.Add(new Row { Step = tool.Step, Name = tool.Name, State = state, Open = open, SetUp = tool.Learned != null, CommandLineOnly = tool.CommandLineOnly });
 		}
 		if (rows.Count == 0) {
-			list.Children.Add(new TextBlock { Text = "None of this setup's switched-on steps has a tool with a window of its own to set up.", TextWrapping = TextWrapping.Wrap });
+			list.Children.Add(new TextBlock { Text = "None of this setup's switched-on steps has a tool to set up.", TextWrapping = TextWrapping.Wrap });
 		}
 
 		var turn = new Button { Content = "Set up each in _turn", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(0, 0, 10, 0),
@@ -188,7 +194,9 @@ public static class ToolsDialog
 					}));
 			}
 			opening = null;
-			a_r.State.Text = Outcome(a_r.Name, result) + StillOn(o.StillOn);
+			// (a FasterNGIO set up before keeps its learned settings when this window saved nothing: only one never set up gets the
+			// step's options alone)
+			a_r.State.Text = Outcome(a_r.Name, result, a_r.CommandLineOnly && !a_r.SetUp) + StillOn(o.StillOn);
 			var learned = result.Learned;
 			if (learned != null) {
 				a_r.SetUp = true;
@@ -222,7 +230,7 @@ public static class ToolsDialog
 			}
 			var todo = rows.Where(r => !r.SetUp).ToList();
 			if (todo.Count == 0) {
-				status.Text = WindowWords.Word("Every tool is set up already. To change one, use its own button.");
+				status.Text = WindowWords.Word("Every tool is set up already. To change one, press Set up again beside it.");
 				return;
 			}
 			walking = true;

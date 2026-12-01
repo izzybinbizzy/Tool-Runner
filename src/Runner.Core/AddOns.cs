@@ -31,7 +31,7 @@ public sealed record AddOn(string File, string ModDir, string Name, string Autho
 
 	// what the question to the player says
 	public string Says => $"{Name}, by {Author}.\n\nIt starts:  {ProgramPath}{ProgramSaid}" + (Arguments == "" ? "" : $"\nWith:  {Arguments}") +
-		$"\n\nWhat it writes goes into its own output mod, {Output}. It runs as any program does: this program cannot stop one that writes somewhere else, so allow only an add-on you trust." +
+		$"\n\nWhat it writes goes into the add-on's output mod, {Output}. It runs as any program does: this program cannot stop one that writes somewhere else, so allow only an add-on you trust." +
 		(Page == "" ? "" : $"\n\nIts page: {Page}");
 }
 
@@ -114,7 +114,7 @@ public static class AddOns
 		}
 		if (Text(o, "program") is { Length: > 0 } program) {
 			if (!RelativeInside(program) || !program.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) {
-				p.Add("\"program\" must be an .exe inside your mod, written from your mod's own folder (for example \"tools/MyPatcher.exe\")");
+				p.Add("\"program\" must be an .exe inside your mod, written from the mod's folder (for example \"tools/MyPatcher.exe\")");
 			} else if (a_modDir != null && !File.Exists(Path.Combine(a_modDir, program))) {
 				p.Add($"\"program\" names {program}, which is not in the mod");
 			}

@@ -60,7 +60,7 @@ public static partial class FasterArchives
 	public const string IniRel = @"SKSE\Plugins\FasterArchives.ini";
 	public const string SettingName = "fasterArchives";
 
-	public const string Asks = "Faster Archives asks what to do with the archives it can repack - choose in its own window (Cancel there puts it off); the run goes on by itself when that window has closed";
+	public const string Asks = "Faster Archives asks what to do with the archives it can repack - choose in Faster Archives' window (Cancel there puts it off); the run goes on by itself when that window has closed";
 	public const string LeftAtStop = "Faster Archives' window is left open (a repack is never cut off) - choose Cancel in it, or let it finish; Mod Organizer closes once that window has";
 	const string What = "Faster Archives closed the game to ask what to do with the archives it can repack (this is no crash)";
 	const string HowToPass = "set this setup to pass its offer over during a run (Settings > Game steps > Faster Archives' repack offer)";
@@ -172,7 +172,7 @@ public static partial class FasterArchives
 			}
 			return a_pids.All(mine.ContainsKey);
 		}
-		const string stillOpen = "its window is still open (the run could not tell that its own game opened it, so it is left alone): choose Cancel there, so that Mod Organizer can close";
+		const string stillOpen = "its window is still open (the run could not tell that the run's game opened it, so it is left alone): choose Cancel there, so that Mod Organizer can close";
 		var cpu = tools.Keys.ToDictionary(p => p, p => Procs.CpuOrNull(p) ?? TimeSpan.Zero);
 		List<int> Live() => tools.Where(t => Procs.StartTime(t.Key) == t.Value).Select(t => t.Key).ToList();
 		var sampled = Stopwatch.StartNew();
@@ -238,7 +238,7 @@ public static partial class FasterArchives
 		} else {
 			a_ctx.Log.Warn(What + ". Choose in its window; the run starts the game again when that window has closed.");
 		}
-		a_ctx.Log.Simple(repacking ? "Note: Faster Archives is repacking the game's archives - the run goes on when it has finished" : "Waiting for you: " + What + " - it waits for your choice in its own window",
+		a_ctx.Log.Simple(repacking ? "Note: Faster Archives is repacking the game's archives - the run goes on when it has finished" : "Waiting for you: " + What + " - it waits for your choice in Faster Archives' window",
 			repacking ? Level.Warn : Level.Error);
 		if (tools.Count == 0) {
 			a_ctx.Log.Detail("its window has closed already - starting the game again");
@@ -247,7 +247,7 @@ public static partial class FasterArchives
 		// (a part of a minute is a wait like any other; none at all is no wait, and the usual one stands)
 		var limit = TimeSpan.FromMinutes(a_s.Num("offer_wait_min", 30) is > 0 and var wait ? wait : 30);
 		// the band that says the run waits for the player, with no Done to press: the run goes on by itself
-		a_ctx.Activity(a_step, "Faster Archives asks for your choice in its own window");
+		a_ctx.Activity(a_step, "Faster Archives asks for your choice in its window");
 		a_ctx.Control.WaitingForPlayer?.Invoke(Asks);
 		var quiet = Stopwatch.StartNew();
 		try {
@@ -321,7 +321,7 @@ public static partial class FasterArchives
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			}
 		}
-		return Skip(a_setup) ? null : new Issue("", false, "Faster Archives is ticked: when it finds archives to repack it closes the game at its start and waits for your choice in its own window - " +
+		return Skip(a_setup) ? null : new Issue("", false, "Faster Archives is ticked: when it finds archives to repack it closes the game at its start and waits for your choice in its window - " +
 			"the run then waits for you. For a run nobody watches, let it repack once before the run, or " + HowToPass);
 	}
 }
@@ -416,7 +416,7 @@ public static partial class Crdw
 			When(a_setup) switch {
 				Renew.Always => "This setup has it make a new cache at every game start of the run and puts its setting back after each step.",
 				Renew.Never => "This setup leaves it alone: make its cache again after the run (its Mode set to CACHE for one game start), or let the run do it (Settings > Game steps > " + Name + ").",
-				_ => "The run has it make a new cache at its own game starts after it changed the game's files, and puts its setting back after each step.",
+				_ => "The run has it make a new cache at the run's game starts after it changed the game's files, and puts its setting back after each step.",
 			});
 	}
 

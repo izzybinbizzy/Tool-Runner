@@ -9,7 +9,7 @@ namespace ToolRunner;
 public sealed class ToolOpen : IDisposable
 {
 	// the offline tests answer for Mod Organizer and for the tool
-	public static Func<Setup, CancellationToken, string?> BusyLook { get; set; } = ToolSettings.WhyNotNow;
+	public static Func<Setup, string, CancellationToken, string?> BusyLook { get; set; } = ToolSettings.WhyNotNow;
 	public delegate ToolSettings.Learned LearnCall(Setup a_setup, string a_step, RunLog a_log, CancellationToken a_ct, Action<string> a_stillOn, Action a_opened);
 	public static LearnCall LearnWith { get; set; } = (s, step, log, ct, still, opened) => ToolSettings.Learn(s, step, log, ct, still, opened);
 
@@ -66,7 +66,7 @@ public sealed class ToolOpen : IDisposable
 	{
 		string? busy;
 		try {
-			busy = await Task.Run(() => BusyLook(a_setup, _stop.Token)).ConfigureAwait(true);
+			busy = await Task.Run(() => BusyLook(a_setup, a_step, _stop.Token)).ConfigureAwait(true);
 		} catch (OperationCanceledException) when (_stop.IsCancellationRequested) {
 			return new Result(Ending.Stopped, null, "stopped waiting - it was not opened");
 		} catch (Exception e) when (e is not OutOfMemoryException) {

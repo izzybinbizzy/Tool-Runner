@@ -77,14 +77,90 @@ public sealed class GrassStep : IStep
 	// command of its own would run something else than FasterNGIO. Refused, never escaped - a setup file can come from anyone
 	public static string? WrapperRefuses(string a_exe, string? a_args) =>
 		a_exe.IndexOfAny(['&', '|', '<', '>', '^', '"', '\r', '\n']) >= 0
-			? "FasterNGIO's program path holds a character that the command line it runs through would read as a command of its own (& | < > ^ \" or a line break) - move FasterNGIO to a folder whose path has none"
+			? "FasterNGIO's program path holds a character that the command line it runs through would read as a command (& | < > ^ \" or a line break) - move FasterNGIO to a folder whose path has none"
 			: (a_args ?? "").IndexOfAny(['&', '|', '<', '>', '^', '\r', '\n']) >= 0
-				? "FasterNGIO's arguments hold a character that the command line it runs through would read as a command of its own (& | < > ^ or a line break) - take it out of the step's \"fasterngio_args\""
+				? "FasterNGIO's arguments hold a character that the command line it runs through would read as a command (& | < > ^ or a line break) - take it out of the step's \"fasterngio_args\""
 				: null;
 
 	public static string WrapperText(string a_exe, string a_args, string a_outFile) =>
 		$"@echo off\r\nchcp 65001 >nul\r\necho started %DATE% %TIME% > \"{a_outFile}\"\r\n\"{a_exe.Replace("%", "%%", StringComparison.Ordinal)}\" {a_args} >> \"{a_outFile}\" 2>&1\r\n" +
 		$"set TRCODE=%ERRORLEVEL%\r\necho.>> \"{a_outFile}\"\r\necho exit code %TRCODE% >> \"{a_outFile}\"\r\n";
+
+	// What FasterNGIO's window was set to (its settings.ini, learned in "Set up your tools"), as its command line takes it: the
+	// command line reads none of the window's file, so each choice is passed as its option. Only values the window itself
+	// writes are passed (a hand-edited file cannot slip anything else into the command line); the paths it keeps are left to
+	// Mod Organizer, which gives FasterNGIO the profile's game, plugins and output folder
+	public static List<string> LearnedArgs(string a_settingsIni)
+	{
+		var v = new Dictionary<string, string>(StringComparer.Ordinal);
+		foreach (var raw in a_settingsIni.Replace("\r", "", StringComparison.Ordinal).Split('\n')) {
+			var line = raw.Trim();
+			var eq = line.IndexOf('=', StringComparison.Ordinal);
+			if (line.Length == 0 || line[0] is ';' or '#' || eq <= 0) {
+				continue;
+			}
+			// the first of a name counts, as FasterNGIO reads it
+			v.TryAdd(line[..eq].Trim(), line[(eq + 1)..].Trim());
+		}
+		var outList = new List<string>();
+		string? Get(string a_key) => v.GetValueOrDefault(a_key);
+		// (smooth is its default: only the other choice is passed)
+		if (Get("placement") == "vanilla") {
+			outList.Add("--placement vanilla");
+		}
+		if (Get("rejection") is "gpu" or "cpu" or "none") {
+			outList.Add("--reject " + Get("rejection"));
+		}
+		if (Get("overwrite") == "1") {
+			outList.Add("--overwrite");
+		}
+		if (Get("empty_cells") == "write") {
+			outList.Add("--write-empty-cells");
+		} else if (Get("empty_cells") == "skip") {
+			outList.Add("--skip-empty-cells");
+		}
+		if (Get("cap_quadrant_blades") == "0") {
+			outList.Add("--no-blade-cap");
+		}
+		if (Get("render_geometry") == "1") {
+			outList.Add("--render-geometry");
+		}
+		if (Get("seasons") is "on" or "off") {
+			outList.Add("--seasons " + Get("seasons"));
+		}
+		// "all", or the form ids the window's list was narrowed to (hex, as it writes them); an empty list is no choice
+		if (Get("world") is { } world) {
+			var ids = world.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+			if (world == "all") {
+				outList.Add("--world all");
+			} else if (ids.Length > 0 && ids.All(i => i.Length <= 8 && i.All(Uri.IsHexDigit))) {
+				outList.Add("--world " + string.Join(",", ids.Select(i => "0x" + i)));
+			}
+		}
+		return outList;
+	}
+
+	// the command line a run gives FasterNGIO: the window's learned choices, then the step's arguments. An option with a value
+	// typed on the step (--world, --reject, --placement, --seasons) stands over the window's, since FasterNGIO takes the later
+	// one; a switch the window turned on (--overwrite, --render-geometry, ...) has no "off" form and is changed in the window
+	// (Set up again). "--world all" when neither names the worlds
+	public static string Args(string? a_learnedIni, string? a_stepArgs)
+	{
+		var learned = a_learnedIni == null ? [] : LearnedArgs(a_learnedIni);
+		var own = a_stepArgs ?? (learned.Any(a => a.StartsWith("--world ", StringComparison.Ordinal)) ? "" : "--world all");
+		return string.Join(" ", learned.Append(own).Where(a => a.Trim() != ""));
+	}
+
+	// the learned settings.ini of FasterNGIO's window for this setup, as text (null: not set up)
+	static string? LearnedIni(RunContext a_ctx, string a_step)
+	{
+		if (ToolSettings.Load(a_ctx.Setup, a_step) is not { } l) {
+			return null;
+		}
+		var f = l.Files.FirstOrDefault(f => Path.GetFileName(f.Live).Equals("settings.ini", StringComparison.OrdinalIgnoreCase) && Files.IsUnder(f.Live, ToolSettings.FasterNgioSettingsDir));
+		var stored = f == null ? null : Path.Combine(ToolSettings.Folder(a_ctx.Setup, a_step), f.Stored);
+		return stored != null && File.Exists(stored) ? Files.ReadSharedText(stored) : null;
+	}
 
 	// the exit code the wrapper wrote as its own LAST line (null: it has not ended). The words "exit code" in a line of
 	// FasterNGIO's own - it reports its child processes - are not the end: read as the end, they closed a FasterNGIO still at work
@@ -115,7 +191,11 @@ public sealed class GrassStep : IStep
 		if (WrapperRefuses(exe, a_s.Str("fasterngio_args")) is { } refused) {
 			throw new StepFailedException(refused);
 		}
-		var args = (a_s.Str("fasterngio_args") ?? "--world all").Replace("%", "%%", StringComparison.Ordinal);
+		var learnedIni = LearnedIni(a_ctx, Key);
+		var args = Args(learnedIni, a_s.Str("fasterngio_args")).Replace("%", "%%", StringComparison.Ordinal);
+		if (learnedIni != null) {
+			a_ctx.Log.Detail("FasterNGIO runs with the settings set up in its window: " + args);
+		}
 		Files.WriteAtomic(cmd, WrapperText(exe, args, outFile), new System.Text.UTF8Encoding(false));
 		var image = Path.GetFileName(exe);
 		using (new Toggle(a_ctx, [], [mod], "the grass cache", a_ctx.Cancel)) {

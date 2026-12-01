@@ -244,6 +244,28 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	public static TimeSpan CompanionPing { get; set; } = TimeSpan.FromSeconds(5);
 	public static TimeSpan CompanionRefresh { get; set; } = TimeSpan.FromMinutes(3);
 
+	// a mod switched on or off inside the open Mod Organizer by the companion (Companion.Switch): false when the option is off,
+	// Mod Organizer is not open, or the companion did not do it (silent, or a plugin from before this ask). a_wasOn: Mod
+	// Organizer's list held the mod on before the switch
+	public bool SwitchInside(string a_mod, bool a_on, CancellationToken a_ct, out bool a_wasOn)
+	{
+		a_wasOn = false;
+		return CompanionOn && IsRunning() && Companion.Switch(Mo2, ProfileName, a_mod, a_on, CompanionRefresh, a_ct, out a_wasOn);
+	}
+
+	// what was written while it was held is read back in now (nothing when it was not held)
+	public void ReadBackInIfHeld(CancellationToken a_ct)
+	{
+		if (!HeldOpen) {
+			return;
+		}
+		if (IsRunning()) {
+			ReadBackIn(a_ct);
+		} else {
+			HeldOpen = false;
+		}
+	}
+
 	void ReadBackIn(CancellationToken a_ct)
 	{
 		if (!Companion.Ask(Mo2, ProfileName, "refresh", CompanionRefresh, a_ct)) {

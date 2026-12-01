@@ -48,7 +48,11 @@ public static class Companion
 
 	// true = answered; false = no answer within a_wait, and nothing is left behind. The question names the instance and profile: with several Mod Organizers
 	// open only the run's own may answer, or its lists would be read back into the wrong one
-	public static bool Ask(Mo2Instance a_mo2, string a_profile, string a_what, TimeSpan a_wait, CancellationToken a_ct)
+	public static bool Ask(Mo2Instance a_mo2, string a_profile, string a_what, TimeSpan a_wait, CancellationToken a_ct) =>
+		Answer(a_mo2, a_profile, a_what, a_wait, a_ct) != null;
+
+	// what the plugin wrote as its answer (null: none within a_wait). A plugin from before an ask was known answers it "ok"
+	public static string? Answer(Mo2Instance a_mo2, string a_profile, string a_what, TimeSpan a_wait, CancellationToken a_ct)
 	{
 		var folder = Folder(a_mo2);
 		var id = Guid.NewGuid().ToString("N");
@@ -59,16 +63,33 @@ public static class Companion
 			var sw = System.Diagnostics.Stopwatch.StartNew();
 			while (sw.Elapsed < a_wait) {
 				if (File.Exists(done)) {
-					return true;
+					try {
+						return File.ReadAllText(done).Trim();
+					} catch (IOException) {
+						// (written by a rename: there and whole, or not there yet)
+					}
 				}
 				a_ct.WaitHandle.WaitOne(100);
 				a_ct.ThrowIfCancellationRequested();
 			}
-			return false;
+			return null;
 		} finally {
 			Files.TryDelete(ask);
 			Files.TryDelete(done);
 		}
+	}
+
+	// A mod switched on or off INSIDE the open Mod Organizer, by Mod Organizer itself (its mod list's setActive): nothing is
+	// written into the profile's files under it and nothing has to be read back in, so a change the player makes in it at the
+	// same time is never written over. True only when the plugin says the mod now stands that way; a plugin from before this
+	// ask answers "ok", which is no. a_wasOn: the plugin says the mod already stood on in Mod Organizer's list before the switch
+	// (a tick that list holds before its delayed writer puts it in the profile's file)
+	public static bool Switch(Mo2Instance a_mo2, string a_profile, string a_mod, bool a_on, TimeSpan a_wait, CancellationToken a_ct, out bool a_wasOn)
+	{
+		var now = $"set {(a_on ? 1 : 0)}";
+		var answer = Answer(a_mo2, a_profile, $"{now} {a_mod}", a_wait, a_ct);
+		a_wasOn = answer == now + " was 1";
+		return answer == now || answer is not null && answer.StartsWith(now + " was ", StringComparison.Ordinal);
 	}
 }
 

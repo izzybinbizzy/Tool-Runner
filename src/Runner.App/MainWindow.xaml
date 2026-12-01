@@ -68,7 +68,7 @@
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
           <Button Content="_Check" Style="{StaticResource Nav}" Command="{Binding CheckCommand}" ToolTip="Checks every tool and setting before a run, and looks for updates (F5)"
                   AutomationProperties.AcceleratorKey="F5"/>
-          <Button Content="T_ools" Style="{StaticResource Nav}" Click="Tools_Click" ToolTip="Set up each tool of this setup in its own window - its settings are kept for every run"/>
+          <Button Content="T_ools" Style="{StaticResource Nav}" Click="Tools_Click" ToolTip="Set up each tool of this setup - the settings are kept for every run"/>
           <Button Content="_Queue" Style="{StaticResource Nav}" Click="Queue_Click" ToolTip="Run several setups one after another"/>
           <Button Content="_Settings" Style="{StaticResource Nav}" Click="Settings_Click" ToolTip="Settings, run history and themes (Ctrl+,)" AutomationProperties.AcceleratorKey="Ctrl+Comma"/>
         </StackPanel>
@@ -116,8 +116,10 @@
         <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="14,10">
           <StackPanel>
             <WrapPanel>
-              <Button Content="Move _up" Style="{StaticResource Ghost}" Click="Up_Click" ToolTip="Alt+Up" Margin="0,0,8,0"/>
-              <Button Content="Move do_wn" Style="{StaticResource Ghost}" Click="Down_Click" ToolTip="Alt+Down" Margin="0,0,8,0"/>
+              <Button Content="Move _up" Style="{StaticResource Ghost}" Click="Up_Click" ToolTip="Alt+Up" Margin="0,0,8,0" IsEnabled="{Binding CanMoveUp}"
+                      ToolTipService.ShowOnDisabled="True"/>
+              <Button Content="Move do_wn" Style="{StaticResource Ghost}" Click="Down_Click" ToolTip="Alt+Down" Margin="0,0,8,0" IsEnabled="{Binding CanMoveDown}"
+                      ToolTipService.ShowOnDisabled="True"/>
               <Button x:Name="UseOldButton" Content="{Binding UseOldLabel}" Style="{StaticResource Ghost}" Click="UseOld_Click"
                       ToolTip="The selected step is not run and the output its tool made before stays in your game. A box says first exactly what that means for this tool. Pressed again, the step is built anew."/>
             </WrapPanel>
@@ -143,12 +145,12 @@
               <Separator/>
               <MenuItem Header="{Binding UseOldLabel}" Click="UseOld_Click"/>
               <Separator/>
-              <MenuItem Header="Open its _settings" Click="StepSettings_Click" InputGestureText="Double-click"/>
-              <MenuItem Header="Open its output _mod's folder" Click="OpenOutput_Click"/>
-              <MenuItem Header="Open its tool's _page" Click="OpenToolPage_Click"/>
+              <MenuItem Header="Open _settings" Click="StepSettings_Click" InputGestureText="Double-click"/>
+              <MenuItem Header="Open the output _mod's folder" Click="OpenOutput_Click"/>
+              <MenuItem Header="Open the tool's Mod _Page" Click="OpenToolPage_Click"/>
               <Separator/>
-              <MenuItem Header="Move _up" Click="Up_Click"/>
-              <MenuItem Header="Move _down" Click="Down_Click"/>
+              <MenuItem Header="Move _up" Click="Up_Click" IsEnabled="{Binding CanMoveUp}"/>
+              <MenuItem Header="Move _down" Click="Down_Click" IsEnabled="{Binding CanMoveDown}"/>
             </ContextMenu>
           </ListBox.ContextMenu>
           <ListBox.ItemContainerStyle>
@@ -381,7 +383,7 @@
              its own that can be sized and put on another screen -->
           <DockPanel x:Name="LogHead" Margin="0,0,0,6">
             <Button DockPanel.Dock="Right" x:Name="LogPop" Content="Pop ou_t" Style="{StaticResource Ghost}" Click="LogPop_Click" Margin="8,0,0,0"
-                    ToolTip="The log in a window of its own: size it, move it to another screen (Ctrl+L)" AutomationProperties.AcceleratorKey="Ctrl+L"/>
+                    ToolTip="The log in a separate window: size it, move it to another screen (Ctrl+L)" AutomationProperties.AcceleratorKey="Ctrl+L"/>
             <Button DockPanel.Dock="Right" x:Name="LogHide" Content="Hide" Style="{StaticResource Ghost}" Click="LogHide_Click" Margin="14,0,0,0"
                     ToolTip="Hides the log here; the cards above take its room"/>
             <CheckBox DockPanel.Dock="Right" x:Name="Follow" Content="Follow" IsChecked="True" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
@@ -415,7 +417,7 @@
             <Run Text="{Binding GameText, Mode=OneWay}" Foreground="{DynamicResource Text}"/>
           </TextBlock>
           <TextBlock AutomationProperties.Name="{Binding CloseText}"
-                     ToolTip="A run is the engine's own and is stopped cleanly when the window closes; a put-back or an undo is this window's own work and is never cut off">
+                     ToolTip="A run is stopped cleanly when the window closes; a put-back or an undo is never cut off">
             <Run Text="●" Foreground="{Binding CloseKind, Converter={StaticResource KindBrush}}"/>
             <Run Text="{Binding CloseText, Mode=OneWay}" Foreground="{DynamicResource Text}"/>
           </TextBlock>

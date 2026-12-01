@@ -29,7 +29,7 @@ public abstract class LauncherStep : IStep
 	// The tool's window and its settings file are its author's and may change in any version, with no word to this program: a
 	// failure that comes from reading them is this program's to fix, and says so - its author is never sent the report
 	public static string OursToFix(string a_name) =>
-		$" This is Tool Runner's to fix, not {a_name}'s: a newer {a_name} may have changed its window or its settings file. Report it on Tool Runner's GitHub page, never on {a_name}'s own page.";
+		$" This is Tool Runner's to fix, not {a_name}'s: a newer {a_name} may have changed its window or its settings file. Report it on Tool Runner's GitHub page, never on {a_name}'s Mod Page.";
 
 	// the fields that decide what the tool reads and where it writes: one renamed in its settings file would leave this
 	// program's value unread, and the tool would build from whatever profile and into whatever folder it was last pointed at
@@ -329,7 +329,7 @@ public sealed class PgPatcherStep : IStep
 					manager["mo2instancedir"] = Path.GetDirectoryName(a_ctx.Mo2.IniPath)!;
 				}
 				Files.WriteAtomic(live, conf.ToJsonString(JsonWrite.Indented));
-				a_ctx.Log.Detail($"PGPatcher settings: {a_s.Str("settings") ?? "its own"} (output {mod})");
+				a_ctx.Log.Detail($"PGPatcher settings: {a_s.Str("settings") ?? "the ones saved in PGPatcher"} (output {mod})");
 			}
 			using (new Toggle(a_ctx, StepKit.ToolMods(a_ctx, a_s), [mod, .. a_s.List("disable_during")], "PGPatcher", a_ctx.Cancel)) {
 				try {

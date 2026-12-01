@@ -178,6 +178,14 @@ public static class QueueDialog
 		var down = new Button { Content = "Move _down", Style = (Style)a_owner.FindResource("Ghost") };
 		up.Click += (_, _) => Move(-1);
 		down.Click += (_, _) => Move(1);
+		// greyed where the selected setup cannot go that way (a button that does nothing when pressed is greyed)
+		void Moves()
+		{
+			up.IsEnabled = list.SelectedIndex > 0;
+			down.IsEnabled = list.SelectedIndex >= 0 && list.SelectedIndex < rows.Count - 1;
+		}
+		list.SelectionChanged += (_, _) => Moves();
+		Moves();
 		moves.Children.Add(up);
 		moves.Children.Add(down);
 		stack.Children.Add(moves);

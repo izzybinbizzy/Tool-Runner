@@ -259,8 +259,8 @@ class RootBuilderProfiles(mobase.IPluginTool):
                 answer = QMessageBox.question(None, TITLE, self.tr(
                     f"Your game folder holds {len(copies)} file(s) that are exact copies of files in a mod's Root folder - "
                     "Root Builder could not clear them after a game was closed (it held them open):\n\n")
-                    + names + self.tr("\n\nThey are not a preset. Send these game folder copies to the Recycle Bin? The mods keep "
-                    "their own copies, and Root Builder deploys them again only where those mods are ticked."))
+                    + names + self.tr("\n\nThey are not a preset. Send these game folder copies to the Recycle Bin? The files in "
+                    "the mods' Root folders stay, and Root Builder deploys them again only where those mods are ticked."))
                 if answer == QMessageBox.StandardButton.Yes:
                     n = self._core.remove_copies({rel: files[rel] for rel in copies},
                                                  reset_snapshot=any(rel in known for rel in copies))
@@ -282,7 +282,7 @@ class RootBuilderProfiles(mobase.IPluginTool):
         names = "\n".join(sorted(files)[:10]) + ("\n..." if len(files) > 10 else "")
         answer = QMessageBox.question(None, TITLE, self.tr(
             f"Your game folder holds {len(files)} preset file(s) that no ticked mod puts there, so every profile uses them:\n\n")
-            + names + self.tr("\n\nMove them into a mod of their own? You name the mod next. Profiles that tick it keep the "
+            + names + self.tr("\n\nMove them into a new mod? You name the mod next. Profiles that tick it keep the "
             "preset; the others stop seeing it. The game folder copies go to the Recycle Bin only after every copy is checked."))
         if answer != QMessageBox.StandardButton.Yes:
             state["declined"] = key

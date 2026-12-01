@@ -39,8 +39,9 @@ public static class NewSetupDialog
 		var exe = new TextBox();
 		var browse = new Button { Content = "Browse ...", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(8, 0, 0, 0) };
 		// a portable install keeps its instance beside the program; a normal install keeps one or more in %LOCALAPPDATA%\ModOrganizer
-		var instance = new ComboBox { DisplayMemberPath = "Key" };
-		var profile = new ComboBox();
+		// each greyed while it has nothing to pick (no Mod Organizer chosen yet, or one with no instance or profile)
+		var instance = new ComboBox { DisplayMemberPath = "Key", IsEnabled = false };
+		var profile = new ComboBox { IsEnabled = false };
 		var name = new TextBox();
 		var pattern = new TextBox { Text = "{output} - {profile}" };
 		var note = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
@@ -61,7 +62,7 @@ public static class NewSetupDialog
 			stack.Children.Add(d);
 		}
 		Row(WindowWords.Word("Mod Organizer's program (ModOrganizer.exe)"), exe, browse);
-		Row(WindowWords.Word("Its instance"), instance);
+		Row(WindowWords.Word("MO2 instance"), instance);
 		Row(WindowWords.Word("Profile"), profile);
 		Row(WindowWords.Word("Setup name"), name);
 		Row(WindowWords.Word("Output mod names ({output} and {profile} are filled in)"), pattern);
@@ -101,6 +102,7 @@ public static class NewSetupDialog
 			list.AddRange(Mo2Instance.GlobalInstances().Select(d => new KeyValuePair<string, string?>(Path.GetFileName(d), d)));
 			instance.ItemsSource = list;
 			instance.SelectedIndex = list.Count > 0 ? 0 : -1;
+			instance.IsEnabled = list.Count > 0;
 		}
 
 		string? InstanceDir() => instance.SelectedItem is KeyValuePair<string, string?> kv ? kv.Value : null;
@@ -108,11 +110,13 @@ public static class NewSetupDialog
 		void Fill()
 		{
 			profile.ItemsSource = null;
+			profile.IsEnabled = false;
 			note.Text = "";
 			try {
 				var mo2 = Mo2Instance.Load(Typed(), InstanceDir());
 				var list = mo2.Profiles().ToList();
 				profile.ItemsSource = list;
+				profile.IsEnabled = list.Count > 0;
 				profile.SelectedItem = list.Contains(mo2.SelectedProfile) ? mo2.SelectedProfile : list.FirstOrDefault();
 				note.Text = WindowWords.F($"Found {list.Count} profile(s), {mo2.Executables.Count} executable(s); game: {mo2.GameDir}");
 				note.Foreground = Brushes2.Get("Muted");
@@ -171,7 +175,7 @@ public static class NewSetupDialog
 				foreach (var r in rows) {
 					var line = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
 					if (r.State == ToolFinder.Found.Missing) {
-						var page = new Button { Content = "Its page", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(8, 0, 0, 0), ToolTip = r.Tool.Page };
+						var page = new Button { Content = "Mod Page", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(8, 0, 0, 0), ToolTip = r.Tool.Page };
 						page.Click += (_, _) => {
 							try {
 								System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(r.Tool.Page) { UseShellExecute = true })?.Dispose();
@@ -242,7 +246,7 @@ public static class NewSetupDialog
 			// (the program keeps files of its own beside the setups: a setup under one of their names was never listed, and
 			// was written over when a step next finished)
 			if (Setup.IsStore(file)) {
-				note.Text = WindowWords.Format("\"{0}\" is the name of one of the program's own files. Give the setup another name.", name.Text.Trim());
+				note.Text = WindowWords.Format("\"{0}\" is the name of one of Tool Runner's files. Give the setup another name.", name.Text.Trim());
 				note.Foreground = Brushes2.Get("Bad");
 				return;
 			}

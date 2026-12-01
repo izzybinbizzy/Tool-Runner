@@ -195,7 +195,7 @@ public static class LastRuns
 			},
 		};
 		if (a_s.LastDone is not { } d) {
-			lines.Add("It has not finished in this setup yet, so it has no output of its own to be current.");
+			lines.Add("It has not finished in this setup yet, so it has no output yet to be current.");
 		} else {
 			if (d != l) {
 				lines.Add($"Last finished: {When(d.Started)} ({Took(d)}) - its output is from then.");

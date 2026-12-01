@@ -2156,7 +2156,7 @@ public static class Program
 		Check(OldOutput.LookAt(Setup.Load(f.SetupFile), Mo2Instance.Load(f.Exe, f.Instance), ProfileOf(f).States(), Setup.Load(f.SetupFile).EnabledSteps).Single().Usable, "a master in an output the run builds is not called gone");
 		var odd = With("Output B", "cleansave");
 		Check(odd.KeptSteps.Count == 0 && odd.EnabledSteps.Any(x => x.Key == "cleansave"), "a step with no output of its own runs as ever, whatever the setting says");
-		Check(OldOutput.WhyNot("cleansave", new StepSettings([])) is { } why && why.Contains("makes no output of its own", StringComparison.Ordinal), "and the window says why it has nothing to use");
+		Check(OldOutput.WhyNot("cleansave", new StepSettings([])) is { } why && why.Contains("makes no output mod", StringComparison.Ordinal), "and the window says why it has nothing to use");
 		Check(OldOutput.WhyNot("shaders", new StepSettings([]))!.Contains("Rebuild shader caches", StringComparison.Ordinal), "the shader caches point at their own setting");
 		var none = Setup.FromJson(new JsonObject { ["mo2"] = new JsonObject { ["exe"] = f.Exe, ["profile"] = "Test" }, ["backups"] = f.Backups,
 			["steps"] = new JsonArray(new JsonObject { ["step"] = "synthesis", [OldOutput.Key] = true, ["settings"] = new JsonObject { ["output_mod"] = "Output B" } }) });
@@ -4718,7 +4718,7 @@ public static class Program
 		var learnWas = ToolOpen.LearnWith;
 		try {
 			var learnedCalls = 0;
-			ToolOpen.BusyLook = (_, _) => "the game is running (SkyrimSE.exe)";
+			ToolOpen.BusyLook = (_, _, _) => "the game is running (SkyrimSE.exe)";
 			ToolOpen.LearnWith = (_, _, _, _, _, _) => {
 				++learnedCalls;
 				return new ToolSettings.Learned { Step = "texgen", Tool = "TexGen" };
@@ -4759,7 +4759,7 @@ public static class Program
 				Check(r.Why!.Contains("not opened", StringComparison.Ordinal), "and says nothing was opened: " + r.Why);
 			}
 			// the tool's window already up, the wait stopped on the player's word: it ends, and says the window stays open
-			ToolOpen.BusyLook = (_, _) => null;
+			ToolOpen.BusyLook = (_, _, _) => null;
 			ToolOpen.LearnWith = (_, _, _, ct, _, opened) => {
 				opened();
 				ct.WaitHandle.WaitOne(TimeSpan.FromSeconds(30));
@@ -4796,7 +4796,7 @@ public static class Program
 			using (var o = new ToolOpen()) {
 				var go = new ManualResetEventSlim(false);
 				// (a look that a Stop ends where it stands, as the real one now does)
-				ToolOpen.BusyLook = (_, stop) => {
+				ToolOpen.BusyLook = (_, _, stop) => {
 					looking.Set();
 					go.Wait(TimeSpan.FromSeconds(10), stop);
 					return "the game is running (SkyrimSE.exe)";
@@ -4814,7 +4814,7 @@ public static class Program
 				go.Dispose();
 			}
 			// a look that fails is said, never a wait
-			ToolOpen.BusyLook = (_, _) => throw new IOException("the Mod Organizer folder does not read");
+			ToolOpen.BusyLook = (_, _, _) => throw new IOException("the Mod Organizer folder does not read");
 			using (var o = new ToolOpen()) {
 				var r = o.Go(setup, "texgen", _ => true, _ => { }).GetAwaiter().GetResult();
 				Check(r.How == ToolOpen.Ending.Failed && r.Why!.Contains("does not read", StringComparison.Ordinal), "a look that failed is said as it is");
@@ -5584,8 +5584,9 @@ public static class Program
 		string[] more = [.. ToolFinder.WhereTexts, .. LodGuide.Words, .. ToolUpdates.SummaryTexts, .. StepCatalog.All.Select(s => s.About), StepCatalog.Info(AddOns.KeyPrefix + "x").About, StepCatalog.RunsAfter,
 			.. StepCatalog.MustPrecede.Select(r => r.Why).Distinct(), "LOD output mods switched off before the first step (one per line)", "Plugin places after a run (each: the plugin, then last_master, after:<plugin> or end)", "A plugin's place when a run first ticks it (the plugin: the plugin it goes below)",
 			"{0} (default {1})", "Show setup: {0}", "Settings of {0}", "Run only {0}", "Find in the settings: \"{0}\"", "Stop the test", "Most recent save (any character)",
-			"leave it to me (unanswered, the step stops)", "every run", "never", "skip it during the run (it asks in my own game)",
-			"new cache at every game start", "leave it alone - warn me only", "off", "on", "none", "the step's own", "Data folder (setups, runs, backups): {0}", ToolRunner.App.MainWindow.FooterText, "Data folder: {0}"];
+			"leave it to me (unanswered, the step stops)", "every run", "never", "skip it during the run (it asks in a normal game)",
+			"new cache at every game start", "leave it alone - warn me only", "off", "on", "none", "set by the step", "Data folder (setups, runs, backups): {0}", ToolRunner.App.MainWindow.FooterText, "Data folder: {0}",
+			"Command line", "COMMAND LINE", "STEPS > {0}", "This step's command-line settings are on the Command line page.", "Mod Page", "Help page", "the tool's Mod Page"];
 		var must = ToolRunner.App.SettingsPanel.StepLabels.Concat(more).ToList();
 		Check(must.Count >= 55, $"the texts looked for ({must.Count})");
 		foreach (var name in ToolRunner.App.WindowWords.Shipped()) {
@@ -7824,7 +7825,7 @@ public static class Program
 		Equal("OutputLocation", LauncherStep.MissingField("{ \"Mo2InstancePath\": \"C:\\\\M\", \"Mo2ProfileName\": \"A\", \"GameLocation\": \"C:\\\\G\", \"OutputFolder\": \"C:\\\\O\" }"), "a renamed field is found");
 		// the game's folder is one of them
 		Equal("GameLocation", LauncherStep.MissingField("{ \"Mo2InstancePath\": \"C:\\\\M\", \"Mo2ProfileName\": \"A\", \"GameDirectory\": \"C:\\\\G\", \"OutputLocation\": \"C:\\\\O\" }"), "the game's folder under another name is found too");
-		Check(LauncherStep.OursToFix("Landscape Fixer").Contains("Tool Runner's GitHub page, never on Landscape Fixer's own page", StringComparison.Ordinal), "and the report goes to Tool Runner");
+		Check(LauncherStep.OursToFix("Landscape Fixer").Contains("Tool Runner's GitHub page, never on Landscape Fixer's Mod Page", StringComparison.Ordinal), "and the report goes to Tool Runner");
 		// what the step itself stops on, before anything is changed: a file that is there but blank stops it as well
 		Equal<string?>(null, LauncherStep.SettingsProblem(null, "Landscape Fixer"), "no settings file yet: the step goes on");
 		foreach (var blank in new[] { "", "   ", "\r\n\t \n" }) {
@@ -9143,8 +9144,16 @@ public static class Program
 			new() { ["step"] = "texgen", ["settings"] = new JsonObject { ["output_mod"] = "TexGen Output" } },
 			new() { ["step"] = "dyndolod", ["settings"] = new JsonObject { ["lodWorlds"] = new JsonArray("Tamriel", "Solstheim") } },
 			new() { ["step"] = "pandora", ["settings"] = new JsonObject() },
+			new() { ["step"] = "grass", ["settings"] = new JsonObject { ["fasterngio_args"] = "--world all --overwrite" } },
 		};
 		Equal("TexGen", string.Join(", ", ToolRunner.App.SettingsPanel.StepsWith(steps, "texgen out", -1)), "a value");
+		// a command-line setting is a row of the Command line page, found and counted there: never a step to open on the Steps page
+		Equal("", string.Join(", ", ToolRunner.App.SettingsPanel.StepsWith(steps, "--overwrite", -1)), "a command-line setting's value");
+		Equal("", string.Join(", ", ToolRunner.App.SettingsPanel.StepsWith(steps, "fasterngio_args", -1)), "or its name");
+		// and found among the command-line settings, by its value or its name (the Command line page's search reads labels only)
+		Equal("Grass cache", string.Join(", ", ToolRunner.App.SettingsPanel.StepsWith(steps, "--overwrite", -1, true)), "a command-line value is found there");
+		Equal("Grass cache", string.Join(", ", ToolRunner.App.SettingsPanel.StepsWith(steps, "fasterngio_args", 3, true)), "and its name, whichever step is open");
+		Equal("", string.Join(", ", ToolRunner.App.SettingsPanel.StepsWith(steps, "texgen out", -1, true)), "never a setting of the Steps page");
 		Equal("DynDOLOD", string.Join(", ", ToolRunner.App.SettingsPanel.StepsWith(steps, "solstheim", -1)), "a list's item, any case");
 		Equal("TexGen", string.Join(", ", ToolRunner.App.SettingsPanel.StepsWith(steps, "output_mod", -1)), "a setting's own name");
 		Equal("", string.Join(", ", ToolRunner.App.SettingsPanel.StepsWith(steps, "TexGen Output", 0)), "never the step already open");
@@ -11842,6 +11851,157 @@ public static class Program
 		return missing;
 	}
 
+	// FasterNGIO is one of the tools set up in its window (his ask 2026-11-30, "add faster ngio"): it is listed in Set up your tools
+	// under its own name, its settings.ini is learned from FasterNGIO's settings folder, and since its command line reads none of
+	// that file, a run passes each choice the window saved as its option - only the values the window itself writes
+	static void T_FasterNgioIsSetUpInItsWindowAndARunUsesWhatItSaved()
+	{
+		using var f = new FakeMo2();
+		var exe = Path.Combine(f.Mods, "FasterNGIO", "FasterNGIO.exe");
+		f.Mod("FasterNGIO");
+		File.WriteAllText(exe, "");
+		var grass = new JsonObject { ["output_mod"] = "Output A", ["fasterngio_exe"] = exe };
+		var setup = f.WriteSetup(("grass", grass), ("synthesis", new JsonObject { ["output_mod"] = "Output B" }));
+		Check(ToolSettings.CanLearn(new StepSettings(grass)), "the grass step with FasterNGIO has a window to set up");
+		Check(!ToolSettings.CanLearn(new StepSettings(new JsonObject { ["by"] = "game", ["fasterngio_exe"] = exe })), "not when the game makes the cache");
+		Check(!ToolSettings.CanLearn(new StepSettings(new JsonObject { ["output_mod"] = "x" })), "nor without FasterNGIO's program");
+		var tools = ToolSettings.ToSetUp(setup);
+		Equal("grass", string.Join(", ", tools.Select(t => t.Step)), "listed in Set up your tools (Synthesis has no window there)");
+		Equal("FasterNGIO", tools[0].Name, "under the tool's own name, not the step's");
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		var w = ToolSettings.WindowOf(mo2, new StepSettings(grass))!;
+		Check(w.Title == null && w.Exe == exe && w.Image == "FasterNGIO.exe", "opened by its program path (no Executables entry is needed)");
+		// what its window keeps is found where FasterNGIO writes it, and is no file "outside their folder" for a run
+		var ini = Path.Combine(ToolSettings.FasterNgioSettingsDir, "settings.ini");
+		Check(ToolSettings.Outside(new ToolSettings.Learned { Files = [new ToolSettings.LearnedFile { Live = ini, Stored = "files\\1 settings.ini" }] }, mo2, new StepSettings(grass)) == null,
+			"its settings.ini in FasterNGIO's folder is one of the tool's own");
+
+		// every choice the window writes (FasterNGIO's LauncherSettings::Save), each as its command-line option
+		var saved = "cap_quadrant_blades=0\nempty_cells=skip\ngame_folder=C:\\Games\\Skyrim\ngame_ini_folder=\noutput_folder=\noverwrite=1\nplacement=vanilla\n" +
+			"plugins_txt=\nrejection=cpu\nrender_geometry=1\nseasons=off\nworld=0000003C,00016BB4\n";
+		Equal("--placement vanilla|--reject cpu|--overwrite|--skip-empty-cells|--no-blade-cap|--render-geometry|--seasons off|--world 0x0000003C,0x00016BB4",
+			string.Join("|", GrassStep.LearnedArgs(saved)), "each choice as its option; the paths are left to Mod Organizer");
+		var defaults = "cap_quadrant_blades=1\nempty_cells=auto\noverwrite=0\nplacement=smooth\nrejection=auto\nrender_geometry=0\nseasons=auto\nworld=all\n";
+		Equal("--world all", string.Join("|", GrassStep.LearnedArgs(defaults)), "the window's defaults are FasterNGIO's own: nothing but the worlds");
+		Equal("--write-empty-cells", string.Join("|", GrassStep.LearnedArgs("empty_cells=write\r\n")), "empty cells written, line breaks of either kind");
+		Equal("--placement vanilla", string.Join("|", GrassStep.LearnedArgs("placement=vanilla\nplacement=smooth\n")), "the first of a name counts, as FasterNGIO reads it");
+		Equal("", string.Join("|", GrassStep.LearnedArgs("placement=vanilla & calc\nrejection=gpu|more\nseasons=on > x\nworld=3C&del x\nworld=\n; placement=vanilla\n")),
+			"a hand-edited file slips nothing into the command line: only the values the window writes pass");
+		Equal("", string.Join("|", GrassStep.LearnedArgs("world=\n")), "an emptied worlds list is no choice");
+		// the run's command line: the learned choices, then the step's own arguments (typed on the step: they come last and win)
+		Equal("--world all", GrassStep.Args(null, null), "not set up: the step's old default");
+		Equal("--placement vanilla --reject cpu --overwrite --skip-empty-cells --no-blade-cap --render-geometry --seasons off --world 0x0000003C,0x00016BB4",
+			GrassStep.Args(saved, null), "set up: the window's worlds stand, and no second --world all");
+		Equal("--world all --threads 4", GrassStep.Args(defaults, "--threads 4"), "the step's own arguments after the window's");
+		Equal("--seasons off --world 0x3C", GrassStep.Args("seasons=off\n", "--world 0x3C"), "a world typed on the step is the step's, with no default beside it");
+		Check(GrassStep.WrapperRefuses(exe, GrassStep.Args(saved, null)) == null, "and nothing of it is refused by the wrapper's own check");
+	}
+
+	// A tool set up from Set up your tools while the player has Mod Organizer open (his find 2026-11-30: nothing opened, "even with
+	// keep mo2 open"): the Mod Organizer stays open and the tool is started through it when nothing in the profile has to change,
+	// and always when Keep MO2 open is on with its Tools menu entry (the companion reads a changed mod list back in). Mod
+	// Organizer's own record of a mod is never learned as a tool's setting
+	static void T_AToolIsSetUpThroughAnOpenModOrganizer()
+	{
+		using var f = new FakeMo2();
+		f.Mod("Tool Mod");
+		var toolExe = Path.Combine(f.Mods, "Tool Mod", "SomeTool.exe");
+		File.WriteAllText(toolExe, "");
+		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
+		File.WriteAllText(ini, File.ReadAllText(ini).Replace("[customExecutables]\r\nsize=1\r\n", "[customExecutables]\r\nsize=3\r\n" +
+			$"2\\title=SomeTool\r\n2\\binary={toolExe.Replace('\\', '/')}\r\n2\\arguments=\r\n" +
+			$"3\\title=LooseTool\r\n3\\binary={Path.Combine(f.Root, "Tools", "LooseTool.exe").Replace('\\', '/')}\r\n3\\arguments=\r\n", StringComparison.Ordinal));
+		var modlist = Path.Combine(f.ProfileDir, "modlist.txt");
+		File.WriteAllText(modlist, File.ReadAllText(modlist).Replace("+Base Mod", "+Base Mod\r\n-Tool Mod", StringComparison.Ordinal));
+		var setup = f.WriteSetup(("texgen", new JsonObject { ["executable"] = "SomeTool", ["output_mod"] = "Output A" }), ("xlodgen", new JsonObject { ["executable"] = "LooseTool", ["output_mod"] = "Output B" }));
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		var open = new Mo2Control(mo2, "Test", RunLog.Null) { RunningProbe = () => true };
+		var closed = new Mo2Control(mo2, "Test", RunLog.Null) { RunningProbe = () => false };
+		var inMod = new StepSettings(setup.StepSettings("texgen")!);
+		var loose = new StepSettings(setup.StepSettings("xlodgen")!);
+		Check(ToolSettings.KeepsOpen(setup, mo2, loose, open, out var companion) && !companion, "open, a tool in no switched-off mod: started through it, Mod Organizer left open");
+		Check(!ToolSettings.KeepsOpen(setup, mo2, inMod, open, out _), "a tool whose mod is switched off needs the mod list changed: without the companion Mod Organizer closes first");
+		Check(!ToolSettings.KeepsOpen(setup, mo2, loose, closed, out _), "nothing open: nothing to keep open");
+		// open on another profile: a tool started through it would read that profile's mods - closed for the setup's own
+		var other = File.ReadAllText(ini);
+		File.WriteAllText(ini, other.Replace("selected_profile=@ByteArray(Test)", "selected_profile=@ByteArray(Another)", StringComparison.Ordinal));
+		Check(!ToolSettings.KeepsOpen(setup, Mo2Instance.Load(f.Exe, f.Instance), loose, open, out _), "open on another profile, no companion: Mod Organizer closes for it");
+		File.WriteAllText(ini, other);
+		// a record of a mod an earlier Learn left on is undone first, which writes the profile
+		var record = ToolSettings.SwitchRecord(setup);
+		File.WriteAllText(record, ToolSettings.SwitchText("Tool Mod", mo2, "Test"));
+		Check(!ToolSettings.KeepsOpen(setup, mo2, loose, open, out _), "a mod left on by a cut-off Learn: Mod Organizer closes to undo it");
+		File.Delete(record);
+		// Keep MO2 open with its Tools menu entry: always through the open Mod Organizer
+		setup.Root["keepMo2Open"] = true;
+		Check(!ToolSettings.KeepsOpen(setup, mo2, inMod, open, out companion) && !companion, "the option without the Tools menu entry is no companion");
+		Directory.CreateDirectory(Path.Combine(f.Instance, "plugins"));
+		File.WriteAllText(Path.Combine(f.Instance, "plugins", Brand.Compact.ToLowerInvariant() + ".py"), "# the entry");
+		Check(ToolSettings.KeepsOpen(setup, mo2, inMod, open, out companion) && companion, "with it: kept open even for a tool in a switched-off mod");
+		// without the option the old rule stands (the Tools menu entry alone changes nothing)
+		setup.Root["keepMo2Open"] = false;
+		Check(!ToolSettings.KeepsOpen(setup, mo2, inMod, open, out _), "the entry alone does not keep it open");
+		// a mod switched inside the open Mod Organizer by its companion (Mod Organizer itself sets it, nothing written under it):
+		// only the answer that says the mod now stands that way counts - a silent companion, or one from before this ask (it
+		// answers "ok"), is no switch, and Mod Organizer still counts as open
+		var waitWas = Mo2Control.CompanionRefresh;
+		Mo2Control.CompanionRefresh = TimeSpan.FromMilliseconds(400);
+		try {
+			var silent = new Mo2Control(mo2, "Test", RunLog.Null) { RunningProbe = () => true, CompanionOn = true };
+			Check(!silent.SwitchInside("Tool Mod", true, CancellationToken.None, out _) && silent.Running, "a silent companion: no switch, and Mod Organizer still counts as open");
+			var off = new Mo2Control(mo2, "Test", RunLog.Null) { RunningProbe = () => true };
+			Check(!off.SwitchInside("Tool Mod", true, CancellationToken.None, out _), "the option off: never switched inside");
+			var folder = Path.Combine(f.Instance, "plugins", "data", "ToolRunner");
+			Directory.CreateDirectory(folder);
+			var asked = new System.Collections.Concurrent.ConcurrentQueue<string>();
+			using var stop = new CancellationTokenSource();
+			var answerWith = "ok";
+			var answering = Task.Run(() => {
+				while (!stop.IsCancellationRequested) {
+					foreach (var ask in Directory.GetFiles(folder, "ask *.txt")) {
+						var id = Path.GetFileNameWithoutExtension(ask)[4..];
+						try {
+							var what = File.ReadAllText(ask).Split('\n')[0];
+							asked.Enqueue(what);
+							File.WriteAllText(Path.Combine(folder, $"done {id}.txt"), Volatile.Read(ref answerWith));
+							File.Delete(ask);
+						} catch (IOException) {
+						}
+					}
+					Thread.Sleep(20);
+				}
+			});
+			// (the stand-in companion is stopped whatever a check below throws, so a failure never leaves it running)
+			try {
+				var withIt = new Mo2Control(mo2, "Test", RunLog.Null) { RunningProbe = () => true, CompanionOn = true };
+				Check(!withIt.SwitchInside("Tool Mod", true, CancellationToken.None, out _), "a companion from before this ask answers \"ok\": no switch");
+				Volatile.Write(ref answerWith, "set 1 was 0");
+				Check(withIt.SwitchInside("Tool Mod", true, CancellationToken.None, out var was) && !was, "the companion says the mod is on now and was off: switched inside, by this ask");
+				Check(asked.LastOrDefault() == "set 1 Tool Mod", "what was asked: " + (asked.LastOrDefault() ?? "nothing"));
+				// a tick Mod Organizer's list holds before its delayed writer puts it in the profile's file: the player's, said so
+				Volatile.Write(ref answerWith, "set 1 was 1");
+				Check(withIt.SwitchInside("Tool Mod", true, CancellationToken.None, out was) && was, "on already in Mod Organizer's list: the answer says so");
+				Check(!withIt.SwitchInside("Tool Mod", false, CancellationToken.None, out was) && !was, "asked off, still on: no switch, and nothing said of before");
+				Volatile.Write(ref answerWith, "set 1");
+				Check(withIt.SwitchInside("Tool Mod", true, CancellationToken.None, out was) && !was, "an answer without how it stood before: switched, not counted as the player's");
+			} finally {
+				stop.Cancel();
+				answering.Wait();
+			}
+			Equal(0, Directory.GetFiles(folder).Length, "nothing left behind");
+		} finally {
+			Mo2Control.CompanionRefresh = waitWas;
+		}
+		var plugin = Mo2MenuEntry.Text(@"D:\Tools\Tool Runner.exe");
+		Check(plugin.Contains("mods.setActive(mod, flag == \"1\")", StringComparison.Ordinal) && plugin.Contains("mobase.ModState.ACTIVE", StringComparison.Ordinal) &&
+			plugin.Contains("f\"set {1 if on else 0} was {1 if was else 0}\"", StringComparison.Ordinal),
+			"the plugin switches the mod in Mod Organizer itself and answers how it stands and how it stood");
+		// Mod Organizer rewrites a mod's meta.ini at its update checks while a tool is open: never one of the tool's settings
+		Check(ToolSettings.IsModRecord(mo2, Path.Combine(f.Mods, "Tool Mod", "meta.ini")), "a mod's own meta.ini is Mod Organizer's record");
+		Check(!ToolSettings.IsModRecord(mo2, Path.Combine(f.Mods, "Tool Mod", "config", "meta.ini")), "a meta.ini deeper in a tool's folder is the tool's");
+		Check(!ToolSettings.IsModRecord(mo2, Path.Combine(f.Mods, "Tool Mod", "settings.ini")), "any other file is the tool's");
+	}
+
 	// FasterNGIO runs through a command line written from the setup: nothing in its program path or its arguments may be read
 	// there as a command of its own (a setup file can come from anyone)
 	static void T_TheGrassStepRunsNoCommandHiddenInItsSettings()
@@ -12652,7 +12812,7 @@ public static class Program
 			var read = Setup.Load(first.File!);
 			Check(read.Mo2Exe == "" && read.BeforeRun.Count == 0 && read.BackupDir == "" && Setup.Str(read.Steps[0].Settings, "exe") == null, "nothing in it starts a program or names a path of the other PC");
 			Equal("TexGen Output", Setup.Str(read.Steps[0].Settings, "output_mod"), "what is no path and no program stays");
-			Check(first.Lines.Any(l => l.Contains("its 1 own command(s)", StringComparison.Ordinal)) && first.Lines.Any(l => l.StartsWith("taken out", StringComparison.Ordinal)),
+			Check(first.Lines.Any(l => l.Contains("the setup's 1 command(s)", StringComparison.Ordinal)) && first.Lines.Any(l => l.StartsWith("taken out", StringComparison.Ordinal)),
 				"what went is said: " + string.Join(" | ", first.Lines));
 			var again = SetupShare.BringIn(from, null, setups);
 			Check(again.File == null && !again.NoName && again.Lines[0].StartsWith("a setup with that name exists", StringComparison.Ordinal), "a name that is taken is said, and nothing is written");

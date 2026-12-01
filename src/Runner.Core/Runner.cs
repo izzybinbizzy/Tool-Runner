@@ -391,7 +391,18 @@ public static class Runner
 				control.AllowCloseTheirs = false;
 			}
 			NoteChanges(mo2, a_req.DataDir, RunWho(journal), log);
-			ToolSettings.UndoLeftSwitch(setup, profile, log);
+			// a Mod Organizer held open (Keep MO2 open) reads the mod switched off again back in before its record goes, and is
+			// held again for the run
+			ToolSettings.UndoLeftSwitch(setup, profile, log, () => {
+				control.ReadBackInIfHeld(cts.Token);
+				// (the same Mod Organizer Start was allowed to close: a companion that stopped answering closes it as above)
+				control.AllowCloseTheirs = true;
+				try {
+					control.Close(null, cts.Token);
+				} finally {
+					control.AllowCloseTheirs = false;
+				}
+			});
 			BackupProfile(ctx);
 			// the output mods this run is about to make go on record BEFORE the first is made: a failure or a crash from here
 			// on finds them there and takes the empty ones out again (a failed run leaves no empty output in Mod Organizer)
@@ -1829,7 +1840,7 @@ public static class Runner
 		// kept by the put-back as at the end of a run (an older run left no such file: nothing is kept, as before)
 		ctx.Profile.OursFile = Path.Combine(a_j.Folder, Profile.WatchFileName);
 		if (!a_j.Mo2KeptOpen && ctx.Profile.LoadOurs()) {
-			log.Detail("the run's own switches read back - your own changes in Mod Organizer are kept");
+			log.Detail("the run's own switches read back - the changes made in Mod Organizer during the run are kept");
 		}
 		// the run folder is <data>\Runs\<run>. What changed since the last look (the cut-off run's own changes, and anything
 		// done after it) is noted first under a neutral name, so the put-back's look holds only the put-back
