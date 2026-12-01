@@ -88,7 +88,7 @@ public static partial class ToolSettings
 			.Select(kv => $"{kv.Key} {now[kv.Key]} (learned {kv.Value})").ToList();
 		if (diff.Count > 0) {
 			var text = $"{l.Tool} ran with values other than the ones learned from its window: {string.Join(", ", diff.Take(10))}{(diff.Count > 10 ? $" and {diff.Count - 10} more" : "")}" +
-				" - set them in its own window and learn its settings again if that is not what you want";
+				" - set them in the tool's window and learn its settings again (Tools, at the top of the window) if that is not what you want";
 			a_ctx.Log.Warn(text);
 			a_ctx.Journal.Notes.Add(text);
 		}
@@ -126,8 +126,56 @@ public static partial class ToolSettings
 		}
 	}
 
-	// a step whose tool has a window of its own (it runs through MO2's Executables list)
-	public static bool CanLearn(StepSettings a_s) => a_s.Str("executable") != null;
+	// a step whose tool has a window to set it up in: one that runs through MO2's Executables list, or FasterNGIO (the grass
+	// step's program, started by its path)
+	public static bool CanLearn(StepSettings a_s) => a_s.Str("executable") != null || IsFasterNgio(a_s);
+
+	// the grass step building its cache with FasterNGIO (its default way) and naming the program
+	public static bool IsFasterNgio(StepSettings a_s) => a_s.Str("executable") == null && (a_s.Str("by") ?? "fasterngio") == "fasterngio" && a_s.Str("fasterngio_exe") is { Length: > 0 };
+
+	// where FasterNGIO keeps what its window was set to (its source: Platform::UserSettings::DefaultPath, "settings.ini" there)
+	public static string FasterNgioSettingsDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FasterNGIO");
+
+	// The tool's window, as Learn opens it: by its MO2 Executables entry (Title), or by its program path through the small
+	// command file the grass step uses for FasterNGIO (MO2 does not start it straight)
+	public sealed record ToolWindow(string? Title, string Exe, string Image);
+
+	public static ToolWindow? WindowOf(Mo2Instance a_mo2, StepSettings a_s)
+	{
+		if (a_s.Str("executable") is { } title) {
+			var exe = a_mo2.Executable(title)?.Binary ?? throw new StepFailedException($"Mod Organizer has no executable called \"{title}\"");
+			return new ToolWindow(title, exe, a_s.Str("image") ?? Path.GetFileName(exe));
+		}
+		if (IsFasterNgio(a_s)) {
+			var exe = a_s.Str("fasterngio_exe")!;
+			if (!File.Exists(exe)) {
+				throw new StepFailedException($"FasterNGIO's program is not found: {exe} - set it on the grass step's settings");
+			}
+			return new ToolWindow(null, exe, Path.GetFileName(exe));
+		}
+		return null;
+	}
+
+	// the folders a tool's settings are learned from: its program's folder (and below), MO2's overwrite (a tool inside a mod
+	// writes new files there), any folder the step names, and FasterNGIO's own settings folder for FasterNGIO
+	static List<string> Roots(Mo2Instance a_mo2, StepSettings a_s, string? a_exe)
+	{
+		var roots = new List<string> { a_mo2.OverwriteDir };
+		if (a_exe is { Length: > 0 }) {
+			roots.Insert(0, Path.GetDirectoryName(a_exe)!);
+		}
+		roots.AddRange(a_s.List("settings_dirs"));
+		if (IsFasterNgio(a_s)) {
+			roots.Add(FasterNgioSettingsDir);
+		}
+		return roots;
+	}
+
+	// Mod Organizer's own record of a mod (meta.ini right inside a mod's folder) is never a tool's setting: Mod Organizer rewrites
+	// it at its update checks while the tool is open, and put back by a run it would undo what Mod Organizer wrote since
+	public static bool IsModRecord(Mo2Instance a_mo2, string a_file) =>
+		Path.GetFileName(a_file).Equals("meta.ini", StringComparison.OrdinalIgnoreCase) &&
+		Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(a_file))) is { } parent && Files.SamePath(parent, a_mo2.ModsDir);
 
 	// what Learn says of a tool whose window closed with nothing new written
 	public const string SavedNothing = "saved no settings file while it was open";
@@ -139,7 +187,10 @@ public static partial class ToolSettings
 	// patcher set up by hand before the first run, and again whenever wanted). A step listed twice is one tool. One that
 	// uses its old output for now is switched on all the same: its tool is set up here for the run that builds it again
 	public static List<ToSet> ToSetUp(Setup a_setup) =>
-		[.. a_setup.OnSteps.Where(s => CanLearn(new StepSettings(s.Settings))).DistinctBy(s => s.Key).Select(s => new ToSet(s.Key, StepCatalog.Name(s.Key), Load(a_setup, s.Key)))];
+		[.. a_setup.OnSteps.Where(s => CanLearn(new StepSettings(s.Settings))).DistinctBy(s => s.Key).Select(s => new ToSet(s.Key, ToolName(s.Key, new StepSettings(s.Settings)), Load(a_setup, s.Key)))];
+
+	// the tool a player sets up, by its own name: FasterNGIO for the grass step it builds, else the step's
+	public static string ToolName(string a_step, StepSettings a_s) => IsFasterNgio(a_s) ? "FasterNGIO" : StepCatalog.Name(a_step);
 
 	// The box that lists them shows by itself once, before a setup's first run: not for a setup that has run, not again once
 	// the player went on from it, and not with nothing to set up.
@@ -287,14 +338,80 @@ public static partial class ToolSettings
 		}
 	}
 
+	// A record of a mod a cut-off Learn left on that names this Mod Organizer and profile (or is this setup's own, from before
+	// records named them): it has to be undone, and that writes the profile
+	static bool LeftSwitchHere(Setup a_setup, Mo2Instance a_mo2)
+	{
+		if (string.IsNullOrEmpty(a_setup.File)) {
+			return false;
+		}
+		try {
+			var own = SwitchRecord(a_setup);
+			foreach (var record in Directory.EnumerateFiles(Path.GetDirectoryName(Path.GetFullPath(a_setup.File))!, "*.tool on")) {
+				var (_, instance, profile) = ReadSwitch(record);
+				if (instance != null && profile != null ? Files.SamePath(instance, a_mo2.BaseDir) && profile.Equals(a_setup.Profile, StringComparison.OrdinalIgnoreCase) : Files.SamePath(record, own)) {
+					return true;
+				}
+			}
+			return false;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// not readable: counted as there, so Mod Organizer is closed and UndoLeftSwitch says what it cannot read
+			return true;
+		}
+	}
+
+	// Whether a tool's window opens through the Mod Organizer the player has open now, without closing it: always when "Keep MO2
+	// open" is on and its Tools menu entry is there (the companion reads a changed mod list back in), else only when nothing in
+	// the profile has to change for it (the tool is in no switched-off mod and no earlier Learn left one on)
+	public static bool KeepsOpen(Setup a_setup, Mo2Instance a_mo2, StepSettings a_s, Mo2Control a_control, out bool a_companion)
+	{
+		a_companion = Setup.Bool(a_setup.Root, "keepMo2Open") == true && Mo2MenuEntry.Present(a_mo2);
+		if (!a_control.Running) {
+			return false;
+		}
+		return a_companion || NothingToWrite(a_setup, a_mo2, a_s);
+	}
+
+	// Mod Organizer shows this setup's profile (it keeps the one it shows in its ini; one open on another profile would start the
+	// tool in that profile's virtual folder - the companion checks the same itself, by its answer)
+	static bool ShowsThisProfile(Setup a_setup, Mo2Instance a_mo2) => a_mo2.SelectedProfile.Equals(a_setup.Profile, StringComparison.OrdinalIgnoreCase);
+
+	// nothing in the profile has to change to open the tool: it is in no switched-off mod, and no earlier Learn left one on
+	static bool NothingToWrite(Setup a_setup, Mo2Instance a_mo2, StepSettings a_s) => ShowsThisProfile(a_setup, a_mo2) &&
+		(a_s.Str("executable") is not { } title || StepKit.ToolMod(a_mo2, new Profile(a_mo2, a_setup.Profile, () => true), title) == null) && !LeftSwitchHere(a_setup, a_mo2);
+
 	// What would make "Learn its settings" wait before the tool's window opens (null: nothing - it opens at once): this setup's
-	// Mod Organizer is open and cannot be closed under a game, a download, a repack or a program of the player's (with the
-	// game open, the box greyed its window, the tool never came and the box would not close).
-	public static string? WhyNotNow(Setup a_setup, CancellationToken a_ct = default)
+	// Mod Organizer is open, has to close for the tool, and cannot be closed under a game, a download, a repack or a program of
+	// the player's (with the game open, the box greyed its window, the tool never came and the box would not close). One that
+	// stays open for the tool (KeepsOpen) holds nothing up.
+	public static string? WhyNotNow(Setup a_setup, string a_step, CancellationToken a_ct = default)
 	{
 		var mo2 = Mo2Instance.Load(a_setup.Mo2Exe, a_setup.Mo2Instance);
 		var control = new Mo2Control(mo2, a_setup.Profile, RunLog.Null) { AllowCloseTheirs = true };
-		return control.Running ? control.WhyNotClosable(a_ct) : null;
+		if (!control.Running) {
+			return null;
+		}
+		var s = new StepSettings(a_setup.StepSettings(a_step) ?? []);
+		return KeepsOpen(a_setup, mo2, s, control, out _) ? null : control.WhyNotClosable(a_ct);
+	}
+
+	// FasterNGIO's window, opened inside Mod Organizer's virtual folder through a small command file (as the grass step starts
+	// it: Mod Organizer does not start it straight), so the window reads the profile's load order. "start" leaves FasterNGIO
+	// running on its own and the command file ends at once
+	static int OpenFasterNgio(Mo2Control a_control, ToolWindow a_w, CancellationToken a_ct)
+	{
+		if (Steps.GrassStep.WrapperRefuses(a_w.Exe, null) is { } refused) {
+			throw new StepFailedException(refused);
+		}
+		var work = Path.Combine(Brand.WorkRoot, "fasterngio");
+		if (work.IndexOfAny([' ', '"', '&', '^']) >= 0) {
+			throw new StepFailedException("FasterNGIO's wrapper needs a folder path without spaces - this PC's ProgramData has one: " + work);
+		}
+		Directory.CreateDirectory(work);
+		var cmd = Path.Combine(work, "window.cmd");
+		Files.WriteAtomic(cmd, $"@chcp 65001 >nul\r\n@start \"FasterNGIO\" \"{a_w.Exe.Replace("%", "%%", StringComparison.Ordinal)}\" --gui\r\n", new System.Text.UTF8Encoding(false));
+		return a_control.RunInside(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c " + cmd, a_w.Image, a_ct)
+			?? throw new StepFailedException("Mod Organizer did not start FasterNGIO's window within a minute - look at Mod Organizer for a box it shows, then try again");
 	}
 
 	// a_stillOn: told the mod that was switched on for the tool's window when it could not be switched off again (the log
@@ -305,34 +422,52 @@ public static partial class ToolSettings
 		using var hold = Runner.HoldIfFree() ?? throw new StepFailedException("a run is going - learn a tool's settings when it is done");
 		var s = new StepSettings(a_setup.StepSettings(a_step) ?? throw new StepFailedException("this setup has no such step"));
 		var mo2 = Mo2Instance.Load(a_setup.Mo2Exe, a_setup.Mo2Instance);
-		var title = s.Str("executable") ?? throw new StepFailedException("this step runs no window of its own (a command-line tool) - its settings are this setup's");
-		var exe = mo2.Executable(title)?.Binary ?? throw new StepFailedException($"Mod Organizer has no executable called \"{title}\"");
-		var image = s.Str("image") ?? Path.GetFileName(exe);
-		var tool = StepCatalog.Name(a_step);
-		// its program's folder (and below), MO2's overwrite (a tool inside a mod writes new files there), and any folder the
-		// setup names; never its output folder
-		var roots = new List<string> { Path.GetDirectoryName(exe)!, mo2.OverwriteDir };
-		roots.AddRange(s.List("settings_dirs"));
+		var window = WindowOf(mo2, s) ?? throw new StepFailedException("this step's tool has no window to set it up in - its settings are on the step's settings page");
+		var (title, exe, image) = (window.Title, window.Exe, window.Image);
+		var tool = ToolName(a_step, s);
+		// never its output folder
+		var roots = Roots(mo2, s, exe);
 		var skip = new[] { s.Str("output_dir") }.OfType<string>().ToList();
 		var before = Scan(roots, skip);
 		var opened = DateTime.UtcNow;
-		// the player pressed "Learn its settings": their Mod Organizer closes the way Start closes it, never waited on for half an hour
+		// The player pressed "Set it up". A Mod Organizer they have open stays open when it can (KeepsOpen): the tool is started
+		// through it. Otherwise it closes the way Start closes it, never waited on for half an hour
 		var control = new Mo2Control(mo2, a_setup.Profile, a_log) { AllowCloseTheirs = true };
-		control.Close(null, a_ct);
+		var keepOpen = KeepsOpen(a_setup, mo2, s, control, out var companion);
+		if (keepOpen && companion) {
+			// the profile may be written while it stays open: the companion reads it back in before the tool starts. A companion
+			// that does not answer (Mod Organizer started before its menu entry was added) leaves the plain rule
+			control.CompanionOn = true;
+			if (!control.Hold(a_ct)) {
+				control.CompanionOn = false;
+				companion = false;
+				keepOpen = NothingToWrite(a_setup, mo2, s);
+				a_log.Warn("Mod Organizer's companion does not answer (start Mod Organizer once after adding the Tools menu entry)" + (keepOpen ? "" : " - Mod Organizer closes for the tool"));
+			}
+		}
+		if (!keepOpen) {
+			control.Close(null, a_ct);
+		}
+		if (keepOpen) {
+			a_log.Detail($"Mod Organizer is open: {tool} opens through it{(companion ? " (the companion reads any change of the mod list back in)" : "")}");
+		}
 		// a tool inside a switched-off mod: Mod Organizer cannot start it from there, so that mod is on while the tool is open (one
 		// holding a plugin is left to the player, as in a run). Only that mod is unticked after: what the player changed in Mod
 		// Organizer meanwhile stays
 		var profile = new Profile(mo2, a_setup.Profile, () => control.Running);
-		UndoLeftSwitch(a_setup, profile, a_log);
-		var toolMod = StepKit.ToolMod(mo2, profile, title);
-		if (toolMod != null) {
-			StepKit.NoPluginIn(mo2, toolMod, tool);
-			Files.WriteAtomic(SwitchRecord(a_setup), SwitchText(toolMod, mo2, a_setup.Profile));
-			profile.SetMods([toolMod], [], a_log);
+		string? toolMod = null;
+		if (!keepOpen || companion) {
+			UndoLeftSwitch(a_setup, profile, a_log);
+			toolMod = title == null ? null : StepKit.ToolMod(mo2, profile, title);
+			if (toolMod != null) {
+				StepKit.NoPluginIn(mo2, toolMod, tool);
+				Files.WriteAtomic(SwitchRecord(a_setup), SwitchText(toolMod, mo2, a_setup.Profile));
+				profile.SetMods([toolMod], [], a_log);
+			}
 		}
 		var started = false;
 		try {
-			using var proc = control.RunExecutable(title, image, null, a_ct, TimeSpan.FromMinutes(5));
+			using var proc = title != null ? control.RunExecutable(title, image, null, a_ct, TimeSpan.FromMinutes(5)) : Mo2Control.Open(OpenFasterNgio(control, window, a_ct), image);
 			started = true;
 			a_log.Say($"{tool} is open - set it up as you want it, save, and close it");
 			a_opened?.Invoke();
@@ -360,8 +495,15 @@ public static partial class ToolSettings
 					// Stop is never held up by Mod Organizer
 					using var quick = a_ct.IsCancellationRequested ? new CancellationTokenSource(PutBackWait) : null;
 					try {
-						control.Close(quick == null ? null : PutBackWait, quick?.Token ?? a_ct);
+						// a Mod Organizer kept open by the companion stays open for this write too; else it closes first
+						if (!control.Hold(quick?.Token ?? a_ct)) {
+							control.Close(quick == null ? null : PutBackWait, quick?.Token ?? a_ct);
+						}
 						profile.SetMods([], [toolMod], a_log);
+						// kept open: the mod list just written is read back in, or Mod Organizer would write its old one over it. Only
+						// then the record goes: a read back that fails leaves Mod Organizer holding the list with the mod on, and the
+						// record is what lets the next run or tool set up switch it off again
+						control.ReadBackInIfHeld(quick?.Token ?? a_ct);
 						Files.Delete(SwitchRecord(a_setup));
 					} catch (OperationCanceledException) {
 						a_log.Warn($"the mod \"{toolMod}\" stays on until the next run or the next tool set up here - or untick it in Mod Organizer");
@@ -380,7 +522,7 @@ public static partial class ToolSettings
 		}
 		// a Stop that came while the tool ended (between two looks) keeps nothing of it, as one a moment earlier would have
 		a_ct.ThrowIfCancellationRequested();
-		var changed = Changed(before, Scan(roots, skip)).Where(f => !f.EndsWith("_Debug_log.txt", StringComparison.OrdinalIgnoreCase)).ToList();
+		var changed = Changed(before, Scan(roots, skip)).Where(f => !f.EndsWith("_Debug_log.txt", StringComparison.OrdinalIgnoreCase) && !IsModRecord(mo2, f)).ToList();
 		// a tool that keeps its window's values in no file (TexGen, DynDOLOD) still writes them into its debug log when it runs
 		var values = VarsLog(exe, a_step) is { } vl && File.GetLastWriteTimeUtc(vl) >= opened ? ReadVars(vl) : [];
 		if (changed.Count == 0 && values.Count == 0) {
@@ -396,11 +538,8 @@ public static partial class ToolSettings
 	// the tool moved to another folder: a run would write a file there every time, and the tool where it is now reads none of it
 	public static string? Outside(Learned a_learned, Mo2Instance a_mo2, StepSettings a_s)
 	{
-		var roots = new List<string> { a_mo2.OverwriteDir };
-		if (a_s.Str("executable") is { } title && a_mo2.Executable(title)?.Binary is { Length: > 0 } exe) {
-			roots.Add(Path.GetDirectoryName(exe)!);
-		}
-		roots.AddRange(a_s.List("settings_dirs"));
+		var exe = a_s.Str("executable") is { } title ? a_mo2.Executable(title)?.Binary : IsFasterNgio(a_s) ? a_s.Str("fasterngio_exe") : null;
+		var roots = Roots(a_mo2, a_s, exe);
 		return a_learned.Files.FirstOrDefault(f => !roots.Any(r => Files.IsUnder(f.Live, r)))?.Live;
 	}
 

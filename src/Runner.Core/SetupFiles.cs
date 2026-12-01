@@ -25,7 +25,7 @@ public static class SetupFiles
 		}
 		var file = Path.Combine(a_setups, n + ".json");
 		if (Setup.IsStore(file)) {
-			return "That name is one of the program's own files.";
+			return "That name is one of Tool Runner's files.";
 		}
 		if (File.Exists(file) && (a_self == null || !Files.SamePath(file, a_self))) {
 			return $"A setup named \"{n}\" is there already.";

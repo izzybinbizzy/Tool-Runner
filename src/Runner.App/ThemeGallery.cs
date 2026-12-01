@@ -172,7 +172,7 @@ public static class ThemeGallery
 		cards.Unloaded += (_, _) => Theme.Changed -= OnChanged;
 
 		var copy = new Button { Content = "New theme from the one in use ...", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 8, 8),
-			ToolTip = "Makes a copy of the look in use as a theme file of your own, ready to change: every color, font, size and corner, each with where it shows" };
+			ToolTip = "Makes a copy of the look in use as a theme file for you to change: every color, font, size and corner, each with where it shows" };
 		copy.Click += async (_, _) => {
 			copy.IsEnabled = false;
 			try {
@@ -215,8 +215,8 @@ public static class ThemeGallery
 			}
 		};
 		var about = new TextBlock { Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0),
-			Text = WindowWords.Word("\"High contrast\" takes Windows' own high-contrast colors, and is used by itself while Windows has high contrast on and no look was picked here. " +
-			       "\"Color-blind safe\" keeps finished, warning and failed apart by more than red and green. Every state also has its own mark.") };
+			Text = WindowWords.Word("\"High contrast\" takes Windows' high-contrast colors, and is used by itself while Windows has high contrast on and no look was picked here. " +
+			       "\"Color-blind safe\" keeps finished, warning and failed apart by more than red and green. Every state also has a mark that tells it apart.") };
 
 		var body = new StackPanel();
 		body.Children.Add(note);

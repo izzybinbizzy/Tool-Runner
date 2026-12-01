@@ -21,7 +21,7 @@ public static class ToolsDialog
 
 	// what a tool's row says about it
 	public static string StateOf(ToolSettings.Learned? a_learned) => a_learned == null
-		? "not set up yet - it runs with whatever its own window last saved"
+		? "not set up yet - runs with the settings the tool last saved"
 		: WindowWords.F($"set up {a_learned.At.ToLocalTime().ToString("MMM d HH:mm", InvariantCulture)} - every run uses those settings");
 
 	// what it says once its window has closed. a_error: why its settings were not kept (null: they were)
@@ -76,9 +76,8 @@ public static class ToolsDialog
 		top.Children.Add(new TextBlock { Text = "SET UP YOUR TOOLS", Style = (Style)a_owner.FindResource("H1"), Margin = new Thickness(0, 0, 0, 6), FontSize = (double)a_owner.FindResource("SizeHeading1") });
 		top.Children.Add(new TextBlock {
 			Text = (a_beforeFirstRun ? WindowWords.F($"\"{a_setup.Name}\" has not run yet. ") : "") + WindowWords.Word(
-			       "Each tool has settings of its own - which worlds it builds, its presets, its options. Open a tool here, set it up in its own window the way every run " +
-			       "should use it, then save and close it: its settings are kept with this setup and used for every run. A tool you leave as it is runs with whatever its own " +
-			       "window last saved. ") + WindowWords.Word(a_beforeFirstRun ? "You can come back to this any time: Tools, at the top of the window." : "To change a tool's settings later, set it up again here."),
+			       "Every tool has settings - which worlds it builds, presets, options. Open a tool here, set it up the way every run should use it, then save " +
+			       "and close it: the settings are kept with this setup and used for every run. A tool left as it is runs with the settings it last saved. ") + WindowWords.Word(a_beforeFirstRun ? "You can come back to this any time: Tools, at the top of the window." : "To change a tool's settings later, set it up again here."),
 			Style = (Style)a_owner.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 14),
 		});
 
@@ -95,7 +94,7 @@ public static class ToolsDialog
 			var state = new TextBlock { Text = StateOf(tool.Learned), Style = (Style)a_owner.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
 				Margin = new Thickness(12, 0, 12, 0) };
 			var open = new Button { Content = WindowWords.Word(tool.Learned == null ? "Set it up" : "Set up again"), Style = (Style)a_owner.FindResource("Ghost"), VerticalAlignment = VerticalAlignment.Center,
-				ToolTip = WindowWords.F($"Opens {tool.Name} in its own window, through Mod Organizer (Mod Organizer is closed first if it is open)") };
+				ToolTip = WindowWords.F($"Opens {tool.Name} through Mod Organizer (an open Mod Organizer stays open when it can)") };
 			System.Windows.Automation.AutomationProperties.SetName(open, $"{open.Content}: {tool.Name}");
 			var grid = new Grid { Margin = new Thickness(0, 4, 0, 4) };
 			grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) });
@@ -110,7 +109,7 @@ public static class ToolsDialog
 			rows.Add(new Row { Step = tool.Step, Name = tool.Name, State = state, Open = open, SetUp = tool.Learned != null });
 		}
 		if (rows.Count == 0) {
-			list.Children.Add(new TextBlock { Text = "None of this setup's switched-on steps has a tool with a window of its own to set up.", TextWrapping = TextWrapping.Wrap });
+			list.Children.Add(new TextBlock { Text = "None of this setup's switched-on steps has a tool to set up.", TextWrapping = TextWrapping.Wrap });
 		}
 
 		var turn = new Button { Content = "Set up each in _turn", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(0, 0, 10, 0),
@@ -222,7 +221,7 @@ public static class ToolsDialog
 			}
 			var todo = rows.Where(r => !r.SetUp).ToList();
 			if (todo.Count == 0) {
-				status.Text = WindowWords.Word("Every tool is set up already. To change one, use its own button.");
+				status.Text = WindowWords.Word("Every tool is set up already. To change one, press Set up again beside it.");
 				return;
 			}
 			walking = true;

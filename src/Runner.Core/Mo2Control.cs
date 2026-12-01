@@ -244,6 +244,34 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	public static TimeSpan CompanionPing { get; set; } = TimeSpan.FromSeconds(5);
 	public static TimeSpan CompanionRefresh { get; set; } = TimeSpan.FromMinutes(3);
 
+	// Mod Organizer held open for a write of the profile, closing nothing and waiting on nothing (a tool set up through the
+	// Mod Organizer the player has open): true once the companion answered; false when the option is off, Mod Organizer is not
+	// open, or the companion is silent - then nothing is written under it
+	public bool Hold(CancellationToken a_ct)
+	{
+		if (!CompanionOn || !IsRunning()) {
+			return false;
+		}
+		if (HeldOpen || Companion.Ask(Mo2, ProfileName, "ping", CompanionPing, a_ct)) {
+			HeldOpen = true;
+			return true;
+		}
+		return false;
+	}
+
+	// what was written while it was held is read back in now (nothing when it was not held)
+	public void ReadBackInIfHeld(CancellationToken a_ct)
+	{
+		if (!HeldOpen) {
+			return;
+		}
+		if (IsRunning()) {
+			ReadBackIn(a_ct);
+		} else {
+			HeldOpen = false;
+		}
+	}
+
 	void ReadBackIn(CancellationToken a_ct)
 	{
 		if (!Companion.Ask(Mo2, ProfileName, "refresh", CompanionRefresh, a_ct)) {

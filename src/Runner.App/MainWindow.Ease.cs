@@ -51,7 +51,7 @@ public partial class MainWindow
 		}
 		var mod = setup.Steps.FirstOrDefault(s => s.Key == row.Key) is { } entry ? new StepSettings(entry.Settings).OutputMod : null;
 		if (string.IsNullOrWhiteSpace(mod)) {
-			_vm.Say($"{row.Name} makes no output mod of its own.", "warn");
+			_vm.Say($"{row.Name} makes no output mod.", "warn");
 			return;
 		}
 		try {
@@ -129,7 +129,7 @@ public partial class MainWindow
 				UiState.Set(MainViewModel.StartsAllowedKey(made), allowed);
 			}
 			_vm.LoadSetups(made);
-			_vm.Say($"\"{name.Trim()}\" made: a copy of \"{item.Name}\". It has no runs of its own yet.", "good");
+			_vm.Say($"\"{name.Trim()}\" made: a copy of \"{item.Name}\". It has no runs yet.", "good");
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or System.Text.Json.JsonException) {
 			_vm.Say("The copy could not be made: " + e.Message, "bad");
 		} finally {
@@ -227,7 +227,7 @@ public partial class MainWindow
 			new(WindowWords.Word("New setup"), () => NewSetup_Click(this, new RoutedEventArgs())),
 			new(WindowWords.Word("Copy this setup"), () => DuplicateSetup_Click(this, new RoutedEventArgs())),
 			new(WindowWords.Word("Rename this setup"), () => RenameSetup_Click(this, new RoutedEventArgs())),
-			new(WindowWords.Word(_logWindow == null ? "Log in its own window" : "Log back in the main window"), () => LogPop_Click(this, new RoutedEventArgs())),
+			new(WindowWords.Word(_logWindow == null ? "Log in a separate window" : "Log back in the main window"), () => LogPop_Click(this, new RoutedEventArgs())),
 			new(WindowWords.Word("Compact view"), () => ShowCompact()),
 		]);
 		// (another setup is shown only while no run goes: the list does not offer what would do nothing)
@@ -302,10 +302,12 @@ public partial class MainWindow
 		bar.SetBinding(ProgressBar.IsIndeterminateProperty, nameof(MainViewModel.ProgressBusy));
 		bar.SetResourceReference(ForegroundProperty, "AccentBar");
 		System.Windows.Automation.AutomationProperties.SetName(bar, "Run progress");
+		// Stop is there only while a run goes: greyed out with no run, it read as a button that does nothing
 		var stop = new Button { Content = "Stop _now", Style = (Style)FindResource("Danger"), HorizontalAlignment = HorizontalAlignment.Left, Command = _vm.StopNowCommand,
-			ToolTip = "Closes the tool at once and puts your profile back" };
+			ToolTip = "Closes the tool at once and puts your profile back", Margin = new Thickness(0, 0, 8, 0) };
 		stop.SetBinding(IsEnabledProperty, nameof(MainViewModel.IsRunning));
-		var main = new Button { Content = "Main window", Style = (Style)FindResource("Ghost"), Margin = new Thickness(8, 0, 0, 0), ToolTip = "Closes the compact view and brings the main window forward" };
+		stop.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(MainViewModel.IsRunning)) { Converter = new BooleanToVisibilityConverter() });
+		var main = new Button { Content = "Main window", Style = (Style)FindResource("Ghost"), ToolTip = "Closes the compact view and brings the main window forward" };
 		main.Click += (_, _) => {
 			w.Close();
 			Front(this);

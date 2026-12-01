@@ -322,7 +322,7 @@ public static class Theme
 		var mode = Value(own?["windowsMode"]) ?? (a_name == ColorBlind || own == null ? "Light" : Value(basis["windowsMode"]) ?? "Light");
 		var corner = ((own?["shape"] ?? basis["shape"]) as JsonObject)?["CardCorner"] is JsonValue c && c.TryGetValue<double>(out var r) ? Math.Clamp(r, 0, 30) : 8;
 		return new(a_name, a_file, Value(own?["description"]) ?? (a_name switch {
-			HighContrast => "Windows' own high-contrast colors.", ColorBlind => "Finished, warning and failed kept apart for color-blind eyes.", _ => "" }),
+			HighContrast => "Windows' high-contrast colors.", ColorBlind => "Finished, warning and failed kept apart for color-blind eyes.", _ => "" }),
 			mode == "Dark", Pick("Bg"), Pick("Panel"), Pick("Panel2"), Pick("Line"), Pick("Accent"), Pick("AccentLight"), Pick("Text"), Pick("Muted"), Pick("Good"),
 			Pick("Warn"), Pick("Bad"), Pick("OnAccent"), bar.From, bar.To, corner, problem);
 	}

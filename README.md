@@ -12,18 +12,18 @@ Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLO
 ## What it does
 
 - **The right order.** The default order comes from the tools' own instructions (dyndolod.info and the Landscape Fixer and PGPatcher pages). You can reorder the steps; a move that breaks one of those rules opens a warning that says why.
-- **No tool reads old output.** Every output is switched off before the first tool, and each is switched on again right after its own tool rebuilt it.
+- **No tool reads old output.** Every output is switched off before the first tool, and each is switched on again right after the tool that makes it rebuilt it.
 - **Your profile comes back.** The load order and mod list are put back byte for byte after every step. That also holds when a tool fails, when you press Stop, and after a crash or a power cut.
 - **A failed step loses nothing.** It gets its old output back, so nothing is left empty or half made.
 - **Problems are found first.** Before anything changes it checks every tool and setting, the PC, and the room the run takes on each disk. Whatever stops a start says what to do about it.
 - **A dry run.** One press goes through everything a start would meet and then do, with nothing started and nothing changed.
 - **Hands off.** It notices a finished or stuck tool within 2 minutes. It stops on a question it does not know and shows it to you, and it never brings a window to the front.
-- **The tools keep their own settings.** "Learn its settings" opens a tool in its own window; you set it up and close it, and every run uses those settings. The runner never copies another author's window.
+- **Each tool keeps your settings.** **Tools** (at the top) opens each tool of the setup, FasterNGIO included, through the Mod Organizer you have open; you set it up and close it, and every run uses those settings. The runner never copies another author's window.
 - **In-game steps.** With DevBench the clean save and the final save run by themselves. Without it they are guided step by step. Starting a new character? Tick **New game** beside START and both are left out.
 - **A summary when it ends:** what finished, what it built and how big, what to do next.
 - **Also:**
   - tool update checks (Nexus and GitHub)
-  - the mods your LOD is built from, with each one's page
+  - the mods your LOD is built from, with each one's Mod Page
   - a history of every change made to your Mod Organizer
   - undo the last run
   - a queue of setups
@@ -62,9 +62,9 @@ Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLO
 ## Quick start
 
 1. Unpack the zip anywhere outside the game folder and outside Mod Organizer.
-2. Start `Tool Runner.exe` on its own, not from Mod Organizer. It closes and starts Mod Organizer itself.
+2. Start `Tool Runner.exe` by itself, not from Mod Organizer. It closes and starts Mod Organizer itself.
 3. **New setup** (Ctrl+N): pick `ModOrganizer.exe`, its instance and a profile. The steps are found from your Executables list.
-4. **Settings** (Ctrl+,): for each step, **Learn its settings (opens its own window)**.
+4. **Tools** (at the top): **Set it up** beside each tool, or **Set up each in turn**.
 5. **Check** (F5), **Dry run** (Ctrl+D), then **Start** (Ctrl+Enter).
 
 ## Command line

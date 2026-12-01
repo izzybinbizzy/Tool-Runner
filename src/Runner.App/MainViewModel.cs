@@ -114,7 +114,17 @@ public sealed partial class MainViewModel : Observable
 	public ObservableCollection<string> Issues { get; } = [];
 
 	public SetupItem? SelectedSetup { get; set { if (Set(ref field, value)) LoadSteps(); } }
-	public StepRow? SelectedStep { get; set { if (Set(ref field, value)) { ShowLastCard(); OnPropertyChanged(nameof(UseOldLabel)); } } }
+	public StepRow? SelectedStep { get; set { if (Set(ref field, value)) { ShowLastCard(); OnPropertyChanged(nameof(UseOldLabel)); MovesChanged(); } } }
+
+	// Move up / Move down only when the selected step can go that way: a button that does nothing when pressed is greyed
+	public bool CanMoveUp => !IsRunning && SelectedStep is { } r && Steps.IndexOf(r) > 0;
+	public bool CanMoveDown => !IsRunning && SelectedStep is { } r && Steps.IndexOf(r) is var i && i >= 0 && i < Steps.Count - 1;
+
+	void MovesChanged()
+	{
+		OnPropertyChanged(nameof(CanMoveUp));
+		OnPropertyChanged(nameof(CanMoveDown));
+	}
 
 	// the button under the steps and the right-click entry: what pressing it does for the selected step
 	public string UseOldLabel => WindowWords.Word(SelectedStep?.UsesOld == true ? "Build it a_gain" : "Use o_ld output");
@@ -122,7 +132,7 @@ public sealed partial class MainViewModel : Observable
 	public bool GameRunning { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(GameText)); } }
 	public string Mo2Text => WindowWords.Word(Mo2Open ? "Mod Organizer open" : "Mod Organizer closed");
 	public string GameText => WindowWords.Word(GameRunning ? "Skyrim running" : "Skyrim not running");
-	public bool IsRunning { get; set { if (Set(ref field, value)) { OnPropertyChanged(nameof(ShowProgress)); OnPropertyChanged(nameof(ProgressBusy)); OnPropertyChanged(nameof(CanStart)); OnPropertyChanged(nameof(LastCardText)); OnPropertyChanged(nameof(WindowTitle)); } } }
+	public bool IsRunning { get; set { if (Set(ref field, value)) { OnPropertyChanged(nameof(ShowProgress)); OnPropertyChanged(nameof(ProgressBusy)); OnPropertyChanged(nameof(CanStart)); OnPropertyChanged(nameof(LastCardText)); OnPropertyChanged(nameof(WindowTitle)); MovesChanged(); } } }
 	// START needs a setup that reads and no run going
 	public bool CanStart => !IsRunning && Setup != null;
 	// no moving bar while the run waits for the player: nothing is working then
@@ -237,7 +247,7 @@ public sealed partial class MainViewModel : Observable
 			(WindowWords.Word("Make a setup"), WindowWords.Word("Press New setup and pick your Mod Organizer and the profile you play. Its steps are found from Mod Organizer's Executables list, and Find my tools names any tool that is missing.")),
 			(WindowWords.Word("Check it"), WindowWords.Word("Press Check (F5). Every tool and setting is looked at, and whatever would stop a run is named with what to do about it.")),
 			(WindowWords.Word("Try a dry run"), WindowWords.Word("Press Dry run to see what a run would switch off, what it would build and the room it needs on disk. Nothing is started and nothing is changed.")),
-			(WindowWords.Word("Start"), WindowWords.Word("Press START. Before a setup's first run it lists your tools, each to set up once in its own window (Tools, at the top, any time later). Then leave the PC to it: the tools run in order, each output is switched on as it is built, and your profile is put back when the run ends - after a Stop or a failure too.")),
+			(WindowWords.Word("Start"), WindowWords.Word("Press START. Before a setup's first run it lists your tools, each to set up once (Tools, at the top, any time later). Then leave the PC to it: the tools run in order, each output is switched on as it is built, and your profile is put back when the run ends - after a Stop or a failure too.")),
 		];
 		return steps.Select((s, i) => new GuideRow(i < next ? Theme.Glyph("Done") : (i + 1).ToString(InvariantCulture), s.Title, s.Text, i < next ? "good" : i == next ? "" : "muted")).ToList();
 	}
@@ -357,6 +367,8 @@ public sealed partial class MainViewModel : Observable
 	public MainViewModel()
 	{
 		_work.Changed += ShowClose;
+		// a step moved, or the list made again for another setup: the selected step's place changed
+		Steps.CollectionChanged += (_, _) => MovesChanged();
 		LoadSetups();
 		Poll();
 	}
@@ -1618,7 +1630,7 @@ public sealed partial class MainViewModel : Observable
 	public static List<string> UpdateLines(IReadOnlyCollection<ToolUpdates.Result> a_res)
 	{
 		var lines = a_res.Where(r => r.Newer).Select(r =>
-			$"Update: {r.Tool} {r.Newest} is out (you have {r.Yours}). Install it by hand from its page (Settings > Tools > Check its tools for updates opens it), then learn its settings again.").ToList();
+			$"Update: {r.Tool} {r.Newest} is out (you have {r.Yours}). Install it by hand from its Mod Page (Settings > Tools > Check tools for updates opens it), then learn the tool's settings again.").ToList();
 		if (lines.Count == 0 && a_res.Count > 0) {
 			var unasked = a_res.Where(r => r.Problem != null).Sum(r => r.Tools);
 			lines.Add(unasked > 0 ? $"Updates: {unasked} tool(s) could not be checked for a newer version; the others are up to date." : "Updates: every tool is up to date.");

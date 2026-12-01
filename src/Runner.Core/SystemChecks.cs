@@ -220,7 +220,7 @@ public static partial class SystemChecks
 		if (a_c.Full > FullLimit) {
 			yield return new Issue("", true, $"{a_c.Full} full plugins are switched on - the game loads at most {FullLimit}; switch some off, or ESL-flag the ones that allow it");
 		} else if (a_c.Full > FullLimit - 5) {
-			yield return new Issue("", false, $"{a_c.Full} full plugins are switched on, close to the game's {FullLimit} - the outputs of this run add plugins of their own");
+			yield return new Issue("", false, $"{a_c.Full} full plugins are switched on, close to the game's {FullLimit} - the outputs of this run add plugins too");
 		}
 		if (a_c.Light > LightLimit) {
 			yield return new Issue("", true, $"{a_c.Light} light plugins (.esl or ESL-flagged) are switched on - the game loads at most {LightLimit}");
@@ -401,7 +401,7 @@ public static partial class SystemChecks
 			var hits = a_in.Places.Where(p => Under(p.Dir, pf)).ToList();
 			if (hits.Count > 0) {
 				yield return new Issue("", false, $"{Named(hits)} inside {pf} - Windows guards that folder, so a tool's writes there can be refused or " +
-					"quietly sent elsewhere; the tools' authors advise a folder of its own, like C:\\Games");
+					"quietly sent elsewhere; the tools' authors advise a separate folder, like C:\\Games");
 			}
 		}
 		foreach (var cloud in a_in.CloudFolders) {
