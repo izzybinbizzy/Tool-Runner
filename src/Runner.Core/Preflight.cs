@@ -160,7 +160,7 @@ public static class Preflight
 			// the settings learned from the tool's own window: a tool updated since may have changed what they mean
 			if (ToolSettings.CanLearn(s) && ToolSettings.Load(a_setup, key) is { } l) {
 				// learned for a tool that has moved since (or a record edited by hand): said here, before the run, not at its step
-				if (ToolSettings.Outside(l, a_mo2, s) is { } outside) {
+				if (ToolSettings.Outside(l, a_mo2, s, key) is { } outside) {
 					outList.Add(new Issue(key, true, $"its learned settings name a file outside their folder: {outside} is in none of the folders this tool's settings are " +
 						"learned from (has the tool moved?) - learn its settings again"));
 				} else if (ToolUpdates.Yours(a_mo2, s).Exe is { } exe && File.GetLastWriteTimeUtc(exe) > l.At) {
