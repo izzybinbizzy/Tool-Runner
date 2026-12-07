@@ -105,7 +105,10 @@ public partial class MainWindow : Window
 		_vm.SetupShown += WatchMo2;
 		// (the first setup was shown before this window listened)
 		WatchMo2();
-		Closed += (_, _) => _mo2Watch?.Dispose();
+		Closed += (_, _) => {
+			++_mo2WatchAsked;
+			_mo2Watch?.Dispose();
+		};
 		// what a run or the window's own work wrote into Mod Organizer's files is no news once it has ended
 		_vm.Freed += Mo2Free;
 		_vm.PropertyChanged += (_, e) => {
@@ -200,16 +203,24 @@ public partial class MainWindow : Window
 	public const string Mo2NoticeKey = "mo2.changes.notice";
 	Mo2Watch? _mo2Watch;
 
-	// the shown setup's profile and Mod Organizer's ini watched (again for each setup shown)
-	void WatchMo2()
+	// each watch asked for (a later setup shown, or the window closed, overtakes one whose Mod Organizer is still being read)
+	int _mo2WatchAsked;
+
+	// the shown setup's profile and Mod Organizer's ini watched (again for each setup shown). Mod Organizer's ini is read off the
+	// window's thread (a slow drive never holds the window); the watch starts only if that setup is still the one shown
+	async void WatchMo2()
 	{
 		_mo2Watch?.Dispose();
 		_mo2Watch = null;
+		var asked = ++_mo2WatchAsked;
 		if (App.Headless || _vm.Setup is not { Mo2Exe.Length: > 0 } s || s.Profile == "") {
 			return;
 		}
 		try {
-			var mo2 = Mo2Instance.Load(s.Mo2Exe, s.Mo2Instance);
+			var mo2 = await Task.Run(() => Mo2Instance.Load(s.Mo2Exe, s.Mo2Instance));
+			if (asked != _mo2WatchAsked || !ReferenceEquals(_vm.Setup, s)) {
+				return;
+			}
 			_mo2Watch = new Mo2Watch(mo2.ProfileDir(s.Profile), mo2.IniPath, Mo2Changed);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException) {
 			// a Mod Organizer that does not read: the Refresh button in Tools and the look on coming to the front still read it
@@ -235,6 +246,10 @@ public partial class MainWindow : Window
 	// the window is free again: what it wrote is known from here, and a change seen meanwhile is read
 	void Mo2Free()
 	{
+		// a change still settling may be the player's (the program's own writes cannot be told from it): read the steps again
+		if (_mo2Watch?.Settling == true) {
+			_mo2Pending = true;
+		}
 		_mo2Watch?.Rebase();
 		if (_mo2Pending && !_vm.Busy && _vm.InHand == "") {
 			_mo2Pending = false;
@@ -1601,7 +1616,15 @@ public partial class MainWindow : Window
 		}
 		// Mod Organizer and the setup files are read off the window's thread; what comes back counts only while the same setup is
 		// shown and the same profile picked
-		bool Still() => ReferenceEquals(_vm.Setup, setup) && ProfileBox.SelectedItem as string == picked && !_vm.IsRunning;
+		bool Picked() => ReferenceEquals(_vm.Setup, setup) && ProfileBox.SelectedItem as string == picked;
+		bool Still() => Picked() && !_vm.Busy;
+		// a run started meanwhile runs the shown setup: the list shows that setup's profile again (a newer pick is left alone)
+		void RunOvertook()
+		{
+			if (Picked() && _vm.Busy) {
+				_vm.ShowSetupProfile();
+			}
+		}
 		var (exe, instance) = (setup.Mo2Exe, setup.Mo2Instance);
 		var setups = _vm.Setups.ToList();
 		SetupItem? found;
@@ -1612,9 +1635,11 @@ public partial class MainWindow : Window
 				_vm.Say("Mod Organizer could not be read: " + e.Message, "bad");
 				_vm.ShowSetupProfile();
 			}
+			RunOvertook();
 			return;
 		}
 		if (!Still()) {
+			RunOvertook();
 			return;
 		}
 		if (found != null) {

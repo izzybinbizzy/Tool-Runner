@@ -441,13 +441,29 @@ public static class Theme
 	// someone else would then have the window read fonts from wherever it names: a value that holds any part of a place is no name
 	public static bool PlainFont(string a_font) => a_font.Trim().Length > 0 && a_font.IndexOfAny(['#', '/', '\\', ':']) < 0;
 
-	// null: a later pick took this one's place, and nothing was applied. a_keep: as Apply's
-	public static async Task<List<string>?> ApplyAsync(string a_name, bool a_keep = true)
+	// null: a later pick took this one's place, and nothing was applied
+	public static async Task<List<string>?> ApplyAsync(string a_name)
 	{
 		var mine = ++s_asked;
 		var read = a_name == Default ? null : await Task.Run(() => ReadTheme(a_name));
 		// the card picked last wins: an earlier pick whose file read slower never takes its place
-		return mine == s_asked ? Apply(a_name, read, a_keep) : null;
+		return mine == s_asked ? Apply(a_name, read, true) : null;
+	}
+
+	// every look applied, by any route (a pick, Windows' high contrast followed)
+	static int s_applied;
+
+	// The look in use applied again, so its own fonts come back after a font pick. Any look applied while its file is read has
+	// applied the picked font already (Applied), so this one is then left out: a newer look - Windows' high contrast followed, or a
+	// theme the player picked - is never replaced by the one in use when the font was picked
+	public static async Task ReapplyAsync()
+	{
+		var applied = s_applied;
+		var name = Current;
+		var read = name == Default ? null : await Task.Run(() => ReadTheme(name));
+		if (applied == s_applied) {
+			Apply(name, read, false);
+		}
 	}
 
 	// applies the theme by its name; returns what did not read (empty = all of it). a_keep: remembered for the next start
@@ -456,6 +472,7 @@ public static class Theme
 	static List<string> Apply(string a_name, Read? a_read, bool a_keep)
 	{
 		Reset();
+		++s_applied;
 		var problems = new List<string>();
 		if (a_name != Default) {
 			if (a_read?.Json == null) {

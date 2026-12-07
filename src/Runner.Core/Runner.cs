@@ -1567,7 +1567,7 @@ public static class Runner
 		a_ctx.Control.Close();
 		// what the player changed in Mod Organizer while the run went on (a mod ticked, unticked or installed) is kept, never
 		// undone by the put-back - except on the mods this run owns (its outputs and the mods it replaces), which it decides
-		var own = a_ctx.Journal.Added.Concat(a_ctx.Journal.Built).Concat(a_ctx.Journal.Retire).Concat(a_ctx.Journal.ParkedMods)
+		var own = a_ctx.Journal.Added.Concat(a_ctx.Journal.Built).Concat(a_ctx.Journal.BuiltOff).Concat(a_ctx.Journal.Retire).Concat(a_ctx.Journal.ParkedMods)
 			.Concat(a_ctx.Journal.UsedOld.Select(u => u.Mod)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		var theirs = a_ctx.Profile.ChangedByOthers().Where(p => !own.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
 		// a put-back cut off after its lists went back (the program stopped) left the player's switches out of them: what it had
@@ -1592,6 +1592,10 @@ public static class Runner
 			// carried out loses it with the order files going back - the list is then as it was before the run
 			foreach (var u in a_ctx.Journal.UsedOld.Where(u => u.Done && u.Listed)) {
 				a_ctx.Profile.Added.Add(u.Mod);
+			}
+			// an output built into and left switched off keeps its line (unticked) like one the run made
+			foreach (var m in a_ctx.Journal.BuiltOff) {
+				a_ctx.Profile.Added.Add(m);
 			}
 			var before = Profile.StatesOf(a_snap);
 			// a mod the player installed during the run keeps its line (its state is set again below)
@@ -1726,7 +1730,8 @@ public static class Runner
 	{
 		var left = new List<string>();
 		foreach (var m in a_j.Listed) {
-			if (!a_undone && (a_j.Built.Contains(m, StringComparer.OrdinalIgnoreCase) || a_j.UsedOld.Any(u => u.Done && u.Mod.Equals(m, StringComparison.OrdinalIgnoreCase)))) {
+			if (!a_undone && (a_j.Built.Contains(m, StringComparer.OrdinalIgnoreCase) || a_j.BuiltOff.Contains(m, StringComparer.OrdinalIgnoreCase) ||
+			    a_j.UsedOld.Any(u => u.Done && u.Mod.Equals(m, StringComparison.OrdinalIgnoreCase)))) {
 				continue;
 			}
 			if (a_j.Parked.Any(p => !p.IsFolder && p.Mod.Equals(m, StringComparison.OrdinalIgnoreCase) && !p.PutBack && (a_undone || !p.Replaced))) {

@@ -28,6 +28,8 @@ public sealed class Mo2Watch : IDisposable
 	bool _disposed;
 	// the first read is in: before it there is nothing to compare with
 	bool _based;
+	// a change settled while the first read was still out: read (and told) once that read is in
+	bool _tellAfterBase;
 	int _retries;
 
 	public Mo2Watch(string a_profileDir, string a_iniFile, Action a_changed)
@@ -37,6 +39,12 @@ public sealed class Mo2Watch : IDisposable
 		_settle = new DispatcherTimer { Interval = Settle };
 		_settle.Tick += (_, _) => {
 			_settle.Stop();
+			// a change that settled before the first read is in: it is read once that first read has set what is known, so the
+			// two are compared (a read started now would overtake the first and be taken as the known state, unseen)
+			if (!_based) {
+				_tellAfterBase = true;
+				return;
+			}
 			_ = Read(true);
 		};
 		_files.AddRange(ProfileFiles.Select(f => Path.Combine(a_profileDir, f)));
@@ -49,23 +57,30 @@ public sealed class Mo2Watch : IDisposable
 	}
 
 	// The program's own writes (a run, a put-back, a tool set up) are no news: what the files say now is taken as known
+	// (a caller asks Settling first: a change of the player's still settling or being read is otherwise taken in unseen)
 	public void Rebase()
 	{
 		_settle.Stop();
 		_retries = 0;
+		_tellAfterBase = false;
 		_ = Read(false);
 	}
+
+	// a read that tells is out (until the read that is newest comes back)
+	bool _tellOut;
 
 	// every watched file read on a worker; back on the window's thread the result is taken in, and the window told when a_tell
 	// and what a file says changed
 	async Task Read(bool a_tell)
 	{
 		var gen = ++_gen;
+		_tellOut |= a_tell;
 		var files = _files.ToList();
 		var now = await Task.Run(() => Look(files, _ini));
 		if (gen != _gen || _disposed) {
 			return;
 		}
+		_tellOut = false;
 		var changed = a_tell && _based && now.Any(kv => kv.Value != null && (!_seen.TryGetValue(kv.Key, out var was) || was != kv.Value));
 		foreach (var (file, said) in now) {
 			if (said != null || !_seen.ContainsKey(file)) {
@@ -84,7 +99,14 @@ public sealed class Mo2Watch : IDisposable
 		if (changed) {
 			_changed();
 		}
+		if (_tellAfterBase) {
+			_tellAfterBase = false;
+			_ = Read(true);
+		}
 	}
+
+	// a change was seen and is not taken in yet: still settling, waiting for the first read, or being read
+	public bool Settling => _settle.IsEnabled || _tellAfterBase || _tellOut;
 
 	static Dictionary<string, string?> Look(List<string> a_files, string a_ini)
 	{

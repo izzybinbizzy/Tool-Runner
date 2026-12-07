@@ -194,6 +194,23 @@ public static class StepKit
 		}
 	}
 
+	// What stands at a kept file's place before the put-back writes over it or takes it out, when it is not the old copy: a file
+	// the player put there after a crash and before Restore is theirs, and is kept in the run's backup first. A copy that cannot
+	// be made throws, so the file stays as it is and the put-back stays owed
+	static void KeepWhatStands(RunContext a_ctx, KeptFile a_k, byte[]? a_old)
+	{
+		if (!File.Exists(a_k.Path)) {
+			return;
+		}
+		var now = Files.ReadShared(a_k.Path);
+		if (a_old != null && now.AsSpan().SequenceEqual(a_old)) {
+			return;
+		}
+		var copy = Files.FreeFile(Path.Combine(a_ctx.BackupFolder, "files", "stood there before the put-back", $"{a_k.Seq} {Path.GetFileName(a_k.Path)}"));
+		Files.WriteAtomic(copy, now);
+		a_ctx.Log.Detail($"{Path.GetFileName(a_k.Path)}: the file that stood there is kept in {copy}");
+	}
+
 	// the kept files back as they were (one, or every one still out when a_path is null); returns those it could not put back
 	public static List<string> PutFilesBack(RunContext a_ctx, string? a_path = null)
 	{
@@ -202,6 +219,7 @@ public static class StepKit
 			try {
 				if (k.Backup == null) {
 					if (File.Exists(k.Path)) {
+						KeepWhatStands(a_ctx, k, null);
 						Files.Delete(k.Path);
 					}
 				} else if (!BackupThere(k.Backup)) {
@@ -215,7 +233,9 @@ public static class StepKit
 					a_ctx.Log.Warn($"{k.Path} is left as it is: its old copy is no longer in the backup ({k.Backup})");
 					continue;
 				} else {
-					Files.WriteAtomic(k.Path, File.ReadAllBytes(k.Backup));
+					var old = File.ReadAllBytes(k.Backup);
+					KeepWhatStands(a_ctx, k, old);
+					Files.WriteAtomic(k.Path, old);
 					// as it was, its time too: a file in overwrite with a new time reads as the step's own
 					File.SetLastWriteTimeUtc(k.Path, File.GetLastWriteTimeUtc(k.Backup));
 				}

@@ -882,6 +882,16 @@ public static class Program
 		File.Delete(Path.Combine(f.Mods, "CRDW High", @"SKSE\Plugins\CRDW.dll"));
 		setup.Root["steps"]!.AsArray().Add(new JsonObject { ["step"] = "playsave", ["on"] = true, ["settings"] = new JsonObject() });
 		Equal(null, Crdw.Check(setup, profile), "with the Final save last there is nothing to say");
+		setup.Root[Crdw.SettingName] = "never";
+		Check(Crdw.Check(setup, profile) is { Blocking: false } never && never.Text.Contains("Final save would load a list made before the run", StringComparison.Ordinal),
+			"but a setup that never lets the run make a new list, with the mod set to load its old one without asking, is told before the run");
+		setup.Root.Remove(Crdw.SettingName);
+		// a copy of the plugin in the overwrite: no run switches it, so the notice never says it is switched off
+		setup.Root["steps"]!.AsArray().RemoveAt(setup.Root["steps"]!.AsArray().Count - 1);
+		Put("", @"SKSE\Plugins\CRDW.dll", "x");
+		Check(Crdw.Check(setup, profile) is { } ow && ow.Text.StartsWith(Crdw.InOverwrite, StringComparison.Ordinal) && !ow.Text.Contains(Crdw.OffForTheRun, StringComparison.Ordinal),
+			"in the overwrite it stays on during the run, and the notice says so");
+		File.Delete(Path.Combine(f.Overwrite, @"SKSE\Plugins\CRDW.dll"));
 		Check(notes.Any(i => !i.Blocking && i.Text.StartsWith("Faster Archives is ticked", StringComparison.Ordinal)), "and that Faster Archives may ask at a game start");
 		// the family of the run's processes: a Skyrim the run did not start is never the run's game
 		var fam = new RunWindows.Family();
@@ -959,6 +969,14 @@ public static class Program
 			Check(onDisk.NeedsRestore && onDisk.Unfinished && onDisk.Kept.Any(k => k.Path == forPlay && !k.Done), "the record on disk says there is something to put back, with the file named");
 			Equal("as it was", File.ReadAllText(forPlay), "before the file itself is touched");
 			Equal(0, StepKit.PutFilesBack(ctx).Count, "(put back)");
+			// a file put at a kept file's place after a crash, before the put-back, is kept in the run's backup before the old
+			// copy goes back over it
+			StepKit.KeepFile(ctx, forPlay);
+			File.WriteAllText(forPlay, "the player's");
+			Equal(0, StepKit.PutFilesBack(ctx, forPlay).Count, "(put back again)");
+			Equal("as it was", File.ReadAllText(forPlay), "the old copy is back");
+			var stood = Path.Combine(ctx.BackupFolder, "files", "stood there before the put-back");
+			Check(Directory.Exists(stood) && Directory.GetFiles(stood).Any(x => File.ReadAllText(x) == "the player's"), "and the file that stood there is kept");
 			ctx.Journal.InGameAfter = false;
 			ctx.Journal.NeedsRestore = false;
 		}
@@ -2178,6 +2196,21 @@ public static class Program
 		Check(gate.Check.Any(i => !i.Blocking && i.Step == "synthesis" && i.Text.Contains("not run - its old output \"Output B\" is used", StringComparison.Ordinal)), "and is a note of the run");
 		// a master the run itself builds is there (Output B's plugin needs Output A's, which is built again in this run)
 		Check(OldOutput.LookAt(Setup.Load(f.SetupFile), Mo2Instance.Load(f.Exe, f.Instance), ProfileOf(f).States(), Setup.Load(f.SetupFile).EnabledSteps).Single().Usable, "a master in an output the run builds is not called gone");
+		// a tool that builds nothing into its mod (xLODGen with its output kept in its folder) brings none of that mod's plugins
+		// back: a master there is gone after the run - unless the profile had that mod ticked, which leaves it as it was
+		var lod = f.WriteSetup(("xlodgen", new JsonObject { ["output_mod"] = "Output A", [ToolRunner.Steps.XLodGenStep.IntoModSetting] = false }), ("synthesis", new JsonObject { ["output_mod"] = "Output B" }));
+		((JsonArray)lod.Root["steps"]!)[1]![OldOutput.Key] = true;
+		lod.Save();
+		Check(OldOutput.LookAt(lod, Mo2Instance.Load(f.Exe, f.Instance), ProfileOf(f).States(), lod.EnabledSteps).Single().Usable, "kept out of its mod, a mod the profile has ticked is on again after the run");
+		var modList = Path.Combine(f.ProfileDir, "modlist.txt");
+		var listBefore = File.ReadAllText(modList);
+		File.WriteAllText(modList, listBefore.Replace("+Output A", "-Output A", StringComparison.Ordinal));
+		Check(!OldOutput.LookAt(lod, Mo2Instance.Load(f.Exe, f.Instance), ProfileOf(f).States(), lod.EnabledSteps).Single().Usable, "a master in an unticked output kept out of its mod is gone");
+		var lodIn = f.WriteSetup(("xlodgen", new JsonObject { ["output_mod"] = "Output A" }), ("synthesis", new JsonObject { ["output_mod"] = "Output B" }));
+		((JsonArray)lodIn.Root["steps"]!)[1]![OldOutput.Key] = true;
+		lodIn.Save();
+		Check(OldOutput.LookAt(lodIn, Mo2Instance.Load(f.Exe, f.Instance), ProfileOf(f).States(), lodIn.EnabledSteps).Single().Usable, "built into its mod, it is there");
+		File.WriteAllText(modList, listBefore);
 		var odd = With("Output B", "cleansave");
 		Check(odd.KeptSteps.Count == 0 && odd.EnabledSteps.Any(x => x.Key == "cleansave"), "a step with no output of its own runs as ever, whatever the setting says");
 		Check(OldOutput.WhyNot("cleansave", new StepSettings([])) is { } why && why.Contains("makes no output mod", StringComparison.Ordinal), "and the window says why it has nothing to use");
@@ -4924,11 +4957,16 @@ public static class Program
 			"not built yet: an output that is no mod, and one that holds nothing but its meta.ini");
 		var lodTools = ToolSettings.ToSetUp(lod);
 		Check(lodTools.Single(t => t.Step == "dyndolod").NotBuilt is { Count: 2 }, "the box is told what each tool's window cannot see yet");
-		var waits = ToolRunner.App.ToolsDialog.Waits(["TexGen"], null);
+		Check(lodTools.Single(t => t.Step == "dyndolod").Built is { } builtNow && !builtNow.Contains(StepCatalog.Name("xlodgen")), "and what is built before it, apart");
+		var waits = ToolRunner.App.ToolsDialog.Waits(["TexGen"], [], null);
 		Check(waits.Contains("Not built yet: TexGen.", StringComparison.Ordinal), "its row says so: " + waits);
-		var since = ToolRunner.App.ToolsDialog.Waits([], new ToolSettings.Learned { NotBuilt = ["TexGen"] });
+		var since = ToolRunner.App.ToolsDialog.Waits([], ["TexGen"], new ToolSettings.Learned { NotBuilt = ["TexGen"] });
 		Check(since.Contains("Built since it was set up: TexGen.", StringComparison.Ordinal), "and once a run built it, that it is to be set up again: " + since);
-		Equal("", ToolRunner.App.ToolsDialog.Waits([], new ToolSettings.Learned()), "nothing said when everything was there");
+		Equal("", ToolRunner.App.ToolsDialog.Waits([], new List<string>(), new ToolSettings.Learned()), "nothing said when everything was there");
+		Equal("", ToolRunner.App.ToolsDialog.Waits(null, null, new ToolSettings.Learned { NotBuilt = ["TexGen"] }),
+			"Mod Organizer that could not be read: nothing said of what is built (it is not known)");
+		Equal("", ToolRunner.App.ToolsDialog.Waits([], [], new ToolSettings.Learned { NotBuilt = ["TexGen"] }),
+			"a tool no longer before it (its step switched off) is never called built since");
 		// several mods switched on for one window are one record; a cut-off set up leaves them all to the next look
 		lodProfile.SetMods(["Grass Out", "TexGen Out"], []);
 		var record = ToolSettings.SwitchRecord(lod);
@@ -7869,20 +7907,65 @@ public static class Program
 		File.WriteAllText(Path.Combine(f.ProfileDir, "modlist.txt"), "-Folder Mod Organizer Found\r\n" + f.Text("modlist.txt"));
 		Check(!p.ChangedByOthers().ContainsKey("Folder Mod Organizer Found"), "a folder Mod Organizer lists as off by itself is not the player's change");
 
-		// a switch cut off between its record and the list's write: the record says "in switch", and whichever state the list holds
-		// is the run's own after a crash - never read as the player's change
+		// A switch cut off between its record and the expectation that says it: the list tells which side of the write it
+		// stopped on; written over since by the player, what the list holds is the player's
 		using var g = new FakeMo2();
 		var q = ProfileOf(g);
 		q.OursFile = Path.Combine(g.Root, Profile.WatchFileName);
 		q.WatchForOthers();
-		var record = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, char>>(File.ReadAllText(q.OursFile))!;
-		record["Output A"] = '?';
-		File.WriteAllText(q.OursFile, System.Text.Json.JsonSerializer.Serialize(record));
-		var after = ProfileOf(g);
-		after.OursFile = q.OursFile;
-		Check(after.LoadOurs(), "the record of a cut-off run reads");
-		Check(!after.ChangedByOthers().ContainsKey("Output A"), "a mod in switch is the run's own, as the list holds it");
-		Check(!File.ReadAllText(q.OursFile).Contains("\"?\"", StringComparison.Ordinal), "and the record says its state from here");
+		var listFile = Path.Combine(g.ProfileDir, "modlist.txt");
+		var beforeBytes = File.ReadAllBytes(listFile);
+		var offBytes = System.Text.Encoding.UTF8.GetBytes(File.ReadAllText(listFile).Replace("+Base Mod", "-Base Mod"));
+		var switchFile = Path.Combine(g.Root, Profile.SwitchFileName);
+		void Cut(DateTime a_at)
+		{
+			var rec = new Profile.SwitchRecord { At = a_at, Before = Profile.ListPrint(beforeBytes), After = Profile.ListPrint(offBytes) };
+			rec.Mods["Base Mod"] = new Profile.SwitchOf { Prior = '+', From = '+', To = '-' };
+			File.WriteAllText(switchFile, System.Text.Json.JsonSerializer.Serialize(rec));
+		}
+		Profile Reread()
+		{
+			var r = ProfileOf(g);
+			r.OursFile = q.OursFile;
+			Check(r.LoadOurs(), "the record of a cut-off run reads");
+			return r;
+		}
+		// cut off before the write, then the player unticks the same mod in Mod Organizer: the player's
+		Cut(DateTime.UtcNow.AddMinutes(-5));
+		File.WriteAllBytes(listFile, offBytes);
+		Check(Reread().ChangedByOthers().TryGetValue("Base Mod", out var c1) && c1 == '-', "a switch the player made after the cut is the player's, never undone");
+		// cut off after the write, nothing since: the run's own
+		File.WriteAllBytes(listFile, offBytes);
+		Cut(DateTime.UtcNow);
+		Check(!Reread().ChangedByOthers().ContainsKey("Base Mod"), "the run's own write is the run's");
+		Check(!File.Exists(switchFile), "and the record of the switch is done with");
+		// cut off before the write, nothing since: as before the switch
+		File.WriteAllBytes(listFile, beforeBytes);
+		q.WatchForOthers();
+		Cut(DateTime.UtcNow);
+		Check(Reread().ChangedByOthers().Count == 0, "nothing written, nothing changed");
+		// the player unticked a mod before the run switched it on for a tool, and the run was cut off before the write: the
+		// player's untick is kept
+		File.WriteAllBytes(listFile, offBytes);
+		var offPrint = File.ReadAllBytes(listFile);
+		var rec2 = new Profile.SwitchRecord { At = DateTime.UtcNow, Before = Profile.ListPrint(offPrint), After = Profile.ListPrint(beforeBytes) };
+		rec2.Mods["Base Mod"] = new Profile.SwitchOf { Prior = '+', From = '-', To = '+' };
+		rec2.Theirs["Base Mod"] = '-';
+		File.WriteAllText(switchFile, System.Text.Json.JsonSerializer.Serialize(rec2));
+		Check(Reread().ChangedByOthers().TryGetValue("Base Mod", out var c2) && c2 == '-', "the player's untick before the switch is kept");
+		// and the same switch written and the run cut off while the tool runs: still the player's
+		File.WriteAllBytes(listFile, beforeBytes);
+		q.WatchForOthers();
+		File.WriteAllBytes(listFile, offBytes);
+		var w = q.OursNow();
+		q.SetMods(["Base Mod"], []);
+		Check(q.ChangedByOthers().TryGetValue("Base Mod", out var c3) && c3 == '-', "the player's untick is told while the run's switch stands over it");
+		Check(Reread().ChangedByOthers().TryGetValue("Base Mod", out var c4) && c4 == '-', "and after a crash there");
+		q.SetMods([], ["Base Mod"]);
+		q.OursBack(w);
+		Check(q.ChangedByOthers().TryGetValue("Base Mod", out var c5) && c5 == '-', "the step's put-back: the list itself tells it");
+		File.WriteAllBytes(listFile, beforeBytes);
+		Check(!q.ChangedByOthers().ContainsKey("Base Mod"), "and a later tick of the player's wins over the old untick");
 	}
 
 	// only Landscape Fixer - a setup still naming SnowFixer or AutoBlend is told so in plain words
@@ -10038,6 +10121,27 @@ public static class Program
 		File.WriteAllText(Path.Combine(ow, ToolRunner.Steps.NemesisStep.PceaPlugin), "plugin");
 		Check(ToolRunner.Steps.NemesisStep.Snapshot(ow).ContainsKey(Path.Combine(ow, ToolRunner.Steps.NemesisStep.PceaPlugin)), "its plugin in overwrite is looked at with the rest");
 
+		// an animation copied over one of the same size and time is still told by its bytes
+		var anim = Path.Combine(ow, "meshes", "actors", "same.hkx");
+		File.WriteAllText(anim, "aaaa");
+		var animAt = new DateTime(2021, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+		File.SetLastWriteTimeUtc(anim, animAt);
+		var stamped = ToolRunner.Steps.NemesisStep.Snapshot(ow);
+		var bytes = ToolRunner.Steps.NemesisStep.Contents([anim]);
+		File.WriteAllText(anim, "bbbb");
+		File.SetLastWriteTimeUtc(anim, animAt);
+		Check(!ToolRunner.Steps.NemesisStep.Written(stamped, ToolRunner.Steps.NemesisStep.Snapshot(ow)).Contains(anim), "by time and size alone it looks untouched");
+		Check(ToolRunner.Steps.NemesisStep.Written(stamped, ToolRunner.Steps.NemesisStep.Snapshot(ow), bytes).Contains(anim), "by its bytes it is written");
+
+		// its files left in overwrite by an earlier run stop the step, with what to do: they would win over the new build
+		var master = Path.Combine(ow, "meshes", "actors", "character", "behaviors", "0_master.hkx");
+		Directory.CreateDirectory(Path.GetDirectoryName(master)!);
+		File.WriteAllText(master, "graph");
+		var left = ToolRunner.Steps.NemesisStep.InOverwrite(ow);
+		Check(left.Contains(master) && !left.Contains(Path.Combine(ow, "meshes", "actors", "old.hkx")) && !left.Any(x => x.EndsWith("not its.dds", StringComparison.Ordinal)),
+			"its files in overwrite, only its: " + string.Join(", ", left));
+		Equal("TR-329", RunnerErrors.Find(ToolRunner.Steps.NemesisStep.OverwriteRefusal(left.Count))?.Code, "the refusal comes with what to do");
+
 		// Pandora set to use its old output counts as switched on: that output is on during the run, and Nemesis would build on it
 		var kept = Setup.FromJson((JsonObject)both.Root.DeepClone(), both.File);
 		foreach (var s in kept.Root["steps"]!.AsArray().OfType<JsonObject>()) {
@@ -10203,6 +10307,11 @@ public static class Program
 
 			Equal(-32602, Call("format_disk")?["error"]?["code"]?.GetValue<int>(), "a tool it does not have");
 			Equal(-32601, Ask("resources/list")?["error"]?["code"]?.GetValue<int>(), "a method it does not have");
+			// parameters of the wrong kind are answered as such, with the request's own id, never a crash of the server
+			var wrong = ToolRunner.App.Mcp.Answer(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 77, ["method"] = "tools/call", ["params"] = new JsonObject { ["name"] = 5 } }, dir, Fake);
+			Check(wrong?["error"]?["code"]?.GetValue<int>() == -32602 && wrong?["id"]?.GetValue<int>() == 77, "a name that is no text: " + wrong?.ToJsonString());
+			var wrongArgs = ToolRunner.App.Mcp.Answer(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 78, ["method"] = "tools/call", ["params"] = new JsonObject { ["name"] = "check", ["arguments"] = new JsonObject { ["setup"] = new JsonArray() } } }, dir, Fake);
+			Check(wrongArgs?["error"]?["code"]?.GetValue<int>() == -32602 || Failed(wrongArgs), "a setup that is no text: " + wrongArgs?.ToJsonString());
 
 			// with no setup allowed, nothing answers that names none
 			File.WriteAllText(Path.Combine(dir, "Allowed.json"), "{}");

@@ -426,12 +426,24 @@ public static partial class Crdw
 
 	public const string OffForTheRun = Name + " is switched off during the run and back on after it.";
 
+	public const string InOverwrite = Name + " is in Mod Organizer's overwrite folder, which a run does not switch: it stays on during the run.";
+
 	public static Issue? Check(Setup a_setup, Profile a_profile)
 	{
-		if (Read(a_profile) is null || FinalSaveLast(a_setup)) {
+		if (Read(a_profile) is not { } state) {
 			return null;
 		}
-		return new Issue("", false, OffForTheRun + " The Final save makes its file list again, and this setup does not run the Final save as its last step: " +
+		if (FinalSaveLast(a_setup)) {
+			// the Final save makes the list again only when the setup lets the run ask for a new one: with "never", a mod set to
+			// load its old list without asking hands the Final save a list made before the run built anything
+			return When(a_setup) == Renew.Never && LoadsBlind(state)
+				? new Issue("", false, Name + " loads its old file list without asking, and this setup never lets the run make a new one (\"" + SettingName +
+					"\": \"never\" in the setup file): the Final save would load a list made before the run. Before the run, take that line out of the setup " +
+					"file, or switch on " + Name + "'s own question (ShowPopUp in its CRDW.ini).")
+				: null;
+		}
+		var off = File.Exists(Path.Combine(a_profile.Mo2.OverwriteDir, @"SKSE\Plugins\CRDW.dll")) ? InOverwrite : OffForTheRun;
+		return new Issue("", false, off + " The Final save makes its file list again, and this setup does not run the Final save as its last step: " +
 			"at your next game start, answer Yes to its question (or set its Mode to CACHE for that one start).");
 	}
 

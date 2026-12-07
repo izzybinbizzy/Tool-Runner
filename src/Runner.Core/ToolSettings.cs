@@ -130,7 +130,9 @@ public static partial class ToolSettings
 		// moved whole or not at all: one rename on the same volume; across volumes a whole copy beside it first, which takes the
 		// new name in one rename only once every file is in (a move file by file that stopped half way left a part set under
 		// the new name, and every later look took that part for the whole)
-		var staging = now + " (moving in)";
+		// The copy's folder is this move's alone, by a name made for it: one named after the setup ("<name> (moving in)") is also
+		// the folder of a setup that has that name, and clearing it away took that setup's settings with it
+		var staging = Path.Combine(ConfigsDir(setups), $".moving in {Guid.NewGuid():N}");
 		try {
 			Directory.CreateDirectory(ConfigsDir(setups));
 			try {
@@ -138,9 +140,6 @@ public static partial class ToolSettings
 				return Tidy(oldRoot, now);
 			} catch (IOException) when (Directory.Exists(old) && !Directory.Exists(now)) {
 				// another volume (or one reached under two names): copied below
-			}
-			if (Directory.Exists(staging)) {
-				Directory.Delete(staging, true);
 			}
 			SetupFiles.CopyTree(old, staging);
 			Directory.Move(staging, now);
@@ -356,8 +355,10 @@ public static partial class ToolSettings
 	// a tool of the setup the player can set up in its own window: its step, its name, what is kept of it so far
 	// a_commandLineOnly: the tool reads nothing of its window's file when a run starts it (FasterNGIO): until it is set up here, a
 	// run gives it the step's command-line options alone
-	// a_notBuilt: the earlier tools whose output is not built yet (NotBuiltBefore)
-	public sealed record ToSet(string Step, string Name, Learned? Learned, bool CommandLineOnly = false, IReadOnlyList<string>? NotBuilt = null);
+	// a_notBuilt: the earlier tools whose output is not built yet (NotBuiltBefore); a_built: those whose output is built. Both null
+	// when Mod Organizer or the profile could not be read: nothing is said of them then
+	public sealed record ToSet(string Step, string Name, Learned? Learned, bool CommandLineOnly = false, IReadOnlyList<string>? NotBuilt = null,
+		IReadOnlyList<string>? Built = null);
 
 	// Every switched-on step of the setup whose tool has a window of its own, in the setup's order (each
 	// patcher set up by hand before the first run, and again whenever wanted). A step listed twice is one tool. One that
@@ -365,8 +366,11 @@ public static partial class ToolSettings
 	public static List<ToSet> ToSetUp(Setup a_setup)
 	{
 		var (mo2, profile) = Read(a_setup);
-		return [.. a_setup.OnSteps.Where(s => CanLearn(new StepSettings(s.Settings))).DistinctBy(s => s.Key).Select(s => new ToSet(s.Key, ToolName(s.Key, new StepSettings(s.Settings)),
-			Load(a_setup, s.Key), IsFasterNgio(new StepSettings(s.Settings)), mo2 == null || profile == null ? [] : NotBuiltBefore(a_setup, s.Key, mo2, profile)))];
+		return [.. a_setup.OnSteps.Where(s => CanLearn(new StepSettings(s.Settings))).DistinctBy(s => s.Key).Select(s => {
+			var earlier = mo2 == null || profile == null ? null : EarlierBuilt(a_setup, s.Key, mo2, profile);
+			return new ToSet(s.Key, ToolName(s.Key, new StepSettings(s.Settings)), Load(a_setup, s.Key), IsFasterNgio(new StepSettings(s.Settings)),
+				earlier?.NotBuilt, earlier?.Built);
+		})];
 	}
 
 	// the setup's Mod Organizer and profile, or nulls when they cannot be read (the box still lists the tools)
@@ -425,15 +429,22 @@ public static partial class ToolSettings
 
 	// The earlier tools whose output is not built yet (no such mod in the profile, or an empty one), by their names: the tool's
 	// window cannot offer what needs them until a run has built them
-	public static List<string> NotBuiltBefore(Setup a_setup, string a_step, Mo2Instance a_mo2, Profile a_profile)
+	public static List<string> NotBuiltBefore(Setup a_setup, string a_step, Mo2Instance a_mo2, Profile a_profile) =>
+		EarlierBuilt(a_setup, a_step, a_mo2, a_profile)?.NotBuilt ?? [];
+
+	// The earlier tools, by their names, split into those whose output is not built yet and those whose output is built; null when
+	// the profile cannot be read (what is built is then unknown, never "nothing")
+	public static (List<string> NotBuilt, List<string> Built)? EarlierBuilt(Setup a_setup, string a_step, Mo2Instance a_mo2, Profile a_profile)
 	{
 		Dictionary<string, char> states;
 		try {
 			states = a_profile.States();
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return [];
+			return null;
 		}
-		return [.. EarlierOutputs(a_setup, a_step).Where(x => !states.ContainsKey(x.Mod) || !Built(a_mo2, x.Mod)).Select(x => StepCatalog.Name(x.Key)).Distinct()];
+		var earlier = EarlierOutputs(a_setup, a_step).Select(x => (Name: StepCatalog.Name(x.Key), Built: states.ContainsKey(x.Mod) && Built(a_mo2, x.Mod))).ToList();
+		var notBuilt = earlier.Where(x => !x.Built).Select(x => x.Name).Distinct().ToList();
+		return (notBuilt, [.. earlier.Where(x => x.Built).Select(x => x.Name).Distinct().Except(notBuilt)]);
 	}
 
 	// a mod folder that holds more than its meta.ini (one that cannot be listed counts as built: it is said nothing of)

@@ -18,19 +18,23 @@ public static class ToolsDialog
 		public required Button Open { get; init; }
 		public bool SetUp { get; set; }
 		public bool CommandLineOnly { get; init; }
-		public IReadOnlyList<string> NotBuilt { get; init; } = [];
+		public IReadOnlyList<string>? NotBuilt { get; init; }
 	}
 
 	// A tool whose earlier tools' outputs are not built yet cannot offer in its window what needs them (DynDOLOD's Grass LOD a
 	// grass cache and TexGen's grass billboards): said on its row until it is set up again after a run has built them.
-	// a_notBuilt: not built now; a_learned: what was not built when it was set up
-	public static string Waits(IReadOnlyList<string> a_notBuilt, ToolSettings.Learned? a_learned)
+	// a_notBuilt: not built now; a_built: built now (both null: Mod Organizer could not be read, and nothing is said); a_learned:
+	// what was not built when it was set up. "Built since" names only a tool still before it whose output is built now
+	public static string Waits(IReadOnlyList<string>? a_notBuilt, IReadOnlyList<string>? a_built, ToolSettings.Learned? a_learned)
 	{
+		if (a_notBuilt == null) {
+			return "";
+		}
 		if (a_notBuilt.Count > 0) {
 			// (on a line of its own under the row's state)
 			return "\n" + WindowWords.Format("Not built yet: {0}. Set it up again after a run has built them, so its window can use them.", string.Join(", ", a_notBuilt));
 		}
-		var since = a_learned?.NotBuilt.Where(n => !a_notBuilt.Contains(n)).ToList() ?? [];
+		var since = a_learned?.NotBuilt.Where(n => a_built?.Contains(n, StringComparer.OrdinalIgnoreCase) == true).ToList() ?? [];
 		return since.Count > 0 ? "\n" + WindowWords.Format("Built since it was set up: {0}. Set it up again so its window can use them.", string.Join(", ", since)) : "";
 	}
 
@@ -115,7 +119,7 @@ public static class ToolsDialog
 		var list = new StackPanel();
 		foreach (var tool in a_tools) {
 			var name = new TextBlock { Text = tool.Name, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-			var state = new TextBlock { Text = StateOf(tool.Learned, tool.CommandLineOnly) + Waits(tool.NotBuilt ?? [], tool.Learned), Style = (Style)a_owner.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
+			var state = new TextBlock { Text = StateOf(tool.Learned, tool.CommandLineOnly) + Waits(tool.NotBuilt, tool.Built, tool.Learned), Style = (Style)a_owner.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
 				Margin = new Thickness(12, 0, 12, 0) };
 			var open = new Button { Content = WindowWords.Word(tool.Learned == null ? "Set it up" : "Set up again"), Style = (Style)a_owner.FindResource("Ghost"), VerticalAlignment = VerticalAlignment.Center,
 				ToolTip = WindowWords.F($"Opens {tool.Name} through Mod Organizer (an open Mod Organizer stays open when it can)") };
@@ -130,7 +134,7 @@ public static class ToolsDialog
 			grid.Children.Add(state);
 			grid.Children.Add(open);
 			list.Children.Add(grid);
-			rows.Add(new Row { Step = tool.Step, Name = tool.Name, State = state, Open = open, SetUp = tool.Learned != null, CommandLineOnly = tool.CommandLineOnly, NotBuilt = tool.NotBuilt ?? [] });
+			rows.Add(new Row { Step = tool.Step, Name = tool.Name, State = state, Open = open, SetUp = tool.Learned != null, CommandLineOnly = tool.CommandLineOnly, NotBuilt = tool.NotBuilt });
 		}
 		if (rows.Count == 0) {
 			list.Children.Add(new TextBlock { Text = "None of this setup's switched-on steps has a tool to set up.", TextWrapping = TextWrapping.Wrap });
@@ -220,7 +224,7 @@ public static class ToolsDialog
 			opening = null;
 			// (a FasterNGIO set up before keeps its learned settings when this window saved nothing: only one never set up gets the
 			// step's options alone)
-			a_r.State.Text = Outcome(a_r.Name, result, a_r.CommandLineOnly && !a_r.SetUp) + StillOn(o.StillOn) + (result.Learned != null ? Waits(a_r.NotBuilt, null) : "");
+			a_r.State.Text = Outcome(a_r.Name, result, a_r.CommandLineOnly && !a_r.SetUp) + StillOn(o.StillOn) + (result.Learned != null ? Waits(a_r.NotBuilt, null, null) : "");
 			var learned = result.Learned;
 			if (learned != null) {
 				a_r.SetUp = true;

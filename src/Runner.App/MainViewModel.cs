@@ -1333,18 +1333,19 @@ public sealed partial class MainViewModel : Observable
 		_redSinceWatched = false;
 		// the engine checks everything first and may refuse: the next looks read its run record or its refusal
 		Say("Starting - checking every tool and setting ...", "");
-		_startAsked = DateTime.Now;
+		StartAsked = DateTime.Now;
 		_startPid = int.TryParse(text, System.Globalization.NumberStyles.Integer, InvariantCulture, out var pid) ? pid : null;
 		_run = null;
 		WantsLook?.Invoke();
 	}
 
-	DateTime? _startAsked;
+	// raises Starting on every change: the Tools box and the close button follow it
+	DateTime? StartAsked { get; set { field = value; OnPropertyChanged(nameof(Starting)); } }
 	// the engine that start began, while it checks (a big profile, or a Mod Organizer it waits for, can take minutes)
 	int? _startPid;
 
 	// a start was asked and the engine has neither made its run record nor refused yet (it checks every tool first)
-	public bool Starting => _startAsked != null;
+	public bool Starting => StartAsked != null;
 
 	// the engine started at a_asked still runs (by its number and its start time: a number Windows gave out again is not it)
 	static bool EngineAlive(int? a_pid, DateTime a_asked)
@@ -1363,19 +1364,19 @@ public sealed partial class MainViewModel : Observable
 	// after Start: the run's own record appears (it started), or the engine's refusal (shown with its reason), or nothing
 	void FollowStart(List<Journal> a_runs)
 	{
-		if (_startAsked is not { } asked) {
+		if (StartAsked is not { } asked) {
 			return;
 		}
 		if (a_runs.FirstOrDefault(j => j.Started >= asked.AddSeconds(-5)) is { } fresh) {
 			Say(fresh.Unfinished ? "Started." : fresh.Verdict, fresh.State is RunState.Failed ? "bad" : "good");
-			_startAsked = null;
+			StartAsked = null;
 		} else if (Engine.LastRefusal(asked) is { } why) {
 			// the engine's own words begin "not started: " already
 			Say("Not started: " + WithTodo(why.StartsWith("not started: ", StringComparison.Ordinal) ? why["not started: ".Length..] : why), "bad");
-			_startAsked = null;
+			StartAsked = null;
 		} else if (DateTime.Now - asked > TimeSpan.FromSeconds(90) && (!EngineAlive(_startPid, asked) || DateTime.Now - asked > TimeSpan.FromMinutes(15))) {
 			Say("The run did not start and gave no reason - nothing was changed. Press Check (F5) to see what is wrong.", "bad");
-			_startAsked = null;
+			StartAsked = null;
 		}
 	}
 
@@ -1491,7 +1492,7 @@ public sealed partial class MainViewModel : Observable
 			return;
 		}
 		Say($"Queue of {a_files.Count} setups starting - checking the first one ...", "");
-		_startAsked = DateTime.Now;
+		StartAsked = DateTime.Now;
 		_startPid = int.TryParse(started, System.Globalization.NumberStyles.Integer, InvariantCulture, out var queuePid) ? queuePid : null;
 		_run = null;
 		WantsLook?.Invoke();
@@ -1711,7 +1712,7 @@ public sealed partial class MainViewModel : Observable
 
 	// a step switched on / off for the setup (saved at once)
 	// a start asked for and not yet in its run record counts too: the engine reads the setup in that gap
-	public bool SetupInUse => Setup != null && (_startAsked != null || (Engine.Active() is { } j && string.Equals(j.SetupFile, Setup.File, StringComparison.OrdinalIgnoreCase)));
+	public bool SetupInUse => Setup != null && (StartAsked != null || (Engine.Active() is { } j && string.Equals(j.SetupFile, Setup.File, StringComparison.OrdinalIgnoreCase)));
 
 	public async Task SetOn(StepRow a_row, bool a_on)
 	{

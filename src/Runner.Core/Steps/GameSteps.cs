@@ -715,14 +715,19 @@ public sealed class ShaderStep : IStep
 			Compile(a_ctx, a_s, b, theirs);
 			if (b.Runs) {
 				Keep(a_ctx, all, c, st);
+			} else if (!a_ctx.Journal.BuiltOff.Contains(c.OutputMod, StringComparer.OrdinalIgnoreCase)) {
+				// built for a shader mod switched off in the profile: kept, its line in the mod list too, and left off
+				a_ctx.Journal.BuiltOff.Add(c.OutputMod);
+				a_ctx.Journal.Save();
 			}
 			++built;
 		}
 		if (built == 0) {
 			a_ctx.Note(builds.Count == 0 ? "shader caches: nothing to build for this profile" : "shader caches: every cache was current");
 		}
-		// a setup naming its one cache the older way (output_mod on the step): that mod is this run's only when its cache was
-		// built here for the profile's own shader mod (Keep: Finished); else it stays as the profile has it
+		// a setup naming its one cache the older way (output_mod on the step): that mod is switched on by the run only when its cache
+		// was built here for the profile's own shader mod (Keep: Finished); built for one switched off it keeps its line and stays
+		// off (BuiltOff); else it stays as the profile has it
 		if (a_s.OutputMod is { } single && !a_ctx.Journal.Built.Contains(single, StringComparer.OrdinalIgnoreCase)) {
 			a_ctx.NotBuiltInto.Add(single);
 		}

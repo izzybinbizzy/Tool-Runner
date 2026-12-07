@@ -157,6 +157,8 @@ public static class RunnerErrors
 			"Switch the ACMOS step off, or open Settings > Steps > xLODGen and switch \"Move the output into its mod after\" on, then start again."),
 		E("TR-328", "Nemesis may write over a file in it that could not be kept first", "Before Nemesis starts, every behaviour file the ticked mods hold is kept, so the mod can be put back as it was. A folder of the named mod could not be read, so a file in it could not be kept, and Nemesis did not start.",
 			"Close what holds that mod's folder open (a file manager, an editor, another tool), or check that the folder can be opened in Windows, then start again."),
+		E("TR-329", "holds behaviour files of an earlier Nemesis run", "Mod Organizer's overwrite folder wins over every mod, so behaviour files an earlier Nemesis run left there would be the ones the game reads, not the new build. Nemesis did not start.",
+			"In Mod Organizer, open the overwrite folder (the last row of the mod list) and create a mod from it, or delete the behaviour files in it, then start again."),
 		E("TR-324", "have the same output mod", "Two steps are set to write into the same mod. A step moves what its output mod holds into the run's backup before it fills it, so the later one would put the earlier one's new output away.",
 			"Open Settings > Steps and give each of the two a separate output mod (a new setup names them \"<the tool's output> - <profile>\"), then start again."),
 		E("TR-312", "is not in this profile's mod list", "A mod this step names is not in this profile's mod list.",

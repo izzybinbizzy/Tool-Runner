@@ -85,18 +85,83 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	// was changed by the player (a mod ticked, unticked or installed in Mod Organizer while the run went on) - kept, never undone
 	Dictionary<string, char>? _ours;
 
-	// a mod this tool is switching this moment: either state counts as this tool's until the list is written
-	const char InSwitch = '?';
-
 	// the expectation kept in the run folder too, so the put-back after a crash still tells the player's changes from the run's
 	// own (null = memory only)
 	public const string WatchFileName = "player watch.json";
 	public string? OursFile { get; set; }
 
+	// Beside it, for a switch of this tool: the mods it is switching (each with the state the run expected, the list's state
+	// and the state it writes) and the list's fingerprint before and after the write, kept until the expectation says the
+	// switch; and the player's own state of each mod this tool switched over it, kept while the switch stands
+	public const string SwitchFileName = "player watch switch.json";
+	string? SwitchFile => OursFile == null ? null : Path.Combine(Path.GetDirectoryName(OursFile) ?? "", SwitchFileName);
+
+	public sealed class SwitchOf
+	{
+		public char? Prior { get; set; }
+		public char From { get; set; }
+		public char To { get; set; }
+	}
+
+	public sealed class SwitchRecord
+	{
+		public DateTime At { get; set; }
+		public string? Before { get; set; }
+		public string? After { get; set; }
+		public Dictionary<string, SwitchOf> Mods { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+		public Dictionary<string, char> Theirs { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+	}
+
+	SwitchRecord _switch = new();
+
+	public static string ListPrint(byte[] a_bytes) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(a_bytes));
+
+	// how long after the record a write of the list still counts as this tool's own: the write follows the record at once, and
+	// the player cannot have Mod Organizer up and a change saved within it
+	static readonly TimeSpan s_ownWrite = TimeSpan.FromSeconds(10);
+
 	public void WatchForOthers()
 	{
 		_ours = States();
+		_switch = new SwitchRecord();
 		SaveOurs();
+		SaveSwitch();
+	}
+
+	// a lost write costs only the crash case its knowledge, as SaveOurs
+	void SaveSwitch()
+	{
+		if (SwitchFile is not { } file) {
+			return;
+		}
+		try {
+			if (_switch.Mods.Count == 0 && _switch.Theirs.Count == 0) {
+				Files.TryDelete(file);
+			} else {
+				Files.WriteAtomic(file, System.Text.Json.JsonSerializer.Serialize(_switch));
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+		}
+	}
+
+	// the player's state of a mod this tool switched over it is kept only while that switch stands: once the list holds
+	// another state than the run expects, the list itself tells the player's change
+	void TrimTheirs()
+	{
+		if (_switch.Theirs.Count == 0 || _ours == null || !Exists) {
+			return;
+		}
+		Dictionary<string, char> st;
+		try {
+			st = States();
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return;
+		}
+		foreach (var m in _switch.Theirs.Keys.ToList()) {
+			if (!st.TryGetValue(m, out var c) || !_ours.TryGetValue(m, out var o) || c != o || c == _switch.Theirs[m]) {
+				_switch.Theirs.Remove(m);
+			}
+		}
 	}
 
 	// the expectation a cut-off run left in its folder (false = none that reads - an older run's: nothing counts as the player's)
@@ -114,22 +179,52 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 			foreach (var (m, c) in read) {
 				_ours[m] = c;
 			}
-			// a switch of this tool cut off between its record and the list's write: the state the list holds is this tool's
-			if (_ours.ContainsValue(InSwitch)) {
-				var now = States();
-				foreach (var m in _ours.Where(o => o.Value == InSwitch).Select(o => o.Key).ToList()) {
-					if (now.TryGetValue(m, out var c)) {
-						_ours[m] = c;
-					} else {
-						_ours.Remove(m);
-					}
-				}
-				SaveOurs();
-			}
-			return true;
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) {
 			return false;
 		}
+		// a switch record that does not read leaves the expectation as before the switch: what the list holds of it is then
+		// read as the player's, never undone
+		try {
+			LoadSwitch();
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) {
+			_switch = new SwitchRecord();
+		}
+		return true;
+	}
+
+	// A switch of this tool cut off between its record and the expectation that says it. The list tells whether it was
+	// written: as it was before (not written: each mod's expectation as before the switch), as this tool wrote it and no later
+	// than the write would have been (written: the switched state is this tool's). Written over since by someone else, the two
+	// cannot be told apart, and what the list holds is read as the player's - a player's change is never undone on a guess
+	void LoadSwitch()
+	{
+		if (SwitchFile is not { } file || !File.Exists(file) || _ours == null) {
+			return;
+		}
+		var rec = System.Text.Json.JsonSerializer.Deserialize<SwitchRecord>(Files.ReadShared(file));
+		if (rec == null) {
+			return;
+		}
+		_switch = new SwitchRecord {
+			Theirs = new Dictionary<string, char>(rec.Theirs, StringComparer.OrdinalIgnoreCase),
+		};
+		if (rec.Mods.Count > 0) {
+			var said = rec.Mods.All(p => _ours.TryGetValue(p.Key, out var o) && o == p.Value.To);
+			var print = ListPrint(Files.ReadShared(ModList));
+			var written = said || (print == rec.After && File.GetLastWriteTimeUtc(ModList) <= rec.At + s_ownWrite);
+			foreach (var (m, s) in rec.Mods) {
+				if (written) {
+					_ours[m] = s.To;
+				} else if (s.Prior is { } prior) {
+					_ours[m] = prior;
+				} else {
+					_ours.Remove(m);
+				}
+			}
+			SaveOurs();
+		}
+		TrimTheirs();
+		SaveSwitch();
 	}
 
 	// a lost write only costs the crash case its knowledge of the player's changes, never the run
@@ -153,6 +248,8 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		if (a_was != null) {
 			_ours = a_was;
 			SaveOurs();
+			TrimTheirs();
+			SaveSwitch();
 		}
 	}
 
@@ -170,10 +267,17 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		if (_ours == null || !Exists) {
 			return outList;
 		}
-		foreach (var (m, c) in States()) {
+		var st = States();
+		foreach (var (m, c) in st) {
 			// Mod Organizer lists every mod folder it finds as off, so a line new to the list counts only once it is ticked
 			if (c is '+' or '-' && (_ours.TryGetValue(m, out var was) ? was != c : c == '+')) {
 				outList[m] = c;
+			}
+		}
+		// the player's state of a mod this tool's switch stands over now (a step's mods switched for its tool)
+		foreach (var (m, t) in _switch.Theirs) {
+			if (!outList.ContainsKey(m) && st.TryGetValue(m, out var c) && c != t && _ours.TryGetValue(m, out var o) && o == c) {
+				outList[m] = t;
 			}
 		}
 		return outList;
@@ -221,22 +325,31 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 			throw new KeyNotFoundException("not in the mod list: " + string.Join(", ", missing));
 		}
 		if (changed.Count > 0) {
-			// The mods about to be switched are on record as IN SWITCH before the list is written, and as switched once it is. Cut
-			// off between the two, the record names them as either state, and the recovery (LoadOurs) takes the state the list
-			// holds as this tool's: written before the record, a switch cut off there was read as the player's own change and
-			// kept (a mod the run had switched off for its run stayed off). A write that fails takes the record back
-			var was = OursNow();
-			foreach (var n in changed.Keys) {
-				Ours(n, InSwitch);
-			}
-			SaveOurs();
-			try {
-				WriteLines(ModList, lines, nl, how);
-			} catch {
-				if (was != null) {
-					_ours = was;
-					SaveOurs();
+			// The switch is on record before the list is written (each mod's expectation, its state in the list, the state written,
+			// and the list's fingerprint before and after), and the expectation says it once the list is written. Cut off between
+			// the two, the recovery (LoadSwitch) reads from the list which side of the write it stopped on, and keeps the player's
+			// own state of each mod apart from it. A write that fails takes the record back
+			var after = Files.EncodeText(string.Join(nl, lines), how);
+			if (_ours != null) {
+				foreach (var (n, c) in changed) {
+					// the list differs from what the run expects: the player's own switch, kept before this tool switches over it
+					if (_ours.TryGetValue(n, out var e) ? e != c : c == '+') {
+						_switch.Theirs[n] = c;
+					}
 				}
+				_switch.At = DateTime.UtcNow;
+				_switch.Before = ListPrint(Files.ReadShared(ModList));
+				_switch.After = ListPrint(after);
+				_switch.Mods = changed.ToDictionary(p => p.Key,
+					p => new SwitchOf { Prior = _ours.TryGetValue(p.Key, out var e) ? e : null, From = p.Value, To = en.Contains(p.Key) ? '+' : '-' },
+					StringComparer.OrdinalIgnoreCase);
+				SaveSwitch();
+			}
+			try {
+				Files.WriteAtomic(ModList, after);
+			} catch {
+				_switch.Mods.Clear();
+				SaveSwitch();
 				throw;
 			}
 			foreach (var n in changed.Keys.Order(StringComparer.OrdinalIgnoreCase)) {
@@ -244,6 +357,8 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 				Ours(n, en.Contains(n) ? '+' : '-');
 			}
 			SaveOurs();
+			_switch.Mods.Clear();
+			SaveSwitch();
 		}
 		return changed;
 	}

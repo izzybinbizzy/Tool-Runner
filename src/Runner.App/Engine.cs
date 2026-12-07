@@ -140,13 +140,19 @@ public static class Engine
 	{
 		try {
 			Directory.CreateDirectory(AppPaths.Runs);
-			// (a day old: no start is still waiting on it)
-			foreach (var old in Directory.EnumerateFiles(AppPaths.Runs, "start *.txt").Where(f => File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddDays(-1)).ToList()) {
-				File.Delete(old);
-			}
 			Files.WriteAtomic(StartResultFile(Environment.ProcessId), $"{a_exit}\n{a_why}");
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			// (the refusal was printed, and the shared refusal file may still say it; the asker then reads "ended already")
+		}
+		// old answers go after this one is written: a day old, no start is still waiting on it; one that cannot go now goes next time
+		try {
+			foreach (var old in Directory.EnumerateFiles(AppPaths.Runs, "start *.txt").Where(f => File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddDays(-1)).ToList()) {
+				try {
+					File.Delete(old);
+				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				}
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 		}
 	}
 

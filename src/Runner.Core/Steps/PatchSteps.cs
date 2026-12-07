@@ -861,10 +861,33 @@ public sealed class NemesisStep : IStep
 
 	public const string NoneTicked = "Nemesis has no patches ticked - set it up once: tick the patches you use in its window, press Launch and let it finish";
 
+	public const string OverwriteHolds = "Mod Organizer's overwrite folder holds behaviour files of an earlier Nemesis run";
+
+	// Nemesis's files standing in Mod Organizer's overwrite folder: they win over every mod in the game, so a new build moved into
+	// the output mod would never be the one the game reads
+	public static List<string> InOverwrite(string a_overwrite) =>
+		[.. Snapshot(a_overwrite).Keys.Where(f => IsItsFile(Path.GetRelativePath(a_overwrite, f))).Order(StringComparer.OrdinalIgnoreCase)];
+
+	public static string OverwriteRefusal(int a_count) =>
+		$"{OverwriteHolds} ({a_count} file(s)): they would win over the new build in the game - in Mod Organizer, move them out of overwrite " +
+		"into a mod of their own (or delete them), then start again";
+
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
 		foreach (var i in StepKit.CheckExecutable(a_c, Key, a_s.Str("executable"))) yield return i;
 		if (a_s.OutputMod == null) yield return new Issue(Key, true, "no output mod is set");
+		List<string>? stale = null;
+		string? owUnread = null;
+		try {
+			stale = InOverwrite(a_c.Mo2.OverwriteDir);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			owUnread = e.Message;
+		}
+		if (owUnread != null) {
+			yield return new Issue(Key, false, $"Mod Organizer's overwrite folder could not be looked through ({owUnread}) - the run looks again before Nemesis starts");
+		} else if (stale is { Count: > 0 }) {
+			yield return new Issue(Key, true, OverwriteRefusal(stale.Count));
+		}
 		// the patches it would build, read as the run reads them: none ticked stops the run here, before anything is touched (the
 		// run reads them again, for a change made after the check)
 		if (a_s.Str("executable") is not { Length: > 0 } title) {
@@ -873,7 +896,7 @@ public sealed class NemesisStep : IStep
 		List<string>? codes = null;
 		string? unread = null;
 		try {
-			codes = Picked(a_c.Setup, a_c.Mo2, a_c.Profile, StepKit.ToolMod(a_c.Mo2, a_c.Profile, title));
+			codes = Picked(a_c.Setup, a_c.Mo2, a_c.Profile, StepKit.ToolMod(a_c.Mo2, a_c.Profile, title), a_s.List("enable_during"), a_s.List("disable_during"));
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			unread = e.Message;
 		}
@@ -884,12 +907,14 @@ public sealed class NemesisStep : IStep
 		}
 	}
 
-	// the patches ticked in its window as a run builds them: the newer of what Nemesis has now and what Set up your tools kept
-	public static List<string> Picked(Setup a_setup, Mo2Instance a_mo2, Profile a_profile, string? a_own)
+	// the patches ticked in its window as a run builds them: the newer of what Nemesis has now and what Set up your tools kept.
+	// a_on / a_off: the mods the step switches on / off for its start, counted as the run will have them (the check reads the
+	// profile before they are switched)
+	public static List<string> Picked(Setup a_setup, Mo2Instance a_mo2, Profile a_profile, string? a_own, IReadOnlyCollection<string>? a_on = null, IReadOnlyCollection<string>? a_off = null)
 	{
 		string? Cache(string a_name)
 		{
-			var file = NewestPicks(a_setup, EngineFile(a_mo2, a_profile, a_own, Path.Combine("cache", a_name)), a_name);
+			var file = NewestPicks(a_setup, EngineFile(a_mo2, a_profile, a_own, Path.Combine("cache", a_name), a_on, a_off), a_name);
 			return file == null ? null : Files.ReadSharedText(file);
 		}
 		return Codes(Cache("mod settings"), Cache("order list"));
@@ -909,12 +934,14 @@ public sealed class NemesisStep : IStep
 
 	// a file of Nemesis's own folder as its program sees it: Mod Organizer's overwrite first, then the ticked mods by their place,
 	// then its own mod (off in the profile, switched on for the run)
-	public static string? EngineFile(Mo2Instance a_mo2, Profile a_profile, string? a_ownMod, string a_rel)
+	public static string? EngineFile(Mo2Instance a_mo2, Profile a_profile, string? a_ownMod, string a_rel, IReadOnlyCollection<string>? a_on = null, IReadOnlyCollection<string>? a_off = null)
 	{
 		var rel = Path.Combine("Nemesis_Engine", a_rel);
 		var states = a_profile.States();
-		var mods = a_profile.ModOrder().Where(m => states.TryGetValue(m, out var f) && f == '+').ToList();
-		if (a_ownMod != null) {
+		bool On(string a_m) => a_off?.Contains(a_m, StringComparer.OrdinalIgnoreCase) != true &&
+			((states.TryGetValue(a_m, out var f) && f == '+') || a_on?.Contains(a_m, StringComparer.OrdinalIgnoreCase) == true);
+		var mods = a_profile.ModOrder().Where(On).ToList();
+		if (a_ownMod != null && !mods.Contains(a_ownMod, StringComparer.OrdinalIgnoreCase)) {
 			mods.Add(a_ownMod);
 		}
 		return new[] { Path.Combine(a_mo2.OverwriteDir, rel) }.Concat(mods.Select(m => Path.Combine(a_mo2.ModDir(m), rel))).FirstOrDefault(File.Exists);
@@ -1019,9 +1046,29 @@ public sealed class NemesisStep : IStep
 		return outList;
 	}
 
-	// the files that are new or changed since the snapshot (a file it copies keeps its old time, so a time alone misses it)
-	public static List<string> Written(Dictionary<string, (DateTime, long)> a_before, Dictionary<string, (DateTime, long)> a_after) =>
-		[.. a_after.Where(a => !a_before.TryGetValue(a.Key, out var b) || b != a.Value).Select(a => a.Key).Order(StringComparer.OrdinalIgnoreCase)];
+	// the files that are new or changed since the snapshot (a file it copies keeps its old time, so a time alone misses it). With
+	// a_bytes, a file whose time and size are as before counts too when its content is not (a copied-in animation of the same
+	// size keeps the time of the one it replaced)
+	public static List<string> Written(Dictionary<string, (DateTime, long)> a_before, Dictionary<string, (DateTime, long)> a_after, IReadOnlyDictionary<string, string>? a_bytes = null) =>
+		[.. a_after.Where(a => !a_before.TryGetValue(a.Key, out var b) || b != a.Value ||
+			(a_bytes != null && a_bytes.TryGetValue(a.Key, out var c) && Content(a.Key) != c)).Select(a => a.Key).Order(StringComparer.OrdinalIgnoreCase)];
+
+	// a file's content as a fingerprint
+	static string Content(string a_file)
+	{
+		using var s = new FileStream(a_file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+		return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(s));
+	}
+
+	// each file's content, to tell a rewrite that kept its time and size
+	public static Dictionary<string, string> Contents(IEnumerable<string> a_files)
+	{
+		var outList = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		foreach (var f in a_files.Where(File.Exists)) {
+			outList[f] = Content(f);
+		}
+		return outList;
+	}
 
 	// the first error line of one of its logs written since the step began (null: none, or no new log)
 	public static string? ErrorIn(string? a_log, DateTime a_sinceUtc)
@@ -1038,22 +1085,22 @@ public sealed class NemesisStep : IStep
 		var title = a_s.Req("executable");
 		var mod = a_s.OutputMod!;
 		var own = StepKit.ToolMod(a_ctx.Mo2, a_ctx.Profile, title);
+		var ow = a_ctx.Mo2.OverwriteDir;
+		bool Its(string a_file) => IsItsFile(Path.GetRelativePath(ow, a_file));
+		// its files standing in Mod Organizer's overwrite folder from before (a Nemesis run of the player's own) would win over the
+		// new build in the game: the step stops before anything is touched, as the check does
+		if (InOverwrite(ow) is { Count: > 0 } stale) {
+			throw new StepFailedException(OverwriteRefusal(stale.Count));
+		}
 		// its old output out of the way first: Nemesis reads the game's behaviour files, and an old output on would be read as one
 		StepKit.ParkMod(a_ctx, Key, mod);
 		var deadline = a_s.Deadline(30);
 		var t0 = DateTime.UtcNow;
-		var ow = a_ctx.Mo2.OverwriteDir;
-		bool Its(string a_file) => IsItsFile(Path.GetRelativePath(ow, a_file));
 		var before = Snapshot(ow);
-		// its files that stand in Mod Organizer's overwrite folder from before (a Nemesis run of the player's own): it writes over
-		// them there, so their bytes are kept first - put back after a failure, a Stop or a crash, and after a finished build too
-		var owBefore = before.Keys.Where(Its).ToList();
 		List<(string File, string Rel)> loose = [];
 		var looseBefore = new Dictionary<string, (DateTime, long)>(StringComparer.OrdinalIgnoreCase);
+		var bytesBefore = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 		try {
-			foreach (var f in owBefore) {
-				StepKit.KeepFile(a_ctx, f);
-			}
 			using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], a_s.List("disable_during"), "Nemesis", a_ctx.Cancel)) {
 				// its files loose in the mods it sees - its own mod too, switched on for the run: kept first, so what it writes over
 				// them is taken out of those mods again. Only its old output is not read (moved away above)
@@ -1062,6 +1109,7 @@ public sealed class NemesisStep : IStep
 					StepKit.KeepFile(a_ctx, file);
 				}
 				looseBefore = Stamps(loose.Select(l => l.File));
+				bytesBefore = Contents(loose.Select(l => l.File));
 				if (loose.Count > 0) {
 					a_ctx.Log.Detail($"Nemesis: {loose.Count} of its files stand loose in ticked mods - kept, and put back after it");
 				}
@@ -1115,25 +1163,15 @@ public sealed class NemesisStep : IStep
 			// only the files Nemesis writes, by their paths: anything else that came into overwrite meanwhile (a file of the player's,
 			// another program's) stays where it is
 			var written = Written(before, Snapshot(ow)).Where(Its).ToList();
-			var overLoose = Written(looseBefore, Stamps(loose.Select(l => l.File))).ToHashSet(StringComparer.OrdinalIgnoreCase);
+			var overLoose = Written(looseBefore, Stamps(loose.Select(l => l.File)), bytesBefore).ToHashSet(StringComparer.OrdinalIgnoreCase);
 			if (!written.Any(f => Files.IsUnder(f, Path.Combine(ow, "meshes"))) && overLoose.Count == 0) {
 				throw new StepFailedException("Nemesis wrote nothing new into Mod Organizer's overwrite folder - its behaviour files went somewhere else");
 			}
 			var dst = a_ctx.Mo2.ModDir(mod);
-			var wasThere = owBefore.ToHashSet(StringComparer.OrdinalIgnoreCase);
 			foreach (var f in written) {
 				var to = Path.Combine(dst, Path.GetRelativePath(ow, f));
 				Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-				// one that stood there before is copied: the overwrite folder gets the player's own bytes back below
-				if (wasThere.Contains(f)) {
-					Files.Copy(f, to, true);
-				} else {
-					Files.Move(f, to, true);
-				}
-			}
-			if (owBefore.Count > 0) {
-				a_ctx.Log.Warn($"Mod Organizer's overwrite folder holds {owBefore.Count} of Nemesis's files from before (an earlier Nemesis run): they are left there as they were, " +
-					$"and they win over {mod} in the game - move them out of overwrite so the new build is the one the game reads");
+				Files.Move(f, to, true);
 			}
 			// what it wrote over a mod's file is its output too: copied into the output mod, and the mod gets its own file back below
 			foreach (var (file, rel) in loose.Where(l => overLoose.Contains(l.File))) {
@@ -1147,8 +1185,8 @@ public sealed class NemesisStep : IStep
 			a_ctx.Log.Detail($"{mod} now holds the {written.Count + overLoose.Count} file(s) Nemesis made");
 			a_ctx.Note($"Nemesis: {written.Count + overLoose.Count} file(s) built");
 		} finally {
-			// the mods' own files, and overwrite's, back as they were, after a failure or a Stop too
-			foreach (var file in loose.Select(l => l.File).Concat(owBefore)) {
+			// the mods' own files back as they were, after a failure or a Stop too
+			foreach (var file in loose.Select(l => l.File)) {
 				StepKit.PutFilesBack(a_ctx, file);
 			}
 		}

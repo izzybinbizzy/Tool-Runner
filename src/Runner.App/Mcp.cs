@@ -63,10 +63,21 @@ public static class Mcp
 	public static JsonObject? Answer(JsonObject a_msg, string a_setups, Func<string[], bool, (string Output, int Exit)> a_run)
 	{
 		var id = a_msg["id"]?.DeepClone();
-		var method = a_msg["method"]?.GetValue<string>() ?? "";
 		if (id == null) {
 			return null;
 		}
+		// a member of the wrong kind (a method or a name that is no text) is answered with the request's own id
+		try {
+			return Request(id, a_msg, a_setups, a_run);
+		} catch (Exception e) when (e is InvalidOperationException or FormatException) {
+			return Error(id, -32602, "the request's parameters are not of the kind this server reads: " + e.Message);
+		}
+	}
+
+	static JsonObject Request(JsonNode a_id, JsonObject a_msg, string a_setups, Func<string[], bool, (string Output, int Exit)> a_run)
+	{
+		var id = a_id;
+		var method = a_msg["method"]?.GetValue<string>() ?? "";
 		switch (method) {
 			case "initialize":
 				return Result(id, new JsonObject {

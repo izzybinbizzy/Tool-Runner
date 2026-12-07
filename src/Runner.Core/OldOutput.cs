@@ -205,9 +205,12 @@ public static class OldOutput
 		static string? Output(Setup.StepEntry a_s) => new StepSettings(a_s.Settings).OutputMod;
 
 		// the plugins a step's output holds: as its mod stands now, and the names its tool gives its own plugins (for an
-		// output that is not built yet)
-		IEnumerable<string> Built(Setup.StepEntry a_s) =>
+		// output that is not built yet). A step that builds nothing into its mod (xLODGen with its output kept in its folder)
+		// counts for none: its mod is off while the run works and, after it, only what the profile had ticked is on
+		IEnumerable<string> Built(Setup.StepEntry a_s) => !BuildsIntoMod(a_s) ? [] :
 			(Output(a_s) is { } om ? InMod(om) : []).Concat(Duplicates.Signatures.TryGetValue(a_s.Key, out var own) ? own.Where(Plugins.IsPlugin) : []);
+
+		static bool BuildsIntoMod(Setup.StepEntry a_s) => !(a_s.Key == "xlodgen" && Setup.Bool(a_s.Settings, ToolRunner.Steps.XLodGenStep.IntoModSetting) == false);
 
 		static bool Holds(IEnumerable<string> a_plugins, string a_plugin) => a_plugins.Contains(a_plugin, StringComparer.OrdinalIgnoreCase);
 
