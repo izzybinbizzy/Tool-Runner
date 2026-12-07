@@ -436,9 +436,15 @@ public static class ProgramUpdate
 				inside = SameVersion(named, a_now);
 				continue;
 			}
-			if (inside && line.Trim() != "") {
-				lines.Add(line);
+			// the rule of dashes under a version's heading is layout, not news
+			if (!inside || line.Trim() == "" || line.Trim().All(c => c == '-')) {
+				continue;
 			}
+			// NEW / CHANGED / FIXED start a group: a blank line before each but the first keeps the groups apart in the box
+			if (IsGroup(line) && lines.Count > 0) {
+				lines.Add("");
+			}
+			lines.Add(line);
 		}
 		var keys = SetupChanges.Where(c => IsNewer(a_before, c.Since)).Select(c => c.Text).ToList();
 		if (keys.Count > 0) {
@@ -448,6 +454,9 @@ public static class ProgramUpdate
 		}
 		return lines;
 	}
+
+	// a group heading of the changelog: NEW, CHANGED or FIXED alone on its line
+	static bool IsGroup(string a_line) => a_line.Trim() is "NEW" or "CHANGED" or "FIXED";
 
 	// the same off the changelog file beside the program; null when it cannot be read (then the version is not marked as seen,
 	// and the next start tries again)
