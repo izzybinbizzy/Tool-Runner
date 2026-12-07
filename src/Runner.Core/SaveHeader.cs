@@ -59,14 +59,19 @@ public static class SaveHeader
 	}
 
 	// every character with a save in a folder, the most recently played first
-	public static List<string> Characters(string a_savesDir)
+	public static List<string> Characters(string a_savesDir) => [.. SavesPerCharacter(a_savesDir).Select(c => c.Name)];
+
+	// every character with a save in a folder, the most recently played first: how many saves each has and when its newest was made
+	public static List<(string Name, int Saves, DateTime Newest)> SavesPerCharacter(string a_savesDir)
 	{
 		if (!Directory.Exists(a_savesDir)) {
 			return [];
 		}
 		try {
-			return new DirectoryInfo(a_savesDir).EnumerateFiles("*.ess").OrderByDescending(f => f.LastWriteTimeUtc)
-				.Select(f => PlayerName(f.FullName)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+			return [.. new DirectoryInfo(a_savesDir).EnumerateFiles("*.ess").Select(f => (Name: PlayerName(f.FullName), At: f.LastWriteTimeUtc)).Where(x => x.Name != null)
+				.GroupBy(x => x.Name!, StringComparer.OrdinalIgnoreCase)
+				.Select(g => (Name: g.MaxBy(x => x.At).Name!, Saves: g.Count(), Newest: g.Max(x => x.At)))
+				.OrderByDescending(c => c.Newest)];
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			return [];
 		}

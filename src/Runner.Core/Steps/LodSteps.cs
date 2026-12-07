@@ -9,6 +9,9 @@ public sealed class XLodGenStep : IStep
 {
 	public string Key => "xlodgen";
 
+	// on (the default): the terrain LOD goes into the step's output mod once it is built; off: it stays in its output folder
+	public const string IntoModSetting = "into_mod";
+
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
 		foreach (var i in StepKit.CheckExecutable(a_c, Key, a_s.Str("executable"))) yield return i;
@@ -78,8 +81,13 @@ public sealed class XLodGenStep : IStep
 		if (n < a_s.Int("min_files", 100)) {
 			throw new StepFailedException($"xLODGen's output looks empty ({n} files)");
 		}
-		// no own output mod: ACMOS (the next step) moves the folder into its mod; a setup without ACMOS names "output_mod" here
+		// no own output mod: ACMOS (the next step) moves the folder into its mod; a setup without ACMOS names "output_mod" here.
+		// The player may keep the terrain LOD in the folder it was built into instead (IntoModSetting off), to install it by hand
 		if (a_s.OutputMod is { } mod) {
+			if (!a_s.Bool(IntoModSetting, true)) {
+				a_ctx.Log.Say($"xLODGen's terrain LOD stays in {outDir}: moving it into {mod} is switched off");
+				return;
+			}
 			StepKit.IntoMod(a_ctx, Key, outDir, mod);
 			a_ctx.SetAfter(mod);
 		}

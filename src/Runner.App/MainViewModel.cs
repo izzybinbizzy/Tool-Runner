@@ -418,7 +418,56 @@ public sealed partial class MainViewModel : Observable
 	public void LoadSteps()
 	{
 		ReadSteps();
+		_ = LoadProfiles();
 		SetupShown?.Invoke();
+	}
+
+	// The header's profile list: the profiles of the shown setup's Mod Organizer, its own profile picked. Picking another shows
+	// that profile's setup (the window asks to make one when there is none). Read off the window's thread
+	public ObservableCollection<string> Profiles { get; } = [];
+	public string? ShownProfile { get; set => Set(ref field, value); }
+	// the list is being filled or put back by the program, not picked by the player
+	public bool FillingProfiles { get; private set; }
+
+	async Task LoadProfiles()
+	{
+		var setup = Setup;
+		List<string> list = [];
+		if (setup != null && setup.Mo2Exe != "") {
+			try {
+				list = await Task.Run(() => Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance).Profiles().ToList());
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException) {
+				// Mod Organizer does not read: the list holds the setup's own profile only
+			}
+		}
+		// another setup shown meanwhile: its own look fills the list
+		if (!ReferenceEquals(Setup, setup)) {
+			return;
+		}
+		if (setup is { Profile.Length: > 0 } && !list.Contains(setup.Profile, StringComparer.OrdinalIgnoreCase)) {
+			list.Add(setup.Profile);
+		}
+		FillingProfiles = true;
+		try {
+			Profiles.Clear();
+			foreach (var p in list) {
+				Profiles.Add(p);
+			}
+			ShownProfile = list.FirstOrDefault(p => string.Equals(p, setup?.Profile, StringComparison.OrdinalIgnoreCase));
+		} finally {
+			FillingProfiles = false;
+		}
+	}
+
+	// the list back on the shown setup's own profile (another one was picked and not taken)
+	public void ShowSetupProfile()
+	{
+		FillingProfiles = true;
+		try {
+			ShownProfile = Profiles.FirstOrDefault(p => string.Equals(p, Setup?.Profile, StringComparison.OrdinalIgnoreCase));
+		} finally {
+			FillingProfiles = false;
+		}
 	}
 
 	void ReadSteps()
@@ -1843,7 +1892,7 @@ public sealed partial class MainViewModel : Observable
 	internal static readonly Dictionary<string, double> DemoMinutes = new() {
 		["shaders"] = 28, ["cleansave"] = 7.5, ["synthesis"] = 1.3, ["landscapefixer"] = 9, ["pgpatcher"] = 4,
 		["xlodgen"] = 17.5, ["acmos"] = 1.5, ["grass"] = 0.8, ["treelodgen"] = 2.3, ["texgen"] = 5.5, ["dyndolod"] = 24, ["anvillod"] = 24,
-		["pandora"] = 0.5, ["playsave"] = 7,
+		["pandora"] = 0.5, ["nemesis"] = 1.5, ["playsave"] = 7,
 	};
 
 	// a made-up run for the off-screen pictures (--snapshot, --page): a guided in-game step, or a run in progress that a_frame

@@ -57,6 +57,8 @@ public static class OldOutput
 			"Where a mod added, moved or removed buildings, trees or objects since then, the distance no longer matches what stands there up close."),
 		["pandora"] = new("the behaviour files for your animation mods as they were then",
 			"Animations of a mod added or updated since then do not play (the character stands stiff or uses the default move), and a mod removed since leaves the old files calling for animations that are gone."),
+		["nemesis"] = new("the behaviour files for your animation mods as they were then",
+			"Animations of a mod added or updated since then do not play (the character stands stiff or uses the default move), and a mod removed since leaves the old files calling for animations that are gone."),
 	};
 
 	static readonly Meaning s_any = new("what it made from your mods as they were then", "Whatever changed in your mods since then is not in it.");

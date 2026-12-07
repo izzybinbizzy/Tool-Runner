@@ -901,11 +901,19 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		a_ct.WaitHandle.WaitOne(800);
 	}
 
-	// Mod Organizer closed before Root Builder's clear would leave its files in the game folder
+	// Mod Organizer closed before Root Builder's clear would leave its files in the game folder. Only a build made for a program
+	// started since the last close is waited for: Root Builder clears its own build when that program ends, and a build mark older
+	// than that (one the player made by hand, or left from when Root Builder was on) is never cleared by anything this run waits for -
+	// waiting on it sat three silent minutes after every tool of a setup whose Root Builder was switched off
 	void WaitForRootBuilder(CancellationToken a_ct)
 	{
+		// with nothing started since the last close, a build Mod Organizer made for the player's own program a moment ago still counts
+		var since = _programAskedUtc ?? DateTime.UtcNow - RootBuilderWait;
+		_programAskedUtc = null;
+		Func<bool> deployed = RootBuilderProbe ?? (() => Mo2.RootBuilderDeployed(since));
 		if ((RunningProbe == null || RootBuilderProbe != null) && (RootBuilderProbe != null || Mo2.RootBuilderBuilds) && !_rootBuilderStuck &&
-		    !WaitForClear(RootBuilderProbe ?? Mo2.RootBuilderDeployed, a_ct, StopAsked)) {
+		    deployed() && Said(() => _log.Detail($"waiting for Root Builder to take its files out of the game folder (up to {RootBuilderWait.TotalMinutes:0} minutes)")) &&
+		    !WaitForClear(deployed, a_ct, StopAsked)) {
 			// once: left over from a build the player made, it would cost this wait at every close of the run
 			_rootBuilderStuck = true;
 			_log.Warn(StopAsked.IsCancellationRequested
@@ -947,6 +955,15 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	}
 
 	bool _rootBuilderStuck;
+	// when Mod Organizer was first asked to start a program since its last close (UTC); null = nothing started since
+	DateTime? _programAskedUtc;
+
+	static bool Said(Action a_say)
+	{
+		a_say();
+		return true;
+	}
+
 	readonly HashSet<string> _leftAlone = [];
 	HashSet<string> _boxesBeforeClose = [];
 
@@ -1295,6 +1312,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			WaitReady(a_ct);
 			var askedTool = Asking();
 			_mo2LaunchedAt = Environment.TickCount64;
+			// Root Builder builds for a program in the moment Mod Organizer starts it: a build mark older than this is no build of this run's
+			_programAskedUtc ??= DateTime.UtcNow;
 			// the second Mod Organizer that hands the request on is the run's own, never taken for the player's while it lives
 			try {
 				_ownMo2.Add(Launch(a_cmd, Path.GetDirectoryName(Mo2.Exe)!));

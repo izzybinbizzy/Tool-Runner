@@ -110,7 +110,8 @@ public partial class App : Application
 		// what moves in the window (the bar of a step whose share is not known) is drawn thirty times a second, not sixty: it
 		// looks the same and costs half - set before the first animation exists
 		System.Windows.Media.Animation.Timeline.DesiredFrameRateProperty.OverrideMetadata(typeof(System.Windows.Media.Animation.Timeline), new FrameworkPropertyMetadata(30));
-		// the theme picked last time, before the window is drawn
+		// the theme picked last time, before the window is drawn (and the font picked in Settings over every theme's own)
+		Theme.Applied += FontPick.Apply;
 		Theme.ApplySaved();
 		WindowFrame.PaintEveryWindowOnOpen();
 		var languageProblem = WindowWords.LoadPicked();
@@ -347,6 +348,12 @@ public partial class App : Application
 			Pump(w, 400);
 			Save($"3 settings {page + 1} {pageName.ToLowerInvariant()}", settings);
 		}
+		// the AI assistant's rows, below the fold of the Advanced page: found through the search, as a player would
+		SettingsPanel.Find("AI assistant");
+		Pump(w, 400);
+		Save("3 settings 11 find ai assistant", settings);
+		SettingsPanel.Find("");
+		Pump(w, 200);
 		// the theme gallery: every look as its own card (its themes are read off the window's thread, so it gets a moment)
 		var themes = w.ShowPanel("themes");
 		Pump(w, 1500);
@@ -385,6 +392,16 @@ public partial class App : Application
 		Pump(toolsBox, 600);
 		Save("7c set up your tools", toolsBox);
 		toolsBox.Close();
+		// the same box opened from Tools at the top, after a first run: Check, Dry run and Refresh at its foot
+		var toolsLater = w.DemoToolsBox(false);
+		toolsLater.ShowActivated = false;
+		toolsLater.WindowStartupLocation = WindowStartupLocation.Manual;
+		toolsLater.Left = -30000;
+		toolsLater.Top = -30000;
+		toolsLater.Show();
+		Pump(toolsLater, 600);
+		Save("7c2 tools, from the top of the window", toolsLater);
+		toolsLater.Close();
 		// a tool's old output used instead of building it again: the box that says what that means for this tool
 		var oldBox = w.DemoOldOutputBox();
 		oldBox.ShowActivated = false;

@@ -307,7 +307,7 @@ public partial class MainWindow
 			ToolTip = "Closes the tool at once and puts your profile back", Margin = new Thickness(0, 0, 8, 0) };
 		stop.SetBinding(IsEnabledProperty, nameof(MainViewModel.IsRunning));
 		stop.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(MainViewModel.IsRunning)) { Converter = new BooleanToVisibilityConverter() });
-		var main = new Button { Content = "Main window", Style = (Style)FindResource("Ghost"), ToolTip = "Closes the compact view and brings the main window forward" };
+		var main = new Button { Content = "Main window", Style = (Style)FindResource("Ghost"), ToolTip = "Closes the compact view and brings the main window back" };
 		main.Click += (_, _) => {
 			w.Close();
 			Front(this);
@@ -327,6 +327,12 @@ public partial class MainWindow
 		w.Closed += (_, _) => {
 			Closed -= MainGone;
 			_compact = null;
+			// the compact view closed by any route while the main window waits minimized: the main window comes back as it stood
+			// (never while the main window itself is closing)
+			if (!_closingAll && IsVisible && WindowState == WindowState.Minimized) {
+				WindowState = _wasMaximized ? WindowState.Maximized : WindowState.Normal;
+				Front(this);
+			}
 			SeenOrNot();
 			if (!App.Headless) {
 				UiState.Set("compact.width", w.ActualWidth);
@@ -336,6 +342,9 @@ public partial class MainWindow
 		_compact = w;
 		if (!App.Headless) {
 			w.Show();
+			// the main window goes down to the taskbar while the compact view stands in for it; its Main window button (or
+			// closing the compact view) brings it back
+			WindowState = WindowState.Minimized;
 		}
 		return w;
 	}

@@ -126,9 +126,20 @@ public static class SetupMaker
 			// there, DynDOLOD's step is the one switched on
 			Add("anvillod", false, o);
 		}
-		if (ByBinary(mo2, "Pandora Behaviour Engine+.exe", "Pandora Behaviour Engine.exe") is { } pan) {
-			Add("pandora", true, new JsonObject { ["executable"] = pan.Title, ["args"] = "--auto_run --auto_close", ["output_dir"] = Path.Combine(scratch, "Pandora"),
-				["output_mod"] = Out("Pandora Output"), ["deadline_min"] = 20 });
+		// Pandora and Nemesis make the same behaviour files: a profile runs one of the two. With both on the PC Pandora's step is the
+		// one switched on, and each keeps the other's output off for good once it is the one that runs
+		var pan = ByBinary(mo2, "Pandora Behaviour Engine+.exe", "Pandora Behaviour Engine.exe");
+		var nem = ByBinary(mo2, "Nemesis Unlimited Behavior Engine.exe");
+		if (pan != null) {
+			var o = new JsonObject { ["executable"] = pan.Title, ["args"] = "--auto_run --auto_close", ["output_dir"] = Path.Combine(scratch, "Pandora"),
+				["output_mod"] = Out("Pandora Output"), ["deadline_min"] = 20 };
+			if (nem != null) o["replaces"] = new JsonArray(Out("Nemesis Output"));
+			Add("pandora", true, o);
+		}
+		if (nem != null) {
+			var o = new JsonObject { ["executable"] = nem.Title, ["output_mod"] = Out("Nemesis Output"), ["deadline_min"] = 30 };
+			if (pan != null) o["replaces"] = new JsonArray(Out("Pandora Output"));
+			Add("nemesis", pan == null, o);
 		}
 		Add("playsave", false, new JsonObject { ["launch_executable"] = skse });
 

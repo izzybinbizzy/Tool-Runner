@@ -48,7 +48,7 @@ public static class SetupFiles
 
 	static string Folder(string a_file) => Path.GetDirectoryName(a_file) ?? throw new ArgumentException("no folder: " + a_file);
 
-	static string LearnedDir(string a_file) => Path.Combine(Folder(a_file), "learned settings", Path.GetFileNameWithoutExtension(a_file));
+	static string LearnedDir(string a_file) => ToolSettings.SetupConfigs(a_file);
 
 	// A copy of the setup under a_name, beside it, with the settings its tools had learned; returns the new file. Never writes
 	// over a file that is there (a name taken a moment ago is refused)

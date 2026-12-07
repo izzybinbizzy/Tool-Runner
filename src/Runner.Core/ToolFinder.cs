@@ -34,6 +34,7 @@ public static class ToolFinder
 		new("dyndolod", "DynDOLOD", ["DynDOLODx64.exe", "DynDOLOD.exe"], "-sse", PageOf("dyndolod"), OwnFolder),
 		new("anvillod", "AnvilLOD", ["AnvilLOD.exe"], "", PageOf("anvillod"), InDynDolodsPlace),
 		new("pandora", "Pandora Behaviour Engine", ["Pandora Behaviour Engine+.exe", "Pandora Behaviour Engine.exe"], "", PageOf("pandora"), AsMod),
+		new("nemesis", "Nemesis Unlimited Behavior Engine", ["Nemesis Unlimited Behavior Engine.exe"], "", PageOf("nemesis"), AsMod),
 	];
 
 	// where a player keeps tools: the mods, and the usual folders beside Mod Organizer

@@ -26,7 +26,7 @@ public static class StepRegistry
 	static IStep[] Own() => [
 		new ShaderStep(), new CleanSaveStep(), new SynthesisStep(), new LandscapeFixerStep(), new PgPatcherStep(),
 		new XLodGenStep(), new AcmosStep(), new GrassStep(), new TreeLodGenStep(), new TexGenStep(), new DynDolodStep(),
-		new AnvilLodStep(), new PandoraStep(), new PlaySaveStep(),
+		new AnvilLodStep(), new PandoraStep(), new NemesisStep(), new PlaySaveStep(),
 	];
 
 	static readonly Dictionary<string, IStep> Steps = Own().ToDictionary(s => s.Key);

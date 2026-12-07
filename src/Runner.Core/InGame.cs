@@ -627,7 +627,7 @@ public static partial class InGame
 				var with = idx < box.Labels.Count && box.Labels[idx].Trim() != "" ? $"\"{box.Labels[idx].Trim()}\"" : $"its button {idx + 1}";
 				answer = $"closed with {with} (the run does not know this box)";
 				note = $"the game showed a message this run does not know, and it was closed with {with}: {said} - if that was the wrong answer, switch that question off in the mod that asks it, " +
-				       "or have the run leave such messages to you (Settings > Game steps)";
+				       "or have the run leave such messages to you (Settings > Advanced)";
 			}
 			if (!Send(() => a_ctx.DevBench.Call("menu", new { action = "accept", index = idx }))) {
 				// the run has let go of the watch (or the watch is in the middle of something else): nothing was answered
@@ -1295,7 +1295,7 @@ public static partial class InGame
 	public static string SaveNotMade(string a_name, bool a_forced) =>
 		$"the save \"{a_name}\" was not made" + (a_forced
 			? " - not even with the game's saving switched back on, so a mod blocks it some other way: switch that mod off for this run, or save by hand with the guided route"
-			: " - a mod may be blocking saves (some survival or hardcore mods do). Settings > Game steps > \"Force the save\" tries once more with the game's saving switched back on");
+			: " - a mod may be blocking saves (some survival or hardcore mods do). Settings > Advanced > \"Force the save\" tries once more with the game's saving switched back on");
 
 	// true = the save is whole on disk; false = it never appeared within SaveWait
 	static bool WaitForSave(RunContext a_ctx, string a_path, DateTime a_since)

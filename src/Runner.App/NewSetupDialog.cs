@@ -8,18 +8,19 @@ namespace ToolRunner.App;
 public static class NewSetupDialog
 {
 	// a_imported: what an import said (what it took out of the file); null when the setup was made here
-	public static string? Run(Window a_owner, out IReadOnlyList<string>? a_imported)
+	// a_for: the Mod Organizer, instance and profile picked already (the main window's profile list, for a profile with no setup yet)
+	public static string? Run(Window a_owner, out IReadOnlyList<string>? a_imported, (string Exe, string? Instance, string Profile)? a_for = null)
 	{
 		string? file = null;
 		IReadOnlyList<string>? said = null;
-		Build(a_owner, (a_file, a_said) => (file, said) = (a_file, a_said)).ShowDialog();
+		Build(a_owner, (a_file, a_said) => (file, said) = (a_file, a_said), a_for).ShowDialog();
 		a_imported = said;
 		return file;
 	}
 
 	// the box itself (the off-screen pictures draw it without waiting on it). a_made: called when it closes with a setup made
 	// or imported - the setup's file, and what an import said
-	public static Window Build(Window a_owner, Action<string, IReadOnlyList<string>?> a_made)
+	public static Window Build(Window a_owner, Action<string, IReadOnlyList<string>?> a_made, (string Exe, string? Instance, string Profile)? a_for = null)
 	{
 		string? made = null;
 		List<string>? imported = null;
@@ -149,13 +150,28 @@ public static class NewSetupDialog
 		// first guess: a Mod Organizer that runs now, else its usual install folder
 		var running = Procs.ByImage("ModOrganizer.exe").Select(p => { using (p) { return Procs.ExePath(p); } }).OfType<string>();
 		// (never for the off-screen pictures: they show the box as it opens where no Mod Organizer was found, on any PC)
-		foreach (var guess in App.Headless ? Enumerable.Empty<string>() : running.Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Mod Organizer 2", "ModOrganizer.exe"))
-			         .Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Mod Organizer", "ModOrganizer.exe"))) {
-			if (File.Exists(guess)) {
-				exe.Text = guess;
-				FillInstances();
-				Fill();
-				break;
+		if (a_for is { } given && File.Exists(given.Exe)) {
+			// asked for one profile: that Mod Organizer, its instance and the profile are picked
+			exe.Text = given.Exe;
+			FillInstances();
+			if (instance.ItemsSource is List<KeyValuePair<string, string?>> instances &&
+			    instances.FindIndex(i => i.Value == null ? given.Instance == null : given.Instance != null && Files.SamePath(i.Value, given.Instance)) is >= 0 and var at) {
+				instance.SelectedIndex = at;
+			}
+			Fill();
+			if (profile.ItemsSource is List<string> profiles && profiles.Contains(given.Profile)) {
+				profile.SelectedItem = given.Profile;
+				name.Text = given.Profile;
+			}
+		} else {
+			foreach (var guess in App.Headless ? Enumerable.Empty<string>() : running.Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Mod Organizer 2", "ModOrganizer.exe"))
+				         .Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Mod Organizer", "ModOrganizer.exe"))) {
+				if (File.Exists(guess)) {
+					exe.Text = guess;
+					FillInstances();
+					Fill();
+					break;
+				}
 			}
 		}
 

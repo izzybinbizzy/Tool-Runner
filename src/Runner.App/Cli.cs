@@ -21,6 +21,7 @@ namespace ToolRunner.App;
 //   "Tool Runner.exe" addon-check <file>                                                    what is wrong with an add-on file, in plain words
 //   "Tool Runner.exe" bugreport [--setup <file>]                                            one zip for a bug report (the setup's last run), names masked
 //   "Tool Runner.exe" share --setup <file> [--out <folder>]                                 a copy of the setup to share: its paths and commands taken out
+//   "Tool Runner.exe" mcp                                                                   an AI assistant's connection (Mcp.cs): one JSON message a line, in and out
 // --json after run, retry, check, preview, dryrun, status, catalog, updates, changes or tools prints one JSON object and nothing else (Reports.cs)
 // exit 0 = finished / clean / would start / idle, 1 = failed / refused / a run was cut off, 2 = stopped, 3 = bad arguments
 //      (an unknown command, a missing option, one the command does not have or one without what it names, a file that is not
@@ -72,6 +73,7 @@ public static class Cli
 		["addon-check"] = ([], [], 1),
 		["test-tools"] = (["--setup"], [], 0),
 		["share"] = (["--setup", "--out"], [], 0),
+		["mcp"] = ([], [], 0),
 	};
 
 	// What was typed that its command does not take, in words (null: all of it is the command's, or the word is no command).
@@ -109,6 +111,10 @@ public static class Cli
 
 	public static int Execute(string[] a_args)
 	{
+		// (an AI app talks to it through the streams it started it with: no console is joined, and nothing else is printed)
+		if (a_args is ["mcp"]) {
+			return Mcp.Serve();
+		}
 		ConsoleAttach.ToParent();
 		// before anything is looked at or started
 		if (NotTaken(a_args) is { } slip) {
@@ -191,7 +197,7 @@ public static class Cli
 
 	static int Help()
 	{
-		Console.WriteLine("Tool Runner - run | retry | queue | check | preview | dryrun | status | catalog | lod | restore | undo | stop | stop-after | updates | changes | import | bugreport | share | tools | test-tools | addon-check");
+		Console.WriteLine("Tool Runner - run | retry | queue | check | preview | dryrun | status | catalog | lod | restore | undo | stop | stop-after | updates | changes | import | bugreport | share | tools | test-tools | addon-check | mcp");
 		Console.WriteLine("  --json after run, retry, check, preview, dryrun, status, catalog, updates, changes or tools prints one JSON object (see the readme)");
 		return 0;
 	}

@@ -771,6 +771,11 @@ public static class Runner
 		// a ticked mod whose plugin needs one of those as a master goes off with them (a tool refuses a plugin with a missing master)
 		var deps = a_ctx.Profile.Dependents(off);
 		a_ctx.Log.Say("every output OFF before the first tool:");
+		// the mod that keeps a list of the game's files: off until the put-back, so no game start of the run reads an old list
+		if (Crdw.Mod(a_ctx.Profile) is { } crdw && !off.Contains(crdw, StringComparer.OrdinalIgnoreCase)) {
+			off.Add(crdw);
+			a_ctx.Log.Say($"{crdw}: {Crdw.OffForTheRun}");
+		}
 		if (EarlierOutputs(a_ctx.Setup, a_todo) is { Count: > 0 } kept) {
 			a_ctx.Log.Say($"left on, made by the steps before this run's first one (not run again): {string.Join(", ", kept)}");
 		}
