@@ -87,16 +87,31 @@ public static class SettingsPanel
 	// the drawing on screen: Save and Undo changes come on with the first change
 	static Action? s_showChanged;
 
-	// Every setting the drawing on screen shows: where it is kept, the value it held when drawn, and its name - so the box
-	// before a save names exactly what the save writes over
-	static readonly List<(JsonObject Obj, string Key, string? Before, string Label)> s_shown = [];
+	// Every setting the drawing on screen shows: where it is kept, the value it held when drawn, its name, and whether it is typed
+	// into a box - so the box before a save names exactly what the save writes over
+	static readonly List<(JsonObject Obj, string Key, string? Before, string Label, bool Typed)> s_shown = [];
+	// the typed settings the player typed into since the drawing: a save writes a typed value the way it keeps one (a whole
+	// number as one, a path without its quotes, a list without empty lines), so one never typed into is no change of theirs
+	static readonly HashSet<string> s_typedIn = new(StringComparer.Ordinal);
 
-	static void Shown(JsonObject a_obj, string a_key, JsonNode? a_wouldWrite, string a_label, string? a_step) =>
-		s_shown.Add((a_obj, a_key, a_wouldWrite?.ToJsonString(), a_step == null ? WindowWords.Word(a_label) : WindowWords.Word(StepCatalog.Name(a_step)) + ": " + WindowWords.Word(a_label)));
+	// the setting's name as the box before a save says it
+	static string Shown(JsonObject a_obj, string a_key, JsonNode? a_wouldWrite, string a_label, string? a_step, bool a_typed = false)
+	{
+		var label = a_step == null ? WindowWords.Word(a_label) : WindowWords.Word(StepCatalog.Name(a_step)) + ": " + WindowWords.Word(a_label);
+		s_shown.Add((a_obj, a_key, a_wouldWrite?.ToJsonString(), label, a_typed));
+		return label;
+	}
+
+	// a typed setting the player typed into
+	static void TypedIn(string a_label)
+	{
+		s_typedIn.Add(a_label);
+		Changed();
+	}
 
 	// the names of the settings whose value differs from what it was when Settings was drawn (each named once)
 	static List<string> ChangedNames() =>
-		[.. s_shown.Where(s => s.Obj[s.Key]?.ToJsonString() != s.Before).Select(s => s.Label).Distinct(StringComparer.Ordinal)];
+		[.. s_shown.Where(s => (!s.Typed || s_typedIn.Contains(s.Label)) && s.Obj[s.Key]?.ToJsonString() != s.Before).Select(s => s.Label).Distinct(StringComparer.Ordinal)];
 
 	// The setup's file the settings shown were opened for (null: none). The window stays open while another setup is picked
 	// in the main window: what it shows is then another setup's than the one picked.
@@ -366,6 +381,7 @@ public static class SettingsPanel
 		s_openedFor = a_vm.Setup?.File;
 		s_errors = null;
 		s_shown.Clear();
+		s_typedIn.Clear();
 		s_showChanged = null;
 		if (a_vm.Setup == null) {
 			// the program's own new-version look happens with no setup too, so its switch is here as well
@@ -1437,6 +1453,7 @@ public static class SettingsPanel
 		HasChanges = false;
 		s_openedFor = null;
 		s_shown.Clear();
+		s_typedIn.Clear();
 		s_showChanged = null;
 		s_find = null;
 		s_cats = null;
@@ -1734,7 +1751,8 @@ public static class SettingsPanel
 		var cur = a_obj[a_key];
 		var kind = cur?.GetValueKind() ?? a_kind;
 		// (a switch not in the setup yet is written as it shows, so what it showed is what it held)
-		Shown(a_obj, a_key, kind is JsonValueKind.True or JsonValueKind.False ? JsonValue.Create(cur?.GetValue<bool>() ?? a_onUnlessSet) : cur, a_label, a_step);
+		var shownAs = Shown(a_obj, a_key, kind is JsonValueKind.True or JsonValueKind.False ? JsonValue.Create(cur?.GetValue<bool>() ?? a_onUnlessSet) : cur, a_label, a_step,
+			kind is not (JsonValueKind.True or JsonValueKind.False));
 		if (kind is JsonValueKind.True or JsonValueKind.False) {
 			// a switch's words take the row's width and the switch sits at its right edge, level with the other rows' boxes
 			var box = new CheckBox { IsChecked = cur?.GetValue<bool>() ?? a_onUnlessSet, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
@@ -1767,7 +1785,7 @@ public static class SettingsPanel
 				a_obj[a_key] = d == Math.Floor(d) ? JsonValue.Create((long)d) : JsonValue.Create(d);
 				return null;
 			});
-			t.TextChanged += (_, _) => Changed();
+			t.TextChanged += (_, _) => TypedIn(shownAs);
 			edit = t;
 		} else if (kind == JsonValueKind.Array && (cur == null || (cur as JsonArray)!.All(n => n is JsonValue))) {
 			var t = new TextBox { Text = string.Join("\n", (cur as JsonArray ?? []).Select(n => n?.ToString())), AcceptsReturn = true, MinHeight = 54, TextWrapping = TextWrapping.NoWrap };
@@ -1781,7 +1799,7 @@ public static class SettingsPanel
 				a_obj[a_key] = new JsonArray(t.Text.Replace("\r", "").Split('\n').Select(s => s.Trim()).Where(s => s != "").Select(s => (JsonNode)JsonValue.Create(s)).ToArray());
 				return null;
 			});
-			t.TextChanged += (_, _) => Changed();
+			t.TextChanged += (_, _) => TypedIn(shownAs);
 			edit = t;
 		} else if (kind is JsonValueKind.Object or JsonValueKind.Array) {
 			var t = new TextBox { Text = cur?.ToJsonString(Pretty) ?? "", AcceptsReturn = true, MinHeight = 80 }.Live(Control.FontFamilyProperty, "MonoFont").Live(Control.FontSizeProperty, "SizeLog");
@@ -1798,7 +1816,7 @@ public static class SettingsPanel
 					return WindowWords.Format("{0}: not valid ({1})", WindowWords.Word(a_label), e.Message);
 				}
 			});
-			t.TextChanged += (_, _) => Changed();
+			t.TextChanged += (_, _) => TypedIn(shownAs);
 			edit = t;
 		} else {
 			var t = new TextBox { Text = cur?.ToString() ?? "", VerticalAlignment = VerticalAlignment.Center };
@@ -1815,7 +1833,7 @@ public static class SettingsPanel
 				a_obj[a_key] = PathKind(a_key, a_step) == null ? t.Text : TypedPath(t.Text);
 				return null;
 			});
-			t.TextChanged += (_, _) => Changed();
+			t.TextChanged += (_, _) => TypedIn(shownAs);
 			edit = t;
 		}
 		System.Windows.Automation.AutomationProperties.SetName(edit, a_label);

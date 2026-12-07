@@ -9967,6 +9967,33 @@ public static class Program
 		Equal("[01-01-2026 10:00:01] ERROR(1027): Unable to open file", ToolRunner.Steps.NemesisStep.ErrorIn(log, DateTime.UtcNow.AddMinutes(-1)), "its error line");
 		Equal(null, ToolRunner.Steps.NemesisStep.ErrorIn(log, DateTime.UtcNow.AddMinutes(5)), "a log older than the step is not this run's");
 		Equal(null, ToolRunner.Steps.NemesisStep.ErrorIn(Path.Combine(ow, "none.txt"), DateTime.MinValue), "no log, no error");
+
+		// the files it writes over where they stand loose in a mod (Mod Organizer writes such a change into that mod): kept first
+		foreach (var rel in new[] { @"meshes\actors\character\behaviors\0_master.hkx", @"meshes\actors\character\characters\defaultmale.hkx",
+			         @"meshes\actors\character\characters female\defaultfemale.hkx", @"meshes\actors\character\_1stperson\behaviors\0_master.hkx",
+			         @"meshes\animationdatasinglefile.txt", @"MESHES\AnimationSetDataSingleFile.txt", @"scripts\FNIS.pex", "meshes/actors/horse/behaviors/horsebehavior.hkx" }) {
+			Check(ToolRunner.Steps.NemesisStep.IsItsFile(rel), "one of its files: " + rel);
+		}
+		foreach (var rel in new[] { @"meshes\actors\character\animations\mt_idle.hkx", @"meshes\actors\character\behaviors\notes.txt", @"meshes\armor\behaviors\x.hkx",
+			         @"meshes\animations\animationdatasinglefile.txt", @"scripts\source\FNIS.psc", @"scripts\MyScript.pex", "0_master.hkx", @"textures\behaviors\x.hkx" }) {
+			Check(!ToolRunner.Steps.NemesisStep.IsItsFile(rel), "not one of its files: " + rel);
+		}
+	}
+
+	// over the log the wheel scrolls the cards on until the pointer has rested there - unless the cards cannot move that way; and a
+	// rewrite of Mod Organizer's ini is news only when its Executables list changed
+	static void T_TheLogWheelAndModOrganizersChanges()
+	{
+		Check(ToolRunner.App.MainWindow.PassWheel(TimeSpan.Zero) && !ToolRunner.App.MainWindow.PassWheel(ToolRunner.App.MainWindow.LogWheelWait), "passed on only before the rest");
+		Check(ToolRunner.App.MainWindow.CardsCanMove(100, 300, -120) && ToolRunner.App.MainWindow.CardsCanMove(100, 300, 120), "cards in the middle move both ways");
+		Check(!ToolRunner.App.MainWindow.CardsCanMove(0, 0, -120) && !ToolRunner.App.MainWindow.CardsCanMove(0, 0, 120), "cards that all fit move no way: the log takes the wheel");
+		Check(!ToolRunner.App.MainWindow.CardsCanMove(0, 300, 120) && !ToolRunner.App.MainWindow.CardsCanMove(300, 300, -120), "at their end that way neither");
+		const string ini = "[General]\r\ngeometry=@ByteArray(1)\r\nselected_profile=@ByteArray(Lumina)\r\n[customExecutables]\r\nsize=1\r\n1\\title=xLODGen\r\n[Settings]\r\nstyle=dark\r\n";
+		Equal("size=1\n1\\title=xLODGen", ToolRunner.App.Mo2Watch.Executables(ini), "the Executables list alone");
+		Equal(ToolRunner.App.Mo2Watch.Executables(ini), ToolRunner.App.Mo2Watch.Executables(ini.Replace("geometry=@ByteArray(1)", "geometry=@ByteArray(2)", StringComparison.Ordinal).Replace("Lumina", "Other", StringComparison.Ordinal)),
+			"the window's place and the profile shown are no change");
+		Check(ToolRunner.App.Mo2Watch.Executables(ini) != ToolRunner.App.Mo2Watch.Executables(ini.Replace("size=1", "size=2\r\n2\\title=TexGen", StringComparison.Ordinal)), "a program added is");
+		Equal("", ToolRunner.App.Mo2Watch.Executables("[General]\r\n"), "none listed");
 	}
 
 	// the PGLite route of the PGPatcher step: with PGLite ticked PGPatcher makes only DynDOLOD's files (its PGLite mode, which it
@@ -9995,9 +10022,49 @@ public static class Program
 		var refused = Preflight.Run(setup, mo2, ["xlodgen", "acmos"]).Where(i => i.Blocking && i.Text.Contains("stay in its folder", StringComparison.Ordinal)).ToList();
 		Check(refused.Count == 1 && RunnerErrors.Find(refused[0].Text)?.Code == "TR-327", "kept in its folder, with ACMOS after it: refused - " + string.Join(" | ", refused.Select(i => i.Text)));
 		Check(!Preflight.Run(setup, mo2, ["xlodgen"]).Any(i => i.Text.Contains("stay in its folder", StringComparison.Ordinal)), "without ACMOS it may");
+		var told = Preflight.Run(setup, mo2, ["xlodgen", "texgen", "dyndolod"]).Where(i => i.Text.Contains("stay in its folder", StringComparison.Ordinal)).ToList();
+		Check(told.Count == 1 && !told[0].Blocking && told[0].Text == Preflight.XLodGenLeftOut(["DynDOLOD"]), "with DynDOLOD after it, the player is told: " + string.Join(" | ", told.Select(i => i.Text)));
+		Check(!Preflight.Run(setup, mo2, ["dyndolod", "xlodgen"]).Any(i => i.Text.Contains("stay in its folder", StringComparison.Ordinal)), "DynDOLOD before it builds on nothing of it");
 		setup.Steps[0].Settings.Remove(ToolRunner.Steps.XLodGenStep.IntoModSetting);
 		Check(!Preflight.Run(setup, mo2, ["xlodgen", "acmos"]).Any(i => i.Text.Contains("stay in its folder", StringComparison.Ordinal)), "not set: it moves into its mod, as before");
 		Check(new StepSettings(new JsonObject()).Bool(ToolRunner.Steps.XLodGenStep.IntoModSetting, true), "on unless the player switched it off");
+	}
+
+	// a stop from the AI app reaches only a run of a setup the player allowed: a run of another setup, started by hand, is theirs
+	static void T_AnAiAssistantStopsOnlyAnAllowedRun()
+	{
+		var data = Path.Combine(Path.GetTempPath(), "tool runner mcp stop " + Guid.NewGuid().ToString("N"));
+		var setups = Path.Combine(data, "Setups");
+		Directory.CreateDirectory(setups);
+		try {
+			File.WriteAllText(Path.Combine(setups, "Allowed.json"), "{\"" + Setup.AiSetting + "\": true}");
+			File.WriteAllText(Path.Combine(setups, "Mine.json"), "{}");
+			var ran = new List<string>();
+			(string, int) Fake(string[] a_args, bool a_starts)
+			{
+				ran.Add(string.Join(" ", a_args));
+				return ("asked to stop now (safely)", 0);
+			}
+			JsonObject? Stop() => ToolRunner.App.Mcp.Answer(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "tools/call",
+				["params"] = new JsonObject { ["name"] = "stop", ["arguments"] = new JsonObject() } }, setups, Fake);
+			static bool Failed(JsonObject? a_reply) => a_reply?["result"]?["isError"]?.GetValue<bool>() == true;
+			static string Text(JsonObject? a_reply) => a_reply?["result"]?["content"]?[0]?["text"]?.GetValue<string>() ?? "";
+
+			Check(!Failed(Stop()) && ran.Count == 1, "no run going: the stop is passed on, and says so itself");
+			var dir = Path.Combine(Runner.RunsDir(data), "2026-01-01 00-00-00 Mine");
+			Directory.CreateDirectory(dir);
+			var j = new Journal { Id = Path.GetFileName(dir), Folder = dir, SetupName = "Mine", SetupFile = Path.Combine(setups, "Mine.json"), Started = DateTime.Now,
+				State = RunState.Running, Pid = Environment.ProcessId, PidStarted = StartedUtc() };
+			j.Save();
+			var refused = Stop();
+			Check(Failed(refused) && ran.Count == 1 && Text(refused).Contains("\"Mine\"", StringComparison.Ordinal), "a run of a setup not allowed is not stopped: " + Text(refused));
+			j.SetupName = "Allowed";
+			j.SetupFile = Path.Combine(setups, "Allowed.json");
+			j.Save();
+			Check(!Failed(Stop()) && ran.Count == 2, "a run of an allowed setup is");
+		} finally {
+			Directory.Delete(data, true);
+		}
 	}
 
 	// a player's AI app drives a setup through the MCP connection - only one the player allowed, and only through the commands
@@ -10013,7 +10080,8 @@ public static class Program
 			(string, int) Fake(string[] a_args, bool a_starts)
 			{
 				ran.Add((string.Join(" ", a_args), a_starts));
-				return a_args[0] == "status" ? ("{\"running\": true}", 5) : ("{\"ok\": true}", 0);
+				// (a run's start answers nothing of its own when it started: the server says so)
+				return a_args[0] == "status" ? ("{\"running\": true}", 5) : a_starts ? ("", 0) : ("{\"ok\": true}", 0);
 			}
 			var id = 0;
 			JsonObject? Ask(string a_method, JsonObject? a_params = null) => ToolRunner.App.Mcp.Answer(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = ++id, ["method"] = a_method, ["params"] = a_params }, dir, Fake);

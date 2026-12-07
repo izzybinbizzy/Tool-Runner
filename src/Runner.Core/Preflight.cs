@@ -44,6 +44,12 @@ public static class Preflight
 		}
 	}
 
+	// xLODGen's output kept in its folder, with the LOD tools after it that build on it (said, never refused: a player may move it
+	// in by hand between the two)
+	public static string XLodGenLeftOut(IReadOnlyList<string> a_after) =>
+		$"xLODGen's output is set to stay in its folder, so {string.Join(" and ", a_after)} after it would build without the new terrain LOD " +
+		"(DynDOLOD makes its occlusion from it) - let xLODGen move its output into its mod, or move it in yourself before then";
+
 	public static List<Issue> Run(Setup a_setup, Mo2Instance a_mo2, IReadOnlyList<string> a_steps)
 	{
 		var outList = new List<Issue>();
@@ -65,6 +71,13 @@ public static class Preflight
 		if (a_steps.Contains("acmos") && a_steps.Contains("xlodgen") && a_setup.Steps.FirstOrDefault(s => s.Key == "xlodgen") is { } xl &&
 		    Setup.Bool(xl.Settings, ToolRunner.Steps.XLodGenStep.IntoModSetting) == false) {
 			outList.Add(new Issue("", true, "xLODGen's output is set to stay in its folder, and ACMOS would move it into a mod - switch ACMOS off, or let xLODGen move its output into its mod"));
+		}
+		// the LOD tools after it build on the terrain LOD in the load order (DynDOLOD makes its occlusion from it): one kept in
+		// xLODGen's folder is not there for them
+		if (a_steps.ToList().IndexOf("xlodgen") is >= 0 and var xAt && a_setup.Steps.FirstOrDefault(s => s.Key == "xlodgen") is { } xlod &&
+		    Setup.Bool(xlod.Settings, ToolRunner.Steps.XLodGenStep.IntoModSetting) == false &&
+		    a_steps.Skip(xAt + 1).Where(k => k is "dyndolod" or "anvillod").Select(StepCatalog.Name).ToList() is { Count: > 0 } after) {
+			outList.Add(new Issue("xlodgen", false, XLodGenLeftOut(after)));
 		}
 		outList.AddRange(SharedOutputs(a_setup, a_steps));
 		var control = new Mo2Control(a_mo2, a_setup.Profile, RunLog.Null);

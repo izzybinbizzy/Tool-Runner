@@ -152,6 +152,9 @@ public static class Mcp
 		} else if (!Setups(a_setups).Any(s => s.Allowed)) {
 			// (status, stop and the catalog name no setup: they answer once the player allowed an assistant on any one)
 			return ("The player has not allowed an AI assistant on any setup. It is allowed in Tool Runner: Settings > Advanced > AI ASSISTANT.", true);
+		} else if (a_tool.Command == "stop" && RunningSetup(a_setups) is { } running && !Allowed(running.File)) {
+			// a stop reaches only a run of a setup the player allowed (a run started by hand of another setup is theirs)
+			return ($"The run going now is of the setup \"{running.Name}\", which the player has not allowed an AI assistant to use. It is allowed in Tool Runner: Settings > Advanced > AI ASSISTANT.", true);
 		}
 		if (a_tool.Steps) {
 			foreach (var k in new[] { "only", "from", "until" }) {
@@ -172,10 +175,51 @@ public static class Mcp
 			return ("Tool Runner could not carry it out: " + e.Message, true);
 		}
 		if (a_tool.Starts) {
-			return (exit == 0 ? "The run has started. status follows it; stop ends it." : text, exit != 0);
+			return (exit == 0 ? (text.Length > 0 ? text : "The run has started. status follows it; stop ends it.") : text, exit != 0);
 		}
 		// an exit code that is the command's answer, never a failure: refused / not ready (1), a newer version (4), a run going (5)
 		return (text, exit is not (0 or 1 or 4 or 5));
+	}
+
+	// the run going now (its record says so and its program still runs), by its setup's name and file; null: none
+	static (string Name, string File)? RunningSetup(string a_setups)
+	{
+		var data = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(a_setups)) ?? a_setups;
+		return RunStatus.Take(data).Run is { } run ? (run.SetupName, run.SetupFile) : null;
+	}
+
+	// how long a started run's checks may take before the answer says they are still going
+	public static readonly TimeSpan StartAnswerWait = TimeSpan.FromMinutes(2);
+
+	static (string Output, int Exit) StartAnswer(int a_pid, DateTime a_since, TimeSpan a_wait)
+	{
+		Process? started = null;
+		try {
+			started = Process.GetProcessById(a_pid);
+		} catch (Exception e) when (e is ArgumentException or InvalidOperationException) {
+			// (gone already: the refusal file, or its record, still says)
+		}
+		using (started) {
+			var until = Environment.TickCount64 + (long)a_wait.TotalMilliseconds;
+			while (true) {
+				if (RunStatus.Take(AppPaths.Data).Run is { } run && run.Pid == a_pid) {
+					return ("", 0);
+				}
+				var ended = true;
+				try {
+					ended = started == null || started.WaitForExit(500);
+				} catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) {
+					// (not to be looked at: taken as ended, and the files say how)
+				}
+				if (ended) {
+					return Engine.LastRefusal(a_since) is { } why ? ("The run did not start: " + why, 1)
+						: ("The run started and has ended already - status says how it went.", 0);
+				}
+				if (Environment.TickCount64 >= until) {
+					return ("The run is still going through its checks before it starts - status says whether it started.", 0);
+				}
+			}
+		}
 	}
 
 	// the program itself with a command: its output, or (a run) its start alone
@@ -191,14 +235,9 @@ public static class Mcp
 			} catch (InvalidOperationException e) {
 				return ("The run did not start: " + e.Message, 1);
 			}
-			// a run refused at its start ends at once and writes why (Engine.RefusalFile): a moment to read it
-			try {
-				using var started = Process.GetProcessById(pid);
-				started.WaitForExit(5000);
-			} catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) {
-				// (gone already, or not to be looked at: the refusal file still says)
-			}
-			return Engine.LastRefusal(since) is { } why ? ("The run did not start: " + why, 1) : ("", 0);
+			// A run refused at its start ends and writes why (Engine.RefusalFile); one that passed its checks puts its record on the
+			// drive under its own process number. The answer waits for whichever comes first: the checks can take a while
+			return StartAnswer(pid, since, StartAnswerWait);
 		}
 		// (every stream of its own: what it prints never reaches the assistant's line)
 		var psi = new ProcessStartInfo(AppPaths.Exe) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = AppPaths.Data,

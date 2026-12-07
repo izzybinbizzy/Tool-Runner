@@ -104,18 +104,26 @@ public partial class MainWindow : Window
 		_vm.SetupShown += SettingsFollow;
 		_vm.SetupShown += WatchMo2;
 		Closed += (_, _) => _mo2Watch?.Dispose();
+		// what a run or the window's own work wrote into Mod Organizer's files is no news once it has ended
+		_vm.Freed += () => _mo2Watch?.Rebase();
+		_vm.PropertyChanged += (_, e) => {
+			if (e.PropertyName == nameof(MainViewModel.IsRunning) && !_vm.IsRunning) {
+				_mo2Watch?.Rebase();
+			}
+		};
 		// the off-screen pictures show a made-up run: nothing is watched for them
 		if (!App.Headless) {
 			_watch = new RunsWatch(AppPaths.Runs, Wake);
 		}
 		SayFooter();
 		// The log takes the mouse wheel only once the pointer has rested on it a moment (LogWheelWait): a wheel turned while the
-		// pointer only passes over it scrolls the cards on, as it did above the log. Each turn passed on starts the wait again
+		// pointer only passes over it scrolls the cards on, as it did above the log. Each turn passed on starts the wait again; a
+		// turn the cards cannot follow (all in view, or at their end that way) goes to the log at once
 		var logHover = new System.Diagnostics.Stopwatch();
 		LogBox.MouseEnter += (_, _) => logHover.Restart();
 		LogBox.MouseLeave += (_, _) => logHover.Reset();
 		LogBox.PreviewMouseWheel += (_, e) => {
-			if (!PassWheel(logHover.IsRunning ? logHover.Elapsed : TimeSpan.Zero)) {
+			if (!PassWheel(logHover.IsRunning ? logHover.Elapsed : TimeSpan.Zero) || !CardsCanMove(CardsScroll.VerticalOffset, CardsScroll.ScrollableHeight, e.Delta)) {
 				return;
 			}
 			e.Handled = true;
@@ -237,6 +245,10 @@ public partial class MainWindow : Window
 
 	// the wheel goes past the log to the cards: the pointer has not rested on the log long enough yet
 	public static bool PassWheel(TimeSpan a_rested) => a_rested < LogWheelWait;
+
+	// the cards can scroll the way the wheel turned (up: a positive turn)
+	public static bool CardsCanMove(double a_offset, double a_scrollable, int a_delta) =>
+		a_delta > 0 ? a_offset > 0.5 : a_delta < 0 && a_offset < a_scrollable - 0.5;
 
 	// The header's right side (the name) as wide as its left (the buttons) where the window has the room for both and the middle:
 	// the setup and its profile then stand in the window's middle. Too narrow, the right side is as wide as the name alone
