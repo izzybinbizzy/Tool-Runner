@@ -875,7 +875,11 @@ public static class Program
 		var notes = Preflight.Run(setup, mo2, ["landscapefixer"]);
 		Check(notes.Any(i => !i.Blocking && i.Text.StartsWith(Crdw.OffForTheRun, StringComparison.Ordinal) && i.Text.Contains("answer Yes", StringComparison.Ordinal)),
 			"a setup with no Final save last is told to have the list made again at the next game start: " + string.Join(" | ", notes.Select(i => i.Text)));
-		Equal("CRDW Low", Crdw.Mod(profile), "the mod switched off for the run: the one that holds the copy the game loads");
+		Equal("CRDW Low", string.Join("|", Crdw.Mods(profile)), "the mod switched off for the run: the one that holds the copy the game loads");
+		// a second ticked mod holding the plugin goes off too: with it left on the game would still load one
+		Put("CRDW High", @"SKSE\Plugins\CRDW.dll", "x");
+		Equal(2, Crdw.Mods(profile).Count, "every ticked mod that holds the plugin is switched off for the run");
+		File.Delete(Path.Combine(f.Mods, "CRDW High", @"SKSE\Plugins\CRDW.dll"));
 		setup.Root["steps"]!.AsArray().Add(new JsonObject { ["step"] = "playsave", ["on"] = true, ["settings"] = new JsonObject() });
 		Equal(null, Crdw.Check(setup, profile), "with the Final save last there is nothing to say");
 		Check(notes.Any(i => !i.Blocking && i.Text.StartsWith("Faster Archives is ticked", StringComparison.Ordinal)), "and that Faster Archives may ask at a game start");
@@ -2028,6 +2032,22 @@ public static class Program
 		Check(zips.Length == 1, "the old outputs are packed in the backup");
 		using var packed = System.IO.Compression.ZipFile.OpenRead(zips[0]);
 		Check(packed.Entries.Any(e => e.Name == "OutA.esp"), "the old output is in it");
+	}
+
+	// a step that finished without building into its output mod (xLODGen's LOD kept in its folder, a shader cache that was
+	// current) leaves that mod as the profile had it: never on record as built, so never switched on for it or taken by an undo
+	static void T_AStepThatBuiltNothingIntoItsModLeavesIt()
+	{
+		using var f = new FakeMo2();
+		var p0 = ProfileOf(f);
+		p0.SetMods([], ["Output A"]);
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => ctx.NotBuiltInto.Add("Output A")));
+		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Equal(RunState.Finished, r.State, "finished: " + r.Verdict);
+		var j = Journal.Load(r.Folder!);
+		Check(!j.Built.Contains("Output A"), "not on record as built: " + string.Join(", ", j.Built));
+		Check(!ProfileOf(f).IsOn("Output A"), "and left off, as the profile had it");
 	}
 
 	// A step may use the output its tool made before. Its tool does not run; the old output goes off with
@@ -4915,6 +4935,21 @@ public static class Program
 		File.WriteAllText(record, ToolSettings.SwitchText(["Grass Out", "TexGen Out"], lodMo2, "Test"));
 		ToolSettings.UndoLeftSwitch(lod, lodProfile, RunLog.Null);
 		Check(!lodProfile.IsOn("Grass Out") && !lodProfile.IsOn("TexGen Out") && !File.Exists(record), "every mod of the record is off again, the record gone");
+		// one switched off for sure leaves the record at once: a later one that fails keeps only itself, so a retry never switches
+		// the first off again after the player ticked it since
+		lodProfile.SetMods(["Grass Out", "TexGen Out"], []);
+		File.WriteAllText(record, ToolSettings.SwitchText(["Grass Out", "TexGen Out"], lodMo2, "Test"));
+		var asked = new List<string>();
+		var stopped = false;
+		try {
+			ToolSettings.UndoLeftSwitch(lod, lodProfile, RunLog.Null, null, m => { asked.Add(m); return m == "Grass Out"; });
+		} catch (StepFailedException) {
+			stopped = true;
+		}
+		Check(stopped, "a mod Mod Organizer did not switch off stops it");
+		Equal("Grass Out|TexGen Out", string.Join("|", asked), "both were asked");
+		Equal(ToolSettings.SwitchText(["TexGen Out"], lodMo2, "Test"), File.ReadAllText(record), "the record names only the one still on");
+		File.Delete(record);
 	}
 
 	sealed class CrashForTest : Exception;
@@ -7833,6 +7868,21 @@ public static class Program
 		Check(Profile.StatesOf(snap).ContainsKey("Base Mod") && !Profile.StatesOf(snap).ContainsKey("Players New"), "a snapshot's states read back");
 		File.WriteAllText(Path.Combine(f.ProfileDir, "modlist.txt"), "-Folder Mod Organizer Found\r\n" + f.Text("modlist.txt"));
 		Check(!p.ChangedByOthers().ContainsKey("Folder Mod Organizer Found"), "a folder Mod Organizer lists as off by itself is not the player's change");
+
+		// a switch cut off between its record and the list's write: the record says "in switch", and whichever state the list holds
+		// is the run's own after a crash - never read as the player's change
+		using var g = new FakeMo2();
+		var q = ProfileOf(g);
+		q.OursFile = Path.Combine(g.Root, Profile.WatchFileName);
+		q.WatchForOthers();
+		var record = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, char>>(File.ReadAllText(q.OursFile))!;
+		record["Output A"] = '?';
+		File.WriteAllText(q.OursFile, System.Text.Json.JsonSerializer.Serialize(record));
+		var after = ProfileOf(g);
+		after.OursFile = q.OursFile;
+		Check(after.LoadOurs(), "the record of a cut-off run reads");
+		Check(!after.ChangedByOthers().ContainsKey("Output A"), "a mod in switch is the run's own, as the list holds it");
+		Check(!File.ReadAllText(q.OursFile).Contains("\"?\"", StringComparison.Ordinal), "and the record says its state from here");
 	}
 
 	// only Landscape Fixer - a setup still naming SnowFixer or AutoBlend is told so in plain words
@@ -9978,6 +10028,36 @@ public static class Program
 			         @"meshes\animations\animationdatasinglefile.txt", @"scripts\source\FNIS.psc", @"scripts\MyScript.pex", "0_master.hkx", @"textures\behaviors\x.hkx" }) {
 			Check(!ToolRunner.Steps.NemesisStep.IsItsFile(rel), "not one of its files: " + rel);
 		}
+		// what its PCEA patch writes: the plugin it writes into where it stands, its script, the animations it copies in
+		foreach (var rel in new[] { "Nemesis PCEA.esp", @"scripts\Nemesis_PCEA_Core.pex", @"meshes\actors\character\Animations\Nemesis_PCEA\PCEA_animations\My Pack\mt_idle.hkx" }) {
+			Check(ToolRunner.Steps.NemesisStep.IsItsFile(rel), "one of its PCEA files: " + rel);
+		}
+		foreach (var rel in new[] { "Other.esp", @"meshes\actors\character\Animations\Nemesis_PCEA\PCEA_animations", @"meshes\actors\character\Animations\Nemesis_PCEA\readme.txt" }) {
+			Check(!ToolRunner.Steps.NemesisStep.IsItsFile(rel), "not one of its PCEA files: " + rel);
+		}
+		File.WriteAllText(Path.Combine(ow, ToolRunner.Steps.NemesisStep.PceaPlugin), "plugin");
+		Check(ToolRunner.Steps.NemesisStep.Snapshot(ow).ContainsKey(Path.Combine(ow, ToolRunner.Steps.NemesisStep.PceaPlugin)), "its plugin in overwrite is looked at with the rest");
+
+		// Pandora set to use its old output counts as switched on: that output is on during the run, and Nemesis would build on it
+		var kept = Setup.FromJson((JsonObject)both.Root.DeepClone(), both.File);
+		foreach (var s in kept.Root["steps"]!.AsArray().OfType<JsonObject>()) {
+			s["on"] = true;
+			if (Setup.Str(s, "step") == "pandora") {
+				s[OldOutput.Key] = true;
+			}
+		}
+		Check(kept.KeptSteps.Any(s => s.Key == "pandora"), "Pandora uses its old output");
+		var refusedKept = Preflight.Run(kept, mo2, ["nemesis"]).Where(i => i.Blocking && i.Text.Contains("both switched on", StringComparison.Ordinal)).ToList();
+		Check(refusedKept.Count == 1 && RunnerErrors.Find(refusedKept[0].Text)?.Code == "TR-325", "Nemesis with Pandora's old output on is refused too");
+
+		// a Pandora that Mod Organizer still lists but whose program is gone never switches Nemesis off in a new setup
+		File.Delete(Path.Combine(f.Mods, "Pandora Tool", "Pandora Behaviour Engine+.exe"));
+		var gone = SetupMaker.Make(f.Exe, f.Instance, "Test", "Gone", f.Data);
+		Check(!gone.Steps.Single(s => s.Key == "pandora").On && gone.Steps.Single(s => s.Key == "nemesis").On, "Nemesis is the one switched on");
+
+		// none ticked is said by the check, before a run parks anything
+		var issues = new ToolRunner.Steps.NemesisStep().Check(new CheckContext { Setup = both, Mo2 = mo2, Profile = new Profile(mo2, "Test", () => false) }, new StepSettings(nem.Settings)).ToList();
+		Check(issues.Any(i => i.Blocking && i.Text == ToolRunner.Steps.NemesisStep.NoneTicked), "the check says no patches are ticked: " + string.Join(" | ", issues.Select(i => i.Text)));
 	}
 
 	// over the log the wheel scrolls the cards on until the pointer has rested there - unless the cards cannot move that way; and a
@@ -10050,18 +10130,23 @@ public static class Program
 			static bool Failed(JsonObject? a_reply) => a_reply?["result"]?["isError"]?.GetValue<bool>() == true;
 			static string Text(JsonObject? a_reply) => a_reply?["result"]?["content"]?[0]?["text"]?.GetValue<string>() ?? "";
 
-			Check(!Failed(Stop()) && ran.Count == 1, "no run going: the stop is passed on, and says so itself");
+			var none = Stop();
+			Check(!Failed(none) && ran.Count == 0 && Text(none) == "No run is going.", "no run going: nothing is asked of the program (no wait for a run to come) - " + Text(none));
 			var dir = Path.Combine(Runner.RunsDir(data), "2026-01-01 00-00-00 Mine");
 			Directory.CreateDirectory(dir);
 			var j = new Journal { Id = Path.GetFileName(dir), Folder = dir, SetupName = "Mine", SetupFile = Path.Combine(setups, "Mine.json"), Started = DateTime.Now,
 				State = RunState.Running, Pid = Environment.ProcessId, PidStarted = StartedUtc() };
 			j.Save();
 			var refused = Stop();
-			Check(Failed(refused) && ran.Count == 1 && Text(refused).Contains("\"Mine\"", StringComparison.Ordinal), "a run of a setup not allowed is not stopped: " + Text(refused));
+			Check(Failed(refused) && ran.Count == 0 && Text(refused).Contains("\"Mine\"", StringComparison.Ordinal), "a run of a setup not allowed is not stopped: " + Text(refused));
 			j.SetupName = "Allowed";
 			j.SetupFile = Path.Combine(setups, "Allowed.json");
 			j.Save();
-			Check(!Failed(Stop()) && ran.Count == 2, "a run of an allowed setup is");
+			Check(!Failed(Stop()) && ran.Count == 1, "a run of an allowed setup is");
+			Equal($"stop --run {dir}", ran[^1], "the stop names that very run: one that starts in its place since is never stopped");
+			// a setup read as the program reads it: a comment and a trailing comma still allow it
+			File.WriteAllText(Path.Combine(setups, "Allowed.json"), "{\n  // the player's note\n  \"" + Setup.AiSetting + "\": true,\n}");
+			Check(!Failed(Stop()) && ran.Count == 2, "a setup with a comment in it is still allowed");
 		} finally {
 			Directory.Delete(data, true);
 		}
@@ -10112,8 +10197,9 @@ public static class Program
 			Check(!Failed(started) && ran[^1].Starts && Text(started).Contains("started", StringComparison.Ordinal), "a run is started and left to go: " + Text(started));
 			var status = Call("status");
 			Check(!Failed(status) && Text(status).Contains("running", StringComparison.Ordinal), "a run going (exit 5) is an answer, not a failure");
-			Call("stop");
-			Equal("stop", ran[^1].Args, "stop says its outcome in words");
+			var asked = ran.Count;
+			var stopped = Call("stop");
+			Check(!Failed(stopped) && ran.Count == asked && Text(stopped) == "No run is going.", "stop with no run going asks nothing: " + Text(stopped));
 
 			Equal(-32602, Call("format_disk")?["error"]?["code"]?.GetValue<int>(), "a tool it does not have");
 			Equal(-32601, Ask("resources/list")?["error"]?["code"]?.GetValue<int>(), "a method it does not have");
@@ -11710,7 +11796,10 @@ public static class Program
 		// every kept setting lives in the Configs folder beside the Setups folder
 		var setups = Path.GetDirectoryName(f.SetupFile)!;
 		Check(Files.IsUnder(dir, Path.Combine(Path.GetDirectoryName(setups)!, ToolSettings.ConfigsName)), "kept in Configs beside the setups: " + dir);
-		Equal(Path.Combine(setups, "elsewhere", ToolSettings.ConfigsName), ToolSettings.ConfigsDir(Path.Combine(setups, "elsewhere")), "a setup kept elsewhere has Configs beside it");
+		Equal(Path.Combine(setups, "elsewhere", ToolSettings.OtherConfigsName), ToolSettings.ConfigsDir(Path.Combine(setups, "elsewhere")), "a setup kept elsewhere has Setup Configs beside it");
+		// a setup kept in the data folder itself never shares its folder with the setup of the same name in Setups
+		var data = Path.GetDirectoryName(setups)!;
+		Check(!Files.SamePath(ToolSettings.SetupConfigs(Path.Combine(data, "Test.json")), ToolSettings.SetupConfigs(Path.Combine(setups, "Test.json"))), "two setups of one name in two folders keep two sets");
 		// a set an older version kept beside the setups moves into Configs the first time it is asked for, and nothing of it is lost
 		var other = Setup.FromJson((JsonObject)setup.Root.DeepClone(), Path.Combine(setups, "Other.json"));
 		var olderSet = Path.Combine(setups, "learned settings", Path.GetFileNameWithoutExtension(other.File), "landscapefixer");
@@ -11728,6 +11817,11 @@ public static class Program
 		Equal(Path.Combine(tool, "config.ini"), string.Join("|", ToolSettings.KnownFiles(mo2, new StepSettings([]), Path.Combine(tool, "ACMOS Road Generator.exe"), "acmos")), "ACMOS's config.ini is known");
 		// a tool that keeps no file is its own catalog entry, never told to save
 		Equal("TR-436", RunnerErrors.Find($"TexGen {ToolSettings.SavedNothing} - {ToolSettings.NoKnownFile}")?.Code, "a tool that keeps no settings file");
+		Check(RunnerErrors.Find($"FasterNGIO {ToolSettings.SavedNothing} - {ToolSettings.NoKnownFile}")?.Todo.Contains("never set up", StringComparison.Ordinal) == true, "and what a FasterNGIO never set up does");
+		// the two switches they name are on Settings' Advanced page
+		foreach (var code in new[] { "TR-420", "TR-428" }) {
+			Check(RunnerErrors.All.Single(e => e.Code == code).Todo.Contains("Settings > Advanced >", StringComparison.Ordinal), code + " names the page its switch is on");
+		}
 		Check(!File.Exists(Path.Combine(SourceDir(), "ToolSettings.cs")) || File.ReadAllText(Path.Combine(SourceDir(), "ToolSettings.cs")).Contains("\"" + ToolSettings.NoKnownFile + "\"", StringComparison.Ordinal), "its failure says the same words as NoKnownFile");
 		Equal(0, ToolSettings.KnownFiles(mo2, new StepSettings([]), Path.Combine(tool, "ACMOS Road Generator.exe"), "texgen").Count, "a file another tool keeps is not this one's");
 	}
@@ -13323,7 +13417,8 @@ public static class Program
 		Equal<string?>(null, Not("status"), "a command alone");
 		Equal<string?>(null, Not("addon-check", "my addon.json"), "the one command that takes a word of its own");
 		Check(Not("addon-check", "my", "addon.json") != null, "... and only one");
-		Equal("--json is no option of stop (it takes none)", Not("stop", "--json"), "a command that takes nothing");
+		Equal("--json is no option of stop (it takes: --run)", Not("stop", "--json"), "stop takes only the run it stops");
+		Equal("--json is no option of mcp (it takes none)", Not("mcp", "--json"), "a command that takes nothing");
 		Equal("--json is no option of lod (it takes: --setup, --step)", Not("lod", "--setup", "x.json", "--step", "grass", "--json"), "--json where a command prints no JSON");
 		Equal<string?>(null, Not("frobnicate", "--anything"), "a word that is no command is said to be none elsewhere");
 		Equal<string?>(null, Not(), "nothing typed");

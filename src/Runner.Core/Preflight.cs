@@ -63,8 +63,10 @@ public static class Preflight
 		if (a_steps.Contains("dyndolod") && a_steps.Contains("anvillod")) {
 			outList.Add(new Issue("", true, "DynDOLOD and AnvilLOD are both switched on - each makes the LOD the other makes: untick one of the two"));
 		}
-		// Pandora and Nemesis make the same behaviour files: the second would throw the first one's away
-		if (a_steps.Contains("pandora") && a_steps.Contains("nemesis")) {
+		// Pandora and Nemesis make the same behaviour files: the second would throw the first one's away. One set to use its old
+		// output counts too: that output is switched on at its place in the run, and Nemesis would read it as the game's own files
+		var engines = a_steps.Concat(a_setup.KeptSteps.Select(s => s.Key)).ToList();
+		if (engines.Contains("pandora") && engines.Contains("nemesis")) {
 			outList.Add(new Issue("", true, "Pandora and Nemesis are both switched on - each makes the behaviour files the other makes: untick one of the two"));
 		}
 		// xLODGen's terrain LOD kept in its folder is the very LOD ACMOS paints and then moves into a mod of its own

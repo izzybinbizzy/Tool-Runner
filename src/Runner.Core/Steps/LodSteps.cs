@@ -86,6 +86,8 @@ public sealed class XLodGenStep : IStep
 		if (a_s.OutputMod is { } mod) {
 			if (!a_s.Bool(IntoModSetting, true)) {
 				a_ctx.Log.Say($"xLODGen's terrain LOD stays in {outDir}: moving it into {mod} is switched off");
+				// the mod keeps what it held and the tick the profile gave it
+				a_ctx.NotBuiltInto.Add(mod);
 				return;
 			}
 			StepKit.IntoMod(a_ctx, Key, outDir, mod);

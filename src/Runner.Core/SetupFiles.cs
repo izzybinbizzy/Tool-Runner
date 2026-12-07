@@ -115,7 +115,7 @@ public static class SetupFiles
 		Directory.Move(a_from, a_to);
 	}
 
-	static void CopyTree(string a_from, string a_to)
+	internal static void CopyTree(string a_from, string a_to)
 	{
 		Directory.CreateDirectory(a_to);
 		foreach (var f in Directory.GetFiles(a_from)) {
@@ -169,7 +169,9 @@ public static class SetupFiles
 		File.Move(a_file, to);
 		// its learned settings go with it and its own name inside follows, or the file and the folder go back to their old names:
 		// the setup never stands half renamed (a name inside that did not write left both moved)
-		var origin = LearnedDir(a_file);
+		// where its learned settings stood when the rename began: looked up once (a second lookup could move an older set
+		// elsewhere meanwhile, and the move and the way back would then name different folders)
+		var origin = learned;
 		var folderMoved = false;
 		var nameChanged = false;
 		try {

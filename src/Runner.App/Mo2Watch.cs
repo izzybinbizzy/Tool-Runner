@@ -7,32 +7,37 @@ namespace ToolRunner.App;
 // or load order), or a program added to its Executables list (its ini). Windows says when such a file is written; the window
 // is told once the writes have settled (Mod Organizer writes several files one after another), on its own thread, and only when
 // what those files say changed: Mod Organizer rewrites its ini at every close (its window's place, the profile shown), which is
-// no change to the setup
+// no change to the setup. The files are read off the window's thread: a drive that stalls never holds the window
 public sealed class Mo2Watch : IDisposable
 {
 	static readonly string[] ProfileFiles = ["modlist.txt", "plugins.txt", "loadorder.txt"];
 	// the writes Mod Organizer makes for one change come within this time: one notice for all of them
 	public static readonly TimeSpan Settle = TimeSpan.FromSeconds(2);
+	// a file still held when it is read (Mod Organizer still writing it) is read again this many times, a Settle apart
+	const int MaxRetries = 10;
 
 	readonly List<FileSystemWatcher> _watchers = [];
 	readonly DispatcherTimer _settle;
 	readonly List<string> _files = [];
 	readonly string _ini;
-	// what each watched file said when last looked at (null: it could not be read then)
-	Dictionary<string, string?> _seen = [];
+	readonly Action _changed;
+	// what each watched file said when last read (a file that could not be read keeps what it said before)
+	readonly Dictionary<string, string?> _seen = new(StringComparer.OrdinalIgnoreCase);
+	// each read is numbered: one that a later read, or the end of the watch, overtook is dropped when it comes back
+	int _gen;
+	bool _disposed;
+	// the first read is in: before it there is nothing to compare with
+	bool _based;
+	int _retries;
 
 	public Mo2Watch(string a_profileDir, string a_iniFile, Action a_changed)
 	{
 		_ini = a_iniFile;
+		_changed = a_changed;
 		_settle = new DispatcherTimer { Interval = Settle };
 		_settle.Tick += (_, _) => {
 			_settle.Stop();
-			var now = Look();
-			var changed = now.Any(kv => kv.Value != null && (!_seen.TryGetValue(kv.Key, out var was) || was != kv.Value));
-			_seen = now;
-			if (changed) {
-				a_changed();
-			}
+			_ = Read(true);
 		};
 		_files.AddRange(ProfileFiles.Select(f => Path.Combine(a_profileDir, f)));
 		_files.Add(a_iniFile);
@@ -40,23 +45,54 @@ public sealed class Mo2Watch : IDisposable
 		if (Path.GetDirectoryName(a_iniFile) is { } iniDir) {
 			Watch(iniDir, [Path.GetFileName(a_iniFile)]);
 		}
-		_seen = Look();
+		_ = Read(false);
 	}
 
 	// The program's own writes (a run, a put-back, a tool set up) are no news: what the files say now is taken as known
 	public void Rebase()
 	{
 		_settle.Stop();
-		_seen = Look();
+		_retries = 0;
+		_ = Read(false);
 	}
 
-	Dictionary<string, string?> Look()
+	// every watched file read on a worker; back on the window's thread the result is taken in, and the window told when a_tell
+	// and what a file says changed
+	async Task Read(bool a_tell)
+	{
+		var gen = ++_gen;
+		var files = _files.ToList();
+		var now = await Task.Run(() => Look(files, _ini));
+		if (gen != _gen || _disposed) {
+			return;
+		}
+		var changed = a_tell && _based && now.Any(kv => kv.Value != null && (!_seen.TryGetValue(kv.Key, out var was) || was != kv.Value));
+		foreach (var (file, said) in now) {
+			if (said != null || !_seen.ContainsKey(file)) {
+				_seen[file] = said;
+			}
+		}
+		_based = true;
+		// one that could not be read is read again in a moment: no later write may come to start the wait again
+		if (now.Values.Any(v => v == null)) {
+			if (++_retries <= MaxRetries) {
+				_settle.Start();
+			}
+		} else {
+			_retries = 0;
+		}
+		if (changed) {
+			_changed();
+		}
+	}
+
+	static Dictionary<string, string?> Look(List<string> a_files, string a_ini)
 	{
 		var outList = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-		foreach (var f in _files) {
+		foreach (var f in a_files) {
 			try {
 				var bytes = File.Exists(f) ? Files.ReadShared(f) : [];
-				outList[f] = string.Equals(f, _ini, StringComparison.OrdinalIgnoreCase) ? Executables(Files.DecodeText(bytes)) : Convert.ToHexString(SHA256.HashData(bytes));
+				outList[f] = string.Equals(f, a_ini, StringComparison.OrdinalIgnoreCase) ? Executables(Files.DecodeText(bytes)) : Convert.ToHexString(SHA256.HashData(bytes));
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 				outList[f] = null;
 			}
@@ -84,6 +120,7 @@ public sealed class Mo2Watch : IDisposable
 			}
 			void Seen(object a_s, FileSystemEventArgs a_e) => _settle.Dispatcher.BeginInvoke(() => {
 				// each write starts the wait again: the notice comes once Mod Organizer is done
+				_retries = 0;
 				_settle.Stop();
 				_settle.Start();
 			});
@@ -101,6 +138,8 @@ public sealed class Mo2Watch : IDisposable
 
 	public void Dispose()
 	{
+		_disposed = true;
+		++_gen;
 		_settle.Stop();
 		foreach (var w in _watchers) {
 			w.Dispose();

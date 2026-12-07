@@ -63,8 +63,8 @@ public static class Cli
 		["lod"] = (["--setup", "--step"], [], 0),
 		["restore"] = (["--setup"], ["--late-start-settled"], 0),
 		["undo"] = (["--setup"], [], 0),
-		["stop"] = ([], [], 0),
-		["stop-after"] = ([], [], 0),
+		["stop"] = (["--run"], [], 0),
+		["stop-after"] = (["--run"], [], 0),
 		["import"] = (["--file", "--name"], [], 0),
 		["updates"] = (["--setup"], ["--json"], 0),
 		["changes"] = (["--setup"], ["--look", "--json"], 0),
@@ -109,12 +109,27 @@ public static class Cli
 		return null;
 	}
 
+	// the refusal this command printed, if it printed one (Said, WriteRefusal)
+	static string? _refused;
+
 	public static int Execute(string[] a_args)
 	{
 		// (an AI app talks to it through the streams it started it with: no console is joined, and nothing else is printed)
 		if (a_args is ["mcp"]) {
 			return Mcp.Serve();
 		}
+		_refused = null;
+		var code = Carry(a_args);
+		// a run or retry that was refused before it made a record: its answer kept under its own process number, for whoever
+		// started it apart and cannot read what it printed (an AI assistant's start, Mcp)
+		if (code != 0 && _refused != null && a_args.Length > 0 && a_args[0] is "run" or "retry") {
+			Engine.WriteStartResult(code, _refused);
+		}
+		return code;
+	}
+
+	static int Carry(string[] a_args)
+	{
 		ConsoleAttach.ToParent();
 		// before anything is looked at or started
 		if (NotTaken(a_args) is { } slip) {
@@ -147,7 +162,7 @@ public static class Cli
 				"lod" => Lod(a_args),
 				"restore" => RestoreCmd(a_args),
 				"undo" => UndoCmd(a_args),
-				"stop" or "stop-after" => Stop(a_args[0]),
+				"stop" or "stop-after" => Stop(a_args[0], Opt(a_args, "--run")),
 				"import" => Import(a_args),
 				"updates" => Updates(a_args),
 				"changes" => Changes(a_args),
@@ -179,6 +194,7 @@ public static class Cli
 	// a command that could not be carried out: in words, or as the one JSON object a script was promised
 	static void Said(string[] a_args, string a_error)
 	{
+		_refused = a_error;
 		if (Json(a_args)) {
 			Console.WriteLine(Reports.Text(new System.Text.Json.Nodes.JsonObject { ["schema"] = Reports.Schema, ["program"] = Brand.Name, ["command"] = a_args[0], ["error"] = a_error }));
 		} else {
@@ -337,6 +353,7 @@ public static class Cli
 	// refused before anything changed: the window reads the reason here
 	static void WriteRefusal(string a_why)
 	{
+		_refused = a_why;
 		try {
 			Directory.CreateDirectory(AppPaths.Runs);
 			Files.WriteAtomic(Engine.RefusalFile, a_why);
@@ -587,9 +604,20 @@ public static class Cli
 		return got.File == null ? 1 : 0;
 	}
 
-	static int Stop(string a_what)
+	// a_run: the folder of the one run to stop (an AI assistant's stop, Mcp): that run, or nothing - never one that started in its
+	// place since, and no wait for a queue's next
+	static int Stop(string a_what, string? a_run = null)
 	{
 		var j = Engine.Active();
+		if (a_run != null) {
+			if (j == null || !Files.SamePath(j.Folder, a_run)) {
+				Console.WriteLine("that run is no longer going - nothing was asked to stop");
+				return 0;
+			}
+			Commands.Send(j.Folder, a_what == "stop" ? "stop" : "stop after");
+			Console.WriteLine(a_what == "stop" ? "asked to stop now (safely)" : "asked to stop after the running step");
+			return 0;
+		}
 		// between two setups of a queue no run is going for a moment: the queue's next run is waited for, so the stop is not lost
 		for (var waited = System.Diagnostics.Stopwatch.StartNew(); j == null && QueueRun.Read(AppPaths.Data) != null && waited.Elapsed < TimeSpan.FromSeconds(15);) {
 			Thread.Sleep(250);

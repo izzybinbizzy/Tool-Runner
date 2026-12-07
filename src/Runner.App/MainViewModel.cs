@@ -397,19 +397,29 @@ public sealed partial class MainViewModel : Observable
 	// the setup of this Mod Organizer and profile, selected; false when there is none
 	public bool SelectFor(string a_mo2Exe, string a_base, string a_profile)
 	{
-		foreach (var item in Setups) {
+		if (FindFor(Setups, a_mo2Exe, a_base, a_profile) is not { } item) {
+			return false;
+		}
+		SelectedSetup = item;
+		return true;
+	}
+
+	// the setup of a Mod Organizer's profile among these (null: none). It reads every setup file and their Mod Organizers: off the
+	// window's thread where the window waits on it
+	public static SetupItem? FindFor(IEnumerable<SetupItem> a_setups, string a_mo2Exe, string a_base, string a_profile)
+	{
+		foreach (var item in a_setups) {
 			try {
 				var s = ToolRunner.Setup.Load(item.File);
 				if (string.Equals(s.Profile, a_profile, StringComparison.OrdinalIgnoreCase) && Files.SamePath(s.Mo2Exe, a_mo2Exe) &&
 				    Files.SamePath(Mo2Instance.Load(s.Mo2Exe, s.Mo2Instance).BaseDir, a_base)) {
-					SelectedSetup = item;
-					return true;
+					return item;
 				}
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or System.Text.Json.JsonException) {
 				// a setup that does not read is no match
 			}
 		}
-		return false;
+		return null;
 	}
 
 	// the setup the window shows was read (again, or another one): what stands open for one setup can follow
@@ -432,6 +442,18 @@ public sealed partial class MainViewModel : Observable
 	async Task LoadProfiles()
 	{
 		var setup = Setup;
+		// the list holds this setup's own profile alone until its Mod Organizer is read: the last setup's profiles never stand in
+		// it meanwhile, where a pick would be taken against this setup's Mod Organizer
+		FillingProfiles = true;
+		try {
+			Profiles.Clear();
+			if (setup is { Profile.Length: > 0 }) {
+				Profiles.Add(setup.Profile);
+			}
+			ShownProfile = setup is { Profile.Length: > 0 } ? setup.Profile : null;
+		} finally {
+			FillingProfiles = false;
+		}
 		List<string> list = [];
 		if (setup != null && setup.Mo2Exe != "") {
 			try {

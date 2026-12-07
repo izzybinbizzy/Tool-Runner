@@ -601,9 +601,9 @@ public static class SettingsPanel
 		var fonts = new ComboBox { MinWidth = 220, HorizontalAlignment = HorizontalAlignment.Left, ItemsSource = fontNames,
 			SelectedIndex = Math.Max(0, fontNames.FindIndex(n => string.Equals(n, FontPick.Picked, StringComparison.OrdinalIgnoreCase))) };
 		System.Windows.Automation.AutomationProperties.SetName(fonts, "The window's font");
-		fonts.SelectionChanged += (_, _) => {
+		fonts.SelectionChanged += async (_, _) => {
 			if (fonts.SelectedIndex >= 0) {
-				FontPick.Pick(fonts.SelectedIndex == 0 ? "" : fontNames[fonts.SelectedIndex]);
+				await FontPick.Pick(fonts.SelectedIndex == 0 ? "" : fontNames[fonts.SelectedIndex]);
 			}
 		};
 		stack.Children.Add(fonts);

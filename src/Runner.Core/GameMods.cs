@@ -407,17 +407,18 @@ public static partial class Crdw
 	// it loads its old list without asking
 	public static bool LoadsBlind(State a_s) => !a_s.PopUp && a_s.Mode == "LOAD";
 
-	// The mod that holds the copy of the mod the game loads, when it is ticked (null: not ticked, or only in the overwrite,
-	// which no run switches). A run switches it off with the outputs and the put-back switches it on again, so no game start
-	// in the middle of a run reads its old list; the final save, after the put-back, has it make its list again
-	public static string? Mod(Profile a_profile)
+	// Every ticked mod that holds the plugin (none: not ticked, or in the overwrite, which no run switches - a copy there is
+	// loaded whatever mod goes off). A run switches them all off with the outputs - with one left on the game would still load
+	// it - and the put-back switches them on again, so no game start in the middle of a run reads an old list; the final
+	// save, after the put-back, has it make its list again. The first is the one whose copy the game loads
+	public static List<string> Mods(Profile a_profile)
 	{
 		const string dll = @"SKSE\Plugins\CRDW.dll";
 		if (File.Exists(Path.Combine(a_profile.Mo2.OverwriteDir, dll))) {
-			return null;
+			return [];
 		}
 		var states = a_profile.States();
-		return a_profile.ModOrder().FirstOrDefault(m => states.TryGetValue(m, out var f) && f == '+' && File.Exists(Path.Combine(a_profile.Mo2.ModDir(m), dll)));
+		return [.. a_profile.ModOrder().Where(m => states.TryGetValue(m, out var f) && f == '+' && File.Exists(Path.Combine(a_profile.Mo2.ModDir(m), dll)))];
 	}
 
 	// the final save makes the list again; a setup that does not run it last is told what to do after the run

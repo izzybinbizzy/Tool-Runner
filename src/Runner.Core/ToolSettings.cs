@@ -104,13 +104,16 @@ public static partial class ToolSettings
 	static readonly JsonSerializerOptions Pretty = JsonWrite.Indented;
 
 	// The Configs folder: every tool setting kept from a tool's window, one folder per setup and one per step in it. It stands
-	// beside the Setups folder in the program's data folder (a setup kept anywhere else has one beside it)
+	// beside the Setups folder in the program's data folder. A setup kept in any other folder has a "Setup Configs" folder inside
+	// that folder: named "Configs" too, a setup kept in the data folder itself would share its folder with the setup of the same
+	// name in Setups, and each one's Keep would replace the other's settings
 	public const string ConfigsName = "Configs";
+	public const string OtherConfigsName = "Setup Configs";
 	const string OldConfigsName = "learned settings";
 
 	public static string ConfigsDir(string a_setupsDir) =>
 		Path.GetFileName(Path.TrimEndingDirectorySeparator(a_setupsDir)).Equals("Setups", StringComparison.OrdinalIgnoreCase) && Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(a_setupsDir)) is { } data
-			? Path.Combine(data, ConfigsName) : Path.Combine(a_setupsDir, ConfigsName);
+			? Path.Combine(data, ConfigsName) : Path.Combine(a_setupsDir, OtherConfigsName);
 
 	// A setup's own folder in Configs. One kept by an older version ("learned settings" beside the setups) moves in the first
 	// time it is asked for; one that cannot move is used where it is, so nothing kept is ever lost
@@ -124,20 +127,53 @@ public static partial class ToolSettings
 		if (Directory.Exists(now) || !Directory.Exists(old)) {
 			return now;
 		}
+		// moved whole or not at all: one rename on the same volume; across volumes a whole copy beside it first, which takes the
+		// new name in one rename only once every file is in (a move file by file that stopped half way left a part set under
+		// the new name, and every later look took that part for the whole)
+		var staging = now + " (moving in)";
 		try {
 			Directory.CreateDirectory(ConfigsDir(setups));
-			Files.MoveDirectory(old, now);
+			try {
+				Directory.Move(old, now);
+				return Tidy(oldRoot, now);
+			} catch (IOException) when (Directory.Exists(old) && !Directory.Exists(now)) {
+				// another volume (or one reached under two names): copied below
+			}
+			if (Directory.Exists(staging)) {
+				Directory.Delete(staging, true);
+			}
+			SetupFiles.CopyTree(old, staging);
+			Directory.Move(staging, now);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return old;
+			try {
+				if (Directory.Exists(staging)) {
+					Directory.Delete(staging, true);
+				}
+			} catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) {
+				// a part copy left under its own name is never read as a set
+			}
+			return Directory.Exists(now) ? now : old;
 		}
 		try {
-			if (!Directory.EnumerateFileSystemEntries(oldRoot).Any()) {
-				Directory.Delete(oldRoot);
+			// the old set goes only once the whole copy stands under the new name; one that cannot go yet is never read again
+			Directory.Delete(old, true);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// left beside the new set, it only takes room
+		}
+		return Tidy(oldRoot, now);
+	}
+
+	// the old "learned settings" folder goes once nothing is left in it
+	static string Tidy(string a_oldRoot, string a_now)
+	{
+		try {
+			if (!Directory.EnumerateFileSystemEntries(a_oldRoot).Any()) {
+				Directory.Delete(a_oldRoot);
 			}
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			// an empty old folder left only takes a name
 		}
-		return now;
+		return a_now;
 	}
 
 	public static string Folder(Setup a_setup, string a_step) => Path.Combine(SetupConfigs(a_setup.File), a_step);
@@ -524,6 +560,16 @@ public static partial class ToolSettings
 	public static string SwitchText(IReadOnlyList<string> a_mods, Mo2Instance a_mo2, string a_profile) =>
 		SwitchText(a_mods[0], a_mo2, a_profile) + string.Concat(a_mods.Skip(1).Select(m => "\n" + m));
 
+	// the setup's record rewritten to the mods still switched for a tool's window; none left = no record
+	static void WriteSwitch(Setup a_setup, List<string> a_mods, Mo2Instance a_mo2)
+	{
+		if (a_mods.Count == 0) {
+			Files.Delete(SwitchRecord(a_setup));
+		} else {
+			Files.WriteAtomic(SwitchRecord(a_setup), SwitchText(a_mods, a_mo2, a_setup.Profile));
+		}
+	}
+
 	static (List<string> Mods, string? Instance, string? Profile) ReadSwitch(string a_record)
 	{
 		var lines = Files.ReadSharedText(a_record).Split('\n').Select(l => l.Trim()).Where(l => l != "").ToList();
@@ -575,12 +621,19 @@ public static partial class ToolSettings
 				if (!here) {
 					continue;
 				}
+				// each mod that is off for sure leaves the record at once: one later in it that fails keeps the record, and a retry
+				// would switch an earlier one off again after the player had ticked it since. Off for sure = Mod Organizer's own
+				// answer read in the file (a_switchOff), or written with Mod Organizer closed; written under a held Mod Organizer it
+				// is off for sure only after the read back, so that record stays whole until then
+				var left = mods.Where(m => m != "").ToList();
+				var progress = a_switchOff != null || a_readBack == null;
 				foreach (var mod in mods.Where(m => m != "")) {
 					// switched off inside an open Mod Organizer whatever the file says: the file can still read off while Mod Organizer
 					// holds the mod on and has not written it yet (a set up cut off right after the switch) - switching it off there is
 					// harmless when it is off already, and settles both its list and its file
 					var wasOn = a_profile.IsOn(mod);
 					if (a_switchOff == null && !wasOn) {
+						left.Remove(mod);
 						continue;
 					}
 					if (a_switchOff != null) {
@@ -593,6 +646,10 @@ public static partial class ToolSettings
 					}
 					if (wasOn) {
 						a_log.Warn($"the mod \"{mod}\" was left on when learning a tool's settings was cut off - it is off again");
+					}
+					left.Remove(mod);
+					if (progress && left.Count > 0) {
+						Files.WriteAtomic(record, instance != null && profile != null ? SwitchText(left, a_profile.Mo2, a_profile.Name) : left[0]);
 					}
 				}
 				undone.Add(record);
@@ -819,17 +876,15 @@ public static partial class ToolSettings
 					if (theirs) {
 						a_log.Detail($"the mod \"{mod}\" was switched on in Mod Organizer already - it stays on after the tool closes");
 						toolMods.Remove(mod);
+						// the player's tick leaves the record before the next mod is switched: a crash in between would otherwise
+						// leave a record that switches it off at the next run
+						WriteSwitch(a_setup, toolMods, mo2);
 					} else if (!switched) {
 						toWrite.Add(mod);
 					}
 				}
 				if (toWrite.Count > 0) {
 					profile.SetMods(toWrite, [], a_log);
-				}
-				if (toolMods.Count == 0) {
-					Files.Delete(SwitchRecord(a_setup));
-				} else if (toolMods.Count != pending.Count) {
-					Files.WriteAtomic(SwitchRecord(a_setup), SwitchText(toolMods, mo2, a_setup.Profile));
 				}
 			}
 			using var proc = title != null ? control.RunExecutable(title, image, null, a_ct, TimeSpan.FromMinutes(5)) : Mo2Control.Open(OpenFasterNgio(control, window, a_ct), image);
@@ -865,10 +920,16 @@ public static partial class ToolSettings
 						// kept open with the companion: switched off inside Mod Organizer; else (or when Mod Organizer was closed meanwhile,
 						// or its companion does not do it) Mod Organizer closes first and the profile's file is written. The record goes
 						// only once the mod is off
+						// a mod Mod Organizer switched off (its answer read in the file) leaves the record at once: a later one that
+						// fails keeps the record, and the next run would otherwise switch this one off again after the player ticked it
 						var left = new List<string>();
+						var onRecord = new List<string>(toolMods);
 						foreach (var mod in toolMods) {
 							if (!(inside && control.Running && Inside(mod, false, quick?.Token ?? a_ct, out _))) {
 								left.Add(mod);
+							} else {
+								onRecord.Remove(mod);
+								WriteSwitch(a_setup, onRecord, mo2);
 							}
 						}
 						if (left.Count > 0) {
@@ -906,14 +967,26 @@ public static partial class ToolSettings
 			notBuilt = [];
 		}
 		if (changed.Count == 0 && values.Count == 0) {
-			// nothing new written: the settings the tool saved before are the ones it has, and they are kept as they stand
-			var known = KnownFiles(mo2, s, exe, a_step).Where(f => !skip.Any(k => Files.IsUnder(f, k)) && !IsModRecord(mo2, f)).ToList();
+			// nothing new written: the settings the tool saved before are the ones it has, and they are kept as they stand - the
+			// files this program knows the tool keeps, and every file learned before that still stands where the tool's settings
+			// are learned from (a file found in a folder the step names is in no list of known files)
+			var had = Load(a_setup, a_step);
+			var nowRoots = Roots(mo2, s, exe, a_step);
+			var known = KnownFiles(mo2, s, exe, a_step)
+				.Concat(had?.Files.Select(f => f.Live).Where(f => File.Exists(f) && nowRoots.Any(r => Files.IsUnder(f, r))) ?? [])
+				.Where(f => !skip.Any(k => Files.IsUnder(f, k)) && !IsModRecord(mo2, f))
+				.DistinctBy(f => Path.GetFullPath(f), StringComparer.OrdinalIgnoreCase).ToList();
 			if (known.Count > 0) {
-				var kept = Keep(a_setup, a_step, tool, known, Load(a_setup, a_step)?.Values, notBuilt);
+				var kept = Keep(a_setup, a_step, tool, known, had?.Values, notBuilt);
 				a_log.Say($"{tool}: nothing new was saved, so the settings it had are kept ({known.Count} settings file(s))");
 				return kept;
 			}
-			if (Load(a_setup, a_step) is { } had) {
+			if (had != null) {
+				// its files and values stay; what its window could not see is said as it stands now
+				if (!had.NotBuilt.SequenceEqual(notBuilt, StringComparer.OrdinalIgnoreCase)) {
+					had.NotBuilt = notBuilt;
+					Files.WriteAtomic(Path.Combine(Folder(a_setup, a_step), "learned.json"), JsonSerializer.SerializeToUtf8Bytes(had, Pretty));
+				}
 				a_log.Say($"{tool}: nothing new was saved, so the settings kept before stay in use");
 				return had;
 			}

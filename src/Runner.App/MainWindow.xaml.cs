@@ -103,12 +103,14 @@ public partial class MainWindow : Window
 		_vm.WantsLook += Wake;
 		_vm.SetupShown += SettingsFollow;
 		_vm.SetupShown += WatchMo2;
+		// (the first setup was shown before this window listened)
+		WatchMo2();
 		Closed += (_, _) => _mo2Watch?.Dispose();
 		// what a run or the window's own work wrote into Mod Organizer's files is no news once it has ended
-		_vm.Freed += () => _mo2Watch?.Rebase();
+		_vm.Freed += Mo2Free;
 		_vm.PropertyChanged += (_, e) => {
 			if (e.PropertyName == nameof(MainViewModel.IsRunning) && !_vm.IsRunning) {
-				_mo2Watch?.Rebase();
+				Mo2Free();
 			}
 		};
 		// the off-screen pictures show a made-up run: nothing is watched for them
@@ -218,10 +220,26 @@ public partial class MainWindow : Window
 	// (a run, a tool opened to set it up) are no news
 	void Mo2Changed()
 	{
+		// while the program works its own writes cannot be told from the player's: the steps are read again once it is done,
+		// without the notice (a change of the player's made meanwhile is not lost)
 		if (_vm.Busy || _vm.InHand != "") {
+			_mo2Pending = true;
 			return;
 		}
 		RefreshFromMo2(UiState.Flag(Mo2NoticeKey, true));
+	}
+
+	// a change seen while the program worked
+	bool _mo2Pending;
+
+	// the window is free again: what it wrote is known from here, and a change seen meanwhile is read
+	void Mo2Free()
+	{
+		_mo2Watch?.Rebase();
+		if (_mo2Pending && !_vm.Busy && _vm.InHand == "") {
+			_mo2Pending = false;
+			RefreshFromMo2(false);
+		}
 	}
 
 	// Tools' Refresh, and a change seen in Mod Organizer: everything the window shows of Mod Organizer read again
@@ -1575,25 +1593,36 @@ public partial class MainWindow : Window
 
 	// Another profile picked in the header's list: its setup is shown; a profile with no setup yet is offered one, made in the New
 	// setup box with that profile picked. Not taken, the list goes back to the shown setup's profile
-	void Profile_Changed(object a_s, SelectionChangedEventArgs a_e)
+	async void Profile_Changed(object a_s, SelectionChangedEventArgs a_e)
 	{
 		if (_vm.FillingProfiles || _vm.IsRunning || _vm.Setup is not { } setup || ProfileBox.SelectedItem is not string picked ||
 		    string.Equals(picked, setup.Profile, StringComparison.OrdinalIgnoreCase)) {
 			return;
 		}
-		string baseDir;
+		// Mod Organizer and the setup files are read off the window's thread; what comes back counts only while the same setup is
+		// shown and the same profile picked
+		bool Still() => ReferenceEquals(_vm.Setup, setup) && ProfileBox.SelectedItem as string == picked && !_vm.IsRunning;
+		var (exe, instance) = (setup.Mo2Exe, setup.Mo2Instance);
+		var setups = _vm.Setups.ToList();
+		SetupItem? found;
 		try {
-			baseDir = Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance).BaseDir;
+			found = await Task.Run(() => MainViewModel.FindFor(setups, exe, Mo2Instance.Load(exe, instance).BaseDir, picked));
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException) {
-			_vm.Say("Mod Organizer could not be read: " + e.Message, "bad");
-			_vm.ShowSetupProfile();
+			if (Still()) {
+				_vm.Say("Mod Organizer could not be read: " + e.Message, "bad");
+				_vm.ShowSetupProfile();
+			}
 			return;
 		}
-		if (_vm.SelectFor(setup.Mo2Exe, baseDir, picked)) {
+		if (!Still()) {
+			return;
+		}
+		if (found != null) {
+			_vm.SelectedSetup = found;
 			return;
 		}
 		// (asked once the list has closed: a box opened inside its own change leaves it half open)
-		Dispatcher.BeginInvoke(() => {
+		_ = Dispatcher.BeginInvoke(() => {
 			if (Ask.Show(this, "No setup for this profile yet", WindowWords.Format("The profile {0} has no setup yet. Make one now?", picked), "Make a setup", "Not now")) {
 				MakeSetup((setup.Mo2Exe, setup.Mo2Instance, picked));
 			}

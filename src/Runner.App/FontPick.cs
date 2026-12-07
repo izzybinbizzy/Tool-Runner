@@ -59,10 +59,11 @@ public static class FontPick
 		}
 	}
 
-	// a_name: a font of the list, or ThemesFont / "" for the theme's own. The theme is applied again so its own fonts come back
-	public static void Pick(string a_name)
+	// a_name: a font of the list, or ThemesFont / "" for the theme's own. The theme is applied again so its own fonts come back -
+	// its file read off the window's thread, and a later pick (a font or a theme) wins over this one still being read
+	public static Task Pick(string a_name)
 	{
 		UiState.Set(Key, a_name == ThemesFont ? "" : a_name);
-		Theme.Apply(Theme.Current, false);
+		return Theme.ApplyAsync(Theme.Current, false);
 	}
 }

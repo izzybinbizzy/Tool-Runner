@@ -768,13 +768,16 @@ public static class Runner
 	static void OutputsOff(RunContext a_ctx, List<Setup.StepEntry> a_todo)
 	{
 		var off = OutputsToTurnOff(a_ctx.Setup, a_ctx.Profile.States(), a_todo).Select(o => o.Mod).ToList();
-		// a ticked mod whose plugin needs one of those as a master goes off with them (a tool refuses a plugin with a missing master)
+		// the mods that keep a list of the game's files (every ticked one that holds the plugin): off until the put-back, so no
+		// game start of the run reads an old list
+		var crdw = Crdw.Mods(a_ctx.Profile).Where(m => !off.Contains(m, StringComparer.OrdinalIgnoreCase)).ToList();
+		off.AddRange(crdw);
+		// a ticked mod whose plugin needs one of those as a master goes off with them (a tool refuses a plugin with a missing
+		// master) - asked once every mod going off is in the list
 		var deps = a_ctx.Profile.Dependents(off);
 		a_ctx.Log.Say("every output OFF before the first tool:");
-		// the mod that keeps a list of the game's files: off until the put-back, so no game start of the run reads an old list
-		if (Crdw.Mod(a_ctx.Profile) is { } crdw && !off.Contains(crdw, StringComparer.OrdinalIgnoreCase)) {
-			off.Add(crdw);
-			a_ctx.Log.Say($"{crdw}: {Crdw.OffForTheRun}");
+		foreach (var m in crdw) {
+			a_ctx.Log.Say($"{m}: {Crdw.OffForTheRun}");
 		}
 		if (EarlierOutputs(a_ctx.Setup, a_todo) is { Count: > 0 } kept) {
 			a_ctx.Log.Say($"left on, made by the steps before this run's first one (not run again): {string.Join(", ", kept)}");
@@ -1184,13 +1187,18 @@ public static class Runner
 			PutBackParked(a_ctx, a_s.Key);
 			StepKit.PutFilesBack(a_ctx);
 			a_ctx.QuietFiles.Clear();
+			a_ctx.NotBuiltInto.Clear();
 			// overwrite could not even be listed before the step: nothing in it can be told as the step's, so nothing is moved
 			if (overwriteBefore != null) {
 				MoveNewOverwrite(a_ctx, overwriteBefore, stepBegan);
 			}
 			return false;
 		}
-		foreach (var m in new[] { new StepSettings(a_s.Settings).OutputMod }.OfType<string>().Concat(a_ctx.PendingEnable)) {
+		// the step's output mod is this run's unless the step said it built nothing into it; what it switched on after it (SetAfter)
+		// always is
+		var single = new StepSettings(a_s.Settings).OutputMod is { } om && !a_ctx.NotBuiltInto.Contains(om) ? om : null;
+		a_ctx.NotBuiltInto.Clear();
+		foreach (var m in new[] { single }.OfType<string>().Concat(a_ctx.PendingEnable)) {
 			StepKit.MarkReplaced(a_ctx, m);
 			if (!a_ctx.Journal.Built.Contains(m)) {
 				a_ctx.Journal.Built.Add(m);

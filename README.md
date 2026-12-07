@@ -29,7 +29,7 @@ Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLO
   - a queue of setups
   - themes, light and dark
   - the window in thirteen languages
-  - an AI assistant connection (MCP), off until a setup allows it in Settings > Advanced: it can check, dry-run, start, follow and stop runs of that setup only
+  - an AI assistant connection (MCP), off until a setup allows it in Settings > Advanced: it can check, dry-run, start and stop runs of that setup only, and its status shows whatever run is going, of any setup
 
 ## The steps
 

@@ -721,6 +721,11 @@ public sealed class ShaderStep : IStep
 		if (built == 0) {
 			a_ctx.Note(builds.Count == 0 ? "shader caches: nothing to build for this profile" : "shader caches: every cache was current");
 		}
+		// a setup naming its one cache the older way (output_mod on the step): that mod is this run's only when its cache was
+		// built here for the profile's own shader mod (Keep: Finished); else it stays as the profile has it
+		if (a_s.OutputMod is { } single && !a_ctx.Journal.Built.Contains(single, StringComparer.OrdinalIgnoreCase)) {
+			a_ctx.NotBuiltInto.Add(single);
+		}
 	}
 
 	// the cache the profile runs stays on from here whatever comes later in the step (a finished part is never lost to a later

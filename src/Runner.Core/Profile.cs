@@ -85,6 +85,9 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	// was changed by the player (a mod ticked, unticked or installed in Mod Organizer while the run went on) - kept, never undone
 	Dictionary<string, char>? _ours;
 
+	// a mod this tool is switching this moment: either state counts as this tool's until the list is written
+	const char InSwitch = '?';
+
 	// the expectation kept in the run folder too, so the put-back after a crash still tells the player's changes from the run's
 	// own (null = memory only)
 	public const string WatchFileName = "player watch.json";
@@ -110,6 +113,18 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 			_ours = new Dictionary<string, char>(StringComparer.OrdinalIgnoreCase);
 			foreach (var (m, c) in read) {
 				_ours[m] = c;
+			}
+			// a switch of this tool cut off between its record and the list's write: the state the list holds is this tool's
+			if (_ours.ContainsValue(InSwitch)) {
+				var now = States();
+				foreach (var m in _ours.Where(o => o.Value == InSwitch).Select(o => o.Key).ToList()) {
+					if (now.TryGetValue(m, out var c)) {
+						_ours[m] = c;
+					} else {
+						_ours.Remove(m);
+					}
+				}
+				SaveOurs();
 			}
 			return true;
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) {
@@ -206,7 +221,24 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 			throw new KeyNotFoundException("not in the mod list: " + string.Join(", ", missing));
 		}
 		if (changed.Count > 0) {
-			WriteLines(ModList, lines, nl, how);
+			// The mods about to be switched are on record as IN SWITCH before the list is written, and as switched once it is. Cut
+			// off between the two, the record names them as either state, and the recovery (LoadOurs) takes the state the list
+			// holds as this tool's: written before the record, a switch cut off there was read as the player's own change and
+			// kept (a mod the run had switched off for its run stayed off). A write that fails takes the record back
+			var was = OursNow();
+			foreach (var n in changed.Keys) {
+				Ours(n, InSwitch);
+			}
+			SaveOurs();
+			try {
+				WriteLines(ModList, lines, nl, how);
+			} catch {
+				if (was != null) {
+					_ours = was;
+					SaveOurs();
+				}
+				throw;
+			}
 			foreach (var n in changed.Keys.Order(StringComparer.OrdinalIgnoreCase)) {
 				a_log?.Detail($"{(en.Contains(n) ? "ON " : "OFF")} {n}");
 				Ours(n, en.Contains(n) ? '+' : '-');

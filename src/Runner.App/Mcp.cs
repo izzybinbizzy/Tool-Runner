@@ -25,7 +25,7 @@ public static class Mcp
 		new("preview", "What a run of the setup would do, step by step, and how long it usually takes.", "preview", true, Steps: true),
 		new("start_run", "Starts a run of the setup and returns at once; the run goes on by itself. Follow it with status.", "run", true, Steps: true, Starts: true),
 		new("retry", "Starts the setup's last run again from the step that did not finish, and returns at once.", "retry", true, Starts: true),
-		new("status", "What is going right now: the run, its step, and how the last run ended.", "status", false),
+		new("status", "What is going right now - the run of any setup, its step - and how the last run ended.", "status", false),
 		new("stop", "Asks the running run to stop; everything it changed is put back.", "stop", false),
 		new("updates", "Which of the setup's tools have a newer version, with their pages.", "updates", true),
 		new("changes", "What changed in Mod Organizer, newest first.", "changes", true),
@@ -121,11 +121,11 @@ public static class Mcp
 			.Select(f => (Path.GetFileNameWithoutExtension(f), Allowed(f)))];
 	}
 
-	// (a setup that cannot be read allows nothing)
+	// (a setup that cannot be read allows nothing; one is read as the program reads it, comments and a trailing comma included)
 	static bool Allowed(string a_file)
 	{
 		try {
-			return JsonNode.Parse(Files.ReadSharedText(a_file)) is JsonObject o && Setup.Bool(o, Setting) == true;
+			return Setup.RootOf(Files.ReadSharedText(a_file)) is { } o && Setup.Bool(o, Setting) == true;
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) {
 			return false;
 		}
@@ -152,9 +152,16 @@ public static class Mcp
 		} else if (!Setups(a_setups).Any(s => s.Allowed)) {
 			// (status, stop and the catalog name no setup: they answer once the player allowed an assistant on any one)
 			return ("The player has not allowed an AI assistant on any setup. It is allowed in Tool Runner: Settings > Advanced > AI ASSISTANT.", true);
-		} else if (a_tool.Command == "stop" && RunningSetup(a_setups) is { } running && !Allowed(running.File)) {
-			// a stop reaches only a run of a setup the player allowed (a run started by hand of another setup is theirs)
-			return ($"The run going now is of the setup \"{running.Name}\", which the player has not allowed an AI assistant to use. It is allowed in Tool Runner: Settings > Advanced > AI ASSISTANT.", true);
+		} else if (a_tool.Command == "stop") {
+			// a stop reaches only a run of a setup the player allowed (a run started by hand of another setup is theirs), and only
+			// THAT run: the command names its folder, so a run that started in its place since (or a queue's next) is never stopped
+			if (RunningSetup(a_setups) is not { } running) {
+				return ("No run is going.", false);
+			}
+			if (!Allowed(running.File)) {
+				return ($"The run going now is of the setup \"{running.Name}\", which the player has not allowed an AI assistant to use. It is allowed in Tool Runner: Settings > Advanced > AI ASSISTANT.", true);
+			}
+			cmd.AddRange(["--run", running.Folder]);
 		}
 		if (a_tool.Steps) {
 			foreach (var k in new[] { "only", "from", "until" }) {
@@ -181,11 +188,11 @@ public static class Mcp
 		return (text, exit is not (0 or 1 or 4 or 5));
 	}
 
-	// the run going now (its record says so and its program still runs), by its setup's name and file; null: none
-	static (string Name, string File)? RunningSetup(string a_setups)
+	// the run going now (its record says so and its program still runs), by its setup's name and file and its own folder; null: none
+	static (string Name, string File, string Folder)? RunningSetup(string a_setups)
 	{
 		var data = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(a_setups)) ?? a_setups;
-		return RunStatus.Take(data).Run is { } run ? (run.SetupName, run.SetupFile) : null;
+		return RunStatus.Take(data).Run is { } run ? (run.SetupName, run.SetupFile, run.Folder) : null;
 	}
 
 	// how long a started run's checks may take before the answer says they are still going
@@ -212,6 +219,10 @@ public static class Mcp
 					// (not to be looked at: taken as ended, and the files say how)
 				}
 				if (ended) {
+					// that very start's own answer first (a refusal of retry writes no shared refusal), then the shared one
+					if (Engine.StartResult(a_pid, a_since) is { } own) {
+						return own.Exit == 0 ? ("The run started and has ended already - status says how it went.", 0) : ("The run did not start: " + own.Why, own.Exit);
+					}
 					return Engine.LastRefusal(a_since) is { } why ? ("The run did not start: " + why, 1)
 						: ("The run started and has ended already - status says how it went.", 0);
 				}
@@ -229,15 +240,29 @@ public static class Mcp
 			// A run is started apart, hidden, by Windows' management service (as Mod Organizer is): nothing it prints can reach
 			// the assistant's line, which carries only this server's messages, and it goes on when the assistant's app closes
 			var since = DateTime.Now;
+			var waitFrom = Environment.TickCount64;
 			int pid;
 			try {
 				pid = Mo2Control.StartDetached(string.Join(' ', new[] { AppPaths.Exe }.Concat(a_args).Select(Mo2Control.Quote)), AppPaths.Data, 0);
+			} catch (Mo2Control.StartUnansweredException e) {
+				// Windows has not answered yet, and its start may still come: never "did not start" (the assistant would start it
+				// again). Its answer is waited for a while; a start that comes is followed as any other
+				var late = e.Answer.Wait(StartAnswerWait) ? e.Answer.Result : -1;
+				if (late < 0) {
+					return ("Windows has not answered the start yet, so the run may still start - status says whether it did; do not start it again before that.", 0);
+				}
+				if (late == 0) {
+					return ("The run did not start: " + e.Message, 1);
+				}
+				pid = late;
 			} catch (InvalidOperationException e) {
 				return ("The run did not start: " + e.Message, 1);
 			}
-			// A run refused at its start ends and writes why (Engine.RefusalFile); one that passed its checks puts its record on the
-			// drive under its own process number. The answer waits for whichever comes first: the checks can take a while
-			return StartAnswer(pid, since, StartAnswerWait);
+			// A run refused at its start ends and writes why (its own start result, and Engine.RefusalFile); one that passed its
+			// checks puts its record on the drive under its own process number. The answer waits for whichever comes first: the
+			// checks can take a while
+			var left = StartAnswerWait - TimeSpan.FromMilliseconds(Environment.TickCount64 - waitFrom);
+			return StartAnswer(pid, since, left > TimeSpan.FromSeconds(10) ? left : TimeSpan.FromSeconds(10));
 		}
 		// (every stream of its own: what it prints never reaches the assistant's line)
 		var psi = new ProcessStartInfo(AppPaths.Exe) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = AppPaths.Data,

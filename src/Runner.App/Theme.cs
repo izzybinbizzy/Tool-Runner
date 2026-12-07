@@ -441,13 +441,13 @@ public static class Theme
 	// someone else would then have the window read fonts from wherever it names: a value that holds any part of a place is no name
 	public static bool PlainFont(string a_font) => a_font.Trim().Length > 0 && a_font.IndexOfAny(['#', '/', '\\', ':']) < 0;
 
-	// null: a later pick took this one's place, and nothing was applied
-	public static async Task<List<string>?> ApplyAsync(string a_name)
+	// null: a later pick took this one's place, and nothing was applied. a_keep: as Apply's
+	public static async Task<List<string>?> ApplyAsync(string a_name, bool a_keep = true)
 	{
 		var mine = ++s_asked;
 		var read = a_name == Default ? null : await Task.Run(() => ReadTheme(a_name));
 		// the card picked last wins: an earlier pick whose file read slower never takes its place
-		return mine == s_asked ? Apply(a_name, read, true) : null;
+		return mine == s_asked ? Apply(a_name, read, a_keep) : null;
 	}
 
 	// applies the theme by its name; returns what did not read (empty = all of it). a_keep: remembered for the next start

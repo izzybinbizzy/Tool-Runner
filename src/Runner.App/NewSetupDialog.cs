@@ -154,12 +154,26 @@ public static class NewSetupDialog
 			// asked for one profile: that Mod Organizer, its instance and the profile are picked
 			exe.Text = given.Exe;
 			FillInstances();
-			if (instance.ItemsSource is List<KeyValuePair<string, string?>> instances &&
-			    instances.FindIndex(i => i.Value == null ? given.Instance == null : given.Instance != null && Files.SamePath(i.Value, given.Instance)) is >= 0 and var at) {
-				instance.SelectedIndex = at;
+			var matched = false;
+			if (instance.ItemsSource is List<KeyValuePair<string, string?>> instances) {
+				var at = instances.FindIndex(i => i.Value == null ? given.Instance == null : given.Instance != null && Files.SamePath(i.Value, given.Instance));
+				// an instance kept outside the folder Mod Organizer lists its global instances in is in no list found here: it is
+				// added, so the profile is read from the instance the setup names and never from another of the same profile name
+				if (at < 0 && given.Instance != null && Directory.Exists(given.Instance)) {
+					instances.Add(new(Path.GetFileName(Path.TrimEndingDirectorySeparator(given.Instance)), given.Instance));
+					instance.ItemsSource = null;
+					instance.ItemsSource = instances;
+					instance.IsEnabled = true;
+					at = instances.Count - 1;
+				}
+				if (at >= 0) {
+					instance.SelectedIndex = at;
+					matched = true;
+				}
 			}
 			Fill();
-			if (profile.ItemsSource is List<string> profiles && profiles.Contains(given.Profile)) {
+			// (the profile is picked only in the instance the setup names: one of the same name in another is another profile)
+			if (matched && profile.ItemsSource is List<string> profiles && profiles.Contains(given.Profile)) {
 				profile.SelectedItem = given.Profile;
 				name.Text = given.Profile;
 			}

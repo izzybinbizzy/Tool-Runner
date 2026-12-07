@@ -156,11 +156,18 @@ public static class ToolsDialog
 		var closeAfter = false;
 		// while a run goes its tools are the run's: they are set up when it is done
 		bool InUse() => a_vm.IsRunning || a_vm.Starting;
+		// Check, Dry run and Refresh (after a first run only): what they do starts once the box has really closed - a close the
+		// player called off (a tool still open) starts nothing
+		var after = new List<Button>();
+		Action? afterClose = null;
 		void Buttons()
 		{
 			var free = !toolOpen && !InUse();
 			foreach (var r in rows) {
 				r.Open.IsEnabled = free && !walking;
+			}
+			foreach (var b in after) {
+				b.IsEnabled = free && !walking;
 			}
 			turn.IsEnabled = rows.Count > 0 && !InUse() && (walking ? !stopWalk : !toolOpen);
 			start.IsEnabled = !toolOpen && !walking;
@@ -277,6 +284,7 @@ public static class ToolsDialog
 				return;
 			}
 			e.Cancel = true;
+			afterClose = null;
 			if (StopWaiting(openingName)) {
 				stopWalk = true;
 				closeAfter = true;
@@ -299,24 +307,36 @@ public static class ToolsDialog
 				ToolTip = "Goes through everything a start would do. Nothing is started and nothing is changed (Ctrl+D)" };
 			var refresh = new Button { Content = "_Refresh", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(0, 0, 10, 0),
 				ToolTip = "Reads Mod Organizer again: its profile, its mods and its list of programs" };
-			check.Click += (_, _) => {
+			void CloseThen(Action a_then)
+			{
+				afterClose = a_then;
 				w.Close();
-				a_vm.CheckCommand.Execute(null);
-			};
-			dry.Click += (_, _) => {
-				w.Close();
-				a_vm.DryRunCommand.Execute(null);
-			};
-			refresh.Click += (_, _) => {
-				w.Close();
+			}
+			check.Click += (_, _) => CloseThen(() => a_vm.CheckCommand.Execute(null));
+			dry.Click += (_, _) => CloseThen(() => a_vm.DryRunCommand.Execute(null));
+			refresh.Click += (_, _) => CloseThen(() => {
 				a_owner.RefreshFromMo2(false);
 				// the box again, with the tools as Mod Organizer lists them now
 				a_owner.Dispatcher.BeginInvoke(a_owner.OpenTools);
-			};
-			foreach (var b in new[] { check, dry, refresh }) {
-				b.SetBinding(UIElement.IsEnabledProperty, new System.Windows.Data.Binding(nameof(MainViewModel.IsRunning)) { Source = a_vm, Converter = new InvertBool() });
+			});
+			after.AddRange([check, dry, refresh]);
+			foreach (var b in after) {
 				bar.Children.Add(b);
 			}
+			w.Closed += (_, _) => {
+				var then = afterClose;
+				afterClose = null;
+				then?.Invoke();
+			};
+			// a run that starts or ends while the box is open greys or frees them
+			void RunChanged(object? a_s, System.ComponentModel.PropertyChangedEventArgs a_e)
+			{
+				if (a_e.PropertyName is nameof(MainViewModel.IsRunning) or nameof(MainViewModel.Starting)) {
+					Buttons();
+				}
+			}
+			a_vm.PropertyChanged += RunChanged;
+			w.Closed += (_, _) => a_vm.PropertyChanged -= RunChanged;
 		}
 		bottom.Children.Add(bar);
 		if (InUse()) {

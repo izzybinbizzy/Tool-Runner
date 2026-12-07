@@ -130,16 +130,20 @@ public static class SetupMaker
 		// one switched on, and each keeps the other's output off for good once it is the one that runs
 		var pan = ByBinary(mo2, "Pandora Behaviour Engine+.exe", "Pandora Behaviour Engine.exe");
 		var nem = ByBinary(mo2, "Nemesis Unlimited Behavior Engine.exe");
+		// the one switched on is one whose program is there: an entry Mod Organizer still lists after its program was taken away
+		// never switches off the other
+		var panThere = pan != null && File.Exists(pan.Binary);
+		var nemThere = nem != null && File.Exists(nem.Binary);
 		if (pan != null) {
 			var o = new JsonObject { ["executable"] = pan.Title, ["args"] = "--auto_run --auto_close", ["output_dir"] = Path.Combine(scratch, "Pandora"),
 				["output_mod"] = Out("Pandora Output"), ["deadline_min"] = 20 };
 			if (nem != null) o["replaces"] = new JsonArray(Out("Nemesis Output"));
-			Add("pandora", true, o);
+			Add("pandora", panThere || !nemThere, o);
 		}
 		if (nem != null) {
 			var o = new JsonObject { ["executable"] = nem.Title, ["output_mod"] = Out("Nemesis Output"), ["deadline_min"] = 30 };
 			if (pan != null) o["replaces"] = new JsonArray(Out("Pandora Output"));
-			Add("nemesis", pan == null, o);
+			Add("nemesis", pan == null || nemThere && !panThere, o);
 		}
 		Add("playsave", false, new JsonObject { ["launch_executable"] = skse });
 
