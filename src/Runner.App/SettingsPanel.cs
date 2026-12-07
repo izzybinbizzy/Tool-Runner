@@ -766,42 +766,6 @@ public static class SettingsPanel
 			}
 		}
 
-		// our add-on, only where Root Builder is in this setup's Mod Organizer
-		if (a_vm.Setup is { } rootSetup) {
-			try {
-				var rootMo2 = Mo2Instance.Load(rootSetup.Mo2Exe, rootSetup.Mo2Instance);
-				var state = RootBuilderAddOn.StateOf(rootMo2);
-				if (state != RootBuilderAddOn.State.NoRootBuilder) {
-					Head("ROOT BUILDER");
-					var rootNote = new TextBlock { Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
-						Text = WindowWords.Word("Runs wait for Root Builder to put its files in place and to take them out. Our add-on, Root Builder Profiles, keeps what Root Builder leaves behind per profile " +
-						"and offers to move presets no mod owns out of the game folder. It is optional, and it needs Root Builder itself.") };
-					stack.Children.Add(rootNote);
-					if (state == RootBuilderAddOn.State.Current) {
-						rootNote.Text += WindowWords.Word(" It is in Mod Organizer.");
-					} else {
-						var addOn = new Button { Content = state == RootBuilderAddOn.State.NotAdded ? "Add Root Builder Profiles ..." : "Update Root Builder Profiles ...", Style = (Style)a_w.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left };
-						addOn.Click += (_, _) => {
-							if (!Ask.Show(a_w, RootBuilderAddOn.Title, "It goes into Mod Organizer's plugins folder, and Mod Organizer loads it the next time it starts. To take it out, delete its folder there, rootbuilderprofiles.", "Add it", "Not now")) {
-								return;
-							}
-							try {
-								RootBuilderAddOn.Add(rootMo2);
-								rootNote.Text = WindowWords.Word("Root Builder Profiles is in Mod Organizer now. It loads the next time Mod Organizer starts.");
-								addOn.IsEnabled = false;
-							} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) {
-								a_vm.Say("The add-on could not be added: " + e.Message, "bad");
-							}
-						};
-						stack.Children.Add(addOn);
-					}
-				}
-			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException) {
-				// a setup whose Mod Organizer does not read says so in its check: nothing to offer here
-				a_vm.Say("Mod Organizer could not be read for its plugins: " + e.Message, "warn");
-			}
-		}
-
 		// aware of a tool's updates, the download from the runner (its page, in the player's browser)
 		Head("TOOL UPDATES");
 		// the Check button looks for updates too (asked of the tools' pages only on that press)
@@ -1053,6 +1017,9 @@ public static class SettingsPanel
 		work["boxWaitSeconds"] ??= 60;
 		Field(stack, apply, "Wait for your answer to a game pop-up that is left to you (seconds)", work, "boxWaitSeconds", JsonValueKind.Number);
 		Field(stack, apply, "Allow writing into the game folder (only NGIO's grass cache needs it)", work, "gameFolderWrites", JsonValueKind.True);
+		// DirAccess: off unless asked for - it puts the ticked mods' Root files into the game folder for each game start of a step
+		work[DirAccess.SettingName] ??= false;
+		Field(stack, apply, "DirAccess: put the ticked mods' Root folders into the game folder for the run's game starts", work, DirAccess.SettingName, JsonValueKind.True);
 		// a mod that puts a window of its own in front of a game start (GameMods.cs); it matters only with that mod ticked
 		Choice(stack, apply, "Faster Archives' repack offer", work, FasterArchives.SettingName,
 			[("ask", "wait for my choice in its window"), ("skip", "skip it during the run (it asks in a normal game)")]);

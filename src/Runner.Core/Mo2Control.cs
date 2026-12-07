@@ -859,8 +859,6 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		if (CompanionOn && RunningProbe == null) {
 			if (HeldOpen || Companion.Ask(Mo2, ProfileName, "ping", CompanionPing, a_ct)) {
 				HeldOpen = true;
-				// what comes next must not build on the last tool's Root files
-				WaitForRootBuilder(a_ct);
 				return;
 			}
 			_log.Warn("Mod Organizer's companion does not answer, so Mod Organizer closes between the steps as usual (add the Tools menu entry in Settings, and start Mod Organizer once)");
@@ -870,7 +868,6 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		if (HeldOpen) {
 			ReadBackIn(a_ct);
 		}
-		WaitForRootBuilder(a_ct);
 		_log.Detail("closing Mod Organizer");
 		_boxesBeforeClose = [.. Uia.Boxes(Pids()).Select(b => b.Text)];
 		var sw = Stopwatch.StartNew();
@@ -899,71 +896,6 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		_log.Detail($"Mod Organizer closed after {sw.Elapsed.TotalSeconds:0} s");
 		a_ct.WaitHandle.WaitOne(800);
-	}
-
-	// Mod Organizer closed before Root Builder's clear would leave its files in the game folder. Only a build made for a program
-	// started since the last close is waited for: Root Builder clears its own build when that program ends, and a build mark older
-	// than that (one the player made by hand, or left from when Root Builder was on) is never cleared by anything this run waits for -
-	// waiting on it sat three silent minutes after every tool of a setup whose Root Builder was switched off
-	void WaitForRootBuilder(CancellationToken a_ct)
-	{
-		// with nothing started since the last close, a build Mod Organizer made for the player's own program a moment ago still counts
-		var since = _programAskedUtc ?? DateTime.UtcNow - RootBuilderWait;
-		Func<bool> deployed = RootBuilderProbe ?? (() => Mo2.RootBuilderDeployed(since));
-		if ((RunningProbe == null || RootBuilderProbe != null) && (RootBuilderProbe != null || Mo2.RootBuilderBuilds) && !_rootBuilderStuck &&
-		    deployed() && Said(() => _log.Detail($"waiting for Root Builder to take its files out of the game folder (up to {RootBuilderWait.TotalMinutes:0} minutes)")) &&
-		    !WaitForClear(deployed, a_ct, StopAsked)) {
-			// once: left over from a build the player made, it would cost this wait at every close of the run
-			_rootBuilderStuck = true;
-			_log.Warn(StopAsked.IsCancellationRequested
-				? "Stop: not waiting for Root Builder to take its files out of the game folder - it takes them out at Mod Organizer's next start"
-				: $"Root Builder may still have its files in the game folder after {RootBuilderWait.TotalMinutes:0} minutes - going on all the same; it takes them out at Mod Organizer's next start");
-		}
-		// forgotten only once the wait is over: a wait a Stop or an error cut off waits again at the next close for the build of
-		// that same program start, not for a build made after "now"
-		_programAskedUtc = null;
-	}
-
-	// the offline tests only: Root Builder's files "still in the game folder"
-	public Func<bool>? RootBuilderProbe { get; set; }
-
-	public static TimeSpan RootBuilderWait { get; set; } = TimeSpan.FromMinutes(3);
-	public static TimeSpan RootBuilderLook { get; set; } = TimeSpan.FromSeconds(1);
-	// its first build reads the whole game folder before the program starts
-	static readonly TimeSpan RootBuilderBuildTime = TimeSpan.FromMinutes(10);
-
-	TimeSpan StartLimit(TimeSpan a_normal) => Mo2.RootBuilderBuilds ? a_normal + RootBuilderBuildTime : a_normal;
-
-	// true = its files are out of the game folder; false = they still stood at the limit - or a Stop was asked (a_hurry: the
-	// put-back's close has no cancellation of its own, and this wait once sat three minutes on a pressed Stop). a_ct: a Stop that
-	// ends the caller's own work throws, as everywhere
-	public static bool WaitForClear(Func<bool> a_deployed, CancellationToken a_ct, CancellationToken a_hurry = default)
-	{
-		var sw = Stopwatch.StartNew();
-		while (a_deployed()) {
-			a_ct.ThrowIfCancellationRequested();
-			if (sw.Elapsed > RootBuilderWait || a_hurry.IsCancellationRequested) {
-				return false;
-			}
-			// (one handle twice is refused by Windows: a forward close hands the run's own token as both)
-			if (a_hurry.CanBeCanceled && a_hurry != a_ct) {
-				WaitHandle.WaitAny([a_ct.WaitHandle, a_hurry.WaitHandle], RootBuilderLook);
-			} else {
-				a_ct.WaitHandle.WaitOne(RootBuilderLook);
-			}
-			a_ct.ThrowIfCancellationRequested();
-		}
-		return true;
-	}
-
-	bool _rootBuilderStuck;
-	// when Mod Organizer was first asked to start a program since its last close (UTC); null = nothing started since
-	DateTime? _programAskedUtc;
-
-	static bool Said(Action a_say)
-	{
-		a_say();
-		return true;
 	}
 
 	readonly HashSet<string> _leftAlone = [];
@@ -1008,13 +940,6 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	{
 		var otherWords = SpeaksOther(Mo2.Language, System.Globalization.CultureInfo.CurrentUICulture.Name);
 		foreach (var box in Uia.Boxes(Pids())) {
-			// our add-on's questions are about the player's own files: never answered for them (it asks nothing during a run; an older copy may)
-			if (box.Title.Equals(RootBuilderAddOn.Title, StringComparison.OrdinalIgnoreCase)) {
-				if (_leftAlone.Add(box.Text)) {
-					_log.Warn($"Mod Organizer shows a box this run does not answer - left for you: {Trim(box.Text)}");
-				}
-				continue;
-			}
 			// what the box asks cannot be read in another language, but the state it would ask about can
 			var cameAfter = otherWords && !_boxesBeforeClose.Contains(box.Text);
 			if (box.Text.Contains("download", StringComparison.OrdinalIgnoreCase) || (cameAfter && DownloadsInProgress().Count > 0)) {
@@ -1113,7 +1038,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			untraced.Add(a_pid);
 			return false;
 		}
-		var startLimit = StartLimit(a_startTimeout ?? TimeSpan.FromMinutes(3));
+		var startLimit = a_startTimeout ?? TimeSpan.FromMinutes(3);
 		var pid = LaunchTool(cmd, Watch, startLimit, a_ct) ?? throw new StepFailedException(
 			$"{a_image} did not start within {startLimit.TotalMinutes:0} minutes - is MO2's executable \"{a_title}\" right?" +
 			(untraced.Count > 0 ? $" (a new {a_image} did start - process {string.Join(", ", untraced)} - but not through Mod Organizer: it is left alone)" : "") +
@@ -1311,8 +1236,6 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			WaitReady(a_ct);
 			var askedTool = Asking();
 			_mo2LaunchedAt = Environment.TickCount64;
-			// Root Builder builds for a program in the moment Mod Organizer starts it: a build mark older than this is no build of this run's
-			_programAskedUtc ??= DateTime.UtcNow;
 			// the second Mod Organizer that hands the request on is the run's own, never taken for the player's while it lives
 			try {
 				_ownMo2.Add(Launch(a_cmd, Path.GetDirectoryName(Mo2.Exe)!));
@@ -1358,7 +1281,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		EnsureSteam(a_ct);
 		Start(a_ct);
 		_log.Detail($"starting the game through Mod Organizer ({a_title})");
-		var startLimit = StartLimit(TimeSpan.FromMinutes(5));
+		var startLimit = TimeSpan.FromMinutes(5);
 		var pid = LaunchTool($"{Quote(Mo2.Exe)}{Instance} -p {Quote(ProfileName)} run -e {Quote(a_title)}", a_gamePid, startLimit, a_ct) ??
 			throw new StepFailedException($"the game did not start within {startLimit.TotalMinutes:0} minutes - is MO2's executable \"{a_title}\" right?");
 		// the run's own game: the only one it may close (a game the player starts is never touched)

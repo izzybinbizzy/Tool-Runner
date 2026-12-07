@@ -5147,25 +5147,6 @@ public static class Program
 		Equal("", ToolUpdates.Yours(Mo2Instance.Load(f.Exe, f.Instance), new StepSettings(new JsonObject { ["executable"] = "Java Tool" })).Version, "no version from Java");
 	}
 
-	// Root Builder's folder for this game and version decides; a mark left by another copy says nothing about this one
-	static void T_RootBuilderIsAskedAboutThisGame()
-	{
-		Equal("CGamesSkyrim_SE", Mo2Instance.RootBuilderFolderName(@"C:\Games\Skyrim SE"), "named as Root Builder names it");
-		Equal("1_6_1170_0", Mo2Instance.RootBuilderFolderName("1.6.1170.0"), "a version too");
-		using var f = new FakeMo2();
-		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
-		var data = Path.Combine(Path.GetDirectoryName(f.Exe)!, "plugins", "data", "RootBuilder");
-		var other = Path.Combine(data, "another copy", "1_5_97_0");
-		Directory.CreateDirectory(other);
-		File.WriteAllText(Path.Combine(other, "BuildData.json"), "{}");
-		Check(mo2.RootBuilderDeployed(), "no folder for this game yet: any mark counts");
-		var mine = Path.Combine(data, Mo2Instance.RootBuilderFolderName(mo2.GameDir));
-		Directory.CreateDirectory(mine);
-		Check(!mo2.RootBuilderDeployed(), "its own folder holds none: another copy's mark says nothing");
-		File.WriteAllText(Path.Combine(mine, "BuildData.json"), "{}");
-		Check(mo2.RootBuilderDeployed(), "its own mark does");
-	}
-
 	// The languages shipped inside the program: each one reads, gives every text a translation (none left empty), keeps one access
 	// key where the English has one and every key shortcut the English names, and is offered in the language list
 	static void T_EveryShippedLanguageReadsWhole()
@@ -9560,8 +9541,8 @@ public static class Program
 		try {
 			File.WriteAllText(file, "[I] before the request\r\n");
 			var at = new FileInfo(file).Length;
-			File.AppendAllText(file, "[I] RootBuilder: build complete\r\n[E] bridge: MO2 is starting\r\n");
-			Equal("[I] RootBuilder: build complete|[E] bridge: MO2 is starting", string.Join("|", Mo2Control.RawLinesSince(file, at)), "every line since, info lines too");
+			File.AppendAllText(file, "[I] Some plugin: build complete\r\n[E] bridge: MO2 is starting\r\n");
+			Equal("[I] Some plugin: build complete|[E] bridge: MO2 is starting", string.Join("|", Mo2Control.RawLinesSince(file, at)), "every line since, info lines too");
 			Equal(3, Mo2Control.RawLinesSince(file, at + 10_000).Count, "a log started again meanwhile: the whole of it");
 			Equal("[E] bridge: MO2 is starting", string.Join("|", Mo2Control.RawLinesSince(file, 0, 1)), "only the last lines when there are many");
 			Equal(0, Mo2Control.RawLinesSince(file + ".none", 0).Count, "no log, no lines");
@@ -9962,63 +9943,74 @@ public static class Program
 		}
 	}
 
-	// Root Builder setups are waited for, and our add-on goes in beside Root Builder, never without it
-	static void T_RootBuilderIsWaitedFor()
+	// DirAccess: the ticked mods' Root files go into the game folder for a step's game starts (the first in the mod order wins,
+	// overwrite's above them, an unticked mod's never, a Root folder's Data never), a player's file there is kept and put back,
+	// an equal one left alone; when the step ends they come out, and what the game made meanwhile goes into the profile's own
+	// mod. Off unless the setup says so; after a crash Restore takes them out and keeps what the game made
+	static void T_DirAccessPutsRootFilesInForAStep()
 	{
 		using var f = new FakeMo2();
-		var plain = Mo2Instance.Load(f.Exe, f.Instance);
-		Check(!plain.RootBuilderBuilds && !plain.RootBuilderDeployed(), "no Root Builder: nothing to wait for");
-		Equal(RootBuilderAddOn.State.NoRootBuilder, RootBuilderAddOn.StateOf(plain), "and no add-on to offer");
-		var plugins = Path.Combine(Path.GetDirectoryName(f.Exe)!, "plugins");
-		Directory.CreateDirectory(Path.Combine(plugins, "rootbuilder"));
-		Check(Mo2Instance.Load(f.Exe, f.Instance).RootBuilderBuilds, "nothing in the ini: Root Builder's own default, its automatic build on");
-		var iniFile = Path.Combine(f.Instance, "ModOrganizer.ini");
-		var noPlugins = File.ReadAllText(iniFile);
-		File.WriteAllText(iniFile, noPlugins + "[Plugins]\r\nRootBuilder\\autobuild=false\r\n");
-		Check(!Mo2Instance.Load(f.Exe, f.Instance).RootBuilderBuilds, "its automatic build off: it builds only when the player asks");
-		File.WriteAllText(iniFile, noPlugins + "[Plugins]\r\nRootBuilder\\enabled=false\r\n");
-		Check(!Mo2Instance.Load(f.Exe, f.Instance).RootBuilderBuilds, "the plugin switched off in Mod Organizer: nothing builds");
-		// where Mod Organizer really keeps a plugin switched off in its list (read off a real ModOrganizer.ini, 2026-12-07)
-		File.WriteAllText(iniFile, noPlugins + "[PluginPersistance]\r\nRootBuilder\\enabled=false\r\n[Plugins]\r\nRootBuilder\\autobuild=true\r\n");
-		Check(!Mo2Instance.Load(f.Exe, f.Instance).RootBuilderBuilds, "Root Builder switched off in Mod Organizer's plugin list: nothing builds");
-		File.WriteAllText(iniFile, noPlugins + "[PluginPersistance]\r\nRootBuilder%20Autobuild\\enabled=false\r\n");
-		Check(!Mo2Instance.Load(f.Exe, f.Instance).RootBuilderBuilds, "its Autobuild part switched off: nothing builds before a program");
-		File.WriteAllText(iniFile, noPlugins + "[Plugins]\r\nRootBuilder\\autobuild=true\r\n");
-		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
-		Check(mo2.RootBuilderBuilds, "its automatic build on");
-		Check(!mo2.RootBuilderDeployed(), "nothing built yet");
-		var data = Path.Combine(plugins, "data", "RootBuilder", "game", "1_6_1170_0");
-		Directory.CreateDirectory(data);
-		var mark = Path.Combine(data, "BuildData.json");
-		File.WriteAllText(mark, "{}");
-		Check(mo2.RootBuilderDeployed(), "built: its files are in the game folder");
-		File.SetLastWriteTimeUtc(mark, DateTime.UtcNow.AddDays(-30));
-		Check(!mo2.RootBuilderDeployed(DateTime.UtcNow.AddMinutes(-3)), "a build mark older than the program's start is no build of this run's - nothing clears it, so it is never waited for");
-		Check(mo2.RootBuilderDeployed(DateTime.UtcNow.AddDays(-31)), "a mark written since the start counts");
-		var keep = (Mo2Control.RootBuilderWait, Mo2Control.RootBuilderLook);
-		try {
-			Mo2Control.RootBuilderLook = TimeSpan.FromMilliseconds(5);
-			var reads = 0;
-			Check(Mo2Control.WaitForClear(() => ++reads < 3, CancellationToken.None), "waited until they are out");
-			Equal(3, reads, "looked until then");
-			Mo2Control.RootBuilderWait = TimeSpan.FromMilliseconds(30);
-			Check(!Mo2Control.WaitForClear(() => true, CancellationToken.None), "and not for ever");
-			using var stop = new CancellationTokenSource();
-			stop.Cancel();
-			Throws<OperationCanceledException>(() => Mo2Control.WaitForClear(() => true, stop.Token), "a Stop ends the wait");
-		} finally {
-			(Mo2Control.RootBuilderWait, Mo2Control.RootBuilderLook) = keep;
+		f.WriteSetup(("landscapefixer", new JsonObject()));
+		void Put(string a_path, string a_text)
+		{
+			Directory.CreateDirectory(Path.GetDirectoryName(a_path)!);
+			File.WriteAllText(a_path, a_text);
 		}
-		Equal(RootBuilderAddOn.State.NotAdded, RootBuilderAddOn.StateOf(mo2), "the add-on on offer");
-		RootBuilderAddOn.Add(mo2);
-		Equal(RootBuilderAddOn.State.Current, RootBuilderAddOn.StateOf(mo2), "added");
-		var added = Path.Combine(plugins, "rootbuilderprofiles");
-		Check(File.ReadAllText(Path.Combine(added, "__init__.py")).Contains("def createPlugin", StringComparison.Ordinal), "under the name Mod Organizer loads");
-		Check(File.ReadAllText(Path.Combine(added, "core.py")).Contains("\"Local\\\\" + Brand.Name + " run\"", StringComparison.Ordinal), "it knows this program's run lock by its real name");
-		File.AppendAllText(Path.Combine(added, "core.py"), "# changed\n");
-		Equal(RootBuilderAddOn.State.Different, RootBuilderAddOn.StateOf(mo2), "another copy of it is told apart");
-		RootBuilderAddOn.Add(mo2);
-		Equal(RootBuilderAddOn.State.Current, RootBuilderAddOn.StateOf(mo2), "and brought level");
+		var loader = Path.Combine(f.Game, "skse64_loader.exe");
+		Put(Path.Combine(f.Mods, "Master Mod", "Root", "skse64_loader.exe"), "master");
+		Put(Path.Combine(f.Mods, "Base Mod", "Root", "skse64_loader.exe"), "base");
+		Put(Path.Combine(f.Mods, "Base Mod", "Root", "enbseries.ini"), "the preset's");
+		Put(Path.Combine(f.Mods, "Base Mod", "Root", "same.txt"), "same");
+		Put(Path.Combine(f.Mods, "Base Mod", "Root", "Data", "Never.esp"), "data");
+		Put(Path.Combine(f.Overwrite, "Root", "d3d11.dll"), "overwrite's");
+		Put(Path.Combine(f.Mods, "Not Ticked", "Root", "other.dll"), "unticked");
+		Put(Path.Combine(f.Game, "enbseries.ini"), "the player's");
+		Put(Path.Combine(f.Game, "same.txt"), "same");
+		var ctx = StepContext(f, "landscapefixer");
+		using (ctx.Log) {
+			DirAccess.Apply(ctx);
+			Check(!File.Exists(loader) && ctx.DirAccessBefore == null, "off unless the setup switches it on: nothing put in");
+			Check(DirAccess.Check(ctx.Setup, ctx.Profile) is { Blocking: false } note && note.Text.Contains("Base Mod", StringComparison.Ordinal), "and the check names the ticked mods that hold a Root folder");
+		}
+		var json = JsonNode.Parse(File.ReadAllText(f.SetupFile))!.AsObject();
+		json[DirAccess.SettingName] = true;
+		File.WriteAllText(f.SetupFile, json.ToJsonString());
+		ctx = StepContext(f, "landscapefixer");
+		using (ctx.Log) {
+			Equal(null, DirAccess.Check(ctx.Setup, ctx.Profile), "on: nothing to say");
+			var checkContext = new CheckContext { Setup = ctx.Setup, Mo2 = ctx.Mo2, Profile = ctx.Profile, States = ctx.Profile.States() };
+			Check(!StepKit.CheckExecutable(checkContext, "landscapefixer", "SKSE").Any(), "the loader a Root folder brings counts as there");
+			DirAccess.Apply(ctx);
+			Equal("master", File.ReadAllText(loader), "the first ticked mod in the order wins");
+			Equal("the preset's", File.ReadAllText(Path.Combine(f.Game, "enbseries.ini")), "the mod's file stands in for this step");
+			Equal("overwrite's", File.ReadAllText(Path.Combine(f.Game, "d3d11.dll")), "overwrite's Root too");
+			Check(!File.Exists(Path.Combine(f.Game, "other.dll")), "an unticked mod's Root is not used");
+			Check(!File.Exists(Path.Combine(f.Game, "Data", "Never.esp")), "the game's Data folder is never written");
+			Check(!ctx.DirAccessFiles.Contains(Path.Combine(f.Game, "same.txt"), StringComparer.OrdinalIgnoreCase), "an equal file is left alone");
+			Put(Path.Combine(f.Game, "made by the game.log"), "the game's");
+			Put(Path.Combine(f.Game, "Logs", "new.txt"), "in a new folder");
+			DirAccess.PutBack(ctx);
+			Check(!File.Exists(loader) && !File.Exists(Path.Combine(f.Game, "d3d11.dll")), "the files put in are out again");
+			Equal("the player's", File.ReadAllText(Path.Combine(f.Game, "enbseries.ini")), "the player's own file is back");
+			Equal("same", File.ReadAllText(Path.Combine(f.Game, "same.txt")), "the equal file stays");
+			var mod = Path.Combine(f.Mods, DirAccess.ModName("Test"), "Root");
+			Equal("the game's", File.ReadAllText(Path.Combine(mod, "made by the game.log")), "what the game made is kept in the profile's own mod");
+			Equal("in a new folder", File.ReadAllText(Path.Combine(mod, "Logs", "new.txt")), "a folder of it too");
+			Check(!File.Exists(Path.Combine(f.Game, "made by the game.log")) && !Directory.Exists(Path.Combine(f.Game, "Logs")), "and nothing of it stays in the game folder");
+			Check(!f.Text("modlist.txt").Contains(DirAccess.ModName("Test"), StringComparison.Ordinal), "its mod list is not written mid-step");
+			Check(!Profile.MadeByUs(File.ReadAllText(Path.Combine(f.Mods, DirAccess.ModName("Test"), "meta.ini"))), "nor is the mod marked as a run's output");
+
+			// a crash between the two: the put-back of the kept files and Restore's sweep
+			DirAccess.Apply(ctx);
+			Equal("master", File.ReadAllText(loader), "in again for the next step");
+			Put(Path.Combine(f.Game, "late.txt"), "after the crash");
+			Check(StepKit.PutFilesBack(ctx).Count == 0 && !File.Exists(loader), "the kept files' put-back takes them out");
+			DirAccess.Restore(ctx);
+			Equal("after the crash", File.ReadAllText(Path.Combine(mod, "late.txt")), "and Restore keeps what the game made");
+			Check(!File.Exists(Path.Combine(f.Game, "late.txt")), "out of the game folder");
+			DirAccess.Restore(ctx);
+			Equal("the player's", File.ReadAllText(Path.Combine(f.Game, "enbseries.ini")), "a second Restore finds nothing more to do");
+		}
 	}
 
 	// AnvilLOD takes DynDOLOD's place: found like any tool, its step made by New setup - switched off where DynDOLOD is there
@@ -10550,7 +10542,7 @@ public static class Program
 				File.WriteAllText(Path.Combine(f.Overwrite, "Docs", "log.txt"), "log");
 				File.WriteAllText(Path.Combine(f.Overwrite, mode == "good" ? "MyPatch.esp" : "Other.esp"), "plugin");
 				Directory.CreateDirectory(Path.Combine(f.Overwrite, "Root"));
-				File.WriteAllText(Path.Combine(f.Overwrite, "Root", "from the game folder.txt"), "Root Builder's");
+				File.WriteAllText(Path.Combine(f.Overwrite, "Root", "from the game folder.txt"), "for the game folder");
 			}
 			AddOnStep.Collect(ctx, "synthesis", "Output A", "MyPatch.esp", before);
 			ctx.SetAfter("Output A");
@@ -10561,7 +10553,7 @@ public static class Program
 		Check(!File.Exists(Path.Combine(f.Mods, "Output A", "OutA.esp")), "the old output left it");
 		Check(!File.Exists(Path.Combine(f.Overwrite, "MyPatch.esp")), "nothing of it stays in overwrite");
 		Check(File.Exists(Path.Combine(f.Overwrite, "there before.ini")), "what was there before stays");
-		Check(File.Exists(Path.Combine(f.Overwrite, "Root", "from the game folder.txt")), "and what Root Builder cleared there is not the tool's");
+		Check(File.Exists(Path.Combine(f.Overwrite, "Root", "from the game folder.txt")), "and what stands there for the game folder is not the tool's");
 		mode = "nothing";
 		Check(Runner.Run(new RunRequest(f.SetupFile, f.Data)).Verdict.Contains("wrote nothing", StringComparison.Ordinal), "a tool that wrote nothing failed");
 		Check(File.Exists(Path.Combine(f.Mods, "Output A", "MyPatch.esp")), "and the output stays");
@@ -10982,36 +10974,27 @@ public static class Program
 		Check(File.Exists(Path.Combine(f.Mods, "Part One", "made.txt")), "its files stay");
 	}
 
-	// Stop is seen by every wait of a put-back. Pressed during Root Builder's three-minute wait (a close with no
-	// cancellation of its own), it was seen only after Mod Organizer had been started again - and then the put-back met that fresh
-	// Mod Organizer and the step read FAILED "Mod Organizer is open".
+	// Stop is seen by every wait of a put-back: a close with no cancellation of its own, under a pressed Stop, is not held, and a
+	// put-back that met a fresh Mod Organizer read the step FAILED "Mod Organizer is open".
 	static void T_StopIsSeenByAPutBacksWaits()
 	{
 		using var f = new FakeMo2();
 		f.WriteSetup(("landscapefixer", new JsonObject()));
-		var keep = (Mo2Control.RootBuilderWait, Mo2Control.RootBuilderLook, Mo2Control.StartingGrace, Mo2Control.ReadyQuiet);
+		var keep = (Mo2Control.StartingGrace, Mo2Control.ReadyQuiet);
 		try {
-			Mo2Control.RootBuilderWait = TimeSpan.FromSeconds(30);
-			Mo2Control.RootBuilderLook = TimeSpan.FromMilliseconds(20);
 			using var stop = new CancellationTokenSource();
 			var t = Stopwatch.StartNew();
-			var waiter = Task.Run(() => Mo2Control.WaitForClear(() => true, CancellationToken.None, stop.Token));
-			Thread.Sleep(150);
-			Check(!waiter.IsCompleted, "it waits while nobody asked to stop");
 			stop.Cancel();
-			Check(waiter.Wait(TimeSpan.FromSeconds(5)) && !waiter.Result && t.Elapsed < TimeSpan.FromSeconds(10), "a Stop ends it at once, without a throw (the put-back goes on)");
-			Throws<OperationCanceledException>(() => Mo2Control.WaitForClear(() => true, stop.Token, stop.Token), "the caller's own token still throws");
 
-			// a put-back's close (no token of its own) under a pressed Stop: Root Builder is not waited for
+			// a put-back's close (no token of its own) under a pressed Stop
 			// (its log is let go however this block ends: left open after a check that failed, it held the test's folder)
 			var ctx = StepContext(f, "landscapefixer");
 			using var ctxLog = ctx.Log;
 			var looks = 0;
-			var control = new Mo2Control(ctx.Mo2, "Test", ctx.Log) { RunningProbe = () => ++looks < 2, ForeignProbe = () => [], RootBuilderProbe = () => true, StopAsked = stop.Token };
+			var control = new Mo2Control(ctx.Mo2, "Test", ctx.Log) { RunningProbe = () => ++looks < 2, ForeignProbe = () => [], StopAsked = stop.Token };
 			t.Restart();
 			control.Close();
-			Check(t.Elapsed < TimeSpan.FromSeconds(10), $"closed in {t.Elapsed.TotalSeconds:0.0} s, not after Root Builder's wait");
-			Check(Files.ReadSharedText(ctx.Log.TextPath!).Contains("Stop: not waiting for Root Builder", StringComparison.Ordinal), "and it says so");
+			Check(t.Elapsed < TimeSpan.FromSeconds(10), $"closed in {t.Elapsed.TotalSeconds:0.0} s");
 
 			// a Stop already asked for: no switch is written and nothing starts
 			var before = f.Text("modlist.txt");
@@ -11095,7 +11078,7 @@ public static class Program
 			fifth.Dispose();
 			Equal(1, ctx.Journal.FilesChanged, "made again after that start, the switch counts again: the game's list was made without it");
 		} finally {
-			(Mo2Control.RootBuilderWait, Mo2Control.RootBuilderLook, Mo2Control.StartingGrace, Mo2Control.ReadyQuiet) = keep;
+			(Mo2Control.StartingGrace, Mo2Control.ReadyQuiet) = keep;
 		}
 	}
 

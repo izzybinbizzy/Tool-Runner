@@ -479,7 +479,7 @@ public static class StepKit
 
 	public static Func<IReadOnlyCollection<int>> PidsOf(string a_image) => () => Procs.Pids(a_image);
 
-	// the Executables entry exists and points at a file that exists
+	// the Executables entry exists and points at a file that exists, or one DirAccess puts there
 	public static IEnumerable<Issue> CheckExecutable(CheckContext a_c, string a_step, string? a_title)
 	{
 		if (string.IsNullOrEmpty(a_title)) {
@@ -489,7 +489,8 @@ public static class StepKit
 		var e = a_c.Mo2.Executable(a_title);
 		if (e == null) {
 			yield return new Issue(a_step, true, $"Mod Organizer has no executable called \"{a_title}\" (Executables list)");
-		} else if (!File.Exists(e.Binary)) {
+		} else if (!File.Exists(e.Binary) && !DirAccess.Provides(a_c.Setup, a_c.Profile, e.Binary)) {
+			// (a script extender's loader that a ticked mod's Root folder brings is put there for the game start)
 			yield return new Issue(a_step, true, $"Mod Organizer's executable \"{a_title}\" points at {e.Binary}, which does not exist");
 		}
 	}

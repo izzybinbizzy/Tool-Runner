@@ -290,7 +290,7 @@ public sealed class AddOnStep(string a_key) : IStep
 	public static bool Collect(RunContext a_ctx, string a_step, string a_mod, string? a_makes, IReadOnlyDictionary<string, DateTime> a_before, bool a_nothingIsFine = false)
 	{
 		var ow = a_ctx.Mo2.OverwriteDir;
-		// overwrite\Root is Root Builder's, whatever ran
+		// overwrite\Root holds files for the game folder itself (DirAccess puts them there), never a tool's output
 		var root = Path.Combine(ow, "Root");
 		var fresh = Runner.OverwriteFiles(a_ctx).Where(n => (!a_before.TryGetValue(n.Key, out var t) || t != n.Value) && !Files.IsUnder(n.Key, root)).Select(n => n.Key).ToList();
 		if (fresh.Count == 0) {

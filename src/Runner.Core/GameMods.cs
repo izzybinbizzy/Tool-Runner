@@ -4,7 +4,8 @@ using ToolRunner.Steps;
 
 namespace ToolRunner;
 
-// What is made ready before each game start of a run, in one place: the small quiet window, and the two mods below.
+// What is made ready before each game start of a run, in one place: the small quiet window, the two mods below, the game's
+// directory cache, and the ticked mods' Root files (DirAccess).
 public static class GameStart
 {
 	// The copy of a file the game reads: Mod Organizer's overwrite outranks every mod, then the ticked mods by their place (the
@@ -26,6 +27,7 @@ public static class GameStart
 		QuietGame.Apply(a_ctx);
 		FasterArchives.Apply(a_ctx);
 		Crdw.Apply(a_ctx);
+		DirAccess.Apply(a_ctx);
 	}
 
 	// one setting of a mod's own file changed for this step's game starts; the file goes back when the step ends (StepKit.KeepFile)

@@ -1150,6 +1150,7 @@ public static class Runner
 				StepKit.PutFilesBack(a_ctx, live);
 			}
 			QuietGame.PutBack(a_ctx);
+			DirAccess.PutBack(a_ctx);
 			// Every file the step changed only for its own run goes back now (a tool's settings pointed at this run, DynDOLOD's
 			// preset): left to the run's end, a player who opened the tool hours into a run found it still set for the run. What
 			// a step changed for good is settled by the step itself and stays. A file that will not go back yet is tried again at
@@ -1184,6 +1185,12 @@ public static class Runner
 				a_ctx.Log.Warn("could not close the tool: " + e2.Message);
 			}
 			PutBackParked(a_ctx, a_s.Key);
+			// the game is closed by now: the Root files come out of the game folder, and what the game made there is kept
+			try {
+				DirAccess.PutBack(a_ctx);
+			} catch (Exception e2) when (e2 is StepFailedException or IOException or UnauthorizedAccessException) {
+				a_ctx.Log.Error("DirAccess: " + e2.Message);
+			}
 			StepKit.PutFilesBack(a_ctx);
 			a_ctx.QuietFiles.Clear();
 			a_ctx.NotBuiltInto.Clear();
@@ -1876,6 +1883,10 @@ public static class Runner
 			control.Close();
 			notBack = PutBackParked(ctx, null);
 			filesNotBack = StepKit.PutFilesBack(ctx);
+			// the Root files the cut-off step had put into the game folder are out again: what the game made there meanwhile is kept
+			if (filesNotBack.Count == 0) {
+				DirAccess.Restore(ctx);
+			}
 			PutBack(ctx, a_j.LoadSnapshot());
 		} catch (Exception e) {
 			log.Error("restore failed: " + Plain(e));
