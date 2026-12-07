@@ -1153,23 +1153,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		return p;
 	}
 
-	// the tools at a lower priority (the setup's "lowerPriority") - the PC stays smooth while they work; the
-	// processes a tool starts after this take its priority with them (Windows passes below-normal on to its children)
-	public bool LowerPriority { get; set; }
-
-	public void Ours(int a_pid)
-	{
-		Started.Add(a_pid);
-		if (!LowerPriority) {
-			return;
-		}
-		try {
-			using var p = Process.GetProcessById(a_pid);
-			p.PriorityClass = ProcessPriorityClass.BelowNormal;
-		} catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) {
-			// it ended already, or Windows refused: it runs at its own priority
-		}
-	}
+	public void Ours(int a_pid) => Started.Add(a_pid);
 
 	// Mod Organizer's own log of this session (beside its ModOrganizer.ini, in "logs")
 	string Mo2Log => Path.Combine(Path.GetDirectoryName(Mo2.IniPath)!, "logs", "mo_interface.log");

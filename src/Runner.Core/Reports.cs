@@ -159,8 +159,8 @@ public static class Reports
 		o["run"] = a_s.Run == null ? null : Run(a_s.Run);
 		o["interrupted"] = a_s.Interrupted == null ? null : Run(a_s.Interrupted);
 		o["lastRun"] = a_s.Last == null ? null : Run(a_s.Last);
-		o["queue"] = a_s.Queue == null ? null : new JsonObject { ["setups"] = List(a_s.Queue.Setups), ["current"] = a_s.Queue.Current };
-		// (a key older versions filled - kept, since names are only ever added)
+		// (keys older versions filled - kept, since names are only ever added)
+		o["queue"] = null;
 		o["power"] = null;
 		return o;
 	}

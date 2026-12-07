@@ -178,10 +178,10 @@ public static class RunnerErrors
 		E("TR-407", "Steam is not running and its program could not be found|Steam did not start within", "A Steam copy of the game needs Steam running first.",
 			"Start Steam, wait until it is signed in, then run again from this step."),
 		E("TR-406", "did not start within|started and ended at once|ended as soon as it started|could not start |did not start FasterNGIO", "The tool or the game did not come up.",
-			"Start it once yourself through Mod Organizer to see what it says (a missing requirement, a wrong path, an update box), fix that, then run again from this step. Settings > Tools > Test my tools checks every tool at once."),
+			"Start it once yourself through Mod Organizer to see what it says (a missing requirement, a wrong path, an update box), fix that, then run again from this step."),
 		E("TR-408", "minute limit|sat idle for|closed before it finished|wrote nothing for|did not finish building within", "The tool ran longer than its limit, sat without working, or closed without finishing.",
 			"Open the run's detailed log for the tool's last lines. A tool that only needs more time: raise its limit (Settings > Steps > Give up after; Synthesis building its patchers: Patcher build limit). One that asked a question nobody answered: answer it once in the tool's window (Settings > Steps > Learn settings), then run again from this step."),
-		E("TR-409", "this step needs your hands in the game and nobody can answer here", "A guided step needs you, and the run was started where nobody can press Done (the command line, a queue left alone).",
+		E("TR-409", "this step needs your hands in the game and nobody can answer here", "A guided step needs you, and the run was started where nobody can press Done (the command line).",
 			"Run that step from the window, or install DevBench so the in-game steps run by themselves."),
 		E("TR-410", "the step's setting|this step has no Mod Organizer executable", "A setting the step needs is empty.",
 			"Open Settings > Steps, fill it in, and save."),
@@ -238,7 +238,7 @@ public static class RunnerErrors
 			"Start both the same way (both normally, or both as administrator), then run again from this step."),
 		E("TR-433", "no Generate button|worldspace list|worldspace ticks|no Start button|its last question has no|no usable|did not appear|closed before|closed when|window closed|did not start working when|did not start its patchers",
 			"The tool's window did not show what this step looks for and presses.",
-			"Settings > Tools > Test my tools opens each tool and says what it finds. The usual causes: a version of the tool newer or older than the step knows, a box the tool shows at its start, or (DynDOLOD) its Expert mode switched off. " +
+			"The usual causes: a version of the tool newer or older than the step knows, a box the tool shows at its start, or (DynDOLOD) its Expert mode switched off. " +
 			"Close such a box or set the tool up once by hand, then run again from this step; a tool that works by hand and still fails in a run is worth a bug report (History > Help me report a bug)."),
 		E("TR-434", "did not write|wrote no new|without writing|wrote no log|wrote nothing|stopped before it wrote|did not save its plugins|instead of its output folder", "The tool closed or finished without the file it is there to make.",
 			"Run the tool once by hand through Mod Organizer and watch it to its end: its window or its log says why it made nothing (a setting of the tool's, a requirement that is missing, an output folder it may not write into). Then run again from this step."),

@@ -165,7 +165,7 @@ public static class Mcp
 			return ("The player has not allowed an AI assistant on any setup. It is allowed in Tool Runner: Settings > Advanced > AI ASSISTANT.", true);
 		} else if (a_tool.Command == "stop") {
 			// a stop reaches only a run of a setup the player allowed (a run started by hand of another setup is theirs), and only
-			// THAT run: the command names its folder, so a run that started in its place since (or a queue's next) is never stopped
+			// THAT run: the command names its folder, so a run that started in its place since is never stopped
 			if (RunningSetup(a_setups) is not { } running) {
 				return ("No run is going.", false);
 			}

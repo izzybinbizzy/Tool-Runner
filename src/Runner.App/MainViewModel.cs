@@ -206,8 +206,6 @@ public sealed partial class MainViewModel : Observable
 	// the step the setup's last run stopped at ("" = nothing to run again): the "Run again from ..." button
 	public string RetryFrom { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(RetryText)); } } = "";
 	public string RetryText => RetryFrom == "" ? "" : WindowWords.Format("Run _again from {0}", StepCatalog.Name(RetryFrom));
-	// a queue of setups going: which one runs ("" = none)
-	public string QueueText { get; set => Set(ref field, value); } = "";
 	// the picked step's last run and what it did, and the steps out of date (hidden while a run goes - the log
 	// is what matters then)
 	public string LastCardTitle { get; set => Set(ref field, value); } = "";
@@ -277,7 +275,7 @@ public sealed partial class MainViewModel : Observable
 		a_running ? ("warn", WindowWords.Word("Closing stops the run")) :
 		a_starting ? ("warn", WindowWords.Word("Closing stops the run that is starting")) : ("good", WindowWords.Word("Safe to close"));
 
-	void ShowClose() => (CloseKind, CloseText) = CloseState(IsRunning, Starting || _queueGoing, InHand);
+	void ShowClose() => (CloseKind, CloseText) = CloseState(IsRunning, Starting, InHand);
 
 	public Cmd DryRunCommand => field ??= new(() => _ = StartWith(null, null, null, true));
 	public Cmd StartCommand => field ??= new(Start);
@@ -863,11 +861,8 @@ public sealed partial class MainViewModel : Observable
 		try {
 			do {
 				_pollAgain = false;
-				var (seen, runs, queue) = await Task.Run(() => {
-					var runs = Engine.Runs();
-					return (Seen(), runs, QueueLook(runs));
-				});
-				Poll(seen.Mo2, seen.Game, runs, queue);
+				var (seen, runs) = await Task.Run(() => (Seen(), Engine.Runs()));
+				Poll(seen.Mo2, seen.Game, runs);
 			} while (_pollAgain);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException) {
 			// a file or process that changed mid-read: the next look reads it again
@@ -880,38 +875,14 @@ public sealed partial class MainViewModel : Observable
 	{
 		var runs = Engine.Runs();
 		var (mo2, game) = Seen();
-		Poll(mo2, game, runs, QueueLook(runs));
+		Poll(mo2, game, runs);
 	}
 
-	// something is going that the window shows second by second (a run and its clock, a start being checked, a queue between two
-	// setups); while nothing is, the window looks seldom
-	public bool Busy => IsRunning || Starting || _queueGoing;
-	bool _queueGoing;
+	// something is going that the window shows second by second (a run and its clock, a start being checked); while nothing is,
+	// the window looks seldom
+	public bool Busy => IsRunning || Starting;
 
-	// the queue going (its line for the window), else the last queue's summary while nothing has started since it ended
-	sealed record QueueSeen(QueueRun.State? Going, string Text);
-
-	// a start from this window hides the last queue's summary; so does any run started after that queue ended
-	DateTime _queueShownSince = DateTime.MinValue;
-
-	QueueSeen QueueLook(List<Journal> a_runs)
-	{
-		var q = QueueRun.Read(AppPaths.Data);
-		if (q?.Running is { } now) {
-			var next = q.Setups.Skip(q.Current + 1).Select(Path.GetFileNameWithoutExtension).ToList();
-			return new QueueSeen(q, WindowWords.F($"Queue: setup {q.Current + 1} of {q.Setups.Count} ({Path.GetFileNameWithoutExtension(now)})") + (next.Count > 0 ? WindowWords.Format(", then {0}", string.Join(", ", next)) : ""));
-		}
-		var last = QueueRun.LastFile(AppPaths.Data);
-		try {
-			if (File.Exists(last) && File.GetLastWriteTime(last) is var ended && ended > _queueShownSince && !a_runs.Any(j => j.Started > ended)) {
-				return new QueueSeen(null, WindowWords.Format("Last queue - {0}", string.Join("; ", Files.ReadSharedText(last).Split('\n', StringSplitOptions.RemoveEmptyEntries))));
-			}
-		} catch (IOException) {
-		}
-		return new QueueSeen(null, "");
-	}
-
-	void Poll(bool a_mo2, bool a_game, List<Journal> a_runs, QueueSeen a_queue)
+	void Poll(bool a_mo2, bool a_game, List<Journal> a_runs)
 	{
 		Mo2Open = a_mo2;
 		GameRunning = a_game;
@@ -920,9 +891,6 @@ public sealed partial class MainViewModel : Observable
 		var active = Engine.Active(runs);
 		// the run going, else the one just watched, else this setup's last run (its log and verdict stay on screen)
 		_run = active ?? (_run is { } r && Directory.Exists(r.Folder) ? Fresh(runs, r) : Engine.Latest(SelectedSetup?.File, runs));
-		var queue = a_queue.Going;
-		_queueGoing = queue != null;
-		QueueText = a_queue.Text;
 		var interrupted = Engine.Interrupted(runs);
 		Interrupted = interrupted == null ? "" : WindowWords.F($"The run of {interrupted.Started:ddd HH:mm} ({interrupted.SetupName}) did not finish - your profile may still have outputs switched off.");
 		_everRan = SelectedSetup != null && Engine.Latest(SelectedSetup.File, runs) != null;
@@ -934,7 +902,7 @@ public sealed partial class MainViewModel : Observable
 			return;
 		}
 		IsRunning = _run.Live && _run.OwnerAlive;
-		RetryFrom = !IsRunning && queue == null && SelectedSetup != null && string.Equals(_run.SetupFile, SelectedSetup.File, StringComparison.OrdinalIgnoreCase) &&
+		RetryFrom = !IsRunning && SelectedSetup != null && string.Equals(_run.SetupFile, SelectedSetup.File, StringComparison.OrdinalIgnoreCase) &&
 		            Retry.FromStep(_run) is { } from ? from : "";
 		StopAfterAsked = _run.StopAfterStep;
 		var cur = _run.Steps.FirstOrDefault(s => s.State == StepState.Running);
@@ -1130,8 +1098,8 @@ public sealed partial class MainViewModel : Observable
 
 	public static void AllowStarts(Setup a_setup) => UiState.Set(StartsAllowedKey(a_setup.File), a_setup.StartsMark());
 
-	// True: go on. Asked before anything of the setup is started from the window: a run, a queue, a tool opened for its
-	// settings (the Tools box opens it through the setup's Mod Organizer), Test my tools
+	// True: go on. Asked before anything of the setup is started from the window: a run, or a tool opened for its settings (the
+	// Tools box opens it through the setup's Mod Organizer)
 	public bool StartsFirst(Setup a_setup)
 	{
 		if (ConfirmStarts == null || StartsKnown(a_setup)) {
@@ -1194,10 +1162,10 @@ public sealed partial class MainViewModel : Observable
 	string? CannotStart() =>
 		SelectedSetup == null || Setup == null ? "Make or pick a setup first." : CannotStartAny();
 
-	// what stops any start, a single run or a queue. A change to a setup that is still on its way into its file stops one
+	// what stops any start. A change to a setup that is still on its way into its file stops one
 	// too: the run reads the file, and started in that moment it ran with the steps as they stood before the change
 	string? CannotStartAny() =>
-		Engine.Active() != null || QueueRun.Read(AppPaths.Data) != null ? "A run is going already." :
+		Engine.Active() != null ? "A run is going already." :
 		Engine.Interrupted() != null ? "The last run did not finish - put your profile back first (the button at the top)." :
 		NotYetSaved("started");
 
@@ -1371,7 +1339,6 @@ public sealed partial class MainViewModel : Observable
 
 	void StartNow(string a_file, string? a_only, string? a_from, string? a_until)
 	{
-		_queueShownSince = DateTime.Now;
 		var (ok, text) = Engine.StartRun(a_file, a_only, a_from, a_until);
 		if (!ok) {
 			Say("Could not start: " + text, "bad");
@@ -1437,112 +1404,6 @@ public sealed partial class MainViewModel : Observable
 			return Task.CompletedTask;
 		}
 		return StartWith(null, req.From, req.Until);
-	}
-
-	// several setups one after another (the queue box picked them; the window follows each run as it goes). Each setup's
-	// preview is shown first, in one box, unless every one of them has the preview switched off.
-	public async Task StartQueue(List<string> a_files, bool a_keepGoing)
-	{
-		if (_previewing) {
-			return;
-		}
-		if (CannotStartAny() is { } why) {
-			Say(why, "bad");
-			return;
-		}
-		// each setup of the queue that has never run: its tools first, as before a single run
-		_previewing = true;
-		try {
-			// what each of them starts, as before a single run - before any tool of it is opened
-			foreach (var f in a_files) {
-				Setup asRead;
-				try {
-					asRead = Setup.Parse(Files.ReadShared(f), f);
-				} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException) {
-					// (a setup that does not read is the queue's own first finding, below)
-					continue;
-				}
-				if (!StartsFirst(asRead)) {
-					return;
-				}
-			}
-			foreach (var f in a_files) {
-				if (!await ToolsFirst(f, () => Setup.Parse(Files.ReadShared(f), f), CannotStartAny)) {
-					return;
-				}
-			}
-		} finally {
-			_previewing = false;
-		}
-		// the queue is always asked about: its order and its rule, and each setup's preview unless that setup has it switched off;
-		// what was shown is stamped (each setup file's bytes, each profile's lists) and started only if nothing changed meanwhile
-		_previewing = true;
-		Say("Working out what the queue will do ...", "");
-		string text;
-		Func<string> stamp;
-		try {
-			(text, stamp) = await Task.Run(() => {
-				var parts = new List<string>();
-				var profiles = new List<string>();
-				foreach (var (f, i) in a_files.Select((f, i) => (f, i))) {
-					var setup = Setup.Parse(Files.ReadShared(f), f);
-					var mo2 = Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance);
-					profiles.Add(mo2.ProfileDir(setup.Profile));
-					var head = $"{i + 1}. {setup.Name}";
-					if (Setup.Bool(setup.Root, "previewBeforeRun") == false) {
-						parts.Add(head);
-						continue;
-					}
-					var usual = Engine.UsualTimes(f);
-					parts.Add(head + "\n" + string.Join("\n", RunPreview.Build(setup, mo2, Runner.Plan(setup, null, null, null), DryRun.LastOf(setup, mo2, AppPaths.Data)).Lines(k => usual.TryGetValue(k, out var t) ? t : null)));
-				}
-				string Stamp() => string.Join("|", a_files.Select(f => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Files.ReadShared(f))))
-					.Concat(profiles.Distinct(StringComparer.OrdinalIgnoreCase).Select(ProfileStamp)));
-				return (string.Join("\n\n", parts) + "\n\n" + WindowWords.Word(a_keepGoing ? "A failed run is skipped and the next setup starts." : "The queue ends at the first run that does not finish."),
-					(Func<string>)Stamp);
-			});
-		} catch (Exception e) {
-			Say("Could not work out what the queue would do: " + e.Message, "bad");
-			return;
-		} finally {
-			_previewing = false;
-		}
-		string before;
-		try {
-			before = await Task.Run(stamp);
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			Say("Could not read a setup of the queue: " + e.Message, "bad");
-			return;
-		}
-		if (ConfirmRun == null || !ConfirmRun("What this queue will do", text, "Start the queue")) {
-			Say("Not started - nothing was changed.", "");
-			return;
-		}
-		string after;
-		try {
-			after = await Task.Run(stamp);
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			after = "unreadable";
-		}
-		if (after != before) {
-			Say("Not started: a setup or its profile changed while the box was open - press Queue again to see the new one.", "warn");
-			return;
-		}
-		if (CannotStartAny() is { } now) {
-			Say(now, "bad");
-			return;
-		}
-		_queueShownSince = DateTime.Now;
-		var (ok, started) = Engine.StartQueue(a_files, a_keepGoing);
-		if (!ok) {
-			Say("Could not start the queue: " + started, "bad");
-			return;
-		}
-		Say($"Queue of {a_files.Count} setups starting - checking the first one ...", "");
-		StartAsked = DateTime.Now;
-		_startPid = int.TryParse(started, System.Globalization.NumberStyles.Integer, InvariantCulture, out var queuePid) ? queuePid : null;
-		_run = null;
-		WantsLook?.Invoke();
 	}
 
 	void StopAfter()

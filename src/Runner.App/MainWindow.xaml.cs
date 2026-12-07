@@ -29,10 +29,8 @@ public partial class MainWindow : Window
 	bool _demo;
 	bool _wasMaximized;
 	Tray? _tray;
-	// History (the MO2 Changelog is its second view), Settings and Themes: each in a window of its own while it is open
+	// History, Settings and Themes: each in a window of its own while it is open
 	readonly Dictionary<string, PanelWindow> _panels = [];
-	// which of the history window's two views is shown
-	string _historyView = "history";
 	// the log in a window of its own, with its text box and its Follow tick there
 	PanelWindow? _logWindow;
 	LogView? _logOut;
@@ -191,7 +189,6 @@ public partial class MainWindow : Window
 		("Ctrl+J", "Compact view"),
 		("Ctrl+L", "Log in a separate window"),
 		("Ctrl+H", "History"),
-		("Ctrl+M", "MO2 Changelog"),
 		("Ctrl+T", "Themes"),
 		("Ctrl+,", "Settings"),
 		("Ctrl+N", "New setup"),
@@ -460,9 +457,6 @@ public partial class MainWindow : Window
 		switch (a_e.Key) {
 		case Key.H:
 			ShowPanel("history");
-			break;
-		case Key.M:
-			ShowPanel("changes");
 			break;
 		case Key.OemComma:
 			ShowPanel("settings");
@@ -1094,16 +1088,14 @@ public partial class MainWindow : Window
 
 	public void DemoHistory(IEnumerable<HistoryRow> a_rows) => _vm.DemoHistory(a_rows);
 
-	// History, Settings and Themes each open in a window of their own, resizable. The History window has two views, the runs
-	// and the MO2
-	// Changelog. Pressing a panel's button again brings its window forward as it is; a_fresh builds its content anew (Save,
-	// Undo changes). The main window stays usable beside them.
+	// History, Settings and Themes each open in a window of their own, resizable. Pressing a panel's button again brings its
+	// window forward as it is; a_fresh builds its content anew (Save, Undo changes). The main window stays usable beside them.
 	// a_quiet: an open panel's content is made anew where it stands - it is not brought forward and does not take the keyboard
 	public PanelWindow ShowPanel(string a_which, bool a_fresh = false, bool a_quiet = false)
 	{
-		var group = a_which == "changes" ? "history" : a_which;
+		var group = a_which;
 		var isNew = !_panels.TryGetValue(group, out var w);
-		if (w != null && !a_fresh && (group != "history" || a_which == _historyView)) {
+		if (w != null && !a_fresh) {
 			Front(w);
 			return w;
 		}
@@ -1125,16 +1117,12 @@ public partial class MainWindow : Window
 				}
 			};
 		}
-		if (group == "history") {
-			_historyView = a_which;
-		}
-		w.Head(a_which switch { "history" => "HISTORY", "changes" => "MO2 CHANGELOG", "themes" => "THEMES", _ => "SETTINGS" });
+		w.Head(a_which switch { "history" => "HISTORY", "themes" => "THEMES", _ => "SETTINGS" });
 		// while the setup is renamed its settings are not shown: what was typed there would belong to the old file, whose Save
 		// is refused once the rename is done. The rename shows them when it ends
 		var held = a_which == "settings" && _vm.Renaming;
 		w.Body = a_which switch {
-			"history" => WithSwitch(HistoryPanel(), a_which),
-			"changes" => WithSwitch(ChangesPanel(null), a_which),
+			"history" => HistoryPanel(),
 			"themes" => ThemeGallery.Build(this, _vm),
 			_ when held => RenameNotice(),
 			_ => SettingsPanel.Build(this, _vm),
@@ -1168,109 +1156,6 @@ public partial class MainWindow : Window
 		if (_panels.ContainsKey("settings") && !SettingsPanel.HasChanges && !SettingsPanel.IsFor(_vm.Setup)) {
 			ShowPanel("settings", true, true);
 		}
-	}
-
-	// the off-screen pictures only: the changelog view filled with made-up rows (nothing read or written)
-	public PanelWindow ShowChangesDemo(IReadOnlyList<Mo2Changes.Change> a_rows)
-	{
-		var w = ShowPanel("history");
-		_historyView = "changes";
-		w.Head("MO2 CHANGELOG");
-		w.Body = WithSwitch(ChangesPanel(a_rows), "changes");
-		return w;
-	}
-
-	// the history window's two views: the runs with their logs, and what changed in Mod Organizer
-	DockPanel WithSwitch(FrameworkElement a_body, string a_which)
-	{
-		var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
-		foreach (var (key, text, tip) in new[] { ("history", "Runs", "Ctrl+H"), ("changes", "MO2 Changelog", "Ctrl+M") }) {
-			var b = new Button { Content = text, Style = (Style)FindResource(key == a_which ? "Primary" : "Ghost"), Margin = new Thickness(0, 0, 8, 0), ToolTip = tip };
-			b.Click += (_, _) => ShowPanel(key);
-			bar.Children.Add(b);
-		}
-		var dock = new DockPanel();
-		DockPanel.SetDock(bar, Dock.Top);
-		dock.Children.Add(bar);
-		dock.Children.Add(a_body);
-		return dock;
-	}
-
-	// what Mod Organizer changed (mods added, removed, ticked, unticked, moved - per profile), newest first; opening it looks at
-	// Mod Organizer, unless a run is going or did not finish (its changes would read as made outside the runner)
-	FrameworkElement ChangesPanel(IReadOnlyList<Mo2Changes.Change>? a_demo)
-	{
-		var setup = _vm.Setup;
-		if (setup == null && a_demo == null) {
-			return new TextBlock { Text = "Make or pick a setup first.", TextWrapping = TextWrapping.Wrap };
-		}
-		var note = new TextBlock { Style = (Style)FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
-		var filter = new TextBox { MinWidth = 240, Margin = new Thickness(0, 0, 10, 0), VerticalContentAlignment = VerticalAlignment.Center };
-		AutomationPropertiesName(filter, "Find a mod or a profile");
-		var look = new Button { Content = "Look now", Style = (Style)FindResource("Ghost"), ToolTip = "Notes what changed in Mod Organizer since the last look" };
-		var tools = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-		tools.Children.Add(new TextBlock { Text = "Find", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) }.Live(TextBlock.ForegroundProperty, "Muted"));
-		tools.Children.Add(filter);
-		tools.Children.Add(look);
-		// the theme's colors as live references: a theme picked while this view is open repaints it too
-		var list = new ListBox().Live(BackgroundProperty, "Panel2").Live(BorderBrushProperty, "Line");
-		ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
-		AutomationPropertiesName(list, "MO2 Changelog");
-		list.ItemTemplate = (DataTemplate)System.Windows.Markup.XamlReader.Parse(
-			"<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><StackPanel Margin='2,4'>" +
-			"<TextBlock TextWrapping='Wrap'><Run Text='{Binding Mod, Mode=OneWay}' FontWeight='SemiBold'/><Run Text='   '/><Run Text='{Binding What, Mode=OneWay}'/></TextBlock>" +
-			"<TextBlock Text='{Binding Detail}' TextWrapping='Wrap' Opacity='0.8' FontSize='{DynamicResource SizeSmall}'/></StackPanel></DataTemplate>");
-		var rows = new List<ChangeRow>();
-		void Fill()
-		{
-			var f = filter.Text.Trim();
-			list.ItemsSource = f == "" ? rows : rows.Where(r => r.Mod.Contains(f, StringComparison.OrdinalIgnoreCase) || r.Detail.Contains(f, StringComparison.OrdinalIgnoreCase)).ToList();
-		}
-		void Show(IEnumerable<Mo2Changes.Change> a_shown) =>
-			rows = a_shown.Reverse().Select(r => new ChangeRow(r.Mod, r.What,
-				$"{r.When.ToString("MMM d, HH:mm", InvariantCulture)}   ·   {(r.Profiles.Count == 0 ? WindowWords.Word("Mod Organizer's mods") : string.Join(", ", r.Profiles))}   ·   {r.Who}")).ToList();
-		async void Load(bool a_look)
-		{
-			look.IsEnabled = false;
-			note.Text = WindowWords.Word(a_look ? "Looking at Mod Organizer ..." : "Reading ...");
-			try {
-				var (shown, since, found) = await Task.Run(() => {
-					var mo2 = Mo2Instance.Load(setup!.Mo2Exe, setup.Mo2Instance);
-					var dir = Mo2Changes.Dir(AppPaths.Data, mo2);
-					// a run's changes in the middle of it (or of one that did not finish) are never noted as made outside the runner:
-					// the look holds the run lock from its check to its end (null = a run goes or did not finish)
-					var n = a_look ? Mo2Changes.RecordOutside(mo2, AppPaths.Data) : -1;
-					return (Mo2Changes.Shown(Mo2Changes.Read(dir), setup.ChangesHideProfiles, setup.ChangesHideMods), Mo2Changes.WatchedSince(dir), n);
-				});
-				Show(shown);
-				note.Text = (since == null ? WindowWords.Word("Not watched yet: the first look starts it.") : WindowWords.Format("Watched since {0}.", since.Value.ToString("MMM d, yyyy HH:mm", InvariantCulture))) +
-					WindowWords.Word(" A change made outside the runner shows with the time it was noticed - when this view opens, on Look now, or when a run starts.") +
-					(found > 0 ? WindowWords.Format(" {0} new.", found) : found == 0 ? WindowWords.Word(" Nothing new.") : found == null ? WindowWords.Word(" No new look while a run is going or did not finish.") : "") +
-					(rows.Count == 0 && since != null ? WindowWords.Word(" No changes noted yet.") : "");
-				Fill();
-			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException) {
-				note.Text = WindowWords.Format("Could not read Mod Organizer: {0}", e.Message);
-			} finally {
-				look.IsEnabled = a_demo == null;
-			}
-		}
-		look.Click += (_, _) => Load(true);
-		filter.TextChanged += (_, _) => Fill();
-		if (a_demo != null) {
-			Show(a_demo);
-			note.Text = "Watched since Oct 20, 2026 18:00. A change made outside the runner shows with the time it was noticed - when this view opens, on Look now, or when a run starts.";
-			Fill();
-			look.IsEnabled = false;
-		} else {
-			Load(true);
-		}
-		var dock = new DockPanel();
-		DockPanel.SetDock(note, Dock.Top);
-		DockPanel.SetDock(tools, Dock.Top);
-		dock.Children.Add(note);
-		dock.Children.Add(tools);
-		dock.Children.Add(list);
-		return dock;
 	}
 
 	Grid HistoryPanel()
@@ -1612,17 +1497,6 @@ public partial class MainWindow : Window
 	}
 
 	// ---------------------------------------------------------------- a new setup
-	void Queue_Click(object a_s, RoutedEventArgs a_e)
-	{
-		if (_vm.IsRunning) {
-			_vm.Say("A run is going already.", "bad");
-			return;
-		}
-		if (QueueDialog.Run(this, _vm.Setups.Select(s => s.File).ToList()) is { } q) {
-			_ = _vm.StartQueue(q.Files, q.KeepGoing);
-		}
-	}
-
 	// the box that lists what a setup starts on this PC, asked about once before its first run from the window (the
 	// off-screen pictures draw it without waiting on it); "Not now" is its safe answer and has the keyboard
 	public Window StartsBox(string a_name, IReadOnlyList<string> a_lines, Action<bool> a_done) => Ask.Make(this, "This setup starts programs",
@@ -1715,16 +1589,15 @@ public partial class MainWindow : Window
 	bool _closeNow;
 	bool _closeWhenFree;
 
-	// a run going, a start not yet answered (the engine still checking, no run record yet), or a queue between two setups
-	bool StillGoing() => Engine.Active() is not null || QueueRun.Read(AppPaths.Data) != null || _vm.Starting;
+	// a run going, or a start not yet answered (the engine still checking, no run record yet)
+	bool StillGoing() => Engine.Active() is not null || _vm.Starting;
 
 	// the window goes once the run has stopped and put the profile back; a run that does not stop in 10 minutes keeps the window
 	async Task CloseWhenStopped(Journal? a_run)
 	{
 		// (counted on a clock that only runs forward: the PC's own may be set, or change for the summer, while this waits)
 		var waited = System.Diagnostics.Stopwatch.StartNew();
-		// every run that appears meanwhile is stopped too: the one a start was still checking for, a queue's next setup (a stopped
-		// run ends the queue)
+		// a run that appears meanwhile is stopped too: the one a start was still checking for
 		var stopped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 		if (a_run != null) {
 			stopped.Add(a_run.Folder);
@@ -1796,7 +1669,7 @@ public partial class MainWindow : Window
 				_vm.Say("Still stopping the run - the window closes once your profile is back.", "warn");
 			} else if (Ask.Show(this, run == null ? "A run is starting" : "A run is going",
 				run == null
-					? "Closing the window stops the run as soon as it starts (nothing has been changed yet), and a queue starts no further setup. The window closes once that is done."
+					? "Closing the window stops the run as soon as it starts (nothing has been changed yet). The window closes once that is done."
 					: "Closing the window stops the run: the tool it is running is closed and your profile put back, as with Stop now. The window closes once that is done.",
 				"Stop the run and close", "Keep the window open")) {
 				if (run != null && MainViewModel.TrySend(run.Folder, "stop") is { } why) {
@@ -1867,11 +1740,6 @@ public partial class MainWindow : Window
 		_tray?.Dispose();
 		base.OnClosed(a_e);
 	}
-}
-
-public sealed record ChangeRow(string Mod, string What, string Detail)
-{
-	public override string ToString() => $"{Mod} {What}, {Detail}";
 }
 
 // a themed yes / no window (never a plain system box)

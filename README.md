@@ -24,9 +24,8 @@ Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLO
 - **Also:**
   - tool update checks (Nexus and GitHub)
   - the mods your LOD is built from, with each one's Mod Page
-  - a history of every change made to your Mod Organizer
+  - what changed in your Mod Organizer since a step last ran (mods added, removed, ticked, unticked or moved)
   - undo the last run
-  - a queue of setups
   - themes, light and dark
   - the window in thirteen languages
   - an AI assistant connection (MCP), off until a setup allows it in Settings > Advanced: it can check, dry-run, start and stop runs of that setup only, and its status shows whatever run is going, of any setup
@@ -74,7 +73,6 @@ Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLO
 ```
 "Tool Runner.exe" run --setup <file> [--only <step> | --from <step> | --until <step>]
 "Tool Runner.exe" retry --setup <file>
-"Tool Runner.exe" queue --setup <file> --setup <file> ... [--keep-going]
 "Tool Runner.exe" check --setup <file>
 "Tool Runner.exe" preview --setup <file> [--only <step> | --from <step> | --until <step>]
 "Tool Runner.exe" dryrun --setup <file> [--only <step> | --from <step> | --until <step>]
