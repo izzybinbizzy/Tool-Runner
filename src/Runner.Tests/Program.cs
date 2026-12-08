@@ -10005,11 +10005,40 @@ public static class Program
 			Equal("master", File.ReadAllText(loader), "in again for the next step");
 			Put(Path.Combine(f.Game, "late.txt"), "after the crash");
 			Check(StepKit.PutFilesBack(ctx).Count == 0 && !File.Exists(loader), "the kept files' put-back takes them out");
+			var stoppedAt = DateTime.UtcNow;
+			DirAccess.NoteRunStopped(ctx.BackupFolder, stoppedAt);
+			DirAccess.NoteRunStopped(ctx.BackupFolder, stoppedAt + TimeSpan.FromDays(1));
+			var later = Path.Combine(f.Game, "the player's later.dll");
+			Put(later, "put there days after the crash");
+			File.SetCreationTimeUtc(later, stoppedAt + TimeSpan.FromDays(2));
 			DirAccess.Restore(ctx);
 			Equal("after the crash", File.ReadAllText(Path.Combine(mod, "late.txt")), "and Restore keeps what the game made");
 			Check(!File.Exists(Path.Combine(f.Game, "late.txt")), "out of the game folder");
+			Equal("put there days after the crash", File.ReadAllText(later), "a file that came after the run stopped is not the run's: it stays (the first note of the stop counts)");
 			DirAccess.Restore(ctx);
 			Equal("the player's", File.ReadAllText(Path.Combine(f.Game, "enbseries.ini")), "a second Restore finds nothing more to do");
+			Check(File.Exists(later), "and leaves the player's file alone");
+
+			// a step whose sweep cannot move a file: the step's state goes all the same, and the next step puts its files in again
+			DirAccess.Apply(ctx);
+			var held = Path.Combine(f.Game, "held.log");
+			Put(held, "held open");
+			using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.Read)) {
+				Throws<IOException>(() => DirAccess.PutBack(ctx), "a file held open stops the sweep");
+			}
+			Check(ctx.DirAccessBefore == null && ctx.DirAccessFiles.Count == 0, "and the step's state is gone all the same");
+			DirAccess.Apply(ctx);
+			Equal("master", File.ReadAllText(loader), "so the next step's game start has the Root files");
+			DirAccess.PutBack(ctx);
+			Check(!File.Exists(loader), "and its put-back takes them out");
+			File.Delete(held);
+
+			// Mod Organizer, or this program's data, kept inside the game folder: never looked at
+			var inside = Path.Combine(f.Game, "MO2");
+			Put(Path.Combine(inside, "overwrite", "tool output.esp"), "a tool's");
+			Check(!DirAccess.Look(f.Game, [inside]).Any(r => r.StartsWith("MO2", StringComparison.OrdinalIgnoreCase)), "a skipped folder is neither looked into nor listed");
+			Check(DirAccess.Look(f.Game).Contains(Path.Combine("MO2", "overwrite", "tool output.esp")), "while one not skipped is");
+			Directory.Delete(inside, true);
 		}
 	}
 

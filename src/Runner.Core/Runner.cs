@@ -1835,6 +1835,11 @@ public static class Runner
 		}
 		// when the cut-off run last wrote its record, read before this put-back writes it again: the time that run died
 		var lastWritten = File.GetLastWriteTime(a_j.File);
+		try {
+			DirAccess.NoteRunStopped(a_j.BackupDir, lastWritten.ToUniversalTime());
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// (unwritten, DirAccess's sweep moves only what was made before the step began - nothing of the player's)
+		}
 		if (SetupOf(a_j, out var noSetup) is not { } setup) {
 			return new RunOutcome(RunState.Failed, "the setup does not read: " + noSetup, a_j.Folder);
 		}
