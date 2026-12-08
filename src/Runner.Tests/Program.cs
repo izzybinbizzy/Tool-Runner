@@ -11722,7 +11722,7 @@ public static class Program
 		}
 	}
 
-	// a command-line tool is one of the run's own processes (Stop's sweep, the lower priority), and its last line is read
+	// a command-line tool is one of the run's own processes (Stop's sweep), and its last line is read
 	// before its output is judged (a finished tool's "Done" line was once missed in the moment it ended)
 	static void T_ACommandLineToolIsTheRunsOwnAndItsLastLineIsRead()
 	{
