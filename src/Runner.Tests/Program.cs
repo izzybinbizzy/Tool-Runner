@@ -1393,6 +1393,27 @@ public static class Program
 		Check(ng.Problems().Any(p => p.Contains("new game", StringComparison.Ordinal)), "only save steps on, on a new game: said plainly");
 	}
 
+	static void T_HiddenStepsNeverRunAndOnlyAddOnStepsDelete()
+	{
+		using var f = new FakeMo2();
+		var s = f.WriteSetup(("landscapefixer", []), ("synthesis", []), ("addon:Example Patcher", []));
+		Equal("landscapefixer,synthesis,addon:Example Patcher", string.Join(",", s.OnSteps.Select(x => x.Key)), "no step hidden: every ticked step is on");
+		s.Root["steps"]!.AsArray().OfType<JsonObject>().First(o => Setup.Str(o, "step") == "synthesis")[Setup.HiddenKey] = true;
+		s.Save();
+		var hid = Setup.Load(f.SetupFile);
+		Check(hid.Steps.First(x => x.Key == "synthesis").Hidden, "the hidden mark is kept in the setup file");
+		Check(hid.Steps.First(x => x.Key == "synthesis").On, "hiding a step leaves its tick as it was");
+		Equal("landscapefixer,addon:Example Patcher", string.Join(",", hid.OnSteps.Select(x => x.Key)), "a hidden step is not on");
+		Equal("landscapefixer,addon:Example Patcher", string.Join(",", hid.EnabledSteps.Select(x => x.Key)), "a hidden step does not run");
+		Equal("landscapefixer,addon:Example Patcher", string.Join(",", Runner.Plan(hid, null, null, null).Select(x => x.Key)), "nor is it in the plan");
+		Equal(3, hid.Steps.Count, "a hidden step keeps its place in the setup");
+		Equal(1, hid.Steps.Select(x => x.Key).ToList().IndexOf("synthesis"), "and its place in the order");
+		var old = Setup.FromJson(new JsonObject { ["steps"] = new JsonArray(new JsonObject { ["step"] = "synthesis" }) });
+		Check(!old.Steps[0].Hidden && old.OnSteps.Count == 1, "a setup written before hiding existed reads every step as shown");
+		Check(Setup.CanDelete("addon:Example Patcher"), "a step another author's add-on brought can be deleted");
+		Check(!Setup.DeletesOurSteps && !Setup.CanDelete("synthesis") && !Setup.CanDelete("cleansave"), "steps that come with the program cannot, while that switch stays off");
+	}
+
 	static void T_SetupProblems()
 	{
 		var s = Setup.FromJson(new JsonObject { ["steps"] = new JsonArray(new JsonObject { ["step"] = "nonsense" }) });

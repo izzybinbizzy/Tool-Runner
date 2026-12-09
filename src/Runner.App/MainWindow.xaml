@@ -12,6 +12,7 @@
     <local:StateToBrush x:Key="StateBrush"/>
     <local:InvertBool x:Key="Not"/>
     <local:ZeroToVisibility x:Key="ZeroVis"/>
+    <BooleanToVisibilityConverter x:Key="BoolVis"/>
   </Window.Resources>
   <Window.InputBindings>
     <KeyBinding Gesture="Ctrl+Return" Command="{Binding StartCommand}"/>
@@ -145,6 +146,9 @@
               <MenuItem Header="Run un_til this step" Click="RunUntil_Click"/>
               <Separator/>
               <MenuItem Header="{Binding UseOldLabel}" Click="UseOld_Click"/>
+              <MenuItem Header="{Binding HideLabel}" Click="Hide_Click"/>
+              <MenuItem Header="D_elete this step" Click="Delete_Click" IsEnabled="{Binding CanDelete}" InputGestureText="Del"/>
+              <MenuItem Header="{Binding ShowHiddenLabel}" IsCheckable="True" IsChecked="{Binding ShowHiddenSteps}"/>
               <Separator/>
               <MenuItem Header="Open _settings" Click="StepSettings_Click" InputGestureText="Double-click"/>
               <MenuItem Header="Open the output _mod's folder" Click="OpenOutput_Click"/>
@@ -163,6 +167,11 @@
               <Setter Property="Padding" Value="10,2"/>
               <Setter Property="MinHeight" Value="0"/>
               <Setter Property="Margin" Value="2,1"/>
+              <Setter Property="Visibility" Value="{Binding Listed, Converter={StaticResource BoolVis}}"/>
+              <Setter Property="Opacity" Value="1"/>
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding Hidden}" Value="True"><Setter Property="Opacity" Value="0.5"/></DataTrigger>
+              </Style.Triggers>
             </Style>
           </ListBox.ItemContainerStyle>
           <ListBox.ItemTemplate>

@@ -20,18 +20,22 @@ public sealed partial class StepRow : Observable
 	public bool LeftOut { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(Status)); } }
 	// ticked and not run: the output its tool made before is used (the setup's "useOld", for a step that makes one)
 	public bool UsesOld { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(Status)); } }
+	// hidden by the player: left out of every run, listed only while "Show hidden steps" is ticked
+	public bool Hidden { get; set { if (Set(ref field, value)) { OnPropertyChanged(nameof(Status)); OnPropertyChanged(nameof(Listed)); } } }
+	public bool ShowHidden { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(Listed)); } }
+	public bool Listed => !Hidden || ShowHidden;
 	// what the step is missing to run on its own ("" = nothing): DevBench for the steps in the game
 	public string Needs { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(Status)); } } = "";
 	// its last run in one line: when, how it ended, and whether its output is still current ("" = it never ran)
 	public string LastRun { get; set => Set(ref field, value); } = "";
 	public string LastKind { get; set => Set(ref field, value); } = "";
-	public bool Runs => On && !LeftOut && !UsesOld;
+	public bool Runs => On && !LeftOut && !UsesOld && !Hidden;
 	// while a step is dragged over this row: the line that shows where it would land (above or below it)
 	public bool DropAbove { get; set => Set(ref field, value); }
 	public bool DropBelow { get; set => Set(ref field, value); }
 
 	// the row in words for a screen reader (the glyph and its color say it to the eye)
-	public string Status => A11y.StepStatus(On, LeftOut, State, Elapsed, Usual, Note, UsesOld, Needs);
+	public string Status => A11y.StepStatus(On, LeftOut, State, Elapsed, Usual, Note, UsesOld, Needs, Hidden);
 	// what a screen reader calls the row's tick
 	public string TickName => WindowWords.Format("Run {0}", Name);
 
@@ -114,7 +118,23 @@ public sealed partial class MainViewModel : Observable
 	public ObservableCollection<string> Issues { get; } = [];
 
 	public SetupItem? SelectedSetup { get; set { if (Set(ref field, value)) LoadSteps(); } }
-	public StepRow? SelectedStep { get; set { if (Set(ref field, value)) { ShowLastCard(); OnPropertyChanged(nameof(UseOldLabel)); MovesChanged(); } } }
+	public StepRow? SelectedStep { get; set { if (Set(ref field, value)) { ShowLastCard(); OnPropertyChanged(nameof(UseOldLabel)); OnPropertyChanged(nameof(HideLabel)); OnPropertyChanged(nameof(CanDelete)); MovesChanged(); } } }
+
+	public string HideLabel => WindowWords.Word(SelectedStep?.Hidden == true ? "Sho_w this step again" : "_Hide this step");
+	public bool CanDelete => !IsRunning && SelectedStep is { } r && Setup.CanDelete(r.Key);
+	// the step list shows hidden steps (greyed) too; kept for the window, not the setup
+	public bool ShowHiddenSteps {
+		get;
+		set {
+			if (Set(ref field, value)) {
+				UiState.Set("steps.showHidden", value ? 1 : 0);
+				foreach (var s in Steps) {
+					s.ShowHidden = value;
+				}
+			}
+		}
+	} = UiState.Number("steps.showHidden") == 1;
+	public string ShowHiddenLabel => WindowWords.Format("Show h_idden steps ({0})", Steps.Count(s => s.Hidden));
 
 	// Move up / Move down only when the selected step can go that way: a button that does nothing when pressed is greyed
 	public bool CanMoveUp => !IsRunning && SelectedStep is { } r && Steps.IndexOf(r) > 0;
@@ -696,9 +716,13 @@ public sealed partial class MainViewModel : Observable
 		foreach (var s in Steps) {
 			s.LeftOut = Setup?.LeftOutForNewGame(s.Key) == true;
 			s.UsesOld = entries.FirstOrDefault(x => x.Key == s.Key) is { } entry && Setup!.UsesOld(entry);
+			s.Hidden = entries.FirstOrDefault(x => x.Key == s.Key)?.Hidden == true;
+			s.ShowHidden = ShowHiddenSteps;
 		}
 		OnPropertyChanged(nameof(NewGame));
 		OnPropertyChanged(nameof(UseOldLabel));
+		OnPropertyChanged(nameof(HideLabel));
+		OnPropertyChanged(nameof(ShowHiddenLabel));
 	}
 
 	// What using a step's old output means right now, read off the disk away from the window's thread: the step as it stands
@@ -780,6 +804,84 @@ public sealed partial class MainViewModel : Observable
 		ShowReady();
 		Say(a_use ? $"{a_row.Name} is not run from now on: its old output is used. START's preview says what that means each time." : $"{a_row.Name} is built again in the next run.", a_use ? "warn" : "good");
 		_ = LoadLastRuns();
+	}
+
+	// a step hidden from the list (it runs no more) or shown again; saved at once, put back as it was when the save fails
+	public async Task SetHidden(StepRow a_row, bool a_hidden)
+	{
+		if (Setup is not { } setup || setup.Root["steps"] is not JsonArray arr) {
+			return;
+		}
+		if (!Steps.Contains(a_row)) {
+			Say("Not changed: another setup was picked meanwhile - select the step again.", "warn");
+			return;
+		}
+		if (SetupInUse || NotNow("changed") is not null) {
+			Say(SetupInUse ? "Not changed: a run is using this setup right now." : NotNow("changed")!, "bad");
+			return;
+		}
+		var mine = arr.OfType<JsonObject>().Where(o => Setup.Str(o, "step") == a_row.Key).ToList();
+		var before = mine.Select(o => o[Setup.HiddenKey]?.DeepClone()).ToList();
+		foreach (var o in mine) {
+			if (a_hidden) {
+				o[Setup.HiddenKey] = true;
+			} else {
+				o.Remove(Setup.HiddenKey);
+			}
+		}
+		if (!await SaveSetup()) {
+			for (var i = 0; i < mine.Count; ++i) {
+				if (before[i] != null) {
+					mine[i][Setup.HiddenKey] = before[i];
+				} else {
+					mine[i].Remove(Setup.HiddenKey);
+				}
+			}
+			return;
+		}
+		if (!ReferenceEquals(Setup, setup) || !Steps.Contains(a_row)) {
+			return;
+		}
+		MarkLeftOut();
+		Estimate();
+		Issues.Clear();
+		ShowReady();
+		Say(a_hidden ? $"{a_row.Name} is hidden and left out of every run. Right-click the step list and tick \"Show hidden steps\" to see it again."
+			: $"{a_row.Name} is shown again and runs when it is ticked.", "good");
+	}
+
+	// a step taken out of the setup: only its line in the setup goes - its output mod, its tool and the tool's settings stay
+	public async Task Delete(StepRow a_row)
+	{
+		if (Setup is not { } setup || setup.Root["steps"] is not JsonArray arr) {
+			return;
+		}
+		if (!Setup.CanDelete(a_row.Key)) {
+			Say("Steps that come with Tool Runner can be hidden, not deleted.", "bad");
+			return;
+		}
+		if (!Steps.Contains(a_row)) {
+			Say("Not changed: another setup was picked meanwhile - select the step again.", "warn");
+			return;
+		}
+		if (SetupInUse || NotNow("changed") is not null) {
+			Say(SetupInUse ? "Not changed: a run is using this setup right now." : NotNow("changed")!, "bad");
+			return;
+		}
+		var taken = arr.Select((n, i) => (n, i)).Where(p => p.n is JsonObject o && Setup.Str(o, "step") == a_row.Key).ToList();
+		foreach (var (_, i) in taken.OrderByDescending(p => p.i)) {
+			arr.RemoveAt(i);
+		}
+		if (!await SaveSetup()) {
+			foreach (var (n, i) in taken.OrderBy(p => p.i)) {
+				arr.Insert(i, n);
+			}
+			return;
+		}
+		if (ReferenceEquals(Setup, setup)) {
+			LoadSteps();
+			Say($"{a_row.Name} was deleted from this setup.", "good");
+		}
 	}
 
 	void Estimate()

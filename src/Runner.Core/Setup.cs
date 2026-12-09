@@ -69,12 +69,21 @@ public sealed class Setup
 
 	static bool PluginName(JsonNode? a_n) => a_n is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s);
 
-	// UseOld: the step is not run and the output it made before is used (OldOutput) - it counts only for a step that is on
-	public sealed record StepEntry(string Key, bool On, JsonObject Settings, bool UseOld = false);
+	// UseOld: the step is not run and the output it made before is used (OldOutput) - it counts only for a step that is on.
+	// Hidden: the player hid the step from the list; a hidden step never runs, keeps its place and its settings
+	public sealed record StepEntry(string Key, bool On, JsonObject Settings, bool UseOld = false, bool Hidden = false);
+
+	public const string HiddenKey = "hidden";
 
 	public List<StepEntry> Steps =>
 		(Root["steps"] as JsonArray)?.OfType<JsonObject>().Select(o => new StepEntry(Str(o, "step") ?? "", Bool(o, "on") ?? true,
-			o["settings"] as JsonObject ?? new JsonObject(), Bool(o, OldOutput.Key) ?? false)).Where(s => s.Key != "").ToList() ?? [];
+			o["settings"] as JsonObject ?? new JsonObject(), Bool(o, OldOutput.Key) ?? false, Bool(o, HiddenKey) ?? false)).Where(s => s.Key != "").ToList() ?? [];
+
+	// Deleting steps that come with the program stays off until it is decided otherwise; a step another author's add-on brought
+	// can always be deleted (Settings adds it again)
+	public static readonly bool DeletesOurSteps = false;
+
+	public static bool CanDelete(string a_key) => a_key.StartsWith(AddOns.KeyPrefix, StringComparison.Ordinal) || DeletesOurSteps;
 
 	// a new game (the player starts a new character after the run): there is no save of theirs to keep clean or to bring
 	// back, so the clean save and the final save are left out of every run while it is on (dyndolod.info/Help/Clean-Save)
@@ -90,7 +99,7 @@ public sealed class Setup
 	// the steps that are switched on (and not left out for a new game), whether a run runs them or uses their old output. A step
 	// this program does not have (one an older version had, or a name it never knew) is left out of every run: an older setup
 	// file still loads, and the check says what it leaves out (NotKnown)
-	public List<StepEntry> OnSteps => Steps.Where(s => s.On && !LeftOutForNewGame(s.Key) && (StepCatalog.Known(s.Key) || s.Key is "snowfixer" or "autoblend")).ToList();
+	public List<StepEntry> OnSteps => Steps.Where(s => s.On && !s.Hidden && !LeftOutForNewGame(s.Key) && (StepCatalog.Known(s.Key) || s.Key is "snowfixer" or "autoblend")).ToList();
 
 	// the steps the setup names that this program does not have, each once
 	public List<string> NotKnown => Steps.Select(s => s.Key).Where(k => !StepCatalog.Known(k) && k is not "snowfixer" and not "autoblend").Distinct().ToList();

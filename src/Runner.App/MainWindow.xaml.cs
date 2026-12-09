@@ -616,6 +616,41 @@ public partial class MainWindow : Window
 			a_e.Handled = true;
 			row.On = !row.On;
 			await _vm.SetOn(row, row.On);
+		} else if (a_e.Key == Key.Delete && _vm.SelectedStep is { } gone) {
+			a_e.Handled = true;
+			await AskDelete(gone);
+		}
+	}
+
+	// MO2's idea of hiding a list entry (the entry stays, the list leaves it out until "show hidden" is ticked), written for steps
+	async void Hide_Click(object a_s, RoutedEventArgs a_e)
+	{
+		if (_vm.SelectedStep is not { } row) {
+			_vm.Say("Select a step in the list first.", "bad");
+			return;
+		}
+		await _vm.SetHidden(row, !row.Hidden);
+	}
+
+	async void Delete_Click(object a_s, RoutedEventArgs a_e)
+	{
+		if (_vm.SelectedStep is not { } row) {
+			_vm.Say("Select a step in the list first.", "bad");
+			return;
+		}
+		await AskDelete(row);
+	}
+
+	async Task AskDelete(StepRow a_row)
+	{
+		if (!Setup.CanDelete(a_row.Key)) {
+			_vm.Say("Steps that come with Tool Runner can be hidden, not deleted.", "bad");
+			return;
+		}
+		if (Ask.Show(this, WindowWords.F($"Delete {a_row.Name}?"),
+			    WindowWords.F($"{a_row.Name} is taken out of this setup. Its output mod, the tool and the tool's settings stay. An add-on step can be added again in Settings."),
+			    WindowWords.Word("Delete"), WindowWords.Word("Keep it"))) {
+			await _vm.Delete(a_row);
 		}
 	}
 

@@ -34,10 +34,12 @@ public static class A11y
 	}
 
 	// a whole step in one sentence, for the step list's screen-reader status (its glyph and color say it to the eye)
-	public static string StepStatus(bool a_on, bool a_leftOut, StepState? a_state, string a_elapsed, string a_usual, string a_note, bool a_usesOld = false, string a_needs = "")
+	public static string StepStatus(bool a_on, bool a_leftOut, StepState? a_state, string a_elapsed, string a_usual, string a_note, bool a_usesOld = false, string a_needs = "", bool a_hidden = false)
 	{
 		var parts = new List<string>();
-		if (!a_on) {
+		if (a_hidden) {
+			parts.Add(WindowWords.Word("hidden"));
+		} else if (!a_on) {
 			parts.Add(WindowWords.Word("switched off"));
 		} else if (a_leftOut) {
 			parts.Add(WindowWords.Word("left out for a new game"));
