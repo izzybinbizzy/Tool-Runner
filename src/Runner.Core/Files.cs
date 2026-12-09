@@ -333,7 +333,7 @@ public static partial class Files
 	public static bool ThroughLink(string a_base, string a_rel)
 	{
 		var dir = a_base;
-		var parts = a_rel.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+		var parts = a_rel.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
 		foreach (var part in parts[..^1]) {
 			dir = Path.Combine(dir, part);
 			// (every flag set: nothing there - a dangling link still has its own attributes)

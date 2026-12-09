@@ -10147,6 +10147,14 @@ public static class Program
 			Junction(Path.Combine(f.Mods, "Base Mod", "Root", "linked"), elsewhere);
 			Check(!DirAccess.Placed(ctx.Profile).ContainsKey(Path.Combine("linked", "outside.dll")), "a link's files are not placed");
 			Directory.Delete(Path.Combine(f.Mods, "Base Mod", "Root", "linked"));
+			// a link far down a file's way is a link all the same (past the 47 folders a split by count would stop at)
+			var deep = Path.Combine(f.Root, "deep");
+			var way = Path.Combine([.. Enumerable.Repeat("d", 48)]);
+			Directory.CreateDirectory(Path.Combine(deep, way));
+			Junction(Path.Combine(deep, way, "linked"), elsewhere);
+			Check(Files.ThroughLink(deep, Path.Combine(way, "linked", "x.ini")), "a link 49 folders down is seen");
+			Check(!Files.ThroughLink(deep, Path.Combine(way, "plain", "x.ini")), "and a plain way that deep is none");
+			Directory.Delete(Path.Combine(deep, way, "linked"));
 
 			// a folder link on the way: nothing is put into the game folder through one, and nothing the game made is moved into
 			// the profile's mod through one - that sweep stays owed until the link is gone
