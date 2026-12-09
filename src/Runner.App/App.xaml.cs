@@ -327,6 +327,10 @@ public partial class App : Application
 		SettingsPanel.Find("AI assistant");
 		Pump(w, 400);
 		Save("3 settings 11 find ai assistant", settings);
+		// DirAccess's switch, below the fold of the Advanced page too
+		SettingsPanel.Find("DirAccess");
+		Pump(w, 400);
+		Save("3 settings 12 find diraccess", settings);
 		SettingsPanel.Find("");
 		Pump(w, 200);
 		// the theme gallery: every look as its own card (its themes are read off the window's thread, so it gets a moment)
