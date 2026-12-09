@@ -886,14 +886,16 @@ public static partial class ToolSettings
 				bool switched;
 				try {
 					switched = Inside(mod, true, a_ct, was => wasOn = was);
-				} catch {
+				} catch (Exception e) {
 					if (wasOn == false) {
 						// switched on by this attempt (the wait for the file was cut short): the put-back switches it off
 						toolMods.Add(mod);
 					} else {
-						// the player's tick, or no answer before the Stop: never switched off by this attempt or a later run
+						// The player's tick, or not switched at all (a Stop before the companion took the question takes it back,
+						// and an answer it was already giving is waited for): never switched off by this attempt or a later run.
+						// Only a companion that took the question and never answered leaves it unknown - the player is told
 						WriteSwitch(a_setup, toolMods, mo2);
-						if (wasOn == null) {
+						if (wasOn == null && e is Companion.UnansweredException) {
 							a_log.Warn($"the mod \"{mod}\" may be switched on in Mod Organizer - untick it there if you did not tick it yourself");
 							a_stillOn?.Invoke(mod);
 						}

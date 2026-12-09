@@ -7976,6 +7976,25 @@ public static class Program
 		File.WriteAllText(listFile, "-Folder Seen Later\r\n" + File.ReadAllText(listFile));
 		Check(!Reread().ChangedByOthers().ContainsKey("Base Mod"), "and the run's own switch stays the run's after a crash");
 		Check(!File.Exists(switchFile), "the record goes once the expectation is saved");
+		// a step's switch whose expectation did not save, taken back by the step's own put-back (a Toggle) while it still does
+		// not save: a crash then reads the list as the step left it, never the put-back as the player's change
+		File.WriteAllBytes(listFile, beforeBytes);
+		q.WatchForOthers();
+		var stepBefore = q.OursNow();
+		var stepSnap = q.Snapshot();
+		using (new FileStream(q.OursFile, FileMode.Open, FileAccess.Read, FileShare.None)) {
+			q.SetMods([], ["Base Mod"]);
+			q.Restore(stepSnap);
+			q.OursBack(stepBefore);
+		}
+		Check(File.Exists(switchFile), "the record stays while the expectation does not save");
+		Check(!Reread().ChangedByOthers().ContainsKey("Base Mod"), "and the step's own put-back is no change of the player's after a crash");
+		Check(!File.Exists(switchFile), "the record goes once the expectation is saved");
+		q.WatchForOthers();
+		q.SetMods([], ["Base Mod"]);
+		q.Restore(stepSnap);
+		q.OursBack(stepBefore);
+		Check(!File.Exists(switchFile) && !q.ChangedByOthers().ContainsKey("Base Mod"), "with the expectation saved, nothing stays on record");
 		// a switch record that does not read may hold the player's change: nothing is put back on it
 		File.WriteAllText(switchFile, "{ not a record");
 		Throws<IOException>(() => Reread(), "a switch record that does not read stops the put-back");
@@ -10670,6 +10689,42 @@ public static class Program
 		stop.Cancel();
 		answering.Wait();
 		Equal($"refresh\n{mo2.BaseDir}\nTest", heard.Single(), "what was asked, and of which Mod Organizer");
+		Equal(0, Directory.GetFiles(folder).Length, "and nothing left behind");
+		// a Stop before the plugin took the question takes it back: nothing was done, and the plugin can no longer take it
+		using (var stopped = new CancellationTokenSource(TimeSpan.FromMilliseconds(150))) {
+			try {
+				Companion.Switch(mo2, "Test", "Mod A", true, TimeSpan.FromSeconds(20), stopped.Token, out _);
+				throw new InvalidOperationException("a Stop before the plugin looked: did not throw");
+			} catch (OperationCanceledException e) {
+				Check(e is not Companion.UnansweredException, "a Stop before the plugin looked: nothing was done, and it is no unknown");
+			}
+		}
+		Equal(0, Directory.GetFiles(folder).Length, "the question taken back, nothing left behind");
+		// a Stop after the plugin took a switch: what it did is waited for and said, never thrown away
+		Task Plugin(string a_answer, int a_delayMs) => Task.Run(() => {
+			for (var i = 0; i < 400; ++i) {
+				foreach (var ask in Directory.GetFiles(folder, "ask *.txt")) {
+					var id = Path.GetFileNameWithoutExtension(ask)["ask ".Length..];
+					File.Delete(ask);
+					Thread.Sleep(a_delayMs);
+					if (a_answer != "") {
+						File.WriteAllText(Path.Combine(folder, $"done {id}.txt"), a_answer);
+					}
+					return;
+				}
+				Thread.Sleep(10);
+			}
+		});
+		var late = Plugin("set 1 was 0", 600);
+		using (var stopped = new CancellationTokenSource(TimeSpan.FromMilliseconds(300))) {
+			Check(Companion.Switch(mo2, "Test", "Mod A", true, TimeSpan.FromSeconds(20), stopped.Token, out var wasLate) && !wasLate, "the switch it made is said after the Stop");
+		}
+		late.Wait();
+		var silent = Plugin("", 0);
+		using (var stopped = new CancellationTokenSource(TimeSpan.FromMilliseconds(300))) {
+			Throws<Companion.UnansweredException>(() => Companion.Switch(mo2, "Test", "Mod A", true, TimeSpan.FromSeconds(20), stopped.Token, out _), "taken and never answered: unknown, and said so");
+		}
+		silent.Wait();
 		Equal(0, Directory.GetFiles(folder).Length, "and nothing left behind");
 		var entry = Mo2MenuEntry.Text(@"D:\Tools\Tool Runner.exe");
 		Check(entry.Contains("self._mine(base, profile)", StringComparison.Ordinal), "the plugin answers only for its own instance and profile");

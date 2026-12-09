@@ -215,12 +215,13 @@ public partial class MainWindow : Window
 
 	// the shown setup's profile and Mod Organizer's ini watched (again for each setup shown). Mod Organizer's ini is read off the
 	// window's thread (a slow drive never holds the window); the watch starts only if that setup is still the one shown
+	// A watch of the same files (the same setup read again, after a refresh) stays as it is while the ini is read and after: put
+	// down and made anew, a change made in between would be taken in unseen, and one still settling would be lost
 	async void WatchMo2()
 	{
-		_mo2Watch?.Dispose();
-		_mo2Watch = null;
 		var asked = ++_mo2WatchAsked;
 		if (App.Headless || _vm.Setup is not { Mo2Exe.Length: > 0 } s || s.Profile == "") {
+			StopWatchingMo2();
 			return;
 		}
 		try {
@@ -228,10 +229,24 @@ public partial class MainWindow : Window
 			if (asked != _mo2WatchAsked || !ReferenceEquals(_vm.Setup, s)) {
 				return;
 			}
-			_mo2Watch = new Mo2Watch(mo2.ProfileDir(s.Profile), mo2.IniPath, Mo2Changed);
+			var dir = mo2.ProfileDir(s.Profile);
+			if (_mo2Watch?.Watches(dir, mo2.IniPath) == true) {
+				return;
+			}
+			StopWatchingMo2();
+			_mo2Watch = new Mo2Watch(dir, mo2.IniPath, Mo2Changed);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException) {
 			// a Mod Organizer that does not read: the Refresh button in Tools and the look on coming to the front still read it
+			if (asked == _mo2WatchAsked) {
+				StopWatchingMo2();
+			}
 		}
+	}
+
+	void StopWatchingMo2()
+	{
+		_mo2Watch?.Dispose();
+		_mo2Watch = null;
 	}
 
 	// a change made in Mod Organizer itself: the steps, their last runs and the profiles are read again. The program's own changes

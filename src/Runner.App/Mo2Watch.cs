@@ -20,6 +20,7 @@ public sealed class Mo2Watch : IDisposable
 	readonly DispatcherTimer _settle;
 	readonly List<string> _files = [];
 	readonly string _ini;
+	readonly string _profileDir;
 	readonly Action _changed;
 	// what each watched file said when last read (a file that could not be read keeps what it said before)
 	readonly Dictionary<string, string?> _seen = new(StringComparer.OrdinalIgnoreCase);
@@ -35,6 +36,7 @@ public sealed class Mo2Watch : IDisposable
 	public Mo2Watch(string a_profileDir, string a_iniFile, Action a_changed)
 	{
 		_ini = a_iniFile;
+		_profileDir = a_profileDir;
 		_changed = a_changed;
 		_settle = new DispatcherTimer { Interval = Settle };
 		_settle.Tick += (_, _) => {
@@ -55,6 +57,10 @@ public sealed class Mo2Watch : IDisposable
 		}
 		_ = Read(false);
 	}
+
+	// this watch looks at these files already: what it has seen, and a change still settling, stay with it
+	public bool Watches(string a_profileDir, string a_iniFile) =>
+		Files.SamePath(_profileDir, a_profileDir) && Files.SamePath(_ini, a_iniFile);
 
 	// The program's own writes (a run, a put-back, a tool set up) are no news: what the files say now is taken as known
 	// (a caller asks Settling first: a change of the player's still settling or being read is otherwise taken in unseen)

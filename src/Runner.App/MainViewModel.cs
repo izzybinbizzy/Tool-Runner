@@ -448,20 +448,35 @@ public sealed partial class MainViewModel : Observable
 	// The steps read again with the drive read off the window's thread (a change seen in Mod Organizer, its Refresh): shown only
 	// if that setup is still the one selected and nothing began meanwhile - false when they were not. A setup picked by the
 	// player is read at once (LoadSteps): what picks it reads the setup straight after
+	// A change the player saved meanwhile (or a save still on its way) makes the read older than the setup shown: shown, it would
+	// take that change back out, and the next save would write the old setup over it. Such a read is thrown away and the setup
+	// read again once the save is in
 	public async Task<bool> LoadStepsOffThread()
 	{
 		if (SelectedSetup is not { } item) {
 			LoadSteps();
 			return true;
 		}
-		var read = await Task.Run(() => ReadOff(item.File));
-		if (!ReferenceEquals(SelectedSetup, item) || Busy) {
-			return false;
+		while (true) {
+			while (Saving) {
+				await PendingSetupSave.ContinueWith(_ => { }, TaskScheduler.Default);
+			}
+			if (!ReferenceEquals(SelectedSetup, item) || Busy) {
+				return false;
+			}
+			var edits = _setupEdits;
+			var read = await Task.Run(() => ReadOff(item.File));
+			if (!ReferenceEquals(SelectedSetup, item) || Busy) {
+				return false;
+			}
+			if (Saving || edits != _setupEdits) {
+				continue;
+			}
+			ReadSteps(read);
+			_ = LoadProfiles();
+			SetupShown?.Invoke();
+			return true;
 		}
-		ReadSteps(read);
-		_ = LoadProfiles();
-		SetupShown?.Invoke();
-		return true;
 	}
 
 	// The header's profile list: the profiles of the shown setup's Mod Organizer, its own profile picked. Picking another shows

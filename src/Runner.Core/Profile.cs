@@ -271,11 +271,24 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	// put-back read as the player's
 	public Dictionary<string, char>? OursNow() => _ours == null ? null : new(_ours, StringComparer.OrdinalIgnoreCase);
 
+	// A switch kept on record because its expectation did not save is a switch this step has now taken back: its record says the
+	// state put back, so a crash before the expectation saves reads the list as the step left it - never the undone switch as
+	// standing, and the put-back as the player's change. Once the expectation is saved, nothing on record is needed
 	public void OursBack(Dictionary<string, char>? a_was)
 	{
 		if (a_was != null) {
 			_ours = a_was;
-			SaveOurs();
+			foreach (var (m, s) in _switch.Mods.ToList()) {
+				if (a_was.TryGetValue(m, out var back)) {
+					s.To = back;
+					s.Written = true;
+				} else {
+					_switch.Mods.Remove(m);
+				}
+			}
+			if (SaveOurs()) {
+				_switch.Mods.Clear();
+			}
 			TrimTheirs();
 			SaveSwitch();
 		}

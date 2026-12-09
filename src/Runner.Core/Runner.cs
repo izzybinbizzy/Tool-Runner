@@ -1920,28 +1920,29 @@ public static class Runner
 	// the last run undone - each output back to what it was before the run (the new one set aside in the run's
 	// backup, never erased), outputs the run made new taken out, the order files as they were before it; whatever the player changed
 	// in Mod Organizer since the run began stays
+	// (an undo that stops before it began is a failed undo, whatever the run's own record says: the record is left as it is)
 	public static RunOutcome Undo(Journal a_j)
 	{
 		using var hold = HoldIfFree();
 		if (hold == null) {
-			return new RunOutcome(a_j.State, "a run or a put-back is going - try again when it is done", a_j.Folder);
+			return new RunOutcome(RunState.Failed, "a run or a put-back is going - try again when it is done", a_j.Folder);
 		}
 		var data = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(a_j.Folder)));
 		if (RunUndo.WhyNot(a_j, Journal.All(Path.GetDirectoryName(Path.GetFullPath(a_j.Folder))!).ToList()) is { } why) {
-			return new RunOutcome(a_j.State, why, a_j.Folder);
+			return new RunOutcome(RunState.Failed, why, a_j.Folder);
 		}
 		if (SetupOf(a_j, out var noSetup) is not { } setup) {
-			return new RunOutcome(a_j.State, "the setup does not read: " + noSetup, a_j.Folder);
+			return new RunOutcome(RunState.Failed, "the setup does not read: " + noSetup, a_j.Folder);
 		}
 		Mo2Instance mo2;
 		try {
 			mo2 = Mo2Of(a_j, setup);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) {
-			return new RunOutcome(a_j.State, "nothing was undone: " + e.Message, a_j.Folder);
+			return new RunOutcome(RunState.Failed, "nothing was undone: " + e.Message, a_j.Folder);
 		}
 		using var opened = OpenLog(a_j.Folder, out var noLog);
 		if (opened == null) {
-			return new RunOutcome(a_j.State, "nothing was undone: the run's log could not be opened (" + noLog + ")", a_j.Folder);
+			return new RunOutcome(RunState.Failed, "nothing was undone: the run's log could not be opened (" + noLog + ")", a_j.Folder);
 		}
 		RunLog log = opened;
 		var control = new Mo2Control(mo2, a_j.Profile, log) { AllowCloseTheirs = true };
@@ -1953,7 +1954,7 @@ public static class Runner
 			ctx.Profile.LoadOurs();
 		} catch (IOException e) {
 			log.Error("undo failed: " + e.Message);
-			return new RunOutcome(a_j.State, "nothing was undone: " + e.Message, a_j.Folder);
+			return new RunOutcome(RunState.Failed, "nothing was undone: " + e.Message, a_j.Folder);
 		}
 		log.Say("UNDO: putting things back as they were before this run");
 		if (noSetup != null) {
