@@ -397,6 +397,15 @@ public partial class App : Application
 		Save("7e a step that uses its old output");
 		w.DemoUsesOld("dyndolod", false);
 		Pump(w, 200);
+		// a step the player hid: gone from the list, then greyed with "Show hidden steps" ticked
+		w.DemoHidden("synthesis", true, false);
+		Pump(w, 300);
+		Save("7f a hidden step");
+		w.DemoHidden("synthesis", true, true);
+		Pump(w, 300);
+		Save("7g hidden steps shown");
+		w.DemoHidden("synthesis", false, false);
+		Pump(w, 200);
 		// a newer version of the program: the banner with "Download and install", and the box before the install
 		w.DemoNewVersion(true);
 		Pump(w, 300);

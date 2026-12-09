@@ -14,6 +14,7 @@ Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLO
 - **The right order.** The default order comes from the tools' own instructions (dyndolod.info and the Landscape Fixer and PGPatcher pages). You can reorder the steps; a move that breaks one of those rules opens a warning that says why.
 - **No tool reads old output.** Every output is switched off before the first tool, and each is switched on again right after the tool that makes it rebuilt it.
 - **Your profile comes back.** The load order and mod list are put back byte for byte after every step. That also holds when a tool fails, when you press Stop, and after a crash or a power cut.
+- **Steps can be hidden.** A step that is never used is hidden from the list and every run, and shown again any time.
 - **A failed step loses nothing.** It gets its old output back, so nothing is left empty or half made.
 - **Problems are found first.** Before anything changes it checks every tool and setting, the PC, and the room the run takes on each disk. Whatever stops a start says what to do about it.
 - **A dry run.** One press goes through everything a start would meet and then do, with nothing started and nothing changed.

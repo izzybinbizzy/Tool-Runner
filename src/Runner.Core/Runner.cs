@@ -30,6 +30,9 @@ public static class Runner
 			if (a_setup.LeftOutForNewGame(k) && a_setup.Steps.Any(s => s.Key == k && s.On)) {
 				throw new ArgumentException($"{StepCatalog.Name(k)} is left out: this setup is set to a new game (untick \"New game\" to run it)");
 			}
+			if (a_setup.Steps.Any(s => s.Key == k && s.Hidden)) {
+				throw new ArgumentException($"{StepCatalog.Name(k)} is hidden in this setup, so it does not run (show it again in the step list to run it)");
+			}
 			if (a_setup.KeptSteps.Any(s => s.Key == k)) {
 				throw new ArgumentException($"{StepCatalog.Name(k)} is set to use its old output in this setup, so it does not run (press \"Build it again\" for it to run it)");
 			}

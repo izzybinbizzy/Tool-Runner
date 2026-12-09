@@ -603,6 +603,15 @@ public partial class MainWindow : Window
 		}
 	}
 
+	// the off-screen pictures: a step of the made-up setup hidden, with the list set to show hidden steps or not
+	public void DemoHidden(string a_key, bool a_hidden, bool a_show)
+	{
+		if (_vm.Steps.FirstOrDefault(s => s.Key == a_key) is { } row) {
+			row.Hidden = a_hidden;
+			row.ShowHidden = a_show;
+		}
+	}
+
 	void Up_Click(object a_s, RoutedEventArgs a_e) => Move(RowOf(a_s), -1);
 	void Down_Click(object a_s, RoutedEventArgs a_e) => Move(RowOf(a_s), +1);
 
@@ -656,8 +665,9 @@ public partial class MainWindow : Window
 
 	void Move(StepRow? a_row, int a_delta)
 	{
-		if (a_row != null) {
-			MoveTo(a_row, _vm.Steps.IndexOf(a_row) + a_delta);
+		// (past any hidden step in between, to the next row the list shows)
+		if (a_row != null && _vm.ListedNextTo(a_row, a_delta) is var to and >= 0) {
+			MoveTo(a_row, to);
 		}
 	}
 

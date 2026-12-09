@@ -1406,6 +1406,15 @@ public static class Program
 		Equal("landscapefixer,addon:Example Patcher", string.Join(",", hid.OnSteps.Select(x => x.Key)), "a hidden step is not on");
 		Equal("landscapefixer,addon:Example Patcher", string.Join(",", hid.EnabledSteps.Select(x => x.Key)), "a hidden step does not run");
 		Equal("landscapefixer,addon:Example Patcher", string.Join(",", Runner.Plan(hid, null, null, null).Select(x => x.Key)), "nor is it in the plan");
+		foreach (var (only, from) in new (string?, string?)[] { ("synthesis", null), (null, "synthesis") }) {
+			ArgumentException? refusal = null;
+			try {
+				Runner.Plan(hid, only, from, null);
+			} catch (ArgumentException e) {
+				refusal = e;
+			}
+			Check(refusal?.Message.Contains("hidden", StringComparison.Ordinal) == true, "a run of only a hidden step, or from one, is refused naming why: " + refusal?.Message);
+		}
 		Equal(3, hid.Steps.Count, "a hidden step keeps its place in the setup");
 		Equal(1, hid.Steps.Select(x => x.Key).ToList().IndexOf("synthesis"), "and its place in the order");
 		var old = Setup.FromJson(new JsonObject { ["steps"] = new JsonArray(new JsonObject { ["step"] = "synthesis" }) });

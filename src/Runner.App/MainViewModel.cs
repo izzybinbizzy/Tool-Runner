@@ -131,19 +131,46 @@ public sealed partial class MainViewModel : Observable
 				foreach (var s in Steps) {
 					s.ShowHidden = value;
 				}
+				DropUnlistedSelection();
+				MovesChanged();
 			}
 		}
 	} = UiState.Number("steps.showHidden") == 1;
 	public string ShowHiddenLabel => WindowWords.Format("Show h_idden steps ({0})", Steps.Count(s => s.Hidden));
 
+	// a row the list no longer shows is not left selected: a key or a menu entry would act on a step nobody sees
+	void DropUnlistedSelection()
+	{
+		if (SelectedStep is { Listed: false }) {
+			SelectedStep = null;
+		}
+	}
+
 	// Move up / Move down only when the selected step can go that way: a button that does nothing when pressed is greyed
-	public bool CanMoveUp => !IsRunning && SelectedStep is { } r && Steps.IndexOf(r) > 0;
-	public bool CanMoveDown => !IsRunning && SelectedStep is { } r && Steps.IndexOf(r) is var i && i >= 0 && i < Steps.Count - 1;
+	public bool CanMoveUp => !IsRunning && SelectedStep is { } r && ListedNextTo(r, -1) >= 0;
+	public bool CanMoveDown => !IsRunning && SelectedStep is { } r && ListedNextTo(r, +1) >= 0;
+
+	// the place of the nearest row the list shows above (-1) or below (+1) a row, so a move never lands unseen beside a hidden
+	// step; -1: none that way
+	public int ListedNextTo(StepRow a_row, int a_way)
+	{
+		var i = Steps.IndexOf(a_row);
+		if (i < 0) {
+			return -1;
+		}
+		for (i += a_way; i >= 0 && i < Steps.Count; i += a_way) {
+			if (Steps[i].Listed) {
+				return i;
+			}
+		}
+		return -1;
+	}
 
 	void MovesChanged()
 	{
 		OnPropertyChanged(nameof(CanMoveUp));
 		OnPropertyChanged(nameof(CanMoveDown));
+		OnPropertyChanged(nameof(CanDelete));
 	}
 
 	// the button under the steps and the right-click entry: what pressing it does for the selected step
@@ -723,6 +750,8 @@ public sealed partial class MainViewModel : Observable
 		OnPropertyChanged(nameof(UseOldLabel));
 		OnPropertyChanged(nameof(HideLabel));
 		OnPropertyChanged(nameof(ShowHiddenLabel));
+		DropUnlistedSelection();
+		MovesChanged();
 	}
 
 	// What using a step's old output means right now, read off the disk away from the window's thread: the step as it stands
