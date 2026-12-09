@@ -10189,6 +10189,51 @@ public static class Program
 		}
 	}
 
+	// Root Builder copies the Root folders into the game folder itself: with it on in Mod Organizer, a setup with DirAccess on is
+	// refused at the check and its step puts nothing in; Root Builder switched off (its plugin list, or its own setting), or
+	// DirAccess off, and nothing is said about it
+	static void T_DirAccessIsRefusedBesideRootBuilder()
+	{
+		using var f = new FakeMo2();
+		f.WriteSetup(("landscapefixer", new JsonObject()));
+		var json = JsonNode.Parse(File.ReadAllText(f.SetupFile))!.AsObject();
+		json[DirAccess.SettingName] = true;
+		File.WriteAllText(f.SetupFile, json.ToJsonString());
+		Directory.CreateDirectory(Path.Combine(f.Mods, "Base Mod", "Root"));
+		File.WriteAllText(Path.Combine(f.Mods, "Base Mod", "Root", "skse64_loader.exe"), "base");
+		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
+		var plain = File.ReadAllText(ini);
+		Check(!Mo2Instance.Load(f.Exe, f.Instance).RootBuilderOn, "no Root Builder in the plugins folder: not on");
+		Directory.CreateDirectory(Path.Combine(f.Instance, "plugins", "rootbuilder"));
+		Check(Mo2Instance.Load(f.Exe, f.Instance).RootBuilderOn, "installed and never switched: on (its own default)");
+		var ctx = StepContext(f, "landscapefixer");
+		using (ctx.Log) {
+			Check(DirAccess.Check(ctx.Setup, ctx.Profile) is { Blocking: true } refusal && refusal.Text == DirAccess.RootBuilderRefusal, "the check stops the start, naming Root Builder");
+			Equal("TR-332", RunnerErrors.Find(DirAccess.RootBuilderRefusal)?.Code, "and the refusal comes with what to do");
+			Throws<StepFailedException>(() => DirAccess.Apply(ctx), "a step started anyway puts nothing in");
+			Check(!File.Exists(Path.Combine(f.Game, "skse64_loader.exe")) && ctx.DirAccessBefore == null && !DirAccess.Pending(ctx), "nothing written, nothing on record");
+		}
+		foreach (var (off, why) in new[] {
+			("[PluginPersistance]\r\nRootBuilder\\enabled=false\r\nRootBuilder%20Autobuild\\enabled=false\r\nRootBuilder%20Build%20Tool\\enabled=false\r\n", "every part that puts files in switched off in the plugin list"),
+			("[Plugins]\r\nRootBuilder\\enabled=false\r\n", "switched off by its own setting") }) {
+			File.WriteAllText(ini, plain + off);
+			Check(!Mo2Instance.Load(f.Exe, f.Instance).RootBuilderOn, why + ": not on");
+			ctx = StepContext(f, "landscapefixer");
+			using (ctx.Log) {
+				Equal(null, DirAccess.Check(ctx.Setup, ctx.Profile), why + ": nothing to say");
+			}
+		}
+		File.WriteAllText(ini, plain + "[PluginPersistance]\r\nRootBuilder\\enabled=false\r\nRootBuilder%20Build%20Tool\\enabled=false\r\n");
+		Check(Mo2Instance.Load(f.Exe, f.Instance).RootBuilderOn, "its Autobuild still on: on");
+		File.WriteAllText(ini, plain);
+		json[DirAccess.SettingName] = false;
+		File.WriteAllText(f.SetupFile, json.ToJsonString());
+		ctx = StepContext(f, "landscapefixer");
+		using (ctx.Log) {
+			Check(DirAccess.Check(ctx.Setup, ctx.Profile) is { Blocking: false } note && !note.Text.Contains("Root Builder", StringComparison.Ordinal), "DirAccess off: only the usual note, Root Builder not named");
+		}
+	}
+
 	// AnvilLOD takes DynDOLOD's place: found like any tool, its step made by New setup - switched off where DynDOLOD is there
 	// too, each keeping the other's output off -, and the two never run together
 	static void T_AnvilLodIsAStepANewSetupMakes()

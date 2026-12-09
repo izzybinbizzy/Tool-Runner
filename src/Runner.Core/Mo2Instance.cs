@@ -22,6 +22,11 @@ public sealed partial class Mo2Instance
 	public string Language { get; }
 	// a global instance's name (its folder under %LOCALAPPDATA%\ModOrganizer) - passed to MO2 as -i; null for a portable one
 	public string? GlobalName { get; }
+	// Root Builder installed in this Mod Organizer and not switched off: it copies the ticked mods' Root folders into the game
+	// folder itself, so DirAccess is refused beside it
+	public bool RootBuilderOn { get; }
+	// the parts of Root Builder that put files into the game folder, by the names Mod Organizer's plugin list keeps them under
+	static readonly string[] RootBuilderParts = ["RootBuilder", "RootBuilder Autobuild", "RootBuilder Build Tool"];
 	public IReadOnlyList<Mo2Executable> Executables { get; }
 
 	Mo2Instance(string a_exe, string a_ini, Dictionary<string, Dictionary<string, string>> a_sections)
@@ -49,6 +54,13 @@ public sealed partial class Mo2Instance
 		GameName = Get("General", "gameName");
 		SelectedProfile = Get("General", "selected_profile");
 		Language = Get("Settings", "language");
+		// A plugin switched off in Mod Organizer's plugin list is kept in [PluginPersistance] under its name (ReadQtIni undoes the
+		// %20); its own settings in [Plugins]. Root Builder counts while any part of it that puts files in (its manager, Autobuild,
+		// the Build tool) is not switched off
+		bool Off(string a_section, string a_key) => Get(a_section, a_key).Equals("false", StringComparison.OrdinalIgnoreCase);
+		var plugins = Path.Combine(Path.GetDirectoryName(a_exe)!, "plugins");
+		RootBuilderOn = (Directory.Exists(Path.Combine(plugins, "rootbuilder")) || File.Exists(Path.Combine(plugins, "rootbuilder.py"))) && !Off("Plugins", @"RootBuilder\enabled") &&
+			RootBuilderParts.Any(p => !Off("PluginPersistance", p + @"\enabled"));
 		var exes = new List<Mo2Executable>();
 		if (a_sections.TryGetValue("customExecutables", out var ce)) {
 			_ = int.TryParse(ce.GetValueOrDefault("size"), out var n);

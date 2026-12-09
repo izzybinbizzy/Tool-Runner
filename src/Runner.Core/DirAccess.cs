@@ -144,6 +144,9 @@ public static class DirAccess
 		if (!On(a_ctx.Setup) || a_ctx.DirAccessBefore != null) {
 			return;
 		}
+		if (a_ctx.Mo2.RootBuilderOn) {
+			throw new StepFailedException(RootBuilderRefusal);
+		}
 		var placed = Placed(a_ctx.Profile, RunsOwn(a_ctx));
 		if (placed.Count == 0) {
 			return;
@@ -324,11 +327,16 @@ public static class DirAccess
 		Files.Delete(record);
 	}
 
-	// the check's note: ticked mods hold Root folders, and the setup does not put them into the game folder for its game starts
+	// Root Builder copies the Root folders into the game folder itself: beside it DirAccess would put the same files in and sweep
+	// Root Builder's copies into its own mod, so a setup with DirAccess on is refused in a Mod Organizer where Root Builder is on
+	public const string RootBuilderRefusal = "Root Builder is on in this Mod Organizer and puts the Root folders into the game folder itself - DirAccess is not used beside it";
+
+	// the check's note: ticked mods hold Root folders, and the setup does not put them into the game folder for its game starts;
+	// with DirAccess on, Root Builder beside it stops the start
 	public static Issue? Check(Setup a_setup, Profile a_profile)
 	{
 		if (On(a_setup)) {
-			return null;
+			return a_profile.Mo2.RootBuilderOn ? new Issue("", true, RootBuilderRefusal) : null;
 		}
 		List<string> with;
 		try {

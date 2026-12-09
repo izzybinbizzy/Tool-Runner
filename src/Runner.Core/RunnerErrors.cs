@@ -163,6 +163,8 @@ public static class RunnerErrors
 			"Close the game and any program started from the game folder, check that Windows lets you write into the game folder (a game under Program Files may need it moved), then run again from this step."),
 		E("TR-331", "could not be taken out of the game folder again", "DirAccess put a ticked mod's Root file into the game folder for the step's game starts, and it could not be taken out after the step (a program still holds it). Its old copy stays in the run's backup.",
 			"Close what holds the file (the game, a tool started from the game folder), then run again from this step - or press \"Put my profile back\", which takes it out."),
+		E("TR-332", "DirAccess is not used beside it", "Root Builder is on in this Mod Organizer, and it copies the ticked mods' Root folders into the game folder itself. With DirAccess on as well, both would put the same files there, and DirAccess would move Root Builder's copies into its own mod. Nothing was started.",
+			"Use one of the two: switch DirAccess off in Settings > Advanced, or switch Root Builder off in Mod Organizer (Settings > Plugins), then start again."),
 		E("TR-324", "have the same output mod", "Two steps are set to write into the same mod. A step moves what its output mod holds into the run's backup before it fills it, so the later one would put the earlier one's new output away.",
 			"Open Settings > Steps and give each of the two a separate output mod (a new setup names them \"<the tool's output> - <profile>\"), then start again."),
 		E("TR-312", "is not in this profile's mod list", "A mod this step names is not in this profile's mod list.",
