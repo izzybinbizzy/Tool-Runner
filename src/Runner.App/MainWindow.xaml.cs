@@ -109,11 +109,10 @@ public partial class MainWindow : Window
 		};
 		// what a run or the window's own work wrote into Mod Organizer's files is no news once it has ended
 		_vm.Freed += Mo2Free;
-		// a run that ended, a start that ended without one (refused at its checks, or never answered) and a queue that ended:
-		// looked at once the poll that changed it has set every part of the run's state, so a start that became a run is not read
-		// as free in between
+		// a run that ended, and a start that ended without one (refused at its checks, or never answered): looked at once the poll
+		// that changed it has set every part of the run's state, so a start that became a run is not read as free in between
 		_vm.PropertyChanged += (_, e) => {
-			if (e.PropertyName is nameof(MainViewModel.IsRunning) or nameof(MainViewModel.Starting) or nameof(MainViewModel.QueueText)) {
+			if (e.PropertyName is nameof(MainViewModel.IsRunning) or nameof(MainViewModel.Starting)) {
 				Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => {
 					if (!_vm.Busy) {
 						Mo2Free();
