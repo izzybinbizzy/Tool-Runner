@@ -427,6 +427,7 @@ public static class ProgramUpdate
 	{
 		var lines = new List<string>();
 		var inside = false;
+		string? group = null;
 		foreach (var raw in a_changelog.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')) {
 			var line = raw.TrimEnd();
 			// a version's heading starts with its number ("1.1", "1.1 (not released yet)"); its lines follow until the next heading
@@ -434,15 +435,25 @@ public static class ProgramUpdate
 			if (heading) {
 				var named = line.Split(' ', '(')[0];
 				inside = SameVersion(named, a_now);
+				group = null;
 				continue;
 			}
 			// the rule of dashes under a version's heading is layout, not news
 			if (!inside || line.Trim() == "" || line.Trim().All(c => c == '-')) {
 				continue;
 			}
-			// NEW / CHANGED / FIXED start a group: a blank line before each but the first keeps the groups apart in the box
-			if (IsGroup(line) && lines.Count > 0) {
-				lines.Add("");
+			// NEW / CHANGED / FIXED start a group, shown only once a line of it follows (an empty group shows nothing)
+			if (IsGroup(line)) {
+				group = line;
+				continue;
+			}
+			if (group != null) {
+				// a blank line before each group but the first keeps the groups apart in the box
+				if (lines.Count > 0) {
+					lines.Add("");
+				}
+				lines.Add(group);
+				group = null;
 			}
 			lines.Add(line);
 		}

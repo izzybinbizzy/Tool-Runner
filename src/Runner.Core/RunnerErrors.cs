@@ -102,13 +102,13 @@ public static class RunnerErrors
 		E("TR-218", "has Mod Organizer come up since", "A run asked Windows to start Mod Organizer and Windows never answered. Nothing on the PC can tell whether that start will still come, so the profile is put back only once it is confirmed to have settled.",
 			"Look whether Mod Organizer came up. Then press \"Put my profile back\" and answer its question (on the command line: restore --late-start-settled); a Mod Organizer that is open is closed before anything is written."),
 		E("TR-219", "the file that keeps what you changed in Mod Organizer during the run", "The changes made in Mod Organizer during a run were kept in a file in the run's backup folder, and that file does not read now (it is in use, locked by another program, or damaged). It may hold the newest changes, so the profile is left as it is, with those changes in it.",
-			"Close any program that has the file open (an editor, a backup or sync tool), then press \"Put my profile back\" again. A damaged file is set aside the first time: pressing again then puts the profile back without it, and changes made in Mod Organizer during the run may be undone."),
+			"Close any program that has the file open (an editor, a backup or sync tool), then press the same button again (\"Put my profile back\" or \"Undo this run\"). A damaged file is set aside the first time: pressing again then goes ahead without it, and changes made in Mod Organizer during the run may be undone."),
 
 		// ---- the check before a run: a step's own settings and its tool
 		E("TR-301", "no output mod is set|no output folder is set|the terrain LOD folder it reads is not set|no shader cache is set", "A step has no place to put what it makes.",
 			"Open Settings > Steps, pick the step, and fill in its output mod (and its output folder where it has one). A new setup fills these in by itself."),
 		E("TR-302", "is in (or holds)|is (or holds)|(the folder it writes into) holds a program",
-			"A tool's output folder is one of Mod Organizer's own folders, the game's folder, the tool's program folder, a whole drive, or a folder that already holds other files (the player's or Windows').",
+			"A tool's output folder is one of Mod Organizer's folders, the game's folder, the tool's program folder, a whole drive, or a folder that already holds other files (the player's or Windows').",
 			"Give the step a separate empty folder outside those (Settings > Steps > Tool output folder)."),
 		E("TR-303", "no Mod Organizer executable is set for this step|Mod Organizer has no executable called|which does not exist", "The tool is not in Mod Organizer's Executables list under the name the setup uses, or its entry points at a file that is gone.",
 			"Add or correct the tool in Mod Organizer (the gears button > Executables), or let the program add it: New setup > Find my tools. Then press Check (F5)."),
@@ -191,7 +191,7 @@ public static class RunnerErrors
 		E("TR-412", "opened on the player's screen", "A tool that runs hidden showed a window on the screen, so it was ended.",
 			"Run again from this step. If it happens every time, switch \"Hidden\" off for that step in Settings > Steps, so the tool runs in the open."),
 		E("TR-415", "the game shows a box this run does not know|the game's box did not close after its answer was pressed|the game shows a Windows box this step does not answer|the game shows a box this step does not answer|the game stopped at something this step does not know", "A mod, or the game, asked a question the run cannot answer, so the game was closed and the step stopped.",
-			"Start the game by hand once and answer it (many such questions come only once), or switch off that mod's own setting that asks; then run again from this step. " +
+			"Start the game by hand once and answer it (many such questions come only once), or switch off the setting in that mod that asks; then run again from this step. " +
 			"Someone at the PC can also answer it during the run: the window names the box and waits a minute before the step stops."),
 		E("TR-416", "Faster Archives closed the game to ask|Its window is left open: choose|nobody chose for", "Faster Archives closes the game at its start when it finds archives it can repack, and asks in a separate window. That is no crash.",
 			"Choose in its window (Repack now, or Don't offer these again) and run again from this step - or set Settings > Game steps > Faster Archives' repack offer to skip it during the run, and it asks the next time the game is started by hand."),
