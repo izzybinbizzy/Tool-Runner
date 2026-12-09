@@ -20,6 +20,7 @@ public static partial class ToolUpdates
 		["treelodgen"] = new("195679", null, "https://www.nexusmods.com/skyrimspecialedition/mods/195679?tab=files"),
 		["pgpatcher"] = new("120946", null, "https://www.nexusmods.com/skyrimspecialedition/mods/120946?tab=files"),
 		["pandora"] = new("133232", null, "https://www.nexusmods.com/skyrimspecialedition/mods/133232?tab=files"),
+		["nemesis"] = new("60033", null, "https://www.nexusmods.com/skyrimspecialedition/mods/60033?tab=files"),
 		["landscapefixer"] = new("198142", null, "https://www.nexusmods.com/skyrimspecialedition/mods/198142?tab=files"),
 		["acmos"] = new("79205", null, "https://www.nexusmods.com/skyrimspecialedition/mods/79205?tab=files"),
 		["grass"] = new("194151", null, "https://www.nexusmods.com/skyrimspecialedition/mods/194151?tab=files"),
@@ -31,7 +32,7 @@ public static partial class ToolUpdates
 	public sealed record Result(string Step, string Tool, string Yours, string Newest, bool Newer, string Page, string? Problem, int Tools = 1);
 
 	// the line under the rows: every tool a row names is counted, and a row that could not be asked never counts as up to date
-	const string NewerText = "{0} tool(s) have a newer version - download it from its page (Mod Manager Download), then open the tool once and learn its settings again.";
+	const string NewerText = "{0} tool(s) have a newer version - download it from its page (Mod Manager Download), then open the tool once and set it up again.";
 	const string NotCheckedText = "{0} tool(s) could not be checked - see their rows; the others are up to date.";
 	const string UpToDateText = "Every tool is up to date.";
 

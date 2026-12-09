@@ -32,7 +32,9 @@
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
 
-    <!-- header: the name, the setup, the panels; three columns so nothing is cut off down to the smallest window -->
+    <!-- header: the buttons on the left, the setup and its MO2 profile in the middle, the name on the right. The right side is held
+         as wide as the left where the window has the room (HeadRight's least width, set as the window is sized), so the middle
+         stands in the middle; nothing is cut off down to the smallest window -->
     <Border Grid.Row="0" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="20,10">
       <Grid>
         <Grid.ColumnDefinitions>
@@ -40,20 +42,18 @@
           <ColumnDefinition Width="*"/>
           <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
-        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-          <Image Source="{DynamicResource Logo}" Width="30" Height="30" Margin="0,0,12,0" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Tool Runner"/>
-          <TextBlock Text="TOOL RUNNER" Style="{StaticResource H1}" VerticalAlignment="Center"/>
+        <StackPanel Grid.Column="0" x:Name="HeadLeft" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button Content="Compact _view" Style="{StaticResource Nav}" Click="Compact_Click"
+                  ToolTip="A small window for a second screen: the step, the clock, the progress bar and Stop. The main window waits on the taskbar until its Main window button (Ctrl+J)" AutomationProperties.AcceleratorKey="Ctrl+J"/>
+          <Button Content="T_ools" Style="{StaticResource Nav}" Click="Tools_Click" ToolTip="Set up each tool of this setup, check them, or try a dry run"/>
+          <Button Content="_Queue" Style="{StaticResource Nav}" Click="Queue_Click" ToolTip="Run several setups one after another"/>
+          <Button Content="_Settings" Style="{StaticResource Nav}" Click="Settings_Click" ToolTip="Settings and run history (Ctrl+,)" AutomationProperties.AcceleratorKey="Ctrl+Comma"/>
         </StackPanel>
-        <Grid Grid.Column="1" VerticalAlignment="Center" Margin="24,0,12,0">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto"/>
-            <ColumnDefinition Width="*" MaxWidth="300"/>
-            <ColumnDefinition Width="Auto"/>
-          </Grid.ColumnDefinitions>
-          <TextBlock Grid.Column="0" Text="Setup" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"
+        <StackPanel Grid.Column="1" x:Name="HeadMiddle" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="16,0">
+          <TextBlock Text="Setup" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"
                      Visibility="{Binding Roomy, Converter={StaticResource Vis}}"/>
-          <ComboBox Grid.Column="1" x:Name="SetupBox" ItemsSource="{Binding Setups}" SelectedItem="{Binding SelectedSetup}" DisplayMemberPath="Name" MinWidth="120"
-                    HorizontalAlignment="Stretch" AutomationProperties.Name="Setup" IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}"
+          <ComboBox x:Name="SetupBox" ItemsSource="{Binding Setups}" SelectedItem="{Binding SelectedSetup}" DisplayMemberPath="Name" MinWidth="120" MaxWidth="240"
+                    AutomationProperties.Name="Setup" IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}"
                     ToolTip="The setup shown. Right-click to copy or rename it">
             <ComboBox.ContextMenu>
               <ContextMenu>
@@ -62,15 +62,17 @@
               </ContextMenu>
             </ComboBox.ContextMenu>
           </ComboBox>
-          <Button Grid.Column="2" Content="_New setup" Style="{StaticResource Ghost}" Margin="8,0,0,0" Click="NewSetup_Click" ToolTip="Make a setup for an MO2 profile (Ctrl+N)"
+          <TextBlock Text="Profile" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="14,0,8,0"
+                     Visibility="{Binding Roomy, Converter={StaticResource Vis}}"/>
+          <ComboBox x:Name="ProfileBox" ItemsSource="{Binding Profiles}" SelectedItem="{Binding ShownProfile}" MinWidth="110" MaxWidth="200"
+                    AutomationProperties.Name="MO2 profile" IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}" SelectionChanged="Profile_Changed"
+                    ToolTip="The MO2 profile of this setup. Pick another profile to show its setup"/>
+          <Button Content="_New setup" Style="{StaticResource Ghost}" Margin="10,0,0,0" Click="NewSetup_Click" ToolTip="Make a setup for an MO2 profile (Ctrl+N)"
                   IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}" AutomationProperties.AcceleratorKey="Ctrl+N"/>
-        </Grid>
-        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-          <Button Content="_Check" Style="{StaticResource Nav}" Command="{Binding CheckCommand}" ToolTip="Checks every tool and setting before a run, and looks for updates (F5)"
-                  AutomationProperties.AcceleratorKey="F5"/>
-          <Button Content="T_ools" Style="{StaticResource Nav}" Click="Tools_Click" ToolTip="Set up each tool of this setup - the settings are kept for every run"/>
-          <Button Content="_Queue" Style="{StaticResource Nav}" Click="Queue_Click" ToolTip="Run several setups one after another"/>
-          <Button Content="_Settings" Style="{StaticResource Nav}" Click="Settings_Click" ToolTip="Settings, run history and themes (Ctrl+,)" AutomationProperties.AcceleratorKey="Ctrl+Comma"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2" x:Name="HeadRight" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+          <TextBlock Text="TOOL RUNNER" Style="{StaticResource H1}" VerticalAlignment="Center"/>
+          <Image Source="{DynamicResource Logo}" Width="30" Height="30" Margin="12,0,0,0" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Tool Runner"/>
         </StackPanel>
       </Grid>
     </Border>
@@ -311,11 +313,7 @@
                       IsEnabled="{Binding IsRunning}" ToolTip="Lets the running step finish, then puts your profile back"/>
               <Button Content="Stop _now" Style="{StaticResource Danger}" Command="{Binding StopNowCommand}" Margin="0,0,8,8"
                       IsEnabled="{Binding IsRunning}" ToolTip="Closes the tool at once and puts your profile back"/>
-              <Button Content="Dr_y run" Style="{StaticResource Ghost}" Command="{Binding DryRunCommand}" Margin="0,0,8,8"
-                      ToolTip="Goes through everything a start would meet and then do - the check, what is switched off, what is built, the room on disk. Nothing is started and nothing is changed (Ctrl+D)"
-                      AutomationProperties.AcceleratorKey="Ctrl+D"/>
-              <Button Content="Compact _view" Style="{StaticResource Ghost}" Click="Compact_Click" Margin="0,0,8,8"
-                      ToolTip="A small window for a second screen: the step, the clock, the progress bar and Stop (Ctrl+J)" AutomationProperties.AcceleratorKey="Ctrl+J"/>
+              <!-- (Dry run and Check are in the Tools box; Compact view is at the top) -->
               <!-- the last run failed or was stopped: run it again from the step it stopped at -->
               <Button Content="{Binding RetryText}" Style="{StaticResource Ghost}" Command="{Binding RetryCommand}" Margin="0,0,8,8"
                       Visibility="{Binding RetryFrom, Converter={StaticResource NotEmpty}}"
@@ -385,12 +383,12 @@
             <Button DockPanel.Dock="Right" x:Name="LogPop" Content="Pop ou_t" Style="{StaticResource Ghost}" Click="LogPop_Click" Margin="8,0,0,0"
                     ToolTip="The log in a separate window: size it, move it to another screen (Ctrl+L)" AutomationProperties.AcceleratorKey="Ctrl+L"/>
             <Button DockPanel.Dock="Right" x:Name="LogHide" Content="Hide" Style="{StaticResource Ghost}" Click="LogHide_Click" Margin="14,0,0,0"
-                    ToolTip="Hides the log here; the cards above take its room"/>
+                    ToolTip="Hides the log; the cards above take its room"/>
             <CheckBox DockPanel.Dock="Right" x:Name="Follow" Content="Follow" IsChecked="True" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
                       ToolTip="Keeps the newest line in view"/>
-            <CheckBox DockPanel.Dock="Right" Content="Detailed" IsChecked="{Binding DetailedLog}" Margin="0,0,14,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
+            <CheckBox DockPanel.Dock="Right" x:Name="LogDetailed" Content="Detailed" IsChecked="{Binding DetailedLog}" Margin="0,0,14,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
                       ToolTip="Every line of the run, for finding a fault. Unticked: the run step by step in plain words."/>
-            <TextBlock Text="LOG" Style="{StaticResource H2}" Margin="0" VerticalAlignment="Center"/>
+            <TextBlock x:Name="LogTitle" Text="LOG" Style="{StaticResource H2}" Margin="0" VerticalAlignment="Center"/>
           </DockPanel>
           <local:LogView x:Name="LogBox" FontFamily="{DynamicResource MonoFont}" FontSize="{DynamicResource SizeLog}"
                    Background="{DynamicResource Panel}" Foreground="{DynamicResource Text}" BorderBrush="{DynamicResource Line}"

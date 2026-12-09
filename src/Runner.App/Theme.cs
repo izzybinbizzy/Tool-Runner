@@ -450,12 +450,29 @@ public static class Theme
 		return mine == s_asked ? Apply(a_name, read, true) : null;
 	}
 
+	// every look applied, by any route (a pick, Windows' high contrast followed)
+	static int s_applied;
+
+	// The look in use applied again, so its own fonts come back after a font pick. Any look applied while its file is read has
+	// applied the picked font already (Applied), so this one is then left out: a newer look - Windows' high contrast followed, or a
+	// theme the player picked - is never replaced by the one in use when the font was picked
+	public static async Task ReapplyAsync()
+	{
+		var applied = s_applied;
+		var name = Current;
+		var read = name == Default ? null : await Task.Run(() => ReadTheme(name));
+		if (applied == s_applied) {
+			Apply(name, read, false);
+		}
+	}
+
 	// applies the theme by its name; returns what did not read (empty = all of it). a_keep: remembered for the next start
 	public static List<string> Apply(string a_name, bool a_keep = true) => Apply(a_name, a_name == Default ? null : ReadTheme(a_name), a_keep);
 
 	static List<string> Apply(string a_name, Read? a_read, bool a_keep)
 	{
 		Reset();
+		++s_applied;
 		var problems = new List<string>();
 		if (a_name != Default) {
 			if (a_read?.Json == null) {

@@ -131,6 +131,47 @@ public static class Engine
 		}
 	}
 
+	// One start's own answer, by the number of the process that was started (an AI assistant's start, Mcp): what a run or retry
+	// that was refused before it made a record printed, with its exit code. The shared refusal file is written only by some
+	// refusals (retry's own are not), and a start that ended with neither read as "started and ended already"
+	static string StartResultFile(int a_pid) => Path.Combine(AppPaths.Runs, $"start {a_pid}.txt");
+
+	public static void WriteStartResult(int a_exit, string a_why)
+	{
+		try {
+			Directory.CreateDirectory(AppPaths.Runs);
+			Files.WriteAtomic(StartResultFile(Environment.ProcessId), $"{a_exit}\n{a_why}");
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// (the refusal was printed, and the shared refusal file may still say it; the asker then reads "ended already")
+		}
+		// old answers go after this one is written: a day old, no start is still waiting on it; one that cannot go now goes next time
+		try {
+			foreach (var old in Directory.EnumerateFiles(AppPaths.Runs, "start *.txt").Where(f => File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddDays(-1)).ToList()) {
+				try {
+					File.Delete(old);
+				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				}
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+		}
+	}
+
+	// that start's answer, written since a_since (a number Windows gave to an earlier process never answers for this one)
+	public static (int Exit, string Why)? StartResult(int a_pid, DateTime a_since)
+	{
+		var file = StartResultFile(a_pid);
+		try {
+			if (!File.Exists(file) || File.GetLastWriteTimeUtc(file) < a_since.ToUniversalTime().AddSeconds(-5)) {
+				return null;
+			}
+			var text = Files.ReadSharedText(file);
+			var cut = text.IndexOf('\n');
+			return cut > 0 && int.TryParse(text[..cut], InvariantCulture, out var exit) ? (exit, text[(cut + 1)..].Trim()) : null;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return null;
+		}
+	}
+
 	// every run record, newest first (read again only where a record changed)
 	public static List<Journal> Runs() => Cache.Read();
 

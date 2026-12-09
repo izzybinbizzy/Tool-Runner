@@ -139,7 +139,7 @@ public sealed class Setup
 		}
 		step["on"] = false;
 		settings["pglite_unticked"] = true;
-		return "PGLite is ticked in this profile, so the PGPatcher step was switched off (PG Lite does that work while you play). Tick PGPatcher again to run it anyway.";
+		return "PGLite is ticked in this profile, so the PGPatcher step was switched off (PGLite does that work in the game). With PBR textures and DynDOLOD, tick it again: it then makes only the files DynDOLOD needs.";
 	}
 
 	public JsonObject? StepSettings(string a_key) => Steps.FirstOrDefault(s => s.Key == a_key)?.Settings;
@@ -345,6 +345,9 @@ public sealed class Setup
 	// A setup that came from somewhere else never starts a program on this PC that the player did not point it at, and never
 	// allows an add-on for them: every program path it names is taken out (Mod Organizer's and each step's), and with it every
 	// add-on step's approval and the setting that turns the add-on question off. Returns what went, in words
+	// the player's leave for an AI assistant to drive the setup (Runner.App's Mcp): never brought in with a setup from elsewhere
+	public const string AiSetting = "aiControl";
+
 	public List<string> TakeOutWhatStartsPrograms()
 	{
 		var gone = new List<string>();
@@ -354,6 +357,9 @@ public sealed class Setup
 		}
 		if (Root.Remove(AddOns.NoAskSetting)) {
 			gone.Add($"the setting that allows every add-on without asking ({AddOns.NoAskSetting})");
+		}
+		if (Root.Remove(AiSetting)) {
+			gone.Add($"the setting that lets an AI assistant use the setup ({AiSetting})");
 		}
 		foreach (var s in Steps) {
 			foreach (var (key, value) in s.Settings.ToList()) {

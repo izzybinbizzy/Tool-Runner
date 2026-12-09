@@ -66,8 +66,13 @@ public partial class MainWindow : Window
 			StartsBox(a_name, a_lines, a_yes => allowed = a_yes).ShowDialog();
 			return allowed;
 		};
-		// the header drops the word "Setup" where the window is narrow
-		SizeChanged += (_, e) => _vm.Roomy = e.NewSize.Width >= 1100;
+		// the header drops the words "Setup" and "Profile" where the window is narrow, and keeps its middle in the middle where it can
+		SizeChanged += (_, e) => {
+			_vm.Roomy = e.NewSize.Width >= 1100;
+			Dispatcher.BeginInvoke(DispatcherPriority.Loaded, BalanceHeader);
+		};
+		HeadLeft.SizeChanged += (_, _) => BalanceHeader();
+		HeadMiddle.SizeChanged += (_, _) => BalanceHeader();
 		_vm.Freed += () => {
 			if (_closeWhenFree) {
 				_closeWhenFree = false;
@@ -97,11 +102,46 @@ public partial class MainWindow : Window
 		IsVisibleChanged += (_, _) => SeenOrNot();
 		_vm.WantsLook += Wake;
 		_vm.SetupShown += SettingsFollow;
+		_vm.SetupShown += WatchMo2;
+		// (the first setup was shown before this window listened)
+		WatchMo2();
+		Closed += (_, _) => {
+			++_mo2WatchAsked;
+			_mo2Watch?.Dispose();
+		};
+		// what a run or the window's own work wrote into Mod Organizer's files is no news once it has ended
+		_vm.Freed += Mo2Free;
+		// a run that ended, a start that ended without one (refused at its checks, or never answered) and a queue that ended:
+		// looked at once the poll that changed it has set every part of the run's state, so a start that became a run is not read
+		// as free in between
+		_vm.PropertyChanged += (_, e) => {
+			if (e.PropertyName is nameof(MainViewModel.IsRunning) or nameof(MainViewModel.Starting) or nameof(MainViewModel.QueueText)) {
+				Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => {
+					if (!_vm.Busy) {
+						Mo2Free();
+					}
+				});
+			}
+		};
 		// the off-screen pictures show a made-up run: nothing is watched for them
 		if (!App.Headless) {
 			_watch = new RunsWatch(AppPaths.Runs, Wake);
 		}
 		SayFooter();
+		// The log takes the mouse wheel only once the pointer has rested on it a moment (LogWheelWait): a wheel turned while the
+		// pointer only passes over it scrolls the cards on, as it did above the log. Each turn passed on starts the wait again; a
+		// turn the cards cannot follow (all in view, or at their end that way) goes to the log at once
+		var logHover = new System.Diagnostics.Stopwatch();
+		LogBox.MouseEnter += (_, _) => logHover.Restart();
+		LogBox.MouseLeave += (_, _) => logHover.Reset();
+		LogBox.PreviewMouseWheel += (_, e) => {
+			if (!PassWheel(logHover.IsRunning ? logHover.Elapsed : TimeSpan.Zero) || !CardsCanMove(CardsScroll.VerticalOffset, CardsScroll.ScrollableHeight, e.Delta)) {
+				return;
+			}
+			e.Handled = true;
+			logHover.Restart();
+			CardsScroll.ScrollToVerticalOffset(CardsScroll.VerticalOffset - e.Delta * 0.4);
+		};
 		PreviewKeyDown += OnKeys;
 		// the program in front or not, whichever of its windows it is (Settings and History are windows of their own)
 		if (Application.Current is { } app) {
@@ -138,13 +178,147 @@ public partial class MainWindow : Window
 
 	public void Say(string a_text) => _vm.Say(a_text, "warn");
 
-	// the keys line at the foot and its tip, in the window's language (the version and the data folder put into them)
-	public const string FooterText = "Ctrl+K commands  ·  Ctrl+Enter start  ·  F5 check  ·  Ctrl+D dry run  ·  Ctrl+H history  ·  Ctrl+L log  ·  Ctrl+J compact  ·  Ctrl+T themes  ·  Ctrl+, settings   ·   version {0}";
+	// the version at the foot and its tip, in the window's language (the version and the data folder put into them). The keys are
+	// listed in Settings (KeyList), not at the foot
+	public const string FooterText = "version {0}";
+
+	// every key of the window and what it does: Settings' Keys page lists them
+	public static readonly IReadOnlyList<(string Keys, string What)> KeyList = [
+		("Ctrl+K", "Commands: type to find any action or setting"),
+		("Ctrl+Enter", "Start"),
+		("F5", "Check"),
+		("Ctrl+D", "Dry run"),
+		("Ctrl+J", "Compact view"),
+		("Ctrl+L", "Log in a separate window"),
+		("Ctrl+H", "History"),
+		("Ctrl+M", "MO2 Changelog"),
+		("Ctrl+T", "Themes"),
+		("Ctrl+,", "Settings"),
+		("Ctrl+N", "New setup"),
+		("Ctrl+F", "Find in the settings (in Settings)"),
+		("Alt+Up, Alt+Down", "Move the selected step"),
+	];
 
 	public void SayFooter()
 	{
 		Footer.Text = WindowWords.Format(FooterText, AppVersion);
 		Footer.ToolTip = WindowWords.Format("Data folder: {0}", AppPaths.Data);
+	}
+
+	// ---------------------------------------------------------------- Mod Organizer changed while the window is open
+	// Settings' switch: a line at the foot says so when the window reads Mod Organizer again after a change made there
+	public const string Mo2NoticeKey = "mo2.changes.notice";
+	Mo2Watch? _mo2Watch;
+
+	// each watch asked for (a later setup shown, or the window closed, overtakes one whose Mod Organizer is still being read)
+	int _mo2WatchAsked;
+
+	// the shown setup's profile and Mod Organizer's ini watched (again for each setup shown). Mod Organizer's ini is read off the
+	// window's thread (a slow drive never holds the window); the watch starts only if that setup is still the one shown
+	// A watch of the same files (the same setup read again, after a refresh) stays as it is while the ini is read and after: put
+	// down and made anew, a change made in between would be taken in unseen, and one still settling would be lost
+	async void WatchMo2()
+	{
+		var asked = ++_mo2WatchAsked;
+		if (App.Headless || _vm.Setup is not { Mo2Exe.Length: > 0 } s || s.Profile == "") {
+			StopWatchingMo2();
+			return;
+		}
+		try {
+			var mo2 = await Task.Run(() => Mo2Instance.Load(s.Mo2Exe, s.Mo2Instance));
+			if (asked != _mo2WatchAsked || !ReferenceEquals(_vm.Setup, s)) {
+				return;
+			}
+			var dir = mo2.ProfileDir(s.Profile);
+			if (_mo2Watch?.Watches(dir, mo2.IniPath) == true) {
+				return;
+			}
+			StopWatchingMo2();
+			_mo2Watch = new Mo2Watch(dir, mo2.IniPath, Mo2Changed);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException) {
+			// a Mod Organizer that does not read: the Refresh button in Tools and the look on coming to the front still read it
+			if (asked == _mo2WatchAsked) {
+				StopWatchingMo2();
+			}
+		}
+	}
+
+	void StopWatchingMo2()
+	{
+		_mo2Watch?.Dispose();
+		_mo2Watch = null;
+	}
+
+	// a change made in Mod Organizer itself: the steps, their last runs and the profiles are read again. The program's own changes
+	// (a run, a tool opened to set it up) are no news
+	void Mo2Changed()
+	{
+		// while the program works its own writes cannot be told from the player's: the steps are read again once it is done,
+		// without the notice (a change of the player's made meanwhile is not lost)
+		if (_vm.Busy || _vm.InHand != "") {
+			_mo2Pending = true;
+			return;
+		}
+		_ = RefreshFromMo2(UiState.Flag(Mo2NoticeKey, true));
+	}
+
+	// a change seen while the program worked
+	bool _mo2Pending;
+
+	// the window is free again: what it wrote is known from here, and a change seen meanwhile is read
+	void Mo2Free()
+	{
+		// a change still settling may be the player's (the program's own writes cannot be told from it): read the steps again
+		if (_mo2Watch?.Settling == true) {
+			_mo2Pending = true;
+		}
+		_mo2Watch?.Rebase();
+		if (_mo2Pending && !_vm.Busy && _vm.InHand == "") {
+			_mo2Pending = false;
+			_ = RefreshFromMo2(false);
+		}
+	}
+
+	// Tools' Refresh, and a change seen in Mod Organizer: everything the window shows of Mod Organizer read again
+	public async Task RefreshFromMo2(bool a_say)
+	{
+		if (_vm.Busy) {
+			_vm.Say(WindowWords.Word("A run is going - Mod Organizer is read again when it has ended."), "warn");
+			return;
+		}
+		// the setup and its runs are read off the window's thread: a slow drive never holds the window
+		if (!await _vm.LoadStepsOffThread()) {
+			// a run began while they were read: read again once it has ended (another setup shown has read its own)
+			_mo2Pending |= _vm.Busy;
+			return;
+		}
+		if (a_say) {
+			_vm.Say(WindowWords.Word("Mod Organizer changed: the steps were read again."), "good");
+		}
+	}
+
+	// the Tools box opened again (after its Refresh)
+	public void OpenTools() => Tools_Click(this, new RoutedEventArgs());
+
+	// how long the pointer rests on the log before the log takes the mouse wheel; before that the wheel scrolls the cards
+	public static readonly TimeSpan LogWheelWait = TimeSpan.FromSeconds(1.2);
+
+	// the wheel goes past the log to the cards: the pointer has not rested on the log long enough yet
+	public static bool PassWheel(TimeSpan a_rested) => a_rested < LogWheelWait;
+
+	// the cards can scroll the way the wheel turned (up: a positive turn)
+	public static bool CardsCanMove(double a_offset, double a_scrollable, int a_delta) =>
+		a_delta > 0 ? a_offset > 0.5 : a_delta < 0 && a_offset < a_scrollable - 0.5;
+
+	// The header's right side (the name) as wide as its left (the buttons) where the window has the room for both and the middle:
+	// the setup and its profile then stand in the window's middle. Too narrow, the right side is as wide as the name alone
+	void BalanceHeader()
+	{
+		var room = ((FrameworkElement)HeadLeft.Parent).ActualWidth;
+		HeadRight.MinWidth = 0;
+		HeadRight.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+		var need = 2 * Math.Max(HeadLeft.ActualWidth, HeadRight.DesiredSize.Width) + HeadMiddle.ActualWidth + HeadMiddle.Margin.Left + HeadMiddle.Margin.Right;
+		HeadRight.MinWidth = room > 0 && need <= room ? HeadLeft.ActualWidth : 0;
 	}
 
 	// nothing moves in a window nobody sees (minimized, or put away while a run goes) - unless the compact view shows the run:
@@ -632,10 +806,18 @@ public partial class MainWindow : Window
 	void ShowLogHere(bool a_show)
 	{
 		LogBox.Visibility = a_show ? Visibility.Visible : Visibility.Collapsed;
+		// Hidden, the whole log goes down to one small button at the right ("Show the log"): its heading, ticks and Pop out go
+		// with it (in a window of its own, Pop out's Bring back stays - the log is out, not hidden)
+		var heading = a_show || _logWindow != null ? Visibility.Visible : Visibility.Collapsed;
 		Follow.Visibility = a_show ? Visibility.Visible : Visibility.Collapsed;
+		LogDetailed.Visibility = heading;
+		LogTitle.Visibility = heading;
+		LogPop.Visibility = heading;
+		LogHide.Visibility = _logWindow != null ? Visibility.Collapsed : Visibility.Visible;
+		LogHead.Margin = a_show || _logWindow != null ? new Thickness(0, 0, 0, 6) : new Thickness(0);
 		// (set after the window was put into its language: said in it here)
-		LogHide.Content = WindowWords.Word(a_show ? "Hide" : "Show");
-		LogHide.ToolTip = WindowWords.Word(a_show ? "Hides the log here; the cards above take its room" : "Shows the log here again");
+		LogHide.Content = WindowWords.Word(a_show ? "Hide" : "Show the log");
+		LogHide.ToolTip = WindowWords.Word(a_show ? "Hides the log; the cards above take its room" : "Shows the log here again");
 		NowRow.Height = a_show ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
 		// With the cards' room theirs to fill, they are at least as tall as that room (the run's card takes what is over);
 		// holding more than fits, they scroll as one. With the log shown they are as tall as they need
@@ -1257,9 +1439,9 @@ public partial class MainWindow : Window
 	}
 
 	// the off-screen pictures: that box as it shows before a first run, with made-up tools, one of them set up already
-	public Window DemoToolsBox() => ToolsDialog.Make(this, _vm, _vm.Setup ?? Setup.FromJson([], "My Profile.json"), [
+	public Window DemoToolsBox(bool a_beforeFirstRun = true) => ToolsDialog.Make(this, _vm, _vm.Setup ?? Setup.FromJson([], "My Profile.json"), [
 		new("xlodgen", "xLODGen", null), new("texgen", "TexGen", new ToolSettings.Learned { At = new DateTime(2026, 10, 27, 20, 14, 0, DateTimeKind.Local), Files = [new()] }),
-		new("dyndolod", "DynDOLOD", null), new("pandora", "Pandora", null)], true, out _);
+		new("dyndolod", "DynDOLOD", null, false, ["xLODGen"]), new("pandora", "Pandora", null)], a_beforeFirstRun, out _);
 
 	// ---------------------------------------------------------------- a new version of the program itself
 	// The first start of another version than the last one started here: its own lines of the changelog, and every setup key it
@@ -1449,7 +1631,58 @@ public partial class MainWindow : Window
 		WindowWords.Word("Allow it only if you trust where the setup came from. A setup file from another player is brought in safely with New setup > Import a setup file, which takes all of this out."),
 		"Allow it", "Not now", a_done);
 
-	void NewSetup_Click(object a_s, RoutedEventArgs a_e)
+	void NewSetup_Click(object a_s, RoutedEventArgs a_e) => MakeSetup(null);
+
+	// Another profile picked in the header's list: its setup is shown; a profile with no setup yet is offered one, made in the New
+	// setup box with that profile picked. Not taken, the list goes back to the shown setup's profile
+	async void Profile_Changed(object a_s, SelectionChangedEventArgs a_e)
+	{
+		if (_vm.FillingProfiles || _vm.IsRunning || _vm.Setup is not { } setup || ProfileBox.SelectedItem is not string picked ||
+		    string.Equals(picked, setup.Profile, StringComparison.OrdinalIgnoreCase)) {
+			return;
+		}
+		// Mod Organizer and the setup files are read off the window's thread; what comes back counts only while the same setup is
+		// shown and the same profile picked
+		bool Picked() => ReferenceEquals(_vm.Setup, setup) && ProfileBox.SelectedItem as string == picked;
+		bool Still() => Picked() && !_vm.Busy;
+		// a run started meanwhile runs the shown setup: the list shows that setup's profile again (a newer pick is left alone)
+		void RunOvertook()
+		{
+			if (Picked() && _vm.Busy) {
+				_vm.ShowSetupProfile();
+			}
+		}
+		var (exe, instance) = (setup.Mo2Exe, setup.Mo2Instance);
+		var setups = _vm.Setups.ToList();
+		SetupItem? found;
+		try {
+			found = await Task.Run(() => MainViewModel.FindFor(setups, exe, Mo2Instance.Load(exe, instance).BaseDir, picked));
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException) {
+			if (Still()) {
+				_vm.Say("Mod Organizer could not be read: " + e.Message, "bad");
+				_vm.ShowSetupProfile();
+			}
+			RunOvertook();
+			return;
+		}
+		if (!Still()) {
+			RunOvertook();
+			return;
+		}
+		if (found != null) {
+			_vm.SelectedSetup = found;
+			return;
+		}
+		// (asked once the list has closed: a box opened inside its own change leaves it half open)
+		_ = Dispatcher.BeginInvoke(() => {
+			if (Ask.Show(this, "No setup for this profile yet", WindowWords.Format("The profile {0} has no setup yet. Make one now?", picked), "Make a setup", "Not now")) {
+				MakeSetup((setup.Mo2Exe, setup.Mo2Instance, picked));
+			}
+			_vm.ShowSetupProfile();
+		});
+	}
+
+	void MakeSetup((string Exe, string? Instance, string Profile)? a_for)
 	{
 		if (_vm.IsRunning) {
 			_vm.Say("A run is going - make the setup when it has ended.", "bad");
@@ -1459,7 +1692,7 @@ public partial class MainWindow : Window
 			_vm.Say(_vm.WhyNotWriting("made")!, "bad");
 			return;
 		}
-		var made = NewSetupDialog.Run(this, out var imported);
+		var made = NewSetupDialog.Run(this, out var imported, a_for);
 		if (made != null) {
 			_vm.LoadSetups(made);
 			// made here by the player: what it starts is theirs, and is not asked about at its first START. One brought in from

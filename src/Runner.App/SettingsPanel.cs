@@ -16,6 +16,7 @@ public static class SettingsPanel
 		["output_mod"] = "Output mod",
 		["then_move_to_mod"] = "Output mod",
 		["output_dir"] = "Tool output folder",
+		["into_mod"] = "Move the output into its mod after (off: it stays in the output folder)",
 		["deadline_min"] = "Give up after (minutes)",
 		["enable_during"] = "Mods switched ON while it runs (one per line)",
 		["disable_during"] = "Mods switched OFF while it runs (one per line)",
@@ -77,7 +78,40 @@ public static class SettingsPanel
 	// an edit not saved yet (the window asks before Settings closes over it)
 	public static bool HasChanges { get; private set; }
 
-	static void Changed() => HasChanges = true;
+	static void Changed()
+	{
+		HasChanges = true;
+		s_showChanged?.Invoke();
+	}
+
+	// the drawing on screen: Save and Undo changes come on with the first change
+	static Action? s_showChanged;
+
+	// Every setting the drawing on screen shows: where it is kept, the value it held when drawn, its name, and whether it is typed
+	// into a box - so the box before a save names exactly what the save writes over
+	static readonly List<(JsonObject Obj, string Key, string? Before, string Label, bool Typed)> s_shown = [];
+	// the typed settings the player typed into since the drawing: a save writes a typed value the way it keeps one (a whole
+	// number as one, a path without its quotes, a list without empty lines), so one never typed into is no change of theirs
+	static readonly HashSet<string> s_typedIn = new(StringComparer.Ordinal);
+
+	// the setting's name as the box before a save says it
+	static string Shown(JsonObject a_obj, string a_key, JsonNode? a_wouldWrite, string a_label, string? a_step, bool a_typed = false)
+	{
+		var label = a_step == null ? WindowWords.Word(a_label) : WindowWords.Word(StepCatalog.Name(a_step)) + ": " + WindowWords.Word(a_label);
+		s_shown.Add((a_obj, a_key, a_wouldWrite?.ToJsonString(), label, a_typed));
+		return label;
+	}
+
+	// a typed setting the player typed into
+	static void TypedIn(string a_label)
+	{
+		s_typedIn.Add(a_label);
+		Changed();
+	}
+
+	// the names of the settings whose value differs from what it was when Settings was drawn (each named once)
+	static List<string> ChangedNames() =>
+		[.. s_shown.Where(s => (!s.Typed || s_typedIn.Contains(s.Label)) && s.Obj[s.Key]?.ToJsonString() != s.Before).Select(s => s.Label).Distinct(StringComparer.Ordinal)];
 
 	// The setup's file the settings shown were opened for (null: none). The window stays open while another setup is picked
 	// in the main window: what it shows is then another setup's than the one picked.
@@ -115,7 +149,7 @@ public static class SettingsPanel
 			("disable_during", JsonValueKind.Array, "none"), .. OfferOfFasterArchives],
 		["pgpatcher"] = [("pglite_check", JsonValueKind.False, "off"), ("settings", JsonValueKind.String, "none"), ("live_settings", JsonValueKind.String, StepsOwn), ("pgpatcher_mod", JsonValueKind.String, StepsOwn),
 			("args", JsonValueKind.String, "--autostart"), ("disable_during", JsonValueKind.Array, "none")],
-		["xlodgen"] = [("min_files", JsonValueKind.Number, "100"), ("args", JsonValueKind.String, StepsOwn), .. ModsWhileItRuns],
+		["xlodgen"] = [("min_files", JsonValueKind.Number, "100"), (ToolRunner.Steps.XLodGenStep.IntoModSetting, JsonValueKind.True, "on"), ("args", JsonValueKind.String, StepsOwn), .. ModsWhileItRuns],
 		["acmos"] = [("hidden", JsonValueKind.True, "on"), ("min_files", JsonValueKind.Number, "100"), ("roads", JsonValueKind.String, StepsOwn), ("exe", JsonValueKind.String, StepsOwn)],
 		["treelodgen"] = [("preset", JsonValueKind.String, "none"), ("extra_args", JsonValueKind.Array, "none"), .. ModsWhileItRuns],
 		["texgen"] = [("min_files", JsonValueKind.Number, "1"), ("start_buttons", JsonValueKind.Array, StepsOwn), ("args", JsonValueKind.String, StepsOwn), .. ModsWhileItRuns],
@@ -124,6 +158,7 @@ public static class SettingsPanel
 		["anvillod"] = [("preset", JsonValueKind.String, "high"), ("skse_dll", JsonValueKind.String, "1170"), ("min_files", JsonValueKind.Number, "50"), ("extra_args", JsonValueKind.Array, "none"), .. ModsWhileItRuns],
 		["landscapefixer"] = [("min_files", JsonValueKind.Number, "3"), ("args", JsonValueKind.String, "none"), .. ModsWhileItRuns],
 		["pandora"] = [("args", JsonValueKind.String, "--auto_run --auto_close"), .. ModsWhileItRuns],
+		["nemesis"] = [.. ModsWhileItRuns],
 		["synthesis"] = [("build_min", JsonValueKind.Number, "15"), ("exe_path", JsonValueKind.String, StepsOwn), ("disable_during", JsonValueKind.Array, "none")],
 	};
 
@@ -345,6 +380,9 @@ public static class SettingsPanel
 		var drawing = ++s_drawing;
 		s_openedFor = a_vm.Setup?.File;
 		s_errors = null;
+		s_shown.Clear();
+		s_typedIn.Clear();
+		s_showChanged = null;
 		if (a_vm.Setup == null) {
 			// the program's own new-version look happens with no setup too, so its switch is here as well
 			var none = new StackPanel();
@@ -369,8 +407,9 @@ public static class SettingsPanel
 			pages.Add((a_name, p));
 			return p;
 		}
+		// (each page holds what a player sets; what is set rarely, and every command line, is on Advanced)
 		StackPanel setupPage = Page("Setup"), runPage = Page("Run"), gamePage = Page("Game steps"), backupPage = Page("Backups"), alertPage = Page("Alerts"),
-			stepPage = Page("Steps"), toolPage = Page("Tools"), commandPage = Page("Command line"), changesPage = Page("MO2 Changelog"), programPage = Page("Program");
+			stepPage = Page("Steps"), toolPage = Page("Tools"), programPage = Page("Program"), keysPage = Page("Shortcuts"), advancedPage = Page("Advanced");
 		// (the pages are shown in the window's language and known by their English names)
 		var cats = new ListBox { Width = 168, Margin = new Thickness(0, 0, 16, 0), ItemsSource = pages.Select(p => WindowWords.Word(p.Name)).ToList(), SelectedIndex = s_page < pages.Count ? s_page : 0,
 			VerticalAlignment = VerticalAlignment.Top, BorderThickness = new Thickness(0), Background = System.Windows.Media.Brushes.Transparent };
@@ -422,9 +461,13 @@ public static class SettingsPanel
 			}
 			scroller.ScrollToTop();
 		};
-		var top = new StackPanel();
-		top.Children.Add(find);
-		top.Children.Add(findHint);
+		// the search and its hint, with History and Themes to their right (added below)
+		var top = new Grid();
+		top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+		var findBox = new StackPanel();
+		findBox.Children.Add(find);
+		findBox.Children.Add(findHint);
+		top.Children.Add(findBox);
 
 
 		// a copy another player can import - its steps and options, nothing of this PC
@@ -478,37 +521,15 @@ public static class SettingsPanel
 			Field(stack, apply, "MO2 profile", mo2, "profile"),
 		}.OfType<TextBox>().ToArray();
 		Field(stack, apply, "Backups folder", work, "backups");
-		Field(stack, apply, "Scratch folder (emptied after a run)", work, "scratch");
-		Field(stack, apply, "SKSE log folder (empty = My Games)", work, "skseLogs");
 		stack = gamePage;
 		// the character whose saves the game steps load, picked from the characters of the profile's saves (read off the window's thread)
 		CharacterChoice(stack, apply, work, a_vm.Setup!, mo2Boxes);
-		// ---- Game steps (the rest of that page)
+		// ---- Game steps (the rest of that page; the rarely changed ones are on Advanced)
 		work["quietGame"] ??= false;
-		Field(gamePage, apply, "Run game steps in a small, muted window (your game settings are put back after)", work, "quietGame", JsonValueKind.True);
+		Field(gamePage, apply, "Run game steps in the background", work, "quietGame", JsonValueKind.True);
 		work["copySaves"] ??= true;
 		Field(gamePage, apply, "Back up my saves before a game step", work, "copySaves", JsonValueKind.True);
-		// off unless asked for - it changes the game's own saving switch in the run's game
-		work["forceSave"] ??= false;
-		Field(gamePage, apply, "Force the save when a mod blocks saving (the run's game only)", work, "forceSave", JsonValueKind.True);
-		work["guidedReminderMin"] ??= 0;
-		Field(gamePage, apply, "Remind me when a game step waits for me, every (minutes; 0 = off)", work, "guidedReminderMin", JsonValueKind.Number);
-		// a pop-up of the game is closed at once, whatever it is - a setup may leave the ones the run
-		// does not know to the player instead
-		Choice(gamePage, apply, "A game pop-up the run does not know", work, InGame.UnknownBoxSetting,
-			[("close", "close it at once (named in the log and the notes)"), ("stop", "leave it to me (unanswered, the step stops)")]);
-		work["boxWaitSeconds"] ??= 60;
-		Field(gamePage, apply, "Wait for your answer to a game pop-up that is left to you (seconds)", work, "boxWaitSeconds", JsonValueKind.Number);
 		Choice(gamePage, apply, "Rebuild shader caches", work, "shaderRebuild", [("whenChanged", "when the shader mod changed"), ("always", "every run"), ("never", "never")]);
-		Field(gamePage, apply, "Allow writing into the game folder (only NGIO's grass cache needs it)", work, "gameFolderWrites", JsonValueKind.True);
-		// two mods that put a window of their own in front of a game start (GameMods.cs); each line matters only with that mod ticked
-		Choice(gamePage, apply, "Faster Archives' repack offer", work, FasterArchives.SettingName,
-			[("ask", "wait for my choice in its window"), ("skip", "skip it during the run (it asks in a normal game)")]);
-		// shown as the run reads it (a setup of the first builds may still say it under their old key, and an empty value says
-		// nothing), so a save keeps what the run does today
-		work[Crdw.SettingName] = Crdw.Word(a_vm.Setup!);
-		Choice(gamePage, apply, "Cached Recursive Directory Walk (its pop-up off)", work, Crdw.SettingName,
-			[("changed", "new cache when the run changed files"), ("always", "new cache at every game start"), ("never", "leave it alone - warn me only")]);
 
 		// ---- Run
 		// the preview before a run
@@ -517,8 +538,6 @@ public static class SettingsPanel
 		// on by default - the tools after them build on what the skipped tools made
 		work[Runner.KeepEarlierSetting] ??= true;
 		Field(runPage, apply, "When a run starts at a later step, leave the earlier tools' outputs on (they are not run again)", work, Runner.KeepEarlierSetting, JsonValueKind.True);
-		Field(runPage, apply, "Check on a tool that sits idle for (minutes)", work, "idleMinutes", JsonValueKind.Number);
-		Field(runPage, apply, "Free disk space needed (GB)", work, "minFreeGb", JsonValueKind.Number);
 		// the forecast of the room a run takes: on, a run that will not fit is not started; off, it is only told
 		work["diskForecastStops"] ??= true;
 		Field(runPage, apply, "Do not start a run that will not fit on the disk (off: warn only)", work, "diskForecastStops", JsonValueKind.True);
@@ -527,12 +546,6 @@ public static class SettingsPanel
 		Field(runPage, apply, "Run tools at low priority (smoother PC, slightly longer run)", work, "lowerPriority", JsonValueKind.True);
 		work["keepMo2Open"] ??= false;
 		Field(runPage, apply, "Keep MO2 open during a run (fewer restarts; needs the MO2 Tools menu entry)", work, "keepMo2Open", JsonValueKind.True);
-		// what a run does to the profile besides its steps' own outputs: the LOD outputs that go off with them, and where the
-		// tools' plugins stand in the plugin list afterwards (a new setup writes the tools' own guidance; a player may change
-		// or empty each)
-		Field(runPage, apply, "LOD output mods switched off before the first step (one per line)", work, "lodOutputs", JsonValueKind.Array);
-		Field(runPage, apply, "Plugin places after a run (each: the plugin, then last_master, after:<plugin> or end)", work, "placement", JsonValueKind.Object);
-		Field(runPage, apply, "A plugin's place when a run first ticks it (the plugin: the plugin it goes below)", work, "placeAfter", JsonValueKind.Object);
 
 		// ---- Backups: only the last few runs' kept, as a zip, their size and a clean-up
 		work["keepBackups"] ??= 5;
@@ -547,10 +560,6 @@ public static class SettingsPanel
 		Field(alertPage, apply, "Sound", alerts, "sound", JsonValueKind.True);
 		Field(alertPage, apply, "Flash the taskbar button", alerts, "flash", JsonValueKind.True);
 
-		// ---- MO2 Changelog: a profile only tests use, or test mods, can be left out of the view (nothing is lost)
-		var changes = work["changes"] as JsonObject ?? (JsonObject)(work["changes"] = new JsonObject());
-		Field(changesPage, apply, "Hide these profiles (one per line)", changes, "hideProfiles", JsonValueKind.Array);
-		Field(changesPage, apply, "Hide mods whose name starts with (one per line)", changes, "hideModsStartingWith", JsonValueKind.Array);
 		stack = programPage;
 
 		Head("LANGUAGE");
@@ -583,14 +592,49 @@ public static class SettingsPanel
 		languageRow.Children.Add(makeLanguage);
 		stack.Children.Add(languageRow);
 
-		Head("LOOK");
-		stack.Children.Add(new TextBlock { Text = "Themes and the text size are on the Themes page: every look shown as a picture, one click to use it.",
+		// the window's font over the theme's: kept for the whole program, used at once
+		Head("FONT");
+		stack.Children.Add(new TextBlock { Text = "Fonts made for Skyrim mods and pages. The ones Tool Runner ships are free to share; a font you have installed yourself is listed too.",
 			Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
-		var openThemes = new Button { Content = "Open the themes ...", Style = (Style)a_w.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, ToolTip = "Ctrl+T" };
-		openThemes.Click += (_, _) => a_w.ShowPanel("themes");
-		stack.Children.Add(openThemes);
+		var fontNames = new List<string> { WindowWords.Word(FontPick.ThemesFont) };
+		fontNames.AddRange(FontPick.Offered().Select(f => f.Name));
+		var fonts = new ComboBox { MinWidth = 220, HorizontalAlignment = HorizontalAlignment.Left, ItemsSource = fontNames,
+			SelectedIndex = Math.Max(0, fontNames.FindIndex(n => string.Equals(n, FontPick.Picked, StringComparison.OrdinalIgnoreCase))) };
+		System.Windows.Automation.AutomationProperties.SetName(fonts, "The window's font");
+		fonts.SelectionChanged += async (_, _) => {
+			if (fonts.SelectedIndex >= 0) {
+				await FontPick.Pick(fonts.SelectedIndex == 0 ? "" : fontNames[fonts.SelectedIndex]);
+			}
+		};
+		stack.Children.Add(fonts);
+
+		// a change made in Mod Organizer while the window is open: the steps are read again either way; this says so
+		Head("MOD ORGANIZER");
+		var mo2Notice = new CheckBox { Content = "Tell me when Mod Organizer changes while Tool Runner is open", IsChecked = UiState.Flag(MainWindow.Mo2NoticeKey, true), Margin = new Thickness(0, 0, 0, 4) };
+		mo2Notice.Click += (_, _) => UiState.Set(MainWindow.Mo2NoticeKey, mo2Notice.IsChecked == true);
+		stack.Children.Add(mo2Notice);
 
 		NewVersions(a_w, stack);
+
+		// ---- Shortcuts: every key of the main window, and the command box that finds any action
+		stack = keysPage;
+		var keyGrid = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+		keyGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(230) });
+		keyGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+		foreach (var (keys, what) in MainWindow.KeyList) {
+			keyGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+			var k = new TextBlock { Text = keys, Margin = new Thickness(0, 0, 12, 8) }.Live(TextBlock.ForegroundProperty, "Accent");
+			var w = new TextBlock { Text = what, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+			Grid.SetRow(k, keyGrid.RowDefinitions.Count - 1);
+			Grid.SetRow(w, keyGrid.RowDefinitions.Count - 1);
+			Grid.SetColumn(w, 1);
+			keyGrid.Children.Add(k);
+			keyGrid.Children.Add(w);
+		}
+		stack.Children.Add(keyGrid);
+		var openCommands = new Button { Content = "Open the command box", Style = (Style)a_w.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, ToolTip = "Ctrl+K" };
+		openCommands.Click += (_, _) => a_w.ShowCommands();
+		stack.Children.Add(openCommands);
 
 		// add-ons from other modders, each allowed by the player
 		stack = toolPage;
@@ -697,8 +741,6 @@ public static class SettingsPanel
 		addOnBar.Children.Add(checkAddOn);
 		stack.Children.Add(addOnBar);
 		stack.Children.Add(addOnRows);
-		work[AddOns.NoAskSetting] ??= false;
-		Field(stack, apply, "Do not ask before adding an add-on, or when its file changes", work, AddOns.NoAskSetting, JsonValueKind.True);
 
 		// the program in Mod Organizer's Tools menu
 		if (a_vm.Setup is { } menuSetup && Environment.ProcessPath is { } program) {
@@ -932,7 +974,7 @@ public static class SettingsPanel
 			aboutRow.Children.Add(new TextBlock { Text = StepCatalog.Info(aboutKey).About, Style = (Style)a_w.FindResource("MutedText") });
 			stepHost.Children.Add(aboutRow);
 			foreach (var (key, val) in o.ToList()) {
-				// (its command-line settings are on the Command line page)
+				// (its command-line settings are on the Advanced page)
 				if (CommandKeys.Contains(key)) {
 					continue;
 				}
@@ -952,10 +994,10 @@ public static class SettingsPanel
 				var commandLineOnly = ToolSettings.IsFasterNgio(new StepSettings(o));
 				var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)a_w.FindResource("MutedText"), Margin = new Thickness(0, 4, 0, 6),
 					Text = learned == null ? WindowWords.Word(ToolSettings.IsFasterNgio(new StepSettings(o))
-							? "Settings not learned yet: a run gives FasterNGIO the step's command-line options only."
-							: "Settings not learned yet: the tool runs with the settings it last saved.") :
-						WindowWords.F($"Settings learned {learned.At.ToLocalTime().ToString("MMM d HH:mm", InvariantCulture)} ({learned.Files.Count} file(s)) - every run uses them.") };
-				var learn = new Button { Content = "Learn settings (opens the tool)", Style = (Style)a_w.FindResource("Ghost"),
+							? "No settings kept yet: a run gives FasterNGIO the step's command-line options only."
+							: "No settings kept yet: the tool runs with the settings it last saved.") :
+						WindowWords.F($"Settings kept {learned.At.ToLocalTime().ToString("MMM d HH:mm", InvariantCulture)} ({learned.Files.Count} file(s)) - every run uses them.") };
+				var learn = new Button { Content = "Set up the tool (opens it)", Style = (Style)a_w.FindResource("Ghost"),
 					HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 12) };
 				// while a tool is being opened (or is open) to learn its settings, this button stops that wait instead. The wait
 				// outlives this step's view - another step picked, Save, Undo - so every learn button stops the one that is going,
@@ -987,7 +1029,7 @@ public static class SettingsPanel
 						}
 						return;
 					}
-					if (!Ask.Show(a_w, "Learn settings", WindowWords.F($"{name} opens through Mod Organizer (an open Mod Organizer stays open when it can; otherwise it closes first). Set it up the way every run should use it, save, and close it - the settings are then kept with this setup. To change them later, do this again."),
+					if (!Ask.Show(a_w, "Set up the tool", WindowWords.F($"{name} opens through Mod Organizer (an open Mod Organizer stays open when it can; otherwise it closes first). Set it up the way every run should use it, save, and close it - the settings are then kept with this setup. To change them later, do this again."),
 					        "Open it", "Not now")) {
 						return;
 					}
@@ -1030,8 +1072,9 @@ public static class SettingsPanel
 					var says = s_learningSays;
 					s_learningSays = null;
 					var outcome = (result.Learned is { } l
-						? WindowWords.F($"Learned: {l.Files.Count} settings file(s) ({string.Join(", ", l.Files.Select(f => Path.GetFileName(f.Live)))}) - every run uses them.")
-						: result.How == ToolOpen.Ending.Failed ? WindowWords.Format("Not learned: {0}", result.Why) : WindowWords.Format("Not learned: {0}", ToolsDialog.Outcome(name, result, commandLineOnly && !hadLearned))) + ToolsDialog.StillOn(now.StillOn);
+						? WindowWords.F($"Kept: {l.Files.Count} settings file(s) ({string.Join(", ", l.Files.Select(f => Path.GetFileName(f.Live)))}) - every run uses them.")
+						: result.How == ToolOpen.Ending.Failed && result.Why is { } failedWhy && !failedWhy.Contains(ToolSettings.SavedNothing, StringComparison.Ordinal) ? WindowWords.Format("Not kept: {0}", failedWhy)
+						: ToolsDialog.Capital(ToolsDialog.Outcome(name, result, commandLineOnly && !hadLearned))) + ToolsDialog.StillOn(now.StillOn);
 					s_showLearn?.Invoke();
 					// on the view that shows that step now, and on the main window's message line too (the settings window may be
 					// on another step by now, or closed)
@@ -1049,7 +1092,7 @@ public static class SettingsPanel
 				Field(stepHost, stepApply, WindowWords.Format("{0} (default {1})", WindowWords.Word(Label(key, stepKey)), WindowWords.Word(def)), o, key, kind, def == "on", stepKey);
 			}
 			if (HasCommandLine(stepKey, o)) {
-				stepHost.Children.Add(new TextBlock { Text = "This step's command-line settings are on the Command line page.", Style = (Style)a_w.FindResource("MutedText"),
+				stepHost.Children.Add(new TextBlock { Text = "This step's command-line settings are on the Advanced page.", Style = (Style)a_w.FindResource("MutedText"),
 					TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
 			}
 			// drawn after Settings opened (another step picked): into the window's language like the rest of it
@@ -1061,11 +1104,63 @@ public static class SettingsPanel
 			pick.SelectedIndex = steps.FindIndex(s => Setup.Str(s, "step") == a_vm.SelectedStep.Key);
 		}
 
-		// ---- Command line: every setting that is a command or a tool's command-line options, under the page it belongs to
-		stack = commandPage;
-		stack.Children.Add(new TextBlock { Text = "Every setting here goes onto a command line: the commands run before and after a run, and the options each tool is started with.",
+		// ---- Advanced: what is rarely changed on every other page, then every setting that goes onto a command line, under the
+		// page it belongs to
+		stack = advancedPage;
+		stack.Children.Add(new TextBlock { Text = "Settings most players never need to change. Their defaults suit most setups.",
 			Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+		Head("SETUP");
+		Field(stack, apply, "Scratch folder (emptied after a run)", work, "scratch");
+		Field(stack, apply, "SKSE log folder (empty = My Games)", work, "skseLogs");
 		Head("RUN");
+		Field(stack, apply, "Check on a tool that sits idle for (minutes)", work, "idleMinutes", JsonValueKind.Number);
+		// the LOD outputs that go off with the steps' own outputs (a new setup writes the tools' own guidance)
+		Field(stack, apply, "LOD output mods switched off before the first step (one per line)", work, "lodOutputs", JsonValueKind.Array);
+		Head("GAME STEPS");
+		// off unless asked for - it changes the game's own saving switch in the run's game
+		work["forceSave"] ??= false;
+		Field(stack, apply, "Force the save when a mod blocks saving (the run's game only)", work, "forceSave", JsonValueKind.True);
+		work["guidedReminderMin"] ??= 0;
+		Field(stack, apply, "Remind me when a game step waits for me, every (minutes; 0 = off)", work, "guidedReminderMin", JsonValueKind.Number);
+		// a pop-up of the game is closed at once, whatever it is - a setup may leave the ones the run
+		// does not know to the player instead
+		Choice(stack, apply, "A game pop-up the run does not know", work, InGame.UnknownBoxSetting,
+			[("close", "close it at once (named in the log and the notes)"), ("stop", "leave it to me (unanswered, the step stops)")]);
+		work["boxWaitSeconds"] ??= 60;
+		Field(stack, apply, "Wait for your answer to a game pop-up that is left to you (seconds)", work, "boxWaitSeconds", JsonValueKind.Number);
+		Field(stack, apply, "Allow writing into the game folder (only NGIO's grass cache needs it)", work, "gameFolderWrites", JsonValueKind.True);
+		// a mod that puts a window of its own in front of a game start (GameMods.cs); it matters only with that mod ticked
+		Choice(stack, apply, "Faster Archives' repack offer", work, FasterArchives.SettingName,
+			[("ask", "wait for my choice in its window"), ("skip", "skip it during the run (it asks in a normal game)")]);
+		Head("ADD-ONS");
+		work[AddOns.NoAskSetting] ??= false;
+		Field(stack, apply, "Do not ask before adding an add-on, or when its file changes", work, AddOns.NoAskSetting, JsonValueKind.True);
+		Head("MO2 CHANGELOG");
+		// a profile only tests use, or test mods, can be left out of the view (nothing is lost)
+		var changes = work["changes"] as JsonObject ?? (JsonObject)(work["changes"] = new JsonObject());
+		Field(stack, apply, "Hide these profiles (one per line)", changes, "hideProfiles", JsonValueKind.Array);
+		Field(stack, apply, "Hide mods whose name starts with (one per line)", changes, "hideModsStartingWith", JsonValueKind.Array);
+		// a player's AI app may drive this setup through the program's MCP connection (Mcp.cs) - only once it is allowed here
+		Head("AI ASSISTANT");
+		stack.Children.Add(new TextBlock { Text = "An AI app that supports MCP (Claude Desktop and others) can check this setup, dry-run it, start a run and stop it - only when it is allowed here.",
+			Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+		work[Mcp.Setting] ??= false;
+		Field(stack, apply, "Let an AI assistant use this setup", work, Mcp.Setting, JsonValueKind.True);
+		var aiNote = new TextBlock { Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+		var aiCopy = new Button { Content = "Copy the AI app's settings", Style = (Style)a_w.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
+		aiCopy.Click += (_, _) => {
+			try {
+				Clipboard.SetText(Mcp.ClientConfig(AppPaths.Exe));
+				aiNote.Text = WindowWords.Word("Copied: paste it into the AI app's MCP settings, then start the app again.");
+			} catch (System.Runtime.InteropServices.ExternalException e) {
+				a_vm.Say("The settings could not be copied: " + e.Message, "bad");
+			}
+		};
+		stack.Children.Add(aiCopy);
+		stack.Children.Add(aiNote);
+		Head("COMMAND LINE");
+		stack.Children.Add(new TextBlock { Text = "Every setting below goes onto a command line: the commands run before and after a run, and the options each tool is started with.",
+			Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
 		Field(stack, apply, "Commands before a run (one per line; each must succeed)", work, "beforeRun", JsonValueKind.Array);
 		Field(stack, apply, "Commands after a run (one per line)", work, "afterRun", JsonValueKind.Array);
 		foreach (var step in steps) {
@@ -1114,6 +1209,13 @@ public static class SettingsPanel
 				errors.Text = "Not saved: " + string.Join("; ", p);
 				return;
 			}
+			// the player reads what the save writes over before it does
+			var changed = ChangedNames();
+			if (changed.Count > 0 && !Ask.Show(a_w, "Save these settings?",
+				WindowWords.Word("These settings change:") + "\n" + string.Join("\n", changed.Select(n => "- " + n)) + "\n\n" +
+				WindowWords.F($"They replace what the setup {openedName} holds now."), "Save", "Keep editing")) {
+				return;
+			}
 			// (what the setup started before this change, allowed or not: a change made here to a setup whose programs and
 			// commands were the player's own leaves them the player's own - one never looked at stays to be asked about)
 			var known = MainViewModel.StartsKnown(a_vm.Setup);
@@ -1137,8 +1239,8 @@ public static class SettingsPanel
 			try {
 				saved = await a_vm.SaveSetup();
 			} finally {
-				save.IsEnabled = true;
-				undo.IsEnabled = true;
+				save.IsEnabled = HasChanges;
+				undo.IsEnabled = HasChanges;
 				host.IsEnabled = true;
 				if (byKeyboard) {
 					save.Focus();
@@ -1159,7 +1261,7 @@ public static class SettingsPanel
 				// in memory - which held what was being saved, not what is in its file. They keep those values (nothing typed
 				// is lost), marked as not saved - closing them asks first - and say why in the settings themselves
 				if (!saved && MainViewModel.StillShown(openedFor, s_openedFor) && s_errors is { } now) {
-					HasChanges = true;
+					Changed();
 					now.Text = "Not saved: " + a_vm.Message + " - what these settings show is not in the setup's file yet: press Save again.";
 				}
 				return;
@@ -1248,29 +1350,41 @@ public static class SettingsPanel
 			host.Children.Add(p);
 		}
 		ShowPages("");
-		// History and Themes open from here (they are not on the main window): above the list of pages
-		var side = new DockPanel { Width = 168, Margin = new Thickness(0, 0, 16, 0) };
-		var opens = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+		// History and Themes open from here (they are not on the main window): beside the search, so the list of pages has the
+		// whole left column and every page shows without scrolling
 		foreach (var (text, panel, keys) in new[] { ("History", "history", "Ctrl+H"), ("Themes", "themes", "Ctrl+T") }) {
-			var open = new Button { Content = text, Style = (Style)a_w.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 0, 6),
+			var open = new Button { Content = text, Style = (Style)a_w.FindResource("Ghost"), MinWidth = 96, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top,
 				ToolTip = WindowWords.Word(panel == "history" ? "Past runs and the MO2 Changelog" : "The window's look and text size") + " (" + keys + ")" };
 			open.Click += (_, _) => a_w.ShowPanel(panel);
-			opens.Children.Add(open);
+			Grid.SetColumn(open, top.ColumnDefinitions.Count);
+			top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+			top.Children.Add(open);
 		}
-		DockPanel.SetDock(opens, Dock.Top);
-		side.Children.Add(opens);
-		cats.Width = double.NaN;
-		cats.Margin = new Thickness(0);
-		side.Children.Add(cats);
-		DockPanel.SetDock(side, Dock.Left);
-		dock.Children.Add(side);
+		cats.Width = 168;
+		cats.Margin = new Thickness(0, 4, 16, 0);
+		// rows a little lower than the theme's, so all ten pages show without scrolling in the smallest window
+		var catRow = new Style(typeof(ListBoxItem), Application.Current?.TryFindResource(typeof(ListBoxItem)) as Style);
+		catRow.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(12, 5, 12, 5)));
+		catRow.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 32.0));
+		catRow.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(0, 1, 0, 1)));
+		cats.ItemContainerStyle = catRow;
+		DockPanel.SetDock(cats, Dock.Left);
+		dock.Children.Add(cats);
 		dock.Children.Add(scroller);
+		// Save and Undo changes stay greyed until something is changed (nothing the drawing itself set counts)
+		HasChanges = false;
+		save.IsEnabled = false;
+		undo.IsEnabled = false;
+		s_showChanged = () => {
+			save.IsEnabled = true;
+			undo.IsEnabled = true;
+		};
 		return dock;
 	}
 
 	const string HeadTag = "head";
 
-	// the settings that go onto a command line (a tool's options): shown on the Command line page, under their step
+	// the settings that go onto a command line (a tool's options): shown on the Advanced page, under their step
 	static readonly string[] CommandKeys = ["args", "extra_args", "fasterngio_args", "skse_dll"];
 
 	// a step with a command-line setting it holds or offers
@@ -1338,6 +1452,9 @@ public static class SettingsPanel
 		++s_drawing;
 		HasChanges = false;
 		s_openedFor = null;
+		s_shown.Clear();
+		s_typedIn.Clear();
+		s_showChanged = null;
 		s_find = null;
 		s_cats = null;
 		s_errors = null;
@@ -1408,12 +1525,12 @@ public static class SettingsPanel
 		var commands = StepsWith(a_steps, a_q, -1, true);
 		return (a_hits == 0 ? WindowWords.Word("No setting here has that word.") : WindowWords.Format("{0} setting(s) found.", a_hits)) +
 			(others.Count == 0 ? "" : " " + WindowWords.Format("Also in the settings of: {0} (pick it on the Steps page).", string.Join(", ", others))) +
-			(commands.Count == 0 ? "" : " " + WindowWords.Format("In the command-line settings of: {0} (the Command line page).", string.Join(", ", commands)));
+			(commands.Count == 0 ? "" : " " + WindowWords.Format("In the command-line settings of: {0} (the Advanced page).", string.Join(", ", commands)));
 	}
 
 	// the steps (all but a_skip) whose settings hold a_q - in a setting's name, its label (in English and as the step editor
 	// shows it, in the window's language) or its value. a_commandLine: their command-line settings instead, by name or value (the
-	// Command line page shows every step's, and its search finds them by their labels only)
+	// Advanced page shows every step's, and its search finds them by their labels only)
 	public static List<string> StepsWith(IReadOnlyList<JsonObject> a_steps, string a_q, int a_skip, bool a_commandLine = false)
 	{
 		bool Has(string? a_t) => (a_t ?? "").Contains(a_q, StringComparison.OrdinalIgnoreCase);
@@ -1427,7 +1544,7 @@ public static class SettingsPanel
 		if (a_q.Trim() == "") {
 			return [];
 		}
-		// (a step's command-line settings are rows of the Command line page, not of the Steps page: they never send the player
+		// (a step's command-line settings are rows of the Advanced page, not of the Steps page: they never send the player
 		// to the Steps page, and are named on their own with a_commandLine)
 		return a_steps.Select((s, i) => (s, i)).Where(x => (a_commandLine || x.i != a_skip) && x.s["settings"] is JsonObject o &&
 				o.Any(p => a_commandLine
@@ -1633,8 +1750,14 @@ public static class SettingsPanel
 		FrameworkElement edit;
 		var cur = a_obj[a_key];
 		var kind = cur?.GetValueKind() ?? a_kind;
+		// (a switch not in the setup yet is written as it shows, so what it showed is what it held)
+		var shownAs = Shown(a_obj, a_key, kind is JsonValueKind.True or JsonValueKind.False ? JsonValue.Create(cur?.GetValue<bool>() ?? a_onUnlessSet) : cur, a_label, a_step,
+			kind is not (JsonValueKind.True or JsonValueKind.False));
 		if (kind is JsonValueKind.True or JsonValueKind.False) {
-			var box = new CheckBox { IsChecked = cur?.GetValue<bool>() ?? a_onUnlessSet, VerticalAlignment = VerticalAlignment.Center };
+			// a switch's words take the row's width and the switch sits at its right edge, level with the other rows' boxes
+			var box = new CheckBox { IsChecked = cur?.GetValue<bool>() ?? a_onUnlessSet, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+			row.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
+			row.ColumnDefinitions[1].Width = GridLength.Auto;
 			box.Click += (_, _) => Changed();
 			a_apply.Add(() => {
 				a_obj[a_key] = box.IsChecked == true;
@@ -1662,7 +1785,7 @@ public static class SettingsPanel
 				a_obj[a_key] = d == Math.Floor(d) ? JsonValue.Create((long)d) : JsonValue.Create(d);
 				return null;
 			});
-			t.TextChanged += (_, _) => Changed();
+			t.TextChanged += (_, _) => TypedIn(shownAs);
 			edit = t;
 		} else if (kind == JsonValueKind.Array && (cur == null || (cur as JsonArray)!.All(n => n is JsonValue))) {
 			var t = new TextBox { Text = string.Join("\n", (cur as JsonArray ?? []).Select(n => n?.ToString())), AcceptsReturn = true, MinHeight = 54, TextWrapping = TextWrapping.NoWrap };
@@ -1676,7 +1799,7 @@ public static class SettingsPanel
 				a_obj[a_key] = new JsonArray(t.Text.Replace("\r", "").Split('\n').Select(s => s.Trim()).Where(s => s != "").Select(s => (JsonNode)JsonValue.Create(s)).ToArray());
 				return null;
 			});
-			t.TextChanged += (_, _) => Changed();
+			t.TextChanged += (_, _) => TypedIn(shownAs);
 			edit = t;
 		} else if (kind is JsonValueKind.Object or JsonValueKind.Array) {
 			var t = new TextBox { Text = cur?.ToJsonString(Pretty) ?? "", AcceptsReturn = true, MinHeight = 80 }.Live(Control.FontFamilyProperty, "MonoFont").Live(Control.FontSizeProperty, "SizeLog");
@@ -1693,7 +1816,7 @@ public static class SettingsPanel
 					return WindowWords.Format("{0}: not valid ({1})", WindowWords.Word(a_label), e.Message);
 				}
 			});
-			t.TextChanged += (_, _) => Changed();
+			t.TextChanged += (_, _) => TypedIn(shownAs);
 			edit = t;
 		} else {
 			var t = new TextBox { Text = cur?.ToString() ?? "", VerticalAlignment = VerticalAlignment.Center };
@@ -1710,7 +1833,7 @@ public static class SettingsPanel
 				a_obj[a_key] = PathKind(a_key, a_step) == null ? t.Text : TypedPath(t.Text);
 				return null;
 			});
-			t.TextChanged += (_, _) => Changed();
+			t.TextChanged += (_, _) => TypedIn(shownAs);
 			edit = t;
 		}
 		System.Windows.Automation.AutomationProperties.SetName(edit, a_label);
@@ -1817,6 +1940,7 @@ public static class SettingsPanel
 		row.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) }
 			.Live(TextBlock.ForegroundProperty, "Accent"));
 		var current = Setup.Str(a_obj, "character");
+		Shown(a_obj, "character", a_obj["character"], label, null);
 		var names = new List<string> { WindowWords.Word(AnyCharacter) };
 		if (current != null) {
 			names.Add(current);
@@ -1844,6 +1968,10 @@ public static class SettingsPanel
 		Grid.SetColumn(box, 1);
 		row.Children.Add(box);
 		a_host.Children.Add(row);
+		// what the list was read from: each character with its number of saves, or the folder that holds none
+		var seen = new TextBlock { Style = (Style)Application.Current.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(230, -6, 0, 10),
+			Text = WindowWords.Word("Reading the saves of this profile ...") };
+		a_host.Children.Add(seen);
 		// the Mod Organizer values as typed now (the setup's own where its box is not there) - the two paths as they are saved
 		// (Explorer's quotes taken off), so the same path pasted with them is the same profile
 		(string Exe, string? Instance, string Profile) Typed() => a_mo2.Length == 3 ?
@@ -1858,9 +1986,10 @@ public static class SettingsPanel
 			_ = Task.Run(() => {
 				try {
 					var mo2 = Mo2Instance.Load(values.Exe, values.Instance);
-					return SaveHeader.Characters(InGame.SavesDir(new Profile(mo2, values.Profile, () => false)));
+					var dir = InGame.SavesDir(new Profile(mo2, values.Profile, () => false));
+					return (Each: SaveHeader.SavesPerCharacter(dir), Dir: dir);
 				} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException) {
-					return new List<string>();
+					return (Each: new List<(string Name, int Saves, DateTime Newest)>(), Dir: "");
 				}
 			}).ContinueWith(t => box.Dispatcher.BeginInvoke(() => {
 				// a later look, or values typed since, make this answer out of date
@@ -1869,7 +1998,10 @@ public static class SettingsPanel
 				}
 				// the player may have picked meanwhile: that pick stays picked while this profile has it
 				var picked = box.SelectedIndex > 0 ? box.SelectedItem as string : null;
-				var found = t.Result;
+				var found = t.Result.Each.Select(c => c.Name).ToList();
+				seen.Text = t.Result.Each.Count > 0
+					? WindowWords.Format("Characters in this profile's saves: {0}", string.Join(", ", t.Result.Each.Select(c => c.Name + " (" + WindowWords.Format("{0} saves", c.Saves) + ")")))
+					: t.Result.Dir == "" ? WindowWords.Word("The saves of this profile could not be read.") : WindowWords.Format("No saves yet in {0}", t.Result.Dir);
 				var list = new List<string> { WindowWords.Word(AnyCharacter) };
 				list.AddRange(found);
 				// the setup's own character, not found in its own profile's saves, is shown as such; under another profile only
@@ -1915,6 +2047,7 @@ public static class SettingsPanel
 				box.ItemsSource = new List<string> { WindowWords.Word(AnyCharacter) };
 				box.SelectedIndex = 0;
 				filling = wasFilling;
+				seen.Text = WindowWords.Word("Reading the saves of this profile ...");
 				if (wasPicked) {
 					Changed();
 				}
@@ -1939,6 +2072,8 @@ public static class SettingsPanel
 		var box = new ComboBox { ItemsSource = a_options.Select(o => new ComboBoxItem { Content = WindowWords.Word(o.Text) }).ToList() };
 		var cur = Setup.Str(a_obj, a_key);
 		box.SelectedIndex = Math.Max(0, Array.FindIndex(a_options, o => string.Equals(o.Value, cur, StringComparison.OrdinalIgnoreCase)));
+		// (what a save writes for the choice shown when it was drawn: that is what it held)
+		Shown(a_obj, a_key, JsonValue.Create(a_options[box.SelectedIndex].Value), a_label, null);
 		// (the choice in whole words on hover: a box made narrow cuts a long one off)
 		box.ToolTip = (box.SelectedItem as ComboBoxItem)?.Content;
 		box.SelectionChanged += (_, _) => {

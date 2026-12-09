@@ -274,6 +274,17 @@ public sealed class PgPatcherStep : IStep
 	static string? SettingsSet(Setup a_setup, StepSettings a_s) =>
 		a_s.Str("settings") is { Length: > 0 } set ? Path.Combine(Path.GetDirectoryName(a_setup.File) ?? "", "pgpatcher settings", set + ".json") : null;
 
+	// PGLite, the in-game patcher, does PGPatcher's work while the game runs. DynDOLOD is built ahead, so for PBR it still needs
+	// PGPatcher's DynDOLOD files, and a full PGPatcher output beside PGLite makes PGLite switch itself off (PGPatcher's wiki, its
+	// PGLite page). So with PGLite ticked the run's PGPatcher makes only those files - its "Only Generate DynDOLOD Files" mode,
+	// which PGPatcher keeps to its TruePBR patcher (its main.cpp) - and without PGLite a full output
+	public static bool PgLiteRoute(bool a_pgLiteTicked, JsonObject a_params) =>
+		a_pgLiteTicked && a_params["shaderpatcher"]?["truepbr"] is JsonValue v && v.TryGetValue<bool>(out var pbr) && pbr;
+
+	// PGPatcher's settings ask for its PGLite mode with no PGLite ticked: that output alone would leave the game unpatched
+	public const string PgLiteModeOverruled = "PGPatcher's settings have its PGLite mode on, and PGLite is not ticked in this profile: this run makes PGPatcher's full output. " +
+		"Tick PGLite to use its mode, or switch on \"pglite_check\" in the step's settings to be stopped instead";
+
 	// PGPatcher reads <its exe folder>\cfg\settings.json (as MO2 shows it)
 	static string LiveSettings(Mo2Instance a_mo2, StepSettings a_s) =>
 		a_s.Str("live_settings") ??
@@ -330,6 +341,24 @@ public sealed class PgPatcherStep : IStep
 				}
 				if (conf["params"]?["modmanager"] is JsonObject manager && manager.ContainsKey("mo2instancedir")) {
 					manager["mo2instancedir"] = Path.GetDirectoryName(a_ctx.Mo2.IniPath)!;
+				}
+				// the PGLite route: its mode follows PGLite's tick (a player who asked to be stopped on a mismatch is, in Check)
+				if (!a_s.Bool("pglite_check", false) && conf["params"] is JsonObject pars) {
+					var ticked = Runner.PgLiteTicked(a_ctx.Profile);
+					var lite = PgLiteRoute(ticked, pars);
+					var processing = pars["processing"] as JsonObject ?? (JsonObject)(pars["processing"] = new JsonObject());
+					var wasLite = processing["pglitemode"] is JsonValue was && was.TryGetValue<bool>(out var on) && on;
+					processing["pglitemode"] = lite;
+					if (lite) {
+						a_ctx.Log.Detail("PGLite is ticked: PGPatcher makes only the files DynDOLOD needs, and PGLite does the rest in the game");
+					} else if (ticked) {
+						a_ctx.Log.Warn("PGLite is ticked, and PGPatcher's settings have no PBR: its full output switches PGLite off in the game - untick PGLite or this step");
+					} else if (wasLite) {
+						// the player's own setting changed for this run: said where they read, never done silently
+						var text = PgLiteModeOverruled;
+						a_ctx.Log.Warn(text);
+						a_ctx.Note(text);
+					}
 				}
 				Files.WriteAtomic(live, conf.ToJsonString(JsonWrite.Indented));
 				a_ctx.Log.Detail($"PGPatcher settings: {a_s.Str("settings") ?? "the ones saved in PGPatcher"} (output {mod})");
@@ -806,6 +835,362 @@ public sealed class PandoraStep : IStep
 		if (own != null && !File.Exists(keepSettings)) {
 			Files.WriteAtomic(keepSettings, own);
 		}
+		a_ctx.Journal.Retire.AddRange(a_s.List("replaces").Where(m => !a_ctx.Journal.Retire.Contains(m)));
+		a_ctx.SetAfter(mod);
+	}
+}
+
+// Nemesis Unlimited Behavior Engine (ShikyoKira, GPL-3.0; its last release, v0.84) through Mod Organizer, in Pandora's place for
+// a player who keeps Nemesis. Read in its source: "-update" and "-generate <patch codes>" are two separate starts (one with both
+// is refused), each ends by itself, and an error is a line "ERROR(<code>): ..." in its log beside the program (CriticalLog.txt,
+// UpdateLog.txt, PatchLog.txt) and a box. Its "-stage=" option is not used: in v0.84 it ends the run before any file is written
+// (the folder of its work files is cut at "data\meshes\", which that folder's own path never holds). So it writes where its window
+// does: into the game's Data through Mod Organizer. A file it makes new lands in Mod Organizer's overwrite folder (the step's
+// output mod is emptied first); a file it writes over that stands loose in a ticked mod is written into THAT mod (Mod Organizer
+// writes a change to a file where the file stands), so those are kept before it starts and put back after, and what it wrote
+// over them goes into the output mod with the rest.
+public sealed class NemesisStep : IStep
+{
+	public string Key => "nemesis";
+
+	// the folders its output goes to (the behaviour files, and the scripts it puts beside them for some patches)
+	static readonly string[] OutputFolders = ["meshes", "scripts"];
+
+	// the plugin of its PCEA patch, at the top of the game's Data: Nemesis writes its animation list into it where it stands
+	public const string PceaPlugin = "Nemesis PCEA.esp";
+
+	public const string NoneTicked = "Nemesis has no patches ticked - set it up once: tick the patches you use in its window, press Launch and let it finish";
+
+	public const string OverwriteHolds = "Mod Organizer's overwrite folder holds behaviour files of an earlier Nemesis run";
+
+	// Nemesis's files standing in Mod Organizer's overwrite folder: they win over every mod in the game, so a new build moved into
+	// the output mod would never be the one the game reads
+	public static List<string> InOverwrite(string a_overwrite) =>
+		[.. Snapshot(a_overwrite).Keys.Where(f => IsItsFile(Path.GetRelativePath(a_overwrite, f))).Order(StringComparer.OrdinalIgnoreCase)];
+
+	public static string OverwriteRefusal(int a_count) =>
+		$"{OverwriteHolds} ({a_count} file(s)): they would win over the new build in the game - in Mod Organizer, move them out of overwrite " +
+		"into a mod of their own (or delete them), then start again";
+
+	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
+	{
+		foreach (var i in StepKit.CheckExecutable(a_c, Key, a_s.Str("executable"))) yield return i;
+		if (a_s.OutputMod == null) yield return new Issue(Key, true, "no output mod is set");
+		List<string>? stale = null;
+		string? owUnread = null;
+		try {
+			stale = InOverwrite(a_c.Mo2.OverwriteDir);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			owUnread = e.Message;
+		}
+		if (owUnread != null) {
+			yield return new Issue(Key, false, $"Mod Organizer's overwrite folder could not be looked through ({owUnread}) - the run looks again before Nemesis starts");
+		} else if (stale is { Count: > 0 }) {
+			yield return new Issue(Key, true, OverwriteRefusal(stale.Count));
+		}
+		// the patches it would build, read as the run reads them: none ticked stops the run here, before anything is touched (the
+		// run reads them again, for a change made after the check)
+		if (a_s.Str("executable") is not { Length: > 0 } title) {
+			yield break;
+		}
+		List<string>? codes = null;
+		string? unread = null;
+		try {
+			codes = Picked(a_c.Setup, a_c.Mo2, a_c.Profile, StepKit.ToolMod(a_c.Mo2, a_c.Profile, title), a_s.List("enable_during"), a_s.List("disable_during"));
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			unread = e.Message;
+		}
+		if (unread != null) {
+			yield return new Issue(Key, false, $"the patches ticked in Nemesis's window could not be read ({unread}) - the run reads them again when it starts");
+		} else if (codes is { Count: 0 }) {
+			yield return new Issue(Key, true, NoneTicked);
+		}
+	}
+
+	// the patches ticked in its window as a run builds them: the newer of what Nemesis has now and what Set up your tools kept.
+	// a_on / a_off: the mods the step switches on / off for its start, counted as the run will have them (the check reads the
+	// profile before they are switched)
+	public static List<string> Picked(Setup a_setup, Mo2Instance a_mo2, Profile a_profile, string? a_own, IReadOnlyCollection<string>? a_on = null, IReadOnlyCollection<string>? a_off = null)
+	{
+		string? Cache(string a_name)
+		{
+			var file = NewestPicks(a_setup, EngineFile(a_mo2, a_profile, a_own, Path.Combine("cache", a_name), a_on, a_off), a_name);
+			return file == null ? null : Files.ReadSharedText(file);
+		}
+		return Codes(Cache("mod settings"), Cache("order list"));
+	}
+
+	// The patches ticked in its window (cache\mod settings, one code a line), in the window's order (cache\order list). Nemesis
+	// puts each code it is given in front of the ones before, as its window does with the ticked rows from the top down: the
+	// codes in this order build what a Launch in the window builds. A ticked code the order list lacks comes last
+	public static List<string> Codes(string? a_ticked, string? a_order)
+	{
+		static List<string> Lines(string? a_text) => a_text == null ? [] : [.. a_text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !l.Contains(' '))];
+		var ticked = Lines(a_ticked);
+		var outList = Lines(a_order).Where(c => ticked.Contains(c, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+		outList.AddRange(ticked.Where(c => !outList.Contains(c, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase));
+		return outList;
+	}
+
+	// a file of Nemesis's own folder as its program sees it: Mod Organizer's overwrite first, then the ticked mods by their place,
+	// then its own mod (off in the profile, switched on for the run)
+	public static string? EngineFile(Mo2Instance a_mo2, Profile a_profile, string? a_ownMod, string a_rel, IReadOnlyCollection<string>? a_on = null, IReadOnlyCollection<string>? a_off = null)
+	{
+		var rel = Path.Combine("Nemesis_Engine", a_rel);
+		var states = a_profile.States();
+		bool On(string a_m) => a_off?.Contains(a_m, StringComparer.OrdinalIgnoreCase) != true &&
+			((states.TryGetValue(a_m, out var f) && f == '+') || a_on?.Contains(a_m, StringComparer.OrdinalIgnoreCase) == true);
+		var mods = a_profile.ModOrder().Where(On).ToList();
+		if (a_ownMod != null && !mods.Contains(a_ownMod, StringComparer.OrdinalIgnoreCase)) {
+			mods.Add(a_ownMod);
+		}
+		return new[] { Path.Combine(a_mo2.OverwriteDir, rel) }.Concat(mods.Select(m => Path.Combine(a_mo2.ModDir(m), rel))).FirstOrDefault(File.Exists);
+	}
+
+	// the newer of a cache file as Nemesis has it now and the copy Set up your tools kept with the setup (null: neither)
+	public static string? NewestPicks(Setup a_setup, string? a_live, string a_name)
+	{
+		var saved = new List<(string File, DateTime AtUtc)>();
+		if (a_live != null) {
+			saved.Add((a_live, File.GetLastWriteTimeUtc(a_live)));
+		}
+		if (ToolSettings.Load(a_setup, "nemesis") is { } learned &&
+		    learned.Files.FirstOrDefault(f => Path.GetFileName(f.Live).Equals(a_name, StringComparison.OrdinalIgnoreCase)) is { } kept) {
+			var stored = Path.Combine(ToolSettings.Folder(a_setup, "nemesis"), kept.Stored);
+			if (Files.IsUnder(stored, ToolSettings.Folder(a_setup, "nemesis"))) {
+				saved.Add((stored, learned.At.ToUniversalTime()));
+			}
+		}
+		return PandoraStep.NewestPicks(saved);
+	}
+
+	// what the overwrite folder holds where Nemesis writes: each file with its time and size, to tell what it wrote from what
+	// was there before
+	public static Dictionary<string, (DateTime, long)> Snapshot(string a_overwrite)
+	{
+		var outList = new Dictionary<string, (DateTime, long)>(StringComparer.OrdinalIgnoreCase);
+		foreach (var d in OutputFolders.Select(f => Path.Combine(a_overwrite, f)).Where(Directory.Exists)) {
+			foreach (var f in Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories)) {
+				var i = new FileInfo(f);
+				outList[f] = (i.LastWriteTimeUtc, i.Length);
+			}
+		}
+		var pcea = Path.Combine(a_overwrite, PceaPlugin);
+		if (new FileInfo(pcea) is { Exists: true } i2) {
+			outList[pcea] = (i2.LastWriteTimeUtc, i2.Length);
+		}
+		return outList;
+	}
+
+	// A file Nemesis writes, by its path under a mod's folder: the behaviour graphs and character files under meshes\actors, the
+	// two animation lists at the top of meshes, the FNIS scripts it writes for the patches that need them, and what its PCEA
+	// patch writes (the animations it copies in, its script, and the animation list in its plugin - read in Nemesis v0.84's source)
+	public static bool IsItsFile(string a_rel)
+	{
+		var parts = a_rel.Replace('/', '\\').Split('\\', StringSplitOptions.RemoveEmptyEntries);
+		static bool Is(string a_a, string a_b) => a_a.Equals(a_b, StringComparison.OrdinalIgnoreCase);
+		if (parts.Length == 1) {
+			return Is(parts[0], PceaPlugin);
+		}
+		if (parts.Length < 2) {
+			return false;
+		}
+		var name = parts[^1];
+		if (Is(parts[0], "meshes")) {
+			if (parts.Length == 2) {
+				return Is(name, "animationdatasinglefile.txt") || Is(name, "animationsetdatasinglefile.txt");
+			}
+			string[] pcea = ["actors", "character", "animations", "nemesis_pcea", "pcea_animations"];
+			if (parts.Length > pcea.Length + 1 && pcea.Select((d, i) => Is(parts[i + 1], d)).All(x => x)) {
+				return true;
+			}
+			return Is(parts[1], "actors") && name.EndsWith(".hkx", StringComparison.OrdinalIgnoreCase) &&
+				parts[2..^1].Any(d => Is(d, "behaviors") || Is(d, "characters") || Is(d, "characters female"));
+		}
+		return parts.Length == 2 && Is(parts[0], "scripts") &&
+			((name.StartsWith("FNIS", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".pex", StringComparison.OrdinalIgnoreCase)) || Is(name, "Nemesis_PCEA_Core.pex"));
+	}
+
+	// Nemesis's files that stand loose in the ticked mods (a_skip: mods that are not read for it), each with its path under its
+	// mod's folder. A folder that cannot be listed stops the step before Nemesis starts: a file in it may still be one Nemesis
+	// reads and writes over by its exact path, and one never kept could not be put back
+	public static List<(string File, string Rel)> LooseInMods(Mo2Instance a_mo2, Profile a_profile, IReadOnlyCollection<string> a_skip)
+	{
+		var states = a_profile.States();
+		var outList = new List<(string, string)>();
+		foreach (var m in a_profile.ModOrder().Where(m => states.TryGetValue(m, out var f) && f == '+' && !a_skip.Contains(m, StringComparer.OrdinalIgnoreCase))) {
+			var dir = a_mo2.ModDir(m);
+			try {
+				foreach (var top in OutputFolders.Select(f => Path.Combine(dir, f)).Where(Directory.Exists)) {
+					outList.AddRange(Directory.EnumerateFiles(top, "*", SearchOption.AllDirectories).Select(f => (f, Path.GetRelativePath(dir, f))).Where(x => IsItsFile(x.Item2)));
+				}
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				throw new StepFailedException($"the mod \"{m}\" could not be read through ({e.Message}) - Nemesis may write over a file in it that could not be kept first; " +
+					"close what holds that mod's folder, then start again");
+			}
+			if (File.Exists(Path.Combine(dir, PceaPlugin))) {
+				outList.Add((Path.Combine(dir, PceaPlugin), PceaPlugin));
+			}
+		}
+		return outList;
+	}
+
+	// each file with its time and size
+	static Dictionary<string, (DateTime, long)> Stamps(IEnumerable<string> a_files)
+	{
+		var outList = new Dictionary<string, (DateTime, long)>(StringComparer.OrdinalIgnoreCase);
+		foreach (var f in a_files.Where(File.Exists)) {
+			var i = new FileInfo(f);
+			outList[f] = (i.LastWriteTimeUtc, i.Length);
+		}
+		return outList;
+	}
+
+	// the files that are new or changed since the snapshot (a file it copies keeps its old time, so a time alone misses it). With
+	// a_bytes, a file whose time and size are as before counts too when its content is not (a copied-in animation of the same
+	// size keeps the time of the one it replaced)
+	public static List<string> Written(Dictionary<string, (DateTime, long)> a_before, Dictionary<string, (DateTime, long)> a_after, IReadOnlyDictionary<string, string>? a_bytes = null) =>
+		[.. a_after.Where(a => !a_before.TryGetValue(a.Key, out var b) || b != a.Value ||
+			(a_bytes != null && a_bytes.TryGetValue(a.Key, out var c) && Content(a.Key) != c)).Select(a => a.Key).Order(StringComparer.OrdinalIgnoreCase)];
+
+	// a file's content as a fingerprint
+	static string Content(string a_file)
+	{
+		using var s = new FileStream(a_file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+		return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(s));
+	}
+
+	// each file's content, to tell a rewrite that kept its time and size
+	public static Dictionary<string, string> Contents(IEnumerable<string> a_files)
+	{
+		var outList = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		foreach (var f in a_files.Where(File.Exists)) {
+			outList[f] = Content(f);
+		}
+		return outList;
+	}
+
+	// the first error line of one of its logs written since the step began (null: none, or no new log)
+	public static string? ErrorIn(string? a_log, DateTime a_sinceUtc)
+	{
+		if (a_log == null || !File.Exists(a_log) || File.GetLastWriteTimeUtc(a_log) < a_sinceUtc) {
+			return null;
+		}
+		return Files.ReadSharedText(a_log).Split('\n').Select(l => l.Trim()).FirstOrDefault(l => Regex.IsMatch(l, @"\bERROR\(\d+\)"));
+	}
+
+	public void Run(RunContext a_ctx, StepSettings a_s)
+	{
+		var image = a_s.Str("image") ?? "Nemesis Unlimited Behavior Engine.exe";
+		var title = a_s.Req("executable");
+		var mod = a_s.OutputMod!;
+		var own = StepKit.ToolMod(a_ctx.Mo2, a_ctx.Profile, title);
+		var ow = a_ctx.Mo2.OverwriteDir;
+		bool Its(string a_file) => IsItsFile(Path.GetRelativePath(ow, a_file));
+		// its files standing in Mod Organizer's overwrite folder from before (a Nemesis run of the player's own) would win over the
+		// new build in the game: the step stops before anything is touched, as the check does
+		if (InOverwrite(ow) is { Count: > 0 } stale) {
+			throw new StepFailedException(OverwriteRefusal(stale.Count));
+		}
+		// its old output out of the way first: Nemesis reads the game's behaviour files, and an old output on would be read as one
+		StepKit.ParkMod(a_ctx, Key, mod);
+		var deadline = a_s.Deadline(30);
+		var t0 = DateTime.UtcNow;
+		var before = Snapshot(ow);
+		List<(string File, string Rel)> loose = [];
+		var looseBefore = new Dictionary<string, (DateTime, long)>(StringComparer.OrdinalIgnoreCase);
+		var bytesBefore = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		try {
+			using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], a_s.List("disable_during"), "Nemesis", a_ctx.Cancel)) {
+				// its files loose in the mods it sees - its own mod too, switched on for the run: kept first, so what it writes over
+				// them is taken out of those mods again. Only its old output is not read (moved away above)
+				loose = LooseInMods(a_ctx.Mo2, a_ctx.Profile, [mod]);
+				foreach (var (file, _) in loose) {
+					StepKit.KeepFile(a_ctx, file);
+				}
+				looseBefore = Stamps(loose.Select(l => l.File));
+				bytesBefore = Contents(loose.Select(l => l.File));
+				if (loose.Count > 0) {
+					a_ctx.Log.Detail($"Nemesis: {loose.Count} of its files stand loose in ticked mods - kept, and put back after it");
+				}
+				var codes = Picked(a_ctx.Setup, a_ctx.Mo2, a_ctx.Profile, own);
+				if (codes.Count == 0) {
+					throw new StepFailedException(NoneTicked);
+				}
+				a_ctx.Log.Detail($"Nemesis: the patches ticked in its window, in its order: {string.Join(" ", codes)}");
+				foreach (var (args, what, log) in new[] { ("-update", "Nemesis is updating its engine", "UpdateLog.txt"), ("-generate " + string.Join(" ", codes), "Nemesis is building behaviour files", "PatchLog.txt") }) {
+					var started = DateTime.UtcNow;
+					try {
+						using var proc = a_ctx.Control.RunExecutable(title, image, args, a_ctx.Cancel);
+						a_ctx.Activity(Key, what);
+						Waits.Tool(a_ctx, Key, proc, deadline, () => {
+							foreach (var box in Uia.Boxes(StepKit.PidsOf(image)())) {
+								a_ctx.Log.Detail("Nemesis says: " + box.Text);
+								if (Regex.IsMatch(box.Text, @"error|critical|critital|exception|failed", RegexOptions.IgnoreCase)) {
+									throw new StepFailedException("Nemesis: " + box.Text);
+								}
+								if (Uia.Button(box.Element, "OK", "Close") is { } b) {
+									Uia.Press(b);
+								}
+							}
+							return proc.HasExited ? Waits.Poll.Done : Waits.Poll.Wait;
+						});
+						// its own end code (read in its source: each start ends with 0, or 1 on an error): its logs name the error, and
+						// a stage that ended with 1 and no error line is still no finished stage
+						var code = proc.ExitCode;
+						if (code != 0) {
+							foreach (var name in new[] { "CriticalLog.txt", log }) {
+								if (ErrorIn(EngineFile(a_ctx.Mo2, a_ctx.Profile, own, name), started) is { } err) {
+									throw new StepFailedException("Nemesis logged errors: " + err);
+								}
+							}
+							throw new StepFailedException($"Nemesis ended with the code {code} ({what.Replace("Nemesis is ", "")}) and wrote no error line - start it yourself once to see what it says");
+						}
+					} finally {
+						StepKit.CloseTool(a_ctx, image);
+					}
+					foreach (var name in new[] { "CriticalLog.txt", log }) {
+						if (ErrorIn(EngineFile(a_ctx.Mo2, a_ctx.Profile, own, name), started) is { } err) {
+							throw new StepFailedException("Nemesis logged errors: " + err);
+						}
+					}
+				}
+				var patchLog = EngineFile(a_ctx.Mo2, a_ctx.Profile, own, "PatchLog.txt");
+				if (patchLog == null || File.GetLastWriteTimeUtc(patchLog) < t0) {
+					throw new StepFailedException("Nemesis wrote no new PatchLog.txt - it did not build its behaviour files");
+				}
+			}
+			// only the files Nemesis writes, by their paths: anything else that came into overwrite meanwhile (a file of the player's,
+			// another program's) stays where it is
+			var written = Written(before, Snapshot(ow)).Where(Its).ToList();
+			var overLoose = Written(looseBefore, Stamps(loose.Select(l => l.File)), bytesBefore).ToHashSet(StringComparer.OrdinalIgnoreCase);
+			if (!written.Any(f => Files.IsUnder(f, Path.Combine(ow, "meshes"))) && overLoose.Count == 0) {
+				throw new StepFailedException("Nemesis wrote nothing new into Mod Organizer's overwrite folder - its behaviour files went somewhere else");
+			}
+			var dst = a_ctx.Mo2.ModDir(mod);
+			foreach (var f in written) {
+				var to = Path.Combine(dst, Path.GetRelativePath(ow, f));
+				Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+				Files.Move(f, to, true);
+			}
+			// what it wrote over a mod's file is its output too: copied into the output mod, and the mod gets its own file back below
+			foreach (var (file, rel) in loose.Where(l => overLoose.Contains(l.File))) {
+				var to = Path.Combine(dst, rel);
+				Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+				Files.Copy(file, to, true);
+			}
+			if (overLoose.Count > 0) {
+				a_ctx.Log.Detail($"Nemesis wrote over {overLoose.Count} file(s) of ticked mods: those are in {mod} now, and each mod has its own file back");
+			}
+			a_ctx.Log.Detail($"{mod} now holds the {written.Count + overLoose.Count} file(s) Nemesis made");
+			a_ctx.Note($"Nemesis: {written.Count + overLoose.Count} file(s) built");
+		} finally {
+			// the mods' own files back as they were, after a failure or a Stop too
+			foreach (var file in loose.Select(l => l.File)) {
+				StepKit.PutFilesBack(a_ctx, file);
+			}
+		}
+		a_ctx.Journal.Retire.AddRange(a_s.List("replaces").Where(m => !a_ctx.Journal.Retire.Contains(m)));
 		a_ctx.SetAfter(mod);
 	}
 }

@@ -35,6 +35,8 @@
 
   <ItemGroup>
     <Resource Include="Logo.png" />
+    <!-- the fonts on offer in Settings (open font licence, each licence beside its font): files beside the program, never inside it -->
+    <None Include="Fonts\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <EmbeddedResource Include="Theme template.json" LogicalName="ThemeTemplate.json" />
     <!-- the shipped themes, each the same file a player's own theme is -->
     <EmbeddedResource Include="Themes\*.json" LogicalName="Theme.%(Filename).json" />

@@ -138,6 +138,9 @@ public sealed class Journal
 	// first step. One it then neither built nor switched on as an old output loses that line again when the profile is put
 	// back - the list as it was before the run. Its folder is the player's and is never touched for it
 	public List<string> Listed { get; set; } = [];
+	// Outputs a step built into that stay switched off (a shader cache built for a shader mod the profile has switched off): each
+	// keeps its line in the mod list, unticked, as what was built is kept
+	public List<string> BuiltOff { get; set; } = [];
 	public List<ParkRecord> Parked { get; set; } = [];
 	[JsonIgnore]
 	public IEnumerable<string> ParkedMods => Parked.Where(p => !p.IsFolder).Select(p => p.Mod);

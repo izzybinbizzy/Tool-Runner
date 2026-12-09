@@ -44,6 +44,12 @@ public static class Preflight
 		}
 	}
 
+	// xLODGen's output kept in its folder, with the LOD tools after it that build on it (said, never refused: a player may move it
+	// in by hand between the two)
+	public static string XLodGenLeftOut(IReadOnlyList<string> a_after) =>
+		$"xLODGen's output is set to stay in its folder, so {string.Join(" and ", a_after)} after it would build without the new terrain LOD " +
+		"(DynDOLOD makes its occlusion from it) - let xLODGen move its output into its mod, or move it in yourself before then";
+
 	public static List<Issue> Run(Setup a_setup, Mo2Instance a_mo2, IReadOnlyList<string> a_steps)
 	{
 		var outList = new List<Issue>();
@@ -56,6 +62,26 @@ public static class Preflight
 		// threw the first one's work away - or, each naming the other, both outputs ended switched off
 		if (a_steps.Contains("dyndolod") && a_steps.Contains("anvillod")) {
 			outList.Add(new Issue("", true, "DynDOLOD and AnvilLOD are both switched on - each makes the LOD the other makes: untick one of the two"));
+		}
+		// Pandora and Nemesis make the same behaviour files: the second would throw the first one's away. One set to use its old
+		// output counts too: that output is switched on at its place in the run, and Nemesis would read it as the game's own files.
+		// A run of only the shader caches or the Final save switches no outputs, so two old outputs are not met there
+		var switches = a_steps.Any(k => k is not "shaders" and not "playsave");
+		var engines = a_steps.Concat(switches ? a_setup.KeptSteps.Select(s => s.Key) : []).ToList();
+		if (engines.Contains("pandora") && engines.Contains("nemesis")) {
+			outList.Add(new Issue("", true, "Pandora and Nemesis are both switched on - each makes the behaviour files the other makes: untick one of the two"));
+		}
+		// xLODGen's terrain LOD kept in its folder is the very LOD ACMOS paints and then moves into a mod of its own
+		if (a_steps.Contains("acmos") && a_steps.Contains("xlodgen") && a_setup.Steps.FirstOrDefault(s => s.Key == "xlodgen") is { } xl &&
+		    Setup.Bool(xl.Settings, ToolRunner.Steps.XLodGenStep.IntoModSetting) == false) {
+			outList.Add(new Issue("", true, "xLODGen's output is set to stay in its folder, and ACMOS would move it into a mod - switch ACMOS off, or let xLODGen move its output into its mod"));
+		}
+		// the LOD tools after it build on the terrain LOD in the load order (DynDOLOD makes its occlusion from it): one kept in
+		// xLODGen's folder is not there for them
+		if (a_steps.ToList().IndexOf("xlodgen") is >= 0 and var xAt && a_setup.Steps.FirstOrDefault(s => s.Key == "xlodgen") is { } xlod &&
+		    Setup.Bool(xlod.Settings, ToolRunner.Steps.XLodGenStep.IntoModSetting) == false &&
+		    a_steps.Skip(xAt + 1).Where(k => k is "dyndolod" or "anvillod").Select(StepCatalog.Name).ToList() is { Count: > 0 } after) {
+			outList.Add(new Issue("xlodgen", false, XLodGenLeftOut(after)));
 		}
 		outList.AddRange(SharedOutputs(a_setup, a_steps));
 		var control = new Mo2Control(a_mo2, a_setup.Profile, RunLog.Null);
@@ -97,19 +123,8 @@ public static class Preflight
 			outList.Add(new Issue("", false, "Mod Organizer is open - the run will close it"));
 		}
 		outList.AddRange(pc);
-		foreach (var d in new[] { a_setup.BackupDir, a_mo2.ModsDir }.Where(d => d != "")) {
-			// the disk the folder really stands on: a mods folder kept on another disk through a junction, a network path (so the
-			// folder is named, never its drive letter - that may be another disk)
-			if (Files.FreeOn(d) is not { } bytes) {
-				outList.Add(new Issue("", false, $"the free room on the disk that holds {d} could not be read, so the {a_setup.MinFreeGb} GB a run needs there was not checked"));
-				continue;
-			}
-			var free = bytes / (1024.0 * 1024 * 1024);
-			if (free < a_setup.MinFreeGb) {
-				outList.Add(new Issue("", true, $"only {free:0.0} GB free on the disk that holds {d} - the run needs at least {a_setup.MinFreeGb} GB for its outputs and backups"));
-			}
-		}
-		// what the run is about to remake, added up per disk (the floor above knows nothing of how big this setup's outputs are)
+		// what the run is about to remake, added up per disk - the one look at the room a run needs (a flat floor knew nothing of
+		// how big this setup's outputs are)
 		try {
 			var todo = a_setup.EnabledSteps.Where(s => a_steps.Contains(s.Key)).ToList();
 			outList.AddRange(DiskForecast.Build(a_setup, a_mo2, todo).Issues(Setup.Bool(a_setup.Root, "diskForecastStops") != false));
@@ -162,9 +177,9 @@ public static class Preflight
 				// learned for a tool that has moved since (or a record edited by hand): said here, before the run, not at its step
 				if (ToolSettings.Outside(l, a_mo2, s, key) is { } outside) {
 					outList.Add(new Issue(key, true, $"its learned settings name a file outside their folder: {outside} is in none of the folders this tool's settings are " +
-						"learned from (has the tool moved?) - learn its settings again"));
+						"learned from (has the tool moved?) - set the tool up again"));
 				} else if (ToolUpdates.Yours(a_mo2, s).Exe is { } exe && File.GetLastWriteTimeUtc(exe) > l.At) {
-					outList.Add(new Issue(key, false, "the tool was updated after its settings were learned - learn its settings again (Tools, at the top of the window) to check them"));
+					outList.Add(new Issue(key, false, "the tool was updated after its settings were kept - set the tool up again (Tools, at the top of the window) to check them"));
 				}
 			}
 		}

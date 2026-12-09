@@ -901,17 +901,27 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		a_ct.WaitHandle.WaitOne(800);
 	}
 
-	// Mod Organizer closed before Root Builder's clear would leave its files in the game folder
+	// Mod Organizer closed before Root Builder's clear would leave its files in the game folder. Only a build made for a program
+	// started since the last close is waited for: Root Builder clears its own build when that program ends, and a build mark older
+	// than that (one the player made by hand, or left from when Root Builder was on) is never cleared by anything this run waits for -
+	// waiting on it sat three silent minutes after every tool of a setup whose Root Builder was switched off
 	void WaitForRootBuilder(CancellationToken a_ct)
 	{
+		// with nothing started since the last close, a build Mod Organizer made for the player's own program a moment ago still counts
+		var since = _programAskedUtc ?? DateTime.UtcNow - RootBuilderWait;
+		Func<bool> deployed = RootBuilderProbe ?? (() => Mo2.RootBuilderDeployed(since));
 		if ((RunningProbe == null || RootBuilderProbe != null) && (RootBuilderProbe != null || Mo2.RootBuilderBuilds) && !_rootBuilderStuck &&
-		    !WaitForClear(RootBuilderProbe ?? Mo2.RootBuilderDeployed, a_ct, StopAsked)) {
+		    deployed() && Said(() => _log.Detail($"waiting for Root Builder to take its files out of the game folder (up to {RootBuilderWait.TotalMinutes:0} minutes)")) &&
+		    !WaitForClear(deployed, a_ct, StopAsked)) {
 			// once: left over from a build the player made, it would cost this wait at every close of the run
 			_rootBuilderStuck = true;
 			_log.Warn(StopAsked.IsCancellationRequested
 				? "Stop: not waiting for Root Builder to take its files out of the game folder - it takes them out at Mod Organizer's next start"
 				: $"Root Builder may still have its files in the game folder after {RootBuilderWait.TotalMinutes:0} minutes - going on all the same; it takes them out at Mod Organizer's next start");
 		}
+		// forgotten only once the wait is over: a wait a Stop or an error cut off waits again at the next close for the build of
+		// that same program start, not for a build made after "now"
+		_programAskedUtc = null;
 	}
 
 	// the offline tests only: Root Builder's files "still in the game folder"
@@ -947,6 +957,15 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	}
 
 	bool _rootBuilderStuck;
+	// when Mod Organizer was first asked to start a program since its last close (UTC); null = nothing started since
+	DateTime? _programAskedUtc;
+
+	static bool Said(Action a_say)
+	{
+		a_say();
+		return true;
+	}
+
 	readonly HashSet<string> _leftAlone = [];
 	HashSet<string> _boxesBeforeClose = [];
 
@@ -1064,6 +1083,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		// that starts and ends between two looks is still named); kept with the rest only when the tool never appears
 		var started = new List<string>();
 		var known = new HashSet<int>();
+		// a new process of the tool's name that Mod Organizer did not start (the player's own copy, started in the same moment): never
+		// taken for the tool, so it is never closed or ended by this run - named if the tool itself never comes
+		var untraced = new HashSet<int>();
 		int Watch()
 		{
 			try {
@@ -1078,15 +1100,25 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 					started.Add($"(processes could not be listed: {e.Message})");
 				}
 			}
-			return FreshPid(a_image, old, IsShared(a_image) ? IsMo2s : null);
+			// only a process Mod Organizer started (or one hooked into its virtual folder) is the tool: "this run's" is what lets
+			// the run close it, and end it at a Stop
+			return FreshPid(a_image, old, Traced);
+		}
+		bool Traced(int a_pid)
+		{
+			if (IsMo2s(a_pid)) {
+				untraced.Remove(a_pid);
+				return true;
+			}
+			untraced.Add(a_pid);
+			return false;
 		}
 		var startLimit = StartLimit(a_startTimeout ?? TimeSpan.FromMinutes(3));
 		var pid = LaunchTool(cmd, Watch, startLimit, a_ct) ?? throw new StepFailedException(
 			$"{a_image} did not start within {startLimit.TotalMinutes:0} minutes - is MO2's executable \"{a_title}\" right?" +
+			(untraced.Count > 0 ? $" (a new {a_image} did start - process {string.Join(", ", untraced)} - but not through Mod Organizer: it is left alone)" : "") +
 			WhatMo2Said(a_title, a_image, logAt) + KeepEvidence(a_title, logAt, asked, started));
-		// Said, not yet required: a program of a name nobody else uses counts as the tool as soon as it is new. Whether every
-		// tool can be traced back to Mod Organizer at first sight is read off real runs before that is made a condition
-		_log.Detail($"{a_image} started (process {pid}){(IsMo2s(pid) ? "" : " - its start could not be traced back to Mod Organizer")}");
+		_log.Detail($"{a_image} started through Mod Organizer (process {pid})");
 		Ours(pid);
 		return Open(pid, a_image);
 	}
@@ -1295,6 +1327,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			WaitReady(a_ct);
 			var askedTool = Asking();
 			_mo2LaunchedAt = Environment.TickCount64;
+			// Root Builder builds for a program in the moment Mod Organizer starts it: a build mark older than this is no build of this run's
+			_programAskedUtc ??= DateTime.UtcNow;
 			// the second Mod Organizer that hands the request on is the run's own, never taken for the player's while it lives
 			try {
 				_ownMo2.Add(Launch(a_cmd, Path.GetDirectoryName(Mo2.Exe)!));

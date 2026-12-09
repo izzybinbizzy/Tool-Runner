@@ -4,7 +4,7 @@
 
 Runs the generators of a Mod Organizer 2 setup for Skyrim Special Edition / Anniversary Edition in the right order, unattended, and puts your profile back exactly as it was.
 
-Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLODGen with ACMOS roads, the grass cache, TreeLODGen, TexGen, DynDOLOD or AnvilLOD, Pandora, and a final save at the end.
+Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLODGen with ACMOS roads, the grass cache, TreeLODGen, TexGen, DynDOLOD or AnvilLOD, Pandora or Nemesis, and a final save at the end.
 
 - **Download:** the Nexus page (the zip holds the program, its readme, its changelog and the licence).
 - **The full guide:** [the wiki](https://github.com/izzybinbizzy/Tool-Runner/wiki).
@@ -29,6 +29,7 @@ Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLO
   - a queue of setups
   - themes, light and dark
   - the window in thirteen languages
+  - an AI assistant connection (MCP), off until a setup allows it in Settings > Advanced: it can check, dry-run, start and stop runs of that setup only, and its status shows whatever run is going, of any setup
 
 ## The steps
 
@@ -47,6 +48,7 @@ Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLO
 | `dyndolod` | DynDOLOD | Object, tree and grass LOD. |
 | `anvillod` | AnvilLOD | Object, tree and grass LOD in place of DynDOLOD. |
 | `pandora` | Pandora Behaviour Engine+ | Behaviour files for animation mods. |
+| `nemesis` | Nemesis | Behaviour files for animation mods, in Pandora's place (one of the two). A behaviour file another mod holds is kept and put back, so only the output mod changes. |
 | `playsave` | Final save | The clean save loaded with every new output on, you taken back to where you stood, saved. Off in a new setup. |
 
 ## Requirements
@@ -120,6 +122,7 @@ The tools it runs belong to their authors. Tool Runner only starts the copy the 
 - AnvilLOD - Julio005
 - Synthesis - Noggog and the Mutagen team
 - Pandora Behaviour Engine Plus - the Pandora team
+- Nemesis Unlimited Behavior Engine - ShikyoKira and its contributors (GPL-3.0)
 - DevBench - alandtse
 - Mod Organizer 2 - the Mod Organizer 2 team
 

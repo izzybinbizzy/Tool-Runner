@@ -63,7 +63,7 @@ public static partial class FasterArchives
 	public const string Asks = "Faster Archives asks what to do with the archives it can repack - choose in Faster Archives' window (Cancel there puts it off); the run goes on by itself when that window has closed";
 	public const string LeftAtStop = "Faster Archives' window is left open (a repack is never cut off) - choose Cancel in it, or let it finish; Mod Organizer closes once that window has";
 	const string What = "Faster Archives closed the game to ask what to do with the archives it can repack (this is no crash)";
-	const string HowToPass = "set this setup to pass its offer over during a run (Settings > Game steps > Faster Archives' repack offer)";
+	const string HowToPass = "set this setup to pass its offer over during a run (Settings > Advanced > Faster Archives' repack offer)";
 
 	public static bool IsTool(string a_image) => Path.GetFileNameWithoutExtension(a_image).Equals("FasterArchivesTool", StringComparison.OrdinalIgnoreCase);
 
@@ -407,17 +407,44 @@ public static partial class Crdw
 	// it loads its old list without asking
 	public static bool LoadsBlind(State a_s) => !a_s.PopUp && a_s.Mode == "LOAD";
 
+	// Every ticked mod that holds the plugin (none: not ticked, or in the overwrite, which no run switches - a copy there is
+	// loaded whatever mod goes off). A run switches them all off with the outputs - with one left on the game would still load
+	// it - and the put-back switches them on again, so no game start in the middle of a run reads an old list; the final
+	// save, after the put-back, has it make its list again. The first is the one whose copy the game loads
+	public static List<string> Mods(Profile a_profile)
+	{
+		const string dll = @"SKSE\Plugins\CRDW.dll";
+		if (File.Exists(Path.Combine(a_profile.Mo2.OverwriteDir, dll))) {
+			return [];
+		}
+		var states = a_profile.States();
+		return [.. a_profile.ModOrder().Where(m => states.TryGetValue(m, out var f) && f == '+' && File.Exists(Path.Combine(a_profile.Mo2.ModDir(m), dll)))];
+	}
+
+	// the final save makes the list again; a setup that does not run it last is told what to do after the run
+	public static bool FinalSaveLast(Setup a_setup) => a_setup.EnabledSteps is { Count: > 0 } on && on[^1].Key == "playsave";
+
+	public const string OffForTheRun = Name + " is switched off during the run and back on after it.";
+
+	public const string InOverwrite = Name + " is in Mod Organizer's overwrite folder, which a run does not switch: it stays on during the run.";
+
 	public static Issue? Check(Setup a_setup, Profile a_profile)
 	{
-		if (Read(a_profile) is not { } s || !LoadsBlind(s)) {
+		if (Read(a_profile) is not { } state) {
 			return null;
 		}
-		return new Issue("", false, Name + " loads its cache without asking (its question is switched off and its Mode is LOAD): the game then sees the files as they were when that cache was made, not what this run builds. " +
-			When(a_setup) switch {
-				Renew.Always => "This setup has it make a new cache at every game start of the run and puts its setting back after each step.",
-				Renew.Never => "This setup leaves it alone: make its cache again after the run (its Mode set to CACHE for one game start), or let the run do it (Settings > Game steps > " + Name + ").",
-				_ => "The run has it make a new cache at the run's game starts after it changed the game's files, and puts its setting back after each step.",
-			});
+		if (FinalSaveLast(a_setup)) {
+			// the Final save makes the list again only when the setup lets the run ask for a new one: with "never", a mod set to
+			// load its old list without asking hands the Final save a list made before the run built anything
+			return When(a_setup) == Renew.Never && LoadsBlind(state)
+				? new Issue("", false, Name + " loads its old file list without asking, and this setup never lets the run make a new one (\"" + SettingName +
+					"\": \"never\" in the setup file): the Final save would load a list made before the run. Before the run, take that line out of the setup " +
+					"file, or switch on " + Name + "'s own question (ShowPopUp in its CRDW.ini).")
+				: null;
+		}
+		var off = File.Exists(Path.Combine(a_profile.Mo2.OverwriteDir, @"SKSE\Plugins\CRDW.dll")) ? InOverwrite : OffForTheRun;
+		return new Issue("", false, off + " The Final save makes its file list again, and this setup does not run the Final save as its last step: " +
+			"at your next game start, answer Yes to its question (or set its Mode to CACHE for that one start).");
 	}
 
 	// Before a game start of the step in hand: a new list at this step's game starts, when the setup asks for one at every

@@ -132,6 +132,11 @@ public sealed class RunContext
 
 	public void SetAfter(params string[] a_mods) => PendingEnable.AddRange(a_mods);
 
+	// The step's output mod that the step in hand finished WITHOUT building into it (a tool's output left in its own folder, a
+	// shader cache that was current): never on record as this run's, and left as the profile had it - recorded as built, the
+	// put-back switched it on and an undo took the player's older output for the run's
+	public HashSet<string> NotBuiltInto { get; } = new(StringComparer.OrdinalIgnoreCase);
+
 	// one output of a step that makes several is complete: on record as built at once, so it stays - and is switched on at the
 	// put-back - even when a later part of the same step fails or is stopped (a step's failure used to lose its finished part)
 	public void Finished(string a_mod)

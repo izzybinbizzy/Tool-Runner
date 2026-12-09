@@ -14,12 +14,13 @@ public static class StepCatalog
 		new("pgpatcher", "PGPatcher", "Patches meshes and plugins for parallax, complex material and PBR textures."),
 		new("xlodgen", "xLODGen", "Terrain LOD for every worldspace."),
 		new("acmos", "ACMOS Road Generator", "Paints roads into the fresh terrain LOD."),
-		new("grass", "Grass cache", "The grass precache NGIO and DynDOLOD's grass LOD read (FasterNGIO, or the game itself)."),
+		new("grass", "Grass cache", "The grass cache NGIO and DynDOLOD read: made by FasterNGIO in seconds, or by NGIO in the game, as its Mod Organizer button does."),
 		new("treelodgen", "TreeLODGen", "3D tree LOD models for DynDOLOD's ultra tree LOD.", NeedsMo2: false),
 		new("texgen", "TexGen", "Billboards and LOD textures for DynDOLOD."),
 		new("dyndolod", "DynDOLOD", "Object, tree and grass LOD."),
 		new("anvillod", "AnvilLOD", "Object, tree and grass LOD in place of DynDOLOD.", NeedsMo2: false),
 		new("pandora", "Pandora Behaviour Engine+", "Behaviour files for animation mods."),
+		new("nemesis", "Nemesis", "Behaviour files for animation mods, made by Nemesis in Pandora's place."),
 		new("playsave", "Final save", "The clean save loaded with every new output on, you taken back to your place, DynDOLOD on again, saved.", InGame: true),
 	];
 

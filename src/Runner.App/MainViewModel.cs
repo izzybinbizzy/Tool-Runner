@@ -397,19 +397,29 @@ public sealed partial class MainViewModel : Observable
 	// the setup of this Mod Organizer and profile, selected; false when there is none
 	public bool SelectFor(string a_mo2Exe, string a_base, string a_profile)
 	{
-		foreach (var item in Setups) {
+		if (FindFor(Setups, a_mo2Exe, a_base, a_profile) is not { } item) {
+			return false;
+		}
+		SelectedSetup = item;
+		return true;
+	}
+
+	// the setup of a Mod Organizer's profile among these (null: none). It reads every setup file and their Mod Organizers: off the
+	// window's thread where the window waits on it
+	public static SetupItem? FindFor(IEnumerable<SetupItem> a_setups, string a_mo2Exe, string a_base, string a_profile)
+	{
+		foreach (var item in a_setups) {
 			try {
 				var s = ToolRunner.Setup.Load(item.File);
 				if (string.Equals(s.Profile, a_profile, StringComparison.OrdinalIgnoreCase) && Files.SamePath(s.Mo2Exe, a_mo2Exe) &&
 				    Files.SamePath(Mo2Instance.Load(s.Mo2Exe, s.Mo2Instance).BaseDir, a_base)) {
-					SelectedSetup = item;
-					return true;
+					return item;
 				}
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or System.Text.Json.JsonException) {
 				// a setup that does not read is no match
 			}
 		}
-		return false;
+		return null;
 	}
 
 	// the setup the window shows was read (again, or another one): what stands open for one setup can follow
@@ -418,10 +428,118 @@ public sealed partial class MainViewModel : Observable
 	public void LoadSteps()
 	{
 		ReadSteps();
+		_ = LoadProfiles();
 		SetupShown?.Invoke();
 	}
 
-	void ReadSteps()
+	// what ReadSteps reads off the drive: the setup file (or why it does not read) and the run records
+	sealed record StepsRead(Setup? Setup, Exception? Error, List<Journal> Runs);
+
+	static StepsRead ReadOff(string a_file)
+	{
+		var runs = Engine.Runs();
+		try {
+			return new StepsRead(Setup.Load(a_file), null, runs);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException) {
+			return new StepsRead(null, e, runs);
+		}
+	}
+
+	// The steps read again with the drive read off the window's thread (a change seen in Mod Organizer, its Refresh): shown only
+	// if that setup is still the one selected and nothing began meanwhile - false when they were not. A setup picked by the
+	// player is read at once (LoadSteps): what picks it reads the setup straight after
+	// A change the player saved meanwhile (or a save still on its way) makes the read older than the setup shown: shown, it would
+	// take that change back out, and the next save would write the old setup over it. Such a read is thrown away and the setup
+	// read again once the save is in
+	public async Task<bool> LoadStepsOffThread()
+	{
+		if (SelectedSetup is not { } item) {
+			LoadSteps();
+			return true;
+		}
+		while (true) {
+			while (Saving) {
+				await PendingSetupSave.ContinueWith(_ => { }, TaskScheduler.Default);
+			}
+			if (!ReferenceEquals(SelectedSetup, item) || Busy) {
+				return false;
+			}
+			var edits = _setupEdits;
+			var read = await Task.Run(() => ReadOff(item.File));
+			if (!ReferenceEquals(SelectedSetup, item) || Busy) {
+				return false;
+			}
+			if (Saving || edits != _setupEdits) {
+				continue;
+			}
+			ReadSteps(read);
+			_ = LoadProfiles();
+			SetupShown?.Invoke();
+			return true;
+		}
+	}
+
+	// The header's profile list: the profiles of the shown setup's Mod Organizer, its own profile picked. Picking another shows
+	// that profile's setup (the window asks to make one when there is none). Read off the window's thread
+	public ObservableCollection<string> Profiles { get; } = [];
+	public string? ShownProfile { get; set => Set(ref field, value); }
+	// the list is being filled or put back by the program, not picked by the player
+	public bool FillingProfiles { get; private set; }
+
+	async Task LoadProfiles()
+	{
+		var setup = Setup;
+		// the list holds this setup's own profile alone until its Mod Organizer is read: the last setup's profiles never stand in
+		// it meanwhile, where a pick would be taken against this setup's Mod Organizer
+		FillingProfiles = true;
+		try {
+			Profiles.Clear();
+			if (setup is { Profile.Length: > 0 }) {
+				Profiles.Add(setup.Profile);
+			}
+			ShownProfile = setup is { Profile.Length: > 0 } ? setup.Profile : null;
+		} finally {
+			FillingProfiles = false;
+		}
+		List<string> list = [];
+		if (setup != null && setup.Mo2Exe != "") {
+			try {
+				list = await Task.Run(() => Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance).Profiles().ToList());
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException) {
+				// Mod Organizer does not read: the list holds the setup's own profile only
+			}
+		}
+		// another setup shown meanwhile: its own look fills the list
+		if (!ReferenceEquals(Setup, setup)) {
+			return;
+		}
+		if (setup is { Profile.Length: > 0 } && !list.Contains(setup.Profile, StringComparer.OrdinalIgnoreCase)) {
+			list.Add(setup.Profile);
+		}
+		FillingProfiles = true;
+		try {
+			Profiles.Clear();
+			foreach (var p in list) {
+				Profiles.Add(p);
+			}
+			ShownProfile = list.FirstOrDefault(p => string.Equals(p, setup?.Profile, StringComparison.OrdinalIgnoreCase));
+		} finally {
+			FillingProfiles = false;
+		}
+	}
+
+	// the list back on the shown setup's own profile (another one was picked and not taken)
+	public void ShowSetupProfile()
+	{
+		FillingProfiles = true;
+		try {
+			ShownProfile = Profiles.FirstOrDefault(p => string.Equals(p, Setup?.Profile, StringComparison.OrdinalIgnoreCase));
+		} finally {
+			FillingProfiles = false;
+		}
+	}
+
+	void ReadSteps(StepsRead? a_read = null)
 	{
 		Steps.Clear();
 		Setup = null;
@@ -433,13 +551,13 @@ public sealed partial class MainViewModel : Observable
 			ShowGuide();
 			return;
 		}
-		try {
-			Setup = Setup.Load(SelectedSetup.File);
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException) {
-			Say("This setup does not read: " + e.Message, "bad");
+		var read = a_read ?? ReadOff(SelectedSetup.File);
+		if (read.Setup == null) {
+			Say("This setup does not read: " + read.Error?.Message, "bad");
 			return;
 		}
-		_usual = Engine.UsualTimes(SelectedSetup.File);
+		Setup = read.Setup;
+		_usual = Engine.UsualTimes(SelectedSetup.File, read.Runs);
 		var n = 0;
 		foreach (var s in Setup.Steps) {
 			var info = StepCatalog.Info(s.Key);
@@ -448,7 +566,7 @@ public sealed partial class MainViewModel : Observable
 		}
 		MarkLeftOut();
 		Estimate();
-		LoadHistory();
+		LoadHistory(read.Runs);
 		_everRan = History.Count > 0;
 		ShowGuide();
 		_ = LoadLastRuns();
@@ -690,10 +808,10 @@ public sealed partial class MainViewModel : Observable
 		return minutes < 60 ? WindowWords.F($"{minutes} min") : WindowWords.F($"{minutes / 60} h {minutes % 60:00} min");
 	}
 
-	void LoadHistory()
+	void LoadHistory(List<Journal>? a_runs = null)
 	{
 		History.Clear();
-		foreach (var j in Engine.Runs().Where(j => SelectedSetup == null || string.Equals(j.SetupFile, SelectedSetup.File, StringComparison.OrdinalIgnoreCase)).Take(100)) {
+		foreach (var j in (a_runs ?? Engine.Runs()).Where(j => SelectedSetup == null || string.Equals(j.SetupFile, SelectedSetup.File, StringComparison.OrdinalIgnoreCase)).Take(100)) {
 			var took = j.Ended is { } e ? Short(Times.Between(j.Started, e)) : j.OwnerAlive ? WindowWords.Word("going") : "-";
 			History.Add(new HistoryRow(j.Started.ToString("ddd MMM d  HH:mm", InvariantCulture), j.SetupName, took,
 				j.Verdict == "" ? (j.Unfinished ? WindowWords.Word(j.OwnerAlive ? "running" : "did not finish") : "") : j.Verdict, j.State is RunState.Finished or RunState.Restored, j.Folder));
@@ -1262,18 +1380,19 @@ public sealed partial class MainViewModel : Observable
 		_redSinceWatched = false;
 		// the engine checks everything first and may refuse: the next looks read its run record or its refusal
 		Say("Starting - checking every tool and setting ...", "");
-		_startAsked = DateTime.Now;
+		StartAsked = DateTime.Now;
 		_startPid = int.TryParse(text, System.Globalization.NumberStyles.Integer, InvariantCulture, out var pid) ? pid : null;
 		_run = null;
 		WantsLook?.Invoke();
 	}
 
-	DateTime? _startAsked;
+	// raises Starting on every change: the Tools box and the close button follow it
+	DateTime? StartAsked { get; set { field = value; OnPropertyChanged(nameof(Starting)); } }
 	// the engine that start began, while it checks (a big profile, or a Mod Organizer it waits for, can take minutes)
 	int? _startPid;
 
 	// a start was asked and the engine has neither made its run record nor refused yet (it checks every tool first)
-	public bool Starting => _startAsked != null;
+	public bool Starting => StartAsked != null;
 
 	// the engine started at a_asked still runs (by its number and its start time: a number Windows gave out again is not it)
 	static bool EngineAlive(int? a_pid, DateTime a_asked)
@@ -1292,19 +1411,19 @@ public sealed partial class MainViewModel : Observable
 	// after Start: the run's own record appears (it started), or the engine's refusal (shown with its reason), or nothing
 	void FollowStart(List<Journal> a_runs)
 	{
-		if (_startAsked is not { } asked) {
+		if (StartAsked is not { } asked) {
 			return;
 		}
 		if (a_runs.FirstOrDefault(j => j.Started >= asked.AddSeconds(-5)) is { } fresh) {
 			Say(fresh.Unfinished ? "Started." : fresh.Verdict, fresh.State is RunState.Failed ? "bad" : "good");
-			_startAsked = null;
+			StartAsked = null;
 		} else if (Engine.LastRefusal(asked) is { } why) {
 			// the engine's own words begin "not started: " already
 			Say("Not started: " + WithTodo(why.StartsWith("not started: ", StringComparison.Ordinal) ? why["not started: ".Length..] : why), "bad");
-			_startAsked = null;
+			StartAsked = null;
 		} else if (DateTime.Now - asked > TimeSpan.FromSeconds(90) && (!EngineAlive(_startPid, asked) || DateTime.Now - asked > TimeSpan.FromMinutes(15))) {
 			Say("The run did not start and gave no reason - nothing was changed. Press Check (F5) to see what is wrong.", "bad");
-			_startAsked = null;
+			StartAsked = null;
 		}
 	}
 
@@ -1420,7 +1539,7 @@ public sealed partial class MainViewModel : Observable
 			return;
 		}
 		Say($"Queue of {a_files.Count} setups starting - checking the first one ...", "");
-		_startAsked = DateTime.Now;
+		StartAsked = DateTime.Now;
 		_startPid = int.TryParse(started, System.Globalization.NumberStyles.Integer, InvariantCulture, out var queuePid) ? queuePid : null;
 		_run = null;
 		WantsLook?.Invoke();
@@ -1640,7 +1759,7 @@ public sealed partial class MainViewModel : Observable
 
 	// a step switched on / off for the setup (saved at once)
 	// a start asked for and not yet in its run record counts too: the engine reads the setup in that gap
-	public bool SetupInUse => Setup != null && (_startAsked != null || (Engine.Active() is { } j && string.Equals(j.SetupFile, Setup.File, StringComparison.OrdinalIgnoreCase)));
+	public bool SetupInUse => Setup != null && (StartAsked != null || (Engine.Active() is { } j && string.Equals(j.SetupFile, Setup.File, StringComparison.OrdinalIgnoreCase)));
 
 	public async Task SetOn(StepRow a_row, bool a_on)
 	{
@@ -1843,7 +1962,7 @@ public sealed partial class MainViewModel : Observable
 	internal static readonly Dictionary<string, double> DemoMinutes = new() {
 		["shaders"] = 28, ["cleansave"] = 7.5, ["synthesis"] = 1.3, ["landscapefixer"] = 9, ["pgpatcher"] = 4,
 		["xlodgen"] = 17.5, ["acmos"] = 1.5, ["grass"] = 0.8, ["treelodgen"] = 2.3, ["texgen"] = 5.5, ["dyndolod"] = 24, ["anvillod"] = 24,
-		["pandora"] = 0.5, ["playsave"] = 7,
+		["pandora"] = 0.5, ["nemesis"] = 1.5, ["playsave"] = 7,
 	};
 
 	// a made-up run for the off-screen pictures (--snapshot, --page): a guided in-game step, or a run in progress that a_frame

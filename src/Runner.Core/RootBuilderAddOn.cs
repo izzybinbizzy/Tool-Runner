@@ -70,13 +70,63 @@ public static class Companion
 					}
 				}
 				a_ct.WaitHandle.WaitOne(100);
-				a_ct.ThrowIfCancellationRequested();
+				if (a_ct.IsCancellationRequested) {
+					// A Stop: the question is taken back. One the plugin took already (it removes the question before it acts) is
+					// being acted on: its answer is waited for a moment longer, so what it changed is known and on record - thrown
+					// away, a mod it switched would be left on with nothing to put it back
+					if (Withdraw(ask)) {
+						a_ct.ThrowIfCancellationRequested();
+					}
+					return Late(done) ?? throw new UnansweredException($"Mod Organizer's companion took \"{a_what}\" and gave no answer before the Stop");
+				}
 			}
 			return null;
 		} finally {
 			Files.TryDelete(ask);
 			Files.TryDelete(done);
 		}
+	}
+
+	// how long a question the plugin took is waited for after a Stop (it answers within its next look, about a second)
+	static readonly TimeSpan LateAnswer = TimeSpan.FromSeconds(5);
+
+	// The plugin took a question and did not answer before the Stop: what it did is unknown
+	public sealed class UnansweredException(string a_message) : OperationCanceledException(a_message);
+
+	// the question taken back before the plugin took it (true); false when the plugin had it already. Moved, not deleted: a move
+	// of a file the plugin removed throws, so the two can never both take it. A file the plugin is reading this moment is held a
+	// moment
+	static bool Withdraw(string a_ask)
+	{
+		for (var tries = 0; tries < 20; ++tries) {
+			try {
+				File.Move(a_ask, a_ask + ".gone", true);
+				Files.TryDelete(a_ask + ".gone");
+				return true;
+			} catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) {
+				return false;
+			} catch (IOException) {
+				Thread.Sleep(50);
+			}
+		}
+		// held all along: the plugin has it
+		return false;
+	}
+
+	static string? Late(string a_done)
+	{
+		var sw = System.Diagnostics.Stopwatch.StartNew();
+		while (sw.Elapsed < LateAnswer) {
+			if (File.Exists(a_done)) {
+				try {
+					return File.ReadAllText(a_done).Trim();
+				} catch (IOException) {
+					// (written by a rename: there and whole, or not there yet)
+				}
+			}
+			Thread.Sleep(100);
+		}
+		return null;
 	}
 
 	// A mod switched on or off INSIDE the open Mod Organizer, by Mod Organizer itself (its mod list's setActive): nothing is

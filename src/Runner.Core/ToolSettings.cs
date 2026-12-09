@@ -25,6 +25,9 @@ public static partial class ToolSettings
 		// what the tool's own window was set to, read off its debug log (TexGen / DynDOLOD keep no file of them); a later run
 		// that used other values is said in the run's notes
 		public Dictionary<string, string> Values { get; set; } = [];
+		// the earlier tools whose output was not built yet when this tool was set up: its window could not offer what needs them
+		// (DynDOLOD's Grass LOD a grass cache and TexGen's grass billboards), so once they are built it is set up again
+		public List<string> NotBuilt { get; set; } = [];
 	}
 
 	// a tool that writes every value of its window into its debug log as "[ListVars] <Debug: Name: Value>" (DynDOLOD's tools):
@@ -88,7 +91,7 @@ public static partial class ToolSettings
 			.Select(kv => $"{kv.Key} {now[kv.Key]} (learned {kv.Value})").ToList();
 		if (diff.Count > 0) {
 			var text = $"{l.Tool} ran with values other than the ones learned from its window: {string.Join(", ", diff.Take(10))}{(diff.Count > 10 ? $" and {diff.Count - 10} more" : "")}" +
-				" - set them in the tool's window and learn its settings again (Tools, at the top of the window) if that is not what you want";
+				" - set them in the tool's window and set the tool up again (Tools, at the top of the window) if that is not what you want";
 			a_ctx.Log.Warn(text);
 			a_ctx.Journal.Notes.Add(text);
 		}
@@ -100,8 +103,79 @@ public static partial class ToolSettings
 	static readonly string[] SkipDirs = ["logs", "log", "cache", "temp", "tmp", "backup", "backups", "shadercache", "meshes", "textures"];
 	static readonly JsonSerializerOptions Pretty = JsonWrite.Indented;
 
-	public static string Folder(Setup a_setup, string a_step) =>
-		Path.Combine(Path.GetDirectoryName(a_setup.File) ?? "", "learned settings", Path.GetFileNameWithoutExtension(a_setup.File), a_step);
+	// The Configs folder: every tool setting kept from a tool's window, one folder per setup and one per step in it. It stands
+	// beside the Setups folder in the program's data folder. A setup kept in any other folder has a "Setup Configs" folder inside
+	// that folder: named "Configs" too, a setup kept in the data folder itself would share its folder with the setup of the same
+	// name in Setups, and each one's Keep would replace the other's settings
+	public const string ConfigsName = "Configs";
+	public const string OtherConfigsName = "Setup Configs";
+	const string OldConfigsName = "learned settings";
+
+	public static string ConfigsDir(string a_setupsDir) =>
+		Path.GetFileName(Path.TrimEndingDirectorySeparator(a_setupsDir)).Equals("Setups", StringComparison.OrdinalIgnoreCase) && Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(a_setupsDir)) is { } data
+			? Path.Combine(data, ConfigsName) : Path.Combine(a_setupsDir, OtherConfigsName);
+
+	// A setup's own folder in Configs. One kept by an older version ("learned settings" beside the setups) moves in the first
+	// time it is asked for; one that cannot move is used where it is, so nothing kept is ever lost
+	public static string SetupConfigs(string a_setupFile)
+	{
+		var setups = Path.GetDirectoryName(a_setupFile) ?? "";
+		var stem = Path.GetFileNameWithoutExtension(a_setupFile);
+		var now = Path.Combine(ConfigsDir(setups), stem);
+		var oldRoot = Path.Combine(setups, OldConfigsName);
+		var old = Path.Combine(oldRoot, stem);
+		if (Directory.Exists(now) || !Directory.Exists(old)) {
+			return now;
+		}
+		// moved whole or not at all: one rename on the same volume; across volumes a whole copy beside it first, which takes the
+		// new name in one rename only once every file is in (a move file by file that stopped half way left a part set under
+		// the new name, and every later look took that part for the whole)
+		// The copy's folder is this move's alone, by a name made for it: one named after the setup ("<name> (moving in)") is also
+		// the folder of a setup that has that name, and clearing it away took that setup's settings with it
+		var staging = Path.Combine(ConfigsDir(setups), $".moving in {Guid.NewGuid():N}");
+		try {
+			Directory.CreateDirectory(ConfigsDir(setups));
+			try {
+				Directory.Move(old, now);
+				return Tidy(oldRoot, now);
+			} catch (IOException) when (Directory.Exists(old) && !Directory.Exists(now)) {
+				// another volume (or one reached under two names): copied below
+			}
+			SetupFiles.CopyTree(old, staging);
+			Directory.Move(staging, now);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			try {
+				if (Directory.Exists(staging)) {
+					Directory.Delete(staging, true);
+				}
+			} catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) {
+				// a part copy left under its own name is never read as a set
+			}
+			return Directory.Exists(now) ? now : old;
+		}
+		try {
+			// the old set goes only once the whole copy stands under the new name; one that cannot go yet is never read again
+			Directory.Delete(old, true);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// left beside the new set, it only takes room
+		}
+		return Tidy(oldRoot, now);
+	}
+
+	// the old "learned settings" folder goes once nothing is left in it
+	static string Tidy(string a_oldRoot, string a_now)
+	{
+		try {
+			if (!Directory.EnumerateFileSystemEntries(a_oldRoot).Any()) {
+				Directory.Delete(a_oldRoot);
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// an empty old folder left only takes a name
+		}
+		return a_now;
+	}
+
+	public static string Folder(Setup a_setup, string a_step) => Path.Combine(SetupConfigs(a_setup.File), a_step);
 
 	public static Learned? Load(Setup a_setup, string a_step)
 	{
@@ -233,19 +307,156 @@ public static partial class ToolSettings
 		Path.GetFileName(a_file).Equals("meta.ini", StringComparison.OrdinalIgnoreCase) &&
 		Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(a_file))) is { } parent && Files.SamePath(parent, a_mo2.ModsDir);
 
-	// what Learn says of a tool whose window closed with nothing new written
+	// what Learn says of a tool whose window closed with nothing new written, and no settings file of it known
 	public const string SavedNothing = "saved no settings file while it was open";
+	public const string NoKnownFile = "it keeps no settings file this program knows, so every run starts it with what its window last had";
+
+	// The settings files a tool keeps where they are known (each as it was learned from the real tool): when its window closes
+	// with nothing new written, these are kept as they stand - a tool set up before, and left alone, keeps what it saved then.
+	// PGPatcher started inside Mod Organizer writes its settings into the overwrite under its own folder's name
+	public static List<string> KnownFiles(Mo2Instance a_mo2, StepSettings a_s, string? a_exe, string a_step)
+	{
+		var dir = a_exe is { Length: > 0 } ? Path.GetDirectoryName(a_exe) : null;
+		var dyn = dir == null ? null : Path.Combine(dir, "Edit Scripts", "DynDOLOD");
+		var list = new List<string>();
+		void In(string? a_dir, params string[] a_names)
+		{
+			if (a_dir != null) {
+				list.AddRange(a_names.Select(n => Path.Combine(a_dir, n)));
+			}
+		}
+		switch (a_step) {
+			case "pgpatcher":
+				In(dir, Path.Combine("cfg", "settings.json"));
+				if (dir != null) {
+					In(Path.Combine(a_mo2.OverwriteDir, Path.GetFileName(dir)), Path.Combine("cfg", "settings.json"));
+				}
+				break;
+			case "synthesis":
+				In(dir, "GuiSettings.json", "PipelineSettings.json");
+				break;
+			case "acmos":
+				In(dir, "config.ini");
+				break;
+			case "texgen":
+				In(dyn, "TexGen.ini", "TexGen_SSE.ini");
+				break;
+			case "dyndolod":
+				In(dyn, "DynDOLOD.ini", "DynDOLOD_SSE.ini");
+				break;
+		}
+		if (IsFasterNgio(a_s)) {
+			list.Add(Path.Combine(FasterNgioSettingsDir, "settings.ini"));
+		}
+		list.AddRange(SavedElsewhere(a_mo2, a_step, a_exe));
+		return [.. list.Distinct(StringComparer.OrdinalIgnoreCase).Where(File.Exists)];
+	}
 
 	// a tool of the setup the player can set up in its own window: its step, its name, what is kept of it so far
 	// a_commandLineOnly: the tool reads nothing of its window's file when a run starts it (FasterNGIO): until it is set up here, a
 	// run gives it the step's command-line options alone
-	public sealed record ToSet(string Step, string Name, Learned? Learned, bool CommandLineOnly = false);
+	// a_notBuilt: the earlier tools whose output is not built yet (NotBuiltBefore); a_built: those whose output is built. Both null
+	// when Mod Organizer or the profile could not be read: nothing is said of them then
+	public sealed record ToSet(string Step, string Name, Learned? Learned, bool CommandLineOnly = false, IReadOnlyList<string>? NotBuilt = null,
+		IReadOnlyList<string>? Built = null);
 
 	// Every switched-on step of the setup whose tool has a window of its own, in the setup's order (each
 	// patcher set up by hand before the first run, and again whenever wanted). A step listed twice is one tool. One that
 	// uses its old output for now is switched on all the same: its tool is set up here for the run that builds it again
-	public static List<ToSet> ToSetUp(Setup a_setup) =>
-		[.. a_setup.OnSteps.Where(s => CanLearn(new StepSettings(s.Settings))).DistinctBy(s => s.Key).Select(s => new ToSet(s.Key, ToolName(s.Key, new StepSettings(s.Settings)), Load(a_setup, s.Key), IsFasterNgio(new StepSettings(s.Settings))))];
+	public static List<ToSet> ToSetUp(Setup a_setup)
+	{
+		var (mo2, profile) = Read(a_setup);
+		return [.. a_setup.OnSteps.Where(s => CanLearn(new StepSettings(s.Settings))).DistinctBy(s => s.Key).Select(s => {
+			var earlier = mo2 == null || profile == null ? null : EarlierBuilt(a_setup, s.Key, mo2, profile);
+			return new ToSet(s.Key, ToolName(s.Key, new StepSettings(s.Settings)), Load(a_setup, s.Key), IsFasterNgio(new StepSettings(s.Settings)),
+				earlier?.NotBuilt, earlier?.Built);
+		})];
+	}
+
+	// the setup's Mod Organizer and profile, or nulls when they cannot be read (the box still lists the tools)
+	static (Mo2Instance? Mo2, Profile? Profile) Read(Setup a_setup)
+	{
+		try {
+			var mo2 = Mo2Instance.Load(a_setup.Mo2Exe, a_setup.Mo2Instance);
+			var profile = new Profile(mo2, a_setup.Profile, () => true);
+			profile.States();
+			return (mo2, profile);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or StepFailedException or InvalidOperationException or ArgumentException or NotSupportedException) {
+			return (null, null);
+		}
+	}
+
+	// The earlier tools' outputs, as a run has them when it reaches this step: every switched-on step before it in the setup's
+	// order (the shader caches aside) and its output mod
+	static IEnumerable<(string Key, string Mod)> EarlierOutputs(Setup a_setup, string a_step)
+	{
+		var steps = a_setup.OnSteps;
+		var at = steps.FindIndex(s => s.Key == a_step);
+		return steps.Take(Math.Max(at, 0)).Where(s => s.Key != "shaders").Select(s => (s.Key, Mod: new StepSettings(s.Settings).OutputMod))
+			.Where(x => x.Mod != null).Select(x => (x.Key, x.Mod!)).DistinctBy(x => x.Item2, StringComparer.OrdinalIgnoreCase);
+	}
+
+	// whether a mod's folder holds a plugin (one that cannot be listed counts as holding one: it is never switched on blind)
+	static bool HoldsPlugin(Mo2Instance a_mo2, string a_mod)
+	{
+		try {
+			return Directory.EnumerateFiles(a_mo2.ModDir(a_mod)).Any(f => Plugins.IsPlugin(Path.GetFileName(f)));
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return true;
+		}
+	}
+
+	// The earlier tools' outputs that are there and switched off now, holding no plugin: switched on while a tool's window is open,
+	// so the window sees what the step sees in a run (DynDOLOD offers Grass LOD only with a grass cache and TexGen's grass
+	// billboards in the load order - dyndolod.info/Help/Grass-LOD). One that holds a plugin is left to the player (a_withPlugin)
+	public static List<string> EarlierOff(Setup a_setup, string a_step, Mo2Instance a_mo2, Profile a_profile, List<string>? a_withPlugin = null)
+	{
+		var states = a_profile.States();
+		var outList = new List<string>();
+		foreach (var (_, mod) in EarlierOutputs(a_setup, a_step)) {
+			// (an empty one - not built yet - changes nothing in the load order and is left as it is)
+			if (!states.TryGetValue(mod, out var state) || state != '-' || !Built(a_mo2, mod)) {
+				continue;
+			}
+			if (HoldsPlugin(a_mo2, mod)) {
+				a_withPlugin?.Add(mod);
+			} else {
+				outList.Add(mod);
+			}
+		}
+		return outList;
+	}
+
+	// The earlier tools whose output is not built yet (no such mod in the profile, or an empty one), by their names: the tool's
+	// window cannot offer what needs them until a run has built them
+	public static List<string> NotBuiltBefore(Setup a_setup, string a_step, Mo2Instance a_mo2, Profile a_profile) =>
+		EarlierBuilt(a_setup, a_step, a_mo2, a_profile)?.NotBuilt ?? [];
+
+	// The earlier tools, by their names, split into those whose output is not built yet and those whose output is built; null when
+	// the profile cannot be read (what is built is then unknown, never "nothing")
+	public static (List<string> NotBuilt, List<string> Built)? EarlierBuilt(Setup a_setup, string a_step, Mo2Instance a_mo2, Profile a_profile)
+	{
+		Dictionary<string, char> states;
+		try {
+			states = a_profile.States();
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return null;
+		}
+		var earlier = EarlierOutputs(a_setup, a_step).Select(x => (Name: StepCatalog.Name(x.Key), Built: states.ContainsKey(x.Mod) && Built(a_mo2, x.Mod))).ToList();
+		var notBuilt = earlier.Where(x => !x.Built).Select(x => x.Name).Distinct().ToList();
+		return (notBuilt, [.. earlier.Where(x => x.Built).Select(x => x.Name).Distinct().Except(notBuilt)]);
+	}
+
+	// a mod folder that holds more than its meta.ini (one that cannot be listed counts as built: it is said nothing of)
+	static bool Built(Mo2Instance a_mo2, string a_mod)
+	{
+		try {
+			var dir = a_mo2.ModDir(a_mod);
+			return Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any(e => !Path.GetFileName(e).Equals("meta.ini", StringComparison.OrdinalIgnoreCase));
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return true;
+		}
+	}
 
 	// the tool a player sets up, by its own name: FasterNGIO for the grass step it builds, else the step's
 	public static string ToolName(string a_step, StepSettings a_s) => IsFasterNgio(a_s) ? "FasterNGIO" : StepCatalog.Name(a_step);
@@ -305,7 +516,7 @@ public static partial class ToolSettings
 		a_after.Where(kv => !a_before.TryGetValue(kv.Key, out var b) || b != kv.Value).Select(kv => kv.Key).Order(StringComparer.OrdinalIgnoreCase).ToList();
 
 	// keeps these files as the step's learned settings (the old learned set replaced as a whole)
-	public static Learned Keep(Setup a_setup, string a_step, string a_tool, IReadOnlyList<string> a_files, Dictionary<string, string>? a_values = null)
+	public static Learned Keep(Setup a_setup, string a_step, string a_tool, IReadOnlyList<string> a_files, Dictionary<string, string>? a_values = null, List<string>? a_notBuilt = null)
 	{
 		var dir = Folder(a_setup, a_step);
 		var fresh = dir + " new";
@@ -313,7 +524,7 @@ public static partial class ToolSettings
 			Files.DeleteDir(fresh);
 		}
 		Directory.CreateDirectory(Path.Combine(fresh, "files"));
-		var l = new Learned { Step = a_step, Tool = a_tool, At = DateTime.UtcNow, Values = a_values ?? [] };
+		var l = new Learned { Step = a_step, Tool = a_tool, At = DateTime.UtcNow, Values = a_values ?? [], NotBuilt = a_notBuilt ?? [] };
 		for (var i = 0; i < a_files.Count; ++i) {
 			var stored = Path.Combine("files", $"{i + 1} {Path.GetFileName(a_files[i])}");
 			Files.Copy(a_files[i], Path.Combine(fresh, stored));
@@ -356,10 +567,25 @@ public static partial class ToolSettings
 	// alone - it is its own setup's)
 	public static string SwitchText(string a_mod, Mo2Instance a_mo2, string a_profile) => a_mod + "\n" + a_mo2.BaseDir + "\n" + a_profile;
 
-	static (string Mod, string? Instance, string? Profile) ReadSwitch(string a_record)
+	// several mods: the first as above, every other on a line of its own after the profile
+	public static string SwitchText(IReadOnlyList<string> a_mods, Mo2Instance a_mo2, string a_profile) =>
+		SwitchText(a_mods[0], a_mo2, a_profile) + string.Concat(a_mods.Skip(1).Select(m => "\n" + m));
+
+	// the setup's record rewritten to the mods still switched for a tool's window; none left = no record
+	static void WriteSwitch(Setup a_setup, List<string> a_mods, Mo2Instance a_mo2)
+	{
+		if (a_mods.Count == 0) {
+			Files.Delete(SwitchRecord(a_setup));
+		} else {
+			Files.WriteAtomic(SwitchRecord(a_setup), SwitchText(a_mods, a_mo2, a_setup.Profile));
+		}
+	}
+
+	static (List<string> Mods, string? Instance, string? Profile) ReadSwitch(string a_record)
 	{
 		var lines = Files.ReadSharedText(a_record).Split('\n').Select(l => l.Trim()).Where(l => l != "").ToList();
-		return (lines.ElementAtOrDefault(0) ?? "", lines.ElementAtOrDefault(1), lines.ElementAtOrDefault(2));
+		List<string> mods = [.. new[] { lines.ElementAtOrDefault(0) ?? "" }.Concat(lines.Skip(3))];
+		return (mods, lines.ElementAtOrDefault(1), lines.ElementAtOrDefault(2));
 	}
 
 	// With Mod Organizer closed, before a run or a Learn reads the profile as the player's. Every record beside this setup that
@@ -392,7 +618,7 @@ public static partial class ToolSettings
 				// read without asking first whether it is there: "is it there" answers no for a record that cannot be looked
 				// at as well, and passed over on that answer its mod stayed on as the player's tick. Only a record that is
 				// truly gone (another setup's start undid it between the listing and this read) is passed over
-				(string Mod, string? Instance, string? Profile) read;
+				(List<string> Mods, string? Instance, string? Profile) read;
 				try {
 					read = ReadSwitch(record);
 				} catch (FileNotFoundException) {
@@ -400,17 +626,27 @@ public static partial class ToolSettings
 				} catch (DirectoryNotFoundException) {
 					continue;
 				}
-				var (mod, instance, profile) = read;
+				var (mods, instance, profile) = read;
 				var here = instance != null && profile != null ? Files.SamePath(instance, a_profile.Mo2.BaseDir) && profile.Equals(a_profile.Name, StringComparison.OrdinalIgnoreCase)
 					: Files.SamePath(record, own);
 				if (!here) {
 					continue;
 				}
-				// switched off inside an open Mod Organizer whatever the file says: the file can still read off while Mod Organizer
-				// holds the mod on and has not written it yet (a set up cut off right after the switch) - switching it off there is
-				// harmless when it is off already, and settles both its list and its file
-				var wasOn = mod != "" && a_profile.IsOn(mod);
-				if (mod != "" && (a_switchOff != null || wasOn)) {
+				// each mod that is off for sure leaves the record at once: one later in it that fails keeps the record, and a retry
+				// would switch an earlier one off again after the player had ticked it since. Off for sure = Mod Organizer's own
+				// answer read in the file (a_switchOff), or written with Mod Organizer closed; written under a held Mod Organizer it
+				// is off for sure only after the read back, so that record stays whole until then
+				var left = mods.Where(m => m != "").ToList();
+				var progress = a_switchOff != null || a_readBack == null;
+				foreach (var mod in mods.Where(m => m != "")) {
+					// switched off inside an open Mod Organizer whatever the file says: the file can still read off while Mod Organizer
+					// holds the mod on and has not written it yet (a set up cut off right after the switch) - switching it off there is
+					// harmless when it is off already, and settles both its list and its file
+					var wasOn = a_profile.IsOn(mod);
+					if (a_switchOff == null && !wasOn) {
+						left.Remove(mod);
+						continue;
+					}
 					if (a_switchOff != null) {
 						if (!a_switchOff(mod)) {
 							throw new IOException("Mod Organizer did not switch it off");
@@ -421,6 +657,10 @@ public static partial class ToolSettings
 					}
 					if (wasOn) {
 						a_log.Warn($"the mod \"{mod}\" was left on when learning a tool's settings was cut off - it is off again");
+					}
+					left.Remove(mod);
+					if (progress && left.Count > 0) {
+						Files.WriteAtomic(record, instance != null && profile != null ? SwitchText(left, a_profile.Mo2, a_profile.Name) : left[0]);
 					}
 				}
 				undone.Add(record);
@@ -467,22 +707,25 @@ public static partial class ToolSettings
 	// Whether a tool's window opens through the Mod Organizer the player has open now, without closing it: always when "Keep MO2
 	// open" is on and its Tools menu entry is there (the companion reads a changed mod list back in), else only when nothing in
 	// the profile has to change for it (the tool is in no switched-off mod and no earlier Learn left one on)
-	public static bool KeepsOpen(Setup a_setup, Mo2Instance a_mo2, StepSettings a_s, Mo2Control a_control, out bool a_companion)
+	// a_step: the step whose tool opens (its earlier tools' outputs that are switched off are switched on for it - a change too)
+	public static bool KeepsOpen(Setup a_setup, Mo2Instance a_mo2, StepSettings a_s, Mo2Control a_control, out bool a_companion, string? a_step = null)
 	{
 		a_companion = Setup.Bool(a_setup.Root, "keepMo2Open") == true && Mo2MenuEntry.Present(a_mo2);
 		if (!a_control.Running) {
 			return false;
 		}
-		return a_companion || NothingToWrite(a_setup, a_mo2, a_s);
+		return a_companion || NothingToWrite(a_setup, a_mo2, a_s, a_step);
 	}
 
 	// Mod Organizer shows this setup's profile (it keeps the one it shows in its ini; one open on another profile would start the
 	// tool in that profile's virtual folder - the companion checks the same itself, by its answer)
 	static bool ShowsThisProfile(Setup a_setup, Mo2Instance a_mo2) => a_mo2.SelectedProfile.Equals(a_setup.Profile, StringComparison.OrdinalIgnoreCase);
 
-	// nothing in the profile has to change to open the tool: it is in no switched-off mod, and no earlier Learn left one on
-	static bool NothingToWrite(Setup a_setup, Mo2Instance a_mo2, StepSettings a_s) => ShowsThisProfile(a_setup, a_mo2) &&
-		(a_s.Str("executable") is not { } title || StepKit.ToolMod(a_mo2, new Profile(a_mo2, a_setup.Profile, () => true), title) == null) && !LeftSwitchHere(a_setup, a_mo2);
+	// nothing in the profile has to change to open the tool: it is in no switched-off mod, no earlier tool's output is to be
+	// switched on for it, and no earlier Learn left one on
+	static bool NothingToWrite(Setup a_setup, Mo2Instance a_mo2, StepSettings a_s, string? a_step) => ShowsThisProfile(a_setup, a_mo2) &&
+		(a_s.Str("executable") is not { } title || StepKit.ToolMod(a_mo2, new Profile(a_mo2, a_setup.Profile, () => true), title) == null) &&
+		(a_step == null || EarlierOff(a_setup, a_step, a_mo2, new Profile(a_mo2, a_setup.Profile, () => true)).Count == 0) && !LeftSwitchHere(a_setup, a_mo2);
 
 	// What would make "Learn its settings" wait before the tool's window opens (null: nothing - it opens at once): this setup's
 	// Mod Organizer is open, has to close for the tool, and cannot be closed under a game, a download, a repack or a program of
@@ -496,7 +739,7 @@ public static partial class ToolSettings
 			return null;
 		}
 		var s = new StepSettings(a_setup.StepSettings(a_step) ?? []);
-		return KeepsOpen(a_setup, mo2, s, control, out _) ? null : control.WhyNotClosable(a_ct);
+		return KeepsOpen(a_setup, mo2, s, control, out _, a_step) ? null : control.WhyNotClosable(a_ct);
 	}
 
 	// FasterNGIO's window, opened inside Mod Organizer's virtual folder through a small command file (as the grass step starts
@@ -537,7 +780,7 @@ public static partial class ToolSettings
 		// The player pressed "Set it up". A Mod Organizer they have open stays open when it can (KeepsOpen): the tool is started
 		// through it. Otherwise it closes the way Start closes it, never waited on for half an hour
 		var control = new Mo2Control(mo2, a_setup.Profile, a_log) { AllowCloseTheirs = true };
-		var keepOpen = KeepsOpen(a_setup, mo2, s, control, out var companion);
+		var keepOpen = KeepsOpen(a_setup, mo2, s, control, out var companion, a_step);
 		if (keepOpen && companion) {
 			// a mod the tool needs is switched inside the open Mod Organizer by the companion: Mod Organizer itself sets it, nothing
 			// is written into the profile's files under it, and a tick the player makes meanwhile is never written over. A
@@ -546,7 +789,7 @@ public static partial class ToolSettings
 			if (!Companion.Ask(mo2, a_setup.Profile, "ping", Mo2Control.CompanionPing, a_ct)) {
 				control.CompanionOn = false;
 				companion = false;
-				keepOpen = NothingToWrite(a_setup, mo2, s);
+				keepOpen = NothingToWrite(a_setup, mo2, s, a_step);
 				a_log.Warn("Mod Organizer's companion does not answer (start Mod Organizer once after adding the Tools menu entry)" + (keepOpen ? "" : " - Mod Organizer closes for the tool"));
 			}
 		}
@@ -557,10 +800,12 @@ public static partial class ToolSettings
 			a_log.Detail($"Mod Organizer is open: {tool} opens through it{(companion ? " (a mod it needs is switched inside Mod Organizer)" : "")}");
 		}
 		// a tool inside a switched-off mod: Mod Organizer cannot start it from there, so that mod is on while the tool is open (one
-		// holding a plugin is left to the player, as in a run). Only that mod is unticked after: what the player changed in Mod
-		// Organizer meanwhile stays
+		// holding a plugin is left to the player, as in a run). So are the earlier tools' outputs a run has on at this step
+		// (EarlierOff), so the window sees what the step will see. Only those mods are unticked after: what the player changed in
+		// Mod Organizer meanwhile stays
 		var profile = new Profile(mo2, a_setup.Profile, () => control.Running);
-		string? toolMod = null, pending = null;
+		var toolMods = new List<string>();
+		var pending = new List<string>();
 		var inside = keepOpen && companion;
 		// a mod switched inside the open Mod Organizer; when its companion does not do it (an older Tools menu entry), the plain
 		// rule: Mod Organizer closes and the profile's file is written (false: written that way)
@@ -582,13 +827,13 @@ public static partial class ToolSettings
 			}
 			return false;
 		}
-		// a_wasOn: whether Mod Organizer's list held the mod on before the switch (a tick it had not written to the profile's file
-		// yet), as the companion answered - known even when the file is late; null with no such answer
-		bool Inside(string a_mod, bool a_on, CancellationToken a_token, out bool? a_wasOn)
+		// a_answered: whether Mod Organizer's list held the mod on before the switch (a tick it had not written to the profile's
+		// file yet), as the companion answered - told the moment it answers, before the wait for the file, so a Stop during that
+		// wait still knows whose tick it is; not called with no such answer
+		bool Inside(string a_mod, bool a_on, CancellationToken a_token, Action<bool>? a_answered = null)
 		{
-			a_wasOn = null;
 			if (inside && control.SwitchInside(a_mod, a_on, a_token, out var was)) {
-				a_wasOn = was;
+				a_answered?.Invoke(was);
 				if (OnDisk(a_mod, a_on, a_token)) {
 					return true;
 				}
@@ -603,41 +848,75 @@ public static partial class ToolSettings
 		}
 		if (!keepOpen || companion) {
 			UndoLeftSwitch(a_setup, profile, a_log, a_switchOff: inside ? mod => {
-				if (!Inside(mod, false, a_ct, out _)) {
+				if (!Inside(mod, false, a_ct)) {
 					profile.SetMods([], [mod], a_log);
 				}
 				return true;
 			} : null);
-			pending = title == null ? null : StepKit.ToolMod(mo2, profile, title);
-			if (pending != null) {
-				StepKit.NoPluginIn(mo2, pending, tool);
+			if ((title == null ? null : StepKit.ToolMod(mo2, profile, title)) is { } own) {
+				StepKit.NoPluginIn(mo2, own, tool);
+				pending.Add(own);
+			}
+			var withPlugin = new List<string>();
+			var earlier = EarlierOff(a_setup, a_step, mo2, profile, withPlugin).Where(m => !pending.Contains(m, StringComparer.OrdinalIgnoreCase)).ToList();
+			pending.AddRange(earlier);
+			if (earlier.Count > 0) {
+				a_log.Detail($"switched on while {tool} is open, as a run has them at its step: {string.Join(", ", earlier)}");
+			}
+			if (withPlugin.Count > 0) {
+				a_log.Warn($"{tool} opens without {string.Join(", ", withPlugin)}, which a run has on at its step: it holds a plugin, so it is not switched on for you - tick it in Mod Organizer if {tool}'s window needs it");
 			}
 		}
 		var started = false;
 		try {
-			// the tool's mod switched on inside the put-back's reach: a Stop or a failure while it is switched (or after) still
-			// switches it off again below, and the record is written first so a cut-off put-back leaves it to the next run
-			// read again right before the switch: a player who ticked the mod since the first read keeps it, and the put-back
+			// the mods switched on inside the put-back's reach: a Stop or a failure while they are switched (or after) still
+			// switches them off again below, and the record is written first so a cut-off put-back leaves them to the next run
+			// read again right before the switch: a player who ticked a mod since the first read keeps it, and the put-back
 			// never switches off a tick that was not this attempt's. An open Mod Organizer holds a tick in its list before its
 			// delayed writer puts it in the file: the companion says how the mod stood there, and a Mod Organizer closed for the
 			// switch has written its list by then
-			if (pending != null && profile.IsOn(pending)) {
-				pending = null;
-			}
-			if (pending != null) {
-				Files.WriteAtomic(SwitchRecord(a_setup), SwitchText(pending, mo2, a_setup.Profile));
-				toolMod = pending;
-				var switched = Inside(toolMod, true, a_ct, out var wasOn);
+			pending.RemoveAll(profile.IsOn);
+			var toWrite = new List<string>();
+			foreach (var mod in pending) {
+				// One mod at a time: each is named on record right before its own switch (a crash after it leaves it to the next
+				// run) and joins the put-back only once it is known to have been off - a mod not reached yet is on no record and
+				// in no put-back, so a Stop or failure meanwhile never switches off a tick of the player's it never read
+				WriteSwitch(a_setup, [.. toolMods, mod], mo2);
+				bool? wasOn = null;
+				bool switched;
+				try {
+					switched = Inside(mod, true, a_ct, was => wasOn = was);
+				} catch (Exception e) {
+					if (wasOn == false) {
+						// switched on by this attempt (the wait for the file was cut short): the put-back switches it off
+						toolMods.Add(mod);
+					} else {
+						// The player's tick, or not switched at all (a Stop before the companion took the question takes it back,
+						// and an answer it was already giving is waited for): never switched off by this attempt or a later run.
+						// Only a companion that took the question and never answered leaves it unknown - the player is told
+						WriteSwitch(a_setup, toolMods, mo2);
+						if (wasOn == null && e is Companion.UnansweredException) {
+							a_log.Warn($"the mod \"{mod}\" may be switched on in Mod Organizer - untick it there if you did not tick it yourself");
+							a_stillOn?.Invoke(mod);
+						}
+					}
+					throw;
+				}
 				// (no answer of the companion: Mod Organizer is closed by now, and its file holds what its list held)
-				var theirs = wasOn ?? profile.IsOn(toolMod);
-				if (!switched && !theirs) {
-					profile.SetMods([toolMod], [], a_log);
+				if (wasOn ?? profile.IsOn(mod)) {
+					a_log.Detail($"the mod \"{mod}\" was switched on in Mod Organizer already - it stays on after the tool closes");
+					// the player's tick leaves the record before the next mod is switched: a crash in between would otherwise
+					// leave a record that switches it off at the next run
+					WriteSwitch(a_setup, toolMods, mo2);
+					continue;
 				}
-				if (theirs) {
-					a_log.Detail($"the mod \"{toolMod}\" was switched on in Mod Organizer already - it stays on after the tool closes");
-					toolMod = null;
-					Files.Delete(SwitchRecord(a_setup));
+				toolMods.Add(mod);
+				if (!switched) {
+					toWrite.Add(mod);
 				}
+			}
+			if (toWrite.Count > 0) {
+				profile.SetMods(toWrite, [], a_log);
 			}
 			using var proc = title != null ? control.RunExecutable(title, image, null, a_ct, TimeSpan.FromMinutes(5)) : Mo2Control.Open(OpenFasterNgio(control, window, a_ct), image);
 			started = true;
@@ -655,12 +934,14 @@ public static partial class ToolSettings
 			}
 		} finally {
 			try {
-				if (toolMod != null && KeepsModOn(started, a_ct.IsCancellationRequested)) {
+				// (several mods are named together: "A", "B")
+				var names = string.Join("\", \"", toolMods);
+				if (toolMods.Count > 0 && KeepsModOn(started, a_ct.IsCancellationRequested)) {
 					// the player stopped waiting: closing Mod Organizer now would wait on the very tool still open under it. The
-					// mod stays on record (SwitchRecord) and the next run, or the next tool set up, switches it off
-					a_log.Warn($"the mod \"{toolMod}\" stays on until the next run or the next tool set up here - or untick it in Mod Organizer");
-					a_stillOn?.Invoke(toolMod);
-				} else if (toolMod != null) {
+					// mods stay on record (SwitchRecord) and the next run, or the next tool set up, switches them off
+					a_log.Warn($"the mod \"{names}\" stays on until the next run or the next tool set up here - or untick it in Mod Organizer");
+					a_stillOn?.Invoke(names);
+				} else if (toolMods.Count > 0) {
 					// One that cannot go back is named, never left unsaid. A Stop pressed during this close ends its wait (a game or a
 					// download can hold it for half an hour): the mod stays on record, as above. A Stop that came before the tool was
 					// up leaves nothing open that needs the mod: it goes back with a wait of its own, PutBackWait at most, so the
@@ -670,20 +951,32 @@ public static partial class ToolSettings
 						// kept open with the companion: switched off inside Mod Organizer; else (or when Mod Organizer was closed meanwhile,
 						// or its companion does not do it) Mod Organizer closes first and the profile's file is written. The record goes
 						// only once the mod is off
-						if (!(inside && control.Running && Inside(toolMod, false, quick?.Token ?? a_ct, out _))) {
+						// a mod Mod Organizer switched off (its answer read in the file) leaves the record at once: a later one that
+						// fails keeps the record, and the next run would otherwise switch this one off again after the player ticked it
+						var left = new List<string>();
+						var onRecord = new List<string>(toolMods);
+						foreach (var mod in toolMods) {
+							if (!(inside && control.Running && Inside(mod, false, quick?.Token ?? a_ct))) {
+								left.Add(mod);
+							} else {
+								onRecord.Remove(mod);
+								WriteSwitch(a_setup, onRecord, mo2);
+							}
+						}
+						if (left.Count > 0) {
 							control.CompanionOn = false;
 							control.Close(quick == null ? null : PutBackWait, quick?.Token ?? a_ct);
-							profile.SetMods([], [toolMod], a_log);
+							profile.SetMods([], left, a_log);
 						}
 						Files.Delete(SwitchRecord(a_setup));
 					} catch (OperationCanceledException) {
-						a_log.Warn($"the mod \"{toolMod}\" stays on until the next run or the next tool set up here - or untick it in Mod Organizer");
-						a_stillOn?.Invoke(toolMod);
+						a_log.Warn($"the mod \"{names}\" stays on until the next run or the next tool set up here - or untick it in Mod Organizer");
+						a_stillOn?.Invoke(names);
 					} catch (Exception e) when (e is Mo2BusyException or StepFailedException or IOException or UnauthorizedAccessException or InvalidOperationException or KeyNotFoundException) {
 						// (StepFailedException: Mod Organizer would not close - a box of its own nobody answered. Left to
 						// fly, it hid that the mod is still on, and the settings the tool had just saved were not kept)
-						a_log.Warn($"the mod \"{toolMod}\" could not be switched off again ({e.Message}) - untick it in Mod Organizer");
-						a_stillOn?.Invoke(toolMod);
+						a_log.Warn($"the mod \"{names}\" could not be switched off again ({e.Message}) - untick it in Mod Organizer");
+						a_stillOn?.Invoke(names);
 					}
 				}
 			} finally {
@@ -697,10 +990,54 @@ public static partial class ToolSettings
 		var changed = Changed(before, Scan(Roots(mo2, s, exe, a_step), skip)).Where(f => !f.EndsWith("_Debug_log.txt", StringComparison.OrdinalIgnoreCase) && !IsModRecord(mo2, f)).ToList();
 		// a tool that keeps its window's values in no file (TexGen, DynDOLOD) still writes them into its debug log when it runs
 		var values = VarsLog(exe, a_step) is { } vl && File.GetLastWriteTimeUtc(vl) >= opened ? ReadVars(vl) : [];
-		if (changed.Count == 0 && values.Count == 0) {
-			throw new StepFailedException($"{tool} {SavedNothing} - change a setting (or change one and back), save, close it, and learn again");
+		// what the window could not see yet: said on the tool's row until it is set up again after a run built it. A profile that
+		// cannot be read now says nothing of it: what was known before is kept, never turned into "nothing"
+		// What was learned before. Held a moment by another program, it is needed only where nothing new was written (what is
+		// kept then is what it holds): there the Learn stops as it always did; new settings are learned without it
+		Learned? had = null;
+		Exception? hadUnread = null;
+		try {
+			had = Load(a_setup, a_step);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			hadUnread = e;
 		}
-		var l = Keep(a_setup, a_step, tool, changed, values);
+		List<string>? read;
+		try {
+			read = EarlierBuilt(a_setup, a_step, mo2, new Profile(mo2, a_setup.Profile, () => true))?.NotBuilt;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			read = null;
+		}
+		var notBuilt = read ?? had?.NotBuilt ?? [];
+		if (changed.Count == 0 && values.Count == 0) {
+			if (hadUnread != null) {
+				System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(hadUnread);
+			}
+			// nothing new written: the settings the tool saved before are the ones it has, and they are kept as they stand - the
+			// files this program knows the tool keeps, and every file learned before that still stands where the tool's settings
+			// are learned from (a file found in a folder the step names is in no list of known files)
+			var nowRoots = Roots(mo2, s, exe, a_step);
+			var known = KnownFiles(mo2, s, exe, a_step)
+				.Concat(had?.Files.Select(f => f.Live).Where(f => File.Exists(f) && nowRoots.Any(r => Files.IsUnder(f, r))) ?? [])
+				.Where(f => !skip.Any(k => Files.IsUnder(f, k)) && !IsModRecord(mo2, f))
+				.DistinctBy(f => Path.GetFullPath(f), StringComparer.OrdinalIgnoreCase).ToList();
+			if (known.Count > 0) {
+				var kept = Keep(a_setup, a_step, tool, known, had?.Values, notBuilt);
+				a_log.Say($"{tool}: nothing new was saved, so the settings it had are kept ({known.Count} settings file(s))");
+				return kept;
+			}
+			if (had != null) {
+				// its files and values stay; what its window could not see is said as it stands now
+				if (!had.NotBuilt.SequenceEqual(notBuilt, StringComparer.OrdinalIgnoreCase)) {
+					had.NotBuilt = notBuilt;
+					Files.WriteAtomic(Path.Combine(Folder(a_setup, a_step), "learned.json"), JsonSerializer.SerializeToUtf8Bytes(had, Pretty));
+				}
+				a_log.Say($"{tool}: nothing new was saved, so the settings kept before stay in use");
+				return had;
+			}
+			// (written out in full: a failure is found in the catalog by its own words; NoKnownFile holds the same words)
+			throw new StepFailedException($"{tool} {SavedNothing} - " + "it keeps no settings file this program knows, so every run starts it with what its window last had");
+		}
+		var l = Keep(a_setup, a_step, tool, changed, values, notBuilt);
 		a_log.Say($"{tool}: {changed.Count} settings file(s) kept{(values.Count > 0 ? $", {values.Count} values of its window read off its log" : "")}");
 		return l;
 	}
@@ -728,12 +1065,12 @@ public static partial class ToolSettings
 		// a damaged or hand-edited record never reads a file from outside its own folder
 		var bad = l.Files.FirstOrDefault(f => !Files.IsUnder(Path.Combine(dir, f.Stored), dir) || !Path.IsPathFullyQualified(f.Live));
 		if (bad != null) {
-			throw new StepFailedException($"its learned settings name a file outside their folder ({bad.Stored}) - learn its settings again");
+			throw new StepFailedException($"its learned settings name a file outside their folder ({bad.Stored}) - set the tool up again");
 		}
 		// ... and never writes one anywhere but where this tool's settings are learned from (the check before a run says so first)
 		if (Outside(l, a_ctx.Mo2, new StepSettings(a_ctx.Setup.StepSettings(a_step) ?? []), a_step) is { } outside) {
 			throw new StepFailedException($"its learned settings name a file outside their folder: {outside} is in none of the folders this tool's settings are learned from " +
-				"(has the tool moved?) - learn its settings again");
+				"(has the tool moved?) - set the tool up again");
 		}
 		foreach (var f in l.Files) {
 			StepKit.KeepFile(a_ctx, f.Live);

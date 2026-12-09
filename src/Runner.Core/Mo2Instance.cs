@@ -52,10 +52,13 @@ public sealed partial class Mo2Instance
 		GameName = Get("General", "gameName");
 		SelectedProfile = Get("General", "selected_profile");
 		Language = Get("Settings", "language");
-		// on unless the ini says otherwise: Mod Organizer writes a plugin's setting only once it has changed, and Root Builder's own default is on
+		// on unless the ini says otherwise: Mod Organizer writes a plugin's setting only once it has changed, and Root Builder's own default is on.
+		// A plugin switched off in Mod Organizer's plugin list is kept in [PluginPersistance] under its name (a space written %20): Root
+		// Builder itself, or its Autobuild part, which builds before a program and clears after it (ReadQtIni has undone the %20)
+		bool Off(string a_section, string a_key) => Get(a_section, a_key).Equals("false", StringComparison.OrdinalIgnoreCase);
 		RootBuilderBuilds = Directory.Exists(Path.Combine(Path.GetDirectoryName(a_exe)!, "plugins", "rootbuilder")) &&
-			!Get("Plugins", @"RootBuilder\autobuild").Equals("false", StringComparison.OrdinalIgnoreCase) &&
-			!Get("Plugins", @"RootBuilder\enabled").Equals("false", StringComparison.OrdinalIgnoreCase);
+			!Off("Plugins", @"RootBuilder\autobuild") && !Off("Plugins", @"RootBuilder\enabled") &&
+			!Off("PluginPersistance", @"RootBuilder\enabled") && !Off("PluginPersistance", @"RootBuilder Autobuild\enabled");
 		var exes = new List<Mo2Executable>();
 		if (a_sections.TryGetValue("customExecutables", out var ce)) {
 			_ = int.TryParse(ce.GetValueOrDefault("size"), out var n);
@@ -137,9 +140,11 @@ public sealed partial class Mo2Instance
 		return name;
 	}
 
-	// its files in the game folder now? Root Builder keeps BuildData.json in its data folder from a build until its clear
-	public bool RootBuilderDeployed()
+	// its files in the game folder now? Root Builder keeps BuildData.json in its data folder from a build until its clear. a_sinceUtc:
+	// only a mark written since then counts (a build made for a program started after it)
+	public bool RootBuilderDeployed(DateTime? a_sinceUtc = null)
 	{
+		bool Counts(string a_mark) => File.Exists(a_mark) && (a_sinceUtc is not { } since || File.GetLastWriteTimeUtc(a_mark) >= since);
 		var data = Path.Combine(Path.GetDirectoryName(Exe)!, "plugins", "data", "RootBuilder");
 		try {
 			if (!Directory.Exists(data)) {
@@ -149,7 +154,7 @@ public sealed partial class Mo2Instance
 			var game = Path.Combine(GameDir, "SkyrimSE.exe");
 			var version = File.Exists(game) ? System.Diagnostics.FileVersionInfo.GetVersionInfo(game).FileVersion ?? "" : "";
 			var mine = Path.Combine(data, RootBuilderFolderName(GameDir), RootBuilderFolderName(version));
-			return Directory.Exists(mine) ? File.Exists(Path.Combine(mine, "BuildData.json")) : Directory.EnumerateFiles(data, "BuildData.json", SearchOption.AllDirectories).Any();
+			return Directory.Exists(mine) ? Counts(Path.Combine(mine, "BuildData.json")) : Directory.EnumerateFiles(data, "BuildData.json", SearchOption.AllDirectories).Any(Counts);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			// not known: never read as cleared, so the wait runs to its limit and says so
 			return true;

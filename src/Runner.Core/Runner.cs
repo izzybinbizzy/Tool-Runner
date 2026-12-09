@@ -768,9 +768,17 @@ public static class Runner
 	static void OutputsOff(RunContext a_ctx, List<Setup.StepEntry> a_todo)
 	{
 		var off = OutputsToTurnOff(a_ctx.Setup, a_ctx.Profile.States(), a_todo).Select(o => o.Mod).ToList();
-		// a ticked mod whose plugin needs one of those as a master goes off with them (a tool refuses a plugin with a missing master)
+		// the mods that keep a list of the game's files (every ticked one that holds the plugin): off until the put-back, so no
+		// game start of the run reads an old list
+		var crdw = Crdw.Mods(a_ctx.Profile).Where(m => !off.Contains(m, StringComparer.OrdinalIgnoreCase)).ToList();
+		off.AddRange(crdw);
+		// a ticked mod whose plugin needs one of those as a master goes off with them (a tool refuses a plugin with a missing
+		// master) - asked once every mod going off is in the list
 		var deps = a_ctx.Profile.Dependents(off);
 		a_ctx.Log.Say("every output OFF before the first tool:");
+		foreach (var m in crdw) {
+			a_ctx.Log.Say($"{m}: {Crdw.OffForTheRun}");
+		}
 		if (EarlierOutputs(a_ctx.Setup, a_todo) is { Count: > 0 } kept) {
 			a_ctx.Log.Say($"left on, made by the steps before this run's first one (not run again): {string.Join(", ", kept)}");
 		}
@@ -1179,13 +1187,18 @@ public static class Runner
 			PutBackParked(a_ctx, a_s.Key);
 			StepKit.PutFilesBack(a_ctx);
 			a_ctx.QuietFiles.Clear();
+			a_ctx.NotBuiltInto.Clear();
 			// overwrite could not even be listed before the step: nothing in it can be told as the step's, so nothing is moved
 			if (overwriteBefore != null) {
 				MoveNewOverwrite(a_ctx, overwriteBefore, stepBegan);
 			}
 			return false;
 		}
-		foreach (var m in new[] { new StepSettings(a_s.Settings).OutputMod }.OfType<string>().Concat(a_ctx.PendingEnable)) {
+		// the step's output mod is this run's unless the step said it built nothing into it; what it switched on after it (SetAfter)
+		// always is
+		var single = new StepSettings(a_s.Settings).OutputMod is { } om && !a_ctx.NotBuiltInto.Contains(om) ? om : null;
+		a_ctx.NotBuiltInto.Clear();
+		foreach (var m in new[] { single }.OfType<string>().Concat(a_ctx.PendingEnable)) {
 			StepKit.MarkReplaced(a_ctx, m);
 			if (!a_ctx.Journal.Built.Contains(m)) {
 				a_ctx.Journal.Built.Add(m);
@@ -1554,7 +1567,7 @@ public static class Runner
 		a_ctx.Control.Close();
 		// what the player changed in Mod Organizer while the run went on (a mod ticked, unticked or installed) is kept, never
 		// undone by the put-back - except on the mods this run owns (its outputs and the mods it replaces), which it decides
-		var own = a_ctx.Journal.Added.Concat(a_ctx.Journal.Built).Concat(a_ctx.Journal.Retire).Concat(a_ctx.Journal.ParkedMods)
+		var own = a_ctx.Journal.Added.Concat(a_ctx.Journal.Built).Concat(a_ctx.Journal.BuiltOff).Concat(a_ctx.Journal.Retire).Concat(a_ctx.Journal.ParkedMods)
 			.Concat(a_ctx.Journal.UsedOld.Select(u => u.Mod)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		var theirs = a_ctx.Profile.ChangedByOthers().Where(p => !own.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
 		// a put-back cut off after its lists went back (the program stopped) left the player's switches out of them: what it had
@@ -1579,6 +1592,10 @@ public static class Runner
 			// carried out loses it with the order files going back - the list is then as it was before the run
 			foreach (var u in a_ctx.Journal.UsedOld.Where(u => u.Done && u.Listed)) {
 				a_ctx.Profile.Added.Add(u.Mod);
+			}
+			// an output built into and left switched off keeps its line (unticked) like one the run made
+			foreach (var m in a_ctx.Journal.BuiltOff) {
+				a_ctx.Profile.Added.Add(m);
 			}
 			var before = Profile.StatesOf(a_snap);
 			// a mod the player installed during the run keeps its line (its state is set again below)
@@ -1713,7 +1730,8 @@ public static class Runner
 	{
 		var left = new List<string>();
 		foreach (var m in a_j.Listed) {
-			if (!a_undone && (a_j.Built.Contains(m, StringComparer.OrdinalIgnoreCase) || a_j.UsedOld.Any(u => u.Done && u.Mod.Equals(m, StringComparison.OrdinalIgnoreCase)))) {
+			if (!a_undone && (a_j.Built.Contains(m, StringComparer.OrdinalIgnoreCase) || a_j.BuiltOff.Contains(m, StringComparer.OrdinalIgnoreCase) ||
+			    a_j.UsedOld.Any(u => u.Done && u.Mod.Equals(m, StringComparison.OrdinalIgnoreCase)))) {
 				continue;
 			}
 			if (a_j.Parked.Any(p => !p.IsFolder && p.Mod.Equals(m, StringComparison.OrdinalIgnoreCase) && !p.PutBack && (a_undone || !p.Replaced))) {
@@ -1839,8 +1857,13 @@ public static class Runner
 		// what the cut-off run last wrote: anything else in the mod list now - changed during the run or since - is the player's,
 		// kept by the put-back as at the end of a run (an older run left no such file: nothing is kept, as before)
 		ctx.Profile.OursFile = Path.Combine(a_j.Folder, Profile.WatchFileName);
-		if (!a_j.Mo2KeptOpen && ctx.Profile.LoadOurs()) {
-			log.Detail("the run's own switches read back - the changes made in Mod Organizer during the run are kept");
+		try {
+			if (!a_j.Mo2KeptOpen && ctx.Profile.LoadOurs()) {
+				log.Detail("the run's own switches read back - the changes made in Mod Organizer during the run are kept");
+			}
+		} catch (IOException e) {
+			log.Error("restore failed: " + e.Message);
+			return new RunOutcome(RunState.Failed, "could not put the profile back: " + e.Message, a_j.Folder);
 		}
 		// the run folder is <data>\Runs\<run>. What changed since the last look (the cut-off run's own changes, and anything
 		// done after it) is noted first under a neutral name, so the put-back's look holds only the put-back
@@ -1897,28 +1920,29 @@ public static class Runner
 	// the last run undone - each output back to what it was before the run (the new one set aside in the run's
 	// backup, never erased), outputs the run made new taken out, the order files as they were before it; whatever the player changed
 	// in Mod Organizer since the run began stays
+	// (an undo that stops before it began is a failed undo, whatever the run's own record says: the record is left as it is)
 	public static RunOutcome Undo(Journal a_j)
 	{
 		using var hold = HoldIfFree();
 		if (hold == null) {
-			return new RunOutcome(a_j.State, "a run or a put-back is going - try again when it is done", a_j.Folder);
+			return new RunOutcome(RunState.Failed, "a run or a put-back is going - try again when it is done", a_j.Folder);
 		}
 		var data = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(a_j.Folder)));
 		if (RunUndo.WhyNot(a_j, Journal.All(Path.GetDirectoryName(Path.GetFullPath(a_j.Folder))!).ToList()) is { } why) {
-			return new RunOutcome(a_j.State, why, a_j.Folder);
+			return new RunOutcome(RunState.Failed, why, a_j.Folder);
 		}
 		if (SetupOf(a_j, out var noSetup) is not { } setup) {
-			return new RunOutcome(a_j.State, "the setup does not read: " + noSetup, a_j.Folder);
+			return new RunOutcome(RunState.Failed, "the setup does not read: " + noSetup, a_j.Folder);
 		}
 		Mo2Instance mo2;
 		try {
 			mo2 = Mo2Of(a_j, setup);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) {
-			return new RunOutcome(a_j.State, "nothing was undone: " + e.Message, a_j.Folder);
+			return new RunOutcome(RunState.Failed, "nothing was undone: " + e.Message, a_j.Folder);
 		}
 		using var opened = OpenLog(a_j.Folder, out var noLog);
 		if (opened == null) {
-			return new RunOutcome(a_j.State, "nothing was undone: the run's log could not be opened (" + noLog + ")", a_j.Folder);
+			return new RunOutcome(RunState.Failed, "nothing was undone: the run's log could not be opened (" + noLog + ")", a_j.Folder);
 		}
 		RunLog log = opened;
 		var control = new Mo2Control(mo2, a_j.Profile, log) { AllowCloseTheirs = true };
@@ -1926,7 +1950,12 @@ public static class Runner
 			Setup = setup, Mo2 = mo2, Profile = new Profile(mo2, a_j.Profile, () => control.Running) { OursFile = Path.Combine(a_j.Folder, Profile.WatchFileName) }, Control = control, Log = log,
 			Journal = a_j, Cancel = CancellationToken.None, BackupFolder = a_j.BackupDir,
 		};
-		ctx.Profile.LoadOurs();
+		try {
+			ctx.Profile.LoadOurs();
+		} catch (IOException e) {
+			log.Error("undo failed: " + e.Message);
+			return new RunOutcome(RunState.Failed, "nothing was undone: " + e.Message, a_j.Folder);
+		}
 		log.Say("UNDO: putting things back as they were before this run");
 		if (noSetup != null) {
 			log.Warn($"this run's setup does not read ({noSetup}) - the run is undone all the same, without the setup's own plugin places");

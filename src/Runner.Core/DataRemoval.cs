@@ -60,8 +60,13 @@ public static class DataRemoval
 		}
 		if (Directory.Exists(a_dataDir)) {
 			if (a_keepSetups && Directory.Exists(setups)) {
+				// the settings kept from each setup's tools stay with the setups
+				var configs = ToolSettings.ConfigsDir(setups);
 				kept.Add(setups);
-				remove.AddRange(Directory.EnumerateFileSystemEntries(a_dataDir).Where(e => !Files.SamePath(e, setups)));
+				if (Directory.Exists(configs)) {
+					kept.Add(configs);
+				}
+				remove.AddRange(Directory.EnumerateFileSystemEntries(a_dataDir).Where(e => !Files.SamePath(e, setups) && !Files.SamePath(e, configs)));
 			} else {
 				remove.Add(a_dataDir);
 			}

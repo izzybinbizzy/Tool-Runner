@@ -57,6 +57,8 @@ public static class OldOutput
 			"Where a mod added, moved or removed buildings, trees or objects since then, the distance no longer matches what stands there up close."),
 		["pandora"] = new("the behaviour files for your animation mods as they were then",
 			"Animations of a mod added or updated since then do not play (the character stands stiff or uses the default move), and a mod removed since leaves the old files calling for animations that are gone."),
+		["nemesis"] = new("the behaviour files for your animation mods as they were then",
+			"Animations of a mod added or updated since then do not play (the character stands stiff or uses the default move), and a mod removed since leaves the old files calling for animations that are gone."),
 	};
 
 	static readonly Meaning s_any = new("what it made from your mods as they were then", "Whatever changed in your mods since then is not in it.");
@@ -203,9 +205,12 @@ public static class OldOutput
 		static string? Output(Setup.StepEntry a_s) => new StepSettings(a_s.Settings).OutputMod;
 
 		// the plugins a step's output holds: as its mod stands now, and the names its tool gives its own plugins (for an
-		// output that is not built yet)
-		IEnumerable<string> Built(Setup.StepEntry a_s) =>
+		// output that is not built yet). A step that builds nothing into its mod (xLODGen with its output kept in its folder)
+		// counts for none: its mod is off while the run works and, after it, only what the profile had ticked is on
+		IEnumerable<string> Built(Setup.StepEntry a_s) => !BuildsIntoMod(a_s) ? [] :
 			(Output(a_s) is { } om ? InMod(om) : []).Concat(Duplicates.Signatures.TryGetValue(a_s.Key, out var own) ? own.Where(Plugins.IsPlugin) : []);
+
+		static bool BuildsIntoMod(Setup.StepEntry a_s) => !(a_s.Key == "xlodgen" && Setup.Bool(a_s.Settings, ToolRunner.Steps.XLodGenStep.IntoModSetting) == false);
 
 		static bool Holds(IEnumerable<string> a_plugins, string a_plugin) => a_plugins.Contains(a_plugin, StringComparer.OrdinalIgnoreCase);
 

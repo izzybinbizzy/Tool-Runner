@@ -18,6 +18,24 @@ public static class ToolsDialog
 		public required Button Open { get; init; }
 		public bool SetUp { get; set; }
 		public bool CommandLineOnly { get; init; }
+		public IReadOnlyList<string>? NotBuilt { get; set; }
+	}
+
+	// A tool whose earlier tools' outputs are not built yet cannot offer in its window what needs them (DynDOLOD's Grass LOD a
+	// grass cache and TexGen's grass billboards): said on its row until it is set up again after a run has built them.
+	// a_notBuilt: not built now; a_built: built now (both null: Mod Organizer could not be read, and nothing is said); a_learned:
+	// what was not built when it was set up. "Built since" names only a tool still before it whose output is built now
+	public static string Waits(IReadOnlyList<string>? a_notBuilt, IReadOnlyList<string>? a_built, ToolSettings.Learned? a_learned)
+	{
+		if (a_notBuilt == null) {
+			return "";
+		}
+		if (a_notBuilt.Count > 0) {
+			// (on a line of its own under the row's state)
+			return "\n" + WindowWords.Format("Not built yet: {0}. Set it up again after a run has built them, so its window can use them.", string.Join(", ", a_notBuilt));
+		}
+		var since = a_learned?.NotBuilt.Where(n => a_built?.Contains(n, StringComparer.OrdinalIgnoreCase) == true).ToList() ?? [];
+		return since.Count > 0 ? "\n" + WindowWords.Format("Built since it was set up: {0}. Set it up again so its window can use them.", string.Join(", ", since)) : "";
 	}
 
 	// what a tool's row says about it
@@ -29,10 +47,10 @@ public static class ToolsDialog
 	// a_commandLineOnly: a tool whose command line reads nothing of its window's file (FasterNGIO) - left as it is, a run gives it
 	// the step's command-line options alone, never what its window last saved
 	public static string AfterItsWindow(string a_name, ToolSettings.Learned? a_learned, string? a_error, bool a_commandLineOnly = false) =>
-		a_learned != null ? WindowWords.F($"set up now ({a_learned.Files.Count} settings file(s) kept) - every run uses them") :
+		a_learned != null ? WindowWords.F($"settings kept ({a_learned.Files.Count} settings file(s)) - every run uses them") :
 		a_error != null && a_error.Contains(ToolSettings.SavedNothing, StringComparison.Ordinal)
-			? a_commandLineOnly ? WindowWords.F($"left as it is: {a_name} saved nothing new, so a run gives it the step's command-line options only")
-				: WindowWords.F($"left as it is: {a_name} saved nothing new, so it runs with the settings it had") :
+			? a_commandLineOnly ? WindowWords.F($"{a_name} saved no settings: a run gives it the step's command-line options only")
+				: WindowWords.F($"nothing to keep: {a_name} keeps no settings file, so every run starts it with what its window last had") :
 		WindowWords.Format("not set up: {0}", a_error ?? WindowWords.Word("its window gave no settings"));
 
 	// what a tool's row says once its opening has ended, however it ended
@@ -83,6 +101,7 @@ public static class ToolsDialog
 			Text = (a_beforeFirstRun ? WindowWords.F($"\"{a_setup.Name}\" has not run yet. ") : "") + WindowWords.Word(
 			       "Every tool has settings - which worlds it builds, presets, options. Open a tool here, set it up the way every run should use it, then save " +
 			       "and close it: the settings are kept with this setup and used for every run. A tool left as it is runs with the settings it last saved. ") +
+				WindowWords.Word("While a tool is open, the outputs of the tools before it are switched on, as in a run. ") +
 				// FasterNGIO's command line reads nothing of its window's file: left as it is, it gets the step's options alone
 				(a_tools.Any(t => t.CommandLineOnly && t.Learned == null) ? WindowWords.Word("FasterNGIO left as it is gets the step's command-line options only. ") : "") +
 				// Pandora writes the patches ticked in its window only when a build of it has finished (its LaunchElementViewModel)
@@ -100,7 +119,7 @@ public static class ToolsDialog
 		var list = new StackPanel();
 		foreach (var tool in a_tools) {
 			var name = new TextBlock { Text = tool.Name, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-			var state = new TextBlock { Text = StateOf(tool.Learned, tool.CommandLineOnly), Style = (Style)a_owner.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
+			var state = new TextBlock { Text = StateOf(tool.Learned, tool.CommandLineOnly) + Waits(tool.NotBuilt, tool.Built, tool.Learned), Style = (Style)a_owner.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
 				Margin = new Thickness(12, 0, 12, 0) };
 			var open = new Button { Content = WindowWords.Word(tool.Learned == null ? "Set it up" : "Set up again"), Style = (Style)a_owner.FindResource("Ghost"), VerticalAlignment = VerticalAlignment.Center,
 				ToolTip = WindowWords.F($"Opens {tool.Name} through Mod Organizer (an open Mod Organizer stays open when it can)") };
@@ -115,7 +134,7 @@ public static class ToolsDialog
 			grid.Children.Add(state);
 			grid.Children.Add(open);
 			list.Children.Add(grid);
-			rows.Add(new Row { Step = tool.Step, Name = tool.Name, State = state, Open = open, SetUp = tool.Learned != null, CommandLineOnly = tool.CommandLineOnly });
+			rows.Add(new Row { Step = tool.Step, Name = tool.Name, State = state, Open = open, SetUp = tool.Learned != null, CommandLineOnly = tool.CommandLineOnly, NotBuilt = tool.NotBuilt });
 		}
 		if (rows.Count == 0) {
 			list.Children.Add(new TextBlock { Text = "None of this setup's switched-on steps has a tool to set up.", TextWrapping = TextWrapping.Wrap });
@@ -141,11 +160,18 @@ public static class ToolsDialog
 		var closeAfter = false;
 		// while a run goes its tools are the run's: they are set up when it is done
 		bool InUse() => a_vm.IsRunning || a_vm.Starting;
+		// Check, Dry run and Refresh (after a first run only): what they do starts once the box has really closed - a close the
+		// player called off (a tool still open) starts nothing
+		var after = new List<Button>();
+		Action? afterClose = null;
 		void Buttons()
 		{
 			var free = !toolOpen && !InUse();
 			foreach (var r in rows) {
 				r.Open.IsEnabled = free && !walking;
+			}
+			foreach (var b in after) {
+				b.IsEnabled = free && !walking;
 			}
 			turn.IsEnabled = rows.Count > 0 && !InUse() && (walking ? !stopWalk : !toolOpen);
 			start.IsEnabled = !toolOpen && !walking;
@@ -198,7 +224,11 @@ public static class ToolsDialog
 			opening = null;
 			// (a FasterNGIO set up before keeps its learned settings when this window saved nothing: only one never set up gets the
 			// step's options alone)
-			a_r.State.Text = Outcome(a_r.Name, result, a_r.CommandLineOnly && !a_r.SetUp) + StillOn(o.StillOn);
+			// what the tool's window could not see is said as learning found it now, not as the box found it when it opened
+			if (result.Learned is { } now) {
+				a_r.NotBuilt = now.NotBuilt;
+			}
+			a_r.State.Text = Outcome(a_r.Name, result, a_r.CommandLineOnly && !a_r.SetUp) + StillOn(o.StillOn) + (result.Learned != null ? Waits(a_r.NotBuilt, null, null) : "");
 			var learned = result.Learned;
 			if (learned != null) {
 				a_r.SetUp = true;
@@ -262,6 +292,7 @@ public static class ToolsDialog
 				return;
 			}
 			e.Cancel = true;
+			afterClose = null;
 			if (StopWaiting(openingName)) {
 				stopWalk = true;
 				closeAfter = true;
@@ -275,6 +306,46 @@ public static class ToolsDialog
 		}
 		bar.Children.Add(turn);
 		bar.Children.Add(stop);
+		// Check, Dry run and Refresh: what is done with the tools once they are set up (not offered before a first run, which
+		// checks by itself). Each closes the box; what it finds shows in the main window
+		if (!a_beforeFirstRun) {
+			var check = new Button { Content = "_Check", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(0, 0, 10, 0),
+				ToolTip = "Checks every tool and setting before a run, and looks for updates (F5)" };
+			var dry = new Button { Content = "Dr_y run", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(0, 0, 10, 0),
+				ToolTip = "Goes through everything a start would do. Nothing is started and nothing is changed (Ctrl+D)" };
+			var refresh = new Button { Content = "_Refresh", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(0, 0, 10, 0),
+				ToolTip = "Reads Mod Organizer again: its profile, its mods and its list of programs" };
+			void CloseThen(Action a_then)
+			{
+				afterClose = a_then;
+				w.Close();
+			}
+			check.Click += (_, _) => CloseThen(() => a_vm.CheckCommand.Execute(null));
+			dry.Click += (_, _) => CloseThen(() => a_vm.DryRunCommand.Execute(null));
+			refresh.Click += (_, _) => CloseThen(async () => {
+				await a_owner.RefreshFromMo2(false);
+				// the box again, with the tools as Mod Organizer lists them now
+				_ = a_owner.Dispatcher.BeginInvoke(a_owner.OpenTools);
+			});
+			after.AddRange([check, dry, refresh]);
+			foreach (var b in after) {
+				bar.Children.Add(b);
+			}
+			w.Closed += (_, _) => {
+				var then = afterClose;
+				afterClose = null;
+				then?.Invoke();
+			};
+			// a run that starts or ends while the box is open greys or frees them
+			void RunChanged(object? a_s, System.ComponentModel.PropertyChangedEventArgs a_e)
+			{
+				if (a_e.PropertyName is nameof(MainViewModel.IsRunning) or nameof(MainViewModel.Starting)) {
+					Buttons();
+				}
+			}
+			a_vm.PropertyChanged += RunChanged;
+			w.Closed += (_, _) => a_vm.PropertyChanged -= RunChanged;
+		}
 		bottom.Children.Add(bar);
 		if (InUse()) {
 			status.Text = WindowWords.Word("A run is going: set its tools up when the run is done.");

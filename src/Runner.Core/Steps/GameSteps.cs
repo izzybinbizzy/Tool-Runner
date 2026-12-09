@@ -389,18 +389,9 @@ public sealed class ShaderStep : IStep
 		if (caches.Count == 0) {
 			yield return new Issue(Key, true, "no shader cache is set (each needs its shader mod and its output mod)");
 		}
-		if (caches.Count > 0 && caches.All(c => !a_c.States.ContainsKey(c.ShaderMod))) {
-			yield return new Issue(Key, true, "none of the shader mods is in this profile");
-		} else if (caches.Count > 0 && !a_s.Bool("build_for_off", false)) {
-			// said before every run, not only in its log: a setup made when every listed cache was built would lose one silently
-			var off = caches.Where(c => a_c.States.TryGetValue(c.ShaderMod, out var f) && f == '-').Select(c => c.ShaderMod).ToList();
-			if (off.Count == caches.Count(c => a_c.States.ContainsKey(c.ShaderMod))) {
-				yield return new Issue(Key, false, "no shader mod is ticked in this profile - this step will build nothing (a cache is built for the shader mod the profile runs)");
-			} else if (off.Count > 0) {
-				yield return new Issue(Key, false, $"{string.Join(", ", off)}: switched off in this profile, so its cache is not built - to build it too (you switch between shader mods), " +
-					"set \"Also build the cache of a shader mod that is switched off\" on this step");
-			}
-		}
+		// Which listed shader mods are in the profile, ticked or not, is never a finding: players name their shader mods their own
+		// way and use shader plugins this program does not know, so a cache that is not built is only said in the run's log
+		// (`Plan`'s notes)
 		if (a_s.Str("on_crash") is { Length: > 0 } how && how.Trim().ToLowerInvariant() is not ("ask" or "restart" or "stop")) {
 			yield return new Issue(Key, true, $"\"on_crash\" is \"{how}\" - it is \"ask\", \"restart\" or \"stop\"");
 		}
@@ -724,11 +715,21 @@ public sealed class ShaderStep : IStep
 			Compile(a_ctx, a_s, b, theirs);
 			if (b.Runs) {
 				Keep(a_ctx, all, c, st);
+			} else if (!a_ctx.Journal.BuiltOff.Contains(c.OutputMod, StringComparer.OrdinalIgnoreCase)) {
+				// built for a shader mod switched off in the profile: kept, its line in the mod list too, and left off
+				a_ctx.Journal.BuiltOff.Add(c.OutputMod);
+				a_ctx.Journal.Save();
 			}
 			++built;
 		}
 		if (built == 0) {
 			a_ctx.Note(builds.Count == 0 ? "shader caches: nothing to build for this profile" : "shader caches: every cache was current");
+		}
+		// a setup naming its one cache the older way (output_mod on the step): that mod is switched on by the run only when its cache
+		// was built here for the profile's own shader mod (Keep: Finished); built for one switched off it keeps its line and stays
+		// off (BuiltOff); else it stays as the profile has it
+		if (a_s.OutputMod is { } single && !a_ctx.Journal.Built.Contains(single, StringComparer.OrdinalIgnoreCase)) {
+			a_ctx.NotBuiltInto.Add(single);
 		}
 	}
 
