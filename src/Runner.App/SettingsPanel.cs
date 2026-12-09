@@ -884,7 +884,7 @@ public static class SettingsPanel
 					// held by another program this moment: the page still opens, and the next look reads it
 					learned = null;
 				}
-				var name =ToolSettings.ToolName(stepKey, new StepSettings(o));
+				var name = ToolSettings.ToolName(stepKey, new StepSettings(o));
 				var commandLineOnly = ToolSettings.IsFasterNgio(new StepSettings(o));
 				var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)a_w.FindResource("MutedText"), Margin = new Thickness(0, 4, 0, 6),
 					Text = learned == null ? WindowWords.Word(ToolSettings.IsFasterNgio(new StepSettings(o))
@@ -1582,7 +1582,13 @@ public static class SettingsPanel
 		}
 		var keepSetups = Ask.Show(a_w, "Keep your setups?", WindowWords.Word("Your setups (which steps run, in which order, with which settings) can stay, so a new copy of the program " +
 			"picks them up again. Everything else the program keeps goes."), "Keep my setups", "Remove them too");
-		var plan = await Task.Run(() => DataRemoval.Make(AppPaths.Data, keepSetups));
+		DataRemoval.Plan plan;
+		try {
+			plan = await Task.Run(() => DataRemoval.Make(AppPaths.Data, keepSetups));
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) {
+			a_errors.Text = "Not removed: what the program keeps could not be listed (" + e.Message + ").";
+			return;
+		}
 		if (plan.Refused != null) {
 			a_errors.Text = "Not removed: " + plan.Refused + ".";
 			return;
