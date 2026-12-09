@@ -10052,12 +10052,17 @@ public static class Program
 			}
 			Check(ctx.DirAccessBefore == null && ctx.DirAccessFiles.Count == 0 && ctx.DirAccessBeat == null, "and the step's state is gone all the same");
 			Check(DirAccess.Pending(ctx), "while its sweep stays owed");
+			var between = Path.Combine(f.Game, "the player's between.ini");
+			Put(between, "put there between the steps");
+			File.SetCreationTimeUtc(between, File.GetLastWriteTimeUtc(record) + DirAccess.Beat + TimeSpan.FromSeconds(1));
 			DirAccess.Apply(ctx);
 			Equal("master", File.ReadAllText(loader), "so the next step's game start has the Root files");
 			DirAccess.PutBack(ctx);
 			Check(!File.Exists(loader), "and its put-back takes them out");
 			Equal("held open", File.ReadAllText(Path.Combine(mod, "held.log")), "with what the step before could not move");
 			Check(!File.Exists(held) && !DirAccess.Pending(ctx), "nothing of it left, nothing owed");
+			Equal("put there between the steps", File.ReadAllText(between), "a file put into the game folder between the steps is not the run's: it stays");
+			File.Delete(between);
 
 			// a sweep owed at the run's end is tried again against its own record (Runner.Finish, then Restore)
 			DirAccess.Apply(ctx);

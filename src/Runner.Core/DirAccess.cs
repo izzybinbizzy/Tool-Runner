@@ -150,15 +150,16 @@ public static class DirAccess
 		}
 		var game = a_ctx.Mo2.GameDir;
 		var record = RecordPath(a_ctx);
-		SortedSet<string> before;
+		var before = Look(game, RunsOwn(a_ctx));
 		if (File.Exists(record)) {
-			// an earlier step's sweep stopped on a file it could not move: its record stands, so what that step's game made goes
-			// with this step's at this step's end
-			before = ReadRecord(record);
-		} else {
-			before = Look(game, RunsOwn(a_ctx));
-			Files.WriteAtomic(record, string.Join("\r\n", before));
+			// an earlier step's sweep stopped on a file it could not move: what that step's game made by the record's last mark stays
+			// out of this record, so it goes with this step's at this step's end. What came into the game folder after that mark
+			// (between the steps: the player's own) is not the run's and counts as there before
+			var earlier = ReadRecord(record);
+			var until = File.GetLastWriteTimeUtc(record) + Beat;
+			before.RemoveWhere(r => !earlier.Contains(r) && File.GetCreationTimeUtc(Path.Combine(game, r.TrimEnd(Path.DirectorySeparatorChar))) <= until);
 		}
+		Files.WriteAtomic(record, string.Join("\r\n", before));
 		a_ctx.DirAccessBefore = before;
 		a_ctx.DirAccessBeat = new Timer(_ => {
 			try {
