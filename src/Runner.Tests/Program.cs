@@ -10148,6 +10148,30 @@ public static class Program
 			Check(!DirAccess.Placed(ctx.Profile).ContainsKey(Path.Combine("linked", "outside.dll")), "a link's files are not placed");
 			Directory.Delete(Path.Combine(f.Mods, "Base Mod", "Root", "linked"));
 
+			// a folder link on the way: nothing is put into the game folder through one, and nothing the game made is moved into
+			// the profile's mod through one - that sweep stays owed until the link is gone
+			var away = Path.Combine(f.Root, "away");
+			var awayToo = Path.Combine(f.Root, "away too");
+			Directory.CreateDirectory(away);
+			Directory.CreateDirectory(awayToo);
+			Junction(Path.Combine(f.Game, "presets"), away);
+			Put(Path.Combine(f.Mods, "Base Mod", "Root", "presets", "x.ini"), "the mod's");
+			Directory.CreateDirectory(mod);
+			Junction(Path.Combine(mod, "made"), awayToo);
+			DirAccess.Apply(ctx);
+			Check(!File.Exists(Path.Combine(away, "x.ini")) && File.Exists(loader), "a Root file is not written through a folder link in the game folder, the others are");
+			var made = Path.Combine(f.Game, "made", "new.txt");
+			Put(made, "the game's");
+			Throws<IOException>(() => DirAccess.PutBack(ctx), "a link in the mod stops the sweep");
+			Check(File.Exists(made) && !File.Exists(Path.Combine(awayToo, "new.txt")) && DirAccess.Pending(ctx), "the file stays in the game folder, owed");
+			Check(!File.Exists(loader), "while the Root files are out again");
+			Directory.Delete(Path.Combine(mod, "made"));
+			DirAccess.Restore(ctx);
+			Check(!File.Exists(made) && File.Exists(Path.Combine(mod, "made", "new.txt")) && !DirAccess.Pending(ctx), "with the link gone, Restore moves it into the mod");
+			Directory.Delete(Path.Combine(f.Game, "presets"));
+			Directory.Delete(Path.Combine(f.Mods, "Base Mod", "Root", "presets"), true);
+			Directory.Delete(Path.Combine(mod, "made"), true);
+
 			// Mod Organizer, or this program's data, kept inside the game folder: never looked at
 			var inside = Path.Combine(f.Game, "MO2");
 			Put(Path.Combine(inside, "overwrite", "tool output.esp"), "a tool's");
