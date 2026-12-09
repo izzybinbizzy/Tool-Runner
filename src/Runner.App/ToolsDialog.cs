@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 
 namespace ToolRunner.App;
 
@@ -125,7 +126,7 @@ public static class ToolsDialog
 				ToolTip = WindowWords.F($"Opens {tool.Name} through Mod Organizer (an open Mod Organizer stays open when it can)") };
 			System.Windows.Automation.AutomationProperties.SetName(open, $"{open.Content}: {tool.Name}");
 			var grid = new Grid { Margin = new Thickness(0, 4, 0, 4) };
-			grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) });
+			grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
 			grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 			grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 			Grid.SetColumn(state, 1);
@@ -354,9 +355,72 @@ public static class ToolsDialog
 		// (the scrolling region is what a screen reader meets as a pane of its own: it carries the name)
 		var tools = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Content = list };
 		System.Windows.Automation.AutomationProperties.SetName(tools, "The setup's tools");
+		tools.PreviewMouseWheel += (_, e) => e.Handled = WheelToRow(tools, list, e.Delta);
 		dock.Children.Add(tools);
+		w.Loaded += (_, _) => GrowToFit(w, tools, room);
 		w.Content = new Border { Background = Brushes2.Get("Panel"), Child = dock };
 		w.Loaded += (_, _) => A11y.Say(w, "Set up your tools. " + (rows.Count == 0 ? "No tool to set up." : $"{rows.Count} tool(s), {rows.Count(r => !r.SetUp)} not set up yet."), true);
 		return w;
 	}
+
+	// The box opens tall enough to show every tool when the screen has room, so the list needs no scrolling; a box the screen
+	// cannot fit keeps its height, and the list scrolls
+	static void GrowToFit(Window a_box, ScrollViewer a_list, Rect a_room)
+	{
+		var over = a_list.ExtentHeight - a_list.ViewportHeight;
+		if (over <= 0.5) {
+			return;
+		}
+		a_box.Height = Math.Min(a_room.Height, a_box.ActualHeight + over);
+		a_box.Top = Math.Max(a_room.Top, Math.Min(a_box.Top, a_room.Bottom - a_box.Height));
+	}
+
+	sealed class Glider
+	{
+		public required DispatcherTimer Timer { get; init; }
+		public double To { get; set; }
+	}
+
+	// One wheel notch takes the list to the next row's top (or the one before), never leaving a row cut in half at the top, and
+	// glides there unless Windows' animations are off. False: nothing to scroll, the wheel goes on as usual
+	static bool WheelToRow(ScrollViewer a_view, Panel a_rows, int a_delta)
+	{
+		if (a_view.ScrollableHeight <= 0 || a_delta == 0) {
+			return false;
+		}
+		var tops = a_rows.Children.OfType<FrameworkElement>().Where(r => r.IsVisible).Select(r => r.TranslatePoint(new Point(0, 0), a_rows).Y - r.Margin.Top).ToList();
+		var from = a_view.Tag is Glider g ? g.To : a_view.VerticalOffset;
+		var to = a_delta < 0 ? tops.Where(y => y > from + 1).DefaultIfEmpty(a_view.ScrollableHeight).Min() : tops.Where(y => y < from - 1).DefaultIfEmpty(0).Max();
+		Glide(a_view, Math.Clamp(to, 0, a_view.ScrollableHeight));
+		return true;
+	}
+
+	static void Glide(ScrollViewer a_view, double a_to)
+	{
+		if (a_view.Tag is Glider running) {
+			running.Timer.Stop();
+			a_view.Tag = null;
+		}
+		if (!SystemParameters.ClientAreaAnimation) {
+			a_view.ScrollToVerticalOffset(a_to);
+			return;
+		}
+		var start = a_view.VerticalOffset;
+		var watch = System.Diagnostics.Stopwatch.StartNew();
+		var glider = new Glider { Timer = new DispatcherTimer(DispatcherPriority.Render, a_view.Dispatcher) { Interval = TimeSpan.FromMilliseconds(10) }, To = a_to };
+		glider.Timer.Tick += (_, _) => {
+			var t = Math.Min(1.0, watch.Elapsed.TotalMilliseconds / GlideMs);
+			a_view.ScrollToVerticalOffset(start + (a_to - start) * (1 - Math.Pow(1 - t, 3)));
+			if (t >= 1.0) {
+				glider.Timer.Stop();
+				if (ReferenceEquals(a_view.Tag, glider)) {
+					a_view.Tag = null;
+				}
+			}
+		};
+		a_view.Tag = glider;
+		glider.Timer.Start();
+	}
+
+	const double GlideMs = 140;
 }
