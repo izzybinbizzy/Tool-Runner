@@ -199,9 +199,23 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		return true;
 	}
 
-	static IOException Unreadable(string a_file, Exception a_e) =>
-		new($"the file that keeps what you changed in Mod Organizer during the run ({a_file}) could not be read ({a_e.Message}) - " +
-			"the profile is not put back now and keeps your changes; put it back once that file can be read", a_e);
+	// A file held or locked may read later: the put-back waits for it. One whose contents are broken never will: it is set aside
+	// (beside, renamed), so the next put-back the player asks for goes ahead without it - a choice made by pressing again, told
+	// what it costs, never a dead end
+	static IOException Unreadable(string a_file, Exception a_e)
+	{
+		var what = $"the file that keeps what you changed in Mod Organizer during the run ({a_file}) could not be read ({a_e.Message})";
+		if (a_e is System.Text.Json.JsonException) {
+			try {
+				File.Move(a_file, a_file + ".unreadable", true);
+				return new IOException(what + " and was set aside - the profile is not put back now. Put it back again to go ahead " +
+					"without it: what you changed in Mod Organizer during the run may then be undone", a_e);
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				// (held: it stays, and the next put-back reads it again)
+			}
+		}
+		return new IOException(what + " - the profile is not put back now and keeps your changes; put it back once that file can be read", a_e);
+	}
 
 	// A switch of this tool cut off between its record and the expectation that says it. The list tells whether it was
 	// written: as it was before (not written: each mod's expectation as before the switch), as this tool wrote it and no later
@@ -371,6 +385,8 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 			// the two, the recovery (LoadSwitch) reads from the list which side of the write it stopped on, and keeps the player's
 			// own state of each mod apart from it. A write that fails takes the record back
 			var after = Files.EncodeText(string.Join(nl, lines), how);
+			// an earlier switch still on record for a mod switched again now: put back on record if this write fails
+			List<KeyValuePair<string, SwitchOf>> superseded = [];
 			if (_ours != null) {
 				foreach (var (n, c) in changed) {
 					// the list differs from what the run expects: the player's own switch, kept before this tool switches over it
@@ -383,6 +399,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 				_switch.After = ListPrint(after);
 				// an earlier switch whose expectation did not save stays on record (marked written) beside this one
 				var earlier = _switch.Mods.Where(p => p.Value.Written && !changed.ContainsKey(p.Key)).ToList();
+				superseded = [.. _switch.Mods.Where(p => p.Value.Written && changed.ContainsKey(p.Key))];
 				_switch.Mods = changed.ToDictionary(p => p.Key,
 					p => new SwitchOf { Prior = _ours.TryGetValue(p.Key, out var e) ? e : null, From = p.Value, To = en.Contains(p.Key) ? '+' : '-' },
 					StringComparer.OrdinalIgnoreCase);
@@ -396,6 +413,9 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 			} catch {
 				foreach (var n in changed.Keys) {
 					_switch.Mods.Remove(n);
+				}
+				foreach (var (m, s) in superseded) {
+					_switch.Mods[m] = s;
 				}
 				SaveSwitch();
 				throw;

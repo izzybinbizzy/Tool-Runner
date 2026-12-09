@@ -992,7 +992,15 @@ public static partial class ToolSettings
 		var values = VarsLog(exe, a_step) is { } vl && File.GetLastWriteTimeUtc(vl) >= opened ? ReadVars(vl) : [];
 		// what the window could not see yet: said on the tool's row until it is set up again after a run built it. A profile that
 		// cannot be read now says nothing of it: what was known before is kept, never turned into "nothing"
-		var had = Load(a_setup, a_step);
+		// What was learned before. Held a moment by another program, it is needed only where nothing new was written (what is
+		// kept then is what it holds): there the Learn stops as it always did; new settings are learned without it
+		Learned? had = null;
+		Exception? hadUnread = null;
+		try {
+			had = Load(a_setup, a_step);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			hadUnread = e;
+		}
 		List<string>? read;
 		try {
 			read = EarlierBuilt(a_setup, a_step, mo2, new Profile(mo2, a_setup.Profile, () => true))?.NotBuilt;
@@ -1001,6 +1009,9 @@ public static partial class ToolSettings
 		}
 		var notBuilt = read ?? had?.NotBuilt ?? [];
 		if (changed.Count == 0 && values.Count == 0) {
+			if (hadUnread != null) {
+				System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(hadUnread);
+			}
 			// nothing new written: the settings the tool saved before are the ones it has, and they are kept as they stand - the
 			// files this program knows the tool keeps, and every file learned before that still stands where the tool's settings
 			// are learned from (a file found in a folder the step names is in no list of known files)

@@ -7998,9 +7998,16 @@ public static class Program
 		// a switch record that does not read may hold the player's change: nothing is put back on it
 		File.WriteAllText(switchFile, "{ not a record");
 		Throws<IOException>(() => Reread(), "a switch record that does not read stops the put-back");
-		File.Delete(switchFile);
-		// (with it gone the expectation reads again - Reread checks that)
+		Check(!File.Exists(switchFile) && File.Exists(switchFile + ".unreadable"), "and is set aside");
+		// pressed again, the put-back goes ahead without it (Reread checks that it reads)
 		_ = Reread();
+		// one held by another program may read later: it stays where it is
+		File.WriteAllText(switchFile, "{}");
+		using (new FileStream(switchFile, FileMode.Open, FileAccess.Read, FileShare.None)) {
+			Throws<IOException>(() => Reread(), "a held switch record stops the put-back");
+		}
+		Check(File.Exists(switchFile), "and stays for the next put-back");
+		File.Delete(switchFile);
 	}
 
 	// only Landscape Fixer - a setup still naming SnowFixer or AutoBlend is told so in plain words
