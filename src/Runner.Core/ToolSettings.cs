@@ -194,7 +194,14 @@ public static partial class ToolSettings
 			}
 		}
 		try {
-			return File.Exists(f) ? JsonSerializer.Deserialize<Learned>(Files.ReadShared(f)) : null;
+			if (!File.Exists(f) || JsonSerializer.Deserialize<Learned>(Files.ReadShared(f)) is not { } l) {
+				return null;
+			}
+			// a record that names a list as null (edited by hand) reads as one with none
+			l.Files = [.. (l.Files ?? []).Where(x => x != null)];
+			l.Values ??= [];
+			l.NotBuilt ??= [];
+			return l;
 		} catch (JsonException) {
 			return null;
 		}

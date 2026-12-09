@@ -877,8 +877,14 @@ public static class SettingsPanel
 			// Only while the setup picked in the main window is the one these settings were opened for: with another one
 			// picked, the button stood among this setup's steps and opened - and learned for - the other setup's tool
 			if (ToolSettings.CanLearn(new StepSettings(o)) && a_vm.Setup is { } setupNow && IsFor(setupNow)) {
-				var learned = ToolSettings.Load(setupNow, stepKey);
-				var name = ToolSettings.ToolName(stepKey, new StepSettings(o));
+				ToolSettings.Learned? learned;
+				try {
+					learned = ToolSettings.Load(setupNow, stepKey);
+				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+					// held by another program this moment: the page still opens, and the next look reads it
+					learned = null;
+				}
+				var name =ToolSettings.ToolName(stepKey, new StepSettings(o));
 				var commandLineOnly = ToolSettings.IsFasterNgio(new StepSettings(o));
 				var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)a_w.FindResource("MutedText"), Margin = new Thickness(0, 4, 0, 6),
 					Text = learned == null ? WindowWords.Word(ToolSettings.IsFasterNgio(new StepSettings(o))

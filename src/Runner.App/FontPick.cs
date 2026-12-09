@@ -24,20 +24,36 @@ public static class FontPick
 	// every font on offer by its name (the shipped ones first), and the family that draws it
 	public static List<(string Name, FontFamily Family)> Offered()
 	{
-		var list = new List<(string Name, FontFamily Family)>();
-		try {
-			if (Directory.Exists(Folder)) {
-				foreach (var f in Fonts.GetFontFamilies(new Uri(Folder.TrimEnd('\\') + "\\")).OrderBy(f => Name(f), StringComparer.OrdinalIgnoreCase)) {
-					list.Add((Name(f), f));
-				}
-			}
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or UriFormatException or ArgumentException) {
-			// a Fonts folder that cannot be read offers none of its fonts; the installed ones are still offered
-		}
-		var installed = Fonts.SystemFontFamilies.Select(Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+		var list = Shipped();
+		var installed = Named(Fonts.SystemFontFamilies).Select(x => x.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		foreach (var name in Community.Where(installed.Contains)) {
 			if (!list.Any(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase))) {
 				list.Add((name, new FontFamily(name)));
+			}
+		}
+		return list;
+	}
+
+	// the fonts in the Fonts folder beside the program, by name; a folder that cannot be read offers none
+	static List<(string Name, FontFamily Family)> Shipped()
+	{
+		try {
+			return Directory.Exists(Folder) ? [.. Named(Fonts.GetFontFamilies(new Uri(Folder.TrimEnd('\\') + "\\"))).OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase)] : [];
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or UriFormatException or ArgumentException) {
+			return [];
+		}
+	}
+
+	// Each font by its name. WPF opens a font file only when it is first asked about, and a file that is damaged, cut off or
+	// no font at all answers with errors of several kinds: that one font is left out, so it never takes the list or the
+	// window's start with it
+	static List<(string Name, FontFamily Family)> Named(IEnumerable<FontFamily> a_fonts)
+	{
+		var list = new List<(string Name, FontFamily Family)>();
+		foreach (var f in a_fonts) {
+			try {
+				list.Add((Name(f), f));
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or ArgumentException or NotSupportedException or System.Runtime.InteropServices.COMException) {
 			}
 		}
 		return list;
@@ -53,7 +69,10 @@ public static class FontPick
 		if (Application.Current is not { } app || Picked is not { Length: > 0 } name) {
 			return;
 		}
-		if (Offered().FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)) is { Family: { } family }) {
+		// (the shipped fonts first: Windows' installed fonts are listed only for a pick that is not one of them)
+		var family = Shipped().FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)).Family
+			?? Offered().FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)).Family;
+		if (family != null) {
 			app.Resources["UiFont"] = family;
 			app.Resources["HeadFont"] = family;
 		}
