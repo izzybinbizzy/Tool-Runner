@@ -145,9 +145,8 @@ public partial class MainWindow
 		if (_renaming || _vm.SelectedSetup is not { } item) {
 			return;
 		}
-		// (a queue between two setups too: the next setup it starts is read by its file)
 		if (StillGoing() || _vm.IsRunning) {
-			_vm.Say("A run or a queue is going - rename the setup when it has ended.", "bad");
+			_vm.Say("A run is going - rename the setup when it has ended.", "bad");
 			return;
 		}
 		if (_vm.MovingData) {
@@ -219,11 +218,9 @@ public partial class MainWindow
 		}
 		items.AddRange([
 			new(WindowWords.Word("History"), () => ShowPanel("history")),
-			new(WindowWords.Word("MO2 Changelog"), () => ShowPanel("changes")),
 			new(WindowWords.Word("Settings"), () => ShowPanel("settings")),
 			new(WindowWords.Word("Themes"), () => ShowPanel("themes")),
 			new(WindowWords.Word("Tools - set up each tool"), () => Tools_Click(this, new RoutedEventArgs())),
-			new(WindowWords.Word("Queue of setups"), () => Queue_Click(this, new RoutedEventArgs())),
 			new(WindowWords.Word("New setup"), () => NewSetup_Click(this, new RoutedEventArgs())),
 			new(WindowWords.Word("Copy this setup"), () => DuplicateSetup_Click(this, new RoutedEventArgs())),
 			new(WindowWords.Word("Rename this setup"), () => RenameSetup_Click(this, new RoutedEventArgs())),

@@ -277,19 +277,6 @@ public partial class App : Application
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			}
 		}
-		var t = new DateTime(2026, 10, 27, 22, 43, 0);
-		var run = $"the run of Oct 27 21:02 ({name})";
-		w.ShowChangesDemo([
-			new(t.AddHours(-5), Mo2Changes.Outside, "Wildlands Renewal", "added to Mod Organizer", []),
-			new(t.AddHours(-5), Mo2Changes.Outside, "Wildlands Renewal", "added (unticked, under Other)", [name, "Second Profile"]),
-			new(t.AddHours(-2), Mo2Changes.Outside, "Majestic Mountains", "moved from Landscape to Other", [name]),
-			new(t.AddMinutes(-101), Mo2Changes.Outside, "Open Shaders", "unticked", ["Second Profile"]),
-			new(t, run, "Grass Cache - " + name, "added to Mod Organizer", []),
-			new(t, run, "Grass Cache - " + name, "added (ticked, under Generated)", [name]),
-			new(t, run, "Old Grass Cache", "unticked", [name]),
-		]);
-		Pump(w, 600);
-		Picture(w.ShowPanel("changes"), a_dir, "5 what MO2 changed");
 		w.ClosePanels();
 		var demo = new RunPreview();
 		demo.Steps.AddRange([new("synthesis", "Synthesis", "Synthesis - " + name, false), new("xlodgen", "xLODGen", "xLODGen Output - " + name, false),
@@ -300,7 +287,7 @@ public partial class App : Application
 			("Some Patch", "SomePatch.esp needs Synthesis.esp from Synthesis - " + name)]);
 		demo.StartsTheGame.Add("Final save");
 		var box = ShowBox(w, demo);
-		Picture(box, a_dir, "6 preview before a run");
+		Picture(box, a_dir, "5 preview before a run");
 		box.Close();
 		// no settings picture: its foot names the data folder, wherever this copy of the program sits
 		w.Close();
@@ -328,18 +315,6 @@ public partial class App : Application
 		var history = w.ShowPanel("history");
 		Pump(w, 600);
 		Save("2 history", history);
-		// History > What MO2 changed, with made-up rows (nothing read from or written to a Mod Organizer)
-		var t = new DateTime(2026, 10, 27, 22, 41, 0);
-		w.ShowChangesDemo([
-			new(t.AddMinutes(-90), Mo2Changes.Outside, "Wildlands Renewal", "added to Mod Organizer", []),
-			new(t.AddMinutes(-90), Mo2Changes.Outside, "Wildlands Renewal", "added (unticked, under Other)", ["Bottled Shaders", "ENB Profile"]),
-			new(t.AddMinutes(-20), Mo2Changes.Outside, "Open Shaders", "unticked", ["Vanilla Profile"]),
-			new(t, "the run of Oct 27 22:39 (Bottled Shaders)", "Synthesis - Bottled Shaders", "ticked", ["Bottled Shaders"]),
-			new(t, "the run of Oct 27 22:39 (Bottled Shaders)", "PG Patch - Bottled Shaders", "moved from Generated to Patches", ["Bottled Shaders"]),
-			new(t, "the run of Oct 27 22:39 (Bottled Shaders)", "Old Grass Cache", "removed from Mod Organizer", []),
-		]);
-		Pump(w, 600);
-		Save("2b what MO2 changed", history);
 		// the settings: each of its pages in turn
 		var settings = w.ShowPanel("settings");
 		Pump(w, 600);

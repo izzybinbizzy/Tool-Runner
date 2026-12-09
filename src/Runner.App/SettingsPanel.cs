@@ -541,9 +541,6 @@ public static class SettingsPanel
 		// the forecast of the room a run takes: on, a run that will not fit is not started; off, it is only told
 		work["diskForecastStops"] ??= true;
 		Field(runPage, apply, "Do not start a run that will not fit on the disk (off: warn only)", work, "diskForecastStops", JsonValueKind.True);
-		// the tools at a lower priority, so the PC stays smooth while they work (a run may take a little longer)
-		work["lowerPriority"] ??= false;
-		Field(runPage, apply, "Run tools at low priority (smoother PC, slightly longer run)", work, "lowerPriority", JsonValueKind.True);
 		work["keepMo2Open"] ??= false;
 		Field(runPage, apply, "Keep MO2 open during a run (fewer restarts; needs the MO2 Tools menu entry)", work, "keepMo2Open", JsonValueKind.True);
 
@@ -851,82 +848,9 @@ public static class SettingsPanel
 				updCheck.IsEnabled = true;
 			}
 		};
-		// what a tool's update may have moved, looked for before a run needs it
-		var testTools = new Button { Content = "Test my tools ...", Style = (Style)a_w.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8),
-			ToolTip = "Opens each tool that is driven through its window, up to the window a run presses, and looks for what it would press" };
-		// While the tools are tested a button of its own stops the test: a LOD tool takes minutes to reach its window, and the
-		// main window does not close until the test is over. The two buttons take turns, so each keeps its own words
-		var testStop = new Button { Content = "Stop the test", Style = (Style)a_w.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8) };
-		var testRows = new StackPanel();
-		void ShowTest()
-		{
-			var going = s_testing != null;
-			var (shown, hidden) = going ? (testStop, testTools) : (testTools, testStop);
-			var hadFocus = hidden.IsKeyboardFocused;
-			hidden.Visibility = Visibility.Collapsed;
-			shown.Visibility = Visibility.Visible;
-			testStop.IsEnabled = s_testing is { IsCancellationRequested: false };
-			if (hadFocus) {
-				shown.Focus();
-			}
-		}
-		s_showTest = ShowTest;
-		s_testRows = testRows;
-		ShowTest();
-		testStop.Click += (_, _) => {
-			s_testing?.Cancel();
-			testStop.IsEnabled = false;
-		};
-		testTools.Click += async (_, _) => {
-			if (s_testing != null) {
-				return;
-			}
-			if (a_vm.Setup is { } picked && NotThisSetup(openedFor, openedName, picked) is { } another) {
-				errors.Text = another;
-				return;
-			}
-			if (a_vm.Setup is not { } testSetup || !Ask.Show(a_w, "Test my tools", WindowWords.Word("Each tool this program drives through its window opens through Mod Organizer, up to the window a run presses, and closes again. " +
-				"Nothing is pressed and nothing is built. Mod Organizer closes for it, and the LOD tools read your whole load order first, so it can take a while."), "Test them", "Not now")) {
-				return;
-			}
-			// (each tool is opened through the setup's Mod Organizer: what the setup starts is asked about first)
-			if (!a_vm.StartsFirst(testSetup)) {
-				return;
-			}
-			s_testRows?.Children.Clear();
-			using var stop = new CancellationTokenSource();
-			s_testing = stop;
-			s_showTest?.Invoke();
-			using var hand = a_w.Working(WindowWords.Word("your tools are being tested"));
-			try {
-				var results = await Task.Run(() => ToolProof.TestAll(testSetup, RunLog.Null, stop.Token));
-				// (into the drawing on screen now: Settings may have been drawn again since the test began, or closed - then the
-				// results are said where the window says its messages)
-				if (s_testRows is { } rows) {
-					foreach (var r in results) {
-						rows.Children.Add(new TextBlock { Text = r.Text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2) }
-							.Live(TextBlock.ForegroundProperty, r.Good ? "Text" : "Bad"));
-					}
-				} else {
-					a_vm.Say("The test of your tools: " + string.Join(" | ", results.Select(r => r.Text)), results.All(r => r.Good) ? "good" : "bad");
-				}
-			} catch (OperationCanceledException) {
-				a_vm.Say("The test of your tools was stopped; the tool it had opened is closed again.", "warn");
-			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or StepFailedException) {
-				a_vm.Say("The tools could not be tested: " + e.Message, "bad");
-			} finally {
-				s_testing = null;
-				s_showTest?.Invoke();
-			}
-		};
-		// the look for updates first, its note right under its own button (the note turns into that look's answer) - standing
-		// above the button it read as words about "Test my tools", the button over it
 		stack.Children.Add(updCheck);
 		stack.Children.Add(updNote);
 		stack.Children.Add(updRows);
-		stack.Children.Add(testTools);
-		stack.Children.Add(testStop);
-		stack.Children.Add(testRows);
 
 		stack = stepPage;
 		var pick = new ComboBox { ItemsSource = steps.Select(s => StepCatalog.Name(Setup.Str(s, "step") ?? "")).ToList(), Margin = new Thickness(0, 0, 0, 8) };
@@ -1135,8 +1059,8 @@ public static class SettingsPanel
 		Head("ADD-ONS");
 		work[AddOns.NoAskSetting] ??= false;
 		Field(stack, apply, "Do not ask before adding an add-on, or when its file changes", work, AddOns.NoAskSetting, JsonValueKind.True);
-		Head("MO2 CHANGELOG");
-		// a profile only tests use, or test mods, can be left out of the view (nothing is lost)
+		Head("MO2 CHANGES");
+		// a profile only tests use, or test mods, can be left out of what is told of Mod Organizer's changes (nothing is lost)
 		var changes = work["changes"] as JsonObject ?? (JsonObject)(work["changes"] = new JsonObject());
 		Field(stack, apply, "Hide these profiles (one per line)", changes, "hideProfiles", JsonValueKind.Array);
 		Field(stack, apply, "Hide mods whose name starts with (one per line)", changes, "hideModsStartingWith", JsonValueKind.Array);
@@ -1354,7 +1278,7 @@ public static class SettingsPanel
 		// whole left column and every page shows without scrolling
 		foreach (var (text, panel, keys) in new[] { ("History", "history", "Ctrl+H"), ("Themes", "themes", "Ctrl+T") }) {
 			var open = new Button { Content = text, Style = (Style)a_w.FindResource("Ghost"), MinWidth = 96, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top,
-				ToolTip = WindowWords.Word(panel == "history" ? "Past runs and the MO2 Changelog" : "The window's look and text size") + " (" + keys + ")" };
+				ToolTip = WindowWords.Word(panel == "history" ? "Past runs and their logs" : "The window's look and text size") + " (" + keys + ")" };
 			open.Click += (_, _) => a_w.ShowPanel(panel);
 			Grid.SetColumn(open, top.ColumnDefinitions.Count);
 			top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -1437,13 +1361,6 @@ public static class SettingsPanel
 		return true;
 	}
 
-	// The test of the tools belongs to the window, not to one drawing of Settings: Undo changes draws Settings again while a
-	// test may still run, and the new drawing must stop that test, never start a second one beside it. s_showTest and
-	// s_testRows are the test buttons and the result rows of the drawing on screen; a test that ends writes there.
-	static CancellationTokenSource? s_testing;
-	static Action? s_showTest;
-	static StackPanel? s_testRows;
-
 	// the settings window closed: nothing typed is left to ask about
 	public static void Closed()
 	{
@@ -1458,12 +1375,8 @@ public static class SettingsPanel
 		s_find = null;
 		s_cats = null;
 		s_errors = null;
-		s_showTest = null;
-		s_testRows = null;
 		s_pick = null;
 		s_steps = null;
-		s_showTest = null;
-		s_testRows = null;
 	}
 
 	// the drawing's step picker on the Steps page and the steps it lists

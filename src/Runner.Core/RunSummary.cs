@@ -111,16 +111,16 @@ public sealed class RunSummary
 	}
 }
 
-// What is going right now, for a script or another program (the command line's "status"): read off the run records, the queue
-// - nothing is asked of a running run, and nothing is written.
+// What is going right now, for a script or another program (the command line's "status"): read off the run records -
+// nothing is asked of a running run, and nothing is written.
 public static class RunStatus
 {
 	// State: "running" (a step works), "waiting" (the run waits for the player), "finishing" (the profile is back, the last chores
 	// go), "interrupted" (a run was cut off and its profile is not back) or "idle"
-	public sealed record Snapshot(string State, Journal? Run, StepRecord? Step, string Waiting, Journal? Interrupted, Journal? Last, QueueRun.State? Queue)
+	public sealed record Snapshot(string State, Journal? Run, StepRecord? Step, string Waiting, Journal? Interrupted, Journal? Last)
 	{
 		// closing the window while this holds stops nothing and leaves nothing half done
-		public bool SafeToClose => Run == null && Queue == null;
+		public bool SafeToClose => Run == null;
 	}
 
 	public static Snapshot Take(string a_dataDir, string? a_setupFile = null)
@@ -133,7 +133,7 @@ public static class RunStatus
 		var asked = new[] { run?.Doing ?? "", step?.Activity ?? "" }.FirstOrDefault(t => t.StartsWith(Runner.WaitingPrefix, StringComparison.Ordinal));
 		var waiting = asked == null ? "" : asked[Runner.WaitingPrefix.Length..];
 		var state = run == null ? (interrupted != null ? "interrupted" : "idle") : waiting != "" ? "waiting" : run.FinishingUp || run.InGameAfter ? "finishing" : "running";
-		return new Snapshot(state, run, step, waiting, interrupted, last, QueueRun.Read(a_dataDir));
+		return new Snapshot(state, run, step, waiting, interrupted, last);
 	}
 
 	// in a few plain lines, for a person at a command window
@@ -158,9 +158,6 @@ public static class RunStatus
 			l.Add($"interrupted: the run of {cut.Started.ToString("MMM d HH:mm", InvariantCulture)} ({cut.SetupName}) did not finish - put the profile back (restore)");
 		} else {
 			l.Add("idle: no run is going");
-		}
-		if (a_s.Queue is { Running: { } now } q) {
-			l.Add($"  queue: setup {q.Current + 1} of {q.Setups.Count} ({Path.GetFileNameWithoutExtension(now)})");
 		}
 		if (a_s.Run == null && a_s.Last is { } last) {
 			l.Add($"  last run: {last.SetupName}, {last.Started.ToString("MMM d HH:mm", InvariantCulture)} - {(last.Verdict == "" ? last.State.ToString().ToLowerInvariant() : last.Verdict)}");

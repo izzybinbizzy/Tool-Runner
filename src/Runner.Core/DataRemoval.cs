@@ -5,7 +5,7 @@ namespace ToolRunner;
 // Clean removal: everything the program keeps of its own goes to the Recycle Bin - its data folder (setups,
 // run records, learned tool settings, themes, the change history) and the run backups it made in each setup's backup folder.
 // The output mods the tools made stay in Mod Organizer: they are part of the player's load order, and Mod Organizer removes them.
-// Refused while a run or a queue goes, and while a run still needs its profile put back.
+// Refused while a run goes, and while a run still needs its profile put back.
 public static class DataRemoval
 {
 	public sealed record Plan(List<string> Remove, List<string> Kept, string? Refused, string DataDir = "");
@@ -22,7 +22,7 @@ public static class DataRemoval
 			return "the run records could not be listed: " + e.Message;
 		}
 		var all = a_runs;
-		return all.Any(j => j.Live && j.OwnerAlive) || QueueRun.Read(a_dataDir) != null ? "a run is going - wait for it to end" :
+		return all.Any(j => j.Live && j.OwnerAlive) ? "a run is going - wait for it to end" :
 			all.Any(j => j.Unfinished) ? "a run did not finish - put your profile back first, or its switched-off outputs stay off" :
 			bad is { } b ? $"the run record in \"{Path.GetFileName(b.Folder)}\" could not be read ({b.Why.Message}) - it may be a run that still needs your profile put back" : null;
 	}

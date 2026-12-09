@@ -3,7 +3,6 @@ namespace ToolRunner.App;
 // The command line (for players who script):
 //   "Tool Runner.exe" run --setup <file> [--only <step> | --from <step> | --until <step>]   a run, no window
 //   "Tool Runner.exe" retry --setup <file>                                                  its last run again, from the step that did not finish
-//   "Tool Runner.exe" queue --setup <file> --setup <file> ... [--keep-going]               several setups, one after another
 //   "Tool Runner.exe" check --setup <file>                                                  the pre-check, printed
 //   "Tool Runner.exe" preview --setup <file> [--only | --from | --until <step>]              what a run would do (nothing changed)
 //   "Tool Runner.exe" dryrun --setup <file> [--only | --from | --until <step>]               everything a start would meet and then do: nothing started, nothing written
@@ -17,7 +16,6 @@ namespace ToolRunner.App;
 //   "Tool Runner.exe" updates --setup <file>                                                its tools' newest versions (asks their pages)
 //   "Tool Runner.exe" changes --setup <file> [--look]                                       what Mod Organizer changed, newest first
 //   "Tool Runner.exe" tools --mo2 <ModOrganizer.exe> [--instance <folder>] [--add]          which tools it finds, where to get the rest; --add puts the found ones in Mod Organizer's list
-//   "Tool Runner.exe" test-tools --setup <file>                                             each tool opened to the window a run presses; nothing pressed
 //   "Tool Runner.exe" addon-check <file>                                                    what is wrong with an add-on file, in plain words
 //   "Tool Runner.exe" bugreport [--setup <file>]                                            one zip for a bug report (the setup's last run), names masked
 //   "Tool Runner.exe" share --setup <file> [--out <folder>]                                 a copy of the setup to share: its paths and commands taken out
@@ -54,7 +52,6 @@ public static class Cli
 	static readonly Dictionary<string, (string[] Named, string[] Switches, int Words)> Takes = new(StringComparer.Ordinal) {
 		["run"] = (["--setup", "--only", "--from", "--until"], ["--json"], 0),
 		["retry"] = (["--setup"], ["--json"], 0),
-		["queue"] = (["--setup"], ["--keep-going"], 0),
 		["check"] = (["--setup"], ["--json"], 0),
 		["preview"] = (["--setup", "--only", "--from", "--until"], ["--json"], 0),
 		["dryrun"] = (["--setup", "--only", "--from", "--until"], ["--json"], 0),
@@ -71,7 +68,6 @@ public static class Cli
 		["bugreport"] = (["--setup"], [], 0),
 		["tools"] = (["--mo2", "--instance"], ["--add", "--json"], 0),
 		["addon-check"] = ([], [], 1),
-		["test-tools"] = (["--setup"], [], 0),
 		["share"] = (["--setup", "--out"], [], 0),
 		["mcp"] = ([], [], 0),
 	};
@@ -95,8 +91,7 @@ public static class Cli
 				if (i + 1 >= a_args.Length || a_args[i + 1].StartsWith("--", StringComparison.Ordinal)) {
 					return $"{a} needs what it names right after it";
 				}
-				// (a queue names a setup once per setup)
-				if (!given.Add(a) && !(a_args[0] == "queue" && a == "--setup")) {
+				if (!given.Add(a)) {
 					return $"{a} is given twice";
 				}
 				++i;
@@ -153,7 +148,6 @@ public static class Cli
 			return a_args[0] switch {
 				"run" => Run(a_args),
 				"retry" => RetryCmd(a_args),
-				"queue" => Queue(a_args),
 				"check" => Check(a_args),
 				"preview" => Preview(a_args),
 				"dryrun" => DryRunCmd(a_args),
@@ -169,7 +163,6 @@ public static class Cli
 				"bugreport" => BugReportCmd(a_args),
 				"tools" => ToolsCmd(a_args),
 				"addon-check" => AddOnCheckCmd(a_args),
-				"test-tools" => TestToolsCmd(a_args),
 				"share" => ShareCmd(a_args),
 				"--help" or "-h" or "/?" => Help(),
 				_ => Unknown(a_args),
@@ -213,7 +206,7 @@ public static class Cli
 
 	static int Help()
 	{
-		Console.WriteLine("Tool Runner - run | retry | queue | check | preview | dryrun | status | catalog | lod | restore | undo | stop | stop-after | updates | changes | import | bugreport | share | tools | test-tools | addon-check | mcp");
+		Console.WriteLine("Tool Runner - run | retry | check | preview | dryrun | status | catalog | lod | restore | undo | stop | stop-after | updates | changes | import | bugreport | share | tools | addon-check | mcp");
 		Console.WriteLine("  --json after run, retry, check, preview, dryrun, status, catalog, updates, changes or tools prints one JSON object (see the readme)");
 		return 0;
 	}
@@ -256,18 +249,6 @@ public static class Cli
 		}
 	}
 
-	// every value of an option given more than once (queue --setup a --setup b)
-	static List<string> Opts(string[] a_args, string a_name)
-	{
-		var outList = new List<string>();
-		for (int i = 0; i + 1 < a_args.Length; ++i) {
-			if (a_args[i] == a_name) {
-				outList.Add(a_args[++i]);
-			}
-		}
-		return outList;
-	}
-
 	static int Run(string[] a_args)
 	{
 		var setup = SetupArg(a_args);
@@ -290,26 +271,6 @@ public static class Cli
 			Console.WriteLine($"starting again from {StepCatalog.Name(req.From!)}");
 		}
 		return RunOne(req, Json(a_args));
-	}
-
-	static int Queue(string[] a_args)
-	{
-		var setups = Opts(a_args, "--setup").Select(Path.GetFullPath).ToList();
-		if (setups.Count == 0) {
-			throw new ArgumentException("--setup <setup file> is needed, once per setup, in the order they run");
-		}
-		// a setup refused before anything changed: the window reads the reason as for a single run, at once
-		var items = QueueRun.Run(setups, AppPaths.Data, a_args.Contains("--keep-going"), null, i => {
-			if (i.Outcome is { Folder: null } refused) {
-				WriteRefusal(Path.GetFileNameWithoutExtension(i.SetupFile) + ": " + refused.Verdict);
-			}
-		});
-		foreach (var l in QueueRun.Summary(items)) {
-			Console.WriteLine(l);
-		}
-		// the first that did not finish names the queue's outcome
-		var notFinished = items.Select(i => i.Outcome).FirstOrDefault(o => o != null && o.State != RunState.Finished);
-		return notFinished == null ? 0 : notFinished.State == RunState.Stopped ? 2 : 1;
 	}
 
 	// the run's record as it stands on disk at its end (null: a refused start made none, or it no longer reads)
@@ -503,16 +464,6 @@ public static class Cli
 		return 0;
 	}
 
-	// test-tools --setup <file>, exit 0 = what a run presses is there in every tool
-	static int TestToolsCmd(string[] a_args)
-	{
-		var results = ToolProof.TestAll(Named(() => Setup.Load(SetupArg(a_args))), RunLog.Null, CancellationToken.None);
-		foreach (var r in results) {
-			Console.WriteLine((r.Good ? "good  " : "LOOK  ") + r.Text);
-		}
-		return results.All(r => r.Good) ? 0 : 1;
-	}
-
 	// for modders: addon-check <file>, exit 0 = it is right
 	static int AddOnCheckCmd(string[] a_args)
 	{
@@ -605,7 +556,7 @@ public static class Cli
 	}
 
 	// a_run: the folder of the one run to stop (an AI assistant's stop, Mcp): that run, or nothing - never one that started in its
-	// place since, and no wait for a queue's next
+	// place since
 	static int Stop(string a_what, string? a_run = null)
 	{
 		var j = Engine.Active();
@@ -618,16 +569,7 @@ public static class Cli
 			Console.WriteLine(a_what == "stop" ? "asked to stop now (safely)" : "asked to stop after the running step");
 			return 0;
 		}
-		// between two setups of a queue no run is going for a moment: the queue's next run is waited for, so the stop is not lost
-		for (var waited = System.Diagnostics.Stopwatch.StartNew(); j == null && QueueRun.Read(AppPaths.Data) != null && waited.Elapsed < TimeSpan.FromSeconds(15);) {
-			Thread.Sleep(250);
-			j = Engine.Active();
-		}
 		if (j == null) {
-			if (QueueRun.Read(AppPaths.Data) != null) {
-				Console.WriteLine("a queue of setups is going, and its next run has not started yet - nothing was asked to stop; try again in a moment");
-				return 1;
-			}
 			Console.WriteLine("no run is going");
 			return 0;
 		}

@@ -267,7 +267,6 @@ public static class Runner
 		// it started a moment ago (two views once disagreed inside a second, and a put-back failed on it)
 		var profile = new Profile(mo2, setup.Profile, () => forThisRun?.Running ?? new Mo2Control(mo2, setup.Profile, RunLog.Null).Running);
 		var control = new Mo2Control(mo2, setup.Profile, log) {
-			LowerPriority = Setup.Bool(setup.Root, "lowerPriority") == true,
 			CompanionOn = Setup.Bool(setup.Root, "keepMo2Open") == true && Mo2MenuEntry.Present(mo2),
 		};
 		forThisRun = control;
@@ -712,7 +711,7 @@ public static class Runner
 		try {
 			var rows = Mo2Changes.Record(a_mo2, a_dataDir, a_who);
 			if (rows.Count > 0) {
-				a_log.Detail($"{rows.Count} change(s) in Mod Organizer {(a_who == Mo2Changes.Outside ? "made outside the runner since its last look" : "by this run")} - History > MO2 Changelog");
+				a_log.Detail($"{rows.Count} change(s) in Mod Organizer {(a_who == Mo2Changes.Outside ? "made outside the runner since its last look" : "by this run")}");
 			}
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException) {
 			a_log.Warn("could not note what Mod Organizer changed: " + e.Message);

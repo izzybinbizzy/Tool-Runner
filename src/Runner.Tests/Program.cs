@@ -5688,7 +5688,7 @@ public static class Program
 
 	static void T_SmallTextRulesOfTheWindow()
 	{
-		Check(ToolRunner.App.PanelWindow.Plain("HISTORY") == "History" && ToolRunner.App.PanelWindow.Plain("MO2 CHANGELOG") == "MO2 Changelog", "a heading as a window title");
+		Check(ToolRunner.App.PanelWindow.Plain("HISTORY") == "History" && ToolRunner.App.PanelWindow.Plain("MO2 CHANGES") == "MO2 Changes", "a heading as a window title");
 		Check(ToolRunner.App.SettingsPanel.TypedPath("  \"C:\\Tools\\x.exe\"  ") == "C:\\Tools\\x.exe", "a path pasted with Explorer's quotes loses them");
 		Check(ToolRunner.App.SettingsPanel.TypedPath(" C:\\a b ") == "C:\\a b" && ToolRunner.App.SettingsPanel.TypedPath("\"") == "\"", "a path without them is only trimmed");
 		Check(ToolRunner.App.Cli.Handles(["frobnicate"]) && !ToolRunner.App.Cli.Handles(["--snapshot"]) && !ToolRunner.App.Cli.Handles([]), "a word that is no command is the command line's to refuse, not the window's to open on");
@@ -5700,7 +5700,7 @@ public static class Program
 	{
 		string[] more = [.. ToolFinder.WhereTexts, .. LodGuide.Words, .. ToolUpdates.SummaryTexts, .. StepCatalog.All.Select(s => s.About), StepCatalog.Info(AddOns.KeyPrefix + "x").About, StepCatalog.RunsAfter,
 			.. StepCatalog.MustPrecede.Select(r => r.Why).Distinct(), "LOD output mods switched off before the first step (one per line)",
-			"{0} (default {1})", "Show setup: {0}", "Settings of {0}", "Run only {0}", "Find in the settings: \"{0}\"", "Stop the test", "Most recent save (any character)",
+			"{0} (default {1})", "Show setup: {0}", "Settings of {0}", "Run only {0}", "Find in the settings: \"{0}\"", "Most recent save (any character)",
 			"leave it to me (unanswered, the step stops)", "every run", "never", "skip it during the run (it asks in a normal game)",
 			"new cache at every game start", "leave it alone - warn me only", "off", "on", "none", "set by the step", "Data folder (setups, runs, backups): {0}", ToolRunner.App.MainWindow.FooterText, "Data folder: {0}",
 			"Advanced", "Shortcuts", "COMMAND LINE", "STEPS > {0}", "This step's command-line settings are on the Advanced page.", "Characters in this profile's saves: {0}", "{0} saves",
@@ -7504,7 +7504,7 @@ public static class Program
 		Equal(7, SystemChecks.CountPlugins(p).Full, "its plugins counted");
 	}
 
-	// ------------------------------------------------------------------ run again from the failed step, a queue of setups
+	// ------------------------------------------------------------------ run again from the failed step
 	static Journal RunOf(RunState a_state, params (string Key, StepState State)[] a_steps) => new() {
 		SetupFile = @"C:\Setups\Test.json", State = a_state, Steps = a_steps.Select(s => new StepRecord { Key = s.Key, State = s.State }).ToList(),
 	};
@@ -7536,38 +7536,6 @@ public static class Program
 		j.SetupFile = setup.File;
 		var req = Retry.Request(j, f.Data)!;
 		Equal("playsave", string.Join(",", Runner.Plan(setup, req.Only, req.From, req.Until).Select(s => s.Key)), "the plan of a run again holds only the steps left");
-	}
-
-	static void T_QueueRunsInOrderAndEndsWhereItShould()
-	{
-		using var f = new FakeMo2();
-		var data = f.Data;
-		var files = new[] { "A", "B", "C" }.Select(n => Path.Combine(data, "Setups", n + ".json")).ToList();
-		List<string> Ran(Dictionary<string, RunState> a_results, bool a_keep, out List<QueueRun.Item> a_items)
-		{
-			var ran = new List<string>();
-			a_items = QueueRun.Run(files, data, a_keep, r => {
-				var name = Path.GetFileNameWithoutExtension(r.SetupFile);
-				ran.Add(name);
-				var st = QueueRun.Read(data);
-				Check(st != null && st.Setups[st.Current] == r.SetupFile, "the queue file names the setup that runs");
-				Check(r.From == null && r.Only == null, "each setup runs whole");
-				// nothing else may start between or during the queue's runs: the lock is the queue's for its whole length
-				var other = Task.Run(Runner.HoldIfFree).GetAwaiter().GetResult();
-				Check(other == null, "the run lock is held by the queue");
-				return new RunOutcome(a_results.TryGetValue(name, out var s) ? s : RunState.Finished, name + " verdict", "x");
-			});
-			Check(!File.Exists(QueueRun.File(data)), "the queue file is gone at the end");
-			return ran;
-		}
-		Equal("A,B,C", string.Join(",", Ran([], false, out var all)), "all three in order");
-		Check(all.All(i => i.Outcome?.State == RunState.Finished), "each one finished");
-		Equal("A,B", string.Join(",", Ran(new() { ["B"] = RunState.Failed }, false, out var stopped)), "a failed run ends the queue");
-		Check(QueueRun.Summary(stopped).Last() == "C: not run", "the setup never run is said");
-		Check(File.ReadAllText(QueueRun.LastFile(data)).Contains("C: not run", StringComparison.Ordinal), "the last queue's summary is kept for the window");
-		Equal("A,B,C", string.Join(",", Ran(new() { ["B"] = RunState.Failed }, true, out _)), "keep going goes past a failed run");
-		Equal("A", string.Join(",", Ran(new() { ["A"] = RunState.Stopped }, true, out _)), "a stopped run always ends the queue");
-		Equal<QueueRun.State?>(null, QueueRun.Read(data), "no queue read once it ended");
 	}
 
 	// the template's rules for a theme, held for every theme the program ships (more themes, each one checked):
@@ -10602,8 +10570,8 @@ public static class Program
 		Check(File.Exists(Path.Combine(f.Mods, "Output A", "MyPatch.esp")), "and the output stays");
 	}
 
-	// a tool newer than this release was proven with is a note, never a stop; what a run presses is looked for by its name, or its id
-	static void T_AToolsWindowIsCheckedAgainstWhatARunPresses()
+	// a tool newer than this release was proven with is a note, never a stop
+	static void T_AToolNewerThanItWasProvenWithIsANote()
 	{
 		Equal<ToolRunner.Steps.Issue?>(null, ToolProof.Newer("synthesis", "0.36.6.0"), "the version it was proven with");
 		Equal<ToolRunner.Steps.Issue?>(null, ToolProof.Newer("synthesis", "0.30"), "an older one is no news");
@@ -10614,14 +10582,6 @@ public static class Program
 		foreach (var k in ToolProof.ProvenWith.Keys) {
 			Check(StepCatalog.Known(k), k + " is a step");
 		}
-		ToolProof.Look L(string a_step) => ToolProof.Looks.Single(l => l.Step == a_step);
-		Equal<string?>(null, ToolProof.Missing(L("xlodgen"), [("Generate", "1", true)]), "its button there");
-		Check(ToolProof.Missing(L("xlodgen"), [("Generate", "1", false)])?.Contains("Generate", StringComparison.Ordinal) == true, "a button that cannot be pressed does not count");
-		Check(ToolProof.Missing(L("xlodgen"), [("Other", "1", true)])?.Contains("Other", StringComparison.Ordinal) == true, "what it shows instead is named");
-		Check(ToolProof.Missing(L("xlodgen"), [])?.Contains("none", StringComparison.Ordinal) == true, "no buttons at all");
-		Equal<string?>(null, ToolProof.Missing(L("synthesis"), [("", "GoButton", true)]), "Synthesis's by its id");
-		Equal<string?>(null, ToolProof.Missing(L("landscapefixer"), [("Generieren", "", true)], ["Generieren"]), "a tool's own translation of it");
-		Check(ToolProof.Looks.All(l => StepCatalog.Known(l.Step)), "every look is at a step");
 	}
 
 	// a language file's words reach what no binding fills, what it leaves out stays English, and one that does not read changes nothing
@@ -11762,7 +11722,7 @@ public static class Program
 		}
 	}
 
-	// a command-line tool is one of the run's own processes (Stop's sweep, the lower priority), and its last line is read
+	// a command-line tool is one of the run's own processes (Stop's sweep), and its last line is read
 	// before its output is judged (a finished tool's "Done" line was once missed in the moment it ended)
 	static void T_ACommandLineToolIsTheRunsOwnAndItsLastLineIsRead()
 	{
@@ -13597,7 +13557,6 @@ public static class Program
 		Check(Not("run", "--setup", "x.json", "texgen")?.StartsWith("\"texgen\" is not expected there", StringComparison.Ordinal) == true, "a word that belongs to no option");
 		Check(Not("check", "--setup", @"D:\My", @"Setups\x.json")?.Contains("goes in quotes", StringComparison.Ordinal) == true, "a path with a blank typed without quotes");
 		Equal("--setup is given twice", Not("run", "--setup", "a.json", "--setup", "b.json"), "one setup per run");
-		Equal<string?>(null, Not("queue", "--setup", "a.json", "--setup", "b.json", "--keep-going"), "a queue names as many as it runs");
 		Equal<string?>(null, Not("run", "--setup", @"D:\My Setups\x.json", "--only", "addon:My Tool", "--json"), "what the window itself starts a run with");
 		Equal<string?>(null, Not("run", "--setup", "x.json", "--from", "texgen", "--until", "dyndolod"), "a run from one step to another");
 		Equal<string?>(null, Not("tools", "--mo2", "ModOrganizer.exe", "--instance", "D:\\MO2", "--add", "--json"), "every option of a command at once");
@@ -14704,13 +14663,12 @@ public static class Program
 		Check(Procs.Name(ping.Id) == null && !Procs.Pids("ping.exe").Contains(ping.Id), "and no name, and not in the list");
 	}
 
-	// the window follows the runs folder: a run record, the queue or the notice before the PC sleeps written there wakes its look at
+	// the window follows the runs folder: a run record or a refused start written there wakes its look at
 	// once (so it may look seldom while nothing runs); a log line or a new folder does not
 	static void T_AChangedRunRecordWakesTheWindow()
 	{
 		var followed = ToolRunner.App.RunsWatch.Followed;
-		Check(followed.Contains("journal.json") && followed.Contains(Path.GetFileName(QueueRun.File("x"))) && followed.Contains(Path.GetFileName(QueueRun.LastFile("x"))) &&
-		      followed.Contains(Path.GetFileName(ToolRunner.App.Engine.RefusalFile)), "every file the window's look reads is followed");
+		Check(followed.Contains("journal.json") && followed.Contains(Path.GetFileName(ToolRunner.App.Engine.RefusalFile)), "every file the window's look reads is followed");
 		var dir = Path.Combine(Path.GetTempPath(), "Tool Runner tests", "runs watch " + Guid.NewGuid().ToString("N")[..8]);
 		try {
 			using var woke = new ManualResetEventSlim();
@@ -14724,8 +14682,8 @@ public static class Program
 			Check(woke.Wait(5000), "a run record written wakes it");
 			Thread.Sleep(300);
 			woke.Reset();
-			Files.WriteAtomic(Path.Combine(dir, "queue.json"), "{}");
-			Check(woke.Wait(5000), "the queue's file too");
+			Files.WriteAtomic(Path.Combine(dir, Path.GetFileName(ToolRunner.App.Engine.RefusalFile)), "refused");
+			Check(woke.Wait(5000), "a refused start's file too");
 			Thread.Sleep(300);
 			woke.Reset();
 			File.Delete(Path.Combine(run, "journal.json"));

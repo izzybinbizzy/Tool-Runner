@@ -87,7 +87,7 @@ public sealed class PanelWindow : Window
 		System.Windows.Automation.AutomationProperties.SetName(this, Title);
 	}
 
-	// the title bar in plain case: "HISTORY" -> "History", "MO2 CHANGELOG" -> "MO2 Changelog" (a word with a digit in it stays whole)
+	// the title bar in plain case: "HISTORY" -> "History", "MO2 CHANGES" -> "MO2 Changes" (a word with a digit in it stays whole)
 	public static string Plain(string a_heading) =>
 		string.Join(' ', a_heading.Split(' ').Select(w => w.Length < 2 || w.Any(char.IsDigit) ? w : w[..1] + w[1..].ToLowerInvariant()));
 

@@ -456,8 +456,7 @@ public static class Cli
 		}
 		a_ctx.Log.Detail(Path.GetFileName(a_exe) + " " + string.Join(" ", psi.ArgumentList.Select(Mo2Control.Quote)));
 		using var p = Process.Start(psi) ?? throw new StepFailedException("could not start " + a_exe);
-		// one of the run's own processes: Stop's sweep ends it at once, and the setup's lower priority reaches the tools that
-		// load every core
+		// one of the run's own processes: Stop's sweep ends it at once
 		a_ctx.Control.Ours(p.Id);
 		p.StandardInput.Close();
 		// Its output goes into its file as it comes, every line; only its last lines are held here (a tool that prints a line per
