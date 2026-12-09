@@ -242,7 +242,7 @@ public static class DirAccess
 		var into = Path.Combine(modDir, FolderName);
 		var moved = 0;
 		// a placed file that would not come out is still the run's to put back, never moved
-		var toPutBack = a_ctx.Journal.Kept.Where(k => !k.Done).Select(k => Path.GetFullPath(k.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+		var toPutBack = a_ctx.Journal.Kept.Where(k => !k.Done && k.Path != "").Select(k => Path.GetFullPath(k.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		foreach (var rel in now.Where(r => !r.EndsWith(Path.DirectorySeparatorChar) && !a_before.Contains(r))) {
 			var src = Path.Combine(game, rel);
 			if (a_ours.Contains(src) || toPutBack.Contains(Path.GetFullPath(src)) || rel.EndsWith(PartEnd, StringComparison.OrdinalIgnoreCase)) {
