@@ -10507,7 +10507,7 @@ public static class Program
 		var dir = Path.Combine(Path.GetTempPath(), "tool runner mcp " + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(dir);
 		try {
-			File.WriteAllText(Path.Combine(dir, "Allowed.json"), "{\"" + Setup.AiSetting + "\": true}");
+			File.WriteAllText(Path.Combine(dir, "Allowed.json"), "{\"" + Setup.AiSetting + "\": true, \"steps\": [{\"step\": \"texgen\"}, {\"step\": \"dyndolod\"}]}");
 			File.WriteAllText(Path.Combine(dir, "Mine.json"), "{}");
 			File.WriteAllText(Path.Combine(dir, "output sizes.json"), "{}");
 			var ran = new List<(string Args, bool Starts)>();
@@ -10525,6 +10525,8 @@ public static class Program
 
 			var hello = Ask("initialize", new JsonObject { ["protocolVersion"] = "2025-06-18" });
 			Equal("2025-06-18", hello?["result"]?["protocolVersion"]?.GetValue<string>(), "it speaks the version the app asked for");
+			Equal("2025-03-26", Ask("initialize", new JsonObject { ["protocolVersion"] = "2025-03-26" })?["result"]?["protocolVersion"]?.GetValue<string>(), "an older version it knows");
+			Equal("2025-06-18", Ask("initialize", new JsonObject { ["protocolVersion"] = "2099-01-01" })?["result"]?["protocolVersion"]?.GetValue<string>(), "a version it does not know: its own newest, never a claim to speak the other");
 			Equal("tool-runner", hello?["result"]?["serverInfo"]?["name"]?.GetValue<string>(), "and names itself");
 			Check(ToolRunner.App.Mcp.Answer(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = "notifications/initialized" }, dir, Fake) == null, "a notice gets no answer");
 			var tools = Ask("tools/list")?["result"]?["tools"]?.AsArray().Select(t => t?["name"]?.GetValue<string>()).ToList() ?? [];
@@ -10542,6 +10544,10 @@ public static class Program
 			Equal($"check --setup {Path.Combine(dir, "Allowed.json")} --json", ran[^1].Args, "through the program's own command, with its JSON");
 			Call("dry_run", new JsonObject { ["setup"] = "Allowed", ["from"] = "texgen" });
 			Equal($"dryrun --setup {Path.Combine(dir, "Allowed.json")} --from texgen --json", ran[^1].Args, "a step to begin at goes with it");
+			var ranBefore = ran.Count;
+			var noStep = Call("dry_run", new JsonObject { ["setup"] = "Allowed", ["only"] = "pgpatcher" });
+			Check(Failed(noStep) && Text(noStep).Contains("no step", StringComparison.Ordinal) && ran.Count == ranBefore, "a step the setup does not have runs nothing, said in words: " + Text(noStep));
+			Check(Failed(Call("start_run", new JsonObject { ["setup"] = "Allowed", ["until"] = "--setup" })) && ran.Count == ranBefore, "an option passed as a step runs nothing");
 			var started = Call("start_run", new JsonObject { ["setup"] = "Allowed" });
 			Check(!Failed(started) && ran[^1].Starts && Text(started).Contains("started", StringComparison.Ordinal), "a run is started and left to go: " + Text(started));
 			var status = Call("status");

@@ -15,6 +15,8 @@ public static class Mcp
 {
 	public const string Setting = Setup.AiSetting;
 	const string Protocol = "2025-06-18";
+	// the protocol versions whose requests this server answers (tools/list and tools/call read the same in each)
+	static readonly string[] Spoken = [Protocol, "2025-03-26", "2024-11-05"];
 
 	sealed record Tool(string Name, string About, string Command, bool NeedsSetup, bool Steps = false, bool Starts = false);
 
@@ -81,7 +83,7 @@ public static class Mcp
 		switch (method) {
 			case "initialize":
 				return Result(id, new JsonObject {
-					["protocolVersion"] = a_msg["params"]?["protocolVersion"]?.GetValue<string>() ?? Protocol,
+					["protocolVersion"] = a_msg["params"]?["protocolVersion"]?.GetValue<string>() is { } asked && Spoken.Contains(asked) ? asked : Protocol,
 					["capabilities"] = new JsonObject { ["tools"] = new JsonObject() },
 					["serverInfo"] = new JsonObject { ["name"] = "tool-runner", ["version"] = typeof(Mcp).Assembly.GetName().Version?.ToString(2) ?? "" },
 					["instructions"] = "Tool Runner runs a Skyrim player's patchers (DynDOLOD, PGPatcher, Synthesis and the rest) in order through Mod Organizer. " +
@@ -150,9 +152,11 @@ public static class Mcp
 				string.Join("\n", all.Select(s => s.Name + (s.Allowed ? "" : " (not allowed for an AI assistant: Settings > Advanced in Tool Runner)"))), false);
 		}
 		var cmd = new List<string> { a_tool.Command };
+		var file = "";
+		var name = "";
 		if (a_tool.NeedsSetup) {
-			var name = a_args["setup"]?.GetValue<string>() ?? "";
-			var file = Path.Combine(a_setups, name + ".json");
+			name = a_args["setup"]?.GetValue<string>() ?? "";
+			file = Path.Combine(a_setups, name + ".json");
 			if (name.Length == 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || Setup.IsStore(file) || !File.Exists(file)) {
 				return ($"There is no setup \"{name}\" - list_setups names them.", true);
 			}
@@ -175,8 +179,14 @@ public static class Mcp
 			cmd.AddRange(["--run", running.Folder]);
 		}
 		if (a_tool.Steps) {
+			List<string>? keys = null;
 			foreach (var k in new[] { "only", "from", "until" }) {
 				if (a_args[k]?.GetValue<string>() is { Length: > 0 } v) {
+					// (only a step of that setup goes on to the command line: anything else is answered here, in words)
+					keys ??= StepKeys(file);
+					if (!keys.Contains(v, StringComparer.Ordinal)) {
+						return ($"The setup \"{name}\" has no step \"{v}\" - preview names its steps.", true);
+					}
 					cmd.AddRange(["--" + k, v]);
 				}
 			}
@@ -197,6 +207,16 @@ public static class Mcp
 		}
 		// an exit code that is the command's answer, never a failure: refused / not ready (1), a newer version (4), a run going (5)
 		return (text, exit is not (0 or 1 or 4 or 5));
+	}
+
+	// the step keys a setup names, as the program reads it (none when it does not read)
+	static List<string> StepKeys(string a_file)
+	{
+		try {
+			return Setup.RootOf(Files.ReadSharedText(a_file)) is { } o ? [.. Setup.FromJson(o).Steps.Select(s => s.Key)] : [];
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) {
+			return [];
+		}
 	}
 
 	// the run going now (its record says so and its program still runs), by its setup's name and file and its own folder; null: none
