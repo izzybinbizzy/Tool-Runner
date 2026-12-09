@@ -17,13 +17,22 @@ public static class DataFolder
 		var now = Path.Combine(a_parent, Brand.Name + a_suffix);
 		var pending = Path.Combine(now, Pending);
 		if (File.Exists(pending)) {
-			var source = File.ReadAllText(pending).Trim();
+			string source;
+			try {
+				source = File.ReadAllText(pending).Trim();
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				// held this moment: the mark stays, and the next start finishes the repoint
+				return now;
+			}
 			// A copy made by a move that never counted (its source still holds the data, with no mark of a move): neither
 			// repointed nor used - the data is still where it came from, and the move can be made again from there
-			if (!Files.SamePath(source, now) && HasData(source) && MovedTo(source) == null) {
+			if (source.Length > 0 && !Files.SamePath(source, now) && HasData(source) && MovedTo(source) == null) {
 				return source;
 			}
-			Repoint(now, source);
+			// (a mark that names nothing has nothing to repoint from)
+			if (source.Length > 0) {
+				Repoint(now, source);
+			}
 		}
 		var olds = Brand.OldNames.Select(n => Path.Combine(a_parent, n + a_suffix)).Where(Directory.Exists).ToList();
 		if (olds.Count == 0) {
