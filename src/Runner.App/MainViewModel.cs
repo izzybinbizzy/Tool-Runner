@@ -432,6 +432,38 @@ public sealed partial class MainViewModel : Observable
 		SetupShown?.Invoke();
 	}
 
+	// what ReadSteps reads off the drive: the setup file (or why it does not read) and the run records
+	sealed record StepsRead(Setup? Setup, Exception? Error, List<Journal> Runs);
+
+	static StepsRead ReadOff(string a_file)
+	{
+		var runs = Engine.Runs();
+		try {
+			return new StepsRead(Setup.Load(a_file), null, runs);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException) {
+			return new StepsRead(null, e, runs);
+		}
+	}
+
+	// The steps read again with the drive read off the window's thread (a change seen in Mod Organizer, its Refresh): shown only
+	// if that setup is still the one selected and nothing began meanwhile - false when they were not. A setup picked by the
+	// player is read at once (LoadSteps): what picks it reads the setup straight after
+	public async Task<bool> LoadStepsOffThread()
+	{
+		if (SelectedSetup is not { } item) {
+			LoadSteps();
+			return true;
+		}
+		var read = await Task.Run(() => ReadOff(item.File));
+		if (!ReferenceEquals(SelectedSetup, item) || Busy) {
+			return false;
+		}
+		ReadSteps(read);
+		_ = LoadProfiles();
+		SetupShown?.Invoke();
+		return true;
+	}
+
 	// The header's profile list: the profiles of the shown setup's Mod Organizer, its own profile picked. Picking another shows
 	// that profile's setup (the window asks to make one when there is none). Read off the window's thread
 	public ObservableCollection<string> Profiles { get; } = [];
@@ -492,7 +524,7 @@ public sealed partial class MainViewModel : Observable
 		}
 	}
 
-	void ReadSteps()
+	void ReadSteps(StepsRead? a_read = null)
 	{
 		Steps.Clear();
 		Setup = null;
@@ -504,13 +536,13 @@ public sealed partial class MainViewModel : Observable
 			ShowGuide();
 			return;
 		}
-		try {
-			Setup = Setup.Load(SelectedSetup.File);
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException) {
-			Say("This setup does not read: " + e.Message, "bad");
+		var read = a_read ?? ReadOff(SelectedSetup.File);
+		if (read.Setup == null) {
+			Say("This setup does not read: " + read.Error?.Message, "bad");
 			return;
 		}
-		_usual = Engine.UsualTimes(SelectedSetup.File);
+		Setup = read.Setup;
+		_usual = Engine.UsualTimes(SelectedSetup.File, read.Runs);
 		var n = 0;
 		foreach (var s in Setup.Steps) {
 			var info = StepCatalog.Info(s.Key);
@@ -519,7 +551,7 @@ public sealed partial class MainViewModel : Observable
 		}
 		MarkLeftOut();
 		Estimate();
-		LoadHistory();
+		LoadHistory(read.Runs);
 		_everRan = History.Count > 0;
 		ShowGuide();
 		_ = LoadLastRuns();
@@ -761,10 +793,10 @@ public sealed partial class MainViewModel : Observable
 		return minutes < 60 ? WindowWords.F($"{minutes} min") : WindowWords.F($"{minutes / 60} h {minutes % 60:00} min");
 	}
 
-	void LoadHistory()
+	void LoadHistory(List<Journal>? a_runs = null)
 	{
 		History.Clear();
-		foreach (var j in Engine.Runs().Where(j => SelectedSetup == null || string.Equals(j.SetupFile, SelectedSetup.File, StringComparison.OrdinalIgnoreCase)).Take(100)) {
+		foreach (var j in (a_runs ?? Engine.Runs()).Where(j => SelectedSetup == null || string.Equals(j.SetupFile, SelectedSetup.File, StringComparison.OrdinalIgnoreCase)).Take(100)) {
 			var took = j.Ended is { } e ? Short(Times.Between(j.Started, e)) : j.OwnerAlive ? WindowWords.Word("going") : "-";
 			History.Add(new HistoryRow(j.Started.ToString("ddd MMM d  HH:mm", InvariantCulture), j.SetupName, took,
 				j.Verdict == "" ? (j.Unfinished ? WindowWords.Word(j.OwnerAlive ? "running" : "did not finish") : "") : j.Verdict, j.State is RunState.Finished or RunState.Restored, j.Folder));

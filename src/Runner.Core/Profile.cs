@@ -101,6 +101,9 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		public char? Prior { get; set; }
 		public char From { get; set; }
 		public char To { get; set; }
+		// the list was written with it and the expectation could not be saved to say so: it is this tool's switch, whatever the
+		// list's fingerprint reads later
+		public bool Written { get; set; }
 	}
 
 	public sealed class SwitchRecord
@@ -164,33 +167,41 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		}
 	}
 
-	// the expectation a cut-off run left in its folder (false = none that reads - an older run's: nothing counts as the player's)
+	// The expectation a cut-off run left in its folder (false = none: an older run's, nothing counts as the player's). One that
+	// is there but does not read - the expectation or its switch record - may hold the only note of a change the player made
+	// over a switch of this tool: the put-back stops before anything is written, its record kept and the put-back on offer,
+	// never read as none (which would undo that change)
 	public bool LoadOurs()
 	{
-		try {
-			if (OursFile == null || !File.Exists(OursFile)) {
-				return false;
-			}
-			var read = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, char>>(Files.ReadShared(OursFile));
-			if (read == null) {
-				return false;
-			}
-			_ours = new Dictionary<string, char>(StringComparer.OrdinalIgnoreCase);
-			foreach (var (m, c) in read) {
-				_ours[m] = c;
-			}
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) {
+		if (OursFile == null) {
 			return false;
 		}
-		// a switch record that does not read leaves the expectation as before the switch: what the list holds of it is then
-		// read as the player's, never undone
+		Dictionary<string, char>? read;
+		try {
+			read = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, char>>(Files.ReadShared(OursFile));
+		} catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) {
+			return false;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) {
+			throw Unreadable(OursFile, e);
+		}
+		if (read == null) {
+			throw Unreadable(OursFile, new System.Text.Json.JsonException("it holds nothing"));
+		}
+		_ours = new Dictionary<string, char>(StringComparer.OrdinalIgnoreCase);
+		foreach (var (m, c) in read) {
+			_ours[m] = c;
+		}
 		try {
 			LoadSwitch();
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) {
-			_switch = new SwitchRecord();
+			throw Unreadable(SwitchFile ?? OursFile, e);
 		}
 		return true;
 	}
+
+	static IOException Unreadable(string a_file, Exception a_e) =>
+		new($"the file that keeps what you changed in Mod Organizer during the run ({a_file}) could not be read ({a_e.Message}) - " +
+			"the profile is not put back now and keeps your changes; put it back once that file can be read", a_e);
 
 	// A switch of this tool cut off between its record and the expectation that says it. The list tells whether it was
 	// written: as it was before (not written: each mod's expectation as before the switch), as this tool wrote it and no later
@@ -198,12 +209,18 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	// cannot be told apart, and what the list holds is read as the player's - a player's change is never undone on a guess
 	void LoadSwitch()
 	{
-		if (SwitchFile is not { } file || !File.Exists(file) || _ours == null) {
+		if (SwitchFile is not { } file || _ours == null) {
 			return;
 		}
-		var rec = System.Text.Json.JsonSerializer.Deserialize<SwitchRecord>(Files.ReadShared(file));
-		if (rec == null) {
+		// opened, never first asked whether it is there: a look that cannot see the file answers "not there" as an absent one does
+		SwitchRecord? rec;
+		try {
+			rec = System.Text.Json.JsonSerializer.Deserialize<SwitchRecord>(Files.ReadShared(file));
+		} catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) {
 			return;
+		}
+		if (rec == null) {
+			throw new System.Text.Json.JsonException("it holds nothing");
 		}
 		_switch = new SwitchRecord {
 			Theirs = new Dictionary<string, char>(rec.Theirs, StringComparer.OrdinalIgnoreCase),
@@ -213,7 +230,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 			var print = ListPrint(Files.ReadShared(ModList));
 			var written = said || (print == rec.After && File.GetLastWriteTimeUtc(ModList) <= rec.At + s_ownWrite);
 			foreach (var (m, s) in rec.Mods) {
-				if (written) {
+				if (written || s.Written) {
 					_ours[m] = s.To;
 				} else if (s.Prior is { } prior) {
 					_ours[m] = prior;
@@ -221,21 +238,32 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 					_ours.Remove(m);
 				}
 			}
-			SaveOurs();
+			if (!SaveOurs()) {
+				// the expectation did not save: the record stays, each switch read as written marked so, so a later look - after
+				// the list changed again - still reads them the same
+				foreach (var (m, s) in rec.Mods) {
+					s.Written |= written;
+				}
+				_switch.Mods = new Dictionary<string, SwitchOf>(rec.Mods, StringComparer.OrdinalIgnoreCase);
+				(_switch.At, _switch.Before, _switch.After) = (rec.At, rec.Before, rec.After);
+			}
 		}
 		TrimTheirs();
 		SaveSwitch();
 	}
 
-	// a lost write only costs the crash case its knowledge of the player's changes, never the run
-	void SaveOurs()
+	// a lost write only costs the crash case its knowledge of the player's changes, never the run; false when it did not save
+	// (a switch record waiting on it then stays)
+	bool SaveOurs()
 	{
 		if (OursFile == null || _ours == null) {
-			return;
+			return true;
 		}
 		try {
 			Files.WriteAtomic(OursFile, System.Text.Json.JsonSerializer.Serialize(_ours));
+			return true;
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return false;
 		}
 	}
 
@@ -340,15 +368,22 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 				_switch.At = DateTime.UtcNow;
 				_switch.Before = ListPrint(Files.ReadShared(ModList));
 				_switch.After = ListPrint(after);
+				// an earlier switch whose expectation did not save stays on record (marked written) beside this one
+				var earlier = _switch.Mods.Where(p => p.Value.Written && !changed.ContainsKey(p.Key)).ToList();
 				_switch.Mods = changed.ToDictionary(p => p.Key,
 					p => new SwitchOf { Prior = _ours.TryGetValue(p.Key, out var e) ? e : null, From = p.Value, To = en.Contains(p.Key) ? '+' : '-' },
 					StringComparer.OrdinalIgnoreCase);
+				foreach (var (m, s) in earlier) {
+					_switch.Mods[m] = s;
+				}
 				SaveSwitch();
 			}
 			try {
 				Files.WriteAtomic(ModList, after);
 			} catch {
-				_switch.Mods.Clear();
+				foreach (var n in changed.Keys) {
+					_switch.Mods.Remove(n);
+				}
 				SaveSwitch();
 				throw;
 			}
@@ -356,8 +391,15 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 				a_log?.Detail($"{(en.Contains(n) ? "ON " : "OFF")} {n}");
 				Ours(n, en.Contains(n) ? '+' : '-');
 			}
-			SaveOurs();
-			_switch.Mods.Clear();
+			// the record goes only once the expectation says the switch: a crash after a save that failed still reads it as
+			// this tool's
+			if (SaveOurs()) {
+				_switch.Mods.Clear();
+			} else {
+				foreach (var s in _switch.Mods.Values) {
+					s.Written = true;
+				}
+			}
 			SaveSwitch();
 		}
 		return changed;

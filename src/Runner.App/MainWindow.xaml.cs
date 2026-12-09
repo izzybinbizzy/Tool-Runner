@@ -111,9 +111,16 @@ public partial class MainWindow : Window
 		};
 		// what a run or the window's own work wrote into Mod Organizer's files is no news once it has ended
 		_vm.Freed += Mo2Free;
+		// a run that ended, a start that ended without one (refused at its checks, or never answered) and a queue that ended:
+		// looked at once the poll that changed it has set every part of the run's state, so a start that became a run is not read
+		// as free in between
 		_vm.PropertyChanged += (_, e) => {
-			if (e.PropertyName == nameof(MainViewModel.IsRunning) && !_vm.IsRunning) {
-				Mo2Free();
+			if (e.PropertyName is nameof(MainViewModel.IsRunning) or nameof(MainViewModel.Starting) or nameof(MainViewModel.QueueText)) {
+				Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => {
+					if (!_vm.Busy) {
+						Mo2Free();
+					}
+				});
 			}
 		};
 		// the off-screen pictures show a made-up run: nothing is watched for them
@@ -237,7 +244,7 @@ public partial class MainWindow : Window
 			_mo2Pending = true;
 			return;
 		}
-		RefreshFromMo2(UiState.Flag(Mo2NoticeKey, true));
+		_ = RefreshFromMo2(UiState.Flag(Mo2NoticeKey, true));
 	}
 
 	// a change seen while the program worked
@@ -253,18 +260,23 @@ public partial class MainWindow : Window
 		_mo2Watch?.Rebase();
 		if (_mo2Pending && !_vm.Busy && _vm.InHand == "") {
 			_mo2Pending = false;
-			RefreshFromMo2(false);
+			_ = RefreshFromMo2(false);
 		}
 	}
 
 	// Tools' Refresh, and a change seen in Mod Organizer: everything the window shows of Mod Organizer read again
-	public void RefreshFromMo2(bool a_say)
+	public async Task RefreshFromMo2(bool a_say)
 	{
 		if (_vm.Busy) {
 			_vm.Say(WindowWords.Word("A run is going - Mod Organizer is read again when it has ended."), "warn");
 			return;
 		}
-		_vm.LoadSteps();
+		// the setup and its runs are read off the window's thread: a slow drive never holds the window
+		if (!await _vm.LoadStepsOffThread()) {
+			// a run began while they were read: read again once it has ended (another setup shown has read its own)
+			_mo2Pending |= _vm.Busy;
+			return;
+		}
 		if (a_say) {
 			_vm.Say(WindowWords.Word("Mod Organizer changed: the steps were read again."), "good");
 		}

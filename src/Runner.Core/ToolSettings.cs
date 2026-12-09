@@ -827,13 +827,13 @@ public static partial class ToolSettings
 			}
 			return false;
 		}
-		// a_wasOn: whether Mod Organizer's list held the mod on before the switch (a tick it had not written to the profile's file
-		// yet), as the companion answered - known even when the file is late; null with no such answer
-		bool Inside(string a_mod, bool a_on, CancellationToken a_token, out bool? a_wasOn)
+		// a_answered: whether Mod Organizer's list held the mod on before the switch (a tick it had not written to the profile's
+		// file yet), as the companion answered - told the moment it answers, before the wait for the file, so a Stop during that
+		// wait still knows whose tick it is; not called with no such answer
+		bool Inside(string a_mod, bool a_on, CancellationToken a_token, Action<bool>? a_answered = null)
 		{
-			a_wasOn = null;
 			if (inside && control.SwitchInside(a_mod, a_on, a_token, out var was)) {
-				a_wasOn = was;
+				a_answered?.Invoke(was);
 				if (OnDisk(a_mod, a_on, a_token)) {
 					return true;
 				}
@@ -848,7 +848,7 @@ public static partial class ToolSettings
 		}
 		if (!keepOpen || companion) {
 			UndoLeftSwitch(a_setup, profile, a_log, a_switchOff: inside ? mod => {
-				if (!Inside(mod, false, a_ct, out _)) {
+				if (!Inside(mod, false, a_ct)) {
 					profile.SetMods([], [mod], a_log);
 				}
 				return true;
@@ -876,27 +876,45 @@ public static partial class ToolSettings
 			// delayed writer puts it in the file: the companion says how the mod stood there, and a Mod Organizer closed for the
 			// switch has written its list by then
 			pending.RemoveAll(profile.IsOn);
-			if (pending.Count > 0) {
-				Files.WriteAtomic(SwitchRecord(a_setup), SwitchText(pending, mo2, a_setup.Profile));
-				toolMods.AddRange(pending);
-				var toWrite = new List<string>();
-				foreach (var mod in pending) {
-					var switched = Inside(mod, true, a_ct, out var wasOn);
-					// (no answer of the companion: Mod Organizer is closed by now, and its file holds what its list held)
-					var theirs = wasOn ?? profile.IsOn(mod);
-					if (theirs) {
-						a_log.Detail($"the mod \"{mod}\" was switched on in Mod Organizer already - it stays on after the tool closes");
-						toolMods.Remove(mod);
-						// the player's tick leaves the record before the next mod is switched: a crash in between would otherwise
-						// leave a record that switches it off at the next run
+			var toWrite = new List<string>();
+			foreach (var mod in pending) {
+				// One mod at a time: each is named on record right before its own switch (a crash after it leaves it to the next
+				// run) and joins the put-back only once it is known to have been off - a mod not reached yet is on no record and
+				// in no put-back, so a Stop or failure meanwhile never switches off a tick of the player's it never read
+				WriteSwitch(a_setup, [.. toolMods, mod], mo2);
+				bool? wasOn = null;
+				bool switched;
+				try {
+					switched = Inside(mod, true, a_ct, was => wasOn = was);
+				} catch {
+					if (wasOn == false) {
+						// switched on by this attempt (the wait for the file was cut short): the put-back switches it off
+						toolMods.Add(mod);
+					} else {
+						// the player's tick, or no answer before the Stop: never switched off by this attempt or a later run
 						WriteSwitch(a_setup, toolMods, mo2);
-					} else if (!switched) {
-						toWrite.Add(mod);
+						if (wasOn == null) {
+							a_log.Warn($"the mod \"{mod}\" may be switched on in Mod Organizer - untick it there if you did not tick it yourself");
+							a_stillOn?.Invoke(mod);
+						}
 					}
+					throw;
 				}
-				if (toWrite.Count > 0) {
-					profile.SetMods(toWrite, [], a_log);
+				// (no answer of the companion: Mod Organizer is closed by now, and its file holds what its list held)
+				if (wasOn ?? profile.IsOn(mod)) {
+					a_log.Detail($"the mod \"{mod}\" was switched on in Mod Organizer already - it stays on after the tool closes");
+					// the player's tick leaves the record before the next mod is switched: a crash in between would otherwise
+					// leave a record that switches it off at the next run
+					WriteSwitch(a_setup, toolMods, mo2);
+					continue;
 				}
+				toolMods.Add(mod);
+				if (!switched) {
+					toWrite.Add(mod);
+				}
+			}
+			if (toWrite.Count > 0) {
+				profile.SetMods(toWrite, [], a_log);
 			}
 			using var proc = title != null ? control.RunExecutable(title, image, null, a_ct, TimeSpan.FromMinutes(5)) : Mo2Control.Open(OpenFasterNgio(control, window, a_ct), image);
 			started = true;
@@ -936,7 +954,7 @@ public static partial class ToolSettings
 						var left = new List<string>();
 						var onRecord = new List<string>(toolMods);
 						foreach (var mod in toolMods) {
-							if (!(inside && control.Running && Inside(mod, false, quick?.Token ?? a_ct, out _))) {
+							if (!(inside && control.Running && Inside(mod, false, quick?.Token ?? a_ct))) {
 								left.Add(mod);
 							} else {
 								onRecord.Remove(mod);
@@ -970,18 +988,20 @@ public static partial class ToolSettings
 		var changed = Changed(before, Scan(Roots(mo2, s, exe, a_step), skip)).Where(f => !f.EndsWith("_Debug_log.txt", StringComparison.OrdinalIgnoreCase) && !IsModRecord(mo2, f)).ToList();
 		// a tool that keeps its window's values in no file (TexGen, DynDOLOD) still writes them into its debug log when it runs
 		var values = VarsLog(exe, a_step) is { } vl && File.GetLastWriteTimeUtc(vl) >= opened ? ReadVars(vl) : [];
-		// what the window could not see yet: said on the tool's row until it is set up again after a run built it
-		List<string> notBuilt;
+		// what the window could not see yet: said on the tool's row until it is set up again after a run built it. A profile that
+		// cannot be read now says nothing of it: what was known before is kept, never turned into "nothing"
+		var had = Load(a_setup, a_step);
+		List<string>? read;
 		try {
-			notBuilt = NotBuiltBefore(a_setup, a_step, mo2, new Profile(mo2, a_setup.Profile, () => true));
+			read = EarlierBuilt(a_setup, a_step, mo2, new Profile(mo2, a_setup.Profile, () => true))?.NotBuilt;
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			notBuilt = [];
+			read = null;
 		}
+		var notBuilt = read ?? had?.NotBuilt ?? [];
 		if (changed.Count == 0 && values.Count == 0) {
 			// nothing new written: the settings the tool saved before are the ones it has, and they are kept as they stand - the
 			// files this program knows the tool keeps, and every file learned before that still stands where the tool's settings
 			// are learned from (a file found in a folder the step names is in no list of known files)
-			var had = Load(a_setup, a_step);
 			var nowRoots = Roots(mo2, s, exe, a_step);
 			var known = KnownFiles(mo2, s, exe, a_step)
 				.Concat(had?.Files.Select(f => f.Live).Where(f => File.Exists(f) && nowRoots.Any(r => Files.IsUnder(f, r))) ?? [])

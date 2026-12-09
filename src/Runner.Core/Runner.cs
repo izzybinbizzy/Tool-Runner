@@ -1857,8 +1857,13 @@ public static class Runner
 		// what the cut-off run last wrote: anything else in the mod list now - changed during the run or since - is the player's,
 		// kept by the put-back as at the end of a run (an older run left no such file: nothing is kept, as before)
 		ctx.Profile.OursFile = Path.Combine(a_j.Folder, Profile.WatchFileName);
-		if (!a_j.Mo2KeptOpen && ctx.Profile.LoadOurs()) {
-			log.Detail("the run's own switches read back - the changes made in Mod Organizer during the run are kept");
+		try {
+			if (!a_j.Mo2KeptOpen && ctx.Profile.LoadOurs()) {
+				log.Detail("the run's own switches read back - the changes made in Mod Organizer during the run are kept");
+			}
+		} catch (IOException e) {
+			log.Error("restore failed: " + e.Message);
+			return new RunOutcome(RunState.Failed, "could not put the profile back: " + e.Message, a_j.Folder);
 		}
 		// the run folder is <data>\Runs\<run>. What changed since the last look (the cut-off run's own changes, and anything
 		// done after it) is noted first under a neutral name, so the put-back's look holds only the put-back
@@ -1944,7 +1949,12 @@ public static class Runner
 			Setup = setup, Mo2 = mo2, Profile = new Profile(mo2, a_j.Profile, () => control.Running) { OursFile = Path.Combine(a_j.Folder, Profile.WatchFileName) }, Control = control, Log = log,
 			Journal = a_j, Cancel = CancellationToken.None, BackupFolder = a_j.BackupDir,
 		};
-		ctx.Profile.LoadOurs();
+		try {
+			ctx.Profile.LoadOurs();
+		} catch (IOException e) {
+			log.Error("undo failed: " + e.Message);
+			return new RunOutcome(a_j.State, "nothing was undone: " + e.Message, a_j.Folder);
+		}
 		log.Say("UNDO: putting things back as they were before this run");
 		if (noSetup != null) {
 			log.Warn($"this run's setup does not read ({noSetup}) - the run is undone all the same, without the setup's own plugin places");

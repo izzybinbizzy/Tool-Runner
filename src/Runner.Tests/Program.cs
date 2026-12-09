@@ -7966,6 +7966,22 @@ public static class Program
 		Check(q.ChangedByOthers().TryGetValue("Base Mod", out var c5) && c5 == '-', "the step's put-back: the list itself tells it");
 		File.WriteAllBytes(listFile, beforeBytes);
 		Check(!q.ChangedByOthers().ContainsKey("Base Mod"), "and a later tick of the player's wins over the old untick");
+		// the expectation did not save after a switch (its file held by another program): the switch's record stays, marked
+		// written, and a crash after it - the list written over since - still reads the switch as the run's
+		q.WatchForOthers();
+		using (new FileStream(q.OursFile, FileMode.Open, FileAccess.Read, FileShare.None)) {
+			q.SetMods([], ["Base Mod"]);
+		}
+		Check(File.Exists(switchFile), "the switch's record stays while the expectation did not save");
+		File.WriteAllText(listFile, "-Folder Seen Later\r\n" + File.ReadAllText(listFile));
+		Check(!Reread().ChangedByOthers().ContainsKey("Base Mod"), "and the run's own switch stays the run's after a crash");
+		Check(!File.Exists(switchFile), "the record goes once the expectation is saved");
+		// a switch record that does not read may hold the player's change: nothing is put back on it
+		File.WriteAllText(switchFile, "{ not a record");
+		Throws<IOException>(() => Reread(), "a switch record that does not read stops the put-back");
+		File.Delete(switchFile);
+		// (with it gone the expectation reads again - Reread checks that)
+		_ = Reread();
 	}
 
 	// only Landscape Fixer - a setup still naming SnowFixer or AutoBlend is told so in plain words

@@ -18,7 +18,7 @@ public static class ToolsDialog
 		public required Button Open { get; init; }
 		public bool SetUp { get; set; }
 		public bool CommandLineOnly { get; init; }
-		public IReadOnlyList<string>? NotBuilt { get; init; }
+		public IReadOnlyList<string>? NotBuilt { get; set; }
 	}
 
 	// A tool whose earlier tools' outputs are not built yet cannot offer in its window what needs them (DynDOLOD's Grass LOD a
@@ -224,6 +224,10 @@ public static class ToolsDialog
 			opening = null;
 			// (a FasterNGIO set up before keeps its learned settings when this window saved nothing: only one never set up gets the
 			// step's options alone)
+			// what the tool's window could not see is said as learning found it now, not as the box found it when it opened
+			if (result.Learned is { } now) {
+				a_r.NotBuilt = now.NotBuilt;
+			}
 			a_r.State.Text = Outcome(a_r.Name, result, a_r.CommandLineOnly && !a_r.SetUp) + StillOn(o.StillOn) + (result.Learned != null ? Waits(a_r.NotBuilt, null, null) : "");
 			var learned = result.Learned;
 			if (learned != null) {
@@ -318,10 +322,10 @@ public static class ToolsDialog
 			}
 			check.Click += (_, _) => CloseThen(() => a_vm.CheckCommand.Execute(null));
 			dry.Click += (_, _) => CloseThen(() => a_vm.DryRunCommand.Execute(null));
-			refresh.Click += (_, _) => CloseThen(() => {
-				a_owner.RefreshFromMo2(false);
+			refresh.Click += (_, _) => CloseThen(async () => {
+				await a_owner.RefreshFromMo2(false);
 				// the box again, with the tools as Mod Organizer lists them now
-				a_owner.Dispatcher.BeginInvoke(a_owner.OpenTools);
+				_ = a_owner.Dispatcher.BeginInvoke(a_owner.OpenTools);
 			});
 			after.AddRange([check, dry, refresh]);
 			foreach (var b in after) {
