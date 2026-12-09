@@ -150,6 +150,13 @@ public static class DirAccess
 		}
 		var game = a_ctx.Mo2.GameDir;
 		var record = RecordPath(a_ctx);
+		// The final save's game starts after the run's record says finished: from here on a sweep may be owed, and the record
+		// says so BEFORE the game can make a file (KeepFile says it only for a file it keeps, and every Root file may stand
+		// there already)
+		if (a_ctx.Journal.InGameAfter && !a_ctx.Journal.NeedsRestore) {
+			a_ctx.Journal.NeedsRestore = true;
+			a_ctx.Journal.Save();
+		}
 		var before = Look(game, RunsOwn(a_ctx));
 		if (File.Exists(record)) {
 			// an earlier step's sweep stopped on a file it could not move: what that step's game made by the record's last mark stays
@@ -210,6 +217,13 @@ public static class DirAccess
 			return;
 		}
 		StopBeat(a_ctx);
+		// the step's game is closed: its end is the record's last mark, so a sweep owed from here (a file it cannot move now) still
+		// takes everything the step's game made, whenever the beat last marked it, and nothing that comes later
+		try {
+			File.SetLastWriteTimeUtc(RecordPath(a_ctx), DateTime.UtcNow);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			a_ctx.Log.Warn("DirAccess: the step's end could not be marked on its record (" + e.Message + "): a file the game made after the last mark stays in the game folder if it cannot be moved now");
+		}
 		var ours = a_ctx.DirAccessFiles.ToHashSet(StringComparer.OrdinalIgnoreCase);
 		List<string> notBack;
 		// The step's state goes whatever happens: left set by a sweep that threw, every later step's Apply would take it for its

@@ -10075,6 +10075,51 @@ public static class Program
 			Equal("held at the step's end", File.ReadAllText(Path.Combine(mod, "held again.log")), "moved once it is free");
 			Check(!DirAccess.Pending(ctx), "and nothing is owed");
 
+			// marks the beat missed: the step's end is the record's last mark, so the retry still takes what the step's game made
+			// after the last beat, and nothing made later
+			DirAccess.Apply(ctx);
+			ctx.DirAccessBeat!.Dispose();
+			ctx.DirAccessBeat = null;
+			File.SetLastWriteTimeUtc(record, DateTime.UtcNow - TimeSpan.FromMinutes(5));
+			var unmarked = Path.Combine(f.Game, "made after a missed mark.log");
+			Put(unmarked, "made by the step's game");
+			using (new FileStream(unmarked, FileMode.Open, FileAccess.Read, FileShare.Read)) {
+				Throws<IOException>(() => DirAccess.PutBack(ctx), "held at the step's end too");
+			}
+			Check(File.GetLastWriteTimeUtc(record) > DateTime.UtcNow - TimeSpan.FromMinutes(1), "the step's end is marked on the record");
+			var afterEnd = Path.Combine(f.Game, "the player's after the step.ini");
+			Put(afterEnd, "put there after the step");
+			File.SetCreationTimeUtc(afterEnd, File.GetLastWriteTimeUtc(record) + DirAccess.Beat + TimeSpan.FromSeconds(1));
+			DirAccess.Restore(ctx);
+			Equal("made by the step's game", File.ReadAllText(Path.Combine(mod, "made after a missed mark.log")), "the run's end moves what the step's game made");
+			Equal("put there after the step", File.ReadAllText(afterEnd), "and leaves what came after the step's end");
+			File.Delete(afterEnd);
+
+			// the final save's game starts after the run's record says finished: the record says a sweep may be owed before the
+			// game starts, even when every Root file stands there already and nothing is kept
+			var standing = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+			foreach (var (rel, src) in DirAccess.Placed(ctx.Profile)) {
+				var dst = Path.Combine(f.Game, rel);
+				standing[dst] = File.Exists(dst) ? File.ReadAllText(dst) : null;
+				Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+				File.Copy(src, dst, true);
+			}
+			var keptBefore = ctx.Journal.Kept.Count;
+			ctx.Journal.InGameAfter = true;
+			ctx.Journal.NeedsRestore = false;
+			DirAccess.Apply(ctx);
+			Check(ctx.Journal.Kept.Count == keptBefore && ctx.Journal.NeedsRestore, "Restore is on offer while the final save's game runs, with nothing kept");
+			DirAccess.PutBack(ctx);
+			ctx.Journal.InGameAfter = false;
+			ctx.Journal.NeedsRestore = false;
+			foreach (var (dst, text) in standing) {
+				if (text == null) {
+					File.Delete(dst);
+				} else {
+					File.WriteAllText(dst, text);
+				}
+			}
+
 			// a placed file that would not come out stays the run's to put back: never swept into the mod
 			DirAccess.Apply(ctx);
 			ctx.DirAccessBeat!.Dispose();
