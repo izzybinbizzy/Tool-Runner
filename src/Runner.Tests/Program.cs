@@ -8391,6 +8391,8 @@ public static class Program
 		Check(Mo2Control.CloseBox("Fehler beim Speichern", 1), "a one-button notice in another language");
 		Check(!Mo2Control.CloseBox("Read the disclosure first", 2), "a word inside another word is not one");
 		Check(!Mo2Control.CloseBox("Install this mod now?", 2), "the player's own question is left alone");
+		Check(!Mo2Control.CloseBox("The game folder holds 3 copies that could not be cleared after a game was closed. Send them to the Recycle Bin?", 2),
+			"a question about files is the player's, even when it speaks of closing");
 	}
 
 	// Landscape Fixer's start button is found by its own words in every language it ships (its translation files beside it), so a
@@ -9979,7 +9981,7 @@ public static class Program
 		using (ctx.Log) {
 			Equal(null, DirAccess.Check(ctx.Setup, ctx.Profile), "on: nothing to say");
 			var checkContext = new CheckContext { Setup = ctx.Setup, Mo2 = ctx.Mo2, Profile = ctx.Profile, States = ctx.Profile.States() };
-			Check(!StepKit.CheckExecutable(checkContext, "landscapefixer", "SKSE").Any(), "the loader a Root folder brings counts as there");
+			Check(StepKit.CheckExecutable(checkContext, "landscapefixer", "SKSE").Any(), "a program only a Root folder brings is not there for a tool: Root files go in for game starts alone");
 			DirAccess.Apply(ctx);
 			Equal("master", File.ReadAllText(loader), "the first ticked mod in the order wins");
 			Equal("the preset's", File.ReadAllText(Path.Combine(f.Game, "enbseries.ini")), "the mod's file stands in for this step");
@@ -10000,38 +10002,101 @@ public static class Program
 			Check(!f.Text("modlist.txt").Contains(DirAccess.ModName("Test"), StringComparison.Ordinal), "its mod list is not written mid-step");
 			Check(!Profile.MadeByUs(File.ReadAllText(Path.Combine(f.Mods, DirAccess.ModName("Test"), "meta.ini"))), "nor is the mod marked as a run's output");
 
-			// a crash between the two: the put-back of the kept files and Restore's sweep
+			// a crash between the two: the put-back of the kept files and Restore's sweep. The stop is the record's last mark
 			DirAccess.Apply(ctx);
 			Equal("master", File.ReadAllText(loader), "in again for the next step");
 			Put(Path.Combine(f.Game, "late.txt"), "after the crash");
+			ctx.DirAccessBeat!.Dispose();
+			var record = Path.Combine(ctx.BackupFolder, "dir access", "game folder before.txt");
+			var stoppedAt = File.GetLastWriteTimeUtc(record);
 			Check(StepKit.PutFilesBack(ctx).Count == 0 && !File.Exists(loader), "the kept files' put-back takes them out");
-			var stoppedAt = DateTime.UtcNow;
-			DirAccess.NoteRunStopped(ctx.BackupFolder, stoppedAt);
-			DirAccess.NoteRunStopped(ctx.BackupFolder, stoppedAt + TimeSpan.FromDays(1));
 			var later = Path.Combine(f.Game, "the player's later.dll");
-			Put(later, "put there days after the crash");
-			File.SetCreationTimeUtc(later, stoppedAt + TimeSpan.FromDays(2));
+			Put(later, "put there a moment after the crash");
+			File.SetCreationTimeUtc(later, stoppedAt + DirAccess.Beat + TimeSpan.FromSeconds(1));
+			Check(DirAccess.Pending(ctx), "the record says a sweep is owed");
 			DirAccess.Restore(ctx);
 			Equal("after the crash", File.ReadAllText(Path.Combine(mod, "late.txt")), "and Restore keeps what the game made");
 			Check(!File.Exists(Path.Combine(f.Game, "late.txt")), "out of the game folder");
-			Equal("put there days after the crash", File.ReadAllText(later), "a file that came after the run stopped is not the run's: it stays (the first note of the stop counts)");
+			Equal("put there a moment after the crash", File.ReadAllText(later), "a file that came after the run's last mark is not the run's: it stays");
+			Check(!DirAccess.Pending(ctx), "nothing owed after it");
 			DirAccess.Restore(ctx);
 			Equal("the player's", File.ReadAllText(Path.Combine(f.Game, "enbseries.ini")), "a second Restore finds nothing more to do");
 			Check(File.Exists(later), "and leaves the player's file alone");
+			File.Delete(later);
+			// (a run that starts again has a state of its own)
+			ctx.DirAccessBefore = null;
+			ctx.DirAccessFiles.Clear();
+			ctx.DirAccessBeat = null;
 
-			// a step whose sweep cannot move a file: the step's state goes all the same, and the next step puts its files in again
+			// while the Root files are out the run marks its record, and stops when they come out
+			var beat = DirAccess.Beat;
+			DirAccess.Beat = TimeSpan.FromMilliseconds(50);
+			try {
+				DirAccess.Apply(ctx);
+				File.SetLastWriteTimeUtc(record, DateTime.UtcNow - TimeSpan.FromMinutes(5));
+				Thread.Sleep(500);
+				Check(File.GetLastWriteTimeUtc(record) > DateTime.UtcNow - TimeSpan.FromMinutes(1), "the record's time is marked while a step runs");
+				DirAccess.PutBack(ctx);
+				Check(ctx.DirAccessBeat == null && !DirAccess.Pending(ctx), "and no longer once the step's files are out");
+			} finally {
+				DirAccess.Beat = beat;
+			}
+
+			// a step whose sweep cannot move a file: the step's state goes all the same, the record stays owed, and the next step's
+			// end takes what it could not move with its own
 			DirAccess.Apply(ctx);
 			var held = Path.Combine(f.Game, "held.log");
 			Put(held, "held open");
 			using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.Read)) {
 				Throws<IOException>(() => DirAccess.PutBack(ctx), "a file held open stops the sweep");
 			}
-			Check(ctx.DirAccessBefore == null && ctx.DirAccessFiles.Count == 0, "and the step's state is gone all the same");
+			Check(ctx.DirAccessBefore == null && ctx.DirAccessFiles.Count == 0 && ctx.DirAccessBeat == null, "and the step's state is gone all the same");
+			Check(DirAccess.Pending(ctx), "while its sweep stays owed");
 			DirAccess.Apply(ctx);
 			Equal("master", File.ReadAllText(loader), "so the next step's game start has the Root files");
 			DirAccess.PutBack(ctx);
 			Check(!File.Exists(loader), "and its put-back takes them out");
-			File.Delete(held);
+			Equal("held open", File.ReadAllText(Path.Combine(mod, "held.log")), "with what the step before could not move");
+			Check(!File.Exists(held) && !DirAccess.Pending(ctx), "nothing of it left, nothing owed");
+
+			// a sweep owed at the run's end is tried again against its own record (Runner.Finish, then Restore)
+			DirAccess.Apply(ctx);
+			var held2 = Path.Combine(f.Game, "held again.log");
+			Put(held2, "held at the step's end");
+			using (new FileStream(held2, FileMode.Open, FileAccess.Read, FileShare.Read)) {
+				Throws<IOException>(() => DirAccess.PutBack(ctx), "held at the step's end");
+			}
+			DirAccess.Restore(ctx);
+			Equal("held at the step's end", File.ReadAllText(Path.Combine(mod, "held again.log")), "moved once it is free");
+			Check(!DirAccess.Pending(ctx), "and nothing is owed");
+
+			// a placed file that would not come out stays the run's to put back: never swept into the mod
+			DirAccess.Apply(ctx);
+			ctx.DirAccessBeat!.Dispose();
+			ctx.DirAccessBeat = null;
+			using (new FileStream(loader, FileMode.Open, FileAccess.Read, FileShare.Read)) {
+				Check(StepKit.PutFilesBack(ctx).Count > 0, "the loader is held");
+				DirAccess.Restore(ctx);
+				Check(File.Exists(loader) && !File.Exists(Path.Combine(mod, "skse64_loader.exe")), "and the sweep leaves it for the put-back");
+			}
+			Check(StepKit.PutFilesBack(ctx).Count == 0 && !File.Exists(loader), "which takes it out once it is free");
+			ctx.DirAccessBefore = null;
+			ctx.DirAccessFiles.Clear();
+
+			// Mod Organizer's or this program's folders inside the game folder get no Root file; a folder that holds the game
+			// (a Wabbajack list's Mod Organizer) is no such folder
+			var profileFile = Path.Combine("MO2", "profiles", "Test", "modlist.txt");
+			Put(Path.Combine(f.Mods, "Base Mod", "Root", profileFile), "a mod's copy");
+			Check(!DirAccess.Placed(ctx.Profile, [Path.Combine(f.Game, "MO2")]).ContainsKey(profileFile), "nothing goes into Mod Organizer's folders");
+			Check(DirAccess.Placed(ctx.Profile, [f.Root]).ContainsKey("skse64_loader.exe"), "while a folder around the game keeps nothing out");
+			File.Delete(Path.Combine(f.Mods, "Base Mod", "Root", profileFile));
+
+			// a folder link inside a Root folder is not gone into: its files stand somewhere else
+			var elsewhere = Path.Combine(f.Root, "elsewhere");
+			Put(Path.Combine(elsewhere, "outside.dll"), "not the mod's");
+			Junction(Path.Combine(f.Mods, "Base Mod", "Root", "linked"), elsewhere);
+			Check(!DirAccess.Placed(ctx.Profile).ContainsKey(Path.Combine("linked", "outside.dll")), "a link's files are not placed");
+			Directory.Delete(Path.Combine(f.Mods, "Base Mod", "Root", "linked"));
 
 			// Mod Organizer, or this program's data, kept inside the game folder: never looked at
 			var inside = Path.Combine(f.Game, "MO2");

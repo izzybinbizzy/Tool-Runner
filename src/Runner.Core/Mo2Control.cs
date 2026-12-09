@@ -928,10 +928,13 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	// the questions and notices Mod Organizer itself shows when it closes - every Windows language says them in its own words, so
 	// the known shapes are read by their key words in English and by MO2's own one-button notice (an OK alone). In another language
-	// nothing else is answered Yes: its only close question is the downloads one (read off its source), told by the state below
+	// nothing else is answered Yes: its only close question is the downloads one (read off its source), told by the state below.
+	// A question about files (to recycle, delete, move or copy them - a plugin's, shown while Mod Organizer closes) is the
+	// player's, whatever else its words say
 	public static bool CloseBox(string a_text, int a_buttons = 0) =>
 		a_buttons == 1 ||
-		System.Text.RegularExpressions.Regex.IsMatch(a_text, @"\b(quit\w*|exit\w*|clos\w*|error\w*|fail\w*|warning\w*|notification\w*)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+		(!System.Text.RegularExpressions.Regex.IsMatch(a_text, @"\b(recycl\w*|delet\w*|remov\w*|mov(e|es|ed|ing)|cop(y|ies|ied)|files?)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase) &&
+		 System.Text.RegularExpressions.Regex.IsMatch(a_text, @"\b(quit\w*|exit\w*|clos\w*|error\w*|fail\w*|warning\w*|notification\w*)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
 
 	// a box MO2 shows while closing: the downloads question is never answered Yes (Cancel, and closing stops); "programs are
 	// still running" gets Yes only when every one of them is this run's (else No - MO2 would end the player's own program); its
