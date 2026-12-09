@@ -56,10 +56,11 @@ public sealed partial class Mo2Instance
 		Language = Get("Settings", "language");
 		// A plugin switched off in Mod Organizer's plugin list is kept in [PluginPersistance] under its name (ReadQtIni undoes the
 		// %20); its own settings in [Plugins]. Root Builder counts while any part of it that puts files in (its manager, Autobuild,
-		// the Build tool) is not switched off
+		// the Build tool) is not switched off, nor Mod Organizer's Python plugin loader it runs in
 		bool Off(string a_section, string a_key) => Get(a_section, a_key).Equals("false", StringComparison.OrdinalIgnoreCase);
 		var plugins = Path.Combine(Path.GetDirectoryName(a_exe)!, "plugins");
 		RootBuilderOn = (Directory.Exists(Path.Combine(plugins, "rootbuilder")) || File.Exists(Path.Combine(plugins, "rootbuilder.py"))) && !Off("Plugins", @"RootBuilder\enabled") &&
+			!Off("PluginPersistance", @"Python Proxy\enabled") &&
 			RootBuilderParts.Any(p => !Off("PluginPersistance", p + @"\enabled"));
 		var exes = new List<Mo2Executable>();
 		if (a_sections.TryGetValue("customExecutables", out var ce)) {

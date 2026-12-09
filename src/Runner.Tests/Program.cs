@@ -10215,7 +10215,8 @@ public static class Program
 		}
 		foreach (var (off, why) in new[] {
 			("[PluginPersistance]\r\nRootBuilder\\enabled=false\r\nRootBuilder%20Autobuild\\enabled=false\r\nRootBuilder%20Build%20Tool\\enabled=false\r\n", "every part that puts files in switched off in the plugin list"),
-			("[Plugins]\r\nRootBuilder\\enabled=false\r\n", "switched off by its own setting") }) {
+			("[Plugins]\r\nRootBuilder\\enabled=false\r\n", "switched off by its own setting"),
+			("[PluginPersistance]\r\nPython%20Proxy\\enabled=false\r\n", "Mod Organizer's Python plugins switched off") }) {
 			File.WriteAllText(ini, plain + off);
 			Check(!Mo2Instance.Load(f.Exe, f.Instance).RootBuilderOn, why + ": not on");
 			ctx = StepContext(f, "landscapefixer");
