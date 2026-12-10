@@ -81,7 +81,7 @@ public sealed class Setup
 
 	// Deleting steps that come with the program stays off until it is decided otherwise; a step another author's add-on brought
 	// can always be deleted (Settings adds it again)
-	public static readonly bool DeletesOurSteps = false;
+	public static readonly bool DeletesOurSteps;  // false (its default; CA1805 refuses writing it out)
 
 	public static bool CanDelete(string a_key) => a_key.StartsWith(AddOns.KeyPrefix, StringComparison.Ordinal) || DeletesOurSteps;
 
