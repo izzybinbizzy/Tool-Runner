@@ -37,9 +37,16 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	// How: what the file is written in, its mark included (a mod list that begins with a UTF-8 mark keeps it, one in the PC's
 	// own code page stays in it) - every write below goes back the same way, so a line taken out again leaves the file's
 	// bytes as they were before the run
-	static (List<string> Lines, string Nl, Encoding How) ReadLines(string a_path)
+	(List<string> Lines, string Nl, Encoding How) ReadLines(string a_path)
 	{
-		var text = Files.DecodeText(Files.ReadShared(a_path), out var how);
+		byte[] raw;
+		try {
+			raw = Files.ReadShared(a_path);
+		} catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) {
+			// (said as what it is: the profile was renamed or deleted, or the setup names none)
+			throw new FileNotFoundException(string.IsNullOrWhiteSpace(Name) ? "the MO2 profile is not set" : $"Mod Organizer has no profile \"{Name}\"", a_path, e);
+		}
+		var text = Files.DecodeText(raw, out var how);
 		// A list with both kinds of line ending (one edited by hand) is still read line by line - split by one kind alone, two
 		// mods came back as one line - and is written back in the kind most of its lines have. Mod Organizer writes one kind
 		var windows = text.Split("\r\n").Length - 1;

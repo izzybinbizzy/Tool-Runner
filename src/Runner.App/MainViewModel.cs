@@ -328,7 +328,8 @@ public sealed partial class MainViewModel : Observable
 		IReadOnlyList<PlanCard> cards;
 		try {
 			cards = await Task.Run(() => PlanOf(RunPreview.Build(asItIs, Mo2Instance.Load(asItIs.Mo2Exe, asItIs.Mo2Instance), [.. asItIs.EnabledSteps])));
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or InvalidOperationException or NotSupportedException) {
+		} catch (Exception e) {
+			// (whatever stopped it is said: this work is watched by nobody else)
 			cards = [new(WindowWords.Word("PLAN"), WindowWords.Format("What the next run will do could not be worked out: {0}", e.Message), "warn")];
 		}
 		if (asked == _planAsked) {
@@ -2270,6 +2271,7 @@ public sealed partial class MainViewModel : Observable
 		_estimate = TimeSpan.Zero;
 		Plan = [];
 		RingChanged();
+		OnPropertyChanged(nameof(CanStart));
 		Summary = null;
 		RetryFrom = "";
 		NowActivity = WindowWords.Word("Make a setup first (New setup).");

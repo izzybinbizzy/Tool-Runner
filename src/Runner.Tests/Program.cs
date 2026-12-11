@@ -8304,6 +8304,17 @@ public static class Program
 			Check(code == "" || RunnerErrors.Find(stops[0])?.Code == code, $"{key} = \"{value}\": with what to do: {stops[0]}");
 			setup.Root[key] = keep;
 		}
+		// a profile that is gone, and none named: the preview says it as the check does, never in Windows' words
+		foreach (var (name, code) in new[] { ("No such profile", "TR-201"), ("", "TR-111") }) {
+			setup.Root["profile"] = name;
+			var said = "";
+			try {
+				RunPreview.Build(setup, mo2, [.. setup.EnabledSteps]);
+			} catch (FileNotFoundException e) {
+				said = e.Message;
+			}
+			Equal(code, RunnerErrors.Find(said)?.Code, $"the preview of a setup with the profile \"{name}\": {said}");
+		}
 	}
 
 	static void T_PrecheckCarriesThePcChecks()

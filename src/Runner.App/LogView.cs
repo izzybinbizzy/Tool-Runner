@@ -53,9 +53,8 @@ public sealed class LogView : RichTextBox
 		}
 	}
 
-	// The page is as wide as the view while every line fits it, else as wide as the longest line, in steps (and held to the
-	// widest page Windows draws): each new width lays
-	// the whole log out again
+	// The page is as wide as the view while every line fits it, else as wide as the longest line (held to the widest page
+	// Windows draws), in steps: each new width lays the whole log out again
 	void FitPage()
 	{
 		if (_charWidth == 0) {

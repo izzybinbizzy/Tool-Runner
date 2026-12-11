@@ -307,7 +307,11 @@ public partial class App : Application
 			Theme.Applied += FontPick.Apply;
 		}
 		if (After("--text") is { } size) {
-			Theme.ScaleForPictures(double.Parse(size, System.Globalization.CultureInfo.InvariantCulture));
+			if (double.TryParse(size, System.Globalization.CultureInfo.InvariantCulture, out var scale) && scale is >= 0.5 and <= 3) {
+				Theme.ScaleForPictures(scale);
+			} else {
+				wrong = "no text size " + size;
+			}
 		}
 		if (wrong == "") {
 			return true;
