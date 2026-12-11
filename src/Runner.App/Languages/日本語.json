@@ -330,7 +330,7 @@
   "No saves yet in {0}": "{0} にはまだセーブがありません",
   "No setting here has that word.": "ここにはその語を含む設定がありません。",
   "No settings kept yet: a run gives FasterNGIO the step's command-line options only.": "まだ設定を保持していません: 実行では FasterNGIO にステップのコマンド ライン オプションだけを渡します。",
-  "The settings kept for this tool could not be read just now. Nothing was lost: open this page again.": "このツール用に保存された設定を今は読み取れませんでした。設定は残っています。このページをもう一度開いてください。",
+  "The settings kept for this tool could not be read just now. Nothing was lost: open this page again.": "このツール用に保存された設定を今は読み取れませんでした。失われたものはありません。このページをもう一度開いてください。",
   "No settings kept yet: the tool runs with the settings it last saved.": "まだ設定を保持していません: ツールは最後に保存した設定で動きます。",
   "No setup for this profile yet": "このプロファイルの構成はまだありません",
   "No steps yet: press New setup at the top and pick Mod Organizer and the profile - the steps are found from its Executables list.": "まだステップがありません: 上の「新しい構成」を押して、Mod Organizer とプロファイルを選んでください - ステップは実行ファイルの一覧から見つかります。",

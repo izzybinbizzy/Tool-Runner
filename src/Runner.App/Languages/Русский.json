@@ -330,7 +330,7 @@
   "No saves yet in {0}": "В {0} пока нет сохранений",
   "No setting here has that word.": "Ни в одной настройке здесь нет этого слова.",
   "No settings kept yet: a run gives FasterNGIO the step's command-line options only.": "Настройки ещё не сохранены: прогон передаёт FasterNGIO только параметры командной строки шага.",
-  "The settings kept for this tool could not be read just now. Nothing was lost: open this page again.": "Сейчас не удалось прочитать настройки, сохранённые для этого инструмента. Они на месте: откройте эту страницу ещё раз.",
+  "The settings kept for this tool could not be read just now. Nothing was lost: open this page again.": "Сейчас не удалось прочитать настройки, сохранённые для этого инструмента. Ничего не потеряно: откройте эту страницу ещё раз.",
   "No settings kept yet: the tool runs with the settings it last saved.": "Настройки ещё не сохранены: инструмент работает с настройками, которые сохранил последними.",
   "No setup for this profile yet": "Для этого профиля ещё нет набора",
   "No steps yet: press New setup at the top and pick Mod Organizer and the profile - the steps are found from its Executables list.": "Шагов пока нет: нажмите «Новый набор» вверху и выберите Mod Organizer и профиль — шаги берутся из его списка исполняемых файлов.",

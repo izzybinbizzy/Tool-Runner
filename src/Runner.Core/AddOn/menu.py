@@ -39,8 +39,9 @@ class Entry(mobase.IPluginTool):
         super().__init__()
         self._org = None
         self._timer = None
-        # when the refresh asked for was begun (None: none is going)
+        # when the refresh asked for was begun (None: none is going), and the question it answers
         self._refreshing = None
+        self._asked = None
 
     def init(self, organizer):
         self._org = organizer
@@ -78,6 +79,7 @@ class Entry(mobase.IPluginTool):
         if self._refreshing is not None and time.monotonic() - self._refreshing < REFRESH_LIMIT_S:
             return
         self._refreshing = None
+        self._asked = None
         try:
             names = [n for n in os.listdir(self._folder()) if n.startswith("ask ") and n.endswith(".txt")]
         except OSError:
@@ -94,9 +96,14 @@ class Entry(mobase.IPluginTool):
                 os.remove(path)
                 if what == "refresh":
                     self._refreshing = time.monotonic()
+                    self._asked = ask_id
 
                     def finished(a_id=ask_id):
+                        # a refresh given up on (its run has gone) leaves no answer behind
+                        if self._asked != a_id:
+                            return
                         self._refreshing = None
+                        self._asked = None
                         self._answer(a_id)
 
                     self._org.onNextRefresh(finished, False)

@@ -238,9 +238,10 @@ public sealed partial class MainViewModel : Observable
 	public string NowTitle { get; set { if (Set(ref field, value)) { OnPropertyChanged(nameof(WindowTitle)); OnPropertyChanged(nameof(HeadTitle)); } } } = WindowWords.Word("Ready");
 	// the card's big line: what runs now, or how the last run ended ("Finished in 1 h 41 min")
 	public string HeadTitle => Kept(Summary?.Title ?? NowTitle);
-	// the blanks inside "1 h 27 min" and "3.6 GB": a line never breaks a time or a size in two
+	// the blanks inside "1 h 27 min" and "3.6 GB", in the units of every shipped language: a line never breaks a time or a size in two
+	public static string KeptWhole(string a_text) => Kept(a_text);
 	static string Kept(string a_text) => TimeGap().Replace(a_text, "\u00A0");
-	[System.Text.RegularExpressions.GeneratedRegex(@"(?<=\d) (?=(?:h|min|s|GB|MB)\b)|(?<=\d h) (?=\d)")]
+	[System.Text.RegularExpressions.GeneratedRegex(@"(?<=\d) (?=(?:h|min|s|GB|MB|godz\.|sa|dk|sn|ч|мин|с|год|хв|時間|分|秒|小时|分钟)(?![\p{L}\p{Nd}]))|(?<=\d (?:h|min|s|GB|MB|godz\.|sa|dk|sn|ч|мин|с|год|хв|時間|分|秒|小时|分钟)) (?=\d)")]
 	private static partial System.Text.RegularExpressions.Regex TimeGap();
 	// the engine's own sentence under it: left out after a run that finished (the summary says it all), kept when it names what stopped a run
 	public string VerdictLine => Summary != null && VerdictKind == "good" ? "" : Verdict;

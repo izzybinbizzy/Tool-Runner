@@ -10,6 +10,9 @@ public static class CheckList
 	public static bool[] Ticks(nint a_list, int a_count, CancellationToken a_ct = default)
 	{
 		var outArr = new bool[a_count];
+		// (no row selected: a selected row is drawn in the selection's color, which the brightness of an empty box stands apart from)
+		Ask(a_list, Native.LB_SETCURSEL, -1);
+		var grey = GreyAccent();
 		var pic = Capture.Client(a_list) ?? throw new StepFailedException("could not draw the worldspace list to read its ticks");
 		for (int i = 0; i < a_count; ++i) {
 			var r = ItemRect(a_list, i);
@@ -23,7 +26,7 @@ public static class CheckList
 			if (cy < 0 || cy >= pic.Height) {
 				throw new StepFailedException($"could not see row {i} of the worldspace list to read its tick");
 			}
-			outArr[i] = IsTicked(pic, r.Left + 3, Math.Min(pic.Width, r.Left + 15), cy, r.Top + 1);
+			outArr[i] = IsTicked(pic, r.Left + 3, Math.Min(pic.Width, r.Left + 15), cy, grey ? r.Top + 1 : null);
 		}
 		Ask(a_list, Native.LB_SETTOPINDEX, 0);
 		return outArr;
@@ -47,6 +50,21 @@ public static class CheckList
 			}
 		}
 		return colored >= 3 || a_yList is { } line && Filled(a_pic, a_x0, a_x1, a_y, line);
+	}
+
+	// Windows' accent color, which a themed box is filled with, holds no color: read off the registry Windows keeps it in (its bytes
+	// are alpha, blue, green, red); not known counts as a colored one
+	public static bool GreyAccent()
+	{
+		try {
+			using var dwm = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\DWM");
+			if (dwm?.GetValue("AccentColor") is int abgr) {
+				var (r, g, b) = (abgr & 0xFF, abgr >> 8 & 0xFF, abgr >> 16 & 0xFF);
+				return Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) <= 30;
+			}
+		} catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) {
+		}
+		return false;
 	}
 
 	// most of the box stands apart from the list's background (an empty one: its thin border alone)

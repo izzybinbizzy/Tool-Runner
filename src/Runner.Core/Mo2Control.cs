@@ -253,14 +253,16 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		return CompanionOn && IsRunning() && Companion.Switch(Mo2, ProfileName, a_mod, a_on, CompanionRefresh, a_ct, out a_wasOn);
 	}
 
-	// what was written while it was held is read back in now (nothing when it was not held)
-	public void ReadBackInIfHeld(CancellationToken a_ct)
+	// what was written while it was held is read back in now (nothing when it was not held). a_holdOn: it stays held after it, so
+	// the step that goes on may write again (read in again at its end) - a held Mod Organizer that counted as open refused them
+	public void ReadBackInIfHeld(CancellationToken a_ct, bool a_holdOn = false)
 	{
 		if (!HeldOpen) {
 			return;
 		}
 		if (IsRunning()) {
 			ReadBackIn(a_ct);
+			HeldOpen = a_holdOn;
 		} else {
 			HeldOpen = false;
 		}

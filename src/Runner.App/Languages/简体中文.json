@@ -330,7 +330,7 @@
   "No saves yet in {0}": "{0} 中还没有存档",
   "No setting here has that word.": "这里没有包含该词的设置。",
   "No settings kept yet: a run gives FasterNGIO the step's command-line options only.": "尚未保留设置：运行时只把步骤的命令行选项交给 FasterNGIO。",
-  "The settings kept for this tool could not be read just now. Nothing was lost: open this page again.": "暂时无法读取为此工具保留的设置。设置仍然存在：请重新打开此页面。",
+  "The settings kept for this tool could not be read just now. Nothing was lost: open this page again.": "暂时无法读取为此工具保留的设置。没有丢失任何内容：请重新打开此页面。",
   "No settings kept yet: the tool runs with the settings it last saved.": "尚未保留设置：工具使用它上次保存的设置运行。",
   "No setup for this profile yet": "此配置文件还没有方案",
   "No steps yet: press New setup at the top and pick Mod Organizer and the profile - the steps are found from its Executables list.": "尚无步骤：请按顶部的“新方案”，选择 Mod Organizer 和配置文件——步骤会从其可执行程序列表中找到。",

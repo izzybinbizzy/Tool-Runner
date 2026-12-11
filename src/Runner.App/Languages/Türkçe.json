@@ -330,7 +330,7 @@
   "No saves yet in {0}": "{0} içinde henüz kayıt yok",
   "No setting here has that word.": "Buradaki hiçbir ayarda o sözcük yok.",
   "No settings kept yet: a run gives FasterNGIO the step's command-line options only.": "Henüz saklanan ayar yok: bir çalıştırma FasterNGIO'ya yalnızca adımın komut satırı seçeneklerini verir.",
-  "The settings kept for this tool could not be read just now. Nothing was lost: open this page again.": "Bu araç için saklanan ayarlar şu anda okunamadı. Hâlâ duruyorlar: bu sayfayı yeniden açın.",
+  "The settings kept for this tool could not be read just now. Nothing was lost: open this page again.": "Bu araç için saklanan ayarlar şu anda okunamadı. Hiçbir şey kaybolmadı: bu sayfayı yeniden açın.",
   "No settings kept yet: the tool runs with the settings it last saved.": "Henüz saklanan ayar yok: araç en son kaydettiği ayarlarla çalışır.",
   "No setup for this profile yet": "Bu profil için henüz kurulum yok",
   "No steps yet: press New setup at the top and pick Mod Organizer and the profile - the steps are found from its Executables list.": "Henüz adım yok: üstteki Yeni kurulum'a basın, Mod Organizer'ı ve profili seçin - adımlar onun Çalıştırılabilirler listesinden bulunur.",
