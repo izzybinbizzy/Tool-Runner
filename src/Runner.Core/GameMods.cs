@@ -368,11 +368,6 @@ public static partial class Crdw
 		return set == "" && (Setup.Str(a_setup.Root, OldSettingName) ?? "").Trim().Equals("refresh", StringComparison.OrdinalIgnoreCase) ? Renew.Always : Renew.Changed;
 	}
 
-	// The same as the word the setting holds for it: what the settings window shows, whatever the setup itself says - under
-	// the old key, with an empty value, or in a word it does not know. Shown any other way, the window's list fell back to
-	// its first choice and the next save wrote that as if the player had picked it.
-	public static string Word(Setup a_setup) => When(a_setup) switch { Renew.Always => "always", Renew.Never => "never", _ => "changed" };
-
 	public const string Answered = Name + " asked whether to make its cache again - answered Yes: a run changes the game's files, and its old cache would hide the new ones from the game";
 
 	public sealed record State(string? Ini, bool PopUp, string Mode);
