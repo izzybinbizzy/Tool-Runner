@@ -2005,6 +2005,7 @@ public static class Program
 	static void T_AToolsEmptyFolderGoesAgain()
 	{
 		using var f = new FakeMo2();
+		f.WriteSetup(("landscapefixer", []));
 		var ctx = StepContext(f, "landscapefixer");
 		var made = Path.Combine(f.Mods, "LandscapeFixer Output");
 		Directory.CreateDirectory(made);
