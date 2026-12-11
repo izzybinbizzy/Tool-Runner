@@ -10180,6 +10180,20 @@ public static class Program
 			Directory.Delete(Path.Combine(f.Mods, "Base Mod", "Root", "presets"), true);
 			Directory.Delete(Path.Combine(mod, "made"), true);
 
+			// the mod's own folder a link: the same
+			var whole = mod + " aside";
+			Directory.Move(mod, whole);
+			Junction(mod, awayToo);
+			DirAccess.Apply(ctx);
+			Put(made, "the game's");
+			Throws<IOException>(() => DirAccess.PutBack(ctx), "the mod's own folder a link stops the sweep");
+			Check(File.Exists(made) && !Directory.EnumerateFileSystemEntries(awayToo).Any() && DirAccess.Pending(ctx), "nothing is moved through it, the sweep stays owed");
+			Directory.Delete(mod);
+			Directory.Move(whole, mod);
+			DirAccess.Restore(ctx);
+			Check(!File.Exists(made) && File.Exists(Path.Combine(mod, "made", "new.txt")), "with the mod's folder back, Restore moves it there");
+			Directory.Delete(Path.Combine(mod, "made"), true);
+
 			// Mod Organizer, or this program's data, kept inside the game folder: never looked at
 			var inside = Path.Combine(f.Game, "MO2");
 			Put(Path.Combine(inside, "overwrite", "tool output.esp"), "a tool's");

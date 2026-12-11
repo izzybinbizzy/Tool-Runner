@@ -275,7 +275,8 @@ public static class DirAccess
 			}
 			var dst = Path.Combine(into, rel);
 			// a folder link on the way in the mod would move the file outside it: the sweep stays owed until the link is gone
-			if (Files.ThroughLink(modDir, Path.Combine(FolderName, rel))) {
+			// (looked at from the mods folder on: the mod's own folder may be the link)
+			if (Files.ThroughLink(a_ctx.Mo2.ModsDir, Path.Combine(mod, FolderName, rel))) {
 				throw new IOException($"{rel} cannot be moved into {mod}: a folder on its way there is a folder link");
 			}
 			if (File.Exists(dst)) {
