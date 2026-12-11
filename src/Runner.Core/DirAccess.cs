@@ -223,9 +223,10 @@ public static class DirAccess
 		}
 		StopBeat(a_ctx);
 		// the step's game is closed: its end is the record's last mark, so a sweep owed from here (a file it cannot move now) still
-		// takes everything the step's game made, whenever the beat last marked it, and nothing that comes later
+		// takes everything the step's game made, whenever the beat last marked it, and nothing that comes later. The mark is set
+		// one beat back: whoever reads it allows one beat after it (a crash comes between two marks), and this end is exact
 		try {
-			File.SetLastWriteTimeUtc(RecordPath(a_ctx), DateTime.UtcNow);
+			File.SetLastWriteTimeUtc(RecordPath(a_ctx), DateTime.UtcNow - Beat);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			a_ctx.Log.Warn("DirAccess: the step's end could not be marked on its record (" + e.Message + "): a file the game made after the last mark stays in the game folder if it cannot be moved now");
 		}
@@ -275,7 +276,8 @@ public static class DirAccess
 			}
 			var dst = Path.Combine(into, rel);
 			// a folder link on the way in the mod would move the file outside it: the sweep stays owed until the link is gone
-			// (looked at from the mods folder on: the mod's own folder may be the link)
+			// (looked at from the mods folder on: the mod's own folder may be the link. The mods folder itself may be one, to another
+			// disk: that is where the player keeps every mod, so the file lands in this mod all the same)
 			if (Files.ThroughLink(a_ctx.Mo2.ModsDir, Path.Combine(mod, FolderName, rel))) {
 				throw new IOException($"{rel} cannot be moved into {mod}: a folder on its way there is a folder link");
 			}

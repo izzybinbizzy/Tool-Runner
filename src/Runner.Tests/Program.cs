@@ -10089,7 +10089,8 @@ public static class Program
 			Check(File.GetLastWriteTimeUtc(record) > DateTime.UtcNow - TimeSpan.FromMinutes(1), "the step's end is marked on the record");
 			var afterEnd = Path.Combine(f.Game, "the player's after the step.ini");
 			Put(afterEnd, "put there after the step");
-			File.SetCreationTimeUtc(afterEnd, File.GetLastWriteTimeUtc(record) + DirAccess.Beat + TimeSpan.FromSeconds(1));
+			// (two seconds after it: well within a beat of the step's end)
+			File.SetCreationTimeUtc(afterEnd, DateTime.UtcNow + TimeSpan.FromSeconds(2));
 			DirAccess.Restore(ctx);
 			Equal("made by the step's game", File.ReadAllText(Path.Combine(mod, "made after a missed mark.log")), "the run's end moves what the step's game made");
 			Equal("put there after the step", File.ReadAllText(afterEnd), "and leaves what came after the step's end");
@@ -10181,17 +10182,30 @@ public static class Program
 			Directory.Delete(Path.Combine(mod, "made"), true);
 
 			// the mod's own folder a link: the same
-			var whole = mod + " aside";
-			Directory.Move(mod, whole);
-			Junction(mod, awayToo);
+			var modFolder = Path.GetDirectoryName(mod)!;
+			var whole = modFolder + " aside";
+			Directory.Move(modFolder, whole);
+			Junction(modFolder, awayToo);
 			DirAccess.Apply(ctx);
 			Put(made, "the game's");
 			Throws<IOException>(() => DirAccess.PutBack(ctx), "the mod's own folder a link stops the sweep");
 			Check(File.Exists(made) && !Directory.EnumerateFileSystemEntries(awayToo).Any() && DirAccess.Pending(ctx), "nothing is moved through it, the sweep stays owed");
-			Directory.Delete(mod);
-			Directory.Move(whole, mod);
+			Directory.Delete(modFolder);
+			Directory.Move(whole, modFolder);
 			DirAccess.Restore(ctx);
 			Check(!File.Exists(made) && File.Exists(Path.Combine(mod, "made", "new.txt")), "with the mod's folder back, Restore moves it there");
+			Directory.Delete(Path.Combine(mod, "made"), true);
+
+			// the whole mods folder kept on another disk through a link: every mod stands there, this one too, so the sweep is done
+			var modsAway = f.Mods + " away";
+			Directory.Move(f.Mods, modsAway);
+			Junction(f.Mods, modsAway);
+			DirAccess.Apply(ctx);
+			Put(made, "the game's");
+			DirAccess.PutBack(ctx);
+			Check(!File.Exists(made) && !DirAccess.Pending(ctx) && File.Exists(Path.Combine(modsAway, DirAccess.ModName("Test"), "Root", "made", "new.txt")), "a linked mods folder is the mods folder: the file is in the mod, nothing owed");
+			Directory.Delete(f.Mods);
+			Directory.Move(modsAway, f.Mods);
 			Directory.Delete(Path.Combine(mod, "made"), true);
 
 			// Mod Organizer, or this program's data, kept inside the game folder: never looked at
