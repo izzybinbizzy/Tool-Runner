@@ -196,7 +196,7 @@ public static class SettingsPanel
 	static void LodBlock(MainWindow a_w, Setup a_setup, string a_step, Panel a_host)
 	{
 		a_host.Children.Add(new TextBlock { Text = WindowWords.Word("Before you set it up: LOD can come out too bright, too dark or missing when its settings do not match the mods it is " +
-			"built from. The Mod Page of each of those mods (and the LOD tool's help) says what it needs - the runner never guesses another author's values."),
+			"built from. The Mod Page of each of those mods (and the LOD tool's help) says what it needs - Tool Runner never guesses another author's values."),
 			Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 6) });
 		static Button Link(MainWindow a_win, string a_text, string a_url)
 		{
@@ -910,7 +910,7 @@ public static class SettingsPanel
 				// the step whose tool is open: this view's line now says how it goes
 				if (s_learning is { } still && LearningHere(setupNow, stepKey)) {
 					s_learningSays = t => status.Text = t;
-					status.Text = still.Opened ? WindowWords.F($"{name} is open - set it up, save, and close it ...") : WindowWords.F($"waiting to open {name} ...");
+					status.Text = still.Opened ? WindowWords.F($"{name} is open - set it up, save and close it ...") : WindowWords.F($"waiting to open {name} ...");
 				}
 				s_showLearn = ShowLearn;
 				ShowLearn();
@@ -949,14 +949,14 @@ public static class SettingsPanel
 						} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 							hadLearned = false;
 						}
-						using (a_w.Working(WindowWords.F($"{name} is open to learn the settings"))) {
+						using (a_w.Working(WindowWords.F($"{name} is open to set it up"))) {
 							result = await now.Go(setupNow, stepKey,
 								why => Ask.Show(a_w, WindowWords.F($"{name} cannot open yet"), $"{ToolsDialog.Capital(why)}.\n\n" +
 								                     WindowWords.F($"{name} opens through Mod Organizer, and Mod Organizer is closed first - never while that is open. Close it and try again, or wait here: {name} opens by itself once it has ended, and you can stop waiting at any time."),
 								                     "Wait for it", "Not now"),
 								line => a_w.Dispatcher.BeginInvoke(() => {
 									if (s_learning == now) {
-										s_learningSays?.Invoke(now.Opened ? WindowWords.F($"{name} is open - set it up, save, and close it ...") : line);
+										s_learningSays?.Invoke(now.Opened ? WindowWords.F($"{name} is open - set it up, save and close it ...") : line);
 									}
 								}));
 						}
