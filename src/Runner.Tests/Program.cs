@@ -5775,7 +5775,7 @@ public static class Program
 		var seen = 0;
 		foreach (var file in new[] { SourceDir(), app }.SelectMany(d => Directory.EnumerateFiles(d, "*.cs", SearchOption.AllDirectories)).Where(f => !System.Text.RegularExpressions.Regex.IsMatch(f, @"\\(obj|bin)\\"))) {
 			foreach (var line in File.ReadLines(file).Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal))) {
-				foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(line, "Settings > ([A-Z][a-z]+(?: steps)?)( > )?(.*)")) {
+				foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(line, "(?<!Mod Organizer \\()Settings > ([A-Z][a-z]+(?: steps)?)( > )?(.*)")) {
 					var (page, rest) = (m.Groups[1].Value, m.Groups[3].Value);
 					Check(pages.ContainsValue(page), $"{Path.GetFileName(file)} names a page the settings do not have: {m.Value}");
 					seen++;
