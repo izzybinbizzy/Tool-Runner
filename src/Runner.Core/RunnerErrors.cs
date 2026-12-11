@@ -160,7 +160,7 @@ public static class RunnerErrors
 		E("TR-329", "holds behaviour files of an earlier Nemesis run", "Mod Organizer's overwrite folder wins over every mod, so behaviour files an earlier Nemesis run left there would be the ones the game reads, not the new build. Nemesis did not start.",
 			"In Mod Organizer, open the overwrite folder (the last row of the mod list) and create a mod from it, or delete the behaviour files in it, then start again."),
 		E("TR-330", "could not be put into the game folder for this game start", "DirAccess puts the ticked mods' Root files into the game folder before the step's game starts, and one of them could not be written there (the game folder is read-only, or a program holds that file). What was put in is taken out again; a file that will not come out is named in the log and stays on record, with its old copy in the run's backup, until \"Put my profile back\" takes it out.",
-			"Close the game and any program started from the game folder, check that Windows lets you write into the game folder (a game under Program Files may need it moved), then run again from this step."),
+			"Close the game and any program started from the game folder, check that Windows lets the game folder be written (a game under Program Files may need it moved), then run again from this step."),
 		E("TR-331", "could not be taken out of the game folder again", "DirAccess put a ticked mod's Root file into the game folder for the step's game starts, and it could not be taken out after the step (a program still holds it). Its old copy stays in the run's backup.",
 			"Close what holds the file (the game, a tool started from the game folder), then run again from this step - or press \"Put my profile back\", which takes it out."),
 		E("TR-332", "DirAccess is not used beside it", "Root Builder is on in this Mod Organizer, and it copies the ticked mods' Root folders into the game folder itself. With DirAccess on as well, both would put the same files there, and DirAccess would move Root Builder's copies into the DirAccess mod. Nothing was started.",
@@ -235,7 +235,7 @@ public static class RunnerErrors
 		E("TR-428", "wrapper needs a folder path without spaces", "FasterNGIO is started through a small command file, and this PC's ProgramData folder has a blank in its path, which that route cannot take.",
 			"Make the grass cache with the game itself instead: Settings > Steps > Grass cache > How: game, and Settings > Advanced > \"Allow writing into the game folder\"."),
 		E("TR-429", "the game did not run", "DevBench, the mod the in-game steps work through, answered one of the step's calls with an error.",
-			"Update DevBench and make sure it is ticked in this profile, then run again from this step. If it fails the same way, send a bug report with this run (History > Help me report a bug)."),
+			"Update DevBench and make sure it is ticked in this profile, then run again from this step. If it fails the same way, send a bug report with this run (History > Bug report)."),
 		E("TR-430", "has no window to set it up in", "This step's tool has no window to set it up in.",
 			"Its options are on the step's page in Settings > Steps, and its command-line options on Settings > Advanced, under COMMAND LINE."),
 		E("TR-431", "would not list the running programs", "Windows did not hand over its list of running programs, so the step could not tell whether the game is open.",
@@ -245,7 +245,7 @@ public static class RunnerErrors
 		E("TR-433", "no Generate button|worldspace list|worldspace ticks|no Start button|its last question has no|no usable|did not appear|closed before|closed when|window closed|did not start working when|did not start its patchers",
 			"The tool's window did not show what this step looks for and presses.",
 			"The usual causes: a version of the tool newer or older than the step knows, a box the tool shows at its start, or (DynDOLOD) its Expert mode switched off. " +
-			"Close such a box or set the tool up once by hand, then run again from this step; a tool that works by hand and still fails in a run is worth a bug report (History > Help me report a bug)."),
+			"Close such a box or set the tool up once by hand, then run again from this step; a tool that works by hand and still fails in a run is worth a bug report (History > Bug report)."),
 		E("TR-434", "did not write|wrote no new|without writing|wrote no log|wrote nothing|stopped before it wrote|did not save its plugins|instead of its output folder", "The tool closed or finished without the file it is there to make.",
 			"Run the tool once by hand through Mod Organizer and watch it to its end: its window or its log says why it made nothing (a setting of the tool's, a requirement that is missing, an output folder it may not write into). Then run again from this step."),
 

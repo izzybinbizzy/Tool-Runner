@@ -5788,6 +5788,13 @@ public static class Program
 			}
 		}
 		Check(seen > 20, $"the advice was read: {seen}");
+		// "History > Bug report": a button of that window, by the words on it
+		var buttons = JsonNode.Parse(File.ReadAllText(Path.Combine(app, "Languages", "Deutsch.json")))!.AsObject().Select(k => k.Key.Replace(" ...", "", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
+		foreach (var entry in RunnerErrors.All) {
+			foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(entry.Todo, "History > ([A-Z][a-z]+(?: [a-z]+)*)")) {
+				Check(buttons.Any(b => m.Groups[1].Value.StartsWith(b, StringComparison.Ordinal) && b.Length > 4), $"{entry.Code} names a button History does not have: {m.Value}");
+			}
+		}
 	}
 
 	// the languages packed into the program are the language files, every one, byte for byte, each found by its name (names

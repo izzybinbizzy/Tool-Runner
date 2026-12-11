@@ -707,7 +707,7 @@ public static class Runner
 
 	public static string RunWho(Journal a_j) => $"the run of {a_j.Started.ToString("MMM d HH:mm", InvariantCulture)} ({a_j.SetupName})";
 
-	// Mod Organizer as it is now against the last look, kept as a_who's changes (History > What MO2 changed) - never a reason
+	// Mod Organizer as it is now against the last look, kept as a_who's changes (the step card and the changes command read them) - never a reason
 	// to stop a run
 	static void NoteChanges(Mo2Instance a_mo2, string a_dataDir, string a_who, RunLog a_log)
 	{
