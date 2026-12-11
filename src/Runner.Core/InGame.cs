@@ -396,6 +396,17 @@ public static partial class InGame
 	// the steps that start the runner's own game (the clean save, the final save, the shader caches, the game-run grass cache)
 	static readonly HashSet<string> GameSteps = ["cleansave", "playsave", "shaders", "grass"];
 
+	// the entry in Mod Organizer's list that starts the game for a step, looked at before the run: the last step of a long run
+	// would otherwise be the first to find it gone
+	internal static string Launcher(StepSettings a_s) => a_s.Str("launch_executable") ?? "SKSE";
+	// (a ticked mod's Root folder can hold the loader: it comes into the game folder only as the game starts)
+	internal static IEnumerable<Issue> CheckLauncher(CheckContext a_c, string a_step, StepSettings a_s)
+	{
+		var file = a_c.Mo2.Executable(Launcher(a_s))?.Binary;
+		return file != null && !File.Exists(file) && a_c.States.Any(m => m.Value == '+' && File.Exists(Path.Combine(a_c.Mo2.ModDir(m.Key), "Root", Path.GetFileName(file))))
+			? [] : StepKit.CheckExecutable(a_c, a_step, Launcher(a_s));
+	}
+
 	// when the runner's own game ran on this profile, as UTC time spans (a step still going: up to now) - only those, never a
 	// whole run: a save the player makes while a tool step runs is still theirs
 	public static List<(DateTime From, DateTime To)> OurRuns(RunContext a_ctx)
@@ -1017,7 +1028,7 @@ public static partial class InGame
 		}
 		NoGameRunning(a_ctx);
 		GameStart.Prepare(a_ctx);
-		a_ctx.Control.LaunchGame(a_s.Str("launch_executable") ?? "SKSE", FreshGamePid(), a_ctx.Cancel);
+		a_ctx.Control.LaunchGame(Launcher(a_s), FreshGamePid(), a_ctx.Cancel);
 	}
 
 	// the game up, any compile waited out, `a_save` loaded, frames moving, god mode on (nothing may kill the player while it waits)

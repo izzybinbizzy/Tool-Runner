@@ -13,6 +13,8 @@ public sealed class CleanSaveStep : IStep
 	{
 		if (!DevBench.InProfile(a_c.Profile)) {
 			yield return new Issue(Key, false, "DevBench is not in this profile - the clean save will ask you to do the in-game part by hand");
+		} else {
+			foreach (var i in InGame.CheckLauncher(a_c, Key, a_s)) yield return i;
 		}
 		if (a_s.Str("save") is not { Length: > 0 } && InGame.NewestSave(a_c.Profile) == null) {
 			yield return new Issue(Key, true, "this profile has no save to start the clean save from");
@@ -31,6 +33,8 @@ public sealed class PlaySaveStep : IStep
 	{
 		if (!DevBench.InProfile(a_c.Profile)) {
 			yield return new Issue(Key, false, "DevBench is not in this profile - the final save will ask you to load and save by hand");
+		} else {
+			foreach (var i in InGame.CheckLauncher(a_c, Key, a_s)) yield return i;
 		}
 	}
 
@@ -54,6 +58,8 @@ public sealed class GrassStep : IStep
 			}
 		} else if (Setup.Bool(a_c.Setup.Root, "gameFolderWrites") != true) {
 			yield return new Issue(Key, true, "the game route needs NGIO's PrecacheGrass.txt in the game folder, and this setup does not allow writing there");
+		} else {
+			foreach (var i in InGame.CheckLauncher(a_c, Key, a_s)) yield return i;
 		}
 		foreach (var note in NgioNotes(a_c.Profile, a_c.Setup.OnSteps.Any(s => s.Key == "dyndolod"))) {
 			yield return new Issue(Key, false, note);
@@ -323,7 +329,7 @@ public sealed class GrassStep : IStep
 					var launched = DateTime.Now;
 					a_ctx.GameLaunched = launched;
 					GameStart.Prepare(a_ctx);
-					using var g = Mo2Control.Open(a_ctx.Control.LaunchGame(a_s.Str("launch_executable") ?? "SKSE", InGame.FreshGamePid(), a_ctx.Cancel), "the game");
+					using var g = Mo2Control.Open(a_ctx.Control.LaunchGame(InGame.Launcher(a_s), InGame.FreshGamePid(), a_ctx.Cancel), "the game");
 					var lastN = -1;
 					var still = Stopwatch.StartNew();
 					while (!g.HasExited) {
@@ -418,6 +424,7 @@ public sealed class ShaderStep : IStep
 		if (caches.Count == 0) {
 			yield return new Issue(Key, true, "no shader cache is set (each needs its shader mod and its output mod)");
 		}
+		foreach (var i in InGame.CheckLauncher(a_c, Key, a_s)) yield return i;
 		// Which listed shader mods are in the profile, ticked or not, is never a finding: players name their shader mods their own
 		// way and use shader plugins this program does not know, so a cache that is not built is only said in the run's log
 		// (`Plan`'s notes)
@@ -965,7 +972,7 @@ public sealed class ShaderStep : IStep
 					// shaders already in the cache came from an earlier start of this step: only new ones show THIS start works
 					var atLaunch = Files.CountFiles(owCache);
 					GameStart.Prepare(a_ctx);
-					g = Mo2Control.Open(a_ctx.Control.LaunchGame(a_s.Str("launch_executable") ?? "SKSE", InGame.FreshGamePid(), a_ctx.Cancel), "the game");
+					g = Mo2Control.Open(a_ctx.Control.LaunchGame(InGame.Launcher(a_s), InGame.FreshGamePid(), a_ctx.Cancel), "the game");
 					a_ctx.Activity("shaders", $"{c.ShaderMod}: the game compiles the shader cache at its main menu");
 					var sane = false;
 					var lastN = -1;

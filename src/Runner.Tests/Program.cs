@@ -6368,6 +6368,235 @@ public static class Program
 			Journal = j, Cancel = a_cancel, BackupFolder = j.BackupDir, DevBench = a_devBench ?? new(), Guide = a_guide ?? new NoGuide() };
 	}
 
+	// Every step that comes with the program taken through every way a run can go, a stand-in in its tool's place; a line is printed
+	// for each way, so the log shows which step went through which. Three steps as a rule, all of them when asked for
+	// (the environment names ToolRunnerEveryStep): the whole list takes minutes
+	static void T_EveryStepThroughEveryWayOfARun()
+	{
+		var all = Environment.GetEnvironmentVariable("ToolRunnerEveryStep") != null;
+		foreach (var key in StepCatalog.DefaultOrder.Where(k => all || k is "shaders" or "dyndolod" or "playsave")) {
+			ThroughEveryWay(key);
+			StepRegistry.PutBackOwn();
+		}
+	}
+
+	static void ThroughEveryWay(string a_key)
+	{
+		void Said(string a_way) => Console.WriteLine($"      {a_key}: {a_way}");
+		var makes = OldOutput.MakesOutput(a_key);
+		var first = a_key == "landscapefixer" ? "synthesis" : "landscapefixer";
+		var last = a_key is "pandora" or "nemesis" ? "texgen" : "pandora";
+		string[] order = a_key == "shaders" ? [a_key, first, last] : [first, a_key, last];
+		JsonObject Of(string a_step) => a_step == first ? new JsonObject { ["output_mod"] = "Output A" } : a_step == last ? new JsonObject { ["output_mod"] = "Output C" } :
+			makes ? new JsonObject { ["output_mod"] = "Output B" } : [];
+		var ran = new List<string>();
+		Action<RunContext>? inside = null;
+		bool? firstOn = null, ownOffBefore = null;
+		string Own(FakeMo2 a_f, string a_file) => Path.Combine(a_f.Mods, "Output B", a_file);
+
+		// one run of the three steps in a Mod Organizer of its own; a_change alters the setup's own step first
+		(RunOutcome Out, Setup Setup) Go(FakeMo2 a_f, string? a_only = null, string? a_from = null, string? a_until = null, Action<JsonObject, Setup>? a_change = null)
+		{
+			StepRegistry.Replace(new FakeStep(first, (ctx, s) => {
+				ran.Add(first);
+				ownOffBefore = !ctx.Profile.IsOn("Output B");
+				WriteOutput(ctx, first, "Output A", "OutA.esp");
+			}));
+			StepRegistry.Replace(new FakeStep(last, (ctx, s) => {
+				ran.Add(last);
+				WriteOutput(ctx, last, "Output C", "OutC.esp");
+			}));
+			StepRegistry.Replace(new FakeStep(a_key, (ctx, s) => {
+				ran.Add(a_key);
+				firstOn = ctx.Profile.IsOn("Output A");
+				if (inside != null) {
+					inside(ctx);
+				} else if (makes) {
+					WriteOutput(ctx, a_key, s.OutputMod!, "OutB.esp");
+				}
+			}));
+			var setup = a_f.WriteSetup([.. order.Select(k => (k, Of(k)))]);
+			a_change?.Invoke(setup.Root["steps"]!.AsArray().OfType<JsonObject>().First(o => Setup.Str(o, "step") == a_key), setup);
+			setup.Save();
+			ran.Clear();
+			return (Runner.Run(new RunRequest(a_f.SetupFile, a_f.Data, a_only, a_from, a_until)), setup);
+		}
+		string Ran() => string.Join(",", ran);
+		// (the final save comes after every tool, wherever the setup has it)
+		string InTurn(IEnumerable<string> a_steps) => string.Join(",", a_steps.OrderBy(k => k == "playsave"));
+		var mo2 = (FakeMo2 a_f) => Mo2Instance.Load(a_f.Exe, a_f.Instance);
+
+		var rules = StepCatalog.MustPrecede.Where(r => r.Before == a_key || r.After == a_key).ToList();
+		foreach (var r in rules) {
+			Check(StepCatalog.OrderWarnings([r.After, r.Before]).Count == 1 && StepCatalog.OrderWarnings([r.Before, r.After]).Count == 0, $"{a_key}: {r.Before} before {r.After} is warned about the wrong way round");
+		}
+		Said($"moved: {rules.Count} order rule(s) warn when broken");
+		Check(ToolRunner.App.SettingsPanel.OfferedKeys(a_key).Count > 0, a_key + " has settings on its page");
+		Said($"settings page: {ToolRunner.App.SettingsPanel.OfferedKeys(a_key).Count} option(s)");
+		using (var f = new FakeMo2()) {
+			// the step's own check with nothing set: what is missing is named, and the start is refused with what to do
+			var s = f.WriteSetup((a_key, []));
+			var context = new CheckContext { Setup = s, Mo2 = mo2(f), Profile = ProfileOf(f), States = ProfileOf(f).States() };
+			var found = StepRegistry.For(a_key)!.Check(context, new StepSettings([])).Where(i => i.Blocking).ToList();
+			if (a_key == "playsave") {
+				Check(found.Count == 0 && StepRegistry.For(a_key)!.Check(context, new StepSettings([])).Any(i => i.Text.Contains("by hand", StringComparison.Ordinal)), "without DevBench the final save is the player's, step by step");
+				f.Mod("DevBench");
+				Directory.CreateDirectory(Path.Combine(f.Mods, "DevBench", "SKSE", "Plugins"));
+				File.WriteAllText(Path.Combine(f.Mods, "DevBench", "SKSE", "Plugins", "DevBench.dll"), "");
+				var list = Path.Combine(f.ProfileDir, "modlist.txt");
+				File.WriteAllText(list, File.ReadAllText(list).Replace("+Base Mod", "+DevBench\r\n+Base Mod", StringComparison.Ordinal));
+				context = new CheckContext { Setup = s, Mo2 = mo2(f), Profile = ProfileOf(f), States = ProfileOf(f).States() };
+				found = StepRegistry.For(a_key)!.Check(context, new StepSettings(new JsonObject { ["launch_executable"] = "No such entry" })).Where(i => i.Blocking).ToList();
+				// (a loader that comes out of a mod's Root folder when the game starts is there in time)
+				List<Issue> Loader() => [.. StepRegistry.For(a_key)!.Check(context, new StepSettings([])).Where(i => i.Blocking)];
+				Equal("TR-303", RunnerErrors.Find(Loader().Single().Text)?.Code, "the game's starter is gone: said before the run");
+				Directory.CreateDirectory(Path.Combine(f.Mods, "Base Mod", "Root"));
+				File.WriteAllText(Path.Combine(f.Mods, "Base Mod", "Root", "skse64_loader.exe"), "");
+				Equal(0, Loader().Count, "in a ticked mod's Root folder: nothing to say");
+				s.Root["steps"]![0]!["settings"]!["launch_executable"] = "No such entry";
+				s.Save();
+			}
+			Check(found.Count > 0 && found.All(i => RunnerErrors.Find(i.Text) != null), $"{a_key} with no tool set: " + string.Join(" | ", found.Select(i => i.Text)));
+			var refused = Runner.CheckStart(new RunRequest(f.SetupFile, f.Data));
+			Check(!refused.Starts && RunnerErrors.Find(refused.Why) != null, a_key + " does not start without its tool: " + refused.Why);
+			Said("tool missing: " + string.Join(", ", found.Select(i => RunnerErrors.Find(i.Text)!.Code).Distinct()));
+		}
+		if (a_key == "cleansave") {
+			// (its first half is the game's own work before any step: the game runs show the rest)
+			Check(OldOutput.WhyNot(a_key, new StepSettings([])) != null, "it has no old output to use");
+			return;
+		}
+
+		using (var f = new FakeMo2()) {
+			var (r, setup) = Go(f);
+			Equal(RunState.Finished, r.State, $"{a_key} in a whole run: {r.Verdict}");
+			Equal(InTurn(order), Ran(), a_key + " runs in its turn");
+			if (makes) {
+				Check(ownOffBefore == true && File.Exists(Own(f, "new.txt")) && ProfileOf(f).IsOn("Output B"), a_key + ": its output off before the first tool, made new, on after it");
+			}
+			Said("whole run");
+			var section = LastRuns.Build(setup, mo2(f), Journal.All(Runner.RunsDir(f.Data)), f.Data).Single(x => x.Key == a_key);
+			Check(section.Latest?.State == StepState.Done && section.LastDone != null && LastRuns.Line(section) != "never run", a_key + ": its last run is told: " + LastRuns.Line(section));
+			Said("last run: " + LastRuns.Line(section));
+			var undone = Runner.Undo(Journal.Load(r.Folder!));
+			Equal(RunState.Restored, undone.State, a_key + " undone: " + undone.Verdict);
+			Check(!makes || (!File.Exists(Own(f, "new.txt")) && File.Exists(Own(f, "OutB.esp"))), a_key + ": the output from before the run is back");
+			Said("undone");
+		}
+		foreach (var way in new[] { "only", "from", "until" }) {
+			using var f = new FakeMo2();
+			var (r, setup) = Go(f, way == "only" ? a_key : null, way == "from" ? a_key : null, way == "until" ? a_key : null);
+			Equal(RunState.Finished, r.State, $"{a_key}, {way}: {r.Verdict}");
+			var at = Array.IndexOf(order, a_key);
+			Equal(InTurn(way == "only" ? [a_key] : way == "from" ? order[at..] : order[..(at + 1)]), Ran(), $"{a_key}, {way}: those steps and no other");
+			Check(way != "from" || !makes || firstOn == true, a_key + ": the outputs before it stay on for it");
+			Said("run " + way);
+		}
+		if (makes) {
+			using var f = new FakeMo2();
+			var (r, _) = Go(f, a_from: a_key, a_change: (o, s) => s.Root[Runner.KeepEarlierSetting] = false);
+			Check(r.State == RunState.Finished && firstOn == false && ProfileOf(f).IsOn("Output A"), a_key + ": with that switched off they are off for it, and on again after the run");
+			Said("run from, earlier outputs off");
+		}
+		foreach (var way in new[] { "off", "hidden" }) {
+			using var f = new FakeMo2();
+			var (r, setup) = Go(f, a_change: (o, s) => o[way == "off" ? "on" : Setup.HiddenKey] = way != "off");
+			Equal(RunState.Finished, r.State, $"{a_key} {way}: {r.Verdict}");
+			var again = Setup.Load(f.SetupFile);
+			Check(!ran.Contains(a_key) && again.Steps.Any(x => x.Key == a_key) && Runner.Plan(again, null, null, null).All(x => x.Key != a_key), $"{a_key} {way}: not run, not planned, still in the setup");
+			Check(RunPreview.Build(again, mo2(f), Runner.Plan(again, null, null, null)).Steps.All(x => x.Key != a_key), $"{a_key} {way}: not in the preview");
+			Throws<ArgumentException>(() => Runner.Plan(again, a_key, null, null), $"{a_key} {way}: a run of it alone is refused");
+			Said("switched " + way);
+		}
+		if (makes) {
+			using var f = new FakeMo2();
+			var (r, setup) = Go(f, a_change: (o, s) => o[OldOutput.Key] = true);
+			var j = Journal.Load(r.Folder!);
+			Check(r.State == RunState.Finished && !ran.Contains(a_key) && ProfileOf(f).IsOn("Output B") && !File.Exists(Own(f, "new.txt")) && j.UsedOld.Any(u => u.Step == a_key && u.Done),
+				$"{a_key}: its old output used in its place: {r.Verdict}");
+			var look = OldOutput.LookAt(setup, mo2(f), ProfileOf(f).States(), Runner.Plan(setup, null, null, null)).Single();
+			Check(OldOutput.Warning(look, "Test").Any(l => l.Contains(OldOutput.Of(a_key).WhenOld, StringComparison.Ordinal)), a_key + ": the words say what its old output means in the game");
+			FakeMo2.Plugin(Own(f, "OutB.esp"), false, "Gone.esm");
+			Equal("TR-321", RunnerErrors.Find(Runner.CheckStart(new RunRequest(f.SetupFile, f.Data)).Why)?.Code, a_key + ": an old output whose master is gone is refused");
+			File.Delete(Own(f, "OutB.esp"));
+			Equal("TR-320", RunnerErrors.Find(Runner.CheckStart(new RunRequest(f.SetupFile, f.Data)).Why)?.Code, a_key + ": and so is one that is not there");
+			Said("old output used, refused with a master gone, refused with none there");
+		} else {
+			Check(OldOutput.WhyNot(a_key, new StepSettings([])) is { Length: > 20 }, a_key + ": no old output to use, said why");
+			Said("no old output to use, said why");
+		}
+		using (var f = new FakeMo2()) {
+			void Park(RunContext a_ctx)
+			{
+				if (makes) {
+					StepKit.ParkMod(a_ctx, a_key, "Output B");
+				}
+			}
+			inside = ctx => {
+				Park(ctx);
+				throw new StepFailedException("the stand-in said no");
+			};
+			var (r, _) = Go(f);
+			var j = Journal.Load(r.Folder!);
+			Check(r.State == RunState.Failed && r.Verdict.Contains("said no", StringComparison.Ordinal), $"{a_key} failed: {r.Verdict}");
+			Check(ProfileOf(f).IsOn("Output A") && ProfileOf(f).IsOn("Output B") && File.Exists(Own(f, "OutB.esp")) && !File.Exists(Own(f, "new.txt")), a_key + ": its old output and the profile are back");
+			Said("failed: old output and profile back");
+			Equal(a_key, Retry.FromStep(j), a_key + ": the run goes on from it");
+			inside = null;
+			ran.Clear();
+			var more = Runner.Run(Retry.Request(j, f.Data)!);
+			Check(more.State == RunState.Finished && ran.Contains(a_key) && (a_key == "shaders" || !ran.Contains(first)), $"{a_key} run again: {more.Verdict}, {Ran()}");
+			Said("run again from it");
+		}
+		using (var f = new FakeMo2()) {
+			inside = ctx => {
+				if (makes) {
+					StepKit.ParkMod(ctx, a_key, "Output B");
+				}
+				Commands.Send(ctx.Journal.Folder, "stop");
+				for (var i = 0; i < 80; ++i) {
+					ctx.Cancel.ThrowIfCancellationRequested();
+					Thread.Sleep(100);
+				}
+				throw new StepFailedException("the stop was not seen");
+			};
+			var (r, _) = Go(f);
+			Check(r.State != RunState.Finished && !r.Verdict.Contains("not seen", StringComparison.Ordinal) && File.Exists(Own(f, "OutB.esp")) && ProfileOf(f).IsOn("Output B"), $"{a_key} stopped: {r.Verdict}");
+			Said("stop now");
+		}
+		using (var f = new FakeMo2()) {
+			inside = ctx => {
+				Commands.Send(ctx.Journal.Folder, "stop after");
+				for (var i = 0; i < 80 && !ctx.Journal.StopAfterStep; ++i) {
+					Thread.Sleep(50);
+				}
+				if (makes) {
+					WriteOutput(ctx, a_key, "Output B", "OutB.esp");
+				}
+			};
+			var (r, _) = Go(f);
+			Check(a_key == "playsave" ? r.State == RunState.Finished : r.State == RunState.Stopped && !ran.Contains(last) && (!makes || File.Exists(Own(f, "new.txt"))), $"{a_key}, stop after it: {r.Verdict}");
+			Said("stop after it");
+			inside = null;
+		}
+		if (makes) {
+			using (var f = new FakeMo2()) {
+				var (r, _) = Go(f, a_change: (o, s) => o["settings"]!["output_mod"] = "Output a");
+				Check(r.Folder == null && RunnerErrors.Find(r.Verdict)?.Code == "TR-324" && ran.Count == 0, $"{a_key} with another step's output mod is refused: {r.Verdict}");
+			}
+			using (var f = new FakeMo2()) {
+				var (r, _) = Go(f, a_change: (o, s) => o["settings"]!["output_mod"] = "Renamed Output");
+				Check(r.State == RunState.Finished && ProfileOf(f).IsOn("Renamed Output") && File.Exists(Path.Combine(f.Mods, "Renamed Output", "new.txt")), $"{a_key}: a mod that is not there is made: {r.Verdict}");
+			}
+			using (var f = new FakeMo2()) {
+				ProfileOf(f).SetMods([], ["Output B", "Needs B"]);
+				var (r, _) = Go(f);
+				Check(r.State == RunState.Finished && ProfileOf(f).IsOn("Output B"), $"{a_key}: an unticked output is on once it was made anew: {r.Verdict}");
+			}
+			Said("output mod shared (refused), missing (made), unticked (on after)");
+		}
+	}
+
 	// the stand-in for ACMOS Road Generator: every terrain texture of -l: painted into -o:, and the log ACMOS writes beside itself
 	// (naming the folder it was given)
 	static int FakeAcmos(string[] a_args)
