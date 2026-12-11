@@ -719,7 +719,7 @@ public sealed class ShaderStep : IStep
 			}
 			builds.Add(new Build(winner, [.. ModsOf(ticked), .. a_enable], [.. ModsOf(off), .. outputs, .. a_disable], layers, true));
 		} else if (have.Count > 0) {
-			notes.Add("no shader mod is ticked in this profile - the profile itself needs no cache");
+			notes.Add("none of the shader mods this step lists is ticked in this profile - no cache is built for it");
 		}
 		foreach (var c in off) {
 			if (a_buildForOff) {

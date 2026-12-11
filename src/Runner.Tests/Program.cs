@@ -12351,7 +12351,7 @@ public static class Program
 		Check(single.Count == 1 && single[0].Cache == open && single[0].Layers.Count == 0 && single[0].Off.Contains("TEST layer"), "one ticked shader mod: its own cache, no layers");
 		states["Open Shaders"] = '-';
 		var (none, why) = ShaderStep.Plan(all, states, order, false, [], []);
-		Check(none.Count == 0 && why.Any(n => n.Contains("no shader mod is ticked", StringComparison.Ordinal)), "nothing ticked: nothing built, and said");
+		Check(none.Count == 0 && why.Any(n => n.Contains("none of the shader mods this step lists is ticked", StringComparison.Ordinal)), "nothing ticked: nothing built, and said");
 	}
 
 	// The end of a compile. In a real run the shader log was never found and, found, its last line read "remaining=549" five minutes
