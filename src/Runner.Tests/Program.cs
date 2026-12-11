@@ -6449,10 +6449,18 @@ public static class Program
 	static void T_EveryStepThroughEveryWayOfARun()
 	{
 		var all = Environment.GetEnvironmentVariable("ToolRunnerEveryStep") != null;
-		foreach (var key in StepCatalog.DefaultOrder.Where(k => all || k is "shaders" or "dyndolod" or "playsave")) {
-			ThroughEveryWay(key);
-			StepRegistry.PutBackOwn();
+		var wrong = new List<string>();
+		foreach (var key in StepCatalog.DefaultOrder.Where(k => all || k is "shaders" or "cleansave" or "dyndolod" or "playsave")) {
+			try {
+				ThroughEveryWay(key);
+			} catch (Exception e) {
+				// (every step has its turn: one that fails hides none after it)
+				wrong.Add(key + ": " + e.Message);
+			} finally {
+				StepRegistry.PutBackOwn();
+			}
 		}
+		Check(wrong.Count == 0, string.Join(" || ", wrong));
 	}
 
 	static void ThroughEveryWay(string a_key)
@@ -6513,8 +6521,8 @@ public static class Program
 			var s = f.WriteSetup((a_key, []));
 			var context = new CheckContext { Setup = s, Mo2 = mo2(f), Profile = ProfileOf(f), States = ProfileOf(f).States() };
 			var found = StepRegistry.For(a_key)!.Check(context, new StepSettings([])).Where(i => i.Blocking).ToList();
-			if (a_key == "playsave") {
-				Check(found.Count == 0 && StepRegistry.For(a_key)!.Check(context, new StepSettings([])).Any(i => i.Text.Contains("by hand", StringComparison.Ordinal)), "without DevBench the final save is the player's, step by step");
+			if (a_key is "cleansave" or "playsave") {
+				Check(found.Count == 0 && StepRegistry.For(a_key)!.Check(context, new StepSettings([])).Any(i => i.Text.Contains("by hand", StringComparison.Ordinal)), $"{a_key}: without DevBench the save is the player's, step by step");
 				f.Mod("DevBench");
 				Directory.CreateDirectory(Path.Combine(f.Mods, "DevBench", "SKSE", "Plugins"));
 				File.WriteAllText(Path.Combine(f.Mods, "DevBench", "SKSE", "Plugins", "DevBench.dll"), "");

@@ -69,6 +69,8 @@ public partial class MainWindow : Window
 			tab.Checked += (_, _) => ShowTab();
 		}
 		TabPlan.IsChecked = true;
+		// (opened from a row's three dots the menu takes that row for its data, and the entries the window words stood empty)
+		StepList.ContextMenu!.DataContext = _vm;
 		_vm.Issues.CollectionChanged += (_, e) => {
 			if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add && !_vm.IsRunning) {
 				TabPlan.IsChecked = true;
