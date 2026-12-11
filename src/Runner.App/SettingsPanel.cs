@@ -60,7 +60,7 @@ public static class SettingsPanel
 		["first_start_min"] = "A first game start that ends sooner counts as a fault (minutes)",
 		["max_idle_restarts"] = "Restarts in a row allowed that add no grass file",
 		["max_offers"] = "Times Faster Archives may close the game for its offer",
-		["offer_wait_min"] = "Wait for your choice in Faster Archives' window (minutes)",
+		["offer_wait_min"] = "Wait for a choice in Faster Archives' window (minutes)",
 		["start_buttons"] = "Words on the tool's start button (one per line)",
 		["skse_dll"] = "AnvilLOD's --skse-dll value",
 		["settings_dirs"] = "More folders the tool keeps settings in (one per line)",
@@ -367,7 +367,7 @@ public static class SettingsPanel
 		newVersions.Click += (_, _) => ProgramUpdate.SetOff(AppPaths.Data, newVersions.IsChecked != true);
 		a_stack.Children.Add(newVersions);
 		a_stack.Children.Add(new TextBlock { Text = WindowWords.Word("At most once a day, when the window opens, Tool Runner asks its download page which version is newest - nothing else is sent, " +
-			"and nothing is downloaded until you press Download and install."), Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap });
+			"and nothing is downloaded until Download and install is pressed."), Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap });
 	}
 
 	// Which drawing of the settings is the one on screen: counted on with every drawing, and when the settings window closes.
@@ -502,7 +502,7 @@ public static class SettingsPanel
 				var (file, gone) = await Task.Run(() => SetupShare.Write(Setup.Parse(text, source), Path.Combine(AppPaths.Data, "Shared setups"), MainWindow.AppVersion))
 					.ConfigureAwait(true);
 				if (Ask.Show(a_w, "Shared copy made", WindowWords.F($"It is ready: {Path.GetFileName(file)}") + "\n\n" + WindowWords.Word("What the other player sets themselves:") + "\n" +
-				    (gone.Count == 0 ? WindowWords.Word("nothing") : string.Join("\n", gone.Select(g => "- " + g))) + "\n\n" + WindowWords.Word("They bring it in with New setup > Import a setup file."),
+				    (gone.Count == 0 ? WindowWords.Word("nothing") : string.Join("\n", gone.Select(g => "- " + g))) + "\n\n" + WindowWords.Word("It is brought in with New setup > Import a setup file."),
 				    "Show the file", "Close")) {
 					System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{file}\"") { UseShellExecute = true })?.Dispose();
 				}
@@ -560,7 +560,7 @@ public static class SettingsPanel
 		stack = programPage;
 
 		Head("LANGUAGE");
-		var languageNote = new TextBlock { Text = "The window's language. A language file you put in the Languages folder adds to the shipped ones, or corrects one: it holds each English text and its translation, and what it leaves out stays as it was.",
+		var languageNote = new TextBlock { Text = "The window's language. A language file put in the Languages folder adds to the shipped ones, or corrects one: it holds each English text and its translation, and what it leaves out stays as it was.",
 			Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
 		var languages = new ComboBox { MinWidth = 220, Margin = new Thickness(0, 0, 10, 0), ItemsSource = WindowWords.Available(), SelectedItem = WindowWords.Picked() };
 		System.Windows.Automation.AutomationProperties.SetName(languages, "The window's language");
@@ -591,7 +591,7 @@ public static class SettingsPanel
 
 		// the window's font over the theme's: kept for the whole program, used at once
 		Head("FONT");
-		stack.Children.Add(new TextBlock { Text = "Fonts made for Skyrim mods and pages. The ones Tool Runner ships are free to share; a font you have installed yourself is listed too.",
+		stack.Children.Add(new TextBlock { Text = "Fonts made for Skyrim mods and pages. The ones Tool Runner ships are free to share; a font installed in Windows is listed too.",
 			Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
 		var fontNames = new List<string> { WindowWords.Word(FontPick.ThemesFont) };
 		fontNames.AddRange(FontPick.Offered().Select(f => f.Name));
@@ -607,7 +607,7 @@ public static class SettingsPanel
 
 		// a change made in Mod Organizer while the window is open: the steps are read again either way; this says so
 		Head("MOD ORGANIZER");
-		var mo2Notice = new CheckBox { Content = "Tell me when Mod Organizer changes while Tool Runner is open", IsChecked = UiState.Flag(MainWindow.Mo2NoticeKey, true), Margin = new Thickness(0, 0, 0, 4) };
+		var mo2Notice = new CheckBox { Content = "A notice when Mod Organizer changes while Tool Runner is open", IsChecked = UiState.Flag(MainWindow.Mo2NoticeKey, true), Margin = new Thickness(0, 0, 0, 4) };
 		mo2Notice.Click += (_, _) => UiState.Set(MainWindow.Mo2NoticeKey, mo2Notice.IsChecked == true);
 		stack.Children.Add(mo2Notice);
 
@@ -771,7 +771,7 @@ public static class SettingsPanel
 		// the Check button looks for updates too (asked of the tools' pages only on that press)
 		work["checkUpdates"] ??= true;
 		Field(stack, apply, "Check (F5) also looks for updates", work, "checkUpdates", JsonValueKind.True);
-		var updNote = new TextBlock { Text = "Asks each tool's Mod Page (Nexus, GitHub) for the newest version - only when you press this.",
+		var updNote = new TextBlock { Text = "Asks each tool's Mod Page (Nexus, GitHub) for the newest version - only when this is pressed.",
 			Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) };
 		var updRows = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
 		var updCheck = new Button { Content = "Check tools for updates", Style = (Style)a_w.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left };

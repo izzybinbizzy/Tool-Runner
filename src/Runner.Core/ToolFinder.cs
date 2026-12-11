@@ -14,7 +14,7 @@ public static class ToolFinder
 
 	const string OwnFolder = "unpack it into a separate folder beside Mod Organizer - not inside Program Files, the game's folder or Mod Organizer's mods folder";
 	const string AsMod = "install it with Mod Organizer, as a mod";
-	const string InDynDolodsPlace = "only when you use it in place of DynDOLOD: unpack it into a separate folder beside Mod Organizer";
+	const string InDynDolodsPlace = "only when used in place of DynDOLOD: unpacked into a separate folder beside Mod Organizer";
 
 	// every "where it goes" a missing tool is told with (a shipped language must hold each)
 	public static IReadOnlyList<string> WhereTexts => [OwnFolder, AsMod, InDynDolodsPlace];

@@ -1767,7 +1767,7 @@ public sealed partial class MainViewModel : Observable
 		if (Runner.AsksAboutALateStart(j) && j.UnansweredStartAt is { } late) {
 			var when = late.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.CurrentCulture);
 			if (ConfirmRun == null || !ConfirmRun("Has Mod Organizer come up?",
-				WindowWords.F($"Windows did not answer a start of Mod Organizer that the interrupted run asked for at {when}, so Mod Organizer could still come up. If it is open, it is closed before anything is written. Put your profile back now?"),
+				WindowWords.F($"Windows did not answer a start of Mod Organizer that the interrupted run asked for at {when}, so Mod Organizer could still come up. If it is open, it is closed before anything is written. Put the profile back now?"),
 				"Put it back now")) {
 				Say("Not put back - nothing was changed.", "");
 				return;

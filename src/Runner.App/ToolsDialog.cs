@@ -106,7 +106,7 @@ public static class ToolsDialog
 				// FasterNGIO's command line reads nothing of its window's file: left as it is, it gets the step's options alone
 				(a_tools.Any(t => t.CommandLineOnly && t.Learned == null) ? WindowWords.Word("FasterNGIO left as it is gets the step's command-line options only. ") : "") +
 				// Pandora writes the patches ticked in its window only when a build of it has finished (its LaunchElementViewModel)
-				(a_tools.Any(t => t.Step == "pandora") ? WindowWords.Word("Pandora keeps the patches you tick only once a Launch in it has finished. ") : "") + WindowWords.Word(a_beforeFirstRun ? "You can come back to this any time: Tools, on the left of the window." : "To change a tool's settings later, set it up again here."),
+				(a_tools.Any(t => t.Step == "pandora") ? WindowWords.Word("Pandora keeps the ticked patches only once a Launch in it has finished. ") : "") + WindowWords.Word(a_beforeFirstRun ? "Tools, on the left of the window, opens this again any time." : "To change a tool's settings later, set it up again here."),
 			Style = (Style)a_owner.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 14),
 		});
 

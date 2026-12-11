@@ -172,7 +172,7 @@ public static class ThemeGallery
 		cards.Unloaded += (_, _) => Theme.Changed -= OnChanged;
 
 		var copy = new Button { Content = "New theme from the one in use ...", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 8, 8),
-			ToolTip = "Makes a copy of the look in use as a theme file for you to change: every color, font, size and corner, each with where it shows" };
+			ToolTip = "Makes a copy of the look in use as a theme file to change: every color, font, size and corner, each with where it shows" };
 		copy.Click += async (_, _) => {
 			copy.IsEnabled = false;
 			try {
