@@ -5956,6 +5956,8 @@ public static class Program
 		}
 		drawnOn.TryAdd("Steps", []);
 		drawnOn["Steps"].UnionWith(StepCatalog.DefaultOrder.Select(StepCatalog.Name));
+		// (the labels of a step's settings stand at the top of the file, before any page is drawn: a step's page shows them)
+		drawnOn["Steps"].UnionWith(inPart.GetValueOrDefault("") ?? []);
 		bool OnPage(string a_page, string a_shown) => drawnOn.TryGetValue(a_page, out var w) && w.Any(x => a_shown.StartsWith(x, StringComparison.Ordinal));
 		// the add-ons' heading stands on Tools: advice naming it on another page is caught
 		Check(OnPage("Tools", "ADD-ONS") && !OnPage("Program", "ADD-ONS"), "a heading is known by the page it stands on");
