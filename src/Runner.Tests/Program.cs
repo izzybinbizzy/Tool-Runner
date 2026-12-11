@@ -13442,7 +13442,7 @@ public static class Program
 			Check(File.ReadAllText(At("help.txt")).Contains("dryrun", StringComparison.Ordinal), "the answer is in the file");
 			Typed($"\"{exe}\" nosuchcommand > \"{At("out.txt")}\" 2> \"{At("err.txt")}\"");
 			Check(File.ReadAllText(At("out.txt")).Contains("nosuchcommand", StringComparison.Ordinal) && File.ReadAllText(At("err.txt")) == "", "a slip is said there too, with the errors sent elsewhere");
-			Typed($"\"{exe}\" --help | find \"dryrun\" > \"{At("piped.txt")}\"");
+			Typed($"\"{exe}\" --help | %SystemRoot%\\System32\\find.exe \"dryrun\" > \"{At("piped.txt")}\"");
 			Check(File.ReadAllText(At("piped.txt")).Contains("dryrun", StringComparison.Ordinal), "another program reads the answer");
 			File.WriteAllText(At("asked.txt"), "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\"}\n", new System.Text.UTF8Encoding(false));
 			Typed($"\"{exe}\" mcp < \"{At("asked.txt")}\" > \"{At("answered.txt")}\"");
