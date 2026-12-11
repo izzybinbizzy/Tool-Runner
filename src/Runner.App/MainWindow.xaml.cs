@@ -627,6 +627,10 @@ public partial class MainWindow : Window
 			Move(_vm.SelectedStep, a_e.SystemKey == Key.Up ? -1 : +1);
 		} else if (a_e.Key == Key.Space && a_e.OriginalSource is ListBoxItem { DataContext: StepRow row } && !_vm.IsRunning) {
 			a_e.Handled = true;
+			// (a key held down comes again and again: one press moves the switch once)
+			if (a_e.IsRepeat) {
+				return;
+			}
 			row.On = !row.On;
 			await _vm.SetOn(row, row.On);
 		} else if (a_e.Key == Key.Delete && _vm.SelectedStep is { } gone) {
