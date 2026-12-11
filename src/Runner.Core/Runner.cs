@@ -598,7 +598,7 @@ public static class Runner
 			// nothing was switched yet: the run stops with the profile untouched (a Stop pressed this early reads as stopped)
 			var state = commands.Stopped ? RunState.Stopped : RunState.Failed;
 			journal.State = state;
-			var why = commands.Stopped ? "Stop was pressed" : Plain(e);
+			var why = commands.Stopped ? "Stop was pressed" : PlainStep(e);
 			journal.Verdict = "stopped before anything was changed: " + why;
 			// an output mod made a moment ago is still empty: out of the mod list again (Mod Organizer is closed by now) - and
 			// one that was there already, and only got its line, loses that line again
@@ -640,8 +640,8 @@ public static class Runner
 			journal.TrySave();
 			return new RunOutcome(journal.State, journal.Verdict, journal.Folder);
 		} catch (Exception e) {
-			log.Error("the run stopped: " + Plain(e));
-			return Finish(ctx, snap0, commands.Stopped ? RunState.Stopped : RunState.Failed, Plain(e));
+			log.Error("the run stopped: " + PlainStep(e));
+			return Finish(ctx, snap0, commands.Stopped ? RunState.Stopped : RunState.Failed, PlainStep(e));
 		} finally {
 			try {
 				commands.Dispose();
@@ -722,13 +722,19 @@ public static class Runner
 	}
 
 	// an error in words for the player. The engine's own (a step that failed, Mod Organizer busy) and Windows' own about a file
-	// read as they are; anything else is a fault of the program, said as one - its type helps a bug report, the log has the rest
+	// read as they are (a full disk is named in front of Windows' words, which are in the PC's language); anything else is a fault
+	// of the program, said as one - its type helps a bug report, the log has the rest
 	public static string Plain(Exception a_e) => a_e switch {
 		OperationCanceledException => "stopped on request",
+		IOException when (a_e.HResult & 0xFFFF) is 112 or 39 => "the disk is full: " + a_e.Message,
 		StepFailedException or Mo2BusyException or IOException or UnauthorizedAccessException => a_e.Message,
 		_ when ThrownHere(a_e) => a_e.Message,
 		_ => $"something unexpected went wrong ({a_e.GetType().Name}: {a_e.Message}) - the run's detailed log has more",
 	};
+
+	// the same for a step: a file another program holds comes with what to do about it
+	public static string PlainStep(Exception a_e) =>
+		Plain(a_e) + (a_e is IOException && (a_e.HResult & 0xFFFF) is 32 or 33 ? " - close what holds it" : "");
 
 	// thrown by the engine's own code, so worded by it for the player ("Windows could not start ...", "not in the mod list: ...");
 	// the same type thrown inside .NET reads "Sequence contains no matching element"
@@ -756,7 +762,7 @@ public static class Runner
 			a_work();
 		} catch (Exception e) when (r != null) {
 			r.State = e is OperationCanceledException ? StepState.Stopped : StepState.Failed;
-			r.Note = Plain(e);
+			r.Note = PlainStep(e);
 			r.Ended = DateTime.Now;
 			r.Activity = "";
 			a_ctx.Journal.TrySave();
@@ -1162,7 +1168,7 @@ public static class Runner
 		} catch (Exception e) {
 			var stopped = e is OperationCanceledException;
 			r.State = stopped ? StepState.Stopped : StepState.Failed;
-			r.Note = Plain(e);
+			r.Note = PlainStep(e);
 			r.Ended = DateTime.Now;
 			r.Activity = "";
 			Crdw.StepEnded(a_ctx, false, Crdw.Writes(a_s.Key));
