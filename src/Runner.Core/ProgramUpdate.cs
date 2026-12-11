@@ -512,7 +512,7 @@ public static class ProgramUpdate
 		var keys = SetupChanges.Where(c => IsNewer(a_before, c.Since)).Select(c => c.Text).ToList();
 		if (keys.Count > 0) {
 			lines.Add("");
-			lines.Add("Read differently in your setups from this version on:");
+			lines.Add("Read differently in the setups from this version on:");
 			lines.AddRange(keys.Select(k => "- " + k));
 		}
 		return lines;

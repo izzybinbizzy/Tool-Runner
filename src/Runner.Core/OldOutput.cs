@@ -35,33 +35,33 @@ public static class OldOutput
 	public sealed record Meaning(string Holds, string WhenOld);
 
 	static readonly Dictionary<string, Meaning> s_meaning = new(StringComparer.Ordinal) {
-		["synthesis"] = new("the Synthesis patch, built from your plugins as they were then",
+		["synthesis"] = new("the Synthesis patch, built from the plugins as they were then",
 			"A mod added, updated or moved in the load order since then is not in the patch: its records stay unpatched, or the old patch still wins over them with what they held before. A patcher added to Synthesis since then has not run."),
-		["landscapefixer"] = new("one plugin with the snow and blend fixes for the objects and land your mods had then",
+		["landscapefixer"] = new("one plugin with the snow and blend fixes for the objects and land the mods had then",
 			"Objects and places a mod added or changed since then have no fix, and a fix made for an object as it was can win over what a mod changed on it since."),
-		["pgpatcher"] = new("the meshes (and its plugins) patched for parallax, complex material and PBR, made for the textures and meshes you had then",
+		["pgpatcher"] = new("the meshes (and its plugins) patched for parallax, complex material and PBR, made for the textures and meshes there were then",
 			"A texture or mesh mod added or updated since is not patched, so its surfaces stay flat where parallax or PBR should show; meshes patched for textures that are gone can be shaded wrong; and because the patched copies win over every mod, a mesh a mod updated since is still the old one in the game."),
-		["xlodgen"] = new("terrain LOD: the land in the distance, its shape and its ground textures, as your landscape was then",
-			"Where a mod changed the land's shape or its ground textures since then, the land far away no longer matches the land up close: it changes color or shape as you walk toward it."),
+		["xlodgen"] = new("terrain LOD: the land in the distance, its shape and its ground textures, as the landscape was then",
+			"Where a mod changed the land's shape or its ground textures since then, the land far away no longer matches the land up close: it changes color or shape on the way toward it."),
 		["acmos"] = new("the roads painted into the terrain LOD textures, as those textures were then",
 			"Its files are whole terrain LOD textures with the roads painted in, and they win over the terrain LOD's: where the terrain LOD is newer than this, the distance still shows the old ground under the roads."),
-		["grass"] = new("the grass cache: where every tuft of grass stands, worked out from your grass mods and your landscape as they were then",
+		["grass"] = new("the grass cache: where every tuft of grass stands, worked out from the grass mods and the landscape as they were then",
 			"Where a mod changed the land or the grass since then, grass floats, sinks into the ground or is missing, and grass kinds added since do not show. The grass LOD that DynDOLOD builds from this cache is as old as the cache."),
-		["treelodgen"] = new("the 3D tree LOD models, made from your tree mods as they were then",
+		["treelodgen"] = new("the 3D tree LOD models, made from the tree mods as they were then",
 			"Trees of a mod added or changed since then keep their old shape in the distance, or have no 3D LOD model at all."),
-		["texgen"] = new("the LOD textures and the tree and grass billboards, rendered from your textures as they were then",
-			"Where a texture, tree or grass mod changed since then, buildings, trees and grass in the distance still wear the old look and change as you come close."),
-		["dyndolod"] = new("the object, tree and grass LOD and DynDOLOD's plugins, built from your load order as it was then",
+		["texgen"] = new("the LOD textures and the tree and grass billboards, rendered from the textures as they were then",
+			"Where a texture, tree or grass mod changed since then, buildings, trees and grass in the distance still wear the old look and change up close."),
+		["dyndolod"] = new("the object, tree and grass LOD and DynDOLOD's plugins, built from the load order as it was then",
 			"Where a mod added, moved or removed buildings, trees or objects since then, the distance shows things that are not there up close, misses things that are, or leaves LOD standing in front of the real object. DynDOLOD's plugins also name the plugins they were built from: with one of those gone the game does not start (looked for before every run)."),
-		["anvillod"] = new("the object, tree and grass LOD, built from your load order as it was then",
+		["anvillod"] = new("the object, tree and grass LOD, built from the load order as it was then",
 			"Where a mod added, moved or removed buildings, trees or objects since then, the distance no longer matches what stands there up close."),
-		["pandora"] = new("the behaviour files for your animation mods as they were then",
+		["pandora"] = new("the behaviour files for the animation mods as they were then",
 			"Animations of a mod added or updated since then do not play (the character stands stiff or uses the default move), and a mod removed since leaves the old files calling for animations that are gone."),
-		["nemesis"] = new("the behaviour files for your animation mods as they were then",
+		["nemesis"] = new("the behaviour files for the animation mods as they were then",
 			"Animations of a mod added or updated since then do not play (the character stands stiff or uses the default move), and a mod removed since leaves the old files calling for animations that are gone."),
 	};
 
-	static readonly Meaning s_any = new("what it made from your mods as they were then", "Whatever changed in your mods since then is not in it.");
+	static readonly Meaning s_any = new("what it made from the mods as they were then", "Whatever changed in the mods since then is not in it.");
 
 	public static Meaning Of(string a_step) => s_meaning.GetValueOrDefault(a_step, s_any);
 
@@ -272,7 +272,7 @@ public static class OldOutput
 				return null;
 			}
 			var replaced = Ticked.FirstOrDefault(m => _replaced.Contains(m) && Holds(InMod(m), gone));
-			return replaced == null ? $"{gone}, which is no longer in your load order" : $"{gone}, which is in \"{replaced}\" - a mod this run replaces and leaves switched off";
+			return replaced == null ? $"{gone}, which is no longer in the load order" : $"{gone}, which is in \"{replaced}\" - a mod this run replaces and leaves switched off";
 		}
 
 		// The first of a_masters that is off while a tool of this run works after the place of a_kept, in words: that tool
@@ -430,7 +430,7 @@ public static class OldOutput
 			: a_l.ByRun ? $"Made {When(made)} by a run of this setup."
 			: $"Its files are from about {When(made)} (no run of this setup on record built it).");
 		lines.Add(a_l.ChangedSince switch {
-			null => "What changed in your mods since then is not known - whatever did is not in it.",
+			null => "What changed in the mods since then is not known - whatever did is not in it.",
 			{ Count: 0 } => $"Nothing changed in the profile {a_profile} since then, as far as Mod Organizer was watched.",
 			{ } c => $"{c.Count} change{(c.Count == 1 ? "" : "s")} in the profile {a_profile} since then ({LastRuns.Counted(c)}), e.g. " +
 			         string.Join("; ", c.Take(3).Select(x => $"{x.Mod} {x.What}")) + $" - {(c.Count == 1 ? "it is not" : "none of them is")} in it.",
@@ -443,7 +443,7 @@ public static class OldOutput
 			lines.Add($"Built on top of it in this run: {string.Join(", ", a_l.BuiltOnIt)} - {(a_l.BuiltOnIt.Count == 1 ? "it reads" : "they read")} this old output, so what is old in it goes into {(a_l.BuiltOnIt.Count == 1 ? "its" : "their")} new output too.");
 		}
 		lines.Add("In the game: " + m.WhenOld);
-		lines.Add("It was built with the settings its tool had then: a setting you changed in the tool since is not in it.");
+		lines.Add("It was built with the settings its tool had then: a setting changed in the tool since is not in it.");
 		if (!a_l.On) {
 			lines.Add("It is switched off in Mod Organizer now: the run switches it on.");
 		}

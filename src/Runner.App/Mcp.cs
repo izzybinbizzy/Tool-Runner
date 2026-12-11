@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 namespace ToolRunner.App;
 
 // "Tool Runner.exe" mcp: the program as an MCP server (the Model Context Protocol, JSON-RPC 2.0, one message a line on the
-// standard input and output), so a player's AI assistant (Claude Desktop and the other MCP apps) can check a setup, dry-run it,
+// standard input and output), so a player's AI assistant can check a setup, dry-run it,
 // start a run, follow it and stop it - in the player's own words, with no command typed. Each tool is one of the program's own
 // commands with --json, started as a program of its own: the assistant gets exactly what a script gets, and nothing here does
 // a command's work again. A setup answers only when the player allowed it (Settings > Advanced, the setup's "aiControl"); a run

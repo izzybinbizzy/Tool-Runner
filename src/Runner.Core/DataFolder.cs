@@ -251,7 +251,7 @@ public static class DataFolder
 			try {
 				whole = RemoveLeftCopy(a_copy);
 			} catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) {
-				throw new IOException($"{a_what} ({a_why.Message}), and the part already copied could not be removed again ({a_copy}) - delete that folder yourself; your data is still where it was", a_why);
+				throw new IOException($"{a_what} ({a_why.Message}), and the part already copied could not be removed again ({a_copy}) - delete that folder by hand; the data is still where it was", a_why);
 			}
 			throw new IOException(whole ? $"{a_what} ({a_why.Message}) - it is still where it was" :
 				$"{a_what} ({a_why.Message}) - it is still where it was; the part copied was taken away, and what another program put in {a_copy} stays there", a_why);
@@ -311,7 +311,7 @@ public static class DataFolder
 			try {
 				RemoveLeftCopy(to);
 			} catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) {
-				throw new IOException($"the old folder could not be marked as moved ({e.Message}), and the copy could not all be removed again ({to}) - delete what is left of it yourself; your data is still where it was", e);
+				throw new IOException($"the old folder could not be marked as moved ({e.Message}), and the copy could not all be removed again ({to}) - delete what is left of it by hand; the data is still where it was", e);
 			}
 			throw new IOException($"the old folder could not be marked as moved ({e.Message}) - it is still where it was", e);
 		}

@@ -250,7 +250,7 @@ public sealed partial class MainViewModel : Observable
 	// only they can end outside it - their own Mod Organizer left open - which the run notices by itself: no Done to press
 	public bool WaitingInGame { get; set { if (Set(ref field, value)) { OnPropertyChanged(nameof(WaitingOutside)); OnPropertyChanged(nameof(WaitingTitle)); OnPropertyChanged(nameof(WindowTitle)); } } } = true;
 	public bool WaitingOutside => !WaitingInGame;
-	public string WaitingTitle => WindowWords.Word(WaitingInGame ? "Your turn in the game" : "The run waits for you");
+	public string WaitingTitle => WindowWords.Word(WaitingInGame ? "To do in the game" : "The run waits");
 
 	// a new theme: every color a converter picked is picked again from the new one
 	public void Repaint()
@@ -430,10 +430,10 @@ public sealed partial class MainViewModel : Observable
 	{
 		var next = !a_hasSetup ? 0 : !a_checked ? 1 : !a_dried ? 2 : 3;
 		(string Title, string Text)[] steps = [
-			(WindowWords.Word("Make a setup"), WindowWords.Word("Press New setup and pick your Mod Organizer and the profile you play. Its steps are found from Mod Organizer's Executables list, and Find my tools names any tool that is missing.")),
+			(WindowWords.Word("Make a setup"), WindowWords.Word("Press New setup and pick Mod Organizer and the profile to play. Its steps are found from Mod Organizer's Executables list, and Find the tools names any tool that is missing.")),
 			(WindowWords.Word("Check it"), WindowWords.Word("Press Check (F5). Every tool and setting is looked at, and whatever would stop a run is named with what to do about it.")),
 			(WindowWords.Word("Try a dry run"), WindowWords.Word("Press Dry run to see what a run would switch off, what it would build and the room it needs on disk. Nothing is started and nothing is changed.")),
-			(WindowWords.Word("Start"), WindowWords.Word("Press START. Before a setup's first run it lists your tools, each to set up once (Tools, on the left, any time later). Then leave the PC to it: the tools run in order, each output is switched on as it is built, and your profile is put back when the run ends - after a Stop or a failure too.")),
+			(WindowWords.Word("Start"), WindowWords.Word("Press START. Before a setup's first run it lists the tools, each to set up once (Tools, on the left, any time later). The rest needs nobody at the PC: the tools run in order, each output is switched on as it is built, and the profile is put back when the run ends - after a Stop or a failure too.")),
 		];
 		return steps.Select((s, i) => new GuideRow(i < next ? Theme.Glyph("Done") : (i + 1).ToString(InvariantCulture), s.Title, s.Text, i < next ? "good" : i == next ? "" : "muted")).ToList();
 	}
@@ -496,7 +496,7 @@ public sealed partial class MainViewModel : Observable
 	public void DemoNewVersion(string a_version)
 	{
 		_newVersion = a_version;
-		NewVersion = a_version == "" ? "" : WindowWords.F($"{Brand.Name} {a_version} is out (you have {MainWindow.AppVersion}). Its download page has what changed.");
+		NewVersion = a_version == "" ? "" : WindowWords.F($"{Brand.Name} {a_version} is out (this one is {MainWindow.AppVersion}). Its download page has what changed.");
 		OnPropertyChanged(nameof(CanInstallNew));
 	}
 
@@ -507,7 +507,7 @@ public sealed partial class MainViewModel : Observable
 		// switched off in Settings while the look was out: nothing is shown
 		if (newer != null && !ProgramUpdate.IsOff(AppPaths.Data)) {
 			_newVersion = newer;
-			NewVersion = WindowWords.F($"{Brand.Name} {newer} is out (you have {a_current}). Its download page has what changed.");
+			NewVersion = WindowWords.F($"{Brand.Name} {newer} is out (this one is {a_current}). Its download page has what changed.");
 		}
 	}
 	Task RunRestore() => Restore();
@@ -762,7 +762,7 @@ public sealed partial class MainViewModel : Observable
 	// The clean save and the final save are carried out by DevBench in the game; without it ticked in the profile each one is done
 	// by hand, guided step by step. Their rows say so (the profile's mods are read off the window's thread)
 	public static readonly IReadOnlyList<string> DevBenchSteps = ["cleansave", "playsave"];
-	public const string NoDevBench = "DevBench is not enabled in this profile: you will be guided through this step by hand.";
+	public const string NoDevBench = "DevBench is not enabled in this profile: this step is guided by hand.";
 
 	async Task LookForDevBench()
 	{
@@ -825,7 +825,7 @@ public sealed partial class MainViewModel : Observable
 		var oldStale = got.Where(g => g.Section.OutOfDate && Steps.Any(r => r.Key == g.Section.Key && r.UsesOld)).Select(g => StepCatalog.Name(g.Section.Key)).ToList();
 		if (oldStale.Count > 0) {
 			_outOfDate += (_outOfDate == "" ? "" : "\n\n") +
-				WindowWords.F($"Set to use their old output, and your mods changed in Mod Organizer since it was made: {string.Join(", ", oldStale)}. START's preview says what that means for each; \"Build it again\" under the steps has a step built anew.");
+				WindowWords.F($"Set to use their old output, and the mods changed in Mod Organizer since it was made: {string.Join(", ", oldStale)}. START's preview says what that means for each; \"Build it again\" under the steps has a step built anew.");
 		}
 		ShowLastCard();
 	}
@@ -924,9 +924,9 @@ public sealed partial class MainViewModel : Observable
 
 	// the box's text: what happens, then every line of what it means for this tool
 	public string OldOutputText(OldOutput.Look a_look) =>
-		WindowWords.F($"{a_look.Name} will not run. The output it made before (\"{a_look.Mod}\") stays in your game, and the tools after it build on it.") + "\n\n" +
+		WindowWords.F($"{a_look.Name} will not run. The output it made before (\"{a_look.Mod}\") stays in the game, and the tools after it build on it.") + "\n\n" +
 		string.Join("\n\n", OldOutput.Warning(a_look, Setup?.Profile ?? "")) +
-		"\n\n" + WindowWords.Word("You can take this back any time: select the step and press \"Build it again\".");
+		"\n\n" + WindowWords.Word("This can be taken back any time: select the step and press \"Build it again\".");
 
 	// a step set to use its old output, or back to being built (saved at once; the row shows it once it is saved)
 	public async Task SetUseOld(StepRow a_row, bool a_use)
@@ -1109,7 +1109,7 @@ public sealed partial class MainViewModel : Observable
 	}
 
 	public static string CutOff(DateTime a_started, string a_setup) =>
-		WindowWords.F($"The run of {a_started:ddd HH:mm} ({a_setup}) did not finish - your profile may still have outputs switched off.");
+		WindowWords.F($"The run of {a_started:ddd HH:mm} ({a_setup}) did not finish - the profile may still have outputs switched off.");
 
 	public void Say(string a_text, string a_kind = "")
 	{
@@ -1270,7 +1270,7 @@ public sealed partial class MainViewModel : Observable
 			_remindedAt = DateTime.Now;
 		} else if (Waiting != "" && ReminderDue(ReminderMinutes(_run), _remindedAt, DateTime.Now)) {
 			// the same step still waits - said again, every so many minutes as the setup asks
-			Alert?.Invoke(WindowWords.Word(WaitingInGame ? "Still your turn in the game" : "The run still waits for you"), Waiting);
+			Alert?.Invoke(WindowWords.Word(WaitingInGame ? "Still to do in the game" : "The run still waits"), Waiting);
 			_remindedAt = DateTime.Now;
 		}
 		_lastWaiting = Waiting;
@@ -1433,7 +1433,7 @@ public sealed partial class MainViewModel : Observable
 			return false;
 		}
 		if (!OfferTools(setup, tools)) {
-			Say("Not started. Your tools can be set up any time: Tools, on the left of the window.", "");
+			Say("Not started. The tools can be set up any time: Tools, on the left of the window.", "");
 			return false;
 		}
 		UiState.Set(key, true);
@@ -1451,7 +1451,7 @@ public sealed partial class MainViewModel : Observable
 	// too: the run reads the file, and started in that moment it ran with the steps as they stood before the change
 	string? CannotStartAny() =>
 		Engine.Active() != null ? "A run is going already." :
-		Engine.Interrupted() != null ? "The last run did not finish - put your profile back first (the button at the top)." :
+		Engine.Interrupted() != null ? "The last run did not finish - put the profile back first (the button at the top)." :
 		NotYetSaved("started");
 
 	string? NotYetSaved(string a_done) =>
@@ -1695,7 +1695,7 @@ public sealed partial class MainViewModel : Observable
 	{
 		if (Engine.Active() is { } j) {
 			if (Send(j, "stop after")) {
-				Say("It will stop when this step is done, and put your profile back.", "warn");
+				Say("It will stop when this step is done, and put the profile back.", "warn");
 			}
 		} else {
 			Say("No run is going.", "");
@@ -1706,7 +1706,7 @@ public sealed partial class MainViewModel : Observable
 	{
 		if (Engine.Active() is { } j) {
 			if (Send(j, "stop")) {
-				Say("Stopping now: the tool is closed and your profile put back.", "warn");
+				Say("Stopping now: the tool is closed and the profile put back.", "warn");
 			}
 		} else {
 			Say("No run is going.", "");
@@ -1720,7 +1720,7 @@ public sealed partial class MainViewModel : Observable
 				Waiting = "";
 			}
 		} else {
-			Say("No run is waiting for you.", "");
+			Say("No run is waiting.", "");
 		}
 	}
 
@@ -1778,8 +1778,8 @@ public sealed partial class MainViewModel : Observable
 			settled = true;
 		}
 		Restoring = true;
-		Say("Putting your profile back ...", "warn");
-		using var hand = Working(WindowWords.Word("your profile is being put back"));
+		Say("Putting the profile back ...", "warn");
+		using var hand = Working(WindowWords.Word("the profile is being put back"));
 		// its own copy: the records the window reads are shared with the next look
 		try {
 			var r = await Task.Run(() => Runner.Restore(Journal.Load(j.Folder), settled));
@@ -1895,7 +1895,7 @@ public sealed partial class MainViewModel : Observable
 	public static List<string> UpdateLines(IReadOnlyCollection<ToolUpdates.Result> a_res)
 	{
 		var lines = a_res.Where(r => r.Newer).Select(r =>
-			$"Update: {r.Tool} {r.Newest} is out (you have {r.Yours}). Install it by hand from its Mod Page (Settings > Tools > Check tools for updates opens it), then learn the tool's settings again.").ToList();
+			$"Update: {r.Tool} {r.Newest} is out (installed: {r.Yours}). Install it by hand from its Mod Page (Settings > Tools > Check tools for updates opens it), then learn the tool's settings again.").ToList();
 		if (lines.Count == 0 && a_res.Count > 0) {
 			var unasked = a_res.Where(r => r.Problem != null).Sum(r => r.Tools);
 			lines.Add(unasked > 0 ? $"Updates: {unasked} tool(s) could not be checked for a newer version; the others are up to date." : "Updates: every tool is up to date.");
@@ -2145,7 +2145,7 @@ public sealed partial class MainViewModel : Observable
 				Line(spent, $"=== {s.Name} ===");
 				if (s.Key == "cleansave") {
 					// a warning as the log shows one (the pictures show its color)
-					Line(spent + 2.1, RunLog.MarkOf(Level.Warn) + "your followers could not be read before the teleport: DevBench did not answer in time");
+					Line(spent + 2.1, RunLog.MarkOf(Level.Warn) + "the followers could not be read before the teleport: DevBench did not answer in time");
 				}
 				spent += took;
 				Line(spent, $"=== {s.Name} done in {took.ToString("0.0", InvariantCulture)} min ===");
@@ -2167,7 +2167,7 @@ public sealed partial class MainViewModel : Observable
 			}
 		}
 		NowTitle = cur >= 0 ? Steps[cur].Name : "Getting ready";
-		Waiting = a_waiting ? "Load your newest save, wait until you can move, then press Done here." : "";
+		Waiting = a_waiting ? "Load the newest save, wait until the character can move, then press Done here." : "";
 		NowActivity = a_waiting || cur < 0 ? "" : current == "xlodgen" ? "generating terrain LOD" : "painting roads into the terrain LOD";
 		ProgressKnown = !a_waiting && cur >= 0;
 		Progress = current == "xlodgen" ? Math.Min(0.97, now / 17.5) : Math.Min(0.95, now / 1.5);
@@ -2195,7 +2195,7 @@ public sealed partial class MainViewModel : Observable
 	{
 		Demo(false);
 		WaitingInGame = false;
-		Waiting = "Mod Organizer is open and you are using it - the run goes on by itself once you close it.";
+		Waiting = "Mod Organizer is open and in use - the run goes on by itself once it is closed.";
 		NowActivity = "";
 	}
 

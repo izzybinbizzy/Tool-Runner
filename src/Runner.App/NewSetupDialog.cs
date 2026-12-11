@@ -34,7 +34,7 @@ public static class NewSetupDialog
 		};
 		var stack = new StackPanel { Margin = new Thickness(22) };
 		stack.Children.Add(new TextBlock { Text = "NEW SETUP", Style = (Style)a_owner.FindResource("H1"), Margin = new Thickness(0, 0, 0, 6), FontSize = (double)a_owner.FindResource("SizeHeading1") });
-		stack.Children.Add(new TextBlock { Text = "One setup = one Mod Organizer profile. The steps are found from MO2's Executables list; you can switch any off afterwards.",
+		stack.Children.Add(new TextBlock { Text = "One setup = one Mod Organizer profile. The steps are found from MO2's Executables list; any of them can be switched off afterwards.",
 			Style = (Style)a_owner.FindResource("MutedText"), Margin = new Thickness(0, 0, 0, 14) });
 
 		var exe = new TextBox();
@@ -70,7 +70,7 @@ public static class NewSetupDialog
 		stack.Children.Add(note);
 
 		// a step exists only for a tool Mod Organizer's list holds, so this comes before the setup is made
-		var findTools = new Button { Content = "Find my tools ...", Style = (Style)a_owner.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0),
+		var findTools = new Button { Content = "Find the tools ...", Style = (Style)a_owner.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0),
 			ToolTip = "Says which tools Mod Organizer's list holds, which are on this PC but not listed, and where to get the rest" };
 		var toolRows = new StackPanel();
 		stack.Children.Add(findTools);
@@ -192,7 +192,7 @@ public static class NewSetupDialog
 		findTools.Click += async (_, _) => {
 			findTools.IsEnabled = false;
 			toolRows.Children.Clear();
-			note.Text = WindowWords.Word("Looking through your mods and the folders beside Mod Organizer ...");
+			note.Text = WindowWords.Word("Looking through the mods and the folders beside Mod Organizer ...");
 			note.Foreground = Brushes2.Get("Muted");
 			try {
 				var (exeText, inst) = (Typed(), InstanceDir());
@@ -227,7 +227,7 @@ public static class NewSetupDialog
 				// (built after the window loaded: into its language like the rest of it)
 				WindowWords.Tree(toolRows);
 				var missing = rows.Count(r => r.State == ToolFinder.Found.Missing);
-				note.Text = missing == 0 ? WindowWords.Word("Every tool was found.") : WindowWords.F($"{missing} tool(s) not found. A run only needs the ones you use: a step is made for each tool the list holds.");
+				note.Text = missing == 0 ? WindowWords.Word("Every tool was found.") : WindowWords.F($"{missing} tool(s) not found. A run only needs the ones in use: a step is made for each tool the list holds.");
 				var found = rows.Count(r => r.State == ToolFinder.Found.NotListed);
 				if (found > 0) {
 					var add = new Button { Content = WindowWords.F($"Add the {found} found tool(s) to Mod Organizer's list"), Style = (Style)a_owner.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
@@ -302,7 +302,7 @@ public static class NewSetupDialog
 			cancel.IsEnabled = false;
 			import.IsEnabled = false;
 			making = true;
-			note.Text = WindowWords.Word("Looking through your mods for the tools ...");
+			note.Text = WindowWords.Word("Looking through the mods for the tools ...");
 			note.Foreground = Brushes2.Get("Muted");
 			try {
 				var s = await Task.Run(() => SetupMaker.Make(exeText, inst, p, setupName, AppPaths.Data, pat));

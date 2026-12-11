@@ -204,17 +204,17 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	// what it costs, never a dead end
 	static IOException Unreadable(string a_file, Exception a_e)
 	{
-		var what = $"the file that keeps what you changed in Mod Organizer during the run ({a_file}) could not be read ({a_e.Message})";
+		var what = $"the file that keeps what was changed in Mod Organizer during the run ({a_file}) could not be read ({a_e.Message})";
 		if (a_e is System.Text.Json.JsonException) {
 			try {
 				File.Move(a_file, a_file + ".unreadable", true);
 				return new IOException(what + " and was set aside - the profile is not put back now. Put it back again to go ahead " +
-					"without it: what you changed in Mod Organizer during the run may then be undone", a_e);
+					"without it: what was changed in Mod Organizer during the run may then be undone", a_e);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 				// (held: it stays, and the next put-back reads it again)
 			}
 		}
-		return new IOException(what + " - the profile is not put back now and keeps your changes; put it back once that file can be read", a_e);
+		return new IOException(what + " - the profile is not put back now and keeps those changes; put it back once that file can be read", a_e);
 	}
 
 	// A switch of this tool cut off between its record and the expectation that says it. The list tells whether it was

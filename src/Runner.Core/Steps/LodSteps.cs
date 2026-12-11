@@ -602,7 +602,7 @@ public abstract class DynDolodFamily : IStep
 				var newestLog = Files.NewestWrite(logs);
 				if (newestLog != DateTime.MinValue && newestLog < exeTime) {
 					yield return new Issue(Key, true, "DynDOLOD looks unpacked over an older version (its Logs folder is older than its program) - " +
-						"TexGen will refuse to start. Unpack the new version into a new, empty folder (dyndolod.info/Updating), keeping your preset and settings files.");
+						"TexGen will refuse to start. Unpack the new version into a new, empty folder (dyndolod.info/Updating), keeping the preset and settings files.");
 				}
 			}
 		}

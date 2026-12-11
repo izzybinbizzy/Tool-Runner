@@ -364,12 +364,12 @@ public static partial class Files
 	static void MoveLink(string a_link, string a_target)
 	{
 		if (Directory.Exists(a_target) || File.Exists(a_target)) {
-			throw new IOException($"{a_link} is a link to another folder and {a_target} is there already - not moved; move or remove the link yourself");
+			throw new IOException($"{a_link} is a link to another folder and {a_target} is there already - not moved; move or remove the link by hand");
 		}
 		try {
 			Retry(() => Directory.Move(a_link, a_target), true);
 		} catch (IOException e) when ((e.HResult & 0xFFFF) == NotSameDevice) {
-			throw new IOException($"{a_link} is a link to another folder and cannot go to another disk - move or remove the link yourself", e);
+			throw new IOException($"{a_link} is a link to another folder and cannot go to another disk - move or remove the link by hand", e);
 		}
 	}
 

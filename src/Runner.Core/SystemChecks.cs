@@ -95,7 +95,7 @@ public static partial class SystemChecks
 			yield return new Issue("", false, "Steam was closed in the middle of updating or checking Skyrim, so its folder may be half written - start Steam and let it finish first");
 		} else if ((flags & (SteamUpdateWaiting | SteamWorking)) != 0) {
 			yield return new Issue("", false, "Steam has an update waiting for Skyrim - it may start during the run, and a new game version stops SKSE and its plugins until they are updated. " +
-				"Let it finish first if you want it, or hold it back in Steam's settings for the game");
+				"Let it finish first, or hold it back in Steam's settings for the game");
 		}
 	}
 
@@ -108,7 +108,7 @@ public static partial class SystemChecks
 			yield return new Issue("", false, $"this PC has {m.Total:0.#} GB of memory - DynDOLOD and TexGen can run out on a large load order (their FAQ: use their x64 version, " +
 				"let Windows manage the page file, close other programs)");
 		} else if (m.Free < 3) {
-			yield return new Issue("", false, $"only {m.Free:0.#} GB of memory is free right now - close what you do not need before a run (the LOD tools are the usual ones to run out)");
+			yield return new Issue("", false, $"only {m.Free:0.#} GB of memory is free right now - close what is not needed before a run (the LOD tools are the usual ones to run out)");
 		}
 	}
 
@@ -417,7 +417,7 @@ public static partial class SystemChecks
 				"locks the network can hold; a local drive is safer");
 		}
 		if (a_in.CloudFolders.FirstOrDefault(c => Under(a_in.Documents, c)) is { } docs) {
-			yield return new Issue("", false, $"your Documents folder is kept in step by a cloud app ({docs}) - the game's saves and settings are there, " +
+			yield return new Issue("", false, $"the Documents folder is kept in step by a cloud app ({docs}) - the game's saves and settings are there, " +
 				"and a save the cloud app holds or brings back from another PC can break the in-game steps; pause the syncing for the run");
 		}
 		if (a_in.ControlledAccess) {

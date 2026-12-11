@@ -12,7 +12,7 @@ public sealed class CleanSaveStep : IStep
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
 		if (!DevBench.InProfile(a_c.Profile)) {
-			yield return new Issue(Key, false, "DevBench is not in this profile - the clean save will ask you to do the in-game part by hand");
+			yield return new Issue(Key, false, "DevBench is not in this profile - the clean save asks for its in-game part by hand");
 		} else {
 			foreach (var i in InGame.CheckLauncher(a_c, Key, a_s)) yield return i;
 		}
@@ -32,7 +32,7 @@ public sealed class PlaySaveStep : IStep
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
 		if (!DevBench.InProfile(a_c.Profile)) {
-			yield return new Issue(Key, false, "DevBench is not in this profile - the final save will ask you to load and save by hand");
+			yield return new Issue(Key, false, "DevBench is not in this profile - the final save asks for the load and the save by hand");
 		} else {
 			foreach (var i in InGame.CheckLauncher(a_c, Key, a_s)) yield return i;
 		}
@@ -121,7 +121,7 @@ public sealed class GrassStep : IStep
 		$"@echo off\r\nchcp 65001 >nul\r\necho started %DATE% %TIME% > \"{a_outFile}\"\r\n\"{a_exe.Replace("%", "%%", StringComparison.Ordinal)}\" {a_args} >> \"{a_outFile}\" 2>&1\r\n" +
 		$"set TRCODE=%ERRORLEVEL%\r\necho.>> \"{a_outFile}\"\r\necho exit code %TRCODE% >> \"{a_outFile}\"\r\n";
 
-	// What FasterNGIO's window was set to (its settings.ini, learned in "Set up your tools"), as its command line takes it: the
+	// What FasterNGIO's window was set to (its settings.ini, learned in "Set up the tools"), as its command line takes it: the
 	// command line reads none of the window's file, so each choice is passed as its option. Only values the window itself
 	// writes are passed (a hand-edited file cannot slip anything else into the command line); the paths it keeps are left to
 	// Mod Organizer, which gives FasterNGIO the profile's game, plugins and output folder
@@ -925,7 +925,7 @@ public sealed class ShaderStep : IStep
 		}
 		// (no minutes at all is the usual wait: a question cancelled the moment it is asked would end the step on the first crash)
 		var wait = TimeSpan.FromMinutes(a_s.Num("crash_wait_min", 30) is > 0 and var minutes ? minutes : 30);
-		a_ctx.Log.Warn($"waiting up to {wait.TotalMinutes:0} minutes for your answer: Done (the window's button, or the command \"continue\") starts the game again, Stop ends the run");
+		a_ctx.Log.Warn($"waiting up to {wait.TotalMinutes:0} minutes for an answer: Done (the window's button, or the command \"continue\") starts the game again, Stop ends the run");
 		using var asked = CancellationTokenSource.CreateLinkedTokenSource(a_ctx.Cancel);
 		asked.CancelAfter(wait);
 		try {
@@ -1016,7 +1016,7 @@ public sealed class ShaderStep : IStep
 								if (!logFresh && !toldNoLog) {
 									toldNoLog = true;
 									a_ctx.Log.Detail($"no shader log of this start in {string.Join(" or ", logs)} - the compile's end is judged by the game itself (new shaders, its processor use); " +
-										"if your SKSE logs are written elsewhere, name that folder in Settings > Advanced > SKSE log folder");
+										"if the SKSE logs are written elsewhere, name that folder in Settings > Advanced > SKSE log folder");
 								}
 							} else if (sw.Elapsed > TimeSpan.FromMinutes(a_s.Int("sanity_min", 3))) {
 								// never blamed on the shader mod while something else holds the game: what is on screen is named

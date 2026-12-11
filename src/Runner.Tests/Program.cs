@@ -2229,7 +2229,7 @@ public static class Program
 		f.Mod("Old Patch", ("OldPatch.esp", false, ["BaseMod.esp", "Gone.esp"]));
 		With("Old Patch", "synthesis");
 		gate = Runner.CheckStart(new RunRequest(f.SetupFile, f.Data));
-		Check(!gate.Starts && gate.Why.Contains("its old output cannot be used: OldPatch.esp needs Gone.esp, which is no longer in your load order", StringComparison.Ordinal), "a master that is gone: " + gate.Why);
+		Check(!gate.Starts && gate.Why.Contains("its old output cannot be used: OldPatch.esp needs Gone.esp, which is no longer in the load order", StringComparison.Ordinal), "a master that is gone: " + gate.Why);
 		Equal("TR-321", RunnerErrors.Find(gate.Why)?.Code ?? "", "with what to do about it");
 		// (the mod list does not name "Old Patch" yet: the run adds its line and switches it on)
 		With("Output B", "synthesis");
@@ -2322,7 +2322,7 @@ public static class Program
 		Check(gate.Starts, "a master in the overwrite folder is there: " + gate.Why);
 		File.Delete(Path.Combine(f.Overwrite, "InOverwrite.esp"));
 		gate = Runner.CheckStart(new RunRequest(f.SetupFile, f.Data));
-		Check(!gate.Starts && gate.Why.Contains("PatchOnOverwrite.esp needs InOverwrite.esp, which is no longer in your load order", StringComparison.Ordinal), "and one that is nowhere still stops the start: " + gate.Why);
+		Check(!gate.Starts && gate.Why.Contains("PatchOnOverwrite.esp needs InOverwrite.esp, which is no longer in the load order", StringComparison.Ordinal), "and one that is nowhere still stops the start: " + gate.Why);
 		// the profile a run's end leaves is what counts for the game: a master whose mod was switched off after the check
 		// (a command of the setup before the run) is not there, whatever was ticked when the check looked
 		f.Mod("Old Patch", ("OldPatch.esp", false, ["BaseMod.esp"]));
@@ -2806,7 +2806,7 @@ public static class Program
 
 		// A run that lists one output's line, and then meets the mod list held by another program - its next line cannot be
 		// written, nor the first one taken out again - stops at the start with the put-back ON OFFER: the line it wrote is
-		// still there. Once the list is free, "Put my profile back" takes the line out, and the mod's folder is as it was
+		// still there. Once the list is free, "Put the profile back" takes the line out, and the mod's folder is as it was
 		using var k3 = new FakeMo2();
 		k3.Mod("Shared", ("Shared.esp", false, []));
 		k3.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Shared" }), ("texgen", new JsonObject { ["output_mod"] = "Output New" }));
@@ -2851,7 +2851,7 @@ public static class Program
 		Equal(emptyBefore, k.Text("modlist.txt"), "and its new line is gone again");
 
 		// A line the put-back cannot take out again (the mod list held by another program for a moment) is named as not back -
-		// the run and "Put my profile back" then stay on offer -, and the next put-back takes it out
+		// the run and "Put the profile back" then stay on offer -, and the next put-back takes it out
 		using var q = new FakeMo2();
 		q.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
 		q.Mod("Loose", ("Loose.esp", false, []));
@@ -2947,7 +2947,7 @@ public static class Program
 		Check(w.Any(l => l.StartsWith("In the game: ", StringComparison.Ordinal) && l.Contains("the distance shows things that are not there up close", StringComparison.Ordinal)), "what the player sees, for this tool");
 		Check(w.Any(l => l.Contains("the settings its tool had then", StringComparison.Ordinal)) && w.Any(l => l.Contains("switched off in Mod Organizer now: the run switches it on", StringComparison.Ordinal)), "its old settings, and that the run switches it on");
 		var unknown = OldOutput.Warning(look with { ChangedSince = null, ByRun = false, BuiltAgainBefore = [], BuiltOnIt = ["DynDOLOD"], On = true, Step = "texgen", Name = "TexGen" }, "My Profile");
-		Check(unknown.Any(l => l.Contains("no run of this setup on record built it", StringComparison.Ordinal)) && unknown.Any(l => l.StartsWith("What changed in your mods since then is not known", StringComparison.Ordinal)), "what is not known is said as not known");
+		Check(unknown.Any(l => l.Contains("no run of this setup on record built it", StringComparison.Ordinal)) && unknown.Any(l => l.StartsWith("What changed in the mods since then is not known", StringComparison.Ordinal)), "what is not known is said as not known");
 		Check(unknown.Any(l => l.StartsWith("Built on top of it in this run: DynDOLOD - it reads this old output", StringComparison.Ordinal)), "and the tool that builds on it");
 
 		using var f = new FakeMo2();
@@ -4839,7 +4839,7 @@ public static class Program
 		Check(Mo2Control.WhyBusy([], [], [], [], false) == null, "nothing holds it: no words, the tool opens at once");
 		Equal("the game is running (SkyrimSE.exe)", Mo2Control.WhyBusy([], ["SkyrimSE.exe"], [], [], false), "the game");
 		Check(Mo2Control.WhyBusy(["a mod.7z"], ["SkyrimSE.exe"], [], [], false)!.StartsWith("Mod Organizer is downloading", StringComparison.Ordinal), "a download first");
-		Check(Mo2Control.WhyBusy([], [], ["xEdit.exe", "xEdit.exe"], [], false) == "a program you started runs under Mod Organizer (xEdit.exe)", "a program of the player's, named once");
+		Check(Mo2Control.WhyBusy([], [], ["xEdit.exe", "xEdit.exe"], [], false) == "a program started by hand runs under Mod Organizer (xEdit.exe)", "a program of the player's, named once");
 		Check(Mo2Control.WhyBusy([], [], [], null, false)!.StartsWith("Windows would not list", StringComparison.Ordinal), "a look Windows refused is never 'nothing'");
 		Check(Mo2Control.WhyBusy([], [], [], [], true)!.StartsWith("Windows would not list", StringComparison.Ordinal), "nor is a blind one");
 
@@ -5427,7 +5427,7 @@ public static class Program
 	// key - in English and in every shipped language: the second press would only move the focus, never press
 	static void T_NoTwoButtonsShareAnAccessKey()
 	{
-		string[] always = ["_New setup", "_Put my profile back", "Op_en the download page", "Download and _install", "Compact _view", "T_ools", "_Settings", "Pop ou_t"];
+		string[] always = ["_New setup", "_Put the profile back", "Op_en the download page", "Download and _install", "Compact _view", "T_ools", "_Settings", "Pop ou_t"];
 		string[] ready = [.. always, "_Check", "_Dry run", "Run _again from {0}"];
 		string[] running = [.. always, "Stop _after this step", "Stop _now", "_Done"];
 		string[] menu = ["Run _only this step", "Run _from this step", "Run un_til this step", "D_elete this step", "Show h_idden steps ({0})", "Open _settings", "Open the output _mod's folder", "Open the tool's Mod _Page",
@@ -6036,7 +6036,7 @@ public static class Program
 		string[] more = [.. ToolFinder.WhereTexts, .. LodGuide.Words, .. ToolUpdates.SummaryTexts, .. StepCatalog.All.Select(s => s.About), StepCatalog.Info(AddOns.KeyPrefix + "x").About, StepCatalog.RunsAfter,
 			.. StepCatalog.MustPrecede.Select(r => r.Why).Distinct(), "LOD output mods switched off before the first step (one per line)",
 			"{0} (default {1})", "Show setup: {0}", "Settings of {0}", "Run only {0}", "Find in the settings: \"{0}\"", "Most recent save (any character)",
-			"leave it to me (unanswered, the step stops)", "every run", "never", "skip it during the run (it asks in a normal game)",
+			"leave it to the player (unanswered, the step stops)", "every run", "never", "skip it during the run (it asks in a normal game)",
 			"off", "on", "none", "set by the step", "Data folder (setups, runs, backups): {0}", ToolRunner.App.MainWindow.FooterText, "Data folder: {0}",
 			"Advanced", "Shortcuts", "COMMAND LINE", "STEPS > {0}", "This step's command-line settings are on the Advanced page.", "Characters in this profile's saves: {0}", "{0} saves",
 			"No saves yet in {0}", "Reading the saves of this profile ...", "The theme's font", "These settings change:", "Mod Page", "Help page", "the tool's Mod Page"];
@@ -6272,9 +6272,9 @@ public static class Program
 			var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 			if (home != "") {
 				Equal<string?>("a whole drive", StepKit.KeptFolder(Path.GetPathRoot(home)!), "a drive's own root");
-				Equal<string?>("your user folder", StepKit.KeptFolder(home + "\\"), "the player's own folder");
+				Equal<string?>("the user folder", StepKit.KeptFolder(home + "\\"), "the player's own folder");
 				Check(StepKit.KeptFolder(Path.GetDirectoryName(home)!) != null, "a folder that holds it");
-				Equal<string?>("your Downloads folder", StepKit.KeptFolder(Path.Combine(home, "downloads")), "their downloads, however it is spelled");
+				Equal<string?>("the Downloads folder", StepKit.KeptFolder(Path.Combine(home, "downloads")), "their downloads, however it is spelled");
 				Equal<string?>(null, StepKit.KeptFolder(Path.Combine(home, "Downloads", "Modding", "xLODGen Output")), "a folder of its own inside one of them is fine");
 			}
 			Equal<string?>(null, StepKit.KeptFolder(scratch), "and so is the tool's own scratch folder");
@@ -9259,14 +9259,14 @@ public static class Program
 		var said = new List<(string, bool)>();
 		ToolRunner.App.A11y.Heard = (t, i) => said.Add((t, i));
 		try {
-			ToolRunner.App.A11y.Say(null!, "Your turn in the game", true);
+			ToolRunner.App.A11y.Say(null!, "To do in the game", true);
 			ToolRunner.App.A11y.Say(null!, "   ");
 			ToolRunner.App.A11y.Say(null!, new string('x', 900));
 		} finally {
 			ToolRunner.App.A11y.Heard = null;
 		}
 		Equal(2, said.Count, "blank text is never said");
-		Check(said[0].Item2 && said[0].Item1 == "Your turn in the game", "an important line as important");
+		Check(said[0].Item2 && said[0].Item1 == "To do in the game", "an important line as important");
 		Check(said[1].Item1.Length < 620, "a long text is cut for the reader");
 	}
 
@@ -9366,18 +9366,18 @@ public static class Program
 	// everywhere (paths included) - and a name inside an ordinary word is left alone
 	static void T_BugReportMasksThePlayersNames()
 	{
-		var names = new List<(string, string)> { ("Sam-PC", "<this PC>"), ("Sam", "<you>") };
-		Equal(@"C:\Users\<you>\Documents on <this PC>; Samland stays", BugReport.Mask(@"C:\Users\sam\Documents on SAM-PC; Samland stays", names), "whole names, any case");
+		var names = new List<(string, string)> { ("Sam-PC", "<this PC>"), ("Sam", "<player>") };
+		Equal(@"C:\Users\<player>\Documents on <this PC>; Samland stays", BugReport.Mask(@"C:\Users\sam\Documents on SAM-PC; Samland stays", names), "whole names, any case");
 		var realFolder = BugReport.UserFolder;
 		try {
 			// a short user name is never in the names list, but its user folder is masked in every way a path is written
 			BugReport.UserFolder = @"C:\Users\Li";
-			Equal(@"<your user folder>\x, <your user folder>\\y, <your user folder>/z, C:\Users\Lisa stays",
+			Equal(@"<user folder>\x, <user folder>\\y, <user folder>/z, C:\Users\Lisa stays",
 				BugReport.Mask(@"C:\Users\Li\x, C:\\Users\\Li\\y, C:/Users/Li/z, C:\Users\Lisa stays", []), "the user folder, however short its name");
 		} finally {
 			BugReport.UserFolder = realFolder;
 		}
-		Equal(@"""C:\\Users\\<you>\\x""", BugReport.Mask(@"""C:\\Users\\Jos\u00E9\\x""", [("José", "<you>")]), "a name as a JSON file escapes it");
+		Equal(@"""C:\\Users\\<player>\\x""", BugReport.Mask(@"""C:\\Users\\Jos\u00E9\\x""", [("José", "<player>")]), "a name as a JSON file escapes it");
 		using var f = new FakeMo2();
 		var setup = f.WriteSetup(("pandora", new JsonObject()));
 		Check(BugReport.About("1.0", setup).Contains("  on  Pandora", StringComparison.Ordinal), "a step's switch: " + BugReport.About("1.0", setup));
@@ -9407,7 +9407,7 @@ public static class Program
 			}
 			if (e.FullName == "run/log.txt") {
 				// the user folder itself is masked first (a short user name too), so the path reads as the folder's mask
-				var userFolderMasked = text.Contains(@"<your user folder>\Desktop", StringComparison.Ordinal) || text.Contains(@"C:\Users\<you>\Desktop", StringComparison.Ordinal);
+				var userFolderMasked = text.Contains(@"<user folder>\Desktop", StringComparison.Ordinal) || text.Contains(@"C:\Users\<player>\Desktop", StringComparison.Ordinal);
 				Check(userFolderMasked && text.Contains("<this PC>", StringComparison.Ordinal), "the log's path and PC name masked: " + text);
 			}
 			if (e.FullName == "about.txt") {
@@ -9945,10 +9945,10 @@ public static class Program
 				  "steps": [ { "step": "pgpatcher", "on": true, "settings": { "settings": "PBR", "output_mod": "Sam Output" } } ] }
 				""");
 			var named = Setup.Load(source);
-			List<(string Name, string Mask)> names = [("Sam", "<you>"), ("Steps", "<this PC>")];
+			List<(string Name, string Mask)> names = [("Sam", "<player>"), ("Steps", "<this PC>")];
 			var shared = SetupShare.Share(named, "1.0", names);
 			Check(shared.Setup["steps"] is JsonArray { Count: 1 }, "a key that is also a name stays the setup's own key");
-			Equal("<you> Profile", shared.Setup["mo2"]?["profile"]?.ToString(), "a name in a value is masked");
+			Equal("<player> Profile", shared.Setup["mo2"]?["profile"]?.ToString(), "a name in a value is masked");
 			Equal("pgpatcher", shared.Setup["steps"]?[0]?["step"]?.ToString(), "a step's own key is no name");
 			Check(shared.Removed.Any(x => x.Contains("PGPatcher settings set \"PBR\"", StringComparison.Ordinal)), "the settings set it names is the other player's to make: " +
 				string.Join("; ", shared.Removed));
@@ -10222,7 +10222,7 @@ public static class Program
 		var same = new ToolUpdates.Result("dyndolod", "TexGen / DynDOLOD", "3.0", "3.0", false, "https://example.invalid/dyndolod", null, 2);
 		var unasked = new ToolUpdates.Result("pandora", "Pandora", "?", "", false, "https://example.invalid/pandora", "could not ask its page: offline");
 		var lines = ToolRunner.App.MainViewModel.UpdateLines([newer, same]);
-		Check(lines.Count == 1 && lines[0].Contains("Synthesis 0.36 is out (you have 0.35)", StringComparison.Ordinal) && lines[0].Contains("by hand", StringComparison.Ordinal),
+		Check(lines.Count == 1 && lines[0].Contains("Synthesis 0.36 is out (installed: 0.35)", StringComparison.Ordinal) && lines[0].Contains("by hand", StringComparison.Ordinal),
 			"a newer tool is one line with both versions and how it is installed: " + string.Join(" | ", lines));
 		Equal("Updates: every tool is up to date.", string.Join(" | ", ToolRunner.App.MainViewModel.UpdateLines([same])), "nothing newer: one line for all");
 		Check(string.Join(" | ", ToolRunner.App.MainViewModel.UpdateLines([same, unasked])).Contains("1 tool(s) could not be checked", StringComparison.Ordinal), "a tool that could not be asked is never counted as up to date");
@@ -13523,7 +13523,7 @@ public static class Program
 		return missing;
 	}
 
-	// FasterNGIO is one of the tools set up in its window (his ask 2026-11-30, "add faster ngio"): it is listed in Set up your tools
+	// FasterNGIO is one of the tools set up in its window: it is listed in Set up the tools
 	// under its own name, its settings.ini is learned from FasterNGIO's settings folder, and since its command line reads none of
 	// that file, a run passes each choice the window saved as its option - only the values the window itself writes
 	static void T_FasterNgioIsSetUpInItsWindowAndARunUsesWhatItSaved()
@@ -13538,7 +13538,7 @@ public static class Program
 		Check(!ToolSettings.CanLearn(new StepSettings(new JsonObject { ["by"] = "game", ["fasterngio_exe"] = exe })), "not when the game makes the cache");
 		Check(!ToolSettings.CanLearn(new StepSettings(new JsonObject { ["output_mod"] = "x" })), "nor without FasterNGIO's program");
 		var tools = ToolSettings.ToSetUp(setup);
-		Equal("grass", string.Join(", ", tools.Select(t => t.Step)), "listed in Set up your tools (Synthesis has no window there)");
+		Equal("grass", string.Join(", ", tools.Select(t => t.Step)), "listed in Set up the tools (Synthesis has no window there)");
 		Equal("FasterNGIO", tools[0].Name, "under the tool's own name, not the step's");
 		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
 		var w = ToolSettings.WindowOf(mo2, new StepSettings(grass))!;
@@ -13569,7 +13569,7 @@ public static class Program
 		Check(GrassStep.WrapperRefuses(exe, GrassStep.Args(saved, null)) == null, "and nothing of it is refused by the wrapper's own check");
 	}
 
-	// Set up your tools said "left as it is" for xLODGen and Landscape Fixer after both had saved their settings: each keeps them
+	// Set up the tools said "left as it is" for xLODGen and Landscape Fixer after both had saved their settings: each keeps them
 	// in a file outside every folder that was looked at (xLODGen's LOD options in xEdit's Plugins.sseviewsettings in the local
 	// app-data folder, Landscape Fixer's one file per Mod Organizer instance in the app-data folder). Those files are looked at
 	// now and a run may put them in place. Pandora's run gets the patches it was set to (it reads them from the folder it builds
@@ -13668,8 +13668,8 @@ public static class Program
 		Check(!ToolSettings.Scan([outFile], [Path.Combine(f.Root, "Out")]).ContainsKey(outFile), "never a file of the output folder");
 	}
 
-	// A tool set up from Set up your tools while the player has Mod Organizer open (his find 2026-11-30: nothing opened, "even with
-	// keep mo2 open"): the Mod Organizer stays open and the tool is started through it when nothing in the profile has to change,
+	// A tool set up from Set up the tools while the player has Mod Organizer open: that Mod
+	// Organizer stays open and the tool is started through it when nothing in the profile has to change,
 	// and always when Keep MO2 open is on with its Tools menu entry (the companion reads a changed mod list back in). Mod
 	// Organizer's own record of a mod is never learned as a tool's setting
 	static void T_AToolIsSetUpThroughAnOpenModOrganizer()
@@ -15467,8 +15467,8 @@ public static class Program
 			Check(Row("Why") == "" && Row("What to do") == "", "nothing to explain after a run that finished");
 			// a run that was cut off says what to press
 			j.State = RunState.Running;
-			Check(RunSummary.Of(j) is { Kind: "bad", Title: "Did not finish" } cutOff && cutOff.Rows.Any(x => x.Label == "Next" && x.Text.Contains("Put my profile back", StringComparison.Ordinal)), "a run that was cut off");
-			Check(RunSummary.Of(j).Rows.Any(x => x.Label.StartsWith("New output", StringComparison.Ordinal) && x.Text.Contains("switched on once your profile is put back", StringComparison.Ordinal)),
+			Check(RunSummary.Of(j) is { Kind: "bad", Title: "Did not finish" } cutOff && cutOff.Rows.Any(x => x.Label == "Next" && x.Text.Contains("Put the profile back", StringComparison.Ordinal)), "a run that was cut off");
+			Check(RunSummary.Of(j).Rows.Any(x => x.Label.StartsWith("New output", StringComparison.Ordinal) && x.Text.Contains("switched on once the profile is put back", StringComparison.Ordinal)),
 				"its outputs are built, not yet on");
 			j.Undoing = true;
 			Check(RunSummary.Of(j).Rows.Any(x => x.Label.StartsWith("New output", StringComparison.Ordinal) && x.Text.Contains("sets them aside", StringComparison.Ordinal)),
@@ -15626,18 +15626,18 @@ public static class Program
 		var run = ToolRunner.App.MainViewModel.CloseState(true, false, "");
 		Check(run.Kind == "warn" && run.Text == "Closing stops the run", "a run going: closing stops it cleanly");
 		Check(ToolRunner.App.MainViewModel.CloseState(false, true, "").Text.Contains("starting", StringComparison.Ordinal), "a run starting");
-		Equal(("bad", "Do not close yet: your profile is being put back"), ToolRunner.App.MainViewModel.CloseState(true, true, "your profile is being put back"), "the window's own work comes first");
+		Equal(("bad", "Do not close yet: your profile is being put back"), ToolRunner.App.MainViewModel.CloseState(true, true, "the profile is being put back"), "the window's own work comes first");
 		var work = new ToolRunner.App.WorkInHand();
 		int changed = 0, freed = 0;
 		work.Changed += () => ++changed;
 		work.Freed += () => ++freed;
 		Equal("", work.Now, "nothing in hand");
-		var putBack = work.Begin("your profile is being put back");
+		var putBack = work.Begin("the profile is being put back");
 		var learn = work.Begin("DynDOLOD is open to learn its settings");
 		Equal("DynDOLOD is open to learn its settings", work.Now, "the newest is named");
 		learn.Dispose();
 		learn.Dispose();
-		Check(work.Now == "your profile is being put back" && freed == 0, "one ended (let go twice changes nothing): the other is still in hand");
+		Check(work.Now == "the profile is being put back" && freed == 0, "one ended (let go twice changes nothing): the other is still in hand");
 		putBack.Dispose();
 		Check(work.Now == "" && freed == 1 && changed == 4, $"the last one ended: free, said once ({freed}, {changed})");
 	}

@@ -155,7 +155,7 @@ public partial class MainWindow : Window
 			await _vm.LoadLastRunsIfStale();
 		};
 		if (_vm.Setups.Count == 0) {
-			_vm.Say("No setup yet: press New setup and pick your Mod Organizer and profile.", "warn");
+			_vm.Say("No setup yet: press New setup and pick Mod Organizer and the profile.", "warn");
 		}
 		// what changes on its own is said to a screen reader - once the window is up, so the first look at the
 		// last run is not read out as news
@@ -1050,7 +1050,7 @@ public partial class MainWindow : Window
 	// settings typed but not saved: asked before they are thrown away
 	bool LeaveSettings() =>
 		!_panels.ContainsKey("settings") || !SettingsPanel.HasChanges ||
-		Ask.Show(Over("settings"), "Settings not saved", "You changed settings and did not press Save. Leave without saving them?", "Leave without saving", "Keep editing");
+		Ask.Show(Over("settings"), "Settings not saved", "Settings were changed and not saved. Leave without saving them?", "Leave without saving", "Keep editing");
 
 	// the settings window closed without its question: it was asked and answered a line before
 	void CloseSettingsUnasked()
@@ -1201,15 +1201,15 @@ public partial class MainWindow : Window
 		var open = new Button { Content = "Open folder", Style = (Style)FindResource("Ghost"), Margin = new Thickness(0, 0, 8, 0), ToolTip = "This run's folder: its logs and its record" };
 		// one zip for a bug report, names masked; made on the player's press, never sent anywhere
 		var report = new Button { Content = "Bug report ...", Style = (Style)FindResource("Ghost"),
-			ToolTip = "Puts this run's logs, its setup and the versions of everything into one zip, with your Windows name and PC name masked - for a GitHub issue" };
+			ToolTip = "Puts this run's logs, its setup and the versions of everything into one zip, with the Windows name and PC name masked - for a GitHub issue" };
 		report.Click += async (_, _) => {
 			var row = list.SelectedItem as HistoryRow;
 			report.IsEnabled = false;
 			try {
 				var zip = await Task.Run(() => BugReport.Make(AppPaths.Data, row == null ? null : Journal.Load(row.Folder), Path.Combine(AppPaths.Data, "Bug reports"), AppVersion));
 				if (Ask.Show(Over("history"), "Bug report made", WindowWords.F($"It is ready: {Path.GetFileName(zip)}") + "\n\n" + WindowWords.Word(row == null ? "It holds Tool Runner's notes, the setup it ran and the versions of Windows, Mod Organizer, the game and each tool." : "It holds this run's logs and record, the setup it ran and the versions of Windows, Mod Organizer, the game and each tool.") + " " +
-				    WindowWords.Word("Your Windows user name and your PC's name are masked. Nothing was sent anywhere.") + "\n\n" +
-				    WindowWords.Word("To report the bug: open an issue on the program's GitHub page, say what happened and what you expected, and attach this zip."),
+				    WindowWords.Word("The Windows user name and the PC's name are masked. Nothing was sent anywhere.") + "\n\n" +
+				    WindowWords.Word("To report the bug: open an issue on the program's GitHub page, say what happened and what was expected, and attach this zip."),
 				    "Show the zip and open the issue page", "Close")) {
 					System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{zip}\"") { UseShellExecute = true })?.Dispose();
 					if (MainViewModel.OpenPage(BugReport.Issues) is { } why) {
@@ -1224,7 +1224,7 @@ public partial class MainWindow : Window
 		};
 		// asked first; the box names what it does, and a run that cannot be undone says why
 		var undo = new Button { Content = "Undo this run ...", Style = (Style)FindResource("Ghost"), Margin = new Thickness(8, 0, 0, 0),
-			ToolTip = "Puts each output and your mod and plugin lists back as they were before this run - only the last run on that profile" };
+			ToolTip = "Puts each output and the mod and plugin lists back as they were before this run - only the last run on that profile" };
 		undo.Click += async (_, _) => {
 			if (list.SelectedItem is not HistoryRow row) {
 				_vm.Say("Pick a run first.", "warn");
@@ -1242,8 +1242,7 @@ public partial class MainWindow : Window
 					_vm.Say("It cannot be undone: " + e.Message, "bad");
 					return;
 				}
-				if (!Ask.Show(Over("history"), "Undo this run?", WindowWords.Word("Each output goes back to what it was before this run, and your mod and plugin lists too. Mod Organizer closes for it. The mods you " +
-					"ticked, unticked or installed since stay as you left them; a change of order goes back with the lists. This run's outputs stay in its backup."), "Undo the run", "Keep it")) {
+				if (!Ask.Show(Over("history"), "Undo this run?", WindowWords.Word("Each output goes back to what it was before this run, and the mod and plugin lists too. Mod Organizer closes for it. Mods ticked, unticked or installed since stay as they are; a change of order goes back with the lists. This run's outputs stay in its backup."), "Undo the run", "Keep it")) {
 					return;
 				}
 				await _vm.Undo(row.Folder).ConfigureAwait(true);
@@ -1371,7 +1370,7 @@ public partial class MainWindow : Window
 		}
 		UiState.Set("version.seen", AppVersion);
 		if (lines.Count > 0) {
-			Ask.Tell(this, WindowWords.F($"New in {Brand.Name} {AppVersion}"), WindowWords.F($"You had version {before} before.") + "\n\n" + string.Join("\n", lines), "Close");
+			Ask.Tell(this, WindowWords.F($"New in {Brand.Name} {AppVersion}"), WindowWords.F($"The version before was {before}.") + "\n\n" + string.Join("\n", lines), "Close");
 		}
 	}
 
@@ -1379,7 +1378,7 @@ public partial class MainWindow : Window
 	static string InstallText(ProgramUpdate.Release a_release, string a_folder) =>
 		(a_release.Size > 0 ? WindowWords.F($"{Brand.Name} {a_release.Version} ({a_release.Size / 1024.0 / 1024:0.0} MB) is taken from its GitHub release, checked, and put in place of this version in:")
 			: WindowWords.F($"{Brand.Name} {a_release.Version} is taken from its GitHub release, checked, and put in place of this version in:")) + $"\n{a_folder}\n\n" +
-		WindowWords.Word("Your setups, run records and backups are not touched - they stay in the data folder.") + "\n\n" +
+		WindowWords.Word("The setups, run records and backups are not touched - they stay in the data folder.") + "\n\n" +
 		WindowWords.Word("This version's files are set aside beside the new ones until the next start, and every step is taken back if one fails. " +
 		"The program then closes and starts again by itself.");
 
@@ -1477,7 +1476,7 @@ public partial class MainWindow : Window
 		// (settings opened and changed again while the download ran: asked once more - on "keep editing" this window
 		// stays, and the new version starts when the player starts it)
 		if (!LeaveSettings()) {
-			_vm.Say($"{Brand.Name} {a_version} is installed - close this window when you are done here and start it again.", "warn");
+			_vm.Say($"{Brand.Name} {a_version} is installed - close this window and start it again.", "warn");
 			return false;
 		}
 		// What this window remembers goes into its file NOW, before the new version starts. Both programs read and write
@@ -1499,7 +1498,7 @@ public partial class MainWindow : Window
 			if (logWasOut) {
 				ShowTab();
 			}
-			_vm.Say($"{Brand.Name} {a_version} is installed, but this window's settings could not be written just now - close this window and start the new version yourself.", "warn");
+			_vm.Say($"{Brand.Name} {a_version} is installed, but this window's settings could not be written just now - close this window and start the new version by hand.", "warn");
 			return false;
 		}
 		try {
@@ -1599,7 +1598,7 @@ public partial class MainWindow : Window
 			} else {
 				// what the file brought along that starts something was taken out: said once, with what the player sets now
 				_vm.Say(_vm.Setup?.Mo2Exe is { Length: > 0 } ? "Setup imported. Press Check (F5): it names what a step still needs on this PC." :
-					"Setup imported. Set your Mod Organizer and profile in Settings, then press Check (F5): it names what else a step needs.", "good");
+					"Setup imported. Set Mod Organizer and the profile in Settings, then press Check (F5): it names what else a step needs.", "good");
 				Ask.Tell(this, "Setup imported", string.Join("\n", imported), "Close");
 			}
 		}
@@ -1686,16 +1685,16 @@ public partial class MainWindow : Window
 			// even one still starting: closing stops it - the tool closed, the profile put back - or the window stays open
 			var run = Engine.Active();
 			if (_stopping) {
-				_vm.Say("Still stopping the run - the window closes once your profile is back.", "warn");
+				_vm.Say("Still stopping the run - the window closes once the profile is back.", "warn");
 			} else if (Ask.Show(this, run == null ? "A run is starting" : "A run is going",
 				run == null
 					? "Closing the window stops the run as soon as it starts (nothing has been changed yet). The window closes once that is done."
-					: "Closing the window stops the run: the tool it is running is closed and your profile put back, as with Stop now. The window closes once that is done.",
+					: "Closing the window stops the run: the tool it is running is closed and the profile put back, as with Stop now. The window closes once that is done.",
 				"Stop the run and close", "Keep the window open")) {
 				if (run != null && MainViewModel.TrySend(run.Folder, "stop") is { } why) {
 					_vm.Say("The run did not get the stop: " + why + " - the window stays open; close it again to try once more.", "bad");
 				} else {
-					_vm.Say("Stopping the run - the window closes once your profile is back.", "warn");
+					_vm.Say("Stopping the run - the window closes once the profile is back.", "warn");
 					_stopping = true;
 					_ = CloseWhenStopped(run);
 				}

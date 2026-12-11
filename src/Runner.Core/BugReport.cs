@@ -29,8 +29,8 @@ public static class BugReport
 			}
 		}
 		Add(Environment.MachineName, "<this PC>");
-		Add(Path.GetFileName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), "<you>");
-		Add(Environment.UserName, "<you>");
+		Add(Path.GetFileName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), "<player>");
+		Add(Environment.UserName, "<player>");
 		return outList.OrderByDescending(o => o.Item1.Length).ToList();
 	}
 
@@ -43,7 +43,7 @@ public static class BugReport
 	{
 		if (UserFolder.Length > 3) {
 			foreach (var form in new[] { UserFolder, UserFolder.Replace(@"\", @"\\"), UserFolder.Replace('\\', '/') }.Distinct()) {
-				a_text = Regex.Replace(a_text, Regex.Escape(form) + @"(?![\p{L}\p{N}])", "<your user folder>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+				a_text = Regex.Replace(a_text, Regex.Escape(form) + @"(?![\p{L}\p{N}])", "<user folder>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 			}
 		}
 		foreach (var (name, mask) in a_names) {

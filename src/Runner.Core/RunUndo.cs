@@ -207,7 +207,7 @@ public static class RunUndo
 			return null;
 		}
 		if (a_j.Unfinished || ((a_j.InGameAfter || a_j.FinishingUp) && a_j.OwnerAlive)) {
-			return "this run did not finish - put your profile back first";
+			return "this run did not finish - put the profile back first";
 		}
 		if (!LeftSomething(a_j)) {
 			return "this run built nothing to undo";
@@ -217,7 +217,7 @@ public static class RunUndo
 			return $"only the last run can be undone - a later run of \"{later.SetupName}\" changed the same profile or outputs";
 		}
 		if (!Directory.Exists(a_j.SnapshotDir) || !Directory.EnumerateFiles(a_j.SnapshotDir).Any()) {
-			return "this run's copy of your mod and plugin lists is gone";
+			return "this run's copy of the mod and plugin lists is gone";
 		}
 		if (!File.Exists(Path.Combine(a_j.BackupDir, OutputsZip)) && a_j.Parked.Any(p => p.Replaced && !p.PutBack && (!p.IsFolder || p.Moved) && !Directory.Exists(p.To))) {
 			return "this run's backup is gone";

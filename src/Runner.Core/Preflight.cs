@@ -48,7 +48,7 @@ public static class Preflight
 	// in by hand between the two)
 	public static string XLodGenLeftOut(IReadOnlyList<string> a_after) =>
 		$"xLODGen's output is set to stay in its folder, so {string.Join(" and ", a_after)} after it would build without the new terrain LOD " +
-		"(DynDOLOD makes its occlusion from it) - let xLODGen move its output into its mod, or move it in yourself before then";
+		"(DynDOLOD makes its occlusion from it) - let xLODGen move its output into its mod, or move it in by hand before then";
 
 	public static List<Issue> Run(Setup a_setup, Mo2Instance a_mo2, IReadOnlyList<string> a_steps)
 	{
@@ -133,7 +133,7 @@ public static class Preflight
 		}
 		var ow = Files.CountFiles(a_mo2.OverwriteDir);
 		if (ow > 0) {
-			outList.Add(new Issue("", false, $"Mod Organizer's overwrite folder holds {ow} file(s) - the tools will read them as part of your load order"));
+			outList.Add(new Issue("", false, $"Mod Organizer's overwrite folder holds {ow} file(s) - the tools will read them as part of the load order"));
 		}
 		// two mods that put a window of their own in front of a game start (GameMods.cs)
 		outList.AddRange(new[] { FasterArchives.Check(a_setup, profile), Crdw.Check(a_setup, profile), DirAccess.Check(a_setup, profile) }.OfType<Issue>());

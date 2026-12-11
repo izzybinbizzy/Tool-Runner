@@ -91,7 +91,7 @@ public static partial class ToolSettings
 			.Select(kv => $"{kv.Key} {now[kv.Key]} (learned {kv.Value})").ToList();
 		if (diff.Count > 0) {
 			var text = $"{l.Tool} ran with values other than the ones learned from its window: {string.Join(", ", diff.Take(10))}{(diff.Count > 10 ? $" and {diff.Count - 10} more" : "")}" +
-				" - set them in the tool's window and set the tool up again (Tools, on the left of the window) if that is not what you want";
+				" - set them in the tool's window and set the tool up again (Tools, on the left of the window) if that is not intended";
 			a_ctx.Log.Warn(text);
 			a_ctx.Journal.Notes.Add(text);
 		}
@@ -673,7 +673,7 @@ public static partial class ToolSettings
 				undone.Add(record);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or KeyNotFoundException) {
 				throw new StepFailedException($"a mod left on when learning a tool's settings was cut off could not be switched off ({e.Message}) - " +
-					$"close what holds the profile's files and start again (or untick it in Mod Organizer yourself and delete \"{Path.GetFileName(record)}\" beside the setups)");
+					$"close what holds the profile's files and start again (or untick it in Mod Organizer by hand and delete \"{Path.GetFileName(record)}\" beside the setups)");
 			}
 		}
 		if (wrote) {
@@ -684,7 +684,7 @@ public static partial class ToolSettings
 				Files.Delete(record);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 				throw new StepFailedException($"a mod left on when learning a tool's settings was cut off could not be switched off ({e.Message}) - " +
-					$"close what holds the profile's files and start again (or untick it in Mod Organizer yourself and delete \"{Path.GetFileName(record)}\" beside the setups)");
+					$"close what holds the profile's files and start again (or untick it in Mod Organizer by hand and delete \"{Path.GetFileName(record)}\" beside the setups)");
 			}
 		}
 	}
@@ -871,7 +871,7 @@ public static partial class ToolSettings
 				a_log.Detail($"switched on while {tool} is open, as a run has them at its step: {string.Join(", ", earlier)}");
 			}
 			if (withPlugin.Count > 0) {
-				a_log.Warn($"{tool} opens without {string.Join(", ", withPlugin)}, which a run has on at its step: it holds a plugin, so it is not switched on for you - tick it in Mod Organizer if {tool}'s window needs it");
+				a_log.Warn($"{tool} opens without {string.Join(", ", withPlugin)}, which a run has on at its step: it holds a plugin, so it is not switched on - tick it in Mod Organizer if {tool}'s window needs it");
 			}
 		}
 		var started = false;
@@ -903,7 +903,7 @@ public static partial class ToolSettings
 						// Only a companion that took the question and never answered leaves it unknown - the player is told
 						WriteSwitch(a_setup, toolMods, mo2);
 						if (wasOn == null && e is Companion.UnansweredException) {
-							a_log.Warn($"the mod \"{mod}\" may be switched on in Mod Organizer - untick it there if you did not tick it yourself");
+							a_log.Warn($"the mod \"{mod}\" may be switched on in Mod Organizer - untick it there unless it was ticked by hand");
 							a_stillOn?.Invoke(mod);
 						}
 					}
@@ -927,7 +927,7 @@ public static partial class ToolSettings
 			}
 			using var proc = title != null ? control.RunExecutable(title, image, null, a_ct, TimeSpan.FromMinutes(5)) : Mo2Control.Open(OpenFasterNgio(control, window, a_ct), image);
 			started = true;
-			a_log.Say($"{tool} is open - set it up as you want it, save, and close it");
+			a_log.Say($"{tool} is open - set it up, save, and close it");
 			a_opened?.Invoke();
 			while (!proc.HasExited) {
 				a_ct.ThrowIfCancellationRequested();

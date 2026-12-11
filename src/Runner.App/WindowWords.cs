@@ -157,7 +157,7 @@ public static class WindowWords
 						return $"the language file {name} does not read ({problem}): the window stays in English";
 					}
 					Use(words);
-					return $"your language file {name} does not read ({problem}): the window uses the shipped {name} without it";
+					return $"the added language file {name} does not read ({problem}): the window uses the shipped {name} without it";
 				}
 				foreach (var (k, v) in own.Where(p => !string.IsNullOrWhiteSpace(p.Value))) {
 					words[k] = v;
@@ -262,7 +262,7 @@ public static class WindowWords
 		var words = new SortedDictionary<string, string>(StringComparer.Ordinal);
 		if (File.Exists(file)) {
 			// a translator's work is never replaced by an empty file
-			var had = Read(Files.ReadSharedText(file), out var problem) ?? throw new InvalidDataException($"{file} does not read ({problem}): fix it or move it first, so your work is kept");
+			var had = Read(Files.ReadSharedText(file), out var problem) ?? throw new InvalidDataException($"{file} does not read ({problem}): fix it or move it first, so nothing in it is lost");
 			foreach (var (k, v) in had) {
 				words[k] = v ?? "";
 			}

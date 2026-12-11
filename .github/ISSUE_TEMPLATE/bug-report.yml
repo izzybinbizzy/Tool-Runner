@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you for reporting it. The fastest way to an answer: in the program, open History, pick the run, press "Bug report", and attach that zip below. It holds the run's logs, its setup and the versions of everything, with your Windows name and PC name masked. Nothing is ever sent by the program itself.
+        Thank you for reporting it. The fastest way to an answer: in the program, open History, pick the run, press "Bug report", and attach that zip below. It holds the run's logs, its setup and the versions of everything, with the Windows name and PC name masked. Nothing is ever sent by the program itself.
   - type: textarea
     id: what
     attributes:
@@ -17,7 +17,7 @@ body:
   - type: textarea
     id: expected
     attributes:
-      label: What you expected
+      label: What was expected
     validations:
       required: true
   - type: textarea
@@ -39,7 +39,7 @@ body:
   - type: dropdown
     id: game
     attributes:
-      label: Your copy of the game
+      label: The copy of the game
       options:
         - Steam (Special Edition / Anniversary Edition)
         - GOG
@@ -49,9 +49,9 @@ body:
   - type: checkboxes
     id: checked
     attributes:
-      label: Before you post
+      label: Before posting
       options:
-        - label: I pressed Check (F5) and read what it found.
+        - label: Check (F5) was pressed and its findings read.
           required: true
-        - label: I run the newest version of Tool Runner.
+        - label: This is the newest version of Tool Runner.
           required: true

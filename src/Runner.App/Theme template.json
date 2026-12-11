@@ -85,7 +85,7 @@
     },
     "BannerBad": {
       "value": "#FBE3E0",
-      "where": "the 'last run did not finish - Put my profile back' banner across the top"
+      "where": "the 'last run did not finish - Put the profile back' banner across the top"
     },
     "GuidedFill": {
       "value": "#E3EEFB",
@@ -109,7 +109,7 @@
         }
       ],
       "direction": "left to right",
-      "where": "the START / Save / Put my profile back buttons and the progress bar of a running step"
+      "where": "the START / Save / Put the profile back buttons and the progress bar of a running step"
     }
   },
   "windowsAccent": {

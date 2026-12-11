@@ -240,7 +240,7 @@ public static partial class FasterArchives
 		} else {
 			a_ctx.Log.Warn(What + ". Choose in its window; the run starts the game again when that window has closed.");
 		}
-		a_ctx.Log.Simple(repacking ? "Note: Faster Archives is repacking the game's archives - the run goes on when it has finished" : "Waiting for you: " + What + " - it waits for your choice in Faster Archives' window",
+		a_ctx.Log.Simple(repacking ? "Note: Faster Archives is repacking the game's archives - the run goes on when it has finished" : "Waiting for the player: " + What + " - it waits for a choice in Faster Archives' window",
 			repacking ? Level.Warn : Level.Error);
 		if (tools.Count == 0) {
 			a_ctx.Log.Detail("its window has closed already - starting the game again");
@@ -249,7 +249,7 @@ public static partial class FasterArchives
 		// (a part of a minute is a wait like any other; none at all is no wait, and the usual one stands)
 		var limit = TimeSpan.FromMinutes(a_s.Num("offer_wait_min", 30) is > 0 and var wait ? wait : 30);
 		// the band that says the run waits for the player, with no Done to press: the run goes on by itself
-		a_ctx.Activity(a_step, "Faster Archives asks for your choice in its window");
+		a_ctx.Activity(a_step, "Faster Archives asks for a choice in its window");
 		a_ctx.Control.WaitingForPlayer?.Invoke(Asks);
 		var quiet = Stopwatch.StartNew();
 		try {
@@ -323,8 +323,8 @@ public static partial class FasterArchives
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			}
 		}
-		return Skip(a_setup) ? null : new Issue("", false, "Faster Archives is ticked: when it finds archives to repack it closes the game at its start and waits for your choice in its window - " +
-			"the run then waits for you. For a run nobody watches, let it repack once before the run, or " + HowToPass);
+		return Skip(a_setup) ? null : new Issue("", false, "Faster Archives is ticked: when it finds archives to repack it closes the game at its start and waits for a choice in its window - " +
+			"the run then waits for it. For a run nobody watches, let it repack once before the run, or " + HowToPass);
 	}
 }
 
@@ -441,7 +441,7 @@ public static partial class Crdw
 		}
 		var off = File.Exists(Path.Combine(a_profile.Mo2.OverwriteDir, @"SKSE\Plugins\CRDW.dll")) ? InOverwrite : OffForTheRun;
 		return new Issue("", false, off + " The Final save makes its file list again, and this setup does not run the Final save as its last step: " +
-			"at your next game start, answer Yes to its question (or set its Mode to CACHE for that one start).");
+			"at the next game start, answer Yes to its question (or set its Mode to CACHE for that one start).");
 	}
 
 	// Before a game start of the step in hand: a new list at this step's game starts, when the setup asks for one at every
@@ -503,10 +503,10 @@ public static partial class Crdw
 				return null;
 			}
 			return a_commandOnly
-				? Name + ": this setup's command after the run ran after the game last made its cache, and the mod loads that cache without asking - if that command adds, moves or removes game files, set its Mode to CACHE for one game start before you play"
-				: Name + ": its cache is older than what this run changed, and it loads it without asking - set its Mode to CACHE for one game start before you play";
+				? Name + ": this setup's command after the run ran after the game last made its cache, and the mod loads that cache without asking - if that command adds, moves or removes game files, set its Mode to CACHE for one game start before playing on"
+				: Name + ": its cache is older than what this run changed, and it loads it without asking - set its Mode to CACHE for one game start before playing on";
 		}
 		// with its question on, the mod itself asks at the next game start: after a command of the player's own, the answer is theirs
-		return a_changed && s.PopUp && !a_lastWasGame ? Name + ": answer Yes to its question at your next game start - this run changed the game's files after the game last ran" : null;
+		return a_changed && s.PopUp && !a_lastWasGame ? Name + ": answer Yes to its question at the next game start - this run changed the game's files after the game last ran" : null;
 	}
 }

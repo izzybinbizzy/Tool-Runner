@@ -87,7 +87,7 @@ public static class StepKit
 		}
 		if (holds) {
 			throw new StepFailedException($"{a_tool}'s program is inside the mod \"{a_mod}\", which is switched off in this profile - Mod Organizer cannot " +
-				"start a program from a switched-off mod; tick that mod (it holds a plugin, so the program does not switch it on for you)");
+				"start a program from a switched-off mod; tick that mod (it holds a plugin, so the program does not switch it on)");
 		}
 	}
 
@@ -342,13 +342,13 @@ public static class StepKit
 		}
 		var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 		(string Dir, string What)[] kept = [
-			(home, "your user folder"), (Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "your desktop"),
-			(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "your Documents folder"), (home == "" ? "" : Path.Combine(home, "Downloads"), "your Downloads folder"),
-			(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "your Pictures folder"), (Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), "your Music folder"),
-			(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "your Videos folder"), (Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Windows' folder"),
+			(home, "the user folder"), (Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "the desktop"),
+			(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "the Documents folder"), (home == "" ? "" : Path.Combine(home, "Downloads"), "the Downloads folder"),
+			(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "the Pictures folder"), (Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), "the Music folder"),
+			(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "the Videos folder"), (Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Windows' folder"),
 			(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "the Program Files folder"), (Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "the Program Files folder"),
 			(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Windows' program data folder"),
-			(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "your app-data folder"), (Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "your app-data folder"),
+			(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "the app-data folder"), (Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "the app-data folder"),
 		];
 		return kept.FirstOrDefault(k => k.Dir != "" && Files.IsUnder(k.Dir, full)).What;
 	}

@@ -20,5 +20,5 @@ public static class ToolProof
 
 	public static Issue? Newer(string a_step, string a_yours) =>
 		a_yours != "" && ProvenWith.TryGetValue(a_step, out var proven) && ToolUpdates.IsNewer(proven, a_yours) ?
-			new Issue(a_step, false, $"yours is {a_yours}, newer than the {proven} this version was proven with: if a run stops at its window, its newer version may have moved what the run presses") : null;
+			new Issue(a_step, false, $"the installed version is {a_yours}, newer than the {proven} this version was proven with: if a run stops at its window, its newer version may have moved what the run presses") : null;
 }

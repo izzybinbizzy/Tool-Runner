@@ -240,7 +240,7 @@ public abstract class LauncherStep : IStep
 		if (Uia.Boxes(StepKit.PidsOf(a_image)()).FirstOrDefault() is { } box) {
 			// its whole text goes into the log (the failure line keeps it too); the tool is then closed so the profile can be put back
 			throw new StepFailedException($"{a_name} showed a box this step does not know, so the step stopped without answering it (the tool is closed " +
-				$"so your profile can be put back; run {a_name} yourself to see the box again). It said: {box.Text.Trim()}");
+				$"so the profile can be put back; run {a_name} by hand to see the box again). It said: {box.Text.Trim()}");
 		}
 	}
 }
@@ -257,7 +257,7 @@ public sealed class LandscapeFixerStep : LauncherStep
 	// it keeps one settings file per Mod Organizer instance, named after the folder holding that instance's ModOrganizer.ini
 	protected override string SettingsFile(RunContext a_ctx) => SettingsFileOf(a_ctx.Mo2);
 
-	// (its window saves there too: what Set up your tools keeps of it)
+	// (its window saves there too: what Set up the tools keeps of it)
 	public static string SettingsFileOf(Mo2Instance a_mo2) =>
 		Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LandscapeFixer", "instances", InstanceFile(a_mo2.IniPath));
 
@@ -736,7 +736,7 @@ public sealed class PandoraStep : IStep
 	public static string Picks(string a_dir) => Path.Combine(a_dir, "Pandora_Engine", "ActiveMods.json");
 
 	// A run points Pandora at the step's folder, emptied first, so the patches the player set were never there: the newest of
-	// what was saved is put there first - the set Set up your tools kept, the last run's (in the output mod), the one Pandora
+	// what was saved is put there first - the set Set up the tools kept, the last run's (in the output mod), the one Pandora
 	// saved building into the game's Data (Mod Organizer's overwrite). Null: none saved anywhere
 	public static string? NewestPicks(IEnumerable<(string File, DateTime AtUtc)> a_saved) =>
 		a_saved.Where(s => File.Exists(s.File)).OrderByDescending(s => s.AtUtc).Select(s => s.File).FirstOrDefault();
@@ -859,7 +859,7 @@ public sealed class NemesisStep : IStep
 	// the plugin of its PCEA patch, at the top of the game's Data: Nemesis writes its animation list into it where it stands
 	public const string PceaPlugin = "Nemesis PCEA.esp";
 
-	public const string NoneTicked = "Nemesis has no patches ticked - set it up once: tick the patches you use in its window, press Launch and let it finish";
+	public const string NoneTicked = "Nemesis has no patches ticked - set it up once: tick the patches in use in its window, press Launch and let it finish";
 
 	public const string OverwriteHolds = "Mod Organizer's overwrite folder holds behaviour files of an earlier Nemesis run";
 
@@ -907,7 +907,7 @@ public sealed class NemesisStep : IStep
 		}
 	}
 
-	// the patches ticked in its window as a run builds them: the newer of what Nemesis has now and what Set up your tools kept.
+	// the patches ticked in its window as a run builds them: the newer of what Nemesis has now and what Set up the tools kept.
 	// a_on / a_off: the mods the step switches on / off for its start, counted as the run will have them (the check reads the
 	// profile before they are switched)
 	public static List<string> Picked(Setup a_setup, Mo2Instance a_mo2, Profile a_profile, string? a_own, IReadOnlyCollection<string>? a_on = null, IReadOnlyCollection<string>? a_off = null)
@@ -947,7 +947,7 @@ public sealed class NemesisStep : IStep
 		return new[] { Path.Combine(a_mo2.OverwriteDir, rel) }.Concat(mods.Select(m => Path.Combine(a_mo2.ModDir(m), rel))).FirstOrDefault(File.Exists);
 	}
 
-	// the newer of a cache file as Nemesis has it now and the copy Set up your tools kept with the setup (null: neither)
+	// the newer of a cache file as Nemesis has it now and the copy Set up the tools kept with the setup (null: neither)
 	public static string? NewestPicks(Setup a_setup, string? a_live, string a_name)
 	{
 		var saved = new List<(string File, DateTime AtUtc)>();
@@ -1144,7 +1144,7 @@ public sealed class NemesisStep : IStep
 									throw new StepFailedException("Nemesis logged errors: " + err);
 								}
 							}
-							throw new StepFailedException($"Nemesis ended with the code {code} ({what.Replace("Nemesis is ", "")}) and wrote no error line - start it yourself once to see what it says");
+							throw new StepFailedException($"Nemesis ended with the code {code} ({what.Replace("Nemesis is ", "")}) and wrote no error line - start it once by hand to see what it says");
 						}
 					} finally {
 						StepKit.CloseTool(a_ctx, image);

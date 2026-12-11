@@ -84,7 +84,7 @@ public static class ToolsDialog
 		a_went = () => go;
 		var room = SystemParameters.WorkArea;
 		var w = new Window {
-			Owner = a_owner, Title = "Set up your tools", Width = UiState.Fit(UiState.Number("tools.width"), 720, 480, room.Width),
+			Owner = a_owner, Title = "Set up the tools", Width = UiState.Fit(UiState.Number("tools.width"), 720, 480, room.Width),
 			Height = UiState.Fit(UiState.Number("tools.height"), 560, 360, room.Height), MinWidth = UiState.Least(480, room.Width), MinHeight = UiState.Least(360, room.Height),
 			WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Brushes2.Get("Panel"), Foreground = Brushes2.Get("Text"), ResizeMode = ResizeMode.CanResize,
 			ShowInTaskbar = false, FontFamily = (System.Windows.Media.FontFamily)a_owner.FindResource("UiFont"), FontSize = (double)a_owner.FindResource("SizeBody"),
@@ -97,7 +97,7 @@ public static class ToolsDialog
 		var top = new StackPanel();
 		DockPanel.SetDock(top, Dock.Top);
 		dock.Children.Add(top);
-		top.Children.Add(new TextBlock { Text = "SET UP YOUR TOOLS", Style = (Style)a_owner.FindResource("H1"), Margin = new Thickness(0, 0, 0, 6), FontSize = (double)a_owner.FindResource("SizeHeading1") });
+		top.Children.Add(new TextBlock { Text = "SET UP THE TOOLS", Style = (Style)a_owner.FindResource("H1"), Margin = new Thickness(0, 0, 0, 6), FontSize = (double)a_owner.FindResource("SizeHeading1") });
 		top.Children.Add(new TextBlock {
 			Text = (a_beforeFirstRun ? WindowWords.F($"\"{a_setup.Name}\" has not run yet. ") : "") + WindowWords.Word(
 			       "Every tool has settings - which worlds it builds, presets, options. Open a tool here, set it up the way every run should use it, then save " +
@@ -142,7 +142,7 @@ public static class ToolsDialog
 		}
 
 		var turn = new Button { Content = "Set up each in _turn", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(0, 0, 10, 0),
-			ToolTip = "Opens each tool that is not set up yet, one after the other: the next opens when you close the one before" };
+			ToolTip = "Opens each tool that is not set up yet, one after the other: the next opens when the one before is closed" };
 		var start = new Button { Content = a_beforeFirstRun ? "_Continue to the run" : "Close", Style = (Style)a_owner.FindResource("Primary"), Margin = new Thickness(0, 0, 10, 0), IsDefault = true,
 			IsCancel = !a_beforeFirstRun };
 		var notNow = new Button { Content = "Not now", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(0, 0, 10, 0), IsCancel = true };
@@ -187,8 +187,8 @@ public static class ToolsDialog
 			if (opening is not { Stopping: false } o) {
 				return opening != null;
 			}
-			if (!o.StopIfNotOpen() && !Ask.Show(w, WindowWords.F($"Stop waiting for {a_name}?"), WindowWords.F($"{a_name} is open. Its settings are kept once you save and close it there.") + "\n\n" +
-				    WindowWords.F($"If you stop waiting, {a_name} stays open, but nothing it saves is kept with this setup."), "Stop waiting", "Keep waiting")) {
+			if (!o.StopIfNotOpen() && !Ask.Show(w, WindowWords.F($"Stop waiting for {a_name}?"), WindowWords.F($"{a_name} is open. Its settings are kept once they are saved there and it is closed.") + "\n\n" +
+				    WindowWords.F($"Once the waiting is stopped, {a_name} stays open, but nothing it saves is kept with this setup."), "Stop waiting", "Keep waiting")) {
 				return false;
 			}
 			o.Stop();
@@ -212,7 +212,7 @@ public static class ToolsDialog
 			using (a_owner.Working(WindowWords.F($"{a_r.Name} is open to set it up"))) {
 				result = await o.Go(a_setup, a_r.Step,
 					why => Ask.Show(w, WindowWords.F($"{a_r.Name} cannot open yet"), $"{Capital(why)}.\n\n" +
-					                    WindowWords.F($"{a_r.Name} opens through Mod Organizer, and Mod Organizer is closed first - never while that is open. Close it and set the tool up again, or wait here: {a_r.Name} opens by itself once it has ended, and you can stop waiting at any time."),
+					                    WindowWords.F($"{a_r.Name} opens through Mod Organizer, and Mod Organizer is closed first - never while that is open. Close it and set the tool up again, or wait here: {a_r.Name} opens by itself once it has ended, and the waiting can be stopped at any time."),
 					                    "Wait for it", "Not now"),
 					line => w.Dispatcher.BeginInvoke(() => {
 						// (a line that arrives after the opening ended never covers how it ended)
@@ -370,7 +370,7 @@ public static class ToolsDialog
 		dock.Children.Add(tools);
 		w.Loaded += (_, _) => GrowToFit(w, tools, room);
 		w.Content = new Border { Background = Brushes2.Get("Panel"), Child = dock };
-		w.Loaded += (_, _) => A11y.Say(w, WindowWords.Word("Set up your tools") + ". " + (rows.Count == 0 ? WindowWords.Word("None of this setup's switched-on steps has a tool to set up.")
+		w.Loaded += (_, _) => A11y.Say(w, WindowWords.Word("Set up the tools") + ". " + (rows.Count == 0 ? WindowWords.Word("None of this setup's switched-on steps has a tool to set up.")
 			: WindowWords.F($"{rows.Count} tool(s), {rows.Count(r => !r.SetUp)} not set up yet.")), true);
 		return w;
 	}

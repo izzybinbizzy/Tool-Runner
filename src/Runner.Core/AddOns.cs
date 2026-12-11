@@ -31,7 +31,7 @@ public sealed record AddOn(string File, string ModDir, string Name, string Autho
 
 	// what the question to the player says
 	public string Says => $"{Name}, by {Author}.\n\nIt starts:  {ProgramPath}{ProgramSaid}" + (Arguments == "" ? "" : $"\nWith:  {Arguments}") +
-		$"\n\nWhat it writes goes into the add-on's output mod, {Output}. It runs as any program does: this program cannot stop one that writes somewhere else, so allow only an add-on you trust." +
+		$"\n\nWhat it writes goes into the add-on's output mod, {Output}. It runs as any program does: this program cannot stop one that writes somewhere else, so allow only an add-on that is trusted." +
 		(Page == "" ? "" : $"\n\nIts page: {Page}");
 }
 
@@ -118,7 +118,7 @@ public static class AddOns
 		}
 		if (Text(o, "program") is { Length: > 0 } program) {
 			if (!RelativeInside(program) || !program.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) {
-				p.Add("\"program\" must be an .exe inside your mod, written from the mod's folder (for example \"tools/MyPatcher.exe\")");
+				p.Add("\"program\" must be an .exe inside the mod, written from the mod's folder (for example \"tools/MyPatcher.exe\")");
 			} else if (a_modDir != null && !File.Exists(Path.Combine(a_modDir, program))) {
 				p.Add($"\"program\" names {program}, which is not in the mod");
 			}
@@ -251,7 +251,7 @@ public sealed class AddOnStep(string a_key) : IStep
 		}
 		var addOn = AddOns.Read(file, modDir)!;
 		if (addOn.Hash != a_s.Str("sha") && Setup.Bool(a_c.Setup.Root, AddOns.NoAskSetting) != true) {
-			yield return new Issue(Key, true, "its add-on file or the program it starts changed since you allowed it: look at it again in Settings > Tools > ADD-ONS");
+			yield return new Issue(Key, true, "its add-on file or the program it starts changed since it was allowed: look at it again in Settings > Tools > ADD-ONS");
 		}
 		if (a_c.States.TryGetValue(Path.GetFileName(modDir), out var state) && state != '+') {
 			yield return new Issue(Key, true, $"the mod that holds it, {Path.GetFileName(modDir)}, is switched off in this profile");
@@ -274,7 +274,7 @@ public sealed class AddOnStep(string a_key) : IStep
 		}
 		// the file as it stands now is what starts: changed since the pre-check, it is not what the player allowed
 		if (addOn.Hash != a_s.Str("sha") && Setup.Bool(a_ctx.Setup.Root, AddOns.NoAskSetting) != true) {
-			throw new StepFailedException("its add-on file or the program it starts changed since you allowed it: look at it again in Settings > Tools > ADD-ONS");
+			throw new StepFailedException("its add-on file or the program it starts changed since it was allowed: look at it again in Settings > Tools > ADD-ONS");
 		}
 		var output = a_s.OutputMod ?? throw new StepFailedException("no output mod is set");
 		var image = Path.GetFileName(addOn.ProgramPath);
@@ -315,7 +315,7 @@ public sealed class AddOnStep(string a_key) : IStep
 				return true;
 			}
 			if (a_nothingIsFine) {
-				var said = $"{StepCatalog.Name(a_step)} wrote nothing through Mod Organizer, so what it made is where you told it to go. {a_mod} stays as it was.";
+				var said = $"{StepCatalog.Name(a_step)} wrote nothing through Mod Organizer, so what it made is where it was told to go. {a_mod} stays as it was.";
 				a_ctx.Log.Warn(said);
 				a_ctx.Log.Simple("Note: " + said, Level.Warn);
 				return false;

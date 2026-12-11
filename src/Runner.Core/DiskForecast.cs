@@ -174,10 +174,10 @@ public sealed class DiskForecast
 				var bytes = !Directory.Exists(saves) ? 0 : new DirectoryInfo(saves).EnumerateFiles()
 					.Where(x => x.Extension.Equals(".ess", StringComparison.OrdinalIgnoreCase) || x.Extension.Equals(".skse", StringComparison.OrdinalIgnoreCase)).Sum(x => x.Length);
 				if (bytes > 0) {
-					Add(backup, new Part("", "the copy of your saves made before the game starts", bytes, false));
+					Add(backup, new Part("", "the copy of the saves made before the game starts", bytes, false));
 				}
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException) {
-				f.NotMeasured.Add($"your saves could not be measured ({e.Message})");
+				f.NotMeasured.Add($"the saves could not be measured ({e.Message})");
 			}
 		}
 		return f;

@@ -421,7 +421,7 @@ public static class Cli
 			return Print(Reports.Updates(setup, res), res.Any(r => r.Newer) ? 4 : 0);
 		}
 		foreach (var r in res) {
-			Console.WriteLine($"{(r.Newer ? "NEWER " : "      ")}  {r.Tool}: yours {r.Yours}, its page {r.Newest}{(r.Problem == null ? "" : " - " + r.Problem)}  {r.Page}");
+			Console.WriteLine($"{(r.Newer ? "NEWER " : "      ")}  {r.Tool}: installed {r.Yours}, its page {r.Newest}{(r.Problem == null ? "" : " - " + r.Problem)}  {r.Page}");
 		}
 		return res.Any(r => r.Newer) ? 4 : 0;
 	}

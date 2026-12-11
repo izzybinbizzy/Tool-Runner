@@ -194,7 +194,7 @@ public interface IGuide
 public sealed class NoGuide : IGuide
 {
 	public void Ask(string a_step, string a_text, CancellationToken a_ct) =>
-		throw new StepFailedException("this step needs your hands in the game and nobody can answer here: " + a_text);
+		throw new StepFailedException("this step needs a player in the game and nobody can answer here: " + a_text);
 }
 
 // the guide over the run's command file: the journal says what is asked, the window writes "continue"
@@ -339,7 +339,7 @@ public sealed class Toggle : IDisposable
 		}
 		if (theirs.Count > 0) {
 			var expected = _ctx.Profile.OursNow();
-			_ctx.Log.Detail($"kept what you changed in Mod Organizer during {_label}: " + string.Join(", ", theirs.Select(p => (p.Value == '+' ? "on " : "off ") + p.Key)));
+			_ctx.Log.Detail($"kept what was changed in Mod Organizer during {_label}: " + string.Join(", ", theirs.Select(p => (p.Value == '+' ? "on " : "off ") + p.Key)));
 			_ctx.MarksLeft.Clear();
 			Runner.ReapplyTheirs(_ctx, theirs, marks);
 			_ctx.Profile.OursBack(expected);

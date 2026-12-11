@@ -301,7 +301,7 @@ public partial class MainWindow
 		System.Windows.Automation.AutomationProperties.SetName(bar, "Run progress");
 		// Stop is there only while a run goes: greyed out with no run, it read as a button that does nothing
 		var stop = new Button { Content = "Stop _now", Style = (Style)FindResource("Danger"), HorizontalAlignment = HorizontalAlignment.Left, Command = _vm.StopNowCommand,
-			ToolTip = "Closes the tool at once and puts your profile back", Margin = new Thickness(0, 0, 8, 0) };
+			ToolTip = "Closes the tool at once and puts the profile back", Margin = new Thickness(0, 0, 8, 0) };
 		stop.SetBinding(IsEnabledProperty, nameof(MainViewModel.IsRunning));
 		stop.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(MainViewModel.IsRunning)) { Converter = new BooleanToVisibilityConverter() });
 		var main = new Button { Content = "Main window", Style = (Style)FindResource("Ghost"), ToolTip = "Closes the compact view and brings the main window back" };

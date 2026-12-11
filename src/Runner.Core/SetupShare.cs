@@ -272,7 +272,7 @@ public static partial class SetupShare
 		s.Save(dst);
 		var lines = new List<string> { "setup written: " + dst };
 		if (a_for != null) {
-			lines.Add($"it runs your Mod Organizer ({a_for.Mo2Exe}) and the profile {a_for.Profile}");
+			lines.Add($"it runs this Mod Organizer ({a_for.Mo2Exe}) and the profile {a_for.Profile}");
 		}
 		if (renamed > 0) {
 			lines.Add($"{renamed} output mod name(s) made for the profile \"{was}\" are named after {a_for!.Profile} now");

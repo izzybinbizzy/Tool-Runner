@@ -76,8 +76,8 @@
       <Border Background="{DynamicResource BannerBad}" BorderBrush="{DynamicResource Bad}" BorderThickness="0,0,0,1" Padding="20,10"
               Visibility="{Binding Interrupted, Converter={StaticResource NotEmpty}}">
         <DockPanel>
-          <Button DockPanel.Dock="Right" Content="_Put my profile back" Style="{StaticResource Primary}" Command="{Binding RestoreCommand}"
-                  AutomationProperties.HelpText="Puts every output and your load order back as before the run that did not finish"/>
+          <Button DockPanel.Dock="Right" Content="_Put the profile back" Style="{StaticResource Primary}" Command="{Binding RestoreCommand}"
+                  AutomationProperties.HelpText="Puts every output and the load order back as before the run that did not finish"/>
           <TextBlock Text="{Binding Interrupted}" Foreground="{DynamicResource Text}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,16,0"/>
         </DockPanel>
       </Border>
@@ -89,7 +89,7 @@
           <Button DockPanel.Dock="Right" Content="Op_en the download page" Style="{StaticResource Ghost}" Command="{Binding OpenNewVersionCommand}" Margin="8,0,0,0"/>
           <Button DockPanel.Dock="Right" Content="Download and _install" Style="{StaticResource Primary}" Click="InstallNew_Click"
                   Visibility="{Binding CanInstallNew, Converter={StaticResource Vis}}"
-                  ToolTip="Takes the new version from its GitHub release, checks it, and puts it in place of this one. Your setups, run records and backups are not touched."/>
+                  ToolTip="Takes the new version from its GitHub release, checks it, and puts it in place of this one. The setups, run records and backups are not touched."/>
           <TextBlock Text="{Binding NewVersion}" Foreground="{DynamicResource Text}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,16,0"/>
         </DockPanel>
       </Border>
@@ -140,11 +140,11 @@
         </DockPanel>
         <DockPanel DockPanel.Dock="Bottom" Margin="4,8,4,0">
           <Button x:Name="UseOldButton" DockPanel.Dock="Right" Content="{Binding UseOldLabel}" Style="{StaticResource Ghost}" Click="UseOld_Click" Margin="10,0,0,0" VerticalAlignment="Center"
-                  ToolTip="The selected step is not run and the output its tool made before stays in your game. A box says first exactly what that means for this tool. Pressed again, the step is built anew."/>
+                  ToolTip="The selected step is not run and the output its tool made before stays in the game. A box says first exactly what that means for this tool. Pressed again, the step is built anew."/>
           <TextBlock Text="Drag a step to move it. Double-click for its settings, right-click for more." Style="{StaticResource MutedText}" VerticalAlignment="Center" TextWrapping="Wrap"/>
         </DockPanel>
         <Grid>
-        <TextBlock Text="No steps yet: press New setup at the top and pick your Mod Organizer and profile - the steps are found from its Executables list."
+        <TextBlock Text="No steps yet: press New setup at the top and pick Mod Organizer and the profile - the steps are found from its Executables list."
                    Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="16" Panel.ZIndex="1" IsHitTestVisible="False"
                    Visibility="{Binding Steps.Count, Converter={StaticResource ZeroVis}}"/>
         <ListBox x:Name="StepList" ItemsSource="{Binding Steps}" SelectedItem="{Binding SelectedStep}" Background="Transparent" Padding="0"
@@ -289,9 +289,9 @@
                     <TextBlock Text="START" Foreground="{DynamicResource OnAccent}"/>
                   </Button>
                   <Button Content="Stop _after this step" Style="{StaticResource Ghost}" Command="{Binding StopAfterCommand}" Margin="0,0,8,8"
-                          Visibility="{Binding IsRunning, Converter={StaticResource Vis}}" ToolTip="Lets the running step finish, then puts your profile back"/>
+                          Visibility="{Binding IsRunning, Converter={StaticResource Vis}}" ToolTip="Lets the running step finish, then puts the profile back"/>
                   <Button Content="Stop _now" Style="{StaticResource Danger}" Command="{Binding StopNowCommand}" Margin="0,0,8,8"
-                          Visibility="{Binding IsRunning, Converter={StaticResource Vis}}" ToolTip="Closes the tool at once and puts your profile back"/>
+                          Visibility="{Binding IsRunning, Converter={StaticResource Vis}}" ToolTip="Closes the tool at once and puts the profile back"/>
               <!-- the last run failed or was stopped: run it again from the step it stopped at -->
               <Button Content="{Binding RetryText}" Style="{StaticResource Ghost}" Command="{Binding RetryCommand}" Margin="0,0,8,8"
                       Visibility="{Binding RetryFrom, Converter={StaticResource NotEmpty}}"
@@ -303,7 +303,7 @@
               <!-- a new game: no save to keep clean, so the clean save and the final save are left out (kept in the setup) -->
               <CheckBox Content="New game" IsChecked="{Binding NewGame}" IsEnabled="{Binding CanStart}" Visibility="{Binding IsRunning, Converter={StaticResource HideWhen}}" VerticalAlignment="Center" Margin="8,0,0,8"
                         Foreground="{DynamicResource Text}" AutomationProperties.Name="New game"
-                        ToolTip="Tick this when you will start a new character after the run: there is no save to keep clean, so the clean save and the final save are left out. Untick it once you play on an existing save."/>
+                        ToolTip="Tick this for a new character after the run: there is no save to keep clean, so the clean save and the final save are left out. Untick it when playing on with an existing save."/>
                 </WrapPanel>
               </StackPanel>
             </Grid>
@@ -314,8 +314,8 @@
                 <Button DockPanel.Dock="Right" Content="_Done" Style="{StaticResource Primary}" Command="{Binding ContinueCommand}" Margin="12,0,0,0"
                         Visibility="{Binding WaitingInGame, Converter={StaticResource Vis}}"/>
                 <StackPanel>
-                  <TextBlock Text="YOUR TURN IN THE GAME" Style="{StaticResource H2}" Margin="0,0,0,4" Visibility="{Binding WaitingInGame, Converter={StaticResource Vis}}"/>
-                  <TextBlock Text="THE RUN WAITS FOR YOU" Style="{StaticResource H2}" Margin="0,0,0,4" Visibility="{Binding WaitingOutside, Converter={StaticResource Vis}}"/>
+                  <TextBlock Text="TO DO IN THE GAME" Style="{StaticResource H2}" Margin="0,0,0,4" Visibility="{Binding WaitingInGame, Converter={StaticResource Vis}}"/>
+                  <TextBlock Text="THE RUN WAITS" Style="{StaticResource H2}" Margin="0,0,0,4" Visibility="{Binding WaitingOutside, Converter={StaticResource Vis}}"/>
                   <TextBlock Text="{Binding Waiting}" TextWrapping="Wrap"/>
                 </StackPanel>
               </DockPanel>
