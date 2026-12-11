@@ -90,7 +90,7 @@ public static class Preflight
 		}
 		outList.AddRange(SharedOutputs(a_setup, a_steps));
 		// a folder on a drive that is unplugged or was never there: the first tool would end before its old output could be put away
-		foreach (var (what, dir) in a_setup.Folders(true).Where(f => Path.IsPathFullyQualified(f.Dir) && Path.GetPathRoot(f.Dir) is { Length: > 0 } root && !Directory.Exists(root))) {
+		foreach (var (what, dir) in a_setup.Folders(a_steps).Where(f => Path.IsPathFullyQualified(f.Dir) && Path.GetPathRoot(f.Dir) is { Length: > 0 } root && !Directory.Exists(root))) {
 			outList.Add(new Issue("", true, $"{what} is on a drive that is not there: {dir}"));
 		}
 		var control = new Mo2Control(a_mo2, a_setup.Profile, RunLog.Null);
@@ -127,7 +127,7 @@ public static class Preflight
 				") - each is the same as the finished file beside it; remove its row in Mod Organizer's Downloads tab, or MO2 resumes it at every start"));
 		}
 		var pc = SystemChecks.Run(a_mo2, profile, new[] { ("the game", a_mo2.GameDir), ("Mod Organizer's instance", a_mo2.BaseDir), ("Mod Organizer's mods", a_mo2.ModsDir),
-			("Mod Organizer's overwrite", a_mo2.OverwriteDir) }.Concat(a_setup.Folders(true)));
+			("Mod Organizer's overwrite", a_mo2.OverwriteDir) }.Concat(a_setup.Folders(a_steps)));
 		if (control.Running && !pc.Any(i => i.Blocking && i.Text.StartsWith(SystemChecks.UnreadableText, StringComparison.Ordinal))) {
 			outList.Add(new Issue("", false, "Mod Organizer is open - the run will close it"));
 		}

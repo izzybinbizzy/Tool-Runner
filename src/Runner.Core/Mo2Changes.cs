@@ -89,9 +89,13 @@ public static class Mo2Changes
 	// counts only when two reads in a row agree and it is not empty (MO2 always writes its first line) - else no look at all
 	public static TimeSpan BetweenReads { get; set; } = TimeSpan.FromMilliseconds(60);
 
+	// the offline tests' writer, once the first read is made
+	public static Action? AfterFirstRead { get; set; }
+
 	public static byte[] ReadWhole(string a_file, string a_profile)
 	{
 		var last = Files.ReadShared(a_file);
+		AfterFirstRead?.Invoke();
 		for (var i = 0; i < 5; ++i) {
 			// (time between the first two reads as well: a list its writer is half way through reads the same twice at once)
 			Thread.Sleep(i == 0 ? BetweenReads : TimeSpan.FromMilliseconds(200));

@@ -183,10 +183,11 @@ public static class AddOns
 	// output from before is no clash. Asked when the player allows it: a setup keeps the output's name from then on
 	public static string? OutputTaken(Mo2Instance a_mo2, Setup a_setup, AddOn a_addOn)
 	{
-		var name = SetupMaker.OutputName(Setup.Str(a_setup.Root, "outputPattern") ?? "{output} - {profile}", a_addOn.Output, a_setup.Profile);
-		if (a_setup.StepSettings(a_addOn.Key) is { } had && string.Equals(new StepSettings(had).OutputMod, name, StringComparison.OrdinalIgnoreCase)) {
+		// one in the setup already keeps the output it has there (AddToSetup), whatever its new file would name
+		if (a_setup.StepSettings(a_addOn.Key) is { } had && Setup.Str(had, "output_mod") is { Length: > 0 }) {
 			return null;
 		}
+		var name = SetupMaker.OutputName(Setup.Str(a_setup.Root, "outputPattern") ?? "{output} - {profile}", a_addOn.Output, a_setup.Profile);
 		var dir = a_mo2.ModDir(name);
 		return Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any(e => !Path.GetFileName(e).Equals("meta.ini", StringComparison.OrdinalIgnoreCase)) ? name : null;
 	}
@@ -205,7 +206,9 @@ public static class AddOns
 			}
 			had["file"] = a_addOn.File;
 			had["sha"] = a_addOn.Hash;
-			had["output_mod"] ??= SetupMaker.OutputName(pattern, a_addOn.Output, a_profile);
+			if (Setup.Str(had, "output_mod") is not { Length: > 0 }) {
+				had["output_mod"] = SetupMaker.OutputName(pattern, a_addOn.Output, a_profile);
+			}
 			if (Setup.Num(had, "deadline_min") is not { } minutes || minutes < a_addOn.Minutes) {
 				had["deadline_min"] = a_addOn.Minutes;
 			}

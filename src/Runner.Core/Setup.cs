@@ -237,8 +237,9 @@ public sealed class Setup
 			Steps.Any(s => s.On) ? "only the save steps are switched on, and they are left out for a new game" : "every step is switched off");
 		var dup = Steps.GroupBy(s => s.Key).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
 		if (dup.Count > 0) p.Add("a step is listed twice: " + string.Join(", ", dup));
-		// SnowFixer and AutoBlend are no longer supported: Landscape Fixer, by the same author, replaced both
-		foreach (var gone in Steps.Select(s => s.Key).Where(k => k is "snowfixer" or "autoblend").Distinct()) {
+		// SnowFixer and AutoBlend are no longer supported: Landscape Fixer, by the same author, replaced both (hidden, such a step
+		// is out of every run already)
+		foreach (var gone in Steps.Where(s => !s.Hidden).Select(s => s.Key).Where(k => k is "snowfixer" or "autoblend").Distinct()) {
 			p.Add($"{(gone == "snowfixer" ? "SnowFixer" : "AutoBlend")} is no longer supported - Landscape Fixer replaced it: add Landscape Fixer and take this step out");
 		}
 		// A setup file comes from anywhere (a guide, a Discord). What it gives as a mod's name is joined to Mod Organizer's mods
@@ -388,11 +389,11 @@ public sealed class Setup
 		return gone;
 	}
 
-	// the folders the setup itself names (empty ones included): its backups, its scratch, each step's output (a_running: only the
-	// steps a run would run - not one switched off, nor a save step left out for a new game)
-	public IEnumerable<(string What, string Dir)> Folders(bool a_running = false) =>
+	// the folders the setup itself names (empty ones included): its backups, its scratch, each step's output (a_steps: of those
+	// steps only)
+	public IEnumerable<(string What, string Dir)> Folders(IReadOnlyCollection<string>? a_steps = null) =>
 		new[] { ("the backup folder", BackupDir), ("the scratch folder", Str(Root, "scratch") ?? "") }
-			.Concat((a_running ? EnabledSteps : Steps).Select(s => ($"{s.Key}'s output folder", Str(s.Settings, "output_dir") ?? "")));
+			.Concat(Steps.Where(s => a_steps == null || a_steps.Contains(s.Key)).Select(s => ($"{s.Key}'s output folder", Str(s.Settings, "output_dir") ?? "")));
 
 	public void Save(string? a_file = null)
 	{

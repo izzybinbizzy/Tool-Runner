@@ -96,10 +96,14 @@ public static class UiState
 		return s_state;
 	}
 
+	// what the file keeps was read after all, later than the start: what the window took from it then is asked for again
+	public static event Action? Recovered;
+
 	// What a file that was held at the start keeps, taken in before anything is written over it: the sizes, the font and
 	// the rest would be gone for good, replaced by the one thing that changed since. What was set since stands. False: still held
 	static bool TakeIn()
 	{
+		var took = false;
 		lock (Gate) {
 			if (!s_unread) {
 				return true;
@@ -118,8 +122,12 @@ public static class UiState
 			foreach (var (key, value) in kept ?? []) {
 				if (!state.ContainsKey(key)) {
 					state[key] = value?.DeepClone();
+					took = true;
 				}
 			}
+		}
+		if (took) {
+			Recovered?.Invoke();
 		}
 		return true;
 	}

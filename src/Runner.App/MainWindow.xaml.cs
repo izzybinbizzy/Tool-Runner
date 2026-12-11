@@ -1237,11 +1237,14 @@ public partial class MainWindow : Window
 		// asked first; the box names what it does, and a run that cannot be undone says why
 		var undo = new Button { Content = "Undo this run ...", Style = (Style)FindResource("Ghost"), Margin = new Thickness(8, 0, 0, 0),
 			ToolTip = "Puts each output and the mod and plugin lists back as they were before this run - only the last run on that profile" };
+		// one press at a time: another run picked while the first press still looks or works switches the button on no sooner
+		var undoing = false;
 		undo.Click += async (_, _) => {
 			if (list.SelectedItem is not HistoryRow row) {
 				_vm.Say("Pick a run first.", "warn");
 				return;
 			}
+			undoing = true;
 			undo.IsEnabled = false;
 			try {
 				try {
@@ -1259,6 +1262,7 @@ public partial class MainWindow : Window
 				}
 				await _vm.Undo(row.Folder).ConfigureAwait(true);
 			} finally {
+				undoing = false;
 				undo.IsEnabled = list.SelectedItem != null;
 			}
 		};
@@ -1268,7 +1272,8 @@ public partial class MainWindow : Window
 		buttons.Children.Add(undo);
 		open.IsEnabled = undo.IsEnabled = false;
 		list.SelectionChanged += (_, _) => {
-			open.IsEnabled = undo.IsEnabled = list.SelectedItem != null;
+			open.IsEnabled = list.SelectedItem != null;
+			undo.IsEnabled = list.SelectedItem != null && !undoing;
 			if (list.SelectedItem is HistoryRow r) {
 				var p = MainViewModel.LogFile(r.Folder, _vm.DetailedLog);
 				try {

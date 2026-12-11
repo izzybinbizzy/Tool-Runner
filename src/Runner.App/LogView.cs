@@ -141,6 +141,9 @@ public sealed class LogView : RichTextBox
 		}
 		_all.Remove(0, drop);
 		FoundAt = FoundAt >= drop ? FoundAt - drop : -1;
+		// (the longest line may have gone with the cut: the page is as wide as what is left needs)
+		_longest = _lines.Max(l => l.Line.Inlines.FirstInline is Run r ? Cells(r.Text) : 0);
+		FitPage();
 	}
 
 	// the words at a_at selected and brought into view

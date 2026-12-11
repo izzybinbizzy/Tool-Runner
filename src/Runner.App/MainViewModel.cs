@@ -328,7 +328,8 @@ public sealed partial class MainViewModel : Observable
 		}
 		// (a few ticks in a row are one look)
 		await Task.Delay(250);
-		if (asked != _planAsked) {
+		// (another tab picked or a run begun meanwhile: it is asked for again when the tab shows or the run ends)
+		if (asked != _planAsked || !PlanShown || IsRunning) {
 			return;
 		}
 		var asItIs = setup.Clone();
@@ -339,7 +340,7 @@ public sealed partial class MainViewModel : Observable
 			// (whatever stopped it is said: this work is watched by nobody else)
 			cards = [new(WindowWords.Word("PLAN"), WindowWords.Format("What the next run will do could not be worked out: {0}", e.Message), "warn")];
 		}
-		if (asked == _planAsked) {
+		if (asked == _planAsked && !IsRunning) {
 			_planStale = false;
 			Plan = cards;
 		}
@@ -745,11 +746,14 @@ public sealed partial class MainViewModel : Observable
 		_checkedClean = _dried = false;
 		ShowLastCard();
 		if (SelectedSetup == null) {
+			Estimate();
 			ShowGuide();
 			return;
 		}
 		var read = a_read ?? ReadOff(SelectedSetup.File);
 		if (read.Setup == null) {
+			// (nothing of the setup shown before stays: its time, its count, its plan or a plan of it still on the way)
+			Estimate();
 			Say("This setup does not read: " + read.Error?.Message, "bad");
 			return;
 		}
@@ -1060,7 +1064,11 @@ public sealed partial class MainViewModel : Observable
 			return;
 		}
 		if (ReferenceEquals(Setup, setup)) {
-			LoadSteps();
+			// (read again off the window's thread; a run begun meanwhile keeps the steps as they are, without the one that went)
+			if (!await LoadStepsOffThread() && ReferenceEquals(Setup, setup)) {
+				Steps.Remove(a_row);
+				Estimate();
+			}
 			Say($"{a_row.Name} was deleted from this setup.", "good");
 		}
 	}
@@ -1086,6 +1094,7 @@ public sealed partial class MainViewModel : Observable
 		var on = Steps.Count(s => s.Runs);
 		var about = EstimateText == "" ? "" : ", " + EstimateText;
 		return SelectedSetup == null ? WindowWords.Word("Make a setup first (New setup).") :
+			Setup == null ? "" :
 			on == 0 ? WindowWords.Word("Nothing would run now. Switch a step on in the list.") :
 			WindowWords.F($"Press START to run the {on} step(s) that will run{about}. Press Check (F5) first to see that every tool is found.");
 	}
@@ -2045,6 +2054,8 @@ public sealed partial class MainViewModel : Observable
 			s.Number = ++n;
 		}
 		SelectedStep = a_row;
+		// (the plan names the steps in their order)
+		_ = LoadPlan();
 	}
 
 	// a change to the setup shown is on its way into its file (the next change waits for it: NotNow)

@@ -498,7 +498,8 @@ public static class Program
 		}
 		Equal("Мой мод.esp", Files.DecodeName("Мой мод.esp"u8), "a master named in other letters reads as its file's name");
 		Equal("Plain.esm", Files.DecodeName("Plain.esm"u8), "and a plain one as ever");
-		Check(Files.DecodeName([0xC9, (byte)'t', 0xE9]).Length == 3, "bytes that are no UTF-8 are read in the PC's code page, letter by letter");
+		byte[] old = [0xC9, (byte)'t', 0xE9];
+		Equal(Files.AnsiEncoding.GetString(old), Files.DecodeName(old), "bytes that are no UTF-8 are read in the PC's code page");
 		Field("MAST", "First.esm\0"u8.ToArray());
 		Field("ONAM", new byte[70000], true);
 		Field("MAST", "Second.esm\0"u8.ToArray());
@@ -5283,19 +5284,38 @@ public static class Program
 		using var f = new FakeMo2();
 		var list = Path.Combine(f.Root, "a list being written.txt");
 		File.WriteAllText(list, "+Mod A\r\n+Mod");
-		var was = Mo2Changes.BetweenReads;
-		Mo2Changes.BetweenReads = TimeSpan.FromMilliseconds(400);
+		// (its writer goes on right after the first read, which met the list half written)
+		Mo2Changes.AfterFirstRead = () => File.WriteAllText(list, "+Mod A\r\n+Mod B\r\n");
 		try {
-			var writer = Task.Run(() => {
-				Thread.Sleep(100);
-				File.WriteAllText(list, "+Mod A\r\n+Mod B\r\n");
-			});
-			var read = System.Text.Encoding.UTF8.GetString(Mo2Changes.ReadWhole(list, "Test"));
-			writer.Wait();
-			Equal("+Mod A\r\n+Mod B\r\n", read, "the list is read once its writer is done");
+			Equal("+Mod A\r\n+Mod B\r\n", System.Text.Encoding.UTF8.GetString(Mo2Changes.ReadWhole(list, "Test")), "the list is read once its writer is done");
 		} finally {
-			Mo2Changes.BetweenReads = was;
+			Mo2Changes.AfterFirstRead = null;
 		}
+	}
+
+	static void T_OnlyWhatARunUsesHoldsItBack()
+	{
+		using var f = new FakeMo2();
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		var gone = Enumerable.Range('D', 23).Select(c => $"{(char)c}:\\").First(d => !Directory.Exists(d));
+		var setup = f.WriteSetup(("pgpatcher", new JsonObject { ["output_mod"] = "Output A" }), ("xlodgen", new JsonObject { ["output_mod"] = "Output B", ["output_dir"] = gone + "LOD" }));
+		bool Held(params string[] a_steps) => Preflight.Run(setup, mo2, a_steps).Any(i => i.Blocking && i.Text.Contains("on a drive that is not there", StringComparison.Ordinal));
+		Check(Held("pgpatcher", "xlodgen"), "a step of the run writes to a drive that is gone");
+		Check(!Held("pgpatcher"), "a run without that step does not ask for its drive");
+		// a hidden step of an older version is out of every run: it holds none back
+		setup = f.WriteSetup(("pgpatcher", new JsonObject { ["output_mod"] = "Output A" }), ("snowfixer", []));
+		Check(setup.Problems().Any(p => p.Contains("no longer supported", StringComparison.Ordinal)), "in the list, it is named");
+		setup.Root["steps"]![1]!["hidden"] = true;
+		Check(!setup.Problems().Any(p => p.Contains("no longer supported", StringComparison.Ordinal)), "hidden, it is not");
+		// shader caches that are never rebuilt start no game, so the entry that starts it is not asked for
+		setup = f.WriteSetup(("shaders", new JsonObject { ["shader_mod"] = "Base Mod", ["output_mod"] = "Output A" }));
+		List<Issue> Shaders() => [.. StepRegistry.For("shaders")!.Check(new CheckContext { Setup = setup, Mo2 = mo2, Profile = ProfileOf(f), States = ProfileOf(f).States() }, new StepSettings(setup.Steps[0].Settings)).Where(i => i.Blocking)];
+		Check(Shaders().Count > 0, "rebuilt when changed: the game's starter is missing");
+		setup.Root["shaderRebuild"] = "never";
+		Equal(0, Shaders().Count, "never rebuilt: nothing to say");
+		// a run asked for a hidden step, and tools added while Mod Organizer is open: refused with what to do
+		Equal("TR-107", RunnerErrors.Find("Pandora is hidden in this setup, so it does not run (show it again in the step list to run it)")?.Code, "a hidden step");
+		Equal("TR-221", RunnerErrors.Find("close Mod Organizer first - it writes this list when it closes (one started as administrator counts too, its path cannot be read)")?.Code, "Mod Organizer open");
 	}
 
 	static void T_TheGrassCheckSaysWhatTheGameWillNotUse()
@@ -5470,7 +5490,8 @@ public static class Program
 		Check(under.Count == 2, "(both programs run under the stand-in game)");
 		var gameAt = Procs.StartTime(game.Id) ?? throw new InvalidOperationException("the stand-in's start time could not be read");
 		var (ours, theirs) = (under[0], under[1]);
-		var theirsAt = Procs.StartTime(theirs);
+		var startedAt = under.ToDictionary(p => p, p => Procs.StartTime(p));
+		var theirsAt = startedAt[theirs];
 		try {
 			control.Started.Add(game.Id);
 			control.Started.Add(ours);
@@ -5482,8 +5503,9 @@ public static class Program
 			Check(Procs.StartTime(ours) == null, "the program under it that the run started is ended with it");
 			Check(theirsAt != null && Procs.StartTime(theirs) == theirsAt, "the one the run has no record of keeps running");
 		} finally {
-			foreach (var p in under) {
-				if (Procs.StartTime(p) is { } at) {
+			// (each by the start time it was seen with: its number may be another program's by now)
+			foreach (var (p, seen) in startedAt) {
+				if (seen is { } at) {
 					Procs.KillTree(p, at);
 				}
 			}
@@ -5850,6 +5872,9 @@ public static class Program
 			}
 		}
 		Check(on.Count > 25 && on.Contains(("Character to load", "Game steps")) && on.Contains(("Scratch folder (emptied after a run)", "Advanced")), $"each setting with its page: {on.Count}");
+		// what else a page shows, by the words its source draws (headings, buttons, a step's own settings) and the steps' names
+		var words = panel.SelectMany(l => System.Text.RegularExpressions.Regex.Matches(l, "\"([A-Z][^\"]{2,})\"")).Select(m => System.Text.RegularExpressions.Regex.Replace(m.Groups[1].Value.Replace("_", "", StringComparison.Ordinal), " (?:\\(|\\.\\.\\.).*", ""))
+			.Concat(StepCatalog.DefaultOrder.Select(StepCatalog.Name)).ToHashSet(StringComparer.Ordinal);
 		var seen = 0;
 		foreach (var file in new[] { SourceDir(), app }.SelectMany(d => Directory.EnumerateFiles(d, "*.cs", SearchOption.AllDirectories)).Where(f => !System.Text.RegularExpressions.Regex.IsMatch(f, @"\\(obj|bin)\\"))) {
 			foreach (var line in File.ReadLines(file).Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal))) {
@@ -5860,14 +5885,24 @@ public static class Program
 					if (m.Groups[2].Success) {
 						var quoted = System.Text.RegularExpressions.Regex.Match(rest, "^\\\\\"([^\\\\\"]+)\\\\\"");
 						var named = on.Where(o => quoted.Success ? o.Label.StartsWith(quoted.Groups[1].Value, StringComparison.Ordinal) : rest.StartsWith(System.Text.RegularExpressions.Regex.Replace(o.Label, " \\(.*", ""), StringComparison.Ordinal)).ToList();
-						Check(named.Count == 0 || named.Any(o => o.Page == page), $"{Path.GetFileName(file)} sends the player to the wrong page: {m.Value} - it is on {string.Join(" / ", named.Select(o => o.Page))}");
+						// (a heading or a button of the page, which no field declares)
+						if (named.Count == 0) {
+							var shown = quoted.Success ? quoted.Groups[1].Value : rest;
+							Check(words.Any(w => shown.StartsWith(w, StringComparison.Ordinal)), $"{Path.GetFileName(file)} names a setting no page has: {m.Value}");
+							continue;
+						}
+						Check(named.Any(o => o.Page == page), $"{Path.GetFileName(file)} sends the player to the wrong page: {m.Value} - it is on {string.Join(" / ", named.Select(o => o.Page))}");
 					}
 				}
 			}
 		}
 		Check(seen > 20, $"the advice was read: {seen}");
 		// "History > Bug report": a button of that window, by the words on it
-		var buttons = JsonNode.Parse(File.ReadAllText(Path.Combine(app, "Languages", "Deutsch.json")))!.AsObject().Select(k => k.Key.Replace(" ...", "", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
+		var history = File.ReadAllText(Path.Combine(app, "MainWindow.xaml.cs"));
+		history = history[history.IndexOf("	Grid HistoryPanel()", StringComparison.Ordinal)..];
+		history = history[..history.IndexOf("\n	}", StringComparison.Ordinal)];
+		var buttons = System.Text.RegularExpressions.Regex.Matches(history, "new Button \\{ Content = \"([^\"]+)\"").Select(m => m.Groups[1].Value.Replace(" ...", "", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
+		Check(buttons.Contains("Bug report") && buttons.Contains("Undo this run"), "History's buttons are read off its panel: " + string.Join(", ", buttons));
 		foreach (var entry in RunnerErrors.All) {
 			foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(entry.Todo, "History > ([A-Z][a-z]+(?: [a-z]+)*)")) {
 				Check(buttons.Any(b => m.Groups[1].Value.StartsWith(b, StringComparison.Ordinal) && b.Length > 4), $"{entry.Code} names a button History does not have: {m.Value}");
@@ -6518,6 +6553,10 @@ public static class Program
 		Said($"settings page: {ToolRunner.App.SettingsPanel.OfferedKeys(a_key).Count} option(s)");
 		using (var f = new FakeMo2()) {
 			// the step's own check with nothing set: what is missing is named, and the start is refused with what to do
+			// (a save of this profile: the clean save asks for one, and this PC's own saves are not this test's business)
+			File.WriteAllText(Path.Combine(f.ProfileDir, "settings.ini"), "[General]\r\nLocalSaves=true\r\n");
+			Directory.CreateDirectory(Path.Combine(f.ProfileDir, "saves"));
+			File.WriteAllText(Path.Combine(f.ProfileDir, "saves", "Save 1.ess"), "save");
 			var s = f.WriteSetup((a_key, []));
 			var context = new CheckContext { Setup = s, Mo2 = mo2(f), Profile = ProfileOf(f), States = ProfileOf(f).States() };
 			var found = StepRegistry.For(a_key)!.Check(context, new StepSettings([])).Where(i => i.Blocking).ToList();
@@ -6688,20 +6727,22 @@ public static class Program
 	{
 		var many = Environment.GetEnvironmentVariable("ToolRunnerEveryStep") != null ? 60 : 6;
 		using (var f = CutOffSetup()) {
-			var plain = Stopwatch.StartNew();
-			using (var p = CutOffStart(f, "run")) {
-				Check(p.WaitForExit(120000) && Journal.All(Runner.RunsDir(f.Data)).Single().State == RunState.Finished, "left alone, the run finishes");
-			}
-			s_cutWhole = plain.Elapsed;
+			s_cutOld = CutOffFiles(f);
+			var (whole, ended) = CutOff(f, "run", TimeSpan.FromMinutes(2));
+			Check(!ended && Journal.All(Runner.RunsDir(f.Data)).Single().State == RunState.Finished, "left alone, the run finishes");
+			s_cutWhole = whole;
+			s_cutNew = CutOffFiles(f);
 		}
 		var met = new Dictionary<string, int>(StringComparer.Ordinal);
+		var inside = 0;
 		for (var i = 1; i <= many; ++i) {
 			using var f = CutOffSetup();
 			var order = CutOffOrder(f);
 			var at = s_cutWhole * ((double)i / (many + 1));
-			CutOff(f, "run", at);
+			var (_, cut) = CutOff(f, "run", at);
 			var j = Journal.All(Runner.RunsDir(f.Data)).FirstOrDefault();
-			var during = j == null ? "before the run had a record" : !j.Unfinished ? "after the run had finished"
+			inside += cut && j?.Unfinished == true ? 1 : 0;
+			var during = !cut ? "by itself, the run done" : j == null ? "before the run had a record" : !j.Unfinished ? "after the run had finished"
 				: j.Steps.FirstOrDefault(s => s.State == StepState.Running) is { } step ? "during " + step.Name
 				: j.Steps.All(s => s.State == StepState.Pending) ? "before the first step" : j.Steps.All(s => s.State == StepState.Done) ? "in the put-back at the run's end" : "between two steps";
 			met[during] = met.GetValueOrDefault(during) + 1;
@@ -6721,11 +6762,12 @@ public static class Program
 				CutOff(f, "undo", s_cutWhole * 0.5);
 				var undone = Runner.Undo(Journal.Load(j.Folder));
 				Check(undone.State == RunState.Restored || undone.Verdict.Contains("undone already", StringComparison.Ordinal), "an undo cut off and pressed again: " + undone.Verdict);
-				CutOffWhole(f, order, "an undo cut off");
+				CutOffWhole(f, order, "an undo cut off", true);
 				Console.WriteLine("      an undo ended part way: put right");
 			}
 		}
 		Console.WriteLine("      " + string.Join(", ", met.Select(m => $"{m.Value} {m.Key}")));
+		Check(inside > 0, "some of them ended inside the run");
 		// an undo ended at moments spread over it, after a run that finished
 		for (var i = 1; i <= Math.Max(2, many / 6); ++i) {
 			using var f = CutOffSetup();
@@ -6736,19 +6778,32 @@ public static class Program
 			CutOff(f, "undo", s_cutWhole * (0.1 + 0.8 * i / (Math.Max(2, many / 6) + 1)));
 			var r = Runner.Undo(Journal.Load(done.Folder!));
 			Check(r.State == RunState.Restored || r.Verdict.Contains("undone already", StringComparison.Ordinal), "pressed again: " + r.Verdict);
-			CutOffWhole(f, order, "an undo cut off");
-			foreach (var mod in new[] { "Output A", "Output B", "Output C" }) {
-				Check(!File.Exists(Path.Combine(f.Mods, mod, "new 39.txt")), mod + " holds its old output again");
-			}
+			CutOffWhole(f, order, "an undo cut off", true);
 			Console.WriteLine($"      undo ended, moment {i}: put right");
 		}
 	}
 
 	static TimeSpan s_cutWhole;
+	// every file of the three outputs before the run and after it, by its bytes
+	static Dictionary<string, string> s_cutOld = [], s_cutNew = [];
+
+	static Dictionary<string, string> CutOffFiles(FakeMo2 a_f) => new[] { "Output A", "Output B", "Output C" }
+		.SelectMany(m => Directory.GetFiles(Path.Combine(a_f.Mods, m), "*", SearchOption.AllDirectories))
+		.ToDictionary(p => Path.GetRelativePath(a_f.Mods, p), p => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(p))), StringComparer.OrdinalIgnoreCase);
 
 	static FakeMo2 CutOffSetup()
 	{
 		var f = new FakeMo2();
+		try {
+			return CutOffFill(f);
+		} catch {
+			f.Dispose();
+			throw;
+		}
+	}
+
+	static FakeMo2 CutOffFill(FakeMo2 f)
+	{
 		// (a third output the lists know already, so a run adds no line to them)
 		f.Mod("Output C", ("OutC.esp", false, []));
 		foreach (var (file, line, with) in new[] { ("modlist.txt", "+Output A", "+Output C\r\n+Output A"), ("plugins.txt", "*OutA.esp", "*OutC.esp\r\n*OutA.esp"), ("loadorder.txt", "OutA.esp", "OutC.esp\r\nOutA.esp") }) {
@@ -6764,16 +6819,19 @@ public static class Program
 		return f;
 	}
 
-	static List<string> CutOffOrder(FakeMo2 a_f) => [.. new[] { "modlist.txt", "plugins.txt", "loadorder.txt" }.Select(a_f.Text)];
+	static List<string> CutOffOrder(FakeMo2 a_f) => [.. new[] { "modlist.txt", "plugins.txt", "loadorder.txt" }.Select(n => Convert.ToHexString(File.ReadAllBytes(Path.Combine(a_f.ProfileDir, n))))];
 
-	// every order file as before, every output mod whole: all of its old files and none of the new, or the other way round
-	static void CutOffWhole(FakeMo2 a_f, List<string> a_order, string a_when)
+	// every order file as before, every output mod whole, byte for byte: all it held before the run or all the run makes of it
+	// (a_old: what it held before)
+	static void CutOffWhole(FakeMo2 a_f, List<string> a_order, string a_when, bool a_old = false)
 	{
-		Check(CutOffOrder(a_f).SequenceEqual(a_order), a_when + ": the order files byte for byte as before: " + string.Join(" / ", CutOffOrder(a_f)));
+		Check(CutOffOrder(a_f).SequenceEqual(a_order), a_when + ": the order files byte for byte as before: " + string.Join(" / ", new[] { "modlist.txt", "plugins.txt", "loadorder.txt" }.Select(a_f.Text)));
+		var now = CutOffFiles(a_f);
 		foreach (var mod in new[] { "Output A", "Output B", "Output C" }) {
-			var names = Directory.GetFiles(Path.Combine(a_f.Mods, mod)).Select(p => Path.GetFileName(p)!).ToList();
-			var (old, made) = (names.Count(n => n.StartsWith("old ", StringComparison.Ordinal)), names.Count(n => n.StartsWith("new ", StringComparison.Ordinal)));
-			Check((old, made) is (40, 0) or (0, 40) && names.Any(n => n.EndsWith(".esp", StringComparison.Ordinal)), $"{a_when}: {mod} is whole ({old} old file(s), {made} new)");
+			Dictionary<string, string> Of(Dictionary<string, string> a_all) => a_all.Where(p => p.Key.StartsWith(mod + "\\", StringComparison.OrdinalIgnoreCase)).ToDictionary(p => p.Key, p => p.Value);
+			List<string> Off(Dictionary<string, string> a_want) => [.. Of(now).Where(p => Of(a_want).GetValueOrDefault(p.Key) != p.Value).Select(p => p.Key).Concat(Of(a_want).Keys.Except(Of(now).Keys))];
+			var (old, made) = (Off(s_cutOld), Off(s_cutNew));
+			Check(old.Count == 0 || (!a_old && made.Count == 0), $"{a_when}: {mod} is whole (not as before: {string.Join(", ", old.Take(3))}; not as made: {string.Join(", ", made.Take(3))})");
 		}
 	}
 
@@ -6801,13 +6859,29 @@ public static class Program
 		return Process.Start(psi)!;
 	}
 
-	static void CutOff(FakeMo2 a_f, string a_what, TimeSpan a_after)
+	// a_after is counted from where the other process begins its work (it says so in a file); how long it worked, and whether it
+	// was ended from here. One that ended by itself did what it was started for
+	static (TimeSpan Took, bool Ended) CutOff(FakeMo2 a_f, string a_what, TimeSpan a_after)
 	{
+		var begins = Path.Combine(a_f.Root, a_what + " begins");
+		File.Delete(begins);
 		using var p = CutOffStart(a_f, a_what);
-		if (!p.WaitForExit(a_after)) {
-			p.Kill(true);
+		var ended = false;
+		var sw = Stopwatch.StartNew();
+		try {
+			while (!File.Exists(begins) && !p.WaitForExit(2)) {
+				Check(sw.Elapsed < TimeSpan.FromMinutes(2), "the other process begins its " + a_what);
+			}
+			sw.Restart();
+			ended = !p.WaitForExit(a_after);
+		} finally {
+			if (!p.HasExited) {
+				p.Kill(true);
+			}
+			p.WaitForExit();
 		}
-		p.WaitForExit();
+		Check(ended || p.ExitCode == 0, $"the other process's {a_what} was refused or failed (exit code {p.ExitCode})");
+		return (sw.Elapsed, ended);
 	}
 
 	const string CutOffWord = "-cut-off";
@@ -6815,14 +6889,17 @@ public static class Program
 	// the other process: the one thing it was started for, until it ends or is ended
 	static int CutOffChild(string a_what, string a_setup, string a_data)
 	{
-		CutOffSteps();
-		if (a_what == "run") {
-			Runner.Run(new RunRequest(a_setup, a_data));
-		} else {
-			var j = Journal.All(Runner.RunsDir(a_data)).First();
-			_ = a_what == "undo" ? Runner.Undo(j) : Runner.Restore(j);
+		// (a made-up Mod Organizer of these tests and nothing else, whatever the command line names)
+		var scratch = Path.Combine(Path.GetTempPath(), "Tool Runner tests");
+		if (!Files.IsUnder(a_setup, scratch) || !Files.IsUnder(a_data, scratch)) {
+			Console.WriteLine("not one of the tests' own folders");
+			return 3;
 		}
-		return 0;
+		CutOffSteps();
+		var j = a_what == "run" ? null : Journal.All(Runner.RunsDir(a_data)).First();
+		File.WriteAllText(Path.Combine(Path.GetDirectoryName(a_data)!, a_what + " begins"), "");
+		var state = (j == null ? Runner.Run(new RunRequest(a_setup, a_data)) : a_what == "undo" ? Runner.Undo(j) : Runner.Restore(j)).State;
+		return state is RunState.Finished or RunState.Restored ? 0 : 1;
 	}
 
 	// the stand-in for ACMOS Road Generator: every terrain texture of -l: painted into -o:, and the log ACMOS writes beside itself
@@ -6885,6 +6962,8 @@ public static class Program
 				a_step.Run(ctx, new StepSettings(a_settings));
 			} finally {
 				ctx.Log.Dispose();
+				// (the step alone: no run's end lets go of the programs it started)
+				ctx.Control.ReleaseOwned();
 			}
 			return ctx;
 		}
@@ -7767,6 +7846,20 @@ public static class Program
 			Throws<InvalidOperationException>(() => DataFolder.MoveTo(from14, to14), "a published copy that also holds another's file");
 			Check(File.Exists(Path.Combine(to14, "theirs.txt")) && !File.Exists(Path.Combine(to14, "Setups", "S.json")) && File.Exists(Path.Combine(from14, "Setups", "S.json")),
 				"its own copy is gone, the other file stays, the data is where it was");
+			// the same copy, its mark held by another program at the start: the folder the move started from still holds the data
+			var appHeld = Path.Combine(root, "appdata held");
+			var fromHeld = Path.Combine(root, "beside held", Brand.Name + " Data");
+			var toHeld = Path.Combine(appHeld, Brand.Name);
+			Directory.CreateDirectory(Path.Combine(fromHeld, "Setups"));
+			File.WriteAllText(Path.Combine(fromHeld, "Setups", "S.json"), "{}");
+			Directory.CreateDirectory(Path.Combine(toHeld, "Setups"));
+			File.WriteAllText(Path.Combine(toHeld, "Setups", "S.json"), "{}");
+			File.WriteAllText(Path.Combine(toHeld, ".renamed from.txt"), fromHeld);
+			using (new FileStream(Path.Combine(toHeld, ".renamed from.txt"), FileMode.Open, FileAccess.Read, FileShare.None)) {
+				Equal(fromHeld, DataFolder.Adopt(appHeld, "", null, [fromHeld]), "the copy is not taken while its mark cannot be read");
+				Equal(toHeld, DataFolder.Adopt(appHeld, "", null, [Path.Combine(root, "nothing here")]), "with no such folder the one there is the data");
+			}
+			Equal(fromHeld, DataFolder.Adopt(appHeld, ""), "read, the mark says the same");
 			// a "(being copied)" folder that holds someone else's files is not this move's: the move waits for it, the files stay
 			var from11 = Path.Combine(root, "beside 11", Brand.Name + " Data");
 			var to11 = Path.Combine(root, "appdata 11", Brand.Name);
@@ -8374,7 +8467,7 @@ public static class Program
 		// a step's output folder deep down is warned about too
 		var deepOut = Path.Combine(f.Root, new string('o', SystemChecks.LongFolder));
 		var withOut = f.WriteSetup(("pandora", new JsonObject { ["output_dir"] = deepOut }));
-		Check(Preflight.Run(withOut, mo2, []).Any(i => i.Text.Contains(deepOut, StringComparison.Ordinal)), "a step's output folder is checked for its length");
+		Check(Preflight.Run(withOut, mo2, ["pandora"]).Any(i => i.Text.Contains(deepOut, StringComparison.Ordinal)), "a step's output folder is checked for its length");
 	}
 
 	// a blocking PC check refuses the run before anything is touched
@@ -9219,6 +9312,13 @@ public static class Program
 				box.AppendLines(new string('x', 160_000) + "\n");
 				box.KeepLast(150_000);
 				Check(box.Document.Blocks.Count == 1 && box.Text.TrimEnd('\n').Length == 160_000, $"a line over the budget is kept alone and whole ({box.Document.Blocks.Count} lines, {box.Length} characters)");
+				// the widest line gone with the cut: the page is no wider than what is left needs
+				box.Clear();
+				box.AppendLines(new string('w', 5000) + "\n");
+				Check(box.Document.PageWidth > 10_000, $"as wide as its widest line ({box.Document.PageWidth})");
+				box.AppendLines(string.Concat(Enumerable.Repeat("a short line\n", 12_000)));
+				box.KeepLast(150_000);
+				Check(double.IsNaN(box.Document.PageWidth) || box.Document.PageWidth < 1000, $"and back once that line went ({box.Document.PageWidth})");
 				Console.WriteLine($"      9,000 lines added and cut in {took.TotalMilliseconds:0} ms");
 			} catch (Exception e) {
 				failed = e;
@@ -11994,6 +12094,7 @@ public static class Program
 		Check(AddOns.OutputTaken(mo2, other, changedNow) == null, "a name nobody has");
 		f.Mod("My Patcher Output - Test", ("Theirs.esp", false, []));
 		Equal("My Patcher Output - Test", AddOns.OutputTaken(mo2, other, changedNow), "a mod of the player's is named, never replaced");
+		Check(AddOns.OutputTaken(mo2, setup, changedNow) == null, "one already in the setup writes where the setup says, so that mod is no clash");
 		// its two places cannot both hold
 		Check(AddOns.AddToSetup(other.Root, changedNow with { After = "synthesis", Before = "pgpatcher" }, "Test") == null, "both can hold");
 		((JsonArray)other.Root["steps"]!).RemoveAt(1);

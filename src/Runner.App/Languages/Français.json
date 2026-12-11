@@ -330,6 +330,7 @@
   "No saves yet in {0}": "Pas encore de sauvegarde dans {0}",
   "No setting here has that word.": "Aucun réglage ici ne contient ce mot.",
   "No settings kept yet: a run gives FasterNGIO the step's command-line options only.": "Aucun réglage conservé pour l'instant : un traitement ne donne à FasterNGIO que les options de ligne de commande de l'étape.",
+  "The settings kept for this tool could not be read just now. They are still there: open this page again.": "Les réglages conservés pour cet outil n'ont pas pu être lus à l'instant. Ils sont toujours là : rouvrez cette page.",
   "No settings kept yet: the tool runs with the settings it last saved.": "Aucun réglage conservé pour l'instant : l'outil tourne avec les réglages qu'il a enregistrés en dernier.",
   "No setup for this profile yet": "Pas encore de configuration pour ce profil",
   "No steps yet: press New setup at the top and pick Mod Organizer and the profile - the steps are found from its Executables list.": "Aucune étape pour l'instant : appuyez sur Nouvelle configuration en haut et choisissez Mod Organizer et le profil – les étapes sont trouvées dans sa liste d'exécutables.",

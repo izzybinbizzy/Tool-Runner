@@ -423,6 +423,8 @@ public static class ToolsDialog
 		}
 		if (!SystemParameters.ClientAreaAnimation) {
 			a_view.ScrollToVerticalOffset(a_to);
+			// (taken at once: a wheel turned two notches asks for the second row from where the first one left the list)
+			a_view.UpdateLayout();
 			return;
 		}
 		var start = a_view.VerticalOffset;

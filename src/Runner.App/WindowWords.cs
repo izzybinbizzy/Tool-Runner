@@ -106,6 +106,9 @@ public static class WindowWords
 	public static string RowUsesOld => Word("not run: its old output is used");
 	public static string RowUsualTip => Word("its usual time");
 
+	// a language other than English is in use
+	public static bool Translated => s_words.Count > 0;
+
 	public static void Use(IReadOnlyDictionary<string, string> a_words)
 	{
 		s_words = a_words.Where(p => !string.IsNullOrWhiteSpace(p.Value)).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);

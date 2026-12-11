@@ -115,6 +115,8 @@ public partial class App : Application
 		// the theme picked last time, before the window is drawn (and the font picked in Settings over every theme's own)
 		Theme.Applied += FontPick.Apply;
 		Theme.ApplySaved();
+		// (what is kept for the window could not be read at the start and is known now: its font and text size are put on)
+		UiState.Recovered += () => Current?.Dispatcher.BeginInvoke(() => _ = Theme.ReapplyAsync());
 		WindowFrame.PaintEveryWindowOnOpen();
 		var languageProblem = WindowWords.LoadPicked();
 		WindowWords.OnEveryWindow();
@@ -400,6 +402,7 @@ public partial class App : Application
 		Pump(w, 2500);
 		// every text a drawing shows that no binding fills: the list a language is translated from ("window words.json")
 		var words = new SortedSet<string>(StringComparer.Ordinal);
+		var translated = WindowWords.Translated;
 		void Save(string a_name, Window? a_of = null)
 		{
 			Picture(a_of ?? w, a_dir, a_name);
@@ -425,7 +428,7 @@ public partial class App : Application
 			Save($"3 settings {page + 1} {pageName.ToLowerInvariant()}", settings);
 		}
 		// the AI assistant's rows, below the fold of the Advanced page: found through the search, as a player would
-		SettingsPanel.Find("AI assistant");
+		SettingsPanel.Find(WindowWords.Word("AI ASSISTANT"));
 		Pump(w, 400);
 		Save("3 settings 11 find ai assistant", settings);
 		// DirAccess's switch, below the fold of the Advanced page too
@@ -676,8 +679,11 @@ public partial class App : Application
 			WindowWords.Use(new Dictionary<string, string>());
 		}
 		w.Close();
-		File.WriteAllText(Path.Combine(a_dir, "window words.json"), System.Text.Json.JsonSerializer.Serialize(words.ToDictionary(k => k, _ => ""),
-			JsonWrite.IndentedLetters));
+		// (drawn in another language the texts seen are that language's, and some cannot be told back into English)
+		if (!translated) {
+			File.WriteAllText(Path.Combine(a_dir, "window words.json"), System.Text.Json.JsonSerializer.Serialize(words.ToDictionary(k => k, _ => ""),
+				JsonWrite.IndentedLetters));
+		}
 		if (squeezed.Count > 0) {
 			File.WriteAllLines(Path.Combine(a_dir, "layout problems.txt"), squeezed);
 			ConsoleAttach.ToParent();

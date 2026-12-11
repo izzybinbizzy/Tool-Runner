@@ -878,20 +878,27 @@ public static class SettingsPanel
 			// Only while the setup picked in the main window is the one these settings were opened for: with another one
 			// picked, the button stood among this setup's steps and opened - and learned for - the other setup's tool
 			if (ToolSettings.CanLearn(new StepSettings(o)) && a_vm.Setup is { } setupNow && IsFor(setupNow)) {
-				ToolSettings.Learned? learned;
-				try {
-					learned = ToolSettings.Load(setupNow, stepKey);
-				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-					// held by another program this moment: the page still opens, and the next look reads it
-					learned = null;
-				}
 				var name = ToolSettings.ToolName(stepKey, new StepSettings(o));
 				var commandLineOnly = ToolSettings.IsFasterNgio(new StepSettings(o));
-				var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)a_w.FindResource("MutedText"), Margin = new Thickness(0, 4, 0, 6),
-					Text = learned == null ? WindowWords.Word(ToolSettings.IsFasterNgio(new StepSettings(o))
-							? "No settings kept yet: a run gives FasterNGIO the step's command-line options only."
-							: "No settings kept yet: the tool runs with the settings it last saved.") :
-						WindowWords.F($"Settings kept {learned.At.ToLocalTime().ToString("MMM d HH:mm", InvariantCulture)} ({learned.Files.Count} file(s)) - every run uses them.") };
+				var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)a_w.FindResource("MutedText"), Margin = new Thickness(0, 4, 0, 6) };
+				// read off the window's thread: the data folder may stand on a drive that answers slowly. The line is this view's own,
+				// and what a tool being opened says there meanwhile stands
+				async Task SayKept()
+				{
+					string says;
+					try {
+						says = await Task.Run(() => ToolSettings.Load(setupNow, stepKey)) is { } learned
+							? WindowWords.F($"Settings kept {learned.At.ToLocalTime().ToString("MMM d HH:mm", InvariantCulture)} ({learned.Files.Count} file(s)) - every run uses them.")
+							: WindowWords.Word(commandLineOnly ? "No settings kept yet: a run gives FasterNGIO the step's command-line options only."
+								: "No settings kept yet: the tool runs with the settings it last saved.");
+					} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+						says = WindowWords.Word("The settings kept for this tool could not be read just now. They are still there: open this page again.");
+					}
+					if (status.Text == "") {
+						status.Text = says;
+					}
+				}
+				_ = SayKept();
 				var learn = new Button { Content = "Set up the tool (opens it)", Style = (Style)a_w.FindResource("Ghost"),
 					HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 12) };
 				// while a tool is being opened (or is open) to learn its settings, this button stops that wait instead. The wait

@@ -437,7 +437,10 @@ public sealed class ShaderStep : IStep
 		if (caches.Count == 0) {
 			yield return new Issue(Key, true, "no shader cache is set (each needs its shader mod and its output mod)");
 		}
-		foreach (var i in InGame.CheckLauncher(a_c, Key, a_s)) yield return i;
+		// (a setup that never rebuilds them starts no game here)
+		if (a_c.Setup.ShaderRebuild != ShaderRebuild.Never) {
+			foreach (var i in InGame.CheckLauncher(a_c, Key, a_s)) yield return i;
+		}
 		// Which listed shader mods are in the profile, ticked or not, is never a finding: players name their shader mods their own
 		// way and use shader plugins this program does not know, so a cache that is not built is only said in the run's log
 		// (`Plan`'s notes)

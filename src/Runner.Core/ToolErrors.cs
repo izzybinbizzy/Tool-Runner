@@ -59,7 +59,7 @@ public static class ToolErrors
 			}
 			lines.Add("The tool's words: " + a_note);
 		} else {
-			lines.Add("The detailed log has the tool's last lines; run the step again after that.");
+			lines.Add("Read the tool's last lines in the detailed log first (tick Detailed above the log), then run the step again.");
 		}
 		return lines;
 	}
