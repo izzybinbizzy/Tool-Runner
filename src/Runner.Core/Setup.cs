@@ -232,6 +232,8 @@ public sealed class Setup
 		if (Steps.Count == 0) p.Add("the setup has no steps");
 		if (EnabledSteps.Count == 0) p.Add(KeptSteps.Count > 0 ? "every step that is switched on uses its old output - nothing would run" :
 			Steps.Any(s => s.On) && Steps.Where(s => s.On).All(s => NotKnown.Contains(s.Key)) ? "none of the steps it has switched on is one this version has: " + string.Join(", ", NotKnown) :
+			Steps.Any(s => s.On && s.Hidden) && Steps.Where(s => s.On && !s.Hidden).All(s => LeftOutForNewGame(s.Key) || NotKnown.Contains(s.Key)) ?
+				"nothing would run: the other steps that are switched on are hidden, and a hidden step does not run" :
 			Steps.Any(s => s.On) ? "only the save steps are switched on, and they are left out for a new game" : "every step is switched off");
 		var dup = Steps.GroupBy(s => s.Key).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
 		if (dup.Count > 0) p.Add("a step is listed twice: " + string.Join(", ", dup));
@@ -298,7 +300,9 @@ public sealed class Setup
 
 	// the names Windows keeps for its devices: a file or folder called one of them, with an ending too ("NUL.txt"), is that device
 	static readonly string[] DeviceNames = ["CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"];
+		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+		// (Windows reads the small raised digits as the digits)
+		"COM\u00B9", "COM\u00B2", "COM\u00B3", "LPT\u00B9", "LPT\u00B2", "LPT\u00B3", "CONIN$", "CONOUT$"];
 
 	public static bool IsDeviceName(string a_name) => DeviceNames.Contains(a_name.Split('.')[0].Trim(), StringComparer.OrdinalIgnoreCase);
 

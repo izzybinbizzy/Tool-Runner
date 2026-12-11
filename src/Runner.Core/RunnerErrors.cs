@@ -41,7 +41,7 @@ public static class RunnerErrors
 			"Open Settings and set Mod Organizer's program and its instance folder again, or make a new setup (New setup)."),
 		E("TR-111", "Mod Organizer's program is not set|the MO2 profile is not set|the backup folder is not set|must be a whole path on this PC",
 			"The setup is missing a folder or names one that is not a whole path on this PC.", "Open Settings, fill it in with a whole path (like D:\\Modding\\Backups), and save."),
-		E("TR-112", "the setup has no steps|every step is switched off|only the save steps are switched on|uses its old output - nothing would run", "The setup has nothing to run.",
+		E("TR-112", "the setup has no steps|every step is switched off|only the save steps are switched on|uses its old output - nothing would run|and a hidden step does not run", "The setup has nothing to run.",
 			"Tick at least one step in the list (for a new game the two save steps are left out, so tick a tool as well). When every ticked step uses its old output, " +
 			"select one of them and press \"Build it again\" under the steps: a step set to use its old output does not run."),
 		E("TR-113", "a step is listed twice|is no longer supported - Landscape Fixer replaced it", "The setup's step list holds a step twice, or one that Landscape Fixer replaced.",

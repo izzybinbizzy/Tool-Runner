@@ -1402,6 +1402,11 @@ public static class Program
 		s.Save();
 		var hid = Setup.Load(f.SetupFile);
 		Check(hid.Steps.First(x => x.Key == "synthesis").Hidden, "the hidden mark is kept in the setup file");
+		var all = hid.Clone();
+		foreach (var o in all.Root["steps"]!.AsArray().OfType<JsonObject>()) {
+			o[Setup.HiddenKey] = true;
+		}
+		Check(all.Problems().Any(x => x.Contains("a hidden step does not run", StringComparison.Ordinal)) && !all.Problems().Any(x => x.Contains("new game", StringComparison.Ordinal)), "every step hidden is said as that: " + string.Join(" | ", all.Problems()));
 		Check(hid.Steps.First(x => x.Key == "synthesis").On, "hiding a step leaves its tick as it was");
 		Equal("landscapefixer,addon:Example Patcher", string.Join(",", hid.OnSteps.Select(x => x.Key)), "a hidden step is not on");
 		Equal("landscapefixer,addon:Example Patcher", string.Join(",", hid.EnabledSteps.Select(x => x.Key)), "a hidden step does not run");
