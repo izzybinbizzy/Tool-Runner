@@ -111,8 +111,14 @@ public static class DirAccess
 
 	static void StopBeat(RunContext a_ctx)
 	{
-		a_ctx.DirAccessBeat?.Dispose();
-		a_ctx.DirAccessBeat = null;
+		if (a_ctx.DirAccessBeat is { } beat) {
+			// (a mark being made this moment is waited for: it must not land after the step's end is marked)
+			using var done = new ManualResetEvent(false);
+			if (beat.Dispose(done)) {
+				done.WaitOne(Beat);
+			}
+			a_ctx.DirAccessBeat = null;
+		}
 	}
 
 	static bool SameBytes(string a_one, string a_two)
