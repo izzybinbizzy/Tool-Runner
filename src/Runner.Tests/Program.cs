@@ -10872,9 +10872,9 @@ public static class Program
 		Check(ToolRunner.App.MainWindow.CardsCanMove(100, 300, -120) && ToolRunner.App.MainWindow.CardsCanMove(100, 300, 120), "cards in the middle move both ways");
 		Check(!ToolRunner.App.MainWindow.CardsCanMove(0, 0, -120) && !ToolRunner.App.MainWindow.CardsCanMove(0, 0, 120), "cards that all fit move no way: the log takes the wheel");
 		Check(!ToolRunner.App.MainWindow.CardsCanMove(0, 300, 120) && !ToolRunner.App.MainWindow.CardsCanMove(300, 300, -120), "at their end that way neither");
-		const string ini = "[General]\r\ngeometry=@ByteArray(1)\r\nselected_profile=@ByteArray(Lumina)\r\n[customExecutables]\r\nsize=1\r\n1\\title=xLODGen\r\n[Settings]\r\nstyle=dark\r\n";
+		const string ini = "[General]\r\ngeometry=@ByteArray(1)\r\nselected_profile=@ByteArray(Main)\r\n[customExecutables]\r\nsize=1\r\n1\\title=xLODGen\r\n[Settings]\r\nstyle=dark\r\n";
 		Equal("size=1\n1\\title=xLODGen", ToolRunner.App.Mo2Watch.Executables(ini), "the Executables list alone");
-		Equal(ToolRunner.App.Mo2Watch.Executables(ini), ToolRunner.App.Mo2Watch.Executables(ini.Replace("geometry=@ByteArray(1)", "geometry=@ByteArray(2)", StringComparison.Ordinal).Replace("Lumina", "Other", StringComparison.Ordinal)),
+		Equal(ToolRunner.App.Mo2Watch.Executables(ini), ToolRunner.App.Mo2Watch.Executables(ini.Replace("geometry=@ByteArray(1)", "geometry=@ByteArray(2)", StringComparison.Ordinal).Replace("(Main)", "(Other)", StringComparison.Ordinal)),
 			"the window's place and the profile shown are no change");
 		Check(ToolRunner.App.Mo2Watch.Executables(ini) != ToolRunner.App.Mo2Watch.Executables(ini.Replace("size=1", "size=2\r\n2\\title=TexGen", StringComparison.Ordinal)), "a program added is");
 		Equal("", ToolRunner.App.Mo2Watch.Executables("[General]\r\n"), "none listed");
