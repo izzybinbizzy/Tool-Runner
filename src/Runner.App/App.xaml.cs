@@ -176,6 +176,12 @@ public partial class App : Application
 		a_win.UpdateLayout();
 		var root = (FrameworkElement)a_win.Content;
 		var bmp = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+		// (the window's background first: a box whose content draws none came out see-through)
+		var ground = new DrawingVisual();
+		using (var dc = ground.RenderOpen()) {
+			dc.DrawRectangle(a_win.Background, null, new Rect(0, 0, root.ActualWidth, root.ActualHeight));
+		}
+		bmp.Render(ground);
 		bmp.Render(root);
 		var png = new PngBitmapEncoder();
 		png.Frames.Add(BitmapFrame.Create(bmp));

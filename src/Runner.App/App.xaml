@@ -66,6 +66,8 @@
       <SolidColorBrush x:Key="ListBoxItemSelectedForegroundThemeBrush" Color="{DynamicResource TextColor}"/>
 
       <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+      <!-- what is typed and every path: the theme's font whatever font is picked (some of them draw no plain \ or no small letters) -->
+      <FontFamily x:Key="PlainFont">Segoe UI Variable Text, Segoe UI</FontFamily>
       <FontFamily x:Key="HeadFont">Segoe UI Variable Display Semibold, Segoe UI Semibold</FontFamily>
       <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas</FontFamily>
       <!-- sizes and shapes a theme may change (Theme.cs) -->

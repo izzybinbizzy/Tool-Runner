@@ -237,7 +237,10 @@ public sealed partial class MainViewModel : Observable
 	public void MotionChanged() => OnPropertyChanged(nameof(ProgressBusy));
 	public string NowTitle { get; set { if (Set(ref field, value)) { OnPropertyChanged(nameof(WindowTitle)); OnPropertyChanged(nameof(HeadTitle)); } } } = WindowWords.Word("Ready");
 	// the card's big line: what runs now, or how the last run ended ("Finished in 1 h 41 min")
-	public string HeadTitle => Summary?.Title ?? NowTitle;
+	public string HeadTitle => TimeGap().Replace(Summary?.Title ?? NowTitle, "\u00A0");
+	// the blanks inside "1 h 27 min": a heading never breaks a time in two
+	[System.Text.RegularExpressions.GeneratedRegex(@"(?<=\d) (?=(?:h|min|s)\b)|(?<=\d h) (?=\d)")]
+	private static partial System.Text.RegularExpressions.Regex TimeGap();
 	// the engine's own sentence under it: left out after a run that finished (the summary says it all), kept when it names what stopped a run
 	public string VerdictLine => Summary != null && VerdictKind == "good" ? "" : Verdict;
 	public string NowActivity { get; set => Set(ref field, value); } = "";

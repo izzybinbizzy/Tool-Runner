@@ -37,14 +37,14 @@ public static class NewSetupDialog
 		stack.Children.Add(new TextBlock { Text = "One setup = one Mod Organizer profile. The steps are found from MO2's Executables list; any of them can be switched off afterwards.",
 			Style = (Style)a_owner.FindResource("MutedText"), Margin = new Thickness(0, 0, 0, 14) });
 
-		var exe = new TextBox();
+		var exe = new TextBox().Live(Control.FontFamilyProperty, "PlainFont");
 		var browse = new Button { Content = "Browse ...", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(8, 0, 0, 0) };
 		// a portable install keeps its instance beside the program; a normal install keeps one or more in %LOCALAPPDATA%\ModOrganizer
 		// each greyed while it has nothing to pick (no Mod Organizer chosen yet, or one with no instance or profile)
 		var instance = new ComboBox { DisplayMemberPath = "Key", IsEnabled = false };
 		var profile = new ComboBox { IsEnabled = false };
-		var name = new TextBox();
-		var pattern = new TextBox { Text = "{output} - {profile}" };
+		var name = new TextBox().Live(Control.FontFamilyProperty, "PlainFont");
+		var pattern = new TextBox { Text = "{output} - {profile}" }.Live(Control.FontFamilyProperty, "PlainFont");
 		var note = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
 
 		// the program's path as typed or pasted (the quotes of Explorer's "Copy as path" taken off)

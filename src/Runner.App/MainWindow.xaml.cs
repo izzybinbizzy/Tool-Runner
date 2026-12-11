@@ -1881,7 +1881,7 @@ public static class Ask
 		body.Children.Add(buttons);
 		// a long text (a run's preview) scrolls inside the box instead of growing past the screen
 		var scroll = new ScrollViewer { MaxHeight = 460, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = true,
-			Content = new TextBlock { Text = a_text, TextWrapping = TextWrapping.Wrap } };
+			Content = new TextBlock { Text = a_text, TextWrapping = TextWrapping.Wrap }.Live(TextBlock.FontFamilyProperty, a_text.Contains(Path.DirectorySeparatorChar) ? "PlainFont" : "UiFont") };
 		System.Windows.Automation.AutomationProperties.SetName(scroll, a_title);
 		body.Children.Add(scroll);
 		w.Content = new Border { Background = Brushes2.Get("Panel"), Child = body };

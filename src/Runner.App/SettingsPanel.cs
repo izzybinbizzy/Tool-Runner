@@ -460,6 +460,7 @@ public static class SettingsPanel
 			}
 			StepPicked(a_vm);
 			scroller.ScrollToTop();
+			cats.ScrollIntoView(cats.SelectedItem);
 		};
 		// the search and its hint, with History and Themes to their right (added below)
 		var top = new Grid();
@@ -1235,7 +1236,7 @@ public static class SettingsPanel
 		}
 		bar.Children.Add(remove);
 		var where = new TextBlock { Text = WindowWords.Format("Data folder (setups, runs, backups): {0}", AppPaths.Data), Style = (Style)a_w.FindResource("MutedText"),
-			TextWrapping = TextWrapping.Wrap };
+			TextWrapping = TextWrapping.Wrap }.Live(TextBlock.FontFamilyProperty, "PlainFont");
 		var dock = new DockPanel();
 		DockPanel.SetDock(where, Dock.Bottom);
 		DockPanel.SetDock(bar, Dock.Bottom);
@@ -1668,7 +1669,7 @@ public static class SettingsPanel
 			edit = box;
 		} else if (kind == JsonValueKind.Number) {
 			// (one line high whatever the label's height: a label of three lines drew its box three lines high)
-			var t = new TextBox { Text = cur?.ToString() ?? "", VerticalAlignment = VerticalAlignment.Center };
+			var t = new TextBox { Text = cur?.ToString() ?? "", VerticalAlignment = VerticalAlignment.Center }.Live(Control.FontFamilyProperty, "PlainFont");
 			a_apply.Add(() => {
 				if (t.Text.Trim() == "") {
 					a_obj.Remove(a_key);
@@ -1690,7 +1691,7 @@ public static class SettingsPanel
 			t.TextChanged += (_, _) => TypedIn(shownAs);
 			edit = t;
 		} else if (kind == JsonValueKind.Array && (cur == null || (cur as JsonArray)!.All(n => n is JsonValue))) {
-			var t = new TextBox { Text = string.Join("\n", (cur as JsonArray ?? []).Select(n => n?.ToString())), AcceptsReturn = true, MinHeight = 54, TextWrapping = TextWrapping.NoWrap };
+			var t = new TextBox { Text = string.Join("\n", (cur as JsonArray ?? []).Select(n => n?.ToString())), AcceptsReturn = true, MinHeight = 54, TextWrapping = TextWrapping.NoWrap }.Live(Control.FontFamilyProperty, "PlainFont");
 			a_apply.Add(() => {
 				// (a list the setup did not hold, left empty, is not written into it as an empty one - and one an earlier press
 				// of Save had put in, from what was typed then, comes out again)
@@ -1721,7 +1722,7 @@ public static class SettingsPanel
 			t.TextChanged += (_, _) => TypedIn(shownAs);
 			edit = t;
 		} else {
-			var t = new TextBox { Text = cur?.ToString() ?? "", VerticalAlignment = VerticalAlignment.Center };
+			var t = new TextBox { Text = cur?.ToString() ?? "", VerticalAlignment = VerticalAlignment.Center }.Live(Control.FontFamilyProperty, "PlainFont");
 			a_apply.Add(() => {
 				if (a_key is "output_mod" or "then_move_to_mod" or "executable" && t.Text.Trim() == "") {
 					return WindowWords.Format("{0}: cannot be empty", WindowWords.Word(a_label));

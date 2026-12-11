@@ -8502,6 +8502,18 @@ public static class Program
 			foreach (var fill in new[] { "BannerBad", "GuidedFill", "HoverFill" }) {
 				Need("text on " + fill, C("Text"), C(fill), 4.5);
 			}
+			// a picked row is the quieter accent laid over what is behind it, stronger under the pointer and while it is pressed
+			string Over(string a_back, double a_part)
+			{
+				var (top, under) = (Convert.FromHexString(C("AccentDim").TrimStart('#')[^6..]), Convert.FromHexString(C(a_back).TrimStart('#')[^6..]));
+				return "#" + Convert.ToHexString([.. top.Zip(under, (x, y) => (byte)Math.Round(x * a_part + y * (1 - a_part)))]);
+			}
+			foreach (var back in new[] { "Panel", "Panel2" }) {
+				foreach (var part in ToolRunner.App.Theme.SelectedRow.Values.Distinct()) {
+					Need($"text on a picked row of {back}, {part} strong", C("Text"), Over(back, part), 4.5);
+				}
+				Need("a picked row beside the others on " + back, Over(back, 0.55), C(back), 1.25);
+			}
 			foreach (var (a, b) in new[] { ("Good", "Warn"), ("Warn", "Bad"), ("Good", "Bad") }) {
 				var d = Math.Abs(Hue(C(a)) - Hue(C(b)));
 				Check(Math.Min(d, 360 - d) >= 25, $"{name}: {a} and {b} are told apart by hue too");

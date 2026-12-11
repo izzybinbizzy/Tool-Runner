@@ -69,7 +69,11 @@ public static class FontPick
 	// the pick into the window's fonts (called after every theme, which sets its own); a pick no longer on offer is left alone
 	public static void Apply()
 	{
-		if (Application.Current is not { } app || Picked is not { Length: > 0 } name) {
+		if (Application.Current is not { } app) {
+			return;
+		}
+		app.Resources["PlainFont"] = app.FindResource("UiFont");
+		if (Picked is not { Length: > 0 } name) {
 			return;
 		}
 		// (the shipped fonts first: Windows' installed fonts are listed only for a pick that is not one of them)
