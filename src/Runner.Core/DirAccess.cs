@@ -170,6 +170,8 @@ public static class DirAccess
 			// out of this record, so it goes with this step's at this step's end. What came into the game folder after that mark
 			// (between the steps: the player's own) is not the run's and counts as there before
 			var earlier = ReadRecord(record);
+			// (a beat that a game which would not close kept going ends here: its last mark is the end of what was owed)
+			StopBeat(a_ctx);
 			var until = File.GetLastWriteTimeUtc(record) + Beat;
 			before.RemoveWhere(r => !earlier.Contains(r) && File.GetCreationTimeUtc(Path.Combine(game, r.TrimEnd(Path.DirectorySeparatorChar))) <= until);
 		}
@@ -226,6 +228,23 @@ public static class DirAccess
 	public static void PutBack(RunContext a_ctx)
 	{
 		if (a_ctx.DirAccessBefore is not { } before) {
+			return;
+		}
+		// A game that has not let go yet (its close is waited for 30 s) can still write into its folder: the sweep is not finished
+		// for it. The beat goes on marking the record while it runs, the record stays, and the sweep owed is made at the next game
+		// step, the run's end or by Put the profile back (Restore), up to the last mark
+		if (!GameGone(a_ctx)) {
+			a_ctx.Log.Warn("DirAccess: the step's game has not closed yet - what it makes in the game folder is collected once it has (at the run's end, or by \"Put the profile back\")");
+			List<string> held;
+			try {
+				held = [.. a_ctx.DirAccessFiles.SelectMany(p => StepKit.PutFilesBack(a_ctx, p))];
+			} finally {
+				a_ctx.DirAccessFiles.Clear();
+				a_ctx.DirAccessBefore = null;
+			}
+			if (held.Count > 0) {
+				throw new StepFailedException($"{Path.GetFileName(held[0])} could not be taken out of the game folder again - close what holds it, then run again from this step");
+			}
 			return;
 		}
 		StopBeat(a_ctx);
@@ -320,6 +339,20 @@ public static class DirAccess
 	static SortedSet<string> ReadRecord(string a_record) =>
 		new(Files.ReadSharedText(a_record).Split("\r\n", StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase);
 
+	// the step's game has ended, or ends within half a minute (true when none of this run's is there)
+	static bool GameGone(RunContext a_ctx)
+	{
+		using var g = InGame.Game(a_ctx);
+		if (g == null) {
+			return true;
+		}
+		try {
+			return g.WaitForExit(TimeSpan.FromSeconds(30));
+		} catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) {
+			return true;
+		}
+	}
+
 	// a sweep still owed (Pending): after a crash (Runner.Restore, after StepKit.PutFilesBack has taken the placed files out), or
 	// at the run's end after a step's sweep stopped on a held file. The game folder is swept against the record, and only what
 	// was made there by the record's last mark (Beat) is moved: a file that came later (the player's own, a game update) is
@@ -330,6 +363,7 @@ public static class DirAccess
 		if (!File.Exists(record)) {
 			return;
 		}
+		StopBeat(a_ctx);
 		var until = File.GetLastWriteTimeUtc(record) + Beat;
 		Sweep(a_ctx, ReadRecord(record), new HashSet<string>(StringComparer.OrdinalIgnoreCase), until);
 		Files.Delete(record);
