@@ -435,7 +435,7 @@ public static class Cli
 		int? looked = null;
 		if (a_args.Contains("--look")) {
 			if (Mo2Changes.RecordOutside(mo2, AppPaths.Data) is not { } n) {
-				Said(a_args, "not looked: a run is going or did not finish - its changes would read as made outside the runner");
+				Said(a_args, "not looked: a run is going or did not finish - its changes would read as made outside Tool Runner");
 				return 1;
 			}
 			looked = n;
@@ -465,7 +465,7 @@ public static class Cli
 		// the mod's folder is the one above the add-on folder, when it sits in one
 		var parent = Path.GetDirectoryName(file);
 		var mod = AddOns.IsFolderInMod(Path.GetFileName(parent)) ? Path.GetDirectoryName(parent) : null;
-		var problems = AddOns.Problems(Files.ReadSharedText(file), mod);
+		var problems = AddOns.Problems(Named(() => Files.ReadSharedText(file)), mod);
 		Console.WriteLine(problems.Count == 0 ? "It is right." : string.Join(Environment.NewLine, problems));
 		return problems.Count == 0 ? 0 : 1;
 	}
@@ -477,7 +477,7 @@ public static class Cli
 			Said(a_args, "tools needs --mo2 <ModOrganizer.exe>");
 			return 3;
 		}
-		var mo2 = Mo2Instance.Load(exe, Opt(a_args, "--instance"));
+		var mo2 = Named(() => Mo2Instance.Load(exe, Opt(a_args, "--instance")));
 		var rows = ToolFinder.Find(mo2);
 		if (Json(a_args)) {
 			return Print(Reports.Tools(rows, a_args.Contains("--add") ? ToolFinder.AddFound(mo2, rows) : null), 0);
