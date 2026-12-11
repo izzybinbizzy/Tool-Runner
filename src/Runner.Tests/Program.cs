@@ -11269,6 +11269,47 @@ public static class Program
 		Check(!ToolRunner.Steps.PgPatcherStep.PgLiteRoute(true, new JsonObject { ["shaderpatcher"] = new JsonObject { ["truepbr"] = "yes" } }), "a value of the wrong kind is no PBR");
 	}
 
+	// the settings only a setup file holds (or a line few players touch): where PGPatcher's settings file is looked for, the stop on
+	// a PGLite mismatch, one more folder a tool's settings are learned from, a step's Nexus page, the words of a start button
+	static void T_TheRareSettingsOfAStepAreUsed()
+	{
+		using var f = new FakeMo2();
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		string Live(JsonObject a_settings) => ToolRunner.Steps.PgPatcherStep.LiveSettings(mo2, new StepSettings(a_settings));
+		Equal(@"X:\PG\settings.json", Live(new JsonObject { ["live_settings"] = @"X:\PG\settings.json", ["pgpatcher_mod"] = "Base Mod", ["executable"] = "SKSE" }), "the file the setup names comes first");
+		Equal(Path.Combine(f.Mods, "Base Mod", "PGPatcher", "cfg", "settings.json"), Live(new JsonObject { ["pgpatcher_mod"] = "Base Mod", ["executable"] = "SKSE" }), "then the mod it names");
+		Equal(Path.Combine(f.Game, "cfg", "settings.json"), Path.GetFullPath(Live(new JsonObject { ["executable"] = "SKSE" })), "else beside the program of its entry");
+		Equal("", Live(new JsonObject { ["executable"] = "Nothing" }), "and with no such entry there is none");
+
+		// the settings set says PGLite mode, PGLite is not ticked: stopped only where the setup asks for it
+		var s = f.WriteSetup(("pgpatcher", new JsonObject { ["settings"] = "Lite" }));
+		var set = Path.Combine(Path.GetDirectoryName(f.SetupFile)!, "pgpatcher settings", "Lite.json");
+		Directory.CreateDirectory(Path.GetDirectoryName(set)!);
+		List<string> Said(bool a_mode, bool a_check)
+		{
+			File.WriteAllText(set, new JsonObject { ["params"] = new JsonObject { ["processing"] = new JsonObject { ["pglitemode"] = a_mode } } }.ToJsonString());
+			var c = new CheckContext { Setup = Setup.Load(f.SetupFile), Mo2 = mo2, Profile = ProfileOf(f), States = ProfileOf(f).States() };
+			return [.. new ToolRunner.Steps.PgPatcherStep().Check(c, new StepSettings(new JsonObject { ["settings"] = "Lite", ["output_mod"] = "Output B", ["pglite_check"] = a_check }))
+				.Where(i => i.Blocking && i.Text.Contains("PGLite Mode", StringComparison.Ordinal)).Select(i => i.Text)];
+		}
+		Equal(1, Said(true, true).Count, "asked to stop, and the two do not fit");
+		Equal(0, Said(false, true).Count, "asked to stop, and they fit");
+		Equal(0, Said(true, false).Count, "not asked: the run follows PGLite's tick by itself");
+		Check(s.Steps.Count == 1, "one step");
+
+		var roots = ToolSettings.Roots(mo2, new StepSettings(new JsonObject { ["settings_dirs"] = new JsonArray(@"X:\Tool settings") }), @"X:\Tool\Tool.exe", "synthesis");
+		Check(roots.Contains(@"X:\Tool settings") && roots.Contains(@"X:\Tool") && roots.Contains(mo2.OverwriteDir), "the folder the step names is looked through beside the usual ones: " + string.Join(" | ", roots));
+
+		// a page number that is no number is that tool's problem, named in its row, and no page is asked
+		f.WriteSetup(("pandora", new JsonObject { ["nexus_id"] = "12x" }));
+		var rows = ToolUpdates.Check(Setup.Load(f.SetupFile), mo2, CancellationToken.None).GetAwaiter().GetResult();
+		Check(rows.Count == 1 && rows[0].Page.Contains("/mods/12x", StringComparison.Ordinal) && rows[0].Problem?.Contains("is not a Nexus mod number", StringComparison.Ordinal) == true,
+			"the page the setup names is the one that is asked: " + string.Join(" | ", rows.Select(r => r.Page + " " + r.Problem)));
+
+		Equal("Start|OK", string.Join("|", ToolRunner.Steps.DynDolodFamily.StartButtons(new StepSettings([]))), "the usual words");
+		Equal("Starten|Los|OK", string.Join("|", ToolRunner.Steps.DynDolodFamily.StartButtons(new StepSettings(new JsonObject { ["start_buttons"] = new JsonArray("Starten", "Los") }))), "a setup's words in their place");
+	}
+
 	// xLODGen's terrain LOD may stay in the folder it was built into (to be installed by hand), and then ACMOS cannot run after it
 	static void T_XLodGenMayLeaveItsOutputInItsFolder()
 	{

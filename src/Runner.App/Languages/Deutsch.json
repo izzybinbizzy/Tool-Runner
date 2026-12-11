@@ -65,7 +65,7 @@
   "Backups": "Sicherungen",
   "Backups folder": "Sicherungsordner",
   "Backups to keep (runs; 0 = all)": "Zu behaltende Sicherungen (Läufe; 0 = alle)",
-  "Before \"{0}\" runs from this window, look at what it starts on this PC. This is asked once, and again only when one of these has changed outside the window:": "Bevor „{0}“ aus diesem Fenster läuft, sieh dir an, was es auf diesem PC startet. Das wird einmal gefragt und erst wieder, wenn sich etwas davon außerhalb des Fensters geändert hat:",
+  "Before \"{0}\" runs from this window, look at what it starts on this PC. This is asked once, and again only when one of these has changed outside the window:": "Bevor „{0}“ aus diesem Fenster läuft, steht hier, was es auf diesem PC startet. Das wird einmal gefragt und erst wieder, wenn sich etwas davon außerhalb des Fensters geändert hat:",
   "Behaviour files for animation mods, made by Nemesis in Pandora's place.": "Behaviour-Dateien für Animations-Mods, von Nemesis anstelle von Pandora erstellt.",
   "Behaviour files for animation mods.": "Behaviour-Dateien für Animations-Mods.",
   "Billboards and LOD textures for DynDOLOD.": "Billboards und LOD-Texturen für DynDOLOD.",

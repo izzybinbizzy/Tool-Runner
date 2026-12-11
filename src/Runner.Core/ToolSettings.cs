@@ -240,7 +240,7 @@ public static partial class ToolSettings
 	// the folders a tool's settings are learned from: its program's folder (and below), MO2's overwrite (a tool inside a mod
 	// writes new files there), any folder the step names, FasterNGIO's settings folder for FasterNGIO, and the files a tool
 	// keeps in a place of its choosing (SavedElsewhere)
-	static List<string> Roots(Mo2Instance a_mo2, StepSettings a_s, string? a_exe, string a_step)
+	public static List<string> Roots(Mo2Instance a_mo2, StepSettings a_s, string? a_exe, string a_step)
 	{
 		var roots = new List<string> { a_mo2.OverwriteDir };
 		if (a_exe is { Length: > 0 }) {

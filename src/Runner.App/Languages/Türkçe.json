@@ -401,7 +401,7 @@
   "Put back": "Geri yüklendi",
   "Put it back now": "Şimdi geri yükle",
   "Puts each output and the mod and plugin lists back as they were before this run - only the last run on that profile": "Her çıktıyı ve mod ile eklenti listelerini bu çalıştırmadan önceki hâline döndürür - yalnızca o profildeki son çalıştırma",
-  "Puts every output and the load order back as before the run that did not finish": "Her çıktıyı ve yükleme sıranızı bitmeyen çalıştırmadan önceki hâline döndürür",
+  "Puts every output and the load order back as before the run that did not finish": "Her çıktıyı ve yükleme sırasını bitmeyen çalıştırmadan önceki hâline döndürür",
   "Puts this run's logs, its setup and the versions of everything into one zip, with the Windows name and PC name masked - for a GitHub issue": "Bu çalıştırmanın günlüklerini, kurulumunu ve her şeyin sürümlerini, Windows ve bilgisayar adı gizlenmiş olarak tek bir zip'e koyar - bir GitHub sorunu için",
   "RUN": "ÇALIŞTIRMA",
   "Reading the profile's plugins ...": "Profilin eklentileri okunuyor ...",

@@ -252,7 +252,7 @@
   "LANGUAGE": "LANGUE",
   "LAST RUN - {0}": "DERNIER TRAITEMENT - {0}",
   "LAST RUNS": "DERNIERS TRAITEMENTS",
-  "LOD can come out too bright, too dark or missing when its settings do not match the mods it is built from. The Mod Page of each of those mods (and the LOD tool's help) says what it needs - Tool Runner never guesses another author's values.": "Avant de le configurer : le LOD peut sortir trop clair, trop sombre ou manquant quand ses réglages ne correspondent pas aux mods à partir desquels il est construit. La page du mod de chacun de ces mods (et l'aide de l'outil de LOD) dit ce qu'il faut – Tool Runner ne devine jamais les valeurs d'un autre auteur.",
+  "LOD can come out too bright, too dark or missing when its settings do not match the mods it is built from. The Mod Page of each of those mods (and the LOD tool's help) says what it needs - Tool Runner never guesses another author's values.": "Le LOD peut sortir trop clair, trop sombre ou manquant quand ses réglages ne correspondent pas aux mods à partir desquels il est construit. La page du mod de chacun de ces mods (et l'aide de l'outil de LOD) dit ce qu'il faut – Tool Runner ne devine jamais les valeurs d'un autre auteur.",
   "LOD output mods switched off before the first step (one per line)": "Mods de sortie LOD désactivés avant la première étape (un par ligne)",
   "LOG": "JOURNAL",
   "Landscape Fixer's author: run it before PGPatcher, xLODGen, TexGen and DynDOLOD": "Auteur de Landscape Fixer : à lancer avant PGPatcher, xLODGen, TexGen et DynDOLOD",

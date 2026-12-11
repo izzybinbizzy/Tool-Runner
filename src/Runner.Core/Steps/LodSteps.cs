@@ -682,9 +682,12 @@ public abstract class DynDolodFamily : IStep
 	// what the tool writes after its last question, waited for before it may be closed (TexGen: nothing)
 	protected virtual void Saved(RunContext a_ctx, string a_outDir, DateTime a_sinceUtc) { }
 
+	// the words the start button may have: the setup's, else "Start" - and "OK" either way
+	public static string[] StartButtons(StepSettings a_s) => [.. a_s.List("start_buttons").DefaultIfEmpty("Start"), "OK"];
+
 	protected virtual void DriveOptions(RunContext a_ctx, AutomationElement a_opts, StepSettings a_s)
 	{
-		var b = Uia.Button(a_opts, [.. a_s.List("start_buttons").DefaultIfEmpty("Start"), "OK"]) ??
+		var b = Uia.Button(a_opts, StartButtons(a_s)) ??
 		        throw new StepFailedException($"{Tool}: no Start button in its options window (DynDOLOD needs Expert mode)");
 		Uia.Press(b);
 	}

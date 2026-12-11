@@ -521,7 +521,7 @@ public static partial class InGame
 	// that opens meanwhile (seconds after the load, pausing the game) is answered like a load box
 	static void Settle(RunContext a_ctx, string a_step, int a_seconds, string a_why)
 	{
-		a_ctx.Activity(a_step, a_why);
+		a_ctx.Activity(a_step, $"{a_why} ({a_seconds} s)");
 		// counted on a clock that only runs forward: the PC's clock being set (a time sync) never ends or stretches the wait
 		var began = DateTime.UtcNow;
 		var ran = Stopwatch.StartNew();
@@ -1444,7 +1444,7 @@ public static partial class InGame
 		a_ctx.Log.Detail($"the newest save: \"{save}\"");
 		try {
 			StartAndLoad(a_ctx, "cleansave", a_s, save);
-			Settle(a_ctx, "cleansave", a_s.Int("wait_s", 60), "letting the save settle for a minute");
+			Settle(a_ctx, "cleansave", a_s.Int("wait_s", 60), "letting the save settle");
 			const string cls = "SHESON_DynDOLOD_Plugin";
 			if (dyn) {
 				var was = a_ctx.DevBench.Papyrus(cls, "GetMyActive")?.GetValue<bool>() == true;
@@ -1452,7 +1452,7 @@ public static partial class InGame
 				if (was) {
 					a_ctx.DevBench.Papyrus(cls, "SetMyActive", false);
 				}
-				Settle(a_ctx, "cleansave", a_s.Int("dyndolod_wait_s", 30), "DynDOLOD switched off - waiting half a minute");
+				Settle(a_ctx, "cleansave", a_s.Int("dyndolod_wait_s", 30), "DynDOLOD switched off - waiting for it");
 				if (a_ctx.DevBench.Papyrus(cls, "GetMyActive")?.GetValue<bool>() == true) {
 					throw new StepFailedException("DynDOLOD did not switch off");
 				}
@@ -1498,7 +1498,7 @@ public static partial class InGame
 		}
 		try {
 			StartAndLoad(a_ctx, "cleansave", a_s, from);
-			Settle(a_ctx, "cleansave", a_s.Int("wait_s", 60), "letting the clean save settle for a minute");
+			Settle(a_ctx, "cleansave", a_s.Int("wait_s", 60), "letting the clean save settle");
 			SaveAndQuit(a_ctx, SaveClean);
 			a_ctx.CleanSaveName = SaveClean;
 		} catch {
@@ -1642,7 +1642,7 @@ public static partial class InGame
 				a_ctx.Log.Warn("the game compiled shaders at this start - the shader cache was out of date (a shader mod, its settings or the game changed)");
 				a_ctx.Journal.Notes.Add("the shader cache was out of date at the final save - the next run rebuilds it");
 			}
-			Settle(a_ctx, "playsave", a_s.Int("wait_s", 60), "letting the save settle for a minute");
+			Settle(a_ctx, "playsave", a_s.Int("wait_s", 60), "letting the save settle");
 			if (marker != null) {
 				ReadyToMove(a_ctx);
 				MoveWithFollowers(a_ctx, () => a_ctx.DevBench.PapyrusOn(Player, "ObjectReference", "MoveTo", new { form = marker }, 0.0, 0.0, 0.0, true),

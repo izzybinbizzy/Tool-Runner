@@ -286,7 +286,7 @@ public sealed class PgPatcherStep : IStep
 		"Tick PGLite to use its mode, or switch on \"pglite_check\" in the step's settings to be stopped instead";
 
 	// PGPatcher reads <its exe folder>\cfg\settings.json (as MO2 shows it)
-	static string LiveSettings(Mo2Instance a_mo2, StepSettings a_s) =>
+	public static string LiveSettings(Mo2Instance a_mo2, StepSettings a_s) =>
 		a_s.Str("live_settings") ??
 		(a_s.Str("pgpatcher_mod") is { } mod ? Path.Combine(a_mo2.ModDir(mod), "PGPatcher", "cfg", "settings.json") : null) ??
 		(a_mo2.Executable(a_s.Str("executable") ?? "")?.Binary is { Length: > 0 } bin ? Path.Combine(Path.GetDirectoryName(bin)!, "cfg", "settings.json") : "");
