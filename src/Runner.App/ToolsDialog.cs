@@ -41,7 +41,7 @@ public static class ToolsDialog
 
 	// what a tool's row says about it
 	public static string StateOf(ToolSettings.Learned? a_learned, bool a_commandLineOnly = false) => a_learned == null
-		? a_commandLineOnly ? "not set up yet - runs with the step's command-line options only" : "not set up yet - runs with the settings the tool last saved"
+		? WindowWords.Word(a_commandLineOnly ? "not set up yet - runs with the step's command-line options only" : "not set up yet - runs with the settings the tool last saved")
 		: WindowWords.F($"set up {a_learned.At.ToLocalTime().ToString("MMM d HH:mm", InvariantCulture)} - every run uses those settings");
 
 	// what it says once its window has closed. a_error: why its settings were not kept (null: they were)

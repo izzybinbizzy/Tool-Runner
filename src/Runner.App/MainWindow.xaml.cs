@@ -1386,7 +1386,7 @@ public partial class MainWindow : Window
 	public void DemoNewVersion(bool a_show) => _vm.DemoNewVersion(a_show ? "1.1" : "");
 
 	public Window DemoInstallBox() => Ask.Make(this, $"Install {Brand.Name} 1.1?",
-		InstallText(new ProgramUpdate.Release("1.1", $"{Brand.Name} 1.1.zip", "", 1_290_000, null), Path.Combine("D:", "Modding", "Tools", Brand.Name)), "Download and install", "Not now", _ => { });
+		InstallText(new ProgramUpdate.Release("1.1", $"{Brand.Name} 1.1.zip", "", 1_290_000, null), Path.Combine("D:\\", "Games", "Tools", Brand.Name)), "Download and install", "Not now", _ => { });
 
 	// A new version taken and installed from inside the program. Only from the program's own
 	// GitHub release, checked before anything is replaced, and never while a run goes. The data folder is no part of it.

@@ -1441,7 +1441,7 @@ public static partial class InGame
 		}
 		var save = a_s.Str("save") is { Length: > 0 } named ? named : NewestPlayerSave(a_ctx.Profile, OurRuns(a_ctx), Character(a_ctx)) ?? throw new StepFailedException(
 			Character(a_ctx) is { } who ? $"the profile has no save of {who} (the character this setup picked) to load" : "the profile has no save to load");
-		a_ctx.Log.Detail($"the newest save: \"{save}\"");
+		a_ctx.Log.Detail($"the save it starts from: \"{save}\"");
 		try {
 			StartAndLoad(a_ctx, "cleansave", a_s, save);
 			Settle(a_ctx, "cleansave", a_s.Int("wait_s", 60), "letting the save settle");

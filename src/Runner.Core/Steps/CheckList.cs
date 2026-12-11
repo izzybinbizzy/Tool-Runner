@@ -56,6 +56,29 @@ public static class CheckList
 		return r;
 	}
 
+	// a row is "Tamriel [WRLD:0000003C]": the name a setup gives is what stands before the blank
+	static bool Wants(IReadOnlyList<string> a_want, string a_row) =>
+		a_want.Count == 0 || a_want.Contains("all", StringComparer.OrdinalIgnoreCase) || a_want.Contains(a_row.Split(' ')[0], StringComparer.OrdinalIgnoreCase);
+
+	// the worldspaces a setup names that the tool does not offer (a slip of the hand, a mod taken out)
+	public static List<string> NotOffered(IReadOnlyList<string> a_want, IReadOnlyList<string> a_rows) =>
+		a_want.Contains("all", StringComparer.OrdinalIgnoreCase) ? [] : [.. a_want.Where(w => !a_rows.Any(r => r.Split(' ')[0].Equals(w, StringComparison.OrdinalIgnoreCase)))];
+
+	// The worldspaces a step builds, ticked in the tool's list. A name the list lacks is said; with none of them there nothing
+	// would be ticked, and the tool would be started on no work at all
+	public static void Worldspaces(RunContext a_ctx, string a_tool, AutomationElement a_list, IReadOnlyList<string> a_want)
+	{
+		var missing = NotOffered(a_want, [.. Uia.All(a_list, ControlType.ListItem).Select(Uia.Name)]);
+		if (missing.Count > 0 && missing.Count == a_want.Count) {
+			throw new StepFailedException($"{a_tool} offers none of the worldspaces this step is set to: {string.Join(", ", missing)}");
+		}
+		if (missing.Count > 0) {
+			a_ctx.Log.Warn($"{a_tool} does not offer {string.Join(", ", missing)} - the other worldspaces are built");
+			a_ctx.Note($"{a_tool}: not built, since it does not offer them: {string.Join(", ", missing)}");
+		}
+		Set(a_ctx, a_list, n => Wants(a_want, n));
+	}
+
 	// tick exactly the wanted rows; returns how many were toggled; fails when a row would not take its tick
 	public static int Set(RunContext a_ctx, AutomationElement a_listElement, Func<string, bool> a_want)
 	{

@@ -6882,6 +6882,10 @@ public static class Program
 		Equal<int?>(0, XLodGenStep.PickWorldspaces([worlds, levels]), "whichever comes first");
 		Equal<int?>(null, XLodGenStep.PickWorldspaces([levels]), "numbers only: no worldspace list yet");
 		Equal<int?>(null, XLodGenStep.PickWorldspaces([]), "no list at all");
+		Equal("Tamreil, Gone", string.Join(", ", CheckList.NotOffered(["Tamreil", "markarthworld", "Gone"], worlds)), "a name the tool does not offer is found, whatever its letters' case");
+		Equal(0, CheckList.NotOffered(["Gone", "All"], worlds).Count, "all asks for no name");
+		Equal(0, CheckList.NotOffered([], worlds).Count, "nor does an empty setting");
+		Equal("TR-437", RunnerErrors.Find("xLODGen offers none of the worldspaces this step is set to: Gone")?.Code, "with what to do about it");
 	}
 
 	static void T_SynthesisLoadingErrorIsNotAFailure()

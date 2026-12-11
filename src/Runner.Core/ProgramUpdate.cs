@@ -120,7 +120,8 @@ public static class ProgramUpdate
 
 	public const long MaxDownload = 50L * 1024 * 1024;
 	const long MaxUnpacked = 200L * 1024 * 1024;
-	const int MaxFiles = 32;
+	// (a version already installed judges every later download by this number: it leaves room for more fonts and languages)
+	const int MaxFiles = 100;
 	const string NewMark = ".new";
 
 	// the one folder of the program's download: the fonts on offer, beside the program

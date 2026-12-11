@@ -42,8 +42,7 @@ public sealed class XLodGenStep : IStep
 				var opts = Find(a_ctx, main, e => Uia.Name(e) == "LODGen Options" && Uia.Type(e) == ControlType.Window, TimeSpan.FromMinutes(15), "xLODGen's options",
 					proc, logBox, (clock, deadline));
 				var list = WorldspaceList(a_ctx, opts, TimeSpan.FromSeconds(30));
-				var want = a_s.List("worldspaces");
-				CheckList.Set(a_ctx, list, n => want.Count == 0 || want.Contains("all", StringComparer.OrdinalIgnoreCase) || want.Contains(n.Split(' ')[0], StringComparer.OrdinalIgnoreCase));
+				CheckList.Worldspaces(a_ctx, "xLODGen", list, a_s.List("worldspaces"));
 				Uia.Press(Uia.Button(opts, "Generate") ?? throw new StepFailedException("xLODGen's options have no Generate button"));
 				a_ctx.Activity(Key, "generating terrain LOD");
 				var told = Stopwatch.StartNew();
@@ -818,8 +817,9 @@ public sealed class DynDolodStep : DynDolodFamily
 		var pick = XLodGenStep.PickWorldspaces(lists.Select(l => (IReadOnlyList<string>)Uia.All(l, ControlType.ListItem).Select(Uia.Name).ToList()).ToList());
 		var list = pick is { } i ? lists[i] : null;
 		if (list != null) {
-			var want = a_s.List("worldspaces");
-			CheckList.Set(a_ctx, list, n => want.Count == 0 || want.Contains("all", StringComparer.OrdinalIgnoreCase) || want.Contains(n.Split(' ')[0], StringComparer.OrdinalIgnoreCase));
+			CheckList.Worldspaces(a_ctx, Tool, list, a_s.List("worldspaces"));
+		} else if (a_s.List("worldspaces") is { Count: > 0 } want && !want.Contains("all", StringComparer.OrdinalIgnoreCase)) {
+			throw new StepFailedException($"{Tool}'s options show no worldspace list, so {string.Join(", ", want)} could not be picked");
 		}
 		base.DriveOptions(a_ctx, a_opts, a_s);
 	}

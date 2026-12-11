@@ -244,6 +244,8 @@ public static class RunnerErrors
 			"Run again from this step in a moment. If it keeps happening, a security program is in the way: allow Tool Runner in it."),
 		E("TR-432", "could not be held by this program", "Windows would not let this program hold a program the run started - as it does when that program runs as administrator and this one does not.",
 			"Start both the same way (both normally, or both as administrator), then run again from this step."),
+		E("TR-437", "offers none of the worldspaces this step is set to", "The step's Worldspaces setting names only worldspaces the tool does not have in its list.",
+			"Open Settings > Steps, pick the step and correct its Worldspaces: one name a line as the tool lists it (like Tamriel), or all. Then run again from this step."),
 		E("TR-433", "no Generate button|worldspace list|worldspace ticks|no Start button|its last question has no|no usable|did not appear|closed before|closed when|window closed|did not start working when|did not start its patchers",
 			"The tool's window did not show what this step looks for and presses.",
 			"The usual causes: a version of the tool newer or older than the step knows, a box the tool shows at its start, or (DynDOLOD) its Expert mode switched off. " +
