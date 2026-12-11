@@ -13422,6 +13422,34 @@ public static class Program
 		Check(ToolRunner.App.TabsLine.OneLine(500, 0, 397), "no boxes: one line however wide the tabs are");
 	}
 
+	// one beat of the run's watch for boxes while no box is there: it comes every three seconds for as long as a run goes
+	static void T_ABeatOfTheBoxWatchIsCheap()
+	{
+		using var f = new FakeMo2();
+		using var log = new RunLog(Path.Combine(f.Data, "beat log"));
+		var control = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", log);
+		using var tool = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "ping.exe"), "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+		try {
+			control.Started.Add(tool.Id);
+			var family = new RunWindows.Family();
+			var reader = new RunWindows.Reader();
+			var took = new List<double>();
+			for (var i = 0; i < 60; ++i) {
+				var sw = Stopwatch.StartNew();
+				control.Started.Sweep();
+				var open = reader.Boxes(family.Now(control.RunProcesses(), control.Started.Contains, control.Started.Owned()));
+				took.Add(sw.Elapsed.TotalMilliseconds);
+				Equal(0, open.Count, "no box is there");
+			}
+			var middle = took.Order().ElementAt(took.Count / 2);
+			Console.WriteLine($"      a beat with one program of the run and no box: {middle:0.0} ms (the middle of {took.Count}; the first {took[0]:0.0} ms)");
+			Check(middle < 100, $"a beat is a small part of its three seconds ({middle:0.0} ms)");
+		} finally {
+			Procs.End(tool);
+			control.ReleaseOwned();
+		}
+	}
+
 	// the compact view's line: what is empty is left out, and a line breaks between its parts, never inside a time or a count
 	static void T_TheCompactLineBreaksBetweenItsPartsOnly()
 	{
