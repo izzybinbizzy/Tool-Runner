@@ -614,13 +614,14 @@ public partial class MainWindow : Window
 	void Up_Click(object a_s, RoutedEventArgs a_e) => Move(RowOf(a_s), -1);
 	void Down_Click(object a_s, RoutedEventArgs a_e) => Move(RowOf(a_s), +1);
 
+	// (heard before the list itself: a list takes Space for its own picking, and the step's switch never moved)
 	async void StepList_KeyDown(object a_s, KeyEventArgs a_e)
 	{
 		if (Keyboard.Modifiers == ModifierKeys.Alt && a_e.SystemKey is Key.Up or Key.Down) {
 			// (marked as handled before the save is waited for: the key goes no further meanwhile)
 			a_e.Handled = true;
 			Move(_vm.SelectedStep, a_e.SystemKey == Key.Up ? -1 : +1);
-		} else if (a_e.Key == Key.Space && _vm.SelectedStep is { } row && !_vm.IsRunning) {
+		} else if (a_e.Key == Key.Space && a_e.OriginalSource is ListBoxItem { DataContext: StepRow row } && !_vm.IsRunning) {
 			a_e.Handled = true;
 			row.On = !row.On;
 			await _vm.SetOn(row, row.On);

@@ -150,7 +150,7 @@
                    Visibility="{Binding Steps.Count, Converter={StaticResource ZeroVis}}"/>
         <ListBox x:Name="StepList" ItemsSource="{Binding Steps}" SelectedItem="{Binding SelectedStep}" Background="Transparent" Padding="0"
                  BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                 AutomationProperties.Name="Steps" KeyDown="StepList_KeyDown" ButtonBase.Click="StepOn_Click"
+                 AutomationProperties.Name="Steps" PreviewKeyDown="StepList_KeyDown" ButtonBase.Click="StepOn_Click"
                  AllowDrop="True" PreviewMouseLeftButtonDown="StepList_Press" PreviewMouseMove="StepList_Drag" PreviewMouseLeftButtonUp="StepList_Release"
                  DragOver="StepList_DragOver" DragLeave="StepList_DragLeave" Drop="StepList_Drop" MouseDoubleClick="StepList_DoubleClick">
           <!-- no event handler inside a template or a style: WPF numbers them wrongly there (it crashed at start); the list hears its rows' buttons -->
