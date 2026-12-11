@@ -5236,6 +5236,36 @@ public static class Program
 		Equal("", ToolUpdates.Yours(Mo2Instance.Load(f.Exe, f.Instance), new StepSettings(new JsonObject { ["executable"] = "Java Tool" })).Version, "no version from Java");
 	}
 
+	// Two buttons of the main window, or two entries of the step list's menu, that stand there together never share an access
+	// key - in English and in every shipped language: the second press would only move the focus, never press
+	static void T_NoTwoButtonsShareAnAccessKey()
+	{
+		string[] always = ["_New setup", "_Put my profile back", "Op_en the download page", "Download and _install", "Compact _view", "T_ools", "_Settings", "Pop ou_t"];
+		string[] ready = [.. always, "_Check", "_Dry run", "Run _again from {0}"];
+		string[] running = [.. always, "Stop _after this step", "Stop _now", "_Done"];
+		string[] menu = ["Run _only this step", "Run _from this step", "Run un_til this step", "D_elete this step", "Show h_idden steps ({0})", "Open _settings", "Open the output _mod's folder", "Open the tool's Mod _Page",
+			"Move _up", "Move _down"];
+		List<(string Where, string[] Texts)> together = [];
+		foreach (var use in new[] { "Use o_ld output", "Build it a_gain" }) {
+			together.Add(("the window, nothing running", [.. ready, use]));
+			// (New setup is greyed while a run goes)
+			together.Add(("the window, a run going", [.. running.Where(b => b != "_New setup"), use]));
+			foreach (var hide in new[] { "_Hide this step", "Sho_w this step again" }) {
+				together.Add(("the step's menu", [.. menu, use, hide]));
+			}
+		}
+		var found = new List<string>();
+		foreach (var name in ToolRunner.App.WindowWords.Shipped().Prepend("English")) {
+			var words = name == "English" ? [] : ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText(name)!, out _)!;
+			foreach (var (where, texts) in together) {
+				Check(name == "English" || texts.All(words.ContainsKey), $"{name} holds every one of them: {string.Join(" | ", texts.Where(x => !words.ContainsKey(x)))}");
+				found.AddRange(texts.Select(x => words.GetValueOrDefault(x, x)).GroupBy(w => char.ToUpperInvariant(w[w.IndexOf('_') + 1])).Where(g => g.Count() > 1)
+					.Select(g => $"{name}, {where}, Alt+{g.Key}: {string.Join(" | ", g)}"));
+			}
+		}
+		Check(found.Count == 0, "shared access keys - " + string.Join("; ", found.Distinct()));
+	}
+
 	// The languages shipped inside the program: each one reads, gives every text a translation (none left empty), keeps one access
 	// key where the English has one and every key shortcut the English names, and is offered in the language list
 	static void T_EveryShippedLanguageReadsWhole()
