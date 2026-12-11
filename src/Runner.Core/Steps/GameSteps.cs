@@ -431,14 +431,21 @@ public sealed class ShaderStep : IStep
 		return list;
 	}
 
+	// would a run build any cache of these in this profile (a shader mod there; one switched off only when the setup asks)
+	static bool Builds(CheckContext a_c, StepSettings a_s, IReadOnlyList<Cache> a_caches)
+	{
+		var states = a_c.States.Count > 0 ? a_c.States : a_c.Profile.States();
+		return Plan(a_caches, states, a_c.Profile.ModOrder(), a_s.Bool("build_for_off", false), [], []).Builds.Count > 0;
+	}
+
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
 		var caches = Caches(a_s);
 		if (caches.Count == 0) {
 			yield return new Issue(Key, true, "no shader cache is set (each needs its shader mod and its output mod)");
 		}
-		// (a setup that never rebuilds them starts no game here)
-		if (a_c.Setup.ShaderRebuild != ShaderRebuild.Never) {
+		// (a setup that never rebuilds them starts no game here, and neither does one with no listed shader mod in the profile)
+		if (a_c.Setup.ShaderRebuild != ShaderRebuild.Never && caches.Count > 0 && Builds(a_c, a_s, caches)) {
 			foreach (var i in InGame.CheckLauncher(a_c, Key, a_s)) yield return i;
 		}
 		// Which listed shader mods are in the profile, ticked or not, is never a finding: players name their shader mods their own

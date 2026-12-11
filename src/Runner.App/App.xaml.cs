@@ -321,6 +321,12 @@ public partial class App : Application
 	{
 		string? After(string a_name) => Array.IndexOf(a_args, a_name) is > 0 and var i && i + 1 < a_args.Length ? a_args[i + 1] : null;
 		var wrong = "";
+		// an option named with nothing after it (or another option in its place) would draw the default look and call it the asked one
+		foreach (var name in new[] { "--theme", "--language", "--font", "--text" }) {
+			if (Array.IndexOf(a_args, name) is > 0 and var at && (at + 1 >= a_args.Length || a_args[at + 1].StartsWith("--", StringComparison.Ordinal))) {
+				wrong = name + " needs its value";
+			}
+		}
 		s_look = After("--theme") ?? Theme.Default;
 		if (After("--theme") is { } theme && theme != Theme.Default && !Theme.BuiltInNames.Contains(theme) && !Theme.List().Any(t => t.Name == theme)) {
 			wrong = "no theme " + theme;

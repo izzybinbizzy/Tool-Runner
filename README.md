@@ -35,7 +35,7 @@ Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLO
 
 | key | step | what it does |
 |---|---|---|
-| `shaders` | Shader caches | The game builds the shader mod's cache at the main menu (Community Shaders, Open Shaders, Bottled Shaders), only when that shader mod, the features its settings switch off, its shader files or the game changed. |
+| `shaders` | Shader caches | The game builds the shader mod's cache at the main menu (Community Shaders, Open Shaders, Bottled Shaders), only when that shader mod, the features its settings switch off, a shader file of any ticked mod or the game changed. |
 | `cleansave` | Clean save | DynDOLOD's clean save, done in game. Off in a new setup. |
 | `synthesis` | Synthesis | The saved Synthesis pipeline. |
 | `landscapefixer` | Landscape Fixer | Snow and blend fixes for the landscape, in one plugin. |

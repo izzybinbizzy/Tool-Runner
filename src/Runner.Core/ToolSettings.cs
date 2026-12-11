@@ -133,6 +133,12 @@ public static partial class ToolSettings
 		// The copy's folder is this move's alone, by a name made for it: one named after the setup ("<name> (moving in)") is also
 		// the folder of a setup that has that name, and clearing it away took that setup's settings with it
 		var staging = Path.Combine(ConfigsDir(setups), $".moving in {Guid.NewGuid():N}");
+		// it writes in the program's data: under the same hold as every save, and never in a data folder that has moved away
+		// meanwhile (a folder made there would bring the old data folder back)
+		using var hold = DataFolder.HoldWrites();
+		if (Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(setups)) is { } data && DataFolder.WhyNotWritable(data) != null) {
+			return old;
+		}
 		try {
 			Directory.CreateDirectory(ConfigsDir(setups));
 			try {

@@ -861,7 +861,7 @@ public partial class MainWindow : Window
 		LogTools.Visibility = log ? Visibility.Visible : Visibility.Hidden;
 		PlanScroll.Visibility = On(TabPlan.IsChecked == true);
 		LastScroll.Visibility = On(TabLast.IsChecked == true);
-		_vm.PlanShown = TabPlan.IsChecked == true;
+		_vm.PlanTabPicked = TabPlan.IsChecked == true;
 	}
 
 	// The off-screen pictures' check of the right column (CardsOverLog lays it out): null when the log's heading is whole and

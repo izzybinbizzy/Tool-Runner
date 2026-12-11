@@ -226,9 +226,18 @@
                   <ColumnDefinition Width="Auto" MinWidth="24" SharedSizeGroup="StepMark"/>
                   <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <CheckBox Grid.Column="0" Style="{StaticResource Switch}" IsChecked="{Binding On}" VerticalAlignment="Center" Margin="0,0,8,0"
-                          IsEnabled="{Binding DataContext.IsRunning, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource Not}}"
-                          AutomationProperties.Name="{Binding TickName}" IsTabStop="False"/>
+                <CheckBox Grid.Column="0" IsChecked="{Binding On}" VerticalAlignment="Center" Margin="0,0,8,0"
+                          AutomationProperties.Name="{Binding TickName}" IsTabStop="False">
+                  <!-- greyed while a run goes, and for a hidden step (shown again first, from its menu) -->
+                  <CheckBox.Style>
+                    <Style TargetType="CheckBox" BasedOn="{StaticResource Switch}">
+                      <Setter Property="IsEnabled" Value="{Binding DataContext.IsRunning, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource Not}}"/>
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding Hidden}" Value="True"><Setter Property="IsEnabled" Value="False"/></DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </CheckBox.Style>
+                </CheckBox>
                 <TextBlock Grid.Column="1" Text="{Binding Number}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
                   <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>

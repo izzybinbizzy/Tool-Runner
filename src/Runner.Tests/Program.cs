@@ -5918,6 +5918,26 @@ public static class Program
 		// what else a page shows, by the words its source draws (headings, buttons, a step's own settings) and the steps' names
 		var words = panel.SelectMany(l => System.Text.RegularExpressions.Regex.Matches(l, "\"([A-Z][^\"]{2,})\"")).Select(m => System.Text.RegularExpressions.Regex.Replace(m.Groups[1].Value.Replace("_", "", StringComparison.Ordinal), " (?:\\(|\\.\\.\\.).*", ""))
 			.Concat(StepCatalog.DefaultOrder.Select(StepCatalog.Name)).ToHashSet(StringComparer.Ordinal);
+		// the same words by the page that draws them (a step's own page holds the steps' names): advice that names a heading or a
+		// button sends the player to the page it stands on
+		var drawnOn = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+		var page2 = "";
+		foreach (var line in panel) {
+			if (System.Text.RegularExpressions.Regex.Match(line, "\\bstack = (\\w+);") is { Success: true } moved) {
+				page2 = pages.GetValueOrDefault(moved.Groups[1].Value, page2);
+			}
+			if (!drawnOn.TryGetValue(page2, out var here)) {
+				drawnOn[page2] = here = new HashSet<string>(StringComparer.Ordinal);
+			}
+			foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(line, "\"([A-Z][^\"]{2,})\"")) {
+				here.Add(System.Text.RegularExpressions.Regex.Replace(m.Groups[1].Value.Replace("_", "", StringComparison.Ordinal), " (?:\\(|\\.\\.\\.).*", ""));
+			}
+		}
+		drawnOn.TryAdd("Steps", []);
+		drawnOn["Steps"].UnionWith(StepCatalog.DefaultOrder.Select(StepCatalog.Name));
+		bool OnPage(string a_page, string a_shown) => drawnOn.TryGetValue(a_page, out var w) && w.Any(x => a_shown.StartsWith(x, StringComparison.Ordinal));
+		// the add-ons' heading stands on Tools: advice naming it on another page is caught
+		Check(OnPage("Tools", "ADD-ONS") && !OnPage("Program", "ADD-ONS"), "a heading is known by the page it stands on");
 		var seen = 0;
 		foreach (var file in new[] { SourceDir(), app }.SelectMany(d => Directory.EnumerateFiles(d, "*.cs", SearchOption.AllDirectories)).Where(f => !System.Text.RegularExpressions.Regex.IsMatch(f, @"\\(obj|bin)\\"))) {
 			foreach (var line in File.ReadLines(file).Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal))) {
@@ -5932,6 +5952,7 @@ public static class Program
 						if (named.Count == 0) {
 							var shown = quoted.Success ? quoted.Groups[1].Value : rest;
 							Check(words.Any(w => shown.StartsWith(w, StringComparison.Ordinal)), $"{Path.GetFileName(file)} names a setting no page has: {m.Value}");
+							Check(OnPage(page, shown), $"{Path.GetFileName(file)} names what {page} does not show: {m.Value}");
 							continue;
 						}
 						Check(named.Any(o => o.Page == page), $"{Path.GetFileName(file)} sends the player to the wrong page: {m.Value} - it is on {string.Join(" / ", named.Select(o => o.Page))}");
@@ -6576,6 +6597,12 @@ public static class Program
 					WriteOutput(ctx, a_key, s.OutputMod!, "OutB.esp");
 				}
 			}));
+			// (this profile keeps its saves itself: a run's forecast of the room the saves take never reads this PC's own)
+			if (!File.Exists(Path.Combine(a_f.ProfileDir, "settings.ini"))) {
+				File.WriteAllText(Path.Combine(a_f.ProfileDir, "settings.ini"), "[General]\r\nLocalSaves=true\r\n");
+				Directory.CreateDirectory(Path.Combine(a_f.ProfileDir, "saves"));
+				File.WriteAllText(Path.Combine(a_f.ProfileDir, "saves", "Save 1.ess"), "save");
+			}
 			var setup = a_f.WriteSetup([.. order.Select(k => (k, Of(k)))]);
 			a_change?.Invoke(setup.Root["steps"]!.AsArray().OfType<JsonObject>().First(o => Setup.Str(o, "step") == a_key), setup);
 			setup.Save();
@@ -6730,16 +6757,19 @@ public static class Program
 			Said("stop now");
 		}
 		using (var f = new FakeMo2()) {
+			var taken = false;
 			inside = ctx => {
 				Commands.Send(ctx.Journal.Folder, "stop after");
 				for (var i = 0; i < 80 && !ctx.Journal.StopAfterStep; ++i) {
 					Thread.Sleep(50);
 				}
+				taken = ctx.Journal.StopAfterStep;
 				if (makes) {
 					WriteOutput(ctx, a_key, "Output B", "OutB.esp");
 				}
 			};
 			var (r, _) = Go(f);
+			Check(taken, $"{a_key}: the run took the stop-after while its step went");
 			Check(a_key == "playsave" ? r.State == RunState.Finished : r.State == RunState.Stopped && !ran.Contains(last) && (!makes || File.Exists(Own(f, "new.txt"))), $"{a_key}, stop after it: {r.Verdict}");
 			Said("stop after it");
 			inside = null;
@@ -6938,8 +6968,17 @@ public static class Program
 			Console.WriteLine("not one of the tests' own folders");
 			return 3;
 		}
+		var setup = Setup.Load(a_setup);
+		if (!Files.IsUnder(setup.Mo2Exe, scratch) || setup.Mo2Instance is { Length: > 0 } instance && !Files.IsUnder(instance, scratch)) {
+			Console.WriteLine("the setup names a Mod Organizer that is not one of the tests'");
+			return 3;
+		}
 		CutOffSteps();
 		var j = a_what == "run" ? null : Journal.All(Runner.RunsDir(a_data)).First();
+		if (j != null && (!Files.IsUnder(j.Mo2Exe, scratch) || j.Mo2Instance is { Length: > 0 } was && !Files.IsUnder(was, scratch))) {
+			Console.WriteLine("the run's record names a Mod Organizer that is not one of the tests'");
+			return 3;
+		}
 		File.WriteAllText(Path.Combine(Path.GetDirectoryName(a_data)!, a_what + " begins"), "");
 		var state = (j == null ? Runner.Run(new RunRequest(a_setup, a_data)) : a_what == "undo" ? Runner.Undo(j) : Runner.Restore(j)).State;
 		return state is RunState.Finished or RunState.Restored ? 0 : 1;
@@ -6969,6 +7008,10 @@ public static class Program
 	{
 		string After(string a_name, string a_else) => Array.IndexOf(a_args, a_name) is >= 0 and var i ? a_args[i + 1] : a_else;
 		var outDir = After("--output", "");
+		if (!Files.IsUnder(outDir, Path.Combine(Path.GetTempPath(), "Tool Runner tests"))) {
+			Console.WriteLine("not one of the tests' own folders: " + outDir);
+			return 3;
+		}
 		Directory.CreateDirectory(outDir);
 		for (var i = 0; i < int.Parse(After("--files", "3"), System.Globalization.CultureInfo.InvariantCulture); ++i) {
 			File.WriteAllText(Path.Combine(outDir, $"tree {i}.nif"), "made");
@@ -7063,6 +7106,7 @@ public static class Program
 
 		// the terrain underside: off in the preset for the run, its accented letters and line ends as they were, and back after it
 		var ctx = StepContext(f, "dyndolod");
+		using var log = ctx.Log;
 		DynDolodStep.UndersideOff(ctx, preset);
 		Equal("[Preset]\r\nName=Forêt\r\nDoTerrainUnderside=0\r\nUltraTreeLOD=0\r\n", Encoding.Latin1.GetString(File.ReadAllBytes(preset)), "only that one value changed");
 		Equal(0, StepKit.PutFilesBack(ctx).Count, "the player's preset goes back");
@@ -7072,7 +7116,6 @@ public static class Program
 		Equal("", Found(new TreeLodGenStep(), tree), "Ultra tree LOD in the preset: nothing to say");
 		File.WriteAllText(mo2Ini, File.ReadAllText(mo2Ini) + "mod_directory=" + Path.Combine(f.Root, "Other mods").Replace('\\', '/') + "\r\n");
 		Check(Found(new TreeLodGenStep(), tree).StartsWith("TR-333", StringComparison.Ordinal), "mods kept outside the base folder: TreeLODGen would find none, and it is said before the run");
-		ctx.Log.Dispose();
 	}
 
 	// real runs ticked xLODGen's LOD levels, the first list in its options, instead of its worldspaces
@@ -11216,6 +11259,7 @@ public static class Program
 			Put(Path.Combine(f.Game, "same.txt"), "same, and changed by the game");
 			DirAccess.PutBack(ctx);
 			Check(ctx.Journal.Notes.Any(n => n.Contains("same.txt", StringComparison.Ordinal) && !n.Contains("enbseries.ini", StringComparison.Ordinal)), "a file the game changed is named, one put in and out is not: " + string.Join(" | ", ctx.Journal.Notes));
+			Equal("same, and changed by the game", File.ReadAllText(Path.Combine(f.Game, "same.txt")), "the game's own change stays in the game folder");
 			Put(Path.Combine(f.Game, "same.txt"), "same");
 			Check(!File.Exists(loader) && !File.Exists(Path.Combine(f.Game, "d3d11.dll")), "the files put in are out again");
 			Equal("the player's", File.ReadAllText(Path.Combine(f.Game, "enbseries.ini")), "the player's own file is back");
@@ -13484,7 +13528,12 @@ public static class Program
 			{
 				File.WriteAllText(At("typed.cmd"), "@echo off\r\n" + a_line + "\r\n", new System.Text.UTF8Encoding(false));
 				using var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /c \"\"{At("typed.cmd")}\"\"") { UseShellExecute = false, CreateNoWindow = true })!;
-				Check(p.WaitForExit(60000), "the command ends");
+				if (!p.WaitForExit(60000)) {
+					// (what it started holds the files it was sent to: ended and waited for, or the folder could not go)
+					p.Kill(true);
+					p.WaitForExit(10000);
+					Check(false, "the command ends");
+				}
 			}
 			Typed($"\"{exe}\" --help > \"{At("help.txt")}\"");
 			Check(File.ReadAllText(At("help.txt")).Contains("dryrun", StringComparison.Ordinal), "the answer is in the file");
@@ -13563,7 +13612,9 @@ public static class Program
 					}
 				});
 				try {
-					GrassStep.WaitForWrapper(StepContext(f, "grass", a_cancel: stop.Token), new StepSettings(new JsonObject { ["stall_min"] = a_stall, ["deadline_min"] = a_limit }), outFile, a_started);
+					var ctx = StepContext(f, "grass", a_cancel: stop.Token);
+					using var log = ctx.Log;
+					GrassStep.WaitForWrapper(ctx, new StepSettings(new JsonObject { ["stall_min"] = a_stall, ["deadline_min"] = a_limit }), outFile, a_started);
 					return "";
 				} catch (StepFailedException e) {
 					return e.Message;

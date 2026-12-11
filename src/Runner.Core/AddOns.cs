@@ -184,7 +184,7 @@ public static class AddOns
 	public static string? OutputTaken(Mo2Instance a_mo2, Setup a_setup, AddOn a_addOn)
 	{
 		// one in the setup already keeps the output it has there (AddToSetup), whatever its new file would name
-		if (a_setup.StepSettings(a_addOn.Key) is { } had && Setup.Str(had, "output_mod") is { Length: > 0 }) {
+		if (a_setup.StepSettings(a_addOn.Key) is { } had && (Setup.Str(had, "output_mod") ?? Setup.Str(had, "then_move_to_mod")) is { Length: > 0 }) {
 			return null;
 		}
 		var name = SetupMaker.OutputName(Setup.Str(a_setup.Root, "outputPattern") ?? "{output} - {profile}", a_addOn.Output, a_setup.Profile);

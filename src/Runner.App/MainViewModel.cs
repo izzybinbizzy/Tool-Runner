@@ -231,7 +231,7 @@ public sealed partial class MainViewModel : Observable
 	public bool ProgressBusy => ShowProgress && !ProgressKnown && !WindowAway && Drawing.Motion;
 
 	// the window is minimized or hidden (set by the window itself)
-	public bool WindowAway { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(ProgressBusy)); } }
+	public bool WindowAway { get; set { if (Set(ref field, value)) { OnPropertyChanged(nameof(ProgressBusy)); PlanSeenChanged(); } } }
 
 	// Windows' "show animations" switch changed (the window hears it)
 	public void MotionChanged() => OnPropertyChanged(nameof(ProgressBusy));
@@ -308,7 +308,20 @@ public sealed partial class MainViewModel : Observable
 	// ---- the Plan tab: what the next run will do, worked out away from the window's thread and only while that tab shows
 	public sealed record PlanCard(string Title, string Text, string Kind = "", string? More = null);
 	public IReadOnlyList<PlanCard> Plan { get; private set => Set(ref field, value); } = [];
-	public bool PlanShown { get; set { if (Set(ref field, value) && value && _planStale) _ = LoadPlan(); } }
+	// the Plan tab is the one picked (the window sets it); it is shown only while the window is seen too
+	public bool PlanTabPicked { get; set { if (Set(ref field, value)) PlanSeenChanged(); } }
+	public bool PlanShown => PlanTabPicked && !WindowAway;
+	bool _planWasShown;
+	// what the plan shows can have changed while it was not shown (the room on a disk, a tick in Mod Organizer): worked out again
+	// each time it comes into view
+	void PlanSeenChanged()
+	{
+		var shown = PlanShown;
+		if (shown && !_planWasShown) {
+			_ = LoadPlan();
+		}
+		_planWasShown = shown;
+	}
 	bool _planStale = true;
 	int _planAsked;
 
@@ -1075,6 +1088,10 @@ public sealed partial class MainViewModel : Observable
 				Steps.Remove(a_row);
 				Renumber();
 				Estimate();
+			}
+			// a finding of the check about the step that went no longer stands (SetHidden clears them the same way)
+			if (ReferenceEquals(Setup, setup)) {
+				Issues.Clear();
 			}
 			// (another setup picked meanwhile: the words would be read as that one's)
 			if (ReferenceEquals(SelectedSetup, shown)) {
@@ -1958,6 +1975,12 @@ public sealed partial class MainViewModel : Observable
 	public async Task SetOn(StepRow a_row, bool a_on)
 	{
 		if (Setup is not { } setup || setup.Root["steps"] is not JsonArray arr) {
+			return;
+		}
+		// a hidden step listed by "Show hidden steps" is out of every run: its switch is not the way to change that
+		if (a_row.Hidden) {
+			a_row.On = !a_on;
+			Say($"{a_row.Name} is hidden: show it again first (right-click it).", "warn");
 			return;
 		}
 		if (SetupInUse || Saving || Renaming || MovingData) {
