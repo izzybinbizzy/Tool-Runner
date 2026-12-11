@@ -199,24 +199,41 @@ public static partial class ConsoleAttach
 	[return: MarshalAs(UnmanagedType.Bool)]
 	private static partial bool AttachConsole(int a_pid);
 
+	[LibraryImport("kernel32.dll")]
+	private static partial nint GetStdHandle(int a_which);
+
+	[LibraryImport("kernel32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool SetStdHandle(int a_which, nint a_handle);
+
+	[LibraryImport("kernel32.dll")]
+	private static partial uint GetFileType(nint a_handle);
+
+	const int Input = -10, Output = -11, Error = -12;
+	const uint Disk = 1, Pipe = 3;
+
 	public static void ToParent()
 	{
+		// The console joined puts itself in the place of all three: what the caller had sent to a file or a pipe ("... status >
+		// answer.txt" in a command prompt) then stayed empty. Each of those is remembered and put back after
+		var kept = new[] { Input, Output, Error }.Select(w => (Which: w, Handle: GetStdHandle(w))).Where(h => GetFileType(h.Handle) is Disk or Pipe).ToList();
 		// the console owns these writers for the rest of the program's life (a command ends the process right after)
 #pragma warning disable CA2000
 		if (AttachConsole(-1)) {
+			foreach (var (which, handle) in kept) {
+				SetStdHandle(which, handle);
+			}
 			// A console shows bytes in its own code page, which holds few letters: UTF-8 written there came out as wrong letters,
 			// and the code page itself has no Cyrillic or Chinese. Text for a console goes as UTF-16 - .NET then hands it to
 			// Windows' wide-character console call, every letter the font has shown and the console's code page left as the
 			// player set it. A file or a pipe - a script - gets UTF-8 without a byte-order mark, as before
-			System.Text.Encoding encoding;
-			if (Console.IsOutputRedirected) {
-				encoding = new System.Text.UTF8Encoding(false);
-			} else {
+			if (!Console.IsOutputRedirected || !Console.IsErrorRedirected) {
 				Console.OutputEncoding = System.Text.Encoding.Unicode;
-				encoding = new System.Text.UnicodeEncoding(false, false);
 			}
-			Console.SetOut(new ReaderGone(new StreamWriter(Console.OpenStandardOutput(), encoding) { AutoFlush = true }));
-			Console.SetError(Console.Out);
+			static ReaderGone To(Stream a_stream, bool a_file) =>
+				new(new StreamWriter(a_stream, a_file ? new System.Text.UTF8Encoding(false) : new System.Text.UnicodeEncoding(false, false)) { AutoFlush = true });
+			Console.SetOut(To(Console.OpenStandardOutput(), Console.IsOutputRedirected));
+			Console.SetError(Console.IsOutputRedirected || Console.IsErrorRedirected ? To(Console.OpenStandardError(), Console.IsErrorRedirected) : Console.Out);
 		} else {
 			// (started with no console to join - a script, a scheduled task: what it reads from the error stream stays apart
 			// from what it reads from the output)

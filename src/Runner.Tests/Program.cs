@@ -13422,6 +13422,36 @@ public static class Program
 		Check(ToolRunner.App.TabsLine.OneLine(500, 0, 397), "no boxes: one line however wide the tabs are");
 	}
 
+	// a command typed in a command prompt with its answer sent to a file, or on to another program: the console the program joins
+	// takes nothing of it
+	static void T_ACommandsAnswerGoesWhereItIsSent()
+	{
+		var exe = Path.Combine(AppContext.BaseDirectory, "Tool Runner.exe");
+		Check(File.Exists(exe), "the program stands beside its tests");
+		var dir = Path.Combine(Path.GetTempPath(), "Tool Runner tests", "answers " + Guid.NewGuid().ToString("N")[..8]);
+		Directory.CreateDirectory(dir);
+		try {
+			string At(string a_name) => Path.Combine(dir, a_name);
+			void Typed(string a_line)
+			{
+				File.WriteAllText(At("typed.cmd"), "@echo off\r\n" + a_line + "\r\n", new System.Text.UTF8Encoding(false));
+				using var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /c \"\"{At("typed.cmd")}\"\"") { UseShellExecute = false, CreateNoWindow = true })!;
+				Check(p.WaitForExit(60000), "the command ends");
+			}
+			Typed($"\"{exe}\" --help > \"{At("help.txt")}\"");
+			Check(File.ReadAllText(At("help.txt")).Contains("dryrun", StringComparison.Ordinal), "the answer is in the file");
+			Typed($"\"{exe}\" nosuchcommand > \"{At("out.txt")}\" 2> \"{At("err.txt")}\"");
+			Check(File.ReadAllText(At("out.txt")).Contains("nosuchcommand", StringComparison.Ordinal) && File.ReadAllText(At("err.txt")) == "", "a slip is said there too, with the errors sent elsewhere");
+			Typed($"\"{exe}\" --help | find \"dryrun\" > \"{At("piped.txt")}\"");
+			Check(File.ReadAllText(At("piped.txt")).Contains("dryrun", StringComparison.Ordinal), "another program reads the answer");
+			File.WriteAllText(At("asked.txt"), "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\"}\n", new System.Text.UTF8Encoding(false));
+			Typed($"\"{exe}\" mcp < \"{At("asked.txt")}\" > \"{At("answered.txt")}\"");
+			Check(File.ReadAllText(At("answered.txt")).Contains("\"id\":7", StringComparison.Ordinal), "and what is sent to it is read: " + File.ReadAllText(At("answered.txt")));
+		} finally {
+			Directory.Delete(dir, true);
+		}
+	}
+
 	// one beat of the run's watch for boxes while no box is there: it comes every three seconds for as long as a run goes
 	static void T_ABeatOfTheBoxWatchIsCheap()
 	{
