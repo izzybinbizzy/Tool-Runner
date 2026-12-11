@@ -322,7 +322,7 @@ public partial class App : Application
 		string? After(string a_name) => Array.IndexOf(a_args, a_name) is > 0 and var i && i + 1 < a_args.Length ? a_args[i + 1] : null;
 		var wrong = "";
 		s_look = After("--theme") ?? Theme.Default;
-		if (After("--theme") is { } theme && theme != Theme.Default && !Theme.BuiltInNames.Contains(theme)) {
+		if (After("--theme") is { } theme && theme != Theme.Default && !Theme.BuiltInNames.Contains(theme) && !Theme.List().Any(t => t.Name == theme)) {
 			wrong = "no theme " + theme;
 		}
 		if (After("--language") is { } language) {
