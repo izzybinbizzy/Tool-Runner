@@ -126,10 +126,8 @@ public partial class MainWindow : Window
 				});
 			}
 		};
-		// the off-screen pictures show a made-up run: nothing is watched for them
-		if (!App.Headless) {
-			_watch = new RunsWatch(AppPaths.Runs, Wake);
-		}
+		// (nothing is watched for the off-screen pictures: they show a made-up run)
+		WatchRuns(true);
 		SayFooter();
 		// The log takes the mouse wheel only once the pointer has rested on it a moment (LogWheelWait): a wheel turned while the
 		// pointer only passes over it scrolls the cards on, as it did above the log. Each turn passed on starts the wait again; a

@@ -143,7 +143,20 @@ public sealed partial class MainViewModel : Observable
 	public ObservableCollection<HistoryRow> History { get; } = [];
 	public ObservableCollection<string> Issues { get; } = [];
 
-	public SetupItem? SelectedSetup { get; set { if (Set(ref field, value)) LoadSteps(); } }
+	public SetupItem? SelectedSetup {
+		get;
+		set {
+			if (!Set(ref field, value)) {
+				return;
+			}
+			// the run shown belongs to the setup left: the next look takes this one's last run (a run that goes stays shown)
+			if (!IsRunning) {
+				_run = null;
+			}
+			LoadSteps();
+			WantsLook?.Invoke();
+		}
+	}
 	public StepRow? SelectedStep { get; set { if (Set(ref field, value)) { ShowLastCard(); OnPropertyChanged(nameof(UseOldLabel)); OnPropertyChanged(nameof(HideLabel)); OnPropertyChanged(nameof(CanDelete)); MovesChanged(); } } }
 
 	public string HideLabel => WindowWords.Word(SelectedStep?.Hidden == true ? "Sho_w this step again" : "_Hide this step");
@@ -1246,6 +1259,8 @@ public sealed partial class MainViewModel : Observable
 			Alert?.Invoke(NowTitle, _run.Verdict);
 			LoadHistory();
 			_ = LoadLastRuns();
+			// (worked out for no run while one went: the next run's plan is asked for again)
+			_ = LoadPlan();
 		}
 		if (Waiting != "" && Waiting != _lastWaiting) {
 			Alert?.Invoke(WaitingTitle, Waiting);

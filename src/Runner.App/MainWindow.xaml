@@ -372,8 +372,11 @@
             <StackPanel>
         <!-- a list the keyboard and a screen reader can walk line by line (arrow keys), held to a few lines so the log keeps its room -->
         <Border Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="{Binding Issues.Count, Converter={StaticResource NotEmpty}}">
-          <ListBox x:Name="IssuesList" ItemsSource="{Binding Issues}" Background="Transparent" BorderThickness="0" AutomationProperties.Name="What the check found"
-                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox x:Name="IssuesList" ItemsSource="{Binding Issues}" Background="Transparent" BorderThickness="0" AutomationProperties.Name="What the check found">
+            <!-- no scroller inside it: the list would keep the mouse wheel, and the plan under the pointer would stand still -->
+            <ListBox.Template>
+              <ControlTemplate TargetType="ListBox"><ItemsPresenter/></ControlTemplate>
+            </ListBox.Template>
             <ListBox.ItemContainerStyle>
               <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
                 <Setter Property="AutomationProperties.Name" Value="{Binding}"/>
