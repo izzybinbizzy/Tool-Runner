@@ -3988,7 +3988,18 @@ public static class Program
 		try {
 			Check(!Procs.KillOnly(parent.Id, parentBegan.AddSeconds(-90)) && !parent.HasExited, "ended alone: never under a number that is another process's by now");
 			Check(Procs.KillOnly(parent.Id, parentBegan) && parent.WaitForExit(5000), "the very process on record is ended");
-			Check(Procs.StartTime(child) == childBegan, "and what it started is still running");
+			// (said in full when it fails: once, in the whole suite on a PC loaded by two builds and a game, the child read as gone)
+			var childNow = Procs.StartTime(child);
+			string How()
+			{
+				try {
+					using var c = Process.GetProcessById(child);
+					return c.HasExited ? $"ended with exit code {c.ExitCode} at {c.ExitTime:HH:mm:ss.fff}" : $"running, started {c.StartTime.ToUniversalTime():HH:mm:ss.fff}";
+				} catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) {
+					return "not there: " + e.Message;
+				}
+			}
+			Check(childNow == childBegan, $"and what it started is still running (it started {childBegan:HH:mm:ss.fff}; now {childNow?.ToString("HH:mm:ss.fff") ?? "no start time"}, {How()})");
 		} finally {
 			Procs.KillTree(child, childBegan);
 		}
