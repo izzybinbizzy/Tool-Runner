@@ -5921,16 +5921,37 @@ public static class Program
 		// the same words by the page that draws them (a step's own page holds the steps' names): advice that names a heading or a
 		// button sends the player to the page it stands on
 		var drawnOn = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+		// a part drawn by a function of its own ("BackupsBlock(a_w, a_vm, backupPage)") belongs to the page it is drawn on
+		var inPart = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
 		var page2 = "";
+		var part = "";
 		foreach (var line in panel) {
+			if (System.Text.RegularExpressions.Regex.Match(line, "^\\tstatic \\S+ (\\w+)\\(") is { Success: true } fn) {
+				part = fn.Groups[1].Value;
+			}
 			if (System.Text.RegularExpressions.Regex.Match(line, "\\bstack = (\\w+);") is { Success: true } moved) {
 				page2 = pages.GetValueOrDefault(moved.Groups[1].Value, page2);
 			}
 			if (!drawnOn.TryGetValue(page2, out var here)) {
 				drawnOn[page2] = here = new HashSet<string>(StringComparer.Ordinal);
 			}
+			if (!inPart.TryGetValue(part, out var mine)) {
+				inPart[part] = mine = new HashSet<string>(StringComparer.Ordinal);
+			}
 			foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(line, "\"([A-Z][^\"]{2,})\"")) {
-				here.Add(System.Text.RegularExpressions.Regex.Replace(m.Groups[1].Value.Replace("_", "", StringComparison.Ordinal), " (?:\\(|\\.\\.\\.).*", ""));
+				var w = System.Text.RegularExpressions.Regex.Replace(m.Groups[1].Value.Replace("_", "", StringComparison.Ordinal), " (?:\\(|\\.\\.\\.).*", "");
+				here.Add(w);
+				mine.Add(w);
+			}
+		}
+		foreach (var line in panel) {
+			foreach (System.Text.RegularExpressions.Match call in System.Text.RegularExpressions.Regex.Matches(line, "\\b(\\w+)\\([^()]*\\b(\\w+Page)\\)")) {
+				if (inPart.TryGetValue(call.Groups[1].Value, out var drawn) && pages.TryGetValue(call.Groups[2].Value, out var onPage)) {
+					if (!drawnOn.TryGetValue(onPage, out var there)) {
+						drawnOn[onPage] = there = new HashSet<string>(StringComparer.Ordinal);
+					}
+					there.UnionWith(drawn);
+				}
 			}
 		}
 		drawnOn.TryAdd("Steps", []);
@@ -13561,6 +13582,10 @@ public static class Program
 			var family = new RunWindows.Family();
 			var reader = new RunWindows.Reader();
 			var took = new List<double>();
+			// what a beat costs is the processor time it takes, not how long it waited for a turn on a PC busy with other work (a
+			// game and a build beside these tests made the same beat take three times as long by the clock)
+			var me = Process.GetCurrentProcess();
+			var cpu0 = me.TotalProcessorTime;
 			for (var i = 0; i < 60; ++i) {
 				var sw = Stopwatch.StartNew();
 				control.Started.Sweep();
@@ -13569,8 +13594,11 @@ public static class Program
 				Equal(0, open.Count, "no box is there");
 			}
 			var middle = took.Order().ElementAt(took.Count / 2);
+			me.Refresh();
+			var spent = (me.TotalProcessorTime - cpu0).TotalMilliseconds / took.Count;
 			Console.WriteLine($"      a beat with one program of the run and no box: {middle:0.0} ms (the middle of {took.Count}; the first {took[0]:0.0} ms)");
-			Check(middle < 100, $"a beat is a small part of its three seconds ({middle:0.0} ms)");
+			Console.WriteLine($"      the processor time a beat takes: {spent:0.0} ms");
+			Check(spent < 100, $"a beat is a small part of its three seconds ({spent:0.0} ms of processor time; {middle:0.0} ms by the clock)");
 		} finally {
 			Procs.End(tool);
 			control.ReleaseOwned();
