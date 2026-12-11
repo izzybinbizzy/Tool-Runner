@@ -87,7 +87,7 @@ public static class ProgramUpdate
 		if (due) {
 			try {
 				newest = await (Probe?.Invoke(a_ct) ?? ToolUpdates.Newest(NexusId, GitHubRepo, a_ct)).ConfigureAwait(false);
-			} catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or JsonException or NotSupportedException) {
+			} catch (Exception e) when (e is HttpRequestException or IOException or TaskCanceledException or InvalidOperationException or JsonException or NotSupportedException) {
 				// a look that failed (offline, no release yet) counts as the day's look too: asked again tomorrow, never each start
 				Update(a_dataDir, s => (s ?? new State(a_now, "")) with { At = a_now, Newest = "" });
 				return null;

@@ -37,7 +37,8 @@ public static class DataRemoval
 		// that cannot be read, or a folder that cannot be listed, refuses the removal: its backups would be left behind unseen
 		try {
 			if (Directory.Exists(setups)) {
-				foreach (var f in Directory.GetFiles(setups, "*.json")) {
+				// (the program's own files beside the setups are no setups: a damaged one names no backups)
+				foreach (var f in Directory.GetFiles(setups, "*.json").Where(f => !Setup.IsStore(f))) {
 					Setup s;
 					try {
 						s = Setup.Load(f);

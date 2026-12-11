@@ -1422,7 +1422,7 @@ public partial class MainWindow : Window
 			ProgramUpdate.Release release;
 			try {
 				release = await Task.Run(() => ProgramUpdate.Latest(CancellationToken.None));
-			} catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException or JsonException or NotSupportedException) {
+			} catch (Exception e) when (e is System.Net.Http.HttpRequestException or IOException or TaskCanceledException or InvalidOperationException or JsonException or NotSupportedException) {
 				_vm.Say($"The new version could not be looked up ({e.Message}) - its download page has it.", "bad");
 				return;
 			}

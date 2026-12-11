@@ -8582,6 +8582,10 @@ public static class Program
 	{
 		Check(DataRemoval.Make(a_f.Data, true).Remove.Contains(a_work, StringComparer.OrdinalIgnoreCase), "its ProgramData work folder goes too");
 		Check(!DataRemoval.Make(a_f.Data, true).Remove.Any(p => p.EndsWith("not there", StringComparison.Ordinal)), "a work folder that does not exist is not listed");
+		var store = Path.Combine(a_setupsDir, Setup.StoreNames[0]);
+		File.WriteAllText(store, "{ cut o");
+		Equal(null, DataRemoval.Make(a_f.Data, true).Refused, "a damaged file of the program's beside the setups stops no removal");
+		File.Delete(store);
 		// a setup deleted since: its run record still names its backup, which goes too - a record pointing at a folder not named
 		// like a run backup removes nothing
 		var goneBackup = Path.Combine(a_setup.BackupDir, "2026-10-30 19-00-00 Gone Setup");
@@ -8830,6 +8834,10 @@ public static class Program
 			Equal(null, Ask("1.0", now.AddDays(4)), "a failed look says nothing");
 			var afterFail = looks;
 			Equal(null, Ask("1.0", now.AddDays(4).AddHours(3)), "still nothing the same day");
+			var offline = ProgramUpdate.Probe;
+			ProgramUpdate.Probe = _ => throw new IOException("the answer was cut off");
+			Equal(null, Ask("1.0", now.AddDays(5).AddHours(6)), "an answer cut off while it is read says nothing either");
+			ProgramUpdate.Probe = offline;
 			Equal(afterFail, looks, "a failed look counts as the day's look - never asked again each start");
 			Check(ProgramUpdate.Page.StartsWith("https://", StringComparison.Ordinal), "its download page is a web address");
 			// switched off while a look is out on the web: the look's answer neither undoes the switch nor is told
