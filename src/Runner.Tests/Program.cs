@@ -5268,6 +5268,138 @@ public static class Program
 		Equal("", ToolUpdates.Yours(Mo2Instance.Load(f.Exe, f.Instance), new StepSettings(new JsonObject { ["executable"] = "Java Tool" })).Version, "no version from Java");
 	}
 
+	// a whole run keeps a copy of the profile's files in its backup, removes an empty scratch folder of a tool (one that still
+	// holds files is left and said), and names what Mod Organizer's overwrite holds after it
+	static void T_ARunKeepsTheProfileClearsItsScratchAndNamesWhatOverwriteHolds()
+	{
+		using var f = new FakeMo2();
+		var scratch = Path.Combine(f.Root, "Scratch");
+		var empty = Path.Combine(scratch, "empty tool");
+		var full = Path.Combine(scratch, "full tool");
+		var outside = Path.Combine(f.Root, "Elsewhere", "tool");
+		foreach (var d in new[] { empty, full, outside }) {
+			Directory.CreateDirectory(d);
+		}
+		File.WriteAllText(Path.Combine(full, "left behind.txt"), "x");
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+			WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp");
+			File.WriteAllText(Path.Combine(f.Overwrite, "a tool's leftover.ini"), "x");
+		}));
+		StepRegistry.Replace(new FakeStep("synthesis", (ctx, s) => { }));
+		StepRegistry.Replace(new FakeStep("pandora", (ctx, s) => { }));
+		var setup = f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A", ["output_dir"] = empty }), ("synthesis", new JsonObject { ["output_dir"] = full }),
+			("pandora", new JsonObject { ["output_dir"] = outside }));
+		setup.Root["scratch"] = scratch;
+		setup.Save();
+		var listBefore = File.ReadAllBytes(Path.Combine(f.ProfileDir, "modlist.txt"));
+		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Equal(RunState.Finished, r.State, r.Verdict);
+		var j = Journal.Load(r.Folder!);
+		var kept = Path.Combine(j.BackupDir, "profile Test", "modlist.txt");
+		Check(File.Exists(kept) && File.ReadAllBytes(kept).AsSpan().SequenceEqual(listBefore), "the profile's files as they stood before the run are in its backup");
+		Check(!Directory.Exists(empty), "an empty scratch folder of a tool is removed");
+		Check(File.Exists(Path.Combine(full, "left behind.txt")), "one that still holds files is left as it is");
+		Check(Directory.Exists(outside), "a tool's folder outside the scratch folder is never touched");
+		var log = File.ReadAllText(Path.Combine(r.Folder!, "log.txt"));
+		Check(log.Contains("scratch folder left as it is - it still holds 1 file(s)", StringComparison.Ordinal), "and the log says why it was left");
+		Check(j.Notes.Any(n => n.StartsWith("Mod Organizer's overwrite holds 1 file(s) after the run (a tool's leftover.ini)", StringComparison.Ordinal)),
+			"what overwrite holds after the run is named in its notes: " + string.Join(" | ", j.Notes));
+	}
+
+	// an error is said in words: the engine's own and Windows' about a file as they are, a Stop as a stop, and a fault of .NET's
+	// as a fault of the program, with its type
+	static void T_AnErrorIsSaidInWords()
+	{
+		Equal("stopped on request", Runner.Plain(new OperationCanceledException()), "a Stop");
+		Equal("the tool crashed", Runner.Plain(new StepFailedException("the tool crashed")), "a step's failure as it says it");
+		Equal("the disk is full", Runner.Plain(new IOException("the disk is full")), "Windows' words about a file");
+		Equal("access denied", Runner.Plain(new UnauthorizedAccessException("access denied")), "and about a folder it may not write");
+		using var f = new FakeMo2();
+		var setup = f.WriteSetup(("landscapefixer", []));
+		var engine = Thrown<ArgumentException>(() => Runner.Plan(setup, "nosuchstep", null, null), "the engine refuses a step it does not have");
+		Equal(engine.Message, Runner.Plain(engine), "an exception the engine itself threw keeps its words");
+		var dotnet = Thrown<InvalidOperationException>(() => Array.Empty<int>().First(), "a fault inside .NET");
+		Check(Runner.Plain(dotnet).StartsWith("something unexpected went wrong (InvalidOperationException: ", StringComparison.Ordinal) &&
+			Runner.Plain(dotnet).EndsWith(") - the run's detailed log has more", StringComparison.Ordinal), "said as a fault of the program: " + Runner.Plain(dotnet));
+		Check(Runner.Plain(new InvalidOperationException("never thrown")).StartsWith("something unexpected went wrong", StringComparison.Ordinal), "and one that was never thrown, with no place it came from");
+	}
+
+	// a put-back whose run's log cannot be opened says so and changes nothing: the put-back stays on offer
+	static void T_APutBackWhoseLogCannotOpenSaysSo()
+	{
+		using var f = new FakeMo2();
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+			StepKit.ParkMod(ctx, "landscapefixer", "Output A");
+			ctx.Journal.Pid = 999999;
+			ctx.Journal.Save();
+			throw new CrashForTest();
+		}));
+		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+		try {
+			RunUntilCrash(f);
+		} catch (CrashForTest) {
+		}
+		var j = Journal.Interrupted(Runner.RunsDir(f.Data))!;
+		var logFile = Path.Combine(j.Folder, "log.txt");
+		File.Delete(logFile);
+		// (a folder where the log goes: Windows refuses to open it as a file)
+		Directory.CreateDirectory(logFile);
+		var listNow = f.Text("modlist.txt");
+		var r = Runner.Restore(Journal.Load(j.Folder));
+		Check(r.State == RunState.Failed && r.Verdict.StartsWith("could not put the profile back: the run's log could not be opened (", StringComparison.Ordinal), "said in words: " + r.Verdict);
+		Equal(listNow, f.Text("modlist.txt"), "nothing of the profile was written");
+		Check(Journal.Interrupted(Runner.RunsDir(f.Data)) != null, "and the put-back is still on offer");
+		Directory.Delete(logFile);
+		Equal(RunState.Restored, Runner.Restore(Journal.Load(j.Folder)).State, "once the log can be opened it goes through");
+	}
+
+	// the run's own game ended over a box nobody can answer: the game alone, and of what runs under it only a program the run
+	// started itself (its number and start time on record) - never one the run has no record of
+	static void T_AGameEndedOverABoxTakesOnlyWhatTheRunStarted()
+	{
+		using var f = new FakeMo2();
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		using var log = new RunLog(Path.Combine(f.Data, "end game log"));
+		var control = new Mo2Control(mo2, "Test", log);
+		// a stand-in game with two programs under it (pings that end by themselves within a minute): one put on the run's record
+		using var game = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+			"/d /c \"start \"\" /b ping -n 60 127.0.0.1 >nul & ping -n 60 127.0.0.1 >nul\"") { UseShellExecute = false, CreateNoWindow = true })!;
+		using var endGame = new StandIn(game);
+		List<int> under = [];
+		for (var i = 0; i < 100 && under.Count < 2; ++i) {
+			under = Procs.Tree(game.Id).Where(p => p != game.Id && Procs.Image(p).Equals("PING.EXE", StringComparison.OrdinalIgnoreCase)).ToList();
+			if (under.Count < 2) {
+				Thread.Sleep(50);
+			}
+		}
+		Check(under.Count == 2, "(both programs run under the stand-in game)");
+		var gameAt = Procs.StartTime(game.Id) ?? throw new InvalidOperationException("the stand-in's start time could not be read");
+		var (ours, theirs) = (under[0], under[1]);
+		var theirsAt = Procs.StartTime(theirs);
+		try {
+			control.Started.Add(game.Id);
+			control.Started.Add(ours);
+			Runner.EndGameAlone(control, game.Id, gameAt, log);
+			Check(game.WaitForExit(5000), "the game is ended");
+			for (var i = 0; i < 100 && Procs.StartTime(ours) != null; ++i) {
+				Thread.Sleep(50);
+			}
+			Check(Procs.StartTime(ours) == null, "the program under it that the run started is ended with it");
+			Check(theirsAt != null && Procs.StartTime(theirs) == theirsAt, "the one the run has no record of keeps running");
+		} finally {
+			foreach (var p in under) {
+				if (Procs.StartTime(p) is { } at) {
+					Procs.KillTree(p, at);
+				}
+			}
+			// (the holds the record took on each process are let go, as a run's end lets them go)
+			control.Started.Release();
+		}
+		log.Dispose();
+		Check(File.ReadAllText(Path.Combine(f.Data, "end game log", "log.txt")).Contains($"ended PING.EXE (process {ours}) with the game: started by this run", StringComparison.OrdinalIgnoreCase),
+			"and the log names what was ended");
+	}
+
 	// Two buttons of the main window, or two entries of the step list's menu, that stand there together never share an access
 	// key - in English and in every shipped language: the second press would only move the focus, never press
 	static void T_NoTwoButtonsShareAnAccessKey()

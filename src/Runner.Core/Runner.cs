@@ -680,7 +680,7 @@ public static class Runner
 	// under it only what is on the run's record (number AND start time) as a program the run started itself - the rule a Stop
 	// keeps. Never Faster Archives' own program (the step waits on it), never what the game merely opened, and never a
 	// process under it that the run has no record of: ended with the whole tree, those went too
-	static void EndGameAlone(Mo2Control a_control, int a_pid, DateTime a_at, RunLog a_log)
+	public static void EndGameAlone(Mo2Control a_control, int a_pid, DateTime a_at, RunLog a_log)
 	{
 		// (what stands under it, read while it still runs: once it has ended its children no longer name it)
 		var under = Procs.Tree(a_pid).Where(p => p != a_pid).ToList();
