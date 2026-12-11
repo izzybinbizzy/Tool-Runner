@@ -86,6 +86,9 @@ public static class Theme
 
 	public static readonly double[] TextScales = [1, 1.15, 1.3, 1.5];
 
+	// (the off-screen pictures: before the theme is applied, which lays the sizes out; nothing is kept)
+	public static void ScaleForPictures(double a_scale) => TextScale = a_scale;
+
 	public static void SetTextScale(double a_scale)
 	{
 		TextScale = TextScales.Contains(a_scale) ? a_scale : 1;

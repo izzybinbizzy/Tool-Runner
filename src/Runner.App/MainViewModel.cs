@@ -1108,6 +1108,9 @@ public sealed partial class MainViewModel : Observable
 			WindowWords.F($"Press START to run the {on} step(s) that will run{about}. Press Check (F5) first to see that every tool is found.");
 	}
 
+	public static string CutOff(DateTime a_started, string a_setup) =>
+		WindowWords.F($"The run of {a_started:ddd HH:mm} ({a_setup}) did not finish - your profile may still have outputs switched off.");
+
 	public void Say(string a_text, string a_kind = "")
 	{
 		// the kind first: a screen reader hears the message as soon as it changes, and its urgency comes from the kind
@@ -1170,7 +1173,7 @@ public sealed partial class MainViewModel : Observable
 		// the run going, else the one just watched, else this setup's last run (its log and verdict stay on screen)
 		_run = active ?? (_run is { } r && Directory.Exists(r.Folder) ? Fresh(runs, r) : Engine.Latest(SelectedSetup?.File, runs));
 		var interrupted = Engine.Interrupted(runs);
-		Interrupted = interrupted == null ? "" : WindowWords.F($"The run of {interrupted.Started:ddd HH:mm} ({interrupted.SetupName}) did not finish - your profile may still have outputs switched off.");
+		Interrupted = interrupted == null ? "" : CutOff(interrupted.Started, interrupted.SetupName);
 		_everRan = SelectedSetup != null && Engine.Latest(SelectedSetup.File, runs) != null;
 		if (_run == null) {
 			RetryFrom = "";

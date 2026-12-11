@@ -61,7 +61,10 @@ public static class FontPick
 
 	static string Name(FontFamily a_f) => a_f.FamilyNames.TryGetValue(System.Windows.Markup.XmlLanguage.GetLanguage("en-us"), out var n) ? n : a_f.Source.Split('#')[^1];
 
-	public static string Picked => UiState.Text(Key);
+	// (the off-screen pictures read and keep no setting: the font they are asked for)
+	public static string ForPictures { get; set; } = "";
+
+	public static string Picked => ForPictures is { Length: > 0 } asked ? asked : UiState.Text(Key);
 
 	// the pick into the window's fonts (called after every theme, which sets its own); a pick no longer on offer is left alone
 	public static void Apply()

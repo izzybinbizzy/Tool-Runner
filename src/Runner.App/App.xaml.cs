@@ -6,7 +6,9 @@ namespace ToolRunner.App;
 
 //   "Tool Runner.exe"                       the window
 //   "Tool Runner.exe" run | check | ...     the command line (Cli.cs) - no window
-//   "Tool Runner.exe" --snapshot <folder>   the window drawn off screen into <folder>\*.png (nothing is shown)
+//   "Tool Runner.exe" --snapshot <folder>   the window drawn off screen into <folder>\*.png (nothing is shown); after the folder:
+//        --theme <name>, --language <name>, --font <name>, --text <1.15 | 1.3 | 1.5>: drawn in that look;
+//        --states: the main window alone, in every state it can be in, small, at its usual size and on a big screen
 public partial class App : Application
 {
 	// started for the command line or the off-screen pictures (no window of the player's): nothing goes online then
@@ -55,7 +57,7 @@ public partial class App : Application
 		// with no window of its own (the off-screen pictures; a command never comes this far - Program.Main) an error ends the
 		// program with exit code 1: a box there would sit on the player's screen with nothing behind it, and the program would
 		// wait on it forever
-		var headless = a_e.Args is ["--snapshot" or "--page", _];
+		var headless = a_e.Args is ["--snapshot", _, ..] or ["--page", _];
 		Headless = headless;
 		DispatcherUnhandledException += (_, e) => {
 			LogCrash(e.Exception);
@@ -99,12 +101,12 @@ public partial class App : Application
 		};
 		LogCrashes();
 		var args = a_e.Args;
-		if (args.Length == 2 && args[0] is "--snapshot" or "--page") {
+		if (headless) {
 			// The pictures' own window is the first one made, so it is the program's main window, and closing a main window
 			// ends the program with exit code 0 before the Shutdown below can give its own: a drawing that found the layout
 			// broken (or no setup to draw) came back as a success. Here only Shutdown ends the program.
 			ShutdownMode = ShutdownMode.OnExplicitShutdown;
-			Shutdown(args[0] == "--snapshot" ? Snapshot(args[1]) : Page(args[1]));
+			Shutdown(args[0] == "--page" ? Page(args[1]) : !Look(args) ? 1 : args.Contains("--states") ? States(args[1]) : Snapshot(args[1]));
 			return;
 		}
 		// what moves in the window (the bar of a step whose share is not known) is drawn thirty times a second, not sixty: it
@@ -283,13 +285,105 @@ public partial class App : Application
 		return 0;
 	}
 
+	// the look the pictures are asked for in, set before the window is made; false, said, when there is none of that name
+	static bool Look(string[] a_args)
+	{
+		string? After(string a_name) => Array.IndexOf(a_args, a_name) is > 0 and var i && i + 1 < a_args.Length ? a_args[i + 1] : null;
+		var wrong = "";
+		s_look = After("--theme") ?? Theme.Default;
+		if (After("--theme") is { } theme && theme != Theme.Default && !Theme.BuiltInNames.Contains(theme)) {
+			wrong = "no theme " + theme;
+		}
+		if (After("--language") is { } language) {
+			if (WindowWords.ShippedText(language) is { } text && WindowWords.Read(text, out _) is { } words) {
+				WindowWords.Use(words);
+				WindowWords.OnEveryWindow();
+			} else {
+				wrong = "no language " + language;
+			}
+		}
+		if (After("--font") is { } font) {
+			FontPick.ForPictures = font;
+			Theme.Applied += FontPick.Apply;
+		}
+		if (After("--text") is { } size) {
+			Theme.ScaleForPictures(double.Parse(size, System.Globalization.CultureInfo.InvariantCulture));
+		}
+		if (wrong == "") {
+			return true;
+		}
+		ConsoleAttach.ToParent();
+		Console.Error.WriteLine(wrong);
+		return false;
+	}
+
+	static string s_look = Theme.Default;
+
+	// the main window in each of its states, at three sizes
+	static int States(string a_dir)
+	{
+		Directory.CreateDirectory(a_dir);
+		Theme.Apply(s_look, false);
+		var w = new MainWindow { ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = -30000 };
+		w.Show();
+		Pump(w, 2500);
+		var vm = (MainViewModel)w.DataContext;
+		void Ready()
+		{
+			vm.Interrupted = "";
+			w.DemoNewVersion(false);
+			vm.LoadSteps();
+			w.DemoReady();
+			w.DemoTab("plan");
+		}
+		foreach (var (name, show) in new (string, Action)[] {
+			("a setup, never run", () => { }),
+			("a setup with no step on", () => {
+				foreach (var s in vm.Steps) {
+					s.On = false;
+				}
+				w.DemoReady();
+			}),
+			("a run going", () => w.Demo(false)),
+			("a run going, its log", () => {
+				w.Demo(false);
+				w.DemoTab("log");
+			}),
+			("a guided game step", () => w.Demo(true)),
+			("the run waits for the player's Mod Organizer", () => w.DemoWaitsOutside()),
+			("a run finished", () => w.DemoEnded(false)),
+			("a run stopped by a problem", () => w.DemoEnded(true)),
+			("an unfinished run found", () => vm.Interrupted = MainViewModel.CutOff(new DateTime(2026, 10, 27, 21, 2, 10), vm.SelectedSetup?.Name ?? "")),
+			("a new version is out", () => w.DemoNewVersion(true)),
+			("Mod Organizer changed", () => vm.Say(WindowWords.Word("Mod Organizer changed: the steps were read again."), "good")),
+			("every step hidden but one", () => {
+				foreach (var s in vm.Steps.Skip(1)) {
+					s.Hidden = true;
+				}
+			}),
+			("first start", () => w.DemoFirstStart()),
+		}) {
+			foreach (var (size, width, height) in new[] { ("small", w.MinWidth, w.MinHeight), ("usual", 1240.0, 800.0), ("big", 3840.0, 2100.0) }) {
+				Ready();
+				w.Width = width;
+				w.Height = height;
+				Pump(w, 200);
+				show();
+				Pump(w, 400);
+				Picture(w, a_dir, name + " - " + size);
+			}
+		}
+		w.Close();
+		return 0;
+	}
+
 	static int Snapshot(string a_dir)
 	{
 		Directory.CreateDirectory(a_dir);
 		// (an earlier drawing's verdict on the layout is not this one's)
 		File.Delete(Path.Combine(a_dir, "layout problems.txt"));
 		// the built-in look exactly as a start with no theme picked lays it out (its accent brushes last, over the Fluent theme's)
-		Theme.Apply(Theme.Default, false);
+		Theme.Apply(s_look, false);
 		var w = new MainWindow { ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = -30000 };
 		w.Show();
 		Pump(w, 2500);
@@ -474,7 +568,7 @@ public partial class App : Application
 			Pump(w, 800);
 			Save("8 a run going - " + theme + (themeProblems.Count > 0 ? " - with problems" : ""));
 		}
-		Theme.Apply(Theme.Default, false);
+		Theme.Apply(s_look, false);
 		Pump(w, 400);
 		w.Demo(true);
 		Pump(w, 300);
