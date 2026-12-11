@@ -49,11 +49,12 @@ public static partial class SetupShare
 		}
 		// the player's names masked in the values only - a key is the setup's own wording, and a name equal to one ("Steps") must
 		// not rename it; nor is a step's own key a name
-		MaskValues(root, a_names ?? BugReport.Names());
+		var names = a_names ?? BugReport.Names();
+		MaskValues(root, names);
 		root["shared"] = new JsonObject {
 			["by"] = $"{Brand.Name} {a_version}",
 			["on"] = DateTime.Now.ToString("yyyy-MM-dd", InvariantCulture),
-			["setYourself"] = new JsonArray(removed.Select(r => (JsonNode)JsonValue.Create(r)!).ToArray()),
+			["setYourself"] = new JsonArray(removed.Select(r => (JsonNode)JsonValue.Create(BugReport.Mask(r, names))!).ToArray()),
 		};
 		return new Result(root, removed);
 	}

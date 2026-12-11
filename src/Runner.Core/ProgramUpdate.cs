@@ -27,11 +27,18 @@ public static class ProgramUpdate
 	// the offline tests answer for the web
 	public static Func<CancellationToken, Task<string>>? Probe { get; set; }
 
-	public static State? Read(string a_dataDir)
+	public static State? Read(string a_dataDir) => Read(a_dataDir, out _);
+
+	// a_held: the file is there and would not be opened, so what the player set is not known
+	static State? Read(string a_dataDir, out bool a_held)
 	{
+		a_held = false;
 		try {
 			return System.IO.File.Exists(File(a_dataDir)) ? JsonSerializer.Deserialize<State>(Files.ReadShared(File(a_dataDir))) : null;
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) {
+		} catch (JsonException) {
+			return null;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			a_held = true;
 			return null;
 		}
 	}
@@ -43,7 +50,12 @@ public static class ProgramUpdate
 	static State Update(string a_dataDir, Func<State?, State> a_change)
 	{
 		lock (Gate) {
-			var state = a_change(Read(a_dataDir));
+			var was = Read(a_dataDir, out var held);
+			var state = a_change(was);
+			if (held) {
+				// what it holds is not known (another program has it open): writing over it could switch the look back on
+				return state;
+			}
 			try {
 				Directory.CreateDirectory(a_dataDir);
 				Files.WriteAtomic(File(a_dataDir), JsonSerializer.Serialize(state));
@@ -66,8 +78,8 @@ public static class ProgramUpdate
 	// a failed look is never an error on screen and is tried again on the next start)
 	public static async Task<string?> Newer(string a_dataDir, string a_current, DateTime a_now, CancellationToken a_ct)
 	{
-		var state = Read(a_dataDir);
-		if (state?.Off == true) {
+		var state = Read(a_dataDir, out var held);
+		if (held || state?.Off == true) {
 			return null;
 		}
 		var newest = state?.Newest ?? "";
@@ -92,7 +104,7 @@ public static class ProgramUpdate
 	// ---- download and install (a new version taken and put in place from inside the program)
 	// Only while the newest version comes from GitHub: a Nexus download needs the player's own key, so there it stays "Open
 	// the download page". The release's zip is fetched into the data folder's Updates, checked (its size, GitHub's own sha-256
-	// of it where GitHub gives one, plain file names only, the program inside it at the version asked for), and its files
+	// of it where GitHub gives one, the program's own files and its fonts only, the program inside it at the version asked for), and its files
 	// are put in place of the program's own - the running program renamed aside first, which Windows allows, and every step
 	// taken back if one fails. The data folder is never part of it: setups, run records and backups stay where they are.
 
@@ -110,6 +122,9 @@ public static class ProgramUpdate
 	const long MaxUnpacked = 200L * 1024 * 1024;
 	const int MaxFiles = 32;
 	const string NewMark = ".new";
+
+	// the one folder of the program's download: the fonts on offer, beside the program
+	public const string FontsFolder = "Fonts";
 
 	public static bool Installs => NexusId == null;
 
@@ -176,7 +191,10 @@ public static class ProgramUpdate
 
 	// the first name the zip holds twice (as Windows sees names: case does not count), or null
 	static string? Twice(ZipArchive a_zip) =>
-		a_zip.Entries.GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1)?.Key;
+		a_zip.Entries.GroupBy(e => e.FullName, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1)?.Key;
+
+	// a plain file beside the program or in its Fonts folder: nothing of the download lands anywhere else
+	static bool InPlace(ZipArchiveEntry a_e) => Setup.PlainName(a_e.Name) && (a_e.FullName == a_e.Name || a_e.FullName == FontsFolder + "/" + a_e.Name);
 
 	// the newest release and its download - from the program's own repository, or not at all
 	public static async Task<Release> Latest(CancellationToken a_ct)
@@ -261,15 +279,14 @@ public static class ProgramUpdate
 			if (zip.Entries.Count == 0 || zip.Entries.Count > MaxFiles || zip.Entries.Sum(e => e.Length) > MaxUnpacked) {
 				return "the download does not look like this program's own (too many files, or too big) - not installed";
 			}
-			// its files stand in the zip's root under plain names: nothing of it can land outside the program's own folder
-			if (zip.Entries.FirstOrDefault(e => e.FullName != e.Name || !Setup.PlainName(e.Name)) is { } odd) {
+			if (zip.Entries.FirstOrDefault(e => !InPlace(e)) is { } odd) {
 				return $"the download holds \"{odd.FullName}\", which is no plain file of the program - not installed";
 			}
 			// two entries for one file: the second would be written over the first and over the first's set-aside copy
 			if (Twice(zip) is { } twice) {
 				return $"the download holds {twice} twice - not installed";
 			}
-			if (zip.Entries.FirstOrDefault(e => e.Name.Equals(ProgramFile, StringComparison.OrdinalIgnoreCase)) is not { } exe) {
+			if (zip.Entries.FirstOrDefault(e => e.FullName.Equals(ProgramFile, StringComparison.OrdinalIgnoreCase)) is not { } exe) {
 				return $"the download holds no {ProgramFile} - not installed";
 			}
 			// the program inside it says which version it is: looked at as a file beside the zip, never started
@@ -304,6 +321,21 @@ public static class ProgramUpdate
 		}
 	}
 
+	// the file there already holds what the zip brings (one that will not be read counts as another)
+	static bool Same(ZipArchiveEntry a_e, string a_file)
+	{
+		try {
+			if (!System.IO.File.Exists(a_file) || new FileInfo(a_file).Length != a_e.Length) {
+				return false;
+			}
+			using var inZip = a_e.Open();
+			using var onDisk = new FileStream(a_file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+			return SameBytes(inZip, onDisk);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return false;
+		}
+	}
+
 	// The zip's files put in place of the program's own in a_programDir; returns the new program file. Refused while a run or
 	// a put-back goes. Each file is first written beside its place and read back against the zip; only then is the old one
 	// renamed aside ("... (old)") and the new one given its name - the running program too: Windows lets a running program
@@ -314,16 +346,27 @@ public static class ProgramUpdate
 		using var hold = Runner.HoldIfFree() ?? throw new InvalidOperationException("a run or a put-back is going - install the new version when it is done");
 		var written = new List<string>();
 		var swapped = new List<(string File, string? Old)>();
+		var fonts = Path.Combine(a_programDir, FontsFolder);
+		var hadFonts = Directory.Exists(fonts);
 		try {
 			using (var zip = System.IO.Compression.ZipFile.OpenRead(a_zip)) {
 				if (Twice(zip) is { } twice) {
 					throw new InvalidOperationException($"the download holds {twice} twice - not installed");
 				}
 				foreach (var e in zip.Entries) {
-					if (e.FullName != e.Name || !Setup.PlainName(e.Name)) {
+					if (!InPlace(e)) {
 						throw new InvalidOperationException($"the download holds \"{e.FullName}\", which is no plain file of the program - not installed");
 					}
-					var fresh = Path.Combine(a_programDir, e.Name + NewMark);
+					var inFonts = e.FullName != e.Name;
+					var place = Path.Combine(inFonts ? fonts : a_programDir, e.Name);
+					if (inFonts) {
+						Directory.CreateDirectory(fonts);
+						// a font that did not change stays as it stands: the window may be drawing with it, and holds its file then
+						if (Same(e, place)) {
+							continue;
+						}
+					}
+					var fresh = place + NewMark;
 					written.Add(fresh);
 					e.ExtractToFile(fresh, true);
 					using var inZip = e.Open();
@@ -358,6 +401,13 @@ public static class ProgramUpdate
 				}
 			}
 			written.ForEach(TryDelete);
+			if (!hadFonts) {
+				try {
+					Directory.Delete(fonts);
+				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+					// (never made, or something is in it: it stays)
+				}
+			}
 			throw;
 		}
 		try {
@@ -394,8 +444,10 @@ public static class ProgramUpdate
 		// only what an install itself names "(old)" or keeps in Updates: a record edited by hand removes nothing else
 		// - and only in a folder that holds this program: the record names files anywhere on the PC
 		// (a record that names no files at all - written by something else, or cut down by hand - names none)
+		static bool OfProgram(string a_dir) => System.IO.File.Exists(Path.Combine(a_dir, ProgramFile)) ||
+			(Path.GetFileName(a_dir).Equals(FontsFolder, StringComparison.OrdinalIgnoreCase) && Path.GetDirectoryName(a_dir) is { Length: > 0 } up && System.IO.File.Exists(Path.Combine(up, ProgramFile)));
 		var left = (was.Old ?? []).Where(f => f != null && Path.GetFileNameWithoutExtension(f).EndsWith(" (old)", StringComparison.Ordinal) &&
-			Path.GetDirectoryName(f) is { Length: > 0 } dir && System.IO.File.Exists(Path.Combine(dir, ProgramFile))).ToList();
+			Path.GetDirectoryName(f) is { Length: > 0 } dir && OfProgram(dir)).ToList();
 		foreach (var f in left.ToList()) {
 			TryDelete(f);
 			if (!System.IO.File.Exists(f)) {

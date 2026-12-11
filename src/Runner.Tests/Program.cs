@@ -8842,6 +8842,12 @@ public static class Program
 			};
 			Equal(null, Ask("1.0", now.AddDays(6)), "switched off during the look: nothing told");
 			Check(ProgramUpdate.IsOff(dir), "and the switch stays off");
+			var before = looks;
+			using (File.Open(ProgramUpdate.File(dir), FileMode.Open, FileAccess.Read, FileShare.None)) {
+				Equal(null, Ask("1.0", now.AddDays(9)), "its file held by another program: what the player set is not known");
+				Equal(before, looks, "so it does not look");
+			}
+			Check(ProgramUpdate.IsOff(dir), "and what was set is still there after");
 		} finally {
 			ProgramUpdate.Probe = null;
 			try {
@@ -8880,7 +8886,8 @@ public static class Program
 			return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(f)).ToLowerInvariant();
 		}
 		var exeName = ProgramUpdate.ProgramFile;
-		var good = MakeZip("good.zip", (exeName, "the program, version 1.1"), ("README.txt", "readme 1.1"), ("CHANGELOG.txt", "changes 1.1"));
+		var good = MakeZip("good.zip", (exeName, "the program, version 1.1"), ("README.txt", "readme 1.1"), ("CHANGELOG.txt", "changes 1.1"),
+			("Fonts/Plain.ttf", "a font that stays the same"), ("Fonts/New.ttf", "a font that changed"));
 		static JsonObject Answer(string a_zip, string? a_sha = null, string? a_url = null, string? a_name = null) => new() {
 			["tag_name"] = "v1.1",
 			["assets"] = new JsonArray(
@@ -8915,6 +8922,10 @@ public static class Program
 			Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a zip with a file in a folder");
 			serve = MakeZip("up.zip", (exeName, "the program, version 1.1"), ("..\\evil.txt", "x"));
 			Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a zip with a file that points out of its folder");
+			serve = MakeZip("deep.zip", (exeName, "the program, version 1.1"), ("Fonts/more/x.ttf", "x"));
+			Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a zip with a folder inside its fonts");
+			serve = MakeZip("exe in fonts.zip", ("Fonts/" + exeName, "the program, version 1.1"));
+			Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a zip whose program is not beside its other files");
 			serve = MakeZip("noexe.zip", ("README.txt", "readme"));
 			Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a zip without the program");
 			serve = MakeZip("other.zip", (exeName, "the program, version 1.0"));
@@ -8952,6 +8963,7 @@ public static class Program
 			File.WriteAllText(Path.Combine(program, exeName), "the program, version 1.0");
 			File.WriteAllText(Path.Combine(program, "README.txt"), "readme 1.0");
 			File.WriteAllText(Path.Combine(data, "Setups", "mine.json"), "{ \"name\": \"mine\" }");
+			var fonts = Path.Combine(program, ProgramUpdate.FontsFolder);
 
 			// a file of the program that cannot be replaced: every step is taken back
 			using (File.Open(Path.Combine(program, "README.txt"), FileMode.Open, FileAccess.Read, FileShare.None)) {
@@ -8960,6 +8972,10 @@ public static class Program
 			Equal("the program, version 1.0", File.ReadAllText(Path.Combine(program, exeName)), "after a failed install the program is the old one, under its own name");
 			Equal("readme 1.0", File.ReadAllText(Path.Combine(program, "README.txt")), "and so is every other file");
 			Equal("README.txt," + exeName, string.Join(",", Directory.GetFiles(program).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal)), "nothing new and nothing set aside is left beside it");
+			Check(!Directory.Exists(fonts), "nor a Fonts folder that was not there before");
+			Directory.CreateDirectory(fonts);
+			File.WriteAllText(Path.Combine(fonts, "Plain.ttf"), "a font that stays the same");
+			File.WriteAllText(Path.Combine(fonts, "New.ttf"), "the font as it was");
 
 			// never while a run or a put-back goes
 			using (var held = new ManualResetEventSlim(false))
@@ -8984,8 +9000,14 @@ public static class Program
 			Throws<InvalidOperationException>(() => ProgramUpdate.Install(twice, program, data), "an install of a zip holding one file twice");
 			Equal("README.txt," + exeName, string.Join(",", Directory.GetFiles(program).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal)), "and nothing was written or set aside");
 
-			var started = ProgramUpdate.Install(zip, program, data);
+			string started;
+			// (the window draws with a font: its file can be read and not moved)
+			using (File.Open(Path.Combine(fonts, "Plain.ttf"), FileMode.Open, FileAccess.Read, FileShare.Read)) {
+				started = ProgramUpdate.Install(zip, program, data);
+			}
 			Equal(Path.Combine(program, exeName), started, "the program to start again");
+			Equal("a font that changed", File.ReadAllText(Path.Combine(fonts, "New.ttf")), "a font that changed is the new one");
+			Equal("New (old).ttf,New.ttf,Plain.ttf", string.Join(",", Directory.GetFiles(fonts).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal)), "and one that did not stays as it stands");
 			Equal("the program, version 1.1", File.ReadAllText(started), "the new program is in place");
 			Equal("readme 1.1", File.ReadAllText(Path.Combine(program, "README.txt")), "with its other files");
 			Equal("changes 1.1", File.ReadAllText(Path.Combine(program, "CHANGELOG.txt")), "a file the old version did not have too");
@@ -9018,6 +9040,7 @@ public static class Program
 				ProgramUpdate.CleanUp(data);
 			}
 			Check(File.Exists(oldExe) && !File.Exists(Path.Combine(program, "README (old).txt")) && !File.Exists(zip), "the first clean-up takes what it can (the old program is still ending)");
+			Check(!File.Exists(Path.Combine(fonts, "New (old).ttf")) && File.Exists(Path.Combine(fonts, "New.ttf")), "the font set aside among them");
 			ProgramUpdate.CleanUp(data);
 			Check(!File.Exists(oldExe) && NothingLeft(), "the next takes the rest, and its own record");
 			// a record that names a file in a folder that holds no copy of this program removes nothing there
@@ -9193,6 +9216,9 @@ public static class Program
 			Equal("pgpatcher", shared.Setup["steps"]?[0]?["step"]?.ToString(), "a step's own key is no name");
 			Check(shared.Removed.Any(x => x.Contains("PGPatcher settings set \"PBR\"", StringComparison.Ordinal)), "the settings set it names is the other player's to make: " +
 				string.Join("; ", shared.Removed));
+			named.Steps[0].Settings["settings"] = "Sam PBR";
+			Check(!SetupShare.Share(named, "1.0", names).Setup.ToJsonString().Contains("Sam", StringComparison.OrdinalIgnoreCase), "a name in the settings set it names is masked in the copy's own list too");
+			named.Steps[0].Settings["settings"] = "PBR";
 			var (file, _) = SetupShare.Write(named, dir, "1.0", names);
 			Check(!Path.GetFileName(file).Contains("Sam", StringComparison.OrdinalIgnoreCase), "the file name masked too: " + Path.GetFileName(file));
 			Check(File.ReadAllText(source).Contains("Sam Output", StringComparison.Ordinal), "the setup itself is untouched");
@@ -10793,6 +10819,9 @@ public static class Program
 		Check(Says(Good.Replace("My Patcher Output", "My:Output", StringComparison.Ordinal), "good folder name"), "an output that makes no folder");
 		Check(Says(Good.Replace("\"minutes\": 30", "\"minutes\": 0", StringComparison.Ordinal), "\"minutes\""), "a time that is no time");
 		Check(Says(Good.Replace("https://example.com/p", "http://example.com/p", StringComparison.Ordinal), "https"), "a page that is not https");
+		Check(Says(Good.Replace("\"--auto\"", "[ \"--auto\" ]", StringComparison.Ordinal), "\"arguments\" must be a text"), "a list where a text belongs is never left out in silence");
+		var number = AddOns.Problems(Good.Replace("\"My Patcher\"", "5", StringComparison.Ordinal));
+		Check(number.Count == 1 && number[0].Contains("\"name\" must be a text", StringComparison.Ordinal), "a name that is a number is told once: " + string.Join("; ", number));
 
 		using var f = new FakeMo2();
 		var mod = Path.Combine(f.Mods, "Base Mod");
@@ -10813,8 +10842,21 @@ public static class Program
 		Equal("My Patcher", StepCatalog.Name(addOn.Key), "its name in the window");
 		Check(StepCatalog.Known(addOn.Key) && StepRegistry.For(addOn.Key) is AddOnStep, "a step like any other");
 		Check(setup.Problems().Count == 0, "the setup reads: " + string.Join("; ", setup.Problems()));
+		((JsonArray)setup.Root["steps"]!).RemoveAt(1);
 		AddOns.AddToSetup(setup.Root, addOn with { After = null }, "Test");
-		Equal("synthesis|pgpatcher|addon:My Patcher|texgen|playsave", string.Join("|", setup.Steps.Select(s => s.Key)), "saying nothing: before the LOD tools, and never twice");
+		Equal("synthesis|pgpatcher|addon:My Patcher|texgen|playsave", string.Join("|", setup.Steps.Select(s => s.Key)), "saying nothing: before the LOD tools");
+		// allowed again after a change: where it stands, its switch and what was set for it are the player's
+		var mine = (JsonObject)setup.Root["steps"]![2]!;
+		mine["on"] = false;
+		mine["settings"]!["output_mod"] = "My Name For It";
+		mine["settings"]!["deadline_min"] = 45;
+		Check(AddOns.AddToSetup(setup.Root, addOn with { Hash = "another", Minutes = 30 }, "Test") == null, "nothing to say");
+		Equal("synthesis|pgpatcher|addon:My Patcher|texgen|playsave", string.Join("|", setup.Steps.Select(s => s.Key)), "it keeps its place, and is there once");
+		Check(mine["on"]!.GetValue<bool>() == false && mine["settings"]!["output_mod"]!.ToString() == "My Name For It" && mine["settings"]!["deadline_min"]!.GetValue<int>() == 45, "its switch, its output and its time stay");
+		Equal("another", mine["settings"]!["sha"]!.ToString(), "and what was allowed is the new file");
+		AddOns.AddToSetup(setup.Root, addOn with { Minutes = 90 }, "Test");
+		Equal(90, mine["settings"]!["deadline_min"]!.GetValue<int>(), "a tool that needs longer now gets the time its file asks for");
+		mine["on"] = true;
 		// allowed, then changed
 		var check = new CheckContext { Setup = setup, Mo2 = mo2, Profile = ProfileOf(f), States = ProfileOf(f).States() };
 		var settings = new StepSettings(setup.Steps[2].Settings);
@@ -10838,6 +10880,7 @@ public static class Program
 		Equal("My Patcher Output - Test", AddOns.OutputTaken(mo2, other, changedNow), "a mod of the player's is named, never replaced");
 		// its two places cannot both hold
 		Check(AddOns.AddToSetup(other.Root, changedNow with { After = "synthesis", Before = "pgpatcher" }, "Test") == null, "both can hold");
+		((JsonArray)other.Root["steps"]!).RemoveAt(1);
 		Check(AddOns.AddToSetup(other.Root, changedNow with { After = "pgpatcher", Before = "synthesis" }, "Test") is { } clash && clash.Contains("the other way round", StringComparison.Ordinal), "both cannot: the player is told");
 		Directory.Delete(Path.Combine(f.Mods, "My Patcher Output - Test"), true);
 		AddOns.AddToSetup(setup.Root, changedNow, "Test");

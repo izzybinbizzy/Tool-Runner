@@ -47,6 +47,7 @@ public static class AddOns
 	const int DefaultMinutes = 60, MostMinutes = 600, LongestName = 60;
 	static readonly string[] AllowedKeys = ["schema", "name", "author", "page", "program", "arguments", "output", "minutes", "makes", "before", "after"];
 	static readonly string[] Needed = ["name", "author", "program", "output"];
+	static readonly string[] TextKeys = ["name", "author", "page", "program", "arguments", "output", "makes", "before", "after"];
 
 	static string? Text(JsonObject a_o, string a_key) => a_o[a_key] is JsonValue v && v.TryGetValue<string>(out var s) ? s.Trim() : null;
 
@@ -103,7 +104,10 @@ public static class AddOns
 		if (o["schema"] is not JsonValue sv || !sv.TryGetValue<int>(out var schema) || schema != Schema) {
 			p.Add($"\"schema\" must be {Schema}");
 		}
-		foreach (var need in Needed.Where(k => string.IsNullOrEmpty(Text(o, k)))) {
+		// (a number or a list where a text belongs would be left out without a word: the tool started without its arguments)
+		var noText = TextKeys.Where(k => o[k] != null && Text(o, k) == null).ToList();
+		p.AddRange(noText.Select(k => $"\"{k}\" must be a text in quotes"));
+		foreach (var need in Needed.Where(k => string.IsNullOrEmpty(Text(o, k)) && !noText.Contains(k))) {
 			p.Add($"\"{need}\" is missing");
 		}
 		if (Text(o, "name") is { Length: > 0 } name && (name.Length > LongestName || !GoodFolderName(name))) {
@@ -188,15 +192,24 @@ public static class AddOns
 	}
 
 	// the add-on as a step of the setup, where its file says it goes (before texgen, where the LOD tools start, when it says nothing);
-	// allowed: its file's fingerprint is kept, and a file changed since is asked about again. Returns what the player must hear when its two places cannot both hold
+	// allowed: its file's fingerprint is kept, and a file changed since is asked about again. Returns what the player must hear when its two places cannot both hold.
+	// One already in the setup keeps its place, whether it is on or hidden, its output and everything set for it: only what was
+	// allowed changes, and it is given no less time than its new file asks for
 	public static string? AddToSetup(JsonObject a_root, AddOn a_addOn, string a_profile)
 	{
 		var steps = a_root["steps"] as JsonArray ?? [];
 		var pattern = Setup.Str(a_root, "outputPattern") ?? "{output} - {profile}";
-		for (var i = steps.Count - 1; i >= 0; --i) {
-			if (steps[i] is JsonObject o && Setup.Str(o, "step") == a_addOn.Key) {
-				steps.RemoveAt(i);
+		if (steps.OfType<JsonObject>().FirstOrDefault(o => Setup.Str(o, "step") == a_addOn.Key) is { } there) {
+			if (there["settings"] is not JsonObject had) {
+				there["settings"] = had = [];
 			}
+			had["file"] = a_addOn.File;
+			had["sha"] = a_addOn.Hash;
+			had["output_mod"] ??= SetupMaker.OutputName(pattern, a_addOn.Output, a_profile);
+			if (Setup.Num(had, "deadline_min") is not { } minutes || minutes < a_addOn.Minutes) {
+				had["deadline_min"] = a_addOn.Minutes;
+			}
+			return null;
 		}
 		int At(string? a_step) => a_step == null ? -1 : steps.Select((s, i) => (s, i)).FirstOrDefault(x => x.s is JsonObject o && Setup.Str(o, "step") == a_step, (null, -1)).Item2;
 		var after = At(a_addOn.After);
