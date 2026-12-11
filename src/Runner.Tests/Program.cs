@@ -20,6 +20,9 @@ public static class Program
 		if (a_args.Length > 0 && a_args[0] == "-autorun") {
 			return FakeAcmos(a_args);
 		}
+		if (a_args.Length > 0 && a_args[0] is "generate" or "--mo2") {
+			return FakeLodTool(a_args);
+		}
 		var filter = a_args.Length > 0 ? a_args[0] : "";
 		// a game that runs on this PC is not this test's business
 		Preflight.GameCheck = () => [];
@@ -6383,6 +6386,116 @@ public static class Program
 		return 0;
 	}
 
+	// the stand-in for AnvilLOD and TreeLODGen: what it was told, kept beside the files it makes (--files, --exit and --quiet come
+	// from the step's extra arguments)
+	static int FakeLodTool(string[] a_args)
+	{
+		string After(string a_name, string a_else) => Array.IndexOf(a_args, a_name) is >= 0 and var i ? a_args[i + 1] : a_else;
+		var outDir = After("--output", "");
+		Directory.CreateDirectory(outDir);
+		for (var i = 0; i < int.Parse(After("--files", "3"), System.Globalization.CultureInfo.InvariantCulture); ++i) {
+			File.WriteAllText(Path.Combine(outDir, $"tree {i}.nif"), "made");
+		}
+		File.WriteAllText(Path.Combine(outDir, "told.txt"), string.Join("|", a_args));
+		if (!a_args.Contains("--quiet")) {
+			File.WriteAllText(Path.Combine(outDir, "TreeLODGen_report.csv"), "tree,model");
+		}
+		Console.WriteLine("Done in 1 s");
+		return int.Parse(After("--exit", "0"), System.Globalization.CultureInfo.InvariantCulture);
+	}
+
+	// the two LOD tools that run as a command: what the setup says reaches them, what they make is judged, the rest stays off
+	static void T_TheCommandLineLodToolsGetWhatTheSetupSays()
+	{
+		using var f = new FakeMo2();
+		var standIn = Path.Combine(AppContext.BaseDirectory, Path.GetFileNameWithoutExtension(typeof(Program).Assembly.Location) + ".exe");
+		f.Mod("LOD Output");
+		var outDir = Path.Combine(f.Mods, "LOD Output");
+		string Told() => File.ReadAllText(Path.Combine(outDir, "told.txt"));
+		JsonObject Settings(params (string Key, JsonNode Value)[] a_more)
+		{
+			var o = new JsonObject { ["exe"] = standIn, ["output_mod"] = "LOD Output", ["dyndolod"] = Path.Combine(f.Root, "DynDOLOD"), ["min_files"] = 3 };
+			foreach (var (k, v) in a_more) {
+				o[k] = v;
+			}
+			return o;
+		}
+		f.WriteSetup(("anvillod", Settings()), ("treelodgen", Settings()));
+		RunContext Ran(IStep a_step, JsonObject a_settings)
+		{
+			var ctx = StepContext(f, a_step.Key);
+			try {
+				a_step.Run(ctx, new StepSettings(a_settings));
+			} finally {
+				ctx.Log.Dispose();
+			}
+			return ctx;
+		}
+		var anvil = Ran(new AnvilLodStep(), Settings(("replaces", new JsonArray("Replaced"))));
+		Check(Told().StartsWith("generate|--mo2|" + f.Instance, StringComparison.OrdinalIgnoreCase) && Told().Contains("|--profile|Test|--dyndolod|" + Path.Combine(f.Root, "DynDOLOD") + "|--preset|high|", StringComparison.Ordinal),
+			"AnvilLOD is told the instance, the profile, the rules and its own usual preset: " + Told());
+		Check(!Told().Contains("--skse-dll", StringComparison.Ordinal), "which of its SKSE plugins goes in is AnvilLOD's to read off the game");
+		Check(anvil.PendingEnable.Contains("LOD Output") && anvil.Journal.Retire.Contains("Replaced"), "its output goes on, the one it replaces stays off");
+		Ran(new AnvilLodStep(), Settings(("skse_dll", "17"), ("preset", "low"), ("extra_args", new JsonArray("--candles"))));
+		Check(Told().Contains("|--preset|low|", StringComparison.Ordinal) && Told().Contains("|--skse-dll|17|--candles", StringComparison.Ordinal), "what the player set goes along, the extra arguments last: " + Told());
+		Check(Thrown<StepFailedException>(() => Ran(new AnvilLodStep(), Settings(("min_files", 50))), "too few files").Message.Contains("came out with", StringComparison.Ordinal), "fewer files than the step wants is a failure");
+		Check(Thrown<StepFailedException>(() => Ran(new AnvilLodStep(), Settings(("extra_args", new JsonArray("--exit", "2")))), "an error").Message.Contains("exit code 2", StringComparison.Ordinal), "and so is an exit code");
+
+		var trees = Ran(new TreeLodGenStep(), Settings(("extra_args", new JsonArray("--only", "pine"))));
+		Check(Told().StartsWith("--mo2|" + f.Instance, StringComparison.OrdinalIgnoreCase) && Told().Contains("|--no-pause|--dyndolod|", StringComparison.Ordinal) && Told().EndsWith("|--only|pine", StringComparison.Ordinal),
+			"TreeLODGen is told the same, and never waits for a key: " + Told());
+		Check(trees.PendingEnable.Contains("LOD Output"), "its output goes on");
+		Check(Thrown<StepFailedException>(() => Ran(new TreeLodGenStep(), Settings(("extra_args", new JsonArray("--exit", "1")))), "an error").Message.Contains("exit code 1", StringComparison.Ordinal), "an exit code fails it");
+		Check(Thrown<StepFailedException>(() => Ran(new TreeLodGenStep(), Settings(("extra_args", new JsonArray("--quiet")))), "no report").Message.Contains("no new report", StringComparison.Ordinal), "no report of this run fails it");
+	}
+
+	// what the DynDOLOD family can be told before a run: its window's mode, an old folder underneath, the preset
+	static void T_DynDolodsFolderAndPresetAreReadBeforeARun()
+	{
+		using var f = new FakeMo2();
+		var root = Path.Combine(f.Root, "DynDOLOD");
+		var ini = Path.Combine(root, "Edit Scripts", "DynDOLOD", "DynDOLOD_SSE.ini");
+		var exe = Path.Combine(root, "DynDOLODx64.exe");
+		var preset = Path.Combine(root, "My preset.ini");
+		Directory.CreateDirectory(Path.GetDirectoryName(ini)!);
+		File.WriteAllText(exe, "");
+		File.WriteAllText(ini, "[DynDOLOD]\r\nExpert=0\r\n");
+		var mo2Ini = Path.Combine(f.Instance, "ModOrganizer.ini");
+		File.WriteAllText(mo2Ini, File.ReadAllText(mo2Ini).Replace("size=1\r\n", "size=2\r\n2\\title=DynDOLOD\r\n2\\binary=" + exe.Replace('\\', '/') + "\r\n2\\arguments=\r\n", StringComparison.Ordinal));
+		var settings = new JsonObject { ["executable"] = "DynDOLOD", ["output_dir"] = Path.Combine(root, "DynDOLOD_Output"), ["output_mod"] = "Output A", ["no_terrain_underside"] = true, ["preset"] = preset };
+		f.WriteSetup(("dyndolod", settings));
+		string Found(IStep a_step, JsonObject a_settings) => string.Join(" | ", a_step.Check(new CheckContext { Setup = Setup.Load(f.SetupFile), Mo2 = Mo2Instance.Load(f.Exe, f.Instance), Profile = ProfileOf(f) },
+			new StepSettings(a_settings)).Where(i => i.Blocking).Select(i => RunnerErrors.Find(i.Text)?.Code + " " + i.Text));
+		var first = Found(new DynDolodStep(), settings);
+		Check(first.Contains("TR-309", StringComparison.Ordinal) && first.Contains("TR-315", StringComparison.Ordinal) && !first.Contains("TR-313", StringComparison.Ordinal), "its wizard, and a preset that is not there: " + first);
+		File.WriteAllText(ini, "[DynDOLOD]\r\nExpert=1\r\n");
+		File.WriteAllBytes(preset, Encoding.Latin1.GetBytes("[Preset]\r\nName=Forêt\r\nDoTerrainUnderside= 1 \r\nUltraTreeLOD=0\r\n"));
+		Equal("", Found(new DynDolodStep(), settings), "Expert mode and the preset there: nothing to say");
+		var logs = Path.Combine(root, "Logs");
+		Directory.CreateDirectory(logs);
+		File.WriteAllText(Path.Combine(logs, "DynDOLOD_SSE_log.txt"), "an older version's");
+		File.SetLastWriteTimeUtc(Path.Combine(logs, "DynDOLOD_SSE_log.txt"), DateTime.UtcNow.AddDays(-30));
+		Check(Found(new DynDolodStep(), settings).StartsWith("TR-313", StringComparison.Ordinal), "a program newer than every log beside it was unpacked over an older one");
+		File.SetLastWriteTimeUtc(exe, DateTime.UtcNow.AddDays(-60));
+		Equal("", Found(new DynDolodStep(), settings), "a log of its own since: the folder is right");
+
+		var tree = new JsonObject { ["exe"] = exe, ["output_mod"] = "Output A", ["preset"] = preset };
+		Check(Found(new TreeLodGenStep(), tree).StartsWith("TR-314", StringComparison.Ordinal), "a preset without Ultra tree LOD would leave TreeLODGen's models unused");
+
+		// the terrain underside: off in the preset for the run, its accented letters and line ends as they were, and back after it
+		var ctx = StepContext(f, "dyndolod");
+		DynDolodStep.UndersideOff(ctx, preset);
+		Equal("[Preset]\r\nName=Forêt\r\nDoTerrainUnderside=0\r\nUltraTreeLOD=0\r\n", Encoding.Latin1.GetString(File.ReadAllBytes(preset)), "only that one value changed");
+		Equal(0, StepKit.PutFilesBack(ctx).Count, "the player's preset goes back");
+		Check(Encoding.Latin1.GetString(File.ReadAllBytes(preset)).Contains("DoTerrainUnderside= 1 ", StringComparison.Ordinal), "as it was");
+		File.WriteAllText(preset, "[Preset]\r\nUltraTreeLOD=1\r\n");
+		Equal("TR-423", RunnerErrors.Find(Thrown<StepFailedException>(() => DynDolodStep.UndersideOff(ctx, preset), "a preset that never says").Message)?.Code, "a preset that does not say stops the step");
+		Equal("", Found(new TreeLodGenStep(), tree), "Ultra tree LOD in the preset: nothing to say");
+		File.WriteAllText(mo2Ini, File.ReadAllText(mo2Ini) + "mod_directory=" + Path.Combine(f.Root, "Other mods").Replace('\\', '/') + "\r\n");
+		Check(Found(new TreeLodGenStep(), tree).StartsWith("TR-333", StringComparison.Ordinal), "mods kept outside the base folder: TreeLODGen would find none, and it is said before the run");
+		ctx.Log.Dispose();
+	}
+
 	// real runs ticked xLODGen's LOD levels, the first list in its options, instead of its worldspaces
 	static void T_TheWorldspaceListIsTheOneWithNames()
 	{
@@ -10841,6 +10954,61 @@ public static class Program
 		} finally {
 			Directory.Delete(data, true);
 		}
+	}
+
+	// each tool of the AI connection runs the command it stands for, and no line an app can send ends the connection
+	static void T_TheAiConnectionAnswersEveryToolAndEveryLine()
+	{
+		var dir = Path.Combine(Path.GetTempPath(), "tool runner mcp lines " + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(dir);
+		try {
+			var file = Path.Combine(dir, "Allowed.json");
+			File.WriteAllText(file, "{\"" + Setup.AiSetting + "\": true, \"steps\": [{\"step\": \"texgen\"}, {\"step\": \"dyndolod\"}]}");
+			var ran = new List<string>();
+			var exit = 0;
+			(string, int) Fake(string[] a_args, bool a_starts)
+			{
+				ran.Add(string.Join(" ", a_args));
+				return exit == -1 ? throw new IOException("the disk is gone") : ("{}", exit);
+			}
+			List<JsonNode?> Talk(params string[] a_lines)
+			{
+				using var said = new StringWriter { NewLine = "\n" };
+				Equal(0, ToolRunner.App.Mcp.Serve(new StringReader(string.Join("\n", a_lines)), said, dir, Fake), "the end of its input ends it, cleanly");
+				return [.. said.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => JsonNode.Parse(l))];
+			}
+			static string Call(string a_tool, string a_args) => "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"" + a_tool + "\",\"arguments\":" + a_args + "}}";
+			const string OfSetup = "{\"setup\":\"Allowed\"}";
+			foreach (var (tool, args, command) in new[] { ("check", OfSetup, $"check --setup {file} --json"), ("dry_run", OfSetup, $"dryrun --setup {file} --json"),
+				("preview", "{\"setup\":\"Allowed\",\"until\":\"texgen\"}", $"preview --setup {file} --until texgen --json"), ("start_run", "{\"setup\":\"Allowed\",\"only\":\"dyndolod\"}", $"run --setup {file} --only dyndolod --json"),
+				("retry", OfSetup, $"retry --setup {file} --json"), ("updates", OfSetup, $"updates --setup {file} --json"), ("changes", OfSetup, $"changes --setup {file} --json"),
+				("status", "{}", "status --json"), ("catalog", "{}", "catalog --json") }) {
+				ran.Clear();
+				var reply = Talk(Call(tool, args));
+				Check(reply.Count == 1 && reply[0]?["result"]?["isError"]?.GetValue<bool>() == false, tool + " answers: " + reply.FirstOrDefault()?.ToJsonString());
+				Equal(command, string.Join(" | ", ran), tool + " is that one command");
+			}
+			exit = 4;
+			Check(Talk(Call("updates", OfSetup))[0]?["result"]?["isError"]?.GetValue<bool>() == false, "a newer tool is an answer, not a failure");
+			exit = 1;
+			Check(Talk(Call("retry", OfSetup))[0]?["result"]?["isError"]?.GetValue<bool>() == true, "a start that was refused is a failure");
+			exit = -1;
+			Check(Talk(Call("check", OfSetup))[0]?.ToJsonString().Contains("the disk is gone", StringComparison.Ordinal) == true, "a command that cannot be carried out says why");
+			exit = 0;
+
+			var odd = Talk("", "not json", "[1]", "{\"id\":1,\"method\":5}", "{\"id\":2}", new string('x', 2_000_000), "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"}");
+			Equal("-32700,-32600,-32602,-32601,-32700,", string.Join(",", odd.Select(r => r?["error"]?["code"]?.ToJsonString() ?? "")), "each line gets its own answer, and the last one is still served");
+			using var gone = new GoneReader();
+			Equal(0, ToolRunner.App.Mcp.Serve(new StringReader("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"}"), gone, dir, Fake), "an app that closed before its answer is no error");
+		} finally {
+			Directory.Delete(dir, true);
+		}
+	}
+
+	// an app's end of the line that is closed already
+	sealed class GoneReader : StringWriter
+	{
+		public override void WriteLine(string? value) => throw new IOException("the pipe is being closed");
 	}
 
 	// a player's AI app drives a setup through the MCP connection - only one the player allowed, and only through the commands

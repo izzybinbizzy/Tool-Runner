@@ -10,6 +10,8 @@ public sealed partial class Mo2Instance
 {
 	public string Exe { get; }
 	public string IniPath { get; }
+	// the instance's folder, where its ModOrganizer.ini is (the base folder holds the mods and can be another)
+	public string IniDir => Path.GetDirectoryName(IniPath)!;
 	public string BaseDir { get; }
 	public string ModsDir { get; }
 	public string ProfilesDir { get; }
@@ -162,7 +164,7 @@ public sealed partial class Mo2Instance
 	// the global instances MO2 keeps under %LOCALAPPDATA%\ModOrganizer (for the setup's instance picker)
 	public static IEnumerable<string> GlobalInstances()
 	{
-		var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ModOrganizer");
+		var root = GlobalRoot();
 		try {
 			return Directory.Exists(root) ? Directory.GetDirectories(root).Where(d => File.Exists(Path.Combine(d, "ModOrganizer.ini"))).ToList() : [];
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {

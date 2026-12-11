@@ -39,22 +39,33 @@ public static class Mcp
 		var utf8 = new System.Text.UTF8Encoding(false);
 		using var input = new StreamReader(Console.OpenStandardInput(), utf8);
 		using var output = new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true, NewLine = "\n" };
+		return Serve(input, output, AppPaths.Setups, Execute);
+	}
+
+	// the requests of one app, a line each, until it closes its end
+	public static int Serve(TextReader a_in, TextWriter a_out, string a_setups, Func<string[], bool, (string Output, int Exit)> a_run)
+	{
 		string? line;
-		while ((line = input.ReadLine()) != null) {
+		while ((line = a_in.ReadLine()) != null) {
 			if (line.Trim().Length == 0) {
 				continue;
 			}
 			JsonObject? reply;
 			try {
-				reply = JsonNode.Parse(line) is JsonObject msg ? Answer(msg, AppPaths.Setups, Execute) : Error(null, -32600, "a message is one JSON object");
+				reply = JsonNode.Parse(line) is JsonObject msg ? Answer(msg, a_setups, a_run) : Error(null, -32600, "a message is one JSON object");
 			} catch (JsonException e) {
 				reply = Error(null, -32700, "the message does not read as JSON: " + e.Message);
 			} catch (Exception e) when (e is InvalidOperationException or FormatException) {
 				// (a member of the wrong kind: a method or a name that is no text)
 				reply = Error(null, -32600, "the message is not a request this server reads: " + e.Message);
 			}
-			if (reply != null) {
-				output.WriteLine(reply.ToJsonString());
+			try {
+				if (reply != null) {
+					a_out.WriteLine(reply.ToJsonString());
+				}
+			} catch (IOException) {
+				// (the app closed its end before its answer came)
+				return 0;
 			}
 		}
 		return 0;

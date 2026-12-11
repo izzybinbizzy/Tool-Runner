@@ -91,7 +91,7 @@ public static class Preflight
 			return outList;
 		}
 		if (InsideMo2()) {
-			outList.Add(new Issue("", true, "the runner was started from inside Mod Organizer - start it by itself (it closes and opens Mod Organizer itself)"));
+			outList.Add(new Issue("", true, "Tool Runner was started from inside Mod Organizer - start it by itself (it closes and opens Mod Organizer itself)"));
 		}
 		// Skyrim Special Edition (the Anniversary Edition is the same game) and nothing else: a Mod Organizer that manages Skyrim VR,
 		// Enderal, the 2011 game or Fallout is told so before a tool is pointed at a game it was not made for

@@ -155,7 +155,7 @@ public static class SettingsPanel
 		["texgen"] = [("min_files", JsonValueKind.Number, "1"), ("start_buttons", JsonValueKind.Array, StepsOwn), ("args", JsonValueKind.String, StepsOwn), .. ModsWhileItRuns],
 		["dyndolod"] = [("no_terrain_underside", JsonValueKind.False, "off"), ("preset", JsonValueKind.String, "none"), ("min_files", JsonValueKind.Number, "1"),
 			("start_buttons", JsonValueKind.Array, StepsOwn), ("args", JsonValueKind.String, StepsOwn), .. ModsWhileItRuns],
-		["anvillod"] = [("preset", JsonValueKind.String, "high"), ("skse_dll", JsonValueKind.String, "1170"), ("min_files", JsonValueKind.Number, "50"), ("extra_args", JsonValueKind.Array, "none"), .. ModsWhileItRuns],
+		["anvillod"] = [("preset", JsonValueKind.String, "high"), ("skse_dll", JsonValueKind.String, "auto"), ("min_files", JsonValueKind.Number, "50"), ("extra_args", JsonValueKind.Array, "none"), .. ModsWhileItRuns],
 		["landscapefixer"] = [("min_files", JsonValueKind.Number, "3"), ("args", JsonValueKind.String, "none"), .. ModsWhileItRuns],
 		["pandora"] = [("args", JsonValueKind.String, "--auto_run --auto_close"), .. ModsWhileItRuns],
 		["nemesis"] = [.. ModsWhileItRuns],

@@ -508,7 +508,7 @@ public partial class App : Application
 		// a dry run that would be refused: each reason with what to do
 		var dry = new DryRunReport { SetupFile = "", SetupName = "My Profile", Preview = demo };
 		dry.Refusals.Add(("", "the game is running (SkyrimSE.exe) - close it first"));
-		dry.Refusals.Add(("dyndolod", "DynDOLOD is not in Expert mode (its settings file, Expert=1) - the runner needs its Expert window to start it"));
+		dry.Refusals.Add(("dyndolod", "DynDOLOD is not in Expert mode (its settings file, Expert=1) - Tool Runner needs its Expert window to start it"));
 		dry.Notes.Add(("", "Mod Organizer is open - the run will close it"));
 		var dryBox = Ask.Make(w, "Dry run - nothing is started", string.Join("\n", dry.Lines(k => k == "dyndolod" ? TimeSpan.FromMinutes(24) : null)), "Close", null, _ => { });
 		dryBox.ShowActivated = false;

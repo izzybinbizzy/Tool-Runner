@@ -104,7 +104,6 @@ public sealed class RunContext
 		}
 	}
 	public Dictionary<string, string> CleanSaveExtraOff { get; set; } = [];
-	public string Mo2Dir => Path.GetDirectoryName(Mo2.Exe)!;
 
 	// the step in hand starts the game with a mod set to list the game's files anew (Crdw.Apply): when it finishes, that list is current
 	public bool FreshList { get; set; }

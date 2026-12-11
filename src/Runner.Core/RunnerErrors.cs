@@ -19,7 +19,7 @@ public static class RunnerErrors
 
 	public static IReadOnlyList<Entry> All { get; } = [
 		// ---- a start that was refused: nothing was touched
-		E("TR-101", "another run is going|a run is going - learn|a run is going - test", "Only one run, put-back or look at a tool goes at a time.",
+		E("TR-101", "another run is going|a run is going - learn", "Only one run, put-back or look at a tool goes at a time.",
 			"Wait for the run that is going, or stop it in the window (Stop now), then start again."),
 		E("TR-102", "the setup does not read", "The setup file is damaged or is not a setup.",
 			"Open Settings and save the setup again, or bring back a copy from the data folder's \"Setup backups\". A file edited by hand must stay valid JSON, with no name written twice in one place."),
@@ -72,7 +72,7 @@ public static class RunnerErrors
 			"Close the game, then start again."),
 		E("TR-204", "Mod Organizer is downloading", "Mod Organizer is in the middle of a download, and closing it would cut the download off.",
 			"Let the download finish (or pause it in Mod Organizer's Downloads tab), then start again."),
-		E("TR-205", "GB free on|not enough room on", "A disk the run writes to has less room than the run needs for its new outputs and for the old ones it keeps.",
+		E("TR-205", "not enough room on", "A disk the run writes to has less room than the run needs for its new outputs and for the old ones it keeps.",
 			"Free room on that disk, or remove old run backups (Settings > Backups > Keep only the newest now), or point the backups or a tool's output folder at a roomier disk. " +
 			"With \"Do not start a run that will not fit on the disk\" switched off in Settings > Run, this is only told."),
 		E("TR-206", "this step is not available in this version", "The setup names a step this version of the program does not have.",
@@ -81,7 +81,7 @@ public static class RunnerErrors
 			"Read the file or setting named after it; close the program that holds the file, or correct the setting in Settings > Steps."),
 		E("TR-208", "Steam is updating or checking Skyrim", "Steam is changing the game's files right now.",
 			"Wait until Steam has finished, then start again. A new game version needs a matching SKSE and plugins before the in-game steps can work."),
-		E("TR-209", "a Mod Organizer runs that the runner cannot read|a Mod Organizer runs that this program cannot read|started as administrator, or by another Windows user", "A Mod Organizer is open that Windows will not let this program look at or close (started as administrator, or by another Windows user).",
+		E("TR-209", "a Mod Organizer runs that this program cannot read|started as administrator, or by another Windows user", "A Mod Organizer is open that Windows will not let this program look at or close (started as administrator, or by another Windows user).",
 			"Close that Mod Organizer by hand, or start both programs the same way (both normally, or both as administrator), then start again."),
 		E("TR-210", "is set to always run as administrator", "Mod Organizer is marked \"Run this program as an administrator\" and this program is not.",
 			"Right-click ModOrganizer.exe > Properties > Compatibility and untick it, or start this program as administrator too."),
@@ -126,6 +126,8 @@ public static class RunnerErrors
 			"Unpack the new version into a new, empty folder (dyndolod.info/Updating), copy the preset and settings files over, point Mod Organizer's Executables entries at it, and press Check (F5)."),
 		E("TR-314", "DynDOLOD's preset does not use Ultra tree LOD", "TreeLODGen makes models only DynDOLOD's Ultra tree LOD uses, and the preset has it off.",
 			"Tick Ultra in DynDOLOD's window and save the preset again, or untick the TreeLODGen step."),
+		E("TR-333", "keeps its mods and profiles apart", "TreeLODGen is told one Mod Organizer folder and looks for the mods and the profiles inside it. This Mod Organizer keeps one of them elsewhere (Settings > Paths in Mod Organizer), so TreeLODGen would find nothing.",
+			"Untick the TreeLODGen step in the list and start TreeLODGen from Mod Organizer by hand before the run (after PGPatcher, where that is used), or keep the mods and the profiles in Mod Organizer's base folder."),
 		E("TR-315", "DynDOLOD's preset file is not found", "The step is set to change DynDOLOD's saved preset, and that file is not where the setting says.",
 			"Save a preset from DynDOLOD's window and name it in Settings > Steps > DynDOLOD, or switch the step's terrain underside option off."),
 		E("TR-316", "AnvilLOD needs DynDOLOD's folder", "AnvilLOD reads DynDOLOD's rule files and does not know where DynDOLOD is.",
@@ -173,7 +175,7 @@ public static class RunnerErrors
 		// ---- a run that stopped part way
 		E("TR-401", "could NOT be put back|the profile is back except|put back except|could not put the profile back", "The run ended, but a file was held by another program, so part of the profile is not back yet.",
 			"Close what holds the file (Mod Organizer, a tool left open, an Explorer preview), then press \"Put my profile back\". Until then that mod stays switched off, and its old output is safe in the run's backup."),
-		E("TR-402", "the final save was not made|the save to play was not made", "Every tool finished and the outputs are on; only the last save in the game was not made.",
+		E("TR-402", "the final save was not made", "Every tool finished and the outputs are on; only the last save in the game was not made.",
 			"Load the clean save by hand, walk back to the earlier spot, and save - or run only the Final save step (right-click it)."),
 		E("TR-403", "Mod Organizer was not ready after|Mod Organizer did not close within|Mod Organizer's companion did not read the lists back", "Mod Organizer did not answer in time (a box of Mod Organizer's left open, a very large load order, a slow disk).",
 			"Open Mod Organizer once by hand and answer whatever it asks, close it, then run again from this step."),
@@ -189,7 +191,7 @@ public static class RunnerErrors
 			"Open the run's detailed log for the tool's last lines. A tool that only needs more time: raise its limit (Settings > Steps > Give up after; Synthesis building its patchers: Patcher build limit). One that asked a question nobody answered: answer it once in the tool's window (Settings > Steps > Set up the tool), then run again from this step."),
 		E("TR-409", "this step needs your hands in the game and nobody can answer here", "A guided step needs a player at the PC, and the run was started where nobody can press Done (the command line).",
 			"Run that step from the window, or install DevBench so the in-game steps run by themselves."),
-		E("TR-410", "the step's setting|this step has no Mod Organizer executable", "A setting the step needs is empty.",
+		E("TR-410", "the step's setting", "A setting the step needs is empty.",
 			"Open Settings > Steps, fill it in, and save."),
 		E("TR-411", "file(s) - too few|looks empty|came out with|came out empty", "The tool finished but made almost nothing, so its old output was put back.",
 			"Open the tool once by hand and look at the tool's log: it usually found nothing to work on (no worldspace ticked, a missing master, a wrong output path). " +
