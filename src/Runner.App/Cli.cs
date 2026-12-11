@@ -158,9 +158,7 @@ public static class Cli
 			// what was typed is wrong: an option left out, a file it names that is not there or is no setup (Named)
 			Said(a_args, e.Message);
 			return 3;
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException) {
-			// the disk or Windows refused, or a file the command reads on its way is damaged (a run's record, Mod Organizer's own):
-			// its plain reason, and no crash note for what is no fault of the program
+		} catch (Exception e) when (Refused(e)) {
 			Said(a_args, e.Message);
 			return 1;
 		} catch (Exception e) {
@@ -170,6 +168,11 @@ public static class Cli
 			return 1;
 		}
 	}
+
+	// the disk or Windows refused, a file the command reads on its way is damaged (a run's record, Mod Organizer's own), or the
+	// program itself says no (Mod Organizer is open): its plain reason, and no crash note for what is no fault of the program
+	public static bool Refused(Exception a_e) =>
+		a_e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or Mo2BusyException or Mo2OpenException or StepFailedException;
 
 	// a command that could not be carried out: in words, or as the one JSON object a script was promised
 	static void Said(string[] a_args, string a_error)

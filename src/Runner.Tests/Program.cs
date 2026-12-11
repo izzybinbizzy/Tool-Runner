@@ -13876,6 +13876,8 @@ public static class Program
 	static void T_TheCommandLineRefusesWhatACommandDoesNotTake()
 	{
 		static string? Not(params string[] a_args) => ToolRunner.App.Cli.NotTaken(a_args);
+		Check(ToolRunner.App.Cli.Refused(new Mo2BusyException("close Mod Organizer first")) && ToolRunner.App.Cli.Refused(new IOException()) && !ToolRunner.App.Cli.Refused(new InvalidOperationException()),
+			"an open Mod Organizer is a refusal in plain words, never a fault of the program");
 		Check(Not("run", "--setup", "x.json", "--form", "texgen")?.StartsWith("--form is no option of run (it takes: --setup, --only, --from, --until, --json)", StringComparison.Ordinal) == true,
 			"a misspelt option is said, with the ones the command has: " + Not("run", "--setup", "x.json", "--form", "texgen"));
 		Equal("--only needs what it names right after it", Not("run", "--setup", "x.json", "--only"), "an option at the end with nothing after it");
