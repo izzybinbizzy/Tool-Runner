@@ -164,6 +164,16 @@ public static partial class Files
 		}
 	}
 
+	// a name inside a file, with no mark in front: UTF-8 when its bytes are that, else the PC's own code page
+	public static string DecodeName(ReadOnlySpan<byte> a_bytes)
+	{
+		try {
+			return StrictUtf8.GetString(a_bytes);
+		} catch (DecoderFallbackException) {
+			return Ansi.Value.GetString(a_bytes);
+		}
+	}
+
 	// the first a_count bytes as text when they are valid UTF-8 (a_text is "" when they are not)
 	public static bool TryStrictUtf8(byte[] a_bytes, int a_count, out string a_text)
 	{

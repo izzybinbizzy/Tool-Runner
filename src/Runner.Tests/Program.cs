@@ -490,6 +490,9 @@ public static class Program
 			body.Write(BitConverter.GetBytes((ushort)(a_long ? 0 : a_data.Length)));
 			body.Write(a_data);
 		}
+		Equal("Мой мод.esp", Files.DecodeName("Мой мод.esp"u8), "a master named in other letters reads as its file's name");
+		Equal("Plain.esm", Files.DecodeName("Plain.esm"u8), "and a plain one as ever");
+		Check(Files.DecodeName([0xC9, (byte)'t', 0xE9]).Length == 3, "bytes that are no UTF-8 are read in the PC's code page, letter by letter");
 		Field("MAST", "First.esm\0"u8.ToArray());
 		Field("ONAM", new byte[70000], true);
 		Field("MAST", "Second.esm\0"u8.ToArray());

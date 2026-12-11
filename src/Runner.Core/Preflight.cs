@@ -186,11 +186,11 @@ public static class Preflight
 		return outList;
 	}
 
-	// started as one of Mod Organizer's executables: it hooks its virtual folder into those. A window its Tools menu opened is only its child, and runs as any other
 	// the game a Mod Organizer says it manages when that is not Skyrim Special Edition, else null (an instance that names no game is not judged)
 	public static string? OtherGame(Mo2Instance a_mo2) =>
 		a_mo2.GameName.Trim() is { Length: > 0 } name && !name.Equals("Skyrim Special Edition", StringComparison.OrdinalIgnoreCase) ? name : null;
 
+	// started as one of Mod Organizer's executables: it hooks its virtual folder into those. A window its Tools menu opened is only its child, and runs as any other
 	static bool InsideMo2()
 	{
 		using var me = Process.GetCurrentProcess();

@@ -71,7 +71,8 @@ public static class Plugins
 			} else if (type == "MAST") {
 				var body = data.AsSpan(i + 6, (int)len);
 				var z = body.IndexOf((byte)0);
-				outList.Add(Encoding.Latin1.GetString(z >= 0 ? body[..z] : body));
+				// (read as the file's name reads in Windows: a Cyrillic master read letter by letter was never found, and counted as missing)
+				outList.Add(Files.DecodeName(z >= 0 ? body[..z] : body));
 			}
 			i += 6 + (int)len;
 		}
