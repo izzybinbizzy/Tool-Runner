@@ -7,7 +7,7 @@ namespace ToolRunner;
 // long, its own lines of that run's log) and its last FINISHED run - a step that finished keeps its output even when a later
 // step stopped the run - and the changes made in Mod Organizer outside the runner, in the setup's profile, since it last
 // finished: Mo2Changes' kept rows, plus what changed since its last look. The setup's own mods are left out (its runs tick
-// them), and so are the mods its "What MO2 changed" view hides. A step with changes since it finished is out of date.
+// them), and so are the mods its MO2 CHANGES setting leaves out. A step with changes since it finished is out of date.
 public static class LastRuns
 {
 	// Output: the mod that run built into (null = a run from before it was recorded, or a step with no output mod)

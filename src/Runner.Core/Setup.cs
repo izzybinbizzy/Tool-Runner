@@ -41,7 +41,7 @@ public sealed class Setup
 	public IReadOnlyList<string> BeforeRun => List(Root, "beforeRun");
 	public IReadOnlyList<string> AfterRun => List(Root, "afterRun");
 
-	// what the "What MO2 changed" view leaves out (a profile only tests use, test mods)
+	// what is left out of what is told of Mod Organizer's changes (a profile only tests use, test mods)
 	public IReadOnlyList<string> ChangesHideProfiles => List(Obj("changes"), "hideProfiles");
 	public IReadOnlyList<string> ChangesHideMods => List(Obj("changes"), "hideModsStartingWith");
 

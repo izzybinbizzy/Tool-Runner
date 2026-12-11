@@ -1121,7 +1121,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				lines.AddRange(RawLinesSince(f.FullName, 0, int.MaxValue).Where(l => l.Contains("inject", StringComparison.OrdinalIgnoreCase) ||
 					l.Contains("inithooks called", StringComparison.OrdinalIgnoreCase) || l.Contains("remove from process", StringComparison.OrdinalIgnoreCase)).TakeLast(400).Select(s => "  " + s));
 			}
-			// a title may hold characters a file name cannot (an executable called "xEdit: clean")
+			// a title may hold characters a file name cannot (an executable called "DynDOLOD: x64")
 			var safe = string.Concat(a_title.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c)).Trim();
 			var file = Path.Combine(folder, $"{(safe == "" ? "tool" : safe)} did not start.txt");
 			Files.WriteAtomic(file, string.Join("\r\n", lines) + "\r\n");

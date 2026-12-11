@@ -5144,7 +5144,7 @@ public static class Program
 		Equal("Output A", Off(shared, Runner.Plan(shared, null, "xlodgen", null)), "an output the run makes again goes off for it");
 		// a step this version does not know is in no run: its output is not kept on as an earlier one, and a later step that makes
 		// the same output switches it off as in a whole run
-		var unknown = f.WriteSetup(("easynpc", new JsonObject { ["output_mod"] = "Shared" }), ("synthesis", new JsonObject { ["output_mod"] = "Output A" }),
+		var unknown = f.WriteSetup(("a step of an older version", new JsonObject { ["output_mod"] = "Shared" }), ("synthesis", new JsonObject { ["output_mod"] = "Output A" }),
 			("dyndolod", new JsonObject { ["output_mod"] = "Shared" }));
 		Check(!Runner.EarlierOutputs(unknown, Runner.Plan(unknown, "synthesis", null, null)).Contains("Shared"), "an unknown step keeps nothing on");
 		// an earlier output that a step of the run replaces goes off all the same
@@ -5154,7 +5154,7 @@ public static class Program
 		Check(!Duplicates.Off(setup, st, from).Contains("Output A") && Duplicates.Off(setup, st).Contains("Output A"), "the rival check's off list is the run's own");
 		// ... a step this version does not have is no kept step either, its old output left alone
 		var old = Setup.FromJson(new JsonObject { ["steps"] = new JsonArray(
-			new JsonObject { ["step"] = "easynpc", [OldOutput.Key] = true, ["settings"] = new JsonObject { ["output_mod"] = "Old NPC" } },
+			new JsonObject { ["step"] = "a step of an older version", [OldOutput.Key] = true, ["settings"] = new JsonObject { ["output_mod"] = "Old Output" } },
 			new JsonObject { ["step"] = "synthesis", [OldOutput.Key] = true, ["settings"] = new JsonObject { ["output_mod"] = "Output A" } }) });
 		Equal("synthesis", string.Join(",", old.KeptSteps.Select(s => s.Key)), "only a step this version has keeps its old output");
 		// ... a run recorded by an older version that changed the plugin order still left something for Undo

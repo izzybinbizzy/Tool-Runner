@@ -195,7 +195,7 @@ public partial class App : Application
 	}
 
 	// the mod page's pictures, drawn off screen for the made-up setup the data folder holds: the steps, a run going (and its
-	// frames, a minute apart, for a GIF), a guided step, past runs with a log, what MO2 changed, the preview
+	// frames, a minute apart, for a GIF), a guided step, past runs with a log, the preview
 	static int Page(string a_dir)
 	{
 		Directory.CreateDirectory(a_dir);
