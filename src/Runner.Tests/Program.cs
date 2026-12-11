@@ -3366,10 +3366,14 @@ public static class Program
 		var dir = Path.Combine(f.Root, "pack test");
 		Directory.CreateDirectory(Path.Combine(dir, RunUndo.OutputsFolder, "Mod"));
 		File.WriteAllText(Path.Combine(dir, RunUndo.OutputsFolder, "Mod", "a.txt"), "a");
+		// an odd second and a part of one: a zip's own time would round both away
+		var when = new DateTime(2026, 11, 3, 21, 7, 13, 457, DateTimeKind.Utc);
+		File.SetLastWriteTimeUtc(Path.Combine(dir, RunUndo.OutputsFolder, "Mod", "a.txt"), when);
 		RunUndo.Pack(dir, RunLog.Null);
 		Check(File.Exists(Path.Combine(dir, RunUndo.OutputsZip)), "packed");
 		RunUndo.Unpack(dir);
 		Equal("a", File.ReadAllText(Path.Combine(dir, RunUndo.OutputsFolder, "Mod", "a.txt")), "unpacked whole");
+		Equal(when, File.GetLastWriteTimeUtc(Path.Combine(dir, RunUndo.OutputsFolder, "Mod", "a.txt")), "with the very time it had");
 		Check(!File.Exists(Path.Combine(dir, RunUndo.OutputsZip)), "the zip gone after it");
 		// a folder that will not go once the zip is whole: said as packed, and the zip brings everything back
 		var held = Path.Combine(f.Root, "pack held");
