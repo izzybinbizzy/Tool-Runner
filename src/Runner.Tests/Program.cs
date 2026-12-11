@@ -44,6 +44,9 @@ public static class Program
 		InGame.FreeBytes = _ => 1L << 50;
 		DiskForecast.Real = DiskForecast.Real with { Free = _ => 1L << 50 };
 		SystemChecks.SteamRunning = () => false;
+		if (a_args is [CutOffWord, var what, var setupFile, var dataDir]) {
+			return CutOffChild(what, setupFile, dataDir);
+		}
 		// nor this PC's own data: the tests' data folder stands beside them before anything asks for one, so an app-data
 		// folder this PC chose for every copy of the program is never taken for theirs
 		// (two runs from the same folder take turns: the data folder beside them is shared, and one run's clean-up would take it
@@ -6595,6 +6598,151 @@ public static class Program
 			}
 			Said("output mod shared (refused), missing (made), unticked (on after)");
 		}
+	}
+
+	// The run, the put-back and the undo each in a process of their own, ended from outside at moments spread over the whole of
+	// them (a power cut, Task Manager): whatever had been done, pressing the button again brings the order files back byte for
+	// byte and leaves every output whole, the old one or the new one. A few moments as a rule, many when asked for
+	// (the environment names ToolRunnerEveryStep)
+	static void T_AProcessEndedAtAnyMomentIsPutRight()
+	{
+		var many = Environment.GetEnvironmentVariable("ToolRunnerEveryStep") != null ? 60 : 6;
+		using (var f = CutOffSetup()) {
+			var plain = Stopwatch.StartNew();
+			using (var p = CutOffStart(f, "run")) {
+				Check(p.WaitForExit(120000) && Journal.All(Runner.RunsDir(f.Data)).Single().State == RunState.Finished, "left alone, the run finishes");
+			}
+			s_cutWhole = plain.Elapsed;
+		}
+		var met = new Dictionary<string, int>(StringComparer.Ordinal);
+		for (var i = 1; i <= many; ++i) {
+			using var f = CutOffSetup();
+			var order = CutOffOrder(f);
+			var at = s_cutWhole * ((double)i / (many + 1));
+			CutOff(f, "run", at);
+			var j = Journal.All(Runner.RunsDir(f.Data)).FirstOrDefault();
+			var during = j == null ? "before the run had a record" : !j.Unfinished ? "after the run had finished"
+				: j.Steps.FirstOrDefault(s => s.State == StepState.Running) is { } step ? "during " + step.Name
+				: j.Steps.All(s => s.State == StepState.Pending) ? "before the first step" : j.Steps.All(s => s.State == StepState.Done) ? "in the put-back at the run's end" : "between two steps";
+			met[during] = met.GetValueOrDefault(during) + 1;
+			if (j?.Unfinished == true) {
+				Check(!Runner.CheckStart(new RunRequest(f.SetupFile, f.Data)).Starts, "nothing new starts over it");
+				// (the put-back is cut off too, then pressed again)
+				CutOff(f, "restore", s_cutWhole * (0.15 + 0.5 * i / (many + 1)));
+				j = Journal.Load(j.Folder);
+				if (j.Unfinished) {
+					var back = Runner.Restore(j);
+					Equal(RunState.Restored, back.State, $"ended {during}: {back.Verdict}");
+				}
+			}
+			CutOffWhole(f, order, "ended " + during);
+			Console.WriteLine($"      ended {at.TotalMilliseconds:0} ms in, {during}: put right");
+			if (j is { State: RunState.Finished }) {
+				CutOff(f, "undo", s_cutWhole * 0.5);
+				var undone = Runner.Undo(Journal.Load(j.Folder));
+				Check(undone.State == RunState.Restored || undone.Verdict.Contains("undone already", StringComparison.Ordinal), "an undo cut off and pressed again: " + undone.Verdict);
+				CutOffWhole(f, order, "an undo cut off");
+				Console.WriteLine("      an undo ended part way: put right");
+			}
+		}
+		Console.WriteLine("      " + string.Join(", ", met.Select(m => $"{m.Value} {m.Key}")));
+		// an undo ended at moments spread over it, after a run that finished
+		for (var i = 1; i <= Math.Max(2, many / 6); ++i) {
+			using var f = CutOffSetup();
+			var order = CutOffOrder(f);
+			CutOffSteps();
+			var done = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+			Equal(RunState.Finished, done.State, done.Verdict);
+			CutOff(f, "undo", s_cutWhole * (0.1 + 0.8 * i / (Math.Max(2, many / 6) + 1)));
+			var r = Runner.Undo(Journal.Load(done.Folder!));
+			Check(r.State == RunState.Restored || r.Verdict.Contains("undone already", StringComparison.Ordinal), "pressed again: " + r.Verdict);
+			CutOffWhole(f, order, "an undo cut off");
+			foreach (var mod in new[] { "Output A", "Output B", "Output C" }) {
+				Check(!File.Exists(Path.Combine(f.Mods, mod, "new 39.txt")), mod + " holds its old output again");
+			}
+			Console.WriteLine($"      undo ended, moment {i}: put right");
+		}
+	}
+
+	static TimeSpan s_cutWhole;
+
+	static FakeMo2 CutOffSetup()
+	{
+		var f = new FakeMo2();
+		// (a third output the lists know already, so a run adds no line to them)
+		f.Mod("Output C", ("OutC.esp", false, []));
+		foreach (var (file, line, with) in new[] { ("modlist.txt", "+Output A", "+Output C\r\n+Output A"), ("plugins.txt", "*OutA.esp", "*OutC.esp\r\n*OutA.esp"), ("loadorder.txt", "OutA.esp", "OutC.esp\r\nOutA.esp") }) {
+			var p = Path.Combine(f.ProfileDir, file);
+			File.WriteAllText(p, File.ReadAllText(p).Replace(line, with, StringComparison.Ordinal));
+		}
+		foreach (var mod in new[] { "Output A", "Output B", "Output C" }) {
+			for (var i = 0; i < 40; ++i) {
+				File.WriteAllText(Path.Combine(f.Mods, mod, $"old {i}.txt"), "old");
+			}
+		}
+		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }), ("pgpatcher", new JsonObject { ["output_mod"] = "Output B" }), ("texgen", new JsonObject { ["output_mod"] = "Output C" }));
+		return f;
+	}
+
+	static List<string> CutOffOrder(FakeMo2 a_f) => [.. new[] { "modlist.txt", "plugins.txt", "loadorder.txt" }.Select(a_f.Text)];
+
+	// every order file as before, every output mod whole: all of its old files and none of the new, or the other way round
+	static void CutOffWhole(FakeMo2 a_f, List<string> a_order, string a_when)
+	{
+		Check(CutOffOrder(a_f).SequenceEqual(a_order), a_when + ": the order files byte for byte as before: " + string.Join(" / ", CutOffOrder(a_f)));
+		foreach (var mod in new[] { "Output A", "Output B", "Output C" }) {
+			var names = Directory.GetFiles(Path.Combine(a_f.Mods, mod)).Select(p => Path.GetFileName(p)!).ToList();
+			var (old, made) = (names.Count(n => n.StartsWith("old ", StringComparison.Ordinal)), names.Count(n => n.StartsWith("new ", StringComparison.Ordinal)));
+			Check((old, made) is (40, 0) or (0, 40) && names.Any(n => n.EndsWith(".esp", StringComparison.Ordinal)), $"{a_when}: {mod} is whole ({old} old file(s), {made} new)");
+		}
+	}
+
+	static void CutOffSteps()
+	{
+		foreach (var (key, mod, plugin) in new[] { ("landscapefixer", "Output A", "OutA.esp"), ("pgpatcher", "Output B", "OutB.esp"), ("texgen", "Output C", "OutC.esp") }) {
+			StepRegistry.Replace(new FakeStep(key, (ctx, s) => {
+				WriteOutput(ctx, key, mod, plugin);
+				File.Delete(Path.Combine(ctx.Mo2.ModDir(mod), "new.txt"));
+				for (var i = 0; i < 40; ++i) {
+					File.WriteAllText(Path.Combine(ctx.Mo2.ModDir(mod), $"new {i}.txt"), "new");
+					Thread.Sleep(2);
+				}
+			}));
+		}
+	}
+
+	static Process CutOffStart(FakeMo2 a_f, string a_what)
+	{
+		var exe = Path.Combine(AppContext.BaseDirectory, Path.GetFileNameWithoutExtension(typeof(Program).Assembly.Location) + ".exe");
+		var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true };
+		foreach (var a in new[] { CutOffWord, a_what, a_f.SetupFile, a_f.Data }) {
+			psi.ArgumentList.Add(a);
+		}
+		return Process.Start(psi)!;
+	}
+
+	static void CutOff(FakeMo2 a_f, string a_what, TimeSpan a_after)
+	{
+		using var p = CutOffStart(a_f, a_what);
+		if (!p.WaitForExit(a_after)) {
+			p.Kill(true);
+		}
+		p.WaitForExit();
+	}
+
+	const string CutOffWord = "-cut-off";
+
+	// the other process: the one thing it was started for, until it ends or is ended
+	static int CutOffChild(string a_what, string a_setup, string a_data)
+	{
+		CutOffSteps();
+		if (a_what == "run") {
+			Runner.Run(new RunRequest(a_setup, a_data));
+		} else {
+			var j = Journal.All(Runner.RunsDir(a_data)).First();
+			_ = a_what == "undo" ? Runner.Undo(j) : Runner.Restore(j);
+		}
+		return 0;
 	}
 
 	// the stand-in for ACMOS Road Generator: every terrain texture of -l: painted into -o:, and the log ACMOS writes beside itself
