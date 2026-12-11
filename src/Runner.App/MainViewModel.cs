@@ -237,9 +237,10 @@ public sealed partial class MainViewModel : Observable
 	public void MotionChanged() => OnPropertyChanged(nameof(ProgressBusy));
 	public string NowTitle { get; set { if (Set(ref field, value)) { OnPropertyChanged(nameof(WindowTitle)); OnPropertyChanged(nameof(HeadTitle)); } } } = WindowWords.Word("Ready");
 	// the card's big line: what runs now, or how the last run ended ("Finished in 1 h 41 min")
-	public string HeadTitle => TimeGap().Replace(Summary?.Title ?? NowTitle, "\u00A0");
-	// the blanks inside "1 h 27 min": a heading never breaks a time in two
-	[System.Text.RegularExpressions.GeneratedRegex(@"(?<=\d) (?=(?:h|min|s)\b)|(?<=\d h) (?=\d)")]
+	public string HeadTitle => Kept(Summary?.Title ?? NowTitle);
+	// the blanks inside "1 h 27 min" and "3.6 GB": a line never breaks a time or a size in two
+	static string Kept(string a_text) => TimeGap().Replace(a_text, "\u00A0");
+	[System.Text.RegularExpressions.GeneratedRegex(@"(?<=\d) (?=(?:h|min|s|GB|MB)\b)|(?<=\d h) (?=\d)")]
 	private static partial System.Text.RegularExpressions.Regex TimeGap();
 	// the engine's own sentence under it: left out after a run that finished (the summary says it all), kept when it names what stopped a run
 	public string VerdictLine => Summary != null && VerdictKind == "good" ? "" : Verdict;
@@ -358,7 +359,7 @@ public sealed partial class MainViewModel : Observable
 			var disks = room.Disks.Where(d => d.Needs > 0).ToList();
 			var short_ = disks.Any(d => d.Free is { } free && free < d.Needs);
 			cards.Add(new(WindowWords.Word("DISK"), disks.Count == 0 ? WindowWords.Word("Not known yet: nothing was built here before.") :
-				string.Join("\n", disks.Select(d => d.Free is { } free ? WindowWords.F($"About {DiskForecast.Size(d.Needs)} needed on {d.Shown}, {DiskForecast.Size(free)} free.") : WindowWords.F($"About {DiskForecast.Size(d.Needs)} needed on {d.Shown}."))),
+				string.Join("\n", disks.Select(d => Kept(d.Free is { } free ? WindowWords.F($"About {DiskForecast.Size(d.Needs)} needed on {d.Shown}, {DiskForecast.Size(free)} free.") : WindowWords.F($"About {DiskForecast.Size(d.Needs)} needed on {d.Shown}.")))),
 				short_ ? "bad" : ""));
 		}
 		if (a_p.ClosesMo2) {
@@ -381,7 +382,7 @@ public sealed partial class MainViewModel : Observable
 	static List<PlanCard> DemoPlan => [
 		new(WindowWords.Word("SWITCHED OFF FOR THE RUN"), WindowWords.F($"{11} mod(s). A remade output is back on as soon as its tool is done, the rest when the run ends.")),
 		new(WindowWords.Word("STARTS THE GAME"), "Shader caches, Clean save, Final save"),
-		new(WindowWords.Word("DISK"), WindowWords.F($"About {"41.0 GB"} needed on {"D:"}, {"212.0 GB"} free."))];
+		new(WindowWords.Word("DISK"), Kept(WindowWords.F($"About {"41.0 GB"} needed on {"D:"}, {"212.0 GB"} free.")))];
 	// what the taskbar draws: the share done, at least a visible piece while it waits, all of it when it is red
 	public double TaskbarValue { get; set => Set(ref field, value); }
 	public System.Windows.Shell.TaskbarItemProgressState TaskbarState { get; set => Set(ref field, value); }
@@ -417,7 +418,7 @@ public sealed partial class MainViewModel : Observable
 
 	// the run that ended, summed up under its verdict (null while a run goes, and before the first run of a setup)
 	public RunSummary? Summary { get; private set { if (!ReferenceEquals(field, value)) { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(SummaryRows)); OnPropertyChanged(nameof(HasSummary)); OnPropertyChanged(nameof(HeadTitle)); OnPropertyChanged(nameof(VerdictLine)); } } }
-	public IReadOnlyList<RunSummary.Row> SummaryRows => Summary?.Rows ?? [];
+	public IReadOnlyList<RunSummary.Row> SummaryRows => Summary?.Rows.Select(r => r with { Text = Kept(r.Text) }).ToList() ?? [];
 	public bool HasSummary => Summary != null;
 	// the header drops what it can spare in a narrow window (set by the window as it is sized)
 	public bool Roomy { get; set => Set(ref field, value); } = true;

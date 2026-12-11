@@ -312,6 +312,7 @@ public sealed class AcmosStep : IStep
 		var args = $"-autorun -t:\"{roads}\" -l:\"{lod}\" -o:\"{roadsOut}\"";
 		var cmd = $"{Mo2Control.Quote(exe)} {args}";
 		a_ctx.Activity(Key, "painting roads into the terrain LOD");
+		a_ctx.Control.ReadBackInIfHeld(a_ctx.Cancel);
 		string body;
 		// Hidden unless the step's "hidden" is switched off (a setting lets players turn it off): on a PC where a hidden
 		// start does not work the tool then runs in the open like the others - started as any program, never brought to the front
@@ -458,6 +459,8 @@ public static class Cli
 			psi.ArgumentList.Add(a);
 		}
 		a_ctx.Log.Detail(Path.GetFileName(a_exe) + " " + string.Join(" ", psi.ArgumentList.Select(Mo2Control.Quote)));
+		// (no start of Mod Organizer's reads the lists back in for a tool that runs beside it)
+		a_ctx.Control.ReadBackInIfHeld(a_ctx.Cancel);
 		using var p = Process.Start(psi) ?? throw new StepFailedException("could not start " + a_exe);
 		// one of the run's own processes: Stop's sweep ends it at once
 		a_ctx.Control.Ours(p.Id);

@@ -2009,6 +2009,23 @@ public static class Program
 		}
 		Check(CheckList.IsTicked(new Picture(20, 3, px), 3, 15, 1), "a filled box is ticked");
 		Check(!CheckList.IsTicked(new Picture(20, 3, new int[60]), 3, 15, 1), "a grey box is not");
+		// a grey accent: the same box in no color at all, on a white list and on a dark one - ticked by its fill, empty by its
+		// border alone, the check mark across the fill left uncounted
+		static Picture Row(int a_back, int a_border, int a_fill, int a_mark)
+		{
+			static int Grey(int a_v) => unchecked((int)0xFF000000) | a_v << 16 | a_v << 8 | a_v;
+			var row = Enumerable.Repeat(Grey(a_back), 20 * 9).ToArray();
+			for (var y = 2; y < 8; ++y) {
+				for (var x = 3; x < 15; ++x) {
+					row[y * 20 + x] = Grey(x is 3 or 14 ? a_border : x is 7 or 8 ? a_mark : a_fill);
+				}
+			}
+			return new Picture(20, 9, row);
+		}
+		Check(CheckList.IsTicked(Row(255, 96, 96, 255), 3, 15, 5, 1), "a grey accent's filled box is ticked");
+		Check(!CheckList.IsTicked(Row(255, 96, 245, 245), 3, 15, 5, 1), "its empty box is not, for all its border");
+		Check(CheckList.IsTicked(Row(32, 150, 170, 20), 3, 15, 5, 1), "a dark list's filled box is ticked");
+		Check(!CheckList.IsTicked(Row(32, 150, 45, 45), 3, 15, 5, 1), "and its empty one is not");
 	}
 
 	// ------------------------------------------------------------------ the whole run, with test steps
@@ -9374,6 +9391,10 @@ public static class Program
 		Check(simple.Any(l => l.StartsWith("What to do: Install and tick the missing master", StringComparison.Ordinal)), "what to do: " + all);
 		Check(simple.Any(l => l == "The tool's words: PGPatcher.esp requires master Gone.esm"), "the tool's own words: " + all);
 		Check(simple[^1].StartsWith("Failed: stopped at PGPatcher", StringComparison.Ordinal), "the verdict last: " + all);
+		// a note that opens with the step's name is not said under it a second time
+		StepRegistry.Replace(new FakeStep("pgpatcher", (ctx, s) => throw new StepFailedException("PGPatcher: its window said no")));
+		var named = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Check(named.Verdict.StartsWith("stopped at PGPatcher: its window said no - ", StringComparison.Ordinal), "the step named once: " + named.Verdict);
 		// the summary above the verdict: its title and why the run ended in red, what to do in yellow, its other rows as planned
 		Check(marked.Any(l => l.StartsWith("!!! Stopped by a problem after ", StringComparison.Ordinal)) && marked.Any(l => l.StartsWith("!!!   Why: PGPatcher", StringComparison.Ordinal)),
 			"the summary says how the run ended in red: " + all);
@@ -12268,6 +12289,7 @@ public static class Program
 		var entry = Mo2MenuEntry.Text(@"D:\Tools\Tool Runner.exe");
 		Check(entry.Contains("self._mine(base, profile)", StringComparison.Ordinal), "the plugin answers only for its own instance and profile");
 		Check(entry.Contains("onNextRefresh", StringComparison.Ordinal) && entry.Contains("refresh(False)", StringComparison.Ordinal), "the plugin reads the lists back in, without saving its own over them");
+		Check(entry.Contains("REFRESH_LIMIT_S", StringComparison.Ordinal) && entry.Contains("except Exception:", StringComparison.Ordinal), "a refresh that never ends, or is refused, does not silence it for good");
 		Check(!Mo2MenuEntry.Present(mo2), "no entry yet");
 		Mo2MenuEntry.Add(mo2, @"D:\Tools\Tool Runner.exe");
 		Check(Mo2MenuEntry.Present(mo2), "the entry is there");

@@ -23,7 +23,7 @@ public static class CheckList
 			if (cy < 0 || cy >= pic.Height) {
 				throw new StepFailedException($"could not see row {i} of the worldspace list to read its tick");
 			}
-			outArr[i] = IsTicked(pic, r.Left + 3, Math.Min(pic.Width, r.Left + 15), cy);
+			outArr[i] = IsTicked(pic, r.Left + 3, Math.Min(pic.Width, r.Left + 15), cy, r.Top + 1);
 		}
 		Ask(a_list, Native.LB_SETTOPINDEX, 0);
 		return outArr;
@@ -34,8 +34,10 @@ public static class CheckList
 	static nint Ask(nint a_list, uint a_msg, nint a_w) => Native.TrySend(a_list, a_msg, a_w, 0, out var answer) ? answer :
 		throw new StepFailedException("the tool's worldspace list does not answer - its window is not responding");
 
-	// a ticked box is filled with the accent color; an empty one is grey / white
-	public static bool IsTicked(Picture a_pic, int a_x0, int a_x1, int a_y)
+	// A ticked box is filled with the accent color; an empty one is grey / white. Windows' accent may itself be a grey, which no
+	// color tells from an empty box: there the fill is told by how far its brightness stands from the list's own background
+	// (a_yList: a line of the same row above its box), which an empty box keeps to
+	public static bool IsTicked(Picture a_pic, int a_x0, int a_x1, int a_y, int? a_yList = null)
 	{
 		var colored = 0;
 		for (int x = Math.Max(0, a_x0); x < a_x1; ++x) {
@@ -44,7 +46,20 @@ public static class CheckList
 				++colored;
 			}
 		}
-		return colored >= 3;
+		return colored >= 3 || a_yList is { } line && Filled(a_pic, a_x0, a_x1, a_y, line);
+	}
+
+	// most of the box stands apart from the list's background (an empty one: its thin border alone)
+	static bool Filled(Picture a_pic, int a_x0, int a_x1, int a_y, int a_yList)
+	{
+		static int Light((int R, int G, int B) a_c) => (a_c.R * 299 + a_c.G * 587 + a_c.B * 114) / 1000;
+		var (from, to) = (Math.Max(0, a_x0), Math.Max(0, a_x1));
+		if (to - from < 4 || a_yList < 0 || a_yList >= a_pic.Height) {
+			return false;
+		}
+		var back = Light(a_pic.At(from, a_yList));
+		var far = Enumerable.Range(from, to - from).Count(x => Math.Abs(Light(a_pic.At(x, a_y)) - back) > 60);
+		return far * 2 > to - from;
 	}
 
 	static Native.RECT ItemRect(nint a_list, int a_i)

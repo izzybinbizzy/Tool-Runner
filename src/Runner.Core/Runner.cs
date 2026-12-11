@@ -1237,6 +1237,9 @@ public static class Runner
 		a_ctx.Log.Say($"=== {StepCatalog.Name(a_s.Key)} done in {sw.Elapsed.TotalMinutes:0.0} min ===");
 		a_ctx.Log.Simple($"{StepCatalog.Name(a_s.Key)} finished in {sw.Elapsed.TotalMinutes:0.0} min");
 		ApplyAfter(a_ctx, a_ctx.Cancel);
+		// a Mod Organizer kept open reads the lists in now, not only when the next tool starts through it: until then it holds
+		// the old ones, and one click of the player's would have it save those over what this step switched
+		a_ctx.Control.ReadBackInIfHeld(a_ctx.Cancel);
 		return true;
 	}
 
@@ -1450,11 +1453,16 @@ public static class Runner
 		// stopped between two steps: said as after the last one that finished, never "at the start" of a run that built things
 		var where = failed != null ? "at " + failed.Name : j.Steps.LastOrDefault(r => r.State == StepState.Done) is { } last ? "after " + last.Name : "at the start";
 		var except = LostNote(j);
+		// a step's note may open with the step's name, which the verdict has just said
+		var note = failed?.Note;
+		if (note != null && note.StartsWith(failed!.Name + ": ", StringComparison.Ordinal)) {
+			note = note[(failed.Name.Length + 2)..];
+		}
 		j.State = a_state == RunState.Finished ? RunState.Running : a_state;
 		j.Verdict = a_state switch {
 			RunState.Finished => "",
 			RunState.Stopped => a_why != null ? a_why + except : $"stopped {where} - the profile is back as it was, with this run's finished outputs on{except}; carry on from {failed?.Name}",
-			_ => $"stopped {where}: {failed?.Note ?? a_why} - the profile is back as it was, with this run's finished outputs on{except}",
+			_ => $"stopped {where}: {note ?? a_why} - the profile is back as it was, with this run's finished outputs on{except}",
 		};
 		if (a_state != RunState.Finished) {
 			SaySaves(a_ctx);

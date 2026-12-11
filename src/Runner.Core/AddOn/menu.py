@@ -11,6 +11,7 @@ and answers how the mod stands now and how it stood before ("set 1 was 0").
 
 import os
 import subprocess
+import time
 
 import mobase
 
@@ -29,6 +30,8 @@ NAME = "Tool Runner"
 # it must outlive the Mod Organizer a run closes, should that Mod Organizer sit in a job
 BREAKAWAY = 0x01000000
 LOOK_EVERY_MS = 500
+# a refresh Mod Organizer never finished is given up after this long, and the next question is heard again
+REFRESH_LIMIT_S = 180
 
 
 class Entry(mobase.IPluginTool):
@@ -36,7 +39,8 @@ class Entry(mobase.IPluginTool):
         super().__init__()
         self._org = None
         self._timer = None
-        self._refreshing = False
+        # when the refresh asked for was begun (None: none is going)
+        self._refreshing = None
 
     def init(self, organizer):
         self._org = organizer
@@ -71,8 +75,9 @@ class Entry(mobase.IPluginTool):
         return here == os.path.normcase(os.path.normpath(base)) and profile == self._org.profileName()
 
     def _look(self):
-        if self._refreshing:
+        if self._refreshing is not None and time.monotonic() - self._refreshing < REFRESH_LIMIT_S:
             return
+        self._refreshing = None
         try:
             names = [n for n in os.listdir(self._folder()) if n.startswith("ask ") and n.endswith(".txt")]
         except OSError:
@@ -88,10 +93,10 @@ class Entry(mobase.IPluginTool):
                     continue
                 os.remove(path)
                 if what == "refresh":
-                    self._refreshing = True
+                    self._refreshing = time.monotonic()
 
                     def finished(a_id=ask_id):
-                        self._refreshing = False
+                        self._refreshing = None
                         self._answer(a_id)
 
                     self._org.onNextRefresh(finished, False)
@@ -101,8 +106,9 @@ class Entry(mobase.IPluginTool):
                     self._answer(ask_id, self._set(what[4], what[6:]))
                     continue
                 self._answer(ask_id)
-            except (OSError, ValueError):
-                self._refreshing = False
+            except Exception:
+                # whatever Mod Organizer refused: this question goes unanswered (the run says so), the next one is heard
+                self._refreshing = None
 
     def name(self):
         return NAME

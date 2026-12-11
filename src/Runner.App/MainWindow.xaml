@@ -274,12 +274,15 @@
               <Grid Width="122" Height="122" Margin="0,0,22,0" VerticalAlignment="Center">
                 <local:Ring Value="{Binding RingValue}" Track="{DynamicResource HoverFill}" Fill="{Binding RingKind, Converter={StaticResource RingBrush}}" Thickness="11"
                             AutomationProperties.Name="Run progress"/>
-                <Viewbox Margin="19,30" StretchDirection="DownOnly">
-                  <StackPanel>
-                    <TextBlock Text="{Binding RingText}" FontFamily="{DynamicResource HeadFont}" FontSize="{DynamicResource SizeRing}" Foreground="{DynamicResource AccentLight}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="{Binding RingUnder}" Style="{StaticResource MutedText}" TextWrapping="NoWrap" HorizontalAlignment="Center"/>
-                  </StackPanel>
-                </Viewbox>
+                <!-- each line made smaller by itself: a long time never takes the word under it below reading size -->
+                <StackPanel Margin="18,0" VerticalAlignment="Center">
+                  <Viewbox StretchDirection="DownOnly">
+                    <TextBlock Text="{Binding RingText}" FontFamily="{DynamicResource HeadFont}" FontSize="{DynamicResource SizeRing}" Foreground="{DynamicResource AccentLight}"/>
+                  </Viewbox>
+                  <Viewbox StretchDirection="DownOnly">
+                    <TextBlock Text="{Binding RingUnder}" Style="{StaticResource MutedText}" TextWrapping="NoWrap"/>
+                  </Viewbox>
+                </StackPanel>
               </Grid>
               <StackPanel Grid.Column="1" VerticalAlignment="Center">
                 <TextBlock Text="{Binding HeadTitle}" FontFamily="{DynamicResource HeadFont}" FontSize="{DynamicResource SizeStepTitle}" Foreground="{DynamicResource AccentLight}" TextWrapping="Wrap"/>
