@@ -118,6 +118,7 @@ public partial class App : Application
 		// (what is kept for the window could not be read at the start and is known now: its font and text size are put on)
 		UiState.Recovered += () => Current?.Dispatcher.BeginInvoke(() => _ = Theme.ReapplyAsync());
 		WindowFrame.PaintEveryWindowOnOpen();
+		EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler(PanelLoaded));
 		var languageProblem = WindowWords.LoadPicked();
 		WindowWords.OnEveryWindow();
 		var w = new MainWindow();
@@ -129,19 +130,41 @@ public partial class App : Application
 		if (languageProblem != "") {
 			w.Say(languageProblem);
 		}
-		// One full collection once the window is up and has settled. What starting it took (the markup read, the theme's first
-		// pass, the first look at every run record) is given back then; left alone it is held until memory runs short, which
-		// for an idle window is never (measured: about 6 MB less private memory for as long as the window stays open)
-		_ = Task.Run(async () => {
-			await Task.Delay(TimeSpan.FromSeconds(8)).ConfigureAwait(false);
-			System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
-			GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
-		});
+		GiveBackSoon();
 		// started from Mod Organizer's Tools menu, on the profile it shows
 		if (args.Length == 6 && args[0] == "--for-profile" && args[2] == "--mo2" && args[4] == "--base") {
 			w.ShowProfile(args[3], args[5], args[1]);
 		}
 	}
+
+	// One full collection once the window is up and has settled, and again once a panel was closed. What starting it took (the
+	// markup read, the theme's first pass, the first look at every run record) and what a panel held (its page, a run's log) is
+	// given back then; left alone it is held until memory runs short, which for an idle window is never (measured: about 6 MB
+	// less private memory after the start). Several panels closed in a row are one collection, after the last
+	static int s_giveBack;
+
+	static void GiveBackSoon()
+	{
+		var asked = Interlocked.Increment(ref s_giveBack);
+		_ = Task.Run(async () => {
+			await Task.Delay(TimeSpan.FromSeconds(8)).ConfigureAwait(false);
+			if (asked != Volatile.Read(ref s_giveBack)) {
+				return;
+			}
+			System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+			GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
+		});
+	}
+
+	static void PanelLoaded(object a_s, RoutedEventArgs a_e)
+	{
+		if (a_s is Window w && w != Current?.MainWindow) {
+			w.Closed -= PanelClosed;
+			w.Closed += PanelClosed;
+		}
+	}
+
+	static void PanelClosed(object? a_s, EventArgs a_e) => GiveBackSoon();
 
 	// What the window remembers is written before the process ends. A window that closes has done that already, away from
 	// its own thread and waited for (MainWindow.OnClosing): nothing is left here then, and nothing is written. Only an end
