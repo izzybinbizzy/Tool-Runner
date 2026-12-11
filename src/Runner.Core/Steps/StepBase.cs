@@ -302,6 +302,23 @@ public static class StepKit
 		a_ctx.Journal.Save();
 	}
 
+	// a folder a tool made for its run and the step has emptied: taken away, so no empty mod is left in Mod Organizer's list. One
+	// that holds anything (a file the move left, the player's own) stays, as every mod folder does
+	public static bool RemoveIfEmpty(RunContext a_ctx, string a_dir)
+	{
+		try {
+			if (!Directory.Exists(a_dir) || Directory.EnumerateFileSystemEntries(a_dir).Any()) {
+				return false;
+			}
+			Directory.Delete(a_dir, false);
+			a_ctx.Log.Detail($"the folder the tool made for this run is empty and gone again: {Path.GetFileName(a_dir)}");
+			return true;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			a_ctx.Log.Warn($"the empty folder the tool made for this run stays ({e.Message}): {a_dir}");
+			return false;
+		}
+	}
+
 	// an output mod made mid-run (the shader caches' mods): its line is recorded at once, so a Restore after a crash keeps it
 	public static void EnsureOutput(RunContext a_ctx, string a_mod)
 	{

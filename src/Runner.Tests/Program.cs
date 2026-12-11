@@ -2001,6 +2001,20 @@ public static class Program
 		Equal("From bytes", s.Name, "a setup read from its bytes (a BOM in front)");
 	}
 
+	// a tool's own folder made for its run goes again once the step emptied it; one that holds anything stays
+	static void T_AToolsEmptyFolderGoesAgain()
+	{
+		using var f = new FakeMo2();
+		var ctx = StepContext(f, "landscapefixer");
+		var made = Path.Combine(f.Mods, "LandscapeFixer Output");
+		Directory.CreateDirectory(made);
+		Check(StepKit.RemoveIfEmpty(ctx, made) && !Directory.Exists(made), "an empty one is gone");
+		Directory.CreateDirectory(made);
+		File.WriteAllText(Path.Combine(made, "left.txt"), "x");
+		Check(!StepKit.RemoveIfEmpty(ctx, made) && File.Exists(Path.Combine(made, "left.txt")), "one that holds a file stays");
+		Check(!StepKit.RemoveIfEmpty(ctx, Path.Combine(f.Mods, "never made")), "one that is not there is nothing to do");
+	}
+
 	static void T_CheckBoxPixels()
 	{
 		var px = new int[20 * 3];

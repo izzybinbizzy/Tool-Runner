@@ -162,6 +162,20 @@ public abstract class LauncherStep : IStep
 			StepKit.ParkMod(a_ctx, Key, tw!);
 		}
 		var outDir = toolDir ?? a_ctx.Mo2.ModDir(mod);
+		// a folder of its own the tool makes in the mods folder for this run: once its files are in the output mod it is gone again
+		// (left there empty, Mod Organizer listed it as a new mod of nothing - seen after a real run on a full mod list)
+		var madeForThisRun = toolDir != null && !Directory.Exists(toolDir);
+		try {
+			RunAndCollect(a_ctx, a_s, mod, name, image, tw, toolDir, outDir);
+		} finally {
+			if (madeForThisRun) {
+				StepKit.RemoveIfEmpty(a_ctx, toolDir!);
+			}
+		}
+	}
+
+	void RunAndCollect(RunContext a_ctx, StepSettings a_s, string mod, string name, string image, string? tw, string? toolDir, string outDir)
+	{
 		var t0 = DateTime.UtcNow;
 		PointAtThisRun(a_ctx, outDir);
 		var exeDir = a_ctx.Mo2.Executable(a_s.Req("executable"))?.Binary is { Length: > 0 } bin ? Path.GetDirectoryName(bin) : null;
