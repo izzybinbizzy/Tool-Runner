@@ -892,7 +892,7 @@ public static class SettingsPanel
 							: WindowWords.Word(commandLineOnly ? "No settings kept yet: a run gives FasterNGIO the step's command-line options only."
 								: "No settings kept yet: the tool runs with the settings it last saved.");
 					} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-						says = WindowWords.Word("The settings kept for this tool could not be read just now. They are still there: open this page again.");
+						says = WindowWords.Word("The settings kept for this tool could not be read just now. Nothing was lost: open this page again.");
 					}
 					if (status.Text == "") {
 						status.Text = says;
