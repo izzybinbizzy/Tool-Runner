@@ -12,10 +12,8 @@ public static class SetupMaker
 
 	static string? FindInMods(Mo2Instance a_mo2, Profile a_profile, string a_file)
 	{
-		foreach (var (mod, flag) in a_profile.States()) {
-			if (flag == '*') {
-				continue;
-			}
+		// (a ticked mod's copy before one in a mod that is switched off)
+		foreach (var (mod, _) in a_profile.States().Where(s => s.Value != '*').OrderBy(s => s.Value == '+' ? 0 : 1)) {
 			var d = a_mo2.ModDir(mod);
 			if (!Directory.Exists(d)) {
 				continue;

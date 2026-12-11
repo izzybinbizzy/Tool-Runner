@@ -131,19 +131,6 @@ public static class Cli
 			Said(a_args, slip);
 			return 3;
 		}
-		// runs at a set time are gone: a task an older version left is cleared on the command line too (a player who never
-		// opens the window), before the command itself
-		// (never before a stop: Windows' task list can take half a minute, and a run is waiting on it)
-		try {
-			if (a_args[0] is not ("stop" or "stop-after" or "status" or "catalog")) {
-				foreach (var left in Schedule.RemoveLeftoversOnce(AppPaths.Data)) {
-					if (!Json(a_args)) {
-						Console.WriteLine("an old timed run's task could not be removed - delete it in Windows' Task Scheduler: " + left);
-					}
-				}
-			}
-		} catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) {
-		}
 		try {
 			return a_args[0] switch {
 				"run" => Run(a_args),

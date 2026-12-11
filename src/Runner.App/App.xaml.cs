@@ -137,17 +137,6 @@ public partial class App : Application
 		if (args.Length == 6 && args[0] == "--for-profile" && args[2] == "--mo2" && args[4] == "--base") {
 			w.ShowProfile(args[3], args[5], args[1]);
 		}
-		// runs at a set time are gone: a task an older version made is cleared away, off the
-		// window's thread (a failure leaves it; it can start nothing that is not there)
-		_ = Task.Run(() => {
-			try {
-				// said once with every name: a message line shows only its last message
-				if (Schedule.RemoveLeftoversOnce(AppPaths.Data) is { Count: > 0 } left) {
-					w.Dispatcher.BeginInvoke(() => w.Say("Old timed runs' tasks could not be removed - delete them in Windows' Task Scheduler: " + string.Join(", ", left)));
-				}
-			} catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) {
-			}
-		});
 	}
 
 	// What the window remembers is written before the process ends. A window that closes has done that already, away from

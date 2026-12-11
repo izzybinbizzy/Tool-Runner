@@ -6754,37 +6754,6 @@ public static class Program
 		Check(Brand.AllNames.First() == Brand.Name && Brand.AllNames.Contains("MO2 Tool Runner"), "both names known, the new one first");
 	}
 
-	// runs at a set time are gone: only a task an older version made is recognised, and removed
-	static void T_OldTimedRunsAreClearedAway()
-	{
-		Check(Schedule.IsOurs("Tool Runner - Bottled Shaders 1A2B3C"), "a task of ours");
-		Check(Schedule.IsOurs("\\MO2 Tool Runner - Bottled Shaders 1A2B3C"), "one made under the old name");
-		Check(!Schedule.IsOurs("MicrosoftEdgeUpdateTaskMachineCore"), "anyone else's task");
-		Check(!Schedule.IsOurs("MO2 Tool Runner"), "only the name followed by \" - \"");
-		Check(Schedule.IsOurs("mo2 tool runner - Bottled 1A2B3C"), "any case");
-		Check(Schedule.StartsOurs("<Exec><Command>\"C:\\Some Folder\\MO2 Tool Runner.exe\"</Command></Exec>"), "a task starting the old program");
-		Check(Schedule.StartsOurs("<Exec><Command>C:\\x\\Tool Runner.exe</Command></Exec>"), "or the new one");
-		Check(!Schedule.StartsOurs("<Exec><Command>cmd.exe</Command></Exec>"), "a task of the player's own that only shares the name");
-		// Windows itself, only where asked (harmless tasks a year ahead, removed at once)
-		if (Environment.GetEnvironmentVariable("ToolRunnerScheduleProbe") != "1") {
-			return;
-		}
-		const string probe = "MO2 Tool Runner - zz offline leftover", theirs = "MO2 Tool Runner - zz offline not ours";
-		// what is tested is which task goes, never how fast Windows answers: a PC busy with other work took over 30 s
-		var limit = Schedule.Limit;
-		Schedule.Limit = TimeSpan.FromMinutes(3);
-		try {
-			Check(Schedule.AddProbe(probe) && Schedule.Exists(probe), "a leftover task made");
-			Check(Schedule.AddProbe(theirs, "cmd.exe") && Schedule.Exists(theirs), "a same-named task of the player's made");
-			Check(Schedule.RemoveLeftovers(n => n == probe || n == theirs).SequenceEqual([probe]), "only ours is removed");
-			Check(!Schedule.Exists(probe) && Schedule.Exists(theirs), "Windows no longer has ours, still has theirs");
-		} finally {
-			Schedule.DeleteProbe(probe);
-			Schedule.DeleteProbe(theirs);
-			Schedule.Limit = limit;
-		}
-	}
-
 	// The data kept in Windows' app-data folder - copied whole, its paths repointed, the old folder gone; never
 	// over a folder that holds anything, and a copy that fails leaves the data where it was
 	static void T_TheDataMovesWholeToTheAppDataFolder()
@@ -8662,6 +8631,10 @@ public static class Program
 		Equal(@"""C:\\Users\\<you>\\x""", BugReport.Mask(@"""C:\\Users\\Jos\u00E9\\x""", [("José", "<you>")]), "a name as a JSON file escapes it");
 		using var f = new FakeMo2();
 		var setup = f.WriteSetup(("pandora", new JsonObject()));
+		Check(BugReport.About("1.0", setup).Contains("  on  Pandora", StringComparison.Ordinal), "a step's switch: " + BugReport.About("1.0", setup));
+		setup.Root["steps"]![0]![Setup.HiddenKey] = true;
+		Check(BugReport.About("1.0", setup).Contains("  hid Pandora", StringComparison.Ordinal), "a hidden step never runs, and the report says it is hidden");
+		setup = f.WriteSetup(("pandora", new JsonObject()));
 		var me = Environment.UserName;
 		var folder = Path.Combine(Runner.RunsDir(f.Data), "2026-11-02 21-00-00 " + setup.Name);
 		Directory.CreateDirectory(folder);
@@ -9940,31 +9913,6 @@ public static class Program
 		Check(InGame.SaveWait <= TimeSpan.FromMinutes(5), "a blocked save is said, never waited on for long");
 	}
 
-	// the old timed runs' tasks are looked for once per data folder (Windows' task list took 35 s at every start); only a clean pass
-	// leaves the marker
-	static void T_OldTimedRunsAreLookedForOnce()
-	{
-		var dir = Path.Combine(Path.GetTempPath(), "Tool Runner test once " + Guid.NewGuid().ToString("N"));
-		var looks = 0;
-		try {
-			Schedule.RemoveLeftoversOnce(dir, () => { ++looks; return false; });
-			Equal(1, looks, "the first start looks");
-			Check(!File.Exists(Path.Combine(dir, Schedule.ClearedMarker)), "a pass that was not clean leaves no marker");
-			Schedule.RemoveLeftoversOnce(dir, () => { ++looks; return true; });
-			Equal(1, looks, "but a command is not held up by it again the same day");
-			File.SetLastWriteTimeUtc(Path.Combine(dir, Schedule.TriedMarker), DateTime.UtcNow - Schedule.TryEvery - TimeSpan.FromMinutes(1));
-			Schedule.RemoveLeftoversOnce(dir, () => { ++looks; return true; });
-			Equal(2, looks, "a day later it looks again");
-			Check(File.Exists(Path.Combine(dir, Schedule.ClearedMarker)), "a clean pass leaves it");
-			Schedule.RemoveLeftoversOnce(dir, () => { ++looks; return true; });
-			Equal(2, looks, "and no start looks after that");
-		} finally {
-			if (Directory.Exists(dir)) {
-				Directory.Delete(dir, true);
-			}
-		}
-	}
-
 	// only what each tool's own document says - DynDOLOD.esp and Occlusion.esp last, Occlusion.esp after DynDOLOD.esp,
 	// PG_1.esp last but for those, DynDOLOD.esm the last master; Synthesis, PGPatcher.esp and Landscape Fixer have no documented place;
 	// always a warning
@@ -10380,6 +10328,16 @@ public static class Program
 		Check(!only.On && Files.SamePath(Setup.Str(only.Settings, "exe")!, Path.Combine(f.Mods, "Anvil Tool", "AnvilLOD.exe")) && Setup.Str(only.Settings, "output_mod") == "AnvilLOD Output - Test",
 			"its step, off, with its program and its output: " + only.Settings.ToJsonString());
 		Check(only.Settings["dyndolod"] == null, "DynDOLOD's folder is left for the player to set, never written as nothing");
+		// FasterNGIO is found in the mods: a ticked mod's copy before one in a mod that is switched off, wherever each stands in the list
+		var lines = File.ReadAllLines(Path.Combine(f.ProfileDir, "modlist.txt")).ToList();
+		lines.Insert(1, "-Old Grass Tool");
+		File.WriteAllLines(Path.Combine(f.ProfileDir, "modlist.txt"), lines);
+		f.Mod("Old Grass Tool");
+		File.WriteAllText(Path.Combine(f.Mods, "Old Grass Tool", "FasterNGIO.exe"), "");
+		string? Grass() => Setup.Str(SetupMaker.Make(f.Exe, f.Instance, "Test", "Grass", f.Data).Steps.Single(s => s.Key == "grass").Settings, "fasterngio_exe");
+		Equal(Path.Combine(f.Mods, "Old Grass Tool", "FasterNGIO.exe"), Grass(), "the only copy there is");
+		File.WriteAllText(Path.Combine(f.Mods, "Base Mod", "FasterNGIO.exe"), "");
+		Equal(Path.Combine(f.Mods, "Base Mod", "FasterNGIO.exe"), Grass(), "the ticked mod's copy");
 		Check(alone.Steps.All(s => s.Key != "dyndolod") && Setup.List(only.Settings, "replaces").Count == 0, "no DynDOLOD: nothing for it to keep off");
 		// with both, DynDOLOD's step is on and AnvilLOD's is there, off; each names the other's output
 		ToolFinder.AddFound(Mo2Instance.Load(f.Exe, f.Instance), ToolFinder.Find(Mo2Instance.Load(f.Exe, f.Instance), [f.Mods]));
@@ -15068,8 +15026,6 @@ public static class Program
 		Check(Profile.MadeByUs("[General]\r\ncomments=made by Skyrim Utility Patcher\r\n") && Profile.MadeByUs("comments=made by Tool Runner") &&
 		      Profile.MadeByUs("comments=made by Output Manager") && Profile.MadeByUs("comments=made by MO2 Tool Runner") &&
 		      !Profile.MadeByUs("comments=made by DynDOLOD"), "an output mod made under an old name is known as its own");
-		Check(Schedule.IsOurs("MO2 Tool Runner - Bottled Shaders 1A2B3C") && Schedule.IsOurs("\\Output Manager - Bottled Shaders 1A2B3C") && !Schedule.IsOurs("Some Tool Runner - x"),
-			"a task an old name left is still its own to clear away");
 		Check(!Brand.Compact.Contains(' ', StringComparison.Ordinal) && Brand.OldCompact.Contains("SkyrimUtilityPatcher") && Brand.OldCompact.Contains("OutputManager") &&
 		      Brand.OldWorkRoots.Any(r => r.EndsWith("\\SkyrimUtilityPatcher", StringComparison.Ordinal)) && Brand.OldWorkRoots.Any(r => r.EndsWith("\\MO2ToolRunner", StringComparison.Ordinal)) &&
 		      Brand.WorkRoot.EndsWith("\\ToolRunner", StringComparison.Ordinal) && !Brand.OldWorkRoots.Contains(Brand.WorkRoot), "its ProgramData folder, and the old ones the clean removal still takes");
