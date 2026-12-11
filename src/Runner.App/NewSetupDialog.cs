@@ -57,6 +57,7 @@ public static class NewSetupDialog
 			if (a_extra != null) {
 				DockPanel.SetDock(a_extra, Dock.Right);
 				d.Children.Add(a_extra);
+				A11y.TabOrder(d, a_edit, a_extra);
 			}
 			d.Children.Add(a_edit);
 			System.Windows.Automation.AutomationProperties.SetName(a_edit, a_label);

@@ -1279,6 +1279,7 @@ public static class SettingsPanel
 		DockPanel.SetDock(cats, Dock.Left);
 		dock.Children.Add(cats);
 		dock.Children.Add(scroller);
+		A11y.TabOrder(dock, top, cats, scroller, bar);
 		// Save and Undo changes stay greyed until something is changed (nothing the drawing itself set counts)
 		HasChanges = false;
 		save.IsEnabled = false;
@@ -1777,6 +1778,7 @@ public static class SettingsPanel
 			DockPanel.SetDock(browse, Dock.Right);
 			both.Children.Add(browse);
 			both.Children.Add(pathBox);
+			A11y.TabOrder(both, pathBox, browse);
 			shown = both;
 		}
 		Grid.SetColumn(shown, 1);

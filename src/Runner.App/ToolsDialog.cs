@@ -368,6 +368,7 @@ public static class ToolsDialog
 			}
 		};
 		dock.Children.Add(tools);
+		A11y.TabOrder(dock, top, tools, bottom);
 		w.Loaded += (_, _) => GrowToFit(w, tools, room);
 		w.Content = new Border { Background = Brushes2.Get("Panel"), Child = dock };
 		w.Loaded += (_, _) => A11y.Say(w, WindowWords.Word("Set up the tools") + ". " + (rows.Count == 0 ? WindowWords.Word("None of this setup's switched-on steps has a tool to set up.")
