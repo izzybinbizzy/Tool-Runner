@@ -441,7 +441,7 @@ public static partial class Crdw
 			return When(a_setup) == Renew.Never && LoadsBlind(state)
 				? new Issue("", false, Name + " loads its old file list without asking, and this setup never lets the run make a new one (\"" + SettingName +
 					"\": \"never\" in the setup file): the Final save would load a list made before the run. Before the run, take that line out of the setup " +
-					"file, or switch on " + Name + "'s own question (ShowPopUp in its CRDW.ini).")
+					"file, or switch on " + Name + "'s question (ShowPopUp in its CRDW.ini).")
 				: null;
 		}
 		var off = File.Exists(Path.Combine(a_profile.Mo2.OverwriteDir, @"SKSE\Plugins\CRDW.dll")) ? InOverwrite : OffForTheRun;

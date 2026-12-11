@@ -32,7 +32,7 @@ public static class CommandBox
 	{
 		var room = SystemParameters.WorkArea;
 		var w = new Window {
-			Owner = a_owner, Title = "Do something", Width = Math.Min(560, room.Width), Height = Math.Min(460, room.Height), WindowStartupLocation = WindowStartupLocation.CenterOwner,
+			Owner = a_owner, Title = "Commands", Width = Math.Min(560, room.Width), Height = Math.Min(460, room.Height), WindowStartupLocation = WindowStartupLocation.CenterOwner,
 			Background = Brushes2.Get("Panel"), Foreground = Brushes2.Get("Text"), ResizeMode = ResizeMode.CanResize, ShowInTaskbar = false,
 			MinWidth = UiState.Least(360, room.Width), MinHeight = UiState.Least(240, room.Height),
 			FontFamily = (System.Windows.Media.FontFamily)a_owner.FindResource("UiFont"), FontSize = (double)a_owner.FindResource("SizeBody"),

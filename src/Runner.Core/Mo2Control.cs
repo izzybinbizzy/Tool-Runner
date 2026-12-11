@@ -805,7 +805,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	public static string? WhyBusy(IReadOnlyList<string> a_downloads, IReadOnlyList<string> a_game, IReadOnlyList<string> a_theirs, IReadOnlyList<int>? a_repack, bool a_blind) =>
 		a_downloads.Count > 0 ? "Mod Organizer is downloading (" + string.Join(", ", a_downloads.Take(3)) + ")" :
 		a_game.Count > 0 ? "the game is running (" + string.Join(", ", a_game) + ")" :
-		a_repack is { Count: > 0 } ? "Faster Archives' own program is still open (it repacks the game's archives, or waits for a choice in its window)" :
+		a_repack is { Count: > 0 } ? "Faster Archives' program is still open (it repacks the game's archives, or waits for a choice in its window)" :
 		a_theirs.Count > 0 ? "a program you started runs under Mod Organizer (" + string.Join(", ", a_theirs.Distinct()) + ")" :
 		a_blind || a_repack == null ? "Windows would not list the running programs, so a game, a repack or a program of yours may run under Mod Organizer" :
 		null;

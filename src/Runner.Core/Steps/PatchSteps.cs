@@ -870,7 +870,7 @@ public sealed class NemesisStep : IStep
 
 	public static string OverwriteRefusal(int a_count) =>
 		$"{OverwriteHolds} ({a_count} file(s)): they would win over the new build in the game - in Mod Organizer, move them out of overwrite " +
-		"into a mod of their own (or delete them), then start again";
+		"into a separate mod (or delete them), then start again";
 
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
@@ -1180,7 +1180,7 @@ public sealed class NemesisStep : IStep
 				Files.Copy(file, to, true);
 			}
 			if (overLoose.Count > 0) {
-				a_ctx.Log.Detail($"Nemesis wrote over {overLoose.Count} file(s) of ticked mods: those are in {mod} now, and each mod has its own file back");
+				a_ctx.Log.Detail($"Nemesis wrote over {overLoose.Count} file(s) of ticked mods: those are in {mod} now, and each mod has its file back");
 			}
 			a_ctx.Log.Detail($"{mod} now holds the {written.Count + overLoose.Count} file(s) Nemesis made");
 			a_ctx.Note($"Nemesis: {written.Count + overLoose.Count} file(s) built");

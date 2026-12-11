@@ -212,7 +212,7 @@ public static class ProgramUpdate
 			throw new InvalidOperationException($"the release's download is named \"{listed}\", which is no plain file name - take it from its page");
 		}
 		if (!url.StartsWith($"https://github.com/{GitHubRepo}/releases/download/", StringComparison.Ordinal)) {
-			throw new InvalidOperationException("the release's download does not come from the program's own repository - not taken");
+			throw new InvalidOperationException("the release's download does not come from the program's repository - not taken");
 		}
 		var size = asset["size"] is JsonValue sv && sv.TryGetValue<long>(out var n) ? n : 0;
 		// GitHub's own check sum of the file is what proves the download is the file the release holds: without one, the program
@@ -227,7 +227,7 @@ public static class ProgramUpdate
 	public static async Task<string> Download(Release a_r, string a_dataDir, IProgress<long>? a_progress, CancellationToken a_ct)
 	{
 		if (a_r.Size > MaxDownload) {
-			throw new InvalidOperationException($"the download is {a_r.Size / (1024 * 1024)} MB - more than this program's own download can be; take it from its page");
+			throw new InvalidOperationException($"the download is {a_r.Size / (1024 * 1024)} MB - more than this program's download can be; take it from its page");
 		}
 		var dir = UpdatesDir(a_dataDir);
 		Directory.CreateDirectory(dir);
@@ -277,7 +277,7 @@ public static class ProgramUpdate
 		try {
 			using var zip = System.IO.Compression.ZipFile.OpenRead(a_zip);
 			if (zip.Entries.Count == 0 || zip.Entries.Count > MaxFiles || zip.Entries.Sum(e => e.Length) > MaxUnpacked) {
-				return "the download does not look like this program's own (too many files, or too big) - not installed";
+				return "the download does not look like this program's (too many files, or too big) - not installed";
 			}
 			if (zip.Entries.FirstOrDefault(e => !InPlace(e)) is { } odd) {
 				return $"the download holds \"{odd.FullName}\", which is no plain file of the program - not installed";

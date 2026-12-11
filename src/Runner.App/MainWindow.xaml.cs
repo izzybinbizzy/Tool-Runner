@@ -373,7 +373,7 @@ public partial class MainWindow : Window
 			A11y.Say(this, _vm.Message, _vm.MessageKind == "bad");
 			break;
 		case nameof(MainViewModel.NowTitle) when _vm.IsRunning && _vm.Waiting == "":
-			A11y.Say(this, "Now: " + _vm.NowTitle);
+			A11y.Say(this, WindowWords.Format("Now: {0}", _vm.NowTitle));
 			break;
 		case nameof(MainViewModel.Waiting) when _vm.Waiting != "":
 			A11y.Say(this, _vm.WaitingTitle + ": " + _vm.Waiting, true);
@@ -1152,7 +1152,7 @@ public partial class MainWindow : Window
 		}
 		if (isNew) {
 			w.Show();
-			A11y.Say(w, "Opened: " + w.Title + ". Escape closes it.");
+			A11y.Say(w, WindowWords.Format("Opened: {0}. Escape closes it.", w.Title));
 		} else if (!a_quiet) {
 			Front(w);
 		}
@@ -1499,7 +1499,7 @@ public partial class MainWindow : Window
 			if (logWasOut) {
 				ShowTab();
 			}
-			_vm.Say($"{Brand.Name} {a_version} is installed, but this window's own settings could not be written just now - close this window and start the new version yourself.", "warn");
+			_vm.Say($"{Brand.Name} {a_version} is installed, but this window's settings could not be written just now - close this window and start the new version yourself.", "warn");
 			return false;
 		}
 		try {

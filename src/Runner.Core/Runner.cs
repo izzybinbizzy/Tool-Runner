@@ -1883,14 +1883,14 @@ public static class Runner
 		};
 		log.Say("RESTORE: putting the profile back after the run that did not finish");
 		if (noSetup != null) {
-			log.Warn($"this run's setup does not read ({noSetup}) - the profile is put back all the same, without the setup's own plugin places");
+			log.Warn($"this run's setup does not read ({noSetup}) - the profile is put back all the same, without the setup's plugin places");
 		}
 		// what the cut-off run last wrote: anything else in the mod list now - changed during the run or since - is the player's,
 		// kept by the put-back as at the end of a run (an older run left no such file: nothing is kept, as before)
 		ctx.Profile.OursFile = Path.Combine(a_j.Folder, Profile.WatchFileName);
 		try {
 			if (!a_j.Mo2KeptOpen && ctx.Profile.LoadOurs()) {
-				log.Detail("the run's own switches read back - the changes made in Mod Organizer during the run are kept");
+				log.Detail("the run's switches read back - the changes made in Mod Organizer during the run are kept");
 			}
 		} catch (IOException e) {
 			log.Error("restore failed: " + e.Message);
@@ -2001,7 +2001,7 @@ public static class Runner
 		}
 		log.Say("UNDO: putting things back as they were before this run");
 		if (noSetup != null) {
-			log.Warn($"this run's setup does not read ({noSetup}) - the run is undone all the same, without the setup's own plugin places");
+			log.Warn($"this run's setup does not read ({noSetup}) - the run is undone all the same, without the setup's plugin places");
 		}
 		try {
 			control.Close();

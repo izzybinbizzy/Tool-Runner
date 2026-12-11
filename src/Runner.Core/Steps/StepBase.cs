@@ -73,7 +73,7 @@ public static class StepKit
 
 	// the same as a switch of its own, for a step with no switch around its tool (held until the tool is closed)
 	public static Toggle? ToolModOn(RunContext a_ctx, StepSettings a_s) =>
-		ToolMods(a_ctx, a_s) is { Count: > 0 } mods ? new Toggle(a_ctx, mods, [], a_s.Req("executable") + "'s own mod", a_ctx.Cancel) : null;
+		ToolMods(a_ctx, a_s) is { Count: > 0 } mods ? new Toggle(a_ctx, mods, [], a_s.Req("executable") + "'s mod", a_ctx.Cancel) : null;
 
 	// a tool mod that holds a plugin, or cannot be read, is never switched on by the program (a folder that cannot be listed is no
 	// proof that it holds none)
@@ -345,7 +345,7 @@ public static class StepKit
 			(home, "your user folder"), (Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "your desktop"),
 			(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "your Documents folder"), (home == "" ? "" : Path.Combine(home, "Downloads"), "your Downloads folder"),
 			(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "your Pictures folder"), (Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), "your Music folder"),
-			(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "your Videos folder"), (Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Windows' own folder"),
+			(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "your Videos folder"), (Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Windows' folder"),
 			(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "the Program Files folder"), (Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "the Program Files folder"),
 			(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Windows' program data folder"),
 			(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "your app-data folder"), (Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "your app-data folder"),

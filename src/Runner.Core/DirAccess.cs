@@ -320,7 +320,7 @@ public static class DirAccess
 			if (!File.Exists(Path.Combine(modDir, "meta.ini"))) {
 				Directory.CreateDirectory(modDir);
 				// (no "made by" mark: a mod so marked reads as a run's output, and this one holds the player's own files)
-				Files.WriteAtomic(Path.Combine(modDir, "meta.ini"), $"[General]\r\nmodid=0\r\nversion=\r\ncomments=Files the game made in its own folder while profile {a_ctx.Profile.Name} ran\r\n");
+				Files.WriteAtomic(Path.Combine(modDir, "meta.ini"), $"[General]\r\nmodid=0\r\nversion=\r\ncomments=Files the game made in the game folder while profile {a_ctx.Profile.Name} ran\r\n");
 			}
 			Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
 			Files.Move(src, dst, true);

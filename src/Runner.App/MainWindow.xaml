@@ -119,7 +119,7 @@
           <Button DockPanel.Dock="Top" Content="History" Style="{StaticResource Rail}" Click="History_Click" ToolTip="Past runs and their logs" AutomationProperties.AcceleratorKey="Ctrl+H">
             <Button.Tag><Geometry>M12,4 A8,8 0 1 1 11.99,4 Z M12,7.5 V12 L15.5,14</Geometry></Button.Tag>
           </Button>
-          <Button DockPanel.Dock="Top" Content="_Settings" Style="{StaticResource Rail}" Click="Settings_Click" ToolTip="Settings and run history (Ctrl+,)" AutomationProperties.AcceleratorKey="Ctrl+Comma">
+          <Button DockPanel.Dock="Top" Content="_Settings" Style="{StaticResource Rail}" Click="Settings_Click" ToolTip="The settings of this setup and of the program (Ctrl+,)" AutomationProperties.AcceleratorKey="Ctrl+Comma">
             <Button.Tag><Geometry>M4,8 H13 M17,8 H20 M15,6 A2,2 0 1 1 14.99,6 Z M4,16 H7 M11,16 H20 M9,14 A2,2 0 1 1 8.99,14 Z</Geometry></Button.Tag>
           </Button>
         </DockPanel>

@@ -8276,7 +8276,7 @@ public static class Program
 		var lines = ToolErrors.Simple("DynDOLOD", StepState.Failed, "Out of memory", mem);
 		Equal(4, lines.Count, "what, what to do, help, the tool's words: " + string.Join(" | ", lines));
 		Check(lines[0] == "DynDOLOD did not finish: " + mem!.What && lines[1].StartsWith("What to do: ", StringComparison.Ordinal) &&
-			lines[2] == "Help: https://dyndolod.info/FAQ" && lines[3] == "The tool's own words: Out of memory", "the lines in order");
+			lines[2] == "Help: https://dyndolod.info/FAQ" && lines[3] == "The tool's words: Out of memory", "the lines in order");
 		var plain = ToolErrors.Simple("TexGen", StepState.Failed, "the tool crashed", null);
 		Check(plain.Count == 2 && plain[0] == "TexGen did not finish: the tool crashed" && plain[1].Contains("detailed log", StringComparison.Ordinal), "an unknown error points to the detailed log");
 		Equal("TexGen was stopped.", ToolErrors.Simple("TexGen", StepState.Stopped, "cancelled", mem).Single(), "a stop is only a stop");
@@ -8389,7 +8389,7 @@ public static class Program
 		Check(simple.Any(l => l.Contains(" finished in ", StringComparison.Ordinal)), "the first step's end: " + all);
 		Check(simple.Any(l => l == "PGPatcher did not finish: A plugin needs a master plugin that is not loaded."), "the failure in plain words: " + all);
 		Check(simple.Any(l => l.StartsWith("What to do: Install and tick the missing master", StringComparison.Ordinal)), "what to do: " + all);
-		Check(simple.Any(l => l == "The tool's own words: PGPatcher.esp requires master Gone.esm"), "the tool's own words: " + all);
+		Check(simple.Any(l => l == "The tool's words: PGPatcher.esp requires master Gone.esm"), "the tool's own words: " + all);
 		Check(simple[^1].StartsWith("Failed: stopped at PGPatcher", StringComparison.Ordinal), "the verdict last: " + all);
 		// the summary above the verdict: its title and why the run ended in red, what to do in yellow, its other rows as planned
 		Check(marked.Any(l => l.StartsWith("!!! Stopped by a problem after ", StringComparison.Ordinal)) && marked.Any(l => l.StartsWith("!!!   Why: PGPatcher", StringComparison.Ordinal)),

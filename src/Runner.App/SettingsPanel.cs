@@ -367,7 +367,7 @@ public static class SettingsPanel
 		newVersions.Click += (_, _) => ProgramUpdate.SetOff(AppPaths.Data, newVersions.IsChecked != true);
 		a_stack.Children.Add(newVersions);
 		a_stack.Children.Add(new TextBlock { Text = WindowWords.Word("At most once a day, when the window opens, Tool Runner asks its download page which version is newest - nothing else is sent, " +
-			"and nothing is downloaded: the page opens in your browser when you choose."), Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap });
+			"and nothing is downloaded until you press Download and install."), Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap });
 	}
 
 	// Which drawing of the settings is the one on screen: counted on with every drawing, and when the settings window closes.

@@ -370,7 +370,8 @@ public static class ToolsDialog
 		dock.Children.Add(tools);
 		w.Loaded += (_, _) => GrowToFit(w, tools, room);
 		w.Content = new Border { Background = Brushes2.Get("Panel"), Child = dock };
-		w.Loaded += (_, _) => A11y.Say(w, "Set up your tools. " + (rows.Count == 0 ? "No tool to set up." : $"{rows.Count} tool(s), {rows.Count(r => !r.SetUp)} not set up yet."), true);
+		w.Loaded += (_, _) => A11y.Say(w, WindowWords.Word("Set up your tools") + ". " + (rows.Count == 0 ? WindowWords.Word("None of this setup's switched-on steps has a tool to set up.")
+			: WindowWords.F($"{rows.Count} tool(s), {rows.Count(r => !r.SetUp)} not set up yet.")), true);
 		return w;
 	}
 

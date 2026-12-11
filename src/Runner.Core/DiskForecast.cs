@@ -227,7 +227,7 @@ public sealed class DiskForecast
 			l.Insert(0, "Room on disk this run takes while it goes (from each output's size when it was last built):");
 		}
 		if (NotKnown.Count > 0) {
-			l.Add((l.Count == 0 ? "Room on disk: " : "  - ") + $"not known yet for {string.Join(", ", NotKnown)} (never built here) - the setup's own floor of free room stands in for {(NotKnown.Count == 1 ? "it" : "them")}.");
+			l.Add((l.Count == 0 ? "Room on disk: " : "  - ") + $"not known yet for {string.Join(", ", NotKnown)} (never built here) - leave some free room for {(NotKnown.Count == 1 ? "it" : "them")}.");
 		}
 		return l;
 	}

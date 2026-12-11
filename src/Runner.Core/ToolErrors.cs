@@ -57,7 +57,7 @@ public static class ToolErrors
 			if (a_why.Help != null) {
 				lines.Add("Help: " + a_why.Help);
 			}
-			lines.Add("The tool's own words: " + a_note);
+			lines.Add("The tool's words: " + a_note);
 		} else {
 			lines.Add("The detailed log has the tool's last lines; run the step again once you have looked.");
 		}

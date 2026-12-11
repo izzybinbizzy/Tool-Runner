@@ -159,7 +159,7 @@ public static class Theme
 	static readonly Dictionary<string, string> FontKeys = new(StringComparer.Ordinal) { ["Ui"] = "UiFont", ["Heading"] = "HeadFont", ["Mono"] = "MonoFont" };
 
 	static readonly Dictionary<string, string> CornerKeys = new(StringComparer.Ordinal) {
-		["CardCorner"] = "CardCorner", ["ButtonCorner"] = "ButtonCorner", ["CheckBoxCorner"] = "CheckBoxCorner", ["GuidedBoxCorner"] = "GuidedBoxCorner",
+		["CardCorner"] = "CardCorner", ["StepCorner"] = "StepCorner", ["ButtonCorner"] = "ButtonCorner", ["CheckBoxCorner"] = "CheckBoxCorner", ["GuidedBoxCorner"] = "GuidedBoxCorner",
 	};
 
 	static readonly Dictionary<string, string> AccentKeys = new(StringComparer.Ordinal) {
@@ -589,6 +589,10 @@ public static class Theme
 				} else if (CornerKeys.ContainsKey(name) || name == "ProgressBarHeight") {
 					a_problems.Add($"shape.{name}: {d} is out of range");
 				}
+			}
+			// (a theme that names no roundness for the steps: never rounder than its cards)
+			if (shape["StepCorner"] == null && res["CardCorner"] is CornerRadius card && res["StepCorner"] is CornerRadius step) {
+				res["StepCorner"] = new CornerRadius(Math.Min(card.TopLeft, step.TopLeft));
 			}
 		}
 		if (a_t["highContrastPairs"] is JsonValue hc && hc.TryGetValue<bool>(out var pairs) && pairs) {

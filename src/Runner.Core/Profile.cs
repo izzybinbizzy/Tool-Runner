@@ -374,7 +374,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		// a "*" line is Mod Organizer's own (the base game, a Creation Club file): in the list, and never switched by anyone
 		var its = States().Where(s => s.Value == '*').Select(s => s.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		if (missing.FirstOrDefault(its.Contains) is { } own) {
-			throw new KeyNotFoundException($"\"{own}\" is one of Mod Organizer's own entries (the game's or a Creation Club file's) and cannot be switched on or off");
+			throw new KeyNotFoundException($"\"{own}\" is one of Mod Organizer's fixed entries (the game's or a Creation Club file's) and cannot be switched on or off");
 		}
 		if (missing.Count > 0) {
 			throw new KeyNotFoundException("not in the mod list: " + string.Join(", ", missing));
@@ -478,7 +478,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		// A list in the PC's own code page cannot hold every name: written there, a letter it lacks becomes "?" and the line
 		// no longer names the mod (nothing could find it again, and each try added a line). Such a name is refused, nothing written
 		if (how.GetString(how.GetBytes(a_mod)) != a_mod) {
-			throw new IOException($"the mod list is written in this PC's own code page ({how.WebName}), which cannot hold the name \"{a_mod}\" - " +
+			throw new IOException($"the mod list is written in this PC's code page ({how.WebName}), which cannot hold the name \"{a_mod}\" - " +
 				"rename that mod with letters it can hold, or let Mod Organizer write its mod list again (it writes UTF-8)");
 		}
 		var at = lines.FindIndex(l => l.Length > 1 && l[0] is '+' or '-' or '*');
