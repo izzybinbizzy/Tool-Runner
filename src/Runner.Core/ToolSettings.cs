@@ -91,7 +91,7 @@ public static partial class ToolSettings
 			.Select(kv => $"{kv.Key} {now[kv.Key]} (learned {kv.Value})").ToList();
 		if (diff.Count > 0) {
 			var text = $"{l.Tool} ran with values other than the ones learned from its window: {string.Join(", ", diff.Take(10))}{(diff.Count > 10 ? $" and {diff.Count - 10} more" : "")}" +
-				" - set them in the tool's window and set the tool up again (Tools, at the top of the window) if that is not what you want";
+				" - set them in the tool's window and set the tool up again (Tools, on the left of the window) if that is not what you want";
 			a_ctx.Log.Warn(text);
 			a_ctx.Journal.Notes.Add(text);
 		}

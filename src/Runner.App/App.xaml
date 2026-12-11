@@ -72,6 +72,7 @@
       <sys:Double x:Key="SizeHeading1">20</sys:Double>
       <sys:Double x:Key="SizeStepTitle">24</sys:Double>
       <sys:Double x:Key="SizeClock">18</sys:Double>
+      <sys:Double x:Key="SizeRing">22</sys:Double>
       <sys:Double x:Key="SizeHeading2">13</sys:Double>
       <sys:Double x:Key="SizeVerdict">15</sys:Double>
       <sys:Double x:Key="SizeBody">14</sys:Double>
@@ -80,6 +81,7 @@
       <sys:Double x:Key="SizePrimaryButton">15</sys:Double>
       <sys:Double x:Key="ProgressBarHeight">5</sys:Double>
       <CornerRadius x:Key="CardCorner">14</CornerRadius>
+      <CornerRadius x:Key="StepCorner">9</CornerRadius>
       <CornerRadius x:Key="ButtonCorner">12</CornerRadius>
       <CornerRadius x:Key="CheckBoxCorner">5</CornerRadius>
       <CornerRadius x:Key="GuidedBoxCorner">12</CornerRadius>
@@ -214,6 +216,101 @@
                   <Setter TargetName="box" Property="BorderThickness" Value="2.5"/>
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+      <!-- a step's switch: the same check box, drawn as a switch -->
+      <Style x:Key="Switch" TargetType="CheckBox">
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="CheckBox">
+              <Grid Width="32" Height="18" Background="Transparent">
+                <Border x:Name="track" CornerRadius="9" BorderThickness="1.5" BorderBrush="{DynamicResource Muted}" Background="{DynamicResource Panel2}"/>
+                <Ellipse x:Name="knob" Width="10" Height="10" HorizontalAlignment="Left" Margin="4,0" Fill="{DynamicResource Muted}"/>
+              </Grid>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                  <Setter TargetName="track" Property="Background" Value="{DynamicResource Accent}"/>
+                  <Setter TargetName="track" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                  <Setter TargetName="knob" Property="HorizontalAlignment" Value="Right"/>
+                  <Setter TargetName="knob" Property="Fill" Value="{DynamicResource OnAccent}"/>
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="track" Property="BorderBrush" Value="{DynamicResource AccentLight}"/></Trigger>
+                <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+      <!-- a step's menu: three dots -->
+      <Style x:Key="More" TargetType="Button">
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="b" Width="22" Height="24" CornerRadius="6" Background="Transparent">
+                <Path Data="M11,6 A1.4,1.4 0 1 1 10.99,6 Z M11,11 A1.4,1.4 0 1 1 10.99,11 Z M11,16 A1.4,1.4 0 1 1 10.99,16 Z" Fill="{TemplateBinding Foreground}"/>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource HoverFill}"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+      <!-- the rail's buttons: a drawing (the button's Tag) over its word -->
+      <Style x:Key="Rail" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource AccentLight}"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Margin" Value="0,0,0,4"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="FontSize" Value="{DynamicResource SizeSmall}"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="b" MinWidth="64" MaxWidth="104" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="2" CornerRadius="{DynamicResource StepCorner}" Padding="4,7,4,6">
+                <StackPanel>
+                  <Path Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Width="24" Height="24" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.7"
+                        StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center"/>
+                  <ContentPresenter Margin="0,3,0,0" HorizontalAlignment="Center" RecognizesAccessKey="True"/>
+                </StackPanel>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource HoverFill}"/></Trigger>
+                <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.75"/></Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource AccentLight}"/></Trigger>
+                <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.35"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+      <!-- the stage's tabs: the one shown is underlined in the accent -->
+      <Style x:Key="Tab" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="RadioButton">
+              <Border x:Name="b" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2.5" Padding="14,6,14,6">
+                <ContentPresenter RecognizesAccessKey="True"/>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource Text}"/></Trigger>
+                <Trigger Property="IsChecked" Value="True">
+                  <Setter Property="Foreground" Value="{DynamicResource AccentLight}"/>
+                  <Setter Property="FontWeight" Value="SemiBold"/>
+                  <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                </Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource HoverFill}"/></Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
           </Setter.Value>

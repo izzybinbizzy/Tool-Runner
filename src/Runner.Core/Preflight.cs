@@ -179,7 +179,7 @@ public static class Preflight
 					outList.Add(new Issue(key, true, $"its learned settings name a file outside their folder: {outside} is in none of the folders this tool's settings are " +
 						"learned from (has the tool moved?) - set the tool up again"));
 				} else if (ToolUpdates.Yours(a_mo2, s).Exe is { } exe && File.GetLastWriteTimeUtc(exe) > l.At) {
-					outList.Add(new Issue(key, false, "the tool was updated after its settings were kept - set the tool up again (Tools, at the top of the window) to check them"));
+					outList.Add(new Issue(key, false, "the tool was updated after its settings were kept - set the tool up again (Tools, on the left of the window) to check them"));
 				}
 			}
 		}

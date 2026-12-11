@@ -135,7 +135,7 @@ public static class RunnerErrors
 		E("TR-318", "a quote mark (\") stands in", "ACMOS is started with its road set and its LOD folder between quote marks, and one of them holds a quote mark too.",
 			"Open Settings > Steps > ACMOS Road Generator and take the quote mark out of the road set's name or the terrain LOD folder."),
 		E("TR-310", "the PGPatcher settings set is missing|but the PGPatcher settings have PGLite Mode", "PGPatcher's saved settings do not match this profile.",
-			"Set PGPatcher up again (Tools, at the top of the window > Set up again), or tick / untick PGLite in Mod Organizer to match."),
+			"Set PGPatcher up again (Tools, on the left of the window > Set up again), or tick / untick PGLite in Mod Organizer to match."),
 		E("TR-311", "its add-on file is gone|its add-on file:|changed since you allowed it|the mod that holds it|its program could not be opened|its add-on file changed while it was being read|its add-on file has problems", "An add-on step's file is missing, changed, or its mod is switched off.",
 			"Tick the add-on's mod in Mod Organizer and look at the add-on again in Settings > Tools > ADD-ONS; allow it only if you trust what it starts."),
 		E("TR-320", "it is set to use its old output, and there is none to use", "A step is set to use the output its tool made before, and that output mod is missing or empty.",
@@ -152,7 +152,7 @@ public static class RunnerErrors
 		E("TR-325", "Pandora and Nemesis are both switched on", "A profile uses one of the two behaviour engines: each makes the behaviour files the other makes, and keeps the other's output off.",
 			"Untick the Pandora step or the Nemesis step in the list, then start again."),
 		E("TR-326", "Nemesis has no patches ticked", "Nemesis builds only the patches ticked in its own window, and none are ticked - it was never set up, or its choices were cleared.",
-			"Press Tools at the top of the window and Set it up on Nemesis's row: tick the patches you use, press Update Engine, then Launch, and let it finish. Then start again."),
+			"Press Tools on the left of the window and Set it up on Nemesis's row: tick the patches you use, press Update Engine, then Launch, and let it finish. Then start again."),
 		E("TR-327", "xLODGen's output is set to stay in its folder, and ACMOS", "ACMOS paints the roads into xLODGen's terrain LOD and then moves it into a mod, so it would undo the setting that keeps xLODGen's output in its folder.",
 			"Switch the ACMOS step off, or open Settings > Steps > xLODGen and switch \"Move the output into its mod after\" on, then start again."),
 		E("TR-328", "Nemesis may write over a file in it that could not be kept first", "Before Nemesis starts, every behaviour file the ticked mods hold is kept, so the mod can be put back as it was. A folder of the named mod could not be read, so a file in it could not be kept, and Nemesis did not start.",
@@ -202,9 +202,9 @@ public static class RunnerErrors
 		E("TR-416", "Faster Archives closed the game to ask|Its window is left open: choose|nobody chose for", "Faster Archives closes the game at its start when it finds archives it can repack, and asks in a separate window. That is no crash.",
 			"Choose in its window (Repack now, or Don't offer these again) and run again from this step - or set Settings > Game steps > Faster Archives' repack offer to skip it during the run, and it asks the next time you start the game yourself."),
 		E("TR-413", "its learned settings name a file outside their folder", "The settings kept from the tool's window are missing or damaged.",
-			"Set the tool up again: Tools (at the top of the window) > Set up again, or Settings > Steps > Set up the tool. Its settings are kept when its window closes."),
+			"Set the tool up again: Tools (on the left of the window) > Set up again, or Settings > Steps > Set up the tool. Its settings are kept when its window closes."),
 		E("TR-436", "it keeps no settings file this program knows", "The tool keeps no settings file Tool Runner knows, so there was nothing to keep from its window.",
-			"Nothing needs doing for a tool that keeps a settings file: every run starts it with the settings its window last had. FasterNGIO that was never set up runs with the step's command-line options only. To set it up, open it from Tools (at the top of the window) > Set up again, change its settings in its window and close it."),
+			"Nothing needs doing for a tool that keeps a settings file: every run starts it with the settings its window last had. FasterNGIO that was never set up runs with the step's command-line options only. To set it up, open it from Tools (on the left of the window) > Set up again, change its settings in its window and close it."),
 
 		// ---- a step that failed: the game, the tool's window, the tool's own words
 		E("TR-417", "ended with exit code|ended with the code|wrote no new report", "A tool that works without a window ended with an error.",
@@ -264,7 +264,7 @@ public static class RunnerErrors
 		E(ToolsOwnWords, "reported an error|asks a question this step does not answer|refused to run|could not build its patchers|logged errors|showed a box this step does not know|still wants a build inside Mod Organizer|" +
 			"stopped while it was loading|ACMOS did not finish|ACMOS: |PGPatcher: |Pandora: |Nemesis: |Synthesis: |TexGen: |DynDOLOD: ", "The tool itself reported a problem, or asked something the step cannot answer for you.",
 			"The message holds the tool's words. Run the tool once by hand through Mod Organizer to see it in full, and look it up on the tool's Mod Page (right-click the step). " +
-			"A question it asks every time: answer it once in the tool's window (Tools, at the top of the window), then run again from this step."),
+			"A question it asks every time: answer it once in the tool's window (Tools, on the left of the window), then run again from this step."),
 	];
 
 	// what a tool (or the game) said follows these words: its own words may hold any entry's ("could not start", "ended with

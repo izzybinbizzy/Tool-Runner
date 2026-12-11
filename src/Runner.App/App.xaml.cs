@@ -312,6 +312,13 @@ public partial class App : Application
 			words.UnionWith(WindowWords.Seen(a_of ?? w));
 		}
 		Save("1 dashboard");
+		w.DemoTab("last");
+		Pump(w, 300);
+		Save("1b dashboard, the last runs");
+		w.DemoTab("log");
+		Pump(w, 300);
+		Save("1c dashboard, the log");
+		w.DemoTab("plan");
 		var history = w.ShowPanel("history");
 		Pump(w, 600);
 		Save("2 history", history);
@@ -430,17 +437,17 @@ public partial class App : Application
 		// in view, or one scroll away. Checked by measure too, not only by eye: a START squeezed out fails the whole job
 		var squeezed = new List<string>();
 		w.DemoFindings(16);
-		w.DemoLogHidden(true);
+		w.DemoTab("plan");
 		Pump(w, 600);
-		Save("4b smallest window, the log hidden, many findings");
+		Save("4b smallest window, many findings");
 		if (w.RunControlsProblem() is { } hidden) {
-			squeezed.Add("the smallest window, the log hidden, many findings: " + hidden);
+			squeezed.Add("the smallest window, the plan, many findings: " + hidden);
 		}
-		w.DemoLogHidden(false);
+		w.DemoTab("log");
 		Pump(w, 600);
-		Save("4c smallest window, many findings");
+		Save("4c smallest window, the log");
 		if (w.RunControlsProblem() is { } shown) {
-			squeezed.Add("the smallest window, many findings: " + shown);
+			squeezed.Add("the smallest window, the log: " + shown);
 		}
 		w.DemoFindings(0);
 		w.Width = 1240;
@@ -502,6 +509,7 @@ public partial class App : Application
 		}
 		// the first start, step by step, in the smallest window and at its usual size
 		w.DemoFirstStart();
+		w.DemoTab("plan");
 		Pump(w, 600);
 		Save("9e first start, smallest window");
 		w.Width = 1240;

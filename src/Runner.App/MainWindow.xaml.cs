@@ -35,8 +35,6 @@ public partial class MainWindow : Window
 	PanelWindow? _logWindow;
 	LogView? _logOut;
 	CheckBox? _followOut;
-	// whether the log was shown in the main window before it went into its own
-	bool _logWasHere = true;
 	// the main window is closing: its panels go with it and ask nothing more
 	bool _closingAll;
 
@@ -64,13 +62,18 @@ public partial class MainWindow : Window
 			StartsBox(a_name, a_lines, a_yes => allowed = a_yes).ShowDialog();
 			return allowed;
 		};
-		// the header drops the words "Setup" and "Profile" where the window is narrow, and keeps its middle in the middle where it can
-		SizeChanged += (_, e) => {
-			_vm.Roomy = e.NewSize.Width >= 1100;
-			Dispatcher.BeginInvoke(DispatcherPriority.Loaded, BalanceHeader);
+		// the header drops the words "Setup" and "Profile" where the window is narrow
+		SizeChanged += (_, e) => _vm.Roomy = e.NewSize.Width >= 1100;
+		// The stage's tabs: the plan while nothing runs, the log from the moment a run starts; what the check finds is in the plan
+		foreach (var tab in new[] { TabLog, TabPlan, TabLast }) {
+			tab.Checked += (_, _) => ShowTab();
+		}
+		TabPlan.IsChecked = true;
+		_vm.Issues.CollectionChanged += (_, e) => {
+			if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add && !_vm.IsRunning) {
+				TabPlan.IsChecked = true;
+			}
 		};
-		HeadLeft.SizeChanged += (_, _) => BalanceHeader();
-		HeadMiddle.SizeChanged += (_, _) => BalanceHeader();
 		_vm.Freed += () => {
 			if (_closeWhenFree) {
 				_closeWhenFree = false;
@@ -112,6 +115,9 @@ public partial class MainWindow : Window
 		// a run that ended, and a start that ended without one (refused at its checks, or never answered): looked at once the poll
 		// that changed it has set every part of the run's state, so a start that became a run is not read as free in between
 		_vm.PropertyChanged += (_, e) => {
+			if (e.PropertyName == nameof(MainViewModel.IsRunning) && _vm.IsRunning) {
+				TabLog.IsChecked = true;
+			}
 			if (e.PropertyName is nameof(MainViewModel.IsRunning) or nameof(MainViewModel.Starting)) {
 				Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => {
 					if (!_vm.Busy) {
@@ -167,10 +173,6 @@ public partial class MainWindow : Window
 			}
 		};
 		Theme.Applied += _vm.Repaint;
-		// the log as the player left it: shown here, or hidden with its room given to the card above
-		if (UiState.Flag("log.hidden")) {
-			ShowLogHere(false);
-		}
 	}
 
 	public void Say(string a_text) => _vm.Say(a_text, "warn");
@@ -305,17 +307,6 @@ public partial class MainWindow : Window
 	// the cards can scroll the way the wheel turned (up: a positive turn)
 	public static bool CardsCanMove(double a_offset, double a_scrollable, int a_delta) =>
 		a_delta > 0 ? a_offset > 0.5 : a_delta < 0 && a_offset < a_scrollable - 0.5;
-
-	// The header's right side (the name) as wide as its left (the buttons) where the window has the room for both and the middle:
-	// the setup and its profile then stand in the window's middle. Too narrow, the right side is as wide as the name alone
-	void BalanceHeader()
-	{
-		var room = ((FrameworkElement)HeadLeft.Parent).ActualWidth;
-		HeadRight.MinWidth = 0;
-		HeadRight.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-		var need = 2 * Math.Max(HeadLeft.ActualWidth, HeadRight.DesiredSize.Width) + HeadMiddle.ActualWidth + HeadMiddle.Margin.Left + HeadMiddle.Margin.Right;
-		HeadRight.MinWidth = room > 0 && need <= room ? HeadLeft.ActualWidth : 0;
-	}
 
 	// nothing moves in a window nobody sees (minimized, or put away while a run goes) - unless the compact view shows the run:
 	// it is for exactly the time the main window is minimized
@@ -507,6 +498,13 @@ public partial class MainWindow : Window
 
 	async void StepOn_Click(object a_s, RoutedEventArgs a_e)
 	{
+		// a row's three dots: the list's menu, for that row
+		if (a_e.OriginalSource is Button { DataContext: StepRow of } dots && StepList.ContextMenu is { } menu) {
+			_vm.SelectedStep = of;
+			menu.PlacementTarget = dots;
+			menu.IsOpen = true;
+			return;
+		}
 		if (a_e.OriginalSource is CheckBox { DataContext: StepRow row } box) {
 			if (_vm.IsRunning) {
 				box.IsChecked = row.On = !(box.IsChecked == true);
@@ -836,38 +834,20 @@ public partial class MainWindow : Window
 		}
 	}
 
-	bool LogHere => LogBox.Visibility == Visibility.Visible;
-
-	// The log shown in the main window, or hidden there. Hidden, its row gives its room to the cards above: the run's
-	// card grows into what the other cards leave, and its lists lose the heights they were held to so the log kept its
-	// room.
-	void ShowLogHere(bool a_show)
+	// what the picked tab shows; the log's own tick boxes and Pop out stand on the tabs' line while the log's tab is the one
+	void ShowTab()
 	{
-		LogBox.Visibility = a_show ? Visibility.Visible : Visibility.Collapsed;
-		// Hidden, the whole log goes down to one small button at the right ("Show the log"): its heading, ticks and Pop out go
-		// with it (in a window of its own, Pop out's Bring back stays - the log is out, not hidden)
-		var heading = a_show || _logWindow != null ? Visibility.Visible : Visibility.Collapsed;
-		Follow.Visibility = a_show ? Visibility.Visible : Visibility.Collapsed;
-		LogDetailed.Visibility = heading;
-		LogTitle.Visibility = heading;
-		LogPop.Visibility = heading;
-		LogHide.Visibility = _logWindow != null ? Visibility.Collapsed : Visibility.Visible;
-		LogHead.Margin = a_show || _logWindow != null ? new Thickness(0, 0, 0, 6) : new Thickness(0);
-		// (set after the window was put into its language: said in it here)
-		LogHide.Content = WindowWords.Word(a_show ? "Hide" : "Show the log");
-		LogHide.ToolTip = WindowWords.Word(a_show ? "Hides the log; the cards above take its room" : "Shows the log here again");
-		NowRow.Height = a_show ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
-		// With the cards' room theirs to fill, they are at least as tall as that room (the run's card takes what is over);
-		// holding more than fits, they scroll as one. With the log shown they are as tall as they need
-		if (a_show) {
-			System.Windows.Data.BindingOperations.ClearBinding(Cards, MinHeightProperty);
-			Cards.MinHeight = 0;
-		} else {
-			Cards.SetBinding(MinHeightProperty, new System.Windows.Data.Binding(nameof(ScrollViewer.ViewportHeight)) { Source = CardsScroll });
-		}
-		SummaryScroll.MaxHeight = a_show ? 172 : double.PositiveInfinity;
-		IssuesList.MaxHeight = a_show ? 220 : 420;
-		LastScroll.MaxHeight = a_show ? 200 : 400;
+		static Visibility On(bool a_on) => a_on ? Visibility.Visible : Visibility.Collapsed;
+		var log = TabLog.IsChecked == true;
+		LogBox.Visibility = On(log && _logWindow == null);
+		LogOutNote.Visibility = On(log && _logWindow != null);
+		LogDetailed.Visibility = On(log);
+		Follow.Visibility = On(log && _logWindow == null);
+		// (held, not taken away: the tabs' line keeps its height from tab to tab)
+		LogTools.Visibility = log ? Visibility.Visible : Visibility.Hidden;
+		PlanScroll.Visibility = On(TabPlan.IsChecked == true);
+		LastScroll.Visibility = On(TabLast.IsChecked == true);
+		_vm.PlanShown = TabPlan.IsChecked == true;
 	}
 
 	// The off-screen pictures' check of the right column (CardsOverLog lays it out): null when the log's heading is whole and
@@ -884,7 +864,7 @@ public partial class MainWindow : Window
 		if (CardsScroll.ViewportHeight < StartButton.ActualHeight) {
 			return $"the cards' view is too low to show START ({CardsScroll.ViewportHeight:0})";
 		}
-		var top = StartButton.TransformToAncestor(Cards).Transform(new Point(0, 0)).Y;
+		var top = StartButton.TransformToAncestor(NowCard).Transform(new Point(0, 0)).Y;
 		return top + StartButton.ActualHeight <= CardsScroll.ExtentHeight + 0.5 ? null : $"START lies outside the cards ({top:0} of {CardsScroll.ExtentHeight:0})";
 	}
 
@@ -893,12 +873,12 @@ public partial class MainWindow : Window
 	{
 		UpdateLayout();
 		var top = LogHead.TransformToAncestor(RightColumn).Transform(new Point(0, 0)).Y;
-		return LogHead.ActualHeight >= LogHide.ActualHeight && top >= -0.5 && top + LogHead.ActualHeight <= RightColumn.ActualHeight + 0.5 ? null :
-			$"the log's heading is cut off (at {top:0}, {LogHead.ActualHeight:0} high, its buttons {LogHide.ActualHeight:0}, in a column of {RightColumn.ActualHeight:0})";
+		return LogHead.ActualHeight >= LogPop.ActualHeight && top >= -0.5 && top + LogHead.ActualHeight <= RightColumn.ActualHeight + 0.5 ? null :
+			$"the tabs' line is cut off (at {top:0}, {LogHead.ActualHeight:0} high, its button {LogPop.ActualHeight:0}, in a column of {RightColumn.ActualHeight:0})";
 	}
 
-	// the off-screen pictures only: the log hidden or shown in the main window, and a long list of made-up findings
-	public void DemoLogHidden(bool a_hidden) => ShowLogHere(!a_hidden);
+	// the off-screen pictures only: one of the stage's tabs ("log", "plan", "last"), and a long list of made-up findings
+	public void DemoTab(string a_tab) => (a_tab == "log" ? TabLog : a_tab == "plan" ? TabPlan : TabLast).IsChecked = true;
 
 	public void DemoFindings(int a_count)
 	{
@@ -906,14 +886,6 @@ public partial class MainWindow : Window
 		for (var i = 1; i <= a_count; ++i) {
 			_vm.Issues.Add($"{Theme.Glyph(i % 4 == 0 ? "IssueBlocks" : "IssueNote")}  A made-up finding, number {i}: long enough to wrap in a narrow window, as a real one about a tool or a setting would");
 		}
-	}
-
-	void LogHide_Click(object a_s, RoutedEventArgs a_e)
-	{
-		var show = !LogHere;
-		ShowLogHere(show);
-		UiState.Set("log.hidden", !show);
-		A11y.Say(this, show ? "The log is shown." : "The log is hidden.");
 	}
 
 	void LogPop_Click(object a_s, RoutedEventArgs a_e)
@@ -1022,9 +994,7 @@ public partial class MainWindow : Window
 		_logWindow = w;
 		_logOut = box;
 		_followOut = follow;
-		_logWasHere = LogHere;
-		ShowLogHere(false);
-		LogHide.IsEnabled = false;
+		ShowTab();
 		LogPop.Content = WindowWords.Word("_Bring back");
 		LogPop.ToolTip = WindowWords.Word("Closes the separate log window and shows the log here again (Ctrl+L brings that window forward)");
 		w.PreviewKeyDown += OnKeys;
@@ -1032,11 +1002,10 @@ public partial class MainWindow : Window
 			_logWindow = null;
 			_logOut = null;
 			_followOut = null;
-			LogHide.IsEnabled = true;
 			LogPop.Content = WindowWords.Word("Pop ou_t");
 			LogPop.ToolTip = WindowWords.Word("The log in a separate window: size it, move it to another screen (Ctrl+L)");
 			if (!_closingAll) {
-				ShowLogHere(_logWasHere);
+				ShowTab();
 			}
 		};
 		w.Show();
@@ -1046,6 +1015,15 @@ public partial class MainWindow : Window
 
 	// ---------------------------------------------------------------- panels, each in a window of its own
 	void Settings_Click(object a_s, RoutedEventArgs a_e) => ShowPanel("settings");
+	void History_Click(object a_s, RoutedEventArgs a_e) => ShowPanel("history");
+
+	// back to the run: the windows opened from the rail close (Settings asks first about what is not saved); the log's stays
+	void RailRun_Click(object a_s, RoutedEventArgs a_e)
+	{
+		foreach (var w in _panels.Values.ToList()) {
+			w.Close();
+		}
+	}
 
 	// every panel window closed (the off-screen pictures between two of them)
 	public void ClosePanels()
@@ -1521,7 +1499,7 @@ public partial class MainWindow : Window
 		if (UiState.Unsaved) {
 			_closingAll = false;
 			if (logWasOut) {
-				ShowLogHere(_logWasHere);
+				ShowTab();
 			}
 			_vm.Say($"{Brand.Name} {a_version} is installed, but this window's own settings could not be written just now - close this window and start the new version yourself.", "warn");
 			return false;
@@ -1532,7 +1510,7 @@ public partial class MainWindow : Window
 			// this window stays after all: the log, when it was in a window of its own, is shown here again
 			_closingAll = false;
 			if (logWasOut) {
-				ShowLogHere(_logWasHere);
+				ShowTab();
 			}
 			_vm.Say($"{Brand.Name} {a_version} is installed, but it did not start by itself ({e.Message}) - close this window and start it again.", "warn");
 			return false;

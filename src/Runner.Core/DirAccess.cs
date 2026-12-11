@@ -5,8 +5,9 @@ namespace ToolRunner;
 // DirAccess: a ticked mod's "Root" folder holds files that belong beside the game's own program, not in its Data folder (a
 // script extender's loader, a preset's DLLs and settings). Mod Organizer only ever shows a mod's files under Data, so for the
 // run's own game starts they are put into the game folder, and taken out again when the step ends. What the game or another
-// program wrote into the game folder meanwhile goes into this profile's own mod, so nothing of a run stays in the game folder
-// and each profile keeps what its own game made. Off unless the setup switches it on: it writes into the game folder.
+// program wrote into the game folder meanwhile goes into this profile's own mod, so no new file of a run stays in the game
+// folder and each profile keeps what its own game made. A file of the game folder that was there before and that something
+// changed meanwhile stays as it was left, and is named. Off unless the setup switches it on: it writes into the game folder.
 public static class DirAccess
 {
 	public const string SettingName = "dirAccess";
@@ -171,6 +172,7 @@ public static class DirAccess
 		}
 		Files.WriteAtomic(record, string.Join("\r\n", before));
 		a_ctx.DirAccessBefore = before;
+		Stamp(a_ctx, game, before);
 		a_ctx.DirAccessBeat = new Timer(_ => {
 			try {
 				File.SetLastWriteTimeUtc(record, DateTime.UtcNow);
@@ -240,14 +242,43 @@ public static class DirAccess
 		try {
 			notBack = [.. a_ctx.DirAccessFiles.SelectMany(p => StepKit.PutFilesBack(a_ctx, p))];
 			Sweep(a_ctx, before, ours);
+			NameChanged(a_ctx, ours);
 		} finally {
 			a_ctx.DirAccessFiles.Clear();
+			a_ctx.DirAccessStamps.Clear();
 			a_ctx.DirAccessBefore = null;
 		}
 		if (notBack.Count > 0) {
 			throw new StepFailedException($"{Path.GetFileName(notBack[0])} could not be taken out of the game folder again - close what holds it, then run again from this step");
 		}
 		Files.Delete(RecordPath(a_ctx));
+	}
+
+	static void Stamp(RunContext a_ctx, string a_game, IEnumerable<string> a_before)
+	{
+		a_ctx.DirAccessStamps.Clear();
+		foreach (var rel in a_before.Where(r => !r.EndsWith(Path.DirectorySeparatorChar))) {
+			var f = new FileInfo(Path.Combine(a_game, rel));
+			if (f.Exists) {
+				a_ctx.DirAccessStamps[rel] = (f.Length, f.LastWriteTimeUtc);
+			}
+		}
+	}
+
+	// a file that stood in the game folder before the step, is none of the files put in, and has another size or time now (or is
+	// gone): nothing holds what it was, so it is not put back - it is named in the log and in the run's notes
+	static void NameChanged(RunContext a_ctx, IReadOnlySet<string> a_ours)
+	{
+		var changed = new List<string>();
+		foreach (var (rel, was) in a_ctx.DirAccessStamps) {
+			var f = new FileInfo(Path.Combine(a_ctx.Mo2.GameDir, rel));
+			if (!a_ours.Contains(f.FullName) && (!f.Exists || f.Length != was.Bytes || f.LastWriteTimeUtc != was.At)) {
+				changed.Add(rel);
+			}
+		}
+		if (changed.Count > 0) {
+			a_ctx.Note($"changed in the game folder while the game ran, and left as changed: {string.Join(", ", changed.Take(5))}{(changed.Count > 5 ? $" and {changed.Count - 5} more" : "")}");
+		}
 	}
 
 	// What stands in the game folder now and stood nowhere in the record (nor is one of the files put in): moved into the mod

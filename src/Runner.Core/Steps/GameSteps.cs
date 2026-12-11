@@ -55,6 +55,35 @@ public sealed class GrassStep : IStep
 		} else if (Setup.Bool(a_c.Setup.Root, "gameFolderWrites") != true) {
 			yield return new Issue(Key, true, "the game route needs NGIO's PrecacheGrass.txt in the game folder, and this setup does not allow writing there");
 		}
+		foreach (var note in NgioNotes(a_c.Profile, a_c.Setup.OnSteps.Any(s => s.Key == "dyndolod"))) {
+			yield return new Issue(Key, false, note);
+		}
+	}
+
+	const string NgioIni = @"SKSE\Plugins\GrassControl.ini";
+
+	// What the game does with the cache this step builds is set in No Grass In Objects' file, not here: with the cache switched
+	// off there the game never reads it, and grass LOD shows only in its DynDOLOD mode. Said, never changed
+	static List<string> NgioNotes(Profile a_profile, bool a_dynDolod)
+	{
+		try {
+			return GameStart.Winning(a_profile, NgioIni) is { } file ? NgioNotes(Files.ReadSharedText(file), a_dynDolod) : [];
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return [];
+		}
+	}
+
+	public static List<string> NgioNotes(string a_ini, bool a_dynDolod)
+	{
+		string? Value(string a_key) => Regex.Match(a_ini, $@"(?mi)^[ \t]*{Regex.Escape(a_key)}[ \t]*=[ \t]*([^\r\n;]*)") is { Success: true } m ? m.Groups[1].Value.Trim() : null;
+		var notes = new List<string>();
+		if (Value("Use-grass-cache") is { } use && (use.Equals("false", StringComparison.OrdinalIgnoreCase) || use == "0")) {
+			notes.Add("the game will not read the grass cache this step builds: Use-grass-cache is off in No Grass In Objects' GrassControl.ini - set it to true there");
+		}
+		if (a_dynDolod && Value("DynDOLOD-Grass-Mode") == "0") {
+			notes.Add("grass LOD from DynDOLOD will not line up with the grass in the game: DynDOLOD-Grass-Mode is 0 in No Grass In Objects' GrassControl.ini - set it to the mode DynDOLOD's grass LOD is built for (1 or 2), or leave it when no grass LOD is built");
+		}
+		return notes;
 	}
 
 	public void Run(RunContext a_ctx, StepSettings a_s)

@@ -8,7 +8,7 @@ namespace ToolRunner.App;
 // with a button that opens that window through
 // Mod Organizer. The player sets the tool up there, saves and closes it, and its settings are kept with the setup and used
 // for every run (ToolSettings.Learn - nothing of a tool's window is copied here). The box shows by itself before a setup's
-// first run, and from "Tools" at the top of the window whenever a tool's settings are to be changed.
+// first run, and from "Tools" on the left of the window whenever a tool's settings are to be changed.
 public static class ToolsDialog
 {
 	sealed class Row
@@ -106,7 +106,7 @@ public static class ToolsDialog
 				// FasterNGIO's command line reads nothing of its window's file: left as it is, it gets the step's options alone
 				(a_tools.Any(t => t.CommandLineOnly && t.Learned == null) ? WindowWords.Word("FasterNGIO left as it is gets the step's command-line options only. ") : "") +
 				// Pandora writes the patches ticked in its window only when a build of it has finished (its LaunchElementViewModel)
-				(a_tools.Any(t => t.Step == "pandora") ? WindowWords.Word("Pandora keeps the patches you tick only once a Launch in it has finished. ") : "") + WindowWords.Word(a_beforeFirstRun ? "You can come back to this any time: Tools, at the top of the window." : "To change a tool's settings later, set it up again here."),
+				(a_tools.Any(t => t.Step == "pandora") ? WindowWords.Word("Pandora keeps the patches you tick only once a Launch in it has finished. ") : "") + WindowWords.Word(a_beforeFirstRun ? "You can come back to this any time: Tools, on the left of the window." : "To change a tool's settings later, set it up again here."),
 			Style = (Style)a_owner.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 14),
 		});
 
@@ -355,12 +355,31 @@ public static class ToolsDialog
 		// (the scrolling region is what a screen reader meets as a pane of its own: it carries the name)
 		var tools = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Content = list };
 		System.Windows.Automation.AutomationProperties.SetName(tools, "The setup's tools");
-		tools.PreviewMouseWheel += (_, e) => e.Handled = WheelToRow(tools, list, e.Delta);
+		// a touchpad sends a notch in many small turns: they are added up, and the list moves once they make one
+		var turned = 0;
+		tools.PreviewMouseWheel += (_, e) => {
+			if (tools.ScrollableHeight <= 0) {
+				return;
+			}
+			e.Handled = true;
+			turned = Notches(turned, e.Delta, out var notches);
+			for (; notches != 0; notches -= Math.Sign(notches)) {
+				WheelToRow(tools, list, notches);
+			}
+		};
 		dock.Children.Add(tools);
 		w.Loaded += (_, _) => GrowToFit(w, tools, room);
 		w.Content = new Border { Background = Brushes2.Get("Panel"), Child = dock };
 		w.Loaded += (_, _) => A11y.Say(w, "Set up your tools. " + (rows.Count == 0 ? "No tool to set up." : $"{rows.Count} tool(s), {rows.Count(r => !r.SetUp)} not set up yet."), true);
 		return w;
+	}
+
+	// a_turned and one more turn of the wheel: the whole notches they make, and what is left over (a turn the other way starts anew)
+	public static int Notches(int a_turned, int a_delta, out int a_notches)
+	{
+		var all = Math.Sign(a_turned) == -Math.Sign(a_delta) ? a_delta : a_turned + a_delta;
+		a_notches = all / System.Windows.Input.Mouse.MouseWheelDeltaForOneLine;
+		return all % System.Windows.Input.Mouse.MouseWheelDeltaForOneLine;
 	}
 
 	// The box opens tall enough to show every tool when the screen has room, so the list needs no scrolling; a box the screen

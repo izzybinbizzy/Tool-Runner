@@ -19,6 +19,8 @@ public sealed class RunContext
 	// stood before (null: nothing put in)
 	public List<string> DirAccessFiles { get; } = [];
 	public SortedSet<string>? DirAccessBefore { get; set; }
+	// each of those files' size and time then: a file the step changed in the game folder is named at its end
+	public Dictionary<string, (long Bytes, DateTime At)> DirAccessStamps { get; } = new(StringComparer.OrdinalIgnoreCase);
 	// marks the record's time while the step's Root files are out (DirAccess.Beat)
 	public Timer? DirAccessBeat { get; set; }
 	public required Journal Journal { get; init; }

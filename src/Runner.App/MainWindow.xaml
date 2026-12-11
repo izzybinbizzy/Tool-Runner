@@ -13,6 +13,8 @@
     <local:InvertBool x:Key="Not"/>
     <local:ZeroToVisibility x:Key="ZeroVis"/>
     <BooleanToVisibilityConverter x:Key="BoolVis"/>
+    <local:HideWhenTrue x:Key="HideWhen"/>
+    <local:KindToRing x:Key="RingBrush"/>
   </Window.Resources>
   <Window.InputBindings>
     <KeyBinding Gesture="Ctrl+Return" Command="{Binding StartCommand}"/>
@@ -33,23 +35,15 @@
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
 
-    <!-- header: the buttons on the left, the setup and its MO2 profile in the middle, the name on the right. The right side is held
-         as wide as the left where the window has the room (HeadRight's least width, set as the window is sized), so the middle
-         stands in the middle; nothing is cut off down to the smallest window -->
-    <Border Grid.Row="0" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="20,10">
+    <!-- header: the setup and its MO2 profile in the window's middle, the name on the right -->
+    <Border Grid.Row="0" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="20,8">
       <Grid>
         <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="Auto"/>
           <ColumnDefinition Width="*"/>
           <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="*" MinWidth="200"/>
         </Grid.ColumnDefinitions>
-        <StackPanel Grid.Column="0" x:Name="HeadLeft" Orientation="Horizontal" VerticalAlignment="Center">
-          <Button Content="Compact _view" Style="{StaticResource Nav}" Click="Compact_Click"
-                  ToolTip="A small window for a second screen: the step, the clock, the progress bar and Stop. The main window waits on the taskbar until its Main window button (Ctrl+J)" AutomationProperties.AcceleratorKey="Ctrl+J"/>
-          <Button Content="T_ools" Style="{StaticResource Nav}" Click="Tools_Click" ToolTip="Set up each tool of this setup, check them, or try a dry run"/>
-          <Button Content="_Settings" Style="{StaticResource Nav}" Click="Settings_Click" ToolTip="Settings and run history (Ctrl+,)" AutomationProperties.AcceleratorKey="Ctrl+Comma"/>
-        </StackPanel>
-        <StackPanel Grid.Column="1" x:Name="HeadMiddle" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="16,0">
+        <StackPanel Grid.Column="1" x:Name="HeadMiddle" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="12,0">
           <TextBlock Text="Setup" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"
                      Visibility="{Binding Roomy, Converter={StaticResource Vis}}"/>
           <ComboBox x:Name="SetupBox" ItemsSource="{Binding Setups}" SelectedItem="{Binding SelectedSetup}" DisplayMemberPath="Name" MinWidth="120" MaxWidth="240"
@@ -70,7 +64,7 @@
           <Button Content="_New setup" Style="{StaticResource Ghost}" Margin="10,0,0,0" Click="NewSetup_Click" ToolTip="Make a setup for an MO2 profile (Ctrl+N)"
                   IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}" AutomationProperties.AcceleratorKey="Ctrl+N"/>
         </StackPanel>
-        <StackPanel Grid.Column="2" x:Name="HeadRight" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
           <TextBlock Text="TOOL RUNNER" Style="{StaticResource H1}" VerticalAlignment="Center"/>
           <Image Source="{DynamicResource Logo}" Width="30" Height="30" Margin="12,0,0,0" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Tool Runner"/>
         </StackPanel>
@@ -101,43 +95,64 @@
       </Border>
     </StackPanel>
 
-    <!-- body: the steps on the left, the live run on the right -->
-    <Grid Grid.Row="2" Margin="20,16,20,12">
+    <!-- body: the rail of the program's parts, the steps, the run's stage -->
+    <Grid Grid.Row="2">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="420"/>
-        <ColumnDefinition Width="20"/>
+        <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="*"/>
       </Grid.ColumnDefinitions>
 
-      <Border Grid.Column="0" Style="{StaticResource Card}" Padding="0">
-      <DockPanel>
-        <DockPanel DockPanel.Dock="Top" Margin="18,16,18,8">
+      <!-- the rail: this window, then what opens in a window of its own (a picture is the button's Tag) -->
+      <Border Grid.Column="0" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0" Padding="6,8">
+        <DockPanel LastChildFill="False">
+          <Button DockPanel.Dock="Bottom" Content="Compact _view" Style="{StaticResource Rail}" Click="Compact_Click"
+                  ToolTip="A small window for a second screen: the step, the clock, the progress bar and Stop. The main window waits on the taskbar until its Main window button (Ctrl+J)" AutomationProperties.AcceleratorKey="Ctrl+J">
+            <Button.Tag><Geometry>M4,7 H20 V17 H4 Z</Geometry></Button.Tag>
+          </Button>
+          <Button DockPanel.Dock="Top" x:Name="RailRun" Content="Run" Style="{StaticResource Rail}" Click="RailRun_Click" Background="{DynamicResource HoverFill}"
+                  ToolTip="The steps and the run. Closes the Settings and History windows">
+            <Button.Tag><Geometry>M8,5 L18,12 L8,19 Z</Geometry></Button.Tag>
+          </Button>
+          <Button DockPanel.Dock="Top" Content="T_ools" Style="{StaticResource Rail}" Click="Tools_Click" ToolTip="Set up each tool of this setup, check them, or try a dry run">
+            <Button.Tag><Geometry>M20,7.5 A4.5,4.5 0 0 1 14,11.5 L7,18.5 A1.8,1.8 0 0 1 4.5,16 L11.5,9 A4.5,4.5 0 0 1 15.5,3 L13.5,6 L17,9.5 Z</Geometry></Button.Tag>
+          </Button>
+          <Button DockPanel.Dock="Top" Content="History" Style="{StaticResource Rail}" Click="History_Click" ToolTip="Past runs and their logs" AutomationProperties.AcceleratorKey="Ctrl+H">
+            <Button.Tag><Geometry>M12,4 A8,8 0 1 1 11.99,4 Z M12,7.5 V12 L15.5,14</Geometry></Button.Tag>
+          </Button>
+          <Button DockPanel.Dock="Top" Content="_Settings" Style="{StaticResource Rail}" Click="Settings_Click" ToolTip="Settings and run history (Ctrl+,)" AutomationProperties.AcceleratorKey="Ctrl+Comma">
+            <Button.Tag><Geometry>M4,8 H13 M17,8 H20 M15,6 A2,2 0 1 1 14.99,6 Z M4,16 H7 M11,16 H20 M9,14 A2,2 0 1 1 8.99,14 Z</Geometry></Button.Tag>
+          </Button>
+        </DockPanel>
+      </Border>
+
+      <Grid Grid.Column="1" Margin="16,14,18,12">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="372"/>
+        <ColumnDefinition Width="16"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+
+      <!-- the steps: each a card with its switch, its usual time and its menu -->
+      <DockPanel Grid.Column="0">
+        <DockPanel DockPanel.Dock="Top" Margin="4,0,4,8">
           <TextBlock DockPanel.Dock="Right" Text="{Binding EstimateText}" Style="{StaticResource MutedText}" VerticalAlignment="Bottom"/>
           <TextBlock Text="STEPS" Style="{StaticResource H2}" Margin="0"/>
         </DockPanel>
-        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="14,10">
-          <StackPanel>
-            <WrapPanel>
-              <Button Content="Move _up" Style="{StaticResource Ghost}" Click="Up_Click" ToolTip="Alt+Up" Margin="0,0,8,0" IsEnabled="{Binding CanMoveUp}"
-                      ToolTipService.ShowOnDisabled="True"/>
-              <Button Content="Move do_wn" Style="{StaticResource Ghost}" Click="Down_Click" ToolTip="Alt+Down" Margin="0,0,8,0" IsEnabled="{Binding CanMoveDown}"
-                      ToolTipService.ShowOnDisabled="True"/>
-              <Button x:Name="UseOldButton" Content="{Binding UseOldLabel}" Style="{StaticResource Ghost}" Click="UseOld_Click"
-                      ToolTip="The selected step is not run and the output its tool made before stays in your game. A box says first exactly what that means for this tool. Pressed again, the step is built anew."/>
-            </WrapPanel>
-            <TextBlock Text="Drag a step to move it. Double-click for its settings, right-click for more." Style="{StaticResource MutedText}" Margin="0,6,0,0" TextWrapping="Wrap"/>
-          </StackPanel>
-        </Border>
-        <Grid Margin="6,0">
+        <DockPanel DockPanel.Dock="Bottom" Margin="4,8,4,0">
+          <Button x:Name="UseOldButton" DockPanel.Dock="Right" Content="{Binding UseOldLabel}" Style="{StaticResource Ghost}" Click="UseOld_Click" Margin="10,0,0,0" VerticalAlignment="Center"
+                  ToolTip="The selected step is not run and the output its tool made before stays in your game. A box says first exactly what that means for this tool. Pressed again, the step is built anew."/>
+          <TextBlock Text="Drag a step to move it. Double-click for its settings, right-click for more." Style="{StaticResource MutedText}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+        </DockPanel>
+        <Grid>
         <TextBlock Text="No steps yet: press New setup at the top and pick your Mod Organizer and profile - the steps are found from its Executables list."
                    Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="16" Panel.ZIndex="1" IsHitTestVisible="False"
                    Visibility="{Binding Steps.Count, Converter={StaticResource ZeroVis}}"/>
-        <ListBox x:Name="StepList" ItemsSource="{Binding Steps}" SelectedItem="{Binding SelectedStep}" Background="Transparent"
+        <ListBox x:Name="StepList" ItemsSource="{Binding Steps}" SelectedItem="{Binding SelectedStep}" Background="Transparent" Padding="0"
                  BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                 AutomationProperties.Name="Steps" KeyDown="StepList_KeyDown" CheckBox.Click="StepOn_Click"
+                 AutomationProperties.Name="Steps" KeyDown="StepList_KeyDown" ButtonBase.Click="StepOn_Click"
                  AllowDrop="True" PreviewMouseLeftButtonDown="StepList_Press" PreviewMouseMove="StepList_Drag" PreviewMouseLeftButtonUp="StepList_Release"
                  DragOver="StepList_DragOver" DragLeave="StepList_DragLeave" Drop="StepList_Drop" MouseDoubleClick="StepList_DoubleClick">
-          <!-- no event handler inside a template or a style: WPF numbers them wrongly there (it crashed at start) -->
+          <!-- no event handler inside a template or a style: WPF numbers them wrongly there (it crashed at start); the list hears its rows' buttons -->
           <!-- a step is dragged by its row to any place (the handlers above, on the list itself); the line a row shows says where it would land -->
           <ListBox.ContextMenu>
             <ContextMenu>
@@ -159,16 +174,36 @@
             </ContextMenu>
           </ListBox.ContextMenu>
           <ListBox.ItemContainerStyle>
-            <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+            <!-- the card: the picked step and the one that runs have the accent's edge -->
+            <Style TargetType="ListBoxItem">
               <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
               <Setter Property="AutomationProperties.ItemStatus" Value="{Binding Status}"/>
               <Setter Property="AutomationProperties.HelpText" Value="{Binding About}"/>
               <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-              <Setter Property="Padding" Value="10,2"/>
-              <Setter Property="MinHeight" Value="0"/>
-              <Setter Property="Margin" Value="2,1"/>
+              <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
               <Setter Property="Visibility" Value="{Binding Listed, Converter={StaticResource BoolVis}}"/>
-              <Setter Property="Opacity" Value="1"/>
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="card" Margin="0,0,0,5" Padding="10,5,6,5" CornerRadius="{DynamicResource StepCorner}" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+                      <ContentPresenter/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="card" Property="BorderBrush" Value="{DynamicResource AccentDim}"/></Trigger>
+                      <DataTrigger Binding="{Binding IsCurrent}" Value="True"><Setter TargetName="card" Property="BorderBrush" Value="{DynamicResource Accent}"/></DataTrigger>
+                      <Trigger Property="IsSelected" Value="True">
+                        <Setter TargetName="card" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                        <Setter TargetName="card" Property="Background" Value="{DynamicResource Panel2}"/>
+                      </Trigger>
+                      <Trigger Property="IsKeyboardFocused" Value="True">
+                        <Setter TargetName="card" Property="BorderBrush" Value="{DynamicResource AccentLight}"/>
+                        <Setter TargetName="card" Property="BorderThickness" Value="2"/>
+                        <Setter TargetName="card" Property="Padding" Value="9,4,5,4"/>
+                      </Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
               <Style.Triggers>
                 <DataTrigger Binding="{Binding Hidden}" Value="True"><Setter Property="Opacity" Value="0.5"/></DataTrigger>
               </Style.Triggers>
@@ -176,104 +211,102 @@
           </ListBox.ItemContainerStyle>
           <ListBox.ItemTemplate>
             <DataTemplate>
-              <Grid Margin="0,3" ToolTip="{Binding About}">
+              <Grid ToolTip="{Binding Tip}">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto"/>
                   <ColumnDefinition Width="26"/>
                   <ColumnDefinition Width="*"/>
                   <ColumnDefinition Width="Auto"/>
-                  <ColumnDefinition Width="22"/>
+                  <ColumnDefinition Width="24"/>
+                  <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <CheckBox Grid.Column="0" IsChecked="{Binding On}" VerticalAlignment="Center" Margin="0,0,6,0"
+                <CheckBox Grid.Column="0" Style="{StaticResource Switch}" IsChecked="{Binding On}" VerticalAlignment="Center" Margin="0,0,8,0"
                           AutomationProperties.Name="{Binding TickName}" IsTabStop="False"/>
-                <TextBlock x:Name="num" Grid.Column="1" Text="{Binding Number}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{Binding Number}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                   <TextBlock Text="{x:Static local:WindowWords.RowLeftOut}" Style="{StaticResource MutedText}" TextWrapping="Wrap"
                              Visibility="{Binding LeftOut, Converter={StaticResource Vis}}"/>
-                  <TextBlock x:Name="old" Text="{x:Static local:WindowWords.RowUsesOld}" Style="{StaticResource MutedText}" TextWrapping="Wrap"
+                  <TextBlock Text="{x:Static local:WindowWords.RowUsesOld}" Style="{StaticResource MutedText}" TextWrapping="Wrap"
                              Foreground="{DynamicResource Warn}"
                              Visibility="{Binding UsesOld, Converter={StaticResource Vis}}"/>
-                  <TextBlock x:Name="needs" Text="{Binding Needs}" Style="{StaticResource MutedText}" TextWrapping="Wrap" Foreground="{DynamicResource Warn}"
+                  <TextBlock Text="{Binding Needs}" Style="{StaticResource MutedText}" TextWrapping="Wrap" Foreground="{DynamicResource Warn}"
                              Visibility="{Binding Needs, Converter={StaticResource NotEmpty}}"/>
-                  <TextBlock x:Name="note" Text="{Binding Note}" Style="{StaticResource MutedText}" TextWrapping="Wrap"
+                  <TextBlock Text="{Binding Note}" Style="{StaticResource MutedText}" TextWrapping="Wrap"
                              Foreground="{Binding State, Converter={StaticResource StateBrush}}"
                              Visibility="{Binding Note, Converter={StaticResource NotEmpty}}"/>
-                  <TextBlock x:Name="last" Text="{Binding LastRun}" Style="{StaticResource MutedText}" TextWrapping="Wrap"
-                             Foreground="{Binding LastKind, Converter={StaticResource KindBrush}}"
-                             Visibility="{Binding LastRun, Converter={StaticResource NotEmpty}}"/>
                 </StackPanel>
-                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-                  <TextBlock x:Name="elapsed" Text="{Binding Elapsed}" Foreground="{DynamicResource AccentLight}" Margin="0,0,8,0"/>
-                  <TextBlock x:Name="usual" Text="{Binding Usual}" Style="{StaticResource MutedText}" ToolTip="{x:Static local:WindowWords.RowUsualTip}"/>
-                </StackPanel>
-                <TextBlock x:Name="glyph" Grid.Column="4" Text="{Binding Glyph}" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="{DynamicResource SizeBody}"
-                           Foreground="{Binding State, Converter={StaticResource StateBrush}}"/>
-                <Border Grid.ColumnSpan="5" Height="2" VerticalAlignment="Top" Margin="0,-4,0,0" Background="{DynamicResource Accent}" IsHitTestVisible="False"
+                <TextBlock Grid.Column="3" Text="{Binding Time}" Foreground="{Binding TimeKind, Converter={StaticResource KindBrush}}" FontSize="{DynamicResource SizeSmall}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                <TextBlock Grid.Column="4" Text="{Binding Mark}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Foreground="{Binding MarkKind, Converter={StaticResource KindBrush}}"/>
+                <Button Grid.Column="5" Style="{StaticResource More}" VerticalAlignment="Center" AutomationProperties.Name="{Binding MenuName}" IsTabStop="False"/>
+                <Border Grid.ColumnSpan="6" Height="2" VerticalAlignment="Top" Margin="0,-9,0,0" Background="{DynamicResource Accent}" IsHitTestVisible="False"
                         Visibility="{Binding DropAbove, Converter={StaticResource Vis}}"/>
-                <Border Grid.ColumnSpan="5" Height="2" VerticalAlignment="Bottom" Margin="0,0,0,-4" Background="{DynamicResource Accent}" IsHitTestVisible="False"
+                <Border Grid.ColumnSpan="6" Height="2" VerticalAlignment="Bottom" Margin="0,0,0,-9" Background="{DynamicResource Accent}" IsHitTestVisible="False"
                         Visibility="{Binding DropBelow, Converter={StaticResource Vis}}"/>
               </Grid>
-              <!-- high contrast: a selected row is Windows' highlight, so its colored texts take the highlight text color (else
-                   black on black on a white-background palette) -->
-              <DataTemplate.Triggers>
-                <MultiDataTrigger>
-                  <MultiDataTrigger.Conditions>
-                    <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"/>
-                    <Condition Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True"/>
-                  </MultiDataTrigger.Conditions>
-                  <Setter TargetName="num" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
-                  <Setter TargetName="old" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
-                  <Setter TargetName="needs" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
-                  <Setter TargetName="note" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
-                  <Setter TargetName="last" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
-                  <Setter TargetName="elapsed" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
-                  <Setter TargetName="usual" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
-                  <Setter TargetName="glyph" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
-                </MultiDataTrigger>
-              </DataTemplate.Triggers>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
         </Grid>
       </DockPanel>
-      </Border>
 
-      <!-- top to bottom: the cards (the run now, the first start's guide, the check's findings, the picked step's last run),
-           then the log. The log's row takes the room that is left; with the log hidden (or in its own window) the cards take
-           it, and the run's card grows into what the others leave.
-           The cards scroll as ONE: however much the findings and the last run hold, the run's own card with Start, Stop and
-           Done is never squeezed out - it is in view, or one scroll away. CardsOverLog lays the three out: the log's heading
-           is as tall as it needs and never the part that gives way -->
+      <!-- the stage: the run's card, then Log / Plan / Last runs. The card scrolls inside its room, so Start, Stop and Done are
+           in view or one scroll away however much it holds; the tabs' line is never the part that gives way (CardsOverLog) -->
       <local:CardsOverLog Grid.Column="2" x:Name="RightColumn">
         <ScrollViewer x:Name="CardsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
                       AutomationProperties.Name="The run and what was found">
-        <Grid x:Name="Cards">
-        <Grid.RowDefinitions>
-          <RowDefinition x:Name="NowRow" Height="Auto"/>
-          <RowDefinition Height="Auto"/>
-          <RowDefinition Height="Auto"/>
-          <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-        <!-- now -->
-        <Border Grid.Row="0" x:Name="NowCard" Style="{StaticResource Card}" Margin="0,0,0,12">
+        <Border x:Name="NowCard" Style="{StaticResource Card}" Margin="0,0,0,12" Padding="20,16">
           <StackPanel>
-            <DockPanel>
-              <StackPanel DockPanel.Dock="Right" HorizontalAlignment="Right" Margin="14,0,0,0">
-                <TextBlock Text="{Binding Clock}" FontFamily="{DynamicResource HeadFont}" FontSize="{DynamicResource SizeClock}" Foreground="{DynamicResource AccentLight}" HorizontalAlignment="Right"/>
-                <TextBlock Text="{Binding Left}" Style="{StaticResource MutedText}" HorizontalAlignment="Right" Visibility="{Binding Left, Converter={StaticResource NotEmpty}}"/>
-              <TextBlock Text="{Binding FinishAt}" Style="{StaticResource MutedText}" HorizontalAlignment="Right" Visibility="{Binding FinishAt, Converter={StaticResource NotEmpty}}"/>
-                <TextBlock Text="{Binding StepOf}" Style="{StaticResource MutedText}" HorizontalAlignment="Right" Visibility="{Binding StepOf, Converter={StaticResource NotEmpty}}"/>
-              </StackPanel>
-              <StackPanel>
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <!-- the whole run's share done, the time left inside it -->
+              <Grid Width="122" Height="122" Margin="0,0,22,0" VerticalAlignment="Center">
+                <local:Ring Value="{Binding RingValue}" Track="{DynamicResource HoverFill}" Fill="{Binding RingKind, Converter={StaticResource RingBrush}}" Thickness="11"
+                            AutomationProperties.Name="Run progress"/>
+                <Viewbox Margin="19,30" StretchDirection="DownOnly">
+                  <StackPanel>
+                    <TextBlock Text="{Binding RingText}" FontFamily="{DynamicResource HeadFont}" FontSize="{DynamicResource SizeRing}" Foreground="{DynamicResource AccentLight}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="{Binding RingUnder}" Style="{StaticResource MutedText}" TextWrapping="NoWrap" HorizontalAlignment="Center"/>
+                  </StackPanel>
+                </Viewbox>
+              </Grid>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
                 <TextBlock Text="{Binding HeadTitle}" FontFamily="{DynamicResource HeadFont}" FontSize="{DynamicResource SizeStepTitle}" Foreground="{DynamicResource AccentLight}" TextWrapping="Wrap"/>
-                <TextBlock Text="{Binding NowActivity}" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource Text}"
+                <TextBlock Text="{Binding NowActivity}" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource Text}"
                            Visibility="{Binding NowActivity, Converter={StaticResource NotEmpty}}"/>
+                <TextBlock Text="{Binding RunLine}" Style="{StaticResource MutedText}" Margin="0,4,0,0" Visibility="{Binding RunLine, Converter={StaticResource NotEmpty}}"/>
+                <ProgressBar Height="{DynamicResource ProgressBarHeight}" Margin="0,8,0,0" Maximum="1" Value="{Binding Progress}" Foreground="{DynamicResource AccentBar}" AutomationProperties.Name="The step's progress"
+                             IsIndeterminate="{Binding ProgressBusy}"
+                             Visibility="{Binding ShowProgress, Converter={StaticResource Vis}}"/>
+                <!-- the space sits right of and under each item, so a row that wraps starts flush left -->
+                <WrapPanel Orientation="Horizontal" Margin="0,12,0,-8">
+                  <Button x:Name="StartButton" Style="{StaticResource Primary}" Command="{Binding StartCommand}" IsEnabled="{Binding CanStart}" Margin="0,0,10,8"
+                          ToolTip="Run every ticked step (Ctrl+Enter)" AutomationProperties.Name="Start" AutomationProperties.AcceleratorKey="Ctrl+Enter">
+                    <TextBlock Text="START" Foreground="{DynamicResource OnAccent}"/>
+                  </Button>
+                  <Button Content="Stop _after this step" Style="{StaticResource Ghost}" Command="{Binding StopAfterCommand}" Margin="0,0,8,8"
+                          Visibility="{Binding IsRunning, Converter={StaticResource Vis}}" ToolTip="Lets the running step finish, then puts your profile back"/>
+                  <Button Content="Stop _now" Style="{StaticResource Danger}" Command="{Binding StopNowCommand}" Margin="0,0,8,8"
+                          Visibility="{Binding IsRunning, Converter={StaticResource Vis}}" ToolTip="Closes the tool at once and puts your profile back"/>
+              <!-- the last run failed or was stopped: run it again from the step it stopped at -->
+              <Button Content="{Binding RetryText}" Style="{StaticResource Ghost}" Command="{Binding RetryCommand}" Margin="0,0,8,8"
+                      Visibility="{Binding RetryFrom, Converter={StaticResource NotEmpty}}"
+                      ToolTip="Starts the last run again at the step that did not finish; the steps before it are not run again"/>
+                  <Button Content="_Check" Style="{StaticResource Ghost}" Command="{Binding CheckCommand}" Margin="0,0,8,8" IsEnabled="{Binding CanStart}"
+                          Visibility="{Binding IsRunning, Converter={StaticResource HideWhen}}" ToolTip="Checks every tool and setting before a run, and looks for updates (F5)" AutomationProperties.AcceleratorKey="F5"/>
+                  <Button Content="_Dry run" Style="{StaticResource Ghost}" Command="{Binding DryRunCommand}" Margin="0,0,8,8" IsEnabled="{Binding CanStart}"
+                          Visibility="{Binding IsRunning, Converter={StaticResource HideWhen}}" ToolTip="Goes through everything a start would do. Nothing is started and nothing is changed (Ctrl+D)" AutomationProperties.AcceleratorKey="Ctrl+D"/>
+              <!-- a new game: no save to keep clean, so the clean save and the final save are left out (kept in the setup) -->
+              <CheckBox Content="New game" IsChecked="{Binding NewGame}" IsEnabled="{Binding CanStart}" Visibility="{Binding IsRunning, Converter={StaticResource HideWhen}}" VerticalAlignment="Center" Margin="8,0,0,8"
+                        Foreground="{DynamicResource Text}" AutomationProperties.Name="New game"
+                        ToolTip="Tick this when you will start a new character after the run: there is no save to keep clean, so the clean save and the final save are left out. Untick it once you play on an existing save."/>
+                </WrapPanel>
               </StackPanel>
-            </DockPanel>
-            <ProgressBar Height="{DynamicResource ProgressBarHeight}" Margin="0,14,0,0" Maximum="1" Value="{Binding Progress}" Foreground="{DynamicResource AccentBar}" AutomationProperties.Name="Run progress"
-                         IsIndeterminate="{Binding ProgressBusy}"
-                         Visibility="{Binding ShowProgress, Converter={StaticResource Vis}}"/>
+            </Grid>
             <!-- the run waits for the player: a guided in-game step (Done when they did it), or their own Mod Organizer left open (the run goes on by itself once it is closed: no Done) -->
             <Border Margin="0,14,0,0" Padding="14" CornerRadius="{DynamicResource GuidedBoxCorner}" Background="{DynamicResource GuidedFill}" BorderBrush="{DynamicResource Accent}" BorderThickness="1"
                     Visibility="{Binding Waiting, Converter={StaticResource NotEmpty}}">
@@ -308,31 +341,53 @@
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
             </ScrollViewer>
-            <!-- wraps: in the smallest window the New game tick goes under the buttons instead of being cut off -->
-            <!-- the space sits right of and under each item, so a row that wraps starts flush left -->
-            <WrapPanel Orientation="Horizontal" Margin="0,16,0,-8">
-              <Button x:Name="StartButton" Style="{StaticResource Primary}" Command="{Binding StartCommand}" IsEnabled="{Binding CanStart}" Margin="0,0,12,8"
-                      ToolTip="Run every ticked step (Ctrl+Enter)" AutomationProperties.Name="Start" AutomationProperties.AcceleratorKey="Ctrl+Enter">
-                <TextBlock Text="START" Foreground="{DynamicResource OnAccent}"/>
-              </Button>
-              <Button Content="Stop _after this step" Style="{StaticResource Ghost}" Command="{Binding StopAfterCommand}" Margin="0,0,8,8"
-                      IsEnabled="{Binding IsRunning}" ToolTip="Lets the running step finish, then puts your profile back"/>
-              <Button Content="Stop _now" Style="{StaticResource Danger}" Command="{Binding StopNowCommand}" Margin="0,0,8,8"
-                      IsEnabled="{Binding IsRunning}" ToolTip="Closes the tool at once and puts your profile back"/>
-              <!-- (Dry run and Check are in the Tools box; Compact view is at the top) -->
-              <!-- the last run failed or was stopped: run it again from the step it stopped at -->
-              <Button Content="{Binding RetryText}" Style="{StaticResource Ghost}" Command="{Binding RetryCommand}" Margin="0,0,8,8"
-                      Visibility="{Binding RetryFrom, Converter={StaticResource NotEmpty}}"
-                      ToolTip="Starts the last run again at the step that did not finish; the steps before it are not run again"/>
-              <!-- a new game: no save to keep clean, so the clean save and the final save are left out (kept in the setup) -->
-              <CheckBox Content="New game" IsChecked="{Binding NewGame}" IsEnabled="{Binding CanStart}" VerticalAlignment="Center" Margin="8,0,0,8"
-                        Foreground="{DynamicResource Text}" AutomationProperties.Name="New game"
-                        ToolTip="Tick this when you will start a new character after the run: there is no save to keep clean, so the clean save and the final save are left out. Untick it once you play on an existing save."/>
-            </WrapPanel>
           </StackPanel>
         </Border>
+        </ScrollViewer>
+        <!-- the tabs; what belongs to the log stands on their right while the log is shown -->
+        <Border x:Name="LogHead" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Margin="0,0,0,10">
+          <DockPanel>
+            <StackPanel x:Name="LogTools" DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,0,4">
+              <CheckBox x:Name="LogDetailed" Content="Detailed" IsChecked="{Binding DetailedLog}" Margin="0,0,14,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
+                        ToolTip="Every line of the run, for finding a fault. Unticked: the run step by step in plain words."/>
+              <CheckBox x:Name="Follow" Content="Follow" IsChecked="True" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
+                        ToolTip="Keeps the newest line in view"/>
+              <Button x:Name="LogPop" Content="Pop ou_t" Style="{StaticResource Ghost}" Click="LogPop_Click" Margin="10,0,0,0" Padding="12,4"
+                      ToolTip="The log in a separate window: size it, move it to another screen (Ctrl+L)" AutomationProperties.AcceleratorKey="Ctrl+L"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+              <RadioButton x:Name="TabLog" GroupName="Stage" Content="Log" Style="{StaticResource Tab}"/>
+              <RadioButton x:Name="TabPlan" GroupName="Stage" Content="Plan" Style="{StaticResource Tab}"/>
+              <RadioButton x:Name="TabLast" GroupName="Stage" Content="Last runs" Style="{StaticResource Tab}"/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+        <Grid>
+          <local:LogView x:Name="LogBox" FontFamily="{DynamicResource MonoFont}" FontSize="{DynamicResource SizeLog}"
+                   Background="{DynamicResource Panel}" Foreground="{DynamicResource Text}" BorderBrush="{DynamicResource Line}"
+                   AutomationProperties.Name="Run log"/>
+          <TextBlock x:Name="LogOutNote" Text="The log is in a separate window. Bring back shows it here again." Style="{StaticResource MutedText}" Margin="4" Visibility="Collapsed"/>
+          <!-- what the next run will do: the check's findings, the first start's guide, and the plan's cards -->
+          <ScrollViewer x:Name="PlanScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" AutomationProperties.Name="Plan">
+            <StackPanel>
+        <!-- a list the keyboard and a screen reader can walk line by line (arrow keys), held to a few lines so the log keeps its room -->
+        <Border Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="{Binding Issues.Count, Converter={StaticResource NotEmpty}}">
+          <ListBox x:Name="IssuesList" ItemsSource="{Binding Issues}" Background="Transparent" BorderThickness="0" AutomationProperties.Name="What the check found"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemContainerStyle>
+              <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                <Setter Property="AutomationProperties.Name" Value="{Binding}"/>
+                <Setter Property="Padding" Value="4,2"/>
+                <Setter Property="MinHeight" Value="0"/>
+              </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+              <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
         <!-- the first start, step by step: until this setup has run once -->
-        <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="{Binding HasGuide, Converter={StaticResource Vis}}">
+        <Border Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="{Binding HasGuide, Converter={StaticResource Vis}}">
           <StackPanel>
             <TextBlock Text="GETTING STARTED" Style="{StaticResource H2}" Margin="0,0,0,6"/>
             <ItemsControl ItemsSource="{Binding Guide}" Focusable="False" AutomationProperties.Name="Getting started">
@@ -354,52 +409,53 @@
             </ItemsControl>
           </StackPanel>
         </Border>
-        <!-- the check's findings -->
-        <!-- a list the keyboard and a screen reader can walk line by line (arrow keys), held to a few lines so the log keeps its room -->
-        <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="{Binding Issues.Count, Converter={StaticResource NotEmpty}}">
-          <ListBox x:Name="IssuesList" ItemsSource="{Binding Issues}" MaxHeight="220" Background="Transparent" BorderThickness="0" AutomationProperties.Name="What the check found"
-                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-            <ListBox.ItemContainerStyle>
-              <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
-                <Setter Property="AutomationProperties.Name" Value="{Binding}"/>
-                <Setter Property="Padding" Value="4,2"/>
-                <Setter Property="MinHeight" Value="0"/>
-              </Style>
-            </ListBox.ItemContainerStyle>
-            <ListBox.ItemTemplate>
-              <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-        </Border>
-        <!-- the picked step's last run and what it did, and the steps whose output is out of date -->
-        <Border Grid.Row="3" Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="{Binding LastCardText, Converter={StaticResource NotEmpty}}">
-          <StackPanel>
-            <TextBlock Text="{Binding LastCardTitle}" Style="{StaticResource H2}" Margin="0,0,0,6"/>
-            <!-- held to a few lines so the log keeps its room in the smallest window -->
-            <ScrollViewer x:Name="LastScroll" MaxHeight="200" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Last run">
-              <TextBlock Text="{Binding LastCardText}" TextWrapping="Wrap"/>
-            </ScrollViewer>
-          </StackPanel>
-        </Border>
+              <ItemsControl x:Name="PlanList" ItemsSource="{Binding Plan}" Focusable="False" AutomationProperties.Name="Plan">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><local:CardColumns/></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Style="{StaticResource Card}" Padding="16,12" ToolTip="{Binding More}">
+                      <StackPanel>
+                        <TextBlock Text="{Binding Title}" Style="{StaticResource H2}" Margin="0,0,0,4"/>
+                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Foreground="{Binding Kind, Converter={StaticResource KindBrush}}"/>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+          <!-- the picked step's last run and what it did, the steps whose output is out of date, then this setup's runs -->
+          <ScrollViewer x:Name="LastScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Last runs">
+            <StackPanel>
+              <Border Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="{Binding LastCardText, Converter={StaticResource NotEmpty}}">
+                <StackPanel>
+                  <TextBlock Text="{Binding LastCardTitle}" Style="{StaticResource H2}" Margin="0,0,0,6"/>
+                  <TextBlock Text="{Binding LastCardText}" TextWrapping="Wrap"/>
+                </StackPanel>
+              </Border>
+              <TextBlock Text="No runs of this setup yet." Style="{StaticResource MutedText}" Margin="4" Visibility="{Binding History.Count, Converter={StaticResource ZeroVis}}"/>
+              <ItemsControl ItemsSource="{Binding History}" Focusable="False" AutomationProperties.Name="Runs">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Style="{StaticResource Card}" Padding="16,10" Margin="0,0,0,6">
+                      <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Took}" Style="{StaticResource MutedText}" Margin="12,0,0,0"/>
+                        <StackPanel>
+                          <TextBlock Text="{Binding When}" FontWeight="SemiBold"/>
+                          <TextBlock Text="{Binding Verdict}" TextWrapping="Wrap" Foreground="{Binding Kind, Converter={StaticResource KindBrush}}"/>
+                        </StackPanel>
+                      </DockPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
         </Grid>
-        </ScrollViewer>
-        <!-- the log: its heading stays; the box can be hidden (the cards above then take its room) or opened in a window of
-             its own that can be sized and put on another screen -->
-          <DockPanel x:Name="LogHead" Margin="0,0,0,6">
-            <Button DockPanel.Dock="Right" x:Name="LogPop" Content="Pop ou_t" Style="{StaticResource Ghost}" Click="LogPop_Click" Margin="8,0,0,0"
-                    ToolTip="The log in a separate window: size it, move it to another screen (Ctrl+L)" AutomationProperties.AcceleratorKey="Ctrl+L"/>
-            <Button DockPanel.Dock="Right" x:Name="LogHide" Content="Hide" Style="{StaticResource Ghost}" Click="LogHide_Click" Margin="14,0,0,0"
-                    ToolTip="Hides the log; the cards above take its room"/>
-            <CheckBox DockPanel.Dock="Right" x:Name="Follow" Content="Follow" IsChecked="True" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
-                      ToolTip="Keeps the newest line in view"/>
-            <CheckBox DockPanel.Dock="Right" x:Name="LogDetailed" Content="Detailed" IsChecked="{Binding DetailedLog}" Margin="0,0,14,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
-                      ToolTip="Every line of the run, for finding a fault. Unticked: the run step by step in plain words."/>
-            <TextBlock x:Name="LogTitle" Text="LOG" Style="{StaticResource H2}" Margin="0" VerticalAlignment="Center"/>
-          </DockPanel>
-          <local:LogView x:Name="LogBox" FontFamily="{DynamicResource MonoFont}" FontSize="{DynamicResource SizeLog}"
-                   Background="{DynamicResource Panel}" Foreground="{DynamicResource Text}" BorderBrush="{DynamicResource Line}"
-                   AutomationProperties.Name="Run log"/>
       </local:CardsOverLog>
+      </Grid>
     </Grid>
 
     <!-- the bottom: the message line (what the program last said), then the status bar - MO2, the game and "safe to close" on

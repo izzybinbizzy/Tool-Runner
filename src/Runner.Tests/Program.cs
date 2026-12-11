@@ -5156,6 +5156,57 @@ public static class Program
 	}
 
 	// a program anyone can be running counts as the tool only when it is Mod Organizer's; a script's own program is the command interpreter
+	static void T_ATouchpadsSmallTurnsMakeOneNotch()
+	{
+		Equal(40, ToolRunner.App.ToolsDialog.Notches(0, 40, out var n), "a small turn is kept");
+		Equal(0, n, "and moves nothing yet");
+		Equal(0, ToolRunner.App.ToolsDialog.Notches(80, 40, out n), "the turn that makes a notch");
+		Equal(1, n, "moves one row");
+		Equal(0, ToolRunner.App.ToolsDialog.Notches(0, -240, out n), "a wheel turned twice");
+		Equal(-2, n, "moves two");
+		Equal(-30, ToolRunner.App.ToolsDialog.Notches(90, -30, out n), "a turn the other way starts anew");
+		Equal(0, n, "with nothing moved");
+	}
+
+	static void T_AModListHalfWrittenIsNoLook()
+	{
+		using var f = new FakeMo2();
+		var list = Path.Combine(f.Root, "a list being written.txt");
+		File.WriteAllText(list, "+Mod A\r\n+Mod");
+		var was = Mo2Changes.BetweenReads;
+		Mo2Changes.BetweenReads = TimeSpan.FromMilliseconds(400);
+		try {
+			var writer = Task.Run(() => {
+				Thread.Sleep(100);
+				File.WriteAllText(list, "+Mod A\r\n+Mod B\r\n");
+			});
+			var read = System.Text.Encoding.UTF8.GetString(Mo2Changes.ReadWhole(list, "Test"));
+			writer.Wait();
+			Equal("+Mod A\r\n+Mod B\r\n", read, "the list is read once its writer is done");
+		} finally {
+			Mo2Changes.BetweenReads = was;
+		}
+	}
+
+	static void T_TheGrassCheckSaysWhatTheGameWillNotUse()
+	{
+		const string off = "; comment\r\nUse-grass-cache = false\r\nDynDOLOD-Grass-Mode = 0\r\n";
+		Equal(2, ToolRunner.Steps.GrassStep.NgioNotes(off, true).Count, "the cache off, and no DynDOLOD mode with DynDOLOD in the run");
+		Check(ToolRunner.Steps.GrassStep.NgioNotes(off, false) is [var only] && only.Contains("Use-grass-cache", StringComparison.Ordinal), "without DynDOLOD only the cache is said");
+		Equal(0, ToolRunner.Steps.GrassStep.NgioNotes("Use-grass-cache=True\nDynDOLOD-Grass-Mode = 1\n", true).Count, "both set: nothing to say");
+		Equal(0, ToolRunner.Steps.GrassStep.NgioNotes("", true).Count, "a file without the settings: nothing is guessed");
+		Equal(0, ToolRunner.Steps.GrassStep.NgioNotes("; Use-grass-cache = false\n", true).Count, "a comment is no setting");
+	}
+
+	static void T_TheStagesCardLeavesTheTabsRoom()
+	{
+		Equal(370.0, ToolRunner.App.CardsOverLog.CardMost(500), "a tall column: the tab keeps its least height");
+		Equal(120.0, ToolRunner.App.CardsOverLog.CardMost(200), "a low one: the larger part is the card's");
+		var top = ToolRunner.App.Ring.EndOf(0, new System.Windows.Point(50, 50), 40);
+		var quarter = ToolRunner.App.Ring.EndOf(0.25, new System.Windows.Point(50, 50), 40);
+		Check(Math.Abs(top.X - 50) < 0.01 && Math.Abs(top.Y - 10) < 0.01 && Math.Abs(quarter.X - 90) < 0.01 && Math.Abs(quarter.Y - 50) < 0.01, $"the ring starts at the top and goes clockwise: {top}, {quarter}");
+	}
+
 	static void T_ASharedProgramCountsOnlyWhenItIsMo2s()
 	{
 		Check(Mo2Control.IsShared("javaw.exe") && Mo2Control.IsShared("CMD.EXE") && !Mo2Control.IsShared("TexGenx64.exe"), "which programs are anyone's");
@@ -10021,7 +10072,10 @@ public static class Program
 			Check(!ctx.DirAccessFiles.Contains(Path.Combine(f.Game, "same.txt"), StringComparer.OrdinalIgnoreCase), "an equal file is left alone");
 			Put(Path.Combine(f.Game, "made by the game.log"), "the game's");
 			Put(Path.Combine(f.Game, "Logs", "new.txt"), "in a new folder");
+			Put(Path.Combine(f.Game, "same.txt"), "same, and changed by the game");
 			DirAccess.PutBack(ctx);
+			Check(ctx.Journal.Notes.Any(n => n.Contains("same.txt", StringComparison.Ordinal) && !n.Contains("enbseries.ini", StringComparison.Ordinal)), "a file the game changed is named, one put in and out is not: " + string.Join(" | ", ctx.Journal.Notes));
+			Put(Path.Combine(f.Game, "same.txt"), "same");
 			Check(!File.Exists(loader) && !File.Exists(Path.Combine(f.Game, "d3d11.dll")), "the files put in are out again");
 			Equal("the player's", File.ReadAllText(Path.Combine(f.Game, "enbseries.ini")), "the player's own file is back");
 			Equal("same", File.ReadAllText(Path.Combine(f.Game, "same.txt")), "the equal file stays");

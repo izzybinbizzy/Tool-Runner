@@ -1358,13 +1358,14 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	}
 
 	// run an arbitrary program inside MO2's virtual folder (MO2 cannot start some tools straight - FasterNGIO ends at once); its
-	// process (by its image, once it appears) is the run's own, so a stop ends it by PID
+	// process (by its image, once it appears) is the run's own, so a stop ends it by PID. Only a process Mod Organizer started or
+	// hooked into its virtual folder is that tool: a copy the player opens in the same minute is never taken for it, nor ended
 	public int? RunInside(string a_program, string a_args, string a_image, CancellationToken a_ct)
 	{
 		Start(a_ct);
 		var old = Procs.Pids(a_image).ToHashSet();
 		var cmd = $"{Quote(Mo2.Exe)}{Instance} -p {Quote(ProfileName)} run {Quote(a_program)} -a {Quote(a_args)}";
-		var pid = LaunchTool(cmd, () => FreshPid(a_image, old), TimeSpan.FromMinutes(1), a_ct);
+		var pid = LaunchTool(cmd, () => FreshPid(a_image, old, IsMo2s), TimeSpan.FromMinutes(1), a_ct);
 		if (pid is { } p) {
 			Ours(p);
 		}

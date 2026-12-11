@@ -87,11 +87,14 @@ public static class Mo2Changes
 
 	// a mod list read while something rewrites it would report its missing mods as removed (and the next look as added): it
 	// counts only when two reads in a row agree and it is not empty (MO2 always writes its first line) - else no look at all
-	static byte[] ReadWhole(string a_file, string a_profile)
+	public static TimeSpan BetweenReads { get; set; } = TimeSpan.FromMilliseconds(60);
+
+	public static byte[] ReadWhole(string a_file, string a_profile)
 	{
 		var last = Files.ReadShared(a_file);
 		for (var i = 0; i < 5; ++i) {
-			Thread.Sleep(i == 0 ? 0 : 200);
+			// (time between the first two reads as well: a list its writer is half way through reads the same twice at once)
+			Thread.Sleep(i == 0 ? BetweenReads : TimeSpan.FromMilliseconds(200));
 			var again = Files.ReadShared(a_file);
 			if (again.AsSpan().SequenceEqual(last) && again.Length > 0) {
 				return again;

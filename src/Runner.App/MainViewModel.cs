@@ -10,9 +10,9 @@ public sealed partial class StepRow : Observable
 	public required string Name { get; init; }
 	public required string About { get; init; }
 	public bool On { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(Status)); } }
-	public StepState? State { get; set { if (Set(ref field, value)) { OnPropertyChanged(nameof(Glyph)); OnPropertyChanged(nameof(Status)); } } }
-	public string Usual { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(Status)); } } = "";
-	public string Elapsed { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(Status)); } } = "";
+	public StepState? State { get; set { if (Set(ref field, value)) { OnPropertyChanged(nameof(Glyph)); OnPropertyChanged(nameof(Status)); RowChanged(); } } }
+	public string Usual { get; set { if (Set(ref field, value)) { OnPropertyChanged(nameof(Status)); RowChanged(); } } } = "";
+	public string Elapsed { get; set { if (Set(ref field, value)) { OnPropertyChanged(nameof(Status)); RowChanged(); } } } = "";
 	public bool IsCurrent { get; set => Set(ref field, value); }
 	public string Note { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(Status)); } } = "";
 	public int Number { get; set => Set(ref field, value); }
@@ -27,8 +27,31 @@ public sealed partial class StepRow : Observable
 	// what the step is missing to run on its own ("" = nothing): DevBench for the steps in the game
 	public string Needs { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(Status)); } } = "";
 	// its last run in one line: when, how it ended, and whether its output is still current ("" = it never ran)
-	public string LastRun { get; set => Set(ref field, value); } = "";
-	public string LastKind { get; set => Set(ref field, value); } = "";
+	public string LastRun { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(Tip)); } } = "";
+	public string LastKind { get; set { if (Set(ref field, value)) RowChanged(); } } = "";
+	// the row's right side: how long the step took or usually takes, and one mark - how it stands in the run, else that its last
+	// output is out of date or its last run failed (in words in the row's tip)
+	public string Time => Elapsed != "" ? Elapsed : Usual;
+	public string TimeKind => State == StepState.Running ? "accent" : "muted";
+	public string Mark => Glyph != "" ? Glyph : LastKind switch { "warn" => Theme.Glyph("IssueNote"), "bad" => Theme.Glyph("Failed"), _ => "" };
+	public string MarkKind => State switch {
+		StepState.Running => "accent",
+		StepState.Done => "good",
+		StepState.Failed => "bad",
+		StepState.Stopped => "warn",
+		StepState.Skipped => "muted",
+		_ => LastKind,
+	};
+	public string Tip => LastRun == "" ? About : About + "\n\n" + LastRun;
+	public string MenuName => WindowWords.Format("Menu of {0}", Name);
+
+	void RowChanged()
+	{
+		OnPropertyChanged(nameof(Time));
+		OnPropertyChanged(nameof(TimeKind));
+		OnPropertyChanged(nameof(Mark));
+		OnPropertyChanged(nameof(MarkKind));
+	}
 	public bool Runs => On && !LeftOut && !UsesOld && !Hidden;
 	// while a step is dragged over this row: the line that shows where it would land (above or below it)
 	public bool DropAbove { get; set => Set(ref field, value); }
@@ -54,6 +77,7 @@ public sealed partial class StepRow : Observable
 		OnPropertyChanged(nameof(State));
 		OnPropertyChanged(nameof(Glyph));
 		OnPropertyChanged(nameof(LastKind));
+		RowChanged();
 	}
 }
 
@@ -65,6 +89,8 @@ public sealed record SetupItem(string Name, string File)
 
 public sealed record HistoryRow(string When, string Setup, string Took, string Verdict, bool Ok, string Folder)
 {
+	public string Kind => Ok ? "good" : "warn";
+
 	public override string ToString() => $"{When}, {Setup}, {(Took == "-" ? "" : Took + ", ")}{Verdict}";
 }
 
@@ -179,7 +205,7 @@ public sealed partial class MainViewModel : Observable
 	public bool GameRunning { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(GameText)); } }
 	public string Mo2Text => WindowWords.Word(Mo2Open ? "Mod Organizer open" : "Mod Organizer closed");
 	public string GameText => WindowWords.Word(GameRunning ? "Skyrim running" : "Skyrim not running");
-	public bool IsRunning { get; set { if (Set(ref field, value)) { OnPropertyChanged(nameof(ShowProgress)); OnPropertyChanged(nameof(ProgressBusy)); OnPropertyChanged(nameof(CanStart)); OnPropertyChanged(nameof(LastCardText)); OnPropertyChanged(nameof(WindowTitle)); MovesChanged(); } } }
+	public bool IsRunning { get; set { if (Set(ref field, value)) { OnPropertyChanged(nameof(ShowProgress)); OnPropertyChanged(nameof(ProgressBusy)); OnPropertyChanged(nameof(CanStart)); OnPropertyChanged(nameof(LastCardText)); OnPropertyChanged(nameof(WindowTitle)); MovesChanged(); RingChanged(); } } }
 	// START needs a setup that reads and no run going
 	public bool CanStart => !IsRunning && Setup != null;
 	// no moving bar while the run waits for the player: nothing is working then
@@ -218,6 +244,8 @@ public sealed partial class MainViewModel : Observable
 	{
 		OnPropertyChanged(nameof(MessageKind));
 		OnPropertyChanged(nameof(VerdictKind));
+		RingChanged();
+		_ = LoadPlan();
 		OnPropertyChanged(nameof(Mo2Open));
 		OnPropertyChanged(nameof(GameRunning));
 		// (their words too: the off-screen pictures draw the window again in another language without a restart)
@@ -228,20 +256,120 @@ public sealed partial class MainViewModel : Observable
 		}
 	}
 	// the whole run's share done (steps finished + the running step's part), for the taskbar button
-	public double RunProgress { get; set => Set(ref field, value); }
+	public double RunProgress { get; set { if (Set(ref field, value)) RingChanged(); } }
+
+	// ---- the ring and the line beside it: the whole run in one look. A run going: its share done and the time left; ended: what it
+	// took, in its verdict's color; none: how long the steps switched on usually take
+	bool Ended => !IsRunning && Clock != "";
+	public double RingValue => IsRunning || Ended ? RunProgress : 0;
+	public string RingKind => Ended ? VerdictKind : "";
+	public string RingText => IsRunning ? (LeftShort != "" ? LeftShort : Clock) : Ended ? Clock : _estimate > TimeSpan.Zero ? Long(_estimate) : Steps.Count(s => s.Runs).ToString(InvariantCulture);
+	public string RingUnder => IsRunning ? WindowWords.Word(LeftShort == "" ? "so far" : LeftAtLeast ? "left, at least" : "left") : Ended ? WindowWords.Word("in all") :
+		_estimate > TimeSpan.Zero ? WindowWords.F($"for {Steps.Count(s => s.Runs)} step(s)") : WindowWords.Word("step(s)");
+	public string RunLine => IsRunning ? string.Join(" \u00B7 ", new[] { StepOf, LeftShort == "" ? "" : WindowWords.Format("{0} so far", Clock), FinishAt }.Where(t => t != "")) : "";
+	string LeftShort { get; set { if (Set(ref field, value)) RingChanged(); } } = "";
+	bool LeftAtLeast { get; set { if (Set(ref field, value)) RingChanged(); } }
+	TimeSpan _estimate;
+
+	void RingChanged()
+	{
+		OnPropertyChanged(nameof(RingValue));
+		OnPropertyChanged(nameof(RingKind));
+		OnPropertyChanged(nameof(RingText));
+		OnPropertyChanged(nameof(RingUnder));
+		OnPropertyChanged(nameof(RunLine));
+	}
+
+	// ---- the Plan tab: what the next run will do, worked out away from the window's thread and only while that tab shows
+	public sealed record PlanCard(string Title, string Text, string Kind = "", string? More = null);
+	public IReadOnlyList<PlanCard> Plan { get; private set => Set(ref field, value); } = [];
+	public bool PlanShown { get; set { if (Set(ref field, value) && value && _planStale) _ = LoadPlan(); } }
+	bool _planStale = true;
+	int _planAsked;
+
+	async Task LoadPlan()
+	{
+		var asked = ++_planAsked;
+		_planStale = true;
+		if (Setup is not { } setup) {
+			Plan = [];
+			return;
+		}
+		if (App.Headless) {
+			Plan = DemoPlan;
+			return;
+		}
+		// a run goes by the plan it started with
+		if (!PlanShown || IsRunning) {
+			return;
+		}
+		// (a few ticks in a row are one look)
+		await Task.Delay(250);
+		if (asked != _planAsked) {
+			return;
+		}
+		var asItIs = setup.Clone();
+		IReadOnlyList<PlanCard> cards;
+		try {
+			cards = await Task.Run(() => PlanOf(RunPreview.Build(asItIs, Mo2Instance.Load(asItIs.Mo2Exe, asItIs.Mo2Instance), [.. asItIs.EnabledSteps])));
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or InvalidOperationException or NotSupportedException) {
+			cards = [new(WindowWords.Word("PLAN"), WindowWords.Format("What the next run will do could not be worked out: {0}", e.Message), "warn")];
+		}
+		if (asked == _planAsked) {
+			_planStale = false;
+			Plan = cards;
+		}
+	}
+
+	public static List<PlanCard> PlanOf(RunPreview a_p)
+	{
+		var cards = new List<PlanCard>();
+		if (a_p.OffForTheRun.Count > 0) {
+			cards.Add(new(WindowWords.Word("SWITCHED OFF FOR THE RUN"), WindowWords.F($"{a_p.OffForTheRun.Count} mod(s). A remade output is back on as soon as its tool is done, the rest when the run ends."),
+				More: string.Join("\n", a_p.OffForTheRun.Select(o => o.Mod))));
+		}
+		cards.Add(new(WindowWords.Word("STARTS THE GAME"), a_p.StartsTheGame.Count > 0 ? string.Join(", ", a_p.StartsTheGame) : WindowWords.Word("Not in this run.")));
+		if (a_p.Forecast is { } room) {
+			var disks = room.Disks.Where(d => d.Needs > 0).ToList();
+			var short_ = disks.Any(d => d.Free is { } free && free < d.Needs);
+			cards.Add(new(WindowWords.Word("DISK"), disks.Count == 0 ? WindowWords.Word("Not known yet: nothing was built here before.") :
+				string.Join("\n", disks.Select(d => d.Free is { } free ? WindowWords.F($"About {DiskForecast.Size(d.Needs)} needed on {d.Shown}, {DiskForecast.Size(free)} free.") : WindowWords.F($"About {DiskForecast.Size(d.Needs)} needed on {d.Shown}."))),
+				short_ ? "bad" : ""));
+		}
+		if (a_p.ClosesMo2) {
+			cards.Add(new(WindowWords.Word("MOD ORGANIZER"), WindowWords.Word("It is open: the run closes it, and opens it again for each tool.")));
+		}
+		if (a_p.UsesOld.Count > 0) {
+			cards.Add(new(WindowWords.Word("OLD OUTPUT USED"), string.Join(", ", a_p.UsesOld.Select(u => u.Name)), "warn"));
+		}
+		if (a_p.ReplacedForGood.Count > 0) {
+			cards.Add(new(WindowWords.Word("KEPT OFF AFTER THE RUN"), string.Join(", ", a_p.ReplacedForGood)));
+		}
+		if (a_p.CommandsBefore.Count + a_p.CommandsAfter.Count > 0) {
+			cards.Add(new(WindowWords.Word("COMMANDS"), WindowWords.F($"{a_p.CommandsBefore.Count + a_p.CommandsAfter.Count} command(s) of this setup run on this PC."), "warn",
+				string.Join("\n", a_p.CommandsBefore.Concat(a_p.CommandsAfter))));
+		}
+		return cards;
+	}
+
+	// the off-screen pictures' plan
+	static List<PlanCard> DemoPlan => [
+		new(WindowWords.Word("SWITCHED OFF FOR THE RUN"), WindowWords.F($"{11} mod(s). A remade output is back on as soon as its tool is done, the rest when the run ends.")),
+		new(WindowWords.Word("STARTS THE GAME"), "Shader caches, Clean save, Final save"),
+		new(WindowWords.Word("DISK"), WindowWords.F($"About {"41.0 GB"} needed on {"D:"}, {"212.0 GB"} free."))];
 	// what the taskbar draws: the share done, at least a visible piece while it waits, all of it when it is red
 	public double TaskbarValue { get; set => Set(ref field, value); }
 	public System.Windows.Shell.TaskbarItemProgressState TaskbarState { get; set => Set(ref field, value); }
-	public string Clock { get; set => Set(ref field, value); } = "";
+	public string Clock { get; set { if (Set(ref field, value)) RingChanged(); } } = "";
 	public string Left { get; set => Set(ref field, value); } = "";
 	// when the run should be done, by the steps' usual times ("done about 21:40"; "" when not known): beside the clock, in the
 	// title the taskbar button shows, and in the notification-area icon's tip
-	public string FinishAt { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(WindowTitle)); } } = "";
+	public string FinishAt { get; set { if (Set(ref field, value)) { OnPropertyChanged(nameof(WindowTitle)); OnPropertyChanged(nameof(RunLine)); } } } = "";
 
 	// the clock time in the player's own way of writing it (24 hours or AM / PM)
 	public static string DoneAbout(DateTime a_at) => WindowWords.Format("done about {0}", a_at.ToString("t", System.Globalization.CultureInfo.CurrentCulture));
 	public string Verdict { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(VerdictLine)); } } = "";
-	public string VerdictKind { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(VerdictLine)); } } = "";
+	public string VerdictKind { get; set { if (Set(ref field, value)) { OnPropertyChanged(nameof(VerdictLine)); RingChanged(); } } } = "";
 	public string Waiting { get; set { if (Set(ref field, value)) { OnPropertyChanged(nameof(ShowProgress)); OnPropertyChanged(nameof(ProgressBusy)); OnPropertyChanged(nameof(WindowTitle)); } } } = "";
 	public string Interrupted { get; set => Set(ref field, value); } = "";
 	public string Message { get; set => Set(ref field, value); } = "";
@@ -270,7 +398,7 @@ public sealed partial class MainViewModel : Observable
 	public bool Roomy { get; set => Set(ref field, value); } = true;
 	Journal? _summaryOf;
 	// "step 6 of 13" beside the clock while a run goes
-	public string StepOf { get; set => Set(ref field, value); } = "";
+	public string StepOf { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(RunLine)); } } = "";
 
 	// The first start, step by step (shown until a setup has run once): what to press next, and what each press does. A
 	// new modder follows it without the readme; anyone else sees it once
@@ -292,7 +420,7 @@ public sealed partial class MainViewModel : Observable
 			(WindowWords.Word("Make a setup"), WindowWords.Word("Press New setup and pick your Mod Organizer and the profile you play. Its steps are found from Mod Organizer's Executables list, and Find my tools names any tool that is missing.")),
 			(WindowWords.Word("Check it"), WindowWords.Word("Press Check (F5). Every tool and setting is looked at, and whatever would stop a run is named with what to do about it.")),
 			(WindowWords.Word("Try a dry run"), WindowWords.Word("Press Dry run to see what a run would switch off, what it would build and the room it needs on disk. Nothing is started and nothing is changed.")),
-			(WindowWords.Word("Start"), WindowWords.Word("Press START. Before a setup's first run it lists your tools, each to set up once (Tools, at the top, any time later). Then leave the PC to it: the tools run in order, each output is switched on as it is built, and your profile is put back when the run ends - after a Stop or a failure too.")),
+			(WindowWords.Word("Start"), WindowWords.Word("Press START. Before a setup's first run it lists your tools, each to set up once (Tools, on the left, any time later). Then leave the PC to it: the tools run in order, each output is switched on as it is built, and your profile is put back when the run ends - after a Stop or a failure too.")),
 		];
 		return steps.Select((s, i) => new GuideRow(i < next ? Theme.Glyph("Done") : (i + 1).ToString(InvariantCulture), s.Title, s.Text, i < next ? "good" : i == next ? "" : "muted")).ToList();
 	}
@@ -918,6 +1046,9 @@ public sealed partial class MainViewModel : Observable
 		var total = Steps.Where(s => s.Runs).Select(s => _usual.TryGetValue(s.Key, out var t) ? t : TimeSpan.Zero).Aggregate(TimeSpan.Zero, (a, b) => a + b);
 		var unknown = Steps.Count(s => s.Runs && !_usual.ContainsKey(s.Key));
 		EstimateText = total == TimeSpan.Zero ? "" : WindowWords.Format("about {0}", Long(total)) + (unknown > 0 ? WindowWords.Format(" + {0} step(s) never timed", unknown) : "");
+		_estimate = total;
+		RingChanged();
+		_ = LoadPlan();
 	}
 
 	// A time for the eye. It is rounded to whole minutes before the hour is split off (59.6 minutes is an hour, never "60m"),
@@ -953,6 +1084,9 @@ public sealed partial class MainViewModel : Observable
 		Summary = null;
 		_summaryOf = null;
 		StepOf = "";
+		// (an ended run's clock would read as this one's)
+		Clock = Left = LeftShort = FinishAt = "";
+		RunProgress = 0;
 		TaskbarState = System.Windows.Shell.TaskbarItemProgressState.None;
 		NowTitle = WindowWords.Word("Ready");
 		var on = Steps.Count(s => s.Runs);
@@ -1076,6 +1210,8 @@ public sealed partial class MainViewModel : Observable
 		// finish time is promised
 		var partial = ahead.Any(s => !usual.ContainsKey(s.Key));
 		Left = IsRunning && leftT > TimeSpan.Zero ? WindowWords.Format(partial ? "at least {0} left" : "about {0} left", Long(leftT)) : "";
+		LeftShort = Left == "" ? "" : Long(leftT);
+		LeftAtLeast = partial;
 		FinishAt = IsRunning && leftT > TimeSpan.Zero && !partial ? DoneAbout(DateTime.Now + leftT) : "";
 		StepOf = IsRunning && cur != null ? WindowWords.F($"step {_run.Steps.IndexOf(cur) + 1} of {steps}") : "";
 		// a run that ended is summed up once (its record is the same object until its file changes)
@@ -1279,7 +1415,7 @@ public sealed partial class MainViewModel : Observable
 			return false;
 		}
 		if (!OfferTools(setup, tools)) {
-			Say("Not started. Your tools can be set up any time: Tools, at the top of the window.", "");
+			Say("Not started. Your tools can be set up any time: Tools, on the left of the window.", "");
 			return false;
 		}
 		UiState.Set(key, true);
@@ -1979,6 +2115,7 @@ public sealed partial class MainViewModel : Observable
 			s.Usual = Short(TimeSpan.FromMinutes(Usual(s)));
 			s.Note = "";
 			s.Elapsed = "";
+			s.IsCurrent = i == cur;
 			if (s.Key == "shaders") {
 				s.State = StepState.Skipped;
 				s.Note = "skipped: the shader mods and their settings did not change";
@@ -2019,6 +2156,9 @@ public sealed partial class MainViewModel : Observable
 		Clock = Long(TimeSpan.FromMinutes(spent));
 		// (in the window's words, as a real run says them: the pictures in another language show what a player sees)
 		Left = WindowWords.Format("about {0} left", Long(TimeSpan.FromMinutes(left)));
+		LeftShort = Long(TimeSpan.FromMinutes(left));
+		LeftAtLeast = false;
+		RunProgress = cur < 0 ? 0 : (cur + Progress) / Steps.Count;
 		FinishAt = DoneAbout(new DateTime(2026, 10, 27, 20, 0, 0, DateTimeKind.Local).AddMinutes(spent + left));
 		Verdict = "";
 		Mo2Open = a_waiting || current == "xlodgen";
@@ -2063,6 +2203,7 @@ public sealed partial class MainViewModel : Observable
 			if (!after) {
 				at += took;
 			}
+			s.IsCurrent = false;
 			s.State = j.Steps[^1].State;
 			s.Elapsed = after ? "" : Short(took);
 			s.Note = j.Steps[^1].Note;
@@ -2076,7 +2217,8 @@ public sealed partial class MainViewModel : Observable
 		Waiting = "";
 		StepOf = "";
 		Clock = Long(at - start);
-		Left = FinishAt = "";
+		Left = LeftShort = FinishAt = "";
+		RunProgress = a_failed ? j.Steps.Count(s => s.State == StepState.Done) / (double)j.Steps.Count : 1;
 		Verdict = j.Verdict;
 		VerdictKind = a_failed ? "bad" : "good";
 		RetryFrom = a_failed ? "dyndolod" : "";
@@ -2094,6 +2236,9 @@ public sealed partial class MainViewModel : Observable
 		DemoReady();
 		Steps.Clear();
 		EstimateText = "";
+		_estimate = TimeSpan.Zero;
+		Plan = [];
+		RingChanged();
 		Summary = null;
 		RetryFrom = "";
 		NowActivity = WindowWords.Word("Make a setup first (New setup).");
@@ -2107,6 +2252,7 @@ public sealed partial class MainViewModel : Observable
 		ClearLastRuns();
 		foreach (var s in Steps) {
 			s.Usual = Short(_usual[s.Key]);
+			s.IsCurrent = false;
 			s.State = null;
 			s.Elapsed = "";
 			s.Note = "";
@@ -2114,7 +2260,7 @@ public sealed partial class MainViewModel : Observable
 		Estimate();
 		ShowReady();
 		Waiting = "";
-		Clock = Left = FinishAt = Verdict = "";
+		Clock = Left = LeftShort = FinishAt = Verdict = "";
 		Progress = 0;
 		Mo2Open = false;
 		GameRunning = false;
