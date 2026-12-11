@@ -19,6 +19,8 @@ public sealed class Ring : FrameworkElement
 	public Brush? Track { get => (Brush?)GetValue(TrackProperty); set => SetValue(TrackProperty, value); }
 	public Brush? Fill { get => (Brush?)GetValue(FillProperty); set => SetValue(FillProperty, value); }
 
+	double Share => double.IsNaN(Value) ? 0 : Math.Clamp(Value, 0, 1);
+
 	// where a share ends on a ring of this radius around a_middle
 	public static Point EndOf(double a_share, Point a_middle, double a_radius)
 	{
@@ -34,7 +36,7 @@ public sealed class Ring : FrameworkElement
 		}
 		var middle = new Point(ActualWidth / 2, ActualHeight / 2);
 		a_dc.DrawEllipse(null, new Pen(Track, Thickness), middle, radius, radius);
-		var share = double.IsNaN(Value) ? 0 : Math.Clamp(Value, 0, 1);
+		var share = Share;
 		if (share <= 0) {
 			return;
 		}
@@ -60,6 +62,6 @@ public sealed class Ring : FrameworkElement
 	{
 		protected override string GetClassNameCore() => nameof(Ring);
 		protected override System.Windows.Automation.Peers.AutomationControlType GetAutomationControlTypeCore() => System.Windows.Automation.Peers.AutomationControlType.Image;
-		protected override string GetItemStatusCore() => $"{Math.Clamp(((Ring)Owner).Value, 0, 1) * 100:0}%";
+		protected override string GetItemStatusCore() => $"{((Ring)Owner).Share * 100:0}%";
 	}
 }

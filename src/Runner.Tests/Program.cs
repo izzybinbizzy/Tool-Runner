@@ -9522,6 +9522,20 @@ public static class Program
 			Directory.Delete(kept, true);
 			ToolRunner.App.UiState.Save();
 			Check(!ToolRunner.App.UiState.Unsaved && JsonNode.Parse(File.ReadAllText(kept))!["test.width"]!.GetValue<double>() == 900, "and the next write puts it in the file");
+			// held by another program when it is first read: what it keeps is not known, so nothing is written over it until it
+			// reads - and then what it kept is still there, with what was set since
+			File.WriteAllText(kept, """{ "test.width": 640, "test.font": "Cinzel" }""");
+			ToolRunner.App.UiState.FileForTests = kept;
+			using (File.Open(kept, FileMode.Open, FileAccess.Read, FileShare.None)) {
+				Equal(null, ToolRunner.App.UiState.Number("test.width"), "a file that is held gives nothing");
+				ToolRunner.App.UiState.Set("test.width", 900);
+				ToolRunner.App.UiState.Save();
+				Check(ToolRunner.App.UiState.Unsaved, "and nothing is written over it");
+			}
+			ToolRunner.App.UiState.Save();
+			var both = JsonNode.Parse(File.ReadAllText(kept))!;
+			Check(both["test.width"]!.GetValue<double>() == 900 && both["test.font"]!.ToString() == "Cinzel", "once it reads, what it kept stays beside what was set since: " + both.ToJsonString());
+			Equal("Cinzel", ToolRunner.App.UiState.Text("test.font"), "and the window knows it again");
 			// The closing window's last write is made on a worker: tried, and tried once more when the disk refused. After it
 			// the program's end leaves the file alone - its own write would be made on the window's thread
 			Check(!ToolRunner.App.UiState.WrittenAtClose, "(no window has made its last write yet)");

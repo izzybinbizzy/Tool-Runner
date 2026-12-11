@@ -14,6 +14,8 @@ public static class UiState
 	static JsonObject? s_state;
 	// something is kept that the file does not hold yet / a write of it is on its way / a write is under way this moment
 	static bool s_unsaved, s_queued, s_writing;
+	// the file is there and another program held it when it was first read: what it keeps is not known yet
+	static bool s_unread;
 	// the closing window has made its last write, and its one more try (SaveAtClose)
 	static bool s_closed;
 	// a width and a height kept together are one write
@@ -69,6 +71,7 @@ public static class UiState
 				s_unsaved = false;
 				s_closed = false;
 				s_removed = false;
+				s_unread = false;
 			}
 		}
 	}
@@ -86,9 +89,39 @@ public static class UiState
 			if (System.IO.File.Exists(File) && JsonNode.Parse(Files.ReadShared(File), documentOptions: JsonRead.Plain) is JsonObject read) {
 				s_state = read;
 			}
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) {
+		} catch (JsonException) {
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			s_unread = true;
 		}
 		return s_state;
+	}
+
+	// What a file that was held at the start keeps, taken in before anything is written over it: the sizes, the font and
+	// the rest would be gone for good, replaced by the one thing that changed since. What was set since stands. False: still held
+	static bool TakeIn()
+	{
+		lock (Gate) {
+			if (!s_unread) {
+				return true;
+			}
+		}
+		JsonObject? kept = null;
+		try {
+			kept = System.IO.File.Exists(File) ? JsonNode.Parse(Files.ReadShared(File), documentOptions: JsonRead.Plain) as JsonObject : null;
+		} catch (JsonException) {
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return false;
+		}
+		lock (Gate) {
+			s_unread = false;
+			var state = State();
+			foreach (var (key, value) in kept ?? []) {
+				if (!state.ContainsKey(key)) {
+					state[key] = value?.DeepClone();
+				}
+			}
+		}
+		return true;
 	}
 
 	public static double? Number(string a_key)
@@ -150,9 +183,10 @@ public static class UiState
 	{
 		lock (Disk) {
 			byte[] text;
+			var known = TakeIn();
 			lock (Gate) {
 				s_queued = false;
-				if (!s_unsaved) {
+				if (!s_unsaved || !known) {
 					return;
 				}
 				s_unsaved = false;
