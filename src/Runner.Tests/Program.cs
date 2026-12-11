@@ -5749,6 +5749,47 @@ public static class Program
 		}
 	}
 
+	// "Settings > Game steps > Character to load" in a message or a refusal's advice: the page is one the window has, and the
+	// setting it names stands on that page
+	static void T_AdviceNamesThePageASettingIsOn()
+	{
+		var app = Path.Combine(Path.GetDirectoryName(SourceDir())!, "Runner.App");
+		var panel = File.ReadAllLines(Path.Combine(app, "SettingsPanel.cs"));
+		var pages = panel.SelectMany(l => System.Text.RegularExpressions.Regex.Matches(l, "(\\w+) = Page\\(\"([^\"]+)\"\\)")).ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value);
+		Check(pages.Count == 10, $"the settings' pages are read off the window's source: {pages.Count}");
+		var on = new List<(string Label, string Page)>();
+		var now = "";
+		foreach (var line in panel) {
+			if (System.Text.RegularExpressions.Regex.Match(line, "\\bstack = (\\w+);") is { Success: true } moved) {
+				now = pages.GetValueOrDefault(moved.Groups[1].Value, now);
+			}
+			string Of(string a_panel) => a_panel == "stack" ? now : pages.GetValueOrDefault(a_panel, "");
+			foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(line, "\\b(?:Field|Choice)\\((\\w+), apply, \"([^\"]+)\"")) {
+				on.Add((m.Groups[2].Value, Of(m.Groups[1].Value)));
+			}
+			if (System.Text.RegularExpressions.Regex.Match(line, "^\\s*CharacterChoice\\((\\w+), apply") is { Success: true } who) {
+				on.Add(("Character to load", Of(who.Groups[1].Value)));
+			}
+		}
+		Check(on.Count > 25 && on.Contains(("Character to load", "Game steps")) && on.Contains(("Scratch folder (emptied after a run)", "Advanced")), $"each setting with its page: {on.Count}");
+		var seen = 0;
+		foreach (var file in new[] { SourceDir(), app }.SelectMany(d => Directory.EnumerateFiles(d, "*.cs", SearchOption.AllDirectories)).Where(f => !System.Text.RegularExpressions.Regex.IsMatch(f, @"\\(obj|bin)\\"))) {
+			foreach (var line in File.ReadLines(file).Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal))) {
+				foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(line, "Settings > ([A-Z][a-z]+(?: steps)?)( > )?(.*)")) {
+					var (page, rest) = (m.Groups[1].Value, m.Groups[3].Value);
+					Check(pages.ContainsValue(page), $"{Path.GetFileName(file)} names a page the settings do not have: {m.Value}");
+					seen++;
+					if (m.Groups[2].Success) {
+						var quoted = System.Text.RegularExpressions.Regex.Match(rest, "^\\\\\"([^\\\\\"]+)\\\\\"");
+						var named = on.Where(o => quoted.Success ? o.Label.StartsWith(quoted.Groups[1].Value, StringComparison.Ordinal) : rest.StartsWith(System.Text.RegularExpressions.Regex.Replace(o.Label, " \\(.*", ""), StringComparison.Ordinal)).ToList();
+						Check(named.Count == 0 || named.Any(o => o.Page == page), $"{Path.GetFileName(file)} sends the player to the wrong page: {m.Value} - it is on {string.Join(" / ", named.Select(o => o.Page))}");
+					}
+				}
+			}
+		}
+		Check(seen > 20, $"the advice was read: {seen}");
+	}
+
 	// the languages packed into the program are the language files, every one, byte for byte, each found by its name (names
 	// with letters of other alphabets too) - and nothing else is in the pack
 	static void T_ThePackedLanguagesAreTheLanguageFiles()

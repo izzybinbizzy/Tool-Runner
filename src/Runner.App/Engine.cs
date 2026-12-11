@@ -37,7 +37,7 @@ public static class AppPaths
 	static string Resolve()
 	{
 		try {
-			// a data folder beside the program whose data moved (Settings > Keep data through updates): the place it moved to,
+			// a data folder beside the program whose data moved (Settings > Program > Keep data through updates): the place it moved to,
 			// whatever is left of the old one removed
 			foreach (var name in Brand.AllNames) {
 				var old = Path.Combine(AppContext.BaseDirectory, name + " Data");
