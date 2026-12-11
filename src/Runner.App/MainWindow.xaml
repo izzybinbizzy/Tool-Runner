@@ -65,10 +65,11 @@
           <Button Content="_New setup" Style="{StaticResource Ghost}" Margin="10,0,0,0" Click="NewSetup_Click" ToolTip="Make a setup for an MO2 profile (Ctrl+N)"
                   IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}" AutomationProperties.AcceleratorKey="Ctrl+N"/>
         </StackPanel>
-        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
-          <TextBlock Text="TOOL RUNNER" Style="{StaticResource H1}" VerticalAlignment="Center"/>
-          <Image Source="{DynamicResource Logo}" Width="30" Height="30" Margin="12,0,0,0" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Tool Runner"/>
-        </StackPanel>
+        <DockPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+          <Image DockPanel.Dock="Right" Source="{DynamicResource Logo}" Width="30" Height="30" Margin="12,0,0,0" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Tool Runner"/>
+          <!-- (drawn smaller where a bigger text leaves it too little room, never cut) -->
+          <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Right"><TextBlock Text="TOOL RUNNER" Style="{StaticResource H1}"/></Viewbox>
+        </DockPanel>
       </Grid>
     </Border>
 
@@ -77,7 +78,7 @@
       <Border Background="{DynamicResource BannerBad}" BorderBrush="{DynamicResource Bad}" BorderThickness="0,0,0,1" Padding="20,10"
               Visibility="{Binding Interrupted, Converter={StaticResource NotEmpty}}">
         <DockPanel>
-          <Button DockPanel.Dock="Right" Content="_Put the profile back" Style="{StaticResource Primary}" Command="{Binding RestoreCommand}"
+          <Button DockPanel.Dock="Right" Content="_Put the profile back" Style="{StaticResource Primary}" Command="{Binding RestoreCommand}" VerticalAlignment="Center"
                   AutomationProperties.HelpText="Puts every output and the load order back as before the run that did not finish"/>
           <TextBlock Text="{Binding Interrupted}" Foreground="{DynamicResource Text}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,16,0"/>
         </DockPanel>
@@ -85,10 +86,10 @@
       <Border Background="{DynamicResource Panel2}" BorderBrush="{DynamicResource Accent}" BorderThickness="0,0,0,1" Padding="20,10"
               Visibility="{Binding NewVersion, Converter={StaticResource NotEmpty}}">
         <DockPanel>
-          <Button DockPanel.Dock="Right" Content="Not now" Style="{StaticResource Ghost}" Command="{Binding SetAsideNewVersionCommand}" Margin="8,0,0,0"
+          <Button DockPanel.Dock="Right" Content="Not now" Style="{StaticResource Ghost}" Command="{Binding SetAsideNewVersionCommand}" Margin="8,0,0,0" VerticalAlignment="Center"
                   AutomationProperties.HelpText="Not mentioned again until a newer version is out"/>
-          <Button DockPanel.Dock="Right" Content="Op_en the download page" Style="{StaticResource Ghost}" Command="{Binding OpenNewVersionCommand}" Margin="8,0,0,0"/>
-          <Button DockPanel.Dock="Right" Content="Download and _install" Style="{StaticResource Primary}" Click="InstallNew_Click"
+          <Button DockPanel.Dock="Right" Content="Op_en the download page" Style="{StaticResource Ghost}" Command="{Binding OpenNewVersionCommand}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+          <Button DockPanel.Dock="Right" Content="Download and _install" Style="{StaticResource Primary}" Click="InstallNew_Click" VerticalAlignment="Center"
                   Visibility="{Binding CanInstallNew, Converter={StaticResource Vis}}"
                   ToolTip="Takes the new version from its GitHub release, checks it, and puts it in place of this one. The setups, run records and backups are not touched."/>
           <TextBlock Text="{Binding NewVersion}" Foreground="{DynamicResource Text}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,16,0"/>
@@ -110,19 +111,21 @@
                   ToolTip="A small window for a second screen: the step, the clock, the progress bar and Stop. The main window waits on the taskbar until its Main window button (Ctrl+J)" AutomationProperties.AcceleratorKey="Ctrl+J">
             <Button.Tag><Geometry>M4,7 H20 V17 H4 Z</Geometry></Button.Tag>
           </Button>
-          <Button DockPanel.Dock="Top" x:Name="RailRun" Content="Run" Style="{StaticResource Rail}" Click="RailRun_Click" Background="{DynamicResource HoverFill}"
+          <ScrollViewer DockPanel.Dock="Top" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False"><StackPanel>
+          <Button x:Name="RailRun" Content="Run" Style="{StaticResource Rail}" Click="RailRun_Click" Background="{DynamicResource HoverFill}"
                   ToolTip="The steps and the run. Closes the Settings and History windows">
             <Button.Tag><Geometry>M8,5 L18,12 L8,19 Z</Geometry></Button.Tag>
           </Button>
-          <Button DockPanel.Dock="Top" Content="T_ools" Style="{StaticResource Rail}" Click="Tools_Click" ToolTip="Set up each tool of this setup, check them, or try a dry run">
+          <Button Content="T_ools" Style="{StaticResource Rail}" Click="Tools_Click" ToolTip="Set up each tool of this setup, check them, or try a dry run">
             <Button.Tag><Geometry>M20,7.5 A4.5,4.5 0 0 1 14,11.5 L7,18.5 A1.8,1.8 0 0 1 4.5,16 L11.5,9 A4.5,4.5 0 0 1 15.5,3 L13.5,6 L17,9.5 Z</Geometry></Button.Tag>
           </Button>
-          <Button DockPanel.Dock="Top" Content="History" Style="{StaticResource Rail}" Click="History_Click" ToolTip="Past runs and their logs" AutomationProperties.AcceleratorKey="Ctrl+H">
+          <Button Content="History" Style="{StaticResource Rail}" Click="History_Click" ToolTip="Past runs and their logs" AutomationProperties.AcceleratorKey="Ctrl+H">
             <Button.Tag><Geometry>M12,4 A8,8 0 1 1 11.99,4 Z M12,7.5 V12 L15.5,14</Geometry></Button.Tag>
           </Button>
-          <Button DockPanel.Dock="Top" Content="_Settings" Style="{StaticResource Rail}" Click="Settings_Click" ToolTip="The settings of this setup and of the program (Ctrl+,)" AutomationProperties.AcceleratorKey="Ctrl+Comma">
+          <Button Content="_Settings" Style="{StaticResource Rail}" Click="Settings_Click" ToolTip="The settings of this setup and of the program (Ctrl+,)" AutomationProperties.AcceleratorKey="Ctrl+Comma">
             <Button.Tag><Geometry>M4,8 H13 M17,8 H20 M15,6 A2,2 0 1 1 14.99,6 Z M4,16 H7 M11,16 H20 M9,14 A2,2 0 1 1 8.99,14 Z</Geometry></Button.Tag>
           </Button>
+          </StackPanel></ScrollViewer>
         </DockPanel>
       </Border>
 
@@ -149,7 +152,7 @@
                    Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="16" Panel.ZIndex="1" IsHitTestVisible="False"
                    Visibility="{Binding Steps.Count, Converter={StaticResource ZeroVis}}"/>
         <ListBox x:Name="StepList" ItemsSource="{Binding Steps}" SelectedItem="{Binding SelectedStep}" Background="Transparent" Padding="0"
-                 BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Grid.IsSharedSizeScope="True"
                  AutomationProperties.Name="Steps" PreviewKeyDown="StepList_KeyDown" ButtonBase.Click="StepOn_Click"
                  AllowDrop="True" PreviewMouseLeftButtonDown="StepList_Press" PreviewMouseMove="StepList_Drag" PreviewMouseLeftButtonUp="StepList_Release"
                  DragOver="StepList_DragOver" DragLeave="StepList_DragLeave" Drop="StepList_Drop" MouseDoubleClick="StepList_DoubleClick">
@@ -174,6 +177,8 @@
               <MenuItem Header="Move _down" Click="Down_Click" IsEnabled="{Binding CanMoveDown}"/>
             </ContextMenu>
           </ListBox.ContextMenu>
+          <!-- (a dozen rows: each as wide as the list, where rows made on demand keep the width of the widest one seen) -->
+          <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
           <ListBox.ItemContainerStyle>
             <!-- the card: the picked step and the one that runs have the accent's edge -->
             <Style TargetType="ListBoxItem">
@@ -215,16 +220,16 @@
               <Grid ToolTip="{Binding Tip}">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto"/>
-                  <ColumnDefinition Width="26"/>
+                  <ColumnDefinition Width="Auto" MinWidth="26" SharedSizeGroup="StepNumber"/>
                   <ColumnDefinition Width="*"/>
-                  <ColumnDefinition Width="Auto"/>
-                  <ColumnDefinition Width="24"/>
+                  <ColumnDefinition Width="Auto" SharedSizeGroup="StepTime"/>
+                  <ColumnDefinition Width="Auto" MinWidth="24" SharedSizeGroup="StepMark"/>
                   <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <CheckBox Grid.Column="0" Style="{StaticResource Switch}" IsChecked="{Binding On}" VerticalAlignment="Center" Margin="0,0,8,0"
                           IsEnabled="{Binding DataContext.IsRunning, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource Not}}"
                           AutomationProperties.Name="{Binding TickName}" IsTabStop="False"/>
-                <TextBlock Grid.Column="1" Text="{Binding Number}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{Binding Number}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
                   <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                   <TextBlock Text="{x:Static local:WindowWords.RowLeftOut}" Style="{StaticResource MutedText}" TextWrapping="Wrap"
@@ -238,8 +243,8 @@
                              Foreground="{Binding State, Converter={StaticResource StateBrush}}"
                              Visibility="{Binding Note, Converter={StaticResource NotEmpty}}"/>
                 </StackPanel>
-                <TextBlock Grid.Column="3" Text="{Binding Time}" Foreground="{Binding TimeKind, Converter={StaticResource KindBrush}}" FontSize="{DynamicResource SizeSmall}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                <TextBlock Grid.Column="4" Text="{Binding Mark}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                <TextBlock Grid.Column="3" Text="{Binding Time}" Foreground="{Binding TimeKind, Converter={StaticResource KindBrush}}" FontSize="{DynamicResource SizeSmall}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0,0,0"/>
+                <TextBlock Grid.Column="4" Text="{Binding Mark}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="3,0"
                            Foreground="{Binding MarkKind, Converter={StaticResource KindBrush}}"/>
                 <Button Grid.Column="5" Style="{StaticResource More}" VerticalAlignment="Center" AutomationProperties.Name="{Binding MenuName}" IsTabStop="False"/>
                 <Border Grid.ColumnSpan="6" Height="2" VerticalAlignment="Top" Margin="0,-9,0,0" Background="{DynamicResource Accent}" IsHitTestVisible="False"
@@ -286,7 +291,8 @@
                              Visibility="{Binding ShowProgress, Converter={StaticResource Vis}}"/>
                 <!-- the space sits right of and under each item, so a row that wraps starts flush left -->
                 <WrapPanel Orientation="Horizontal" Margin="0,12,0,-8">
-                  <Button x:Name="StartButton" Style="{StaticResource Primary}" Command="{Binding StartCommand}" IsEnabled="{Binding CanStart}" Margin="0,0,10,8"
+                  <Button x:Name="StartButton" Style="{StaticResource Primary}" Command="{Binding StartCommand}" IsEnabled="{Binding CanRun}" Margin="0,0,10,8"
+                          Visibility="{Binding IsRunning, Converter={StaticResource HideWhen}}"
                           ToolTip="Run every ticked step (Ctrl+Enter)" AutomationProperties.Name="Start" AutomationProperties.AcceleratorKey="Ctrl+Enter">
                     <TextBlock Text="START" Foreground="{DynamicResource OnAccent}"/>
                   </Button>
@@ -313,7 +319,7 @@
             <Border Margin="0,14,0,0" Padding="14" CornerRadius="{DynamicResource GuidedBoxCorner}" Background="{DynamicResource GuidedFill}" BorderBrush="{DynamicResource Accent}" BorderThickness="1"
                     Visibility="{Binding Waiting, Converter={StaticResource NotEmpty}}">
               <DockPanel>
-                <Button DockPanel.Dock="Right" Content="_Done" Style="{StaticResource Primary}" Command="{Binding ContinueCommand}" Margin="12,0,0,0"
+                <Button DockPanel.Dock="Right" Content="_Done" Style="{StaticResource Primary}" Command="{Binding ContinueCommand}" Margin="12,0,0,0" VerticalAlignment="Center"
                         Visibility="{Binding WaitingInGame, Converter={StaticResource Vis}}"/>
                 <StackPanel>
                   <TextBlock Text="TO DO IN THE GAME" Style="{StaticResource H2}" Margin="0,0,0,4" Visibility="{Binding WaitingInGame, Converter={StaticResource Vis}}"/>
@@ -328,15 +334,15 @@
             <!-- the run that ended, in a few rows: what finished, what it built, what to do next (held to a few lines so the log keeps its room) -->
             <ScrollViewer x:Name="SummaryScroll" MaxHeight="172" Margin="0,10,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                           Visibility="{Binding HasSummary, Converter={StaticResource Vis}}" Focusable="True" IsTabStop="True" AutomationProperties.Name="What the run did">
-              <ItemsControl ItemsSource="{Binding SummaryRows}" Focusable="False" AutomationProperties.Name="What the run did">
+              <ItemsControl ItemsSource="{Binding SummaryRows}" Focusable="False" Grid.IsSharedSizeScope="True" AutomationProperties.Name="What the run did">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
                     <Grid Margin="0,2">
                       <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="104"/>
+                        <ColumnDefinition Width="Auto" MinWidth="104" SharedSizeGroup="SummaryLabel"/>
                         <ColumnDefinition Width="*"/>
                       </Grid.ColumnDefinitions>
-                      <TextBlock Text="{Binding Label}" Style="{StaticResource MutedText}" FontSize="{DynamicResource SizeBody}"/>
+                      <TextBlock Text="{Binding Label}" Style="{StaticResource MutedText}" FontSize="{DynamicResource SizeBody}" Margin="0,0,12,0"/>
                       <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap"/>
                     </Grid>
                   </DataTemplate>
@@ -348,8 +354,13 @@
         </ScrollViewer>
         <!-- the tabs; what belongs to the log stands on their right while the log is shown -->
         <Border x:Name="LogHead" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Margin="0,0,0,10">
-          <DockPanel>
-            <StackPanel x:Name="LogTools" DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,0,4">
+          <local:TabsLine>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+              <RadioButton x:Name="TabLog" GroupName="Stage" Content="Log" Style="{StaticResource Tab}"/>
+              <RadioButton x:Name="TabPlan" GroupName="Stage" Content="Plan" Style="{StaticResource Tab}"/>
+              <RadioButton x:Name="TabLast" GroupName="Stage" Content="Last runs" Style="{StaticResource Tab}"/>
+            </StackPanel>
+            <StackPanel x:Name="LogTools" Orientation="Horizontal" Margin="0,0,0,4">
               <CheckBox x:Name="LogDetailed" Content="Detailed" IsChecked="{Binding DetailedLog}" Margin="0,0,14,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
                         ToolTip="Every line of the run, for finding a fault. Unticked: the run step by step in plain words."/>
               <CheckBox x:Name="Follow" Content="Follow" IsChecked="True" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
@@ -357,12 +368,7 @@
               <Button x:Name="LogPop" Content="Pop ou_t" Style="{StaticResource Ghost}" Click="LogPop_Click" Margin="10,0,0,0" Padding="12,4"
                       ToolTip="The log in a separate window: size it, move it to another screen (Ctrl+L)" AutomationProperties.AcceleratorKey="Ctrl+L"/>
             </StackPanel>
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
-              <RadioButton x:Name="TabLog" GroupName="Stage" Content="Log" Style="{StaticResource Tab}"/>
-              <RadioButton x:Name="TabPlan" GroupName="Stage" Content="Plan" Style="{StaticResource Tab}"/>
-              <RadioButton x:Name="TabLast" GroupName="Stage" Content="Last runs" Style="{StaticResource Tab}"/>
-            </StackPanel>
-          </DockPanel>
+          </local:TabsLine>
         </Border>
         <Grid>
           <local:LogView x:Name="LogBox" FontFamily="{DynamicResource MonoFont}" FontSize="{DynamicResource SizeLog}"
@@ -395,15 +401,15 @@
         <Border Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="{Binding HasGuide, Converter={StaticResource Vis}}">
           <StackPanel>
             <TextBlock Text="GETTING STARTED" Style="{StaticResource H2}" Margin="0,0,0,6"/>
-            <ItemsControl ItemsSource="{Binding Guide}" Focusable="False" AutomationProperties.Name="Getting started">
+            <ItemsControl ItemsSource="{Binding Guide}" Focusable="False" Grid.IsSharedSizeScope="True" AutomationProperties.Name="Getting started">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
                   <Grid Margin="0,2">
                     <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="26"/>
+                      <ColumnDefinition Width="Auto" MinWidth="26" SharedSizeGroup="GuideMark"/>
                       <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding Mark}" FontWeight="SemiBold" Foreground="{Binding Kind, Converter={StaticResource KindBrush}}"/>
+                    <TextBlock Text="{Binding Mark}" FontWeight="SemiBold" Margin="0,0,8,0" Foreground="{Binding Kind, Converter={StaticResource KindBrush}}"/>
                     <StackPanel Grid.Column="1">
                       <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{Binding TitleKind, Converter={StaticResource KindBrush}}"/>
                       <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,2,0,2" Visibility="{Binding Next, Converter={StaticResource Vis}}"/>

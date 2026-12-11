@@ -364,6 +364,7 @@ public partial class App : Application
 				foreach (var s in vm.Steps.Skip(1)) {
 					s.Hidden = true;
 				}
+				vm.DemoRefreshOld();
 			}),
 			("first start", () => w.DemoFirstStart()),
 		}) {

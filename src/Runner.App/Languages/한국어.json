@@ -282,6 +282,7 @@
   "Make a language file ...": "언어 파일 만들기 ...",
   "Make a setup": "구성 만들기",
   "Make a setup first (New setup).": "먼저 구성을 만드세요 (새 구성).",
+  "Nothing would run now. Switch a step on in the list.": "지금은 아무것도 실행되지 않습니다. 목록에서 단계를 켜세요.",
   "Make a setup for an MO2 profile (Ctrl+N)": "MO2 프로필용 구성 만들기 (Ctrl+N)",
   "Make or pick a setup first.": "먼저 구성을 만들거나 고르세요.",
   "Make the copy": "사본 만들기",

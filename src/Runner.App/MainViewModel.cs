@@ -218,9 +218,11 @@ public sealed partial class MainViewModel : Observable
 	public bool GameRunning { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(GameText)); } }
 	public string Mo2Text => WindowWords.Word(Mo2Open ? "Mod Organizer open" : "Mod Organizer closed");
 	public string GameText => WindowWords.Word(GameRunning ? "Skyrim running" : "Skyrim not running");
-	public bool IsRunning { get; set { if (Set(ref field, value)) { OnPropertyChanged(nameof(ShowProgress)); OnPropertyChanged(nameof(ProgressBusy)); OnPropertyChanged(nameof(CanStart)); OnPropertyChanged(nameof(LastCardText)); OnPropertyChanged(nameof(WindowTitle)); MovesChanged(); RingChanged(); } } }
+	public bool IsRunning { get; set { if (Set(ref field, value)) { OnPropertyChanged(nameof(ShowProgress)); OnPropertyChanged(nameof(ProgressBusy)); OnPropertyChanged(nameof(CanStart)); OnPropertyChanged(nameof(CanRun)); OnPropertyChanged(nameof(LastCardText)); OnPropertyChanged(nameof(WindowTitle)); MovesChanged(); RingChanged(); } } }
 	// START needs a setup that reads and no run going
 	public bool CanStart => !IsRunning && Setup != null && Steps.Count > 0;
+	// ... and a press of START would run something
+	public bool CanRun => CanStart && Steps.Any(s => s.Runs);
 	// no moving bar while the run waits for the player: nothing is working then
 	public bool ShowProgress => IsRunning && Waiting == "";
 	// the bar that moves by itself ("working, its share not known") only while it shows: a hidden one still animates, and that
@@ -282,7 +284,9 @@ public sealed partial class MainViewModel : Observable
 	public string RingText => IsRunning ? (LeftShort != "" ? LeftShort : Clock) : Ended ? Clock : _estimate > TimeSpan.Zero ? Long(_estimate) : Steps.Count(s => s.Runs).ToString(InvariantCulture);
 	public string RingUnder => IsRunning ? WindowWords.Word(LeftShort == "" ? "so far" : LeftAtLeast ? "left, at least" : "left") : Ended ? WindowWords.Word("in all") :
 		_estimate > TimeSpan.Zero ? WindowWords.F($"for {Steps.Count(s => s.Runs)} step(s)") : WindowWords.Word("step(s)");
-	public string RunLine => IsRunning ? string.Join(" \u00B7 ", new[] { StepOf, LeftShort == "" ? "" : WindowWords.Format("{0} so far", Clock), FinishAt }.Where(t => t != "")) : "";
+	public string RunLine => IsRunning ? string.Join(" \u00B7 ", new[] { StepOf, LeftShort == "" ? "" : WindowWords.Format("{0} so far", Clock), FinishAt }.Where(t => t != "").Select(Whole)) : "";
+	// kept on one line: a time is never broken in two ("1 h / 49 min")
+	static string Whole(string a_text) => a_text.Replace(' ', '\u00A0');
 	string LeftShort { get; set { if (Set(ref field, value)) RingChanged(); } } = "";
 	bool LeftAtLeast { get; set { if (Set(ref field, value)) RingChanged(); } }
 	TimeSpan _estimate;
@@ -517,7 +521,7 @@ public sealed partial class MainViewModel : Observable
 	Task RunRestore() => Restore();
 	Task RunCheck() => Check();
 
-	public Setup? Setup { get; private set { field = value; ++_setupEdits; OnPropertyChanged(nameof(CanStart)); OnPropertyChanged(nameof(NewGame)); } }
+	public Setup? Setup { get; private set { field = value; ++_setupEdits; OnPropertyChanged(nameof(CanStart)); OnPropertyChanged(nameof(CanRun)); OnPropertyChanged(nameof(NewGame)); } }
 	// Counts every change to the setup shown: another one picked or read again, and each change saved into it (a step
 	// switched, moved, set to use its old output, its settings). What a check found for the setup as it was before the
 	// change is not shown as the findings of the setup as it is now
@@ -1062,10 +1066,11 @@ public sealed partial class MainViewModel : Observable
 	{
 		var total = Steps.Where(s => s.Runs).Select(s => _usual.TryGetValue(s.Key, out var t) ? t : TimeSpan.Zero).Aggregate(TimeSpan.Zero, (a, b) => a + b);
 		var unknown = Steps.Count(s => s.Runs && !_usual.ContainsKey(s.Key));
-		EstimateText = total == TimeSpan.Zero ? "" : WindowWords.Format("about {0}", Long(total)) + (unknown > 0 ? WindowWords.Format(" + {0} step(s) never timed", unknown) : "");
+		EstimateText = total == TimeSpan.Zero ? "" : WindowWords.Format("about {0}", Whole(Long(total))) + (unknown > 0 ? WindowWords.Format(" + {0} step(s) never timed", unknown) : "");
 		_estimate = total;
 		RingChanged();
 		OnPropertyChanged(nameof(CanStart));
+		OnPropertyChanged(nameof(CanRun));
 		if (!IsRunning && !Ended && Summary == null) {
 			NowActivity = ReadyLine();
 		}
@@ -1078,6 +1083,7 @@ public sealed partial class MainViewModel : Observable
 		var on = Steps.Count(s => s.Runs);
 		var about = EstimateText == "" ? "" : ", " + EstimateText;
 		return SelectedSetup == null ? WindowWords.Word("Make a setup first (New setup).") :
+			on == 0 ? WindowWords.Word("Nothing would run now. Switch a step on in the list.") :
 			WindowWords.F($"Press START to run the {on} step(s) that will run{about}. Press Check (F5) first to see that every tool is found.");
 	}
 
@@ -2272,6 +2278,7 @@ public sealed partial class MainViewModel : Observable
 		Plan = [];
 		RingChanged();
 		OnPropertyChanged(nameof(CanStart));
+		OnPropertyChanged(nameof(CanRun));
 		Summary = null;
 		RetryFrom = "";
 		NowActivity = WindowWords.Word("Make a setup first (New setup).");
@@ -2283,6 +2290,7 @@ public sealed partial class MainViewModel : Observable
 	{
 		_usual = Steps.ToDictionary(s => s.Key, s => TimeSpan.FromMinutes(DemoMinutes.GetValueOrDefault(s.Key, 5)));
 		ClearLastRuns();
+		RetryFrom = "";
 		foreach (var s in Steps) {
 			s.Usual = Short(_usual[s.Key]);
 			s.IsCurrent = false;

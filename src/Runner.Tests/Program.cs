@@ -13301,6 +13301,14 @@ public static class Program
 		Equal("-1073741819", GrassStep.WrapperExit("started\r\nworking\r\nexit code -1073741819 \r\n"), "the wrapper's own last line is, with its number");
 	}
 
+	// the stage's tabs and the log's boxes stand on one line while both fit with a gap, else the boxes go under the tabs
+	static void T_TheTabsLineBreaksOnlyWhenItMust()
+	{
+		Check(ToolRunner.App.TabsLine.OneLine(200, 190, 398), "both fit exactly, the gap between them");
+		Check(!ToolRunner.App.TabsLine.OneLine(200, 190, 397), "a hair too little: two lines, nothing over the other");
+		Check(ToolRunner.App.TabsLine.OneLine(500, 0, 397), "no boxes: one line however wide the tabs are");
+	}
+
 	// the wait for FasterNGIO: its own last line ends it whatever it printed before, and each way it can hang is a failure with
 	// its reason - never started, silent for the stall minutes, over the step's time though it goes on writing - or a Stop
 	static void T_GrassStallEndsTheStep()

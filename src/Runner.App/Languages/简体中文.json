@@ -282,6 +282,7 @@
   "Make a language file ...": "创建语言文件 ...",
   "Make a setup": "创建方案",
   "Make a setup first (New setup).": "请先创建一个方案（“新方案”）。",
+  "Nothing would run now. Switch a step on in the list.": "现在不会运行任何内容。请在列表中启用一个步骤。",
   "Make a setup for an MO2 profile (Ctrl+N)": "为 MO2 配置文件创建方案（Ctrl+N）",
   "Make or pick a setup first.": "请先创建或选择一个方案。",
   "Make the copy": "创建副本",

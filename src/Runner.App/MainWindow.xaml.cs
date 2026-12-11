@@ -118,6 +118,10 @@ public partial class MainWindow : Window
 		// that changed it has set every part of the run's state, so a start that became a run is not read as free in between
 		_vm.PropertyChanged += (_, e) => {
 			if (e.PropertyName == nameof(MainViewModel.IsRunning) && _vm.IsRunning) {
+				// (START goes while a run goes: the keyboard that pressed it stays in the window, and on nothing that stops the run)
+				if (StartButton.IsKeyboardFocusWithin) {
+					TabLog.Focus();
+				}
 				TabLog.IsChecked = true;
 			}
 			if (e.PropertyName is nameof(MainViewModel.IsRunning) or nameof(MainViewModel.Starting)) {

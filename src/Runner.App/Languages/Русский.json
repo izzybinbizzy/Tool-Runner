@@ -282,6 +282,7 @@
   "Make a language file ...": "Создать языковой файл ...",
   "Make a setup": "Создайте набор",
   "Make a setup first (New setup).": "Сначала создайте набор («Новый набор»).",
+  "Nothing would run now. Switch a step on in the list.": "Сейчас ничего не запустится. Включите шаг в списке.",
   "Make a setup for an MO2 profile (Ctrl+N)": "Создать набор для профиля MO2 (Ctrl+N)",
   "Make or pick a setup first.": "Сначала создайте или выберите набор.",
   "Make the copy": "Создать копию",

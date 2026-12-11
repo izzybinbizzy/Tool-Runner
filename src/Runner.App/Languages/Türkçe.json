@@ -282,6 +282,7 @@
   "Make a language file ...": "Bir dil dosyası oluştur ...",
   "Make a setup": "Bir kurulum oluşturun",
   "Make a setup first (New setup).": "Önce bir kurulum oluşturun (Yeni kurulum).",
+  "Nothing would run now. Switch a step on in the list.": "Şu anda hiçbir şey çalışmaz. Listede bir adımı açın.",
   "Make a setup for an MO2 profile (Ctrl+N)": "Bir MO2 profili için kurulum oluştur (Ctrl+N)",
   "Make or pick a setup first.": "Önce bir kurulum oluşturun ya da seçin.",
   "Make the copy": "Kopyayı oluştur",

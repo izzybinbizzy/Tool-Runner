@@ -282,6 +282,7 @@
   "Make a language file ...": "Eine Sprachdatei erstellen ...",
   "Make a setup": "Ein Setup anlegen",
   "Make a setup first (New setup).": "Erstelle zuerst ein Setup (Neues Setup).",
+  "Nothing would run now. Switch a step on in the list.": "Jetzt würde nichts laufen. Schalte in der Liste einen Schritt ein.",
   "Make a setup for an MO2 profile (Ctrl+N)": "Ein Setup für ein MO2-Profil erstellen (Ctrl+N)",
   "Make or pick a setup first.": "Erstelle oder wähle zuerst ein Setup.",
   "Make the copy": "Kopie anlegen",

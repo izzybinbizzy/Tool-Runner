@@ -282,6 +282,7 @@
   "Make a language file ...": "Створити мовний файл ...",
   "Make a setup": "Створіть набір",
   "Make a setup first (New setup).": "Спершу створіть набір («Новий набір»).",
+  "Nothing would run now. Switch a step on in the list.": "Зараз нічого не запуститься. Увімкніть крок у списку.",
   "Make a setup for an MO2 profile (Ctrl+N)": "Створити набір для профілю MO2 (Ctrl+N)",
   "Make or pick a setup first.": "Спершу створіть або виберіть набір.",
   "Make the copy": "Створити копію",

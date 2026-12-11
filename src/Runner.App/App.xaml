@@ -148,7 +148,13 @@
           <Setter.Value>
             <ControlTemplate TargetType="Button">
               <Border x:Name="b" Background="{DynamicResource Panel2}" BorderBrush="{DynamicResource AccentDim}" BorderThickness="1" CornerRadius="{DynamicResource ButtonCorner}" Padding="{TemplateBinding Padding}">
-                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                <!-- words wider than the room take two lines: a long language, a bigger text -->
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True">
+                  <ContentPresenter.Resources>
+                    <Style TargetType="AccessText"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="TextAlignment" Value="Center"/></Style>
+                    <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="TextAlignment" Value="Center"/></Style>
+                  </ContentPresenter.Resources>
+                </ContentPresenter>
               </Border>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
@@ -256,7 +262,12 @@
                 <StackPanel>
                   <Path Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Width="24" Height="24" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.7"
                         StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center"/>
-                  <ContentPresenter Margin="0,3,0,0" HorizontalAlignment="Center" RecognizesAccessKey="True"/>
+                  <ContentPresenter Margin="0,3,0,0" HorizontalAlignment="Center" RecognizesAccessKey="True">
+                    <ContentPresenter.Resources>
+                      <Style TargetType="AccessText"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="TextAlignment" Value="Center"/></Style>
+                      <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="TextAlignment" Value="Center"/></Style>
+                    </ContentPresenter.Resources>
+                  </ContentPresenter>
                 </StackPanel>
               </Border>
               <ControlTemplate.Triggers>
