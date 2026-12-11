@@ -124,6 +124,10 @@ public partial class MainWindow : Window
 				}
 				TabLog.IsChecked = true;
 			}
+			// (what the run waits for is brought into view: in a small window with a big text it stood below the card's fold)
+			if (e.PropertyName == nameof(MainViewModel.Waiting) && _vm.Waiting != "") {
+				Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, ToDo.BringIntoView);
+			}
 			if (e.PropertyName is nameof(MainViewModel.IsRunning) or nameof(MainViewModel.Starting)) {
 				Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => {
 					if (!_vm.Busy) {
@@ -1114,7 +1118,7 @@ public partial class MainWindow : Window
 
 	void StopLooking()
 	{
-		_demo = true;
+		_demo = _vm.Still = true;
 		_timer.Stop();
 	}
 
@@ -1772,7 +1776,7 @@ public partial class MainWindow : Window
 			app.Activated -= AppActivated;
 			app.Deactivated -= AppDeactivated;
 		}
-		_demo = true;
+		_demo = _vm.Still = true;
 		_timer.Stop();
 		_watch?.Dispose();
 		_tray?.Dispose();

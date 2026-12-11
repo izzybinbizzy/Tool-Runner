@@ -1165,6 +1165,9 @@ public sealed partial class MainViewModel : Observable
 
 	// the window's look: the process list and the run records are read off the window's thread, one look at a time. A look
 	// asked for while one is out (a record changed meanwhile) runs right after it, so the newest state is never left unread
+	// what shows is made up (the off-screen pictures) or the window is closed: a look still on its way changes nothing
+	public bool Still { get; set; }
+
 	public async Task PollAsync()
 	{
 		if (_polling) {
@@ -1176,6 +1179,9 @@ public sealed partial class MainViewModel : Observable
 			do {
 				_pollAgain = false;
 				var (seen, runs) = await Task.Run(() => (Seen(), Engine.Runs()));
+				if (Still) {
+					return;
+				}
 				Poll(seen.Mo2, seen.Game, runs);
 			} while (_pollAgain);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException) {

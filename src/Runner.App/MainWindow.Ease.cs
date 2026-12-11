@@ -357,7 +357,8 @@ public partial class MainWindow
 public sealed class JoinNonEmpty : System.Windows.Data.IMultiValueConverter
 {
 	public object Convert(object?[] a_values, Type a_type, object? a_parameter, System.Globalization.CultureInfo a_culture) =>
-		string.Join("  ·  ", a_values.OfType<string>().Where(v => v != ""));
+		// (each part stays on one line: "9:21 PM" and "step 6 of 13" never break in two)
+		string.Join("  ·  ", a_values.OfType<string>().Where(v => v != "").Select(v => v.Replace(' ', '\u00A0')));
 
 	public object[] ConvertBack(object? a_value, Type[] a_types, object? a_parameter, System.Globalization.CultureInfo a_culture) => throw new NotSupportedException();
 }
