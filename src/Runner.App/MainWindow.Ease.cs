@@ -298,6 +298,9 @@ public partial class MainWindow
 		bar.SetBinding(System.Windows.Controls.Primitives.RangeBase.ValueProperty, nameof(MainViewModel.Progress));
 		bar.SetBinding(ProgressBar.IsIndeterminateProperty, nameof(MainViewModel.ProgressBusy));
 		bar.SetResourceReference(ForegroundProperty, "AccentBar");
+		bar.SetResourceReference(BackgroundProperty, "HoverFill");
+		// (no run, or one that waits: no bar, as in the main window)
+		bar.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(MainViewModel.ShowProgress)) { Converter = new BooleanToVisibilityConverter() });
 		System.Windows.Automation.AutomationProperties.SetName(bar, "Run progress");
 		// Stop is there only while a run goes: greyed out with no run, it read as a button that does nothing
 		var stop = new Button { Content = "Stop _now", Style = (Style)FindResource("Danger"), HorizontalAlignment = HorizontalAlignment.Left, Command = _vm.StopNowCommand,
