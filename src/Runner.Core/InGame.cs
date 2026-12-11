@@ -400,7 +400,7 @@ public static partial class InGame
 	// would otherwise be the first to find it gone
 	internal static string Launcher(StepSettings a_s) => a_s.Str("launch_executable") ?? "SKSE";
 	// (a ticked mod's Root folder can hold the loader: it comes into the game folder only as the game starts)
-	internal static IEnumerable<Issue> CheckLauncher(CheckContext a_c, string a_step, StepSettings a_s)
+	internal static IEnumerable<Steps.Issue> CheckLauncher(Steps.CheckContext a_c, string a_step, StepSettings a_s)
 	{
 		var file = a_c.Mo2.Executable(Launcher(a_s))?.Binary;
 		return file != null && !File.Exists(file) && a_c.States.Any(m => m.Value == '+' && File.Exists(Path.Combine(a_c.Mo2.ModDir(m.Key), "Root", Path.GetFileName(file))))
