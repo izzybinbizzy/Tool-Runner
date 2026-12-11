@@ -205,6 +205,51 @@ public sealed class GrassStep : IStep
 	// how much of the wrapper's output a look reads: its last lines, the wrapper's own last line among them
 	const int OutputEnd = 64 * 1024;
 
+	// how long a minute of the wait below is (the offline tests shorten it)
+	public static TimeSpan Minute { get; set; } = TimeSpan.FromMinutes(1);
+
+	// FasterNGIO at work, followed by what its wrapper writes: until the wrapper's own last line, or a failure - it was never
+	// started, it wrote nothing for the setup's minutes, or the step's time is up
+	public static void WaitForWrapper(RunContext a_ctx, StepSettings a_s, string a_outFile, bool a_started)
+	{
+		var stall = Math.Max(a_ctx.Setup.IdleMinutes, a_s.Int("stall_min", 10));
+		var limit = a_s.Deadline(30).TotalMinutes;
+		var sw = Stopwatch.StartNew();
+		var last = Stopwatch.StartNew();
+		var size = -1L;
+		while (true) {
+			a_ctx.Cancel.ThrowIfCancellationRequested();
+			a_ctx.Pause(Minute / 30);
+			// asked by its length, and only its end read when that is new: everything FasterNGIO has said so far was read whole
+			// at every look
+			var written = new FileInfo(a_outFile);
+			var length = written.Exists ? written.Length : -1;
+			// the wrapper's first line writes the file: with no FasterNGIO seen and no file, Mod Organizer never started it - said
+			// now, not as "wrote nothing for 10 minutes"
+			if (!a_started && length < 0 && sw.Elapsed > Minute / 3) {
+				throw new StepFailedException("Mod Organizer did not start FasterNGIO (its wrapper never ran) - look at Mod Organizer for a box it shows, then run again");
+			}
+			if (length != size) {
+				size = length;
+				last.Restart();
+				var end = length > 0 ? Files.ReadSharedTailText(a_outFile, OutputEnd) : "";
+				if (WrapperExit(end) != null) {
+					return;
+				}
+				var lastLine = end.TrimEnd().Split('\n').LastOrDefault()?.Trim() ?? "";
+				if (lastLine != "") {
+					a_ctx.Activity("grass", lastLine.Length > 140 ? lastLine[..140] : lastLine);
+				}
+			}
+			if (last.Elapsed > Minute * stall) {
+				throw new StepFailedException($"FasterNGIO wrote nothing for {stall} minutes");
+			}
+			if (sw.Elapsed > Minute * limit) {
+				throw new StepFailedException($"FasterNGIO passed its {limit:0} minute limit");
+			}
+		}
+	}
+
 	void FasterNgio(RunContext a_ctx, StepSettings a_s)
 	{
 		var exe = a_s.Req("fasterngio_exe");
@@ -237,40 +282,8 @@ public sealed class GrassStep : IStep
 			var started = a_ctx.Control.RunInside(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c " + cmd, image, a_ctx.Cancel);
 			a_ctx.Activity(Key, "FasterNGIO is building the grass cache");
 			var sw = Stopwatch.StartNew();
-			var last = Stopwatch.StartNew();
-			var size = -1L;
 			try {
-				while (true) {
-					a_ctx.Cancel.ThrowIfCancellationRequested();
-					a_ctx.Pause(TimeSpan.FromSeconds(2));
-					// asked by its length, and only its end read when that is new: everything FasterNGIO has said so far was
-					// read whole at every look
-					var written = new FileInfo(outFile);
-					var length = written.Exists ? written.Length : -1;
-					// the wrapper's first line writes the file: with no FasterNGIO seen and no file, Mod Organizer never started
-					// it - said now, not as "wrote nothing for 10 minutes"
-					if (started == null && length < 0 && sw.Elapsed > TimeSpan.FromSeconds(20)) {
-						throw new StepFailedException("Mod Organizer did not start FasterNGIO (its wrapper never ran) - look at Mod Organizer for a box it shows, then run again");
-					}
-					if (length != size) {
-						size = length;
-						last.Restart();
-						var end = length > 0 ? Files.ReadSharedTailText(outFile, OutputEnd) : "";
-						if (WrapperExit(end) != null) {
-							break;
-						}
-						var lastLine = end.TrimEnd().Split('\n').LastOrDefault()?.Trim() ?? "";
-						if (lastLine != "") {
-							a_ctx.Activity(Key, lastLine.Length > 140 ? lastLine[..140] : lastLine);
-						}
-					}
-					if (last.Elapsed > TimeSpan.FromMinutes(Math.Max(a_ctx.Setup.IdleMinutes, a_s.Int("stall_min", 10)))) {
-						throw new StepFailedException($"FasterNGIO wrote nothing for {last.Elapsed.TotalMinutes:0} minutes");
-					}
-					if (sw.Elapsed > a_s.Deadline(30)) {
-						throw new StepFailedException($"FasterNGIO passed its {a_s.Deadline(30).TotalMinutes:0} minute limit");
-					}
-				}
+				WaitForWrapper(a_ctx, a_s, outFile, started != null);
 			} finally {
 				// a stop or a stall: the run's own FasterNGIO ended by its PID
 				StepKit.CloseTool(a_ctx, image);

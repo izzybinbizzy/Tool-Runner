@@ -13288,6 +13288,54 @@ public static class Program
 		Equal("-1073741819", GrassStep.WrapperExit("started\r\nworking\r\nexit code -1073741819 \r\n"), "the wrapper's own last line is, with its number");
 	}
 
+	// the wait for FasterNGIO: its own last line ends it whatever it printed before, and each way it can hang is a failure with
+	// its reason - never started, silent for the stall minutes, over the step's time though it goes on writing - or a Stop
+	static void T_GrassStallEndsTheStep()
+	{
+		using var f = new FakeMo2();
+		f.WriteSetup(("grass", new JsonObject { ["output_mod"] = "Output A" }));
+		var outFile = Path.Combine(f.Root, "output.txt");
+		var was = GrassStep.Minute;
+		GrassStep.Minute = TimeSpan.FromMilliseconds(300);
+		try {
+			string Ends(bool a_started, int a_stall, int a_limit, Func<int, string?> a_writes, bool a_stop = false)
+			{
+				File.Delete(outFile);
+				using var stop = new CancellationTokenSource();
+				using var done = new CancellationTokenSource();
+				var writer = Task.Run(() => {
+					for (var i = 0; !done.IsCancellationRequested; ++i) {
+						if (a_writes(i) is { } line) {
+							File.AppendAllText(outFile, line);
+						}
+						if (a_stop && i == 5) {
+							stop.Cancel();
+						}
+						Thread.Sleep(30);
+					}
+				});
+				try {
+					GrassStep.WaitForWrapper(StepContext(f, "grass", a_cancel: stop.Token), new StepSettings(new JsonObject { ["stall_min"] = a_stall, ["deadline_min"] = a_limit }), outFile, a_started);
+					return "";
+				} catch (StepFailedException e) {
+					return e.Message;
+				} catch (OperationCanceledException) {
+					return "stopped";
+				} finally {
+					done.Cancel();
+					writer.Wait();
+				}
+			}
+			Equal("", Ends(true, 10, 30, i => i < 8 ? $"cell {i}, a worker ended with exit code 0\r\n" : i == 8 ? "exit code 0\r\n" : null), "its own last line ends the wait");
+			Check(Ends(false, 10, 30, _ => null).Contains("did not start FasterNGIO", StringComparison.Ordinal), "nothing started and nothing written: said at once");
+			Check(Ends(true, 3, 30, i => i == 0 ? "cell 0\r\n" : null).Contains("wrote nothing for 3 minutes", StringComparison.Ordinal), "silent for the stall minutes");
+			Check(Ends(true, 10, 5, i => $"cell {i}\r\n").Contains("passed its 5 minute limit", StringComparison.Ordinal), "still writing when the step's time is up");
+			Equal("stopped", Ends(true, 10, 30, i => $"cell {i}\r\n", true), "a Stop ends the wait");
+		} finally {
+			GrassStep.Minute = was;
+		}
+	}
+
 	// An output a tool rewrites where it stands in its mod (nothing new lands in overwrite): its old bytes are kept first. The
 	// run that finished keeps the new one, an undo puts the old one back with the rest of the mod left alone, and a step that
 	// fails half way gets the old one back
