@@ -10995,6 +10995,19 @@ public static class Program
 		}
 	}
 
+	// a folder made a moment ago may be held by a virus scanner or the search index: its move is tried again for a few seconds
+	static void MoveDir(string a_from, string a_to)
+	{
+		for (var tries = 0; ; ++tries) {
+			try {
+				Directory.Move(a_from, a_to);
+				return;
+			} catch (Exception e) when (tries < 50 && (e is IOException or UnauthorizedAccessException)) {
+				Thread.Sleep(100);
+			}
+		}
+	}
+
 	// DirAccess: the ticked mods' Root files go into the game folder for a step's game starts (the first in the mod order wins,
 	// overwrite's above them, an unticked mod's never, a Root folder's Data never), a player's file there is kept and put back,
 	// an equal one left alone; when the step ends they come out, and what the game made meanwhile goes into the profile's own
@@ -11213,16 +11226,16 @@ public static class Program
 			// nor is a Root folder that is a link itself; a mod whose own folder is one is the mod all the same
 			var linkedMod = Path.Combine(f.Mods, "Base Mod");
 			var rootThere = Path.Combine(linkedMod, "Root");
-			Directory.Move(rootThere, rootThere + " aside");
+			MoveDir(rootThere, rootThere + " aside");
 			Junction(rootThere, elsewhere);
 			Check(!DirAccess.Placed(ctx.Profile).ContainsKey("outside.dll"), "a linked Root folder's files are not placed");
 			Directory.Delete(rootThere);
-			Directory.Move(rootThere + " aside", rootThere);
-			Directory.Move(linkedMod, linkedMod + " aside");
+			MoveDir(rootThere + " aside", rootThere);
+			MoveDir(linkedMod, linkedMod + " aside");
 			Junction(linkedMod, linkedMod + " aside");
 			Check(DirAccess.Placed(ctx.Profile).ContainsKey("skse64_loader.exe"), "a linked mod's Root files are");
 			Directory.Delete(linkedMod);
-			Directory.Move(linkedMod + " aside", linkedMod);
+			MoveDir(linkedMod + " aside", linkedMod);
 			// a link far down a file's way is a link all the same (past the 47 folders a split by count would stop at)
 			var deep = Path.Combine(f.Root, "deep");
 			var way = Path.Combine([.. Enumerable.Repeat("d", 48)]);
@@ -11259,28 +11272,28 @@ public static class Program
 			// the mod's own folder a link: the same
 			var modFolder = Path.GetDirectoryName(mod)!;
 			var whole = modFolder + " aside";
-			Directory.Move(modFolder, whole);
+			MoveDir(modFolder, whole);
 			Junction(modFolder, awayToo);
 			DirAccess.Apply(ctx);
 			Put(made, "the game's");
 			Throws<IOException>(() => DirAccess.PutBack(ctx), "the mod's own folder a link stops the sweep");
 			Check(File.Exists(made) && !Directory.EnumerateFileSystemEntries(awayToo).Any() && DirAccess.Pending(ctx), "nothing is moved through it, the sweep stays owed");
 			Directory.Delete(modFolder);
-			Directory.Move(whole, modFolder);
+			MoveDir(whole, modFolder);
 			DirAccess.Restore(ctx);
 			Check(!File.Exists(made) && File.Exists(Path.Combine(mod, "made", "new.txt")), "with the mod's folder back, Restore moves it there");
 			Directory.Delete(Path.Combine(mod, "made"), true);
 
 			// the whole mods folder kept on another disk through a link: every mod stands there, this one too, so the sweep is done
 			var modsAway = f.Mods + " away";
-			Directory.Move(f.Mods, modsAway);
+			MoveDir(f.Mods, modsAway);
 			Junction(f.Mods, modsAway);
 			DirAccess.Apply(ctx);
 			Put(made, "the game's");
 			DirAccess.PutBack(ctx);
 			Check(!File.Exists(made) && !DirAccess.Pending(ctx) && File.Exists(Path.Combine(modsAway, DirAccess.ModName("Test"), "Root", "made", "new.txt")), "a linked mods folder is the mods folder: the file is in the mod, nothing owed");
 			Directory.Delete(f.Mods);
-			Directory.Move(modsAway, f.Mods);
+			MoveDir(modsAway, f.Mods);
 			Directory.Delete(Path.Combine(mod, "made"), true);
 
 			// Mod Organizer, or this program's data, kept inside the game folder: never looked at
