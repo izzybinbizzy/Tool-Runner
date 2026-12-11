@@ -4708,11 +4708,42 @@ public static class Program
 	}
 
 	// a global instance (%LOCALAPPDATA%\ModOrganizer\<name>) is named on MO2's command line; a portable one is not
-	static void T_GlobalInstanceIsNamed()
-	{
+	static void T_GlobalInstanceIsNamed() => FastReady(() => {
 		using var f = new FakeMo2();
 		Equal(null, Mo2Instance.Load(f.Exe, f.Instance).GlobalName, "portable: no -i");
-	}
+		string Started(Mo2Instance a_mo2)
+		{
+			var cmds = new List<string>();
+			new Mo2Control(a_mo2, "Test", RunLog.Null) {
+				RunningProbe = () => false, LeftoverProbe = () => [], ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
+				Launch = (cmd, _) => {
+					cmds.Add(cmd);
+					return 1;
+				},
+			}.Start(default);
+			return cmds.Single();
+		}
+		Check(!Started(Mo2Instance.Load(f.Exe, f.Instance)).Contains(" -i ", StringComparison.Ordinal), "and none on the command line");
+		var keep = Mo2Instance.GlobalRoot;
+		try {
+			// a global instance as Mod Organizer keeps one: its settings in a folder of the instance's name under the app-data root
+			// (here the fake's own, so nothing of this PC's is read)
+			var root = Path.Combine(f.Root, "AppData", "ModOrganizer");
+			Mo2Instance.GlobalRoot = () => root.ToUpperInvariant() + "\\";
+			var global = Path.Combine(root, "My Global");
+			Directory.CreateDirectory(global);
+			File.Copy(Path.Combine(f.Instance, "ModOrganizer.ini"), Path.Combine(global, "ModOrganizer.ini"));
+			var mo2 = Mo2Instance.Load(f.Exe, global);
+			Equal("My Global", mo2.GlobalName, "its name, the root spelt in other letters and with a closing slash");
+			Check(Started(mo2).Contains(" -i \"My Global\" -p ", StringComparison.Ordinal), "named on Mod Organizer's command line, in quotes: " + Started(mo2));
+			var deeper = Path.Combine(global, "nested");
+			Directory.CreateDirectory(deeper);
+			File.Copy(Path.Combine(f.Instance, "ModOrganizer.ini"), Path.Combine(deeper, "ModOrganizer.ini"));
+			Equal(null, Mo2Instance.Load(f.Exe, deeper).GlobalName, "a folder deeper under the root is no global instance");
+		} finally {
+			Mo2Instance.GlobalRoot = keep;
+		}
+	});
 
 	// a tool's version on its page against the player's copy, written the many ways tools write them
 	static void T_ToolVersionsCompare()
@@ -5163,7 +5194,7 @@ public static class Program
 		Equal(then, File.GetLastWriteTimeUtc(file), "and its time");
 	}
 
-	// a program anyone can be running counts as the tool only when it is Mod Organizer's; a script's own program is the command interpreter
+	// a touchpad's small turns add up to one row, and a turn the other way starts anew
 	static void T_ATouchpadsSmallTurnsMakeOneNotch()
 	{
 		Equal(40, ToolRunner.App.ToolsDialog.Notches(0, 40, out var n), "a small turn is kept");
@@ -5215,6 +5246,7 @@ public static class Program
 		Check(Math.Abs(top.X - 50) < 0.01 && Math.Abs(top.Y - 10) < 0.01 && Math.Abs(quarter.X - 90) < 0.01 && Math.Abs(quarter.Y - 50) < 0.01, $"the ring starts at the top and goes clockwise: {top}, {quarter}");
 	}
 
+	// a program anyone can be running counts as the tool only when it is Mod Organizer's; a script's own program is the command interpreter
 	static void T_ASharedProgramCountsOnlyWhenItIsMo2s()
 	{
 		Check(Mo2Control.IsShared("javaw.exe") && Mo2Control.IsShared("CMD.EXE") && !Mo2Control.IsShared("TexGenx64.exe"), "which programs are anyone's");
@@ -6208,7 +6240,7 @@ public static class Program
 	}
 
 	// the room a run needs is the forecast's alone: an old setup's flat floor ("minFreeGb") no longer stops a start
-	static void T_LowDiskRefused()
+	static void T_AnOldFlatDiskFloorStopsNoStart()
 	{
 		using var f = new FakeMo2();
 		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => { }));

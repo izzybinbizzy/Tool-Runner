@@ -22,6 +22,8 @@ public sealed partial class Mo2Instance
 	public string Language { get; }
 	// a global instance's name (its folder under %LOCALAPPDATA%\ModOrganizer) - passed to MO2 as -i; null for a portable one
 	public string? GlobalName { get; }
+	// where Mod Organizer keeps its global instances (the tests point it at a folder of their own)
+	public static Func<string> GlobalRoot { get; set; } = () => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ModOrganizer");
 	// Root Builder installed in this Mod Organizer and not switched off: it copies the ticked mods' Root folders into the game
 	// folder itself, so DirAccess is refused beside it
 	public bool RootBuilderOn { get; }
@@ -36,8 +38,7 @@ public sealed partial class Mo2Instance
 		string Get(string a_section, string a_key) =>
 			a_sections.TryGetValue(a_section, out var s) && s.TryGetValue(a_key, out var v) ? v : "";
 		var iniDir = Path.GetDirectoryName(a_ini)!;
-		var globalRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ModOrganizer");
-		GlobalName = string.Equals(Path.GetDirectoryName(Path.GetFullPath(iniDir)), globalRoot, StringComparison.OrdinalIgnoreCase) ? Path.GetFileName(iniDir) : null;
+		GlobalName = string.Equals(Path.GetDirectoryName(Path.GetFullPath(iniDir)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(GlobalRoot())), StringComparison.OrdinalIgnoreCase) ? Path.GetFileName(iniDir) : null;
 		var baseDir = Get("Settings", "base_directory");
 		BaseDir = Full(baseDir == "" ? iniDir : baseDir, iniDir);
 		string Dir(string a_key, string a_default)
