@@ -10064,6 +10064,15 @@ public static class Program
 			Equal("put there between the steps", File.ReadAllText(between), "a file put into the game folder between the steps is not the run's: it stays");
 			File.Delete(between);
 
+			// a file that comes into the game folder after the step's end, while its files are still being put back, stays
+			DirAccess.Apply(ctx);
+			var meanwhile = Path.Combine(f.Game, "the player's meanwhile.ini");
+			Put(meanwhile, "put there during the put-back");
+			File.SetCreationTimeUtc(meanwhile, DateTime.UtcNow + TimeSpan.FromMinutes(1));
+			DirAccess.PutBack(ctx);
+			Check(File.Exists(meanwhile) && !DirAccess.Pending(ctx), "it is the player's: not moved, nothing owed");
+			File.Delete(meanwhile);
+
 			// a sweep owed at the run's end is tried again against its own record (Runner.Finish, then Restore)
 			DirAccess.Apply(ctx);
 			var held2 = Path.Combine(f.Game, "held again.log");
@@ -10148,6 +10157,19 @@ public static class Program
 			Junction(Path.Combine(f.Mods, "Base Mod", "Root", "linked"), elsewhere);
 			Check(!DirAccess.Placed(ctx.Profile).ContainsKey(Path.Combine("linked", "outside.dll")), "a link's files are not placed");
 			Directory.Delete(Path.Combine(f.Mods, "Base Mod", "Root", "linked"));
+			// nor is a Root folder that is a link itself; a mod whose own folder is one is the mod all the same
+			var linkedMod = Path.Combine(f.Mods, "Base Mod");
+			var rootThere = Path.Combine(linkedMod, "Root");
+			Directory.Move(rootThere, rootThere + " aside");
+			Junction(rootThere, elsewhere);
+			Check(!DirAccess.Placed(ctx.Profile).ContainsKey("outside.dll"), "a linked Root folder's files are not placed");
+			Directory.Delete(rootThere);
+			Directory.Move(rootThere + " aside", rootThere);
+			Directory.Move(linkedMod, linkedMod + " aside");
+			Junction(linkedMod, linkedMod + " aside");
+			Check(DirAccess.Placed(ctx.Profile).ContainsKey("skse64_loader.exe"), "a linked mod's Root files are");
+			Directory.Delete(linkedMod);
+			Directory.Move(linkedMod + " aside", linkedMod);
 			// a link far down a file's way is a link all the same (past the 47 folders a split by count would stop at)
 			var deep = Path.Combine(f.Root, "deep");
 			var way = Path.Combine([.. Enumerable.Repeat("d", 48)]);

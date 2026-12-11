@@ -28,7 +28,8 @@ public static class DirAccess
 	// overwrite's Root first, then the ticked mods by their place (the first in the profile's order wins, as GameStart.Winning
 	// reads Data). A Root folder's own Data folder is passed by: the game's Data folder is never written. Nor is anything put into
 	// Mod Organizer's or this program's folders kept inside the game folder (a_skip): a Root file there would stand in for the
-	// profile's own lists while the step runs. A folder link inside a Root folder is not gone into (Files.Under)
+	// profile's own lists while the step runs. A folder link inside a Root folder is not gone into (Files.Under),
+	// nor is a Root folder that is one itself. (A mod's own folder may be a link: that is how Mod Organizer has the mod)
 	public static Dictionary<string, string> Placed(Profile a_profile, IEnumerable<string>? a_skip = null)
 	{
 		var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -37,7 +38,7 @@ public static class DirAccess
 		var states = a_profile.States();
 		var roots = a_profile.ModOrder().Where(m => states.TryGetValue(m, out var f) && f == '+').Select(m => Path.Combine(a_profile.Mo2.ModDir(m), FolderName))
 			.Prepend(Path.Combine(a_profile.Mo2.OverwriteDir, FolderName));
-		foreach (var root in roots.Where(Directory.Exists)) {
+		foreach (var root in roots.Where(r => Directory.Exists(r) && !Files.IsLink(r))) {
 			foreach (var file in Files.Under(root)) {
 				var rel = Path.GetRelativePath(root, file.FullName);
 				if (InData(rel) || rel.EndsWith(PartEnd, StringComparison.OrdinalIgnoreCase) || skip.Any(s => Files.IsUnder(Path.Combine(game, rel), s))) {
@@ -115,7 +116,7 @@ public static class DirAccess
 			// (a mark being made this moment is waited for: it must not land after the step's end is marked)
 			using var done = new ManualResetEvent(false);
 			if (beat.Dispose(done)) {
-				done.WaitOne(Beat);
+				done.WaitOne();
 			}
 			a_ctx.DirAccessBeat = null;
 		}
@@ -231,8 +232,9 @@ public static class DirAccess
 		// the step's game is closed: its end is the record's last mark, so a sweep owed from here (a file it cannot move now) still
 		// takes everything the step's game made, whenever the beat last marked it, and nothing that comes later. The mark is set
 		// one beat back: whoever reads it allows one beat after it (a crash comes between two marks), and this end is exact
+		var end = DateTime.UtcNow;
 		try {
-			File.SetLastWriteTimeUtc(RecordPath(a_ctx), DateTime.UtcNow - Beat);
+			File.SetLastWriteTimeUtc(RecordPath(a_ctx), end - Beat);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			a_ctx.Log.Warn("DirAccess: the step's end could not be marked on its record (" + e.Message + "): a file the game made after the last mark stays in the game folder if it cannot be moved now");
 		}
@@ -243,7 +245,7 @@ public static class DirAccess
 		// stays for Restore
 		try {
 			notBack = [.. a_ctx.DirAccessFiles.SelectMany(p => StepKit.PutFilesBack(a_ctx, p))];
-			Sweep(a_ctx, before, ours);
+			Sweep(a_ctx, before, ours, end);
 		} finally {
 			a_ctx.DirAccessFiles.Clear();
 			a_ctx.DirAccessBefore = null;
@@ -258,9 +260,9 @@ public static class DirAccess
 	// "DirAccess - <profile>" under Root, where a later game start of this profile finds it again once that mod is switched on.
 	// The mod's folder is made on the drive only: Mod Organizer lists it at its next start (its mod list is never written here,
 	// mid-step, with Mod Organizer perhaps open). A file of that name in the mod already is kept in the backup first. Folders
-	// made since the record go once they are empty. a_untilUtc (Restore): a file made in the game folder after the run stopped
-	// is not the run's - it stays, and is named
-	public static int Sweep(RunContext a_ctx, IReadOnlySet<string> a_before, IReadOnlySet<string> a_ours, DateTime? a_untilUtc = null)
+	// made since the record go once they are empty. a_untilUtc: the step's end, or the last mark of a run that stopped - a file
+	// made in the game folder after it is not the run's: it stays, and is named
+	public static int Sweep(RunContext a_ctx, IReadOnlySet<string> a_before, IReadOnlySet<string> a_ours, DateTime a_untilUtc)
 	{
 		var game = a_ctx.Mo2.GameDir;
 		var now = Look(game, RunsOwn(a_ctx));
@@ -276,8 +278,8 @@ public static class DirAccess
 				continue;
 			}
 			// (made: a copy or an unpacked file is made when it lands, whatever time its contents carry)
-			if (a_untilUtc is { } until && File.GetCreationTimeUtc(src) > until) {
-				a_ctx.Log.Detail($"DirAccess: {rel} came into the game folder after the run stopped - left where it is");
+			if (File.GetCreationTimeUtc(src) > a_untilUtc) {
+				a_ctx.Log.Detail($"DirAccess: {rel} came into the game folder after the step's game had ended - left where it is");
 				continue;
 			}
 			var dst = Path.Combine(into, rel);
