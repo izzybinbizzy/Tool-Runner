@@ -136,7 +136,7 @@ public static class Preflight
 			outList.Add(new Issue("", false, $"Mod Organizer's overwrite folder holds {ow} file(s) - the tools will read them as part of your load order"));
 		}
 		// two mods that put a window of their own in front of a game start (GameMods.cs)
-		outList.AddRange(new[] { FasterArchives.Check(a_setup, profile), Crdw.Check(a_setup, profile) }.OfType<Issue>());
+		outList.AddRange(new[] { FasterArchives.Check(a_setup, profile), Crdw.Check(a_setup, profile), DirAccess.Check(a_setup, profile) }.OfType<Issue>());
 		var order = a_setup.EnabledSteps.Select(s => s.Key).ToList();
 		foreach (var w in StepCatalog.OrderWarnings(order)) {
 			outList.Add(new Issue("", false, "out of the recommended order: " + w));

@@ -499,7 +499,7 @@ public static class Runner
 					made = RunStep(ctx, ps);
 				} finally {
 					journal.InGameAfter = false;
-					journal.NeedsRestore = journal.Kept.Any(k => !k.Done);
+					journal.NeedsRestore = journal.Kept.Any(k => !k.Done) || DirAccess.Pending(ctx);
 					journal.Save();
 				}
 				if (!made) {
@@ -1150,6 +1150,7 @@ public static class Runner
 				StepKit.PutFilesBack(a_ctx, live);
 			}
 			QuietGame.PutBack(a_ctx);
+			DirAccess.PutBack(a_ctx);
 			// Every file the step changed only for its own run goes back now (a tool's settings pointed at this run, DynDOLOD's
 			// preset): left to the run's end, a player who opened the tool hours into a run found it still set for the run. What
 			// a step changed for good is settled by the step itself and stays. A file that will not go back yet is tried again at
@@ -1184,6 +1185,12 @@ public static class Runner
 				a_ctx.Log.Warn("could not close the tool: " + e2.Message);
 			}
 			PutBackParked(a_ctx, a_s.Key);
+			// the game is closed by now: the Root files come out of the game folder, and what the game made there is kept
+			try {
+				DirAccess.PutBack(a_ctx);
+			} catch (Exception e2) when (e2 is StepFailedException or IOException or UnauthorizedAccessException) {
+				a_ctx.Log.Error("DirAccess: " + e2.Message);
+			}
 			StepKit.PutFilesBack(a_ctx);
 			a_ctx.QuietFiles.Clear();
 			a_ctx.NotBuiltInto.Clear();
@@ -1376,8 +1383,30 @@ public static class Runner
 				r.Note = a_why ?? "";
 			}
 		}
+		// a game step cut off outside a step's own ending (the clean save's first half, run before the first step): its game
+		// closes, and its Root files come out of the game folder
+		if (a_ctx.DirAccessBefore != null) {
+			try {
+				InGame.CloseGame(a_ctx);
+				DirAccess.PutBack(a_ctx);
+			} catch (Exception e) when (e is StepFailedException or IOException or UnauthorizedAccessException or InvalidOperationException) {
+				a_ctx.Log.Error("DirAccess: " + Plain(e));
+			}
+		}
 		var notBack = PutBackParked(a_ctx, null);
 		var filesNotBack = StepKit.PutFilesBack(a_ctx);
+		// a step's sweep that stopped on a held file is tried once more now, against its own record; one still owed keeps
+		// Restore on offer, which tries again
+		if (filesNotBack.Count == 0) {
+			try {
+				DirAccess.Restore(a_ctx);
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				a_ctx.Log.Error("DirAccess: what the game made in its folder could not all be moved yet (" + e.Message + ")");
+			}
+		}
+		if (DirAccess.Pending(a_ctx)) {
+			filesNotBack.Add(DirAccess.LeftWords);
+		}
 		if (notBack.Count > 0 || filesNotBack.Count > 0) {
 			// a mod whose old output could not come back is kept OFF (never ticked half empty, PutBack) and Restore stays on offer
 			j.NeedsRestore = true;
@@ -1876,6 +1905,18 @@ public static class Runner
 			control.Close();
 			notBack = PutBackParked(ctx, null);
 			filesNotBack = StepKit.PutFilesBack(ctx);
+			// the Root files the cut-off step had put into the game folder are out again: what the game made there meanwhile is kept
+			// (a file the sweep cannot move yet keeps this put-back on offer, never what stops the profile's own)
+			if (filesNotBack.Count == 0) {
+				try {
+					DirAccess.Restore(ctx);
+				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+					log.Error("DirAccess: what the game made in its folder could not all be moved yet (" + e.Message + ")");
+				}
+			}
+			if (DirAccess.Pending(ctx)) {
+				filesNotBack.Add(DirAccess.LeftWords);
+			}
 			PutBack(ctx, a_j.LoadSnapshot());
 		} catch (Exception e) {
 			log.Error("restore failed: " + Plain(e));

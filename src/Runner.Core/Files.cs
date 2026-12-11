@@ -328,6 +328,26 @@ public static partial class Files
 	// a folder that is a link to another folder (a junction, a symbolic link)
 	public static bool IsLink(string a_dir) => new DirectoryInfo(a_dir).Attributes.HasFlag(FileAttributes.ReparsePoint);
 
+	// a file at a_rel under a_base would be written through a folder link (a junction or a symbolic link) in one of its folders,
+	// so it would land outside a_base. A folder not made yet is no link, nor is any below it; a_base itself is not looked at
+	public static bool ThroughLink(string a_base, string a_rel)
+	{
+		var dir = a_base;
+		var parts = a_rel.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+		foreach (var part in parts[..^1]) {
+			dir = Path.Combine(dir, part);
+			// (every flag set: nothing there - a dangling link still has its own attributes)
+			var attributes = new DirectoryInfo(dir).Attributes;
+			if ((int)attributes == -1) {
+				return false;
+			}
+			if (attributes.HasFlag(FileAttributes.ReparsePoint)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	// A link found inside what is moved goes as the link it is - never by emptying the folder it points at, which is somewhere
 	// else and not part of the move. A rename moves a link; where a rename cannot (another disk, a folder already there) the move
 	// stops and says so

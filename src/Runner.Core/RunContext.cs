@@ -15,6 +15,12 @@ public sealed class RunContext
 	public GameWords? GameWords { get; set; }
 	// the settings files the small, muted game window changed for this step
 	public List<string> QuietFiles { get; } = [];
+	// DirAccess: the files of the ticked mods' Root folders put into the game folder for this step, and the game folder as it
+	// stood before (null: nothing put in)
+	public List<string> DirAccessFiles { get; } = [];
+	public SortedSet<string>? DirAccessBefore { get; set; }
+	// marks the record's time while the step's Root files are out (DirAccess.Beat)
+	public Timer? DirAccessBeat { get; set; }
 	public required Journal Journal { get; init; }
 	public required CancellationToken Cancel { get; init; }
 	public required string BackupFolder { get; init; }
