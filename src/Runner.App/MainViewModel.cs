@@ -322,13 +322,11 @@ public sealed partial class MainViewModel : Observable
 		}
 		_planWasShown = shown;
 	}
-	bool _planStale = true;
 	int _planAsked;
 
 	async Task LoadPlan()
 	{
 		var asked = ++_planAsked;
-		_planStale = true;
 		if (Setup is not { } setup) {
 			Plan = [];
 			return;
@@ -356,7 +354,6 @@ public sealed partial class MainViewModel : Observable
 			cards = [new(WindowWords.Word("PLAN"), WindowWords.Format("What the next run will do could not be worked out: {0}", e.Message), "warn")];
 		}
 		if (asked == _planAsked && !IsRunning) {
-			_planStale = false;
 			Plan = cards;
 		}
 	}
