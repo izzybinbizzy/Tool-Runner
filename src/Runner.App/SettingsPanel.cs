@@ -269,8 +269,8 @@ public static class SettingsPanel
 		var setup = a_vm.Setup!;
 		var say = new TextBlock { Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0),
 			Text = "Measuring this setup's run backups ..." };
-		var tidy = new Button { Content = "Keep only the newest now", Style = (Style)a_w.FindResource("Ghost"), IsEnabled = false };
-		var open = new Button { Content = "Open the backups folder", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(8, 0, 0, 0) };
+		var tidy = new Button { Content = "Keep only the newest now", Style = (Style)a_w.FindResource("Ghost"), IsEnabled = false, Margin = new Thickness(0, 0, 8, 6) };
+		var open = new Button { Content = "Open the backups folder", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 0, 6) };
 		open.Click += (_, _) => {
 			if (MainViewModel.OpenFolder(setup.BackupDir) is { } why) {
 				a_w.Say("The backups folder did not open: " + why);
@@ -458,6 +458,7 @@ public static class SettingsPanel
 			} else {
 				ShowPages("");
 			}
+			StepPicked(a_vm);
 			scroller.ScrollToTop();
 		};
 		// the search and its hint, with History and Themes to their right (added below)
@@ -1078,9 +1079,11 @@ public static class SettingsPanel
 			}
 		}
 
-		var save = new Button { Content = "_Save", Style = (Style)a_w.FindResource("Primary"), Margin = new Thickness(0, 0, 10, 0) };
-		var undo = new Button { Content = "_Undo changes", Style = (Style)a_w.FindResource("Ghost") };
-		var folders = new Button { Content = "Open the data folder", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(10, 0, 0, 0) };
+		// (the space sits right of and under each, so a row that wraps starts flush left)
+		var gap = new Thickness(0, 0, 10, 8);
+		var save = new Button { Content = "_Save", Style = (Style)a_w.FindResource("Primary"), Margin = gap };
+		var undo = new Button { Content = "_Undo changes", Style = (Style)a_w.FindResource("Ghost"), Margin = gap };
+		var folders = new Button { Content = "Open the data folder", Style = (Style)a_w.FindResource("Ghost"), Margin = gap };
 		save.Click += async (_, _) => {
 			if (NotThisSetup(openedFor, openedName, a_vm.Setup) is { } another) {
 				errors.Text = another;
@@ -1185,7 +1188,7 @@ public static class SettingsPanel
 			}
 		};
 		// a clean removal of everything the program keeps (to the Recycle Bin, never erased)
-		var remove = new Button { Content = "Remove program data ...", Style = (Style)a_w.FindResource("Danger"), Margin = new Thickness(10, 0, 0, 0),
+		var remove = new Button { Content = "Remove program data ...", Style = (Style)a_w.FindResource("Danger"), Margin = gap,
 			ToolTip = "Moves Tool Runner's data and run backups to the Recycle Bin. The mods the tools created stay in Mod Organizer." };
 		remove.Click += async (_, _) => {
 			remove.IsEnabled = false;
@@ -1201,7 +1204,7 @@ public static class SettingsPanel
 		bar.Children.Add(folders);
 		// the data kept in Windows' own app-data folder, so a new version unzipped anywhere keeps the run history
 		if (!AppPaths.InAppData) {
-			var keep = new Button { Content = "Keep data through updates ...", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(10, 0, 0, 0),
+			var keep = new Button { Content = "Keep data through updates ...", Style = (Style)a_w.FindResource("Ghost"), Margin = gap,
 				ToolTip = "Moves Tool Runner's data (setups, run history, learned settings) into Windows' app-data folder, where every new version finds it" };
 			keep.Click += async (_, _) => {
 				keep.IsEnabled = false;
@@ -1214,7 +1217,7 @@ public static class SettingsPanel
 			bar.Children.Add(keep);
 		} else if (!AppPaths.AppDataChosen) {
 			// the data is there already (this copy could not write beside itself): only a new copy elsewhere would not find it yet
-			var keep = new Button { Content = "Keep data through updates", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(10, 0, 0, 0),
+			var keep = new Button { Content = "Keep data through updates", Style = (Style)a_w.FindResource("Ghost"), Margin = gap,
 				ToolTip = "Every copy of Tool Runner on this PC uses this data folder from now on, also a new version unzipped into another folder" };
 			keep.Click += async (_, _) => {
 				keep.IsEnabled = false;
@@ -1232,7 +1235,7 @@ public static class SettingsPanel
 		}
 		bar.Children.Add(remove);
 		var where = new TextBlock { Text = WindowWords.Format("Data folder (setups, runs, backups): {0}", AppPaths.Data), Style = (Style)a_w.FindResource("MutedText"),
-			TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
+			TextWrapping = TextWrapping.Wrap };
 		var dock = new DockPanel();
 		DockPanel.SetDock(where, Dock.Bottom);
 		DockPanel.SetDock(bar, Dock.Bottom);
@@ -1246,6 +1249,7 @@ public static class SettingsPanel
 			host.Children.Add(p);
 		}
 		ShowPages("");
+		StepPicked(a_vm);
 		// History and Themes open from here (they are not on the main window): beside the search, so the list of pages has the
 		// whole left column and every page shows without scrolling
 		foreach (var (text, panel, keys) in new[] { ("History", "history", "Ctrl+H"), ("Themes", "themes", "Ctrl+T") }) {
@@ -1354,6 +1358,14 @@ public static class SettingsPanel
 	// the drawing's step picker on the Steps page and the steps it lists
 	static ComboBox? s_pick;
 	static List<JsonObject>? s_steps;
+
+	// The Steps page never stands empty: with no step picked on it yet, the one picked in the main window, else the first
+	static void StepPicked(MainViewModel a_vm)
+	{
+		if (s_page == s_catNames.IndexOf("Steps") && s_pick is { SelectedIndex: < 0, Items.Count: > 0 } pick && s_steps is { } steps) {
+			pick.SelectedIndex = Math.Max(0, steps.FindIndex(s => Setup.Str(s, "step") == a_vm.SelectedStep?.Key));
+		}
+	}
 
 	// The Steps page with a_key's settings open (a step double-clicked in the main window). False when this
 	// drawing has no such step, or the step open now has a value that does not read (it stays, to be fixed first)

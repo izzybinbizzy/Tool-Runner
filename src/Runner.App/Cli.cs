@@ -178,10 +178,12 @@ public static class Cli
 	static void Said(string[] a_args, string a_error)
 	{
 		_refused = a_error;
+		var why = Explain.For("", a_error);
 		if (Json(a_args)) {
-			Console.WriteLine(Reports.Text(new System.Text.Json.Nodes.JsonObject { ["schema"] = Reports.Schema, ["program"] = Brand.Name, ["command"] = a_args[0], ["error"] = a_error }));
+			Console.WriteLine(Reports.Text(new System.Text.Json.Nodes.JsonObject { ["schema"] = Reports.Schema, ["program"] = Brand.Name, ["command"] = a_args[0], ["error"] = a_error,
+				["code"] = why?.Code, ["means"] = why?.What, ["todo"] = why?.Todo }));
 		} else {
-			Console.WriteLine("Tool Runner: " + a_error);
+			Console.WriteLine("Tool Runner: " + string.Join(Environment.NewLine, Explain.Lines("", a_error)));
 		}
 	}
 
@@ -317,7 +319,7 @@ public static class Cli
 	{
 		var setup = Named(() => Setup.Load(SetupArg(a_args)));
 		var mo2 = Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance);
-		var issues = Preflight.Run(setup, mo2, setup.EnabledSteps.Select(s => s.Key).ToList());
+		var issues = Preflight.Whole(setup, mo2);
 		var ready = !issues.Any(i => i.Blocking);
 		if (Json(a_args)) {
 			return Print(Reports.Check(setup, issues), ready ? 0 : 1);

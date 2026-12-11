@@ -404,7 +404,7 @@ public static partial class InGame
 	{
 		var file = a_c.Mo2.Executable(Launcher(a_s))?.Binary;
 		return file != null && !File.Exists(file) && a_c.States.Any(m => m.Value == '+' && File.Exists(Path.Combine(a_c.Mo2.ModDir(m.Key), "Root", Path.GetFileName(file))))
-			? [] : StepKit.CheckExecutable(a_c, a_step, Launcher(a_s));
+			? [] : Steps.StepKit.CheckExecutable(a_c, a_step, Launcher(a_s));
 	}
 
 	// when the runner's own game ran on this profile, as UTC time spans (a step still going: up to now) - only those, never a

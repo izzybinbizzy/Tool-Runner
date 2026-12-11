@@ -27,6 +27,14 @@ public sealed class ZeroToVisibility : IValueConverter
 	public object ConvertBack(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => throw new NotSupportedException();
 }
 
+// true while the count is above 0 (a button that needs something in the list)
+public sealed class AboveZero : IValueConverter
+{
+	public object Convert(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => a_v is > 0;
+
+	public object ConvertBack(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => throw new NotSupportedException();
+}
+
 public sealed class InvertBool : IValueConverter
 {
 	public object Convert(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => a_v is not true;

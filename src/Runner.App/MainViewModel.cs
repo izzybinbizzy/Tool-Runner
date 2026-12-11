@@ -220,7 +220,7 @@ public sealed partial class MainViewModel : Observable
 	public string GameText => WindowWords.Word(GameRunning ? "Skyrim running" : "Skyrim not running");
 	public bool IsRunning { get; set { if (Set(ref field, value)) { OnPropertyChanged(nameof(ShowProgress)); OnPropertyChanged(nameof(ProgressBusy)); OnPropertyChanged(nameof(CanStart)); OnPropertyChanged(nameof(LastCardText)); OnPropertyChanged(nameof(WindowTitle)); MovesChanged(); RingChanged(); } } }
 	// START needs a setup that reads and no run going
-	public bool CanStart => !IsRunning && Setup != null;
+	public bool CanStart => !IsRunning && Setup != null && Steps.Count > 0;
 	// no moving bar while the run waits for the player: nothing is working then
 	public bool ShowProgress => IsRunning && Waiting == "";
 	// the bar that moves by itself ("working, its share not known") only while it shows: a hidden one still animates, and that
@@ -261,6 +261,9 @@ public sealed partial class MainViewModel : Observable
 		_ = LoadPlan();
 		OnPropertyChanged(nameof(Mo2Open));
 		OnPropertyChanged(nameof(GameRunning));
+		OnPropertyChanged(nameof(CloseKind));
+		Guide = [.. Guide];
+		Plan = [.. Plan];
 		// (their words too: the off-screen pictures draw the window again in another language without a restart)
 		OnPropertyChanged(nameof(Mo2Text));
 		OnPropertyChanged(nameof(GameText));
@@ -309,7 +312,7 @@ public sealed partial class MainViewModel : Observable
 			return;
 		}
 		if (App.Headless) {
-			Plan = DemoPlan;
+			Plan = Steps.Count > 0 ? DemoPlan : [];
 			return;
 		}
 		// a run goes by the plan it started with
@@ -1061,7 +1064,20 @@ public sealed partial class MainViewModel : Observable
 		EstimateText = total == TimeSpan.Zero ? "" : WindowWords.Format("about {0}", Long(total)) + (unknown > 0 ? WindowWords.Format(" + {0} step(s) never timed", unknown) : "");
 		_estimate = total;
 		RingChanged();
+		OnPropertyChanged(nameof(CanStart));
+		if (!IsRunning && !Ended && Summary == null) {
+			NowActivity = ReadyLine();
+		}
 		_ = LoadPlan();
+	}
+
+	// what a press of START does now, under "Ready"
+	string ReadyLine()
+	{
+		var on = Steps.Count(s => s.Runs);
+		var about = EstimateText == "" ? "" : ", " + EstimateText;
+		return SelectedSetup == null ? WindowWords.Word("Make a setup first (New setup).") :
+			WindowWords.F($"Press START to run the {on} step(s) that will run{about}. Press Check (F5) first to see that every tool is found.");
 	}
 
 	// A time for the eye. It is rounded to whole minutes before the hour is split off (59.6 minutes is an hour, never "60m"),
@@ -1102,10 +1118,7 @@ public sealed partial class MainViewModel : Observable
 		RunProgress = 0;
 		TaskbarState = System.Windows.Shell.TaskbarItemProgressState.None;
 		NowTitle = WindowWords.Word("Ready");
-		var on = Steps.Count(s => s.Runs);
-		var about = EstimateText == "" ? "" : ", " + EstimateText;
-		NowActivity = SelectedSetup == null ? WindowWords.Word("Make a setup first (New setup).") :
-			WindowWords.F($"Press START to run the {on} step(s) that will run{about}. Press Check (F5) first to see that every tool is found.");
+		NowActivity = ReadyLine();
 	}
 
 	public static string CutOff(DateTime a_started, string a_setup) =>
@@ -1832,7 +1845,7 @@ public sealed partial class MainViewModel : Observable
 		var setup = Setup.Clone();
 		var edits = _setupEdits;
 		try {
-			var found = await Task.Run(() => Preflight.Run(setup, Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance), setup.EnabledSteps.Select(s => s.Key).ToList()));
+			var found = await Task.Run(() => Preflight.Whole(setup, Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance)));
 			// another setup was picked while this one was being checked, or this one was changed: the findings are for a setup
 			// that is no longer the one shown, and "checked" is not true of it either (a finding that stops a tool which no
 			// longer runs stood among the findings of the setup as changed)

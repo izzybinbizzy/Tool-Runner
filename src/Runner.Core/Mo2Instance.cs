@@ -141,7 +141,8 @@ public sealed partial class Mo2Instance
 	public static Mo2Instance Load(string a_mo2Exe, string? a_instanceDir = null)
 	{
 		if (!File.Exists(a_mo2Exe)) {
-			throw new FileNotFoundException("Mod Organizer was not found at " + a_mo2Exe);
+			// (a setup just brought in names none yet)
+			throw new FileNotFoundException(string.IsNullOrWhiteSpace(a_mo2Exe) ? "Mod Organizer's program is not set in this setup" : "Mod Organizer was not found at " + a_mo2Exe);
 		}
 		var exeDir = Path.GetDirectoryName(Path.GetFullPath(a_mo2Exe))!;
 		string? ini = null;

@@ -50,6 +50,11 @@ public static class Preflight
 		$"xLODGen's output is set to stay in its folder, so {string.Join(" and ", a_after)} after it would build without the new terrain LOD " +
 		"(DynDOLOD makes its occlusion from it) - let xLODGen move its output into its mod, or move it in by hand before then";
 
+	// the check asked for by hand (F5, the check command): what is wrong with the setup itself first, which refuses a start before
+	// anything else is looked at, then every check of the steps it would run
+	public static List<Issue> Whole(Setup a_setup, Mo2Instance a_mo2) =>
+		[.. a_setup.Problems().Select(p => new Issue("", true, p)), .. Run(a_setup, a_mo2, [.. a_setup.EnabledSteps.Select(s => s.Key)])];
+
 	public static List<Issue> Run(Setup a_setup, Mo2Instance a_mo2, IReadOnlyList<string> a_steps)
 	{
 		var outList = new List<Issue>();
@@ -84,6 +89,10 @@ public static class Preflight
 			outList.Add(new Issue("xlodgen", false, XLodGenLeftOut(after)));
 		}
 		outList.AddRange(SharedOutputs(a_setup, a_steps));
+		// a folder on a drive that is unplugged or was never there: the first tool would end before its old output could be put away
+		foreach (var (what, dir) in a_setup.Folders(true).Where(f => Path.IsPathFullyQualified(f.Dir) && Path.GetPathRoot(f.Dir) is { Length: > 0 } root && !Directory.Exists(root))) {
+			outList.Add(new Issue("", true, $"{what} is on a drive that is not there: {dir}"));
+		}
 		var control = new Mo2Control(a_mo2, a_setup.Profile, RunLog.Null);
 		var profile = new Profile(a_mo2, a_setup.Profile, () => control.Running);
 		if (!profile.Exists) {

@@ -14,6 +14,7 @@
     <local:ZeroToVisibility x:Key="ZeroVis"/>
     <BooleanToVisibilityConverter x:Key="BoolVis"/>
     <local:HideWhenTrue x:Key="HideWhen"/>
+    <local:AboveZero x:Key="AnyOf"/>
     <local:KindToRing x:Key="RingBrush"/>
   </Window.Resources>
   <Window.InputBindings>
@@ -139,7 +140,7 @@
           <TextBlock Text="STEPS" Style="{StaticResource H2}" Margin="0"/>
         </DockPanel>
         <DockPanel DockPanel.Dock="Bottom" Margin="4,8,4,0">
-          <Button x:Name="UseOldButton" DockPanel.Dock="Right" Content="{Binding UseOldLabel}" Style="{StaticResource Ghost}" Click="UseOld_Click" Margin="10,0,0,0" VerticalAlignment="Center"
+          <Button x:Name="UseOldButton" DockPanel.Dock="Right" Content="{Binding UseOldLabel}" Style="{StaticResource Ghost}" Click="UseOld_Click" Margin="10,0,0,0" VerticalAlignment="Center" IsEnabled="{Binding Steps.Count, Converter={StaticResource AnyOf}}"
                   ToolTip="The selected step is not run and the output its tool made before stays in the game. A box says first exactly what that means for this tool. Pressed again, the step is built anew."/>
           <TextBlock Text="Drag a step to move it. Double-click for its settings, right-click for more." Style="{StaticResource MutedText}" VerticalAlignment="Center" TextWrapping="Wrap"/>
         </DockPanel>
@@ -221,6 +222,7 @@
                   <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <CheckBox Grid.Column="0" Style="{StaticResource Switch}" IsChecked="{Binding On}" VerticalAlignment="Center" Margin="0,0,8,0"
+                          IsEnabled="{Binding DataContext.IsRunning, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource Not}}"
                           AutomationProperties.Name="{Binding TickName}" IsTabStop="False"/>
                 <TextBlock Grid.Column="1" Text="{Binding Number}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
@@ -301,7 +303,7 @@
                   <Button Content="_Dry run" Style="{StaticResource Ghost}" Command="{Binding DryRunCommand}" Margin="0,0,8,8" IsEnabled="{Binding CanStart}"
                           Visibility="{Binding IsRunning, Converter={StaticResource HideWhen}}" ToolTip="Goes through everything a start would do. Nothing is started and nothing is changed (Ctrl+D)" AutomationProperties.AcceleratorKey="Ctrl+D"/>
               <!-- a new game: no save to keep clean, so the clean save and the final save are left out (kept in the setup) -->
-              <CheckBox Content="New game" IsChecked="{Binding NewGame}" IsEnabled="{Binding CanStart}" Visibility="{Binding IsRunning, Converter={StaticResource HideWhen}}" VerticalAlignment="Center" Margin="8,0,0,8"
+              <CheckBox Content="New game" IsChecked="{Binding NewGame}" IsEnabled="{Binding CanStart}" Visibility="{Binding IsRunning, Converter={StaticResource HideWhen}}" VerticalAlignment="Center" Margin="0,0,8,8"
                         Foreground="{DynamicResource Text}" AutomationProperties.Name="New game"
                         ToolTip="Tick this for a new character after the run: there is no save to keep clean, so the clean save and the final save are left out. Untick it when playing on with an existing save."/>
                 </WrapPanel>

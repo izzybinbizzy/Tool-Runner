@@ -605,6 +605,7 @@ public partial class MainWindow : Window
 		if (_vm.Steps.FirstOrDefault(s => s.Key == a_key) is { } row) {
 			row.Hidden = a_hidden;
 			row.ShowHidden = a_show;
+			_vm.DemoRefreshOld();
 		}
 	}
 
@@ -1247,14 +1248,16 @@ public partial class MainWindow : Window
 				}
 				await _vm.Undo(row.Folder).ConfigureAwait(true);
 			} finally {
-				undo.IsEnabled = true;
+				undo.IsEnabled = list.SelectedItem != null;
 			}
 		};
 		var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 10) };
 		buttons.Children.Add(open);
 		buttons.Children.Add(report);
 		buttons.Children.Add(undo);
+		open.IsEnabled = undo.IsEnabled = false;
 		list.SelectionChanged += (_, _) => {
+			open.IsEnabled = undo.IsEnabled = list.SelectedItem != null;
 			if (list.SelectedItem is HistoryRow r) {
 				var p = MainViewModel.LogFile(r.Folder, _vm.DetailedLog);
 				try {

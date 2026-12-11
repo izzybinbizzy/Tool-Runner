@@ -8284,6 +8284,28 @@ public static class Program
 		}
 	}
 
+	// the check asked for by hand says whatever a start would be refused for: a fault of the setup itself, and a folder on a drive
+	// that is not there
+	static void T_TheCheckSaysWhatAStartWouldRefuse()
+	{
+		using var f = new FakeMo2();
+		StepRegistry.Replace(new FakeStep("synthesis", (ctx, s) => WriteOutput(ctx, "synthesis", "Output A", "OutA.esp")));
+		var setup = f.WriteSetup(("synthesis", new JsonObject { ["output_mod"] = "Output A" }));
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		Equal(0, Preflight.Whole(setup, mo2).Count(i => i.Blocking), "a right setup: " + string.Join("; ", Preflight.Whole(setup, mo2).Where(i => i.Blocking).Select(i => i.Text)));
+		var gone = Enumerable.Range('D', 23).Reverse().Select(c => $"{(char)c}:\\").First(d => !Directory.Exists(d));
+		foreach (var (key, value, code) in new[] { ("backups", "", "TR-111"), ("backups", gone + "Backups", "TR-220"), ("scratch", gone + "Scratch", "TR-220"), ("name", "..\\x", "") }) {
+			var keep = setup.Root[key]?.DeepClone();
+			setup.Root[key] = value;
+			setup.Save();
+			var stops = Preflight.Whole(setup, mo2).Where(i => i.Blocking).Select(i => i.Text).ToList();
+			var start = Runner.CheckStart(new RunRequest(f.SetupFile, f.Data));
+			Check(stops.Count > 0 && !start.Starts && stops.Contains(start.Refusals[0].Text), $"{key} = \"{value}\": the check says it as the start does: {string.Join("; ", stops)} / {start.Why}");
+			Check(code == "" || RunnerErrors.Find(stops[0])?.Code == code, $"{key} = \"{value}\": with what to do: {stops[0]}");
+			setup.Root[key] = keep;
+		}
+	}
+
 	static void T_PrecheckCarriesThePcChecks()
 	{
 		using var f = new FakeMo2();
@@ -9191,6 +9213,11 @@ public static class Program
 		Equal("Bad", ToolRunner.App.LogView.BrushKey("21:00  !!! The game shows a message box this run cannot answer"), "what goes off plan (simple)");
 		Equal("Good", ToolRunner.App.LogView.BrushKey("21:00  a line that says ! somewhere"), "a mark only counts right after the time");
 		Equal("Text", ToolRunner.App.LogView.BrushKey(""), "an empty line has no color of its own");
+		// the log's page: the view's width while every line fits it, else wide enough for the longest line
+		Check(double.IsNaN(ToolRunner.App.LogView.PageWidthFor(false, 80, 8, 700)), "short lines: no sideways bar");
+		Check(ToolRunner.App.LogView.PageWidthFor(false, 120, 8, 700) is >= 976 and < 1400, "a line past the edge widens the page past it");
+		Check(double.IsNaN(ToolRunner.App.LogView.PageWidthFor(true, 5000, 8, 700)), "wrapped lines stay in the view");
+		Equal(7, ToolRunner.App.LogView.Cells("ab \u4f60\u597d"), "wide letters count as two");
 	}
 
 	static void T_FailedRunsSimpleLogSaysWhatToDo()
@@ -9646,7 +9673,7 @@ public static class Program
 				ProgramUpdate.SetOff(dir, true);
 				return Task.FromResult("v" + newest);
 			};
-			Equal(null, Ask("1.0", now.AddDays(6)), "switched off during the look: nothing told");
+			Equal(null, Ask("1.0", now.AddDays(7)), "switched off during the look: nothing told");
 			Check(ProgramUpdate.IsOff(dir), "and the switch stays off");
 			var before = looks;
 			using (File.Open(ProgramUpdate.File(dir), FileMode.Open, FileAccess.Read, FileShare.None)) {
@@ -11807,9 +11834,9 @@ public static class Program
 		Check(Says("""{ "schema": 2 }""", "\"schema\""), "another schema");
 		Check(Says("""{ "schema": 1 }""", "\"program\" is missing"), "a key left out");
 		Check(Says(Good.Replace("\"page\"", "\"pgae\"", StringComparison.Ordinal), "typing mistake"), "a key misspelt");
-		Check(Says(Good.Replace("tools/MyPatcher.exe", "../other/x.exe", StringComparison.Ordinal), "inside your mod"), "a program outside the mod");
-		Check(Says(Good.Replace("tools/MyPatcher.exe", "C:/x.exe", StringComparison.Ordinal), "inside your mod"), "a whole path");
-		Check(Says(Good.Replace("tools/MyPatcher.exe", "tools/run.bat", StringComparison.Ordinal), "inside your mod"), "not a program");
+		Check(Says(Good.Replace("tools/MyPatcher.exe", "../other/x.exe", StringComparison.Ordinal), "inside the mod"), "a program outside the mod");
+		Check(Says(Good.Replace("tools/MyPatcher.exe", "C:/x.exe", StringComparison.Ordinal), "inside the mod"), "a whole path");
+		Check(Says(Good.Replace("tools/MyPatcher.exe", "tools/run.bat", StringComparison.Ordinal), "inside the mod"), "not a program");
 		Check(Says(Good.Replace("\"synthesis\"", "\"nothing\"", StringComparison.Ordinal), "which is no step"), "a step that does not exist");
 		Check(Says(Good.Replace("My Patcher Output", "My:Output", StringComparison.Ordinal), "good folder name"), "an output that makes no folder");
 		Check(Says(Good.Replace("\"minutes\": 30", "\"minutes\": 0", StringComparison.Ordinal), "\"minutes\""), "a time that is no time");
@@ -14312,7 +14339,7 @@ public static class Program
 			p.SetMods(["DLC: Dawnguard"], []);
 			Check(false, "it was switched");
 		} catch (KeyNotFoundException e) {
-			Check(e.Message.Contains("Mod Organizer's own entries", StringComparison.Ordinal), "said as what it is, not as missing: " + e.Message);
+			Check(e.Message.Contains("Mod Organizer's fixed entries", StringComparison.Ordinal), "said as what it is, not as missing: " + e.Message);
 		}
 		Check(p.States()["DLC: Dawnguard"] == '*', "left as it was");
 	}
@@ -15813,6 +15840,14 @@ public static class Program
 			Check(exit == 1 && !refused["wouldStart"]!.GetValue<bool>() && refused["refusals"]![0]!["code"]!.ToString() == "TR-102", $"a dry run of a setup that is not there (exit {exit}): {text}");
 			(exit, text) = Ask("preview", "--json");
 			Check(exit == 3 && JsonNode.Parse(text)!["error"]!.ToString().Contains("--setup", StringComparison.Ordinal), $"a command with an argument missing (exit {exit}): {text}");
+			// a setup that names no Mod Organizer, as one just brought in: said as that, with its code and what to do, both ways
+			var bare = Path.Combine(scratch, "bare.json");
+			File.WriteAllText(bare, """{ "schema": 2, "name": "Bare", "mo2": { "exe": "", "profile": "" }, "steps": [] }""");
+			(exit, text) = Ask("check", "--setup", bare, "--json");
+			var none = JsonNode.Parse(text)!;
+			Check(exit == 1 && none["error"]!.ToString().Contains("is not set", StringComparison.Ordinal) && none["code"]!.ToString() == "TR-111" && none["todo"]!.ToString() != "", $"no Mod Organizer named (exit {exit}): {text}");
+			(exit, text) = Ask("check", "--setup", bare);
+			Check(exit == 1 && text.Contains("What to do: ", StringComparison.Ordinal) && text.Contains("[TR-111]", StringComparison.Ordinal), $"the same in words (exit {exit}): {text}");
 		} finally {
 			for (var i = 0; i < 20 && Directory.Exists(scratch); i++) {
 				try {
@@ -15831,7 +15866,7 @@ public static class Program
 		var run = ToolRunner.App.MainViewModel.CloseState(true, false, "");
 		Check(run.Kind == "warn" && run.Text == "Closing stops the run", "a run going: closing stops it cleanly");
 		Check(ToolRunner.App.MainViewModel.CloseState(false, true, "").Text.Contains("starting", StringComparison.Ordinal), "a run starting");
-		Equal(("bad", "Do not close yet: your profile is being put back"), ToolRunner.App.MainViewModel.CloseState(true, true, "the profile is being put back"), "the window's own work comes first");
+		Equal(("bad", "Do not close yet: the profile is being put back"), ToolRunner.App.MainViewModel.CloseState(true, true, "the profile is being put back"), "the window's own work comes first");
 		var work = new ToolRunner.App.WorkInHand();
 		int changed = 0, freed = 0;
 		work.Changed += () => ++changed;
@@ -15875,7 +15910,7 @@ public static class Program
 			return;
 		}
 		// "Again[i]": the file layer's own tries when another program holds a file for a moment (about two seconds in all)
-		var allowed = new HashSet<string> { "Poll", "i == 0 ? 0 : 200", "Again[i]" };
+		var allowed = new HashSet<string> { "Poll", "i == 0 ? BetweenReads : TimeSpan.FromMilliseconds(200)", "Again[i]" };
 		var found = new List<string>();
 		foreach (var file in Directory.EnumerateFiles(a_core, "*.cs", SearchOption.AllDirectories).Where(p => !p.Contains(@"\obj\", StringComparison.Ordinal) && !p.Contains(@"\bin\", StringComparison.Ordinal))) {
 			var lines = File.ReadAllLines(file);

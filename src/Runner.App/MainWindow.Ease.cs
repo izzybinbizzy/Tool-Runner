@@ -278,7 +278,7 @@ public partial class MainWindow
 		}
 		var w = new Window {
 			Title = "Tool Runner - compact", Width = UiState.Fit(UiState.Number("compact.width"), 380, 300, SystemParameters.WorkArea.Width),
-			Height = UiState.Fit(UiState.Number("compact.height"), 190, 160, SystemParameters.WorkArea.Height), MinWidth = 300, MinHeight = 160,
+			SizeToContent = SizeToContent.Height, MinWidth = 300, MinHeight = 160,
 			WindowStartupLocation = WindowStartupLocation.CenterScreen, ResizeMode = ResizeMode.CanResize, DataContext = _vm, Icon = Icon,
 			FontFamily = (System.Windows.Media.FontFamily)FindResource("UiFont"), FontSize = (double)FindResource("SizeBody"),
 		};
@@ -312,11 +312,18 @@ public partial class MainWindow
 		var buttons = new StackPanel { Orientation = Orientation.Horizontal };
 		buttons.Children.Add(stop);
 		buttons.Children.Add(main);
-		var body = new StackPanel { Margin = new Thickness(16, 12, 16, 12) };
-		foreach (var c in new UIElement[] { title, clock, bar, buttons }) {
-			body.Children.Add(c);
+		// (made lower by hand, the window gives up its words before its buttons)
+		var words = new StackPanel();
+		foreach (var c in new UIElement[] { title, clock, bar }) {
+			words.Children.Add(c);
 		}
-		w.Content = body;
+		var body = new DockPanel { Margin = new Thickness(16, 12, 16, 12) };
+		DockPanel.SetDock(buttons, Dock.Bottom);
+		body.Children.Add(buttons);
+		body.Children.Add(words);
+		var ground = new Border { Child = body };
+		ground.SetResourceReference(Border.BackgroundProperty, "Panel");
+		w.Content = ground;
 		w.PreviewKeyDown += OnKeys;
 		void MainGone(object? a_sender, EventArgs a_args) => w.Close();
 		Closed += MainGone;
@@ -333,7 +340,6 @@ public partial class MainWindow
 			SeenOrNot();
 			if (!App.Headless) {
 				UiState.Set("compact.width", w.ActualWidth);
-				UiState.Set("compact.height", w.ActualHeight);
 			}
 		};
 		_compact = w;

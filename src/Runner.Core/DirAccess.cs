@@ -267,7 +267,7 @@ public static class DirAccess
 
 	// a file that stood in the game folder before the step, is none of the files put in, and has another size or time now (or is
 	// gone): nothing holds what it was, so it is not put back - it is named in the log and in the run's notes
-	static void NameChanged(RunContext a_ctx, IReadOnlySet<string> a_ours)
+	static void NameChanged(RunContext a_ctx, HashSet<string> a_ours)
 	{
 		var changed = new List<string>();
 		foreach (var (rel, was) in a_ctx.DirAccessStamps) {
