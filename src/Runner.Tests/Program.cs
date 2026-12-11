@@ -5306,6 +5306,25 @@ public static class Program
 			"what overwrite holds after the run is named in its notes: " + string.Join(" | ", j.Notes));
 	}
 
+	// the player's own switches in Mod Organizer count as a change to the game's files once each: a new one, one that stands
+	// otherwise or one taken back is a change; the same switch met again at a later step is not
+	static void T_ThePlayersSwitchesCountOnce()
+	{
+		using var f = new FakeMo2();
+		f.WriteSetup(("landscapefixer", []));
+		var ctx = StepContext(f, "landscapefixer");
+		using var ctxLog = ctx.Log;
+		Dictionary<string, char> Theirs(params (string Mod, char State)[] a_s) => a_s.ToDictionary(x => x.Mod, x => x.State, StringComparer.OrdinalIgnoreCase);
+		Check(!ctx.CountTheirs(Theirs()), "nothing switched, nothing counted");
+		Check(ctx.CountTheirs(Theirs(("Base Mod", '-'))), "a mod they switched off is a change");
+		Check(!ctx.CountTheirs(Theirs(("base mod", '-'))), "the same switch at the next step is not counted again, however the mod is spelled");
+		Check(ctx.CountTheirs(Theirs(("Base Mod", '+'))), "the same mod standing otherwise is");
+		Check(ctx.CountTheirs(Theirs(("Base Mod", '+'), ("Replaced", '-'))), "one more switch is");
+		Check(ctx.CountTheirs(Theirs(("Replaced", '-'))), "one taken back is");
+		Check(ctx.CountTheirs(Theirs()), "and all taken back is");
+		Check(!ctx.CountTheirs(Theirs()), "after which nothing is new");
+	}
+
 	// an error is said in words: the engine's own and Windows' about a file as they are, a Stop as a stop, and a fault of .NET's
 	// as a fault of the program, with its type
 	static void T_AnErrorIsSaidInWords()
