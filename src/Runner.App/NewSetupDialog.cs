@@ -135,7 +135,7 @@ public static class NewSetupDialog
 		};
 		instance.SelectionChanged += (_, _) => Fill();
 		browse.Click += (_, _) => {
-			var d = new OpenFileDialog { Filter = "Mod Organizer|ModOrganizer.exe", Title = WindowWords.Word("Mod Organizer's program") };
+			var d = new OpenFileDialog { Filter = "Mod Organizer|ModOrganizer.exe", Title = WindowWords.Word("Mod Organizer's program"), InitialDirectory = Pickers.Start() };
 			if (d.ShowDialog(w) == true) {
 				exe.Text = d.FileName;
 				FillInstances();
@@ -340,7 +340,7 @@ public static class NewSetupDialog
 			}
 		};
 		import.Click += async (_, _) => {
-			var d = new OpenFileDialog { Filter = WindowWords.Word("Setup files") + "|*.json", Title = WindowWords.Word("A setup file to import") };
+			var d = new OpenFileDialog { Filter = WindowWords.Word("Setup files") + "|*.json", Title = WindowWords.Word("A setup file to import"), InitialDirectory = Pickers.Start() };
 			if (d.ShowDialog(w) != true) {
 				return;
 			}

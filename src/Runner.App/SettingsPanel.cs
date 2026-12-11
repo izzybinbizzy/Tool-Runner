@@ -720,7 +720,7 @@ public static class SettingsPanel
 			}
 		};
 		checkAddOn.Click += (_, _) => {
-			var d = new Microsoft.Win32.OpenFileDialog { Filter = WindowWords.Word("Add-on file").Replace("|", "", StringComparison.Ordinal) + "|*.json", Title = WindowWords.Word("The add-on file") };
+			var d = new Microsoft.Win32.OpenFileDialog { Filter = WindowWords.Word("Add-on file").Replace("|", "", StringComparison.Ordinal) + "|*.json", Title = WindowWords.Word("The add-on file"), InitialDirectory = Pickers.Start() };
 			if (d.ShowDialog(a_w) != true) {
 				return;
 			}
@@ -1820,10 +1820,10 @@ public static class SettingsPanel
 	{
 		var start = a_start;
 		if (a_pick == PathPick.Folder) {
-			var d = new Microsoft.Win32.OpenFolderDialog { Title = a_label, InitialDirectory = start ?? "" };
+			var d = new Microsoft.Win32.OpenFolderDialog { Title = a_label, InitialDirectory = Pickers.Start(start) };
 			return (a_owner == null ? d.ShowDialog() : d.ShowDialog(a_owner)) == true ? d.FolderName : null;
 		}
-		var f = new Microsoft.Win32.OpenFileDialog { Title = a_label, Filter = a_pick == PathPick.Program ? FilterOf("Programs (*.exe)", "*.exe") + "|" + FilterOf("All files", "*.*") : FilterOf("All files", "*.*"), InitialDirectory = start ?? "" };
+		var f = new Microsoft.Win32.OpenFileDialog { Title = a_label, Filter = a_pick == PathPick.Program ? FilterOf("Programs (*.exe)", "*.exe") + "|" + FilterOf("All files", "*.*") : FilterOf("All files", "*.*"), InitialDirectory = Pickers.Start(start) };
 		return (a_owner == null ? f.ShowDialog() : f.ShowDialog(a_owner)) == true ? f.FileName : null;
 	}
 
