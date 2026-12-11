@@ -752,8 +752,11 @@ public sealed partial class MainViewModel : Observable
 		}
 		var read = a_read ?? ReadOff(SelectedSetup.File);
 		if (read.Setup == null) {
-			// (nothing of the setup shown before stays: its time, its count, its plan or a plan of it still on the way)
+			// (nothing of the setup shown before stays: its time, its count, its runs, its plan or a plan of it still on the way)
 			Estimate();
+			LoadHistory(read.Runs);
+			_everRan = History.Count > 0;
+			ShowGuide();
 			Say("This setup does not read: " + read.Error?.Message, "bad");
 			return;
 		}
@@ -1064,13 +1067,17 @@ public sealed partial class MainViewModel : Observable
 			return;
 		}
 		if (ReferenceEquals(Setup, setup)) {
+			var shown = SelectedSetup;
 			// (read again off the window's thread; a run begun meanwhile keeps the steps as they are, without the one that went)
 			if (!await LoadStepsOffThread() && ReferenceEquals(Setup, setup)) {
 				Steps.Remove(a_row);
 				Renumber();
 				Estimate();
 			}
-			Say($"{a_row.Name} was deleted from this setup.", "good");
+			// (another setup picked meanwhile: the words would be read as that one's)
+			if (ReferenceEquals(SelectedSetup, shown)) {
+				Say($"{a_row.Name} was deleted from this setup.", "good");
+			}
 		}
 	}
 
