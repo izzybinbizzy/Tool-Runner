@@ -126,7 +126,7 @@ public partial class MainWindow : Window
 			}
 			// (what the run waits for is brought into view: in a small window with a big text it stood below the card's fold)
 			if (e.PropertyName == nameof(MainViewModel.Waiting) && _vm.Waiting != "") {
-				Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, ToDo.BringIntoView);
+				Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => ToDo.BringIntoView());
 			}
 			if (e.PropertyName is nameof(MainViewModel.IsRunning) or nameof(MainViewModel.Starting)) {
 				Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => {

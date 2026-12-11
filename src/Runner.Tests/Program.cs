@@ -13422,6 +13422,14 @@ public static class Program
 		Check(ToolRunner.App.TabsLine.OneLine(500, 0, 397), "no boxes: one line however wide the tabs are");
 	}
 
+	// the compact view's line: what is empty is left out, and a line breaks between its parts, never inside a time or a count
+	static void T_TheCompactLineBreaksBetweenItsPartsOnly()
+	{
+		var line = (string)new ToolRunner.App.JoinNonEmpty().Convert(["step 6 of 13", "", null, "done about 9:21 PM"], typeof(string), null, System.Globalization.CultureInfo.InvariantCulture);
+		Equal("step 6 of 13  ·  done about 9:21 PM", line, "two parts, each in one piece");
+		Equal("", (string)new ToolRunner.App.JoinNonEmpty().Convert(["", null], typeof(string), null, System.Globalization.CultureInfo.InvariantCulture), "nothing to say: an empty line");
+	}
+
 	// the wait for FasterNGIO: its own last line ends it whatever it printed before, and each way it can hang is a failure with
 	// its reason - never started, silent for the stall minutes, over the step's time though it goes on writing - or a Stop
 	static void T_GrassStallEndsTheStep()

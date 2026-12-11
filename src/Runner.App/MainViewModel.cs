@@ -1163,11 +1163,11 @@ public sealed partial class MainViewModel : Observable
 		return (up[0], up.AsSpan(1).Contains(true));
 	}
 
-	// the window's look: the process list and the run records are read off the window's thread, one look at a time. A look
-	// asked for while one is out (a record changed meanwhile) runs right after it, so the newest state is never left unread
 	// what shows is made up (the off-screen pictures) or the window is closed: a look still on its way changes nothing
 	public bool Still { get; set; }
 
+	// the window's look: the process list and the run records are read off the window's thread, one look at a time. A look
+	// asked for while one is out (a record changed meanwhile) runs right after it, so the newest state is never left unread
 	public async Task PollAsync()
 	{
 		if (_polling) {
