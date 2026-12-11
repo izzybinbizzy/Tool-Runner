@@ -1067,6 +1067,7 @@ public sealed partial class MainViewModel : Observable
 			// (read again off the window's thread; a run begun meanwhile keeps the steps as they are, without the one that went)
 			if (!await LoadStepsOffThread() && ReferenceEquals(Setup, setup)) {
 				Steps.Remove(a_row);
+				Renumber();
 				Estimate();
 			}
 			Say($"{a_row.Name} was deleted from this setup.", "good");
@@ -1998,6 +1999,14 @@ public sealed partial class MainViewModel : Observable
 			.Select(b => WindowWords.Format(StepCatalog.RunsAfter, StepCatalog.Name(b.Before), StepCatalog.Name(b.After), WindowWords.Word(b.Why)))];
 	}
 
+	void Renumber()
+	{
+		var n = 0;
+		foreach (var s in Steps) {
+			s.Number = ++n;
+		}
+	}
+
 	public Task Move(StepRow a_row, int a_delta) => MoveTo(a_row, Steps.IndexOf(a_row) + a_delta);
 
 	public async Task MoveTo(StepRow a_row, int a_to)
@@ -2049,10 +2058,7 @@ public sealed partial class MainViewModel : Observable
 			return;
 		}
 		Steps.Move(i, j);
-		var n = 0;
-		foreach (var s in Steps) {
-			s.Number = ++n;
-		}
+		Renumber();
 		SelectedStep = a_row;
 		// (the plan names the steps in their order)
 		_ = LoadPlan();
