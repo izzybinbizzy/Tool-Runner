@@ -11956,6 +11956,10 @@ public static class Program
 		Directory.CreateDirectory(Path.GetDirectoryName(inMod)!);
 		File.WriteAllText(inMod, "{}");
 		Equal(0, NoSet().Count, "in its own folder: the same");
+		// kept with the setup (Set up the tools) and gone from the tool's folder since: the run puts the kept copy in place first
+		ToolSettings.Keep(Setup.Load(f.SetupFile), "pgpatcher", "PGPatcher", [inMod]);
+		File.Delete(inMod);
+		Equal(0, NoSet().Count, "kept with the setup for that very file: no refusal");
 
 		var roots = ToolSettings.Roots(mo2, new StepSettings(new JsonObject { ["settings_dirs"] = new JsonArray(@"X:\Tool settings") }), @"X:\Tool\Tool.exe", "synthesis");
 		Check(roots.Contains(@"X:\Tool settings") && roots.Contains(@"X:\Tool") && roots.Contains(mo2.OverwriteDir), "the folder the step names is looked through beside the usual ones: " + string.Join(" | ", roots));

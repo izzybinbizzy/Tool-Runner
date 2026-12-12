@@ -319,6 +319,18 @@ public sealed class PgPatcherStep : IStep
 		return cut < 0 ? "" : Path.Combine(a_mo2.OverwriteDir, inMod[(cut + 1)..]);
 	}
 
+	// settings kept with the setup (Set up the tools) for that very file: the run puts them in place before PGPatcher starts
+	static bool LearnedHere(Setup a_setup, params string[] a_files)
+	{
+		try {
+			return ToolSettings.Load(a_setup, "pgpatcher") is { } learned &&
+			       learned.Files.Any(f => a_files.Any(p => p != "" && Files.SamePath(f.Live, p)));
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// (kept settings that cannot be read now are no settings the run could put in place)
+			return false;
+		}
+	}
+
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
 		foreach (var i in StepKit.CheckExecutable(a_c, Key, a_s.Str("executable"))) yield return i;
@@ -327,7 +339,7 @@ public sealed class PgPatcherStep : IStep
 		// No settings at all: PGPatcher started with --autostart finds its settings not valid (no output folder), says so only on
 		// the console Mod Organizer does not show, and closes before it writes a log - the run would only see it close
 		if (set == null && LiveSettings(a_c.Mo2, a_s) is { Length: > 0 } live && !File.Exists(live) && !File.Exists(InOverwrite(a_c.Mo2, live)) &&
-		    a_c.Mo2.Executable(a_s.Str("executable") ?? "")?.Binary is { Length: > 0 }) {
+		    a_c.Mo2.Executable(a_s.Str("executable") ?? "")?.Binary is { Length: > 0 } && !LearnedHere(a_c.Setup, live, InOverwrite(a_c.Mo2, live))) {
 			yield return new Issue(Key, true, $"PGPatcher has no settings yet ({live} is not there): set it up once in its own window (Tools > Set up the tools), then start again");
 		}
 		if (set != null && !File.Exists(set)) {
