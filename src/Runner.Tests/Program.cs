@@ -2007,6 +2007,7 @@ public static class Program
 		using var f = new FakeMo2();
 		f.WriteSetup(("landscapefixer", []));
 		var ctx = StepContext(f, "landscapefixer");
+		using var log = ctx.Log;
 		var made = Path.Combine(f.Mods, "LandscapeFixer Output");
 		Directory.CreateDirectory(made);
 		Check(StepKit.RemoveIfEmpty(ctx, made) && !Directory.Exists(made), "an empty one is gone");
@@ -2014,6 +2015,54 @@ public static class Program
 		File.WriteAllText(Path.Combine(made, "left.txt"), "x");
 		Check(!StepKit.RemoveIfEmpty(ctx, made) && File.Exists(Path.Combine(made, "left.txt")), "one that holds a file stays");
 		Check(!StepKit.RemoveIfEmpty(ctx, Path.Combine(f.Mods, "never made")), "one that is not there is nothing to do");
+	}
+
+	// Settings saved while the main window changed the setup: what Settings changed is written, what the main window did meanwhile
+	// stays - a step hidden, deleted, moved or switched - and a change to a step deleted meanwhile goes with it
+	static void T_SettingsKeepWhatTheMainWindowChanged()
+	{
+		JsonObject Step(string a_key, JsonObject? a_settings = null) => new() { ["step"] = a_key, ["on"] = true, ["settings"] = a_settings ?? new JsonObject() };
+		var opened = new JsonObject {
+			["name"] = "Test", ["keepBackups"] = 5, ["alerts"] = new JsonObject { ["sound"] = true, ["flash"] = false },
+			["steps"] = new JsonArray(Step("synthesis"), Step("texgen", new JsonObject { ["deadline_min"] = 30 }), Step("myaddon", new JsonObject { ["file"] = "a.json" }), Step("dyndolod")),
+		};
+		// in Settings: a run-wide number, one alert, TexGen's limit, the add-on's limit, and DynDOLOD switched off
+		var edited = (JsonObject)opened.DeepClone();
+		edited["keepBackups"] = 2;
+		edited["alerts"]!["sound"] = false;
+		edited["steps"]![1]!["settings"]!["deadline_min"] = 45;
+		edited["steps"]![2]!["settings"]!["deadline_min"] = 9;
+		edited["steps"]![3]!["on"] = false;
+		// meanwhile in the main window: Synthesis hidden, the add-on deleted, DynDOLOD moved to the top, a new game ticked, the flash on
+		var now = (JsonObject)opened.DeepClone();
+		now["steps"]![0]![Setup.HiddenKey] = true;
+		var steps = now["steps"]!.AsArray();
+		steps.RemoveAt(2);
+		var dyn = steps[2]!;
+		steps.RemoveAt(2);
+		steps.Insert(0, dyn);
+		now["newGame"] = true;
+		now["alerts"]!["flash"] = true;
+		var merged = Setup.MergeEdits(opened, edited, now);
+		var keys = merged["steps"]!.AsArray().Select(n => Setup.Str((JsonObject)n!, "step")).ToList();
+		Equal("dyndolod,synthesis,texgen", string.Join(",", keys), "the main window's order stands, the deleted add-on stays deleted");
+		Check(merged["steps"]![1]![Setup.HiddenKey]?.GetValue<bool>() == true, "the step hidden meanwhile stays hidden");
+		Check(merged["steps"]![0]!["on"]?.GetValue<bool>() == false, "Settings' switch reaches DynDOLOD where it stands now");
+		Equal(45, merged["steps"]![2]!["settings"]!["deadline_min"]!.GetValue<int>(), "Settings' change to a step is written");
+		Equal(2, merged["keepBackups"]!.GetValue<int>(), "and its run-wide one");
+		Check(merged["newGame"]?.GetValue<bool>() == true, "a setting only the main window changed stays");
+		Check(merged["alerts"]!["sound"]!.GetValue<bool>() == false && merged["alerts"]!["flash"]!.GetValue<bool>(), "inside one setting, each side's own change");
+		Check(!merged.ToJsonString().Contains("myaddon", StringComparison.Ordinal), "the change to the add-on deleted meanwhile goes with it");
+		// nothing changed in the main window: the save is exactly what Settings holds
+		Check(JsonNode.DeepEquals(Setup.MergeEdits(opened, edited, (JsonObject)opened.DeepClone()), edited), "with nothing changed meanwhile, what Settings holds is saved as it is");
+		// a step listed twice: the second one's change reaches the second one
+		var twice = new JsonObject { ["steps"] = new JsonArray(Step("pandora"), Step("pandora")) };
+		var twiceEdited = (JsonObject)twice.DeepClone();
+		twiceEdited["steps"]![1]!["on"] = false;
+		var twiceNow = (JsonObject)twice.DeepClone();
+		twiceNow["steps"]![0]![Setup.HiddenKey] = true;
+		var both = Setup.MergeEdits(twice, twiceEdited, twiceNow)["steps"]!.AsArray();
+		Check(both[0]![Setup.HiddenKey]?.GetValue<bool>() == true && both[0]!["on"]!.GetValue<bool>() && both[1]!["on"]!.GetValue<bool>() == false, "a step listed twice: each entry keeps its own changes");
 	}
 
 	static void T_CheckBoxPixels()
@@ -6001,11 +6050,18 @@ public static class Program
 		history = history[..history.IndexOf("\n	}", StringComparison.Ordinal)];
 		var buttons = System.Text.RegularExpressions.Regex.Matches(history, "new Button \\{ Content = \"([^\"]+)\"").Select(m => m.Groups[1].Value.Replace(" ...", "", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
 		Check(buttons.Contains("Bug report") && buttons.Contains("Undo this run"), "History's buttons are read off its panel: " + string.Join(", ", buttons));
+		// each "History > ..." of a text: the button's whole label, then the end of the words caught or a blank ("Open folder shows
+		// it") - never a label that only starts the same ("Bug reporter" is not "Bug report")
+		IEnumerable<(string Said, bool Known)> HistoryButtons(string a_text) =>
+			System.Text.RegularExpressions.Regex.Matches(a_text, "History > ([A-Z][a-z]+(?: [a-z]+)*)").Select(m => (m.Value,
+				buttons.Any(b => b.Length > 4 && (m.Groups[1].Value == b || m.Groups[1].Value.StartsWith(b + " ", StringComparison.Ordinal)))));
 		foreach (var entry in RunnerErrors.All) {
-			foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(entry.Todo, "History > ([A-Z][a-z]+(?: [a-z]+)*)")) {
-				Check(buttons.Any(b => m.Groups[1].Value.StartsWith(b, StringComparison.Ordinal) && b.Length > 4), $"{entry.Code} names a button History does not have: {m.Value}");
+			foreach (var (said, known) in HistoryButtons(entry.Todo)) {
+				Check(known, $"{entry.Code} names a button History does not have: {said}");
 			}
 		}
+		Check(HistoryButtons("send it (History > Bug report).").Single().Known && HistoryButtons("History > Open folder shows it").Single().Known &&
+			!HistoryButtons("send it (History > Bug reporter).").Single().Known, "a button is named by its whole label");
 	}
 
 	// the languages packed into the program are the language files, every one, byte for byte, each found by its name (names
@@ -6678,7 +6734,18 @@ public static class Program
 				Equal("TR-303", RunnerErrors.Find(Loader().Single().Text)?.Code, "the game's starter is gone: said before the run");
 				Directory.CreateDirectory(Path.Combine(f.Mods, "Base Mod", "Root"));
 				File.WriteAllText(Path.Combine(f.Mods, "Base Mod", "Root", "skse64_loader.exe"), "");
-				Equal(0, Loader().Count, "in a ticked mod's Root folder: nothing to say");
+				Equal("TR-303", RunnerErrors.Find(Loader().Single().Text)?.Code, "in a ticked mod's Root folder with nothing to put it in the game folder (DirAccess off, no Root Builder): still gone");
+				s.Root[DirAccess.SettingName] = true;
+				Equal(0, Loader().Count, "in a ticked mod's Root folder with DirAccess on: nothing to say");
+				File.Delete(Path.Combine(f.Mods, "Base Mod", "Root", "skse64_loader.exe"));
+				Directory.CreateDirectory(Path.Combine(f.Overwrite, "Root"));
+				File.WriteAllText(Path.Combine(f.Overwrite, "Root", "skse64_loader.exe"), "");
+				Equal(0, Loader().Count, "in overwrite's Root folder with DirAccess on: nothing to say either");
+				File.Delete(Path.Combine(f.Overwrite, "Root", "skse64_loader.exe"));
+				Directory.CreateDirectory(Path.Combine(f.Overwrite, "Root", "elsewhere"));
+				File.WriteAllText(Path.Combine(f.Overwrite, "Root", "elsewhere", "skse64_loader.exe"), "");
+				Equal("TR-303", RunnerErrors.Find(Loader().Single().Text)?.Code, "a file of that name that would land in another folder is not the starter");
+				s.Root.Remove(DirAccess.SettingName);
 				s.Root["steps"]![0]!["settings"]!["launch_executable"] = "No such entry";
 				s.Save();
 			}
@@ -6853,6 +6920,12 @@ public static class Program
 				: j.Steps.FirstOrDefault(s => s.State == StepState.Running) is { } step ? "during " + step.Name
 				: j.Steps.All(s => s.State == StepState.Pending) ? "before the first step" : j.Steps.All(s => s.State == StepState.Done) ? "in the put-back at the run's end" : "between two steps";
 			met[during] = met.GetValueOrDefault(during) + 1;
+			// What may be new after the put-back, by the record as the cut-off left it (read before anything puts it right): only
+			// the output of a step it calls done. The step that was going, and every one after it, is as it was before - even
+			// when its tool had written every new file by the time it was ended. No record: nothing was touched; a finished run
+			// may leave every output new
+			IReadOnlyCollection<string>? mayBeNew = j == null ? [] : !j.Unfinished ? null
+				: [.. j.Steps.Where(s => s.State == StepState.Done).Select(s => CutOffMods[s.Key])];
 			if (j?.Unfinished == true) {
 				Check(!Runner.CheckStart(new RunRequest(f.SetupFile, f.Data)).Starts, "nothing new starts over it");
 				// (the put-back is cut off too, then pressed again)
@@ -6863,7 +6936,7 @@ public static class Program
 					Equal(RunState.Restored, back.State, $"ended {during}: {back.Verdict}");
 				}
 			}
-			CutOffWhole(f, order, "ended " + during);
+			CutOffWhole(f, order, "ended " + during, false, mayBeNew);
 			Console.WriteLine($"      ended {at.TotalMilliseconds:0} ms in, {during}: put right");
 			if (j is { State: RunState.Finished }) {
 				CutOff(f, "undo", s_cutWhole * 0.5);
@@ -6928,9 +7001,12 @@ public static class Program
 
 	static List<string> CutOffOrder(FakeMo2 a_f) => [.. new[] { "modlist.txt", "plugins.txt", "loadorder.txt" }.Select(n => Convert.ToHexString(File.ReadAllBytes(Path.Combine(a_f.ProfileDir, n))))];
 
+	// each step of the cut-off runs and the output mod it makes
+	static readonly Dictionary<string, string> CutOffMods = new(StringComparer.Ordinal) { ["landscapefixer"] = "Output A", ["pgpatcher"] = "Output B", ["texgen"] = "Output C" };
+
 	// every order file as before, every output mod whole, byte for byte: all it held before the run or all the run makes of it
-	// (a_old: what it held before)
-	static void CutOffWhole(FakeMo2 a_f, List<string> a_order, string a_when, bool a_old = false)
+	// (a_old: what it held before, every one of them; a_mayBeNew: the mods that may hold what the run made - the others what they held before)
+	static void CutOffWhole(FakeMo2 a_f, List<string> a_order, string a_when, bool a_old = false, IReadOnlyCollection<string>? a_mayBeNew = null)
 	{
 		Check(CutOffOrder(a_f).SequenceEqual(a_order), a_when + ": the order files byte for byte as before: " + string.Join(" / ", new[] { "modlist.txt", "plugins.txt", "loadorder.txt" }.Select(a_f.Text)));
 		var now = CutOffFiles(a_f);
@@ -6938,7 +7014,8 @@ public static class Program
 			Dictionary<string, string> Of(Dictionary<string, string> a_all) => a_all.Where(p => p.Key.StartsWith(mod + "\\", StringComparison.OrdinalIgnoreCase)).ToDictionary(p => p.Key, p => p.Value);
 			List<string> Off(Dictionary<string, string> a_want) => [.. Of(now).Where(p => Of(a_want).GetValueOrDefault(p.Key) != p.Value).Select(p => p.Key).Concat(Of(a_want).Keys.Except(Of(now).Keys))];
 			var (old, made) = (Off(s_cutOld), Off(s_cutNew));
-			Check(old.Count == 0 || (!a_old && made.Count == 0), $"{a_when}: {mod} is whole (not as before: {string.Join(", ", old.Take(3))}; not as made: {string.Join(", ", made.Take(3))})");
+			var newAllowed = !a_old && (a_mayBeNew == null || a_mayBeNew.Contains(mod));
+			Check(old.Count == 0 || (newAllowed && made.Count == 0), $"{a_when}: {mod} is whole{(newAllowed ? "" : " and as before")} (not as before: {string.Join(", ", old.Take(3))}; not as made: {string.Join(", ", made.Take(3))})");
 		}
 	}
 
@@ -7002,15 +7079,26 @@ public static class Program
 			Console.WriteLine("not one of the tests' own folders");
 			return 3;
 		}
+		// (and of this very test's: the made-up Mod Organizer beside its data, every folder it reads or writes inside it - a
+		// settings file that sends its profiles or mods elsewhere is refused)
+		var fixture = Path.GetDirectoryName(Path.GetFullPath(a_data))!;
+		bool Ours(string a_exe, string? a_instance)
+		{
+			if (!Files.IsUnder(a_exe, fixture) || a_instance is { Length: > 0 } && !Files.IsUnder(a_instance, fixture)) {
+				return false;
+			}
+			var mo2 = Mo2Instance.Load(a_exe, a_instance);
+			return new[] { mo2.BaseDir, mo2.ModsDir, mo2.ProfilesDir, mo2.OverwriteDir, mo2.DownloadsDir, mo2.GameDir }.All(d => Files.IsUnder(d, fixture));
+		}
 		var setup = Setup.Load(a_setup);
-		if (!Files.IsUnder(setup.Mo2Exe, scratch) || setup.Mo2Instance is { Length: > 0 } instance && !Files.IsUnder(instance, scratch)) {
-			Console.WriteLine("the setup names a Mod Organizer that is not one of the tests'");
+		if (!Files.IsUnder(fixture, scratch) || !Ours(setup.Mo2Exe, setup.Mo2Instance)) {
+			Console.WriteLine("the setup names a Mod Organizer that is not this test's");
 			return 3;
 		}
 		CutOffSteps();
 		var j = a_what == "run" ? null : Journal.All(Runner.RunsDir(a_data)).First();
-		if (j != null && (!Files.IsUnder(j.Mo2Exe, scratch) || j.Mo2Instance is { Length: > 0 } was && !Files.IsUnder(was, scratch))) {
-			Console.WriteLine("the run's record names a Mod Organizer that is not one of the tests'");
+		if (j != null && !Ours(j.Mo2Exe, j.Mo2Instance)) {
+			Console.WriteLine("the run's record names a Mod Organizer that is not this test's");
 			return 3;
 		}
 		File.WriteAllText(Path.Combine(Path.GetDirectoryName(a_data)!, a_what + " begins"), "");
@@ -9914,11 +10002,18 @@ public static class Program
 			Equal(null, Ask("1.0", now.AddDays(4)), "a failed look says nothing");
 			var afterFail = looks;
 			Equal(null, Ask("1.0", now.AddDays(4).AddHours(3)), "still nothing the same day");
-			var offline = ProgramUpdate.Probe;
-			ProgramUpdate.Probe = _ => throw new IOException("the answer was cut off");
-			Equal(null, Ask("1.0", now.AddDays(5).AddHours(6)), "an answer cut off while it is read says nothing either");
-			ProgramUpdate.Probe = offline;
 			Equal(afterFail, looks, "a failed look counts as the day's look - never asked again each start");
+			var offline = ProgramUpdate.Probe;
+			var cutOff = 0;
+			ProgramUpdate.Probe = _ => {
+				++cutOff;
+				throw new IOException("the answer was cut off");
+			};
+			Equal(null, Ask("1.0", now.AddDays(5).AddHours(6)), "an answer cut off while it is read says nothing either");
+			Equal(1, cutOff, "(it was looked for, a day after the last look)");
+			Equal(null, Ask("1.0", now.AddDays(5).AddHours(9)), "and nothing later that day");
+			Equal(1, cutOff, "that cut-off look counts as the day's look too - not asked again the same day");
+			ProgramUpdate.Probe = offline;
 			Check(ProgramUpdate.Page.StartsWith("https://", StringComparison.Ordinal), "its download page is a web address");
 			// switched off while a look is out on the web: the look's answer neither undoes the switch nor is told
 			fail = false;
@@ -12394,11 +12489,115 @@ public static class Program
 		Check(entry.Contains("self._mine(base, profile)", StringComparison.Ordinal), "the plugin answers only for its own instance and profile");
 		Check(entry.Contains("onNextRefresh", StringComparison.Ordinal) && entry.Contains("refresh(False)", StringComparison.Ordinal), "the plugin reads the lists back in, without saving its own over them");
 		Check(entry.Contains("REFRESH_LIMIT_S", StringComparison.Ordinal) && entry.Contains("except Exception:", StringComparison.Ordinal), "a refresh that never ends, or is refused, does not silence it for good");
+		CompanionRefreshGivenUp(entry);
 		Check(!Mo2MenuEntry.Present(mo2), "no entry yet");
 		Mo2MenuEntry.Add(mo2, @"D:\Tools\Tool Runner.exe");
 		Check(Mo2MenuEntry.Present(mo2), "the entry is there");
 		var control = new Mo2Control(mo2, "Test", RunLog.Null);
 		Check(!control.HeldOpen, "Mod Organizer is not held open unless asked");
+	}
+
+	// The companion run for real in Python, with a made-up Mod Organizer and a clock of its own: a refresh Mod Organizer never
+	// finishes holds the next question only until the limit, the question after it is answered then, and the refresh's late
+	// "finished" answers nothing. Python is what Mod Organizer runs the plugin in: a PC without it cannot check this, and says so
+	static void CompanionRefreshGivenUp(string a_entry)
+	{
+		var python = PythonExe();
+		Check(python != null, "the companion's own code is checked in Python: install Python (or name it in ToolRunnerPython) to run this test");
+		if (python == null) {
+			return;
+		}
+		var dir = Path.Combine(Path.GetTempPath(), "Tool Runner tests", "companion " + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(Path.Combine(dir, "mo2"));
+		try {
+			File.WriteAllText(Path.Combine(dir, "menu.py"), a_entry);
+			File.WriteAllText(Path.Combine(dir, "harness.py"), """
+				import os, sys, types
+				src, base = sys.argv[1], sys.argv[2]
+				class Any:
+				    def __init__(self, *a, **k): pass
+				for name in ("PyQt6", "PyQt6.QtCore", "PyQt6.QtGui", "PyQt6.QtWidgets"):
+				    m = types.ModuleType(name)
+				    m.QCoreApplication = m.QTimer = m.QIcon = m.QMessageBox = Any
+				    sys.modules[name] = m
+				mobase = types.ModuleType("mobase")
+				class IPluginTool:
+				    def __init__(self): pass
+				mobase.IPluginTool = IPluginTool
+				mobase.ModState = types.SimpleNamespace(ACTIVE=2)
+				mobase.VersionInfo = lambda *a: a
+				sys.modules["mobase"] = mobase
+				ns = {"__name__": "menu"}
+				exec(compile(open(src, encoding="utf-8").read(), src, "exec"), ns)
+				clock = [1000.0]
+				ns["time"] = types.SimpleNamespace(monotonic=lambda: clock[0])
+				class Org:
+				    def __init__(self): self.later, self.refreshes = [], 0
+				    def pluginDataPath(self): return base
+				    def basePath(self): return base
+				    def profileName(self): return "Test"
+				    def onNextRefresh(self, a_call, a_flag): self.later.append(a_call)
+				    def refresh(self, a_save): self.refreshes += 1
+				org = Org()
+				e = ns["Entry"]()
+				e._org = org
+				d = os.path.join(base, "ToolRunner")
+				os.makedirs(d)
+				def ask(i, what):
+				    with open(os.path.join(d, "ask %s.txt" % i), "w", encoding="utf-8") as f:
+				        f.write("%s\n%s\nTest" % (what, base))
+				def done(i):
+				    p = os.path.join(d, "done %s.txt" % i)
+				    return open(p, encoding="utf-8").read() if os.path.exists(p) else None
+				ask("a", "refresh")
+				e._look()
+				assert org.refreshes == 1 and done("a") is None, "the refresh is asked of Mod Organizer, not answered yet"
+				ask("b", "ping")
+				clock[0] += ns["REFRESH_LIMIT_S"] - 1
+				e._look()
+				assert done("b") is None, "while the refresh may still finish, the next question waits"
+				clock[0] += 2
+				e._look()
+				assert done("b") == "ok", "past the limit the next question is answered"
+				org.later[0]()
+				assert done("a") is None, "the refresh given up on answers nothing when it finishes late"
+				print("PASS")
+				""");
+			var psi = new ProcessStartInfo(python) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+			foreach (var a in new[] { "-I", Path.Combine(dir, "harness.py"), Path.Combine(dir, "menu.py"), Path.Combine(dir, "mo2") }) {
+				psi.ArgumentList.Add(a);
+			}
+			using var p = Process.Start(psi)!;
+			var err = p.StandardError.ReadToEndAsync();
+			var said = p.StandardOutput.ReadToEnd();
+			if (!p.WaitForExit(60_000)) {
+				p.Kill(true);
+			}
+			Check(said.Trim() == "PASS", "the companion gives up a refresh that never finishes and hears the next question: " + said.Trim() + " " + err.Result.Trim());
+		} finally {
+			try {
+				Directory.Delete(dir, true);
+			} catch (IOException) {
+			}
+		}
+	}
+
+	// Python, where it is: named in ToolRunnerPython, else on the PATH (never Windows' store stand-in), else a python.org install
+	static string? PythonExe()
+	{
+		if (Environment.GetEnvironmentVariable("ToolRunnerPython") is { Length: > 0 } named && File.Exists(named)) {
+			return named;
+		}
+		foreach (var d in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)) {
+			var exe = Path.Combine(d.Trim(), "python.exe");
+			if (!d.Contains("WindowsApps", StringComparison.OrdinalIgnoreCase) && File.Exists(exe)) {
+				return exe;
+			}
+		}
+		var installs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Python");
+		return Directory.Exists(installs)
+			? Directory.GetDirectories(installs, "pythoncore-*").Select(x => Path.Combine(x, "python.exe")).Where(File.Exists).OrderDescending(StringComparer.Ordinal).FirstOrDefault()
+			: null;
 	}
 
 	// each step's help is its tool's own page (never a guess), and the save steps get DynDOLOD's clean-save help
@@ -13556,12 +13755,21 @@ public static class Program
 		Check(File.Exists(exe), "the program stands beside its tests");
 		var dir = Path.Combine(Path.GetTempPath(), "Tool Runner tests", "answers " + Guid.NewGuid().ToString("N")[..8]);
 		Directory.CreateDirectory(dir);
+		// The program started here takes the tests' own data folder beside it, never the player's in Windows' app-data folder:
+		// a program that stands in the temporary folder keeps its data there instead, so the temporary folder it is given is
+		// one of this test's (the tests run from a build in the temporary folder too). Proven after: that folder is as it was
+		var appData = new DirectoryInfo(ToolRunner.App.AppPaths.AppDataFolder);
+		string AppDataNow() => appData.Exists ? string.Join("|", appData.EnumerateFileSystemInfos("*", SearchOption.AllDirectories).Select(i => i.FullName + "@" + i.LastWriteTimeUtc.Ticks).Order(StringComparer.Ordinal)) : "none";
+		var appDataBefore = AppDataNow();
 		try {
 			string At(string a_name) => Path.Combine(dir, a_name);
+			Directory.CreateDirectory(At("temp"));
 			void Typed(string a_line)
 			{
 				File.WriteAllText(At("typed.cmd"), "@echo off\r\n" + a_line + "\r\n", new System.Text.UTF8Encoding(false));
-				using var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /c \"\"{At("typed.cmd")}\"\"") { UseShellExecute = false, CreateNoWindow = true })!;
+				var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /c \"\"{At("typed.cmd")}\"\"") { UseShellExecute = false, CreateNoWindow = true };
+				psi.Environment["TEMP"] = psi.Environment["TMP"] = At("temp");
+				using var p = Process.Start(psi)!;
 				if (!p.WaitForExit(60000)) {
 					// (what it started holds the files it was sent to: ended and waited for, or the folder could not go)
 					p.Kill(true);
@@ -13578,6 +13786,8 @@ public static class Program
 			File.WriteAllText(At("asked.txt"), "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\"}\n", new System.Text.UTF8Encoding(false));
 			Typed($"\"{exe}\" mcp < \"{At("asked.txt")}\" > \"{At("answered.txt")}\"");
 			Check(File.ReadAllText(At("answered.txt")).Contains("\"id\":7", StringComparison.Ordinal), "and what is sent to it is read: " + File.ReadAllText(At("answered.txt")));
+			appData.Refresh();
+			Check(AppDataNow() == appDataBefore, "the player's own data in Windows' app-data folder is untouched by the program started here");
 		} finally {
 			Directory.Delete(dir, true);
 		}
@@ -13667,6 +13877,26 @@ public static class Program
 				}
 			}
 			Equal("", Ends(true, 10, 30, i => i < 8 ? $"cell {i}, a worker ended with exit code 0\r\n" : i == 8 ? "exit code 0\r\n" : null), "its own last line ends the wait");
+			// a worker's line read and the wait still going: the wrapper's own last line is held back until the wait has shown it
+			// read a worker's, then given - only that ends it
+			File.Delete(outFile);
+			{
+				var ctx = StepContext(f, "grass");
+				using var log = ctx.Log;
+				var waiting = Task.Run(() => GrassStep.WaitForWrapper(ctx, new StepSettings(new JsonObject { ["stall_min"] = 10, ["deadline_min"] = 30 }), outFile, true));
+				File.AppendAllText(outFile, "cell 0, a worker ended with exit code 0\r\n");
+				bool ReadAWorker() => ctx.Journal.Step("grass")?.Activity?.Contains("a worker ended", StringComparison.Ordinal) == true;
+				var looked = Stopwatch.StartNew();
+				while (!ReadAWorker() && !waiting.IsCompleted && looked.Elapsed < TimeSpan.FromSeconds(10)) {
+					Thread.Sleep(10);
+				}
+				Check(ReadAWorker(), "the wait read the worker's line");
+				// (a look every 10 ms here: many of them)
+				Thread.Sleep(150);
+				Check(!waiting.IsCompleted, "a worker's \"ended with exit code 0\" does not end the wait");
+				File.AppendAllText(outFile, "exit code 0\r\n");
+				Check(waiting.Wait(TimeSpan.FromSeconds(10)), "the wrapper's own last line ends it");
+			}
 			Check(Ends(false, 10, 30, _ => null).Contains("did not start FasterNGIO", StringComparison.Ordinal), "nothing started and nothing written: said at once");
 			Check(Ends(true, 3, 30, i => i == 0 ? "cell 0\r\n" : null).Contains("wrote nothing for 3 minutes", StringComparison.Ordinal), "silent for the stall minutes");
 			Check(Ends(true, 10, 5, i => $"cell {i}\r\n").Contains("passed its 5 minute limit", StringComparison.Ordinal), "still writing when the step's time is up");

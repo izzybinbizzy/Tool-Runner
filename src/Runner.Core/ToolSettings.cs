@@ -189,13 +189,17 @@ public static partial class ToolSettings
 		var f = Path.Combine(dir, "learned.json");
 		// a Keep cut off between its two renames left no set under the step's own name: the whole new one beside it (its
 		// learned.json is written last) is the set, else the old one stands again
+		// (never in the middle of a Keep of this program's own: between its two renames there is no set under the step's name
+		// either, and taking its new set up here made its second rename fail - the settings kept, and called not kept)
 		if (!Directory.Exists(dir)) {
-			foreach (var spare in new[] { dir + " new", dir + " old" }.Where(s => File.Exists(Path.Combine(s, "learned.json")))) {
-				try {
-					Directory.Move(spare, dir);
-					break;
-				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-					// held for a moment, or another look just did it: read what stands
+			lock (SetGate) {
+				foreach (var spare in new[] { dir + " new", dir + " old" }.Where(s => !Directory.Exists(dir) && File.Exists(Path.Combine(s, "learned.json")))) {
+					try {
+						Directory.Move(spare, dir);
+						break;
+					} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+						// held for a moment, or another look just did it: read what stands
+					}
 				}
 			}
 		}
@@ -529,6 +533,9 @@ public static partial class ToolSettings
 		a_after.Where(kv => !a_before.TryGetValue(kv.Key, out var b) || b != kv.Value).Select(kv => kv.Key).Order(StringComparer.OrdinalIgnoreCase).ToList();
 
 	// keeps these files as the step's learned settings (the old learned set replaced as a whole)
+	// a Keep's two renames and Load's taking up of a set a Keep was cut off on: never both at once in this program
+	static readonly Lock SetGate = new();
+
 	public static Learned Keep(Setup a_setup, string a_step, string a_tool, IReadOnlyList<string> a_files, Dictionary<string, string>? a_values = null, List<string>? a_notBuilt = null)
 	{
 		var dir = Folder(a_setup, a_step);
@@ -548,13 +555,15 @@ public static partial class ToolSettings
 		// moment is there no whole set: deleted first, a crash or a file held open half way left none - and the next run ran
 		// the tool with whatever its window was last left at, without a word (Load takes up a set this was cut off on)
 		var old = dir + " old";
-		if (Directory.Exists(old)) {
-			Files.DeleteDir(old);
+		lock (SetGate) {
+			if (Directory.Exists(old)) {
+				Files.DeleteDir(old);
+			}
+			if (Directory.Exists(dir)) {
+				Files.MoveDirectory(dir, old);
+			}
+			Files.MoveDirectory(fresh, dir);
 		}
-		if (Directory.Exists(dir)) {
-			Files.MoveDirectory(dir, old);
-		}
-		Files.MoveDirectory(fresh, dir);
 		try {
 			Files.DeleteDir(old);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {

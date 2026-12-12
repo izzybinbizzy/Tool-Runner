@@ -50,6 +50,15 @@ public static class DryRun
 {
 	public static DryRunReport Make(RunRequest a_req)
 	{
+		// A setup that is not there or does not read is the request's own fault: said as that whatever else goes on (the
+		// start's own check refuses it at its first look, before anything that a run going could change)
+		try {
+			Setup.Load(a_req.SetupFile);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException) {
+			var unread = new DryRunReport { SetupFile = a_req.SetupFile };
+			unread.Refusals.AddRange(Runner.CheckStart(a_req, a_keep: false).Refusals);
+			return unread;
+		}
 		// The run lock as a start would take it: looked at and let go at once - a dry run changes nothing, so it needs no lock for
 		// its own sake, and a start made while it checks must not be refused because of it. While another run goes, that is the
 		// one answer - the rest of the check would only describe that run's own Mod Organizer and tools

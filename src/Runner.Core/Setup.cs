@@ -450,4 +450,57 @@ public sealed class Setup
 
 	public Setup Clone() => FromJson((JsonObject)Root.DeepClone(), File);
 
+	// What an editor changed (a_edited, opened on a_base) laid over the setup as it is now (a_now): a value the editor changed
+	// takes the editor's, a value it left alone keeps the one it has now - so a step hidden, deleted, moved or switched in the
+	// main window while Settings stood open stays so. Objects are merged key by key; a step entry is found by its step and its
+	// place among the entries of that step, and an entry deleted meanwhile takes the editor's changes to it along. An editor
+	// whose list of steps has another shape than the one it opened on (it never adds or takes one) gives its own list
+	public static JsonObject MergeEdits(JsonObject a_base, JsonObject a_edited, JsonObject a_now)
+	{
+		var merged = (JsonObject)a_now.DeepClone();
+		MergeInto(a_base, a_edited, merged, true);
+		return merged;
+	}
+
+	static void MergeInto(JsonObject a_base, JsonObject a_edited, JsonObject a_into, bool a_top)
+	{
+		foreach (var key in a_base.Select(p => p.Key).Union(a_edited.Select(p => p.Key)).ToList()) {
+			var had = a_base.TryGetPropertyValue(key, out var was);
+			var has = a_edited.TryGetPropertyValue(key, out var now);
+			if (had == has && JsonNode.DeepEquals(was, now)) {
+				continue;
+			}
+			if (!has) {
+				a_into.Remove(key);
+			} else if (a_top && key == "steps" && was is JsonArray baseSteps && now is JsonArray editedSteps && a_into[key] is JsonArray steps) {
+				MergeSteps(baseSteps, editedSteps, steps, a_into);
+			} else if (was is JsonObject wasObj && now is JsonObject nowObj && a_into[key] is JsonObject intoObj) {
+				MergeInto(wasObj, nowObj, intoObj, false);
+			} else {
+				a_into[key] = now?.DeepClone();
+			}
+		}
+	}
+
+	static void MergeSteps(JsonArray a_base, JsonArray a_edited, JsonArray a_steps, JsonObject a_into)
+	{
+		string? Key(JsonNode? a_n) => a_n is JsonObject o ? Str(o, "step") : null;
+		var sameShape = a_base.Count == a_edited.Count && a_base.Zip(a_edited).All(p => p.First is JsonObject == p.Second is JsonObject && Key(p.First) == Key(p.Second));
+		if (!sameShape) {
+			a_into["steps"] = a_edited.DeepClone();
+			return;
+		}
+		for (var i = 0; i < a_base.Count; ++i) {
+			if (JsonNode.DeepEquals(a_base[i], a_edited[i])) {
+				continue;
+			}
+			if (a_base[i] is not JsonObject was || a_edited[i] is not JsonObject now || Key(was) is not { } step) {
+				continue;
+			}
+			var place = a_base.Take(i).Count(n => Key(n) == step);
+			if (a_steps.Where(n => Key(n) == step).Skip(place).FirstOrDefault() is JsonObject target) {
+				MergeInto(was, now, target, false);
+			}
+		}
+	}
 }

@@ -399,12 +399,29 @@ public static partial class InGame
 	// the entry in Mod Organizer's list that starts the game for a step, looked at before the run: the last step of a long run
 	// would otherwise be the first to find it gone
 	internal static string Launcher(StepSettings a_s) => a_s.Str("launch_executable") ?? "SKSE";
-	// (a ticked mod's Root folder can hold the loader: it comes into the game folder only as the game starts)
+	// (a Root folder - a ticked mod's or overwrite's - can hold the loader: it comes into the game folder only as the game starts,
+	// and only when something puts it there - DirAccess, or Root Builder in Mod Organizer - at the very place the entry names)
 	internal static IEnumerable<Steps.Issue> CheckLauncher(Steps.CheckContext a_c, string a_step, StepSettings a_s)
 	{
 		var file = a_c.Mo2.Executable(Launcher(a_s))?.Binary;
-		return file != null && !File.Exists(file) && a_c.States.Any(m => m.Value == '+' && File.Exists(Path.Combine(a_c.Mo2.ModDir(m.Key), "Root", Path.GetFileName(file))))
-			? [] : Steps.StepKit.CheckExecutable(a_c, a_step, Launcher(a_s));
+		return file != null && !File.Exists(file) && PlacedAtStart(a_c, file) ? [] : Steps.StepKit.CheckExecutable(a_c, a_step, Launcher(a_s));
+	}
+
+	static bool PlacedAtStart(Steps.CheckContext a_c, string a_file)
+	{
+		if (!DirAccess.On(a_c.Setup) && !a_c.Mo2.RootBuilderOn) {
+			return false;
+		}
+		var game = Path.GetFullPath(a_c.Mo2.GameDir);
+		var full = Path.GetFullPath(a_file);
+		if (!Files.IsUnder(full, game)) {
+			return false;
+		}
+		try {
+			return DirAccess.Placed(a_c.Profile).ContainsKey(Path.GetRelativePath(game, full));
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return false;
+		}
 	}
 
 	// when the runner's own game ran on this profile, as UTC time spans (a step still going: up to now) - only those, never a

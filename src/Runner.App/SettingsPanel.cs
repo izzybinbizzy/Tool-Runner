@@ -392,6 +392,9 @@ public static class SettingsPanel
 		// whose settings these are, for as long as this panel stands (Save writes to no other setup)
 		var (openedFor, openedName) = (a_vm.Setup.File, a_vm.Setup.Name);
 		var work = (JsonObject)a_vm.Setup.Root.DeepClone();
+		// the setup as these settings found it: Save writes only what was changed here over the setup as it is by then (a step
+		// hidden, deleted, moved or switched in the main window meanwhile is never put back)
+		var opened = (JsonObject)a_vm.Setup.Root.DeepClone();
 		// the setup's steps, and which of them is open on the Steps page (-1 = none) - the search names the other steps that hold its word
 		var steps = (work["steps"] as JsonArray)?.OfType<JsonObject>().ToList() ?? [];
 		var shown = -1;
@@ -662,7 +665,7 @@ public static class SettingsPanel
 					var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
 					if (hit.AddOn is { } addOn && !AddOns.Allowed(current, addOn)) {
 						var allow = new Button { Content = AddOns.InSetup(current, addOn) ? "It changed: allow it again" : "Add it", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(8, 0, 0, 0) };
-						allow.Click += (_, _) => {
+						allow.Click += async (_, _) => {
 							if (HasChanges) {
 								a_vm.Say("Save or undo the changes first.", "warn");
 								return;
@@ -675,8 +678,12 @@ public static class SettingsPanel
 								return;
 							}
 							// the box can stay open while a run starts: a run's plan is what its preview showed
-							if (a_vm.SetupInUse) {
+							if (await a_vm.RunUsesSetup()) {
 								a_vm.Say("A run is using this setup: add it when the run is done.", "warn");
+								return;
+							}
+							// (the setup shown may be another one by now: this add-on is this setup's)
+							if (!ReferenceEquals(a_vm.Setup, current)) {
 								return;
 							}
 							if (a_vm.WhyNotWriting("added") is { } notNow) {
@@ -953,7 +960,9 @@ public static class SettingsPanel
 					try {
 						// (inside the cleanup's reach: a record another program holds open must not leave this button stuck)
 						try {
-							hadLearned = ToolSettings.Load(setupNow, stepKey) != null;
+							// (off the window's thread: an older set of learned settings moving into Configs waits for a move of the
+							// data folder that another copy of the program may be making)
+							hadLearned = await Task.Run(() => ToolSettings.Load(setupNow, stepKey)) != null;
 						} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 							hadLearned = false;
 						}
@@ -1097,8 +1106,13 @@ public static class SettingsPanel
 				errors.Text = another;
 				return;
 			}
-			if (a_vm.SetupInUse) {
+			if (await a_vm.RunUsesSetup()) {
 				errors.Text = "Not saved: a run is using this setup right now - save when it is done (what was typed stays here).";
+				return;
+			}
+			// (another setup picked while the runs were read)
+			if (NotThisSetup(openedFor, openedName, a_vm.Setup) is { } picked) {
+				errors.Text = picked;
 				return;
 			}
 			if (a_vm.Saving) {
@@ -1110,7 +1124,7 @@ public static class SettingsPanel
 				errors.Text = "Not saved:\n" + string.Join("\n", problems);
 				return;
 			}
-			var trial = Setup.FromJson((JsonObject)work.DeepClone(), a_vm.Setup!.File);
+			var trial = Setup.FromJson(Setup.MergeEdits(opened, work, a_vm.Setup!.Root), a_vm.Setup!.File);
 			var p = trial.Problems();
 			if (p.Count > 0) {
 				errors.Text = "Not saved: " + string.Join("; ", p);
@@ -1126,11 +1140,12 @@ public static class SettingsPanel
 			// (what the setup started before this change, allowed or not: a change made here to a setup whose programs and
 			// commands were the player's own leaves them the player's own - one never looked at stays to be asked about)
 			var known = MainViewModel.StartsKnown(a_vm.Setup);
+			var merged = Setup.MergeEdits(opened, work, a_vm.Setup.Root);
 			foreach (var k in a_vm.Setup.Root.Select(x => x.Key).ToList()) {
 				a_vm.Setup.Root.Remove(k);
 			}
-			foreach (var k in work.Select(x => x.Key).ToList()) {
-				a_vm.Setup.Root[k] = work[k]?.DeepClone();
+			foreach (var k in merged.Select(x => x.Key).ToList()) {
+				a_vm.Setup.Root[k] = merged[k]?.DeepClone();
 			}
 			// Written away from the window's thread. Until it is done the button waits (a second press cannot start a second
 			// save) and nothing in the settings can be changed: a field changed after its text was taken would be gone when

@@ -206,7 +206,8 @@ public static class AddOns
 			}
 			had["file"] = a_addOn.File;
 			had["sha"] = a_addOn.Hash;
-			if (Setup.Str(had, "output_mod") is not { Length: > 0 }) {
+			// (the output it has there, under either of its names - the older then_move_to_mod too - is the one it keeps)
+			if ((Setup.Str(had, "output_mod") ?? Setup.Str(had, "then_move_to_mod")) is not { Length: > 0 }) {
 				had["output_mod"] = SetupMaker.OutputName(pattern, a_addOn.Output, a_profile);
 			}
 			if (Setup.Num(had, "deadline_min") is not { } minutes || minutes < a_addOn.Minutes) {

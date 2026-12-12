@@ -175,6 +175,10 @@ public sealed partial class MainViewModel : Observable
 			}
 		}
 	} = UiState.Number("steps.showHidden") == 1;
+
+	// the window's file could not be read at the start and was read later: what it kept is taken (a tick of the player's made
+	// since then is what the file holds by now - UiState keeps what was set over what it recovers)
+	public void TakeRecovered() => ShowHiddenSteps = UiState.Number("steps.showHidden") == 1;
 	public string ShowHiddenLabel => WindowWords.Format("Show h_idden steps ({0})", Steps.Count(s => s.Hidden));
 
 	// a row the list no longer shows is not left selected: a key or a menu entry would act on a step nobody sees
@@ -347,6 +351,12 @@ public sealed partial class MainViewModel : Observable
 		}
 		var asItIs = setup.Clone();
 		IReadOnlyList<PlanCard> cards;
+		// with no step that runs (every one off or hidden) a start is refused before anything, its commands included: the plan
+		// says only that
+		if (asItIs.EnabledSteps.Count == 0) {
+			Plan = [new(WindowWords.Word("PLAN"), WindowWords.Word("Nothing would run now. Switch a step on in the list."), "warn")];
+			return;
+		}
 		try {
 			cards = await Task.Run(() => PlanOf(RunPreview.Build(asItIs, Mo2Instance.Load(asItIs.Mo2Exe, asItIs.Mo2Instance), [.. asItIs.EnabledSteps])));
 		} catch (Exception e) {
@@ -418,6 +428,10 @@ public sealed partial class MainViewModel : Observable
 	// the step the setup's last run stopped at ("" = nothing to run again): the "Run again from ..." button
 	public string RetryFrom { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(RetryText)); } } = "";
 	public string RetryText => RetryFrom == "" ? "" : WindowWords.Format("Run _again from {0}", StepCatalog.Name(RetryFrom));
+	// the step the last run stopped at, as its record says; offered only while the setup would run it (a step hidden, switched
+	// off, set to its old output or left out for a new game since then is refused as a place to start from)
+	string _retryAt = "";
+	string RetryIfItRuns(string a_step) => a_step != "" && Setup?.EnabledSteps.Any(s => s.Key == a_step) == true ? a_step : "";
 	// the picked step's last run and what it did, and the steps out of date (hidden while a run goes - the log
 	// is what matters then)
 	public string LastCardTitle { get; set => Set(ref field, value); } = "";
@@ -884,9 +898,9 @@ public sealed partial class MainViewModel : Observable
 		if (Setup is not { } setup || a_on == setup.NewGame) {
 			return;
 		}
-		if (NotNow("changed") is { } why) {
+		if (await NotNow("changed") is { } why) {
 			Say(why, "bad");
-		} else {
+		} else if (ReferenceEquals(Setup, setup) && a_on != setup.NewGame) {
 			setup.Root["newGame"] = a_on;
 			if (!await SaveSetup()) {
 				setup.Root["newGame"] = !a_on;
@@ -904,8 +918,24 @@ public sealed partial class MainViewModel : Observable
 
 	// why the setup shown is not changed at this moment, in words (null: it may be) - a run uses it, or the change before
 	// this one is still on its way into the setup's file
-	string? NotNow(string a_done) =>
-		IsRunning || SetupInUse ? $"Not {a_done}: a run is using this setup right now." : NotYetSaved(a_done);
+	// The run records are read off the window's thread: on a slow runs folder that read held up the click. Whatever comes after
+	// the wait is judged then (a save begun meanwhile included); the caller checks that its setup and row are still the ones shown
+	async Task<string?> NotNow(string a_done) => await RunUsesSetup() ? $"Not {a_done}: a run is using this setup right now." : NotYetSaved(a_done);
+
+	// A run uses the setup shown, its run records read off the window's thread. A start asked for and not yet in its run record
+	// counts too: the engine reads the setup in that gap
+	public async Task<bool> RunUsesSetup()
+	{
+		if (Setup is not { } setup) {
+			return false;
+		}
+		if (IsRunning || StartAsked != null) {
+			return true;
+		}
+		var file = setup.File;
+		var used = await Task.Run(() => Engine.Active() is { } j && string.Equals(j.SetupFile, file, StringComparison.OrdinalIgnoreCase));
+		return used || IsRunning || StartAsked != null;
+	}
 
 	// each row's standing in the setup beyond its tick: left out for a new game, or not run because its old output is used
 	void MarkLeftOut()
@@ -916,6 +946,10 @@ public sealed partial class MainViewModel : Observable
 			s.UsesOld = entries.FirstOrDefault(x => x.Key == s.Key) is { } entry && Setup!.UsesOld(entry);
 			s.Hidden = entries.FirstOrDefault(x => x.Key == s.Key)?.Hidden == true;
 			s.ShowHidden = ShowHiddenSteps;
+		}
+		// (what the last run's record offers to start from is offered as long as the setup runs that step)
+		if (_retryAt != "") {
+			RetryFrom = RetryIfItRuns(_retryAt);
 		}
 		OnPropertyChanged(nameof(NewGame));
 		OnPropertyChanged(nameof(UseOldLabel));
@@ -970,8 +1004,12 @@ public sealed partial class MainViewModel : Observable
 			Say("Not changed: another setup was picked meanwhile - select the step again.", "warn");
 			return;
 		}
-		if (NotNow("changed") is { } why) {
+		if (await NotNow("changed") is { } why) {
 			Say(why, "bad");
+			return;
+		}
+		if (!ReferenceEquals(Setup, setup) || !Steps.Contains(a_row)) {
+			Say("Not changed: another setup was picked meanwhile - select the step again.", "warn");
 			return;
 		}
 		var steps = arr.OfType<JsonObject>().Where(o => Setup.Str(o, "step") == a_row.Key).ToList();
@@ -991,6 +1029,8 @@ public sealed partial class MainViewModel : Observable
 					steps[i].Remove(OldOutput.Key);
 				}
 			}
+			// (a plan worked out from the change while it stood in memory is not shown: it is asked for again)
+			_ = LoadPlan();
 			return;
 		}
 		// (another setup picked while this one was being written: its file is saved, and nothing shown is its)
@@ -1016,8 +1056,12 @@ public sealed partial class MainViewModel : Observable
 			Say("Not changed: another setup was picked meanwhile - select the step again.", "warn");
 			return;
 		}
-		if (SetupInUse || NotNow("changed") is not null) {
-			Say(SetupInUse ? "Not changed: a run is using this setup right now." : NotNow("changed")!, "bad");
+		if (await NotNow("changed") is { } why) {
+			Say(why, "bad");
+			return;
+		}
+		if (!ReferenceEquals(Setup, setup) || !Steps.Contains(a_row)) {
+			Say("Not changed: another setup was picked meanwhile - select the step again.", "warn");
 			return;
 		}
 		var mine = arr.OfType<JsonObject>().Where(o => Setup.Str(o, "step") == a_row.Key).ToList();
@@ -1037,6 +1081,7 @@ public sealed partial class MainViewModel : Observable
 					mine[i].Remove(Setup.HiddenKey);
 				}
 			}
+			_ = LoadPlan();
 			return;
 		}
 		if (!ReferenceEquals(Setup, setup) || !Steps.Contains(a_row)) {
@@ -1064,8 +1109,12 @@ public sealed partial class MainViewModel : Observable
 			Say("Not changed: another setup was picked meanwhile - select the step again.", "warn");
 			return;
 		}
-		if (SetupInUse || NotNow("changed") is not null) {
-			Say(SetupInUse ? "Not changed: a run is using this setup right now." : NotNow("changed")!, "bad");
+		if (await NotNow("changed") is { } why) {
+			Say(why, "bad");
+			return;
+		}
+		if (!ReferenceEquals(Setup, setup) || !Steps.Contains(a_row)) {
+			Say("Not changed: another setup was picked meanwhile - select the step again.", "warn");
 			return;
 		}
 		var taken = arr.Select((n, i) => (n, i)).Where(p => p.n is JsonObject o && Setup.Str(o, "step") == a_row.Key).ToList();
@@ -1076,6 +1125,7 @@ public sealed partial class MainViewModel : Observable
 			foreach (var (n, i) in taken.OrderBy(p => p.i)) {
 				arr.Insert(i, n);
 			}
+			_ = LoadPlan();
 			return;
 		}
 		if (ReferenceEquals(Setup, setup)) {
@@ -1238,6 +1288,7 @@ public sealed partial class MainViewModel : Observable
 		Interrupted = interrupted == null ? "" : CutOff(interrupted.Started, interrupted.SetupName);
 		_everRan = SelectedSetup != null && Engine.Latest(SelectedSetup.File, runs) != null;
 		if (_run == null) {
+			_retryAt = "";
 			RetryFrom = "";
 			ShowReady();
 			ShowGuide();
@@ -1245,8 +1296,9 @@ public sealed partial class MainViewModel : Observable
 			return;
 		}
 		IsRunning = _run.Live && _run.OwnerAlive;
-		RetryFrom = !IsRunning && SelectedSetup != null && string.Equals(_run.SetupFile, SelectedSetup.File, StringComparison.OrdinalIgnoreCase) &&
-		            Retry.FromStep(_run) is { } from ? from : "";
+		_retryAt = !IsRunning && SelectedSetup != null && string.Equals(_run.SetupFile, SelectedSetup.File, StringComparison.OrdinalIgnoreCase) &&
+		           Retry.FromStep(_run) is { } from ? from : "";
+		RetryFrom = RetryIfItRuns(_retryAt);
 		StopAfterAsked = _run.StopAfterStep;
 		var cur = _run.Steps.FirstOrDefault(s => s.State == StepState.Running);
 		NowTitle = IsRunning ? (cur?.Name ?? WindowWords.Word(_run.FinishingUp ? "Finishing up" : "Getting ready")) : _run.State switch {
@@ -1966,9 +2018,6 @@ public sealed partial class MainViewModel : Observable
 	}
 
 	// a step switched on / off for the setup (saved at once)
-	// a start asked for and not yet in its run record counts too: the engine reads the setup in that gap
-	public bool SetupInUse => Setup != null && (StartAsked != null || (Engine.Active() is { } j && string.Equals(j.SetupFile, Setup.File, StringComparison.OrdinalIgnoreCase)));
-
 	public async Task SetOn(StepRow a_row, bool a_on)
 	{
 		if (Setup is not { } setup || setup.Root["steps"] is not JsonArray arr) {
@@ -1980,9 +2029,13 @@ public sealed partial class MainViewModel : Observable
 			Say($"{a_row.Name} is hidden: show it again first (right-click it).", "warn");
 			return;
 		}
-		if (SetupInUse || Saving || Renaming || MovingData) {
+		if (await NotNow("changed") is { } why) {
 			a_row.On = !a_on;
-			Say(SetupInUse ? "Not changed: a run is using this setup right now." : NotYetSaved("changed")!, "bad");
+			Say(why, "bad");
+			return;
+		}
+		// (another setup picked meanwhile: its rows are other rows, and nothing of this click lands in it)
+		if (!ReferenceEquals(Setup, setup) || !Steps.Contains(a_row)) {
 			return;
 		}
 		var mine = arr.OfType<JsonObject>().Where(o => Setup.Str(o, "step") == a_row.Key).ToList();
@@ -2049,8 +2102,11 @@ public sealed partial class MainViewModel : Observable
 		if (Setup is not { } setup || setup.Root["steps"] is not JsonArray arr) {
 			return;
 		}
-		if (SetupInUse || Saving || Renaming || MovingData) {
-			Say(SetupInUse ? "Not moved: a run is using this setup right now." : NotYetSaved("moved")!, "bad");
+		if (await NotNow("moved") is { } why) {
+			Say(why, "bad");
+			return;
+		}
+		if (!ReferenceEquals(Setup, setup)) {
 			return;
 		}
 		var i = Steps.IndexOf(a_row);
@@ -2145,17 +2201,19 @@ public sealed partial class MainViewModel : Observable
 			Say(notNow, "bad");
 			return false;
 		}
-		if (Engine.Active() is { } j && string.Equals(j.SetupFile, setup.File, StringComparison.OrdinalIgnoreCase)) {
-			Say("Not saved: a run is using this setup right now.", "bad");
-			return false;
-		}
-		// what a check that is under way finds is for the setup as it was before this change
-		++_setupEdits;
+		// The text is taken and the save marked as under way at once, before anything is waited for: a change made meanwhile is
+		// refused (NotYetSaved) instead of riding along in this write. The run records are read off the window's thread
 		var (file, text) = (setup.File, setup.Text());
 		var copies = Path.Combine(AppPaths.Data, "Setup backups");
 		Saving = true;
 		string? why;
 		try {
+			if (await Task.Run(() => Engine.Active()) is { } j && string.Equals(j.SetupFile, file, StringComparison.OrdinalIgnoreCase)) {
+				Say("Not saved: a run is using this setup right now.", "bad");
+				return false;
+			}
+			// what a check that is under way finds is for the setup as it was before this change
+			++_setupEdits;
 			// (with the data's write lock: a move of the data folder by this or another copy of the program finishes first, and a
 			// save after it would land in a folder that is no longer the data's)
 			var data = AppPaths.Data;

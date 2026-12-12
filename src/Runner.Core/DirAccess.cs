@@ -305,6 +305,8 @@ public static class DirAccess
 			}
 		}
 		if (changed.Count > 0) {
+			// (in the log every one of them: the run's summary shows only its first notes)
+			a_ctx.Log.Warn($"DirAccess: changed in the game folder while the game ran, and left as changed: {string.Join(", ", changed)}");
 			a_ctx.Note($"changed in the game folder while the game ran, and left as changed: {string.Join(", ", changed.Take(5))}{(changed.Count > 5 ? $" and {changed.Count - 5} more" : "")}");
 		}
 	}

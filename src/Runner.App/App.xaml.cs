@@ -106,6 +106,13 @@ public partial class App : Application
 			// ends the program with exit code 0 before the Shutdown below can give its own: a drawing that found the layout
 			// broken (or no setup to draw) came back as a success. Here only Shutdown ends the program.
 			ShutdownMode = ShutdownMode.OnExplicitShutdown;
+			// the folder comes first: "--snapshot --states" would draw into a folder called "--states"
+			if (args[1].StartsWith("--", StringComparison.Ordinal)) {
+				ConsoleAttach.ToParent();
+				Console.Error.WriteLine(args[0] + " needs the folder to draw into first (" + args[0] + " <folder> ...)");
+				Shutdown(1);
+				return;
+			}
 			Shutdown(args[0] == "--page" ? Page(args[1]) : !Look(args) ? 1 : args.Contains("--states") ? States(args[1]) : Snapshot(args[1]));
 			return;
 		}
@@ -116,7 +123,10 @@ public partial class App : Application
 		Theme.Applied += FontPick.Apply;
 		Theme.ApplySaved();
 		// (what is kept for the window could not be read at the start and is known now: its font and text size are put on)
-		UiState.Recovered += () => Current?.Dispatcher.BeginInvoke(() => _ = Theme.ReapplyAsync());
+		UiState.Recovered += () => Current?.Dispatcher.BeginInvoke(() => {
+			_ = Theme.ReapplyAsync();
+			(Current?.MainWindow?.DataContext as MainViewModel)?.TakeRecovered();
+		});
 		WindowFrame.PaintEveryWindowOnOpen();
 		EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler(PanelLoaded));
 		var languageProblem = WindowWords.LoadPicked();
@@ -340,6 +350,10 @@ public partial class App : Application
 			}
 		}
 		if (After("--font") is { } font) {
+			// (a font that is not on offer would leave the theme's in place and call the pictures that font's)
+			if (font != FontPick.ThemesFont && !FontPick.Offered().Any(x => string.Equals(x.Name, font, StringComparison.OrdinalIgnoreCase))) {
+				wrong = "no font " + font;
+			}
 			FontPick.ForPictures = font;
 			Theme.Applied += FontPick.Apply;
 		}
@@ -364,7 +378,8 @@ public partial class App : Application
 	static int States(string a_dir)
 	{
 		Directory.CreateDirectory(a_dir);
-		Theme.Apply(s_look, false);
+		File.Delete(Path.Combine(a_dir, ThemeProblemsFile));
+		var themeProblems = Theme.Apply(s_look, false);
 		var w = new MainWindow { ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = -30000 };
 		w.Show();
 		Pump(w, 2500);
@@ -416,7 +431,25 @@ public partial class App : Application
 			}
 		}
 		w.Close();
-		return 0;
+		return ThemeVerdict(a_dir, themeProblems);
+	}
+
+	const string ThemeProblemsFile = "theme problems.txt";
+
+	// A theme asked for that did not read is drawn as the player would see it (the built-in look, or the parts that read) and the
+	// pictures are kept - but they are not the look that was asked for: said, written beside them, and the drawing fails
+	static int ThemeVerdict(string a_dir, List<string> a_problems)
+	{
+		if (a_problems.Count == 0) {
+			return 0;
+		}
+		File.WriteAllLines(Path.Combine(a_dir, ThemeProblemsFile), a_problems);
+		ConsoleAttach.ToParent();
+		try {
+			Console.Error.WriteLine("The theme " + s_look + ": " + string.Join("; ", a_problems));
+		} catch (IOException) {
+		}
+		return 1;
 	}
 
 	static int Snapshot(string a_dir)
@@ -424,8 +457,9 @@ public partial class App : Application
 		Directory.CreateDirectory(a_dir);
 		// (an earlier drawing's verdict on the layout is not this one's)
 		File.Delete(Path.Combine(a_dir, "layout problems.txt"));
+		File.Delete(Path.Combine(a_dir, ThemeProblemsFile));
 		// the built-in look exactly as a start with no theme picked lays it out (its accent brushes last, over the Fluent theme's)
-		Theme.Apply(s_look, false);
+		var themeProblems = Theme.Apply(s_look, false);
 		var w = new MainWindow { ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = -30000 };
 		w.Show();
 		Pump(w, 2500);
@@ -607,9 +641,9 @@ public partial class App : Application
 		// the same run in some of the shipped themes, a dark and a light one among them: what a theme reaches (drawn while the
 		// made-up setup still has its steps - the first start below has none)
 		foreach (var theme in new[] { Theme.BlackAndGold, "Midnight", "Paper", Theme.ColorBlind }) {
-			var themeProblems = Theme.Apply(theme, false);
+			var shownWith = Theme.Apply(theme, false);
 			Pump(w, 800);
-			Save("8 a run going - " + theme + (themeProblems.Count > 0 ? " - with problems" : ""));
+			Save("8 a run going - " + theme + (shownWith.Count > 0 ? " - with problems" : ""));
 		}
 		Theme.Apply(s_look, false);
 		Pump(w, 400);
@@ -713,6 +747,7 @@ public partial class App : Application
 			File.WriteAllText(Path.Combine(a_dir, "window words.json"), System.Text.Json.JsonSerializer.Serialize(words.ToDictionary(k => k, _ => ""),
 				JsonWrite.IndentedLetters));
 		}
+		var themeVerdict = ThemeVerdict(a_dir, themeProblems);
 		if (squeezed.Count > 0) {
 			File.WriteAllLines(Path.Combine(a_dir, "layout problems.txt"), squeezed);
 			ConsoleAttach.ToParent();
@@ -722,6 +757,6 @@ public partial class App : Application
 			}
 			return 1;
 		}
-		return 0;
+		return themeVerdict;
 	}
 }
