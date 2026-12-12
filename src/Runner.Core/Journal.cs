@@ -172,16 +172,24 @@ public sealed class Journal
 	public List<ProgramRecord> Programs { get; set; } = [];
 
 	// one more program on record, written at once (from whichever thread found it)
+	// (a write that did not go through is tried again at the next one - a program told again included - and every later save
+	// of the record carries the list too: a program is on record only once a write of it went through)
 	public void AddProgram(int a_pid, DateTime a_startedUtc, string a_image)
 	{
 		lock (_gate) {
-			if (Programs.Any(p => p.Pid == a_pid && p.StartedUtc == a_startedUtc)) {
+			if (Programs.Any(p => p.Pid == a_pid && p.StartedUtc == a_startedUtc) && !_programsUnwritten) {
 				return;
 			}
-			Programs.Add(new ProgramRecord { Pid = a_pid, StartedUtc = a_startedUtc, Image = a_image });
+			if (!Programs.Any(p => p.Pid == a_pid && p.StartedUtc == a_startedUtc)) {
+				Programs.Add(new ProgramRecord { Pid = a_pid, StartedUtc = a_startedUtc, Image = a_image });
+			}
+			_programsUnwritten = true;
 		}
 		TrySave();
 	}
+
+	// a program put on record that no write has carried to disk yet
+	bool _programsUnwritten;
 
 	[JsonIgnore]
 	public string Folder { get; set; } = "";
@@ -207,6 +215,7 @@ public sealed class Journal
 		lock (_gate) {
 			Files.WriteAtomic(File, JsonSerializer.SerializeToUtf8Bytes(this, Options));
 			Interlocked.Increment(ref s_writes);
+			_programsUnwritten = false;
 		}
 	}
 
@@ -218,6 +227,7 @@ public sealed class Journal
 			a_change();
 			Files.WriteAtomic(File, JsonSerializer.SerializeToUtf8Bytes(this, Options));
 			Interlocked.Increment(ref s_writes);
+			_programsUnwritten = false;
 		}
 	}
 

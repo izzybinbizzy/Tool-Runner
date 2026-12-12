@@ -1867,11 +1867,19 @@ public static class Runner
 	// number AND its start time) with what it started in turn. A run ended from outside leaves its tool and its Mod Organizer
 	// at work; the put-back would otherwise wait on them as programs the player started. A number that is another program's by
 	// now is passed by. The newest first: what runs under another goes before the one it runs under
+	// Faster Archives' repacker is the one exception, as at a Stop (FasterArchives.AtStop): a repack cut off leaves the game's
+	// archives half written, so it is never ended - neither itself nor through one it runs under, which then is ended alone.
+	// Mod Organizer's close waits for it (Mo2Control.Repackers)
 	public static void EndCutOffPrograms(Journal a_j, RunLog a_log)
 	{
 		foreach (var p in a_j.Programs.AsEnumerable().Reverse()) {
-			if (Procs.KillTree(p.Pid, p.StartedUtc)) {
-				a_log.Say($"  ended {(p.Image == "" ? "a program" : p.Image)} ({p.Pid}): the run that did not finish had started it");
+			if (FasterArchives.IsTool(p.Image)) {
+				a_log.Warn($"  {p.Image} ({p.Pid}) is left running: a repack cut off would leave the game's archives half written");
+				continue;
+			}
+			var holdsARepacker = Procs.Tree(p.Pid).Any(c => c != p.Pid && FasterArchives.IsTool(Procs.Image(c)));
+			if (holdsARepacker ? Procs.KillOnly(p.Pid, p.StartedUtc) : Procs.KillTree(p.Pid, p.StartedUtc)) {
+				a_log.Say($"  ended {(p.Image == "" ? "a program" : p.Image)} ({p.Pid}){(holdsARepacker ? " alone - Faster Archives' repacker under it keeps running" : "")}: the run that did not finish had started it");
 			}
 		}
 	}

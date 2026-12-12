@@ -2039,10 +2039,18 @@ public static class Program
 			"a program the run starts is in its record on disk at once, by its number, start time and program");
 		// the other one's number on record with another start time: the number is somebody else's by now
 		ctx.Journal.AddProgram(theirs.Id, theirsAt.AddSeconds(-30), "PING.EXE");
+		// Faster Archives' repacker on record too (a stand-in under its name): never ended - a repack cut off leaves archives half written
+		var repackDir = Path.Combine(f.Root, "repacker");
+		Directory.CreateDirectory(repackDir);
+		File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), Path.Combine(repackDir, FasterArchives.ToolImage));
+		using var repacker = Process.Start(new ProcessStartInfo(Path.Combine(repackDir, FasterArchives.ToolImage), "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
+		using var endRepacker = new StandIn(repacker);
+		ctx.Journal.AddProgram(repacker.Id, Procs.StartTime(repacker.Id) ?? throw new InvalidOperationException("the stand-in's start time could not be read"), FasterArchives.ToolImage);
 		set.Release();
 		Runner.EndCutOffPrograms(Journal.Load(ctx.Journal.Folder), log);
 		Check(ours.WaitForExit(10_000), "the put-back ends the program the cut-off run started");
 		Check(!theirs.HasExited, "and never one whose number is another program's by now");
+		Check(!repacker.HasExited, "nor Faster Archives' repacker, on record or not");
 	}
 
 	// Settings saved while the main window changed the setup: what Settings changed is written, what the main window did meanwhile
@@ -12621,7 +12629,8 @@ public static class Program
 		}
 	}
 
-	// Python, where it is: named in ToolRunnerPython, else on the PATH (never Windows' store stand-in), else a python.org install
+	// Python, where it is: named in ToolRunnerPython, else on the PATH (never Windows' store stand-in), else where python.org's
+	// installers put it
 	static string? PythonExe()
 	{
 		if (Environment.GetEnvironmentVariable("ToolRunnerPython") is { Length: > 0 } named && File.Exists(named)) {
@@ -12633,10 +12642,16 @@ public static class Program
 				return exe;
 			}
 		}
-		var installs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Python");
-		return Directory.Exists(installs)
-			? Directory.GetDirectories(installs, "pythoncore-*").Select(x => Path.Combine(x, "python.exe")).Where(File.Exists).OrderDescending(StringComparer.Ordinal).FirstOrDefault()
-			: null;
+		// the places python.org's installers put it: the Python install manager (pythoncore-*), the installer for one user and the
+		// one for all users (Python3*), the newest of each first
+		var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+		foreach (var (dir, pattern) in new[] { (Path.Combine(local, "Python"), "pythoncore-*"), (Path.Combine(local, "Programs", "Python"), "Python3*"),
+			(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Python3*") }) {
+			if (Directory.Exists(dir) && Directory.GetDirectories(dir, pattern).Select(x => Path.Combine(x, "python.exe")).Where(File.Exists).OrderDescending(StringComparer.Ordinal).FirstOrDefault() is { } found) {
+				return found;
+			}
+		}
+		return null;
 	}
 
 	// each step's help is its tool's own page (never a guess), and the save steps get DynDOLOD's clean-save help

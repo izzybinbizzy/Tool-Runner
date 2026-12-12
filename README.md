@@ -96,7 +96,7 @@ Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLO
 
 ## Building from source
 
-Windows, .NET 10 SDK, and Python 3 for the offline tests (they run the Mod Organizer companion's own Python code). Python is found on the PATH or in a python.org install; name another one in the environment variable `ToolRunnerPython`.
+Windows, .NET 10 SDK, and Python 3 for the offline tests (they run the Mod Organizer companion's own Python code). Python is found on the PATH, else where python.org's installers put it (`%LOCALAPPDATA%\Python\pythoncore-*`, `%LOCALAPPDATA%\Programs\Python\Python3*`, `%ProgramFiles%\Python3*`); name any other one in the environment variable `ToolRunnerPython`.
 
 ```
 dotnet build "src/Tool Runner.slnx" -c Release
