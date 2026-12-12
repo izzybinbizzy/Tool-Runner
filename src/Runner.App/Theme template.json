@@ -179,7 +179,7 @@
     "where": "an .ico or .png file beside the theme file (empty = the program's): the 30 x 30 logo left of the program's name and the window's taskbar / title-bar icon (the notification-area icon stays the program's)"
   },
   "_not_in_a_theme": [
-    "the layout: header, step list on the left, the running step and the log on the right, the status bar, the windows Settings, History and Themes open in",
+    "the layout: the header, the rail on the left, the step cards, the run's stage with its Log, Plan and Last runs tabs, the status bar, the windows Settings, History and Themes open in",
     "the words on screen (labels, messages, the readme)",
     "sounds: the run-finished sound is Windows' notification sound"
   ]

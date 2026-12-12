@@ -1041,6 +1041,8 @@ public static class Program
 			try {
 				if (!a_p.HasExited) {
 					a_p.Kill(true);
+					// (an end is asked of Windows, not waited for: its program may still be held when the test's folder goes)
+					a_p.WaitForExit(10_000);
 				}
 			} catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException or NotSupportedException) {
 			}
@@ -11938,6 +11940,23 @@ public static class Program
 		Equal(0, Said(true, false).Count, "not asked: the run follows PGLite's tick by itself");
 		Check(s.Steps.Count == 1, "one step");
 
+		// No settings set and no settings of PGPatcher's own: PGPatcher started with --autostart would close at once (its settings
+		// not valid, said only on a console nobody sees) - the check says so first. Saved through Mod Organizer, they stand in the
+		// overwrite folder at the same place, and that counts
+		var noSet = new StepSettings(new JsonObject { ["pgpatcher_mod"] = "Base Mod", ["executable"] = "SKSE", ["output_mod"] = "Output B" });
+		List<Issue> NoSet() => [.. new ToolRunner.Steps.PgPatcherStep().Check(new CheckContext { Setup = Setup.Load(f.SetupFile), Mo2 = mo2, Profile = ProfileOf(f), States = ProfileOf(f).States() }, noSet)
+			.Where(i => i.Blocking && i.Text.Contains("no settings yet", StringComparison.Ordinal))];
+		Equal("TR-424", RunnerErrors.Find(NoSet().Single().Text)?.Code, "none anywhere: stopped before the run, with what to do");
+		var inOverwrite = Path.Combine(f.Overwrite, "PGPatcher", "cfg", "settings.json");
+		Directory.CreateDirectory(Path.GetDirectoryName(inOverwrite)!);
+		File.WriteAllText(inOverwrite, "{}");
+		Equal(0, NoSet().Count, "saved in the overwrite folder: those are its settings");
+		File.Delete(inOverwrite);
+		var inMod = Live(new JsonObject { ["pgpatcher_mod"] = "Base Mod" });
+		Directory.CreateDirectory(Path.GetDirectoryName(inMod)!);
+		File.WriteAllText(inMod, "{}");
+		Equal(0, NoSet().Count, "in its own folder: the same");
+
 		var roots = ToolSettings.Roots(mo2, new StepSettings(new JsonObject { ["settings_dirs"] = new JsonArray(@"X:\Tool settings") }), @"X:\Tool\Tool.exe", "synthesis");
 		Check(roots.Contains(@"X:\Tool settings") && roots.Contains(@"X:\Tool") && roots.Contains(mo2.OverwriteDir), "the folder the step names is looked through beside the usual ones: " + string.Join(" | ", roots));
 
@@ -12638,7 +12657,8 @@ public static class Program
 		}
 		foreach (var d in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)) {
 			var exe = Path.Combine(d.Trim(), "python.exe");
-			if (!d.Contains("WindowsApps", StringComparison.OrdinalIgnoreCase) && File.Exists(exe)) {
+			// (a Python 2 first on the PATH is passed by: the companion is Python 3 code, as Mod Organizer runs it)
+			if (!d.Contains("WindowsApps", StringComparison.OrdinalIgnoreCase) && File.Exists(exe) && FileVersionInfo.GetVersionInfo(exe).FileMajorPart >= 3) {
 				return exe;
 			}
 		}

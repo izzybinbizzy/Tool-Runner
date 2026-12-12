@@ -657,8 +657,10 @@ public abstract class DynDolodFamily : IStep
 					if (Regex.IsMatch(txt, DoneRx, RegexOptions.IgnoreCase)) {
 						return Waits.Poll.Done;
 					}
-					if (Regex.IsMatch(txt, @"^Error:", RegexOptions.Multiline)) {
-						throw new StepFailedException($"{Tool} reported an error: {txt[^Math.Min(500, txt.Length)..]}");
+					// (from its "Error:" line on: what stood before it - the log's date, the versions it found - is no part of the error)
+					if (Regex.Match(txt, @"^Error:", RegexOptions.Multiline) is { Success: true } error) {
+						var said = txt[error.Index..].Trim();
+						throw new StepFailedException($"{Tool} reported an error: {(said.Length > 500 ? said[..500] : said)}");
 					}
 					if (proc.HasExited) {
 						throw new StepFailedException($"{Tool} closed before it finished");

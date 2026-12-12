@@ -305,11 +305,31 @@ public sealed class PgPatcherStep : IStep
 		(a_s.Str("pgpatcher_mod") is { } mod ? Path.Combine(a_mo2.ModDir(mod), "PGPatcher", "cfg", "settings.json") : null) ??
 		(a_mo2.Executable(a_s.Str("executable") ?? "")?.Binary is { Length: > 0 } bin ? Path.Combine(Path.GetDirectoryName(bin)!, "cfg", "settings.json") : "");
 
+	// a file inside a mod's folder, at the same place in Mod Organizer's overwrite folder: where a tool opened through Mod Organizer
+	// saves a file its own folder did not have ("" for a file outside the mods)
+	static string InOverwrite(Mo2Instance a_mo2, string a_file)
+	{
+		var mods = Path.GetFullPath(a_mo2.ModsDir).TrimEnd('\\') + "\\";
+		var full = Path.GetFullPath(a_file);
+		if (!full.StartsWith(mods, StringComparison.OrdinalIgnoreCase)) {
+			return "";
+		}
+		var inMod = full[mods.Length..];
+		var cut = inMod.IndexOf('\\');
+		return cut < 0 ? "" : Path.Combine(a_mo2.OverwriteDir, inMod[(cut + 1)..]);
+	}
+
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
 		foreach (var i in StepKit.CheckExecutable(a_c, Key, a_s.Str("executable"))) yield return i;
 		if (a_s.OutputMod == null) yield return new Issue(Key, true, "no output mod is set");
 		var set = SettingsSet(a_c.Setup, a_s);
+		// No settings at all: PGPatcher started with --autostart finds its settings not valid (no output folder), says so only on
+		// the console Mod Organizer does not show, and closes before it writes a log - the run would only see it close
+		if (set == null && LiveSettings(a_c.Mo2, a_s) is { Length: > 0 } live && !File.Exists(live) && !File.Exists(InOverwrite(a_c.Mo2, live)) &&
+		    a_c.Mo2.Executable(a_s.Str("executable") ?? "")?.Binary is { Length: > 0 }) {
+			yield return new Issue(Key, true, $"PGPatcher has no settings yet ({live} is not there): set it up once in its own window (Tools > Set up the tools), then start again");
+		}
 		if (set != null && !File.Exists(set)) {
 			yield return new Issue(Key, true, "the PGPatcher settings set is missing: " + set);
 		} else if (set != null && a_s.Bool("pglite_check", false)) {
@@ -328,6 +348,11 @@ public sealed class PgPatcherStep : IStep
 		var image = a_s.Str("image") ?? "PGPatcher.exe";
 		var t0 = DateTime.UtcNow;
 		var live = LiveSettings(a_ctx.Mo2, a_s);
+		// (saved by a PGPatcher opened through Mod Organizer, its settings stand in the overwrite folder, which wins over the
+		// mod's own folder: that is the file it reads, so that is the one the run points at its output mod and puts back)
+		if (InOverwrite(a_ctx.Mo2, live) is { Length: > 0 } over && File.Exists(over)) {
+			live = over;
+		}
 		var set = SettingsSet(a_ctx.Setup, a_s);
 		// its output pointed at the output mod for the run: a stored settings set (ENB / PBR ...) or PGPatcher's own file
 		var source = set ?? (File.Exists(live) ? live : null);
