@@ -12,7 +12,9 @@ public sealed class CleanSaveStep : IStep
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
 		if (!DevBench.InProfile(a_c.Profile)) {
-			yield return new Issue(Key, false, "DevBench is not in this profile - the clean save will ask you to do the in-game part by hand");
+			yield return new Issue(Key, false, "DevBench is not in this profile - the clean save asks for its in-game part by hand");
+		} else {
+			foreach (var i in InGame.CheckLauncher(a_c, Key, a_s)) yield return i;
 		}
 		if (a_s.Str("save") is not { Length: > 0 } && InGame.NewestSave(a_c.Profile) == null) {
 			yield return new Issue(Key, true, "this profile has no save to start the clean save from");
@@ -30,7 +32,9 @@ public sealed class PlaySaveStep : IStep
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
 		if (!DevBench.InProfile(a_c.Profile)) {
-			yield return new Issue(Key, false, "DevBench is not in this profile - the final save will ask you to load and save by hand");
+			yield return new Issue(Key, false, "DevBench is not in this profile - the final save asks for the load and the save by hand");
+		} else {
+			foreach (var i in InGame.CheckLauncher(a_c, Key, a_s)) yield return i;
 		}
 	}
 
@@ -54,7 +58,38 @@ public sealed class GrassStep : IStep
 			}
 		} else if (Setup.Bool(a_c.Setup.Root, "gameFolderWrites") != true) {
 			yield return new Issue(Key, true, "the game route needs NGIO's PrecacheGrass.txt in the game folder, and this setup does not allow writing there");
+		} else {
+			foreach (var i in InGame.CheckLauncher(a_c, Key, a_s)) yield return i;
 		}
+		foreach (var note in NgioNotes(a_c.Profile, a_c.Setup.OnSteps.Any(s => s.Key == "dyndolod"))) {
+			yield return new Issue(Key, false, note);
+		}
+	}
+
+	const string NgioIni = @"SKSE\Plugins\GrassControl.ini";
+
+	// What the game does with the cache this step builds is set in No Grass In Objects' file, not here: with the cache switched
+	// off there the game never reads it, and grass LOD shows only in its DynDOLOD mode. Said, never changed
+	static List<string> NgioNotes(Profile a_profile, bool a_dynDolod)
+	{
+		try {
+			return GameStart.Winning(a_profile, NgioIni) is { } file ? NgioNotes(Files.ReadSharedText(file), a_dynDolod) : [];
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return [];
+		}
+	}
+
+	public static List<string> NgioNotes(string a_ini, bool a_dynDolod)
+	{
+		string? Value(string a_key) => Regex.Match(a_ini, $@"(?mi)^[ \t]*{Regex.Escape(a_key)}[ \t]*=[ \t]*([^\r\n;]*)") is { Success: true } m ? m.Groups[1].Value.Trim() : null;
+		var notes = new List<string>();
+		if (Value("Use-grass-cache") is { } use && (use.Equals("false", StringComparison.OrdinalIgnoreCase) || use == "0")) {
+			notes.Add("the game will not read the grass cache this step builds: Use-grass-cache is off in No Grass In Objects' GrassControl.ini - set it to true there");
+		}
+		if (a_dynDolod && Value("DynDOLOD-Grass-Mode") == "0") {
+			notes.Add("grass LOD from DynDOLOD will not line up with the grass in the game: DynDOLOD-Grass-Mode is 0 in No Grass In Objects' GrassControl.ini - set it to the mode DynDOLOD's grass LOD is built for (1 or 2), or leave it when no grass LOD is built");
+		}
+		return notes;
 	}
 
 	public void Run(RunContext a_ctx, StepSettings a_s)
@@ -86,7 +121,7 @@ public sealed class GrassStep : IStep
 		$"@echo off\r\nchcp 65001 >nul\r\necho started %DATE% %TIME% > \"{a_outFile}\"\r\n\"{a_exe.Replace("%", "%%", StringComparison.Ordinal)}\" {a_args} >> \"{a_outFile}\" 2>&1\r\n" +
 		$"set TRCODE=%ERRORLEVEL%\r\necho.>> \"{a_outFile}\"\r\necho exit code %TRCODE% >> \"{a_outFile}\"\r\n";
 
-	// What FasterNGIO's window was set to (its settings.ini, learned in "Set up your tools"), as its command line takes it: the
+	// What FasterNGIO's window was set to (its settings.ini, learned in "Set up the tools"), as its command line takes it: the
 	// command line reads none of the window's file, so each choice is passed as its option. Only values the window itself
 	// writes are passed (a hand-edited file cannot slip anything else into the command line); the paths it keeps are left to
 	// Mod Organizer, which gives FasterNGIO the profile's game, plugins and output folder
@@ -170,6 +205,51 @@ public sealed class GrassStep : IStep
 	// how much of the wrapper's output a look reads: its last lines, the wrapper's own last line among them
 	const int OutputEnd = 64 * 1024;
 
+	// how long a minute of the wait below is (the offline tests shorten it)
+	public static TimeSpan Minute { get; set; } = TimeSpan.FromMinutes(1);
+
+	// FasterNGIO at work, followed by what its wrapper writes: until the wrapper's own last line, or a failure - it was never
+	// started, it wrote nothing for the setup's minutes, or the step's time is up
+	public static void WaitForWrapper(RunContext a_ctx, StepSettings a_s, string a_outFile, bool a_started)
+	{
+		var stall = Math.Max(a_ctx.Setup.IdleMinutes, a_s.Int("stall_min", 10));
+		var limit = a_s.Deadline(30).TotalMinutes;
+		var sw = Stopwatch.StartNew();
+		var last = Stopwatch.StartNew();
+		var size = -1L;
+		while (true) {
+			a_ctx.Cancel.ThrowIfCancellationRequested();
+			a_ctx.Pause(Minute / 30);
+			// asked by its length, and only its end read when that is new: everything FasterNGIO has said so far was read whole
+			// at every look
+			var written = new FileInfo(a_outFile);
+			var length = written.Exists ? written.Length : -1;
+			// the wrapper's first line writes the file: with no FasterNGIO seen and no file, Mod Organizer never started it - said
+			// now, not as "wrote nothing for 10 minutes"
+			if (!a_started && length < 0 && sw.Elapsed > Minute / 3) {
+				throw new StepFailedException("Mod Organizer did not start FasterNGIO (its wrapper never ran) - look at Mod Organizer for a box it shows, then run again");
+			}
+			if (length != size) {
+				size = length;
+				last.Restart();
+				var end = length > 0 ? Files.ReadSharedTailText(a_outFile, OutputEnd) : "";
+				if (WrapperExit(end) != null) {
+					return;
+				}
+				var lastLine = end.TrimEnd().Split('\n').LastOrDefault()?.Trim() ?? "";
+				if (lastLine != "") {
+					a_ctx.Activity("grass", lastLine.Length > 140 ? lastLine[..140] : lastLine);
+				}
+			}
+			if (last.Elapsed > Minute * stall) {
+				throw new StepFailedException($"FasterNGIO wrote nothing for {stall} minutes");
+			}
+			if (sw.Elapsed > Minute * limit) {
+				throw new StepFailedException($"FasterNGIO passed its {limit:0} minute limit");
+			}
+		}
+	}
+
 	void FasterNgio(RunContext a_ctx, StepSettings a_s)
 	{
 		var exe = a_s.Req("fasterngio_exe");
@@ -202,40 +282,8 @@ public sealed class GrassStep : IStep
 			var started = a_ctx.Control.RunInside(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c " + cmd, image, a_ctx.Cancel);
 			a_ctx.Activity(Key, "FasterNGIO is building the grass cache");
 			var sw = Stopwatch.StartNew();
-			var last = Stopwatch.StartNew();
-			var size = -1L;
 			try {
-				while (true) {
-					a_ctx.Cancel.ThrowIfCancellationRequested();
-					a_ctx.Pause(TimeSpan.FromSeconds(2));
-					// asked by its length, and only its end read when that is new: everything FasterNGIO has said so far was
-					// read whole at every look
-					var written = new FileInfo(outFile);
-					var length = written.Exists ? written.Length : -1;
-					// the wrapper's first line writes the file: with no FasterNGIO seen and no file, Mod Organizer never started
-					// it - said now, not as "wrote nothing for 10 minutes"
-					if (started == null && length < 0 && sw.Elapsed > TimeSpan.FromSeconds(20)) {
-						throw new StepFailedException("Mod Organizer did not start FasterNGIO (its wrapper never ran) - look at Mod Organizer for a box it shows, then run again");
-					}
-					if (length != size) {
-						size = length;
-						last.Restart();
-						var end = length > 0 ? Files.ReadSharedTailText(outFile, OutputEnd) : "";
-						if (WrapperExit(end) != null) {
-							break;
-						}
-						var lastLine = end.TrimEnd().Split('\n').LastOrDefault()?.Trim() ?? "";
-						if (lastLine != "") {
-							a_ctx.Activity(Key, lastLine.Length > 140 ? lastLine[..140] : lastLine);
-						}
-					}
-					if (last.Elapsed > TimeSpan.FromMinutes(Math.Max(a_ctx.Setup.IdleMinutes, a_s.Int("stall_min", 10)))) {
-						throw new StepFailedException($"FasterNGIO wrote nothing for {last.Elapsed.TotalMinutes:0} minutes");
-					}
-					if (sw.Elapsed > a_s.Deadline(30)) {
-						throw new StepFailedException($"FasterNGIO passed its {a_s.Deadline(30).TotalMinutes:0} minute limit");
-					}
-				}
+				WaitForWrapper(a_ctx, a_s, outFile, started != null);
 			} finally {
 				// a stop or a stall: the run's own FasterNGIO ended by its PID
 				StepKit.CloseTool(a_ctx, image);
@@ -294,7 +342,7 @@ public sealed class GrassStep : IStep
 					var launched = DateTime.Now;
 					a_ctx.GameLaunched = launched;
 					GameStart.Prepare(a_ctx);
-					using var g = Mo2Control.Open(a_ctx.Control.LaunchGame(a_s.Str("launch_executable") ?? "SKSE", InGame.FreshGamePid(), a_ctx.Cancel), "the game");
+					using var g = Mo2Control.Open(a_ctx.Control.LaunchGame(InGame.Launcher(a_s), InGame.FreshGamePid(), a_ctx.Cancel), "the game");
 					var lastN = -1;
 					var still = Stopwatch.StartNew();
 					while (!g.HasExited) {
@@ -383,11 +431,22 @@ public sealed class ShaderStep : IStep
 		return list;
 	}
 
+	// would a run build any cache of these in this profile (a shader mod there; one switched off only when the setup asks)
+	static bool Builds(CheckContext a_c, StepSettings a_s, IReadOnlyList<Cache> a_caches)
+	{
+		var states = a_c.States.Count > 0 ? a_c.States : a_c.Profile.States();
+		return Plan(a_caches, states, a_c.Profile.ModOrder(), a_s.Bool("build_for_off", false), [], []).Builds.Count > 0;
+	}
+
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
 		var caches = Caches(a_s);
 		if (caches.Count == 0) {
 			yield return new Issue(Key, true, "no shader cache is set (each needs its shader mod and its output mod)");
+		}
+		// (a setup that never rebuilds them starts no game here, and neither does one with no listed shader mod in the profile)
+		if (a_c.Setup.ShaderRebuild != ShaderRebuild.Never && caches.Count > 0 && Builds(a_c, a_s, caches)) {
+			foreach (var i in InGame.CheckLauncher(a_c, Key, a_s)) yield return i;
 		}
 		// Which listed shader mods are in the profile, ticked or not, is never a finding: players name their shader mods their own
 		// way and use shader plugins this program does not know, so a cache that is not built is only said in the run's log
@@ -667,7 +726,7 @@ public sealed class ShaderStep : IStep
 			}
 			builds.Add(new Build(winner, [.. ModsOf(ticked), .. a_enable], [.. ModsOf(off), .. outputs, .. a_disable], layers, true));
 		} else if (have.Count > 0) {
-			notes.Add("no shader mod is ticked in this profile - the profile itself needs no cache");
+			notes.Add("none of the shader mods this step lists is ticked in this profile - no cache is built for it");
 		}
 		foreach (var c in off) {
 			if (a_buildForOff) {
@@ -889,7 +948,7 @@ public sealed class ShaderStep : IStep
 		}
 		// (no minutes at all is the usual wait: a question cancelled the moment it is asked would end the step on the first crash)
 		var wait = TimeSpan.FromMinutes(a_s.Num("crash_wait_min", 30) is > 0 and var minutes ? minutes : 30);
-		a_ctx.Log.Warn($"waiting up to {wait.TotalMinutes:0} minutes for your answer: Done (the window's button, or the command \"continue\") starts the game again, Stop ends the run");
+		a_ctx.Log.Warn($"waiting up to {wait.TotalMinutes:0} minutes for an answer: Done (the window's button, or the command \"continue\") starts the game again, Stop ends the run");
 		using var asked = CancellationTokenSource.CreateLinkedTokenSource(a_ctx.Cancel);
 		asked.CancelAfter(wait);
 		try {
@@ -936,7 +995,7 @@ public sealed class ShaderStep : IStep
 					// shaders already in the cache came from an earlier start of this step: only new ones show THIS start works
 					var atLaunch = Files.CountFiles(owCache);
 					GameStart.Prepare(a_ctx);
-					g = Mo2Control.Open(a_ctx.Control.LaunchGame(a_s.Str("launch_executable") ?? "SKSE", InGame.FreshGamePid(), a_ctx.Cancel), "the game");
+					g = Mo2Control.Open(a_ctx.Control.LaunchGame(InGame.Launcher(a_s), InGame.FreshGamePid(), a_ctx.Cancel), "the game");
 					a_ctx.Activity("shaders", $"{c.ShaderMod}: the game compiles the shader cache at its main menu");
 					var sane = false;
 					var lastN = -1;
@@ -980,7 +1039,7 @@ public sealed class ShaderStep : IStep
 								if (!logFresh && !toldNoLog) {
 									toldNoLog = true;
 									a_ctx.Log.Detail($"no shader log of this start in {string.Join(" or ", logs)} - the compile's end is judged by the game itself (new shaders, its processor use); " +
-										"if your SKSE logs are written elsewhere, name that folder in Settings > Setup > SKSE log folder");
+										"if the SKSE logs are written elsewhere, name that folder in Settings > Advanced > SKSE log folder");
 								}
 							} else if (sw.Elapsed > TimeSpan.FromMinutes(a_s.Int("sanity_min", 3))) {
 								// never blamed on the shader mod while something else holds the game: what is on screen is named

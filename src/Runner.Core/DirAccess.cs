@@ -5,8 +5,9 @@ namespace ToolRunner;
 // DirAccess: a ticked mod's "Root" folder holds files that belong beside the game's own program, not in its Data folder (a
 // script extender's loader, a preset's DLLs and settings). Mod Organizer only ever shows a mod's files under Data, so for the
 // run's own game starts they are put into the game folder, and taken out again when the step ends. What the game or another
-// program wrote into the game folder meanwhile goes into this profile's own mod, so nothing of a run stays in the game folder
-// and each profile keeps what its own game made. Off unless the setup switches it on: it writes into the game folder.
+// program wrote into the game folder meanwhile goes into this profile's own mod, so no new file of a run stays in the game
+// folder and each profile keeps what its own game made. A file of the game folder that was there before and that something
+// changed meanwhile stays as it was left, and is named. Off unless the setup switches it on: it writes into the game folder.
 public static class DirAccess
 {
 	public const string SettingName = "dirAccess";
@@ -151,6 +152,9 @@ public static class DirAccess
 		if (!On(a_ctx.Setup) || a_ctx.DirAccessBefore != null) {
 			return;
 		}
+		if (a_ctx.Mo2.RootBuilderOn) {
+			throw new StepFailedException(RootBuilderRefusal);
+		}
 		var placed = Placed(a_ctx.Profile, RunsOwn(a_ctx));
 		if (placed.Count == 0) {
 			return;
@@ -177,6 +181,7 @@ public static class DirAccess
 		}
 		Files.WriteAtomic(record, string.Join("\r\n", before));
 		a_ctx.DirAccessBefore = before;
+		Stamp(a_ctx, game, before);
 		a_ctx.DirAccessBeat = new Timer(_ => {
 			try {
 				File.SetLastWriteTimeUtc(record, DateTime.UtcNow);
@@ -265,14 +270,45 @@ public static class DirAccess
 		try {
 			notBack = [.. a_ctx.DirAccessFiles.SelectMany(p => StepKit.PutFilesBack(a_ctx, p))];
 			Sweep(a_ctx, before, ours, end);
+			NameChanged(a_ctx, ours);
 		} finally {
 			a_ctx.DirAccessFiles.Clear();
+			a_ctx.DirAccessStamps.Clear();
 			a_ctx.DirAccessBefore = null;
 		}
 		if (notBack.Count > 0) {
 			throw new StepFailedException($"{Path.GetFileName(notBack[0])} could not be taken out of the game folder again - close what holds it, then run again from this step");
 		}
 		Files.Delete(RecordPath(a_ctx));
+	}
+
+	static void Stamp(RunContext a_ctx, string a_game, IEnumerable<string> a_before)
+	{
+		a_ctx.DirAccessStamps.Clear();
+		foreach (var rel in a_before.Where(r => !r.EndsWith(Path.DirectorySeparatorChar))) {
+			var f = new FileInfo(Path.Combine(a_game, rel));
+			if (f.Exists) {
+				a_ctx.DirAccessStamps[rel] = (f.Length, f.LastWriteTimeUtc);
+			}
+		}
+	}
+
+	// a file that stood in the game folder before the step, is none of the files put in, and has another size or time now (or is
+	// gone): nothing holds what it was, so it is not put back - it is named in the log and in the run's notes
+	static void NameChanged(RunContext a_ctx, HashSet<string> a_ours)
+	{
+		var changed = new List<string>();
+		foreach (var (rel, was) in a_ctx.DirAccessStamps) {
+			var f = new FileInfo(Path.Combine(a_ctx.Mo2.GameDir, rel));
+			if (!a_ours.Contains(f.FullName) && (!f.Exists || f.Length != was.Bytes || f.LastWriteTimeUtc != was.At)) {
+				changed.Add(rel);
+			}
+		}
+		if (changed.Count > 0) {
+			// (in the log every one of them: the run's summary shows only its first notes)
+			a_ctx.Log.Warn($"DirAccess: changed in the game folder while the game ran, and left as changed: {string.Join(", ", changed)}");
+			a_ctx.Note($"changed in the game folder while the game ran, and left as changed: {string.Join(", ", changed.Take(5))}{(changed.Count > 5 ? $" and {changed.Count - 5} more" : "")}");
+		}
 	}
 
 	// What stands in the game folder now and stood nowhere in the record (nor is one of the files put in): moved into the mod
@@ -316,7 +352,7 @@ public static class DirAccess
 			if (!File.Exists(Path.Combine(modDir, "meta.ini"))) {
 				Directory.CreateDirectory(modDir);
 				// (no "made by" mark: a mod so marked reads as a run's output, and this one holds the player's own files)
-				Files.WriteAtomic(Path.Combine(modDir, "meta.ini"), $"[General]\r\nmodid=0\r\nversion=\r\ncomments=Files the game made in its own folder while profile {a_ctx.Profile.Name} ran\r\n");
+				Files.WriteAtomic(Path.Combine(modDir, "meta.ini"), $"[General]\r\nmodid=0\r\nversion=\r\ncomments=Files the game made in the game folder while profile {a_ctx.Profile.Name} ran\r\n");
 			}
 			Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
 			Files.Move(src, dst, true);
@@ -369,11 +405,16 @@ public static class DirAccess
 		Files.Delete(record);
 	}
 
-	// the check's note: ticked mods hold Root folders, and the setup does not put them into the game folder for its game starts
+	// Root Builder copies the Root folders into the game folder itself: beside it DirAccess would put the same files in and sweep
+	// Root Builder's copies into its own mod, so a setup with DirAccess on is refused in a Mod Organizer where Root Builder is on
+	public const string RootBuilderRefusal = "Root Builder is on in this Mod Organizer and puts the Root folders into the game folder itself - DirAccess is not used beside it";
+
+	// the check's note: ticked mods hold Root folders, and the setup does not put them into the game folder for its game starts;
+	// with DirAccess on, Root Builder beside it stops the start
 	public static Issue? Check(Setup a_setup, Profile a_profile)
 	{
 		if (On(a_setup)) {
-			return null;
+			return a_profile.Mo2.RootBuilderOn ? new Issue("", true, RootBuilderRefusal) : null;
 		}
 		List<string> with;
 		try {

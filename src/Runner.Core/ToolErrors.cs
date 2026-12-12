@@ -19,19 +19,19 @@ public static class ToolErrors
 			"Use its x64 version and let Windows manage the page file, close other programs, and run it again. TexGen and DynDOLOD also take the -memory argument and TextureCache=10 in their INI (their FAQ explains both).",
 			"https://dyndolod.info/FAQ")),
 		new(Sheson, ["Access violation"], new("The tool crashed (an access violation).",
-			"Use its newest version. Broken plugins or assets, low memory, unstable hardware or an antivirus can cause it: clean and error-check your plugins with xEdit, then run it again.",
+			"Use its newest version. Broken plugins or assets, low memory, unstable hardware or an antivirus can cause it: clean and error-check the plugins with xEdit, then run it again.",
 			Exceptions)),
 		new(Sheson, ["Can not create path", "The system cannot find the path specified"], new("The tool could not write its files.",
-			"Let it write past Windows' protection and your antivirus, close programs that may hold its files, keep its output path short, and run it again.",
+			"Let it write past Windows' protection and the antivirus, close programs that may hold its files, keep its output path short, and run it again.",
 			Exceptions)),
 		new(Sheson, ["can not be mapped to file FileID"], new("The load order is not settled.",
-			"Finish your load order (sort it, no missing masters), clean and error-check the plugins with xEdit, then run it again.",
+			"Finish the load order (sort it, no missing masters), clean and error-check the plugins with xEdit, then run it again.",
 			Exceptions)),
 		new(Sheson, ["Error reading grass", "Unknown grass data file format"], new("A grass cache file is broken.",
 			"Delete that grass cache file in Data\\Grass (or in its mod) and make the grass cache again with the grass step.",
 			Exceptions)),
 		new(Sheson, ["Plugin limit", "too many plugins"], new("There are more plugins than the game and the tool can load.",
-			"Untick plugins you do not need, or make small ones light (ESL), until you are under the limit.",
+			"Untick plugins that are not needed, or make small ones light (ESL), until the count is under the limit.",
 			"https://dyndolod.info/Messages/Plugin-Limit")),
 		new(["synthesis"], ["Blocking Error"], new("A patcher in Synthesis could not run.",
 			"Open Synthesis, read that patcher's error, then update it or switch it off, and run the step again.",
@@ -57,9 +57,9 @@ public static class ToolErrors
 			if (a_why.Help != null) {
 				lines.Add("Help: " + a_why.Help);
 			}
-			lines.Add("The tool's own words: " + a_note);
+			lines.Add("The tool's words: " + a_note);
 		} else {
-			lines.Add("The detailed log has the tool's last lines; run the step again once you have looked.");
+			lines.Add("Read the tool's last lines in the detailed log first (tick Detailed above the log), then run the step again.");
 		}
 		return lines;
 	}

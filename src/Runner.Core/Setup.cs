@@ -41,7 +41,7 @@ public sealed class Setup
 	public IReadOnlyList<string> BeforeRun => List(Root, "beforeRun");
 	public IReadOnlyList<string> AfterRun => List(Root, "afterRun");
 
-	// what the "What MO2 changed" view leaves out (a profile only tests use, test mods)
+	// what is left out of what is told of Mod Organizer's changes (a profile only tests use, test mods)
 	public IReadOnlyList<string> ChangesHideProfiles => List(Obj("changes"), "hideProfiles");
 	public IReadOnlyList<string> ChangesHideMods => List(Obj("changes"), "hideModsStartingWith");
 
@@ -69,12 +69,21 @@ public sealed class Setup
 
 	static bool PluginName(JsonNode? a_n) => a_n is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s);
 
-	// UseOld: the step is not run and the output it made before is used (OldOutput) - it counts only for a step that is on
-	public sealed record StepEntry(string Key, bool On, JsonObject Settings, bool UseOld = false);
+	// UseOld: the step is not run and the output it made before is used (OldOutput) - it counts only for a step that is on.
+	// Hidden: the player hid the step from the list; a hidden step never runs, keeps its place and its settings
+	public sealed record StepEntry(string Key, bool On, JsonObject Settings, bool UseOld = false, bool Hidden = false);
+
+	public const string HiddenKey = "hidden";
 
 	public List<StepEntry> Steps =>
 		(Root["steps"] as JsonArray)?.OfType<JsonObject>().Select(o => new StepEntry(Str(o, "step") ?? "", Bool(o, "on") ?? true,
-			o["settings"] as JsonObject ?? new JsonObject(), Bool(o, OldOutput.Key) ?? false)).Where(s => s.Key != "").ToList() ?? [];
+			o["settings"] as JsonObject ?? new JsonObject(), Bool(o, OldOutput.Key) ?? false, Bool(o, HiddenKey) ?? false)).Where(s => s.Key != "").ToList() ?? [];
+
+	// Deleting steps that come with the program stays off until it is decided otherwise; a step another author's add-on brought
+	// can always be deleted (Settings adds it again)
+	public static readonly bool DeletesOurSteps;  // false (its default; CA1805 refuses writing it out)
+
+	public static bool CanDelete(string a_key) => a_key.StartsWith(AddOns.KeyPrefix, StringComparison.Ordinal) || DeletesOurSteps;
 
 	// a new game (the player starts a new character after the run): there is no save of theirs to keep clean or to bring
 	// back, so the clean save and the final save are left out of every run while it is on (dyndolod.info/Help/Clean-Save)
@@ -90,7 +99,7 @@ public sealed class Setup
 	// the steps that are switched on (and not left out for a new game), whether a run runs them or uses their old output. A step
 	// this program does not have (one an older version had, or a name it never knew) is left out of every run: an older setup
 	// file still loads, and the check says what it leaves out (NotKnown)
-	public List<StepEntry> OnSteps => Steps.Where(s => s.On && !LeftOutForNewGame(s.Key) && (StepCatalog.Known(s.Key) || s.Key is "snowfixer" or "autoblend")).ToList();
+	public List<StepEntry> OnSteps => Steps.Where(s => s.On && !s.Hidden && !LeftOutForNewGame(s.Key) && (StepCatalog.Known(s.Key) || s.Key is "snowfixer" or "autoblend")).ToList();
 
 	// the steps the setup names that this program does not have, each once
 	public List<string> NotKnown => Steps.Select(s => s.Key).Where(k => !StepCatalog.Known(k) && k is not "snowfixer" and not "autoblend").Distinct().ToList();
@@ -223,11 +232,14 @@ public sealed class Setup
 		if (Steps.Count == 0) p.Add("the setup has no steps");
 		if (EnabledSteps.Count == 0) p.Add(KeptSteps.Count > 0 ? "every step that is switched on uses its old output - nothing would run" :
 			Steps.Any(s => s.On) && Steps.Where(s => s.On).All(s => NotKnown.Contains(s.Key)) ? "none of the steps it has switched on is one this version has: " + string.Join(", ", NotKnown) :
+			Steps.Any(s => s.On && s.Hidden) && Steps.Where(s => s.On && !s.Hidden).All(s => LeftOutForNewGame(s.Key) || NotKnown.Contains(s.Key)) ?
+				"nothing would run: the other steps that are switched on are hidden, and a hidden step does not run" :
 			Steps.Any(s => s.On) ? "only the save steps are switched on, and they are left out for a new game" : "every step is switched off");
 		var dup = Steps.GroupBy(s => s.Key).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
 		if (dup.Count > 0) p.Add("a step is listed twice: " + string.Join(", ", dup));
-		// SnowFixer and AutoBlend are no longer supported: Landscape Fixer, by the same author, replaced both
-		foreach (var gone in Steps.Select(s => s.Key).Where(k => k is "snowfixer" or "autoblend").Distinct()) {
+		// SnowFixer and AutoBlend are no longer supported: Landscape Fixer, by the same author, replaced both (hidden, such a step
+		// is out of every run already)
+		foreach (var gone in Steps.Where(s => !s.Hidden).Select(s => s.Key).Where(k => k is "snowfixer" or "autoblend").Distinct()) {
 			p.Add($"{(gone == "snowfixer" ? "SnowFixer" : "AutoBlend")} is no longer supported - Landscape Fixer replaced it: add Landscape Fixer and take this step out");
 		}
 		// A setup file comes from anywhere (a guide, a Discord). What it gives as a mod's name is joined to Mod Organizer's mods
@@ -289,7 +301,9 @@ public sealed class Setup
 
 	// the names Windows keeps for its devices: a file or folder called one of them, with an ending too ("NUL.txt"), is that device
 	static readonly string[] DeviceNames = ["CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"];
+		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+		// (Windows reads the small raised digits as the digits)
+		"COM\u00B9", "COM\u00B2", "COM\u00B3", "LPT\u00B9", "LPT\u00B2", "LPT\u00B3", "CONIN$", "CONOUT$"];
 
 	public static bool IsDeviceName(string a_name) => DeviceNames.Contains(a_name.Split('.')[0].Trim(), StringComparer.OrdinalIgnoreCase);
 
@@ -375,11 +389,11 @@ public sealed class Setup
 		return gone;
 	}
 
-	// the folders the setup itself names (empty ones included): its backups, its scratch, each step's output (a_running: only the
-	// steps a run would run - not one switched off, nor a save step left out for a new game)
-	public IEnumerable<(string What, string Dir)> Folders(bool a_running = false) =>
+	// the folders the setup itself names (empty ones included): its backups, its scratch, each step's output (a_steps: of those
+	// steps only)
+	public IEnumerable<(string What, string Dir)> Folders(IReadOnlyCollection<string>? a_steps = null) =>
 		new[] { ("the backup folder", BackupDir), ("the scratch folder", Str(Root, "scratch") ?? "") }
-			.Concat((a_running ? EnabledSteps : Steps).Select(s => ($"{s.Key}'s output folder", Str(s.Settings, "output_dir") ?? "")));
+			.Concat(Steps.Where(s => a_steps == null || a_steps.Contains(s.Key)).Select(s => ($"{s.Key}'s output folder", Str(s.Settings, "output_dir") ?? "")));
 
 	public void Save(string? a_file = null)
 	{
@@ -436,4 +450,57 @@ public sealed class Setup
 
 	public Setup Clone() => FromJson((JsonObject)Root.DeepClone(), File);
 
+	// What an editor changed (a_edited, opened on a_base) laid over the setup as it is now (a_now): a value the editor changed
+	// takes the editor's, a value it left alone keeps the one it has now - so a step hidden, deleted, moved or switched in the
+	// main window while Settings stood open stays so. Objects are merged key by key; a step entry is found by its step and its
+	// place among the entries of that step, and an entry deleted meanwhile takes the editor's changes to it along. An editor
+	// whose list of steps has another shape than the one it opened on (it never adds or takes one) gives its own list
+	public static JsonObject MergeEdits(JsonObject a_base, JsonObject a_edited, JsonObject a_now)
+	{
+		var merged = (JsonObject)a_now.DeepClone();
+		MergeInto(a_base, a_edited, merged, true);
+		return merged;
+	}
+
+	static void MergeInto(JsonObject a_base, JsonObject a_edited, JsonObject a_into, bool a_top)
+	{
+		foreach (var key in a_base.Select(p => p.Key).Union(a_edited.Select(p => p.Key)).ToList()) {
+			var had = a_base.TryGetPropertyValue(key, out var was);
+			var has = a_edited.TryGetPropertyValue(key, out var now);
+			if (had == has && JsonNode.DeepEquals(was, now)) {
+				continue;
+			}
+			if (!has) {
+				a_into.Remove(key);
+			} else if (a_top && key == "steps" && was is JsonArray baseSteps && now is JsonArray editedSteps && a_into[key] is JsonArray steps) {
+				MergeSteps(baseSteps, editedSteps, steps, a_into);
+			} else if (was is JsonObject wasObj && now is JsonObject nowObj && a_into[key] is JsonObject intoObj) {
+				MergeInto(wasObj, nowObj, intoObj, false);
+			} else {
+				a_into[key] = now?.DeepClone();
+			}
+		}
+	}
+
+	static void MergeSteps(JsonArray a_base, JsonArray a_edited, JsonArray a_steps, JsonObject a_into)
+	{
+		string? Key(JsonNode? a_n) => a_n is JsonObject o ? Str(o, "step") : null;
+		var sameShape = a_base.Count == a_edited.Count && a_base.Zip(a_edited).All(p => p.First is JsonObject == p.Second is JsonObject && Key(p.First) == Key(p.Second));
+		if (!sameShape) {
+			a_into["steps"] = a_edited.DeepClone();
+			return;
+		}
+		for (var i = 0; i < a_base.Count; ++i) {
+			if (JsonNode.DeepEquals(a_base[i], a_edited[i])) {
+				continue;
+			}
+			if (a_base[i] is not JsonObject was || a_edited[i] is not JsonObject now || Key(was) is not { } step) {
+				continue;
+			}
+			var place = a_base.Take(i).Count(n => Key(n) == step);
+			if (a_steps.Where(n => Key(n) == step).Skip(place).FirstOrDefault() is JsonObject target) {
+				MergeInto(was, now, target, false);
+			}
+		}
+	}
 }

@@ -19,6 +19,8 @@ public sealed class RunContext
 	// stood before (null: nothing put in)
 	public List<string> DirAccessFiles { get; } = [];
 	public SortedSet<string>? DirAccessBefore { get; set; }
+	// each of those files' size and time then: a file the step changed in the game folder is named at its end
+	public Dictionary<string, (long Bytes, DateTime At)> DirAccessStamps { get; } = new(StringComparer.OrdinalIgnoreCase);
 	// marks the record's time while the step's Root files are out (DirAccess.Beat)
 	public Timer? DirAccessBeat { get; set; }
 	public required Journal Journal { get; init; }
@@ -102,7 +104,6 @@ public sealed class RunContext
 		}
 	}
 	public Dictionary<string, string> CleanSaveExtraOff { get; set; } = [];
-	public string Mo2Dir => Path.GetDirectoryName(Mo2.Exe)!;
 
 	// the step in hand starts the game with a mod set to list the game's files anew (Crdw.Apply): when it finishes, that list is current
 	public bool FreshList { get; set; }
@@ -193,7 +194,7 @@ public interface IGuide
 public sealed class NoGuide : IGuide
 {
 	public void Ask(string a_step, string a_text, CancellationToken a_ct) =>
-		throw new StepFailedException("this step needs your hands in the game and nobody can answer here: " + a_text);
+		throw new StepFailedException("this step needs a player in the game and nobody can answer here: " + a_text);
 }
 
 // the guide over the run's command file: the journal says what is asked, the window writes "continue"
@@ -338,7 +339,7 @@ public sealed class Toggle : IDisposable
 		}
 		if (theirs.Count > 0) {
 			var expected = _ctx.Profile.OursNow();
-			_ctx.Log.Detail($"kept what you changed in Mod Organizer during {_label}: " + string.Join(", ", theirs.Select(p => (p.Value == '+' ? "on " : "off ") + p.Key)));
+			_ctx.Log.Detail($"kept what was changed in Mod Organizer during {_label}: " + string.Join(", ", theirs.Select(p => (p.Value == '+' ? "on " : "off ") + p.Key)));
 			_ctx.MarksLeft.Clear();
 			Runner.ReapplyTheirs(_ctx, theirs, marks);
 			_ctx.Profile.OursBack(expected);

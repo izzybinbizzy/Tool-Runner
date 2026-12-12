@@ -174,10 +174,10 @@ public sealed class DiskForecast
 				var bytes = !Directory.Exists(saves) ? 0 : new DirectoryInfo(saves).EnumerateFiles()
 					.Where(x => x.Extension.Equals(".ess", StringComparison.OrdinalIgnoreCase) || x.Extension.Equals(".skse", StringComparison.OrdinalIgnoreCase)).Sum(x => x.Length);
 				if (bytes > 0) {
-					Add(backup, new Part("", "the copy of your saves made before the game starts", bytes, false));
+					Add(backup, new Part("", "the copy of the saves made before the game starts", bytes, false));
 				}
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException) {
-				f.NotMeasured.Add($"your saves could not be measured ({e.Message})");
+				f.NotMeasured.Add($"the saves could not be measured ({e.Message})");
 			}
 		}
 		return f;
@@ -227,7 +227,7 @@ public sealed class DiskForecast
 			l.Insert(0, "Room on disk this run takes while it goes (from each output's size when it was last built):");
 		}
 		if (NotKnown.Count > 0) {
-			l.Add((l.Count == 0 ? "Room on disk: " : "  - ") + $"not known yet for {string.Join(", ", NotKnown)} (never built here) - the setup's own floor of free room stands in for {(NotKnown.Count == 1 ? "it" : "them")}.");
+			l.Add((l.Count == 0 ? "Room on disk: " : "  - ") + $"not known yet for {string.Join(", ", NotKnown)} (never built here) - leave some free room for {(NotKnown.Count == 1 ? "it" : "them")}.");
 		}
 		return l;
 	}

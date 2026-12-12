@@ -95,7 +95,7 @@ public static partial class SystemChecks
 			yield return new Issue("", false, "Steam was closed in the middle of updating or checking Skyrim, so its folder may be half written - start Steam and let it finish first");
 		} else if ((flags & (SteamUpdateWaiting | SteamWorking)) != 0) {
 			yield return new Issue("", false, "Steam has an update waiting for Skyrim - it may start during the run, and a new game version stops SKSE and its plugins until they are updated. " +
-				"Let it finish first if you want it, or hold it back in Steam's settings for the game");
+				"Let it finish first, or hold it back in Steam's settings for the game");
 		}
 	}
 
@@ -108,7 +108,7 @@ public static partial class SystemChecks
 			yield return new Issue("", false, $"this PC has {m.Total:0.#} GB of memory - DynDOLOD and TexGen can run out on a large load order (their FAQ: use their x64 version, " +
 				"let Windows manage the page file, close other programs)");
 		} else if (m.Free < 3) {
-			yield return new Issue("", false, $"only {m.Free:0.#} GB of memory is free right now - close what you do not need before a run (the LOD tools are the usual ones to run out)");
+			yield return new Issue("", false, $"only {m.Free:0.#} GB of memory is free right now - close what is not needed before a run (the LOD tools are the usual ones to run out)");
 		}
 	}
 
@@ -119,7 +119,7 @@ public static partial class SystemChecks
 	// the runner can neither tell it from its own nor close it, so it stops the run like one of its own run as administrator
 	public static Func<Mo2Instance, bool> Mo2Unreadable { get; set; } = a_mo2 => new Mo2Control(a_mo2, "", RunLog.Null).Unreadable().Count > 0;
 
-	public const string UnreadableText = "a Mod Organizer runs that the runner cannot read";
+	public const string UnreadableText = "a Mod Organizer runs that this program cannot read";
 
 	// Windows' "Run this program as an administrator" box, for this user or every user
 	public static Func<string, bool> AdminFlagged { get; set; } = a_exe => {
@@ -136,17 +136,17 @@ public static partial class SystemChecks
 	public static IEnumerable<Issue> Admin(bool a_self, bool a_mo2Unreadable, bool a_mo2Flagged)
 	{
 		if (a_self) {
-			yield return new Issue("", false, "the runner was started as administrator - Mod Organizer, every tool and the game it starts run as administrator too; " +
-				"if you do not normally run them that way, close the runner and start it normally");
+			yield return new Issue("", false, "Tool Runner was started as administrator - Mod Organizer, every tool and the game it starts run as administrator too; " +
+				"if that is not intended, close Tool Runner and start it normally");
 			yield break;
 		}
 		if (a_mo2Unreadable) {
-			yield return new Issue("", true, UnreadableText + " (started as administrator, or by another Windows user) - Windows will not let the runner close it " +
+			yield return new Issue("", true, UnreadableText + " (started as administrator, or by another Windows user) - Windows will not let Tool Runner close it " +
 				"or press its windows; close that Mod Organizer (or start both the same way), then start again");
 		}
 		if (a_mo2Flagged) {
-			yield return new Issue("", true, "Mod Organizer is set to always run as administrator (its Properties > Compatibility tab) and the runner is not - " +
-				"Windows would ask for permission at every start and the runner could not press its windows; untick that box, or start the runner as administrator too");
+			yield return new Issue("", true, "Mod Organizer is set to always run as administrator (its Properties > Compatibility tab) and Tool Runner is not - " +
+				"Windows would ask for permission at every start and Tool Runner could not press its windows; untick that box, or start Tool Runner as administrator too");
 		}
 	}
 
@@ -417,7 +417,7 @@ public static partial class SystemChecks
 				"locks the network can hold; a local drive is safer");
 		}
 		if (a_in.CloudFolders.FirstOrDefault(c => Under(a_in.Documents, c)) is { } docs) {
-			yield return new Issue("", false, $"your Documents folder is kept in step by a cloud app ({docs}) - the game's saves and settings are there, " +
+			yield return new Issue("", false, $"the Documents folder is kept in step by a cloud app ({docs}) - the game's saves and settings are there, " +
 				"and a save the cloud app holds or brings back from another PC can break the in-game steps; pause the syncing for the run");
 		}
 		if (a_in.ControlledAccess) {

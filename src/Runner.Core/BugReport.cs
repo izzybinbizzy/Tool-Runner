@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace ToolRunner;
 
-// "Help me report a bug": one zip holding what a bug report needs - the run's record and both its logs, the
+// "Bug report" in the history: one zip holding what a bug report needs - the run's record and both its logs, the
 // setup it ran, the crash notes, and the versions of the program, Windows, Mod Organizer, the game and each step's tool - with the
 // player's own names masked (their Windows user name and the PC's name), ready to attach to an issue. Nothing is sent anywhere:
 // the zip is the player's to post or not.
@@ -29,8 +29,8 @@ public static class BugReport
 			}
 		}
 		Add(Environment.MachineName, "<this PC>");
-		Add(Path.GetFileName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), "<you>");
-		Add(Environment.UserName, "<you>");
+		Add(Path.GetFileName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), "<player>");
+		Add(Environment.UserName, "<player>");
 		return outList.OrderByDescending(o => o.Item1.Length).ToList();
 	}
 
@@ -43,7 +43,7 @@ public static class BugReport
 	{
 		if (UserFolder.Length > 3) {
 			foreach (var form in new[] { UserFolder, UserFolder.Replace(@"\", @"\\"), UserFolder.Replace('\\', '/') }.Distinct()) {
-				a_text = Regex.Replace(a_text, Regex.Escape(form) + @"(?![\p{L}\p{N}])", "<your user folder>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+				a_text = Regex.Replace(a_text, Regex.Escape(form) + @"(?![\p{L}\p{N}])", "<user folder>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 			}
 		}
 		foreach (var (name, mask) in a_names) {
@@ -106,10 +106,10 @@ public static class BugReport
 			try {
 				var mo2 = Mo2Instance.Load(a_setup.Mo2Exe, a_setup.Mo2Instance);
 				lines.Add($"Game: {FileVersion(Path.Combine(mo2.GameDir, "SkyrimSE.exe"))} ({(Mo2Control.IsSteamGame(mo2.GameDir) ? "Steam" : "not Steam - GOG or another copy")})");
-				lines.Add("Steps (on / off, the tool's version):");
+				lines.Add("Steps (on / off / hid = hidden, the tool's version):");
 				foreach (var s in a_setup.Steps) {
 					var (exe, version) = ToolUpdates.Yours(mo2, new StepSettings(s.Settings));
-					lines.Add($"  {(s.On ? "on " : "off")} {StepCatalog.Name(s.Key)}: {(exe == null ? "(its program is not found)" : version == "" ? "(no version)" : version)}");
+					lines.Add($"  {(s.Hidden ? "hid" : s.On ? "on " : "off")} {StepCatalog.Name(s.Key)}: {(exe == null ? "(its program is not found)" : version == "" ? "(no version)" : version)}");
 				}
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException) {
 				lines.Add("Mod Organizer's instance could not be read: " + e.Message);

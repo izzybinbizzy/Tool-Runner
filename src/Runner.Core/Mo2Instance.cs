@@ -10,6 +10,8 @@ public sealed partial class Mo2Instance
 {
 	public string Exe { get; }
 	public string IniPath { get; }
+	// the instance's folder, where its ModOrganizer.ini is (the base folder holds the mods and can be another)
+	public string IniDir => Path.GetDirectoryName(IniPath)!;
 	public string BaseDir { get; }
 	public string ModsDir { get; }
 	public string ProfilesDir { get; }
@@ -22,6 +24,13 @@ public sealed partial class Mo2Instance
 	public string Language { get; }
 	// a global instance's name (its folder under %LOCALAPPDATA%\ModOrganizer) - passed to MO2 as -i; null for a portable one
 	public string? GlobalName { get; }
+	// where Mod Organizer keeps its global instances (the tests point it at a folder of their own)
+	public static Func<string> GlobalRoot { get; set; } = () => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ModOrganizer");
+	// Root Builder installed in this Mod Organizer and not switched off: it copies the ticked mods' Root folders into the game
+	// folder itself, so DirAccess is refused beside it
+	public bool RootBuilderOn { get; }
+	// the parts of Root Builder that put files into the game folder, by the names Mod Organizer's plugin list keeps them under
+	static readonly string[] RootBuilderParts = ["RootBuilder", "RootBuilder Autobuild", "RootBuilder Build Tool"];
 	public IReadOnlyList<Mo2Executable> Executables { get; }
 
 	Mo2Instance(string a_exe, string a_ini, Dictionary<string, Dictionary<string, string>> a_sections)
@@ -31,8 +40,7 @@ public sealed partial class Mo2Instance
 		string Get(string a_section, string a_key) =>
 			a_sections.TryGetValue(a_section, out var s) && s.TryGetValue(a_key, out var v) ? v : "";
 		var iniDir = Path.GetDirectoryName(a_ini)!;
-		var globalRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ModOrganizer");
-		GlobalName = string.Equals(Path.GetDirectoryName(Path.GetFullPath(iniDir)), globalRoot, StringComparison.OrdinalIgnoreCase) ? Path.GetFileName(iniDir) : null;
+		GlobalName = string.Equals(Path.GetDirectoryName(Path.GetFullPath(iniDir)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(GlobalRoot())), StringComparison.OrdinalIgnoreCase) ? Path.GetFileName(iniDir) : null;
 		var baseDir = Get("Settings", "base_directory");
 		BaseDir = Full(baseDir == "" ? iniDir : baseDir, iniDir);
 		string Dir(string a_key, string a_default)
@@ -49,6 +57,14 @@ public sealed partial class Mo2Instance
 		GameName = Get("General", "gameName");
 		SelectedProfile = Get("General", "selected_profile");
 		Language = Get("Settings", "language");
+		// A plugin switched off in Mod Organizer's plugin list is kept in [PluginPersistance] under its name (ReadQtIni undoes the
+		// %20); its own settings in [Plugins]. Root Builder counts while any part of it that puts files in (its manager, Autobuild,
+		// the Build tool) is not switched off, nor Mod Organizer's Python plugin loader it runs in
+		bool Off(string a_section, string a_key) => Get(a_section, a_key).Equals("false", StringComparison.OrdinalIgnoreCase);
+		var plugins = Path.Combine(Path.GetDirectoryName(a_exe)!, "plugins");
+		RootBuilderOn = (Directory.Exists(Path.Combine(plugins, "rootbuilder")) || File.Exists(Path.Combine(plugins, "rootbuilder.py"))) && !Off("Plugins", @"RootBuilder\enabled") &&
+			!Off("PluginPersistance", @"Python Proxy\enabled") &&
+			RootBuilderParts.Any(p => !Off("PluginPersistance", p + @"\enabled"));
 		var exes = new List<Mo2Executable>();
 		if (a_sections.TryGetValue("customExecutables", out var ce)) {
 			_ = int.TryParse(ce.GetValueOrDefault("size"), out var n);
@@ -125,7 +141,8 @@ public sealed partial class Mo2Instance
 	public static Mo2Instance Load(string a_mo2Exe, string? a_instanceDir = null)
 	{
 		if (!File.Exists(a_mo2Exe)) {
-			throw new FileNotFoundException("Mod Organizer was not found at " + a_mo2Exe);
+			// (a setup just brought in names none yet)
+			throw new FileNotFoundException(string.IsNullOrWhiteSpace(a_mo2Exe) ? "Mod Organizer's program is not set in this setup" : "Mod Organizer was not found at " + a_mo2Exe);
 		}
 		var exeDir = Path.GetDirectoryName(Path.GetFullPath(a_mo2Exe))!;
 		string? ini = null;
@@ -148,7 +165,7 @@ public sealed partial class Mo2Instance
 	// the global instances MO2 keeps under %LOCALAPPDATA%\ModOrganizer (for the setup's instance picker)
 	public static IEnumerable<string> GlobalInstances()
 	{
-		var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ModOrganizer");
+		var root = GlobalRoot();
 		try {
 			return Directory.Exists(root) ? Directory.GetDirectories(root).Where(d => File.Exists(Path.Combine(d, "ModOrganizer.ini"))).ToList() : [];
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {

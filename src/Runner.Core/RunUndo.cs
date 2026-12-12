@@ -62,6 +62,9 @@ public static class RunUndo
 					// a time a zip cannot hold (before 1980) is kept as its first one, as .NET's own packing does
 					var written = File.GetLastWriteTime(file);
 					entry.LastWriteTime = written.Year is < 1980 or > 2107 ? new DateTime(1980, 1, 1, 0, 0, 0) : written;
+					// a zip keeps a time to two seconds: the exact one rides in the entry's comment, so an undo brings the file back
+					// with the time it had (a compare after an undo read two mods as a second or two newer)
+					entry.Comment = File.GetLastWriteTimeUtc(file).Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
 					using var from = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, block.Length, FileOptions.SequentialScan);
 					using var to = entry.Open();
 					int n;
@@ -140,7 +143,19 @@ public static class RunUndo
 		if (!File.Exists(zip)) {
 			return;
 		}
-		ZipFile.ExtractToDirectory(zip, Path.Combine(a_backup, OutputsFolder), true);
+		var into = Path.Combine(a_backup, OutputsFolder);
+		ZipFile.ExtractToDirectory(zip, into, true);
+		// each file's exact time, where its entry carries one (a zip packed before it carries none: its two-second time stays)
+		using (var z = ZipFile.OpenRead(zip)) {
+			var root = Path.GetFullPath(into).TrimEnd('\\') + "\\";
+			foreach (var e in z.Entries.Where(e => !e.FullName.EndsWith('/'))) {
+				if (long.TryParse(e.Comment, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var ticks) &&
+				    ticks >= DateTime.MinValue.Ticks && ticks <= DateTime.MaxValue.Ticks &&
+				    Path.GetFullPath(Path.Combine(into, e.FullName)) is var file && file.StartsWith(root, StringComparison.OrdinalIgnoreCase) && File.Exists(file)) {
+					File.SetLastWriteTimeUtc(file, new DateTime(ticks, DateTimeKind.Utc));
+				}
+			}
+		}
 		Files.Delete(zip);
 	}
 
@@ -207,7 +222,7 @@ public static class RunUndo
 			return null;
 		}
 		if (a_j.Unfinished || ((a_j.InGameAfter || a_j.FinishingUp) && a_j.OwnerAlive)) {
-			return "this run did not finish - put your profile back first";
+			return "this run did not finish - put the profile back first";
 		}
 		if (!LeftSomething(a_j)) {
 			return "this run built nothing to undo";
@@ -217,7 +232,7 @@ public static class RunUndo
 			return $"only the last run can be undone - a later run of \"{later.SetupName}\" changed the same profile or outputs";
 		}
 		if (!Directory.Exists(a_j.SnapshotDir) || !Directory.EnumerateFiles(a_j.SnapshotDir).Any()) {
-			return "this run's copy of your mod and plugin lists is gone";
+			return "this run's copy of the mod and plugin lists is gone";
 		}
 		if (!File.Exists(Path.Combine(a_j.BackupDir, OutputsZip)) && a_j.Parked.Any(p => p.Replaced && !p.PutBack && (!p.IsFolder || p.Moved) && !Directory.Exists(p.To))) {
 			return "this run's backup is gone";

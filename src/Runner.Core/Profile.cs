@@ -37,9 +37,16 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	// How: what the file is written in, its mark included (a mod list that begins with a UTF-8 mark keeps it, one in the PC's
 	// own code page stays in it) - every write below goes back the same way, so a line taken out again leaves the file's
 	// bytes as they were before the run
-	static (List<string> Lines, string Nl, Encoding How) ReadLines(string a_path)
+	(List<string> Lines, string Nl, Encoding How) ReadLines(string a_path)
 	{
-		var text = Files.DecodeText(Files.ReadShared(a_path), out var how);
+		byte[] raw;
+		try {
+			raw = Files.ReadShared(a_path);
+		} catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) {
+			// (said as what it is: the profile was renamed or deleted, or the setup names none)
+			throw new FileNotFoundException(string.IsNullOrWhiteSpace(Name) ? "the MO2 profile is not set" : $"Mod Organizer has no profile \"{Name}\"", a_path, e);
+		}
+		var text = Files.DecodeText(raw, out var how);
 		// A list with both kinds of line ending (one edited by hand) is still read line by line - split by one kind alone, two
 		// mods came back as one line - and is written back in the kind most of its lines have. Mod Organizer writes one kind
 		var windows = text.Split("\r\n").Length - 1;
@@ -204,17 +211,17 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	// what it costs, never a dead end
 	static IOException Unreadable(string a_file, Exception a_e)
 	{
-		var what = $"the file that keeps what you changed in Mod Organizer during the run ({a_file}) could not be read ({a_e.Message})";
+		var what = $"the file that keeps what was changed in Mod Organizer during the run ({a_file}) could not be read ({a_e.Message})";
 		if (a_e is System.Text.Json.JsonException) {
 			try {
 				File.Move(a_file, a_file + ".unreadable", true);
 				return new IOException(what + " and was set aside - the profile is not put back now. Put it back again to go ahead " +
-					"without it: what you changed in Mod Organizer during the run may then be undone", a_e);
+					"without it: what was changed in Mod Organizer during the run may then be undone", a_e);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 				// (held: it stays, and the next put-back reads it again)
 			}
 		}
-		return new IOException(what + " - the profile is not put back now and keeps your changes; put it back once that file can be read", a_e);
+		return new IOException(what + " - the profile is not put back now and keeps those changes; put it back once that file can be read", a_e);
 	}
 
 	// A switch of this tool cut off between its record and the expectation that says it. The list tells whether it was
@@ -374,7 +381,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		// a "*" line is Mod Organizer's own (the base game, a Creation Club file): in the list, and never switched by anyone
 		var its = States().Where(s => s.Value == '*').Select(s => s.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		if (missing.FirstOrDefault(its.Contains) is { } own) {
-			throw new KeyNotFoundException($"\"{own}\" is one of Mod Organizer's own entries (the game's or a Creation Club file's) and cannot be switched on or off");
+			throw new KeyNotFoundException($"\"{own}\" is one of Mod Organizer's fixed entries (the game's or a Creation Club file's) and cannot be switched on or off");
 		}
 		if (missing.Count > 0) {
 			throw new KeyNotFoundException("not in the mod list: " + string.Join(", ", missing));
@@ -478,7 +485,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		// A list in the PC's own code page cannot hold every name: written there, a letter it lacks becomes "?" and the line
 		// no longer names the mod (nothing could find it again, and each try added a line). Such a name is refused, nothing written
 		if (how.GetString(how.GetBytes(a_mod)) != a_mod) {
-			throw new IOException($"the mod list is written in this PC's own code page ({how.WebName}), which cannot hold the name \"{a_mod}\" - " +
+			throw new IOException($"the mod list is written in this PC's code page ({how.WebName}), which cannot hold the name \"{a_mod}\" - " +
 				"rename that mod with letters it can hold, or let Mod Organizer write its mod list again (it writes UTF-8)");
 		}
 		var at = lines.FindIndex(l => l.Length > 1 && l[0] is '+' or '-' or '*');

@@ -48,7 +48,12 @@ public static class Preflight
 	// in by hand between the two)
 	public static string XLodGenLeftOut(IReadOnlyList<string> a_after) =>
 		$"xLODGen's output is set to stay in its folder, so {string.Join(" and ", a_after)} after it would build without the new terrain LOD " +
-		"(DynDOLOD makes its occlusion from it) - let xLODGen move its output into its mod, or move it in yourself before then";
+		"(DynDOLOD makes its occlusion from it) - let xLODGen move its output into its mod, or move it in by hand before then";
+
+	// the check asked for by hand (F5, the check command): what is wrong with the setup itself first, which refuses a start before
+	// anything else is looked at, then every check of the steps it would run
+	public static List<Issue> Whole(Setup a_setup, Mo2Instance a_mo2) =>
+		[.. a_setup.Problems().Select(p => new Issue("", true, p)), .. Run(a_setup, a_mo2, [.. a_setup.EnabledSteps.Select(s => s.Key)])];
 
 	public static List<Issue> Run(Setup a_setup, Mo2Instance a_mo2, IReadOnlyList<string> a_steps)
 	{
@@ -84,6 +89,10 @@ public static class Preflight
 			outList.Add(new Issue("xlodgen", false, XLodGenLeftOut(after)));
 		}
 		outList.AddRange(SharedOutputs(a_setup, a_steps));
+		// a folder on a drive that is unplugged or was never there: the first tool would end before its old output could be put away
+		foreach (var (what, dir) in a_setup.Folders(a_steps).Where(f => Path.IsPathFullyQualified(f.Dir) && Path.GetPathRoot(f.Dir) is { Length: > 0 } root && !Directory.Exists(root))) {
+			outList.Add(new Issue("", true, $"{what} is on a drive that is not there: {dir}"));
+		}
 		var control = new Mo2Control(a_mo2, a_setup.Profile, RunLog.Null);
 		var profile = new Profile(a_mo2, a_setup.Profile, () => control.Running);
 		if (!profile.Exists) {
@@ -91,7 +100,7 @@ public static class Preflight
 			return outList;
 		}
 		if (InsideMo2()) {
-			outList.Add(new Issue("", true, "the runner was started from inside Mod Organizer - start it by itself (it closes and opens Mod Organizer itself)"));
+			outList.Add(new Issue("", true, "Tool Runner was started from inside Mod Organizer - start it by itself (it closes and opens Mod Organizer itself)"));
 		}
 		// Skyrim Special Edition (the Anniversary Edition is the same game) and nothing else: a Mod Organizer that manages Skyrim VR,
 		// Enderal, the 2011 game or Fallout is told so before a tool is pointed at a game it was not made for
@@ -118,7 +127,7 @@ public static class Preflight
 				") - each is the same as the finished file beside it; remove its row in Mod Organizer's Downloads tab, or MO2 resumes it at every start"));
 		}
 		var pc = SystemChecks.Run(a_mo2, profile, new[] { ("the game", a_mo2.GameDir), ("Mod Organizer's instance", a_mo2.BaseDir), ("Mod Organizer's mods", a_mo2.ModsDir),
-			("Mod Organizer's overwrite", a_mo2.OverwriteDir) }.Concat(a_setup.Folders(true)));
+			("Mod Organizer's overwrite", a_mo2.OverwriteDir) }.Concat(a_setup.Folders(a_steps)));
 		if (control.Running && !pc.Any(i => i.Blocking && i.Text.StartsWith(SystemChecks.UnreadableText, StringComparison.Ordinal))) {
 			outList.Add(new Issue("", false, "Mod Organizer is open - the run will close it"));
 		}
@@ -133,7 +142,7 @@ public static class Preflight
 		}
 		var ow = Files.CountFiles(a_mo2.OverwriteDir);
 		if (ow > 0) {
-			outList.Add(new Issue("", false, $"Mod Organizer's overwrite folder holds {ow} file(s) - the tools will read them as part of your load order"));
+			outList.Add(new Issue("", false, $"Mod Organizer's overwrite folder holds {ow} file(s) - the tools will read them as part of the load order"));
 		}
 		// two mods that put a window of their own in front of a game start (GameMods.cs)
 		outList.AddRange(new[] { FasterArchives.Check(a_setup, profile), Crdw.Check(a_setup, profile), DirAccess.Check(a_setup, profile) }.OfType<Issue>());
@@ -179,18 +188,18 @@ public static class Preflight
 					outList.Add(new Issue(key, true, $"its learned settings name a file outside their folder: {outside} is in none of the folders this tool's settings are " +
 						"learned from (has the tool moved?) - set the tool up again"));
 				} else if (ToolUpdates.Yours(a_mo2, s).Exe is { } exe && File.GetLastWriteTimeUtc(exe) > l.At) {
-					outList.Add(new Issue(key, false, "the tool was updated after its settings were kept - set the tool up again (Tools, at the top of the window) to check them"));
+					outList.Add(new Issue(key, false, "the tool was updated after its settings were kept - set the tool up again (Tools, on the left of the window) to check them"));
 				}
 			}
 		}
 		return outList;
 	}
 
-	// started as one of Mod Organizer's executables: it hooks its virtual folder into those. A window its Tools menu opened is only its child, and runs as any other
 	// the game a Mod Organizer says it manages when that is not Skyrim Special Edition, else null (an instance that names no game is not judged)
 	public static string? OtherGame(Mo2Instance a_mo2) =>
 		a_mo2.GameName.Trim() is { Length: > 0 } name && !name.Equals("Skyrim Special Edition", StringComparison.OrdinalIgnoreCase) ? name : null;
 
+	// started as one of Mod Organizer's executables: it hooks its virtual folder into those. A window its Tools menu opened is only its child, and runs as any other
 	static bool InsideMo2()
 	{
 		using var me = Process.GetCurrentProcess();

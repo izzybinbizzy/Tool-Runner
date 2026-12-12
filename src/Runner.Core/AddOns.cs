@@ -31,7 +31,7 @@ public sealed record AddOn(string File, string ModDir, string Name, string Autho
 
 	// what the question to the player says
 	public string Says => $"{Name}, by {Author}.\n\nIt starts:  {ProgramPath}{ProgramSaid}" + (Arguments == "" ? "" : $"\nWith:  {Arguments}") +
-		$"\n\nWhat it writes goes into the add-on's output mod, {Output}. It runs as any program does: this program cannot stop one that writes somewhere else, so allow only an add-on you trust." +
+		$"\n\nWhat it writes goes into the add-on's output mod, {Output}. It runs as any program does: this program cannot stop one that writes somewhere else, so allow only an add-on that is trusted." +
 		(Page == "" ? "" : $"\n\nIts page: {Page}");
 }
 
@@ -47,6 +47,7 @@ public static class AddOns
 	const int DefaultMinutes = 60, MostMinutes = 600, LongestName = 60;
 	static readonly string[] AllowedKeys = ["schema", "name", "author", "page", "program", "arguments", "output", "minutes", "makes", "before", "after"];
 	static readonly string[] Needed = ["name", "author", "program", "output"];
+	static readonly string[] TextKeys = ["name", "author", "page", "program", "arguments", "output", "makes", "before", "after"];
 
 	static string? Text(JsonObject a_o, string a_key) => a_o[a_key] is JsonValue v && v.TryGetValue<string>(out var s) ? s.Trim() : null;
 
@@ -103,7 +104,10 @@ public static class AddOns
 		if (o["schema"] is not JsonValue sv || !sv.TryGetValue<int>(out var schema) || schema != Schema) {
 			p.Add($"\"schema\" must be {Schema}");
 		}
-		foreach (var need in Needed.Where(k => string.IsNullOrEmpty(Text(o, k)))) {
+		// (a number or a list where a text belongs would be left out without a word: the tool started without its arguments)
+		var noText = TextKeys.Where(k => o[k] != null && Text(o, k) == null).ToList();
+		p.AddRange(noText.Select(k => $"\"{k}\" must be a text in quotes"));
+		foreach (var need in Needed.Where(k => string.IsNullOrEmpty(Text(o, k)) && !noText.Contains(k))) {
 			p.Add($"\"{need}\" is missing");
 		}
 		if (Text(o, "name") is { Length: > 0 } name && (name.Length > LongestName || !GoodFolderName(name))) {
@@ -114,7 +118,7 @@ public static class AddOns
 		}
 		if (Text(o, "program") is { Length: > 0 } program) {
 			if (!RelativeInside(program) || !program.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) {
-				p.Add("\"program\" must be an .exe inside your mod, written from the mod's folder (for example \"tools/MyPatcher.exe\")");
+				p.Add("\"program\" must be an .exe inside the mod, written from the mod's folder (for example \"tools/MyPatcher.exe\")");
 			} else if (a_modDir != null && !File.Exists(Path.Combine(a_modDir, program))) {
 				p.Add($"\"program\" names {program}, which is not in the mod");
 			}
@@ -179,24 +183,37 @@ public static class AddOns
 	// output from before is no clash. Asked when the player allows it: a setup keeps the output's name from then on
 	public static string? OutputTaken(Mo2Instance a_mo2, Setup a_setup, AddOn a_addOn)
 	{
-		var name = SetupMaker.OutputName(Setup.Str(a_setup.Root, "outputPattern") ?? "{output} - {profile}", a_addOn.Output, a_setup.Profile);
-		if (a_setup.StepSettings(a_addOn.Key) is { } had && string.Equals(new StepSettings(had).OutputMod, name, StringComparison.OrdinalIgnoreCase)) {
+		// one in the setup already keeps the output it has there (AddToSetup), whatever its new file would name
+		if (a_setup.StepSettings(a_addOn.Key) is { } had && (Setup.Str(had, "output_mod") ?? Setup.Str(had, "then_move_to_mod")) is { Length: > 0 }) {
 			return null;
 		}
+		var name = SetupMaker.OutputName(Setup.Str(a_setup.Root, "outputPattern") ?? "{output} - {profile}", a_addOn.Output, a_setup.Profile);
 		var dir = a_mo2.ModDir(name);
 		return Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any(e => !Path.GetFileName(e).Equals("meta.ini", StringComparison.OrdinalIgnoreCase)) ? name : null;
 	}
 
 	// the add-on as a step of the setup, where its file says it goes (before texgen, where the LOD tools start, when it says nothing);
-	// allowed: its file's fingerprint is kept, and a file changed since is asked about again. Returns what the player must hear when its two places cannot both hold
+	// allowed: its file's fingerprint is kept, and a file changed since is asked about again. Returns what the player must hear when its two places cannot both hold.
+	// One already in the setup keeps its place, whether it is on or hidden, its output and everything set for it: only what was
+	// allowed changes, and it is given no less time than its new file asks for
 	public static string? AddToSetup(JsonObject a_root, AddOn a_addOn, string a_profile)
 	{
 		var steps = a_root["steps"] as JsonArray ?? [];
 		var pattern = Setup.Str(a_root, "outputPattern") ?? "{output} - {profile}";
-		for (var i = steps.Count - 1; i >= 0; --i) {
-			if (steps[i] is JsonObject o && Setup.Str(o, "step") == a_addOn.Key) {
-				steps.RemoveAt(i);
+		if (steps.OfType<JsonObject>().FirstOrDefault(o => Setup.Str(o, "step") == a_addOn.Key) is { } there) {
+			if (there["settings"] is not JsonObject had) {
+				there["settings"] = had = [];
 			}
+			had["file"] = a_addOn.File;
+			had["sha"] = a_addOn.Hash;
+			// (the output it has there, under either of its names - the older then_move_to_mod too - is the one it keeps)
+			if ((Setup.Str(had, "output_mod") ?? Setup.Str(had, "then_move_to_mod")) is not { Length: > 0 }) {
+				had["output_mod"] = SetupMaker.OutputName(pattern, a_addOn.Output, a_profile);
+			}
+			if (Setup.Num(had, "deadline_min") is not { } minutes || minutes < a_addOn.Minutes) {
+				had["deadline_min"] = a_addOn.Minutes;
+			}
+			return null;
 		}
 		int At(string? a_step) => a_step == null ? -1 : steps.Select((s, i) => (s, i)).FirstOrDefault(x => x.s is JsonObject o && Setup.Str(o, "step") == a_step, (null, -1)).Item2;
 		var after = At(a_addOn.After);
@@ -238,7 +255,7 @@ public sealed class AddOnStep(string a_key) : IStep
 		}
 		var addOn = AddOns.Read(file, modDir)!;
 		if (addOn.Hash != a_s.Str("sha") && Setup.Bool(a_c.Setup.Root, AddOns.NoAskSetting) != true) {
-			yield return new Issue(Key, true, "its add-on file or the program it starts changed since you allowed it: look at it again in Settings > Tools > ADD-ONS");
+			yield return new Issue(Key, true, "its add-on file or the program it starts changed since it was allowed: look at it again in Settings > Tools > ADD-ONS");
 		}
 		if (a_c.States.TryGetValue(Path.GetFileName(modDir), out var state) && state != '+') {
 			yield return new Issue(Key, true, $"the mod that holds it, {Path.GetFileName(modDir)}, is switched off in this profile");
@@ -261,7 +278,7 @@ public sealed class AddOnStep(string a_key) : IStep
 		}
 		// the file as it stands now is what starts: changed since the pre-check, it is not what the player allowed
 		if (addOn.Hash != a_s.Str("sha") && Setup.Bool(a_ctx.Setup.Root, AddOns.NoAskSetting) != true) {
-			throw new StepFailedException("its add-on file or the program it starts changed since you allowed it: look at it again in Settings > Tools > ADD-ONS");
+			throw new StepFailedException("its add-on file or the program it starts changed since it was allowed: look at it again in Settings > Tools > ADD-ONS");
 		}
 		var output = a_s.OutputMod ?? throw new StepFailedException("no output mod is set");
 		var image = Path.GetFileName(addOn.ProgramPath);
@@ -302,7 +319,7 @@ public sealed class AddOnStep(string a_key) : IStep
 				return true;
 			}
 			if (a_nothingIsFine) {
-				var said = $"{StepCatalog.Name(a_step)} wrote nothing through Mod Organizer, so what it made is where you told it to go. {a_mod} stays as it was.";
+				var said = $"{StepCatalog.Name(a_step)} wrote nothing through Mod Organizer, so what it made is where it was told to go. {a_mod} stays as it was.";
 				a_ctx.Log.Warn(said);
 				a_ctx.Log.Simple("Note: " + said, Level.Warn);
 				return false;

@@ -278,7 +278,7 @@ public partial class MainWindow
 		}
 		var w = new Window {
 			Title = "Tool Runner - compact", Width = UiState.Fit(UiState.Number("compact.width"), 380, 300, SystemParameters.WorkArea.Width),
-			Height = UiState.Fit(UiState.Number("compact.height"), 190, 160, SystemParameters.WorkArea.Height), MinWidth = 300, MinHeight = 160,
+			SizeToContent = SizeToContent.Height, MinWidth = 300, MinHeight = 160,
 			WindowStartupLocation = WindowStartupLocation.CenterScreen, ResizeMode = ResizeMode.CanResize, DataContext = _vm, Icon = Icon,
 			FontFamily = (System.Windows.Media.FontFamily)FindResource("UiFont"), FontSize = (double)FindResource("SizeBody"),
 		};
@@ -298,10 +298,13 @@ public partial class MainWindow
 		bar.SetBinding(System.Windows.Controls.Primitives.RangeBase.ValueProperty, nameof(MainViewModel.Progress));
 		bar.SetBinding(ProgressBar.IsIndeterminateProperty, nameof(MainViewModel.ProgressBusy));
 		bar.SetResourceReference(ForegroundProperty, "AccentBar");
+		bar.SetResourceReference(BackgroundProperty, "HoverFill");
+		// (no run, or one that waits: no bar, as in the main window)
+		bar.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(MainViewModel.ShowProgress)) { Converter = new BooleanToVisibilityConverter() });
 		System.Windows.Automation.AutomationProperties.SetName(bar, "Run progress");
 		// Stop is there only while a run goes: greyed out with no run, it read as a button that does nothing
 		var stop = new Button { Content = "Stop _now", Style = (Style)FindResource("Danger"), HorizontalAlignment = HorizontalAlignment.Left, Command = _vm.StopNowCommand,
-			ToolTip = "Closes the tool at once and puts your profile back", Margin = new Thickness(0, 0, 8, 0) };
+			ToolTip = "Closes the tool at once and puts the profile back", Margin = new Thickness(0, 0, 8, 0) };
 		stop.SetBinding(IsEnabledProperty, nameof(MainViewModel.IsRunning));
 		stop.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(MainViewModel.IsRunning)) { Converter = new BooleanToVisibilityConverter() });
 		var main = new Button { Content = "Main window", Style = (Style)FindResource("Ghost"), ToolTip = "Closes the compact view and brings the main window back" };
@@ -312,11 +315,18 @@ public partial class MainWindow
 		var buttons = new StackPanel { Orientation = Orientation.Horizontal };
 		buttons.Children.Add(stop);
 		buttons.Children.Add(main);
-		var body = new StackPanel { Margin = new Thickness(16, 12, 16, 12) };
-		foreach (var c in new UIElement[] { title, clock, bar, buttons }) {
-			body.Children.Add(c);
+		// (made lower by hand, the window gives up its words before its buttons)
+		var words = new StackPanel();
+		foreach (var c in new UIElement[] { title, clock, bar }) {
+			words.Children.Add(c);
 		}
-		w.Content = body;
+		var body = new DockPanel { Margin = new Thickness(16, 12, 16, 12) };
+		DockPanel.SetDock(buttons, Dock.Bottom);
+		body.Children.Add(buttons);
+		body.Children.Add(words);
+		var ground = new Border { Child = body };
+		ground.SetResourceReference(Border.BackgroundProperty, "Panel");
+		w.Content = ground;
 		w.PreviewKeyDown += OnKeys;
 		void MainGone(object? a_sender, EventArgs a_args) => w.Close();
 		Closed += MainGone;
@@ -333,7 +343,6 @@ public partial class MainWindow
 			SeenOrNot();
 			if (!App.Headless) {
 				UiState.Set("compact.width", w.ActualWidth);
-				UiState.Set("compact.height", w.ActualHeight);
 			}
 		};
 		_compact = w;
@@ -351,7 +360,8 @@ public partial class MainWindow
 public sealed class JoinNonEmpty : System.Windows.Data.IMultiValueConverter
 {
 	public object Convert(object?[] a_values, Type a_type, object? a_parameter, System.Globalization.CultureInfo a_culture) =>
-		string.Join("  ·  ", a_values.OfType<string>().Where(v => v != ""));
+		// (each part stays on one line: "9:21 PM" and "step 6 of 13" never break in two)
+		string.Join("  ·  ", a_values.OfType<string>().Where(v => v != "").Select(v => v.Replace(' ', '\u00A0')));
 
 	public object[] ConvertBack(object? a_value, Type[] a_types, object? a_parameter, System.Globalization.CultureInfo a_culture) => throw new NotSupportedException();
 }

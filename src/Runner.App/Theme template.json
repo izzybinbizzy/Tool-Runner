@@ -19,7 +19,7 @@
     "where": "shown beside the name"
   },
   "description": {
-    "value": "The default: white panels on a cool grey, blue accents.",
+    "value": "The default: white panels on a cool gray, blue accents.",
     "where": "one line under the name in Settings"
   },
   "windowsMode": {
@@ -85,7 +85,7 @@
     },
     "BannerBad": {
       "value": "#FBE3E0",
-      "where": "the 'last run did not finish - Put my profile back' banner across the top"
+      "where": "the 'last run did not finish - Put the profile back' banner across the top"
     },
     "GuidedFill": {
       "value": "#E3EEFB",
@@ -109,11 +109,11 @@
         }
       ],
       "direction": "left to right",
-      "where": "the START / Save / Put my profile back buttons and the progress bar of a running step"
+      "where": "the START / Save / Put the profile back buttons and the progress bar of a running step"
     }
   },
   "windowsAccent": {
-    "where": "the color Windows' own controls use (focused text boxes, drop-down highlights, selected list rows) - lightest to darkest",
+    "where": "the color Windows' controls use (focused text boxes, drop-down highlights, selected list rows) - lightest to darkest",
     "Light3": "#7EB0EC",
     "Light2": "#5B9AE7",
     "Light1": "#3784E1",
@@ -140,18 +140,19 @@
     "where": "text sizes in points",
     "Heading1": 20,
     "StepTitle": 24,
-    "Clock": 18,
+    "Ring": 22,
     "Heading2": 13,
     "Verdict": 15,
     "Body": 14,
     "Small": 12.5,
     "Log": 12.5,
     "PrimaryButton": 15,
-    "_note": "Heading1 is also the program's name in the header; Clock is the run's elapsed time at the top right of the running step"
+    "_note": "Heading1 is also the program's name in the header; Ring is the time inside the run's ring"
   },
   "shape": {
     "where": "roundness (corner radius) and edges",
     "CardCorner": 14,
+    "StepCorner": 9,
     "ButtonCorner": 12,
     "CheckBoxCorner": 5,
     "GuidedBoxCorner": 12,
@@ -175,11 +176,11 @@
   },
   "icon": {
     "value": "",
-    "where": "an .ico or .png file beside the theme file (empty = the program's own): the 30 x 30 logo left of the program's name and the window's taskbar / title-bar icon (the notification-area icon stays the program's own)"
+    "where": "an .ico or .png file beside the theme file (empty = the program's): the 30 x 30 logo left of the program's name and the window's taskbar / title-bar icon (the notification-area icon stays the program's)"
   },
   "_not_in_a_theme": [
     "the layout: header, step list on the left, the running step and the log on the right, the status bar, the windows Settings, History and Themes open in",
     "the words on screen (labels, messages, the readme)",
-    "sounds: the run-finished sound is Windows' own notification sound"
+    "sounds: the run-finished sound is Windows' notification sound"
   ]
 }

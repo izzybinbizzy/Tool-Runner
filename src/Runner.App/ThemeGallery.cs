@@ -106,7 +106,7 @@ public static class ThemeGallery
 		{
 			var name = new TextBlock { Text = a_l.Name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 8, 0, 0) };
 			name.SetResourceReference(TextBlock.ForegroundProperty, "Text");
-			var kind = new TextBlock { Text = a_l.Problem ?? WindowWords.Word(a_l.Dark ? "Dark" : "Light") + (a_l.File == null ? "" : "  ·  " + WindowWords.Word("your file")), Style = (Style)a_w.FindResource("MutedText"),
+			var kind = new TextBlock { Text = a_l.Problem ?? WindowWords.Word(a_l.Dark ? "Dark" : "Light") + (a_l.File == null ? "" : "  ·  " + WindowWords.Word("added file")), Style = (Style)a_w.FindResource("MutedText"),
 				TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
 			var inUse = new TextBlock { Text = WindowWords.Word("In use"), FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Right, Visibility = Visibility.Collapsed };
 			inUse.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
@@ -172,7 +172,7 @@ public static class ThemeGallery
 		cards.Unloaded += (_, _) => Theme.Changed -= OnChanged;
 
 		var copy = new Button { Content = "New theme from the one in use ...", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 8, 8),
-			ToolTip = "Makes a copy of the look in use as a theme file for you to change: every color, font, size and corner, each with where it shows" };
+			ToolTip = "Makes a copy of the look in use as a theme file to change: every color, font, size and corner, each with where it shows" };
 		copy.Click += async (_, _) => {
 			copy.IsEnabled = false;
 			try {
@@ -188,7 +188,7 @@ public static class ThemeGallery
 			}
 		};
 		var open = new Button { Content = "Open the Themes folder", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 8, 8),
-			ToolTip = "A theme is one file: drop one here (yours or someone else's) and press Look again" };
+			ToolTip = "A theme is one file: drop one here and press Look again" };
 		open.Click += (_, _) => {
 			try {
 				Theme.EnsureFolder();

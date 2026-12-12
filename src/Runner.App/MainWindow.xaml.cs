@@ -35,8 +35,6 @@ public partial class MainWindow : Window
 	PanelWindow? _logWindow;
 	LogView? _logOut;
 	CheckBox? _followOut;
-	// whether the log was shown in the main window before it went into its own
-	bool _logWasHere = true;
 	// the main window is closing: its panels go with it and ask nothing more
 	bool _closingAll;
 
@@ -64,13 +62,20 @@ public partial class MainWindow : Window
 			StartsBox(a_name, a_lines, a_yes => allowed = a_yes).ShowDialog();
 			return allowed;
 		};
-		// the header drops the words "Setup" and "Profile" where the window is narrow, and keeps its middle in the middle where it can
-		SizeChanged += (_, e) => {
-			_vm.Roomy = e.NewSize.Width >= 1100;
-			Dispatcher.BeginInvoke(DispatcherPriority.Loaded, BalanceHeader);
+		// the header drops the words "Setup" and "Profile" where the window is narrow
+		SizeChanged += (_, e) => _vm.Roomy = e.NewSize.Width >= 1100;
+		// The stage's tabs: the plan while nothing runs, the log from the moment a run starts; what the check finds is in the plan
+		foreach (var tab in new[] { TabLog, TabPlan, TabLast }) {
+			tab.Checked += (_, _) => ShowTab();
+		}
+		TabPlan.IsChecked = true;
+		// (opened from a row's three dots the menu takes that row for its data, and the entries the window words stood empty)
+		StepList.ContextMenu!.DataContext = _vm;
+		_vm.Issues.CollectionChanged += (_, e) => {
+			if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add && !_vm.IsRunning) {
+				TabPlan.IsChecked = true;
+			}
 		};
-		HeadLeft.SizeChanged += (_, _) => BalanceHeader();
-		HeadMiddle.SizeChanged += (_, _) => BalanceHeader();
 		_vm.Freed += () => {
 			if (_closeWhenFree) {
 				_closeWhenFree = false;
@@ -112,6 +117,17 @@ public partial class MainWindow : Window
 		// a run that ended, and a start that ended without one (refused at its checks, or never answered): looked at once the poll
 		// that changed it has set every part of the run's state, so a start that became a run is not read as free in between
 		_vm.PropertyChanged += (_, e) => {
+			if (e.PropertyName == nameof(MainViewModel.IsRunning) && _vm.IsRunning) {
+				// (START goes while a run goes: the keyboard that pressed it stays in the window, and on nothing that stops the run)
+				if (StartButton.IsKeyboardFocusWithin) {
+					TabLog.Focus();
+				}
+				TabLog.IsChecked = true;
+			}
+			// (what the run waits for is brought into view: in a small window with a big text it stood below the card's fold)
+			if (e.PropertyName == nameof(MainViewModel.Waiting) && _vm.Waiting != "") {
+				Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => ToDo.BringIntoView());
+			}
 			if (e.PropertyName is nameof(MainViewModel.IsRunning) or nameof(MainViewModel.Starting)) {
 				Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => {
 					if (!_vm.Busy) {
@@ -120,10 +136,8 @@ public partial class MainWindow : Window
 				});
 			}
 		};
-		// the off-screen pictures show a made-up run: nothing is watched for them
-		if (!App.Headless) {
-			_watch = new RunsWatch(AppPaths.Runs, Wake);
-		}
+		// (nothing is watched for the off-screen pictures: they show a made-up run)
+		WatchRuns(true);
 		SayFooter();
 		// The log takes the mouse wheel only once the pointer has rested on it a moment (LogWheelWait): a wheel turned while the
 		// pointer only passes over it scrolls the cards on, as it did above the log. Each turn passed on starts the wait again; a
@@ -151,7 +165,7 @@ public partial class MainWindow : Window
 			await _vm.LoadLastRunsIfStale();
 		};
 		if (_vm.Setups.Count == 0) {
-			_vm.Say("No setup yet: press New setup and pick your Mod Organizer and profile.", "warn");
+			_vm.Say("No setup yet: press New setup and pick Mod Organizer and the profile.", "warn");
 		}
 		// what changes on its own is said to a screen reader - once the window is up, so the first look at the
 		// last run is not read out as news
@@ -167,10 +181,6 @@ public partial class MainWindow : Window
 			}
 		};
 		Theme.Applied += _vm.Repaint;
-		// the log as the player left it: shown here, or hidden with its room given to the card above
-		if (UiState.Flag("log.hidden")) {
-			ShowLogHere(false);
-		}
 	}
 
 	public void Say(string a_text) => _vm.Say(a_text, "warn");
@@ -306,17 +316,6 @@ public partial class MainWindow : Window
 	public static bool CardsCanMove(double a_offset, double a_scrollable, int a_delta) =>
 		a_delta > 0 ? a_offset > 0.5 : a_delta < 0 && a_offset < a_scrollable - 0.5;
 
-	// The header's right side (the name) as wide as its left (the buttons) where the window has the room for both and the middle:
-	// the setup and its profile then stand in the window's middle. Too narrow, the right side is as wide as the name alone
-	void BalanceHeader()
-	{
-		var room = ((FrameworkElement)HeadLeft.Parent).ActualWidth;
-		HeadRight.MinWidth = 0;
-		HeadRight.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-		var need = 2 * Math.Max(HeadLeft.ActualWidth, HeadRight.DesiredSize.Width) + HeadMiddle.ActualWidth + HeadMiddle.Margin.Left + HeadMiddle.Margin.Right;
-		HeadRight.MinWidth = room > 0 && need <= room ? HeadLeft.ActualWidth : 0;
-	}
-
 	// nothing moves in a window nobody sees (minimized, or put away while a run goes) - unless the compact view shows the run:
 	// it is for exactly the time the main window is minimized
 	void SeenOrNot() => _vm.WindowAway = (WindowState == WindowState.Minimized || !IsVisible) && _compact is not { IsVisible: true };
@@ -384,7 +383,7 @@ public partial class MainWindow : Window
 			A11y.Say(this, _vm.Message, _vm.MessageKind == "bad");
 			break;
 		case nameof(MainViewModel.NowTitle) when _vm.IsRunning && _vm.Waiting == "":
-			A11y.Say(this, "Now: " + _vm.NowTitle);
+			A11y.Say(this, WindowWords.Format("Now: {0}", _vm.NowTitle));
 			break;
 		case nameof(MainViewModel.Waiting) when _vm.Waiting != "":
 			A11y.Say(this, _vm.WaitingTitle + ": " + _vm.Waiting, true);
@@ -507,6 +506,13 @@ public partial class MainWindow : Window
 
 	async void StepOn_Click(object a_s, RoutedEventArgs a_e)
 	{
+		// a row's three dots: the list's menu, for that row
+		if (a_e.OriginalSource is Button { DataContext: StepRow of } dots && StepList.ContextMenu is { } menu) {
+			_vm.SelectedStep = of;
+			menu.PlacementTarget = dots;
+			menu.IsOpen = true;
+			return;
+		}
 		if (a_e.OriginalSource is CheckBox { DataContext: StepRow row } box) {
 			if (_vm.IsRunning) {
 				box.IsChecked = row.On = !(box.IsChecked == true);
@@ -603,26 +609,77 @@ public partial class MainWindow : Window
 		}
 	}
 
+	// the off-screen pictures: a step of the made-up setup hidden, with the list set to show hidden steps or not
+	public void DemoHidden(string a_key, bool a_hidden, bool a_show)
+	{
+		if (_vm.Steps.FirstOrDefault(s => s.Key == a_key) is { } row) {
+			row.Hidden = a_hidden;
+			row.ShowHidden = a_show;
+			_vm.DemoRefreshOld();
+		}
+	}
+
 	void Up_Click(object a_s, RoutedEventArgs a_e) => Move(RowOf(a_s), -1);
 	void Down_Click(object a_s, RoutedEventArgs a_e) => Move(RowOf(a_s), +1);
 
+	// (heard before the list itself: a list takes Space for its own picking, and the step's switch never moved)
 	async void StepList_KeyDown(object a_s, KeyEventArgs a_e)
 	{
 		if (Keyboard.Modifiers == ModifierKeys.Alt && a_e.SystemKey is Key.Up or Key.Down) {
 			// (marked as handled before the save is waited for: the key goes no further meanwhile)
 			a_e.Handled = true;
 			Move(_vm.SelectedStep, a_e.SystemKey == Key.Up ? -1 : +1);
-		} else if (a_e.Key == Key.Space && _vm.SelectedStep is { } row && !_vm.IsRunning) {
+		} else if (a_e.Key == Key.Space && a_e.OriginalSource is ListBoxItem { DataContext: StepRow row } && !_vm.IsRunning) {
 			a_e.Handled = true;
+			// (a key held down comes again and again: one press moves the switch once)
+			if (a_e.IsRepeat) {
+				return;
+			}
 			row.On = !row.On;
 			await _vm.SetOn(row, row.On);
+		} else if (a_e.Key == Key.Delete && _vm.SelectedStep is { } gone) {
+			a_e.Handled = true;
+			await AskDelete(gone);
+		}
+	}
+
+	// MO2's idea of hiding a list entry (the entry stays, the list leaves it out until "show hidden" is ticked), written for steps
+	async void Hide_Click(object a_s, RoutedEventArgs a_e)
+	{
+		if (_vm.SelectedStep is not { } row) {
+			_vm.Say("Select a step in the list first.", "bad");
+			return;
+		}
+		await _vm.SetHidden(row, !row.Hidden);
+	}
+
+	async void Delete_Click(object a_s, RoutedEventArgs a_e)
+	{
+		if (_vm.SelectedStep is not { } row) {
+			_vm.Say("Select a step in the list first.", "bad");
+			return;
+		}
+		await AskDelete(row);
+	}
+
+	async Task AskDelete(StepRow a_row)
+	{
+		if (!Setup.CanDelete(a_row.Key)) {
+			_vm.Say("Steps that come with Tool Runner can be hidden, not deleted.", "bad");
+			return;
+		}
+		if (Ask.Show(this, WindowWords.F($"Delete {a_row.Name}?"),
+			    WindowWords.F($"{a_row.Name} is taken out of this setup. Its output mod, the tool and the tool's settings stay. An add-on step can be added again in Settings."),
+			    WindowWords.Word("Delete"), WindowWords.Word("Keep it"))) {
+			await _vm.Delete(a_row);
 		}
 	}
 
 	void Move(StepRow? a_row, int a_delta)
 	{
-		if (a_row != null) {
-			MoveTo(a_row, _vm.Steps.IndexOf(a_row) + a_delta);
+		// (past any hidden step in between, to the next row the list shows)
+		if (a_row != null && _vm.ListedNextTo(a_row, a_delta) is var to and >= 0) {
+			MoveTo(a_row, to);
 		}
 	}
 
@@ -791,38 +848,20 @@ public partial class MainWindow : Window
 		}
 	}
 
-	bool LogHere => LogBox.Visibility == Visibility.Visible;
-
-	// The log shown in the main window, or hidden there. Hidden, its row gives its room to the cards above: the run's
-	// card grows into what the other cards leave, and its lists lose the heights they were held to so the log kept its
-	// room.
-	void ShowLogHere(bool a_show)
+	// what the picked tab shows; the log's own tick boxes and Pop out stand on the tabs' line while the log's tab is the one
+	void ShowTab()
 	{
-		LogBox.Visibility = a_show ? Visibility.Visible : Visibility.Collapsed;
-		// Hidden, the whole log goes down to one small button at the right ("Show the log"): its heading, ticks and Pop out go
-		// with it (in a window of its own, Pop out's Bring back stays - the log is out, not hidden)
-		var heading = a_show || _logWindow != null ? Visibility.Visible : Visibility.Collapsed;
-		Follow.Visibility = a_show ? Visibility.Visible : Visibility.Collapsed;
-		LogDetailed.Visibility = heading;
-		LogTitle.Visibility = heading;
-		LogPop.Visibility = heading;
-		LogHide.Visibility = _logWindow != null ? Visibility.Collapsed : Visibility.Visible;
-		LogHead.Margin = a_show || _logWindow != null ? new Thickness(0, 0, 0, 6) : new Thickness(0);
-		// (set after the window was put into its language: said in it here)
-		LogHide.Content = WindowWords.Word(a_show ? "Hide" : "Show the log");
-		LogHide.ToolTip = WindowWords.Word(a_show ? "Hides the log; the cards above take its room" : "Shows the log here again");
-		NowRow.Height = a_show ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
-		// With the cards' room theirs to fill, they are at least as tall as that room (the run's card takes what is over);
-		// holding more than fits, they scroll as one. With the log shown they are as tall as they need
-		if (a_show) {
-			System.Windows.Data.BindingOperations.ClearBinding(Cards, MinHeightProperty);
-			Cards.MinHeight = 0;
-		} else {
-			Cards.SetBinding(MinHeightProperty, new System.Windows.Data.Binding(nameof(ScrollViewer.ViewportHeight)) { Source = CardsScroll });
-		}
-		SummaryScroll.MaxHeight = a_show ? 172 : double.PositiveInfinity;
-		IssuesList.MaxHeight = a_show ? 220 : 420;
-		LastScroll.MaxHeight = a_show ? 200 : 400;
+		static Visibility On(bool a_on) => a_on ? Visibility.Visible : Visibility.Collapsed;
+		var log = TabLog.IsChecked == true;
+		LogBox.Visibility = On(log && _logWindow == null);
+		LogOutNote.Visibility = On(log && _logWindow != null);
+		LogDetailed.Visibility = On(log);
+		Follow.Visibility = On(log && _logWindow == null);
+		// (held, not taken away: the tabs' line keeps its height from tab to tab)
+		LogTools.Visibility = log ? Visibility.Visible : Visibility.Hidden;
+		PlanScroll.Visibility = On(TabPlan.IsChecked == true);
+		LastScroll.Visibility = On(TabLast.IsChecked == true);
+		_vm.PlanTabPicked = TabPlan.IsChecked == true;
 	}
 
 	// The off-screen pictures' check of the right column (CardsOverLog lays it out): null when the log's heading is whole and
@@ -839,7 +878,7 @@ public partial class MainWindow : Window
 		if (CardsScroll.ViewportHeight < StartButton.ActualHeight) {
 			return $"the cards' view is too low to show START ({CardsScroll.ViewportHeight:0})";
 		}
-		var top = StartButton.TransformToAncestor(Cards).Transform(new Point(0, 0)).Y;
+		var top = StartButton.TransformToAncestor(NowCard).Transform(new Point(0, 0)).Y;
 		return top + StartButton.ActualHeight <= CardsScroll.ExtentHeight + 0.5 ? null : $"START lies outside the cards ({top:0} of {CardsScroll.ExtentHeight:0})";
 	}
 
@@ -848,12 +887,12 @@ public partial class MainWindow : Window
 	{
 		UpdateLayout();
 		var top = LogHead.TransformToAncestor(RightColumn).Transform(new Point(0, 0)).Y;
-		return LogHead.ActualHeight >= LogHide.ActualHeight && top >= -0.5 && top + LogHead.ActualHeight <= RightColumn.ActualHeight + 0.5 ? null :
-			$"the log's heading is cut off (at {top:0}, {LogHead.ActualHeight:0} high, its buttons {LogHide.ActualHeight:0}, in a column of {RightColumn.ActualHeight:0})";
+		return LogHead.ActualHeight >= LogPop.ActualHeight && top >= -0.5 && top + LogHead.ActualHeight <= RightColumn.ActualHeight + 0.5 ? null :
+			$"the tabs' line is cut off (at {top:0}, {LogHead.ActualHeight:0} high, its button {LogPop.ActualHeight:0}, in a column of {RightColumn.ActualHeight:0})";
 	}
 
-	// the off-screen pictures only: the log hidden or shown in the main window, and a long list of made-up findings
-	public void DemoLogHidden(bool a_hidden) => ShowLogHere(!a_hidden);
+	// the off-screen pictures only: one of the stage's tabs ("log", "plan", "last"), and a long list of made-up findings
+	public void DemoTab(string a_tab) => (a_tab == "log" ? TabLog : a_tab == "plan" ? TabPlan : TabLast).IsChecked = true;
 
 	public void DemoFindings(int a_count)
 	{
@@ -861,14 +900,6 @@ public partial class MainWindow : Window
 		for (var i = 1; i <= a_count; ++i) {
 			_vm.Issues.Add($"{Theme.Glyph(i % 4 == 0 ? "IssueBlocks" : "IssueNote")}  A made-up finding, number {i}: long enough to wrap in a narrow window, as a real one about a tool or a setting would");
 		}
-	}
-
-	void LogHide_Click(object a_s, RoutedEventArgs a_e)
-	{
-		var show = !LogHere;
-		ShowLogHere(show);
-		UiState.Set("log.hidden", !show);
-		A11y.Say(this, show ? "The log is shown." : "The log is hidden.");
 	}
 
 	void LogPop_Click(object a_s, RoutedEventArgs a_e)
@@ -977,9 +1008,7 @@ public partial class MainWindow : Window
 		_logWindow = w;
 		_logOut = box;
 		_followOut = follow;
-		_logWasHere = LogHere;
-		ShowLogHere(false);
-		LogHide.IsEnabled = false;
+		ShowTab();
 		LogPop.Content = WindowWords.Word("_Bring back");
 		LogPop.ToolTip = WindowWords.Word("Closes the separate log window and shows the log here again (Ctrl+L brings that window forward)");
 		w.PreviewKeyDown += OnKeys;
@@ -987,11 +1016,10 @@ public partial class MainWindow : Window
 			_logWindow = null;
 			_logOut = null;
 			_followOut = null;
-			LogHide.IsEnabled = true;
 			LogPop.Content = WindowWords.Word("Pop ou_t");
 			LogPop.ToolTip = WindowWords.Word("The log in a separate window: size it, move it to another screen (Ctrl+L)");
 			if (!_closingAll) {
-				ShowLogHere(_logWasHere);
+				ShowTab();
 			}
 		};
 		w.Show();
@@ -1001,6 +1029,15 @@ public partial class MainWindow : Window
 
 	// ---------------------------------------------------------------- panels, each in a window of its own
 	void Settings_Click(object a_s, RoutedEventArgs a_e) => ShowPanel("settings");
+	void History_Click(object a_s, RoutedEventArgs a_e) => ShowPanel("history");
+
+	// back to the run: the windows opened from the rail close (Settings asks first about what is not saved); the log's stays
+	void RailRun_Click(object a_s, RoutedEventArgs a_e)
+	{
+		foreach (var w in _panels.Values.ToList()) {
+			w.Close();
+		}
+	}
 
 	// every panel window closed (the off-screen pictures between two of them)
 	public void ClosePanels()
@@ -1029,7 +1066,7 @@ public partial class MainWindow : Window
 	// settings typed but not saved: asked before they are thrown away
 	bool LeaveSettings() =>
 		!_panels.ContainsKey("settings") || !SettingsPanel.HasChanges ||
-		Ask.Show(Over("settings"), "Settings not saved", "You changed settings and did not press Save. Leave without saving them?", "Leave without saving", "Keep editing");
+		Ask.Show(Over("settings"), "Settings not saved", "Settings were changed and not saved. Leave without saving them?", "Leave without saving", "Keep editing");
 
 	// the settings window closed without its question: it was asked and answered a line before
 	void CloseSettingsUnasked()
@@ -1081,7 +1118,7 @@ public partial class MainWindow : Window
 
 	void StopLooking()
 	{
-		_demo = true;
+		_demo = _vm.Still = true;
 		_timer.Stop();
 	}
 
@@ -1131,7 +1168,7 @@ public partial class MainWindow : Window
 		}
 		if (isNew) {
 			w.Show();
-			A11y.Say(w, "Opened: " + w.Title + ". Escape closes it.");
+			A11y.Say(w, WindowWords.Format("Opened: {0}. Escape closes it.", w.Title));
 		} else if (!a_quiet) {
 			Front(w);
 		}
@@ -1180,15 +1217,15 @@ public partial class MainWindow : Window
 		var open = new Button { Content = "Open folder", Style = (Style)FindResource("Ghost"), Margin = new Thickness(0, 0, 8, 0), ToolTip = "This run's folder: its logs and its record" };
 		// one zip for a bug report, names masked; made on the player's press, never sent anywhere
 		var report = new Button { Content = "Bug report ...", Style = (Style)FindResource("Ghost"),
-			ToolTip = "Puts this run's logs, its setup and the versions of everything into one zip, with your Windows name and PC name masked - for a GitHub issue" };
+			ToolTip = "Puts this run's logs, its setup and the versions of everything into one zip, with the Windows name and PC name masked - for a GitHub issue" };
 		report.Click += async (_, _) => {
 			var row = list.SelectedItem as HistoryRow;
 			report.IsEnabled = false;
 			try {
 				var zip = await Task.Run(() => BugReport.Make(AppPaths.Data, row == null ? null : Journal.Load(row.Folder), Path.Combine(AppPaths.Data, "Bug reports"), AppVersion));
 				if (Ask.Show(Over("history"), "Bug report made", WindowWords.F($"It is ready: {Path.GetFileName(zip)}") + "\n\n" + WindowWords.Word(row == null ? "It holds Tool Runner's notes, the setup it ran and the versions of Windows, Mod Organizer, the game and each tool." : "It holds this run's logs and record, the setup it ran and the versions of Windows, Mod Organizer, the game and each tool.") + " " +
-				    WindowWords.Word("Your Windows user name and your PC's name are masked. Nothing was sent anywhere.") + "\n\n" +
-				    WindowWords.Word("To report the bug: open an issue on the program's GitHub page, say what happened and what you expected, and attach this zip."),
+				    WindowWords.Word("The Windows user name and the PC's name are masked. Nothing was sent anywhere.") + "\n\n" +
+				    WindowWords.Word("To report the bug: open an issue on the program's GitHub page, say what happened and what was expected, and attach this zip."),
 				    "Show the zip and open the issue page", "Close")) {
 					System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{zip}\"") { UseShellExecute = true })?.Dispose();
 					if (MainViewModel.OpenPage(BugReport.Issues) is { } why) {
@@ -1203,12 +1240,15 @@ public partial class MainWindow : Window
 		};
 		// asked first; the box names what it does, and a run that cannot be undone says why
 		var undo = new Button { Content = "Undo this run ...", Style = (Style)FindResource("Ghost"), Margin = new Thickness(8, 0, 0, 0),
-			ToolTip = "Puts each output and your mod and plugin lists back as they were before this run - only the last run on that profile" };
+			ToolTip = "Puts each output and the mod and plugin lists back as they were before this run - only the last run on that profile" };
+		// one press at a time: another run picked while the first press still looks or works switches the button on no sooner
+		var undoing = false;
 		undo.Click += async (_, _) => {
 			if (list.SelectedItem is not HistoryRow row) {
 				_vm.Say("Pick a run first.", "warn");
 				return;
 			}
+			undoing = true;
 			undo.IsEnabled = false;
 			try {
 				try {
@@ -1221,20 +1261,23 @@ public partial class MainWindow : Window
 					_vm.Say("It cannot be undone: " + e.Message, "bad");
 					return;
 				}
-				if (!Ask.Show(Over("history"), "Undo this run?", WindowWords.Word("Each output goes back to what it was before this run, and your mod and plugin lists too. Mod Organizer closes for it. The mods you " +
-					"ticked, unticked or installed since stay as you left them; a change of order goes back with the lists. This run's outputs stay in its backup."), "Undo the run", "Keep it")) {
+				if (!Ask.Show(Over("history"), "Undo this run?", WindowWords.Word("Each output goes back to what it was before this run, and the mod and plugin lists too. Mod Organizer closes for it. Mods ticked, unticked or installed since stay as they are; a change of order goes back with the lists. This run's outputs stay in its backup."), "Undo the run", "Keep it")) {
 					return;
 				}
 				await _vm.Undo(row.Folder).ConfigureAwait(true);
 			} finally {
-				undo.IsEnabled = true;
+				undoing = false;
+				undo.IsEnabled = list.SelectedItem != null;
 			}
 		};
 		var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 10) };
 		buttons.Children.Add(open);
 		buttons.Children.Add(report);
 		buttons.Children.Add(undo);
+		open.IsEnabled = undo.IsEnabled = false;
 		list.SelectionChanged += (_, _) => {
+			open.IsEnabled = list.SelectedItem != null;
+			undo.IsEnabled = list.SelectedItem != null && !undoing;
 			if (list.SelectedItem is HistoryRow r) {
 				var p = MainViewModel.LogFile(r.Folder, _vm.DetailedLog);
 				try {
@@ -1350,7 +1393,7 @@ public partial class MainWindow : Window
 		}
 		UiState.Set("version.seen", AppVersion);
 		if (lines.Count > 0) {
-			Ask.Tell(this, WindowWords.F($"New in {Brand.Name} {AppVersion}"), WindowWords.F($"You had version {before} before.") + "\n\n" + string.Join("\n", lines), "Close");
+			Ask.Tell(this, WindowWords.F($"New in {Brand.Name} {AppVersion}"), WindowWords.F($"The version before was {before}.") + "\n\n" + string.Join("\n", lines), "Close");
 		}
 	}
 
@@ -1358,7 +1401,7 @@ public partial class MainWindow : Window
 	static string InstallText(ProgramUpdate.Release a_release, string a_folder) =>
 		(a_release.Size > 0 ? WindowWords.F($"{Brand.Name} {a_release.Version} ({a_release.Size / 1024.0 / 1024:0.0} MB) is taken from its GitHub release, checked, and put in place of this version in:")
 			: WindowWords.F($"{Brand.Name} {a_release.Version} is taken from its GitHub release, checked, and put in place of this version in:")) + $"\n{a_folder}\n\n" +
-		WindowWords.Word("Your setups, run records and backups are not touched - they stay in the data folder.") + "\n\n" +
+		WindowWords.Word("The setups, run records and backups are not touched - they stay in the data folder.") + "\n\n" +
 		WindowWords.Word("This version's files are set aside beside the new ones until the next start, and every step is taken back if one fails. " +
 		"The program then closes and starts again by itself.");
 
@@ -1366,7 +1409,7 @@ public partial class MainWindow : Window
 	public void DemoNewVersion(bool a_show) => _vm.DemoNewVersion(a_show ? "1.1" : "");
 
 	public Window DemoInstallBox() => Ask.Make(this, $"Install {Brand.Name} 1.1?",
-		InstallText(new ProgramUpdate.Release("1.1", $"{Brand.Name} 1.1.zip", "", 1_290_000, null), Path.Combine("D:", "Modding", "Tools", Brand.Name)), "Download and install", "Not now", _ => { });
+		InstallText(new ProgramUpdate.Release("1.1", $"{Brand.Name} 1.1.zip", "", 1_290_000, null), Path.Combine("D:\\", "Games", "Tools", Brand.Name)), "Download and install", "Not now", _ => { });
 
 	// A new version taken and installed from inside the program. Only from the program's own
 	// GitHub release, checked before anything is replaced, and never while a run goes. The data folder is no part of it.
@@ -1399,7 +1442,7 @@ public partial class MainWindow : Window
 			ProgramUpdate.Release release;
 			try {
 				release = await Task.Run(() => ProgramUpdate.Latest(CancellationToken.None));
-			} catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException or JsonException or NotSupportedException) {
+			} catch (Exception e) when (e is System.Net.Http.HttpRequestException or IOException or TaskCanceledException or InvalidOperationException or JsonException or NotSupportedException) {
 				_vm.Say($"The new version could not be looked up ({e.Message}) - its download page has it.", "bad");
 				return;
 			}
@@ -1456,7 +1499,7 @@ public partial class MainWindow : Window
 		// (settings opened and changed again while the download ran: asked once more - on "keep editing" this window
 		// stays, and the new version starts when the player starts it)
 		if (!LeaveSettings()) {
-			_vm.Say($"{Brand.Name} {a_version} is installed - close this window when you are done here and start it again.", "warn");
+			_vm.Say($"{Brand.Name} {a_version} is installed - close this window and start it again.", "warn");
 			return false;
 		}
 		// What this window remembers goes into its file NOW, before the new version starts. Both programs read and write
@@ -1476,9 +1519,9 @@ public partial class MainWindow : Window
 		if (UiState.Unsaved) {
 			_closingAll = false;
 			if (logWasOut) {
-				ShowLogHere(_logWasHere);
+				ShowTab();
 			}
-			_vm.Say($"{Brand.Name} {a_version} is installed, but this window's own settings could not be written just now - close this window and start the new version yourself.", "warn");
+			_vm.Say($"{Brand.Name} {a_version} is installed, but this window's settings could not be written just now - close this window and start the new version by hand.", "warn");
 			return false;
 		}
 		try {
@@ -1487,7 +1530,7 @@ public partial class MainWindow : Window
 			// this window stays after all: the log, when it was in a window of its own, is shown here again
 			_closingAll = false;
 			if (logWasOut) {
-				ShowLogHere(_logWasHere);
+				ShowTab();
 			}
 			_vm.Say($"{Brand.Name} {a_version} is installed, but it did not start by itself ({e.Message}) - close this window and start it again.", "warn");
 			return false;
@@ -1501,7 +1544,7 @@ public partial class MainWindow : Window
 	public Window StartsBox(string a_name, IReadOnlyList<string> a_lines, Action<bool> a_done) => Ask.Make(this, "This setup starts programs",
 		WindowWords.Format("Before \"{0}\" runs from this window, look at what it starts on this PC. This is asked once, and again only when one of these has changed outside the window:", a_name) +
 		"\n\n" + string.Join("\n", a_lines.Select(l => "- " + l)) + "\n\n" +
-		WindowWords.Word("Allow it only if you trust where the setup came from. A setup file from another player is brought in safely with New setup > Import a setup file, which takes all of this out."),
+		WindowWords.Word("Allow it only for a setup from a trusted source. A setup file from another player is brought in safely with New setup > Import a setup file, which takes all of this out."),
 		"Allow it", "Not now", a_done);
 
 	void NewSetup_Click(object a_s, RoutedEventArgs a_e) => MakeSetup(null);
@@ -1578,7 +1621,7 @@ public partial class MainWindow : Window
 			} else {
 				// what the file brought along that starts something was taken out: said once, with what the player sets now
 				_vm.Say(_vm.Setup?.Mo2Exe is { Length: > 0 } ? "Setup imported. Press Check (F5): it names what a step still needs on this PC." :
-					"Setup imported. Set your Mod Organizer and profile in Settings, then press Check (F5): it names what else a step needs.", "good");
+					"Setup imported. Set Mod Organizer and the profile in Settings, then press Check (F5): it names what else a step needs.", "good");
 				Ask.Tell(this, "Setup imported", string.Join("\n", imported), "Close");
 			}
 		}
@@ -1665,16 +1708,16 @@ public partial class MainWindow : Window
 			// even one still starting: closing stops it - the tool closed, the profile put back - or the window stays open
 			var run = Engine.Active();
 			if (_stopping) {
-				_vm.Say("Still stopping the run - the window closes once your profile is back.", "warn");
+				_vm.Say("Still stopping the run - the window closes once the profile is back.", "warn");
 			} else if (Ask.Show(this, run == null ? "A run is starting" : "A run is going",
 				run == null
 					? "Closing the window stops the run as soon as it starts (nothing has been changed yet). The window closes once that is done."
-					: "Closing the window stops the run: the tool it is running is closed and your profile put back, as with Stop now. The window closes once that is done.",
+					: "Closing the window stops the run: the tool it is running is closed and the profile put back, as with Stop now. The window closes once that is done.",
 				"Stop the run and close", "Keep the window open")) {
 				if (run != null && MainViewModel.TrySend(run.Folder, "stop") is { } why) {
 					_vm.Say("The run did not get the stop: " + why + " - the window stays open; close it again to try once more.", "bad");
 				} else {
-					_vm.Say("Stopping the run - the window closes once your profile is back.", "warn");
+					_vm.Say("Stopping the run - the window closes once the profile is back.", "warn");
 					_stopping = true;
 					_ = CloseWhenStopped(run);
 				}
@@ -1733,7 +1776,7 @@ public partial class MainWindow : Window
 			app.Activated -= AppActivated;
 			app.Deactivated -= AppDeactivated;
 		}
-		_demo = true;
+		_demo = _vm.Still = true;
 		_timer.Stop();
 		_watch?.Dispose();
 		_tray?.Dispose();
@@ -1851,7 +1894,7 @@ public static class Ask
 		body.Children.Add(buttons);
 		// a long text (a run's preview) scrolls inside the box instead of growing past the screen
 		var scroll = new ScrollViewer { MaxHeight = 460, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = true,
-			Content = new TextBlock { Text = a_text, TextWrapping = TextWrapping.Wrap } };
+			Content = new TextBlock { Text = a_text, TextWrapping = TextWrapping.Wrap }.Live(TextBlock.FontFamilyProperty, a_text.Contains(Path.DirectorySeparatorChar) ? "PlainFont" : "UiFont") };
 		System.Windows.Automation.AutomationProperties.SetName(scroll, a_title);
 		body.Children.Add(scroll);
 		w.Content = new Border { Background = Brushes2.Get("Panel"), Child = body };

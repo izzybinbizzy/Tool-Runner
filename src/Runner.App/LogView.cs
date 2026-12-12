@@ -15,6 +15,9 @@ public sealed class LogView : RichTextBox
 	readonly StringBuilder _all = new();
 	// where each line starts in the text, and its paragraph
 	readonly List<(int Start, Paragraph Line)> _lines = [];
+	// the longest line, in characters of the log's font (a wide one counts as two), and how wide one is drawn (0: not measured)
+	int _longest;
+	double _charWidth;
 
 	public LogView()
 	{
@@ -24,6 +27,11 @@ public sealed class LogView : RichTextBox
 		VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
 		HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
 		Document = new FlowDocument { PagePadding = new Thickness(2) };
+		AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, a_e) => {
+			if (a_e.ViewportWidthChange != 0) {
+				FitPage();
+			}
+		}));
 		Wrap = false;
 	}
 
@@ -35,13 +43,45 @@ public sealed class LogView : RichTextBox
 	// where the last search found its words (-1: nowhere yet): the next search goes on after it
 	public int FoundAt { get; private set; } = -1;
 
-	// lines run past the edge unless wrapped (a page as wide as the longest line would be measured every time one is added)
+	// lines run past the edge unless wrapped
 	public bool Wrap
 	{
 		get;
 		set {
 			field = value;
-			Document.PageWidth = value ? double.NaN : 4000;
+			FitPage();
+		}
+	}
+
+	// The page is as wide as the view while every line fits it, else as wide as the longest line (held to the widest page
+	// Windows draws), in steps: each new width lays the whole log out again
+	void FitPage()
+	{
+		if (_charWidth == 0) {
+			_charWidth = new FormattedText("0", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(FontFamily, FontStyle, FontWeight, FontStretch),
+				FontSize, Brushes.Black, VisualTreeHelper.GetDpi(this).PixelsPerDip).WidthIncludingTrailingWhitespace;
+		}
+		var width = PageWidthFor(Wrap, _longest, _charWidth, ViewportWidth);
+		if (!Document.PageWidth.Equals(width)) {
+			Document.PageWidth = width;
+		}
+	}
+
+	public static double PageWidthFor(bool a_wrap, int a_longest, double a_charWidth, double a_view)
+	{
+		var needs = a_longest * a_charWidth + 16;
+		return a_wrap || needs <= a_view ? double.NaN : Math.Min(Math.Ceiling(needs / 400) * 400, 1_000_000);
+	}
+
+	// how many characters of the log's font a line takes: Chinese, Japanese and Korean letters are drawn twice as wide
+	public static int Cells(string a_line) => a_line.Length + a_line.Count(c => c >= '\u1100');
+
+	protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs a_e)
+	{
+		base.OnPropertyChanged(a_e);
+		if ((a_e.Property == FontSizeProperty || a_e.Property == FontFamilyProperty) && _charWidth != 0) {
+			_charWidth = 0;
+			FitPage();
 		}
 	}
 
@@ -51,6 +91,8 @@ public sealed class LogView : RichTextBox
 		_lines.Clear();
 		Document.Blocks.Clear();
 		FoundAt = -1;
+		_longest = 0;
+		FitPage();
 	}
 
 	// whole lines added at the end ("\n" between them; a last part without one is a line too)
@@ -68,7 +110,9 @@ public sealed class LogView : RichTextBox
 			_lines.Add((_all.Length, p));
 			Document.Blocks.Add(p);
 			_all.Append(line).Append('\n');
+			_longest = Math.Max(_longest, Cells(line));
 		}
+		FitPage();
 	}
 
 	// the newest a_chars characters kept (whole lines), the rest taken out
@@ -97,6 +141,9 @@ public sealed class LogView : RichTextBox
 		}
 		_all.Remove(0, drop);
 		FoundAt = FoundAt >= drop ? FoundAt - drop : -1;
+		// (the longest line may have gone with the cut: the page is as wide as what is left needs)
+		_longest = _lines.Max(l => l.Line.Inlines.FirstInline is Run r ? Cells(r.Text) : 0);
+		FitPage();
 	}
 
 	// the words at a_at selected and brought into view

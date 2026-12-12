@@ -27,10 +27,38 @@ public sealed class ZeroToVisibility : IValueConverter
 	public object ConvertBack(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => throw new NotSupportedException();
 }
 
+// true while the count is above 0 (a button that needs something in the list)
+public sealed class AboveZero : IValueConverter
+{
+	public object Convert(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => a_v is > 0;
+
+	public object ConvertBack(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => throw new NotSupportedException();
+}
+
 public sealed class InvertBool : IValueConverter
 {
 	public object Convert(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => a_v is not true;
 	public object ConvertBack(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => a_v is not true;
+}
+
+// shown while the value is not true
+public sealed class HideWhenTrue : IValueConverter
+{
+	public object Convert(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => a_v is true ? Visibility.Collapsed : Visibility.Visible;
+	public object ConvertBack(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => throw new NotSupportedException();
+}
+
+// how the run stands -> the ring's color
+public sealed class KindToRing : IValueConverter
+{
+	public object Convert(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => Brushes2.Get((a_v as string) switch {
+		"good" => "Good",
+		"bad" => "Bad",
+		"warn" => "Warn",
+		_ => "Accent",
+	});
+
+	public object ConvertBack(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => throw new NotSupportedException();
 }
 
 static class Brushes2
@@ -55,6 +83,7 @@ public sealed class KindToBrush : IValueConverter
 		"bad" => Brushes2.Get("Bad"),
 		"warn" => Brushes2.Get("Warn"),
 		"muted" => Brushes2.Get("Muted"),
+		"accent" => Brushes2.Get("AccentLight"),
 		_ => Brushes2.Get("Text"),
 	};
 

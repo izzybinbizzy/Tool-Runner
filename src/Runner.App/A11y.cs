@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
+using System.Windows.Input;
 
 namespace ToolRunner.App;
 
@@ -11,6 +12,20 @@ public static class A11y
 {
 	// the offline tests read what would have been said (null = say it)
 	public static Action<string, bool>? Heard { get; set; }
+
+	// The order Tab goes through the parts of a panel, as they are read. A dock panel takes what is docked first, and the part that
+	// fills it last: Browse came before the box it fills, a window's foot before its page
+	public static void TabOrder(DependencyObject a_panel, params DependencyObject[] a_parts)
+	{
+		KeyboardNavigation.SetTabNavigation(a_panel, KeyboardNavigationMode.Local);
+		for (var i = 0; i < a_parts.Length; ++i) {
+			KeyboardNavigation.SetTabIndex(a_parts[i], i);
+			// (a part that only holds others is gone through whole before the next one)
+			if (a_parts[i] is System.Windows.Controls.Panel or System.Windows.Controls.ScrollViewer or System.Windows.Controls.Decorator) {
+				KeyboardNavigation.SetTabNavigation(a_parts[i], KeyboardNavigationMode.Local);
+			}
+		}
+	}
 
 	public static void Say(UIElement a_anchor, string? a_text, bool a_important = false)
 	{
@@ -34,10 +49,12 @@ public static class A11y
 	}
 
 	// a whole step in one sentence, for the step list's screen-reader status (its glyph and color say it to the eye)
-	public static string StepStatus(bool a_on, bool a_leftOut, StepState? a_state, string a_elapsed, string a_usual, string a_note, bool a_usesOld = false, string a_needs = "")
+	public static string StepStatus(bool a_on, bool a_leftOut, StepState? a_state, string a_elapsed, string a_usual, string a_note, bool a_usesOld = false, string a_needs = "", bool a_hidden = false)
 	{
 		var parts = new List<string>();
-		if (!a_on) {
+		if (a_hidden) {
+			parts.Add(WindowWords.Word("hidden"));
+		} else if (!a_on) {
 			parts.Add(WindowWords.Word("switched off"));
 		} else if (a_leftOut) {
 			parts.Add(WindowWords.Word("left out for a new game"));

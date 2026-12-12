@@ -131,19 +131,6 @@ public static class Cli
 			Said(a_args, slip);
 			return 3;
 		}
-		// runs at a set time are gone: a task an older version left is cleared on the command line too (a player who never
-		// opens the window), before the command itself
-		// (never before a stop: Windows' task list can take half a minute, and a run is waiting on it)
-		try {
-			if (a_args[0] is not ("stop" or "stop-after" or "status" or "catalog")) {
-				foreach (var left in Schedule.RemoveLeftoversOnce(AppPaths.Data)) {
-					if (!Json(a_args)) {
-						Console.WriteLine("an old timed run's task could not be removed - delete it in Windows' Task Scheduler: " + left);
-					}
-				}
-			}
-		} catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) {
-		}
 		try {
 			return a_args[0] switch {
 				"run" => Run(a_args),
@@ -171,9 +158,7 @@ public static class Cli
 			// what was typed is wrong: an option left out, a file it names that is not there or is no setup (Named)
 			Said(a_args, e.Message);
 			return 3;
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException) {
-			// the disk or Windows refused, or a file the command reads on its way is damaged (a run's record, Mod Organizer's own):
-			// its plain reason, and no crash note for what is no fault of the program
+		} catch (Exception e) when (Refused(e)) {
 			Said(a_args, e.Message);
 			return 1;
 		} catch (Exception e) {
@@ -184,14 +169,21 @@ public static class Cli
 		}
 	}
 
+	// the disk or Windows refused, a file the command reads on its way is damaged (a run's record, Mod Organizer's own), or the
+	// program itself says no (Mod Organizer is open): its plain reason, and no crash note for what is no fault of the program
+	public static bool Refused(Exception a_e) =>
+		a_e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or Mo2BusyException or Mo2OpenException or StepFailedException;
+
 	// a command that could not be carried out: in words, or as the one JSON object a script was promised
 	static void Said(string[] a_args, string a_error)
 	{
 		_refused = a_error;
+		var why = Explain.For("", a_error);
 		if (Json(a_args)) {
-			Console.WriteLine(Reports.Text(new System.Text.Json.Nodes.JsonObject { ["schema"] = Reports.Schema, ["program"] = Brand.Name, ["command"] = a_args[0], ["error"] = a_error }));
+			Console.WriteLine(Reports.Text(new System.Text.Json.Nodes.JsonObject { ["schema"] = Reports.Schema, ["program"] = Brand.Name, ["command"] = a_args[0], ["error"] = a_error,
+				["code"] = why?.Code, ["means"] = why?.What, ["todo"] = why?.Todo }));
 		} else {
-			Console.WriteLine("Tool Runner: " + a_error);
+			Console.WriteLine("Tool Runner: " + string.Join(Environment.NewLine, Explain.Lines("", a_error)));
 		}
 	}
 
@@ -327,7 +319,7 @@ public static class Cli
 	{
 		var setup = Named(() => Setup.Load(SetupArg(a_args)));
 		var mo2 = Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance);
-		var issues = Preflight.Run(setup, mo2, setup.EnabledSteps.Select(s => s.Key).ToList());
+		var issues = Preflight.Whole(setup, mo2);
 		var ready = !issues.Any(i => i.Blocking);
 		if (Json(a_args)) {
 			return Print(Reports.Check(setup, issues), ready ? 0 : 1);
@@ -431,7 +423,7 @@ public static class Cli
 			return Print(Reports.Updates(setup, res), res.Any(r => r.Newer) ? 4 : 0);
 		}
 		foreach (var r in res) {
-			Console.WriteLine($"{(r.Newer ? "NEWER " : "      ")}  {r.Tool}: yours {r.Yours}, its page {r.Newest}{(r.Problem == null ? "" : " - " + r.Problem)}  {r.Page}");
+			Console.WriteLine($"{(r.Newer ? "NEWER " : "      ")}  {r.Tool}: installed {r.Yours}, its page {r.Newest}{(r.Problem == null ? "" : " - " + r.Problem)}  {r.Page}");
 		}
 		return res.Any(r => r.Newer) ? 4 : 0;
 	}
@@ -445,7 +437,7 @@ public static class Cli
 		int? looked = null;
 		if (a_args.Contains("--look")) {
 			if (Mo2Changes.RecordOutside(mo2, AppPaths.Data) is not { } n) {
-				Said(a_args, "not looked: a run is going or did not finish - its changes would read as made outside the runner");
+				Said(a_args, "not looked: a run is going or did not finish - its changes would read as made outside Tool Runner");
 				return 1;
 			}
 			looked = n;
@@ -475,7 +467,7 @@ public static class Cli
 		// the mod's folder is the one above the add-on folder, when it sits in one
 		var parent = Path.GetDirectoryName(file);
 		var mod = AddOns.IsFolderInMod(Path.GetFileName(parent)) ? Path.GetDirectoryName(parent) : null;
-		var problems = AddOns.Problems(Files.ReadSharedText(file), mod);
+		var problems = AddOns.Problems(Named(() => Files.ReadSharedText(file)), mod);
 		Console.WriteLine(problems.Count == 0 ? "It is right." : string.Join(Environment.NewLine, problems));
 		return problems.Count == 0 ? 0 : 1;
 	}
@@ -487,7 +479,7 @@ public static class Cli
 			Said(a_args, "tools needs --mo2 <ModOrganizer.exe>");
 			return 3;
 		}
-		var mo2 = Mo2Instance.Load(exe, Opt(a_args, "--instance"));
+		var mo2 = Named(() => Mo2Instance.Load(exe, Opt(a_args, "--instance")));
 		var rows = ToolFinder.Find(mo2);
 		if (Json(a_args)) {
 			return Print(Reports.Tools(rows, a_args.Contains("--add") ? ToolFinder.AddFound(mo2, rows) : null), 0);

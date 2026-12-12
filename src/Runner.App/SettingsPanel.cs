@@ -42,14 +42,14 @@ public static class SettingsPanel
 		["reads"] = "The terrain LOD folder it paints",
 		["tool_writes"] = "The mod the tool writes into",
 		["min_files"] = "Fewest files that counts as a result",
-		["hidden"] = "Hidden (the tool runs where it never shows on your screen)",
+		["hidden"] = "Hidden (the tool runs where it never shows on the screen)",
 		["caches"] = "Shader caches (each: its shader mod, its cache mod)",
 		["settle_s"] = "Wait before closing (seconds)",
 		["quiet_min"] = "Done when quiet for (minutes), when the game's processor use cannot be read",
 		["idle_s"] = "Done when the game has gone quiet for (seconds)",
 		["build_for_off"] = "Also build the cache of a shader mod that is switched off",
 		["on_crash"] = "When the game crashes while compiling: ask, restart or stop",
-		["crash_wait_min"] = "Wait for your answer after a crash (minutes)",
+		["crash_wait_min"] = "Wait for an answer after a crash (minutes)",
 		["max_restarts"] = "Restarts allowed",
 		["build_min"] = "Patcher build limit (minutes)",
 		["extra_args"] = "Extra arguments (one per line)",
@@ -60,7 +60,7 @@ public static class SettingsPanel
 		["first_start_min"] = "A first game start that ends sooner counts as a fault (minutes)",
 		["max_idle_restarts"] = "Restarts in a row allowed that add no grass file",
 		["max_offers"] = "Times Faster Archives may close the game for its offer",
-		["offer_wait_min"] = "Wait for your choice in Faster Archives' window (minutes)",
+		["offer_wait_min"] = "Wait for a choice in Faster Archives' window (minutes)",
 		["start_buttons"] = "Words on the tool's start button (one per line)",
 		["skse_dll"] = "AnvilLOD's --skse-dll value",
 		["settings_dirs"] = "More folders the tool keeps settings in (one per line)",
@@ -124,7 +124,7 @@ public static class SettingsPanel
 	public static string? NotThisSetup(string a_openedFor, string a_openedName, Setup? a_picked) =>
 		MainViewModel.StillShown(a_openedFor, a_picked?.File) ? null
 			: $"Not saved: these are the settings of \"{a_openedName}\", and {(a_picked == null ? "no setup" : $"\"{a_picked.Name}\"")} is picked in the main window now. " +
-			  $"Pick \"{a_openedName}\" again to save them (what you typed stays here), or press Undo changes to see the picked setup's.";
+			  $"Pick \"{a_openedName}\" again to save them (what was typed stays here), or press Undo changes to see the picked setup's.";
 
 	const string StepsOwn = "set by the step";
 
@@ -155,7 +155,7 @@ public static class SettingsPanel
 		["texgen"] = [("min_files", JsonValueKind.Number, "1"), ("start_buttons", JsonValueKind.Array, StepsOwn), ("args", JsonValueKind.String, StepsOwn), .. ModsWhileItRuns],
 		["dyndolod"] = [("no_terrain_underside", JsonValueKind.False, "off"), ("preset", JsonValueKind.String, "none"), ("min_files", JsonValueKind.Number, "1"),
 			("start_buttons", JsonValueKind.Array, StepsOwn), ("args", JsonValueKind.String, StepsOwn), .. ModsWhileItRuns],
-		["anvillod"] = [("preset", JsonValueKind.String, "high"), ("skse_dll", JsonValueKind.String, "1170"), ("min_files", JsonValueKind.Number, "50"), ("extra_args", JsonValueKind.Array, "none"), .. ModsWhileItRuns],
+		["anvillod"] = [("preset", JsonValueKind.String, "high"), ("skse_dll", JsonValueKind.String, "auto"), ("min_files", JsonValueKind.Number, "50"), ("extra_args", JsonValueKind.Array, "none"), .. ModsWhileItRuns],
 		["landscapefixer"] = [("min_files", JsonValueKind.Number, "3"), ("args", JsonValueKind.String, "none"), .. ModsWhileItRuns],
 		["pandora"] = [("args", JsonValueKind.String, "--auto_run --auto_close"), .. ModsWhileItRuns],
 		["nemesis"] = [.. ModsWhileItRuns],
@@ -195,8 +195,7 @@ public static class SettingsPanel
 	// the mods a LOD step builds from and the LOD tool's own help, each a page to open (the runner never guesses their values)
 	static void LodBlock(MainWindow a_w, Setup a_setup, string a_step, Panel a_host)
 	{
-		a_host.Children.Add(new TextBlock { Text = WindowWords.Word("Before you set it up: LOD can come out too bright, too dark or missing when its settings do not match the mods it is " +
-			"built from. The Mod Page of each of those mods (and the LOD tool's help) says what it needs - the runner never guesses another author's values."),
+		a_host.Children.Add(new TextBlock { Text = WindowWords.Word("LOD can come out too bright, too dark or missing when its settings do not match the mods it is built from. The Mod Page of each of those mods (and the LOD tool's help) says what it needs - Tool Runner never guesses another author's values."),
 			Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 6) });
 		static Button Link(MainWindow a_win, string a_text, string a_url)
 		{
@@ -270,8 +269,8 @@ public static class SettingsPanel
 		var setup = a_vm.Setup!;
 		var say = new TextBlock { Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0),
 			Text = "Measuring this setup's run backups ..." };
-		var tidy = new Button { Content = "Keep only the newest now", Style = (Style)a_w.FindResource("Ghost"), IsEnabled = false };
-		var open = new Button { Content = "Open the backups folder", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(8, 0, 0, 0) };
+		var tidy = new Button { Content = "Keep only the newest now", Style = (Style)a_w.FindResource("Ghost"), IsEnabled = false, Margin = new Thickness(0, 0, 8, 6) };
+		var open = new Button { Content = "Open the backups folder", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 0, 6) };
 		open.Click += (_, _) => {
 			if (MainViewModel.OpenFolder(setup.BackupDir) is { } why) {
 				a_w.Say("The backups folder did not open: " + why);
@@ -363,11 +362,11 @@ public static class SettingsPanel
 	static void NewVersions(MainWindow a_w, StackPanel a_stack)
 	{
 		a_stack.Children.Add(new TextBlock { Text = "UPDATES", Style = (Style)a_w.FindResource("H2"), Margin = new Thickness(0, 18, 0, 8), Tag = HeadTag });
-		var newVersions = new CheckBox { Content = "Tell me when a new version is out", IsChecked = !ProgramUpdate.IsOff(AppPaths.Data), Margin = new Thickness(0, 0, 0, 4) };
+		var newVersions = new CheckBox { Content = "Say when a new version is out", IsChecked = !ProgramUpdate.IsOff(AppPaths.Data), Margin = new Thickness(0, 0, 0, 4) };
 		newVersions.Click += (_, _) => ProgramUpdate.SetOff(AppPaths.Data, newVersions.IsChecked != true);
 		a_stack.Children.Add(newVersions);
 		a_stack.Children.Add(new TextBlock { Text = WindowWords.Word("At most once a day, when the window opens, Tool Runner asks its download page which version is newest - nothing else is sent, " +
-			"and nothing is downloaded: the page opens in your browser when you choose."), Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap });
+			"and nothing is downloaded until Download and install is pressed."), Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap });
 	}
 
 	// Which drawing of the settings is the one on screen: counted on with every drawing, and when the settings window closes.
@@ -393,6 +392,9 @@ public static class SettingsPanel
 		// whose settings these are, for as long as this panel stands (Save writes to no other setup)
 		var (openedFor, openedName) = (a_vm.Setup.File, a_vm.Setup.Name);
 		var work = (JsonObject)a_vm.Setup.Root.DeepClone();
+		// the setup as these settings found it: Save writes only what was changed here over the setup as it is by then (a step
+		// hidden, deleted, moved or switched in the main window meanwhile is never put back)
+		var opened = (JsonObject)a_vm.Setup.Root.DeepClone();
 		// the setup's steps, and which of them is open on the Steps page (-1 = none) - the search names the other steps that hold its word
 		var steps = (work["steps"] as JsonArray)?.OfType<JsonObject>().ToList() ?? [];
 		var shown = -1;
@@ -459,7 +461,9 @@ public static class SettingsPanel
 			} else {
 				ShowPages("");
 			}
+			StepPicked(a_vm);
 			scroller.ScrollToTop();
+			cats.ScrollIntoView(cats.SelectedItem);
 		};
 		// the search and its hint, with History and Themes to their right (added below)
 		var top = new Grid();
@@ -502,7 +506,7 @@ public static class SettingsPanel
 				var (file, gone) = await Task.Run(() => SetupShare.Write(Setup.Parse(text, source), Path.Combine(AppPaths.Data, "Shared setups"), MainWindow.AppVersion))
 					.ConfigureAwait(true);
 				if (Ask.Show(a_w, "Shared copy made", WindowWords.F($"It is ready: {Path.GetFileName(file)}") + "\n\n" + WindowWords.Word("What the other player sets themselves:") + "\n" +
-				    (gone.Count == 0 ? WindowWords.Word("nothing") : string.Join("\n", gone.Select(g => "- " + g))) + "\n\n" + WindowWords.Word("They bring it in with New setup > Import a setup file."),
+				    (gone.Count == 0 ? WindowWords.Word("nothing") : string.Join("\n", gone.Select(g => "- " + g))) + "\n\n" + WindowWords.Word("It is brought in with New setup > Import a setup file."),
 				    "Show the file", "Close")) {
 					System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{file}\"") { UseShellExecute = true })?.Dispose();
 				}
@@ -528,7 +532,7 @@ public static class SettingsPanel
 		work["quietGame"] ??= false;
 		Field(gamePage, apply, "Run game steps in the background", work, "quietGame", JsonValueKind.True);
 		work["copySaves"] ??= true;
-		Field(gamePage, apply, "Back up my saves before a game step", work, "copySaves", JsonValueKind.True);
+		Field(gamePage, apply, "Back up the saves before a game step", work, "copySaves", JsonValueKind.True);
 		Choice(gamePage, apply, "Rebuild shader caches", work, "shaderRebuild", [("whenChanged", "when the shader mod changed"), ("always", "every run"), ("never", "never")]);
 
 		// ---- Run
@@ -560,7 +564,7 @@ public static class SettingsPanel
 		stack = programPage;
 
 		Head("LANGUAGE");
-		var languageNote = new TextBlock { Text = "The window's language. A language file you put in the Languages folder adds to the shipped ones, or corrects one: it holds each English text and its translation, and what it leaves out stays as it was.",
+		var languageNote = new TextBlock { Text = "The window's language. A language file put in the Languages folder adds to the shipped ones, or corrects one: it holds each English text and its translation, and what it leaves out stays as it was.",
 			Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
 		var languages = new ComboBox { MinWidth = 220, Margin = new Thickness(0, 0, 10, 0), ItemsSource = WindowWords.Available(), SelectedItem = WindowWords.Picked() };
 		System.Windows.Automation.AutomationProperties.SetName(languages, "The window's language");
@@ -591,7 +595,7 @@ public static class SettingsPanel
 
 		// the window's font over the theme's: kept for the whole program, used at once
 		Head("FONT");
-		stack.Children.Add(new TextBlock { Text = "Fonts made for Skyrim mods and pages. The ones Tool Runner ships are free to share; a font you have installed yourself is listed too.",
+		stack.Children.Add(new TextBlock { Text = "Fonts made for Skyrim mods and pages. The ones Tool Runner ships are free to share; a font installed in Windows is listed too.",
 			Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
 		var fontNames = new List<string> { WindowWords.Word(FontPick.ThemesFont) };
 		fontNames.AddRange(FontPick.Offered().Select(f => f.Name));
@@ -607,7 +611,7 @@ public static class SettingsPanel
 
 		// a change made in Mod Organizer while the window is open: the steps are read again either way; this says so
 		Head("MOD ORGANIZER");
-		var mo2Notice = new CheckBox { Content = "Tell me when Mod Organizer changes while Tool Runner is open", IsChecked = UiState.Flag(MainWindow.Mo2NoticeKey, true), Margin = new Thickness(0, 0, 0, 4) };
+		var mo2Notice = new CheckBox { Content = "A notice when Mod Organizer changes while Tool Runner is open", IsChecked = UiState.Flag(MainWindow.Mo2NoticeKey, true), Margin = new Thickness(0, 0, 0, 4) };
 		mo2Notice.Click += (_, _) => UiState.Set(MainWindow.Mo2NoticeKey, mo2Notice.IsChecked == true);
 		stack.Children.Add(mo2Notice);
 
@@ -640,7 +644,7 @@ public static class SettingsPanel
 			Text = "A modder can add a patcher with one file in their mod. The wiki has the guide and an example." };
 		var addOnRows = new StackPanel();
 		var lookAddOns = new Button { Content = "Look for add-ons in this profile", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 8, 0) };
-		var checkAddOn = new Button { Content = "Check my add-on file ...", Style = (Style)a_w.FindResource("Ghost"), ToolTip = "For modders: says in plain words what is wrong with an add-on file" };
+		var checkAddOn = new Button { Content = "Check an add-on file ...", Style = (Style)a_w.FindResource("Ghost"), ToolTip = "For modders: says in plain words what is wrong with an add-on file" };
 		lookAddOns.Click += async (_, _) => {
 			addOnRows.Children.Clear();
 			if (a_vm.Setup is not { } current) {
@@ -661,21 +665,30 @@ public static class SettingsPanel
 					var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
 					if (hit.AddOn is { } addOn && !AddOns.Allowed(current, addOn)) {
 						var allow = new Button { Content = AddOns.InSetup(current, addOn) ? "It changed: allow it again" : "Add it", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(8, 0, 0, 0) };
-						allow.Click += (_, _) => {
+						allow.Click += async (_, _) => {
 							if (HasChanges) {
-								a_vm.Say("Save or undo your changes first.", "warn");
+								a_vm.Say("Save or undo the changes first.", "warn");
 								return;
 							}
 							if (AddOns.OutputTaken(mo2, current, addOn) is { } taken) {
-								a_vm.Say($"{addOn.Name} would write into your mod {taken}, and a run replaces what its output holds. Rename that mod to use this add-on.", "bad");
+								a_vm.Say($"{addOn.Name} would write into the mod {taken}, and a run replaces what its output holds. Rename that mod to use this add-on.", "bad");
 								return;
 							}
 							if (Setup.Bool(current.Root, AddOns.NoAskSetting) != true && !Ask.Show(a_w, "Add this add-on?", addOn.Says, "Allow it", "Not now")) {
 								return;
 							}
 							// the box can stay open while a run starts: a run's plan is what its preview showed
-							if (a_vm.SetupInUse) {
+							if (await a_vm.RunUsesSetup()) {
 								a_vm.Say("A run is using this setup: add it when the run is done.", "warn");
+								return;
+							}
+							// (the setup shown may be another one by now: this add-on is this setup's; and a field typed meanwhile, or
+							// settings drawn again, would be lost when the settings are drawn again below)
+							if (!ReferenceEquals(a_vm.Setup, current) || drawing != s_drawing) {
+								return;
+							}
+							if (HasChanges) {
+								a_vm.Say("Save or undo the changes first.", "warn");
 								return;
 							}
 							if (a_vm.WhyNotWriting("added") is { } notNow) {
@@ -720,7 +733,7 @@ public static class SettingsPanel
 			}
 		};
 		checkAddOn.Click += (_, _) => {
-			var d = new Microsoft.Win32.OpenFileDialog { Filter = WindowWords.Word("Add-on file").Replace("|", "", StringComparison.Ordinal) + "|*.json", Title = WindowWords.Word("Your add-on file") };
+			var d = new Microsoft.Win32.OpenFileDialog { Filter = WindowWords.Word("Add-on file").Replace("|", "", StringComparison.Ordinal) + "|*.json", Title = WindowWords.Word("The add-on file"), InitialDirectory = Pickers.Start() };
 			if (d.ShowDialog(a_w) != true) {
 				return;
 			}
@@ -771,7 +784,7 @@ public static class SettingsPanel
 		// the Check button looks for updates too (asked of the tools' pages only on that press)
 		work["checkUpdates"] ??= true;
 		Field(stack, apply, "Check (F5) also looks for updates", work, "checkUpdates", JsonValueKind.True);
-		var updNote = new TextBlock { Text = "Asks each tool's Mod Page (Nexus, GitHub) for the newest version - only when you press this.",
+		var updNote = new TextBlock { Text = "Asks each tool's Mod Page (Nexus, GitHub) for the newest version - only when this is pressed.",
 			Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) };
 		var updRows = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
 		var updCheck = new Button { Content = "Check tools for updates", Style = (Style)a_w.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left };
@@ -797,7 +810,7 @@ public static class SettingsPanel
 						DockPanel.SetDock(get, Dock.Right);
 						row.Children.Add(get);
 					}
-					var said = r.Problem ?? (r.Newer ? WindowWords.F($"a NEWER version is out: {r.Newest} (yours {r.Yours})") : WindowWords.F($"up to date ({r.Yours})"));
+					var said = r.Problem ?? (r.Newer ? WindowWords.F($"a NEWER version is out: {r.Newest} (installed: {r.Yours})") : WindowWords.F($"up to date ({r.Yours})"));
 					row.Children.Add(new TextBlock { Text = $"{r.Tool}: {said}", TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center }
 						.Live(TextBlock.ForegroundProperty, r.Newer ? "Warn" : r.Problem != null ? "Muted" : "Text"));
 					updRows.Children.Add(row);
@@ -877,14 +890,27 @@ public static class SettingsPanel
 			// Only while the setup picked in the main window is the one these settings were opened for: with another one
 			// picked, the button stood among this setup's steps and opened - and learned for - the other setup's tool
 			if (ToolSettings.CanLearn(new StepSettings(o)) && a_vm.Setup is { } setupNow && IsFor(setupNow)) {
-				var learned = ToolSettings.Load(setupNow, stepKey);
 				var name = ToolSettings.ToolName(stepKey, new StepSettings(o));
 				var commandLineOnly = ToolSettings.IsFasterNgio(new StepSettings(o));
-				var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)a_w.FindResource("MutedText"), Margin = new Thickness(0, 4, 0, 6),
-					Text = learned == null ? WindowWords.Word(ToolSettings.IsFasterNgio(new StepSettings(o))
-							? "No settings kept yet: a run gives FasterNGIO the step's command-line options only."
-							: "No settings kept yet: the tool runs with the settings it last saved.") :
-						WindowWords.F($"Settings kept {learned.At.ToLocalTime().ToString("MMM d HH:mm", InvariantCulture)} ({learned.Files.Count} file(s)) - every run uses them.") };
+				var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)a_w.FindResource("MutedText"), Margin = new Thickness(0, 4, 0, 6) };
+				// read off the window's thread: the data folder may stand on a drive that answers slowly. The line is this view's own,
+				// and what a tool being opened says there meanwhile stands
+				async Task SayKept()
+				{
+					string says;
+					try {
+						says = await Task.Run(() => ToolSettings.Load(setupNow, stepKey)) is { } learned
+							? WindowWords.F($"Settings kept {learned.At.ToLocalTime().ToString("MMM d HH:mm", InvariantCulture)} ({learned.Files.Count} file(s)) - every run uses them.")
+							: WindowWords.Word(commandLineOnly ? "No settings kept yet: a run gives FasterNGIO the step's command-line options only."
+								: "No settings kept yet: the tool runs with the settings it last saved.");
+					} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+						says = WindowWords.Word("The settings kept for this tool could not be read just now. Nothing was lost: open this page again.");
+					}
+					if (status.Text == "") {
+						status.Text = says;
+					}
+				}
+				_ = SayKept();
 				var learn = new Button { Content = "Set up the tool (opens it)", Style = (Style)a_w.FindResource("Ghost"),
 					HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 12) };
 				// while a tool is being opened (or is open) to learn its settings, this button stops that wait instead. The wait
@@ -904,7 +930,7 @@ public static class SettingsPanel
 				// the step whose tool is open: this view's line now says how it goes
 				if (s_learning is { } still && LearningHere(setupNow, stepKey)) {
 					s_learningSays = t => status.Text = t;
-					status.Text = still.Opened ? WindowWords.F($"{name} is open - set it up, save, and close it ...") : WindowWords.F($"waiting to open {name} ...");
+					status.Text = still.Opened ? WindowWords.F($"{name} is open - set it up, save and close it ...") : WindowWords.F($"waiting to open {name} ...");
 				}
 				s_showLearn = ShowLearn;
 				ShowLearn();
@@ -939,18 +965,20 @@ public static class SettingsPanel
 					try {
 						// (inside the cleanup's reach: a record another program holds open must not leave this button stuck)
 						try {
-							hadLearned = ToolSettings.Load(setupNow, stepKey) != null;
+							// (off the window's thread: an older set of learned settings moving into Configs waits for a move of the
+							// data folder that another copy of the program may be making)
+							hadLearned = await Task.Run(() => ToolSettings.Load(setupNow, stepKey)) != null;
 						} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 							hadLearned = false;
 						}
-						using (a_w.Working(WindowWords.F($"{name} is open to learn the settings"))) {
+						using (a_w.Working(WindowWords.F($"{name} is open to set it up"))) {
 							result = await now.Go(setupNow, stepKey,
 								why => Ask.Show(a_w, WindowWords.F($"{name} cannot open yet"), $"{ToolsDialog.Capital(why)}.\n\n" +
-								                     WindowWords.F($"{name} opens through Mod Organizer, and Mod Organizer is closed first - never while that is open. Close it and try again, or wait here: {name} opens by itself once it has ended, and you can stop waiting at any time."),
+								                     WindowWords.F($"{name} opens through Mod Organizer, and Mod Organizer is closed first - never while that is open. Close it and try again, or wait here: {name} opens by itself once it has ended, and the waiting can be stopped at any time."),
 								                     "Wait for it", "Not now"),
 								line => a_w.Dispatcher.BeginInvoke(() => {
 									if (s_learning == now) {
-										s_learningSays?.Invoke(now.Opened ? WindowWords.F($"{name} is open - set it up, save, and close it ...") : line);
+										s_learningSays?.Invoke(now.Opened ? WindowWords.F($"{name} is open - set it up, save and close it ...") : line);
 									}
 								}));
 						}
@@ -1009,20 +1037,20 @@ public static class SettingsPanel
 		work["forceSave"] ??= false;
 		Field(stack, apply, "Force the save when a mod blocks saving (the run's game only)", work, "forceSave", JsonValueKind.True);
 		work["guidedReminderMin"] ??= 0;
-		Field(stack, apply, "Remind me when a game step waits for me, every (minutes; 0 = off)", work, "guidedReminderMin", JsonValueKind.Number);
+		Field(stack, apply, "Reminder while a game step waits, every (minutes; 0 = off)", work, "guidedReminderMin", JsonValueKind.Number);
 		// a pop-up of the game is closed at once, whatever it is - a setup may leave the ones the run
 		// does not know to the player instead
 		Choice(stack, apply, "A game pop-up the run does not know", work, InGame.UnknownBoxSetting,
-			[("close", "close it at once (named in the log and the notes)"), ("stop", "leave it to me (unanswered, the step stops)")]);
+			[("close", "close it at once (named in the log and the notes)"), ("stop", "leave it to the player (unanswered, the step stops)")]);
 		work["boxWaitSeconds"] ??= 60;
-		Field(stack, apply, "Wait for your answer to a game pop-up that is left to you (seconds)", work, "boxWaitSeconds", JsonValueKind.Number);
+		Field(stack, apply, "Wait for an answer to a game pop-up that is left to the player (seconds)", work, "boxWaitSeconds", JsonValueKind.Number);
 		Field(stack, apply, "Allow writing into the game folder (only NGIO's grass cache needs it)", work, "gameFolderWrites", JsonValueKind.True);
 		// DirAccess: off unless asked for - it puts the ticked mods' Root files into the game folder for each game start of a step
 		work[DirAccess.SettingName] ??= false;
 		Field(stack, apply, "DirAccess: put the ticked mods' Root folders into the game folder for the run's game starts", work, DirAccess.SettingName, JsonValueKind.True);
 		// a mod that puts a window of its own in front of a game start (GameMods.cs); it matters only with that mod ticked
 		Choice(stack, apply, "Faster Archives' repack offer", work, FasterArchives.SettingName,
-			[("ask", "wait for my choice in its window"), ("skip", "skip it during the run (it asks in a normal game)")]);
+			[("ask", "wait for a choice in its window"), ("skip", "skip it during the run (it asks in a normal game)")]);
 		Head("ADD-ONS");
 		work[AddOns.NoAskSetting] ??= false;
 		Field(stack, apply, "Do not ask before adding an add-on, or when its file changes", work, AddOns.NoAskSetting, JsonValueKind.True);
@@ -1033,7 +1061,7 @@ public static class SettingsPanel
 		Field(stack, apply, "Hide mods whose name starts with (one per line)", changes, "hideModsStartingWith", JsonValueKind.Array);
 		// a player's AI app may drive this setup through the program's MCP connection (Mcp.cs) - only once it is allowed here
 		Head("AI ASSISTANT");
-		stack.Children.Add(new TextBlock { Text = "An AI app that supports MCP (Claude Desktop and others) can check this setup, dry-run it, start a run and stop it - only when it is allowed here.",
+		stack.Children.Add(new TextBlock { Text = "An AI app that supports MCP can check this setup, dry-run it, start a run and stop it - only when it is allowed here.",
 			Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
 		work[Mcp.Setting] ??= false;
 		Field(stack, apply, "Let an AI assistant use this setup", work, Mcp.Setting, JsonValueKind.True);
@@ -1073,20 +1101,44 @@ public static class SettingsPanel
 			}
 		}
 
-		var save = new Button { Content = "_Save", Style = (Style)a_w.FindResource("Primary"), Margin = new Thickness(0, 0, 10, 0) };
-		var undo = new Button { Content = "_Undo changes", Style = (Style)a_w.FindResource("Ghost") };
-		var folders = new Button { Content = "Open the data folder", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(10, 0, 0, 0) };
+		// (the space sits right of and under each, so a row that wraps starts flush left)
+		var gap = new Thickness(0, 0, 10, 8);
+		var save = new Button { Content = "_Save", Style = (Style)a_w.FindResource("Primary"), Margin = gap };
+		var undo = new Button { Content = "_Undo changes", Style = (Style)a_w.FindResource("Ghost"), Margin = gap };
+		var folders = new Button { Content = "Open the data folder", Style = (Style)a_w.FindResource("Ghost"), Margin = gap };
+		var pressed = false;
 		save.Click += async (_, _) => {
 			if (NotThisSetup(openedFor, openedName, a_vm.Setup) is { } another) {
 				errors.Text = another;
 				return;
 			}
-			if (a_vm.SetupInUse) {
-				errors.Text = "Not saved: a run is using this setup right now - save when it is done (what you typed stays here).";
+			// (one press at a time: a second one while the runs are read waits for none and starts nothing)
+			if (pressed) {
+				return;
+			}
+			pressed = true;
+			bool inUse;
+			try {
+				inUse = await a_vm.RunUsesSetup();
+			} finally {
+				pressed = false;
+			}
+			// these settings were drawn again (Undo, another page of the same setup) while the runs were read: this press belonged to
+			// the settings that are gone, and what they held is not saved
+			if (drawing != s_drawing) {
+				return;
+			}
+			if (inUse) {
+				errors.Text = "Not saved: a run is using this setup right now - save when it is done (what was typed stays here).";
+				return;
+			}
+			// (another setup picked while the runs were read)
+			if (NotThisSetup(openedFor, openedName, a_vm.Setup) is { } picked) {
+				errors.Text = picked;
 				return;
 			}
 			if (a_vm.Saving) {
-				errors.Text = "Not saved yet: the change before this one is still being saved - press Save again in a moment (what you typed stays here).";
+				errors.Text = "Not saved yet: the change before this one is still being saved - press Save again in a moment (what was typed stays here).";
 				return;
 			}
 			var problems = apply.Concat(stepApply).Select(f => f()).OfType<string>().ToList();
@@ -1094,7 +1146,7 @@ public static class SettingsPanel
 				errors.Text = "Not saved:\n" + string.Join("\n", problems);
 				return;
 			}
-			var trial = Setup.FromJson((JsonObject)work.DeepClone(), a_vm.Setup!.File);
+			var trial = Setup.FromJson(Setup.MergeEdits(opened, work, a_vm.Setup!.Root), a_vm.Setup!.File);
 			var p = trial.Problems();
 			if (p.Count > 0) {
 				errors.Text = "Not saved: " + string.Join("; ", p);
@@ -1110,11 +1162,12 @@ public static class SettingsPanel
 			// (what the setup started before this change, allowed or not: a change made here to a setup whose programs and
 			// commands were the player's own leaves them the player's own - one never looked at stays to be asked about)
 			var known = MainViewModel.StartsKnown(a_vm.Setup);
+			var merged = Setup.MergeEdits(opened, work, a_vm.Setup.Root);
 			foreach (var k in a_vm.Setup.Root.Select(x => x.Key).ToList()) {
 				a_vm.Setup.Root.Remove(k);
 			}
-			foreach (var k in work.Select(x => x.Key).ToList()) {
-				a_vm.Setup.Root[k] = work[k]?.DeepClone();
+			foreach (var k in merged.Select(x => x.Key).ToList()) {
+				a_vm.Setup.Root[k] = merged[k]?.DeepClone();
 			}
 			// Written away from the window's thread. Until it is done the button waits (a second press cannot start a second
 			// save) and nothing in the settings can be changed: a field changed after its text was taken would be gone when
@@ -1180,7 +1233,7 @@ public static class SettingsPanel
 			}
 		};
 		// a clean removal of everything the program keeps (to the Recycle Bin, never erased)
-		var remove = new Button { Content = "Remove program data ...", Style = (Style)a_w.FindResource("Danger"), Margin = new Thickness(10, 0, 0, 0),
+		var remove = new Button { Content = "Remove program data ...", Style = (Style)a_w.FindResource("Danger"), Margin = gap,
 			ToolTip = "Moves Tool Runner's data and run backups to the Recycle Bin. The mods the tools created stay in Mod Organizer." };
 		remove.Click += async (_, _) => {
 			remove.IsEnabled = false;
@@ -1196,7 +1249,7 @@ public static class SettingsPanel
 		bar.Children.Add(folders);
 		// the data kept in Windows' own app-data folder, so a new version unzipped anywhere keeps the run history
 		if (!AppPaths.InAppData) {
-			var keep = new Button { Content = "Keep data through updates ...", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(10, 0, 0, 0),
+			var keep = new Button { Content = "Keep data through updates ...", Style = (Style)a_w.FindResource("Ghost"), Margin = gap,
 				ToolTip = "Moves Tool Runner's data (setups, run history, learned settings) into Windows' app-data folder, where every new version finds it" };
 			keep.Click += async (_, _) => {
 				keep.IsEnabled = false;
@@ -1209,7 +1262,7 @@ public static class SettingsPanel
 			bar.Children.Add(keep);
 		} else if (!AppPaths.AppDataChosen) {
 			// the data is there already (this copy could not write beside itself): only a new copy elsewhere would not find it yet
-			var keep = new Button { Content = "Keep data through updates", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(10, 0, 0, 0),
+			var keep = new Button { Content = "Keep data through updates", Style = (Style)a_w.FindResource("Ghost"), Margin = gap,
 				ToolTip = "Every copy of Tool Runner on this PC uses this data folder from now on, also a new version unzipped into another folder" };
 			keep.Click += async (_, _) => {
 				keep.IsEnabled = false;
@@ -1227,7 +1280,7 @@ public static class SettingsPanel
 		}
 		bar.Children.Add(remove);
 		var where = new TextBlock { Text = WindowWords.Format("Data folder (setups, runs, backups): {0}", AppPaths.Data), Style = (Style)a_w.FindResource("MutedText"),
-			TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
+			TextWrapping = TextWrapping.Wrap }.Live(TextBlock.FontFamilyProperty, "PlainFont");
 		var dock = new DockPanel();
 		DockPanel.SetDock(where, Dock.Bottom);
 		DockPanel.SetDock(bar, Dock.Bottom);
@@ -1241,6 +1294,7 @@ public static class SettingsPanel
 			host.Children.Add(p);
 		}
 		ShowPages("");
+		StepPicked(a_vm);
 		// History and Themes open from here (they are not on the main window): beside the search, so the list of pages has the
 		// whole left column and every page shows without scrolling
 		foreach (var (text, panel, keys) in new[] { ("History", "history", "Ctrl+H"), ("Themes", "themes", "Ctrl+T") }) {
@@ -1262,6 +1316,7 @@ public static class SettingsPanel
 		DockPanel.SetDock(cats, Dock.Left);
 		dock.Children.Add(cats);
 		dock.Children.Add(scroller);
+		A11y.TabOrder(dock, top, cats, scroller, bar);
 		// Save and Undo changes stay greyed until something is changed (nothing the drawing itself set counts)
 		HasChanges = false;
 		save.IsEnabled = false;
@@ -1307,8 +1362,8 @@ public static class SettingsPanel
 		s_learningStep == a_step && string.Equals(s_learningSetup, a_setup.File, StringComparison.OrdinalIgnoreCase);
 
 	static bool AskStopLearning(Window a_over) =>
-		Ask.Show(a_over, WindowWords.F($"Stop waiting for {s_learningName}?"), WindowWords.F($"{s_learningName} is open. Its settings are kept once you save and close it there.") + "\n\n" +
-			WindowWords.F($"If you stop waiting, {s_learningName} stays open, but nothing it saves is kept with this setup."), "Stop waiting", "Keep waiting");
+		Ask.Show(a_over, WindowWords.F($"Stop waiting for {s_learningName}?"), WindowWords.F($"{s_learningName} is open. Its settings are kept once they are saved there and it is closed.") + "\n\n" +
+			WindowWords.F($"Once the waiting is stopped, {s_learningName} stays open, but nothing it saves is kept with this setup."), "Stop waiting", "Keep waiting");
 
 	// The settings window is about to close: a wait for a tool opened from it would go on with nothing left to stop it, and keep
 	// the main window from closing. One still waiting for its window is stopped (nothing is lost); one whose tool is open is
@@ -1349,6 +1404,14 @@ public static class SettingsPanel
 	// the drawing's step picker on the Steps page and the steps it lists
 	static ComboBox? s_pick;
 	static List<JsonObject>? s_steps;
+
+	// The Steps page never stands empty: with no step picked on it yet, the one picked in the main window, else the first
+	static void StepPicked(MainViewModel a_vm)
+	{
+		if (s_page == s_catNames.IndexOf("Steps") && s_pick is { SelectedIndex: < 0, Items.Count: > 0 } pick && s_steps is { } steps) {
+			pick.SelectedIndex = Math.Max(0, steps.FindIndex(s => Setup.Str(s, "step") == a_vm.SelectedStep?.Key));
+		}
+	}
 
 	// The Steps page with a_key's settings open (a step double-clicked in the main window). False when this
 	// drawing has no such step, or the step open now has a value that does not read (it stays, to be fixed first)
@@ -1520,13 +1583,13 @@ public static class SettingsPanel
 			a_errors.Text = "Not moved: the program's data is already being moved.";
 			return;
 		}
-		if (HasChanges && !Ask.Show(a_w, "Settings not saved", "You changed settings and did not press Save. Go on without saving them?", "Go on", "Keep editing")) {
+		if (HasChanges && !Ask.Show(a_w, "Settings not saved", "Settings were changed and not saved. Go on without saving them?", "Go on", "Keep editing")) {
 			return;
 		}
 		var to = AppPaths.AppDataFolder;
-		if (!Ask.Show(a_w, "Keep data through updates", WindowWords.F($"Tool Runner's data (your setups, the run history, the settings learned from your tools) moves from\n{AppPaths.Data}\nto\n{to}") + "\n\n" +
+		if (!Ask.Show(a_w, "Keep data through updates", WindowWords.F($"Tool Runner's data (the setups, the run history, the settings learned from the tools) moves from\n{AppPaths.Data}\nto\n{to}") + "\n\n" +
 			    WindowWords.Word("Every copy of Tool Runner on this PC then uses it, also a new version unzipped into another folder. Run backups kept outside that folder stay where they are; backups kept inside it move with the data.") + "\n\n" +
-			    WindowWords.Word("Tool Runner closes when the move is done; start it again."), "Move my data", "Not now")) {
+			    WindowWords.Word("Tool Runner closes when the move is done; start it again."), "Move the data", "Not now")) {
 			return;
 		}
 		using var hand = a_w.Working(WindowWords.Word("the program's data is being moved"));
@@ -1562,7 +1625,7 @@ public static class SettingsPanel
 		}
 		// moved: the program runs on the new folder from its next start, so nothing is written here again before it closes
 		HasChanges = false;
-		Ask.Tell(a_w, "Moved", WindowWords.F($"Your data is now in {to}.") + (leftOver == null ? "" : $"\n\n{leftOver}") + " " + WindowWords.Word("Tool Runner closes now; start it again."), "Close");
+		Ask.Tell(a_w, "Moved", WindowWords.F($"The data is now in {to}.") + (leftOver == null ? "" : $"\n\n{leftOver}") + " " + WindowWords.Word("Tool Runner closes now; start it again."), "Close");
 		Application.Current.Shutdown();
 	}
 
@@ -1571,21 +1634,26 @@ public static class SettingsPanel
 	// the slow parts (listing every backup folder, recycling) run off the window's thread; the button stays off meanwhile
 	static async Task RemoveData(MainWindow a_w, TextBlock a_errors)
 	{
-		if (HasChanges && !Ask.Show(a_w, "Settings not saved", "You changed settings and did not press Save. Go on without saving them?", "Go on", "Keep editing")) {
+		if (HasChanges && !Ask.Show(a_w, "Settings not saved", "Settings were changed and not saved. Go on without saving them?", "Go on", "Keep editing")) {
 			return;
 		}
-		var keepSetups = Ask.Show(a_w, "Keep your setups?", WindowWords.Word("Your setups (which steps run, in which order, with which settings) can stay, so a new copy of the program " +
-			"picks them up again. Everything else the program keeps goes."), "Keep my setups", "Remove them too");
-		var plan = await Task.Run(() => DataRemoval.Make(AppPaths.Data, keepSetups));
+		var keepSetups = Ask.Show(a_w, "Keep the setups?", WindowWords.Word("The setups (which steps run, in which order, with which settings) can stay, so a new copy of the program picks them up again. Everything else the program keeps goes."), "Keep the setups", "Remove them too");
+		DataRemoval.Plan plan;
+		try {
+			plan = await Task.Run(() => DataRemoval.Make(AppPaths.Data, keepSetups));
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) {
+			a_errors.Text = "Not removed: what the program keeps could not be listed (" + e.Message + ").";
+			return;
+		}
 		if (plan.Refused != null) {
 			a_errors.Text = "Not removed: " + plan.Refused + ".";
 			return;
 		}
 		var lines = plan.Remove.Select(p => "• " + p).ToList();
-		var text = WindowWords.Word("These go to the Recycle Bin (you can bring them back from there):") + "\n" + string.Join("\n", lines) +
+		var text = WindowWords.Word("These go to the Recycle Bin (they can be brought back from there):") + "\n" + string.Join("\n", lines) +
 			(plan.Kept.Count > 0 ? "\n\n" + WindowWords.Word("These stay:") + "\n" + string.Join("\n", plan.Kept.Select(p => "• " + p)) : "") +
-			"\n\n" + WindowWords.Word("The mods the tools made (the outputs) stay in Mod Organizer - they are part of your load order; remove them there if you want.") +
-			"\n\n" + WindowWords.Word("The window closes afterwards. The program file itself stays where it is - delete it yourself when you are done.");
+			"\n\n" + WindowWords.Word("The mods the tools made (the outputs) stay in Mod Organizer - they are part of the load order and can be removed there.") +
+			"\n\n" + WindowWords.Word("The window closes afterwards. The program file itself stays where it is and can be deleted by hand.");
 		if (!Ask.Show(a_w, "Remove the program's data", text, "Send them to the Recycle Bin", "Keep everything")) {
 			return;
 		}
@@ -1646,7 +1714,7 @@ public static class SettingsPanel
 			edit = box;
 		} else if (kind == JsonValueKind.Number) {
 			// (one line high whatever the label's height: a label of three lines drew its box three lines high)
-			var t = new TextBox { Text = cur?.ToString() ?? "", VerticalAlignment = VerticalAlignment.Center };
+			var t = new TextBox { Text = cur?.ToString() ?? "", VerticalAlignment = VerticalAlignment.Center }.Live(Control.FontFamilyProperty, "PlainFont");
 			a_apply.Add(() => {
 				if (t.Text.Trim() == "") {
 					a_obj.Remove(a_key);
@@ -1668,7 +1736,7 @@ public static class SettingsPanel
 			t.TextChanged += (_, _) => TypedIn(shownAs);
 			edit = t;
 		} else if (kind == JsonValueKind.Array && (cur == null || (cur as JsonArray)!.All(n => n is JsonValue))) {
-			var t = new TextBox { Text = string.Join("\n", (cur as JsonArray ?? []).Select(n => n?.ToString())), AcceptsReturn = true, MinHeight = 54, TextWrapping = TextWrapping.NoWrap };
+			var t = new TextBox { Text = string.Join("\n", (cur as JsonArray ?? []).Select(n => n?.ToString())), AcceptsReturn = true, MinHeight = 54, TextWrapping = TextWrapping.NoWrap }.Live(Control.FontFamilyProperty, "PlainFont");
 			a_apply.Add(() => {
 				// (a list the setup did not hold, left empty, is not written into it as an empty one - and one an earlier press
 				// of Save had put in, from what was typed then, comes out again)
@@ -1699,7 +1767,7 @@ public static class SettingsPanel
 			t.TextChanged += (_, _) => TypedIn(shownAs);
 			edit = t;
 		} else {
-			var t = new TextBox { Text = cur?.ToString() ?? "", VerticalAlignment = VerticalAlignment.Center };
+			var t = new TextBox { Text = cur?.ToString() ?? "", VerticalAlignment = VerticalAlignment.Center }.Live(Control.FontFamilyProperty, "PlainFont");
 			a_apply.Add(() => {
 				if (a_key is "output_mod" or "then_move_to_mod" or "executable" && t.Text.Trim() == "") {
 					return WindowWords.Format("{0}: cannot be empty", WindowWords.Word(a_label));
@@ -1747,6 +1815,7 @@ public static class SettingsPanel
 			DockPanel.SetDock(browse, Dock.Right);
 			both.Children.Add(browse);
 			both.Children.Add(pathBox);
+			A11y.TabOrder(both, pathBox, browse);
 			shown = both;
 		}
 		Grid.SetColumn(shown, 1);
@@ -1798,10 +1867,10 @@ public static class SettingsPanel
 	{
 		var start = a_start;
 		if (a_pick == PathPick.Folder) {
-			var d = new Microsoft.Win32.OpenFolderDialog { Title = a_label, InitialDirectory = start ?? "" };
+			var d = new Microsoft.Win32.OpenFolderDialog { Title = a_label, InitialDirectory = Pickers.Start(start) };
 			return (a_owner == null ? d.ShowDialog() : d.ShowDialog(a_owner)) == true ? d.FolderName : null;
 		}
-		var f = new Microsoft.Win32.OpenFileDialog { Title = a_label, Filter = a_pick == PathPick.Program ? FilterOf("Programs (*.exe)", "*.exe") + "|" + FilterOf("All files", "*.*") : FilterOf("All files", "*.*"), InitialDirectory = start ?? "" };
+		var f = new Microsoft.Win32.OpenFileDialog { Title = a_label, Filter = a_pick == PathPick.Program ? FilterOf("Programs (*.exe)", "*.exe") + "|" + FilterOf("All files", "*.*") : FilterOf("All files", "*.*"), InitialDirectory = Pickers.Start(start) };
 		return (a_owner == null ? f.ShowDialog() : f.ShowDialog(a_owner)) == true ? f.FileName : null;
 	}
 

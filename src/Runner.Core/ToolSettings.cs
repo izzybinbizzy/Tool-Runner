@@ -91,7 +91,7 @@ public static partial class ToolSettings
 			.Select(kv => $"{kv.Key} {now[kv.Key]} (learned {kv.Value})").ToList();
 		if (diff.Count > 0) {
 			var text = $"{l.Tool} ran with values other than the ones learned from its window: {string.Join(", ", diff.Take(10))}{(diff.Count > 10 ? $" and {diff.Count - 10} more" : "")}" +
-				" - set them in the tool's window and set the tool up again (Tools, at the top of the window) if that is not what you want";
+				" - set them in the tool's window and set the tool up again (Tools, on the left of the window) if that is not intended";
 			a_ctx.Log.Warn(text);
 			a_ctx.Journal.Notes.Add(text);
 		}
@@ -133,6 +133,12 @@ public static partial class ToolSettings
 		// The copy's folder is this move's alone, by a name made for it: one named after the setup ("<name> (moving in)") is also
 		// the folder of a setup that has that name, and clearing it away took that setup's settings with it
 		var staging = Path.Combine(ConfigsDir(setups), $".moving in {Guid.NewGuid():N}");
+		// it writes in the program's data: under the same hold as every save, and never in a data folder that has moved away
+		// meanwhile (a folder made there would bring the old data folder back)
+		using var hold = DataFolder.HoldWrites();
+		if (Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(setups)) is { } data && DataFolder.WhyNotWritable(data) != null) {
+			return old;
+		}
 		try {
 			Directory.CreateDirectory(ConfigsDir(setups));
 			try {
@@ -183,18 +189,29 @@ public static partial class ToolSettings
 		var f = Path.Combine(dir, "learned.json");
 		// a Keep cut off between its two renames left no set under the step's own name: the whole new one beside it (its
 		// learned.json is written last) is the set, else the old one stands again
+		// (never in the middle of a Keep of this program's own: between its two renames there is no set under the step's name
+		// either, and taking its new set up here made its second rename fail - the settings kept, and called not kept)
 		if (!Directory.Exists(dir)) {
-			foreach (var spare in new[] { dir + " new", dir + " old" }.Where(s => File.Exists(Path.Combine(s, "learned.json")))) {
-				try {
-					Directory.Move(spare, dir);
-					break;
-				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-					// held for a moment, or another look just did it: read what stands
+			lock (SetGate) {
+				foreach (var spare in new[] { dir + " new", dir + " old" }.Where(s => !Directory.Exists(dir) && File.Exists(Path.Combine(s, "learned.json")))) {
+					try {
+						Directory.Move(spare, dir);
+						break;
+					} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+						// held for a moment, or another look just did it: read what stands
+					}
 				}
 			}
 		}
 		try {
-			return File.Exists(f) ? JsonSerializer.Deserialize<Learned>(Files.ReadShared(f)) : null;
+			if (!File.Exists(f) || JsonSerializer.Deserialize<Learned>(Files.ReadShared(f)) is not { } l) {
+				return null;
+			}
+			// a record that names a list as null (edited by hand) reads as one with none
+			l.Files = [.. (l.Files ?? []).Where(x => x != null)];
+			l.Values ??= [];
+			l.NotBuilt ??= [];
+			return l;
 		} catch (JsonException) {
 			return null;
 		}
@@ -233,7 +250,7 @@ public static partial class ToolSettings
 	// the folders a tool's settings are learned from: its program's folder (and below), MO2's overwrite (a tool inside a mod
 	// writes new files there), any folder the step names, FasterNGIO's settings folder for FasterNGIO, and the files a tool
 	// keeps in a place of its choosing (SavedElsewhere)
-	static List<string> Roots(Mo2Instance a_mo2, StepSettings a_s, string? a_exe, string a_step)
+	public static List<string> Roots(Mo2Instance a_mo2, StepSettings a_s, string? a_exe, string a_step)
 	{
 		var roots = new List<string> { a_mo2.OverwriteDir };
 		if (a_exe is { Length: > 0 }) {
@@ -516,6 +533,9 @@ public static partial class ToolSettings
 		a_after.Where(kv => !a_before.TryGetValue(kv.Key, out var b) || b != kv.Value).Select(kv => kv.Key).Order(StringComparer.OrdinalIgnoreCase).ToList();
 
 	// keeps these files as the step's learned settings (the old learned set replaced as a whole)
+	// a Keep's two renames and Load's taking up of a set a Keep was cut off on: never both at once in this program
+	static readonly Lock SetGate = new();
+
 	public static Learned Keep(Setup a_setup, string a_step, string a_tool, IReadOnlyList<string> a_files, Dictionary<string, string>? a_values = null, List<string>? a_notBuilt = null)
 	{
 		var dir = Folder(a_setup, a_step);
@@ -535,13 +555,15 @@ public static partial class ToolSettings
 		// moment is there no whole set: deleted first, a crash or a file held open half way left none - and the next run ran
 		// the tool with whatever its window was last left at, without a word (Load takes up a set this was cut off on)
 		var old = dir + " old";
-		if (Directory.Exists(old)) {
-			Files.DeleteDir(old);
+		lock (SetGate) {
+			if (Directory.Exists(old)) {
+				Files.DeleteDir(old);
+			}
+			if (Directory.Exists(dir)) {
+				Files.MoveDirectory(dir, old);
+			}
+			Files.MoveDirectory(fresh, dir);
 		}
-		if (Directory.Exists(dir)) {
-			Files.MoveDirectory(dir, old);
-		}
-		Files.MoveDirectory(fresh, dir);
 		try {
 			Files.DeleteDir(old);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
@@ -666,7 +688,7 @@ public static partial class ToolSettings
 				undone.Add(record);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or KeyNotFoundException) {
 				throw new StepFailedException($"a mod left on when learning a tool's settings was cut off could not be switched off ({e.Message}) - " +
-					$"close what holds the profile's files and start again (or untick it in Mod Organizer yourself and delete \"{Path.GetFileName(record)}\" beside the setups)");
+					$"close what holds the profile's files and start again (or untick it in Mod Organizer by hand and delete \"{Path.GetFileName(record)}\" beside the setups)");
 			}
 		}
 		if (wrote) {
@@ -677,7 +699,7 @@ public static partial class ToolSettings
 				Files.Delete(record);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 				throw new StepFailedException($"a mod left on when learning a tool's settings was cut off could not be switched off ({e.Message}) - " +
-					$"close what holds the profile's files and start again (or untick it in Mod Organizer yourself and delete \"{Path.GetFileName(record)}\" beside the setups)");
+					$"close what holds the profile's files and start again (or untick it in Mod Organizer by hand and delete \"{Path.GetFileName(record)}\" beside the setups)");
 			}
 		}
 	}
@@ -864,7 +886,7 @@ public static partial class ToolSettings
 				a_log.Detail($"switched on while {tool} is open, as a run has them at its step: {string.Join(", ", earlier)}");
 			}
 			if (withPlugin.Count > 0) {
-				a_log.Warn($"{tool} opens without {string.Join(", ", withPlugin)}, which a run has on at its step: it holds a plugin, so it is not switched on for you - tick it in Mod Organizer if {tool}'s window needs it");
+				a_log.Warn($"{tool} opens without {string.Join(", ", withPlugin)}, which a run has on at its step: it holds a plugin, so it is not switched on - tick it in Mod Organizer if {tool}'s window needs it");
 			}
 		}
 		var started = false;
@@ -896,7 +918,7 @@ public static partial class ToolSettings
 						// Only a companion that took the question and never answered leaves it unknown - the player is told
 						WriteSwitch(a_setup, toolMods, mo2);
 						if (wasOn == null && e is Companion.UnansweredException) {
-							a_log.Warn($"the mod \"{mod}\" may be switched on in Mod Organizer - untick it there if you did not tick it yourself");
+							a_log.Warn($"the mod \"{mod}\" may be switched on in Mod Organizer - untick it there unless it was ticked by hand");
 							a_stillOn?.Invoke(mod);
 						}
 					}
@@ -920,7 +942,7 @@ public static partial class ToolSettings
 			}
 			using var proc = title != null ? control.RunExecutable(title, image, null, a_ct, TimeSpan.FromMinutes(5)) : Mo2Control.Open(OpenFasterNgio(control, window, a_ct), image);
 			started = true;
-			a_log.Say($"{tool} is open - set it up as you want it, save, and close it");
+			a_log.Say($"{tool} is open - set it up, save, and close it");
 			a_opened?.Invoke();
 			while (!proc.HasExited) {
 				a_ct.ThrowIfCancellationRequested();
