@@ -682,8 +682,13 @@ public static class SettingsPanel
 								a_vm.Say("A run is using this setup: add it when the run is done.", "warn");
 								return;
 							}
-							// (the setup shown may be another one by now: this add-on is this setup's)
-							if (!ReferenceEquals(a_vm.Setup, current)) {
+							// (the setup shown may be another one by now: this add-on is this setup's; and a field typed meanwhile, or
+							// settings drawn again, would be lost when the settings are drawn again below)
+							if (!ReferenceEquals(a_vm.Setup, current) || drawing != s_drawing) {
+								return;
+							}
+							if (HasChanges) {
+								a_vm.Say("Save or undo the changes first.", "warn");
 								return;
 							}
 							if (a_vm.WhyNotWriting("added") is { } notNow) {
@@ -1101,12 +1106,29 @@ public static class SettingsPanel
 		var save = new Button { Content = "_Save", Style = (Style)a_w.FindResource("Primary"), Margin = gap };
 		var undo = new Button { Content = "_Undo changes", Style = (Style)a_w.FindResource("Ghost"), Margin = gap };
 		var folders = new Button { Content = "Open the data folder", Style = (Style)a_w.FindResource("Ghost"), Margin = gap };
+		var pressed = false;
 		save.Click += async (_, _) => {
 			if (NotThisSetup(openedFor, openedName, a_vm.Setup) is { } another) {
 				errors.Text = another;
 				return;
 			}
-			if (await a_vm.RunUsesSetup()) {
+			// (one press at a time: a second one while the runs are read waits for none and starts nothing)
+			if (pressed) {
+				return;
+			}
+			pressed = true;
+			bool inUse;
+			try {
+				inUse = await a_vm.RunUsesSetup();
+			} finally {
+				pressed = false;
+			}
+			// these settings were drawn again (Undo, another page of the same setup) while the runs were read: this press belonged to
+			// the settings that are gone, and what they held is not saved
+			if (drawing != s_drawing) {
+				return;
+			}
+			if (inUse) {
 				errors.Text = "Not saved: a run is using this setup right now - save when it is done (what was typed stays here).";
 				return;
 			}

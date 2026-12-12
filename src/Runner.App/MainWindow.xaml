@@ -443,7 +443,7 @@
                         <TextBlock Text="{Binding Title}" Style="{StaticResource H2}" Margin="0,0,0,4"/>
                         <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Foreground="{Binding Kind, Converter={StaticResource KindBrush}}"/>
                         <!-- what the card counts, listed: opened by the keyboard as by the mouse (the tip alone needs a pointer) -->
-                        <CheckBox x:Name="MoreShown" Content="Show the list" Margin="0,6,0,0" Visibility="{Binding More, Converter={StaticResource NotEmpty}}"/>
+                        <CheckBox x:Name="MoreShown" Content="{Binding MoreLabel}" Margin="0,6,0,0" Visibility="{Binding More, Converter={StaticResource NotEmpty}}"/>
                         <TextBlock Text="{Binding More}" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource Muted}" Visibility="{Binding IsChecked, ElementName=MoreShown, Converter={StaticResource Vis}}"/>
                       </StackPanel>
                     </Border>

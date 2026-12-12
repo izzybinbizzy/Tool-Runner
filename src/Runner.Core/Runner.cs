@@ -143,6 +143,9 @@ public static class Runner
 	}
 
 	// a_keep false = the dry run: a change the PG Lite rule makes is planned with, never written
+	// a start's refusal of a setup that does not read (its file not there, held, or not a setup)
+	public static string SetupUnread(Exception a_e) => "the setup does not read: " + a_e.Message;
+
 	public static StartCheck CheckStart(RunRequest a_req, bool a_keep = true)
 	{
 		var c = new StartCheck();
@@ -150,7 +153,7 @@ public static class Runner
 		try {
 			setup = c.Setup = Setup.Load(a_req.SetupFile);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException) {
-			return c.No("the setup does not read: " + e.Message);
+			return c.No(SetupUnread(e));
 		}
 		var problems = setup.Problems();
 		if (problems.Count > 0) {
@@ -280,6 +283,9 @@ public static class Runner
 			journal.UnansweredStartAt = a_at;
 			return journal.TrySave() || journal.TrySave();
 		};
+		// every program the run starts, and what runs under it, goes into the record: a run ended from outside leaves them going,
+		// and its put-back ends them by this record (EndCutOffPrograms) instead of waiting on them as the player's
+		control.Started.Recorded = journal.AddProgram;
 		journal.Mo2KeptOpen = control.CompanionOn;
 		control.CompanionGaveUp = () => {
 			journal.Mo2KeptOpen = false;
@@ -1857,6 +1863,19 @@ public static class Runner
 		return Mo2Instance.Load(a_j.Mo2Exe, a_j.Mo2Instance);
 	}
 
+	// What the cut-off run had started, and what ran under it, still going: ended, each as the very process on record (its
+	// number AND its start time) with what it started in turn. A run ended from outside leaves its tool and its Mod Organizer
+	// at work; the put-back would otherwise wait on them as programs the player started. A number that is another program's by
+	// now is passed by. The newest first: what runs under another goes before the one it runs under
+	public static void EndCutOffPrograms(Journal a_j, RunLog a_log)
+	{
+		foreach (var p in a_j.Programs.AsEnumerable().Reverse()) {
+			if (Procs.KillTree(p.Pid, p.StartedUtc)) {
+				a_log.Say($"  ended {(p.Image == "" ? "a program" : p.Image)} ({p.Pid}): the run that did not finish had started it");
+			}
+		}
+	}
+
 	// how long after a start Windows had not answered a put-back still waits: by then that start has come or never will
 	public static TimeSpan UnansweredStartHold { get; set; } = TimeSpan.FromMinutes(15);
 
@@ -1919,6 +1938,7 @@ public static class Runner
 		List<string> notBack;
 		List<string> filesNotBack;
 		try {
+			EndCutOffPrograms(a_j, log);
 			control.Close();
 			notBack = PutBackParked(ctx, null);
 			filesNotBack = StepKit.PutFilesBack(ctx);

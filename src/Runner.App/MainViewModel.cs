@@ -310,7 +310,11 @@ public sealed partial class MainViewModel : Observable
 	}
 
 	// ---- the Plan tab: what the next run will do, worked out away from the window's thread and only while that tab shows
-	public sealed record PlanCard(string Title, string Text, string Kind = "", string? More = null);
+	public sealed record PlanCard(string Title, string Text, string Kind = "", string? More = null)
+	{
+		// (the cards are made after the window's words were put in: the button that opens a card's list says its words itself)
+		public string MoreLabel { get; } = WindowWords.Word("Show the list");
+	}
 	public IReadOnlyList<PlanCard> Plan { get; private set => Set(ref field, value); } = [];
 	// the Plan tab is the one picked (the window sets it); it is shown only while the window is seen too
 	public bool PlanTabPicked { get; set { if (Set(ref field, value)) PlanSeenChanged(); } }
@@ -2192,6 +2196,9 @@ public sealed partial class MainViewModel : Observable
 	// tidying of older copies and the write itself held up every click on a slow disk. Its text is made here (memory
 	// only); one save at a time, and while one is on its way the setup is not changed again, so what is shown and what is
 	// being written never part ways. Says how it went; true when the file holds the setup
+	// a save's answer when a run turned out to be using the setup: nothing was written
+	const string InUse = "\u0000in use";
+
 	public async Task<bool> SaveSetup()
 	{
 		if (Setup is not { } setup) {
@@ -2202,26 +2209,28 @@ public sealed partial class MainViewModel : Observable
 			return false;
 		}
 		// The text is taken and the save marked as under way at once, before anything is waited for: a change made meanwhile is
-		// refused (NotYetSaved) instead of riding along in this write. The run records are read off the window's thread
+		// refused (NotYetSaved) instead of riding along in this write. The look at the run records and the write are one task
+		// on a worker, known as the save under way before either begins: the program's end waits for all of it
 		var (file, text) = (setup.File, setup.Text());
-		var copies = Path.Combine(AppPaths.Data, "Setup backups");
+		var data = AppPaths.Data;
+		var copies = Path.Combine(data, "Setup backups");
 		Saving = true;
+		// what a check that is under way finds is for the setup as it was before this change
+		++_setupEdits;
 		string? why;
 		try {
-			if (await Task.Run(() => Engine.Active()) is { } j && string.Equals(j.SetupFile, file, StringComparison.OrdinalIgnoreCase)) {
-				Say("Not saved: a run is using this setup right now.", "bad");
-				return false;
-			}
-			// what a check that is under way finds is for the setup as it was before this change
-			++_setupEdits;
 			// (with the data's write lock: a move of the data folder by this or another copy of the program finishes first, and a
 			// save after it would land in a folder that is no longer the data's)
-			var data = AppPaths.Data;
-			var write = Task.Run(() => WriteSetup(data, file, text, copies));
-			PendingSetupSave = write;
-			why = await write;
+			var save = Task.Run(() => Engine.Active() is { } j && string.Equals(j.SetupFile, file, StringComparison.OrdinalIgnoreCase) ? InUse : WriteSetup(data, file, text, copies));
+			PendingSetupSave = save;
+			why = await save;
 		} finally {
 			Saving = false;
+		}
+		if (why == InUse) {
+			Say("Not saved: a run is using this setup right now.", "bad");
+			++_setupEdits;
+			return false;
 		}
 		Say(why == null ? "Saved." : "Not saved: " + why, why == null ? "good" : "bad");
 		if (why != null) {

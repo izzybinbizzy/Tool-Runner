@@ -2017,6 +2017,34 @@ public static class Program
 		Check(!StepKit.RemoveIfEmpty(ctx, Path.Combine(f.Mods, "never made")), "one that is not there is nothing to do");
 	}
 
+	// A run ended from outside leaves what it started going; its record names each one (number and start time), and the put-back
+	// ends exactly those - never a program that is not on record, nor one whose number is somebody else's by now
+	static void T_APutBackEndsWhatTheCutOffRunStarted()
+	{
+		using var f = new FakeMo2();
+		f.WriteSetup(("synthesis", []));
+		var ctx = StepContext(f, "synthesis");
+		using var log = ctx.Log;
+		Process Ping() => Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "PING.EXE"), "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
+		using var ours = Ping();
+		using var theirs = Ping();
+		using var endOurs = new StandIn(ours);
+		using var endTheirs = new StandIn(theirs);
+		var oursAt = Procs.StartTime(ours.Id) ?? throw new InvalidOperationException("the stand-in's start time could not be read");
+		var theirsAt = Procs.StartTime(theirs.Id) ?? throw new InvalidOperationException("the stand-in's start time could not be read");
+		// what a run puts on record as it starts its programs (the started set tells the record)
+		var set = new StartedSet { Recorded = ctx.Journal.AddProgram };
+		set.Add(ours.Id);
+		Check(Journal.Load(ctx.Journal.Folder).Programs.Any(p => p.Pid == ours.Id && p.StartedUtc == oursAt && p.Image.Equals("PING.EXE", StringComparison.OrdinalIgnoreCase)),
+			"a program the run starts is in its record on disk at once, by its number, start time and program");
+		// the other one's number on record with another start time: the number is somebody else's by now
+		ctx.Journal.AddProgram(theirs.Id, theirsAt.AddSeconds(-30), "PING.EXE");
+		set.Release();
+		Runner.EndCutOffPrograms(Journal.Load(ctx.Journal.Folder), log);
+		Check(ours.WaitForExit(10_000), "the put-back ends the program the cut-off run started");
+		Check(!theirs.HasExited, "and never one whose number is another program's by now");
+	}
+
 	// Settings saved while the main window changed the setup: what Settings changed is written, what the main window did meanwhile
 	// stays - a step hidden, deleted, moved or switched - and a change to a step deleted meanwhile goes with it
 	static void T_SettingsKeepWhatTheMainWindowChanged()
@@ -6921,11 +6949,11 @@ public static class Program
 				: j.Steps.All(s => s.State == StepState.Pending) ? "before the first step" : j.Steps.All(s => s.State == StepState.Done) ? "in the put-back at the run's end" : "between two steps";
 			met[during] = met.GetValueOrDefault(during) + 1;
 			// What may be new after the put-back, by the record as the cut-off left it (read before anything puts it right): only
-			// the output of a step it calls done. The step that was going, and every one after it, is as it was before - even
-			// when its tool had written every new file by the time it was ended. No record: nothing was touched; a finished run
-			// may leave every output new
+			// an output the record calls finished - its step done, or its new output kept (Replaced: the step's end had written
+			// that, and died before it wrote the step done). Every other one is as it was before, even when its tool had written
+			// every new file by the time it was ended. No record: nothing was touched; a finished run may leave every output new
 			IReadOnlyCollection<string>? mayBeNew = j == null ? [] : !j.Unfinished ? null
-				: [.. j.Steps.Where(s => s.State == StepState.Done).Select(s => CutOffMods[s.Key])];
+				: [.. j.Steps.Where(s => s.State == StepState.Done).Select(s => CutOffMods[s.Key]).Concat(j.Parked.Where(p => p.Replaced).Select(p => p.Mod))];
 			if (j?.Unfinished == true) {
 				Check(!Runner.CheckStart(new RunRequest(f.SetupFile, f.Data)).Starts, "nothing new starts over it");
 				// (the put-back is cut off too, then pressed again)
@@ -12568,12 +12596,23 @@ public static class Program
 				psi.ArgumentList.Add(a);
 			}
 			using var p = Process.Start(psi)!;
-			var err = p.StandardError.ReadToEndAsync();
-			var said = p.StandardOutput.ReadToEnd();
-			if (!p.WaitForExit(60_000)) {
-				p.Kill(true);
+			try {
+				// (both read beside a wait that ends: a Python that hangs holds no test after it)
+				var err = p.StandardError.ReadToEndAsync();
+				var said = p.StandardOutput.ReadToEndAsync();
+				var ended = p.WaitForExit(60_000);
+				Check(ended, "the companion's check in Python ends within a minute");
+				var read = ended && said.Wait(TimeSpan.FromSeconds(10)) && err.Wait(TimeSpan.FromSeconds(10));
+				Check(!ended || read, "and what it said is read");
+				if (read) {
+					Check(said.Result.Trim() == "PASS", "the companion gives up a refresh that never finishes and hears the next question: " + said.Result.Trim() + " " + err.Result.Trim());
+				}
+			} finally {
+				if (!p.HasExited) {
+					p.Kill(true);
+					p.WaitForExit(10_000);
+				}
 			}
-			Check(said.Trim() == "PASS", "the companion gives up a refresh that never finishes and hears the next question: " + said.Trim() + " " + err.Result.Trim());
 		} finally {
 			try {
 				Directory.Delete(dir, true);
@@ -13224,13 +13263,19 @@ public static class Program
 				File.Copy(ping, Path.Combine(leftDir, leftName));
 				var sw = Stopwatch.StartNew();
 				var stepAt = TimeSpan.Zero;
-				StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => stepAt = sw.Elapsed));
+				// (told by the program itself, not by a clock: on a PC busy with a build beside the tests the run's own start took
+				// 20 s, and a bound of 15 s failed it though the step never waited)
+				var leftStillThere = false;
+				StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+					stepAt = sw.Elapsed;
+					leftStillThere = Procs.Pids(leftName).Count > 0;
+				}));
 				var s = f.WriteSetup(("landscapefixer", []));
 				s.Root["beforeRun"] = new JsonArray($"start \"\" /b \"{Path.Combine(leftDir, leftName)}\" -n 30 127.0.0.1");
 				s.Save();
 				var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 				Equal(RunState.Finished, r.State, r.Verdict);
-				Check(stepAt > TimeSpan.Zero && stepAt < TimeSpan.FromSeconds(15), $"the first step began after {stepAt.TotalSeconds:0.0} s, not once the program left behind had ended (29 s)");
+				Check(stepAt > TimeSpan.Zero && leftStillThere, $"the first step began ({stepAt.TotalSeconds:0.0} s in) while the program the command left behind still ran - never once it had ended");
 			} finally {
 				// each one held open first, then known by the name read through that very handle (this test's own, unique): a number
 				// that went to another program after it was listed is never ended
@@ -13881,21 +13926,32 @@ public static class Program
 			// read a worker's, then given - only that ends it
 			File.Delete(outFile);
 			{
-				var ctx = StepContext(f, "grass");
+				// (the wait is stopped and waited for however this part ends - before its log, its files and the minute go)
+				using var end = new CancellationTokenSource();
+				var ctx = StepContext(f, "grass", a_cancel: end.Token);
 				using var log = ctx.Log;
 				var waiting = Task.Run(() => GrassStep.WaitForWrapper(ctx, new StepSettings(new JsonObject { ["stall_min"] = 10, ["deadline_min"] = 30 }), outFile, true));
-				File.AppendAllText(outFile, "cell 0, a worker ended with exit code 0\r\n");
-				bool ReadAWorker() => ctx.Journal.Step("grass")?.Activity?.Contains("a worker ended", StringComparison.Ordinal) == true;
-				var looked = Stopwatch.StartNew();
-				while (!ReadAWorker() && !waiting.IsCompleted && looked.Elapsed < TimeSpan.FromSeconds(10)) {
-					Thread.Sleep(10);
+				try {
+					File.AppendAllText(outFile, "cell 0, a worker ended with exit code 0\r\n");
+					bool ReadAWorker() => ctx.Journal.Step("grass")?.Activity?.Contains("a worker ended", StringComparison.Ordinal) == true;
+					var looked = Stopwatch.StartNew();
+					while (!ReadAWorker() && !waiting.IsCompleted && looked.Elapsed < TimeSpan.FromSeconds(10)) {
+						Thread.Sleep(10);
+					}
+					Check(ReadAWorker(), "the wait read the worker's line");
+					// (a look every 10 ms here: many of them)
+					Thread.Sleep(150);
+					Check(!waiting.IsCompleted, "a worker's \"ended with exit code 0\" does not end the wait");
+					File.AppendAllText(outFile, "exit code 0\r\n");
+					Check(waiting.Wait(TimeSpan.FromSeconds(10)), "the wrapper's own last line ends it");
+				} finally {
+					end.Cancel();
+					try {
+						waiting.Wait(TimeSpan.FromSeconds(10));
+					} catch (AggregateException) {
+						// (a wait ended by the Stop above, or one that had failed: its end is all that is waited for here)
+					}
 				}
-				Check(ReadAWorker(), "the wait read the worker's line");
-				// (a look every 10 ms here: many of them)
-				Thread.Sleep(150);
-				Check(!waiting.IsCompleted, "a worker's \"ended with exit code 0\" does not end the wait");
-				File.AppendAllText(outFile, "exit code 0\r\n");
-				Check(waiting.Wait(TimeSpan.FromSeconds(10)), "the wrapper's own last line ends it");
 			}
 			Check(Ends(false, 10, 30, _ => null).Contains("did not start FasterNGIO", StringComparison.Ordinal), "nothing started and nothing written: said at once");
 			Check(Ends(true, 3, 30, i => i == 0 ? "cell 0\r\n" : null).Contains("wrote nothing for 3 minutes", StringComparison.Ordinal), "silent for the stall minutes");
