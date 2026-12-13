@@ -20,8 +20,10 @@ public static class CommandBox
 		if (words.Length == 0) {
 			return [.. a_items];
 		}
-		var hits = a_items.Where(i => words.All(w => a_label(i).Contains(w, StringComparison.OrdinalIgnoreCase))).ToList();
-		return [.. hits.Where(i => a_label(i).StartsWith(a_q.Trim(), StringComparison.OrdinalIgnoreCase)), .. hits.Where(i => !a_label(i).StartsWith(a_q.Trim(), StringComparison.OrdinalIgnoreCase))];
+		// (a label as typed: without the joiners that keep a Korean word on one line)
+		string Label(T a_i) => WindowWords.Plain(a_label(a_i));
+		var hits = a_items.Where(i => words.All(w => Label(i).Contains(w, StringComparison.OrdinalIgnoreCase))).ToList();
+		return [.. hits.Where(i => Label(i).StartsWith(a_q.Trim(), StringComparison.OrdinalIgnoreCase)), .. hits.Where(i => !Label(i).StartsWith(a_q.Trim(), StringComparison.OrdinalIgnoreCase))];
 	}
 
 	// a_find: what "find a setting" does with the words typed

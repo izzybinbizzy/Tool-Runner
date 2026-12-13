@@ -6430,6 +6430,50 @@ public static class Program
 		}
 	}
 
+	// Korean lines break between its words only: its window words carry word joiners, which WPF's line breaking keeps together;
+	// a text with places and one with an access key keep both, what is typed and heard goes without them, and other languages
+	// are left as they are
+	static void T_KoreanLinesBreakOnlyBetweenWords()
+	{
+		const string j = "⁠";
+		try {
+			ToolRunner.App.WindowWords.Use(new Dictionary<string, string> { ["Run only {0}"] = "{0}만 실행", ["_Check"] = "확인(_C)", ["Settings"] = "Einstellungen" });
+			var run = ToolRunner.App.WindowWords.Format("Run only {0}", "xLODGen");
+			Check(run.Contains(j), "the words of a Korean text are joined");
+			Equal("xLODGen만 실행", ToolRunner.App.WindowWords.Plain(run), "its places are filled, and it reads the same without the joiners");
+			Check(ToolRunner.App.WindowWords.Word("_Check").Contains("(_C)"), "an access key's mark stays before its letter");
+			Equal("Einstellungen", ToolRunner.App.WindowWords.Word("Settings"), "another language is left as it is");
+			Equal(1, ToolRunner.App.CommandBox.Match([ToolRunner.App.WindowWords.Word("_Check"), "Start"], s => s, "확인").Count, "the command box finds a Korean word as typed");
+		} finally {
+			ToolRunner.App.WindowWords.Use(new Dictionary<string, string>());
+		}
+		// WPF itself: a line just too narrow for both words takes the joined words one to a line, never part of the second on the first
+		Exception? failed = null;
+		var t = new Thread(() => {
+			try {
+				double Widest(string a_text, double a_room)
+				{
+					var f = new System.Windows.Media.FormattedText(a_text, System.Globalization.CultureInfo.GetCultureInfo("ko-KR"), System.Windows.FlowDirection.LeftToRight,
+						new System.Windows.Media.Typeface("Segoe UI"), 14, System.Windows.Media.Brushes.Black, 1) { MaxTextWidth = a_room };
+					return f.Width;
+				}
+				var first = Widest("실행합니다 확", 10000);
+				var room = first + 1;
+				var loose = Widest("실행합니다 확인하세요", room);
+				var joined = Widest(ToolRunner.App.WindowWords.KeepWordsWhole("실행합니다 확인하세요"), room);
+				Check(loose > joined + 1, $"without joiners the first line takes a letter of the next word ({loose:0.0} wide), with them it ends at the space ({joined:0.0})");
+			} catch (Exception e) {
+				failed = e;
+			}
+		});
+		t.SetApartmentState(ApartmentState.STA);
+		t.Start();
+		t.Join();
+		if (failed != null) {
+			throw failed;
+		}
+	}
+
 	// a command whose program path is quoted (a path with spaces) runs as written - cmd's own quoting, not Windows' escaping
 	// (a real run's after-run command failed with '\"C:\...python.exe\"' is not recognized)
 	static void T_CommandWithAQuotedPathRuns()

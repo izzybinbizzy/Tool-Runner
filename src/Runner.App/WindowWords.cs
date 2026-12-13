@@ -109,12 +109,43 @@ public static class WindowWords
 	// a language other than English is in use
 	public static bool Translated => s_words.Count > 0;
 
+	// Korean is written with spaces between its words and broken only there, but WPF breaks a line between any two Hangul letters
+	// ("실행/합니다"): a word joiner, which has no width, between the letters of a word that touch a Hangul letter keeps each word whole
+	// on its line. A word longer than its line still breaks (the window's texts wrap with TextWrapping.Wrap)
+	const char Joiner = '⁠';
+
+	static bool Hangul(char a_c) => a_c is >= '가' and <= '힣' or >= 'ᄀ' and <= 'ᇿ' or >= '㄰' and <= '㆏';
+
+	// ('_' marks an access key: the letter after it must follow it at once)
+	static bool Joined(char a_left, char a_right) =>
+		(Hangul(a_left) || Hangul(a_right)) && !char.IsWhiteSpace(a_left) && !char.IsWhiteSpace(a_right) && a_left != '_' && a_left != Joiner && a_right != Joiner;
+
+	public static string KeepWordsWhole(string a_text)
+	{
+		if (!a_text.Any(Hangul)) {
+			return a_text;
+		}
+		var b = new System.Text.StringBuilder(a_text.Length * 2);
+		for (var i = 0; i < a_text.Length; ++i) {
+			if (i > 0 && Joined(a_text[i - 1], a_text[i])) {
+				b.Append(Joiner);
+			}
+			b.Append(a_text[i]);
+		}
+		return b.ToString();
+	}
+
+	// a text as a player types it or a screen reader says it: without the joiners
+	public static string Plain(string a_text) => a_text.Contains(Joiner) ? a_text.Replace(Joiner.ToString(), "", StringComparison.Ordinal) : a_text;
+
 	public static void Use(IReadOnlyDictionary<string, string> a_words)
 	{
-		s_words = a_words.Where(p => !string.IsNullOrWhiteSpace(p.Value)).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+		s_words = a_words.Where(p => !string.IsNullOrWhiteSpace(p.Value)).ToDictionary(p => p.Key, p => KeepWordsWhole(p.Value), StringComparer.Ordinal);
 		s_english = new(StringComparer.Ordinal);
 		foreach (var (english, word) in s_words) {
 			s_english.TryAdd(word, english);
+			// (a screen reader's name holds the words without their joiners)
+			s_english.TryAdd(Plain(word), english);
 		}
 	}
 
@@ -217,12 +248,12 @@ public static class WindowWords
 				Do(tip, w => fe.ToolTip = w);
 			}
 			if (Free(AutomationProperties.NameProperty) && AutomationProperties.GetName(fe) is { Length: > 0 } name) {
-				Do(name, w => AutomationProperties.SetName(fe, w));
+				Do(name, w => AutomationProperties.SetName(fe, Plain(w)));
 			}
 			// what a screen reader says after the name (the Restore button's, a theme card's): left out, it stayed English
 			// in every language, though its translation stood in the language's file
 			if (Free(AutomationProperties.HelpTextProperty) && AutomationProperties.GetHelpText(fe) is { Length: > 0 } help) {
-				Do(help, w => AutomationProperties.SetHelpText(fe, w));
+				Do(help, w => AutomationProperties.SetHelpText(fe, Plain(w)));
 			}
 			// a context menu is no logical child of what it opens on
 			if (fe.ContextMenu is { } menu) {

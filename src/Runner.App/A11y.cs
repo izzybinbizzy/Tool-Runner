@@ -40,7 +40,7 @@ public static class A11y
 	static void NameIn(DependencyObject a_v)
 	{
 		if (a_v is System.Windows.Controls.Primitives.RepeatButton b && string.IsNullOrEmpty(AutomationProperties.GetName(b)) && ScrollButtonName(b.Command) is { } name) {
-			AutomationProperties.SetName(b, name);
+			AutomationProperties.SetName(b, WindowWords.Plain(name));
 		}
 		for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(a_v); ++i) {
 			NameIn(System.Windows.Media.VisualTreeHelper.GetChild(a_v, i));
@@ -67,7 +67,8 @@ public static class A11y
 			return;
 		}
 		// a long message keeps its start and its end (what to do comes last - a list of files sits in the middle)
-		var text = a_text.Length > 600 ? a_text[..400] + " ... " + a_text[^190..] : a_text;
+		var plain = WindowWords.Plain(a_text);
+		var text = plain.Length > 600 ? plain[..400] + " ... " + plain[^190..] : plain;
 		if (Heard != null) {
 			Heard(text, a_important);
 			return;

@@ -1500,7 +1500,7 @@ public static class SettingsPanel
 	// Advanced page shows every step's, and its search finds them by their labels only)
 	public static List<string> StepsWith(IReadOnlyList<JsonObject> a_steps, string a_q, int a_skip, bool a_commandLine = false)
 	{
-		bool Has(string? a_t) => (a_t ?? "").Contains(a_q, StringComparison.OrdinalIgnoreCase);
+		bool Has(string? a_t) => WindowWords.Plain(a_t ?? "").Contains(a_q, StringComparison.OrdinalIgnoreCase);
 		// a setting's label as the window shows it: its English words, and the words of the language in use
 		bool Named(string a_key, string a_step) => Label(a_key, a_step) is var label && (Has(label) || Has(WindowWords.Word(label)));
 		bool Holds(JsonNode? a_v) => a_v switch {
@@ -1533,7 +1533,8 @@ public static class SettingsPanel
 	// matches itself, then its whole section stays). Returns how many rows are shown
 	static int Filter(Panel a_stack, string a_q)
 	{
-		bool Match(string? a_t) => (a_t ?? "").Contains(a_q, StringComparison.OrdinalIgnoreCase);
+		// (a label as typed: without the joiners that keep a Korean word on one line)
+		bool Match(string? a_t) => WindowWords.Plain(a_t ?? "").Contains(a_q, StringComparison.OrdinalIgnoreCase);
 		var shown = 0;
 		TextBlock? head = null;
 		var headHit = false;
