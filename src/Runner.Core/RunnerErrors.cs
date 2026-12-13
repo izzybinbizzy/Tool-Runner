@@ -250,7 +250,7 @@ public static class RunnerErrors
 			"Start both the same way (both normally, or both as administrator), then run again from this step."),
 		E("TR-437", "offers none of the worldspaces this step is set to", "The step's Worldspaces setting names only worldspaces the tool does not have in its list.",
 			"Open Settings > Steps, pick the step and correct its Worldspaces: one name a line as the tool lists it (like Tamriel), or all. Then run again from this step."),
-		E("TR-439", "kept writing its own list over the switch for", "With \"Keep MO2 open during a run\" on, the step switched its mods and Mod Organizer wrote its own mod list over that switch twice (a mod ticked or unticked in Mod Organizer at that moment). The step did not start its tool.",
+		E("TR-439", "kept writing the mod list it held over the switch for", "With \"Keep MO2 open during a run\" on, the step switched its mods and Mod Organizer wrote the mod list it held over that switch twice (a mod ticked or unticked in Mod Organizer at that moment). The step did not start its tool.",
 			"Leave Mod Organizer alone while the run goes, then run again from this step - or switch off \"Keep MO2 open during a run\" in Settings > Run."),
 		E("TR-438", "the disk is full", "A disk ran out of room while the program or a tool wrote to it.",
 			"Make room on the disk the message names, then go on where it stopped: run again from this step, or press the same button once more."),

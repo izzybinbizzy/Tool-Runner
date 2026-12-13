@@ -299,7 +299,7 @@ public sealed class Toggle : IDisposable
 					if (Undone(a_ctx, en, dis) is { Count: > 0 } still) {
 						a_ctx.Profile.Restore(_snap);
 						a_ctx.Profile.OursBack(_oursBefore);
-						throw new StepFailedException($"Mod Organizer kept writing its own list over the switch for {a_label} ({string.Join(", ", still)}) - leave Mod Organizer alone during the run, or switch off \"Keep MO2 open during a run\" in Settings > Run");
+						throw new StepFailedException($"Mod Organizer kept writing the mod list it held over the switch for {a_label} ({string.Join(", ", still)}) - leave Mod Organizer alone during the run, or switch off \"Keep MO2 open during a run\" in Settings > Run");
 					}
 				}
 			}
