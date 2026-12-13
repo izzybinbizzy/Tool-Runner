@@ -37,6 +37,24 @@ public static class A11y
 			}
 		}));
 
+	// A window of the program that closes while it has the keyboard hands it back to the window it belongs to. Windows gives the
+	// activation to the next window it finds, which is not always the owner: after History, Settings, Themes, the log window or
+	// the command box closed, the keyboard was in no control of the main window in about half the runs of the keys audit, and a
+	// keyboard or screen-reader player was left nowhere
+	public static void HandFocusBackOnClose() =>
+		EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((a_s, _) => {
+			if (a_s is not Window { Owner: not null } w) {
+				return;
+			}
+			var had = false;
+			w.Closing += (_, _) => had = w.IsActive;
+			w.Closed += (_, _) => {
+				if (had && w.Owner is { IsVisible: true, WindowState: not WindowState.Minimized } owner) {
+					owner.Activate();
+				}
+			};
+		}));
+
 	static void NameIn(DependencyObject a_v)
 	{
 		if (a_v is System.Windows.Controls.Primitives.RepeatButton b && string.IsNullOrEmpty(AutomationProperties.GetName(b)) && ScrollButtonName(b.Command) is { } name) {

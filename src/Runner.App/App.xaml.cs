@@ -132,6 +132,7 @@ public partial class App : Application
 		});
 		WindowFrame.PaintEveryWindowOnOpen();
 		A11y.NameScrollButtons();
+		A11y.HandFocusBackOnClose();
 		EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler(PanelLoaded));
 		var languageProblem = WindowWords.LoadPicked();
 		WindowWords.OnEveryWindow();
