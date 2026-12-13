@@ -279,7 +279,8 @@ public partial class App : Application
 		// past runs: their logs written into a scratch folder for the history view to read, removed after
 		var runs = Path.Combine(Path.GetTempPath(), $"Tool Runner page runs {Guid.NewGuid():N}");
 		try {
-			var steps = StepCatalog.DefaultOrder.Where(k => k is not "anvillod").ToList();
+			// (a profile runs one of DynDOLOD and AnvilLOD, and one of Pandora and Nemesis: a run with both is refused)
+			var steps = StepCatalog.DefaultOrder.Where(k => k is not "anvillod" and not "nemesis").ToList();
 			var full = new List<string> { "21:02:10  Tool Runner - " + name + " (profile " + name + "), " + steps.Count + " steps",
 				"21:02:10  every output switched off - each back on once its tool rebuilt it" };
 			var at = new DateTime(2026, 10, 27, 21, 2, 22);
@@ -293,10 +294,12 @@ public partial class App : Application
 				at = at.AddMinutes(m);
 				full.Add($"{at:HH:mm:ss}  === {StepCatalog.Name(k)} done in {m.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} min ===");
 			}
-			full.Add($"{at:HH:mm:ss}  ALL DONE: finished: {steps.Count} step(s) in 101 min");
+			// (its length the sum of its steps' times, so the log and its row say what they add up to)
+			var whole = (int)Math.Round((at - new DateTime(2026, 10, 27, 21, 2, 10)).TotalMinutes);
+			full.Add($"{at:HH:mm:ss}  ALL DONE: finished: {steps.Count} step(s) in {whole} min");
 			var rows = new List<HistoryRow>();
 			foreach (var (when, took, verdict, ok, log) in new[] {
-				("Tue Oct 27  21:02", "1h 41m", $"finished: {steps.Count} step(s) in 101 min", true, full),
+				("Tue Oct 27  21:02", $"{whole / 60}h {whole % 60:00}m", $"finished: {steps.Count} step(s) in {whole} min", true, full),
 				("Mon Oct 26  23:15", "30m", "finished: 3 step(s) in 30 min", true,
 					new List<string> { "23:15:02  Tool Runner - " + name + " (profile " + name + "), from TexGen: 3 steps", "23:45:10  ALL DONE: finished: 3 step(s) in 30 min" }),
 				("Sun Oct 25  22:40", "48m", "stopped at DynDOLOD - the profile is back as it was, with this run's finished outputs on; carry on from DynDOLOD", false,
