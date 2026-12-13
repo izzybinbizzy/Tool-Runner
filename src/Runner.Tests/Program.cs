@@ -3509,9 +3509,7 @@ public static class Program
 		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
 			StepKit.KeepFile(ctx, inMod);
 			File.WriteAllText(inMod, "painted");
-			StepKit.Settled(ctx, [inMod]);
-			ctx.Journal.Built.Add("Output A");
-			ctx.Journal.Save();
+			StepKit.Settled(ctx, "Output A", [inMod]);
 		}));
 		g.WriteSetup(("landscapefixer", new JsonObject()));
 		Equal(RunState.Finished, Runner.Run(new RunRequest(g.SetupFile, g.Data)).State, "a step that changed a file in place");
@@ -6116,6 +6114,12 @@ public static class Program
 		Equal(string.Join("|", files), string.Join("|", ToolRunner.App.WindowWords.Shipped()), "the pack holds every language file and nothing else");
 		foreach (var name in files) {
 			Equal(File.ReadAllText(Path.Combine(folder, name + ".json")), ToolRunner.App.WindowWords.ShippedText(name), name + ": the packed text is the file's");
+			// laid out as "Make a language file" writes one: one entry a line, by key in ordinal order (a translator's file made from
+			// it lines up with the shipped ones, and a key added out of place is seen in review)
+			var lines = File.ReadAllText(Path.Combine(folder, name + ".json")).Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.StartsWith("  \"", StringComparison.Ordinal)).ToList();
+			var keys = lines.Select(l => System.Text.Json.Nodes.JsonNode.Parse("{" + l.TrimEnd(',') + "}")!.AsObject().Single().Key).ToList();
+			Equal(ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText(name)!, out _)!.Count, keys.Count, name + ": one entry a line");
+			Check(keys.SequenceEqual(keys.Order(StringComparer.Ordinal)), name + ": the keys in order, first out of place: " + keys.Where((k, i) => i > 0 && string.CompareOrdinal(keys[i - 1], k) > 0).FirstOrDefault());
 		}
 		Equal<string?>(null, ToolRunner.App.WindowWords.ShippedText("No Such Language"), "a language that is not there");
 	}
@@ -11957,9 +11961,18 @@ public static class Program
 		File.WriteAllText(inMod, "{}");
 		Equal(0, NoSet().Count, "in its own folder: the same");
 		// kept with the setup (Set up the tools) and gone from the tool's folder since: the run puts the kept copy in place first
+		f.WriteSetup(("pgpatcher", new JsonObject { ["pgpatcher_mod"] = "Base Mod", ["executable"] = "SKSE", ["output_mod"] = "Output B" }));
 		ToolSettings.Keep(Setup.Load(f.SetupFile), "pgpatcher", "PGPatcher", [inMod]);
 		File.Delete(inMod);
 		Equal(0, NoSet().Count, "kept with the setup for that very file: no refusal");
+		var before = Preflight.Run(Setup.Load(f.SetupFile), mo2, ["pgpatcher"]);
+		Check(!before.Any(i => i.Blocking && (i.Text.Contains("no settings yet", StringComparison.Ordinal) || i.Text.Contains("outside their folder", StringComparison.Ordinal))),
+			"the check before a run takes the kept settings as they are: " + string.Join(" | ", before.Select(i => i.Text)));
+		var pgRun = StepContext(f, "pgpatcher");
+		using (pgRun.Log) {
+			Equal(inMod, ToolSettings.Apply(pgRun, "pgpatcher").Single(), "the run puts the kept file back where PGPatcher reads it");
+		}
+		Equal("{}", File.ReadAllText(inMod), "with what was kept");
 
 		var roots = ToolSettings.Roots(mo2, new StepSettings(new JsonObject { ["settings_dirs"] = new JsonArray(@"X:\Tool settings") }), @"X:\Tool\Tool.exe", "synthesis");
 		Check(roots.Contains(@"X:\Tool settings") && roots.Contains(@"X:\Tool") && roots.Contains(mo2.OverwriteDir), "the folder the step names is looked through beside the usual ones: " + string.Join(" | ", roots));
@@ -11969,6 +11982,10 @@ public static class Program
 		var rows = ToolUpdates.Check(Setup.Load(f.SetupFile), mo2, CancellationToken.None).GetAwaiter().GetResult();
 		Check(rows.Count == 1 && rows[0].Page.Contains("/mods/12x", StringComparison.Ordinal) && rows[0].Problem?.Contains("is not a Nexus mod number", StringComparison.Ordinal) == true,
 			"the page the setup names is the one that is asked: " + string.Join(" | ", rows.Select(r => r.Page + " " + r.Problem)));
+		// two steps of one download whose page cannot be asked and whose version cannot be read: still one row naming both
+		f.WriteSetup(("pandora", new JsonObject { ["nexus_id"] = "12x" }), ("nemesis", new JsonObject { ["nexus_id"] = "12x" }));
+		var both = ToolUpdates.Check(Setup.Load(f.SetupFile), mo2, CancellationToken.None).GetAwaiter().GetResult();
+		Check(both.Count == 1 && both[0].Tools == 2 && both[0].Yours == "?", "one row for one download: " + string.Join(" | ", both.Select(r => r.Tool + " " + r.Yours + " " + r.Tools)));
 
 		Equal("Start|OK", string.Join("|", ToolRunner.Steps.DynDolodFamily.StartButtons(new StepSettings([]))), "the usual words");
 		Equal("Starten|Los|OK", string.Join("|", ToolRunner.Steps.DynDolodFamily.StartButtons(new StepSettings(new JsonObject { ["start_buttons"] = new JsonArray("Starten", "Los") }))), "a setup's words in their place");
@@ -12374,6 +12391,19 @@ public static class Program
 		f.Mod("My Patcher Output - Test", ("Theirs.esp", false, []));
 		Equal("My Patcher Output - Test", AddOns.OutputTaken(mo2, other, changedNow), "a mod of the player's is named, never replaced");
 		Check(AddOns.OutputTaken(mo2, setup, changedNow) == null, "one already in the setup writes where the setup says, so that mod is no clash");
+		// a folder of that name that will not list is taken too, and asking never throws
+		var lockedOut = new DirectoryInfo(Path.Combine(f.Mods, "My Patcher Output - Test"));
+		var me = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+		var deny = new System.Security.AccessControl.FileSystemAccessRule(me, System.Security.AccessControl.FileSystemRights.ListDirectory, System.Security.AccessControl.AccessControlType.Deny);
+		var acl = System.IO.FileSystemAclExtensions.GetAccessControl(lockedOut);
+		acl.AddAccessRule(deny);
+		System.IO.FileSystemAclExtensions.SetAccessControl(lockedOut, acl);
+		try {
+			Equal("My Patcher Output - Test", AddOns.OutputTaken(mo2, other, changedNow), "a folder that does not list is named as taken");
+		} finally {
+			acl.RemoveAccessRule(deny);
+			System.IO.FileSystemAclExtensions.SetAccessControl(lockedOut, acl);
+		}
 		// its two places cannot both hold
 		Check(AddOns.AddToSetup(other.Root, changedNow with { After = "synthesis", Before = "pgpatcher" }, "Test") == null, "both can hold");
 		((JsonArray)other.Root["steps"]!).RemoveAt(1);
@@ -12575,9 +12605,21 @@ public static class Program
 				src, base = sys.argv[1], sys.argv[2]
 				class Any:
 				    def __init__(self, *a, **k): pass
+				    def __getattr__(self, n): return Any()
+				    def __call__(self, *a, **k): return Any()
+				class Signal:
+				    def __init__(self): self.calls = []
+				    def connect(self, f): self.calls.append(f)
+				    def emit(self, *a): [f(*a) for f in self.calls]
+				class Watcher:
+				    made = []
+				    def __init__(self): self.paths, self.directoryChanged = [], Signal(); Watcher.made.append(self)
+				    def directories(self): return list(self.paths)
+				    def addPath(self, p): self.paths.append(p)
 				for name in ("PyQt6", "PyQt6.QtCore", "PyQt6.QtGui", "PyQt6.QtWidgets"):
 				    m = types.ModuleType(name)
 				    m.QCoreApplication = m.QTimer = m.QIcon = m.QMessageBox = Any
+				    m.QFileSystemWatcher = Watcher
 				    sys.modules[name] = m
 				mobase = types.ModuleType("mobase")
 				class IPluginTool:
@@ -12620,6 +12662,17 @@ public static class Program
 				assert done("b") == "ok", "past the limit the next question is answered"
 				org.later[0]()
 				assert done("a") is None, "the refresh given up on answers nothing when it finishes late"
+				# Windows' notice of the folder is what hears a question at once; the slow look only reconciles
+				e2 = ns["Entry"]()
+				e2.init(org)
+				w = Watcher.made[-1]
+				assert w.directories() == [d], "the questions' folder is watched once the plugin starts"
+				assert ns["LOOK_EVERY_MS"] >= 1000, "the folder is no longer looked at twice a second"
+				ask("c", "ping")
+				w.directoryChanged.emit(d)
+				assert done("c") == "ok", "a question is answered as soon as the folder's change is told"
+				e2._look()
+				assert w.directories() == [d], "and the folder is watched once, not again at each look"
 				print("PASS")
 				""");
 			var psi = new ProcessStartInfo(python) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
@@ -16890,6 +16943,24 @@ public static class Program
 			"""{ "schema": 1, "name": "My Patcher", "author": "A Modder", "page": "https://example.com/p", "program": "tools/MyPatcher.exe", "arguments": "--auto", "output": "My Patcher Output", "minutes": 30, "makes": "MyPatch.esp", "after": "synthesis" }""");
 		var found = AddOns.Find(mo2, ProfileOf(f));
 		Check(found.Count == 1 && found[0].Problems.Count == 0 && found[0].AddOn?.Name == "My Patcher", "an add-on in the old name's folder is found: " + string.Join("; ", found.SelectMany(x => x.Problems)));
+		// an add-on folder that will not list is that folder's row: the add-ons of every other folder are still found
+		var locked = new DirectoryInfo(Path.Combine(mod, AddOns.FolderInMod));
+		locked.Create();
+		var me = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+		var deny = new System.Security.AccessControl.FileSystemAccessRule(me, System.Security.AccessControl.FileSystemRights.ListDirectory, System.Security.AccessControl.AccessControlType.Deny);
+		var acl = System.IO.FileSystemAclExtensions.GetAccessControl(locked);
+		acl.AddAccessRule(deny);
+		System.IO.FileSystemAclExtensions.SetAccessControl(locked, acl);
+		try {
+			var withLocked = AddOns.Find(mo2, ProfileOf(f));
+			Check(withLocked.Count == 2 && withLocked.Any(x => x.AddOn?.Name == "My Patcher") &&
+			      withLocked.Any(x => Files.SamePath(x.File, locked.FullName) && x.Problems.Single().StartsWith("its add-on folder could not be read", StringComparison.Ordinal)),
+				"one folder that does not list is named, the rest still found: " + string.Join("; ", withLocked.Select(x => x.File + " " + string.Join(",", x.Problems))));
+		} finally {
+			acl.RemoveAccessRule(deny);
+			System.IO.FileSystemAclExtensions.SetAccessControl(locked, acl);
+		}
+		locked.Delete();
 		Check(AddOns.IsFolderInMod("Skyrim Utility Patcher") && AddOns.IsFolderInMod(AddOns.FolderInMod) && !AddOns.IsFolderInMod("tools"), "and its folder is known by either name");
 
 		// the Tools menu entry: the old-named file leaves when the new one is added; another author's file of that name stays

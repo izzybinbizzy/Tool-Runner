@@ -16,11 +16,11 @@ import time
 import mobase
 
 try:
-    from PyQt6.QtCore import QCoreApplication, QTimer
+    from PyQt6.QtCore import QCoreApplication, QFileSystemWatcher, QTimer
     from PyQt6.QtGui import QIcon
     from PyQt6.QtWidgets import QMessageBox
 except ImportError:
-    from PyQt5.QtCore import QCoreApplication, QTimer
+    from PyQt5.QtCore import QCoreApplication, QFileSystemWatcher, QTimer
     from PyQt5.QtGui import QIcon
     from PyQt5.QtWidgets import QMessageBox
 
@@ -29,7 +29,9 @@ NAME = "Tool Runner"
 
 # it must outlive the Mod Organizer a run closes, should that Mod Organizer sit in a job
 BREAKAWAY = 0x01000000
-LOOK_EVERY_MS = 500
+# A question is heard the moment Windows says the folder changed; this slow look is only for a change Windows' notice missed
+# (a watcher can lose one) or a folder made again since - well inside the run's five-second wait for a ping
+LOOK_EVERY_MS = 2000
 # a refresh Mod Organizer never finished is given up after this long, and the next question is heard again
 REFRESH_LIMIT_S = 180
 
@@ -39,16 +41,30 @@ class Entry(mobase.IPluginTool):
         super().__init__()
         self._org = None
         self._timer = None
+        self._watch = None
         # when the refresh asked for was begun (None: none is going), and the question it answers
         self._refreshing = None
         self._asked = None
 
     def init(self, organizer):
         self._org = organizer
+        self._watch = QFileSystemWatcher()
+        self._watch.directoryChanged.connect(lambda _path: self._look())
         self._timer = QTimer()
         self._timer.timeout.connect(self._look)
         self._timer.start(LOOK_EVERY_MS)
+        self._watched()
         return True
+
+    def _watched(self):
+        """the questions' folder made when it is not there, and watched (again, after it was taken away and made anew)"""
+        folder = self._folder()
+        try:
+            os.makedirs(folder, exist_ok=True)
+        except OSError:
+            return
+        if self._watch is not None and folder not in self._watch.directories():
+            self._watch.addPath(folder)
 
     def _folder(self):
         return os.path.join(self._org.pluginDataPath(), "ToolRunner")
@@ -76,6 +92,7 @@ class Entry(mobase.IPluginTool):
         return here == os.path.normcase(os.path.normpath(base)) and profile == self._org.profileName()
 
     def _look(self):
+        self._watched()
         if self._refreshing is not None and time.monotonic() - self._refreshing < REFRESH_LIMIT_S:
             return
         self._refreshing = None

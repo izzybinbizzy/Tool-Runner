@@ -174,11 +174,12 @@ public static class ToolFinder
 	// the tools found but not listed, into Mod Organizer's list; returns their titles. Its ini as it was is kept beside it
 	public static List<string> AddFound(Mo2Instance a_mo2, IEnumerable<Row> a_rows)
 	{
+		// every path read first (each process object let go), then asked: Any stops at the first match and would leave the rest held
 		var running = Procs.ByImage("ModOrganizer.exe").Select(p => {
 			using (p) {
 				return Procs.ExePath(p);
 			}
-		}).Any(p => p == null || Files.SamePath(p, a_mo2.Exe));
+		}).ToList().Any(p => p == null || Files.SamePath(p, a_mo2.Exe));
 		if (running) {
 			throw new Mo2BusyException("close Mod Organizer first - it writes this list when it closes (one started as administrator counts too, its path cannot be read)");
 		}

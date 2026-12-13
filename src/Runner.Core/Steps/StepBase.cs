@@ -274,22 +274,9 @@ public static class StepKit
 		}
 	}
 
-	// files kept only while a step changed them in place: the change is complete, so they are never put back
-	public static void Settled(RunContext a_ctx, IReadOnlyCollection<string> a_paths)
-	{
-		if (a_paths.Count == 0) {
-			return;
-		}
-		foreach (var k in a_ctx.Journal.Kept.Where(k => !k.Done && a_paths.Contains(k.Path, StringComparer.OrdinalIgnoreCase))) {
-			k.Done = true;
-			k.Settled = true;
-		}
-		a_ctx.Journal.Save();
-	}
-
-	// The same, with the output mod on record as built in the SAME write. In two writes, a crash between them left a plugin
-	// replaced in place that no record called this run's: the put-back passed over the settled file, and an undo found
-	// nothing this run had left
+	// Files kept only while a step changed them in place: the change is complete, so they are never put back - with the output
+	// mod on record as built in the SAME write. In two writes, a crash between them left a file replaced in place that no record
+	// called this run's: the put-back passed over the settled file, and an undo found nothing this run had left
 	public static void Settled(RunContext a_ctx, string a_builtMod, IReadOnlyCollection<string> a_paths)
 	{
 		if (!a_ctx.Journal.Built.Contains(a_builtMod, StringComparer.OrdinalIgnoreCase)) {

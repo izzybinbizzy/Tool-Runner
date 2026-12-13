@@ -355,7 +355,9 @@ public sealed class AcmosStep : IStep
 			}
 			throw new StepFailedException($"ACMOS: its painted textures could not all go into {mod} ({e.Message}) - the plain ones are put back");
 		}
-		StepKit.Settled(a_ctx, plain);
+		// (the mod on record as built in the same write: a crash right after left painted textures in a mod no record called this
+		// run's, so no undo was offered and an earlier run's undo could lay its lists over them)
+		StepKit.Settled(a_ctx, mod, plain);
 		Files.DeleteDir(roadsOut);
 		a_ctx.SetAfter(mod);
 	}

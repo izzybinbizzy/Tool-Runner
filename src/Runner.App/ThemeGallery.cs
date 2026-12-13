@@ -177,7 +177,12 @@ public static class ThemeGallery
 			copy.IsEnabled = false;
 			try {
 				var current = Theme.Current;
-				var file = await Task.Run(() => Theme.CopyAs(current, Theme.List().FirstOrDefault(t => t.Name == current).File));
+				var file = await Task.Run(() => Theme.List().FirstOrDefault(t => t.Name == current) is { Name: not null } entry ? Theme.CopyAs(current, entry.File) : null);
+				// (the file of the look in use was taken out of the Themes folder since it was picked: nothing to copy it from)
+				if (file == null) {
+					a_vm.Say("The theme in use is no longer in the Themes folder - pick a look, then make the new theme from it.", "warn");
+					return;
+				}
 				a_vm.Say($"Made: {System.IO.Path.GetFileName(file)}. Change its values in any text editor, then press Look again here.", "good");
 				System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{file}\"") { UseShellExecute = true })?.Dispose();
 				Fill2();

@@ -261,8 +261,14 @@ public static partial class ToolSettings
 			roots.Add(FasterNgioSettingsDir);
 		}
 		roots.AddRange(SavedElsewhere(a_mo2, a_step, a_exe));
+		roots.AddRange(NamedByTheStep(a_mo2, a_s, a_step));
 		return roots;
 	}
+
+	// the settings file a step's own settings say the tool reads (PGPatcher's "live_settings", or the mod "pgpatcher_mod" names):
+	// learned, checked and put back there like the files of its program's folder, whatever program its entry starts
+	static List<string> NamedByTheStep(Mo2Instance a_mo2, StepSettings a_s, string a_step) =>
+		a_step == "pgpatcher" && (a_s.Str("live_settings") ?? a_s.Str("pgpatcher_mod")) != null && Steps.PgPatcherStep.LiveSettings(a_mo2, a_s) is { Length: > 0 } live ? [live] : [];
 
 	// The settings file a tool writes outside its program's folder, by the tool's own source and logs: Landscape Fixer keeps one
 	// per Mod Organizer instance in its app-data folder; xLODGen, an xEdit program, keeps its LOD options in xEdit's
@@ -366,6 +372,7 @@ public static partial class ToolSettings
 			list.Add(Path.Combine(FasterNgioSettingsDir, "settings.ini"));
 		}
 		list.AddRange(SavedElsewhere(a_mo2, a_step, a_exe));
+		list.AddRange(NamedByTheStep(a_mo2, a_s, a_step));
 		return [.. list.Distinct(StringComparer.OrdinalIgnoreCase).Where(File.Exists)];
 	}
 

@@ -109,7 +109,10 @@ public partial class App : Application
 			// the folder comes first: "--snapshot --states" would draw into a folder called "--states"
 			if (args[1].StartsWith("--", StringComparison.Ordinal)) {
 				ConsoleAttach.ToParent();
-				Console.Error.WriteLine(args[0] + " needs the folder to draw into first (" + args[0] + " <folder> ...)");
+				try {
+					Console.Error.WriteLine(args[0] + " needs the folder to draw into first (" + args[0] + " <folder> ...)");
+				} catch (IOException) {
+				}
 				Shutdown(1);
 				return;
 			}
@@ -249,7 +252,12 @@ public partial class App : Application
 		// the pictures show a setup's steps: with none in the data folder they would be empty
 		if ((w.DataContext as MainViewModel)?.SelectedSetup == null) {
 			w.Close();
-			Console.Error.WriteLine("no setup in the data folder - make one (New setup), then draw the pictures again");
+			// said where the command was started (--page never attached to that console before this line)
+			ConsoleAttach.ToParent();
+			try {
+				Console.Error.WriteLine("no setup in the data folder - make one (New setup), then draw the pictures again");
+			} catch (IOException) {
+			}
 			return 1;
 		}
 		var name = (w.DataContext as MainViewModel)!.SelectedSetup!.Name;
@@ -368,7 +376,10 @@ public partial class App : Application
 			return true;
 		}
 		ConsoleAttach.ToParent();
-		Console.Error.WriteLine(wrong);
+		try {
+			Console.Error.WriteLine(wrong);
+		} catch (IOException) {
+		}
 		return false;
 	}
 

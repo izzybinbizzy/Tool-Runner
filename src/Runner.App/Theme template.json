@@ -45,7 +45,7 @@
     },
     "Accent": {
       "value": "#1F6FD1",
-      "where": "section headings (STEPS, LOG, THIS SETUP ...), ticked check boxes, the progress bar's end"
+      "where": "section headings (STEPS, GETTING STARTED, DISK, LAST RUN ...), the shown tab's underline, ticked check boxes, the progress bar's end"
     },
     "AccentLight": {
       "value": "#0E4FA0",

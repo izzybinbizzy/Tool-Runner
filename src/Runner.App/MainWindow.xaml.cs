@@ -1275,16 +1275,23 @@ public partial class MainWindow : Window
 		buttons.Children.Add(report);
 		buttons.Children.Add(undo);
 		open.IsEnabled = undo.IsEnabled = false;
-		list.SelectionChanged += (_, _) => {
+		list.SelectionChanged += async (_, _) => {
 			open.IsEnabled = list.SelectedItem != null;
 			undo.IsEnabled = list.SelectedItem != null && !undoing;
 			if (list.SelectedItem is HistoryRow r) {
-				var p = MainViewModel.LogFile(r.Folder, _vm.DetailedLog);
+				// read off the window's thread (a run folder on a slow or sleeping drive); shown only while that run is still the one picked
+				var detailed = _vm.DetailedLog;
+				var noLog = WindowWords.Word("(no log)");
+				var cut = WindowWords.Word("(the start of this log is in its folder)");
+				string text;
 				try {
-					log.Text = File.Exists(p) ? Tail(p, 150_000) : WindowWords.Word("(no log)");
-					log.ScrollToEnd();
+					text = await Task.Run(() => MainViewModel.LogFile(r.Folder, detailed) is var p && File.Exists(p) ? Tail(p, 150_000, cut) : noLog);
 				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-					log.Text = e.Message;
+					text = e.Message;
+				}
+				if (ReferenceEquals(list.SelectedItem, r)) {
+					log.Text = text;
+					log.ScrollToEnd();
 				}
 			}
 		};
@@ -1322,7 +1329,8 @@ public partial class MainWindow : Window
 	}
 
 	// a log's last part (a whole long log in one box freezes the window)
-	static string Tail(string a_path, int a_bytes)
+	// a_cut: the line said above a log whose start was left out (in the window's words, taken on its thread)
+	static string Tail(string a_path, int a_bytes, string a_cut)
 	{
 		using var fs = new FileStream(a_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 		var start = Math.Max(0, fs.Length - a_bytes);
@@ -1330,7 +1338,7 @@ public partial class MainWindow : Window
 		var bytes = new byte[fs.Length - start];
 		fs.ReadExactly(bytes);
 		var text = System.Text.Encoding.UTF8.GetString(bytes);
-		return start == 0 ? text : WindowWords.Word("(the start of this log is in its folder)") + "\n" + text[(text.IndexOf('\n') + 1)..];
+		return start == 0 ? text : a_cut + "\n" + text[(text.IndexOf('\n') + 1)..];
 	}
 
 	static void AutomationPropertiesName(DependencyObject a_o, string a_name) => System.Windows.Automation.AutomationProperties.SetName(a_o, a_name);

@@ -172,7 +172,8 @@ public static partial class ToolUpdates
 				// (NotSupported: an answer that is no JSON at all - the sign-in page a hotel's or a school's network puts in front of every address)
 				// (IOException: an answer cut off while it was read - the connection went after its headers had come)
 			} catch (Exception e) when (e is HttpRequestException or IOException or TaskCanceledException or System.Text.Json.JsonException or InvalidOperationException or NotSupportedException) {
-				outList.Add(new Result(step.Key, tool, yours, "", false, src.Page, "could not ask its page: " + e.Message));
+				// (an unread version is "?" here too: the next step of the same download is folded into this row by it)
+				outList.Add(new Result(step.Key, tool, yours == "" ? "?" : yours, "", false, src.Page, "could not ask its page: " + e.Message));
 			}
 		}
 		return outList;

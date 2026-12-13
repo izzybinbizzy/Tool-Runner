@@ -148,9 +148,6 @@ public static class NewSetupDialog
 				name.Text = p;
 			}
 		};
-		// first guess: a Mod Organizer that runs now, else its usual install folder
-		var running = Procs.ByImage("ModOrganizer.exe").Select(p => { using (p) { return Procs.ExePath(p); } }).OfType<string>();
-		// (never for the off-screen pictures: they show the box as it opens where no Mod Organizer was found, on any PC)
 		if (a_for is { } given && File.Exists(given.Exe)) {
 			// asked for one profile: that Mod Organizer, its instance and the profile are picked
 			exe.Text = given.Exe;
@@ -178,8 +175,11 @@ public static class NewSetupDialog
 				profile.SelectedItem = given.Profile;
 				name.Text = given.Profile;
 			}
-		} else {
-			foreach (var guess in App.Headless ? Enumerable.Empty<string>() : running.Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Mod Organizer 2", "ModOrganizer.exe"))
+		} else if (!App.Headless) {
+			// first guess: a Mod Organizer that runs now, else its usual install folder (every process object read is let go here).
+			// Never for the off-screen pictures: they show the box as it opens where no Mod Organizer was found, on any PC
+			var running = Procs.ByImage("ModOrganizer.exe").Select(p => { using (p) { return Procs.ExePath(p); } }).OfType<string>().ToList();
+			foreach (var guess in running.Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Mod Organizer 2", "ModOrganizer.exe"))
 				         .Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Mod Organizer", "ModOrganizer.exe"))) {
 				if (File.Exists(guess)) {
 					exe.Text = guess;

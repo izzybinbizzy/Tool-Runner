@@ -456,7 +456,6 @@ public sealed class ShaderStep : IStep
 		}
 	}
 
-	// what the cache depends on: the shader mod's DLL(s), its version and its settings files - hashed
 	// what the cache is built from: the shader mod (its DLLs, meta.ini, settings), its settings mod and - with the profile - every
 	// shader file a ticked mod ships (a Community Shaders feature can be its own mod) and the game's version. Nothing a generator
 	// writes (plugins, meshes, textures, LOD, grass, animations) is in it: those never make the cache stale

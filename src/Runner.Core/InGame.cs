@@ -1525,9 +1525,6 @@ public static partial class InGame
 		a_ctx.Log.Detail($"clean save made: \"{SaveClean}\"");
 	}
 
-	// the final save: the clean save loaded with every new output on, a full minute, the player taken back to the place
-	// recorded before QASmoke, DynDOLOD on again, saved. A compile at this start means the shader cache was out of date - said
-	// in the run's result (rebuilding another tool's output never makes the shaders stale)
 	// before the first step that loads a save, the player's saves (each save and its SKSE co-save) are copied into
 	// the run's backup folder - once a run, the setup's "copySaves" (on unless switched off). A copy that cannot be made, or that would
 	// not leave the room the run needs, is said and the run goes on: it is a safety copy, never a reason to stop
@@ -1616,6 +1613,9 @@ public static partial class InGame
 		}
 	}
 
+	// the final save: the clean save loaded with every new output on, a full minute, the player taken back to the place
+	// recorded before QASmoke, DynDOLOD on again, saved. A compile at this start means the shader cache was out of date - said
+	// in the run's result (rebuilding another tool's output never makes the shaders stale)
 	public static void PlaySave(RunContext a_ctx, StepSettings a_s)
 	{
 		CopySaves(a_ctx, true);

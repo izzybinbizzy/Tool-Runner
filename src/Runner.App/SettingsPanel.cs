@@ -753,30 +753,54 @@ public static class SettingsPanel
 		stack.Children.Add(addOnRows);
 
 		// the program in Mod Organizer's Tools menu
+		// (Mod Organizer's ini and its plugins folder are read off the window's thread, as the rest of Settings reads the disk: the
+		// heading, its note and the button stand at once, and are filled in once the read is back)
 		if (a_vm.Setup is { } menuSetup && Environment.ProcessPath is { } program) {
-			try {
-				var menuMo2 = Mo2Instance.Load(menuSetup.Mo2Exe, menuSetup.Mo2Instance);
-				Head("MO2 TOOLS MENU");
-				var menuNote = new TextBlock { Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
-					Text = WindowWords.Word(Mo2MenuEntry.IsCurrent(menuMo2, program) ? "This program is in Mod Organizer's Tools menu. It opens here on the profile Mod Organizer shows." :
-						"An entry in Mod Organizer's Tools menu that opens this program on the profile Mod Organizer shows. It is one small file in Mod Organizer's plugins folder.") };
-				stack.Children.Add(menuNote);
-				if (!Mo2MenuEntry.IsCurrent(menuMo2, program)) {
-					var addMenu = new Button { Content = "Add it to the Tools menu", Style = (Style)a_w.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left };
-					addMenu.Click += (_, _) => {
-						try {
-							Mo2MenuEntry.Add(menuMo2, program);
-							menuNote.Text = WindowWords.Word("Added. It shows the next time Mod Organizer starts.");
-							addMenu.IsEnabled = false;
-						} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) {
-							a_vm.Say("The entry could not be added: " + e.Message, "bad");
-						}
-					};
-					stack.Children.Add(addMenu);
+			Head("MO2 TOOLS MENU");
+			var menuNote = new TextBlock { Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
+				Text = WindowWords.Word("An entry in Mod Organizer's Tools menu that opens this program on the profile Mod Organizer shows. It is one small file in Mod Organizer's plugins folder.") };
+			stack.Children.Add(menuNote);
+			var addMenu = new Button { Content = "Add it to the Tools menu", Style = (Style)a_w.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, IsEnabled = false };
+			stack.Children.Add(addMenu);
+			Mo2Instance? menuMo2 = null;
+			addMenu.Click += (_, _) => {
+				if (menuMo2 == null) {
+					return;
 				}
-			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException) {
-				a_vm.Say("Mod Organizer could not be read for its plugins: " + e.Message, "warn");
-			}
+				try {
+					Mo2MenuEntry.Add(menuMo2, program);
+					menuNote.Text = WindowWords.Word("Added. It shows the next time Mod Organizer starts.");
+					addMenu.IsEnabled = false;
+				} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) {
+					a_vm.Say("The entry could not be added: " + e.Message, "bad");
+				}
+			};
+			_ = Task.Run(() => {
+				var there = Mo2Instance.Load(menuSetup.Mo2Exe, menuSetup.Mo2Instance);
+				return (there, Mo2MenuEntry.IsCurrent(there, program));
+			}).ContinueWith(t => {
+				// (settings drawn again, or closed, meanwhile: this drawing's block is gone, and the newer one reads for itself)
+				if (drawing != s_drawing) {
+					return;
+				}
+				if (t.Exception?.InnerException is { } e) {
+					// (only what a read of Mod Organizer's files can meet is said here; anything else is a fault of the program, as before)
+					if (e is not (IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)) {
+						System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e);
+					}
+					addMenu.Visibility = Visibility.Collapsed;
+					a_vm.Say("Mod Organizer could not be read for its plugins: " + e.Message, "warn");
+					return;
+				}
+				var (there, current) = t.Result;
+				menuMo2 = there;
+				if (current) {
+					menuNote.Text = WindowWords.Word("This program is in Mod Organizer's Tools menu. It opens here on the profile Mod Organizer shows.");
+					addMenu.Visibility = Visibility.Collapsed;
+				} else {
+					addMenu.IsEnabled = true;
+				}
+			}, TaskScheduler.FromCurrentSynchronizationContext());
 		}
 
 		// aware of a tool's updates, the download from the runner (its page, in the player's browser)

@@ -162,12 +162,22 @@ public static class AddOns
 		var found = new List<Found>();
 		foreach (var mod in a_profile.States().Where(s => s.Value == '+').Select(s => s.Key)) {
 			var modDir = a_mo2.ModDir(mod);
-			foreach (var f in Brand.AllNames.Select(n => Path.Combine(modDir, n)).Where(Directory.Exists).SelectMany(d => Directory.GetFiles(d, "*.json"))) {
+			foreach (var dir in Brand.AllNames.Select(n => Path.Combine(modDir, n)).Where(Directory.Exists)) {
+				// one add-on folder that will not list (access refused, a disk error) is that folder's row: the rest are still found
+				string[] files;
 				try {
-					var problems = Problems(Files.ReadSharedText(f), modDir);
-					found.Add(new Found(f, mod, problems.Count == 0 ? Read(f, modDir) : null, problems));
+					files = Directory.GetFiles(dir, "*.json");
 				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-					found.Add(new Found(f, mod, null, ["it could not be read: " + e.Message]));
+					found.Add(new Found(dir, mod, null, ["its add-on folder could not be read: " + e.Message]));
+					continue;
+				}
+				foreach (var f in files) {
+					try {
+						var problems = Problems(Files.ReadSharedText(f), modDir);
+						found.Add(new Found(f, mod, problems.Count == 0 ? Read(f, modDir) : null, problems));
+					} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+						found.Add(new Found(f, mod, null, ["it could not be read: " + e.Message]));
+					}
 				}
 			}
 		}
@@ -189,7 +199,13 @@ public static class AddOns
 		}
 		var name = SetupMaker.OutputName(Setup.Str(a_setup.Root, "outputPattern") ?? "{output} - {profile}", a_addOn.Output, a_setup.Profile);
 		var dir = a_mo2.ModDir(name);
-		return Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any(e => !Path.GetFileName(e).Equals("meta.ini", StringComparison.OrdinalIgnoreCase)) ? name : null;
+		try {
+			return Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any(e => !Path.GetFileName(e).Equals("meta.ini", StringComparison.OrdinalIgnoreCase)) ? name : null;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// a folder of that name that will not list may hold the player's files: taken, as one that holds them is (the click that
+			// asks never ends in an error box)
+			return name;
+		}
 	}
 
 	// the add-on as a step of the setup, where its file says it goes (before texgen, where the LOD tools start, when it says nothing);
