@@ -27,6 +27,29 @@ public static class A11y
 		}
 	}
 
+	// A scroll bar's own buttons (a line or a page each way) carry no name in the theme's template, so a screen reader met each as
+	// "button": every one is named by the command it gives, when it is loaded
+	public static void NameScrollButtons() =>
+		EventManager.RegisterClassHandler(typeof(System.Windows.Controls.Primitives.RepeatButton), FrameworkElement.LoadedEvent, new RoutedEventHandler((a_s, _) => {
+			if (a_s is System.Windows.Controls.Primitives.RepeatButton b && string.IsNullOrEmpty(AutomationProperties.GetName(b)) && ScrollButtonName(b.Command) is { } name) {
+				AutomationProperties.SetName(b, name);
+			}
+		}));
+
+	// null: no command of a scroll bar
+	static string? ScrollButtonName(ICommand? a_command)
+	{
+		var c = a_command;
+		return c == System.Windows.Controls.Primitives.ScrollBar.LineUpCommand ? WindowWords.Word("Line up") :
+			c == System.Windows.Controls.Primitives.ScrollBar.LineDownCommand ? WindowWords.Word("Line down") :
+			c == System.Windows.Controls.Primitives.ScrollBar.PageUpCommand ? WindowWords.Word("Page up") :
+			c == System.Windows.Controls.Primitives.ScrollBar.PageDownCommand ? WindowWords.Word("Page down") :
+			c == System.Windows.Controls.Primitives.ScrollBar.LineLeftCommand ? WindowWords.Word("Line left") :
+			c == System.Windows.Controls.Primitives.ScrollBar.LineRightCommand ? WindowWords.Word("Line right") :
+			c == System.Windows.Controls.Primitives.ScrollBar.PageLeftCommand ? WindowWords.Word("Page left") :
+			c == System.Windows.Controls.Primitives.ScrollBar.PageRightCommand ? WindowWords.Word("Page right") : null;
+	}
+
 	public static void Say(UIElement a_anchor, string? a_text, bool a_important = false)
 	{
 		if (string.IsNullOrWhiteSpace(a_text)) {

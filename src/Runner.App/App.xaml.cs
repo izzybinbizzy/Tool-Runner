@@ -131,6 +131,7 @@ public partial class App : Application
 			(Current?.MainWindow?.DataContext as MainViewModel)?.TakeRecovered();
 		});
 		WindowFrame.PaintEveryWindowOnOpen();
+		A11y.NameScrollButtons();
 		EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler(PanelLoaded));
 		var languageProblem = WindowWords.LoadPicked();
 		WindowWords.OnEveryWindow();
