@@ -75,6 +75,18 @@ static class Brushes2
 	}
 }
 
+public static class Switches
+{
+	// what a check box does when it changes, however it was changed: a click, Space, or a screen reader's toggle - which switches
+	// it without a Click (a setting switched that way left Save greyed and was lost)
+	public static System.Windows.Controls.CheckBox OnSwitch(this System.Windows.Controls.CheckBox a_box, Action a_do)
+	{
+		a_box.Checked += (_, _) => a_do();
+		a_box.Unchecked += (_, _) => a_do();
+		return a_box;
+	}
+}
+
 // "good" / "bad" / "warn" -> its color
 public sealed class KindToBrush : IValueConverter
 {

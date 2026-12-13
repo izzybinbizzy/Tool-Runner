@@ -363,7 +363,7 @@ public static class SettingsPanel
 	{
 		a_stack.Children.Add(new TextBlock { Text = "UPDATES", Style = (Style)a_w.FindResource("H2"), Margin = new Thickness(0, 18, 0, 8), Tag = HeadTag });
 		var newVersions = new CheckBox { Content = "Say when a new version is out", IsChecked = !ProgramUpdate.IsOff(AppPaths.Data), Margin = new Thickness(0, 0, 0, 4) };
-		newVersions.Click += (_, _) => ProgramUpdate.SetOff(AppPaths.Data, newVersions.IsChecked != true);
+		newVersions.OnSwitch(() => ProgramUpdate.SetOff(AppPaths.Data, newVersions.IsChecked != true));
 		a_stack.Children.Add(newVersions);
 		a_stack.Children.Add(new TextBlock { Text = WindowWords.Word("At most once a day, when the window opens, Tool Runner asks its download page which version is newest - nothing else is sent, " +
 			"and nothing is downloaded until Download and install is pressed."), Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap });
@@ -612,7 +612,7 @@ public static class SettingsPanel
 		// a change made in Mod Organizer while the window is open: the steps are read again either way; this says so
 		Head("MOD ORGANIZER");
 		var mo2Notice = new CheckBox { Content = "A notice when Mod Organizer changes while Tool Runner is open", IsChecked = UiState.Flag(MainWindow.Mo2NoticeKey, true), Margin = new Thickness(0, 0, 0, 4) };
-		mo2Notice.Click += (_, _) => UiState.Set(MainWindow.Mo2NoticeKey, mo2Notice.IsChecked == true);
+		mo2Notice.OnSwitch(() => UiState.Set(MainWindow.Mo2NoticeKey, mo2Notice.IsChecked == true));
 		stack.Children.Add(mo2Notice);
 
 		NewVersions(a_w, stack);
@@ -1735,7 +1735,7 @@ public static class SettingsPanel
 			var box = new CheckBox { IsChecked = cur?.GetValue<bool>() ?? a_onUnlessSet, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
 			row.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
 			row.ColumnDefinitions[1].Width = GridLength.Auto;
-			box.Click += (_, _) => Changed();
+			box.OnSwitch(Changed);
 			a_apply.Add(() => {
 				a_obj[a_key] = box.IsChecked == true;
 				return null;

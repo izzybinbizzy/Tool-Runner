@@ -933,7 +933,7 @@ public partial class MainWindow : Window
 			ToolTip = "Every line of the run, for finding a fault. Unticked: the run step by step in plain words." };
 		detailed.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, new System.Windows.Data.Binding(nameof(MainViewModel.DetailedLog)) { Source = _vm, Mode = System.Windows.Data.BindingMode.TwoWay });
 		var wrap = new CheckBox { Content = "Wrap lines", Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center };
-		wrap.Click += (_, _) => box.Wrap = wrap.IsChecked == true;
+		wrap.OnSwitch(() => box.Wrap = wrap.IsChecked == true);
 		var copy = new Button { Content = "Copy all", Style = (Style)FindResource("Ghost"), ToolTip = "The whole log shown here, to the clipboard" };
 		copy.Click += (_, _) => {
 			try {

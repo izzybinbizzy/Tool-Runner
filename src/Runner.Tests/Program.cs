@@ -6430,6 +6430,41 @@ public static class Program
 		}
 	}
 
+	// A screen reader switches a check box through UI Automation's toggle, which raises no Click: a setting switched that way left
+	// Settings' Save greyed. Every switch the window acts on hears the change itself, however it was made
+	static void T_AScreenReadersToggleIsAChange()
+	{
+		Exception? failed = null;
+		var t = new Thread(() => {
+			try {
+				var box = new System.Windows.Controls.CheckBox { IsChecked = false };
+				var (clicks, heard) = (0, 0);
+				box.Click += (_, _) => ++clicks;
+				ToolRunner.App.Switches.OnSwitch(box, () => ++heard);
+				var toggle = (System.Windows.Automation.Provider.IToggleProvider)new System.Windows.Automation.Peers.CheckBoxAutomationPeer(box);
+				toggle.Toggle();
+				Check(box.IsChecked == true, "the toggle switched it on");
+				Equal(0, clicks, "the toggle raised no Click (the cause)");
+				Equal(1, heard, "the switch was heard");
+				toggle.Toggle();
+				Equal(2, heard, "and switched off again, heard again");
+			} catch (Exception e) {
+				failed = e;
+			}
+		});
+		t.SetApartmentState(ApartmentState.STA);
+		t.Start();
+		t.Join();
+		if (failed != null) {
+			throw failed;
+		}
+		// no check box of the window acts on Click alone
+		var src = Path.Combine(Path.GetDirectoryName(SourceDir())!, "Runner.App");
+		var clickOnly = Directory.GetFiles(src, "*.cs").SelectMany(f => File.ReadLines(f).Select((l, i) => (f, i, l)))
+			.Where(x => System.Text.RegularExpressions.Regex.IsMatch(x.l, @"\b(box|wrap|newVersions|mo2Notice)\.Click \+=")).Select(x => $"{Path.GetFileName(x.f)}:{x.i + 1}").ToList();
+		Check(clickOnly.Count == 0, "a check box acting on Click alone: " + string.Join(", ", clickOnly));
+	}
+
 	// Korean lines break between its words only: its window words carry word joiners, which WPF's line breaking keeps together;
 	// a text with places and one with an access key keep both, what is typed and heard goes without them, and other languages
 	// are left as they are
