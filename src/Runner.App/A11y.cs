@@ -27,14 +27,25 @@ public static class A11y
 		}
 	}
 
-	// A scroll bar's own buttons (a line or a page each way) carry no name in the theme's template, so a screen reader met each as
-	// "button": every one is named by the command it gives, when it is loaded
+	// A scroll bar's own buttons (a page each way) carry no name in the theme's template, so a screen reader met each as "button":
+	// every one is named by the command it gives once its scroll bar is laid out. (Loaded is no hook for them: WPF hands Loaded only
+	// to parts of the tree that have a handler of their own, and a class handler is none - the buttons were never named that way)
 	public static void NameScrollButtons() =>
-		EventManager.RegisterClassHandler(typeof(System.Windows.Controls.Primitives.RepeatButton), FrameworkElement.LoadedEvent, new RoutedEventHandler((a_s, _) => {
-			if (a_s is System.Windows.Controls.Primitives.RepeatButton b && string.IsNullOrEmpty(AutomationProperties.GetName(b)) && ScrollButtonName(b.Command) is { } name) {
-				AutomationProperties.SetName(b, name);
+		EventManager.RegisterClassHandler(typeof(System.Windows.Controls.Primitives.ScrollBar), FrameworkElement.SizeChangedEvent, new SizeChangedEventHandler((a_s, _) => {
+			if (a_s is DependencyObject bar) {
+				NameIn(bar);
 			}
 		}));
+
+	static void NameIn(DependencyObject a_v)
+	{
+		if (a_v is System.Windows.Controls.Primitives.RepeatButton b && string.IsNullOrEmpty(AutomationProperties.GetName(b)) && ScrollButtonName(b.Command) is { } name) {
+			AutomationProperties.SetName(b, name);
+		}
+		for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(a_v); ++i) {
+			NameIn(System.Windows.Media.VisualTreeHelper.GetChild(a_v, i));
+		}
+	}
 
 	// null: no command of a scroll bar
 	static string? ScrollButtonName(ICommand? a_command)

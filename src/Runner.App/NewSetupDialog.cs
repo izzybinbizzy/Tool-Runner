@@ -186,11 +186,15 @@ public static class NewSetupDialog
 			}
 			// (the profile is picked only in the instance the setup names, once its profiles are read and still the ones shown: one
 			// of the same name in another is another profile)
+			// (a name typed while the profiles were read is the player's and stays)
 			async Task PickGiven()
 			{
+				var named = name.Text;
 				if (await Fill() && matched && profile.ItemsSource is List<string> profiles && profiles.Contains(given.Profile)) {
 					profile.SelectedItem = given.Profile;
-					name.Text = given.Profile;
+					if (name.Text == named) {
+						name.Text = given.Profile;
+					}
 				}
 			}
 			_ = PickGiven();
