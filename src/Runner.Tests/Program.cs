@@ -7141,6 +7141,11 @@ public static class Program
 			Console.WriteLine("the setup names a Mod Organizer that is not this test's");
 			return 3;
 		}
+		// (a command before or after the run reaches whatever it names - this test's setup has none, so one is never run here)
+		if (setup.BeforeRun.Count > 0 || setup.AfterRun.Count > 0) {
+			Console.WriteLine("the setup runs commands of its own");
+			return 3;
+		}
 		CutOffSteps();
 		var j = a_what == "run" ? null : Journal.All(Runner.RunsDir(a_data)).First();
 		if (j != null && !Ours(j.Mo2Exe, j.Mo2Instance)) {

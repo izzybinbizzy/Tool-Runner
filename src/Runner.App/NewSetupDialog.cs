@@ -209,6 +209,16 @@ public static class NewSetupDialog
 			}
 		}
 
+		var create = new Button { Content = "_Make the setup", Style = (Style)a_owner.FindResource("Primary"), Margin = new Thickness(0, 0, 10, 0), IsDefault = true };
+		var cancel = new Button { Content = "Cancel", Style = (Style)a_owner.FindResource("Ghost"), IsCancel = true };
+		// a setup another player shared: brought in under its own name, with everything taken out that would start something here
+		var import = new Button { Content = "Import a setup file ...", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(10, 0, 0, 0),
+			ToolTip = "Imports a setup file another player shared, for the Mod Organizer and profile picked above. Everything in it that would start a program on this PC is taken out: what a step still needs is set in Settings afterwards." };
+		// while a setup is being made (or found tools added to Mod Organizer's list) the box stays open: closed then, the setup would be
+		// written all the same and never shown
+		var making = false;
+		w.Closing += (_, e) => e.Cancel = making;
+
 		findTools.Click += async (_, _) => {
 			findTools.IsEnabled = false;
 			toolRows.Children.Clear();
@@ -251,15 +261,26 @@ public static class NewSetupDialog
 				if (found > 0) {
 					var add = new Button { Content = WindowWords.F($"Add the {found} found tool(s) to Mod Organizer's list"), Style = (Style)a_owner.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
 					add.Click += async (_, _) => {
-						add.IsEnabled = false;
+						if (making) {
+							return;
+						}
+						// (Make and Import wait for the write: a setup made meanwhile would read Mod Organizer's list without the tools)
+						add.IsEnabled = create.IsEnabled = import.IsEnabled = false;
+						making = true;
 						try {
 							// (Mod Organizer's ini read and written off the window's thread)
 							var added = await Task.Run(() => ToolFinder.AddFound(Mo2Instance.Load(exeText, inst), rows));
-							_ = Fill(WindowWords.F($"Added to Mod Organizer's list: {string.Join(", ", added)}."));
+							// the list is read again only while the box still shows the Mod Organizer the tools went into
+							if (w.IsVisible && Typed() == exeText && InstanceDir() == inst) {
+								_ = Fill(WindowWords.F($"Added to Mod Organizer's list: {string.Join(", ", added)}."));
+							}
 						} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or Mo2BusyException) {
 							add.IsEnabled = true;
 							note.Text = WindowWords.Format("Not added: {0}", e.Message);
 							note.Foreground = Brushes2.Get("Bad");
+						} finally {
+							making = false;
+							create.IsEnabled = import.IsEnabled = true;
 						}
 					};
 					toolRows.Children.Add(add);
@@ -272,14 +293,6 @@ public static class NewSetupDialog
 			}
 		};
 
-		var create = new Button { Content = "_Make the setup", Style = (Style)a_owner.FindResource("Primary"), Margin = new Thickness(0, 0, 10, 0), IsDefault = true };
-		var cancel = new Button { Content = "Cancel", Style = (Style)a_owner.FindResource("Ghost"), IsCancel = true };
-		// a setup another player shared: brought in under its own name, with everything taken out that would start something here
-		var import = new Button { Content = "Import a setup file ...", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(10, 0, 0, 0),
-			ToolTip = "Imports a setup file another player shared, for the Mod Organizer and profile picked above. Everything in it that would start a program on this PC is taken out: what a step still needs is set in Settings afterwards." };
-		// while the setup is being made the box stays open: closed then, the setup would be written all the same and never shown
-		var making = false;
-		w.Closing += (_, e) => e.Cancel = making;
 		create.Click += async (_, _) => {
 			if (profile.SelectedItem is not string p || name.Text.Trim() == "") {
 				note.Text = WindowWords.Word("Pick Mod Organizer, a profile and a name.");
