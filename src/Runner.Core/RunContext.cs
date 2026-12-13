@@ -281,9 +281,9 @@ public sealed class Toggle : IDisposable
 				switched = a_ctx.Profile.SetMods(en, dis, a_ctx.Log);
 				a_ctx.Profile.ActivatePlugins(en, a_ctx.Setup.PlaceAfter);
 			} catch {
-				// half switched: the order files back byte for byte at once, as the put-back promises
-				a_ctx.Profile.Restore(_snap);
-				a_ctx.Profile.OursBack(_oursBefore);
+				// half switched: the order files back at once, as the put-back promises - with what the player changed in Mod
+				// Organizer meanwhile kept over them, as every put-back of a step keeps it
+				PutBackAfterFailure();
 				throw;
 			}
 			// Under a Mod Organizer held open the switch is read in at once and looked at in the file after: a change the player made
@@ -297,8 +297,8 @@ public sealed class Toggle : IDisposable
 					a_ctx.Profile.SetMods(en, dis, a_ctx.Log);
 					a_ctx.Control.ReadBackInIfHeld(a_ct, true);
 					if (Undone(a_ctx, en, dis) is { Count: > 0 } still) {
-						a_ctx.Profile.Restore(_snap);
-						a_ctx.Profile.OursBack(_oursBefore);
+						// (Mod Organizer's list may hold another change of the player's beside the undone switch: kept, never undone)
+						PutBackAfterFailure();
 						throw new StepFailedException($"Mod Organizer kept writing the mod list it held over the switch for {a_label} ({string.Join(", ", still)}) - leave Mod Organizer alone during the run, or switch off \"Keep MO2 open during a run\" in Settings > Run");
 					}
 				}
@@ -314,6 +314,18 @@ public sealed class Toggle : IDisposable
 
 	readonly Dictionary<string, char>? _oursBefore;
 	readonly bool _switched;
+
+	// The switch failed before the step had it: the same put-back as the step's end (what the player changed is kept first, the
+	// files go back, it is laid over them). A put-back that fails here leaves the profile to the run's own put-back at its end,
+	// which still holds every file as before the run; the step's own failure is the one reported
+	void PutBackAfterFailure()
+	{
+		try {
+			Dispose();
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or Mo2BusyException or Mo2OpenException or StepFailedException) {
+			_ctx.Log.Error($"the mods could not be put back after {_label} failed ({e.Message}) - the run's own put-back takes them back");
+		}
+	}
 
 	// the mods of a switch that do not stand in the profile's file as switched (each with how it stands)
 	static List<string> Undone(RunContext a_ctx, List<string> a_on, List<string> a_off)

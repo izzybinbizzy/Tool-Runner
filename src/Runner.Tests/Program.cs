@@ -6444,6 +6444,11 @@ public static class Program
 			Check(ToolRunner.App.WindowWords.Word("_Check").Contains("(_C)"), "an access key's mark stays before its letter");
 			Equal("Einstellungen", ToolRunner.App.WindowWords.Word("Settings"), "another language is left as it is");
 			Equal(1, ToolRunner.App.CommandBox.Match([ToolRunner.App.WindowWords.Word("_Check"), "Start"], s => s, "확인").Count, "the command box finds a Korean word as typed");
+			// a label of the window handed in as the query (the off-screen pictures look up the AI section by its heading)
+			var joined = ToolRunner.App.WindowWords.KeepWordsWhole("확인");
+			Equal(1, ToolRunner.App.CommandBox.Match([ToolRunner.App.WindowWords.Word("_Check"), "Start"], s => s, joined).Count, "... and by a label with its joiners");
+			var steps = new List<JsonObject> { new() { ["step"] = "xlodgen", ["settings"] = new JsonObject { ["note"] = "확인하세요" } } };
+			Equal(1, ToolRunner.App.SettingsPanel.StepsWith(steps, joined, -1).Count, "the settings' search finds a step's Korean value by a joined query");
 		} finally {
 			ToolRunner.App.WindowWords.Use(new Dictionary<string, string>());
 		}

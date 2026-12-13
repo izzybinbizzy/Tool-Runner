@@ -16,6 +16,8 @@ public static class CommandBox
 	// The labels that hold every word typed, the ones that start with what was typed first, each group in the order given
 	public static List<T> Match<T>(IReadOnlyList<T> a_items, Func<T, string> a_label, string a_q)
 	{
+		// (the query too: a label of the window handed in keeps a Korean word's joiners)
+		a_q = WindowWords.Plain(a_q);
 		var words = a_q.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 		if (words.Length == 0) {
 			return [.. a_items];
