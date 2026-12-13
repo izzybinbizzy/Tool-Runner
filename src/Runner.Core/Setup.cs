@@ -355,12 +355,12 @@ public sealed class Setup
 	public string StartsMark() =>
 		Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join("\n", Starts()))));
 
-	// A setup that came from somewhere else never starts a program on this PC that the player did not point it at, and never
-	// allows an add-on for them: every program path it names is taken out (Mod Organizer's and each step's), and with it every
-	// add-on step's approval and the setting that turns the add-on question off. Returns what went, in words
 	// the player's leave for an AI assistant to drive the setup (Runner.App's Mcp): never brought in with a setup from elsewhere
 	public const string AiSetting = "aiControl";
 
+	// A setup that came from somewhere else never starts a program on this PC that the player did not point it at, and never
+	// allows an add-on for them: every program path it names is taken out (Mod Organizer's and each step's), and with it every
+	// add-on step's approval and the setting that turns the add-on question off. Returns what went, in words
 	public List<string> TakeOutWhatStartsPrograms()
 	{
 		var gone = new List<string>();

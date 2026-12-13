@@ -110,9 +110,10 @@ public static class NewSetupDialog
 		string? InstanceDir() => instance.SelectedItem is KeyValuePair<string, string?> kv ? kv.Value : null;
 
 		// Mod Organizer's ini and its profiles read off the window's thread (a slow or sleeping drive never holds the box at each
-		// change); only the newest ask's answer is shown. a_said: the note to show once it is read, in place of what was found
+		// change); only the newest ask's answer is shown. a_said: the note to show once it is read, in place of what was found.
+		// Returns whether this ask's profiles are the ones shown
 		var fills = 0;
-		async Task Fill(string? a_said = null)
+		async Task<bool> Fill(string? a_said = null)
 		{
 			var asked = ++fills;
 			profile.ItemsSource = null;
@@ -125,18 +126,20 @@ public static class NewSetupDialog
 					return (read, read.Profiles().ToList());
 				});
 				if (asked != fills) {
-					return;
+					return false;
 				}
 				profile.ItemsSource = list;
 				profile.IsEnabled = list.Count > 0;
 				profile.SelectedItem = list.Contains(mo2.SelectedProfile) ? mo2.SelectedProfile : list.FirstOrDefault();
 				note.Text = a_said ?? WindowWords.F($"Found {list.Count} profile(s), {mo2.Executables.Count} executable(s); game: {mo2.GameDir}");
 				note.Foreground = Brushes2.Get("Muted");
+				return true;
 			} catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) {
 				if (asked == fills) {
 					note.Text = e.Message;
 					note.Foreground = Brushes2.Get("Bad");
 				}
+				return false;
 			}
 		}
 		exe.LostFocus += (_, _) => {
@@ -181,12 +184,11 @@ public static class NewSetupDialog
 					matched = true;
 				}
 			}
-			// (the profile is picked only in the instance the setup names, once its profiles are read: one of the same name in
-			// another is another profile)
+			// (the profile is picked only in the instance the setup names, once its profiles are read and still the ones shown: one
+			// of the same name in another is another profile)
 			async Task PickGiven()
 			{
-				await Fill();
-				if (matched && profile.ItemsSource is List<string> profiles && profiles.Contains(given.Profile)) {
+				if (await Fill() && matched && profile.ItemsSource is List<string> profiles && profiles.Contains(given.Profile)) {
 					profile.SelectedItem = given.Profile;
 					name.Text = given.Profile;
 				}

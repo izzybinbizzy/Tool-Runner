@@ -126,8 +126,7 @@ public sealed class XLodGenStep : IStep
 
 	// A tool's log box as a wait needs it: the last a_most letters of the main window's fullest memo, looked up at every look.
 	// Which memo that is, is asked by length alone, and its text crosses from the tool's process only when that length is
-	// new, or StaleAfter is over: every memo's whole text was fetched,
-	// and made a text here, at every look
+	// new, or StaleAfter is over (fetching every memo's whole text at every look cost the tool's process and this one alike)
 	internal sealed class LogBox(nint a_main, int a_most)
 	{
 		// (a tool that writes its progress again in place keeps the length: its line is read anew this often all the same)
@@ -325,7 +324,7 @@ public sealed class AcmosStep : IStep
 		using (var desk = a_s.Bool("hidden", true) ? new HiddenDesktop() : null) {
 			using var proc = desk?.Start(cmd, toolDir) ??
 				Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = toolDir }) ?? throw new StepFailedException("could not start " + exe);
-			// the run's own, at the setup's priority like every other tool
+			// one of the run's own processes: Stop's sweep ends it at once
 			a_ctx.Control.Ours(proc.Id);
 			try {
 				Waits.Exit(a_ctx, Key, proc, a_s.Deadline(60));

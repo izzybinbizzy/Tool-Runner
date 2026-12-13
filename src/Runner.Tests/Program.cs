@@ -10987,7 +10987,7 @@ public static class Program
 		Equal("unchanged!", File.ReadAllText(Path.Combine(copy, "Old.ess")), "the older backup going takes nothing from this one");
 	}
 
-	// "Learn its settings" cut off with a tool's mod switched on: the next run puts that right before it reads the profile
+	// A tool's set-up (Learn) cut off with a tool's mod switched on: the next run puts that right before it reads the profile
 	static void T_ALearnCutOffLeavesNoModOn()
 	{
 		using var f = new FakeMo2();

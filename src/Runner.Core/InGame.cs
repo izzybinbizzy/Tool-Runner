@@ -1315,7 +1315,6 @@ public static partial class InGame
 		throw new StepFailedException($"the shaders were still compiling after {max.TotalMinutes:0} minutes");
 	}
 
-	// the game's own save, waited until the file is on disk and stopped growing, then the game closed
 	// how long a save may take to appear at all; one being written is never cut short by it
 	public static TimeSpan SaveWait { get; set; } = TimeSpan.FromMinutes(3);
 
@@ -1348,6 +1347,7 @@ public static partial class InGame
 		}
 	}
 
+	// the game's own save, waited until the file is on disk and stopped growing, then the game closed
 	public static void SaveAndQuit(RunContext a_ctx, string a_name)
 	{
 		var t0 = DateTime.UtcNow.AddSeconds(-2);
@@ -1682,7 +1682,7 @@ public static partial class InGame
 				}
 				a_ctx.Log.Detail("the character is back where it stood before the clean save");
 			} else {
-				a_ctx.Log.Warn("no place was recorded in this run (the clean save was made by an earlier run) - the player stays where the clean save left them");
+				a_ctx.Log.Warn("no place was recorded in this run (the clean save was made by an earlier run) - the character stays where the clean save left it");
 				a_ctx.Journal.Notes.Add("the final save was made where the clean save ended - no place from before it was recorded in this run");
 			}
 			if (DynOff(a_ctx)) {

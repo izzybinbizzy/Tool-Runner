@@ -542,10 +542,10 @@ public static partial class ToolSettings
 	public static List<string> Changed(Dictionary<string, (DateTime Time, long Size)> a_before, Dictionary<string, (DateTime Time, long Size)> a_after) =>
 		a_after.Where(kv => !a_before.TryGetValue(kv.Key, out var b) || b != kv.Value).Select(kv => kv.Key).Order(StringComparer.OrdinalIgnoreCase).ToList();
 
-	// keeps these files as the step's learned settings (the old learned set replaced as a whole)
 	// a Keep's two renames and Load's taking up of a set a Keep was cut off on: never both at once in this program
 	static readonly Lock SetGate = new();
 
+	// keeps these files as the step's learned settings (the old learned set replaced as a whole)
 	public static Learned Keep(Setup a_setup, string a_step, string a_tool, IReadOnlyList<string> a_files, Dictionary<string, string>? a_values = null, List<string>? a_notBuilt = null)
 	{
 		var dir = Folder(a_setup, a_step);
@@ -582,8 +582,7 @@ public static partial class ToolSettings
 		return l;
 	}
 
-	// the tool's own window, opened through Mod Organizer for the player; once they close it, every settings file it wrote is kept
-	// the mod "Learn its settings" switched on for the tool's window, named until it is off again: a crash in between leaves this for the next look
+	// the mod a tool's set-up (Learn) switched on for the tool's window, named until it is off again: a crash in between leaves this for the next look
 	public static string SwitchRecord(Setup a_setup) => a_setup.File + ".tool on";
 
 	// The mod switched on for the tool's window stays on after a Stop only while the tool may be open under it: once the tool
@@ -759,7 +758,7 @@ public static partial class ToolSettings
 		(a_s.Str("executable") is not { } title || StepKit.ToolMod(a_mo2, new Profile(a_mo2, a_setup.Profile, () => true), title) == null) &&
 		(a_step == null || EarlierOff(a_setup, a_step, a_mo2, new Profile(a_mo2, a_setup.Profile, () => true)).Count == 0) && !LeftSwitchHere(a_setup, a_mo2);
 
-	// What would make "Learn its settings" wait before the tool's window opens (null: nothing - it opens at once): this setup's
+	// What would make a tool's set-up (Learn) wait before the tool's window opens (null: nothing - it opens at once): this setup's
 	// Mod Organizer is open, has to close for the tool, and cannot be closed under a game, a download, a repack or a program of
 	// the player's (with the game open, the box greyed its window, the tool never came and the box would not close). One that
 	// stays open for the tool (KeepsOpen) holds nothing up.
@@ -793,6 +792,7 @@ public static partial class ToolSettings
 			?? throw new StepFailedException("Mod Organizer did not start FasterNGIO's window within a minute - look at Mod Organizer for a box it shows, then try again");
 	}
 
+	// The tool's own window, opened through Mod Organizer for the player; once it is closed, every settings file it wrote is kept.
 	// a_stillOn: told the mod that was switched on for the tool's window when it could not be switched off again (the log
 	// says so too - a window that shows no log says it with this). a_opened: told once the tool's window is up (before that,
 	// a_ct ends the wait at once; after it, a cancel stops waiting for the tool and keeps nothing of it)
