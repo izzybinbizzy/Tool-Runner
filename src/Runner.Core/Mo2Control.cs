@@ -859,7 +859,18 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			WaitWhilePlayerUses(a_ct);
 		}
 		if (CompanionOn && RunningProbe == null) {
-			if (HeldOpen || Companion.Ask(Mo2, ProfileName, "ping", CompanionPing, a_ct)) {
+			// Mod Organizer stays open, and the run writes the order files under it. Before that it reads them in again: a change of the
+			// player's it holds unwritten (its writer waits 200 ms) is written first - Mod Organizer writes a pending list before it
+			// reads one - and its lists then match the files. Left pending, its writer put its whole list over the run's write a
+			// moment later, and the run's switches were undone
+			if (HeldOpen) {
+				ReadBackIn(a_ct);
+				HeldOpen = true;
+				return;
+			}
+			// (asked first whether it answers at all: one that does not is given up on in seconds, never after the refresh's minutes)
+			if (Companion.Ask(Mo2, ProfileName, "ping", CompanionPing, a_ct)) {
+				ReadBackIn(a_ct);
 				HeldOpen = true;
 				return;
 			}

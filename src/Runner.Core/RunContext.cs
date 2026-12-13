@@ -286,6 +286,23 @@ public sealed class Toggle : IDisposable
 				a_ctx.Profile.OursBack(_oursBefore);
 				throw;
 			}
+			// Under a Mod Organizer held open the switch is read in at once and looked at in the file after: a change the player made
+			// in Mod Organizer that very moment is written by Mod Organizer over the run's write, and the step would run without its
+			// mods. Switched again once; still undone, the step stops and says so
+			if (a_ctx.Control.HeldOpen && switched.Count > 0) {
+				a_ctx.Control.ReadBackInIfHeld(a_ct, true);
+				var undone = Undone(a_ctx, en, dis);
+				if (undone.Count > 0) {
+					a_ctx.Log.Warn($"Mod Organizer wrote its list over the switch for {a_label} ({string.Join(", ", undone)}) - switched again");
+					a_ctx.Profile.SetMods(en, dis, a_ctx.Log);
+					a_ctx.Control.ReadBackInIfHeld(a_ct, true);
+					if (Undone(a_ctx, en, dis) is { Count: > 0 } still) {
+						a_ctx.Profile.Restore(_snap);
+						a_ctx.Profile.OursBack(_oursBefore);
+						throw new StepFailedException($"Mod Organizer kept writing its own list over the switch for {a_label} ({string.Join(", ", still)}) - leave Mod Organizer alone during the run, or switch off \"Keep MO2 open during a run\" in Settings > Run");
+					}
+				}
+			}
 			// With these mods switched the game finds other files than its last list names: a game start of this step makes
 			// the list anew (Crdw.Apply). Taken back in Dispose when no list was made while they were switched.
 			if (switched.Count > 0) {
@@ -297,6 +314,14 @@ public sealed class Toggle : IDisposable
 
 	readonly Dictionary<string, char>? _oursBefore;
 	readonly bool _switched;
+
+	// the mods of a switch that do not stand in the profile's file as switched (each with how it stands)
+	static List<string> Undone(RunContext a_ctx, List<string> a_on, List<string> a_off)
+	{
+		var now = a_ctx.Profile.States();
+		return [.. a_on.Where(m => !(now.TryGetValue(m, out var f) && f == '+')).Select(m => m + " off"),
+			.. a_off.Where(m => now.TryGetValue(m, out var f) && f == '+').Select(m => m + " on")];
+	}
 
 	public void Dispose()
 	{
@@ -347,6 +372,13 @@ public sealed class Toggle : IDisposable
 			if (_ctx.MarksLeft.Count == 0) {
 				Runner.LetGoOfTheirs(_ctx);
 			}
+		}
+		// under a Mod Organizer held open the files just put back are read in at once, so its lists hold them before anything else
+		// is switched there (a read-back that fails is said; the next one, before any tool starts, stops the run on it)
+		try {
+			_ctx.Control.ReadBackInIfHeld(CancellationToken.None, true);
+		} catch (StepFailedException e) {
+			_ctx.Log.Warn($"the mods put back after {_label} were not read in by Mod Organizer yet: {e.Message}");
 		}
 		// What the player switched in Mod Organizer changes the files the game finds, whatever was counted or taken back
 		// above for the step's own switches. Each such switch counts once, when it is first met here: by what the run has

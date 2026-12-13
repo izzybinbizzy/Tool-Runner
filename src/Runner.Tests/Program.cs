@@ -6118,7 +6118,7 @@ public static class Program
 			// laid out as "Make a language file" writes one: one entry a line, by key in ordinal order (a translator's file made from
 			// it lines up with the shipped ones, and a key added out of place is seen in review)
 			var whole = File.ReadAllText(Path.Combine(folder, name + ".json"));
-			Check(!whole.Replace("\r\n", "", StringComparison.Ordinal).Contains('\n', StringComparison.Ordinal), name + ": every line ends as the language file writer ends it (CR LF)");
+			Check(whole.Replace("\r\n", "", StringComparison.Ordinal).IndexOfAny(['\r', '\n']) < 0, name + ": every line ends as the language file writer ends it (CR LF, no lone CR or LF)");
 			var lines = whole.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.StartsWith("  \"", StringComparison.Ordinal)).ToList();
 			var keys = lines.Select(l => System.Text.Json.Nodes.JsonNode.Parse("{" + l.TrimEnd(',') + "}")!.AsObject().Single().Key).ToList();
 			Equal(ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText(name)!, out _)!.Count, keys.Count, name + ": one entry a line");
