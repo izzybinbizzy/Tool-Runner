@@ -33,7 +33,7 @@ public sealed class XLodGenStep : IStep
 				// xLODGen writes where its -o: says - and that is in Mod Organizer's entry for it, not here: the step puts its own
 				// output folder into the arguments it starts xLODGen with (a real run wrote into another folder)
 				// the game MO2 runs is named whatever the arguments came from (a setup's own too), unless they name one themselves
-				var args = WithData(a_s.Str("args") ?? WithOutput(a_ctx.Mo2.Executable(a_s.Req("executable"))?.Arguments ?? "", outDir), a_ctx.Mo2.GameDir);
+				var args = Arguments(a_s.Str("args"), a_ctx.Mo2.Executable(a_s.Req("executable"))?.Arguments, outDir, a_ctx.Mo2.GameDir);
 				a_ctx.Log.Detail("xLODGen's arguments: " + args);
 				using var proc = a_ctx.Control.RunExecutable(a_s.Req("executable"), image, args, a_ctx.Cancel);
 				var main = StepKit.WaitWindow(a_ctx, image, t => t.Contains("LODGen", StringComparison.Ordinal), TimeSpan.FromMinutes(10), "xLODGen's window");
@@ -93,6 +93,12 @@ public sealed class XLodGenStep : IStep
 			a_ctx.SetAfter(mod);
 		}
 	}
+
+	// what xLODGen is started with: the setup's own arguments in place of Mod Organizer's entry's, and either way the step's
+	// output folder as its -o: (a setup's arguments without one left xLODGen writing where its default says, and the step read an
+	// empty folder) and the game MO2 runs as its -d: unless they name one
+	public static string Arguments(string? a_setups, string? a_entrys, string a_outDir, string a_gameDir) =>
+		WithData(WithOutput(a_setups ?? a_entrys ?? "", a_outDir), a_gameDir);
 
 	// the tool's arguments with its output folder set to ours: an -o: already there is replaced, else one is put first
 	public static string WithOutput(string a_args, string a_outDir)

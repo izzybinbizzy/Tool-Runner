@@ -26,7 +26,6 @@ public sealed class Setup
 	public string Profile => Str(Obj("mo2"), "profile") ?? "";
 	public string BackupDir => Str(Root, "backups") ?? "";
 	public int IdleMinutes => Int(Root, "idleMinutes") ?? 2;
-	public int MinFreeGb => Int(Root, "minFreeGb") ?? 20;
 	public bool AlertNotification => Bool(Obj("alerts"), "notification") ?? true;
 	public bool AlertSound => Bool(Obj("alerts"), "sound") ?? true;
 	public bool AlertFlash => Bool(Obj("alerts"), "flash") ?? false;
@@ -226,7 +225,7 @@ public sealed class Setup
 		// whole local paths only: a relative one would follow whatever folder the run was started from
 		foreach (var (what, dir) in Folders()) {
 			if (dir != "" && (!Path.IsPathFullyQualified(dir) || dir.StartsWith(@"\\", StringComparison.Ordinal))) {
-				p.Add($"{what} must be a whole path on this PC (like D:\\Modding\\...): {dir}");
+				p.Add($"{what} must be a whole path on this PC (starting with its drive, like D:\\...): {dir}");
 			}
 		}
 		if (Steps.Count == 0) p.Add("the setup has no steps");

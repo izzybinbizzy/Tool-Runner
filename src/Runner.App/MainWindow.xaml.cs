@@ -1283,6 +1283,8 @@ public partial class MainWindow : Window
 				var detailed = _vm.DetailedLog;
 				var noLog = WindowWords.Word("(no log)");
 				var cut = WindowWords.Word("(the start of this log is in its folder)");
+				// (the run picked before is no longer shown while this one's log is read)
+				log.Text = "";
 				string text;
 				try {
 					text = await Task.Run(() => MainViewModel.LogFile(r.Folder, detailed) is var p && File.Exists(p) ? Tail(p, 150_000, cut) : noLog);

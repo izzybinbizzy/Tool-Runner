@@ -59,7 +59,7 @@ public sealed class DiskForecast
 	}
 
 	public List<Disk> Disks { get; } = [];
-	// outputs never built here: nothing to go by, the setup's floor stands in for them
+	// outputs never built here: nothing to go by, so they are named and the player is told to leave room for them
 	public List<string> NotKnown { get; } = [];
 	// what could not be measured, in words (a folder that would not list): never a reason to stop
 	public List<string> NotMeasured { get; } = [];

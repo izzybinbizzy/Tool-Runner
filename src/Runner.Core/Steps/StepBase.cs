@@ -286,6 +286,11 @@ public static class StepKit
 			k.Done = true;
 			k.Settled = true;
 		}
+		// the mod's old output, parked for this step, is replaced in the same write (as Finished does): left open, a failure after
+		// this point put the old output back into a mod still on record as built, and an undo then took that old output out
+		foreach (var p in a_ctx.Journal.Parked.Where(p => string.Equals(p.Mod, a_builtMod, StringComparison.OrdinalIgnoreCase) && !p.Replaced && !p.PutBack)) {
+			p.Replaced = true;
+		}
 		a_ctx.Journal.Save();
 	}
 

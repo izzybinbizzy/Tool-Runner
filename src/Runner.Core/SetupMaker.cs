@@ -154,7 +154,6 @@ public static class SetupMaker
 			["outputPattern"] = a_pattern,
 			["shaderRebuild"] = "whenChanged",
 			["idleMinutes"] = 2,
-			["minFreeGb"] = 20,
 			["gameFolderWrites"] = false,
 			["alerts"] = new JsonObject { ["notification"] = true, ["sound"] = true, ["flash"] = false },
 			["lodOutputs"] = lodOff,

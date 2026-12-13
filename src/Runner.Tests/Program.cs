@@ -263,7 +263,7 @@ public static class Program
 			}
 			var root = new JsonObject {
 				["schema"] = 2, ["name"] = "Test", ["mo2"] = new JsonObject { ["exe"] = Exe, ["instance"] = Instance, ["profile"] = "Test" },
-				["backups"] = Backups, ["minFreeGb"] = 0, ["idleMinutes"] = 2, ["steps"] = steps,
+				["backups"] = Backups, ["idleMinutes"] = 2, ["steps"] = steps,
 			};
 			var setup = Setup.FromJson(root, SetupFile);
 			setup.Save();
@@ -5724,8 +5724,8 @@ public static class Program
 		// (the scan itself, on a made-up file: a call inside a comment is no text the window shows, and an escape is read as
 		// the compiler reads it)
 		var fixture = SourceWindowWords("// WindowWords.Word(\"Draft label\")\n/* WindowWords.Word(\"Also a draft\") */\nvar a = WindowWords.Word(\"\\x0041\");\n" +
-			"var b = WindowWords.Word(\"\\x41g\\U0001F600\\a\");\n", "Fixture.cs");
-		Equal("A | Ag\U0001F600\a", string.Join(" | ", fixture.Keys), "only the real calls, their escapes read as the compiler reads them");
+			"var b = WindowWords.Word(\"\\x41g\\U0001F600\\a\");\nvar c = WindowWords.Word(Name('\\x41'));\nvar d = Other(\"Not shown\") + Other(\"x\");\n", "Fixture.cs");
+		Equal("A | Ag\U0001F600\a", string.Join(" | ", fixture.Keys), "only the real calls, their escapes read as the compiler reads them (an escaped character in a call too)");
 		var keys = new SortedDictionary<string, string>(StringComparer.Ordinal);
 		foreach (var file in Directory.GetFiles(app, "*.cs")) {
 			foreach (var (key, where) in SourceWindowWords(File.ReadAllText(file), Path.GetFileName(file))) {
@@ -5876,7 +5876,8 @@ public static class Program
 			} else if (c == '$' && a_s[i + 1] == '"') {
 				i = SourceInterpolated(a_s, i).After - 1;
 			} else if (c == '\'') {
-				i += a_s[i + 1] == '\\' ? 3 : 2;
+				// (an escaped character closes after its escape, a \u escape too: the quote looked for begins past the backslash's own character)
+				i += a_s[i + 1] == '\\' ? (a_s.IndexOf('\'', i + 3) - i) : 2;
 			} else if (c == '/' && a_s[i + 1] == '/') {
 				i = a_s.IndexOf('\n', i);
 			}
@@ -6547,6 +6548,9 @@ public static class Program
 		Equal(@"-o:""C:\New""", XLodGenStep.WithOutput("", @"C:\New"), "no arguments at all");
 		Equal(@"-sse -d:""C:\Game Copy\Data""", XLodGenStep.WithData("-sse", @"C:\Game Copy"), "the game Mod Organizer runs named");
 		Equal(@"-sse -d:""E:\Mine""", XLodGenStep.WithData(@"-sse -d:""E:\Mine""", @"C:\Game Copy"), "a data folder the player set stays");
+		Equal(@"-o:""C:\New"" -sse -d:""C:\Game\Data""", XLodGenStep.Arguments("-sse", @"-o:""E:\Old"" -tes5", @"C:\New", @"C:\Game"), "the setup's own arguments in place of the entry's, with the step's output folder");
+		Equal(@"-o:""C:\New"" -tes5 -d:""C:\Game\Data""", XLodGenStep.Arguments(null, @"-o:""E:\Old"" -tes5", @"C:\New", @"C:\Game"), "none of its own: the entry's, its -o: replaced");
+		Equal(@"-o:""C:\New"" -d:""C:\Game\Data""", XLodGenStep.Arguments(null, null, @"C:\New", @"C:\Game"), "no arguments anywhere");
 	}
 
 	// seen in a real run: xLODGen had moved its output into its own mod, so ACMOS read an empty scratch folder
@@ -6675,7 +6679,7 @@ public static class Program
 	}
 
 	// Every step that comes with the program taken through every way a run can go, a stand-in in its tool's place; a line is printed
-	// for each way, so the log shows which step went through which. Three steps as a rule, all of them when asked for
+	// for each way, so the log shows which step went through which. Four steps as a rule, all of them when asked for
 	// (the environment names ToolRunnerEveryStep): the whole list takes minutes
 	static void T_EveryStepThroughEveryWayOfARun()
 	{
@@ -7748,7 +7752,7 @@ public static class Program
 			HiddenDesktop.OnPlayersDesktop = pids => pids.Count > 0 ? [(nint)1] : [];
 			using (var leaky = new HiddenDesktop("Tool-Runner-test-b")) {
 				using var p = leaky.Start(ping, Path.GetTempPath());
-				// (up to 20 s: the suite runs at Idle priority beside other builds, where the guard's look can be late; the tool
+				// (up to 20 s: the suite may run on a PC busy with other builds, where the guard's look can be late; the tool
 				// itself would run 30 s, so an end inside 20 s is still the guard's)
 				var sw = Stopwatch.StartNew();
 				while (!p.HasExited && sw.Elapsed < TimeSpan.FromSeconds(20)) {
@@ -11043,6 +11047,25 @@ public static class Program
 		} finally {
 			InGame.FreeBytes = keepFree;
 		}
+		// the room the steps still to come need on that disk, as the forecast counts it, is kept free too: an output of 8 GB to
+		// build again leaves no room on a disk with 6 GB free, and the same disk takes the copy once that step is behind the run
+		var keepForecast = DiskForecast.Real;
+		try {
+			InGame.FreeBytes = _ => 6L << 30;
+			DiskForecast.Real = keepForecast with { SizeOf = _ => 8L << 30 };
+			var withTool = f.WriteSetup(("cleansave", new JsonObject()), ("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+			var ahead = new Journal { Id = "saves ahead", Folder = j.Folder, SetupFile = withTool.File, SetupName = withTool.Name, Profile = "Test", Started = DateTime.Now,
+				Steps = [new StepRecord { Key = "cleansave", State = StepState.Running }, new StepRecord { Key = "landscapefixer", State = StepState.Pending }] };
+			var before = new RunContext { Setup = withTool, Mo2 = mo2, Profile = p, Control = ctx.Control, Log = log, Journal = ahead, Cancel = CancellationToken.None, BackupFolder = backup };
+			Equal<string?>(null, InGame.CopySaves(before), "a step still to come that needs the room: no copy");
+			Check(Files.ReadSharedText(log.TextPath!).Contains("this run needs free", StringComparison.Ordinal), "and the log says why");
+			ahead.Steps[1].State = StepState.Done;
+			Check(InGame.CopySaves(before) != null, "that step behind the run: the copy is made");
+			Directory.Delete(Path.Combine(backup, InGame.SavesCopyFolder), true);
+		} finally {
+			InGame.FreeBytes = keepFree;
+			DiskForecast.Real = keepForecast;
+		}
 		// a Stop during the copy leaves no part behind
 		using var stop = new CancellationTokenSource();
 		stop.Cancel();
@@ -11973,6 +11996,14 @@ public static class Program
 			Equal(inMod, ToolSettings.Apply(pgRun, "pgpatcher").Single(), "the run puts the kept file back where PGPatcher reads it");
 		}
 		Equal("{}", File.ReadAllText(inMod), "with what was kept");
+		// its twin standing in the overwrite folder (saved through Mod Organizer) is the file PGPatcher reads: the one a run uses and
+		// the one learned with the setup, beside the mod's own, whatever program the entry starts
+		File.WriteAllText(inOverwrite, "{\"twin\": 1}");
+		var named = new StepSettings(new JsonObject { ["pgpatcher_mod"] = "Base Mod", ["executable"] = "SKSE" });
+		Check(Files.SamePath(inOverwrite, ToolRunner.Steps.PgPatcherStep.EffectiveSettings(mo2, named)), "the twin is the file PGPatcher reads");
+		var learnedFrom = ToolSettings.KnownFiles(mo2, named, Path.Combine(f.Root, "Launchers", "pg.exe"), "pgpatcher");
+		Check(learnedFrom.Any(x => Files.SamePath(x, inOverwrite)) && learnedFrom.Any(x => Files.SamePath(x, inMod)), "and both are learned: " + string.Join(" | ", learnedFrom));
+		File.Delete(inOverwrite);
 
 		var roots = ToolSettings.Roots(mo2, new StepSettings(new JsonObject { ["settings_dirs"] = new JsonArray(@"X:\Tool settings") }), @"X:\Tool\Tool.exe", "synthesis");
 		Check(roots.Contains(@"X:\Tool settings") && roots.Contains(@"X:\Tool") && roots.Contains(mo2.OverwriteDir), "the folder the step names is looked through beside the usual ones: " + string.Join(" | ", roots));
@@ -13008,6 +13039,22 @@ public static class Program
 		var j = Journal.All(Runner.RunsDir(f.Data)).First();
 		Check(j.Built.Contains("Part One"), "on record as built (a put-back after a crash keeps it too)");
 		Check(File.Exists(Path.Combine(f.Mods, "Part One", "made.txt")), "its files stay");
+
+		// ... and an output settled where it stands (ACMOS, an add-on, Synthesis): its old output, parked for the step, is replaced
+		// in the same write - a failure after it never lays the old output back into a mod on record as built
+		using var g = new FakeMo2();
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+			StepKit.ParkMod(ctx, "landscapefixer", "Output A");
+			File.WriteAllText(Path.Combine(g.Mods, "Output A", "Painted.esp"), "new");
+			StepKit.Settled(ctx, "Output A", []);
+			throw new StepFailedException("the scratch folder could not be removed");
+		}));
+		g.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+		var settled = Runner.Run(new RunRequest(g.SetupFile, g.Data));
+		Equal(RunState.Failed, settled.State, "the run failed after the output was settled");
+		Check(File.Exists(Path.Combine(g.Mods, "Output A", "Painted.esp")) && !File.Exists(Path.Combine(g.Mods, "Output A", "OutA.esp")), "the settled output stays, its old one is not laid back over it");
+		var gj = Journal.Load(settled.Folder!);
+		Check(gj.Built.Contains("Output A") && gj.Parked.Single(p => p.Mod == "Output A").Replaced, "on record as built, its old output replaced");
 	}
 
 	// Stop is seen by every wait of a put-back: a close with no cancellation of its own, under a pressed Stop, is not held, and a
@@ -14535,7 +14582,8 @@ public static class Program
 				var end = a_src.IndexOf('\n', i);
 				i = end < 0 ? a_src.Length : end;
 			} else if (c == '\'') {
-				i += a_src[i + 1] == '\\' ? 3 : 2;
+				// (an escaped character closes after its escape, a \u escape too: the quote looked for begins past the backslash's own character)
+				i += a_src[i + 1] == '\\' ? (a_src.IndexOf('\'', i + 3) - i) : 2;
 			} else if (c == '"' && a_src.AsSpan(i).StartsWith("\"\"\"")) {
 				i = a_src.IndexOf("\"\"\"", i + 3, StringComparison.Ordinal) + 2;
 			} else if (c is '$' or '@' && (a_src[i + 1] == '"' || (a_src[i + 1] is '$' or '@' && a_src[i + 2] == '"'))) {
@@ -16135,7 +16183,6 @@ public static class Program
 		}
 	}
 
-	// a bug report is made when a file it would hold cannot be read: that file's place says why
 	// a put-back whose run's Mod Organizer is no longer where its record says is refused - the setup's Mod Organizer of today,
 	// with a profile of the same name, is never written in its place
 	static void T_APutBackNeverWritesIntoAnotherModOrganizer()
@@ -16156,6 +16203,7 @@ public static class Program
 		Check(before.AsSpan().SequenceEqual(File.ReadAllBytes(list)), "the other Mod Organizer's profile is as it was");
 	}
 
+	// a bug report is made when a file it would hold cannot be read: that file's place says why
 	static void T_ABugReportIsMadeWithAFileItCannotRead()
 	{
 		using var f = new FakeMo2();
@@ -17114,7 +17162,8 @@ public static class Program
 			if (dialogLooks > 0) {
 				Console.WriteLine($"      (dialogs of Explorer's own stood open at its looks, {dialogLooks} dialog-look(s) in all: its allowance grows by 16 KB for each)");
 			}
-			// a growth is a leak when it goes on to the end: a cache fills and stops, so the last third must not grow like the first
+			// a leak: more growth over the whole path than a cache that fills once and stops can take (the marks above, printed for
+			// each third, show where it grew)
 			if (p1.Managed - p0.Managed > 1024 * 1024 + 16L * 1024 * dialogLooks || p1.Handles - p0.Handles > 20) {
 				grew.Add($"{name} grew {(p1.Managed - p0.Managed) / 1024} KB and {p1.Handles - p0.Handles} handles");
 			}

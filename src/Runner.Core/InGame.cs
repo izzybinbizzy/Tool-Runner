@@ -1560,10 +1560,10 @@ public static partial class InGame
 			var bytes = files.Where(f => Same(f) == null).Sum(f => f.Length);
 			var mb = bytes / 1048576.0;
 			Directory.CreateDirectory(a_ctx.BackupFolder);
-			// the run's outputs and backups come first: the room the pre-check promised them stays free
-			var margin = a_lastStep ? 1 : a_ctx.Setup.MinFreeGb;
-			if (FreeBytes(a_ctx.BackupFolder) < bytes + margin * 1073741824L) {
-				a_ctx.Log.Warn($"the saves were not copied first: {mb:0} MB would not leave the {margin} GB this run needs free - the saves folder is untouched by it");
+			// the run's outputs and backups come first: the room the forecast gives the steps still to come stays free, and a gigabyte more
+			var margin = (a_lastStep ? 0 : StillNeeded(a_ctx)) + 1073741824L;
+			if (FreeBytes(a_ctx.BackupFolder) < bytes + margin) {
+				a_ctx.Log.Warn($"the saves were not copied first: {mb:0} MB would not leave the {DiskForecast.Size(margin)} this run needs free - the saves folder is untouched by it");
 				return null;
 			}
 			if (Directory.Exists(part)) {
@@ -1581,8 +1581,8 @@ public static partial class InGame
 				} else if (!Native.HardLink(dest, same.FullName)) {
 					// a link that cannot be made (another disk, a file system without links) is a copy after all, and its room was
 					// not counted above: never taken out of what the run's outputs were promised
-					if (FreeBytes(a_ctx.BackupFolder) < f.Length + remaining + margin * 1073741824L) {
-						throw new IOException($"an unchanged save could not be linked to the last run's copy, and copying it would not leave the {margin} GB this run needs free");
+					if (FreeBytes(a_ctx.BackupFolder) < f.Length + remaining + margin) {
+						throw new IOException($"an unchanged save could not be linked to the last run's copy, and copying it would not leave the {DiskForecast.Size(margin)} this run needs free");
 					}
 					f.CopyTo(dest, false);
 				}
@@ -1600,6 +1600,16 @@ public static partial class InGame
 			a_ctx.Log.Warn($"the saves could not be copied first ({e.Message}) - the run goes on; the saves folder is untouched by it");
 			return null;
 		}
+	}
+
+	// what the steps still to come need on the disk of the run's backup, as the forecast before the start counts it: their new
+	// outputs and the old ones kept beside them
+	static long StillNeeded(RunContext a_ctx)
+	{
+		var left = a_ctx.Journal.Steps.Where(s => s.State is StepState.Pending or StepState.Running).Select(s => s.Key).ToHashSet(StringComparer.Ordinal);
+		var todo = a_ctx.Setup.EnabledSteps.Where(s => left.Contains(s.Key)).ToList();
+		var disk = DiskForecast.Real.Volume(a_ctx.BackupFolder);
+		return DiskForecast.Build(a_ctx.Setup, a_ctx.Mo2, todo).Disks.FirstOrDefault(d => d.Key == disk)?.Needs ?? 0;
 	}
 
 	static void DropPart(string a_part)

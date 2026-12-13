@@ -109,22 +109,34 @@ public static class NewSetupDialog
 
 		string? InstanceDir() => instance.SelectedItem is KeyValuePair<string, string?> kv ? kv.Value : null;
 
-		void Fill()
+		// Mod Organizer's ini and its profiles read off the window's thread (a slow or sleeping drive never holds the box at each
+		// change); only the newest ask's answer is shown. a_said: the note to show once it is read, in place of what was found
+		var fills = 0;
+		async Task Fill(string? a_said = null)
 		{
+			var asked = ++fills;
 			profile.ItemsSource = null;
 			profile.IsEnabled = false;
 			note.Text = "";
+			var (exeText, inst) = (Typed(), InstanceDir());
 			try {
-				var mo2 = Mo2Instance.Load(Typed(), InstanceDir());
-				var list = mo2.Profiles().ToList();
+				var (mo2, list) = await Task.Run(() => {
+					var read = Mo2Instance.Load(exeText, inst);
+					return (read, read.Profiles().ToList());
+				});
+				if (asked != fills) {
+					return;
+				}
 				profile.ItemsSource = list;
 				profile.IsEnabled = list.Count > 0;
 				profile.SelectedItem = list.Contains(mo2.SelectedProfile) ? mo2.SelectedProfile : list.FirstOrDefault();
-				note.Text = WindowWords.F($"Found {list.Count} profile(s), {mo2.Executables.Count} executable(s); game: {mo2.GameDir}");
+				note.Text = a_said ?? WindowWords.F($"Found {list.Count} profile(s), {mo2.Executables.Count} executable(s); game: {mo2.GameDir}");
 				note.Foreground = Brushes2.Get("Muted");
 			} catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) {
-				note.Text = e.Message;
-				note.Foreground = Brushes2.Get("Bad");
+				if (asked == fills) {
+					note.Text = e.Message;
+					note.Foreground = Brushes2.Get("Bad");
+				}
 			}
 		}
 		exe.LostFocus += (_, _) => {
@@ -132,15 +144,15 @@ public static class NewSetupDialog
 				return;
 			}
 			FillInstances();
-			Fill();
+			_ = Fill();
 		};
-		instance.SelectionChanged += (_, _) => Fill();
+		instance.SelectionChanged += (_, _) => _ = Fill();
 		browse.Click += (_, _) => {
 			var d = new OpenFileDialog { Filter = "Mod Organizer|ModOrganizer.exe", Title = WindowWords.Word("Mod Organizer's program"), InitialDirectory = Pickers.Start() };
 			if (d.ShowDialog(w) == true) {
 				exe.Text = d.FileName;
 				FillInstances();
-				Fill();
+				_ = Fill();
 			}
 		};
 		profile.SelectionChanged += (_, _) => {
@@ -169,12 +181,17 @@ public static class NewSetupDialog
 					matched = true;
 				}
 			}
-			Fill();
-			// (the profile is picked only in the instance the setup names: one of the same name in another is another profile)
-			if (matched && profile.ItemsSource is List<string> profiles && profiles.Contains(given.Profile)) {
-				profile.SelectedItem = given.Profile;
-				name.Text = given.Profile;
+			// (the profile is picked only in the instance the setup names, once its profiles are read: one of the same name in
+			// another is another profile)
+			async Task PickGiven()
+			{
+				await Fill();
+				if (matched && profile.ItemsSource is List<string> profiles && profiles.Contains(given.Profile)) {
+					profile.SelectedItem = given.Profile;
+					name.Text = given.Profile;
+				}
 			}
+			_ = PickGiven();
 		} else if (!App.Headless) {
 			// first guess: a Mod Organizer that runs now, else its usual install folder (every process object read is let go here).
 			// Never for the off-screen pictures: they show the box as it opens where no Mod Organizer was found, on any PC
@@ -184,7 +201,7 @@ public static class NewSetupDialog
 				if (File.Exists(guess)) {
 					exe.Text = guess;
 					FillInstances();
-					Fill();
+					_ = Fill();
 					break;
 				}
 			}
@@ -197,8 +214,7 @@ public static class NewSetupDialog
 			note.Foreground = Brushes2.Get("Muted");
 			try {
 				var (exeText, inst) = (Typed(), InstanceDir());
-				var mo2 = Mo2Instance.Load(exeText, inst);
-				var rows = await Task.Run(() => ToolFinder.Find(mo2));
+				var rows = await Task.Run(() => ToolFinder.Find(Mo2Instance.Load(exeText, inst)));
 				if (Typed() != exeText || InstanceDir() != inst) {
 					note.Text = "";
 					return;
@@ -232,13 +248,14 @@ public static class NewSetupDialog
 				var found = rows.Count(r => r.State == ToolFinder.Found.NotListed);
 				if (found > 0) {
 					var add = new Button { Content = WindowWords.F($"Add the {found} found tool(s) to Mod Organizer's list"), Style = (Style)a_owner.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
-					add.Click += (_, _) => {
+					add.Click += async (_, _) => {
+						add.IsEnabled = false;
 						try {
-							var added = ToolFinder.AddFound(Mo2Instance.Load(exeText, inst), rows);
-							add.IsEnabled = false;
-							Fill();
-							note.Text = WindowWords.F($"Added to Mod Organizer's list: {string.Join(", ", added)}.");
+							// (Mod Organizer's ini read and written off the window's thread)
+							var added = await Task.Run(() => ToolFinder.AddFound(Mo2Instance.Load(exeText, inst), rows));
+							_ = Fill(WindowWords.F($"Added to Mod Organizer's list: {string.Join(", ", added)}."));
 						} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or Mo2BusyException) {
+							add.IsEnabled = true;
 							note.Text = WindowWords.Format("Not added: {0}", e.Message);
 							note.Foreground = Brushes2.Get("Bad");
 						}
