@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net.Http;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
@@ -174,8 +175,10 @@ public static partial class InGame
 	// A crash logger's own report file, by its name (a dump or a helper's log beside it is not the report a player reads). A
 	// report carries its time in its name ("crash-2026-11-07-23-07-14.log"); the logger's own plugin log ("CrashLogger.log",
 	// written at every start) is none - a run once named it as the crash report of a game that had only closed.
-	public static bool IsCrashReport(string a_fileName) =>
-		Regex.IsMatch(a_fileName, @"^(crash[-_ ]?\d.*\.log|Crash_.*\.txt|SkyrimDiag_Crash_.*_SkyrimDiagReport\.txt)$", RegexOptions.IgnoreCase);
+	public static bool IsCrashReport(string a_fileName) => CrashReportName().IsMatch(a_fileName);
+
+	[GeneratedRegex(@"^(crash[-_ ]?\d.*\.log|Crash_.*\.txt|SkyrimDiag_Crash_.*_SkyrimDiagReport\.txt)$", RegexOptions.IgnoreCase)]
+	private static partial Regex CrashReportName();
 
 	// every crash report written since a_since, newest first - one per crash logger that wrote one
 	public static List<string> CrashReports(IReadOnlyList<string> a_logFolders, string a_overwrite, DateTime a_since)
@@ -230,7 +233,7 @@ public static partial class InGame
 		}
 		string[] tail;
 		try {
-			tail = Files.ReadSharedTailText(log, LogTailBytes).Split('\n').TakeLast(300).ToArray();
+			tail = LastLines(Files.ReadSharedTailText(log, LogTailBytes), 300);
 		} catch (IOException) {
 			return false;
 		}
@@ -311,10 +314,26 @@ public static partial class InGame
 			return false;
 		}
 		try {
-			return BootPassOver(Files.ReadSharedTailText(log, LogTailBytes).Split('\n').TakeLast(300).ToList(), a_since);
+			return BootPassOver(LastLines(Files.ReadSharedTailText(log, LogTailBytes), 300), a_since);
 		} catch (IOException) {
 			return false;
 		}
+	}
+
+	// a text's last a_n lines, as Split('\n') gives them (the empty one after a last line end counts as one): only that end is split
+	public static string[] LastLines(string a_text, int a_n)
+	{
+		var at = a_text.Length;
+		var found = 0;
+		while (found < a_n && at > 0) {
+			var nl = a_text.LastIndexOf('\n', at - 1);
+			if (nl < 0) {
+				break;
+			}
+			at = nl;
+			++found;
+		}
+		return found < a_n ? a_text.Split('\n') : a_text[(at + 1)..].Split('\n');
 	}
 
 	// how much of a shader log's end holds its last 300 lines, with room to spare (a line is a few hundred letters at most)
@@ -329,7 +348,8 @@ public static partial class InGame
 	public static string SavesDir(Profile a_profile)
 	{
 		var ini = Path.Combine(a_profile.Dir, "settings.ini");
-		var local = File.Exists(ini) && Files.ReadSharedText(ini).Split('\n').Any(l => l.Trim().Equals("LocalSaves=true", StringComparison.OrdinalIgnoreCase));
+		List<string> iniLines = File.Exists(ini) ? Files.ReadSharedText(ini).Split('\n').Select(l => l.Trim()).ToList() : [];
+		var local = iniLines.Any(l => l.Equals("LocalSaves=true", StringComparison.OrdinalIgnoreCase));
 		if (local) {
 			return Path.Combine(a_profile.Dir, "saves");
 		}
@@ -337,7 +357,7 @@ public static partial class InGame
 		var gog = QuietGame.IsGog(a_profile.Mo2.GameDir);
 		var myGames = Path.Combine(docs, "My Games", gog ? "Skyrim Special Edition GOG" : "Skyrim Special Edition");
 		// the game's INIs: the profile's own when it keeps them (LocalSettings), else My Games'; SkyrimCustom.ini wins
-		var localInis = File.Exists(ini) && Files.ReadSharedText(ini).Split('\n').Any(l => l.Trim().Equals("LocalSettings=true", StringComparison.OrdinalIgnoreCase));
+		var localInis = iniLines.Any(l => l.Equals("LocalSettings=true", StringComparison.OrdinalIgnoreCase));
 		var iniDir = localInis ? a_profile.Dir : myGames;
 		var savePath = GameInis.Select(n => Path.Combine(iniDir, n)).Where(File.Exists)
 			.Select(f => Files.ReadSharedText(f).Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("sLocalSavePath=", StringComparison.OrdinalIgnoreCase)))
@@ -1286,7 +1306,8 @@ public static partial class InGame
 				a_ctx.Pause(TimeSpan.FromSeconds(5));
 				continue;
 			}
-			if (!seen && BootPassOverIn(logs, a_since) && !Compiling(logs, a_ctx.Mo2.OverwriteDir, a_since)) {
+			var compiling = Compiling(logs, a_ctx.Mo2.OverwriteDir, a_since);
+			if (!seen && !compiling && BootPassOverIn(logs, a_since)) {
 				passOverSince ??= sw.Elapsed;
 				if (sw.Elapsed - passOverSince >= TimeSpan.FromSeconds(30)) {
 					a_ctx.Log.Detail("the shader mod says its start-up pass is over - no compile to wait for");
@@ -1295,7 +1316,7 @@ public static partial class InGame
 			} else {
 				passOverSince = null;
 			}
-			if (Compiling(logs, a_ctx.Mo2.OverwriteDir, a_since)) {
+			if (compiling) {
 				if (!seen) {
 					a_ctx.Log.Detail("shaders are compiling - the load waits for them");
 					a_ctx.Activity(a_step, "waiting for the game's shaders to compile");

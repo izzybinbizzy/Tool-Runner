@@ -23,8 +23,17 @@ public sealed class GameWords
 
 	static string Low(string a_s) => a_s.Trim().ToLowerInvariant();
 
-	public bool AsksNo(string a_body) => _askNo.Exists(a => Low(a_body).Contains(a, StringComparison.Ordinal));
-	public bool AsksYes(string a_body) => _askYes.Exists(a => Low(a_body).Contains(a, StringComparison.Ordinal));
+	public bool AsksNo(string a_body) => Asks(_askNo, a_body);
+	public bool AsksYes(string a_body) => Asks(_askYes, a_body);
+
+	static bool Asks(List<string> a_asks, string a_body)
+	{
+		if (a_asks.Count == 0) {
+			return false;
+		}
+		var body = Low(a_body);
+		return a_asks.Exists(a => body.Contains(a, StringComparison.Ordinal));
+	}
 	public int HasAskYes => _askYes.Count;
 
 	// the place of the button for this answer among a box's labels (-1: none reads so)

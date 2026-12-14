@@ -422,6 +422,20 @@ public sealed class PgPatcherStep : IStep
 				try {
 					using var proc = a_ctx.Control.RunExecutable(a_s.Req("executable"), image, a_s.Str("args") ?? "--autostart", a_ctx.Cancel);
 					var esp = Path.Combine(a_ctx.Mo2.ModDir(mod), "PGPatcher.esp");
+					// its output's newest write, walked at most every 10 s: a PBR setup's output is tens of thousands of files, and
+					// the done-look below comes every 2 s for the minute it waits on that output to stay quiet
+					var outputWrote = DateTime.MinValue;
+					var walked = System.Diagnostics.Stopwatch.StartNew();
+					var walkedOnce = false;
+					DateTime OutputWrote()
+					{
+						if (!walkedOnce || walked.Elapsed >= TimeSpan.FromSeconds(10)) {
+							outputWrote = Files.NewestWrite(a_ctx.Mo2.ModDir(mod));
+							walked.Restart();
+							walkedOnce = true;
+						}
+						return outputWrote;
+					}
 					a_ctx.Activity(Key, "PGPatcher is patching");
 					Waits.Tool(a_ctx, Key, proc, a_s.Deadline(60), () => {
 						foreach (var box in Uia.Boxes(StepKit.PidsOf(image)())) {
@@ -445,7 +459,7 @@ public sealed class PgPatcherStep : IStep
 								Uia.Press(ok);
 							}
 						}
-						return File.Exists(esp) && File.GetLastWriteTimeUtc(esp) > t0 && DateTime.UtcNow - Files.NewestWrite(a_ctx.Mo2.ModDir(mod)) > TimeSpan.FromSeconds(60) ?
+						return File.Exists(esp) && File.GetLastWriteTimeUtc(esp) > t0 && DateTime.UtcNow - OutputWrote() > TimeSpan.FromSeconds(60) ?
 							Waits.Poll.Done : Waits.Poll.Wait;
 					}, a_onIdle: () => File.Exists(esp) && File.GetLastWriteTimeUtc(esp) > t0);
 					a_ctx.Log.Detail("PGPatcher finished (a new PGPatcher.esp, its output quiet for a minute)");

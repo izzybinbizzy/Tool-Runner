@@ -171,16 +171,26 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	List<int> Mo2Processes(bool a_unreadable)
 	{
+		var (mine, unreadable) = Mo2ProcessesBoth();
+		return a_unreadable ? unreadable : mine;
+	}
+
+	// both in one look at the process list (IsRunning asks for both, every few hundred milliseconds while a close or a start waits)
+	(List<int> Mine, List<int> Unreadable) Mo2ProcessesBoth()
+	{
 		var want = Path.GetFullPath(Mo2.Exe);
-		var outList = new List<int>();
+		var mine = new List<int>();
+		var unreadable = new List<int>();
 		foreach (var p in Procs.ByImage("ModOrganizer.exe")) {
 			var exe = Procs.ExePath(p);
-			if (a_unreadable ? exe == null : exe != null && string.Equals(Path.GetFullPath(exe), want, StringComparison.OrdinalIgnoreCase)) {
-				outList.Add(p.Id);
+			if (exe == null) {
+				unreadable.Add(p.Id);
+			} else if (string.Equals(Path.GetFullPath(exe), want, StringComparison.OrdinalIgnoreCase)) {
+				mine.Add(p.Id);
 			}
 			p.Dispose();
 		}
-		return outList;
+		return (mine, unreadable);
 	}
 
 	// what runs under Mod Organizer that this run did not start (the player's own xEdit, BodySlide, a second tool): MO2 is never
@@ -421,9 +431,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	public static List<string> GameRunning() => GameProbe();
 
-	nint MainWindow()
+	// a_pids: this setup's Mod Organizer processes when the caller has just listed them
+	nint MainWindow(List<int>? a_pids = null)
 	{
-		var pids = Pids();
+		var pids = a_pids ?? Pids();
 		return Native.TopWindowsOf(pids).FirstOrDefault(h => Native.WindowText(h).Contains("Mod Organizer v2", StringComparison.Ordinal));
 	}
 
@@ -650,7 +661,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	ReadySignals ReadNow()
 	{
 		var pids = Pids();
-		var h = MainWindow();
+		var h = MainWindow(pids);
 		var cpu = pids.Aggregate(TimeSpan.Zero, (t, pid) => t + Procs.Cpu(pid));
 		var box = Uia.Boxes(pids).Select(b => b.Text).FirstOrDefault();
 		return new(h != 0 && Native.IsWindowEnabled(h), h != 0 && Native.Responds(h), cpu, box);
@@ -735,10 +746,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		if (RunningProbe?.Invoke() is { } probed) {
 			return probed;
 		}
-		var mine = Pids().Count > 0;
-		var unknown = Procs.LookFailed;
-		var unreadable = Unreadable().Count > 0;
-		return mine || unreadable || unknown || Procs.LookFailed || OwnStarting();
+		var (mine, unreadable) = Mo2ProcessesBoth();
+		return mine.Count > 0 || unreadable.Count > 0 || Procs.LookFailed || OwnStarting();
 	}
 
 	// the run was asked to stop (the run's own cancellation): a close made for the put-back waits for nothing it can do without -

@@ -49,8 +49,8 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		var text = Files.DecodeText(raw, out var how);
 		// A list with both kinds of line ending (one edited by hand) is still read line by line - split by one kind alone, two
 		// mods came back as one line - and is written back in the kind most of its lines have. Mod Organizer writes one kind
-		var windows = text.Split("\r\n").Length - 1;
-		var plain = text.Count(c => c == '\n') - windows;
+		var windows = text.AsSpan().Count("\r\n");
+		var plain = text.AsSpan().Count('\n') - windows;
 		return (text.Replace("\r\n", "\n").Split('\n').ToList(), windows > 0 && windows >= plain ? "\r\n" : "\n", how);
 	}
 

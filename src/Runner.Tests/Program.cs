@@ -10093,6 +10093,64 @@ public static class Program
 		Equal(0, Runner.PruneBackupsOf(setup, Runner.RunsDir(f.Data), null, 0, RunLog.Null).Count, "0 = keep them all");
 	}
 
+	// a log's last lines are cut off its end exactly as splitting the whole text and taking its last lines gives them
+	static void T_ALogsLastLinesAreTheWholeSplitsLast()
+	{
+		foreach (var text in new[] { "", "\n", "a", "a\n", "\na", "a\nb\nc", "a\nb\nc\n", "\n\n\n", "x\r\ny\r\n", "one\ntwo\nthree\nfour\nfive\n" }) {
+			foreach (var n in new[] { 1, 2, 3, 5, 300 }) {
+				Equal(string.Join("|", text.Split('\n').TakeLast(n)), string.Join("|", InGame.LastLines(text, n)), $"the last {n} line(s) of \"{text.Replace("\n", "\\n", StringComparison.Ordinal)}\"");
+			}
+		}
+	}
+
+	// A plugin's masters read once and kept by the file's time and size: a file changed since is read again, and one written in the
+	// last moments is always read again (a second write within the clock's tick of the first can leave both as they were)
+	static void T_APluginsMastersAreKeptUntilItChanges()
+	{
+		var dir = Path.Combine(Path.GetTempPath(), "Tool Runner tests", "masters " + Guid.NewGuid().ToString("N")[..8]);
+		Directory.CreateDirectory(dir);
+		try {
+			static byte[] Plugin(params string[] a_masters)
+			{
+				var fields = new List<byte>();
+				foreach (var m in a_masters) {
+					var name = System.Text.Encoding.ASCII.GetBytes(m + "\0");
+					fields.AddRange("MAST"u8.ToArray());
+					fields.AddRange(BitConverter.GetBytes((ushort)name.Length));
+					fields.AddRange(name);
+				}
+				var head = new List<byte>("TES4"u8.ToArray());
+				head.AddRange(BitConverter.GetBytes((uint)fields.Count));
+				head.AddRange(new byte[16]);
+				head.AddRange(fields);
+				return [.. head];
+			}
+			var p = Path.Combine(dir, "Patch.esp");
+			File.WriteAllBytes(p, Plugin("Skyrim.esm", "A.esm"));
+			var old = DateTime.UtcNow.AddMinutes(-5);
+			File.SetLastWriteTimeUtc(p, old);
+			Equal("Skyrim.esm|A.esm", string.Join("|", Plugins.Masters(p)), "read");
+			var handed = Plugins.Masters(p);
+			handed.Clear();
+			Equal("Skyrim.esm|A.esm", string.Join("|", Plugins.Masters(p)), "what was kept is not the caller's list to change");
+			// the same size, another master: its new time tells it
+			File.WriteAllBytes(p, Plugin("Skyrim.esm", "B.esm"));
+			Equal("Skyrim.esm|B.esm", string.Join("|", Plugins.Masters(p)), "a file written a moment ago is read again");
+			File.SetLastWriteTimeUtc(p, old.AddSeconds(1));
+			Equal("Skyrim.esm|B.esm", string.Join("|", Plugins.Masters(p)), "and with another time once settled");
+			File.WriteAllBytes(p, Plugin("Skyrim.esm", "C.esm", "D.esm"));
+			File.SetLastWriteTimeUtc(p, old.AddSeconds(1));
+			Equal("Skyrim.esm|C.esm|D.esm", string.Join("|", Plugins.Masters(p)), "another size is another file, whatever its time");
+			File.Delete(p);
+			Throws<FileNotFoundException>(() => Plugins.Masters(p), "a file that is gone is never answered from what was kept");
+		} finally {
+			try {
+				Directory.Delete(dir, true);
+			} catch (IOException) {
+			}
+		}
+	}
+
 	// what is new, said once at the first start of another version: this version's own lines of the changelog, and the setup keys
 	// read differently since the version before; read off the changelog beside the program
 	static void T_WhatIsNewIsReadOffTheChangelog()

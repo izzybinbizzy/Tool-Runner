@@ -107,7 +107,8 @@ public sealed partial class Mo2Instance
 				var n = 0;
 				var any = false;
 				while (i + 1 < a_v.Length && Uri.IsHexDigit(a_v[i + 1])) {
-					n = (n << 4 | Convert.ToInt32(a_v[++i].ToString(), 16)) & 0xFFFF;
+					var d = a_v[++i];
+					n = (n << 4 | (d <= '9' ? d - '0' : (d | 0x20) - 'a' + 10)) & 0xFFFF;
 					any = true;
 				}
 				sb.Append(any ? (char)n : 'x');
