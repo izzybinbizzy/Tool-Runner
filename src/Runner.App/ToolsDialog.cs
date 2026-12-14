@@ -82,7 +82,7 @@ public static class ToolsDialog
 	{
 		var go = false;
 		a_went = () => go;
-		var room = SystemParameters.WorkArea;
+		var room = Screens.WorkArea(a_owner);
 		var w = new Window {
 			Owner = a_owner, Title = "Set up the tools", Width = UiState.Fit(UiState.Number("tools.width"), 720, 480, room.Width),
 			Height = UiState.Fit(UiState.Number("tools.height"), 560, 360, room.Height), MinWidth = UiState.Least(480, room.Width), MinHeight = UiState.Least(360, room.Height),
@@ -369,7 +369,8 @@ public static class ToolsDialog
 		};
 		dock.Children.Add(tools);
 		A11y.TabOrder(dock, top, tools, bottom);
-		w.Loaded += (_, _) => GrowToFit(w, tools, room);
+		// (the work area of the monitor the box opened on, once it stands there: never the primary monitor's)
+		w.Loaded += (_, _) => GrowToFit(w, tools, Screens.WorkArea(w));
 		w.Content = new Border { Background = Brushes2.Get("Panel"), Child = dock };
 		w.Loaded += (_, _) => A11y.Say(w, WindowWords.Word("Set up the tools") + ". " + (rows.Count == 0 ? WindowWords.Word("None of this setup's switched-on steps has a tool to set up.")
 			: WindowWords.F($"{rows.Count} tool(s), {rows.Count(r => !r.SetUp)} not set up yet.")), true);

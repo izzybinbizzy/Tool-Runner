@@ -5,7 +5,8 @@ out, delete this file from Mod Organizer's plugins folder.
 
 It is also the companion: a run that keeps Mod Organizer open (an option) writes "ask <id>.txt" into this plugin's data folder, naming the instance and
 profile it runs on. Only that Mod Organizer answers. "ping" is answered at once; "refresh" reads the mod and plugin lists back in, without saving them
-first, and is answered when that is over; "set 1 <mod>" / "set 0 <mod>" switches that mod on or off in Mod Organizer itself (nothing written under it)
+first, and is answered when that is over; "refresh keep" does the same and answers "kept", or "lost <names>" when a tick Mod Organizer held
+before was gone after (a change of the player's its own write could not save); "set 1 <mod>" / "set 0 <mod>" switches that mod on or off in Mod Organizer itself (nothing written under it)
 and answers how the mod stands now and how it stood before ("set 1 was 0").
 """
 
@@ -87,6 +88,17 @@ class Entry(mobase.IPluginTool):
             return "set ?"
         return f"set {1 if on else 0} was {1 if was else 0}"
 
+    def _states(self):
+        """every mod's and plugin's tick as Mod Organizer holds it now (None: it could not be read)"""
+        try:
+            mods = self._org.modList()
+            plugins = self._org.pluginList()
+            states = {"mod " + m: bool(mods.state(m) & mobase.ModState.ACTIVE) for m in mods.allMods()}
+            states.update({"plugin " + p: plugins.state(p) == mobase.PluginState.ACTIVE for p in plugins.pluginNames()})
+            return states
+        except Exception:
+            return None
+
     def _mine(self, base, profile):
         here = os.path.normcase(os.path.normpath(self._org.basePath()))
         return here == os.path.normcase(os.path.normpath(base)) and profile == self._org.profileName()
@@ -111,17 +123,30 @@ class Entry(mobase.IPluginTool):
                 if not self._mine(base, profile):
                     continue
                 os.remove(path)
-                if what == "refresh":
+                if what in ("refresh", "refresh keep"):
                     self._refreshing = time.monotonic()
                     self._asked = ask_id
+                    # "refresh keep": what Mod Organizer holds before it reads the files back in is kept, and compared after. It
+                    # writes a pending change first; when that write failed (it shows its error and goes on), the read takes the
+                    # change back out - said in the answer, so the run never writes over a change it would lose
+                    keep = what == "refresh keep"
+                    before = self._states() if keep else None
 
-                    def finished(a_id=ask_id):
+                    def finished(a_id=ask_id, a_keep=keep, a_before=before):
                         # a refresh given up on (its run has gone) leaves no answer behind
                         if self._asked != a_id:
                             return
                         self._refreshing = None
                         self._asked = None
-                        self._answer(a_id)
+                        if not a_keep:
+                            self._answer(a_id)
+                            return
+                        after = self._states()
+                        if a_before is None or after is None:
+                            self._answer(a_id, "unread")
+                            return
+                        lost = sorted(k for k, v in a_before.items() if after.get(k) != v)
+                        self._answer(a_id, "kept" if not lost else "lost " + "|".join(lost[:10]))
 
                     self._org.onNextRefresh(finished, False)
                     self._org.refresh(False)

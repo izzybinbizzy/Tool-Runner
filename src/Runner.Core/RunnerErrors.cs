@@ -252,6 +252,8 @@ public static class RunnerErrors
 			"Open Settings > Steps, pick the step and correct its Worldspaces: one name a line as the tool lists it (like Tamriel), or all. Then run again from this step."),
 		E("TR-439", "kept writing the mod list it held over the switch for", "With \"Keep MO2 open during a run\" on, the step switched its mods and Mod Organizer wrote the mod list it held over that switch twice (a mod ticked or unticked in Mod Organizer at that moment). The step did not start its tool.",
 			"Leave Mod Organizer alone while the run goes, then run again from this step - or switch off \"Keep MO2 open during a run\" in Settings > Run."),
+		E("TR-440", "Mod Organizer could not save a change made in it", "With \"Keep MO2 open during a run\" on, Mod Organizer held a change made in it that its own save failed to write (it shows why in its window), and reading its lists in again took that change back out. The step stopped before the run wrote anything over it.",
+			"Read Mod Organizer's message, make the change again in Mod Organizer, then run again from this step."),
 		E("TR-438", "the disk is full", "A disk ran out of room while the program or a tool wrote to it.",
 			"Make room on the disk the message names, then go on where it stopped: run again from this step, or press the same button once more."),
 		E("TR-433", "no Generate button|worldspace list|worldspace ticks|no Start button|its last question has no|no usable|did not appear|closed before|closed when|window closed|did not start working when|did not start its patchers",

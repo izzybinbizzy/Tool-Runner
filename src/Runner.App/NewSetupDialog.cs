@@ -25,7 +25,7 @@ public static class NewSetupDialog
 		string? made = null;
 		List<string>? imported = null;
 		// its sizes held to the screen (a least size above the screen's would win over the size it is given)
-		var room = SystemParameters.WorkArea;
+		var room = Screens.WorkArea(a_owner);
 		var w = new Window {
 			Owner = a_owner, Title = "New setup", Width = Math.Min(640, room.Width), SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner,
 			Background = Brushes2.Get("Panel"), Foreground = Brushes2.Get("Text"), ResizeMode = ResizeMode.CanResize, MinWidth = UiState.Least(480, room.Width),
@@ -432,6 +432,9 @@ public static class NewSetupDialog
 		var fields = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
 		System.Windows.Automation.AutomationProperties.SetName(fields, "New setup fields");
 		w.Content = fields;
+		// the keyboard on its first field, as the box opens (left alone, it stood on the bare window: a keyboard player had to Tab
+		// before anything could be typed)
+		w.Loaded += (_, _) => exe.Focus();
 		w.Closed += (_, _) => {
 			if (made != null) {
 				a_made(made, imported);

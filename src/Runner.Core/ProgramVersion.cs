@@ -78,8 +78,12 @@ public static class ProgramVersion
 					allGone &= !File.Exists(f);
 				}
 			}
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) {
-			// a record that does not read names nothing: the folder still goes
+		} catch (JsonException) {
+			// a record that does not read as one names nothing: the folder still goes
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// a record that could not be read just now (another program holds it) may still name files: it stays, with its
+			// folder, and the next start tries again
+			allGone = false;
 		}
 		// a set-aside file that would not go keeps its record, so the next start tries it again
 		if (allGone && Directory.Exists(updates)) {

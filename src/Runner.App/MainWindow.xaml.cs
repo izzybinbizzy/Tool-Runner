@@ -399,7 +399,7 @@ public partial class MainWindow : Window
 	// shrink to the screen's usable area, so it always fits and can be moved
 	void FitTheScreen()
 	{
-		var area = SystemParameters.WorkArea;
+		var area = Screens.WorkArea(this);
 		if (area.Width <= 0 || area.Height <= 0) {
 			return;
 		}
@@ -1019,6 +1019,8 @@ public partial class MainWindow : Window
 		};
 		w.Show();
 		box.ScrollToEnd();
+		// the keyboard on its first control, as every panel window takes it (it opened on the bare window)
+		w.TakeKeyboard();
 		return w;
 	}
 
@@ -1649,7 +1651,7 @@ public static class Ask
 	public static string? Input(Window a_owner, string a_title, string a_text, string a_value, string a_yes, Func<string, string?> a_bad)
 	{
 		string? result = null;
-		var room = SystemParameters.WorkArea;
+		var room = Screens.WorkArea(a_owner);
 		var w = new Window {
 			Owner = a_owner, Title = a_title, Width = Math.Min(520, room.Width), SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner,
 			Background = Brushes2.Get("Panel"), Foreground = Brushes2.Get("Text"), ResizeMode = ResizeMode.CanResize, ShowInTaskbar = false, MinWidth = UiState.Least(360, room.Width),
@@ -1712,7 +1714,7 @@ public static class Ask
 	public static Window Make(Window a_owner, string a_title, string a_text, string a_yes, string? a_no, Action<bool> a_done)
 	{
 		// its sizes held to the screen (a least width above the screen's would win over the width it is given)
-		var room = SystemParameters.WorkArea;
+		var room = Screens.WorkArea(a_owner);
 		var w = new Window {
 			Owner = a_owner, Title = a_title, Width = Math.Min(560, room.Width), SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner,
 			Background = Brushes2.Get("Panel"), Foreground = Brushes2.Get("Text"), ResizeMode = ResizeMode.CanResize, ShowInTaskbar = false, MinWidth = UiState.Least(380, room.Width),

@@ -10098,7 +10098,8 @@ public static class Program
 	{
 		foreach (var text in new[] { "", "\n", "a", "a\n", "\na", "a\nb\nc", "a\nb\nc\n", "\n\n\n", "x\r\ny\r\n", "one\ntwo\nthree\nfour\nfive\n" }) {
 			foreach (var n in new[] { 1, 2, 3, 5, 300 }) {
-				Equal(string.Join("|", text.Split('\n').TakeLast(n)), string.Join("|", InGame.LastLines(text, n)), $"the last {n} line(s) of \"{text.Replace("\n", "\\n", StringComparison.Ordinal)}\"");
+				// (the lines themselves, count included: joined, one empty line and none read the same)
+				Check(text.Split('\n').TakeLast(n).SequenceEqual(InGame.LastLines(text, n)), $"the last {n} line(s) of \"{text.Replace("\n", "\\n", StringComparison.Ordinal)}\"");
 			}
 		}
 	}
@@ -10149,9 +10150,20 @@ public static class Program
 			var handed = Plugins.Masters(p);
 			handed.Clear();
 			Equal("Skyrim.esm|A.esm", string.Join("|", Plugins.Masters(p)), "what was kept is not the caller's list to change");
-			// the same size, another master: its new time tells it
-			File.WriteAllBytes(p, Plugin("Skyrim.esm", "B.esm"));
-			Equal("Skyrim.esm|B.esm", string.Join("|", Plugins.Masters(p)), "a file written a moment ago is read again");
+			// A file written in the last two seconds is read again every time, even at the very time and size it had: a second
+			// write within the clock's tick of the first leaves both as they were. The clock is held still a moment after its time
+			var recent = DateTime.UtcNow.AddMinutes(-1);
+			Plugins.UtcNow = () => recent.AddSeconds(1);
+			try {
+				File.WriteAllBytes(p, Plugin("Skyrim.esm", "A.esm"));
+				File.SetLastWriteTimeUtc(p, recent);
+				Equal("Skyrim.esm|A.esm", string.Join("|", Plugins.Masters(p)), "a recent file read");
+				File.WriteAllBytes(p, Plugin("Skyrim.esm", "B.esm"));
+				File.SetLastWriteTimeUtc(p, recent);
+				Equal("Skyrim.esm|B.esm", string.Join("|", Plugins.Masters(p)), "the same time and size, written a moment ago: read again, never the masters kept");
+			} finally {
+				Plugins.UtcNow = () => DateTime.UtcNow;
+			}
 			File.SetLastWriteTimeUtc(p, old.AddSeconds(1));
 			Equal("Skyrim.esm|B.esm", string.Join("|", Plugins.Masters(p)), "and with another time once settled");
 			File.WriteAllBytes(p, Plugin("Skyrim.esm", "C.esm", "D.esm"));
@@ -11870,9 +11882,12 @@ public static class Program
 		Check(!ToolRunner.App.SettingsPanel.OfferedKeys("pandora").Contains("nexus_id") && !ToolRunner.App.SettingsPanel.OfferedKeys("synthesis").Contains("nexus_id"),
 			"no step offers a Nexus number any more");
 		f.WriteSetup(("pandora", new JsonObject { ["nexus_id"] = "12x" }));
+		// (both keys in the file itself, read through the loader a start reads it with)
 		var old = Setup.Load(f.SetupFile);
 		old.Root["checkUpdates"] = true;
-		var again = Setup.FromJson(old.Root.DeepClone().AsObject(), f.SetupFile);
+		old.Save();
+		Check(File.ReadAllText(f.SetupFile).Contains("checkUpdates", StringComparison.Ordinal) && File.ReadAllText(f.SetupFile).Contains("nexus_id", StringComparison.Ordinal), "the file holds both old keys");
+		var again = Setup.Load(f.SetupFile);
 		Check(again.EnabledSteps.Any(s => s.Key == "pandora"), "an old setup with both keys still loads, its step on");
 
 		Equal("Start|OK", string.Join("|", ToolRunner.Steps.DynDolodFamily.StartButtons(new StepSettings([]))), "the usual words");
@@ -12423,6 +12438,9 @@ public static class Program
 		stop.Cancel();
 		answering.Wait();
 		Equal($"refresh\n{mo2.BaseDir}\nTest", heard.Single(), "what was asked, and of which Mod Organizer");
+		// a read-in before the run's write that took a tick of the player's back out is named; "kept" and an old companion's "ok" are not
+		Equal("mod A, plugin A.esp", Mo2Control.LostInReadBack("lost mod A|plugin A.esp"), "what was lost, in words");
+		Check(Mo2Control.LostInReadBack("kept") == null && Mo2Control.LostInReadBack("ok") == null, "nothing lost");
 		Equal(0, Directory.GetFiles(folder).Length, "and nothing left behind");
 		// a Stop before the plugin took the question takes it back: nothing was done, and the plugin can no longer take it
 		using (var stopped = new CancellationTokenSource(TimeSpan.FromMilliseconds(150))) {
@@ -12512,6 +12530,7 @@ public static class Program
 				    def __init__(self): pass
 				mobase.IPluginTool = IPluginTool
 				mobase.ModState = types.SimpleNamespace(ACTIVE=2)
+				mobase.PluginState = types.SimpleNamespace(ACTIVE=2)
 				mobase.VersionInfo = lambda *a: a
 				sys.modules["mobase"] = mobase
 				ns = {"__name__": "menu"}
@@ -12548,6 +12567,33 @@ public static class Program
 				assert done("b") == "ok", "past the limit the next question is answered"
 				org.later[0]()
 				assert done("a") is None, "the refresh given up on answers nothing when it finishes late"
+				# "refresh keep": the ticks Mod Organizer held before the read-in are compared with those after it
+				class Mods:
+				    def __init__(self, s): self.s = s
+				    def allMods(self): return list(self.s)
+				    def state(self, m): return 2 if self.s[m] else 0
+				class Plugs:
+				    def __init__(self, s): self.s = s
+				    def pluginNames(self): return list(self.s)
+				    def state(self, p): return 2 if self.s[p] else 1
+				org.mods, org.plugs = {"A": True, "B": False}, {"A.esp": True}
+				org.modList = lambda: Mods(org.mods)
+				org.pluginList = lambda: Plugs(org.plugs)
+				ask("k", "refresh keep")
+				e._look()
+				org.later[-1]()
+				assert done("k") == "kept", "nothing lost in the read-in: kept (%r)" % done("k")
+				ask("l", "refresh keep")
+				e._look()
+				# its own write of the player's tick failed: the read-in takes the tick back out
+				org.mods["A"] = False
+				org.later[-1]()
+				assert done("l") == "lost mod A", "a tick taken back out is named (%r)" % done("l")
+				org.modList = lambda: (_ for _ in ()).throw(RuntimeError("no list"))
+				ask("m", "refresh keep")
+				e._look()
+				org.later[-1]()
+				assert done("m") == "unread", "ticks that cannot be read: said so (%r)" % done("m")
 				# Windows' notice of the folder is what hears a question at once; the slow look only reconciles
 				e2 = ns["Entry"]()
 				e2.init(org)

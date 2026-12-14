@@ -241,10 +241,15 @@ public static class DirAccess
 		if (!GameGone(a_ctx)) {
 			a_ctx.Log.Warn("DirAccess: the step's game has not closed yet - what it makes in the game folder is collected once it has (at the run's end, or by \"Put the profile back\")");
 			List<string> held;
+			var mine = a_ctx.DirAccessFiles.ToHashSet(StringComparer.OrdinalIgnoreCase);
 			try {
 				held = [.. a_ctx.DirAccessFiles.SelectMany(p => StepKit.PutFilesBack(a_ctx, p))];
 			} finally {
+				// what changed among the game folder's own files is named now: nothing later reads this step's stamps (the sweep
+				// owed reads only the record of what stood there), so a note left for later was never made
+				NameChangedQuietly(a_ctx, mine);
 				a_ctx.DirAccessFiles.Clear();
+				a_ctx.DirAccessStamps.Clear();
 				a_ctx.DirAccessBefore = null;
 			}
 			if (held.Count > 0) {
@@ -269,8 +274,13 @@ public static class DirAccess
 		// stays for Restore
 		try {
 			notBack = [.. a_ctx.DirAccessFiles.SelectMany(p => StepKit.PutFilesBack(a_ctx, p))];
-			Sweep(a_ctx, before, ours, end);
-			NameChanged(a_ctx, ours);
+			try {
+				Sweep(a_ctx, before, ours, end);
+			} finally {
+				// (named whether the sweep ended or stopped on a file it could not move; a failure to name them never takes the
+				// sweep's own error's place)
+				NameChangedQuietly(a_ctx, ours);
+			}
 		} finally {
 			a_ctx.DirAccessFiles.Clear();
 			a_ctx.DirAccessStamps.Clear();
@@ -290,6 +300,15 @@ public static class DirAccess
 			if (f.Exists) {
 				a_ctx.DirAccessStamps[rel] = (f.Length, f.LastWriteTimeUtc);
 			}
+		}
+	}
+
+	static void NameChangedQuietly(RunContext a_ctx, HashSet<string> a_ours)
+	{
+		try {
+			NameChanged(a_ctx, a_ours);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			a_ctx.Log.Warn("DirAccess: the files changed in the game folder could not be looked at (" + e.Message + ")");
 		}
 	}
 

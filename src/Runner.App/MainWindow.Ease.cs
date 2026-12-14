@@ -277,7 +277,7 @@ public partial class MainWindow
 			return open;
 		}
 		var w = new Window {
-			Title = "Tool Runner - compact", Width = UiState.Fit(UiState.Number("compact.width"), 380, 300, SystemParameters.WorkArea.Width),
+			Title = "Tool Runner - compact", Width = UiState.Fit(UiState.Number("compact.width"), 380, 300, Screens.WorkArea(this).Width),
 			SizeToContent = SizeToContent.Height, MinWidth = 300, MinHeight = 160,
 			WindowStartupLocation = WindowStartupLocation.CenterScreen, ResizeMode = ResizeMode.CanResize, DataContext = _vm, Icon = Icon,
 			FontFamily = (System.Windows.Media.FontFamily)FindResource("UiFont"), FontSize = (double)FindResource("SizeBody"),

@@ -278,13 +278,31 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 	}
 
-	void ReadBackIn(CancellationToken a_ct)
+	// a_keep: a read-in BEFORE the run writes the order files. Mod Organizer writes a change it holds before it reads the files,
+	// but when that write fails it shows its error, goes on, and the read takes the change back out: the companion compares what
+	// it held before with what it holds after, and a change of the player's lost that way stops the step (the run's write would
+	// make it final). After the run's own write (a_keep false) the read is only to take that write in
+	void ReadBackIn(CancellationToken a_ct, bool a_keep = false)
 	{
-		if (!Companion.Ask(Mo2, ProfileName, "refresh", CompanionRefresh, a_ct)) {
+		var said = Companion.Answer(Mo2, ProfileName, a_keep ? "refresh keep" : "refresh", CompanionRefresh, a_ct);
+		// (a companion from before "refresh keep" answers it "ok" and reads nothing in; one that could not read Mod Organizer's
+		// ticks answers "unread": the plain read-in, as before)
+		if (a_keep && said is "ok" or "unread") {
+			said = Companion.Answer(Mo2, ProfileName, "refresh", CompanionRefresh, a_ct);
+		}
+		if (said == null) {
 			throw new StepFailedException($"Mod Organizer's companion did not read the lists back in within {CompanionRefresh.TotalMinutes:0} minutes - put the profile back, then switch off \"Keep Mod Organizer open\" in Settings");
+		}
+		if (LostInReadBack(said) is { } lost) {
+			throw new StepFailedException($"Mod Organizer could not save a change made in it before the run went on ({lost}) - it shows why in its own window. " +
+				"Make the change again in Mod Organizer, then run again from this step");
 		}
 		HeldOpen = false;
 	}
+
+	// what a "refresh keep" answer says was lost, in words (null: nothing)
+	public static string? LostInReadBack(string a_answer) =>
+		a_answer.StartsWith("lost ", StringComparison.Ordinal) ? string.Join(", ", a_answer[5..].Split('|', StringSplitOptions.RemoveEmptyEntries)) : null;
 
 	public List<string> DownloadsInProgress(CancellationToken a_ct = default) => Downloads(Mo2.DownloadsDir, a_ct).Active;
 
@@ -873,13 +891,13 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			// reads one - and its lists then match the files. Left pending, its writer put its whole list over the run's write a
 			// moment later, and the run's switches were undone
 			if (HeldOpen) {
-				ReadBackIn(a_ct);
+				ReadBackIn(a_ct, true);
 				HeldOpen = true;
 				return;
 			}
 			// (asked first whether it answers at all: one that does not is given up on in seconds, never after the refresh's minutes)
 			if (Companion.Ask(Mo2, ProfileName, "ping", CompanionPing, a_ct)) {
-				ReadBackIn(a_ct);
+				ReadBackIn(a_ct, true);
 				HeldOpen = true;
 				return;
 			}

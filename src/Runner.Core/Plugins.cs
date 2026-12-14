@@ -32,13 +32,16 @@ public static class Plugins
 	static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Stamp, long Size, string[] Masters)> s_masters = new(StringComparer.OrdinalIgnoreCase);
 	static readonly TimeSpan MastersSettled = TimeSpan.FromSeconds(2);
 
+	// the clock the two seconds are counted on (the offline tests hold it still)
+	public static Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
+
 	// The plugins a plugin needs. A file that is no plugin (it does not begin as one) needs none. One that begins as a plugin
 	// and ends before its header is whole, or whose header does not add up, throws an IOException: its masters are not known,
 	// and it is never taken for a plugin that needs none (nor kept)
 	public static List<string> Masters(string a_path)
 	{
 		var info = new FileInfo(a_path);
-		var settled = info.Exists && DateTime.UtcNow - info.LastWriteTimeUtc >= MastersSettled;
+		var settled = info.Exists && UtcNow() - info.LastWriteTimeUtc >= MastersSettled;
 		if (settled && s_masters.TryGetValue(a_path, out var known) && known.Stamp == info.LastWriteTimeUtc && known.Size == info.Length) {
 			return [.. known.Masters];
 		}

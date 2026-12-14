@@ -49,9 +49,16 @@ public static class A11y
 			var had = false;
 			w.Closing += (_, _) => had = w.IsActive;
 			w.Closed += (_, _) => {
-				if (had && w.Owner is { IsVisible: true, WindowState: not WindowState.Minimized } owner) {
-					owner.Activate();
+				if (!had || w.Owner is not { } owner) {
+					return;
 				}
+				// looked at once the close has settled: a window the closing one opened as it went (the command box's "Log in a
+				// separate window", Themes) keeps the keyboard; only when no window of the program has it does the owner take it
+				owner.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => {
+					if (Application.Current?.Windows.OfType<Window>().Any(x => x.IsActive) != true && owner is { IsVisible: true, WindowState: not WindowState.Minimized }) {
+						owner.Activate();
+					}
+				});
 			};
 		}));
 

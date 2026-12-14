@@ -427,9 +427,10 @@ public sealed class PgPatcherStep : IStep
 					var outputWrote = DateTime.MinValue;
 					var walked = System.Diagnostics.Stopwatch.StartNew();
 					var walkedOnce = false;
-					DateTime OutputWrote()
+					// a_fresh: walked now whatever the time since the last walk (a write in those seconds must never pass as quiet)
+					DateTime OutputWrote(bool a_fresh = false)
 					{
-						if (!walkedOnce || walked.Elapsed >= TimeSpan.FromSeconds(10)) {
+						if (a_fresh || !walkedOnce || walked.Elapsed >= TimeSpan.FromSeconds(10)) {
 							outputWrote = Files.NewestWrite(a_ctx.Mo2.ModDir(mod));
 							walked.Restart();
 							walkedOnce = true;
@@ -459,7 +460,9 @@ public sealed class PgPatcherStep : IStep
 								Uia.Press(ok);
 							}
 						}
-						return File.Exists(esp) && File.GetLastWriteTimeUtc(esp) > t0 && DateTime.UtcNow - OutputWrote() > TimeSpan.FromSeconds(60) ?
+						// quiet by the last walk: walked once more before it counts as done, so only a full quiet minute ends the step
+						var quiet = TimeSpan.FromSeconds(60);
+						return File.Exists(esp) && File.GetLastWriteTimeUtc(esp) > t0 && DateTime.UtcNow - OutputWrote() > quiet && DateTime.UtcNow - OutputWrote(true) > quiet ?
 							Waits.Poll.Done : Waits.Poll.Wait;
 					}, a_onIdle: () => File.Exists(esp) && File.GetLastWriteTimeUtc(esp) > t0);
 					a_ctx.Log.Detail("PGPatcher finished (a new PGPatcher.esp, its output quiet for a minute)");
