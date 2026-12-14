@@ -434,7 +434,12 @@ public static class NewSetupDialog
 		w.Content = fields;
 		// the keyboard on its first field, as the box opens (left alone, it stood on the bare window: a keyboard player had to Tab
 		// before anything could be typed)
-		w.Loaded += (_, _) => exe.Focus();
+		w.Loaded += (_, _) => {
+			// (never for the off-screen pictures: a keyboard focus asks Windows for its own focus, which activates the window)
+			if (!App.Headless) {
+				exe.Focus();
+			}
+		};
 		w.Closed += (_, _) => {
 			if (made != null) {
 				a_made(made, imported);

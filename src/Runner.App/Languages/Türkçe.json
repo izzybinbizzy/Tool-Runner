@@ -129,7 +129,6 @@
   "Delete {0}?": "{0} silinsin mi?",
   "Detailed": "Ayrıntılı",
   "DevBench is not enabled in this profile: this step is guided by hand.": "DevBench bu profilde etkin değil: bu adım yönergelerle elle yapılır.",
-  "DirAccess: put the ticked mods' Root folders into the game folder for the run's game starts": "DirAccess: işaretli modların Root klasörlerini çalıştırmanın oyun başlatmaları için oyun klasörüne koy",
   "Do not ask before adding an add-on, or when its file changes": "Bir eklenti eklenmeden önce ya da dosyası değiştiğinde sorma",
   "Do not close yet: {0}": "Henüz kapatmayın: {0}",
   "Do not start a run that will not fit on the disk (off: warn only)": "Diske sığmayacak bir çalıştırmayı başlatma (kapalı: yalnızca uyar)",

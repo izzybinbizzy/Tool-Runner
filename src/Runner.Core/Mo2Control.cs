@@ -293,9 +293,12 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		if (said == null) {
 			throw new StepFailedException($"Mod Organizer's companion did not read the lists back in within {CompanionRefresh.TotalMinutes:0} minutes - put the profile back, then switch off \"Keep Mod Organizer open\" in Settings");
 		}
+		if (said == "unkept") {
+			throw new StepFailedException("Mod Organizer's companion could not keep its ticks on disk before reading its lists in, so nothing was read in - check that Mod Organizer's plugins folder can be written, then run again from this step");
+		}
 		if (LostInReadBack(said) is { } lost) {
-			throw new StepFailedException($"Mod Organizer could not save a change made in it before the run went on ({lost}) - it shows why in its own window. " +
-				"Make the change again in Mod Organizer, then run again from this step");
+			throw new StepFailedException($"Mod Organizer could not save a change made in it before the run went on ({lost}) - it shows why in its own window, and the change is back in Mod Organizer. " +
+				"Let Mod Organizer save it (or close it), then run again from this step");
 		}
 		HeldOpen = false;
 	}

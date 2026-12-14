@@ -129,7 +129,6 @@
   "Delete {0}?": "Видалити {0}?",
   "Detailed": "Докладно",
   "DevBench is not enabled in this profile: this step is guided by hand.": "DevBench у цьому профілі не ввімкнено: цей крок робиться вручну за підказками.",
-  "DirAccess: put the ticked mods' Root folders into the game folder for the run's game starts": "DirAccess: розміщувати теки Root увімкнених модів у теці гри на час, коли запуск відкриває гру",
   "Do not ask before adding an add-on, or when its file changes": "Не питати перед додаванням доповнення і коли змінюється його файл",
   "Do not close yet: {0}": "Поки не закривайте: {0}",
   "Do not start a run that will not fit on the disk (off: warn only)": "Не починати запуск, який не вміститься на диску (вимк.: лише попереджати)",

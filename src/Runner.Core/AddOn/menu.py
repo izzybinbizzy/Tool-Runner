@@ -5,11 +5,13 @@ out, delete this file from Mod Organizer's plugins folder.
 
 It is also the companion: a run that keeps Mod Organizer open (an option) writes "ask <id>.txt" into this plugin's data folder, naming the instance and
 profile it runs on. Only that Mod Organizer answers. "ping" is answered at once; "refresh" reads the mod and plugin lists back in, without saving them
-first, and is answered when that is over; "refresh keep" does the same and answers "kept", or "lost <names>" when a tick Mod Organizer held
-before was gone after (a change of the player's its own write could not save); "set 1 <mod>" / "set 0 <mod>" switches that mod on or off in Mod Organizer itself (nothing written under it)
+first, and is answered when that is over; "refresh keep" keeps Mod Organizer's ticks on disk first, reads in, and answers "kept", or
+"lost <names>" when a tick it held before was gone after (a change of the player's its own write could not save) - that tick put back in
+Mod Organizer itself - or "unkept" when the ticks could not be kept (then nothing is read in); "set 1 <mod>" / "set 0 <mod>" switches that mod on or off in Mod Organizer itself (nothing written under it)
 and answers how the mod stands now and how it stood before ("set 1 was 0").
 """
 
+import json
 import os
 import subprocess
 import time
@@ -99,6 +101,22 @@ class Entry(mobase.IPluginTool):
         except Exception:
             return None
 
+    def _put_back(self, before, lost):
+        """each tick named in lost set again as it stood before, in Mod Organizer itself; True when every one reads back so"""
+        try:
+            mods = self._org.modList()
+            plugins = self._org.pluginList()
+            for key in lost:
+                kind, name = key.split(" ", 1)
+                if kind == "mod":
+                    mods.setActive(name, before[key])
+                else:
+                    plugins.setState(name, mobase.PluginState.ACTIVE if before[key] else mobase.PluginState.INACTIVE)
+            now = self._states()
+            return now is not None and all(now.get(k) == before[k] for k in lost)
+        except Exception:
+            return False
+
     def _mine(self, base, profile):
         here = os.path.normcase(os.path.normpath(self._org.basePath()))
         return here == os.path.normcase(os.path.normpath(base)) and profile == self._org.profileName()
@@ -131,8 +149,21 @@ class Entry(mobase.IPluginTool):
                     # change back out - said in the answer, so the run never writes over a change it would lose
                     keep = what == "refresh keep"
                     before = self._states() if keep else None
+                    # (kept on disk before the read-in, so a tick it takes out is never only in memory; a copy that cannot be
+                    # written means no read-in at all - the run stops, and nothing of Mod Organizer's changes)
+                    kept_file = os.path.join(self._folder(), f"kept {ask_id}.json")
+                    if before is not None:
+                        try:
+                            with open(kept_file + ".part", "w", encoding="utf-8") as f:
+                                json.dump(before, f)
+                            os.replace(kept_file + ".part", kept_file)
+                        except OSError:
+                            self._refreshing = None
+                            self._asked = None
+                            self._answer(ask_id, "unkept")
+                            return
 
-                    def finished(a_id=ask_id, a_keep=keep, a_before=before):
+                    def finished(a_id=ask_id, a_keep=keep, a_before=before, a_kept=kept_file):
                         # a refresh given up on (its run has gone) leaves no answer behind
                         if self._asked != a_id:
                             return
@@ -146,6 +177,13 @@ class Entry(mobase.IPluginTool):
                             self._answer(a_id, "unread")
                             return
                         lost = sorted(k for k, v in a_before.items() if after.get(k) != v)
+                        # a tick the read-in took out is put back in Mod Organizer itself (it saves it again on its own), and
+                        # the kept copy goes only once every one of them is back
+                        if not lost or self._put_back(a_before, lost):
+                            try:
+                                os.remove(a_kept)
+                            except OSError:
+                                pass
                         self._answer(a_id, "kept" if not lost else "lost " + "|".join(lost[:10]))
 
                     self._org.onNextRefresh(finished, False)

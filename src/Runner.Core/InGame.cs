@@ -420,7 +420,7 @@ public static partial class InGame
 	// would otherwise be the first to find it gone
 	internal static string Launcher(StepSettings a_s) => a_s.Str("launch_executable") ?? "SKSE";
 	// (a Root folder - a ticked mod's or overwrite's - can hold the loader: it comes into the game folder only as the game starts,
-	// and only when something puts it there - DirAccess, or Root Builder in Mod Organizer - at the very place the entry names)
+	// and only when Root Builder in Mod Organizer puts it there - at the very place the entry names)
 	internal static IEnumerable<Steps.Issue> CheckLauncher(Steps.CheckContext a_c, string a_step, StepSettings a_s)
 	{
 		var file = a_c.Mo2.Executable(Launcher(a_s))?.Binary;
@@ -429,7 +429,7 @@ public static partial class InGame
 
 	static bool PlacedAtStart(Steps.CheckContext a_c, string a_file)
 	{
-		if (!DirAccess.On(a_c.Setup) && !a_c.Mo2.RootBuilderOn) {
+		if (!a_c.Mo2.RootBuilderOn) {
 			return false;
 		}
 		var game = Path.GetFullPath(a_c.Mo2.GameDir);
@@ -437,12 +437,18 @@ public static partial class InGame
 		if (!Files.IsUnder(full, game)) {
 			return false;
 		}
+		var rel = Path.GetRelativePath(game, full);
 		try {
-			return DirAccess.Placed(a_c.Profile).ContainsKey(Path.GetRelativePath(game, full));
+			// the overwrite's Root folder, then the ticked mods'
+			return a_c.Profile.TickedInOrder().Select(m => Path.Combine(a_c.Mo2.ModDir(m), RootFolder)).Prepend(Path.Combine(a_c.Mo2.OverwriteDir, RootFolder))
+				.Any(r => File.Exists(Path.Combine(r, rel)));
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			return false;
 		}
 	}
+
+	// the folder of a mod Root Builder copies into the game folder
+	const string RootFolder = "Root";
 
 	// when the runner's own game ran on this profile, as UTC time spans (a step still going: up to now) - only those, never a
 	// whole run: a save the player makes while a tool step runs is still theirs

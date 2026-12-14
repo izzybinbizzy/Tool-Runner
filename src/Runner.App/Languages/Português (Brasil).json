@@ -129,7 +129,6 @@
   "Delete {0}?": "Excluir {0}?",
   "Detailed": "Detalhado",
   "DevBench is not enabled in this profile: this step is guided by hand.": "O DevBench não está ativado neste perfil: esta etapa é feita à mão, com orientação.",
-  "DirAccess: put the ticked mods' Root folders into the game folder for the run's game starts": "DirAccess: colocar as pastas Root dos mods marcados na pasta do jogo para as inicializações do jogo da execução",
   "Do not ask before adding an add-on, or when its file changes": "Não perguntar antes de adicionar um complemento nem quando o arquivo dele mudar",
   "Do not close yet: {0}": "Não feche ainda: {0}",
   "Do not start a run that will not fit on the disk (off: warn only)": "Não iniciar uma execução que não cabe no disco (desligado: só avisar)",

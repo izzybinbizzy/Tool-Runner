@@ -129,7 +129,6 @@
   "Delete {0}?": "Удалить {0}?",
   "Detailed": "Подробно",
   "DevBench is not enabled in this profile: this step is guided by hand.": "DevBench в этом профиле не включён: этот шаг делается вручную по подсказкам.",
-  "DirAccess: put the ticked mods' Root folders into the game folder for the run's game starts": "DirAccess: помещать папки Root включённых модов в папку игры на время запусков игры в прогоне",
   "Do not ask before adding an add-on, or when its file changes": "Не спрашивать перед добавлением дополнения и при изменении его файла",
   "Do not close yet: {0}": "Пока не закрывайте: {0}",
   "Do not start a run that will not fit on the disk (off: warn only)": "Не запускать прогон, который не поместится на диске (выкл.: только предупреждать)",

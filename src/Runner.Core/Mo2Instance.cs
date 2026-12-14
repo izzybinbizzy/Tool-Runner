@@ -27,7 +27,7 @@ public sealed partial class Mo2Instance
 	// where Mod Organizer keeps its global instances (the tests point it at a folder of their own)
 	public static Func<string> GlobalRoot { get; set; } = () => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ModOrganizer");
 	// Root Builder installed in this Mod Organizer and not switched off: it copies the ticked mods' Root folders into the game
-	// folder itself, so DirAccess is refused beside it
+	// folder itself when Mod Organizer starts the game (a launcher in a Root folder is found that way)
 	public bool RootBuilderOn { get; }
 	// the parts of Root Builder that put files into the game folder, by the names Mod Organizer's plugin list keeps them under
 	static readonly string[] RootBuilderParts = ["RootBuilder", "RootBuilder Autobuild", "RootBuilder Build Tool"];

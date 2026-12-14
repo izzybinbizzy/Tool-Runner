@@ -1002,9 +1002,6 @@ public static class SettingsPanel
 		work["boxWaitSeconds"] ??= 60;
 		Field(stack, apply, "Wait for an answer to a game pop-up that is left to the player (seconds)", work, "boxWaitSeconds", JsonValueKind.Number);
 		Field(stack, apply, "Allow writing into the game folder (only NGIO's grass cache needs it)", work, "gameFolderWrites", JsonValueKind.True);
-		// DirAccess: off unless asked for - it puts the ticked mods' Root files into the game folder for each game start of a step
-		work[DirAccess.SettingName] ??= false;
-		Field(stack, apply, "DirAccess: put the ticked mods' Root folders into the game folder for the run's game starts", work, DirAccess.SettingName, JsonValueKind.True);
 		// a mod that puts a window of its own in front of a game start (GameMods.cs); it matters only with that mod ticked
 		Choice(stack, apply, "Faster Archives' repack offer", work, FasterArchives.SettingName,
 			[("ask", "wait for a choice in its window"), ("skip", "skip it during the run (it asks in a normal game)")]);

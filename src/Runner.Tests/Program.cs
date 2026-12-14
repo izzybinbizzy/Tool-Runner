@@ -6854,18 +6854,21 @@ public static class Program
 				Equal("TR-303", RunnerErrors.Find(Loader().Single().Text)?.Code, "the game's starter is gone: said before the run");
 				Directory.CreateDirectory(Path.Combine(f.Mods, "Base Mod", "Root"));
 				File.WriteAllText(Path.Combine(f.Mods, "Base Mod", "Root", "skse64_loader.exe"), "");
-				Equal("TR-303", RunnerErrors.Find(Loader().Single().Text)?.Code, "in a ticked mod's Root folder with nothing to put it in the game folder (DirAccess off, no Root Builder): still gone");
-				s.Root[DirAccess.SettingName] = true;
-				Equal(0, Loader().Count, "in a ticked mod's Root folder with DirAccess on: nothing to say");
+				Equal("TR-303", RunnerErrors.Find(Loader().Single().Text)?.Code, "in a ticked mod's Root folder with nothing to put it in the game folder (no Root Builder): still gone");
+				// Root Builder in Mod Organizer puts it there as Mod Organizer starts the game (the check reads Mod Organizer again)
+				var rootBuilder = Path.Combine(f.Instance, "plugins", "rootbuilder");
+				Directory.CreateDirectory(rootBuilder);
+				context = new CheckContext { Setup = s, Mo2 = mo2(f), Profile = ProfileOf(f), States = ProfileOf(f).States() };
+				Equal(0, Loader().Count, "in a ticked mod's Root folder with Root Builder on: nothing to say");
 				File.Delete(Path.Combine(f.Mods, "Base Mod", "Root", "skse64_loader.exe"));
 				Directory.CreateDirectory(Path.Combine(f.Overwrite, "Root"));
 				File.WriteAllText(Path.Combine(f.Overwrite, "Root", "skse64_loader.exe"), "");
-				Equal(0, Loader().Count, "in overwrite's Root folder with DirAccess on: nothing to say either");
+				Equal(0, Loader().Count, "in overwrite's Root folder with Root Builder on: nothing to say either");
 				File.Delete(Path.Combine(f.Overwrite, "Root", "skse64_loader.exe"));
 				Directory.CreateDirectory(Path.Combine(f.Overwrite, "Root", "elsewhere"));
 				File.WriteAllText(Path.Combine(f.Overwrite, "Root", "elsewhere", "skse64_loader.exe"), "");
 				Equal("TR-303", RunnerErrors.Find(Loader().Single().Text)?.Code, "a file of that name that would land in another folder is not the starter");
-				s.Root.Remove(DirAccess.SettingName);
+				Directory.Delete(rootBuilder);
 				s.Root["steps"]![0]!["settings"]!["launch_executable"] = "No such entry";
 				s.Save();
 			}
@@ -11273,348 +11276,26 @@ public static class Program
 		}
 	}
 
-	// DirAccess: the ticked mods' Root files go into the game folder for a step's game starts (the first in the mod order wins,
-	// overwrite's above them, an unticked mod's never, a Root folder's Data never), a player's file there is kept and put back,
-	// an equal one left alone; when the step ends they come out, and what the game made meanwhile goes into the profile's own
-	// mod. Off unless the setup says so; after a crash Restore takes them out and keeps what the game made
-	static void T_DirAccessPutsRootFilesInForAStep()
+	// Root Builder read off Mod Organizer: installed and not switched off - its own setting, or every part of it that puts files in
+	// switched off in the plugin list, or Mod Organizer's Python plugins off - counts as on (a launcher in a Root folder is found
+	// through it)
+	static void T_RootBuilderIsReadFromModOrganizer()
 	{
 		using var f = new FakeMo2();
-		f.WriteSetup(("landscapefixer", new JsonObject()));
-		void Put(string a_path, string a_text)
-		{
-			Directory.CreateDirectory(Path.GetDirectoryName(a_path)!);
-			File.WriteAllText(a_path, a_text);
-		}
-		var loader = Path.Combine(f.Game, "skse64_loader.exe");
-		Put(Path.Combine(f.Mods, "Master Mod", "Root", "skse64_loader.exe"), "master");
-		Put(Path.Combine(f.Mods, "Base Mod", "Root", "skse64_loader.exe"), "base");
-		Put(Path.Combine(f.Mods, "Base Mod", "Root", "enbseries.ini"), "the preset's");
-		Put(Path.Combine(f.Mods, "Base Mod", "Root", "same.txt"), "same");
-		Put(Path.Combine(f.Mods, "Base Mod", "Root", "Data", "Never.esp"), "data");
-		Put(Path.Combine(f.Overwrite, "Root", "d3d11.dll"), "overwrite's");
-		Put(Path.Combine(f.Mods, "Not Ticked", "Root", "other.dll"), "unticked");
-		Put(Path.Combine(f.Game, "enbseries.ini"), "the player's");
-		Put(Path.Combine(f.Game, "same.txt"), "same");
-		var ctx = StepContext(f, "landscapefixer");
-		using (ctx.Log) {
-			DirAccess.Apply(ctx);
-			Check(!File.Exists(loader) && ctx.DirAccessBefore == null, "off unless the setup switches it on: nothing put in");
-			Check(DirAccess.Check(ctx.Setup, ctx.Profile) is { Blocking: false } note && note.Text.Contains("Base Mod", StringComparison.Ordinal), "and the check names the ticked mods that hold a Root folder");
-		}
-		var json = JsonNode.Parse(File.ReadAllText(f.SetupFile))!.AsObject();
-		json[DirAccess.SettingName] = true;
-		File.WriteAllText(f.SetupFile, json.ToJsonString());
-		ctx = StepContext(f, "landscapefixer");
-		using (ctx.Log) {
-			Equal(null, DirAccess.Check(ctx.Setup, ctx.Profile), "on: nothing to say");
-			var checkContext = new CheckContext { Setup = ctx.Setup, Mo2 = ctx.Mo2, Profile = ctx.Profile, States = ctx.Profile.States() };
-			Check(StepKit.CheckExecutable(checkContext, "landscapefixer", "SKSE").Any(), "a program only a Root folder brings is not there for a tool: Root files go in for game starts alone");
-			DirAccess.Apply(ctx);
-			Equal("master", File.ReadAllText(loader), "the first ticked mod in the order wins");
-			Equal("the preset's", File.ReadAllText(Path.Combine(f.Game, "enbseries.ini")), "the mod's file stands in for this step");
-			Equal("overwrite's", File.ReadAllText(Path.Combine(f.Game, "d3d11.dll")), "overwrite's Root too");
-			Check(!File.Exists(Path.Combine(f.Game, "other.dll")), "an unticked mod's Root is not used");
-			Check(!File.Exists(Path.Combine(f.Game, "Data", "Never.esp")), "the game's Data folder is never written");
-			Check(!ctx.DirAccessFiles.Contains(Path.Combine(f.Game, "same.txt"), StringComparer.OrdinalIgnoreCase), "an equal file is left alone");
-			Put(Path.Combine(f.Game, "made by the game.log"), "the game's");
-			Put(Path.Combine(f.Game, "Logs", "new.txt"), "in a new folder");
-			Put(Path.Combine(f.Game, "same.txt"), "same, and changed by the game");
-			DirAccess.PutBack(ctx);
-			Check(ctx.Journal.Notes.Any(n => n.Contains("same.txt", StringComparison.Ordinal) && !n.Contains("enbseries.ini", StringComparison.Ordinal)), "a file the game changed is named, one put in and out is not: " + string.Join(" | ", ctx.Journal.Notes));
-			Equal("same, and changed by the game", File.ReadAllText(Path.Combine(f.Game, "same.txt")), "the game's own change stays in the game folder");
-			Put(Path.Combine(f.Game, "same.txt"), "same");
-			Check(!File.Exists(loader) && !File.Exists(Path.Combine(f.Game, "d3d11.dll")), "the files put in are out again");
-			Equal("the player's", File.ReadAllText(Path.Combine(f.Game, "enbseries.ini")), "the player's own file is back");
-			Equal("same", File.ReadAllText(Path.Combine(f.Game, "same.txt")), "the equal file stays");
-			var mod = Path.Combine(f.Mods, DirAccess.ModName("Test"), "Root");
-			Equal("the game's", File.ReadAllText(Path.Combine(mod, "made by the game.log")), "what the game made is kept in the profile's own mod");
-			Equal("in a new folder", File.ReadAllText(Path.Combine(mod, "Logs", "new.txt")), "a folder of it too");
-			Check(!File.Exists(Path.Combine(f.Game, "made by the game.log")) && !Directory.Exists(Path.Combine(f.Game, "Logs")), "and nothing of it stays in the game folder");
-			Check(!f.Text("modlist.txt").Contains(DirAccess.ModName("Test"), StringComparison.Ordinal), "its mod list is not written mid-step");
-			Check(!Profile.MadeByUs(File.ReadAllText(Path.Combine(f.Mods, DirAccess.ModName("Test"), "meta.ini"))), "nor is the mod marked as a run's output");
-
-			// a crash between the two: the put-back of the kept files and Restore's sweep. The stop is the record's last mark
-			DirAccess.Apply(ctx);
-			Equal("master", File.ReadAllText(loader), "in again for the next step");
-			Put(Path.Combine(f.Game, "late.txt"), "after the crash");
-			ctx.DirAccessBeat!.Dispose();
-			var record = Path.Combine(ctx.BackupFolder, "dir access", "game folder before.txt");
-			var stoppedAt = File.GetLastWriteTimeUtc(record);
-			Check(StepKit.PutFilesBack(ctx).Count == 0 && !File.Exists(loader), "the kept files' put-back takes them out");
-			var later = Path.Combine(f.Game, "the player's later.dll");
-			Put(later, "put there a moment after the crash");
-			File.SetCreationTimeUtc(later, stoppedAt + DirAccess.Beat + TimeSpan.FromSeconds(1));
-			Check(DirAccess.Pending(ctx), "the record says a sweep is owed");
-			DirAccess.Restore(ctx);
-			Equal("after the crash", File.ReadAllText(Path.Combine(mod, "late.txt")), "and Restore keeps what the game made");
-			Check(!File.Exists(Path.Combine(f.Game, "late.txt")), "out of the game folder");
-			Equal("put there a moment after the crash", File.ReadAllText(later), "a file that came after the run's last mark is not the run's: it stays");
-			Check(!DirAccess.Pending(ctx), "nothing owed after it");
-			DirAccess.Restore(ctx);
-			Equal("the player's", File.ReadAllText(Path.Combine(f.Game, "enbseries.ini")), "a second Restore finds nothing more to do");
-			Check(File.Exists(later), "and leaves the player's file alone");
-			File.Delete(later);
-			// (a run that starts again has a state of its own)
-			ctx.DirAccessBefore = null;
-			ctx.DirAccessFiles.Clear();
-			ctx.DirAccessBeat = null;
-
-			// while the Root files are out the run marks its record, and stops when they come out
-			var beat = DirAccess.Beat;
-			DirAccess.Beat = TimeSpan.FromMilliseconds(50);
-			try {
-				DirAccess.Apply(ctx);
-				File.SetLastWriteTimeUtc(record, DateTime.UtcNow - TimeSpan.FromMinutes(5));
-				Thread.Sleep(500);
-				Check(File.GetLastWriteTimeUtc(record) > DateTime.UtcNow - TimeSpan.FromMinutes(1), "the record's time is marked while a step runs");
-				DirAccess.PutBack(ctx);
-				Check(ctx.DirAccessBeat == null && !DirAccess.Pending(ctx), "and no longer once the step's files are out");
-			} finally {
-				DirAccess.Beat = beat;
-			}
-
-			// a step whose sweep cannot move a file: the step's state goes all the same, the record stays owed, and the next step's
-			// end takes what it could not move with its own
-			DirAccess.Apply(ctx);
-			var held = Path.Combine(f.Game, "held.log");
-			Put(held, "held open");
-			using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.Read)) {
-				Throws<IOException>(() => DirAccess.PutBack(ctx), "a file held open stops the sweep");
-			}
-			Check(ctx.DirAccessBefore == null && ctx.DirAccessFiles.Count == 0 && ctx.DirAccessBeat == null, "and the step's state is gone all the same");
-			Check(DirAccess.Pending(ctx), "while its sweep stays owed");
-			var between = Path.Combine(f.Game, "the player's between.ini");
-			Put(between, "put there between the steps");
-			File.SetCreationTimeUtc(between, File.GetLastWriteTimeUtc(record) + DirAccess.Beat + TimeSpan.FromSeconds(1));
-			DirAccess.Apply(ctx);
-			Equal("master", File.ReadAllText(loader), "so the next step's game start has the Root files");
-			DirAccess.PutBack(ctx);
-			Check(!File.Exists(loader), "and its put-back takes them out");
-			Equal("held open", File.ReadAllText(Path.Combine(mod, "held.log")), "with what the step before could not move");
-			Check(!File.Exists(held) && !DirAccess.Pending(ctx), "nothing of it left, nothing owed");
-			Equal("put there between the steps", File.ReadAllText(between), "a file put into the game folder between the steps is not the run's: it stays");
-			File.Delete(between);
-
-			// a file that comes into the game folder after the step's end, while its files are still being put back, stays
-			DirAccess.Apply(ctx);
-			var meanwhile = Path.Combine(f.Game, "the player's meanwhile.ini");
-			Put(meanwhile, "put there during the put-back");
-			File.SetCreationTimeUtc(meanwhile, DateTime.UtcNow + TimeSpan.FromMinutes(1));
-			DirAccess.PutBack(ctx);
-			Check(File.Exists(meanwhile) && !DirAccess.Pending(ctx), "it is the player's: not moved, nothing owed");
-			File.Delete(meanwhile);
-
-			// a sweep owed at the run's end is tried again against its own record (Runner.Finish, then Restore)
-			DirAccess.Apply(ctx);
-			var held2 = Path.Combine(f.Game, "held again.log");
-			Put(held2, "held at the step's end");
-			using (new FileStream(held2, FileMode.Open, FileAccess.Read, FileShare.Read)) {
-				Throws<IOException>(() => DirAccess.PutBack(ctx), "held at the step's end");
-			}
-			DirAccess.Restore(ctx);
-			Equal("held at the step's end", File.ReadAllText(Path.Combine(mod, "held again.log")), "moved once it is free");
-			Check(!DirAccess.Pending(ctx), "and nothing is owed");
-
-			// marks the beat missed: the step's end is the record's last mark, so the retry still takes what the step's game made
-			// after the last beat, and nothing made later
-			DirAccess.Apply(ctx);
-			ctx.DirAccessBeat!.Dispose();
-			ctx.DirAccessBeat = null;
-			File.SetLastWriteTimeUtc(record, DateTime.UtcNow - TimeSpan.FromMinutes(5));
-			var unmarked = Path.Combine(f.Game, "made after a missed mark.log");
-			Put(unmarked, "made by the step's game");
-			using (new FileStream(unmarked, FileMode.Open, FileAccess.Read, FileShare.Read)) {
-				Throws<IOException>(() => DirAccess.PutBack(ctx), "held at the step's end too");
-			}
-			Check(File.GetLastWriteTimeUtc(record) > DateTime.UtcNow - TimeSpan.FromMinutes(1), "the step's end is marked on the record");
-			var afterEnd = Path.Combine(f.Game, "the player's after the step.ini");
-			Put(afterEnd, "put there after the step");
-			// (two seconds after it: well within a beat of the step's end)
-			File.SetCreationTimeUtc(afterEnd, DateTime.UtcNow + TimeSpan.FromSeconds(2));
-			DirAccess.Restore(ctx);
-			Equal("made by the step's game", File.ReadAllText(Path.Combine(mod, "made after a missed mark.log")), "the run's end moves what the step's game made");
-			Equal("put there after the step", File.ReadAllText(afterEnd), "and leaves what came after the step's end");
-			File.Delete(afterEnd);
-
-			// the final save's game starts after the run's record says finished: the record says a sweep may be owed before the
-			// game starts, even when every Root file stands there already and nothing is kept
-			var standing = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-			foreach (var (rel, src) in DirAccess.Placed(ctx.Profile)) {
-				var dst = Path.Combine(f.Game, rel);
-				standing[dst] = File.Exists(dst) ? File.ReadAllText(dst) : null;
-				Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
-				File.Copy(src, dst, true);
-			}
-			var keptBefore = ctx.Journal.Kept.Count;
-			ctx.Journal.InGameAfter = true;
-			ctx.Journal.NeedsRestore = false;
-			DirAccess.Apply(ctx);
-			Check(ctx.Journal.Kept.Count == keptBefore && ctx.Journal.NeedsRestore, "Restore is on offer while the final save's game runs, with nothing kept");
-			DirAccess.PutBack(ctx);
-			ctx.Journal.InGameAfter = false;
-			ctx.Journal.NeedsRestore = false;
-			foreach (var (dst, text) in standing) {
-				if (text == null) {
-					File.Delete(dst);
-				} else {
-					File.WriteAllText(dst, text);
-				}
-			}
-
-			// a placed file that would not come out stays the run's to put back: never swept into the mod
-			DirAccess.Apply(ctx);
-			ctx.DirAccessBeat!.Dispose();
-			ctx.DirAccessBeat = null;
-			using (new FileStream(loader, FileMode.Open, FileAccess.Read, FileShare.Read)) {
-				Check(StepKit.PutFilesBack(ctx).Count > 0, "the loader is held");
-				DirAccess.Restore(ctx);
-				Check(File.Exists(loader) && !File.Exists(Path.Combine(mod, "skse64_loader.exe")), "and the sweep leaves it for the put-back");
-			}
-			Check(StepKit.PutFilesBack(ctx).Count == 0 && !File.Exists(loader), "which takes it out once it is free");
-			ctx.DirAccessBefore = null;
-			ctx.DirAccessFiles.Clear();
-
-			// Mod Organizer's or this program's folders inside the game folder get no Root file; a folder that holds the game
-			// (a Wabbajack list's Mod Organizer) is no such folder
-			var profileFile = Path.Combine("MO2", "profiles", "Test", "modlist.txt");
-			Put(Path.Combine(f.Mods, "Base Mod", "Root", profileFile), "a mod's copy");
-			Check(!DirAccess.Placed(ctx.Profile, [Path.Combine(f.Game, "MO2")]).ContainsKey(profileFile), "nothing goes into Mod Organizer's folders");
-			Check(DirAccess.Placed(ctx.Profile, [f.Root]).ContainsKey("skse64_loader.exe"), "while a folder around the game keeps nothing out");
-			File.Delete(Path.Combine(f.Mods, "Base Mod", "Root", profileFile));
-
-			// a folder link inside a Root folder is not gone into: its files stand somewhere else
-			var elsewhere = Path.Combine(f.Root, "elsewhere");
-			Put(Path.Combine(elsewhere, "outside.dll"), "not the mod's");
-			Junction(Path.Combine(f.Mods, "Base Mod", "Root", "linked"), elsewhere);
-			Check(!DirAccess.Placed(ctx.Profile).ContainsKey(Path.Combine("linked", "outside.dll")), "a link's files are not placed");
-			Directory.Delete(Path.Combine(f.Mods, "Base Mod", "Root", "linked"));
-			// nor is a Root folder that is a link itself; a mod whose own folder is one is the mod all the same
-			var linkedMod = Path.Combine(f.Mods, "Base Mod");
-			var rootThere = Path.Combine(linkedMod, "Root");
-			MoveDir(rootThere, rootThere + " aside");
-			Junction(rootThere, elsewhere);
-			Check(!DirAccess.Placed(ctx.Profile).ContainsKey("outside.dll"), "a linked Root folder's files are not placed");
-			Directory.Delete(rootThere);
-			MoveDir(rootThere + " aside", rootThere);
-			MoveDir(linkedMod, linkedMod + " aside");
-			Junction(linkedMod, linkedMod + " aside");
-			Check(DirAccess.Placed(ctx.Profile).ContainsKey("skse64_loader.exe"), "a linked mod's Root files are");
-			Directory.Delete(linkedMod);
-			MoveDir(linkedMod + " aside", linkedMod);
-			// a link far down a file's way is a link all the same (past the 47 folders a split by count would stop at)
-			var deep = Path.Combine(f.Root, "deep");
-			var way = Path.Combine([.. Enumerable.Repeat("d", 48)]);
-			Directory.CreateDirectory(Path.Combine(deep, way));
-			Junction(Path.Combine(deep, way, "linked"), elsewhere);
-			Check(Files.ThroughLink(deep, Path.Combine(way, "linked", "x.ini")), "a link 49 folders down is seen");
-			Check(!Files.ThroughLink(deep, Path.Combine(way, "plain", "x.ini")), "and a plain way that deep is none");
-			Directory.Delete(Path.Combine(deep, way, "linked"));
-
-			// a folder link on the way: nothing is put into the game folder through one, and nothing the game made is moved into
-			// the profile's mod through one - that sweep stays owed until the link is gone
-			var away = Path.Combine(f.Root, "away");
-			var awayToo = Path.Combine(f.Root, "away too");
-			Directory.CreateDirectory(away);
-			Directory.CreateDirectory(awayToo);
-			Junction(Path.Combine(f.Game, "presets"), away);
-			Put(Path.Combine(f.Mods, "Base Mod", "Root", "presets", "x.ini"), "the mod's");
-			Directory.CreateDirectory(mod);
-			Junction(Path.Combine(mod, "made"), awayToo);
-			DirAccess.Apply(ctx);
-			Check(!File.Exists(Path.Combine(away, "x.ini")) && File.Exists(loader), "a Root file is not written through a folder link in the game folder, the others are");
-			var made = Path.Combine(f.Game, "made", "new.txt");
-			Put(made, "the game's");
-			Throws<IOException>(() => DirAccess.PutBack(ctx), "a link in the mod stops the sweep");
-			Check(File.Exists(made) && !File.Exists(Path.Combine(awayToo, "new.txt")) && DirAccess.Pending(ctx), "the file stays in the game folder, owed");
-			Check(!File.Exists(loader), "while the Root files are out again");
-			Directory.Delete(Path.Combine(mod, "made"));
-			DirAccess.Restore(ctx);
-			Check(!File.Exists(made) && File.Exists(Path.Combine(mod, "made", "new.txt")) && !DirAccess.Pending(ctx), "with the link gone, Restore moves it into the mod");
-			Directory.Delete(Path.Combine(f.Game, "presets"));
-			Directory.Delete(Path.Combine(f.Mods, "Base Mod", "Root", "presets"), true);
-			Directory.Delete(Path.Combine(mod, "made"), true);
-
-			// the mod's own folder a link: the same
-			var modFolder = Path.GetDirectoryName(mod)!;
-			var whole = modFolder + " aside";
-			MoveDir(modFolder, whole);
-			Junction(modFolder, awayToo);
-			DirAccess.Apply(ctx);
-			Put(made, "the game's");
-			Throws<IOException>(() => DirAccess.PutBack(ctx), "the mod's own folder a link stops the sweep");
-			Check(File.Exists(made) && !Directory.EnumerateFileSystemEntries(awayToo).Any() && DirAccess.Pending(ctx), "nothing is moved through it, the sweep stays owed");
-			Directory.Delete(modFolder);
-			MoveDir(whole, modFolder);
-			DirAccess.Restore(ctx);
-			Check(!File.Exists(made) && File.Exists(Path.Combine(mod, "made", "new.txt")), "with the mod's folder back, Restore moves it there");
-			Directory.Delete(Path.Combine(mod, "made"), true);
-
-			// the whole mods folder kept on another disk through a link: every mod stands there, this one too, so the sweep is done
-			var modsAway = f.Mods + " away";
-			MoveDir(f.Mods, modsAway);
-			Junction(f.Mods, modsAway);
-			DirAccess.Apply(ctx);
-			Put(made, "the game's");
-			DirAccess.PutBack(ctx);
-			Check(!File.Exists(made) && !DirAccess.Pending(ctx) && File.Exists(Path.Combine(modsAway, DirAccess.ModName("Test"), "Root", "made", "new.txt")), "a linked mods folder is the mods folder: the file is in the mod, nothing owed");
-			Directory.Delete(f.Mods);
-			MoveDir(modsAway, f.Mods);
-			Directory.Delete(Path.Combine(mod, "made"), true);
-
-			// Mod Organizer, or this program's data, kept inside the game folder: never looked at
-			var inside = Path.Combine(f.Game, "MO2");
-			Put(Path.Combine(inside, "overwrite", "tool output.esp"), "a tool's");
-			Check(!DirAccess.Look(f.Game, [inside]).Any(r => r.StartsWith("MO2", StringComparison.OrdinalIgnoreCase)), "a skipped folder is neither looked into nor listed");
-			Check(DirAccess.Look(f.Game).Contains(Path.Combine("MO2", "overwrite", "tool output.esp")), "while one not skipped is");
-			Directory.Delete(inside, true);
-		}
-	}
-
-	// Root Builder copies the Root folders into the game folder itself: with it on in Mod Organizer, a setup with DirAccess on is
-	// refused at the check and its step puts nothing in; Root Builder switched off (its plugin list, or its own setting), or
-	// DirAccess off, and nothing is said about it
-	static void T_DirAccessIsRefusedBesideRootBuilder()
-	{
-		using var f = new FakeMo2();
-		f.WriteSetup(("landscapefixer", new JsonObject()));
-		var json = JsonNode.Parse(File.ReadAllText(f.SetupFile))!.AsObject();
-		json[DirAccess.SettingName] = true;
-		File.WriteAllText(f.SetupFile, json.ToJsonString());
-		Directory.CreateDirectory(Path.Combine(f.Mods, "Base Mod", "Root"));
-		File.WriteAllText(Path.Combine(f.Mods, "Base Mod", "Root", "skse64_loader.exe"), "base");
 		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
 		var plain = File.ReadAllText(ini);
 		Check(!Mo2Instance.Load(f.Exe, f.Instance).RootBuilderOn, "no Root Builder in the plugins folder: not on");
 		Directory.CreateDirectory(Path.Combine(f.Instance, "plugins", "rootbuilder"));
 		Check(Mo2Instance.Load(f.Exe, f.Instance).RootBuilderOn, "installed and never switched: on (its own default)");
-		var ctx = StepContext(f, "landscapefixer");
-		using (ctx.Log) {
-			Check(DirAccess.Check(ctx.Setup, ctx.Profile) is { Blocking: true } refusal && refusal.Text == DirAccess.RootBuilderRefusal, "the check stops the start, naming Root Builder");
-			Equal("TR-332", RunnerErrors.Find(DirAccess.RootBuilderRefusal)?.Code, "and the refusal comes with what to do");
-			Throws<StepFailedException>(() => DirAccess.Apply(ctx), "a step started anyway puts nothing in");
-			Check(!File.Exists(Path.Combine(f.Game, "skse64_loader.exe")) && ctx.DirAccessBefore == null && !DirAccess.Pending(ctx), "nothing written, nothing on record");
-		}
 		foreach (var (off, why) in new[] {
 			("[PluginPersistance]\r\nRootBuilder\\enabled=false\r\nRootBuilder%20Autobuild\\enabled=false\r\nRootBuilder%20Build%20Tool\\enabled=false\r\n", "every part that puts files in switched off in the plugin list"),
 			("[Plugins]\r\nRootBuilder\\enabled=false\r\n", "switched off by its own setting"),
 			("[PluginPersistance]\r\nPython%20Proxy\\enabled=false\r\n", "Mod Organizer's Python plugins switched off") }) {
 			File.WriteAllText(ini, plain + off);
 			Check(!Mo2Instance.Load(f.Exe, f.Instance).RootBuilderOn, why + ": not on");
-			ctx = StepContext(f, "landscapefixer");
-			using (ctx.Log) {
-				Equal(null, DirAccess.Check(ctx.Setup, ctx.Profile), why + ": nothing to say");
-			}
 		}
 		File.WriteAllText(ini, plain + "[PluginPersistance]\r\nRootBuilder\\enabled=false\r\nRootBuilder%20Build%20Tool\\enabled=false\r\n");
 		Check(Mo2Instance.Load(f.Exe, f.Instance).RootBuilderOn, "its Autobuild still on: on");
-		File.WriteAllText(ini, plain);
-		json[DirAccess.SettingName] = false;
-		File.WriteAllText(f.SetupFile, json.ToJsonString());
-		ctx = StepContext(f, "landscapefixer");
-		using (ctx.Log) {
-			Check(DirAccess.Check(ctx.Setup, ctx.Profile) is { Blocking: false } note && !note.Text.Contains("Root Builder", StringComparison.Ordinal), "DirAccess off: only the usual note, Root Builder not named");
-		}
 	}
 
 	// AnvilLOD takes DynDOLOD's place: found like any tool, its step made by New setup - switched off where DynDOLOD is there
@@ -12530,7 +12211,7 @@ public static class Program
 				    def __init__(self): pass
 				mobase.IPluginTool = IPluginTool
 				mobase.ModState = types.SimpleNamespace(ACTIVE=2)
-				mobase.PluginState = types.SimpleNamespace(ACTIVE=2)
+				mobase.PluginState = types.SimpleNamespace(ACTIVE=2, INACTIVE=1)
 				mobase.VersionInfo = lambda *a: a
 				sys.modules["mobase"] = mobase
 				ns = {"__name__": "menu"}
@@ -12572,10 +12253,12 @@ public static class Program
 				    def __init__(self, s): self.s = s
 				    def allMods(self): return list(self.s)
 				    def state(self, m): return 2 if self.s[m] else 0
+				    def setActive(self, m, on): self.s[m] = on
 				class Plugs:
 				    def __init__(self, s): self.s = s
 				    def pluginNames(self): return list(self.s)
 				    def state(self, p): return 2 if self.s[p] else 1
+				    def setState(self, p, st): self.s[p] = st == 2
 				org.mods, org.plugs = {"A": True, "B": False}, {"A.esp": True}
 				org.modList = lambda: Mods(org.mods)
 				org.pluginList = lambda: Plugs(org.plugs)
@@ -12589,6 +12272,15 @@ public static class Program
 				org.mods["A"] = False
 				org.later[-1]()
 				assert done("l") == "lost mod A", "a tick taken back out is named (%r)" % done("l")
+				assert org.mods["A"] is True, "and put back in Mod Organizer itself"
+				assert not [n for n in os.listdir(d) if n.startswith("kept ")], "the copy kept on disk goes once the tick is back"
+				org.plugs["A.esp"] = True
+				ask("p", "refresh keep")
+				e._look()
+				assert [n for n in os.listdir(d) if n.startswith("kept ")], "the ticks are on disk before the read-in"
+				org.plugs["A.esp"] = False
+				org.later[-1]()
+				assert done("p") == "lost plugin A.esp" and org.plugs["A.esp"] is True, "a plugin's tick too (%r)" % done("p")
 				org.modList = lambda: (_ for _ in ()).throw(RuntimeError("no list"))
 				ask("m", "refresh keep")
 				e._look()

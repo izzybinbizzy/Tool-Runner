@@ -129,7 +129,6 @@
   "Delete {0}?": "删除 {0}？",
   "Detailed": "详细",
   "DevBench is not enabled in this profile: this step is guided by hand.": "此配置文件中未启用 DevBench：此步骤按引导手动完成。",
-  "DirAccess: put the ticked mods' Root folders into the game folder for the run's game starts": "DirAccess：在运行的游戏启动期间，将已勾选模组的 Root 文件夹放入游戏文件夹",
   "Do not ask before adding an add-on, or when its file changes": "添加附加组件前或其文件变化时不再询问",
   "Do not close yet: {0}": "请先不要关闭：{0}",
   "Do not start a run that will not fit on the disk (off: warn only)": "磁盘空间不足时不启动运行（关闭：仅警告）",

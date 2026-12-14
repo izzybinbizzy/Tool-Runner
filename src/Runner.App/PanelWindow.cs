@@ -97,6 +97,10 @@ public sealed class PanelWindow : Window
 	// as a control already holding it. Tried again when the window is activated, in case it was not yet when this ran
 	public void TakeKeyboard(Action? a_first = null)
 	{
+		// (never for the off-screen pictures: a keyboard focus asks Windows for its own focus, which activates the window)
+		if (App.Headless) {
+			return;
+		}
 		void Take()
 		{
 			a_first?.Invoke();
