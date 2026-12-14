@@ -96,16 +96,6 @@ public static class Reports
 		return o;
 	}
 
-	public static JsonObject Updates(Setup a_setup, IReadOnlyList<ToolUpdates.Result> a_rows)
-	{
-		var o = Head("updates", a_setup.Name);
-		o["anyNewer"] = a_rows.Any(r => r.Newer);
-		o["tools"] = new JsonArray([.. a_rows.Select(r => (JsonNode?)new JsonObject {
-			["step"] = r.Step, ["tool"] = r.Tool, ["yours"] = r.Yours, ["newest"] = r.Newest, ["newer"] = r.Newer, ["page"] = r.Page, ["problem"] = r.Problem,
-		})]);
-		return o;
-	}
-
 	// a_looked: how many new changes a look just noted (null = no look was asked for, or none could be made while a run goes)
 	public static JsonObject Changes(Setup a_setup, DateTime? a_since, int? a_looked, IEnumerable<Mo2Changes.Change> a_newestFirst)
 	{

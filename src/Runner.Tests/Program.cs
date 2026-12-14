@@ -663,10 +663,6 @@ public static class Program
 		Check(KnownBoxes.Describe(new BoxSeen("x.exe", false, "T", new string('a', 400), [])).EndsWith("a ...", StringComparison.Ordinal), "a long text cut short");
 		// a plugin by its ending, in any letter case
 		Check(Plugins.IsPlugin("Skyrim.ESM") && Plugins.IsPlugin("Patch.esl") && !Plugins.IsPlugin("Patch.esp.bak") && !Plugins.IsPlugin("esp"), "a plugin is known by its ending");
-		// the download's name as GitHub lists it: its spaces made dots
-		Check(ProgramUpdate.SameAssetName("Tool.Runner.1.1.zip", "Tool Runner 1.1.zip"), "GitHub's dots for spaces");
-		Check(!ProgramUpdate.SameAssetName(null, "Tool Runner 1.1.zip") && !ProgramUpdate.SameAssetName("Tool.Runner.1.2.zip", "Tool Runner 1.1.zip"),
-			"no name listed, or another version's");
 		Equal(BoxMove.Name, KnownBoxes.Judge(new BoxSeen("TexGenx64.exe", false, "TexGen", "Exit TexGen?", ["Yes", "No"]), true).Move, "a tool's own box is only named, whatever the setup says about the game's");
 
 		pressed.Clear();
@@ -4956,29 +4952,21 @@ public static class Program
 		}
 	});
 
-	// a tool's version on its page against the player's copy, written the many ways tools write them
+	// a tool's version against another (the proven one, the player's copy), written the many ways tools write them
 	static void T_ToolVersionsCompare()
 	{
-		Check(!ToolUpdates.IsNewer("2.3.1.0", "2.3.1"), "2.3.1.0 = 2.3.1");
-		Check(!ToolUpdates.IsNewer("5.0.0.0b-", "5.0.0-beta"), "5.0.0.0b- = 5.0.0-beta");
-		Check(!ToolUpdates.IsNewer("3.0.0.217", "Alpha-217"), "DynDOLOD's file version 3.0.0.217 = its page's Alpha-217");
-		Check(ToolUpdates.IsNewer("3.0.0.217", "Alpha-218"), "Alpha-218 is newer");
-		Check(ToolUpdates.IsNewer("1.0.4.0", "1.0.6"), "1.0.6 is newer than 1.0.4");
-		Check(!ToolUpdates.IsNewer("0.2.54.0", "0.2.11"), "an older number on the page is not newer");
-		Check(!ToolUpdates.IsNewer("", "1.0"), "no version of ours: never called newer");
-		Check(ToolUpdates.IsNewer("1.9.2", "2.0"), "2.0 (its zero trimmed) is newer than 1.9.2");
-		Check(!ToolUpdates.IsNewer("2.1.0", "2.0"), "2.0 is not newer than 2.1.0");
-		Check(ToolUpdates.IsNewer("1.1.2", "1.2"), "1.2 is newer than 1.1.2, though its numbers end it");
-		Check(ToolUpdates.IsNewer("1.2.1", "2.1"), "2.1 is newer than 1.2.1");
-		Check(!ToolUpdates.IsNewer("1.2", "1.1.2"), "and 1.1.2 is not newer than 1.2");
-		// the line under the rows counts every tool a row names (TexGen and DynDOLOD share one row)
-		var both = new ToolUpdates.Result("texgen", "TexGen / DynDOLOD", "3.0", "", false, "page", "could not ask its page: x", 2);
-		var one = new ToolUpdates.Result("pgpatcher", "PGPatcher", "1.0", "1.0", false, "page2", null);
-		Check(ToolUpdates.Summary([both, one]).StartsWith("2 tool(s) could not be checked", StringComparison.Ordinal), "a shared row's two tools both counted: " + ToolUpdates.Summary([both, one]));
-		Check(ToolUpdates.Summary([both with { Problem = null, Newer = true }, one]).StartsWith("2 tool(s) have a newer version", StringComparison.Ordinal), "both tools of a shared row newer");
-		Equal("Every tool is up to date.", ToolUpdates.Summary([one]), "nothing newer, nothing unchecked");
-		Check(ToolUpdates.SummaryParts([both, one]) is (var withPlace, 2) && withPlace.Contains("{0}", StringComparison.Ordinal) && ToolUpdates.SummaryParts([one]).Count == null,
-			"the same summary with a place for its number, for the window's language");
+		Check(!ToolInfo.IsNewer("2.3.1.0", "2.3.1"), "2.3.1.0 = 2.3.1");
+		Check(!ToolInfo.IsNewer("5.0.0.0b-", "5.0.0-beta"), "5.0.0.0b- = 5.0.0-beta");
+		Check(!ToolInfo.IsNewer("3.0.0.217", "Alpha-217"), "DynDOLOD's file version 3.0.0.217 = its page's Alpha-217");
+		Check(ToolInfo.IsNewer("3.0.0.217", "Alpha-218"), "Alpha-218 is newer");
+		Check(ToolInfo.IsNewer("1.0.4.0", "1.0.6"), "1.0.6 is newer than 1.0.4");
+		Check(!ToolInfo.IsNewer("0.2.54.0", "0.2.11"), "an older number on the page is not newer");
+		Check(!ToolInfo.IsNewer("", "1.0"), "no version of ours: never called newer");
+		Check(ToolInfo.IsNewer("1.9.2", "2.0"), "2.0 (its zero trimmed) is newer than 1.9.2");
+		Check(!ToolInfo.IsNewer("2.1.0", "2.0"), "2.0 is not newer than 2.1.0");
+		Check(ToolInfo.IsNewer("1.1.2", "1.2"), "1.2 is newer than 1.1.2, though its numbers end it");
+		Check(ToolInfo.IsNewer("1.2.1", "2.1"), "2.1 is newer than 1.2.1");
+		Check(!ToolInfo.IsNewer("1.2", "1.1.2"), "and 1.1.2 is not newer than 1.2");
 	}
 
 	// the settings a tool's own window wrote: found, kept, put in place for a run and put back after
@@ -5495,7 +5483,7 @@ public static class Program
 		Directory.CreateDirectory(Path.GetDirectoryName(java)!);
 		File.WriteAllText(java, "");
 		File.WriteAllText(ini, ToolFinder.WithExecutable(File.ReadAllText(ini), "Java Tool", java, ""));
-		Equal("", ToolUpdates.Yours(Mo2Instance.Load(f.Exe, f.Instance), new StepSettings(new JsonObject { ["executable"] = "Java Tool" })).Version, "no version from Java");
+		Equal("", ToolInfo.Yours(Mo2Instance.Load(f.Exe, f.Instance), new StepSettings(new JsonObject { ["executable"] = "Java Tool" })).Version, "no version from Java");
 	}
 
 	// a whole run keeps a copy of the profile's files in its backup, removes an empty scratch folder of a tool (one that still
@@ -5660,7 +5648,7 @@ public static class Program
 	// key - in English and in every shipped language: the second press would only move the focus, never press
 	static void T_NoTwoButtonsShareAnAccessKey()
 	{
-		string[] always = ["_New setup", "_Put the profile back", "Op_en the download page", "Download and _install", "Compact _view", "T_ools", "_Settings", "Pop ou_t"];
+		string[] always = ["_New setup", "_Put the profile back", "Compact _view", "T_ools", "_Settings", "Pop ou_t"];
 		string[] ready = [.. always, "_Check", "_Dry run", "Run _again from {0}"];
 		string[] running = [.. always, "Stop _after this step", "Stop _now", "_Done"];
 		string[] menu = ["Run _only this step", "Run _from this step", "Run un_til this step", "D_elete this step", "Show h_idden steps ({0})", "Open _settings", "Open the output _mod's folder", "Open the tool's Mod _Page",
@@ -6339,7 +6327,7 @@ public static class Program
 	// entries - is in every shipped language as well, not only what a picture of the window showed
 	static void T_EveryShippedLanguageHasTheSettingsTexts()
 	{
-		string[] more = [.. ToolFinder.WhereTexts, .. LodGuide.Words, .. ToolUpdates.SummaryTexts, .. StepCatalog.All.Select(s => s.About), StepCatalog.Info(AddOns.KeyPrefix + "x").About, StepCatalog.RunsAfter,
+		string[] more = [.. ToolFinder.WhereTexts, .. LodGuide.Words, .. StepCatalog.All.Select(s => s.About), StepCatalog.Info(AddOns.KeyPrefix + "x").About, StepCatalog.RunsAfter,
 			.. StepCatalog.MustPrecede.Select(r => r.Why).Distinct(), "LOD output mods switched off before the first step (one per line)",
 			"{0} (default {1})", "Show setup: {0}", "Settings of {0}", "Run only {0}", "Find in the settings: \"{0}\"", "Most recent save (any character)",
 			"leave it to the player (unanswered, the step stops)", "every run", "never", "skip it during the run (it asks in a normal game)",
@@ -10040,13 +10028,13 @@ public static class Program
 	// end of a long one
 	static void T_TheProgramsOwnVersionsCompareNumberByNumber()
 	{
-		Check(ProgramUpdate.IsNewer("1.1.2", "1.2"), "1.2 comes after 1.1.2");
-		Check(ProgramUpdate.IsNewer("1.2.1", "v2.1"), "2.1 comes after 1.2.1");
-		Check(ProgramUpdate.IsNewer("1.0.0.0", "v1.0.1"), "a third number");
-		Check(ProgramUpdate.IsNewer("1.9", "1.10"), "ten comes after nine");
-		Check(!ProgramUpdate.IsNewer("1.1.0.0", "v1.1"), "the same version written two ways");
-		Check(!ProgramUpdate.IsNewer("1.2", "1.1.9"), "an older one");
-		Check(!ProgramUpdate.IsNewer("1.2", "unknown") && !ProgramUpdate.IsNewer("", "1.2"), "a value with no number says nothing");
+		Check(ProgramVersion.IsNewer("1.1.2", "1.2"), "1.2 comes after 1.1.2");
+		Check(ProgramVersion.IsNewer("1.2.1", "v2.1"), "2.1 comes after 1.2.1");
+		Check(ProgramVersion.IsNewer("1.0.0.0", "v1.0.1"), "a third number");
+		Check(ProgramVersion.IsNewer("1.9", "1.10"), "ten comes after nine");
+		Check(!ProgramVersion.IsNewer("1.1.0.0", "v1.1"), "the same version written two ways");
+		Check(!ProgramVersion.IsNewer("1.2", "1.1.9"), "an older one");
+		Check(!ProgramVersion.IsNewer("1.2", "unknown") && !ProgramVersion.IsNewer("", "1.2"), "a value with no number says nothing");
 	}
 
 	// a tool's version is remembered for the very program a step runs: a setup whose step runs another copy of the tool never
@@ -10105,301 +10093,32 @@ public static class Program
 		Equal(0, Runner.PruneBackupsOf(setup, Runner.RunsDir(f.Data), null, 0, RunLog.Null).Count, "0 = keep them all");
 	}
 
-	// a newer version of the program is told at most once a day (one look on the web, then the remembered answer),
-	// a version set aside with "Not now" is not told again but the next newer one is, the switch turns the look off, and a look that
-	// fails stays quiet
-	static void T_ANewVersionIsToldOnceADay()
+	// what is new, said once at the first start of another version: this version's own lines of the changelog, and the setup keys
+	// read differently since the version before; read off the changelog beside the program
+	static void T_WhatIsNewIsReadOffTheChangelog()
 	{
-		var dir = Path.Combine(Path.GetTempPath(), "Tool Runner test new version " + Guid.NewGuid().ToString("N"));
-		var looks = 0;
-		var newest = "1.1";
-		var fail = false;
-		ProgramUpdate.Probe = _ => {
-			++looks;
-			return fail ? throw new System.Net.Http.HttpRequestException("offline") : Task.FromResult("v" + newest);
-		};
+		var top = Path.Combine(Path.GetTempPath(), "Tool Runner test whats new " + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(top);
 		try {
-			var now = new DateTime(2026, 11, 8, 12, 0, 0, DateTimeKind.Utc);
-			string? Ask(string a_current, DateTime a_at) => ProgramUpdate.Newer(dir, a_current, a_at, CancellationToken.None).GetAwaiter().GetResult();
-			Equal("v1.1", Ask("1.0", now), "a newer version is told");
-			Equal(1, looks, "one look on the web");
-			Equal("v1.1", Ask("1.0", now.AddHours(5)), "told again from what was remembered");
-			Equal(1, looks, "no second look within a day");
-			Equal(null, Ask("1.1", now.AddHours(6)), "the version you have is nothing new");
-			ProgramUpdate.SetAside(dir, "v1.1");
-			Equal(null, Ask("1.0", now.AddHours(7)), "a version set aside is not told again");
-			newest = "1.2";
-			Equal("v1.2", Ask("1.0", now.AddDays(1).AddHours(1)), "the next newer one is told after a day");
-			Equal(2, looks, "a day later it looks again");
-			ProgramUpdate.SetOff(dir, true);
-			Equal(null, Ask("1.0", now.AddDays(3)), "the switch turns it off");
-			Equal(2, looks, "switched off, it never looks");
-			ProgramUpdate.SetOff(dir, false);
-			fail = true;
-			Equal(null, Ask("1.0", now.AddDays(4)), "a failed look says nothing");
-			var afterFail = looks;
-			Equal(null, Ask("1.0", now.AddDays(4).AddHours(3)), "still nothing the same day");
-			Equal(afterFail, looks, "a failed look counts as the day's look - never asked again each start");
-			var offline = ProgramUpdate.Probe;
-			var cutOff = 0;
-			ProgramUpdate.Probe = _ => {
-				++cutOff;
-				throw new IOException("the answer was cut off");
-			};
-			Equal(null, Ask("1.0", now.AddDays(5).AddHours(6)), "an answer cut off while it is read says nothing either");
-			Equal(1, cutOff, "(it was looked for, a day after the last look)");
-			Equal(null, Ask("1.0", now.AddDays(5).AddHours(9)), "and nothing later that day");
-			Equal(1, cutOff, "that cut-off look counts as the day's look too - not asked again the same day");
-			ProgramUpdate.Probe = offline;
-			Check(ProgramUpdate.Page.StartsWith("https://", StringComparison.Ordinal), "its download page is a web address");
-			// switched off while a look is out on the web: the look's answer neither undoes the switch nor is told
-			fail = false;
-			newest = "1.3";
-			ProgramUpdate.Probe = _ => {
-				++looks;
-				ProgramUpdate.SetOff(dir, true);
-				return Task.FromResult("v" + newest);
-			};
-			Equal(null, Ask("1.0", now.AddDays(7)), "switched off during the look: nothing told");
-			Check(ProgramUpdate.IsOff(dir), "and the switch stays off");
-			var before = looks;
-			using (File.Open(ProgramUpdate.File(dir), FileMode.Open, FileAccess.Read, FileShare.None)) {
-				Equal(null, Ask("1.0", now.AddDays(9)), "its file held by another program: what the player set is not known");
-				Equal(before, looks, "so it does not look");
-			}
-			Check(ProgramUpdate.IsOff(dir), "and what was set is still there after");
-		} finally {
-			ProgramUpdate.Probe = null;
-			try {
-				Directory.Delete(dir, true);
-			} catch (IOException) {
-			}
-		}
-	}
-
-	// A new version is taken from the program's own GitHub release and put in place of the one
-	// that runs. The download is checked before anything is replaced (GitHub's check sum of it, plain file names only, the
-	// program inside it at the version asked for), each new file is read back, the old ones are set aside and removed at the
-	// next start, a step that fails takes every step before it back, and the data folder beside the program is no part of it.
-	static void T_ANewVersionIsDownloadedCheckedAndPutInPlace()
-	{
-		var top = Path.Combine(Path.GetTempPath(), "Tool Runner test install " + Guid.NewGuid().ToString("N"));
-		var program = Path.Combine(top, "program");
-		var data = Path.Combine(program, "Tool Runner Data");
-		var web = Path.Combine(top, "web");
-		Directory.CreateDirectory(Path.Combine(data, "Setups"));
-		Directory.CreateDirectory(web);
-		string MakeZip(string a_name, params (string Name, string Text)[] a_files)
-		{
-			var zip = Path.Combine(web, a_name);
-			File.Delete(zip);
-			using var z = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create);
-			foreach (var (name, text) in a_files) {
-				using var w = new StreamWriter(z.CreateEntry(name).Open());
-				w.Write(text);
-			}
-			return zip;
-		}
-		static string Sha(string a_file)
-		{
-			using var f = File.OpenRead(a_file);
-			return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(f)).ToLowerInvariant();
-		}
-		var exeName = ProgramUpdate.ProgramFile;
-		var good = MakeZip("good.zip", (exeName, "the program, version 1.1"), ("README.txt", "readme 1.1"), ("CHANGELOG.txt", "changes 1.1"),
-			("Fonts/Plain.ttf", "a font that stays the same"), ("Fonts/New.ttf", "a font that changed"));
-		static JsonObject Answer(string a_zip, string? a_sha = null, string? a_url = null, string? a_name = null) => new() {
-			["tag_name"] = "v1.1",
-			["assets"] = new JsonArray(
-				new JsonObject { ["name"] = "Source code.zip", ["browser_download_url"] = $"https://github.com/{ProgramUpdate.GitHubRepo}/archive/v1.1.zip", ["size"] = 5 },
-				// GitHub lists an uploaded "Tool Runner 1.1.zip" under the name it gives it, its space made a dot
-				new JsonObject { ["name"] = a_name ?? $"{Brand.Name.Replace(' ', '.')}.1.1.zip", ["browser_download_url"] = a_url ?? $"https://github.com/{ProgramUpdate.GitHubRepo}/releases/download/v1.1/Tool.Runner.1.1.zip",
-					["size"] = new FileInfo(a_zip).Length, ["digest"] = "sha256:" + (a_sha ?? Sha(a_zip)) }),
-		};
-		var serve = good;
-		ProgramUpdate.AssetProbe = (_, _) => Task.FromResult<Stream>(File.OpenRead(serve));
-		ProgramUpdate.VersionOf = f => File.ReadAllText(f).Contains("version 1.1", StringComparison.Ordinal) ? "1.1.0.0" : "1.0.0.0";
-		try {
-			static ProgramUpdate.Release Latest(JsonObject a_answer)
-			{
-				ProgramUpdate.ReleaseProbe = _ => Task.FromResult<JsonObject?>(a_answer);
-				return ProgramUpdate.Latest(CancellationToken.None).GetAwaiter().GetResult();
-			}
-			string Download(ProgramUpdate.Release a_r) => ProgramUpdate.Download(a_r, data, null, CancellationToken.None).GetAwaiter().GetResult();
-			bool NothingLeft() => !Directory.Exists(ProgramUpdate.UpdatesDir(data)) || !Directory.EnumerateFileSystemEntries(ProgramUpdate.UpdatesDir(data)).Any();
-
-			// what is not taken at all
-			Throws<InvalidOperationException>(() => Latest(Answer(good, a_url: "https://example.com/Tool.Runner.1.1.zip")), "a download from anywhere but the program's own repository");
-			Throws<InvalidOperationException>(() => Latest(Answer(good, a_name: "Something else.zip")), "a release without the program's own zip");
-			Throws<InvalidOperationException>(() => Latest([]), "an answer with no release");
-			var noSum = Answer(good);
-			((JsonObject)((JsonArray)noSum["assets"]!)[1]!).Remove("digest");
-			Throws<InvalidOperationException>(() => Latest(noSum), "a download GitHub gives no check sum for: never installed from here");
-			// what is fetched and then refused: nothing of it stays
-			Throws<InvalidOperationException>(() => Download(Latest(Answer(good, a_sha: new string('0', 64)))), "a download whose check sum is not GitHub's");
-			Check(NothingLeft(), "and nothing of it is kept");
-			serve = MakeZip("folder.zip", (exeName, "the program, version 1.1"), ("sub/evil.txt", "x"));
-			Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a zip with a file in a folder");
-			serve = MakeZip("up.zip", (exeName, "the program, version 1.1"), ("..\\evil.txt", "x"));
-			Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a zip with a file that points out of its folder");
-			serve = MakeZip("deep.zip", (exeName, "the program, version 1.1"), ("Fonts/more/x.ttf", "x"));
-			Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a zip with a folder inside its fonts");
-			serve = MakeZip("exe in fonts.zip", ("Fonts/" + exeName, "the program, version 1.1"));
-			Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a zip whose program is not beside its other files");
-			serve = MakeZip("noexe.zip", ("README.txt", "readme"));
-			Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a zip without the program");
-			serve = MakeZip("other.zip", (exeName, "the program, version 1.0"));
-			Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a program that says it is another version");
-			serve = Path.Combine(web, "nozip.zip");
-			File.WriteAllText(serve, "this is no zip");
-			Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a download that is no zip");
-			// one file twice (as Windows sees names): the second copy would land on the first and on its set-aside copy
-			var twice = MakeZip("twice.zip", (exeName, "the program, version 1.1"), (exeName.ToUpperInvariant(), "the program, version 1.1"));
-			serve = twice;
-			Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a zip holding one file twice");
-			// a download that stops coming is ended, never waited on for good
-			var quietWas = ToolUpdates.FetchQuiet;
-			ToolUpdates.FetchQuiet = TimeSpan.FromMilliseconds(300);
-			ProgramUpdate.AssetProbe = (_, _) => Task.FromResult<Stream>(new SilentStream(7));
-			try {
-				var clock = System.Diagnostics.Stopwatch.StartNew();
-				Throws<System.Net.Http.HttpRequestException>(() => Download(Latest(Answer(good))), "a download that sends a little and then nothing");
-				Check(clock.Elapsed < TimeSpan.FromSeconds(10), $"ended after the quiet stretch, not later ({clock.Elapsed.TotalSeconds:0.0} s)");
-			} finally {
-				ToolUpdates.FetchQuiet = quietWas;
-				ProgramUpdate.AssetProbe = (_, _) => Task.FromResult<Stream>(File.OpenRead(serve));
-			}
-			Check(NothingLeft(), "none of the refused downloads is kept");
-			// the name as it was uploaded is still the program's own download
-			Equal($"{Brand.Name} 1.1.zip", Latest(Answer(good, a_name: $"{Brand.Name} 1.1.zip")).Asset, "a download listed under its name with spaces");
-
-			// the real thing
-			serve = good;
-			var release = Latest(Answer(good));
-			Equal("v1.1", release.Version, "the release's version");
-			Equal($"{Brand.Name.Replace(' ', '.')}.1.1.zip", release.Asset, "the download found under the name GitHub lists, and kept under it");
-			var zip = Download(release);
-			Check(File.Exists(zip) && Path.GetDirectoryName(zip) == ProgramUpdate.UpdatesDir(data) && !File.Exists(zip + ".part"), "the checked download is in the data folder's Updates, whole");
-			File.WriteAllText(Path.Combine(program, exeName), "the program, version 1.0");
-			File.WriteAllText(Path.Combine(program, "README.txt"), "readme 1.0");
-			File.WriteAllText(Path.Combine(data, "Setups", "mine.json"), "{ \"name\": \"mine\" }");
-			var fonts = Path.Combine(program, ProgramUpdate.FontsFolder);
-
-			// a file of the program that cannot be replaced: every step is taken back
-			using (File.Open(Path.Combine(program, "README.txt"), FileMode.Open, FileAccess.Read, FileShare.None)) {
-				Throws<IOException>(() => ProgramUpdate.Install(zip, program, data), "a file held by another program stops the install");
-			}
-			Equal("the program, version 1.0", File.ReadAllText(Path.Combine(program, exeName)), "after a failed install the program is the old one, under its own name");
-			Equal("readme 1.0", File.ReadAllText(Path.Combine(program, "README.txt")), "and so is every other file");
-			Equal("README.txt," + exeName, string.Join(",", Directory.GetFiles(program).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal)), "nothing new and nothing set aside is left beside it");
-			Check(!Directory.Exists(fonts), "nor a Fonts folder that was not there before");
-			Directory.CreateDirectory(fonts);
-			File.WriteAllText(Path.Combine(fonts, "Plain.ttf"), "a font that stays the same");
-			File.WriteAllText(Path.Combine(fonts, "New.ttf"), "the font as it was");
-
-			// never while a run or a put-back goes
-			using (var held = new ManualResetEventSlim(false))
-			using (var done = new ManualResetEventSlim(false)) {
-				var other = new Thread(() => {
-					using var hold = Runner.HoldIfFree();
-					held.Set();
-					done.Wait();
-				});
-				other.Start();
-				held.Wait();
-				try {
-					Throws<InvalidOperationException>(() => ProgramUpdate.Install(zip, program, data), "an install beside a run");
-				} finally {
-					done.Set();
-					other.Join();
-				}
-			}
-			Equal("the program, version 1.0", File.ReadAllText(Path.Combine(program, exeName)), "and nothing was touched");
-
-			// a zip holding one file twice is refused before anything is written
-			Throws<InvalidOperationException>(() => ProgramUpdate.Install(twice, program, data), "an install of a zip holding one file twice");
-			Equal("README.txt," + exeName, string.Join(",", Directory.GetFiles(program).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal)), "and nothing was written or set aside");
-
-			string started;
-			// (the window draws with a font: its file can be read and not moved)
-			using (File.Open(Path.Combine(fonts, "Plain.ttf"), FileMode.Open, FileAccess.Read, FileShare.Read)) {
-				started = ProgramUpdate.Install(zip, program, data);
-			}
-			Equal(Path.Combine(program, exeName), started, "the program to start again");
-			Equal("a font that changed", File.ReadAllText(Path.Combine(fonts, "New.ttf")), "a font that changed is the new one");
-			Equal("New (old).ttf,New.ttf,Plain.ttf", string.Join(",", Directory.GetFiles(fonts).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal)), "and one that did not stays as it stands");
-			Equal("the program, version 1.1", File.ReadAllText(started), "the new program is in place");
-			Equal("readme 1.1", File.ReadAllText(Path.Combine(program, "README.txt")), "with its other files");
-			Equal("changes 1.1", File.ReadAllText(Path.Combine(program, "CHANGELOG.txt")), "a file the old version did not have too");
-			var oldExe = Path.Combine(program, Path.GetFileNameWithoutExtension(exeName) + " (old).exe");
-			Equal("the program, version 1.0", File.ReadAllText(oldExe), "the old program is set aside, not written over");
-			Check(File.Exists(Path.Combine(program, "README (old).txt")) && Directory.GetFiles(program, "*.new").Length == 0, "and so is each file it replaced; nothing half written is left");
-			Equal("{ \"name\": \"mine\" }", File.ReadAllText(Path.Combine(data, "Setups", "mine.json")), "the data folder beside the program was not touched");
-
-			// never beside a run, a put-back or another install (the lock Install takes): nothing removed, the record kept
-			using (var held = new ManualResetEventSlim(false))
-			using (var done = new ManualResetEventSlim(false)) {
-				var other = new Thread(() => {
-					using var hold = Runner.HoldIfFree();
-					held.Set();
-					done.Wait();
-				});
-				other.Start();
-				held.Wait();
-				try {
-					ProgramUpdate.CleanUp(data);
-				} finally {
-					done.Set();
-					other.Join();
-				}
-			}
-			Check(File.Exists(oldExe) && File.Exists(Path.Combine(program, "README (old).txt")) && File.Exists(zip), "a clean-up while the lock is held elsewhere removes nothing and keeps its record");
-
-			// the next start clears what the install set aside - one that will not go yet stays on record for the start after
-			using (File.Open(oldExe, FileMode.Open, FileAccess.Read, FileShare.None)) {
-				ProgramUpdate.CleanUp(data);
-			}
-			Check(File.Exists(oldExe) && !File.Exists(Path.Combine(program, "README (old).txt")) && !File.Exists(zip), "the first clean-up takes what it can (the old program is still ending)");
-			Check(!File.Exists(Path.Combine(fonts, "New (old).ttf")) && File.Exists(Path.Combine(fonts, "New.ttf")), "the font set aside among them");
-			ProgramUpdate.CleanUp(data);
-			Check(!File.Exists(oldExe) && NothingLeft(), "the next takes the rest, and its own record");
-			// a record that names a file in a folder that holds no copy of this program removes nothing there
-			var elsewhere = Path.Combine(top, "elsewhere");
-			Directory.CreateDirectory(elsewhere);
-			var notMine = Path.Combine(elsewhere, "Notes (old).txt");
-			File.WriteAllText(notMine, "a file of someone else's");
-			Directory.CreateDirectory(ProgramUpdate.UpdatesDir(data));
-			File.WriteAllText(Path.Combine(ProgramUpdate.UpdatesDir(data), "installed.json"), System.Text.Json.JsonSerializer.Serialize(new ProgramUpdate.Installed([notMine], Path.Combine(top, "nowhere.zip"))));
-			ProgramUpdate.CleanUp(data);
-			Check(File.Exists(notMine), "a file outside the program's own folder is never removed by a clean-up");
-			Equal("the program, version 1.1", File.ReadAllText(started), "the program in place stays");
-
-			// what is new, said once: this version's own lines, and the setup keys read differently since the version before
 			var log = "Tool Runner - changelog\n\n1.1\n- A new thing.\n  It goes on here.\n\n1.0 (not released yet)\n- First version.\n";
-			Equal("- A new thing.|  It goes on here.", string.Join("|", ProgramUpdate.WhatsNew(log, "1.0", "1.1")), "this version's lines of the changelog, and nothing a player on 1.0 already had");
-			var fromBefore = ProgramUpdate.WhatsNew(log, "0.9", "1.1");
+			Equal("- A new thing.|  It goes on here.", string.Join("|", ProgramVersion.WhatsNew(log, "1.0", "1.1")), "this version's lines of the changelog, and nothing a player on 1.0 already had");
+			var fromBefore = ProgramVersion.WhatsNew(log, "0.9", "1.1");
 			Check(fromBefore.Any(l => l.Contains("directoryCache", StringComparison.Ordinal)) && fromBefore[0] == "- A new thing.", "coming from before 1.0, the setup key 1.0 reads differently is named too");
 			// the changelog's own layout: a rule of dashes under the heading, then NEW / CHANGED / FIXED groups
 			var grouped = "Tool Runner - changelog\n\n\n1.1\n-------------------------------\n\nNEW\n  - A new thing.\n\nFIXED\n  - A fixed thing.\n\n\n1.0\n-------------------------------\n\nNEW\n  - First version.\n";
-			Equal("NEW|  - A new thing.||FIXED|  - A fixed thing.", string.Join("|", ProgramUpdate.WhatsNew(grouped, "1.0", "1.1")), "no rule of dashes, each group under its heading with a blank line between");
+			Equal("NEW|  - A new thing.||FIXED|  - A fixed thing.", string.Join("|", ProgramVersion.WhatsNew(grouped, "1.0", "1.1")), "no rule of dashes, each group under its heading with a blank line between");
 			var emptyGroup = "1.1\n-------------------------------\n\nNEW\n  - A new thing.\n\nCHANGED\n\nFIXED\n  - A fixed thing.\n\n1.0\n\nNEW\n  - First version.\n";
-			Equal("NEW|  - A new thing.||FIXED|  - A fixed thing.", string.Join("|", ProgramUpdate.WhatsNew(emptyGroup, "1.0", "1.1")), "a group with no line under it is not shown");
-			Equal(0, ProgramUpdate.WhatsNew("1.1\n---\n\nNEW\n\nFIXED\n\n1.0\n\nNEW\n  - First version.\n", "1.0", "1.1").Count, "a version with only empty groups shows no box");
-			Check(ProgramUpdate.SameVersion("v1.1", "1.1.0.0") && !ProgramUpdate.SameVersion("1.1", "1.2") && !ProgramUpdate.SameVersion("", "1.1"), "a version is the same however it is written");
-			Check(!ProgramUpdate.SameVersion("unknown", "v1.1") && !ProgramUpdate.SameVersion("v1.1", "unknown"), "and a value with no version in it is never the same as one");
-			Check(!ProgramUpdate.SameVersion("0.1.1.0", "1.1") && !ProgramUpdate.SameVersion("1.1", "0.1.1.0") && !ProgramUpdate.SameVersion("1.1.1", "1.1"), "a short version is never taken as the end of a long one");
-			serve = MakeZip("unknown.zip", (exeName, "the program, no version"));
-			ProgramUpdate.VersionOf = f => File.ReadAllText(f).Contains("version 1.1", StringComparison.Ordinal) ? "1.1.0.0" : "unknown";
-			Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a program that says no version at all");
+			Equal("NEW|  - A new thing.||FIXED|  - A fixed thing.", string.Join("|", ProgramVersion.WhatsNew(emptyGroup, "1.0", "1.1")), "a group with no line under it is not shown");
+			Equal(0, ProgramVersion.WhatsNew("1.1\n---\n\nNEW\n\nFIXED\n\n1.0\n\nNEW\n  - First version.\n", "1.0", "1.1").Count, "a version with only empty groups shows no box");
+			Check(ProgramVersion.SameVersion("v1.1", "1.1.0.0") && !ProgramVersion.SameVersion("1.1", "1.2") && !ProgramVersion.SameVersion("", "1.1"), "a version is the same however it is written");
+			Check(!ProgramVersion.SameVersion("unknown", "v1.1") && !ProgramVersion.SameVersion("v1.1", "unknown"), "and a value with no version in it is never the same as one");
+			Check(!ProgramVersion.SameVersion("0.1.1.0", "1.1") && !ProgramVersion.SameVersion("1.1", "0.1.1.0") && !ProgramVersion.SameVersion("1.1.1", "1.1"), "a short version is never taken as the end of a long one");
 			// the changelog read off its file: one that does not read gives nothing (the version is then not marked as seen)
 			var changelog = Path.Combine(top, "CHANGELOG.txt");
-			Check(ProgramUpdate.ReadWhatsNew(changelog, "1.0", "1.1") == null, "a changelog that is not there");
+			Check(ProgramVersion.ReadWhatsNew(changelog, "1.0", "1.1") == null, "a changelog that is not there");
 			File.WriteAllText(changelog, log);
-			Equal("- A new thing.|  It goes on here.", string.Join("|", ProgramUpdate.ReadWhatsNew(changelog, "1.0", "1.1") ?? []), "a changelog read off its file");
+			Equal("- A new thing.|  It goes on here.", string.Join("|", ProgramVersion.ReadWhatsNew(changelog, "1.0", "1.1") ?? []), "a changelog read off its file");
 		} finally {
-			ProgramUpdate.ReleaseProbe = null;
-			ProgramUpdate.AssetProbe = null;
-			ProgramUpdate.VersionOf = ToolVersions.Version;
 			try {
 				Directory.Delete(top, true);
 			} catch (IOException) {
@@ -10407,93 +10126,77 @@ public static class Program
 		}
 	}
 
-	// a download that gives a_first bytes and then nothing more, until it is cancelled
-	sealed class SilentStream(int a_first) : Stream
+	// Earlier versions looked for a newer version on the web and could install it: what they left in the data folder (their notes,
+	// the Updates folder, and the files an install set aside beside the program) is removed once at a start - only what the
+	// install's record names as set aside, beside this program or in its Fonts folder; never with a run going; a file that will
+	// not go yet keeps its record for the next start. Nothing of this goes on the network.
+	static void T_AnEarlierVersionsUpdateFilesAreRemovedOnce()
 	{
-		int _left = a_first;
-
-		public override async ValueTask<int> ReadAsync(Memory<byte> a_buffer, CancellationToken a_ct = default)
-		{
-			if (_left > 0) {
-				var n = Math.Min(_left, a_buffer.Length);
-				a_buffer.Span[..n].Fill((byte)'x');
-				_left -= n;
-				return n;
-			}
-			await Task.Delay(Timeout.Infinite, a_ct).ConfigureAwait(false);
-			return 0;
-		}
-
-		public override bool CanRead => true;
-		public override bool CanSeek => false;
-		public override bool CanWrite => false;
-		public override long Length => throw new NotSupportedException();
-		public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-		public override void Flush() { }
-		public override int Read(byte[] a_buffer, int a_offset, int a_count) => throw new NotSupportedException();
-		public override long Seek(long a_offset, SeekOrigin a_origin) => throw new NotSupportedException();
-		public override void SetLength(long a_value) => throw new NotSupportedException();
-		public override void Write(byte[] a_buffer, int a_offset, int a_count) => throw new NotSupportedException();
-	}
-
-	// The client's own timeout covers only an answer's headers. A server on this PC that sends its
-	// headers and then nothing is ended after the quiet stretch, and one that keeps sending a byte now and then by the deadline
-	static void T_ADownloadThatStopsComingIsEnded()
-	{
-		var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-		listener.Start();
-		var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-		using var stop = new CancellationTokenSource();
-		// each connection: the request read, headers promising more than is sent, then a byte every a_every ms (or nothing)
-		async Task Serve(int a_every)
-		{
-			using var client = await listener.AcceptTcpClientAsync(stop.Token);
-			var s = client.GetStream();
-			var buf = new byte[4096];
-			// the request's first piece is enough: the answer goes out whatever it asked
-			if (await s.ReadAsync(buf, stop.Token) == 0) {
-				return;
-			}
-			await s.WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\nabc"u8.ToArray(), stop.Token);
-			try {
-				while (!stop.IsCancellationRequested) {
-					await Task.Delay(a_every <= 0 ? Timeout.Infinite : a_every, stop.Token);
-					await s.WriteAsync("x"u8.ToArray(), stop.Token);
-				}
-			} catch (Exception e) when (e is OperationCanceledException or IOException) {
-			}
-		}
-		var quietWas = ToolUpdates.FetchQuiet;
-		var deadlineWas = ToolUpdates.FetchDeadline;
+		var top = Path.Combine(Path.GetTempPath(), "Tool Runner test old updates " + Guid.NewGuid().ToString("N"));
+		var program = Path.Combine(top, "program");
+		var data = Path.Combine(program, "Tool Runner Data");
+		var updates = Path.Combine(data, "Updates");
+		var notes = Path.Combine(data, "new version.json");
+		var elsewhere = Path.Combine(top, "elsewhere");
+		Directory.CreateDirectory(Path.Combine(program, "Fonts"));
+		Directory.CreateDirectory(updates);
+		Directory.CreateDirectory(elsewhere);
 		try {
-			var url = $"http://127.0.0.1:{port}/Tool.Runner.1.1.zip";
-			ToolUpdates.FetchQuiet = TimeSpan.FromMilliseconds(400);
-			_ = Serve(0);
-			var clock = System.Diagnostics.Stopwatch.StartNew();
-			using (var to = new MemoryStream()) {
-				var e = Thrown<System.Net.Http.HttpRequestException>(() => ToolUpdates.Fetch(url, to, 1 << 20, null, CancellationToken.None).GetAwaiter().GetResult(), "headers, then nothing");
-				Check(e.Message.Contains("nothing came", StringComparison.Ordinal) && clock.Elapsed < TimeSpan.FromSeconds(10), $"ended as stopped, after the quiet stretch ({clock.Elapsed.TotalSeconds:0.0} s: {e.Message})");
+			File.WriteAllText(Path.Combine(program, Brand.Name + ".exe"), "the program");
+			var oldExe = Path.Combine(program, Brand.Name + " (old).exe");
+			var oldFont = Path.Combine(program, "Fonts", "Plain (old).ttf");
+			var notOld = Path.Combine(program, "README.txt");
+			var notMine = Path.Combine(elsewhere, "Notes (old).txt");
+			foreach (var f in new[] { oldExe, oldFont, notOld, notMine }) {
+				File.WriteAllText(f, "x");
 			}
-			ToolUpdates.FetchQuiet = TimeSpan.FromSeconds(5);
-			ToolUpdates.FetchDeadline = TimeSpan.FromMilliseconds(1500);
-			_ = Serve(100);
-			clock.Restart();
-			using (var to = new MemoryStream()) {
-				var e = Thrown<System.Net.Http.HttpRequestException>(() => ToolUpdates.Fetch(url, to, 1 << 20, null, CancellationToken.None).GetAwaiter().GetResult(), "a byte now and then, past the deadline");
-				Check(e.Message.Contains("did not finish", StringComparison.Ordinal) && clock.Elapsed < TimeSpan.FromSeconds(10) && to.Length > 3, $"ended by the deadline, with what had come so far ({clock.Elapsed.TotalSeconds:0.0} s, {to.Length} bytes: {e.Message})");
+			File.WriteAllText(notes, """{"At":"2026-12-12T16:32:00Z","Newest":"","Off":true}""");
+			File.WriteAllText(Path.Combine(updates, "Tool.Runner.1.1.zip"), "a download");
+			File.WriteAllText(Path.Combine(updates, "installed.json"), new JsonObject {
+				["Old"] = new JsonArray(oldExe, oldFont, notOld, notMine), ["Zip"] = Path.Combine(updates, "Tool.Runner.1.1.zip"),
+			}.ToJsonString());
+			// with a run going (the lock held by another thread: a thread may take its own lock again) nothing is touched
+			using (var taken = new ManualResetEventSlim())
+			using (var done = new ManualResetEventSlim()) {
+				var holder = new Thread(() => {
+					using var hold = Runner.HoldIfFree();
+					taken.Set();
+					done.Wait();
+				});
+				holder.Start();
+				taken.Wait();
+				try {
+					ProgramVersion.ForgetOldUpdates(data, "Fonts");
+					Check(File.Exists(notes) && Directory.Exists(updates) && File.Exists(oldExe), "nothing removed while the lock is held elsewhere");
+				} finally {
+					done.Set();
+					holder.Join();
+				}
 			}
-			// the caller's own cancel stays a cancel
-			using (var mine = new CancellationTokenSource(300))
-			using (var to = new MemoryStream()) {
-				ToolUpdates.FetchDeadline = TimeSpan.FromMinutes(1);
-				_ = Serve(0);
-				Throws<OperationCanceledException>(() => ToolUpdates.Fetch(url, to, 1 << 20, null, mine.Token).GetAwaiter().GetResult(), "the caller's own cancel");
+			// a set-aside file still held (the old program still ending) keeps the record for the next start
+			using (new FileStream(oldExe, FileMode.Open, FileAccess.Read, FileShare.None)) {
+				ProgramVersion.ForgetOldUpdates(data, "Fonts");
+				Check(File.Exists(oldExe) && File.Exists(Path.Combine(updates, "installed.json")), "a held file stays, and so does its record");
+				Check(!File.Exists(oldFont), "the set-aside font that could go went");
+				Check(!File.Exists(notes), "the notes of the old look went");
 			}
+			ProgramVersion.ForgetOldUpdates(data, "Fonts");
+			Check(!File.Exists(oldExe) && !Directory.Exists(updates) && !File.Exists(notes), "the next start removes the rest: the set-aside program, the Updates folder, the notes");
+			Check(File.Exists(notOld), "a file the record names without the set-aside mark stays");
+			Check(File.Exists(notMine), "a file outside the program's own folder is never removed");
+			Check(File.Exists(Path.Combine(program, Brand.Name + ".exe")), "the program itself stays");
+			// a record that does not read names nothing: its folder still goes, and a data folder with nothing of it is left alone
+			Directory.CreateDirectory(updates);
+			File.WriteAllText(Path.Combine(updates, "installed.json"), "not json");
+			ProgramVersion.ForgetOldUpdates(data, "Fonts");
+			Check(!Directory.Exists(updates), "an unreadable record's folder goes");
+			ProgramVersion.ForgetOldUpdates(data, "Fonts");
+			Check(Directory.Exists(data) && Directory.Exists(Path.Combine(program, "Fonts")), "nothing else of the data folder or the program is touched");
 		} finally {
-			ToolUpdates.FetchQuiet = quietWas;
-			ToolUpdates.FetchDeadline = deadlineWas;
-			stop.Cancel();
-			listener.Stop();
+			try {
+				Directory.Delete(top, true);
+			} catch (IOException) {
+			}
 		}
 	}
 
@@ -10806,17 +10509,6 @@ public static class Program
 		Equal(1, ToolRunner.App.MainWindow.DropPlace(1, 1, false), "on its own upper half: it stays");
 		Equal(1, ToolRunner.App.MainWindow.DropPlace(1, 0, true), "right under the row above it: it stays");
 		Equal(1, ToolRunner.App.MainWindow.DropPlace(1, 2, false), "right above the row below it: it stays");
-
-		// what the check says about the tools' versions
-		var newer = new ToolUpdates.Result("synthesis", "Synthesis", "0.35", "0.36", true, "https://example.invalid/synthesis", null);
-		var same = new ToolUpdates.Result("dyndolod", "TexGen / DynDOLOD", "3.0", "3.0", false, "https://example.invalid/dyndolod", null, 2);
-		var unasked = new ToolUpdates.Result("pandora", "Pandora", "?", "", false, "https://example.invalid/pandora", "could not ask its page: offline");
-		var lines = ToolRunner.App.MainViewModel.UpdateLines([newer, same]);
-		Check(lines.Count == 1 && lines[0].Contains("Synthesis 0.36 is out (installed: 0.35)", StringComparison.Ordinal) && lines[0].Contains("by hand", StringComparison.Ordinal),
-			"a newer tool is one line with both versions and how it is installed: " + string.Join(" | ", lines));
-		Equal("Updates: every tool is up to date.", string.Join(" | ", ToolRunner.App.MainViewModel.UpdateLines([same])), "nothing newer: one line for all");
-		Check(string.Join(" | ", ToolRunner.App.MainViewModel.UpdateLines([same, unasked])).Contains("1 tool(s) could not be checked", StringComparison.Ordinal), "a tool that could not be asked is never counted as up to date");
-		Equal(0, ToolRunner.App.MainViewModel.UpdateLines([]).Count, "a setup with no tool to ask: nothing said");
 
 		// a remembered size is held to what the screen has room for now
 		Equal(900.0, ToolRunner.App.UiState.Fit(900, 780, 420, 1920), "a kept size that fits is used");
@@ -12099,15 +11791,15 @@ public static class Program
 		var roots = ToolSettings.Roots(mo2, new StepSettings(new JsonObject { ["settings_dirs"] = new JsonArray(@"X:\Tool settings") }), @"X:\Tool\Tool.exe", "synthesis");
 		Check(roots.Contains(@"X:\Tool settings") && roots.Contains(@"X:\Tool") && roots.Contains(mo2.OverwriteDir), "the folder the step names is looked through beside the usual ones: " + string.Join(" | ", roots));
 
-		// a page number that is no number is that tool's problem, named in its row, and no page is asked
+		// a step setting earlier versions offered (a Nexus number for a look on the web) is neither offered nor shown, and a setup
+		// that still holds it, or the old switch for that look, loads and runs as before
+		Check(!ToolRunner.App.SettingsPanel.OfferedKeys("pandora").Contains("nexus_id") && !ToolRunner.App.SettingsPanel.OfferedKeys("synthesis").Contains("nexus_id"),
+			"no step offers a Nexus number any more");
 		f.WriteSetup(("pandora", new JsonObject { ["nexus_id"] = "12x" }));
-		var rows = ToolUpdates.Check(Setup.Load(f.SetupFile), mo2, CancellationToken.None).GetAwaiter().GetResult();
-		Check(rows.Count == 1 && rows[0].Page.Contains("/mods/12x", StringComparison.Ordinal) && rows[0].Problem?.Contains("is not a Nexus mod number", StringComparison.Ordinal) == true,
-			"the page the setup names is the one that is asked: " + string.Join(" | ", rows.Select(r => r.Page + " " + r.Problem)));
-		// two steps of one download whose page cannot be asked and whose version cannot be read: still one row naming both
-		f.WriteSetup(("pandora", new JsonObject { ["nexus_id"] = "12x" }), ("nemesis", new JsonObject { ["nexus_id"] = "12x" }));
-		var both = ToolUpdates.Check(Setup.Load(f.SetupFile), mo2, CancellationToken.None).GetAwaiter().GetResult();
-		Check(both.Count == 1 && both[0].Tools == 2 && both[0].Yours == "?", "one row for one download: " + string.Join(" | ", both.Select(r => r.Tool + " " + r.Yours + " " + r.Tools)));
+		var old = Setup.Load(f.SetupFile);
+		old.Root["checkUpdates"] = true;
+		var again = Setup.FromJson(old.Root.DeepClone().AsObject(), f.SetupFile);
+		Check(again.EnabledSteps.Any(s => s.Key == "pandora"), "an old setup with both keys still loads, its step on");
 
 		Equal("Start|OK", string.Join("|", ToolRunner.Steps.DynDolodFamily.StartButtons(new StepSettings([]))), "the usual words");
 		Equal("Starten|Los|OK", string.Join("|", ToolRunner.Steps.DynDolodFamily.StartButtons(new StepSettings(new JsonObject { ["start_buttons"] = new JsonArray("Starten", "Los") }))), "a setup's words in their place");
@@ -12202,15 +11894,13 @@ public static class Program
 			const string OfSetup = "{\"setup\":\"Allowed\"}";
 			foreach (var (tool, args, command) in new[] { ("check", OfSetup, $"check --setup {file} --json"), ("dry_run", OfSetup, $"dryrun --setup {file} --json"),
 				("preview", "{\"setup\":\"Allowed\",\"until\":\"texgen\"}", $"preview --setup {file} --until texgen --json"), ("start_run", "{\"setup\":\"Allowed\",\"only\":\"dyndolod\"}", $"run --setup {file} --only dyndolod --json"),
-				("retry", OfSetup, $"retry --setup {file} --json"), ("updates", OfSetup, $"updates --setup {file} --json"), ("changes", OfSetup, $"changes --setup {file} --json"),
+				("retry", OfSetup, $"retry --setup {file} --json"), ("changes", OfSetup, $"changes --setup {file} --json"),
 				("status", "{}", "status --json"), ("catalog", "{}", "catalog --json") }) {
 				ran.Clear();
 				var reply = Talk(Call(tool, args));
 				Check(reply.Count == 1 && reply[0]?["result"]?["isError"]?.GetValue<bool>() == false, tool + " answers: " + reply.FirstOrDefault()?.ToJsonString());
 				Equal(command, string.Join(" | ", ran), tool + " is that one command");
 			}
-			exit = 4;
-			Check(Talk(Call("updates", OfSetup))[0]?["result"]?["isError"]?.GetValue<bool>() == false, "a newer tool is an answer, not a failure");
 			exit = 1;
 			Check(Talk(Call("retry", OfSetup))[0]?["result"]?["isError"]?.GetValue<bool>() == true, "a start that was refused is a failure");
 			exit = -1;
@@ -15057,17 +14747,11 @@ public static class Program
 		}
 	}
 
-	// small things each said once: a release file under the name GitHub gives it, an output's name from its pattern, a version
-	// with a number in it, a mod's page off Mod Organizer's own record
+	// small things each said once: an output's name from its pattern, a mod's page off Mod Organizer's own record
 	static void T_SmallNamesAndPages()
 	{
-		Check(ProgramUpdate.SameAssetName("Tool.Runner.1.1.zip", "Tool Runner 1.1.zip"), "GitHub's dots for our spaces");
-		Check(ProgramUpdate.SameAssetName("tool.runner.1.1.ZIP", "Tool Runner 1.1.zip"), "case does not count");
-		Check(!ProgramUpdate.SameAssetName("Tool.Runner.1.10.zip", "Tool Runner 1.1.zip"), "another version is another file");
-		Check(!ProgramUpdate.SameAssetName(null, "Tool Runner 1.1.zip"), "no name is no match");
 		Equal("DynDOLOD Output - My Profile", SetupMaker.OutputName("{output} - {profile}", "DynDOLOD Output", "My Profile"), "the usual pattern");
 		Equal("My Profile (DynDOLOD Output)", SetupMaker.OutputName("{PROFILE} ({Output})", "DynDOLOD Output", "My Profile"), "a pattern of the player's own, however it is cased");
-		Check(ToolUpdates.HasVersion("3.0.0.217") && ToolUpdates.HasVersion("Alpha-217") && !ToolUpdates.HasVersion("unknown") && !ToolUpdates.HasVersion(""), "a version has a number in it");
 		var dir = Path.Combine(Path.GetTempPath(), "Tool Runner tests", "pages " + Guid.NewGuid().ToString("N")[..8]);
 		Directory.CreateDirectory(dir);
 		try {
@@ -15921,7 +15605,7 @@ public static class Program
 		}
 		var cli = File.ReadAllText(cliFile);
 		var help = System.Text.RegularExpressions.Regex.Match(cli, "Console\\.WriteLine\\(\"Tool Runner - ([^\"]+)\"\\)").Groups[1].Value.Split('|').Select(c => c.Trim()).Where(c => c != "").ToList();
-		Check(help.Count >= 20, "the help line's commands were read: " + help.Count);
+		Check(help.Count >= 19, "the help line's commands were read: " + help.Count);
 		foreach (var command in help) {
 			Check(Not(command, "--no-such-option") is { } said && said.Contains("is no option of " + command, StringComparison.Ordinal), command + " refuses an option it does not have");
 		}
@@ -16758,8 +16442,6 @@ public static class Program
 		Check(preview["steps"]![0]!["usualSeconds"] == null && preview["offForTheRun"]!.AsArray().Any(m => m!["mod"]!.ToString() == "Output A"), "a preview");
 		var tools = Reports.Tools([new ToolFinder.Row(new ToolFinder.Tool("dyndolod", "DynDOLOD", ["DynDOLODx64.exe"], "", "https://dyndolod.info", "its own folder"), ToolFinder.Found.Missing, null)], null);
 		Check(tools["tools"]![0]!["state"]!.ToString() == "notFound" && tools["added"] == null, "tools");
-		var updates = Reports.Updates(setup, [new ToolUpdates.Result("dyndolod", "DynDOLOD", "3.0", "3.1", true, "https://dyndolod.info", null)]);
-		Check(updates["anyNewer"]!.GetValue<bool>() && updates["tools"]![0]!["newest"]!.ToString() == "3.1", "updates");
 		var when = new DateTime(2026, 1, 2, 3, 4, 5);
 		var changes = Reports.Changes(setup, when, 2, [new Mo2Changes.Change(when, "outside the runner", "A Mod", "ticked", ["Test"])]);
 		Check(changes["watchedSince"]!.ToString() == "2026-01-02T03:04:05" && changes["newChanges"]!.GetValue<int>() == 2 && changes["changes"]![0]!["profiles"]![0]!.ToString() == "Test", "changes");

@@ -64,7 +64,6 @@ public static class SettingsPanel
 		["start_buttons"] = "Words on the tool's start button (one per line)",
 		["skse_dll"] = "AnvilLOD's --skse-dll value",
 		["settings_dirs"] = "More folders the tool keeps settings in (one per line)",
-		["nexus_id"] = "Nexus mod number (for the update check)",
 		["live_settings"] = "PGPatcher's settings file",
 		["pgpatcher_mod"] = "The mod PGPatcher is installed in",
 		["exe_path"] = "Synthesis's program file",
@@ -176,9 +175,6 @@ public static class SettingsPanel
 		}
 		if (a_settings.ContainsKey("output_mod") || a_settings.ContainsKey("then_move_to_mod")) {
 			yield return ("replaces", JsonValueKind.Array, "none");
-		}
-		if (ToolUpdates.Known.ContainsKey(a_step) || a_settings.ContainsKey("executable") || a_settings.ContainsKey("exe")) {
-			yield return ("nexus_id", JsonValueKind.String, ToolUpdates.Known.ContainsKey(a_step) ? "the tool's Mod Page" : "none");
 		}
 		if (!Setup.SaveSteps.Contains(a_step)) {
 			yield return ("deadline_min", JsonValueKind.Number, StepsOwn);
@@ -328,7 +324,7 @@ public static class SettingsPanel
 	// DynDOLOD's own help on the clean save
 	public static (string Url, string What)? HelpPage(string a_step) =>
 		a_step is "cleansave" or "playsave" ? ("https://dyndolod.info/Help/Clean-Save", "DynDOLOD's help on the clean save") :
-		ToolUpdates.Known.TryGetValue(a_step, out var src) ? (src.Page.Replace("?tab=files", "", StringComparison.Ordinal), "the tool's Mod Page") : null;
+		ToolInfo.Pages.TryGetValue(a_step, out var page) ? (page.Replace("?tab=files", "", StringComparison.Ordinal), "the tool's Mod Page") : null;
 
 	// a page in the player's browser; when it does not open, the main window says why
 	static void Opened(MainWindow a_w, string a_url)
@@ -358,17 +354,6 @@ public static class SettingsPanel
 
 	static string Label(string a_key) => Labels.TryGetValue(a_key, out var l) ? l : a_key.Length == 0 ? "Unnamed setting" : char.ToUpperInvariant(a_key[0]) + a_key[1..].Replace('_', ' ');
 
-	// the program's own new versions - kept for the whole program, saved the moment it is ticked
-	static void NewVersions(MainWindow a_w, StackPanel a_stack)
-	{
-		a_stack.Children.Add(new TextBlock { Text = "UPDATES", Style = (Style)a_w.FindResource("H2"), Margin = new Thickness(0, 18, 0, 8), Tag = HeadTag });
-		var newVersions = new CheckBox { Content = "Say when a new version is out", IsChecked = !ProgramUpdate.IsOff(AppPaths.Data), Margin = new Thickness(0, 0, 0, 4) };
-		newVersions.OnSwitch(() => ProgramUpdate.SetOff(AppPaths.Data, newVersions.IsChecked != true));
-		a_stack.Children.Add(newVersions);
-		a_stack.Children.Add(new TextBlock { Text = WindowWords.Word("At most once a day, when the window opens, Tool Runner asks its download page which version is newest - nothing else is sent, " +
-			"and nothing is downloaded until Download and install is pressed."), Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap });
-	}
-
 	// Which drawing of the settings is the one on screen: counted on with every drawing, and when the settings window closes.
 	// A save that ends later goes on only for the drawing it was started from (a setup's file alone does not tell: the
 	// window may have been closed and opened again for the same setup, with new edits in it)
@@ -383,11 +368,7 @@ public static class SettingsPanel
 		s_typedIn.Clear();
 		s_showChanged = null;
 		if (a_vm.Setup == null) {
-			// the program's own new-version look happens with no setup too, so its switch is here as well
-			var none = new StackPanel();
-			none.Children.Add(new TextBlock { Text = "Make or pick a setup first.", TextWrapping = TextWrapping.Wrap });
-			NewVersions(a_w, none);
-			return none;
+			return new TextBlock { Text = "Make or pick a setup first.", TextWrapping = TextWrapping.Wrap };
 		}
 		// whose settings these are, for as long as this panel stands (Save writes to no other setup)
 		var (openedFor, openedName) = (a_vm.Setup.File, a_vm.Setup.Name);
@@ -615,8 +596,6 @@ public static class SettingsPanel
 		mo2Notice.OnSwitch(() => UiState.Set(MainWindow.Mo2NoticeKey, mo2Notice.IsChecked == true));
 		stack.Children.Add(mo2Notice);
 
-		NewVersions(a_w, stack);
-
 		// ---- Shortcuts: every key of the main window, and the command box that finds any action
 		stack = keysPage;
 		var keyGrid = new Grid { Margin = new Thickness(0, 0, 0, 12) };
@@ -803,56 +782,6 @@ public static class SettingsPanel
 			}, TaskScheduler.FromCurrentSynchronizationContext());
 		}
 
-		// aware of a tool's updates, the download from the runner (its page, in the player's browser)
-		Head("TOOL UPDATES");
-		// the Check button looks for updates too (asked of the tools' pages only on that press)
-		work["checkUpdates"] ??= true;
-		Field(stack, apply, "Check (F5) also looks for updates", work, "checkUpdates", JsonValueKind.True);
-		var updNote = new TextBlock { Text = "Asks each tool's Mod Page (Nexus, GitHub) for the newest version - only when this is pressed.",
-			Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) };
-		var updRows = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
-		var updCheck = new Button { Content = "Check tools for updates", Style = (Style)a_w.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left };
-		updCheck.Click += async (_, _) => {
-			if (a_vm.Setup is not { } setup) {
-				return;
-			}
-			if (NotThisSetup(openedFor, openedName, setup) is { } another) {
-				updNote.Text = another;
-				return;
-			}
-			updCheck.IsEnabled = false;
-			updRows.Children.Clear();
-			updNote.Text = WindowWords.Word("Asking the tools' pages ...");
-			try {
-				var res = await Task.Run(async () => await ToolUpdates.Check(setup, Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance), CancellationToken.None));
-				foreach (var r in res) {
-					var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
-					if (r.Newer) {
-						var get = new Button { Content = "Mod Page", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(10, 0, 0, 0) };
-						var page = r.Page;
-						get.Click += (_, _) => Opened(a_w, page);
-						DockPanel.SetDock(get, Dock.Right);
-						row.Children.Add(get);
-					}
-					var said = r.Problem ?? (r.Newer ? WindowWords.F($"a NEWER version is out: {r.Newest} (installed: {r.Yours})") : WindowWords.F($"up to date ({r.Yours})"));
-					row.Children.Add(new TextBlock { Text = $"{r.Tool}: {said}", TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center }
-						.Live(TextBlock.ForegroundProperty, r.Newer ? "Warn" : r.Problem != null ? "Muted" : "Text"));
-					updRows.Children.Add(row);
-				}
-				// (built after the window loaded: into its language like the rest of it)
-				WindowWords.Tree(updRows);
-				var (summary, count) = ToolUpdates.SummaryParts(res);
-				updNote.Text = count is { } n ? WindowWords.Format(summary, n) : WindowWords.Word(summary);
-			} catch (Exception e) {
-				updNote.Text = WindowWords.Format("Could not check: {0}", e.Message);
-			} finally {
-				updCheck.IsEnabled = true;
-			}
-		};
-		stack.Children.Add(updCheck);
-		stack.Children.Add(updNote);
-		stack.Children.Add(updRows);
-
 		stack = stepPage;
 		var pick = new ComboBox { ItemsSource = steps.Select(s => StepCatalog.Name(Setup.Str(s, "step") ?? "")).ToList(), Margin = new Thickness(0, 0, 0, 8) };
 		System.Windows.Automation.AutomationProperties.SetName(pick, "Step to edit");
@@ -901,6 +830,10 @@ public static class SettingsPanel
 			foreach (var (key, val) in o.ToList()) {
 				// (its command-line settings are on the Advanced page)
 				if (CommandKeys.Contains(key)) {
+					continue;
+				}
+				// (a key earlier versions offered and no longer read: left in the file, never shown)
+				if (Retired.Contains(key)) {
 					continue;
 				}
 				if (key.StartsWith('_')) {
@@ -1356,6 +1289,9 @@ public static class SettingsPanel
 
 	// the settings that go onto a command line (a tool's options): shown on the Advanced page, under their step
 	static readonly string[] CommandKeys = ["args", "extra_args", "fasterngio_args", "skse_dll"];
+
+	// a step's keys that earlier versions offered and this one no longer reads (an old setup that holds one still loads)
+	static readonly string[] Retired = ["nexus_id"];
 
 	// a step with a command-line setting it holds or offers
 	static bool HasCommandLine(string a_step, JsonObject a_settings) =>

@@ -73,7 +73,7 @@
       </Grid>
     </Border>
 
-    <!-- banners: an interrupted run; a new version (the message line is at the bottom) -->
+    <!-- banner: an interrupted run (the message line is at the bottom) -->
     <StackPanel Grid.Row="1">
       <Border Background="{DynamicResource BannerBad}" BorderBrush="{DynamicResource Bad}" BorderThickness="0,0,0,1" Padding="20,10"
               Visibility="{Binding Interrupted, Converter={StaticResource NotEmpty}}">
@@ -81,18 +81,6 @@
           <Button DockPanel.Dock="Right" Content="_Put the profile back" Style="{StaticResource Primary}" Command="{Binding RestoreCommand}" VerticalAlignment="Center"
                   AutomationProperties.HelpText="Puts every output and the load order back as before the run that did not finish"/>
           <TextBlock Text="{Binding Interrupted}" Foreground="{DynamicResource Text}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,16,0"/>
-        </DockPanel>
-      </Border>
-      <Border Background="{DynamicResource Panel2}" BorderBrush="{DynamicResource Accent}" BorderThickness="0,0,0,1" Padding="20,10"
-              Visibility="{Binding NewVersion, Converter={StaticResource NotEmpty}}">
-        <DockPanel KeyboardNavigation.TabNavigation="Local">
-          <Button DockPanel.Dock="Right" KeyboardNavigation.TabIndex="2" Content="Not now" Style="{StaticResource Ghost}" Command="{Binding SetAsideNewVersionCommand}" Margin="8,0,0,0" VerticalAlignment="Center"
-                  AutomationProperties.HelpText="Not mentioned again until a newer version is out"/>
-          <Button DockPanel.Dock="Right" KeyboardNavigation.TabIndex="1" Content="Op_en the download page" Style="{StaticResource Ghost}" Command="{Binding OpenNewVersionCommand}" Margin="8,0,0,0" VerticalAlignment="Center"/>
-          <Button DockPanel.Dock="Right" KeyboardNavigation.TabIndex="0" Content="Download and _install" Style="{StaticResource Primary}" Click="InstallNew_Click" VerticalAlignment="Center"
-                  Visibility="{Binding CanInstallNew, Converter={StaticResource Vis}}"
-                  ToolTip="Takes the new version from its GitHub release, checks it, and puts it in place of this one. The setups, run records and backups are not touched."/>
-          <TextBlock Text="{Binding NewVersion}" Foreground="{DynamicResource Text}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,16,0"/>
         </DockPanel>
       </Border>
     </StackPanel>
@@ -318,7 +306,7 @@
                       Visibility="{Binding RetryFrom, Converter={StaticResource NotEmpty}}"
                       ToolTip="Starts the last run again at the step that did not finish; the steps before it are not run again"/>
                   <Button Content="_Check" Style="{StaticResource Ghost}" Command="{Binding CheckCommand}" Margin="0,0,8,8" IsEnabled="{Binding CanStart}"
-                          Visibility="{Binding IsRunning, Converter={StaticResource HideWhen}}" ToolTip="Checks every tool and setting before a run, and looks for updates (F5)" AutomationProperties.AcceleratorKey="F5"/>
+                          Visibility="{Binding IsRunning, Converter={StaticResource HideWhen}}" ToolTip="Checks every tool and setting before a run (F5)" AutomationProperties.AcceleratorKey="F5"/>
                   <Button Content="_Dry run" Style="{StaticResource Ghost}" Command="{Binding DryRunCommand}" Margin="0,0,8,8" IsEnabled="{Binding CanStart}"
                           Visibility="{Binding IsRunning, Converter={StaticResource HideWhen}}" ToolTip="Goes through everything a start would do. Nothing is started and nothing is changed (Ctrl+D)" AutomationProperties.AcceleratorKey="Ctrl+D"/>
               <!-- a new game: no save to keep clean, so the clean save and the final save are left out (kept in the setup) -->

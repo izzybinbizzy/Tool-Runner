@@ -11,7 +11,7 @@ namespace ToolRunner.App;
 //        --states: the main window alone, in every state it can be in, small, at its usual size and on a big screen
 public partial class App : Application
 {
-	// started for the command line or the off-screen pictures (no window of the player's): nothing goes online then
+	// started for the command line or the off-screen pictures (no window of the player's): what only a player's own window does is left out
 	public static bool Headless { get; internal set; }
 
 	static bool s_logging;
@@ -403,7 +403,6 @@ public partial class App : Application
 		void Ready()
 		{
 			vm.Interrupted = "";
-			w.DemoNewVersion(false);
 			vm.LoadSteps();
 			w.DemoReady();
 			w.DemoTab("plan");
@@ -426,7 +425,6 @@ public partial class App : Application
 			("a run finished", () => w.DemoEnded(false)),
 			("a run stopped by a problem", () => w.DemoEnded(true)),
 			("an unfinished run found", () => vm.Interrupted = MainViewModel.CutOff(new DateTime(2026, 10, 27, 21, 2, 10), vm.SelectedSetup?.Name ?? "")),
-			("a new version is out", () => w.DemoNewVersion(true)),
 			("Mod Organizer changed", () => vm.Say(WindowWords.Word("Mod Organizer changed: the steps were read again."), "good")),
 			("every step hidden but one", () => {
 				foreach (var s in vm.Steps.Skip(1)) {
@@ -588,21 +586,6 @@ public partial class App : Application
 		Pump(w, 300);
 		Save("7g hidden steps shown");
 		w.DemoHidden("synthesis", false, false);
-		Pump(w, 200);
-		// a newer version of the program: the banner with "Download and install", and the box before the install
-		w.DemoNewVersion(true);
-		Pump(w, 300);
-		Save("7f a new version is out");
-		var installBox = w.DemoInstallBox();
-		installBox.ShowActivated = false;
-		installBox.WindowStartupLocation = WindowStartupLocation.Manual;
-		installBox.Left = -30000;
-		installBox.Top = -30000;
-		installBox.Show();
-		Pump(installBox, 600);
-		Save("7g install a new version", installBox);
-		installBox.Close();
-		w.DemoNewVersion(false);
 		Pump(w, 200);
 		// the smallest window the program allows: nothing may be cut off there
 		w.Width = w.MinWidth;

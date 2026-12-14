@@ -311,7 +311,7 @@ public static class ToolsDialog
 		// checks by itself). Each closes the box; what it finds shows in the main window
 		if (!a_beforeFirstRun) {
 			var check = new Button { Content = "_Check", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(0, 0, 10, 0),
-				ToolTip = "Checks every tool and setting before a run, and looks for updates (F5)" };
+				ToolTip = "Checks every tool and setting before a run (F5)" };
 			var dry = new Button { Content = "Dr_y run", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(0, 0, 10, 0),
 				ToolTip = "Goes through everything a start would do. Nothing is started and nothing is changed (Ctrl+D)" };
 			var refresh = new Button { Content = "_Refresh", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(0, 0, 10, 0),

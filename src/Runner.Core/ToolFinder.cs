@@ -20,7 +20,7 @@ public static class ToolFinder
 	public static IReadOnlyList<string> WhereTexts => [OwnFolder, AsMod, InDynDolodsPlace];
 	const string XLodGenPage = "https://stepmodifications.org/forum/topic/13451-xlodgen-terrain-lod-beta/";
 
-	static string PageOf(string a_step) => ToolUpdates.Known[a_step].Page;
+	static string PageOf(string a_step) => ToolInfo.Pages[a_step];
 
 	// in the order a run uses them; the xEdit family needs its game named on its command line
 	public static readonly IReadOnlyList<Tool> Tools = [

@@ -22,8 +22,8 @@ Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLO
 - **Each tool keeps its settings.** **Tools** (on the left) opens each tool of the setup, FasterNGIO included, through the open Mod Organizer; set it up and close it, and every run uses those settings. The runner never copies another author's window.
 - **In-game steps.** With DevBench the clean save and the final save run by themselves; without it both are guided step by step. For a new character, tick **New game** beside START and both are left out.
 - **A summary at the end:** what finished, what it built and how big, what to do next.
+- **Nothing goes on the network.** No update check and no download: a new version of the program or of a tool is yours to get from its page. A Mod Page opens in your own browser only when you click it; DevBench is reached on this PC only.
 - **Also:**
-  - tool update checks (Nexus and GitHub)
   - the mods LOD is built from, each with its Mod Page
   - what changed in Mod Organizer since a step last ran (mods added, removed, ticked, unticked or moved)
   - undo the last run
@@ -83,7 +83,7 @@ Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLO
 "Tool Runner.exe" stop | stop-after
 ```
 
-`--json` after `run`, `retry`, `check`, `preview`, `dryrun`, `status`, `catalog`, `updates`, `changes` or `tools` prints one JSON object for a script to read. `--late-start-settled` after `restore` says that a Mod Organizer start Windows never answered has settled (the window asks this too). The wiki lists every command.
+`--json` after `run`, `retry`, `check`, `preview`, `dryrun`, `status`, `catalog`, `changes` or `tools` prints one JSON object for a script to read. `--late-start-settled` after `restore` says that a Mod Organizer start Windows never answered has settled (the window asks this too). The wiki lists every command.
 
 | exit code | meaning |
 |---|---|
@@ -91,7 +91,6 @@ Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLO
 | 1 | failed / refused / a run was cut off |
 | 2 | stopped |
 | 3 | wrong arguments (also an unknown option, or one missing its value: nothing runs) |
-| 4 | (`updates`) a tool has a newer version |
 | 5 | (`status`) a run is going |
 
 ## Building from source

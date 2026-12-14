@@ -516,42 +516,6 @@ public sealed partial class MainViewModel : Observable
 	public Cmd CheckCommand => field ??= new(() => _ = RunCheck());
 	public Cmd RetryCommand => field ??= new(() => _ = RunRetry());
 
-	// "A new version is out": the banner's text ("" = nothing to tell), its download page and "Not now"
-	public string NewVersion { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(CanInstallNew)); } } = "";
-	string _newVersion = "";
-	// the program can take that version and install it itself: while its newest version comes from its own GitHub release
-	// (a Nexus download needs the player's own key - there the banner has only the download page)
-	public bool CanInstallNew => ProgramUpdate.Installs && _newVersion != "";
-	public Cmd OpenNewVersionCommand => field ??= new(() => {
-		if (OpenPage(ProgramUpdate.Page) is { } why) {
-			Say("The download page did not open: " + why, "bad");
-		}
-	});
-	public Cmd SetAsideNewVersionCommand => field ??= new(() => {
-		if (_newVersion != "") {
-			ProgramUpdate.SetAside(AppPaths.Data, _newVersion);
-		}
-		NewVersion = "";
-	});
-
-	// the off-screen pictures: the banner as it shows for a made-up newer version ("" = no banner)
-	public void DemoNewVersion(string a_version)
-	{
-		_newVersion = a_version;
-		NewVersion = a_version == "" ? "" : WindowWords.F($"{Brand.Name} {a_version} is out (this one is {MainWindow.AppVersion}). Its download page has what changed.");
-		OnPropertyChanged(nameof(CanInstallNew));
-	}
-
-	// asked once the window is up, off its thread; a look that fails says nothing (the next start tries again)
-	public async Task LookForNewVersion(string a_current)
-	{
-		var newer = await Task.Run(() => ProgramUpdate.Newer(AppPaths.Data, a_current, DateTime.UtcNow, CancellationToken.None)).ConfigureAwait(true);
-		// switched off in Settings while the look was out: nothing is shown
-		if (newer != null && !ProgramUpdate.IsOff(AppPaths.Data)) {
-			_newVersion = newer;
-			NewVersion = WindowWords.F($"{Brand.Name} {newer} is out (this one is {a_current}). Its download page has what changed.");
-		}
-	}
 	Task RunRestore() => Restore();
 	Task RunCheck() => Check();
 
@@ -1965,11 +1929,6 @@ public sealed partial class MainViewModel : Observable
 			_checkedClean = blocks == 0;
 			ShowGuide();
 			Say(blocks > 0 ? $"{blocks} thing(s) would stop the run." : found.Count > 0 ? "Ready - with notes." : "Ready - everything checks out.", blocks > 0 ? "bad" : "good");
-			// the check also looks for updates - each tool's and the program's own. Their pages are
-			// asked only on this press; a setup can switch it off (Settings > Tools)
-			if (!App.Headless && ToolRunner.Setup.Bool(setup.Root, "checkUpdates") != false) {
-				await LookForUpdates(setup, edits);
-			}
 		} catch (Exception e) {
 			Say("The check could not finish: " + e.Message, "bad");
 		} finally {
@@ -1977,49 +1936,9 @@ public sealed partial class MainViewModel : Observable
 		}
 	}
 
-	// The tools of the setup and the program itself, asked for a newer version. Each newer one is a line among the check's
-	// findings, with where to get it: a tool is installed by hand from its own page (the runner replaces no other author's
-	// program on its own), and its settings are learned again after. A look that fails is one plain line, never an error.
-	// a_edits: the count of the shown setup's changes when its check began (a_setup is that setup as it stood then)
-	async Task LookForUpdates(Setup a_setup, int a_edits)
-	{
-		List<ToolUpdates.Result>? res = null;
-		var failed = "";
-		try {
-			res = await Task.Run(async () => await ToolUpdates.Check(a_setup, Mo2Instance.Load(a_setup.Mo2Exe, a_setup.Mo2Instance), CancellationToken.None)).ConfigureAwait(true);
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or System.Net.Http.HttpRequestException or TaskCanceledException) {
-			failed = e.Message;
-		}
-		// another setup was picked while this one's pages were asked, or this one was changed: neither what they said nor
-		// that they could not be asked belongs among the findings of the setup shown now
-		if (a_edits != _setupEdits || !StillShown(a_setup.File, Setup?.File)) {
-			return;
-		}
-		if (res == null) {
-			Issues.Add($"{Theme.Glyph("IssueNote")}  Updates: the tools' pages could not be asked ({failed})");
-			return;
-		}
-		foreach (var line in UpdateLines(res)) {
-			Issues.Add($"{Theme.Glyph("IssueNote")}  {line}");
-		}
-		await LookForNewVersion(MainWindow.AppVersion).ConfigureAwait(true);
-	}
-
 	// Is the setup something was asked or edited for still the one the window shows? (by its file: the same setup read
 	// again is the same setup)
 	public static bool StillShown(string a_askedFor, string? a_shownNow) => string.Equals(a_askedFor, a_shownNow, StringComparison.OrdinalIgnoreCase);
-
-	// what the check says about the tools' versions: one line per tool with a newer version, else one line for all
-	public static List<string> UpdateLines(IReadOnlyCollection<ToolUpdates.Result> a_res)
-	{
-		var lines = a_res.Where(r => r.Newer).Select(r =>
-			$"Update: {r.Tool} {r.Newest} is out (installed: {r.Yours}). Install it by hand from its Mod Page (Settings > Tools > Check tools for updates opens it), then learn the tool's settings again.").ToList();
-		if (lines.Count == 0 && a_res.Count > 0) {
-			var unasked = a_res.Where(r => r.Problem != null).Sum(r => r.Tools);
-			lines.Add(unasked > 0 ? $"Updates: {unasked} tool(s) could not be checked for a newer version; the others are up to date." : "Updates: every tool is up to date.");
-		}
-		return lines;
-	}
 
 	// a step switched on / off for the setup (saved at once)
 	public async Task SetOn(StepRow a_row, bool a_on)

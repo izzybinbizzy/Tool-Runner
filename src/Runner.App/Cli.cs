@@ -13,18 +13,16 @@ namespace ToolRunner.App;
 //   "Tool Runner.exe" undo --setup <file>                                                   the setup's last run undone: its outputs and lists as before it
 //   "Tool Runner.exe" import --file <setup file> [--name <setup name>]                      a setup from elsewhere brought into the Setups folder
 //   "Tool Runner.exe" stop | stop-after                                                     ask the running run to stop
-//   "Tool Runner.exe" updates --setup <file>                                                its tools' newest versions (asks their pages)
 //   "Tool Runner.exe" changes --setup <file> [--look]                                       what Mod Organizer changed, newest first
 //   "Tool Runner.exe" tools --mo2 <ModOrganizer.exe> [--instance <folder>] [--add]          which tools it finds, where to get the rest; --add puts the found ones in Mod Organizer's list
 //   "Tool Runner.exe" addon-check <file>                                                    what is wrong with an add-on file, in plain words
 //   "Tool Runner.exe" bugreport [--setup <file>]                                            one zip for a bug report (the setup's last run), names masked
 //   "Tool Runner.exe" share --setup <file> [--out <folder>]                                 a copy of the setup to share: its paths and commands taken out
 //   "Tool Runner.exe" mcp                                                                   an AI assistant's connection (Mcp.cs): one JSON message a line, in and out
-// --json after run, retry, check, preview, dryrun, status, catalog, updates, changes or tools prints one JSON object and nothing else (Reports.cs)
+// --json after run, retry, check, preview, dryrun, status, catalog, changes or tools prints one JSON object and nothing else (Reports.cs)
 // exit 0 = finished / clean / would start / idle, 1 = failed / refused / a run was cut off, 2 = stopped, 3 = bad arguments
 //      (an unknown command, a missing option, one the command does not have or one without what it names, a file that is not
-//      there or is no setup), 4 = (updates) a tool has a newer version,
-//      5 = (status) a run is going
+//      there or is no setup), 5 = (status) a run is going (4 is not used)
 public static class Cli
 {
 	// What the window itself is started with (App.OnStartup): nothing, the off-screen pictures, a start from Mod Organizer's
@@ -63,7 +61,6 @@ public static class Cli
 		["stop"] = (["--run"], [], 0),
 		["stop-after"] = (["--run"], [], 0),
 		["import"] = (["--file", "--name"], [], 0),
-		["updates"] = (["--setup"], ["--json"], 0),
 		["changes"] = (["--setup"], ["--look", "--json"], 0),
 		["bugreport"] = (["--setup"], [], 0),
 		["tools"] = (["--mo2", "--instance"], ["--add", "--json"], 0),
@@ -145,7 +142,6 @@ public static class Cli
 				"undo" => UndoCmd(a_args),
 				"stop" or "stop-after" => Stop(a_args[0], Opt(a_args, "--run")),
 				"import" => Import(a_args),
-				"updates" => Updates(a_args),
 				"changes" => Changes(a_args),
 				"bugreport" => BugReportCmd(a_args),
 				"tools" => ToolsCmd(a_args),
@@ -198,8 +194,8 @@ public static class Cli
 
 	static int Help()
 	{
-		Console.WriteLine("Tool Runner - run | retry | check | preview | dryrun | status | catalog | lod | restore | undo | stop | stop-after | updates | changes | import | bugreport | share | tools | addon-check | mcp");
-		Console.WriteLine("  --json after run, retry, check, preview, dryrun, status, catalog, updates, changes or tools prints one JSON object (see the readme)");
+		Console.WriteLine("Tool Runner - run | retry | check | preview | dryrun | status | catalog | lod | restore | undo | stop | stop-after | changes | import | bugreport | share | tools | addon-check | mcp");
+		Console.WriteLine("  --json after run, retry, check, preview, dryrun, status, catalog, changes or tools prints one JSON object (see the readme)");
 		return 0;
 	}
 
@@ -412,20 +408,6 @@ public static class Cli
 			Console.WriteLine($"mod     {h.Mod} ({h.What}){(h.Page == null ? "" : "  " + h.Page)}");
 		}
 		return 0;
-	}
-
-	static int Updates(string[] a_args)
-	{
-		var setup = Named(() => Setup.Load(SetupArg(a_args)));
-		var mo2 = Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance);
-		var res = Task.Run(() => ToolUpdates.Check(setup, mo2, CancellationToken.None)).GetAwaiter().GetResult();
-		if (Json(a_args)) {
-			return Print(Reports.Updates(setup, res), res.Any(r => r.Newer) ? 4 : 0);
-		}
-		foreach (var r in res) {
-			Console.WriteLine($"{(r.Newer ? "NEWER " : "      ")}  {r.Tool}: installed {r.Yours}, its page {r.Newest}{(r.Problem == null ? "" : " - " + r.Problem)}  {r.Page}");
-		}
-		return res.Any(r => r.Newer) ? 4 : 0;
 	}
 
 	// --look notes what changed since the last look first (refused while a run goes: its changes would read as made outside it)

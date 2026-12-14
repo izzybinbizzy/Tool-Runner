@@ -29,7 +29,6 @@ public static class Mcp
 		new("retry", "Starts the setup's last run again from the step that did not finish, and returns at once.", "retry", true, Starts: true),
 		new("status", "What is going right now - the run of any setup, its step - and how the last run ended.", "status", false),
 		new("stop", "Asks the running run to stop; everything it changed is put back.", "stop", false),
-		new("updates", "Which of the setup's tools have a newer version, with their pages.", "updates", true),
 		new("changes", "What changed in Mod Organizer, newest first.", "changes", true),
 		new("catalog", "Every refusal and failure of the program: its code, what it means and what to do.", "catalog", false),
 	];
@@ -216,8 +215,8 @@ public static class Mcp
 		if (a_tool.Starts) {
 			return (exit == 0 ? (text.Length > 0 ? text : "The run has started. status follows it; stop ends it.") : text, exit != 0);
 		}
-		// an exit code that is the command's answer, never a failure: refused / not ready (1), a newer version (4), a run going (5)
-		return (text, exit is not (0 or 1 or 4 or 5));
+		// an exit code that is the command's answer, never a failure: refused / not ready (1), a run going (5)
+		return (text, exit is not (0 or 1 or 5));
 	}
 
 	// the step keys a setup names, as the program reads it (none when it does not read)

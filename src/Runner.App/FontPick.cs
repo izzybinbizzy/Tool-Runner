@@ -19,7 +19,10 @@ public static class FontPick
 		"Morris Roman", "Kingthings Petrock", "Planewalker", "Trajan Pro", "Dragon Script", "Daedric",
 	];
 
-	public static string Folder => Path.Combine(AppContext.BaseDirectory, ProgramUpdate.FontsFolder);
+	// the one folder of the program's download: the fonts on offer, beside the program
+	public const string FolderName = "Fonts";
+
+	public static string Folder => Path.Combine(AppContext.BaseDirectory, FolderName);
 
 	// every font on offer by its name (the shipped ones first), and the family that draws it
 	public static List<(string Name, FontFamily Family)> Offered()

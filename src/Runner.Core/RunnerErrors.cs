@@ -117,7 +117,7 @@ public static class RunnerErrors
 		E("TR-303", "no Mod Organizer executable is set for this step|Mod Organizer has no executable called|which does not exist", "The tool is not in Mod Organizer's Executables list under the name the setup uses, or its entry points at a file that is gone.",
 			"Add or correct the tool in Mod Organizer (the gears button > Executables), or let the program add it: New setup > Find the tools. Then press Check (F5)."),
 		E("TR-304", "program is not found", "A tool this step starts directly is not where the setup says.",
-			"Open Settings > Steps and set the path of the tool's program; download the tool from its Mod Page if it is not installed (Settings > Tools > TOOL UPDATES opens each page)."),
+			"Open Settings > Steps and set the path of the tool's program; download the tool from its Mod Page if it is not installed (the Mod Page button on its step in Settings > Steps opens it)."),
 		E("TR-305", "this profile has no save to start the clean save from", "The clean save needs a save of this profile, and it has none.",
 			"Tick \"New game\" beside START for a new character, or make a save in the game first."),
 		E("TR-306", "the game route needs NGIO's PrecacheGrass.txt", "Making the grass cache with the game itself needs a file in the game folder, and this setup does not allow writing there.",
