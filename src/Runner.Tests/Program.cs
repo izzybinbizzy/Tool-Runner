@@ -2049,6 +2049,29 @@ public static class Program
 		Check(ours.WaitForExit(10_000), "the put-back ends the program the cut-off run started");
 		Check(!theirs.HasExited, "and never one whose number is another program's by now");
 		Check(!repacker.HasExited, "nor Faster Archives' repacker, on record or not");
+		// a program on record whose children Windows would not list (its process list refused): ended alone, since a repacker
+		// could run under it unseen - what it started keeps running
+		using var parent = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c \"ping -n 60 127.0.0.1 >nul\"") { UseShellExecute = false, CreateNoWindow = true })!;
+		using var endParent = new StandIn(parent);
+		var child = 0;
+		for (var i = 0; i < 100 && child == 0; ++i) {
+			child = Procs.Tree(parent.Id).FirstOrDefault(p => p != parent.Id && Procs.Image(p).Equals("PING.EXE", StringComparison.OrdinalIgnoreCase));
+			if (child == 0) {
+				Thread.Sleep(50);
+			}
+		}
+		Check(child != 0, "(the stand-in started its child)");
+		var childAt = Procs.StartTime(child) ?? throw new InvalidOperationException("the child's start time could not be read");
+		try {
+			ctx.Journal.AddProgram(parent.Id, Procs.StartTime(parent.Id) ?? throw new InvalidOperationException("the stand-in's start time could not be read"), "cmd.exe");
+			Procs.FailLooks = 1;
+			Runner.EndCutOffPrograms(Journal.Load(ctx.Journal.Folder), log);
+			Check(parent.WaitForExit(10_000), "a program whose children could not be listed is still ended");
+			Check(Procs.StartTime(child) == childAt, "but alone: what runs under it is never ended unseen");
+		} finally {
+			Procs.FailLooks = 0;
+			Procs.KillTree(child, childAt);
+		}
 	}
 
 	// Settings saved while the main window changed the setup: what Settings changed is written, what the main window did meanwhile
@@ -12273,7 +12296,7 @@ public static class Program
 				org.later[-1]()
 				assert done("l") == "lost mod A", "a tick taken back out is named (%r)" % done("l")
 				assert org.mods["A"] is True, "and put back in Mod Organizer itself"
-				assert not [n for n in os.listdir(d) if n.startswith("kept ")], "the copy kept on disk goes once the tick is back"
+				assert [n for n in os.listdir(d) if n == "kept l.json"], "the copy kept on disk stays: the tick put back is in Mod Organizer's memory, not yet on disk"
 				org.plugs["A.esp"] = True
 				ask("p", "refresh keep")
 				e._look()
@@ -12281,6 +12304,20 @@ public static class Program
 				org.plugs["A.esp"] = False
 				org.later[-1]()
 				assert done("p") == "lost plugin A.esp" and org.plugs["A.esp"] is True, "a plugin's tick too (%r)" % done("p")
+				ask("q", "refresh keep")
+				e._look()
+				org.later[-1]()
+				assert done("q") == "kept" and not [n for n in os.listdir(d) if n.startswith("kept ")], "a read-in that finds every tick on disk takes every kept copy away"
+				# a put-back Mod Organizer does not take: said apart, and the copy stays
+				ask("u", "refresh keep")
+				e._look()
+				org.mods["B"] = True
+				class Stuck(Mods):
+				    def setActive(self, m, on): pass
+				org.modList = lambda: Stuck(org.mods)
+				org.later[-1]()
+				assert done("u") == "unrestored mod B" and org.mods["B"] is True, "a tick that could not be put back is never called back (%r)" % done("u")
+				assert [n for n in os.listdir(d) if n == "kept u.json"], "and its copy stays on disk"
 				org.modList = lambda: (_ for _ in ()).throw(RuntimeError("no list"))
 				ask("m", "refresh keep")
 				e._look()

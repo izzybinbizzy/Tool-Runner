@@ -117,6 +117,18 @@ class Entry(mobase.IPluginTool):
         except Exception:
             return False
 
+    def _drop_kept(self):
+        """every kept copy of the ticks taken away (each one's ticks are on disk once a read-in finds nothing lost)"""
+        try:
+            names = [n for n in os.listdir(self._folder()) if n.startswith("kept ") and n.endswith(".json")]
+        except OSError:
+            return
+        for name in names:
+            try:
+                os.remove(os.path.join(self._folder(), name))
+            except OSError:
+                pass
+
     def _mine(self, base, profile):
         here = os.path.normcase(os.path.normpath(self._org.basePath()))
         return here == os.path.normcase(os.path.normpath(base)) and profile == self._org.profileName()
@@ -163,7 +175,7 @@ class Entry(mobase.IPluginTool):
                             self._answer(ask_id, "unkept")
                             return
 
-                    def finished(a_id=ask_id, a_keep=keep, a_before=before, a_kept=kept_file):
+                    def finished(a_id=ask_id, a_keep=keep, a_before=before):
                         # a refresh given up on (its run has gone) leaves no answer behind
                         if self._asked != a_id:
                             return
@@ -177,14 +189,17 @@ class Entry(mobase.IPluginTool):
                             self._answer(a_id, "unread")
                             return
                         lost = sorted(k for k, v in a_before.items() if after.get(k) != v)
-                        # a tick the read-in took out is put back in Mod Organizer itself (it saves it again on its own), and
-                        # the kept copy goes only once every one of them is back
-                        if not lost or self._put_back(a_before, lost):
-                            try:
-                                os.remove(a_kept)
-                            except OSError:
-                                pass
-                        self._answer(a_id, "kept" if not lost else "lost " + "|".join(lost[:10]))
+                        if not lost:
+                            # the files on disk held all Mod Organizer held: this copy, and every older one kept after a put
+                            # back (whose ticks those files hold by now), go
+                            self._drop_kept()
+                            self._answer(a_id, "kept")
+                            return
+                        # a tick the read-in took out is put back in Mod Organizer itself, which saves it on its own a moment
+                        # later; the kept copy stays until a later read-in finds every tick on disk. A put-back that did not
+                        # take is said apart, so the run never tells the player the tick is back
+                        names = "|".join(lost[:10])
+                        self._answer(a_id, ("lost " if self._put_back(a_before, lost) else "unrestored ") + names)
 
                     self._org.onNextRefresh(finished, False)
                     self._org.refresh(False)

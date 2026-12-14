@@ -1848,9 +1848,12 @@ public static class Runner
 				a_log.Warn($"  {p.Image} ({p.Pid}) is left running: a repack cut off would leave the game's archives half written");
 				continue;
 			}
-			var holdsARepacker = Procs.Tree(p.Pid).Any(c => c != p.Pid && FasterArchives.IsTool(Procs.Image(c)));
+			// (a list Windows did not give could hide a repacker under it: then it is ended alone too, never with what runs under it)
+			var under = Procs.Tree(p.Pid);
+			var unseen = Procs.LookFailed;
+			var holdsARepacker = unseen || under.Any(c => c != p.Pid && FasterArchives.IsTool(Procs.Image(c)));
 			if (holdsARepacker ? Procs.KillOnly(p.Pid, p.StartedUtc) : Procs.KillTree(p.Pid, p.StartedUtc)) {
-				a_log.Say($"  ended {(p.Image == "" ? "a program" : p.Image)} ({p.Pid}){(holdsARepacker ? " alone - Faster Archives' repacker under it keeps running" : "")}: the run that did not finish had started it");
+				a_log.Say($"  ended {(p.Image == "" ? "a program" : p.Image)} ({p.Pid}){(unseen ? " alone - Windows did not list what runs under it, which keeps running" : holdsARepacker ? " alone - Faster Archives' repacker under it keeps running" : "")}: the run that did not finish had started it");
 			}
 		}
 	}
