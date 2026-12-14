@@ -1731,15 +1731,9 @@ public sealed partial class MainViewModel : Observable
 	// the engine started at a_asked still runs (by its number and its start time: a number Windows gave out again is not it)
 	static bool EngineAlive(int? a_pid, DateTime a_asked)
 	{
-		if (a_pid is not { } pid) {
-			return false;
-		}
-		try {
-			using var p = Process.GetProcessById(pid);
-			return !p.HasExited && p.StartTime >= a_asked.AddSeconds(-5);
-		} catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) {
-			return false;
-		}
+		// (one handle, its start time read through it - null when it has ended or is not there; asked once a second while a start
+		// is checked)
+		return a_pid is { } pid && Procs.StartTime(pid) is { } began && began >= a_asked.ToUniversalTime().AddSeconds(-5);
 	}
 
 	// after Start: the run's own record appears (it started), or the engine's refusal (shown with its reason), or nothing

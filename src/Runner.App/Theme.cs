@@ -303,9 +303,14 @@ public static class Theme
 	static Color ColorOr(JsonObject? a_colors, string a_key, Color a_else) => ColorOf(Value(a_colors?[a_key])) ?? a_else;
 
 	// what a theme looks like, for its card in the gallery; a key it leaves out shows the default's value, as applying it would
-	public static Look LookOf(string a_name, string? a_file)
+	public static Look LookOf(string a_name, string? a_file) => LookOf(a_name, a_file, DefaultLook());
+
+	// the default theme's own file, parsed: a gallery parses it once for all its cards (only read from then on)
+	public static JsonObject DefaultLook() => JsonNode.Parse(ShippedText(Default), documentOptions: JsonRead.Plain) as JsonObject ?? [];
+
+	public static Look LookOf(string a_name, string? a_file, JsonObject a_default)
 	{
-		var basis = JsonNode.Parse(ShippedText(Default), documentOptions: JsonRead.Plain) as JsonObject ?? [];
+		var basis = a_default;
 		JsonObject? own = null;
 		string? problem = null;
 		try {

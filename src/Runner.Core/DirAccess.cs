@@ -36,8 +36,7 @@ public static class DirAccess
 		var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 		var game = a_profile.Mo2.GameDir;
 		var skip = Inside(game, a_skip ?? []);
-		var states = a_profile.States();
-		var roots = a_profile.ModOrder().Where(m => states.TryGetValue(m, out var f) && f == '+').Select(m => Path.Combine(a_profile.Mo2.ModDir(m), FolderName))
+		var roots = a_profile.TickedInOrder().Select(m => Path.Combine(a_profile.Mo2.ModDir(m), FolderName))
 			.Prepend(Path.Combine(a_profile.Mo2.OverwriteDir, FolderName));
 		foreach (var root in roots.Where(r => Directory.Exists(r) && !Files.IsLink(r))) {
 			foreach (var file in Files.Under(root)) {
@@ -75,17 +74,18 @@ public static class DirAccess
 		var skip = (a_skip ?? []).Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => Path.GetFullPath(s).TrimEnd('\\')).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		var dirs = new Stack<string>([a_game]);
 		while (dirs.TryPop(out var dir)) {
-			foreach (var e in Directory.EnumerateFileSystemEntries(dir)) {
-				var rel = Path.GetRelativePath(a_game, e);
+			// (each entry's attributes come with the listing itself: no second call to Windows per file)
+			foreach (var e in new DirectoryInfo(dir).EnumerateFileSystemInfos()) {
+				var rel = Path.GetRelativePath(a_game, e.FullName);
 				if (InData(rel)) {
 					continue;
 				}
-				var attributes = File.GetAttributes(e);
+				var attributes = e.Attributes;
 				if (!attributes.HasFlag(FileAttributes.Directory)) {
 					all.Add(rel);
-				} else if (!attributes.HasFlag(FileAttributes.ReparsePoint) && !skip.Contains(Path.GetFullPath(e).TrimEnd('\\'))) {
+				} else if (!attributes.HasFlag(FileAttributes.ReparsePoint) && !skip.Contains(Path.GetFullPath(e.FullName).TrimEnd('\\'))) {
 					all.Add(rel + Path.DirectorySeparatorChar);
-					dirs.Push(e);
+					dirs.Push(e.FullName);
 				}
 			}
 		}
@@ -418,8 +418,7 @@ public static class DirAccess
 		}
 		List<string> with;
 		try {
-			var states = a_profile.States();
-			with = [.. a_profile.ModOrder().Where(m => states.TryGetValue(m, out var f) && f == '+' && Directory.Exists(Path.Combine(a_profile.Mo2.ModDir(m), FolderName)))];
+			with = [.. a_profile.TickedInOrder().Where(m => Directory.Exists(Path.Combine(a_profile.Mo2.ModDir(m), FolderName)))];
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			return null;
 		}

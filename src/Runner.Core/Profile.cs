@@ -70,6 +70,18 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 
 	public bool IsOn(string a_mod) => States().TryGetValue(a_mod, out var c) && c == '+';
 
+	// the ticked mods in modlist.txt's own order (the first one's files win), from one read of the list: ModOrder() filtered by
+	// States(), without reading the file twice (a name listed twice counts by its last line, as States has it)
+	public List<string> TickedInOrder()
+	{
+		var mods = ReadLines(ModList).Lines.Where(l => l.Length > 1 && l[0] is '+' or '-' or '*').ToList();
+		var st = new Dictionary<string, char>(StringComparer.OrdinalIgnoreCase);
+		foreach (var ln in mods) {
+			st[ln[1..]] = ln[0];
+		}
+		return [.. mods.Select(l => l[1..]).Where(m => st[m] == '+')];
+	}
+
 	// the plugin ticks a snapshot's plugins.txt holds, read as the live file is read: the same decoding, the same names
 	public static Dictionary<string, bool> MarksOf(IReadOnlyDictionary<string, byte[]> a_snap) =>
 		a_snap.TryGetValue("plugins.txt", out var b) ? MarksIn(DecodePluginFile("plugins.txt", b).Lines) : new(StringComparer.OrdinalIgnoreCase);

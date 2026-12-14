@@ -10103,6 +10103,22 @@ public static class Program
 		}
 	}
 
+	// The ticked mods in the list's order, from one read of the mod list, are exactly the mod order filtered by the states: a mod
+	// switched off, a separator, and a name listed twice (its last line counts) included
+	static void T_TheTickedModsAreTheOrderFilteredByTheStates()
+	{
+		using var f = new FakeMo2();
+		f.Mod("Off Mod");
+		f.Mod("Twice");
+		var modlist = Path.Combine(f.ProfileDir, "modlist.txt");
+		File.WriteAllText(modlist, File.ReadAllText(modlist).Replace("+Base Mod", "-Off Mod\r\n+Twice\r\n*Unmanaged\r\n+Base Mod\r\n-Twice\r\n+Twice", StringComparison.Ordinal));
+		var profile = new Profile(Mo2Instance.Load(f.Exe, f.Instance), "Test", () => false);
+		var states = profile.States();
+		var expected = profile.ModOrder().Where(m => states.TryGetValue(m, out var c) && c == '+').ToList();
+		Equal(string.Join("|", expected), string.Join("|", profile.TickedInOrder()), "the same mods in the same order");
+		Check(!profile.TickedInOrder().Contains("Off Mod") && !profile.TickedInOrder().Contains("Unmanaged"), "a mod switched off and an unmanaged entry are not ticked");
+	}
+
 	// A plugin's masters read once and kept by the file's time and size: a file changed since is read again, and one written in the
 	// last moments is always read again (a second write within the clock's tick of the first can leave both as they were)
 	static void T_APluginsMastersAreKeptUntilItChanges()

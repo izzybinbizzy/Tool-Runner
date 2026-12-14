@@ -252,21 +252,25 @@ public static partial class ConsoleAttach
 
 		public override System.Text.Encoding Encoding => a_to.Encoding;
 
-		public override void Write(char a_value) => Try(() => a_to.Write(a_value));
+		// (each write hands its value on with a static call: no closure is made per write - a character at a time, for the
+		// writes TextWriter breaks into characters)
+		public override void Write(char a_value) => Try(static (w, v) => w.Write(v), a_value);
 
-		public override void Write(string? a_value) => Try(() => a_to.Write(a_value));
+		public override void Write(char[] a_buffer, int a_index, int a_count) => Try(static (w, v) => w.Write(v.Buffer, v.Index, v.Count), (Buffer: a_buffer, Index: a_index, Count: a_count));
 
-		public override void WriteLine(string? a_value) => Try(() => a_to.WriteLine(a_value));
+		public override void Write(string? a_value) => Try(static (w, v) => w.Write(v), a_value);
 
-		public override void Flush() => Try(a_to.Flush);
+		public override void WriteLine(string? a_value) => Try(static (w, v) => w.WriteLine(v), a_value);
 
-		void Try(Action a_write)
+		public override void Flush() => Try(static (w, _) => w.Flush(), 0);
+
+		void Try<T>(Action<TextWriter, T> a_write, T a_value)
 		{
 			if (_gone) {
 				return;
 			}
 			try {
-				a_write();
+				a_write(a_to, a_value);
 			} catch (Exception e) when (e is IOException or ObjectDisposedException or UnauthorizedAccessException) {
 				_gone = true;
 			}

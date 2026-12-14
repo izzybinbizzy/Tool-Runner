@@ -10,14 +10,23 @@ public static class GameStart
 {
 	// The copy of a file the game reads: Mod Organizer's overwrite outranks every mod, then the ticked mods by their place (the
 	// first in the profile's mod order wins). The game's own Data folder is never looked at here: it is never written.
-	public static string? Winning(Profile a_profile, string a_rel)
+	public static string? Winning(Profile a_profile, string a_rel) => new Look(a_profile).Winning(a_rel);
+
+	// Several files of one profile asked for in a row: its mod list is read at most once, and only when the overwrite does not
+	// hold the file asked for
+	public sealed class Look(Profile a_profile)
 	{
-		var ow = Path.Combine(a_profile.Mo2.OverwriteDir, a_rel);
-		if (File.Exists(ow)) {
-			return ow;
+		List<string>? _ticked;
+
+		public string? Winning(string a_rel)
+		{
+			var ow = Path.Combine(a_profile.Mo2.OverwriteDir, a_rel);
+			if (File.Exists(ow)) {
+				return ow;
+			}
+			_ticked ??= a_profile.TickedInOrder();
+			return _ticked.Select(m => Path.Combine(a_profile.Mo2.ModDir(m), a_rel)).FirstOrDefault(File.Exists);
 		}
-		var states = a_profile.States();
-		return a_profile.ModOrder().Where(m => states.TryGetValue(m, out var f) && f == '+').Select(m => Path.Combine(a_profile.Mo2.ModDir(m), a_rel)).FirstOrDefault(File.Exists);
 	}
 
 	// (a file changed for the final save, which runs after the run's record says finished, is on record as "to put back"
@@ -72,7 +81,11 @@ public static partial class FasterArchives
 	public static bool Skip(Setup a_setup) => (Setup.Str(a_setup.Root, SettingName) ?? "ask").Trim().Equals("skip", StringComparison.OrdinalIgnoreCase);
 
 	// the mod's winning settings file in this profile; null = the mod is not ticked there
-	public static string? Ini(Profile a_profile) => GameStart.Winning(a_profile, @"SKSE\Plugins\FasterArchives.dll") == null ? null : GameStart.Winning(a_profile, IniRel);
+	public static string? Ini(Profile a_profile)
+	{
+		var look = new GameStart.Look(a_profile);
+		return look.Winning(@"SKSE\Plugins\FasterArchives.dll") == null ? null : look.Winning(IniRel);
+	}
 
 	public static bool HandedOff(string a_log) =>
 		a_log.Contains("handed off to", StringComparison.OrdinalIgnoreCase) && a_log.Contains("closing the game", StringComparison.OrdinalIgnoreCase);
@@ -389,10 +402,11 @@ public static partial class Crdw
 	// null = the mod is not ticked in this profile
 	public static State? Read(Profile a_profile)
 	{
-		if (GameStart.Winning(a_profile, @"SKSE\Plugins\CRDW.dll") == null) {
+		var look = new GameStart.Look(a_profile);
+		if (look.Winning(@"SKSE\Plugins\CRDW.dll") == null) {
 			return null;
 		}
-		var ini = GameStart.Winning(a_profile, IniRel);
+		var ini = look.Winning(IniRel);
 		try {
 			var (pop, mode) = ini == null ? (true, "LOAD") : Parse(Files.ReadSharedText(ini));
 			return new State(ini, pop, mode);
@@ -414,8 +428,7 @@ public static partial class Crdw
 		if (File.Exists(Path.Combine(a_profile.Mo2.OverwriteDir, dll))) {
 			return [];
 		}
-		var states = a_profile.States();
-		return [.. a_profile.ModOrder().Where(m => states.TryGetValue(m, out var f) && f == '+' && File.Exists(Path.Combine(a_profile.Mo2.ModDir(m), dll)))];
+		return [.. a_profile.TickedInOrder().Where(m => File.Exists(Path.Combine(a_profile.Mo2.ModDir(m), dll)))];
 	}
 
 	// the final save makes the list again; a setup that does not run it last is told what to do after the run

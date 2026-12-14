@@ -13,6 +13,13 @@ public static class ThemeGallery
 	// three cards side by side
 	const double CardWidth = 162;
 
+	// a button that is only its content: read from its markup once and shared by every card (a template is sealed on its first
+	// use, and a sealed one serves any number of buttons)
+	static ControlTemplate? s_bare;
+
+	static ControlTemplate Bare => s_bare ??= (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
+		"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Button'><ContentPresenter/></ControlTemplate>");
+
 	static SolidColorBrush Fill(Color a_c)
 	{
 		var b = new SolidColorBrush(a_c);
@@ -123,9 +130,7 @@ public static class ThemeGallery
 			marks[a_l.Name] = (frame, inUse);
 			// the card is its own picture: a plain button (keyboard, screen reader) with no chrome of its own
 			var b = new Button { Content = frame, Margin = new Thickness(6), Padding = new Thickness(0), Cursor = System.Windows.Input.Cursors.Hand, ToolTip = a_l.About == "" ? null : a_l.About,
-				Background = Brushes.Transparent, BorderThickness = new Thickness(0),
-				Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
-					"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Button'><ContentPresenter/></ControlTemplate>") };
+				Background = Brushes.Transparent, BorderThickness = new Thickness(0), Template = Bare };
 			System.Windows.Automation.AutomationProperties.SetName(b, WindowWords.Format(a_l.Dark ? "{0} theme, dark" : "{0} theme, light", a_l.Name));
 			System.Windows.Automation.AutomationProperties.SetHelpText(b, a_l.About);
 			b.GotKeyboardFocus += (_, _) => frame.SetResourceReference(Border.BorderBrushProperty, "AccentLight");
@@ -151,7 +156,8 @@ public static class ThemeGallery
 					list = [(Theme.Default, null), .. Theme.BuiltInNames.Select(b => (b, (string?)null))];
 					err = "The Themes folder could not be read: " + e.Message;
 				}
-				return (list.Select(t => Theme.LookOf(t.Name, t.File)).ToList(), err);
+				var basis = Theme.DefaultLook();
+				return (list.Select(t => Theme.LookOf(t.Name, t.File, basis)).ToList(), err);
 			});
 			cards.Children.Clear();
 			marks.Clear();

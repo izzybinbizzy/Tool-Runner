@@ -249,8 +249,10 @@ public static class Mcp
 		}
 		using (started) {
 			var until = Environment.TickCount64 + (long)a_wait.TotalMilliseconds;
+			// (asked twice a second for up to two minutes: a record is parsed again only when its file changed)
+			var runs = new JournalCache(AppPaths.Runs);
 			while (true) {
-				if (RunStatus.Take(AppPaths.Data).Run is { } run && run.Pid == a_pid) {
+				if (runs.Read().FirstOrDefault(j => j.Live && j.OwnerAlive) is { } run && run.Pid == a_pid) {
 					return ("", 0);
 				}
 				var ended = true;

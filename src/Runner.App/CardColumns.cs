@@ -32,11 +32,15 @@ public sealed class CardColumns : Panel
 		var columns = Columns(a_size.Width);
 		var wide = Math.Max(0, (a_size.Width - (columns - 1) * Gap) / columns);
 		var y = 0.0;
-		for (var i = 0; i < InternalChildren.Count; i += columns) {
-			var row = InternalChildren.Cast<UIElement>().Skip(i).Take(columns).ToList();
-			var high = row.Max(c => c.DesiredSize.Height);
-			for (var c = 0; c < row.Count; ++c) {
-				row[c].Arrange(new Rect(c * (wide + Gap), y, wide, high));
+		var count = InternalChildren.Count;
+		for (var i = 0; i < count; i += columns) {
+			var inRow = Math.Min(columns, count - i);
+			var high = 0.0;
+			for (var c = 0; c < inRow; ++c) {
+				high = Math.Max(high, InternalChildren[i + c].DesiredSize.Height);
+			}
+			for (var c = 0; c < inRow; ++c) {
+				InternalChildren[i + c].Arrange(new Rect(c * (wide + Gap), y, wide, high));
 			}
 			y += high + Gap;
 		}

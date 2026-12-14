@@ -141,11 +141,14 @@ public static class AddOns
 	}
 
 	// null when the file has problems
-	public static AddOn? Read(string a_file, string a_modDir)
+	public static AddOn? Read(string a_file, string a_modDir) => Read(a_file, a_modDir, File.ReadAllBytes(a_file), null);
+
+	// a_problems: what Problems said of these very bytes already (null: asked here)
+	static AddOn? Read(string a_file, string a_modDir, byte[] a_bytes, List<string>? a_problems)
 	{
-		var bytes = File.ReadAllBytes(a_file);
+		var bytes = a_bytes;
 		var text = Files.DecodeText(bytes);
-		if (Problems(text, a_modDir).Count > 0) {
+		if ((a_problems ?? Problems(text, a_modDir)).Count > 0) {
 			return null;
 		}
 		var o = (JsonObject)JsonNode.Parse(text, null, JsonRead.ByHand)!;
@@ -173,8 +176,10 @@ public static class AddOns
 				}
 				foreach (var f in files) {
 					try {
-						var problems = Problems(Files.ReadSharedText(f), modDir);
-						found.Add(new Found(f, mod, problems.Count == 0 ? Read(f, modDir) : null, problems));
+						// read and checked once: the add-on is made from the very bytes that were checked
+						var bytes = Files.ReadShared(f);
+						var problems = Problems(Files.DecodeText(bytes), modDir);
+						found.Add(new Found(f, mod, problems.Count == 0 ? Read(f, modDir, bytes, problems) : null, problems));
 					} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 						found.Add(new Found(f, mod, null, ["it could not be read: " + e.Message]));
 					}

@@ -280,10 +280,15 @@ public static class Mo2Changes
 			using var gate = Gate.Take(dir);
 			// a kept file that does not read is no history at all: not known
 			var file = Path.Combine(dir, "changes.json");
-			if (File.Exists(file) && !Parses(file)) {
-				return ([], null, null);
+			// (read and parsed once: it holds up to 10,000 rows)
+			List<Change> rows = [];
+			if (File.Exists(file)) {
+				try {
+					rows = ParseRows(Files.ReadSharedText(file));
+				} catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) {
+					return ([], null, null);
+				}
 			}
-			var rows = Read(dir);
 			var next = ReadLook(Path.Combine(dir, "next look.json"));
 			var last = next != null && rows.Any(r => r.When == next.Taken) ? next : ReadLook(Path.Combine(dir, "last look.json"));
 			// one that was set aside (unreadable) started the kept history over: it is whole only since then
@@ -324,16 +329,6 @@ public static class Mo2Changes
 			return ParseRows(Files.ReadSharedText(file));
 		} catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) {
 			return [];
-		}
-	}
-
-	static bool Parses(string a_file)
-	{
-		try {
-			ParseRows(Files.ReadSharedText(a_file));
-			return true;
-		} catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) {
-			return false;
 		}
 	}
 
