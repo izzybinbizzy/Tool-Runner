@@ -1851,7 +1851,8 @@ public static class Runner
 			// (a list Windows did not give could hide a repacker under it: then it is ended alone too, never with what runs under it)
 			var under = Procs.Tree(p.Pid);
 			var unseen = Procs.LookFailed;
-			var holdsARepacker = unseen || under.Any(c => c != p.Pid && FasterArchives.IsTool(Procs.Image(c)));
+			// (a child whose program cannot be read, its own look refused too, may be the repacker as well)
+			var holdsARepacker = unseen || under.Any(c => c != p.Pid && Procs.Image(c) is var img && (FasterArchives.IsTool(img) || img == "" && Procs.LookFailed));
 			if (holdsARepacker ? Procs.KillOnly(p.Pid, p.StartedUtc) : Procs.KillTree(p.Pid, p.StartedUtc)) {
 				a_log.Say($"  ended {(p.Image == "" ? "a program" : p.Image)} ({p.Pid}){(unseen ? " alone - Windows did not list what runs under it, which keeps running" : holdsARepacker ? " alone - Faster Archives' repacker under it keeps running" : "")}: the run that did not finish had started it");
 			}

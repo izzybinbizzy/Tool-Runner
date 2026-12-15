@@ -12145,6 +12145,11 @@ public static class Program
 		// a read-in before the run's write that took a tick of the player's back out is named; "kept" and an old companion's "ok" are not
 		Equal("mod A, plugin A.esp", Mo2Control.LostInReadBack("lost mod A|plugin A.esp"), "what was lost, in words");
 		Check(Mo2Control.LostInReadBack("kept") == null && Mo2Control.LostInReadBack("ok") == null, "nothing lost");
+		// ticks Mod Organizer would not take back are their own answer, with their own catalog entry - never read as put back
+		Check(Mo2Control.LostInReadBack("unrestored mod B") == null, "a tick still out is never read as one put back");
+		var still = Mo2Control.LostInReadBack("unrestored mod B|11 more", "unrestored ");
+		Equal("mod B, 11 more", still, "the ticks still out, in words, with how many more");
+		Equal("TR-442", RunnerErrors.Find(Mo2Control.UnrestoredWords(still!))?.Code, "its stop finds TR-442, never TR-440's put-back text");
 		Equal(0, Directory.GetFiles(folder).Length, "and nothing left behind");
 		// a Stop before the plugin took the question takes it back: nothing was done, and the plugin can no longer take it
 		using (var stopped = new CancellationTokenSource(TimeSpan.FromMilliseconds(150))) {
@@ -12296,28 +12301,43 @@ public static class Program
 				org.later[-1]()
 				assert done("l") == "lost mod A", "a tick taken back out is named (%r)" % done("l")
 				assert org.mods["A"] is True, "and put back in Mod Organizer itself"
-				assert [n for n in os.listdir(d) if n == "kept l.json"], "the copy kept on disk stays: the tick put back is in Mod Organizer's memory, not yet on disk"
+				def kept(end): return [n for n in os.listdir(d) if n.startswith("kept ") and n.endswith(end)]
+				assert kept(" l back.json"), "the copy kept on disk stays, marked put back: the tick is in Mod Organizer's memory, not yet on disk"
 				org.plugs["A.esp"] = True
 				ask("p", "refresh keep")
 				e._look()
-				assert [n for n in os.listdir(d) if n.startswith("kept ")], "the ticks are on disk before the read-in"
+				assert kept(" p.json"), "the ticks are on disk before the read-in"
 				org.plugs["A.esp"] = False
 				org.later[-1]()
 				assert done("p") == "lost plugin A.esp" and org.plugs["A.esp"] is True, "a plugin's tick too (%r)" % done("p")
+				with open(os.path.join(d, "kept 0123456789ab x back.json"), "w") as f: f.write("{}")
 				ask("q", "refresh keep")
 				e._look()
 				org.later[-1]()
-				assert done("q") == "kept" and not [n for n in os.listdir(d) if n.startswith("kept ")], "a read-in that finds every tick on disk takes every kept copy away"
+				assert done("q") == "kept" and not kept(" l back.json") and not kept(" p back.json") and not kept(" q.json"), "a read-in that finds every tick on disk takes its own copy and every put-back copy of its profile away"
+				assert kept(" x back.json"), "never another Mod Organizer's or profile's copy"
 				# a put-back Mod Organizer does not take: said apart, and the copy stays
 				ask("u", "refresh keep")
 				e._look()
 				org.mods["B"] = True
+				org.plugs["A.esp"] = False
 				class Stuck(Mods):
 				    def setActive(self, m, on): pass
 				org.modList = lambda: Stuck(org.mods)
 				org.later[-1]()
-				assert done("u") == "unrestored mod B" and org.mods["B"] is True, "a tick that could not be put back is never called back (%r)" % done("u")
-				assert [n for n in os.listdir(d) if n == "kept u.json"], "and its copy stays on disk"
+				assert done("u") == "unrestored mod B" and org.mods["B"] is True and org.plugs["A.esp"] is True, "only the tick that could not be put back is named, never called back (%r)" % done("u")
+				assert kept(" u.json"), "and its copy stays on disk"
+				org.modList = lambda: Mods(org.mods)
+				ask("v", "refresh keep")
+				e._look()
+				org.later[-1]()
+				assert done("v") == "kept" and kept(" u.json"), "a clean read-in later never takes a copy whose tick did not go back (%r)" % done("v")
+				ask("w", "refresh keep")
+				e._look()
+				del org.mods["A"]
+				org.later[-1]()
+				assert done("w") == "kept", "a mod gone from the list meanwhile is no tick lost (%r)" % done("w")
+				assert e._names(["mod %d" % i for i in range(12)]) == "|".join(["mod %d" % i for i in range(10)] + ["2 more"]), "past ten ticks, how many more"
 				org.modList = lambda: (_ for _ in ()).throw(RuntimeError("no list"))
 				ask("m", "refresh keep")
 				e._look()

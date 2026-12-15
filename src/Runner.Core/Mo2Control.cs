@@ -301,11 +301,15 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				"Let Mod Organizer save it (or close it), then run again from this step");
 		}
 		if (LostInReadBack(said, "unrestored ") is { } stillOut) {
-			throw new StepFailedException($"Mod Organizer could not save a change made in it before the run went on, and it would not take the change back ({stillOut}) - " +
-				"set those ticks again in Mod Organizer by hand, let it save them, then run again from this step");
+			throw new StepFailedException(UnrestoredWords(stillOut));
 		}
 		HeldOpen = false;
 	}
+
+	// the step's stop when Mod Organizer would not take a lost tick back (TR-442)
+	public static string UnrestoredWords(string a_ticks) =>
+		$"Mod Organizer could not save a change made in it before the run went on, and it would not take the change back ({a_ticks}) - " +
+		"set those ticks again in Mod Organizer by hand, let it save them, then run again from this step";
 
 	// what a "refresh keep" answer says was lost ("lost ": put back since; "unrestored ": still out), in words (null: nothing)
 	public static string? LostInReadBack(string a_answer, string a_word = "lost ") =>

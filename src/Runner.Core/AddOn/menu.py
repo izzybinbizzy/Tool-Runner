@@ -7,10 +7,12 @@ It is also the companion: a run that keeps Mod Organizer open (an option) writes
 profile it runs on. Only that Mod Organizer answers. "ping" is answered at once; "refresh" reads the mod and plugin lists back in, without saving them
 first, and is answered when that is over; "refresh keep" keeps Mod Organizer's ticks on disk first, reads in, and answers "kept", or
 "lost <names>" when a tick it held before was gone after (a change of the player's its own write could not save) - that tick put back in
-Mod Organizer itself - or "unkept" when the ticks could not be kept (then nothing is read in); "set 1 <mod>" / "set 0 <mod>" switches that mod on or off in Mod Organizer itself (nothing written under it)
+Mod Organizer itself - "unrestored <names>" naming the ticks Mod Organizer would not take back, or "unkept" when the ticks could not be
+kept (then nothing is read in); "set 1 <mod>" / "set 0 <mod>" switches that mod on or off in Mod Organizer itself (nothing written under it)
 and answers how the mod stands now and how it stood before ("set 1 was 0").
 """
 
+import hashlib
 import json
 import os
 import subprocess
@@ -102,32 +104,47 @@ class Entry(mobase.IPluginTool):
             return None
 
     def _put_back(self, before, lost):
-        """each tick named in lost set again as it stood before, in Mod Organizer itself; True when every one reads back so"""
+        """each tick named in lost set again as it stood before, in Mod Organizer itself (mods first, so a plugin a mod brings
+        is listed again when its tick is set); the ticks that do not read back so (all of them when nothing could be read)"""
         try:
             mods = self._org.modList()
             plugins = self._org.pluginList()
-            for key in lost:
+            for key in sorted(lost, key=lambda k: not k.startswith("mod ")):
                 kind, name = key.split(" ", 1)
                 if kind == "mod":
                     mods.setActive(name, before[key])
                 else:
                     plugins.setState(name, mobase.PluginState.ACTIVE if before[key] else mobase.PluginState.INACTIVE)
             now = self._states()
-            return now is not None and all(now.get(k) == before[k] for k in lost)
+            return list(lost) if now is None else [k for k in lost if now.get(k) != before[k]]
         except Exception:
-            return False
+            return list(lost)
 
-    def _drop_kept(self):
-        """every kept copy of the ticks taken away (each one's ticks are on disk once a read-in finds nothing lost)"""
+    def _kept_tag(self):
+        """this Mod Organizer's instance and profile, so a kept copy belongs to the one it was made in (one plugins folder
+        serves every instance and profile of an install)"""
+        key = os.path.normcase(os.path.normpath(self._org.basePath())) + "\n" + self._org.profileName()
+        return hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
+
+    def _drop_kept(self, own):
+        """the asker's own copy, and every copy of this instance and profile whose ticks were put back (a read-in that finds
+        nothing lost reads them off disk); a copy whose ticks never went back, or another Mod Organizer's, stays"""
+        tag = self._kept_tag()
         try:
-            names = [n for n in os.listdir(self._folder()) if n.startswith("kept ") and n.endswith(".json")]
+            names = [n for n in os.listdir(self._folder()) if n.startswith(f"kept {tag} ") and n.endswith(" back.json")]
         except OSError:
-            return
-        for name in names:
+            names = []
+        for path in [own] + [os.path.join(self._folder(), n) for n in names]:
             try:
-                os.remove(os.path.join(self._folder(), name))
+                os.remove(path)
             except OSError:
                 pass
+
+    @staticmethod
+    def _names(keys):
+        """the ticks for an answer: the first ten, then how many more"""
+        shown = list(keys[:10]) + ([f"{len(keys) - 10} more"] if len(keys) > 10 else [])
+        return "|".join(shown)
 
     def _mine(self, base, profile):
         here = os.path.normcase(os.path.normpath(self._org.basePath()))
@@ -163,7 +180,7 @@ class Entry(mobase.IPluginTool):
                     before = self._states() if keep else None
                     # (kept on disk before the read-in, so a tick it takes out is never only in memory; a copy that cannot be
                     # written means no read-in at all - the run stops, and nothing of Mod Organizer's changes)
-                    kept_file = os.path.join(self._folder(), f"kept {ask_id}.json")
+                    kept_file = os.path.join(self._folder(), f"kept {self._kept_tag()} {ask_id}.json")
                     if before is not None:
                         try:
                             with open(kept_file + ".part", "w", encoding="utf-8") as f:
@@ -175,7 +192,7 @@ class Entry(mobase.IPluginTool):
                             self._answer(ask_id, "unkept")
                             return
 
-                    def finished(a_id=ask_id, a_keep=keep, a_before=before):
+                    def finished(a_id=ask_id, a_keep=keep, a_before=before, a_kept=kept_file):
                         # a refresh given up on (its run has gone) leaves no answer behind
                         if self._asked != a_id:
                             return
@@ -188,18 +205,26 @@ class Entry(mobase.IPluginTool):
                         if a_before is None or after is None:
                             self._answer(a_id, "unread")
                             return
-                        lost = sorted(k for k, v in a_before.items() if after.get(k) != v)
+                        # (a mod or plugin gone from the lists - its folder deleted meanwhile - is no tick lost)
+                        lost = sorted(k for k, v in a_before.items() if k in after and after[k] != v)
                         if not lost:
-                            # the files on disk held all Mod Organizer held: this copy, and every older one kept after a put
-                            # back (whose ticks those files hold by now), go
-                            self._drop_kept()
+                            # the files on disk held all Mod Organizer held: this copy goes, and with it every older copy
+                            # of this instance and profile whose ticks were put back (those files hold them by now)
+                            self._drop_kept(a_kept)
                             self._answer(a_id, "kept")
                             return
                         # a tick the read-in took out is put back in Mod Organizer itself, which saves it on its own a moment
-                        # later; the kept copy stays until a later read-in finds every tick on disk. A put-back that did not
-                        # take is said apart, so the run never tells the player the tick is back
-                        names = "|".join(lost[:10])
-                        self._answer(a_id, ("lost " if self._put_back(a_before, lost) else "unrestored ") + names)
+                        # later; the copy is marked put back and stays until a later read-in finds every tick on disk. Ticks
+                        # that did not take are named apart (only those), so the run never tells the player one is back
+                        still = self._put_back(a_before, lost)
+                        if not still:
+                            try:
+                                os.replace(a_kept, a_kept[:-len(".json")] + " back.json")
+                            except OSError:
+                                pass
+                            self._answer(a_id, "lost " + self._names(lost))
+                        else:
+                            self._answer(a_id, "unrestored " + self._names(still))
 
                     self._org.onNextRefresh(finished, False)
                     self._org.refresh(False)
