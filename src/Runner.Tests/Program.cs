@@ -2049,20 +2049,21 @@ public static class Program
 			"a program the run starts is in its record on disk at once, by its number, start time and program");
 		// the other one's number on record with another start time: the number is somebody else's by now
 		ctx.Journal.AddProgram(theirs.Id, theirsAt.AddSeconds(-30), "PING.EXE");
-		// Faster Archives' repacker on record too (a stand-in under its name): never ended - a repack cut off leaves archives half written
+		// Faster Archives' repacker on record too (a stand-in under its name), its program not read as it went on record: asked again
+		// and never ended - a repack cut off leaves archives half written
 		var repackDir = Path.Combine(f.Root, "repacker");
 		Directory.CreateDirectory(repackDir);
 		File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), Path.Combine(repackDir, FasterArchives.ToolImage));
 		using var repacker = Process.Start(new ProcessStartInfo(Path.Combine(repackDir, FasterArchives.ToolImage), "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
 		using var endRepacker = new StandIn(repacker);
-		ctx.Journal.AddProgram(repacker.Id, Procs.StartTime(repacker.Id) ?? throw new InvalidOperationException("the stand-in's start time could not be read"), FasterArchives.ToolImage);
+		ctx.Journal.AddProgram(repacker.Id, Procs.StartTime(repacker.Id) ?? throw new InvalidOperationException("the stand-in's start time could not be read"), "");
 		set.Release();
 		Runner.EndCutOffPrograms(Journal.Load(ctx.Journal.Folder), log);
 		Check(ours.WaitForExit(10_000), "the put-back ends the program the cut-off run started");
 		Check(!theirs.HasExited, "and never one whose number is another program's by now");
 		Check(!repacker.HasExited, "nor Faster Archives' repacker, on record or not");
-		// a program on record whose children Windows would not list (its process list refused): ended alone, since a repacker
-		// could run under it unseen - what it started keeps running
+		// a program on record with another under it that is not (started after the run was cut off): only the one on record is
+		// ended, and the other once it is on record itself
 		using var parent = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c \"ping -n 60 127.0.0.1 >nul\"") { UseShellExecute = false, CreateNoWindow = true })!;
 		using var endParent = new StandIn(parent);
 		var child = 0;
@@ -2076,12 +2077,13 @@ public static class Program
 		var childAt = Procs.StartTime(child) ?? throw new InvalidOperationException("the child's start time could not be read");
 		try {
 			ctx.Journal.AddProgram(parent.Id, Procs.StartTime(parent.Id) ?? throw new InvalidOperationException("the stand-in's start time could not be read"), "cmd.exe");
-			Procs.FailLooks = 1;
 			Runner.EndCutOffPrograms(Journal.Load(ctx.Journal.Folder), log);
-			Check(parent.WaitForExit(10_000), "a program whose children could not be listed is still ended");
-			Check(Procs.StartTime(child) == childAt, "but alone: what runs under it is never ended unseen");
+			Check(parent.WaitForExit(10_000), "a program on record is ended");
+			Check(Procs.StartTime(child) == childAt, "but alone: one under it that is not on record is never ended");
+			ctx.Journal.AddProgram(child, childAt, "PING.EXE");
+			Runner.EndCutOffPrograms(Journal.Load(ctx.Journal.Folder), log);
+			Check(Procs.StartTime(child) == null, "one put on record is ended by its own number and start time");
 		} finally {
-			Procs.FailLooks = 0;
 			Procs.KillTree(child, childAt);
 		}
 	}
@@ -12355,11 +12357,18 @@ public static class Program
 				org.later[-1]()
 				assert done("w") == "kept", "a mod gone from the list meanwhile is no tick lost (%r)" % done("w")
 				assert e._names(["mod %d" % i for i in range(12)]) == "|".join(["mod %d" % i for i in range(10)] + ["2 more"]), "past ten ticks, how many more"
-				org.modList = lambda: (_ for _ in ()).throw(RuntimeError("no list"))
+				def nolist(): raise RuntimeError("no list")
+				org.modList = nolist
+				asked = org.refreshes
 				ask("m", "refresh keep")
 				e._look()
+				assert done("m") == "unkept" and org.refreshes == asked, "ticks that cannot be read are kept nowhere, so nothing is read in (%r)" % done("m")
+				org.modList = lambda: Mods(org.mods)
+				ask("n", "refresh keep")
+				e._look()
+				org.modList = nolist
 				org.later[-1]()
-				assert done("m") == "unread", "ticks that cannot be read: said so (%r)" % done("m")
+				assert done("n") == "unread" and kept(" n.json"), "ticks that cannot be read after the read-in: said so, and their copy stays (%r)" % done("n")
 				# Windows' notice of the folder is what hears a question at once; the slow look only reconciles
 				e2 = ns["Entry"]()
 				e2.init(org)

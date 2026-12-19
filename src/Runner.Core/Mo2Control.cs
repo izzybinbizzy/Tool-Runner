@@ -286,7 +286,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	{
 		var said = Companion.Answer(Mo2, ProfileName, a_keep ? "refresh keep" : "refresh", CompanionRefresh, a_ct);
 		// (a companion from before "refresh keep" answers it "ok" and reads nothing in; one that could not read Mod Organizer's
-		// ticks answers "unread": the plain read-in, as before)
+		// ticks after its read-in answers "unread", its copy of them still on disk: the plain read-in)
 		if (a_keep && said is "ok" or "unread") {
 			said = Companion.Answer(Mo2, ProfileName, "refresh", CompanionRefresh, a_ct);
 		}
@@ -294,7 +294,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			throw new StepFailedException($"Mod Organizer's companion did not read the lists back in within {CompanionRefresh.TotalMinutes:0} minutes - put the profile back, then switch off \"Keep Mod Organizer open\" in Settings");
 		}
 		if (said == "unkept") {
-			throw new StepFailedException("Mod Organizer's companion could not keep its ticks on disk before reading its lists in, so nothing was read in - check that Mod Organizer's plugins folder can be written, then run again from this step");
+			throw new StepFailedException("Mod Organizer's companion could not keep its ticks on disk before reading its lists in, so nothing was read in - check that Mod Organizer's plugins folder can be written, or close Mod Organizer, then run again from this step");
 		}
 		if (LostInReadBack(said) is { } lost) {
 			throw new StepFailedException($"Mod Organizer could not save a change made in it before the run went on ({lost}) - it shows why in its own window, and the change is back in Mod Organizer. " +

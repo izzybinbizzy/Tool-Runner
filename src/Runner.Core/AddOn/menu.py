@@ -7,9 +7,10 @@ It is also the companion: a run that keeps Mod Organizer open (an option) writes
 profile it runs on. Only that Mod Organizer answers. "ping" is answered at once; "refresh" reads the mod and plugin lists back in, without saving them
 first, and is answered when that is over; "refresh keep" keeps Mod Organizer's ticks on disk first, reads in, and answers "kept", or
 "lost <names>" when a tick it held before was gone after (a change of the player's its own write could not save) - that tick put back in
-Mod Organizer itself - "unrestored <names>" naming the ticks Mod Organizer would not take back, or "unkept" when the ticks could not be
-kept (then nothing is read in); "set 1 <mod>" / "set 0 <mod>" switches that mod on or off in Mod Organizer itself (nothing written under it)
-and answers how the mod stands now and how it stood before ("set 1 was 0").
+Mod Organizer itself - "unrestored <names>" naming the ticks Mod Organizer would not take back, "unkept" when the ticks could not be
+read or kept (then nothing is read in), or "unread" when they could not be read after it (the copy stays on disk); "set 1 <mod>" /
+"set 0 <mod>" switches that mod on or off in Mod Organizer itself (nothing written under it) and answers how the mod stands now and how
+it stood before ("set 1 was 0").
 """
 
 import hashlib
@@ -130,6 +131,17 @@ class Entry(mobase.IPluginTool):
         key = os.path.normcase(os.path.normpath(self._org.basePath())) + "\n" + self._org.profileName()
         return hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
 
+    @staticmethod
+    def _keep(path, states):
+        """the ticks written to the copy at path, whole or not at all; whether they were"""
+        try:
+            with open(path + ".part", "w", encoding="utf-8") as f:
+                json.dump(states, f)
+            os.replace(path + ".part", path)
+            return True
+        except OSError:
+            return False
+
     def _drop_kept(self, own, on_disk):
         """the asker's own copy, and every copy of this instance and profile whose ticks were put back AND are read off disk
         now (on_disk: what the read-in just read from the files) - each copy's own ticks compared, never taken on its name;
@@ -192,19 +204,14 @@ class Entry(mobase.IPluginTool):
                     # change back out - said in the answer, so the run never writes over a change it would lose
                     keep = what == "refresh keep"
                     before = self._states() if keep else None
-                    # (kept on disk before the read-in, so a tick it takes out is never only in memory; a copy that cannot be
-                    # written means no read-in at all - the run stops, and nothing of Mod Organizer's changes)
+                    # (kept on disk before the read-in, so a tick it takes out is never only in memory; ticks that cannot be read,
+                    # or a copy that cannot be written, mean no read-in at all - the run stops, and nothing of Mod Organizer's changes)
                     kept_file = os.path.join(self._folder(), f"kept {self._kept_tag()} {ask_id}.json")
-                    if before is not None:
-                        try:
-                            with open(kept_file + ".part", "w", encoding="utf-8") as f:
-                                json.dump(before, f)
-                            os.replace(kept_file + ".part", kept_file)
-                        except OSError:
-                            self._refreshing = None
-                            self._asked = None
-                            self._answer(ask_id, "unkept")
-                            return
+                    if keep and (before is None or not self._keep(kept_file, before)):
+                        self._refreshing = None
+                        self._asked = None
+                        self._answer(ask_id, "unkept")
+                        return
 
                     def finished(a_id=ask_id, a_keep=keep, a_before=before, a_kept=kept_file):
                         # a refresh given up on (its run has gone) leaves no answer behind
@@ -216,7 +223,7 @@ class Entry(mobase.IPluginTool):
                             self._answer(a_id)
                             return
                         after = self._states()
-                        if a_before is None or after is None:
+                        if after is None:
                             self._answer(a_id, "unread")
                             return
                         # (a mod or plugin gone from the lists - its folder deleted meanwhile - is no tick lost)

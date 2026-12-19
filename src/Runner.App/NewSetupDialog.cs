@@ -113,17 +113,24 @@ public static class NewSetupDialog
 		// change); only the newest ask's answer is shown. a_said: the note to show once it is read, in place of what was found.
 		// Returns whether this ask's profiles are the ones shown
 		var fills = 0;
-		// the newest read still on its way (an import waits for it: the profile it picks is the one that read shows)
+		// the newest read still on its way (an import waits for it: the profile it picks is the one that read shows). One that a
+		// newer ask replaces is over for whoever waits for it at once, however slow its drive: nothing of it is shown any more
 		var filling = Task.CompletedTask;
+		TaskCompletionSource? reading = null;
 		// the profile the box was opened for, picked once its read is in (an import waits for that too)
 		var picking = Task.CompletedTask;
 		async Task<bool> Fill(string? a_said = null)
 		{
 			var asked = ++fills;
-			var done = new TaskCompletionSource();
+			var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			var replaced = reading;
+			reading = done;
 			filling = done.Task;
+			replaced?.TrySetResult();
 			try {
-				return await FillNow(asked, a_said);
+				var read = FillNow(asked, a_said);
+				await Task.WhenAny(read, done.Task);
+				return asked == fills && await read;
 			} finally {
 				done.TrySetResult();
 			}
@@ -402,11 +409,11 @@ public static class NewSetupDialog
 			import.IsEnabled = false;
 			making = true;
 			try {
-				// a read of Mod Organizer's profiles still on its way ends first, and the pick of the profile the box was opened for
-				for (var pending = filling; !pending.IsCompleted; pending = filling) {
-					await pending;
+				// the newest read of Mod Organizer's profiles still on its way ends first, and the pick of the profile the box was
+				// opened for (both looked at again after the wait: another Mod Organizer may have been picked meanwhile)
+				while (!filling.IsCompleted || !picking.IsCompleted) {
+					await Task.WhenAll(filling, picking);
 				}
-				await picking;
 				// the Mod Organizer and profile picked in this box, when they are: the setup is made for them
 				var (exeText, inst, forProfile) = (Typed(), InstanceDir(), profile.SelectedItem as string);
 				// (its own name; one that is taken gets a number after it - nothing of the player's is ever written over)

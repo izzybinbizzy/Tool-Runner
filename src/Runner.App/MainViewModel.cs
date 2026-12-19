@@ -865,6 +865,7 @@ public sealed partial class MainViewModel : Observable
 
 	async Task SetNewGame(bool a_on)
 	{
+		using var editing = Editing();
 		if (Setup is not { } setup || a_on == setup.NewGame) {
 			return;
 		}

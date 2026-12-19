@@ -1834,27 +1834,27 @@ public static class Runner
 		return Mo2Instance.Load(a_j.Mo2Exe, a_j.Mo2Instance);
 	}
 
-	// What the cut-off run had started, and what ran under it, still going: ended, each as the very process on record (its
-	// number AND its start time) with what it started in turn. A run ended from outside leaves its tool and its Mod Organizer
-	// at work; the put-back would otherwise wait on them as programs the player started. A number that is another program's by
-	// now is passed by. The newest first: what runs under another goes before the one it runs under
-	// Faster Archives' repacker is the one exception, as at a Stop (FasterArchives.AtStop): a repack cut off leaves the game's
-	// archives half written, so it is never ended - neither itself nor through one it runs under, which then is ended alone.
-	// Mod Organizer's close waits for it (Mo2Control.Repackers)
+	// What the cut-off run had started, and what its looks found running under that, still going: each ended alone, as the very
+	// process on record (its number AND its start time). A run ended from outside leaves its tool and its Mod Organizer at work;
+	// the put-back would otherwise wait on them as programs the player started. A number that is another program's by now is
+	// passed by. The first started goes first: once ended it starts nothing more. What runs under one of them without being on
+	// record (started after the run was cut off) is never ended: Mod Organizer's close waits for it as for the player's own
+	// Faster Archives' repacker is never ended either, as at a Stop (FasterArchives.AtStop): a repack cut off leaves the game's
+	// archives half written. Mod Organizer's close waits for it (Mo2Control.Repackers)
 	public static void EndCutOffPrograms(Journal a_j, RunLog a_log)
 	{
-		foreach (var p in a_j.Programs.AsEnumerable().Reverse()) {
-			if (FasterArchives.IsTool(p.Image)) {
-				a_log.Warn($"  {p.Image} ({p.Pid}) is left running: a repack cut off would leave the game's archives half written");
+		foreach (var p in a_j.Programs) {
+			if (Procs.StartTime(p.Pid) != p.StartedUtc) {
 				continue;
 			}
-			// (a list Windows did not give could hide a repacker under it: then it is ended alone too, never with what runs under it)
-			var under = Procs.Tree(p.Pid);
-			var unseen = Procs.LookFailed;
-			// (a child whose program cannot be read, its own look refused too, may be the repacker as well)
-			var holdsARepacker = unseen || under.Any(c => c != p.Pid && Procs.Image(c) is var img && (FasterArchives.IsTool(img) || img == "" && Procs.LookFailed));
-			if (holdsARepacker ? Procs.KillOnly(p.Pid, p.StartedUtc) : Procs.KillTree(p.Pid, p.StartedUtc)) {
-				a_log.Say($"  ended {(p.Image == "" ? "a program" : p.Image)} ({p.Pid}){(unseen ? " alone - Windows did not list what runs under it, which keeps running" : holdsARepacker ? " alone - Faster Archives' repacker under it keeps running" : "")}: the run that did not finish had started it");
+			// (one whose program could not be read as it went on record is asked again: it may be the repacker)
+			var image = p.Image == "" ? Procs.Image(p.Pid) : p.Image;
+			if (FasterArchives.IsTool(image)) {
+				a_log.Warn($"  {image} ({p.Pid}) is left running: a repack cut off would leave the game's archives half written");
+			} else if (image == "" && Procs.LookFailed) {
+				a_log.Warn($"  a program ({p.Pid}) the run that did not finish had started is left running: Windows would not say which it is, and Faster Archives' repacker is never cut off");
+			} else if (Procs.KillOnly(p.Pid, p.StartedUtc)) {
+				a_log.Say($"  ended {(image == "" ? "a program" : image)} ({p.Pid}): the run that did not finish had started it");
 			}
 		}
 	}
