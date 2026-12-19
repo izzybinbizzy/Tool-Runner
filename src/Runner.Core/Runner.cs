@@ -27,6 +27,10 @@ public static class Runner
 	{
 		var order = a_setup.EnabledSteps;
 		foreach (var k in new[] { a_only, a_from, a_until }.OfType<string>()) {
+			// a key with a row that runs is asked for that row: another row of the same key left out never refuses it
+			if (order.Any(s => s.Key == k)) {
+				continue;
+			}
 			if (a_setup.LeftOutForNewGame(k) && a_setup.Steps.Any(s => s.Key == k && s.On)) {
 				throw new ArgumentException($"{StepCatalog.Name(k)} is left out: this setup is set to a new game (untick \"New game\" to run it)");
 			}
@@ -36,9 +40,7 @@ public static class Runner
 			if (a_setup.KeptSteps.Any(s => s.Key == k)) {
 				throw new ArgumentException($"{StepCatalog.Name(k)} is set to use its old output in this setup, so it does not run (press \"Build it again\" for it to run it)");
 			}
-			if (order.All(s => s.Key != k)) {
-				throw new ArgumentException($"\"{k}\" is not a step of this setup - its steps: {string.Join(", ", order.Select(s => s.Key))}");
-			}
+			throw new ArgumentException($"\"{k}\" is not a step of this setup - its steps: {string.Join(", ", order.Select(s => s.Key))}");
 		}
 		if (a_only != null) {
 			return order.Where(s => s.Key == a_only).ToList();

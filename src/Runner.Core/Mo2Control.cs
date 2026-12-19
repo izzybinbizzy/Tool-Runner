@@ -302,6 +302,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		if (UnreadCopy(said) is { } copy) {
 			throw new StepFailedException(UnreadWords(Path.Combine(Companion.Folder(Mo2), copy)));
 		}
+		// an earlier companion says "unread" alone and names no copy: its copies are in its own folder
+		if (said == "unread") {
+			throw new StepFailedException(UnreadWords(Companion.Folder(Mo2) + NewestKept));
+		}
 		if (LostInReadBack(said) is { } lost) {
 			throw new StepFailedException($"Mod Organizer could not save a change made in it before the run went on ({lost}) - it shows why in its own window, and the change is back in Mod Organizer. " +
 				"Let Mod Organizer save it (or close it), then run again from this step");
@@ -315,6 +319,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	// a read-in that had to keep a change held in Mod Organizer was refused, and none has kept it since
 	bool _unkept;
+
+	// where an earlier companion's copy is, when its answer names none
+	const string NewestKept = " (the newest \"kept\" file there)";
 
 	// the step's stop when the ticks could not be read after the read-in, so nothing says whether a change went with it (TR-444)
 	public static string UnreadWords(string a_copy) =>

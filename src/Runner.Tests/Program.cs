@@ -1438,6 +1438,12 @@ public static class Program
 			}
 			Check(refusal?.Message.Contains("hidden", StringComparison.Ordinal) == true, "a run of only a hidden step, or from one, is refused naming why: " + refusal?.Message);
 		}
+		var twice = f.WriteSetup(("landscapefixer", []), ("synthesis", []), ("synthesis", []));
+		twice.Root["steps"]!.AsArray().OfType<JsonObject>().First(o => Setup.Str(o, "step") == "synthesis")[Setup.HiddenKey] = true;
+		twice.Save();
+		twice = Setup.Load(f.SetupFile);
+		Equal("synthesis", string.Join(",", Runner.Plan(twice, "synthesis", null, null).Select(x => x.Key)), "a key listed twice, one row hidden: only the shown row runs, never refused");
+		Equal("synthesis", string.Join(",", Runner.Plan(twice, null, "synthesis", null).Select(x => x.Key)), "and a run from it starts at the shown row");
 		Equal(3, hid.Steps.Count, "a hidden step keeps its place in the setup");
 		Equal(1, hid.Steps.Select(x => x.Key).ToList().IndexOf("synthesis"), "and its place in the order");
 		var old = Setup.FromJson(new JsonObject { ["steps"] = new JsonArray(new JsonObject { ["step"] = "synthesis" }) });
@@ -12270,6 +12276,7 @@ public static class Program
 		Equal("refresh keep", Asked(false, "kept"), "once they are kept it goes on");
 		Equal("refresh", Asked(false, "ok"), "and the next one is plain again");
 		Equal("refresh keep - stopped", Asked(true, "unread kept 1 2.json"), "ticks that could not be read after it: stopped, never read in again without a look");
+		Equal("refresh keep - stopped", Asked(true, "unread"), "an earlier companion's bare unread stops the step too");
 		Equal("refresh keep, refresh", Asked(false, "ok", "ok"), "a companion from before \"refresh keep\" reads in plainly");
 		Equal("refresh", Asked(false, "ok"), "with nothing left to keep");
 	}
