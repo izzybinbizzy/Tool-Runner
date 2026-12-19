@@ -339,7 +339,7 @@
   "Not saved yet: the change before this one is still being saved - press Save again in a moment (what was typed stays here).": "Ещё не сохранено: предыдущее изменение всё ещё сохраняется — нажмите «Сохранить» снова через мгновение (введённое остаётся здесь).",
   "Not saved: a run is using this setup right now - save when it is done (what was typed stays here).": "Не сохранено: этот набор сейчас используется прогоном — сохраните, когда он завершится (введённое остаётся здесь).",
   "Nothing would run now. Switch a step on in the list.": "Сейчас ничего не запустится. Включите шаг в списке.",
-  "Nothing would run now: the steps that are switched on are hidden. Pick Show hidden steps in the list's menu, then Show this step again.": "Сейчас ничего не запустится: включённые шаги скрыты. Выберите в меню списка «Показать скрытые шаги», затем «Снова показать этот шаг».",
+  "Nothing would run now: the steps that are switched on are hidden. Pick Show hidden steps in the list's menu, pick the step, then Show this step again.": "Сейчас ничего не запустится: включённые шаги скрыты. Выберите в меню списка «Показать скрытые шаги», выберите шаг, затем «Снова показать этот шаг».",
   "Now: {0}": "Сейчас: {0}",
   "OK": "ОК",
   "OLD OUTPUT USED": "ИСПОЛЬЗУЕТСЯ СТАРЫЙ РЕЗУЛЬТАТ",

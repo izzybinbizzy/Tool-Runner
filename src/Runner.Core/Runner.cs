@@ -1297,10 +1297,10 @@ public static class Runner
 	}
 
 	// a step that did not finish: its parked old output goes back into its mod (what it half wrote goes to the backup)
-	public static List<string> PutBackParked(RunContext a_ctx, string? a_step)
+	public static List<string> PutBackParked(RunContext a_ctx, string? a_step, Func<ParkRecord, bool>? a_only = null)
 	{
 		var failed = new List<string>();
-		foreach (var p in a_ctx.Journal.Parked.Where(p => (a_step == null || p.Step == a_step) && !p.Replaced && !p.PutBack && !p.Lost).Reverse()) {
+		foreach (var p in a_ctx.Journal.Parked.Where(p => (a_step == null || p.Step == a_step) && (a_only == null || a_only(p)) && !p.Replaced && !p.PutBack && !p.Lost).Reverse()) {
 			try {
 				// Its copy in the backup is not there. On a drive that is gone it may come back with the drive: not put back, and
 				// asked again. In a backup that is there it was cleared away: nothing can bring it back

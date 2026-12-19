@@ -820,7 +820,7 @@ public sealed class PandoraStep : IStep
 		    learned.Files.FirstOrDefault(f => Path.GetFileName(f.Live).Equals("ActiveMods.json", StringComparison.OrdinalIgnoreCase)) is { } kept) {
 			var stored = Path.Combine(ToolSettings.Folder(a_ctx.Setup, "pandora"), kept.Stored);
 			if (Files.IsUnder(stored, ToolSettings.Folder(a_ctx.Setup, "pandora"))) {
-				saved.Add((stored, learned.At.ToUniversalTime()));
+				saved.Add((stored, kept.Written ?? learned.At.ToUniversalTime()));
 			}
 		}
 		foreach (var f in new[] { Picks(a_ctx.Mo2.ModDir(a_mod)), Picks(a_ctx.Mo2.OverwriteDir) }) {
@@ -1030,7 +1030,7 @@ public sealed class NemesisStep : IStep
 		    learned.Files.FirstOrDefault(f => Path.GetFileName(f.Live).Equals(a_name, StringComparison.OrdinalIgnoreCase)) is { } kept) {
 			var stored = Path.Combine(ToolSettings.Folder(a_setup, "nemesis"), kept.Stored);
 			if (Files.IsUnder(stored, ToolSettings.Folder(a_setup, "nemesis"))) {
-				saved.Add((stored, learned.At.ToUniversalTime()));
+				saved.Add((stored, kept.Written ?? learned.At.ToUniversalTime()));
 			}
 		}
 		return PandoraStep.NewestPicks(saved);

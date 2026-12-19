@@ -1527,7 +1527,10 @@ public partial class MainWindow : Window
 	{
 		try {
 			try {
-				await MainViewModel.PendingSetupSave;
+				// (an edit still on its way starts its save only once its check is in: waited for, then its save)
+				while (!MainViewModel.PendingEdits.IsCompleted || !MainViewModel.PendingSetupSave.IsCompleted) {
+					await Task.WhenAll(MainViewModel.PendingEdits, MainViewModel.PendingSetupSave);
+				}
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) {
 				// (the write says by itself why it failed; nothing of it holds the window open)
 			}
@@ -1587,7 +1590,7 @@ public partial class MainWindow : Window
 			// its panel windows now, so that their sizes are kept before the write below (closed only as this window goes,
 			// they were kept in memory alone, with nothing left to write them in time)
 			ClosePanels();
-			if (UiState.Unsaved || !MainViewModel.PendingSetupSave.IsCompleted) {
+			if (UiState.Unsaved || !MainViewModel.PendingSetupSave.IsCompleted || !MainViewModel.PendingEdits.IsCompleted) {
 				// What the window remembers goes into its file before the program ends, and never on this thread: the window
 				// is out of sight at once and closes when the write is done (on a slow disk it stood there frozen, and the
 				// write held this thread) - and so does a setup that is still on its way into its file. An end that cannot

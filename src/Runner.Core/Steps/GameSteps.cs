@@ -1150,6 +1150,11 @@ public sealed class ShaderStep : IStep
 				var where = holders.Count > 0 ? " in " + string.Join(", ", holders) : "";
 				a_ctx.Log.Say($"the {c.ShaderMod} cache is whole already{where}: {readWhole} - nothing to build");
 				a_ctx.Note($"shaders: the {c.ShaderMod} cache{where} is whole already - {c.OutputMod} was not needed");
+				// the cache that stood in the overwrite before this pass comes back: nothing replaces it (a pass that built marks
+				// its parks replaced in Keep before this one parked, so only this pass's own park is still out)
+				if (Runner.PutBackParked(a_ctx, "shaders", p => p.IsFolder && Files.SamePath(p.From, owCache)) is { Count: > 0 } notBack) {
+					throw new StepFailedException($"the shader cache that stood in the overwrite could not be put back: {string.Join(", ", notBack)}");
+				}
 				return false;
 			}
 			if (count < minFiles) {

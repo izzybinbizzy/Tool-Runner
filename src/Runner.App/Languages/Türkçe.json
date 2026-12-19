@@ -339,7 +339,7 @@
   "Not saved yet: the change before this one is still being saved - press Save again in a moment (what was typed stays here).": "Henüz kaydedilmedi: önceki değişiklik hâlâ kaydediliyor - birazdan Kaydet'e yeniden basın (yazılanlar burada kalır).",
   "Not saved: a run is using this setup right now - save when it is done (what was typed stays here).": "Kaydedilmedi: şu anda bir çalıştırma bu kurulumu kullanıyor - bittiğinde kaydedin (yazılanlar burada kalır).",
   "Nothing would run now. Switch a step on in the list.": "Şu anda hiçbir şey çalışmaz. Listede bir adımı açın.",
-  "Nothing would run now: the steps that are switched on are hidden. Pick Show hidden steps in the list's menu, then Show this step again.": "Şu anda hiçbir şey çalışmaz: açık olan adımlar gizli. Listenin menüsünde Gizli adımları göster'i, ardından Bu adımı yeniden göster'i seçin.",
+  "Nothing would run now: the steps that are switched on are hidden. Pick Show hidden steps in the list's menu, pick the step, then Show this step again.": "Şu anda hiçbir şey çalışmaz: açık olan adımlar gizli. Listenin menüsünde Gizli adımları göster'i seçin, adımı seçin, ardından Bu adımı yeniden göster'i seçin.",
   "Now: {0}": "Şimdi: {0}",
   "OK": "Tamam",
   "OLD OUTPUT USED": "ESKİ ÇIKTI KULLANILIYOR",

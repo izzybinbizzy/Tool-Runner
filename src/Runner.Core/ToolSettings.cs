@@ -14,6 +14,8 @@ public static partial class ToolSettings
 	{
 		public string Live { get; set; } = "";
 		public string Stored { get; set; } = "";
+		// when the tool last wrote it (UTC), so a file kept again unchanged keeps its own age (null: a record from before)
+		public DateTime? Written { get; set; }
 	}
 
 	public sealed class Learned
@@ -558,7 +560,7 @@ public static partial class ToolSettings
 		for (var i = 0; i < a_files.Count; ++i) {
 			var stored = Path.Combine("files", $"{i + 1} {Path.GetFileName(a_files[i])}");
 			Files.Copy(a_files[i], Path.Combine(fresh, stored));
-			l.Files.Add(new LearnedFile { Live = a_files[i], Stored = stored });
+			l.Files.Add(new LearnedFile { Live = a_files[i], Stored = stored, Written = File.GetLastWriteTimeUtc(a_files[i]) });
 		}
 		Files.WriteAtomic(Path.Combine(fresh, "learned.json"), JsonSerializer.SerializeToUtf8Bytes(l, Pretty));
 		// The old set steps aside under another name (one rename), the new one moves in, and only then the old one goes. At no

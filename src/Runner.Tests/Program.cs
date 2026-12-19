@@ -14443,6 +14443,10 @@ public static class Program
 			ctx.Journal.Kept[^1].Backup = null;
 			Check(Files.IsUnder(PandoraStep.NewestPicks(PandoraStep.SavedPicks(ctx, "Output P"))!, ToolSettings.Folder(ctx.Setup, "pandora")),
 				"nothing there before the run: the kept set");
+			// kept again unchanged, the list keeps its own age: a newer last run's list wins over it
+			File.SetLastWriteTimeUtc(inOverwrite, t0.AddDays(-3));
+			ToolSettings.Keep(ctx.Setup, "pandora", "Pandora", [inOverwrite]);
+			Equal(lastRun, PandoraStep.NewestPicks(PandoraStep.SavedPicks(ctx, "Output P")), "an old list kept again stays old");
 		}
 		// a file root in a folder left out (the step's output) is left out too
 		var outFile = Path.Combine(f.Root, "Out", "settings.json");

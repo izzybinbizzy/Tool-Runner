@@ -339,7 +339,7 @@
   "Not saved yet: the change before this one is still being saved - press Save again in a moment (what was typed stays here).": "Pas encore enregistré : la modification précédente est encore en cours d'enregistrement – appuyez de nouveau sur Enregistrer dans un instant (ce qui a été tapé reste ici).",
   "Not saved: a run is using this setup right now - save when it is done (what was typed stays here).": "Non enregistré : un traitement utilise cette configuration en ce moment – enregistrez quand il sera terminé (ce qui a été tapé reste ici).",
   "Nothing would run now. Switch a step on in the list.": "Rien ne s'exécuterait maintenant. Activez une étape dans la liste.",
-  "Nothing would run now: the steps that are switched on are hidden. Pick Show hidden steps in the list's menu, then Show this step again.": "Rien ne s'exécuterait maintenant : les étapes activées sont masquées. Choisissez Afficher les étapes masquées dans le menu de la liste, puis Afficher à nouveau cette étape.",
+  "Nothing would run now: the steps that are switched on are hidden. Pick Show hidden steps in the list's menu, pick the step, then Show this step again.": "Rien ne s'exécuterait maintenant : les étapes activées sont masquées. Choisissez Afficher les étapes masquées dans le menu de la liste, choisissez l'étape, puis Afficher à nouveau cette étape.",
   "Now: {0}": "En cours : {0}",
   "OK": "OK",
   "OLD OUTPUT USED": "ANCIENNE SORTIE UTILISÉE",

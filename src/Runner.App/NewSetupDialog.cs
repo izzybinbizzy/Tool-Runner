@@ -115,6 +115,8 @@ public static class NewSetupDialog
 		var fills = 0;
 		// the newest read still on its way (an import waits for it: the profile it picks is the one that read shows)
 		var filling = Task.CompletedTask;
+		// the profile the box was opened for, picked once its read is in (an import waits for that too)
+		var picking = Task.CompletedTask;
 		async Task<bool> Fill(string? a_said = null)
 		{
 			var asked = ++fills;
@@ -209,7 +211,7 @@ public static class NewSetupDialog
 					}
 				}
 			}
-			_ = PickGiven();
+			picking = PickGiven();
 		} else if (!App.Headless) {
 			// first guess: a Mod Organizer that runs now, else its usual install folder (every process object read is let go here).
 			// Never for the off-screen pictures: they show the box as it opens where no Mod Organizer was found, on any PC
@@ -394,17 +396,19 @@ public static class NewSetupDialog
 				return;
 			}
 			var from = d.FileName;
-			// a read of Mod Organizer's profiles still on its way ends first (the box opened for a profile picks it only then)
-			for (var pending = filling; !pending.IsCompleted; pending = filling) {
-				await pending;
-			}
-			// the Mod Organizer and profile picked in this box, when they are: the setup is made for them
-			var (exeText, inst, forProfile) = (Typed(), InstanceDir(), profile.SelectedItem as string);
+			// the box holds from here: no Cancel or close while the import waits, so nothing is brought in for a box that is gone
 			create.IsEnabled = false;
 			cancel.IsEnabled = false;
 			import.IsEnabled = false;
 			making = true;
 			try {
+				// a read of Mod Organizer's profiles still on its way ends first, and the pick of the profile the box was opened for
+				for (var pending = filling; !pending.IsCompleted; pending = filling) {
+					await pending;
+				}
+				await picking;
+				// the Mod Organizer and profile picked in this box, when they are: the setup is made for them
+				var (exeText, inst, forProfile) = (Typed(), InstanceDir(), profile.SelectedItem as string);
 				// (its own name; one that is taken gets a number after it - nothing of the player's is ever written over)
 				var got = await Task.Run(() => {
 					SetupShare.ForProfile? mine = null;

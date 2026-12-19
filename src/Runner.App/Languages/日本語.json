@@ -339,7 +339,7 @@
   "Not saved yet: the change before this one is still being saved - press Save again in a moment (what was typed stays here).": "まだ保存されていません: 前の変更をまだ保存中です - 少ししてからもう一度「保存」を押してください (入力した内容はここに残ります)。",
   "Not saved: a run is using this setup right now - save when it is done (what was typed stays here).": "保存されていません: 今この構成を実行が使っています - 終わったら保存してください (入力した内容はここに残ります)。",
   "Nothing would run now. Switch a step on in the list.": "今は何も実行されません。一覧でステップをオンにしてください。",
-  "Nothing would run now: the steps that are switched on are hidden. Pick Show hidden steps in the list's menu, then Show this step again.": "今は何も実行されません。オンのステップが非表示になっています。一覧のメニューで「非表示のステップを表示」を選び、次に「このステップを再表示」を選んでください。",
+  "Nothing would run now: the steps that are switched on are hidden. Pick Show hidden steps in the list's menu, pick the step, then Show this step again.": "今は何も実行されません。オンのステップが非表示になっています。一覧のメニューで「非表示のステップを表示」を選び、ステップを選んでから「このステップを再表示」を選んでください。",
   "Now: {0}": "現在: {0}",
   "OK": "OK",
   "OLD OUTPUT USED": "古い出力を使用",

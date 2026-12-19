@@ -146,7 +146,8 @@ class Entry(mobase.IPluginTool):
                         saved = json.load(f)
                 except (OSError, ValueError):
                     continue
-                if not isinstance(saved, dict) or any(k in on_disk and on_disk[k] != v for k, v in saved.items()):
+                # every tick of the copy read back off disk as it holds it: one missing from the files is no proof
+                if not isinstance(saved, dict) or not all(k in on_disk and on_disk[k] == v for k, v in saved.items()):
                     continue
             try:
                 os.remove(path)

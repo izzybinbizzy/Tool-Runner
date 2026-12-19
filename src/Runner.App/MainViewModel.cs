@@ -965,6 +965,7 @@ public sealed partial class MainViewModel : Observable
 	// a step set to use its old output, or back to being built (saved at once; the row shows it once it is saved)
 	public async Task SetUseOld(StepRow a_row, bool a_use)
 	{
+		using var editing = Editing();
 		if (Setup is not { } setup || setup.Root["steps"] is not JsonArray arr) {
 			return;
 		}
@@ -1019,6 +1020,7 @@ public sealed partial class MainViewModel : Observable
 	// a step hidden from the list (it runs no more) or shown again; saved at once, put back as it was when the save fails
 	public async Task SetHidden(StepRow a_row, bool a_hidden)
 	{
+		using var editing = Editing();
 		if (Setup is not { } setup || setup.Root["steps"] is not JsonArray arr) {
 			return;
 		}
@@ -1068,6 +1070,7 @@ public sealed partial class MainViewModel : Observable
 	// a step taken out of the setup: only its line in the setup goes - its output mod, its tool and the tool's settings stay
 	public async Task Delete(StepRow a_row)
 	{
+		using var editing = Editing();
 		if (Setup is not { } setup || setup.Root["steps"] is not JsonArray arr) {
 			return;
 		}
@@ -1106,8 +1109,9 @@ public sealed partial class MainViewModel : Observable
 				Renumber();
 				Estimate();
 			}
-			// a finding of the check about the step that went no longer stands (SetHidden clears them the same way)
-			if (ReferenceEquals(Setup, setup)) {
+			// a finding of the check about the step that went no longer stands (SetHidden clears them the same way); the setup
+			// read again is a new object of the same file
+			if (StillShown(setup.File, Setup?.File)) {
 				Issues.Clear();
 			}
 			// (another setup picked meanwhile: the words would be read as that one's)
@@ -1135,7 +1139,7 @@ public sealed partial class MainViewModel : Observable
 	// what a press of START does now, under "Ready"
 	// nothing would run: a step that is switched on but hidden is shown again from the list's menu first
 	string NothingRuns() => Steps.Any(s => s.On && s.Hidden) ?
-		WindowWords.Word("Nothing would run now: the steps that are switched on are hidden. Pick Show hidden steps in the list's menu, then Show this step again.") :
+		WindowWords.Word("Nothing would run now: the steps that are switched on are hidden. Pick Show hidden steps in the list's menu, pick the step, then Show this step again.") :
 		WindowWords.Word("Nothing would run now. Switch a step on in the list.");
 
 	string ReadyLine()
@@ -1944,6 +1948,7 @@ public sealed partial class MainViewModel : Observable
 	// a step switched on / off for the setup (saved at once)
 	public async Task SetOn(StepRow a_row, bool a_on)
 	{
+		using var editing = Editing();
 		if (Setup is not { } setup || setup.Root["steps"] is not JsonArray arr) {
 			return;
 		}
@@ -2024,6 +2029,7 @@ public sealed partial class MainViewModel : Observable
 
 	public async Task MoveTo(StepRow a_row, int a_to)
 	{
+		using var editing = Editing();
 		if (Setup is not { } setup || setup.Root["steps"] is not JsonArray arr) {
 			return;
 		}
@@ -2103,6 +2109,37 @@ public sealed partial class MainViewModel : Observable
 	// The write of a setup that is under way (finished when none is). A window that closes waits for it, and so does the
 	// program's end: a change the window took is in the file before the program is gone
 	public static Task PendingSetupSave { get; private set; } = Task.CompletedTask;
+
+	// The step edits under way, each from its first look (NotNow) to its save: a window that closes waits for them as for the
+	// save, so a click whose check was still on its way is in the file before the program ends
+	static int _editsOpen;
+	static TaskCompletionSource _editsDone = NoEdits();
+	public static Task PendingEdits => _editsDone.Task;
+
+	static TaskCompletionSource NoEdits()
+	{
+		var t = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		t.SetResult();
+		return t;
+	}
+
+	static EditMark Editing()
+	{
+		if (_editsOpen++ == 0) {
+			_editsDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		}
+		return new EditMark();
+	}
+
+	sealed class EditMark : IDisposable
+	{
+		public void Dispose()
+		{
+			if (--_editsOpen == 0) {
+				_editsDone.TrySetResult();
+			}
+		}
+	}
 
 	// A setup's text written to its file, with the data's write lock held: a move of the data folder by this or another copy
 	// of the program finishes first, and a write after it - into a folder that moved, or is gone - is refused, never made in
