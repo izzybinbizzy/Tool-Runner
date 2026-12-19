@@ -1840,7 +1840,7 @@ public static class Runner
 	// passed by. The first started goes first: once ended it starts nothing more. What runs under one of them without being on
 	// record (started after the run was cut off) is never ended: Mod Organizer's close waits for it as for the player's own
 	// Faster Archives' repacker is never ended either, as at a Stop (FasterArchives.AtStop): a repack cut off leaves the game's
-	// archives half written. Mod Organizer's close waits for it (Mo2Control.Repackers)
+	// archives half written. Nor is the game: it may be writing a save. Mod Organizer's close waits for both (WhyNotClosable)
 	public static void EndCutOffPrograms(Journal a_j, RunLog a_log)
 	{
 		foreach (var p in a_j.Programs) {
@@ -1851,8 +1851,10 @@ public static class Runner
 			var image = p.Image == "" ? Procs.Image(p.Pid) : p.Image;
 			if (FasterArchives.IsTool(image)) {
 				a_log.Warn($"  {image} ({p.Pid}) is left running: a repack cut off would leave the game's archives half written");
+			} else if (Mo2Control.GameImages.Contains(image, StringComparer.OrdinalIgnoreCase)) {
+				a_log.Warn($"  the game ({image}, {p.Pid}) is left running: it may be writing a save - close it, and the put-back goes on");
 			} else if (image == "" && Procs.LookFailed) {
-				a_log.Warn($"  a program ({p.Pid}) the run that did not finish had started is left running: Windows would not say which it is, and Faster Archives' repacker is never cut off");
+				a_log.Warn($"  a program ({p.Pid}) the run that did not finish had started is left running: Windows would not say which it is, and neither the game nor Faster Archives' repacker is ever cut off");
 			} else if (Procs.KillOnly(p.Pid, p.StartedUtc)) {
 				a_log.Say($"  ended {(image == "" ? "a program" : image)} ({p.Pid}): the run that did not finish had started it");
 			}

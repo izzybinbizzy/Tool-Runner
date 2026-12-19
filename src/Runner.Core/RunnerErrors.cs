@@ -252,6 +252,8 @@ public static class RunnerErrors
 			"Read Mod Organizer's message and let it save the change (or close Mod Organizer), then run again from this step."),
 		E("TR-441", "Mod Organizer's companion could not keep its ticks on disk", "With \"Keep MO2 open during a run\" on, the companion keeps what Mod Organizer holds on disk before it reads its lists in again. That copy could not be made (Mod Organizer's ticks could not be read, or the file could not be written), so nothing was read in and the step stopped; Mod Organizer is unchanged.",
 			"Check that Mod Organizer's plugins folder (its data folder inside it) can be written, then run again from this step."),
+		E("TR-444", "ticks could not be read after its lists were read in", "With \"Keep MO2 open during a run\" on, Mod Organizer read its lists in again, and its ticks could not be read after that. Nothing says whether a change made in it just before was saved, so the step stopped before its next write to the profile (what earlier steps built stays).",
+			"The file the message names holds the ticks as they were before. Check them in Mod Organizer, set any that is missing, then run again from this step."),
 		E("TR-438", "the disk is full", "A disk ran out of room while the program or a tool wrote to it.",
 			"Make room on the disk the message names, then go on where it stopped: run again from this step, or press the same button once more."),
 		E("TR-433", "no Generate button|worldspace list|worldspace ticks|no Start button|its last question has no|no usable|did not appear|closed before|closed when|window closed|did not start working when|did not start its patchers",

@@ -2057,11 +2057,17 @@ public static class Program
 		using var repacker = Process.Start(new ProcessStartInfo(Path.Combine(repackDir, FasterArchives.ToolImage), "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
 		using var endRepacker = new StandIn(repacker);
 		ctx.Journal.AddProgram(repacker.Id, Procs.StartTime(repacker.Id) ?? throw new InvalidOperationException("the stand-in's start time could not be read"), "");
+		// the game on record (a stand-in under its name): it may be writing a save
+		File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), Path.Combine(repackDir, InGame.GameImage));
+		using var game = Process.Start(new ProcessStartInfo(Path.Combine(repackDir, InGame.GameImage), "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
+		using var endGame = new StandIn(game);
+		ctx.Journal.AddProgram(game.Id, Procs.StartTime(game.Id) ?? throw new InvalidOperationException("the stand-in's start time could not be read"), InGame.GameImage);
 		set.Release();
 		Runner.EndCutOffPrograms(Journal.Load(ctx.Journal.Folder), log);
 		Check(ours.WaitForExit(10_000), "the put-back ends the program the cut-off run started");
 		Check(!theirs.HasExited, "and never one whose number is another program's by now");
 		Check(!repacker.HasExited, "nor Faster Archives' repacker, on record or not");
+		Check(!game.HasExited, "nor the game, which may be writing a save");
 		// a program on record with another under it that is not (started after the run was cut off): only the one on record is
 		// ended, and the other once it is on record itself
 		using var parent = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c \"ping -n 60 127.0.0.1 >nul\"") { UseShellExecute = false, CreateNoWindow = true })!;
@@ -12164,6 +12170,10 @@ public static class Program
 		var still = Mo2Control.LostInReadBack("unrestored mod B|11 more", "unrestored ");
 		Equal("mod B, 11 more", still, "the ticks still out, in words, with how many more");
 		Equal("TR-442", RunnerErrors.Find(Mo2Control.UnrestoredWords(still!))?.Code, "its stop finds TR-442, never TR-440's put-back text");
+		Check(Mo2Control.UnreadCopy("kept") == null && Mo2Control.UnreadCopy("unkept") == null, "only its own answer names a copy");
+		Equal("kept 1 2.json", Mo2Control.UnreadCopy("unread kept 1 2.json"), "the copy kept from before the read-in");
+		Equal("TR-444", RunnerErrors.Find(Mo2Control.UnreadWords(@"D:\MO2\plugins\data\ToolRunner\kept 1 2.json"))?.Code, "ticks that could not be read after it: a stop of its own");
+		AfterARefusedKeep(mo2, folder);
 		Equal(0, Directory.GetFiles(folder).Length, "and nothing left behind");
 		// a Stop before the plugin took the question takes it back: nothing was done, and the plugin can no longer take it
 		using (var stopped = new CancellationTokenSource(TimeSpan.FromMilliseconds(150))) {
@@ -12216,6 +12226,54 @@ public static class Program
 	// The companion run for real in Python, with a made-up Mod Organizer and a clock of its own: a refresh Mod Organizer never
 	// finishes holds the next question only until the limit, the question after it is answered then, and the refresh's late
 	// "finished" answers nothing. Python is what Mod Organizer runs the plugin in: a PC without it cannot check this, and says so
+	// A read-in that had to keep the player's change was refused: every later one asks to keep first - the put-back's too, which asks
+	// for the plain read-in otherwise - until one has kept it
+	static void AfterARefusedKeep(Mo2Instance a_mo2, string a_folder)
+	{
+		var readIn = typeof(Mo2Control).GetMethod("ReadBackIn", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+		var control = new Mo2Control(a_mo2, "Test", RunLog.Null);
+		string Asked(bool a_keep, params string[] a_answers)
+		{
+			var asked = new List<string>();
+			using var done = new CancellationTokenSource();
+			var answering = Task.Run(() => {
+				while (!done.IsCancellationRequested) {
+					foreach (var ask in Directory.GetFiles(a_folder, "ask *.txt")) {
+						string what;
+						try {
+							what = File.ReadAllText(ask).Split('\n')[0];
+							File.Delete(ask);
+						} catch (IOException) {
+							continue;
+						}
+						asked.Add(what);
+						File.WriteAllText(Path.Combine(a_folder, $"done {Path.GetFileNameWithoutExtension(ask)["ask ".Length..]}.txt"), a_answers[Math.Min(asked.Count, a_answers.Length) - 1]);
+					}
+					Thread.Sleep(10);
+				}
+			});
+			var stopped = false;
+			try {
+				readIn.Invoke(control, [CancellationToken.None, a_keep]);
+			} catch (System.Reflection.TargetInvocationException e) when (e.InnerException is StepFailedException) {
+				stopped = true;
+			} finally {
+				done.Cancel();
+				answering.Wait();
+			}
+			return string.Join(", ", asked) + (stopped ? " - stopped" : "");
+		}
+		Equal("refresh", Asked(false, "ok"), "nothing refused before: the run's own write is read in plainly");
+		Equal("refresh keep - stopped", Asked(true, "unkept"), "ticks that could not be kept stop the run");
+		Equal("refresh keep - stopped", Asked(false, "unkept"), "the put-back's read-in keeps first as well, and stops as long as it cannot");
+		Equal("refresh keep - stopped", Asked(false, "lost mod A"), "a tick lost again and put back stops it too");
+		Equal("refresh keep", Asked(false, "kept"), "once they are kept it goes on");
+		Equal("refresh", Asked(false, "ok"), "and the next one is plain again");
+		Equal("refresh keep - stopped", Asked(true, "unread kept 1 2.json"), "ticks that could not be read after it: stopped, never read in again without a look");
+		Equal("refresh keep, refresh", Asked(false, "ok", "ok"), "a companion from before \"refresh keep\" reads in plainly");
+		Equal("refresh", Asked(false, "ok"), "with nothing left to keep");
+	}
+
 	static void CompanionRefreshGivenUp(string a_entry)
 	{
 		var python = PythonExe();
@@ -12368,7 +12426,7 @@ public static class Program
 				e._look()
 				org.modList = nolist
 				org.later[-1]()
-				assert done("n") == "unread" and kept(" n.json"), "ticks that cannot be read after the read-in: said so, and their copy stays (%r)" % done("n")
+				assert done("n") == "unread " + os.path.basename(kept(" n.json")[0]), "ticks that cannot be read after the read-in: said so, and their copy stays (%r)" % done("n")
 				# Windows' notice of the folder is what hears a question at once; the slow look only reconciles
 				e2 = ns["Entry"]()
 				e2.init(org)

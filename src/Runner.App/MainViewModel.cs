@@ -1985,6 +1985,8 @@ public sealed partial class MainViewModel : Observable
 			if (Steps.Contains(a_row)) {
 				a_row.On = !a_on;
 			}
+			// (a plan worked out while the save was on its way holds the switch that was not kept)
+			_ = LoadPlan();
 			return;
 		}
 		if (!ReferenceEquals(Setup, setup)) {
@@ -2074,6 +2076,7 @@ public sealed partial class MainViewModel : Observable
 			foreach (var it in asItWas) {
 				arr.Add(it);
 			}
+			_ = LoadPlan();
 			return;
 		}
 		// the rows move once the new order is in the file (another setup picked meanwhile shows its own rows: nothing moves)

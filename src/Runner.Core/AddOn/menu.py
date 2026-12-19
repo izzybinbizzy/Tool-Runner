@@ -8,7 +8,7 @@ profile it runs on. Only that Mod Organizer answers. "ping" is answered at once;
 first, and is answered when that is over; "refresh keep" keeps Mod Organizer's ticks on disk first, reads in, and answers "kept", or
 "lost <names>" when a tick it held before was gone after (a change of the player's its own write could not save) - that tick put back in
 Mod Organizer itself - "unrestored <names>" naming the ticks Mod Organizer would not take back, "unkept" when the ticks could not be
-read or kept (then nothing is read in), or "unread" when they could not be read after it (the copy stays on disk); "set 1 <mod>" /
+read or kept (then nothing is read in), or "unread <copy>" when they could not be read after it (the copy stays on disk); "set 1 <mod>" /
 "set 0 <mod>" switches that mod on or off in Mod Organizer itself (nothing written under it) and answers how the mod stands now and how
 it stood before ("set 1 was 0").
 """
@@ -224,7 +224,7 @@ class Entry(mobase.IPluginTool):
                             return
                         after = self._states()
                         if after is None:
-                            self._answer(a_id, "unread")
+                            self._answer(a_id, "unread " + os.path.basename(a_kept))
                             return
                         # (a mod or plugin gone from the lists - its folder deleted meanwhile - is no tick lost)
                         lost = sorted(k for k, v in a_before.items() if k in after and after[k] != v)

@@ -281,13 +281,16 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// a_keep: a read-in BEFORE the run writes the order files. Mod Organizer writes a change it holds before it reads the files,
 	// but when that write fails it shows its error, goes on, and the read takes the change back out: the companion compares what
 	// it held before with what it holds after, and a change of the player's lost that way stops the step (the run's write would
-	// make it final). After the run's own write (a_keep false) the read is only to take that write in
+	// make it final). After the run's own write (a_keep false) the read is only to take that write in - unless a read-in that had
+	// to keep the player's change was refused before it (_unkept): until one has kept it, every read-in keeps first, the
+	// put-back's too, or the change still held in Mod Organizer would go with it
 	void ReadBackIn(CancellationToken a_ct, bool a_keep = false)
 	{
+		a_keep |= _unkept;
+		_unkept = a_keep;
 		var said = Companion.Answer(Mo2, ProfileName, a_keep ? "refresh keep" : "refresh", CompanionRefresh, a_ct);
-		// (a companion from before "refresh keep" answers it "ok" and reads nothing in; one that could not read Mod Organizer's
-		// ticks after its read-in answers "unread", its copy of them still on disk: the plain read-in)
-		if (a_keep && said is "ok" or "unread") {
+		// (a companion from before "refresh keep" answers it "ok" and reads nothing in: the plain read-in)
+		if (a_keep && said == "ok") {
 			said = Companion.Answer(Mo2, ProfileName, "refresh", CompanionRefresh, a_ct);
 		}
 		if (said == null) {
@@ -296,6 +299,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		if (said == "unkept") {
 			throw new StepFailedException("Mod Organizer's companion could not keep its ticks on disk before reading its lists in, so nothing was read in - check that Mod Organizer's plugins folder can be written, or close Mod Organizer, then run again from this step");
 		}
+		if (UnreadCopy(said) is { } copy) {
+			throw new StepFailedException(UnreadWords(Path.Combine(Companion.Folder(Mo2), copy)));
+		}
 		if (LostInReadBack(said) is { } lost) {
 			throw new StepFailedException($"Mod Organizer could not save a change made in it before the run went on ({lost}) - it shows why in its own window, and the change is back in Mod Organizer. " +
 				"Let Mod Organizer save it (or close it), then run again from this step");
@@ -303,8 +309,21 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		if (LostInReadBack(said, "unrestored ") is { } stillOut) {
 			throw new StepFailedException(UnrestoredWords(stillOut));
 		}
+		_unkept = false;
 		HeldOpen = false;
 	}
+
+	// a read-in that had to keep a change held in Mod Organizer was refused, and none has kept it since
+	bool _unkept;
+
+	// the step's stop when the ticks could not be read after the read-in, so nothing says whether a change went with it (TR-444)
+	public static string UnreadWords(string a_copy) =>
+		"Mod Organizer's ticks could not be read after its lists were read in, so a change made in it just before may be missing - " +
+		$"what it held before is kept in {a_copy}. Check the ticks in Mod Organizer against it, then run again from this step";
+
+	// the copy an "unread" answer names (null: another answer)
+	public static string? UnreadCopy(string a_answer) =>
+		a_answer.StartsWith("unread ", StringComparison.Ordinal) ? Path.GetFileName(a_answer["unread ".Length..].Trim()) : null;
 
 	// the step's stop when Mod Organizer would not take a lost tick back (TR-442)
 	public static string UnrestoredWords(string a_ticks) =>
