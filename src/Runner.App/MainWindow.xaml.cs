@@ -316,7 +316,12 @@ public partial class MainWindow : Window
 
 	// nothing moves in a window nobody sees (minimized, or put away while a run goes) - unless the compact view shows the run:
 	// it is for exactly the time the main window is minimized
-	void SeenOrNot() => _vm.WindowAway = (WindowState == WindowState.Minimized || !IsVisible) && _compact is not { IsVisible: true };
+	void SeenOrNot()
+	{
+		var away = WindowState == WindowState.Minimized || !IsVisible;
+		_vm.MainAway = away;
+		_vm.WindowAway = away && _compact is not { IsVisible: true };
+	}
 
 	// work the window carries itself (Settings' own buttons): it is not closed in the middle of it
 	public IDisposable Working(string a_what) => _vm.Working(a_what);

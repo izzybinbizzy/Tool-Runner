@@ -235,7 +235,9 @@ public sealed partial class MainViewModel : Observable
 	public bool ProgressBusy => ShowProgress && !ProgressKnown && !WindowAway && Drawing.Motion;
 
 	// the window is minimized or hidden (set by the window itself)
-	public bool WindowAway { get; set { if (Set(ref field, value)) { OnPropertyChanged(nameof(ProgressBusy)); PlanSeenChanged(); } } }
+	public bool WindowAway { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(ProgressBusy)); } }
+	// the main window itself is minimized or hidden (the compact view shows no plan)
+	public bool MainAway { get; set { if (Set(ref field, value)) PlanSeenChanged(); } }
 
 	// Windows' "show animations" switch changed (the window hears it)
 	public void MotionChanged() => OnPropertyChanged(nameof(ProgressBusy));
@@ -318,7 +320,7 @@ public sealed partial class MainViewModel : Observable
 	public IReadOnlyList<PlanCard> Plan { get; private set => Set(ref field, value); } = [];
 	// the Plan tab is the one picked (the window sets it); it is shown only while the window is seen too
 	public bool PlanTabPicked { get; set { if (Set(ref field, value)) PlanSeenChanged(); } }
-	public bool PlanShown => PlanTabPicked && !WindowAway;
+	public bool PlanShown => PlanTabPicked && !MainAway;
 	bool _planWasShown;
 	// what the plan shows can have changed while it was not shown (the room on a disk, a tick in Mod Organizer): worked out again
 	// each time it comes into view
@@ -358,7 +360,7 @@ public sealed partial class MainViewModel : Observable
 		// with no step that runs (every one off or hidden) a start is refused before anything, its commands included: the plan
 		// says only that
 		if (asItIs.EnabledSteps.Count == 0) {
-			Plan = [new(WindowWords.Word("PLAN"), WindowWords.Word("Nothing would run now. Switch a step on in the list."), "warn")];
+			Plan = [new(WindowWords.Word("PLAN"), NothingRuns(), "warn")];
 			return;
 		}
 		try {
@@ -1131,13 +1133,18 @@ public sealed partial class MainViewModel : Observable
 	}
 
 	// what a press of START does now, under "Ready"
+	// nothing would run: a step that is switched on but hidden is shown again from the list's menu first
+	string NothingRuns() => Steps.Any(s => s.On && s.Hidden) ?
+		WindowWords.Word("Nothing would run now: the steps that are switched on are hidden. Pick Show hidden steps in the list's menu, then Show this step again.") :
+		WindowWords.Word("Nothing would run now. Switch a step on in the list.");
+
 	string ReadyLine()
 	{
 		var on = Steps.Count(s => s.Runs);
 		var about = EstimateText == "" ? "" : ", " + EstimateText;
 		return SelectedSetup == null ? WindowWords.Word("Make a setup first (New setup).") :
 			Setup == null ? "" :
-			on == 0 ? WindowWords.Word("Nothing would run now. Switch a step on in the list.") :
+			on == 0 ? NothingRuns() :
 			WindowWords.F($"Press START to run the {on} step(s) that will run{about}. Press Check (F5) first to see that every tool is found.");
 	}
 
@@ -1988,8 +1995,9 @@ public sealed partial class MainViewModel : Observable
 	// the same for a step put at any place (a_to: its place in the list afterwards) - a step dragged there
 	public List<string> WarningsIfMovedTo(StepRow a_row, int a_to)
 	{
-		// each row keeps its own tick: a step listed twice is two rows, and the moved one is this very row
-		var rows = Steps.Select(s => (s.Key, s.On)).ToList();
+		// each row keeps its own tick: a step listed twice is two rows, and the moved one is this very row (a hidden one runs
+		// not, so it breaks no order rule; it keeps its place)
+		var rows = Steps.Select(s => (s.Key, On: s.On && !s.Hidden)).ToList();
 		var i = Steps.IndexOf(a_row);
 		if (i < 0 || a_to < 0 || a_to >= rows.Count || a_to == i) {
 			return [];

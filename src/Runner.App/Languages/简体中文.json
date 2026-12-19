@@ -339,6 +339,7 @@
   "Not saved yet: the change before this one is still being saved - press Save again in a moment (what was typed stays here).": "尚未保存：上一次更改仍在保存中——请稍后再按一次“保存”（输入的内容会保留在这里）。",
   "Not saved: a run is using this setup right now - save when it is done (what was typed stays here).": "未保存：此方案正在被一次运行使用——请在运行结束后保存（输入的内容会保留在这里）。",
   "Nothing would run now. Switch a step on in the list.": "现在不会运行任何内容。请在列表中启用一个步骤。",
+  "Nothing would run now: the steps that are switched on are hidden. Pick Show hidden steps in the list's menu, then Show this step again.": "现在不会运行任何内容：已启用的步骤被隐藏了。请在列表菜单中选择“显示隐藏的步骤”，然后选择“重新显示此步骤”。",
   "Now: {0}": "当前：{0}",
   "OK": "确定",
   "OLD OUTPUT USED": "使用旧输出",

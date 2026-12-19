@@ -339,6 +339,7 @@
   "Not saved yet: the change before this one is still being saved - press Save again in a moment (what was typed stays here).": "Jeszcze nie zapisano: poprzednia zmiana wciąż się zapisuje – naciśnij Zapisz ponownie za chwilę (to, co wpisano, zostaje tutaj).",
   "Not saved: a run is using this setup right now - save when it is done (what was typed stays here).": "Nie zapisano: przebieg właśnie używa tego zestawu – zapisz, gdy się skończy (to, co wpisano, zostaje tutaj).",
   "Nothing would run now. Switch a step on in the list.": "Teraz nic by się nie uruchomiło. Włącz krok na liście.",
+  "Nothing would run now: the steps that are switched on are hidden. Pick Show hidden steps in the list's menu, then Show this step again.": "Teraz nic by się nie uruchomiło: włączone kroki są ukryte. Wybierz Pokaż ukryte kroki w menu listy, a potem Pokaż ten krok ponownie.",
   "Now: {0}": "Teraz: {0}",
   "OK": "OK",
   "OLD OUTPUT USED": "UŻYTY STARY WYNIK",

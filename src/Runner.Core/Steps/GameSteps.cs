@@ -770,7 +770,9 @@ public sealed class ShaderStep : IStep
 				StepKit.EnsureOutput(a_ctx, c.SettingsMod);
 			}
 			a_ctx.Log.Detail($"the {c.ShaderMod} cache -> {c.OutputMod}" + (b.Runs ? " (the one this profile runs)" : " (switched off in this profile; the setup asks for it too)"));
-			Compile(a_ctx, a_s, b, theirs);
+			if (!Compile(a_ctx, a_s, b, theirs)) {
+				continue;
+			}
 			if (b.Runs) {
 				Keep(a_ctx, all, c, st);
 			} else if (!a_ctx.Journal.BuiltOff.Contains(c.OutputMod, StringComparer.OrdinalIgnoreCase)) {
@@ -816,6 +818,17 @@ public sealed class ShaderStep : IStep
 
 	public static List<string> OtherCacheMods(IEnumerable<Cache> a_all, Cache a_c) => a_all.Where(o => o != a_c)
 		.SelectMany(o => new[] { o.ShaderMod, o.OutputMod, o.SettingsMod }).OfType<string>().ToList();
+
+	// the ticked mods (and the overwrite) that hold a shader cache, but for a_except: where a shader mod reads one from
+	public static List<string> CacheHolders(RunContext a_ctx, string a_except)
+	{
+		var outList = a_ctx.Profile.States().Where(kv => kv.Value == '+' && !kv.Key.Equals(a_except, StringComparison.OrdinalIgnoreCase) &&
+			Directory.Exists(Path.Combine(a_ctx.Mo2.ModDir(kv.Key), "ShaderCache"))).Select(kv => kv.Key).ToList();
+		if (Directory.Exists(Path.Combine(a_ctx.Mo2.OverwriteDir, "ShaderCache"))) {
+			outList.Add("the overwrite folder");
+		}
+		return outList;
+	}
 
 	// what one look at a compile sees. LogText: the shader mod's log of THIS start ("" = none found). Files: shaders in the cache,
 	// NewThisStart of them compiled by this start. Cores: the game's processor use since the last look (null = not readable);
@@ -958,7 +971,7 @@ public sealed class ShaderStep : IStep
 		a_ctx.Log.Detail($"carrying on, as asked - start {a_start + 1}");
 	}
 
-	static void Compile(RunContext a_ctx, StepSettings a_s, Build a_b, List<string> a_otherCaches)
+	static bool Compile(RunContext a_ctx, StepSettings a_s, Build a_b, List<string> a_otherCaches)
 	{
 		a_ctx.Cancel.ThrowIfCancellationRequested();
 		var c = a_b.Cache;
@@ -969,6 +982,7 @@ public sealed class ShaderStep : IStep
 		}
 		var logs = InGame.LogFolders(a_ctx.Setup, a_ctx.Mo2);
 		string? result = null;
+		string? readWhole = null;
 		var verified = true;
 		var count = 0;
 		var states = a_ctx.Profile.States();
@@ -1004,6 +1018,7 @@ public sealed class ShaderStep : IStep
 					var peak = 0.0;
 					double? cores = null;
 					Stopwatch? low = null;
+					Stopwatch? passOver = null;
 					// this start's shader log, read as it grows and asked by what it says (LogDigest): its first lines say whether
 					// the shader mod runs and whether a compile is open
 					var grown = new GrowingText { KeepAll = false };
@@ -1073,6 +1088,23 @@ public sealed class ShaderStep : IStep
 							lastCpu = null;
 						}
 						var sinceLog = logFresh ? DateTime.UtcNow - File.GetLastWriteTimeUtc(log!) : TimeSpan.MaxValue;
+						// The shader mod's own word, where it gives one (Open Shaders through DevBench): its pass over, and no new shader for ten
+						// seconds, ends the wait. Every shader read from a cache it already had (none compiled) is a cache that is whole already,
+						// wherever it lies - a mod of the player's that holds one is read too, and then no file comes to the overwrite
+						if (InGame.ShaderPassNow(a_ctx) is { Over: true } pass) {
+							passOver ??= Stopwatch.StartNew();
+							if (passOver.Elapsed >= TimeSpan.FromSeconds(10) && lastChange.Elapsed >= TimeSpan.FromSeconds(10)) {
+								if (pass.Compiled == 0 && n - atLaunch == 0) {
+									readWhole = InGame.ShaderPassSaid(pass);
+									result = readWhole;
+								} else {
+									(result, verified) = ($"{InGame.ShaderPassSaid(pass)} ({n} files)", true);
+								}
+								break;
+							}
+						} else {
+							passOver = null;
+						}
 						if (Done(new Look(text, n, n - atLaunch, lastChange.Elapsed, sinceLog, cores, peak, low?.Elapsed ?? TimeSpan.Zero, sane), minFiles, quiet, idle) is { } end) {
 							(result, verified) = end;
 							break;
@@ -1111,6 +1143,15 @@ public sealed class ShaderStep : IStep
 			}
 			InGame.CloseGame(a_ctx);
 			count = Files.CountFiles(owCache);
+			if (readWhole != null && count == 0) {
+				// nothing to build: the cache the shader mod reads is whole. Its place is named; this step's output stays empty (an
+				// empty output is taken out of the mod list at the end of the run) and is never stamped as built
+				var holders = CacheHolders(a_ctx, c.OutputMod);
+				var where = holders.Count > 0 ? " in " + string.Join(", ", holders) : "";
+				a_ctx.Log.Say($"the {c.ShaderMod} cache is whole already{where}: {readWhole} - nothing to build");
+				a_ctx.Note($"shaders: the {c.ShaderMod} cache{where} is whole already - {c.OutputMod} was not needed");
+				return false;
+			}
 			if (count < minFiles) {
 				throw new StepFailedException($"the shader cache looks empty ({count} files)");
 			}
@@ -1128,5 +1169,6 @@ public sealed class ShaderStep : IStep
 			a_ctx.Log.Warn($"the {c.ShaderMod} cache is built, but its record could not be written ({e.Message}) - the next run builds it again");
 		}
 		a_ctx.Note($"shaders ({c.OutputMod}): {result}");
+		return true;
 	}
 }

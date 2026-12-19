@@ -38,7 +38,7 @@ public sealed class RunPreview
 		if (a_todo.Any(s => s.Key is not "shaders" and not "playsave")) {
 			p.UsesOld.AddRange(OldOutput.LookAt(a_setup, a_mo2, st, a_todo, a_last));
 		}
-		p.LeftOutForNewGame.AddRange(a_setup.Steps.Where(s => s.On && a_setup.LeftOutForNewGame(s.Key)).Select(s => StepCatalog.Name(s.Key)));
+		p.LeftOutForNewGame.AddRange(a_setup.Steps.Where(s => s.On && !s.Hidden && a_setup.LeftOutForNewGame(s.Key)).Select(s => StepCatalog.Name(s.Key)));
 		p.CommandsBefore.AddRange(a_setup.BeforeRun);
 		p.CommandsAfter.AddRange(a_setup.AfterRun);
 		foreach (var s in a_todo) {

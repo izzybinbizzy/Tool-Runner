@@ -339,6 +339,7 @@
   "Not saved yet: the change before this one is still being saved - press Save again in a moment (what was typed stays here).": "Ще не збережено: попередня зміна ще зберігається — натисніть «Зберегти» знову за мить (введене залишається тут).",
   "Not saved: a run is using this setup right now - save when it is done (what was typed stays here).": "Не збережено: цей набір зараз використовує запуск — збережіть, коли він завершиться (введене залишається тут).",
   "Nothing would run now. Switch a step on in the list.": "Зараз нічого не запуститься. Увімкніть крок у списку.",
+  "Nothing would run now: the steps that are switched on are hidden. Pick Show hidden steps in the list's menu, then Show this step again.": "Зараз нічого не запуститься: увімкнені кроки приховані. Виберіть у меню списку «Показати приховані кроки», потім «Знову показати цей крок».",
   "Now: {0}": "Зараз: {0}",
   "OK": "ОК",
   "OLD OUTPUT USED": "ВИКОРИСТОВУЄТЬСЯ СТАРИЙ РЕЗУЛЬТАТ",

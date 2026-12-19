@@ -339,6 +339,7 @@
   "Not saved yet: the change before this one is still being saved - press Save again in a moment (what was typed stays here).": "Ainda não salvo: a alteração anterior ainda está sendo salva - pressione Salvar de novo daqui a pouco (o que foi digitado continua aqui).",
   "Not saved: a run is using this setup right now - save when it is done (what was typed stays here).": "Não salvo: uma execução está usando esta predefinição agora - salve quando ela terminar (o que foi digitado continua aqui).",
   "Nothing would run now. Switch a step on in the list.": "Nada seria executado agora. Ative uma etapa na lista.",
+  "Nothing would run now: the steps that are switched on are hidden. Pick Show hidden steps in the list's menu, then Show this step again.": "Nada seria executado agora: as etapas ativadas estão ocultas. Escolha Mostrar etapas ocultas no menu da lista e depois Mostrar esta etapa novamente.",
   "Now: {0}": "Agora: {0}",
   "OK": "OK",
   "OLD OUTPUT USED": "SAÍDA ANTIGA USADA",

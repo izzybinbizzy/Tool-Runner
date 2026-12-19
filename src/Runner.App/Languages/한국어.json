@@ -339,6 +339,7 @@
   "Not saved yet: the change before this one is still being saved - press Save again in a moment (what was typed stays here).": "아직 저장되지 않음: 이전 변경을 아직 저장하는 중입니다 - 잠시 후 다시 저장을 누르세요(입력한 내용은 여기 남습니다).",
   "Not saved: a run is using this setup right now - save when it is done (what was typed stays here).": "저장되지 않음: 지금 실행이 이 구성을 사용 중입니다 - 끝나면 저장하세요(입력한 내용은 여기 남습니다).",
   "Nothing would run now. Switch a step on in the list.": "지금은 아무것도 실행되지 않습니다. 목록에서 단계를 켜세요.",
+  "Nothing would run now: the steps that are switched on are hidden. Pick Show hidden steps in the list's menu, then Show this step again.": "지금은 아무것도 실행되지 않습니다. 켜 둔 단계가 숨겨져 있습니다. 목록 메뉴에서 숨긴 단계 표시를 고른 다음 이 단계 다시 표시를 고르세요.",
   "Now: {0}": "현재: {0}",
   "OK": "확인",
   "OLD OUTPUT USED": "이전 출력 사용",

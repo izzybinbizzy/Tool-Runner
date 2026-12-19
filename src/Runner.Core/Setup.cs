@@ -223,7 +223,8 @@ public sealed class Setup
 		if (Profile == "") p.Add("the MO2 profile is not set");
 		if (BackupDir == "") p.Add("the backup folder is not set");
 		// whole local paths only: a relative one would follow whatever folder the run was started from
-		foreach (var (what, dir) in Folders()) {
+		// a hidden step never runs: what it names is judged when it is shown again
+		foreach (var (what, dir) in Folders([.. Steps.Where(s => !s.Hidden).Select(s => s.Key)])) {
 			if (dir != "" && (!Path.IsPathFullyQualified(dir) || dir.StartsWith(@"\\", StringComparison.Ordinal))) {
 				p.Add($"{what} must be a whole path on this PC (starting with its drive, like D:\\...): {dir}");
 			}
@@ -244,7 +245,7 @@ public sealed class Setup
 		// A setup file comes from anywhere (a guide, a Discord). What it gives as a mod's name is joined to Mod Organizer's mods
 		// folder as it stands: with a folder part in it ("..\..\profiles\Default") or a whole path, a meta.ini was written there,
 		// a line put into the mod list and everything in that folder moved into the run's backup. Only a plain folder name is a mod
-		foreach (var (where, name) in ModNames().Where(m => !PlainName(m.Name)).DistinctBy(m => m.Name).Take(5)) {
+		foreach (var (where, name) in ModNames(false).Where(m => !PlainName(m.Name)).DistinctBy(m => m.Name).Take(5)) {
 			p.Add($"{where} is not a mod's name (one plain folder name: no \\ / : and no \"..\", and none Windows keeps for a device, like CON or NUL): {name}");
 		}
 		// its own name names the run's folder and its backup: with a folder part in it those landed outside the program's data
@@ -265,8 +266,8 @@ public sealed class Setup
 	static readonly string[] NameKeys = ["output_mod", "then_move_to_mod", "tool_writes", "pgpatcher_mod", "shader_mod", "settings_mod", "settings",
 		"replaces", "enable_during", "disable_during"];
 
-	// every such value in the setup (a cache list's too), with where it stands
-	public IEnumerable<(string Where, string Name)> ModNames()
+	// every such value in the setup (a cache list's too), with where it stands (a_hiddenToo: the hidden steps' too)
+	public IEnumerable<(string Where, string Name)> ModNames(bool a_hiddenToo = true)
 	{
 		static IEnumerable<(string, string)> Walk(JsonNode? a_node, string a_step)
 		{
@@ -290,7 +291,7 @@ public sealed class Setup
 				}
 			}
 		}
-		return List(Root, "lodOutputs").Select(m => ("\"lodOutputs\"", m)).Concat(Steps.SelectMany(s => Walk(s.Settings, s.Key)));
+		return List(Root, "lodOutputs").Select(m => ("\"lodOutputs\"", m)).Concat(Steps.Where(s => a_hiddenToo || !s.Hidden).SelectMany(s => Walk(s.Settings, s.Key)));
 	}
 
 	// one plain folder (or file) name, as Windows takes one

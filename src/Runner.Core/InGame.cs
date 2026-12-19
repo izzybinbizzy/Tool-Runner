@@ -1238,7 +1238,7 @@ public static partial class InGame
 		return new ShaderPass(compiling, total, done, Number(a_state["diskHitTasks"]));
 	}
 
-	static ShaderPass? ShaderPassNow(RunContext a_ctx)
+	public static ShaderPass? ShaderPassNow(RunContext a_ctx)
 	{
 		try {
 			return ReadShaderPass(a_ctx.DevBench.Call("inspect", new { kind = "shadercache" }, 5));

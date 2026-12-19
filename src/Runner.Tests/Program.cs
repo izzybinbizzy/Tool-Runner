@@ -1395,6 +1395,10 @@ public static class Program
 		Check(lines.Any(l => l.Contains("new game", StringComparison.Ordinal) && l.Contains("Clean save", StringComparison.Ordinal) && l.Contains("Final save", StringComparison.Ordinal)),
 			"the preview says what is left out: " + string.Join(" | ", lines));
 		Check(!lines.Any(l => l.StartsWith("The game starts", StringComparison.Ordinal)), "and that the game does not start");
+		var hidSave = ng.Clone();
+		hidSave.Root["steps"]!.AsArray().OfType<JsonObject>().First(o => Setup.Str(o, "step") == "cleansave")[Setup.HiddenKey] = true;
+		var hidLeft = RunPreview.Build(hidSave, Mo2Instance.Load(f.Exe, f.Instance), Runner.Plan(hidSave, null, null, null)).LeftOutForNewGame;
+		Equal("Final save", string.Join(",", hidLeft), "a hidden save step is not named as left out for a new game");
 		ng.Root["steps"]!.AsArray().OfType<JsonObject>().Where(o => Setup.Str(o, "step") is "landscapefixer" or "synthesis").ToList().ForEach(o => o["on"] = false);
 		Check(ng.Problems().Any(p => p.Contains("new game", StringComparison.Ordinal)), "only save steps on, on a new game: said plainly");
 	}
@@ -1417,6 +1421,14 @@ public static class Program
 		Equal("landscapefixer,addon:Example Patcher", string.Join(",", hid.OnSteps.Select(x => x.Key)), "a hidden step is not on");
 		Equal("landscapefixer,addon:Example Patcher", string.Join(",", hid.EnabledSteps.Select(x => x.Key)), "a hidden step does not run");
 		Equal("landscapefixer,addon:Example Patcher", string.Join(",", Runner.Plan(hid, null, null, null).Select(x => x.Key)), "nor is it in the plan");
+		var odd = hid.Clone();
+		var syn = odd.Root["steps"]!.AsArray().OfType<JsonObject>().First(o => Setup.Str(o, "step") == "synthesis");
+		syn["settings"] = new JsonObject { ["output_dir"] = "relative", ["output_mod"] = "bad:name" };
+		Check(!odd.Problems().Any(x => x.Contains("relative", StringComparison.Ordinal) || x.Contains("bad:name", StringComparison.Ordinal)),
+			"what a hidden step names blocks no check: " + string.Join(" | ", odd.Problems()));
+		syn.Remove(Setup.HiddenKey);
+		Check(odd.Problems().Any(x => x.Contains("relative", StringComparison.Ordinal)) && odd.Problems().Any(x => x.Contains("bad:name", StringComparison.Ordinal)),
+			"shown again, its folder and mod name are judged: " + string.Join(" | ", odd.Problems()));
 		foreach (var (only, from) in new (string?, string?)[] { ("synthesis", null), (null, "synthesis") }) {
 			ArgumentException? refusal = null;
 			try {
@@ -12214,7 +12226,7 @@ public static class Program
 		try {
 			File.WriteAllText(Path.Combine(dir, "menu.py"), a_entry);
 			File.WriteAllText(Path.Combine(dir, "harness.py"), """
-				import os, sys, types
+				import json, os, sys, types
 				src, base = sys.argv[1], sys.argv[2]
 				class Any:
 				    def __init__(self, *a, **k): pass
@@ -12302,11 +12314,13 @@ public static class Program
 				assert done("l") == "lost mod A", "a tick taken back out is named (%r)" % done("l")
 				assert org.mods["A"] is True, "and put back in Mod Organizer itself"
 				def kept(end): return [n for n in os.listdir(d) if n.startswith("kept ") and n.endswith(end)]
+				def snap(end): return json.load(open(os.path.join(d, kept(end)[0]), encoding="utf-8"))
 				assert kept(" l back.json"), "the copy kept on disk stays, marked put back: the tick is in Mod Organizer's memory, not yet on disk"
+				assert snap(" l back.json") == {"mod A": True, "mod B": False, "plugin A.esp": True}, "and it holds every tick as it stood before the read-in (%r)" % snap(" l back.json")
 				org.plugs["A.esp"] = True
 				ask("p", "refresh keep")
 				e._look()
-				assert kept(" p.json"), "the ticks are on disk before the read-in"
+				assert kept(" p.json") and snap(" p.json")["plugin A.esp"] is True, "the ticks are on disk before the read-in, as they stood"
 				org.plugs["A.esp"] = False
 				org.later[-1]()
 				assert done("p") == "lost plugin A.esp" and org.plugs["A.esp"] is True, "a plugin's tick too (%r)" % done("p")
@@ -12322,16 +12336,19 @@ public static class Program
 				org.mods["B"] = True
 				org.plugs["A.esp"] = False
 				class Stuck(Mods):
-				    def setActive(self, m, on): pass
+				    def setActive(self, m, on): raise RuntimeError("refused")
 				org.modList = lambda: Stuck(org.mods)
 				org.later[-1]()
 				assert done("u") == "unrestored mod B" and org.mods["B"] is True and org.plugs["A.esp"] is True, "only the tick that could not be put back is named, never called back (%r)" % done("u")
-				assert kept(" u.json"), "and its copy stays on disk"
+				assert kept(" u.json") and snap(" u.json")["mod B"] is False, "and its copy stays on disk, holding the tick as it was"
+				# a put-back copy whose tick is not on disk (Mod Organizer ended before it saved) is never taken on its name
+				with open(os.path.join(d, "kept %s z back.json" % e._kept_tag()), "w", encoding="utf-8") as f: json.dump({"mod B": False}, f)
 				org.modList = lambda: Mods(org.mods)
 				ask("v", "refresh keep")
 				e._look()
 				org.later[-1]()
 				assert done("v") == "kept" and kept(" u.json"), "a clean read-in later never takes a copy whose tick did not go back (%r)" % done("v")
+				assert kept(" z back.json"), "nor a put-back copy whose tick the files do not hold"
 				ask("w", "refresh keep")
 				e._look()
 				del org.mods["A"]
@@ -13831,9 +13848,10 @@ public static class Program
 		File.WriteAllText(live, "first");
 		ToolSettings.Keep(setup, "landscapefixer", "SomeTool", [live]);
 		var dir = ToolSettings.Folder(setup, "landscapefixer");
-		Directory.Move(dir, dir + " new");
+		// (moved the way the program moves a folder: a scanner holding a file it just wrote refuses a bare rename for a moment)
+		Files.MoveDirectory(dir, dir + " new");
 		Check(ToolSettings.Load(setup, "landscapefixer") != null && Directory.Exists(dir) && !Directory.Exists(dir + " new"), "a whole new set left beside the step's folder is taken up");
-		Directory.Move(dir, dir + " old");
+		Files.MoveDirectory(dir, dir + " old");
 		Check(ToolSettings.Load(setup, "landscapefixer") != null && Directory.Exists(dir), "with only the old one left, it stands again");
 		File.WriteAllText(live, "second");
 		ToolSettings.Keep(setup, "landscapefixer", "SomeTool", [live]);

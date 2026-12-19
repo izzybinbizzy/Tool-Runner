@@ -105,20 +105,24 @@ class Entry(mobase.IPluginTool):
 
     def _put_back(self, before, lost):
         """each tick named in lost set again as it stood before, in Mod Organizer itself (mods first, so a plugin a mod brings
-        is listed again when its tick is set); the ticks that do not read back so (all of them when nothing could be read)"""
+        is listed again when its tick is set); the ticks that do not read back so - each tick set on its own, so one Mod
+        Organizer refuses never counts against another that took (all of them only when the lists cannot be read at all)"""
         try:
             mods = self._org.modList()
             plugins = self._org.pluginList()
-            for key in sorted(lost, key=lambda k: not k.startswith("mod ")):
-                kind, name = key.split(" ", 1)
+        except Exception:
+            return list(lost)
+        for key in sorted(lost, key=lambda k: not k.startswith("mod ")):
+            kind, name = key.split(" ", 1)
+            try:
                 if kind == "mod":
                     mods.setActive(name, before[key])
                 else:
                     plugins.setState(name, mobase.PluginState.ACTIVE if before[key] else mobase.PluginState.INACTIVE)
-            now = self._states()
-            return list(lost) if now is None else [k for k in lost if now.get(k) != before[k]]
-        except Exception:
-            return list(lost)
+            except Exception:
+                pass
+        now = self._states()
+        return list(lost) if now is None else [k for k in lost if now.get(k) != before[k]]
 
     def _kept_tag(self):
         """this Mod Organizer's instance and profile, so a kept copy belongs to the one it was made in (one plugins folder
@@ -126,15 +130,24 @@ class Entry(mobase.IPluginTool):
         key = os.path.normcase(os.path.normpath(self._org.basePath())) + "\n" + self._org.profileName()
         return hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
 
-    def _drop_kept(self, own):
-        """the asker's own copy, and every copy of this instance and profile whose ticks were put back (a read-in that finds
-        nothing lost reads them off disk); a copy whose ticks never went back, or another Mod Organizer's, stays"""
+    def _drop_kept(self, own, on_disk):
+        """the asker's own copy, and every copy of this instance and profile whose ticks were put back AND are read off disk
+        now (on_disk: what the read-in just read from the files) - each copy's own ticks compared, never taken on its name;
+        a copy with a tick not on disk, one that cannot be read, or another Mod Organizer's, stays"""
         tag = self._kept_tag()
         try:
             names = [n for n in os.listdir(self._folder()) if n.startswith(f"kept {tag} ") and n.endswith(" back.json")]
         except OSError:
             names = []
         for path in [own] + [os.path.join(self._folder(), n) for n in names]:
+            if path != own:
+                try:
+                    with open(path, encoding="utf-8") as f:
+                        saved = json.load(f)
+                except (OSError, ValueError):
+                    continue
+                if not isinstance(saved, dict) or any(k in on_disk and on_disk[k] != v for k, v in saved.items()):
+                    continue
             try:
                 os.remove(path)
             except OSError:
@@ -210,7 +223,7 @@ class Entry(mobase.IPluginTool):
                         if not lost:
                             # the files on disk held all Mod Organizer held: this copy goes, and with it every older copy
                             # of this instance and profile whose ticks were put back (those files hold them by now)
-                            self._drop_kept(a_kept)
+                            self._drop_kept(a_kept, after)
                             self._answer(a_id, "kept")
                             return
                         # a tick the read-in took out is put back in Mod Organizer itself, which saves it on its own a moment

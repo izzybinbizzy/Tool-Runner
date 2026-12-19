@@ -113,9 +113,21 @@ public static class NewSetupDialog
 		// change); only the newest ask's answer is shown. a_said: the note to show once it is read, in place of what was found.
 		// Returns whether this ask's profiles are the ones shown
 		var fills = 0;
+		// the newest read still on its way (an import waits for it: the profile it picks is the one that read shows)
+		var filling = Task.CompletedTask;
 		async Task<bool> Fill(string? a_said = null)
 		{
 			var asked = ++fills;
+			var done = new TaskCompletionSource();
+			filling = done.Task;
+			try {
+				return await FillNow(asked, a_said);
+			} finally {
+				done.TrySetResult();
+			}
+		}
+		async Task<bool> FillNow(int asked, string? a_said)
+		{
 			profile.ItemsSource = null;
 			profile.IsEnabled = false;
 			note.Text = "";
@@ -382,6 +394,10 @@ public static class NewSetupDialog
 				return;
 			}
 			var from = d.FileName;
+			// a read of Mod Organizer's profiles still on its way ends first (the box opened for a profile picks it only then)
+			for (var pending = filling; !pending.IsCompleted; pending = filling) {
+				await pending;
+			}
 			// the Mod Organizer and profile picked in this box, when they are: the setup is made for them
 			var (exeText, inst, forProfile) = (Typed(), InstanceDir(), profile.SelectedItem as string);
 			create.IsEnabled = false;
