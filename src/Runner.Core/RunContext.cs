@@ -15,12 +15,6 @@ public sealed class RunContext
 	public GameWords? GameWords { get; set; }
 	// the settings files the small, muted game window changed for this step
 	public List<string> QuietFiles { get; } = [];
-	// DirAccess: the files of the ticked mods' Root folders put into the game folder for this step, and the game folder as it
-	// stood before (null: nothing put in)
-	public List<string> DirAccessFiles { get; } = [];
-	public SortedSet<string>? DirAccessBefore { get; set; }
-	// marks the record's time while the step's Root files are out (DirAccess.Beat)
-	public Timer? DirAccessBeat { get; set; }
 	public required Journal Journal { get; init; }
 	public required CancellationToken Cancel { get; init; }
 	public required string BackupFolder { get; init; }
@@ -102,7 +96,6 @@ public sealed class RunContext
 		}
 	}
 	public Dictionary<string, string> CleanSaveExtraOff { get; set; } = [];
-	public string Mo2Dir => Path.GetDirectoryName(Mo2.Exe)!;
 
 	// the step in hand starts the game with a mod set to list the game's files anew (Crdw.Apply): when it finishes, that list is current
 	public bool FreshList { get; set; }
@@ -193,7 +186,7 @@ public interface IGuide
 public sealed class NoGuide : IGuide
 {
 	public void Ask(string a_step, string a_text, CancellationToken a_ct) =>
-		throw new StepFailedException("this step needs your hands in the game and nobody can answer here: " + a_text);
+		throw new StepFailedException("this step needs a player in the game and nobody can answer here: " + a_text);
 }
 
 // the guide over the run's command file: the journal says what is asked, the window writes "continue"
@@ -280,10 +273,27 @@ public sealed class Toggle : IDisposable
 				switched = a_ctx.Profile.SetMods(en, dis, a_ctx.Log);
 				a_ctx.Profile.ActivatePlugins(en, a_ctx.Setup.PlaceAfter);
 			} catch {
-				// half switched: the order files back byte for byte at once, as the put-back promises
-				a_ctx.Profile.Restore(_snap);
-				a_ctx.Profile.OursBack(_oursBefore);
+				// half switched: the order files back at once, as the put-back promises - with what the player changed in Mod
+				// Organizer meanwhile kept over them, as every put-back of a step keeps it
+				PutBackAfterFailure();
 				throw;
+			}
+			// Under a Mod Organizer held open the switch is read in at once and looked at in the file after: a change the player made
+			// in Mod Organizer that very moment is written by Mod Organizer over the run's write, and the step would run without its
+			// mods. Switched again once; still undone, the step stops and says so
+			if (a_ctx.Control.HeldOpen && switched.Count > 0) {
+				a_ctx.Control.ReadBackInIfHeld(a_ct, true);
+				var undone = Undone(a_ctx, en, dis);
+				if (undone.Count > 0) {
+					a_ctx.Log.Warn($"Mod Organizer wrote its list over the switch for {a_label} ({string.Join(", ", undone)}) - switched again");
+					a_ctx.Profile.SetMods(en, dis, a_ctx.Log);
+					a_ctx.Control.ReadBackInIfHeld(a_ct, true);
+					if (Undone(a_ctx, en, dis) is { Count: > 0 } still) {
+						// (Mod Organizer's list may hold another change of the player's beside the undone switch: kept, never undone)
+						PutBackAfterFailure();
+						throw new StepFailedException($"Mod Organizer kept writing the mod list it held over the switch for {a_label} ({string.Join(", ", still)}) - leave Mod Organizer alone during the run, or switch off \"Keep MO2 open during a run\" in Settings > Run");
+					}
+				}
 			}
 			// With these mods switched the game finds other files than its last list names: a game start of this step makes
 			// the list anew (Crdw.Apply). Taken back in Dispose when no list was made while they were switched.
@@ -296,6 +306,26 @@ public sealed class Toggle : IDisposable
 
 	readonly Dictionary<string, char>? _oursBefore;
 	readonly bool _switched;
+
+	// The switch failed before the step had it: the same put-back as the step's end (what the player changed is kept first, the
+	// files go back, it is laid over them). A put-back that fails here leaves the profile to the run's own put-back at its end,
+	// which still holds every file as before the run; the step's own failure is the one reported
+	void PutBackAfterFailure()
+	{
+		try {
+			Dispose();
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or Mo2BusyException or Mo2OpenException or StepFailedException) {
+			_ctx.Log.Error($"the mods could not be put back after {_label} failed ({e.Message}) - the run's own put-back takes them back");
+		}
+	}
+
+	// the mods of a switch that do not stand in the profile's file as switched (each with how it stands)
+	static List<string> Undone(RunContext a_ctx, List<string> a_on, List<string> a_off)
+	{
+		var now = a_ctx.Profile.States();
+		return [.. a_on.Where(m => !(now.TryGetValue(m, out var f) && f == '+')).Select(m => m + " off"),
+			.. a_off.Where(m => now.TryGetValue(m, out var f) && f == '+').Select(m => m + " on")];
+	}
 
 	public void Dispose()
 	{
@@ -338,7 +368,7 @@ public sealed class Toggle : IDisposable
 		}
 		if (theirs.Count > 0) {
 			var expected = _ctx.Profile.OursNow();
-			_ctx.Log.Detail($"kept what you changed in Mod Organizer during {_label}: " + string.Join(", ", theirs.Select(p => (p.Value == '+' ? "on " : "off ") + p.Key)));
+			_ctx.Log.Detail($"kept what was changed in Mod Organizer during {_label}: " + string.Join(", ", theirs.Select(p => (p.Value == '+' ? "on " : "off ") + p.Key)));
 			_ctx.MarksLeft.Clear();
 			Runner.ReapplyTheirs(_ctx, theirs, marks);
 			_ctx.Profile.OursBack(expected);
@@ -346,6 +376,13 @@ public sealed class Toggle : IDisposable
 			if (_ctx.MarksLeft.Count == 0) {
 				Runner.LetGoOfTheirs(_ctx);
 			}
+		}
+		// under a Mod Organizer held open the files just put back are read in at once, so its lists hold them before anything else
+		// is switched there (a read-back that fails is said; the next one, before any tool starts, stops the run on it)
+		try {
+			_ctx.Control.ReadBackInIfHeld(CancellationToken.None, true);
+		} catch (StepFailedException e) {
+			_ctx.Log.Warn($"the mods put back after {_label} were not read in by Mod Organizer yet: {e.Message}");
 		}
 		// What the player switched in Mod Organizer changes the files the game finds, whatever was counted or taken back
 		// above for the step's own switches. Each such switch counts once, when it is first met here: by what the run has

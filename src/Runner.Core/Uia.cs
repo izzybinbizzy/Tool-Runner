@@ -98,11 +98,13 @@ public static class Uia
 	// every 5 s closed the box under its tool)
 	public static AutomationElement? Button(AutomationElement a_root, params string[] a_names)
 	{
-		var buttons = All(a_root, ControlType.Button).Where(b => !InTitleBar(b)).ToList();
+		// each button's words and id asked of the tool's process once, never again for every name looked for (the looks that wait on
+		// a tool ask for a button every few seconds)
+		var buttons = All(a_root, ControlType.Button).Where(b => !InTitleBar(b)).Select(b => (Element: b, Words: Name(b), Id: AutomationId(b))).ToList();
 		foreach (var n in a_names) {
-			var hit = buttons.FirstOrDefault(b => string.Equals(Name(b).Trim(), n, StringComparison.OrdinalIgnoreCase)) ??
+			var hit = buttons.FirstOrDefault(b => string.Equals(b.Words.Trim(), n, StringComparison.OrdinalIgnoreCase)).Element ??
 				// a Windows message box in another language ("Ja", "Nein"): its standard buttons by their control id and Windows' own words
-				buttons.FirstOrDefault(b => string.Equals(StandardName(AutomationId(b), Name(b)), n, StringComparison.OrdinalIgnoreCase));
+				buttons.FirstOrDefault(b => string.Equals(StandardName(b.Id, b.Words), n, StringComparison.OrdinalIgnoreCase)).Element;
 			if (hit != null) {
 				return hit;
 			}

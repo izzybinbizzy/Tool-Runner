@@ -171,16 +171,26 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	List<int> Mo2Processes(bool a_unreadable)
 	{
+		var (mine, unreadable) = Mo2ProcessesBoth();
+		return a_unreadable ? unreadable : mine;
+	}
+
+	// both in one look at the process list (IsRunning asks for both, every few hundred milliseconds while a close or a start waits)
+	(List<int> Mine, List<int> Unreadable) Mo2ProcessesBoth()
+	{
 		var want = Path.GetFullPath(Mo2.Exe);
-		var outList = new List<int>();
+		var mine = new List<int>();
+		var unreadable = new List<int>();
 		foreach (var p in Procs.ByImage("ModOrganizer.exe")) {
 			var exe = Procs.ExePath(p);
-			if (a_unreadable ? exe == null : exe != null && string.Equals(Path.GetFullPath(exe), want, StringComparison.OrdinalIgnoreCase)) {
-				outList.Add(p.Id);
+			if (exe == null) {
+				unreadable.Add(p.Id);
+			} else if (string.Equals(Path.GetFullPath(exe), want, StringComparison.OrdinalIgnoreCase)) {
+				mine.Add(p.Id);
 			}
 			p.Dispose();
 		}
-		return outList;
+		return (mine, unreadable);
 	}
 
 	// what runs under Mod Organizer that this run did not start (the player's own xEdit, BodySlide, a second tool): MO2 is never
@@ -253,26 +263,76 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		return CompanionOn && IsRunning() && Companion.Switch(Mo2, ProfileName, a_mod, a_on, CompanionRefresh, a_ct, out a_wasOn);
 	}
 
-	// what was written while it was held is read back in now (nothing when it was not held)
-	public void ReadBackInIfHeld(CancellationToken a_ct)
+	// what was written while it was held is read back in now (nothing when it was not held). a_holdOn: it stays held after it, so
+	// the step that goes on may write again (read in again at its end) - a held Mod Organizer that counted as open refused them
+	public void ReadBackInIfHeld(CancellationToken a_ct, bool a_holdOn = false)
 	{
 		if (!HeldOpen) {
 			return;
 		}
 		if (IsRunning()) {
 			ReadBackIn(a_ct);
+			HeldOpen = a_holdOn;
 		} else {
 			HeldOpen = false;
 		}
 	}
 
-	void ReadBackIn(CancellationToken a_ct)
+	// a_keep: a read-in BEFORE the run writes the order files. Mod Organizer writes a change it holds before it reads the files,
+	// but when that write fails it shows its error, goes on, and the read takes the change back out: the companion compares what
+	// it held before with what it holds after, and a change of the player's lost that way stops the step (the run's write would
+	// make it final). After the run's own write (a_keep false) the read is only to take that write in - unless a read-in that had
+	// to keep the player's change was refused before it (_unkept): until one has kept it, every read-in keeps first, the
+	// put-back's too, or the change still held in Mod Organizer would go with it
+	void ReadBackIn(CancellationToken a_ct, bool a_keep = false)
 	{
-		if (!Companion.Ask(Mo2, ProfileName, "refresh", CompanionRefresh, a_ct)) {
-			throw new StepFailedException($"Mod Organizer's companion did not read the lists back in within {CompanionRefresh.TotalMinutes:0} minutes - put your profile back, then switch off \"Keep Mod Organizer open\" in Settings");
+		a_keep |= _unkept;
+		_unkept = a_keep;
+		var said = Companion.Answer(Mo2, ProfileName, a_keep ? "refresh keep" : "refresh", CompanionRefresh, a_ct);
+		// (a companion from before "refresh keep" answers it "ok" and reads nothing in: the plain read-in)
+		if (a_keep && said == "ok") {
+			said = Companion.Answer(Mo2, ProfileName, "refresh", CompanionRefresh, a_ct);
 		}
+		if (said == null) {
+			throw new StepFailedException($"Mod Organizer's companion did not read the lists back in within {CompanionRefresh.TotalMinutes:0} minutes - put the profile back, then switch off \"Keep Mod Organizer open\" in Settings");
+		}
+		if (said == "unkept") {
+			throw new StepFailedException("Mod Organizer's companion could not keep its ticks on disk before reading its lists in, so nothing was read in - check that Mod Organizer's plugins folder can be written, or close Mod Organizer, then run again from this step");
+		}
+		if (UnreadCopy(said) is { } copy) {
+			throw new StepFailedException(UnreadWords(Path.Combine(Companion.Folder(Mo2), copy)));
+		}
+		if (LostInReadBack(said) is { } lost) {
+			throw new StepFailedException($"Mod Organizer could not save a change made in it before the run went on ({lost}) - it shows why in its own window, and the change is back in Mod Organizer. " +
+				"Let Mod Organizer save it (or close it), then run again from this step");
+		}
+		if (LostInReadBack(said, "unrestored ") is { } stillOut) {
+			throw new StepFailedException(UnrestoredWords(stillOut));
+		}
+		_unkept = false;
 		HeldOpen = false;
 	}
+
+	// a read-in that had to keep a change held in Mod Organizer was refused, and none has kept it since
+	bool _unkept;
+
+	// the step's stop when the ticks could not be read after the read-in, so nothing says whether a change went with it (TR-444)
+	public static string UnreadWords(string a_copy) =>
+		"Mod Organizer's ticks could not be read after its lists were read in, so a change made in it just before may be missing - " +
+		$"what it held before is kept in {a_copy}. Check the ticks in Mod Organizer against it, then run again from this step";
+
+	// the copy an "unread" answer names (null: another answer)
+	public static string? UnreadCopy(string a_answer) =>
+		a_answer.StartsWith("unread ", StringComparison.Ordinal) ? Path.GetFileName(a_answer["unread ".Length..].Trim()) : null;
+
+	// the step's stop when Mod Organizer would not take a lost tick back (TR-442)
+	public static string UnrestoredWords(string a_ticks) =>
+		$"Mod Organizer could not save a change made in it before the run went on, and it would not take the change back ({a_ticks}) - " +
+		"set those ticks again in Mod Organizer by hand, let it save them, then run again from this step";
+
+	// what a "refresh keep" answer says was lost ("lost ": put back since; "unrestored ": still out), in words (null: nothing)
+	public static string? LostInReadBack(string a_answer, string a_word = "lost ") =>
+		a_answer.StartsWith(a_word, StringComparison.Ordinal) ? string.Join(", ", a_answer[a_word.Length..].Split('|', StringSplitOptions.RemoveEmptyEntries)) : null;
 
 	public List<string> DownloadsInProgress(CancellationToken a_ct = default) => Downloads(Mo2.DownloadsDir, a_ct).Active;
 
@@ -419,9 +479,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	public static List<string> GameRunning() => GameProbe();
 
-	nint MainWindow()
+	// a_pids: this setup's Mod Organizer processes when the caller has just listed them
+	nint MainWindow(List<int>? a_pids = null)
 	{
-		var pids = Pids();
+		var pids = a_pids ?? Pids();
 		return Native.TopWindowsOf(pids).FirstOrDefault(h => Native.WindowText(h).Contains("Mod Organizer v2", StringComparison.Ordinal));
 	}
 
@@ -513,7 +574,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				throw new Mo2BusyException($"Windows has not answered a start this run asked it for in {LateStartWait.TotalMinutes:0} minutes - Mod Organizer could still come up, so the profile is not written now; put it back again in a few minutes");
 			}
 			if (late.Answer.Result is var pid and not 0) {
-				_log.Warn($"Windows answered a start it had not answered in time (process {pid}) - a Mod Organizer that came up from it cannot be proven to be the run's, so it is treated as yours: close it when the run asks");
+				_log.Warn($"Windows answered a start it had not answered in time (process {pid}) - a Mod Organizer that came up from it cannot be proven to be the run's, so it is treated as the player's: close it when the run asks");
 				// not owned, but seen: a Mod Organizer that came up a moment ago may not be listed yet, so it counts as running for
 				// the seconds one started at once gets (OwnStarting), and nothing is written under it meanwhile
 				_lastStarted = pid;
@@ -603,24 +664,24 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		if (theirs.Count == 0) {
 			return;
 		}
-		_log.Warn($"Mod Organizer was opened outside this run (process {string.Join(", ", theirs)}) - it is never closed under you. " +
-			$"Close it when you are done and the run goes on by itself (it waits up to {UserWait.TotalMinutes:0} minutes; Stop ends the run safely)");
+		_log.Warn($"Mod Organizer was opened outside this run (process {string.Join(", ", theirs)}) - it is never closed while in use. " +
+			$"Close it when done with it and the run goes on by itself (it waits up to {UserWait.TotalMinutes:0} minutes; Stop ends the run safely)");
 		// the simple log (the window's default view) says it too - the wait can be long
-		_log.Simple($"Waiting for you: close the Mod Organizer you opened and the run goes on (up to {UserWait.TotalMinutes:0} minutes).", Level.Error);
-		WaitingForPlayer?.Invoke("close the Mod Organizer you opened and the run goes on by itself");
+		_log.Simple($"Waiting: close the Mod Organizer opened meanwhile and the run goes on (up to {UserWait.TotalMinutes:0} minutes).", Level.Error);
+		WaitingForPlayer?.Invoke("close the Mod Organizer opened meanwhile and the run goes on by itself");
 		try {
 			var w = Stopwatch.StartNew();
 			while (TheirMo2().Count > 0) {
 				a_ct.ThrowIfCancellationRequested();
 				if (w.Elapsed > UserWait) {
-					throw new Mo2BusyException($"the Mod Organizer you opened stayed open for {UserWait.TotalMinutes:0} minutes - the run stopped here without touching it; close it, then run again from this step");
+					throw new Mo2BusyException($"the Mod Organizer opened meanwhile stayed open for {UserWait.TotalMinutes:0} minutes - the run stopped here without touching it; close it, then run again from this step");
 				}
 				a_ct.WaitHandle.WaitOne(Poll);
 			}
 		} finally {
 			WaitingForPlayer?.Invoke("");
 		}
-		_log.Detail("the Mod Organizer you opened is closed - the run goes on");
+		_log.Detail("the Mod Organizer opened meanwhile is closed - the run goes on");
 	}
 
 	// A second ModOrganizer.exe ("run -e <tool>", an nxm link) hands its request to the open one, which can take it only once it
@@ -648,7 +709,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	ReadySignals ReadNow()
 	{
 		var pids = Pids();
-		var h = MainWindow();
+		var h = MainWindow(pids);
 		var cpu = pids.Aggregate(TimeSpan.Zero, (t, pid) => t + Procs.Cpu(pid));
 		var box = Uia.Boxes(pids).Select(b => b.Text).FirstOrDefault();
 		return new(h != 0 && Native.IsWindowEnabled(h), h != 0 && Native.Responds(h), cpu, box);
@@ -733,10 +794,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		if (RunningProbe?.Invoke() is { } probed) {
 			return probed;
 		}
-		var mine = Pids().Count > 0;
-		var unknown = Procs.LookFailed;
-		var unreadable = Unreadable().Count > 0;
-		return mine || unreadable || unknown || Procs.LookFailed || OwnStarting();
+		var (mine, unreadable) = Mo2ProcessesBoth();
+		return mine.Count > 0 || unreadable.Count > 0 || Procs.LookFailed || OwnStarting();
 	}
 
 	// the run was asked to stop (the run's own cancellation): a close made for the put-back waits for nothing it can do without -
@@ -805,9 +864,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	public static string? WhyBusy(IReadOnlyList<string> a_downloads, IReadOnlyList<string> a_game, IReadOnlyList<string> a_theirs, IReadOnlyList<int>? a_repack, bool a_blind) =>
 		a_downloads.Count > 0 ? "Mod Organizer is downloading (" + string.Join(", ", a_downloads.Take(3)) + ")" :
 		a_game.Count > 0 ? "the game is running (" + string.Join(", ", a_game) + ")" :
-		a_repack is { Count: > 0 } ? "Faster Archives' own program is still open (it repacks the game's archives, or waits for a choice in its window)" :
-		a_theirs.Count > 0 ? "a program you started runs under Mod Organizer (" + string.Join(", ", a_theirs.Distinct()) + ")" :
-		a_blind || a_repack == null ? "Windows would not list the running programs, so a game, a repack or a program of yours may run under Mod Organizer" :
+		a_repack is { Count: > 0 } ? "Faster Archives' program is still open (it repacks the game's archives, or waits for a choice in its window)" :
+		a_theirs.Count > 0 ? "a program started by hand runs under Mod Organizer (" + string.Join(", ", a_theirs.Distinct()) + ")" :
+		a_blind || a_repack == null ? "Windows would not list the running programs, so a game, a repack or a program started by hand may run under Mod Organizer" :
 		null;
 
 	public void Close(TimeSpan? a_timeout = null, CancellationToken a_ct = default)
@@ -825,7 +884,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				}
 			}
 			if (Unreadable().Count > 0) {
-				throw new Mo2BusyException("a Mod Organizer runs that this program cannot read (started as administrator?) - close it yourself, then start again");
+				throw new Mo2BusyException("a Mod Organizer runs that this program cannot read (started as administrator?) - close it by hand, then start again");
 			}
 		}
 		// (a test that fakes MO2 with RunningProbe fakes the player's copy with TheirsProbe too, or it has none)
@@ -857,7 +916,18 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			WaitWhilePlayerUses(a_ct);
 		}
 		if (CompanionOn && RunningProbe == null) {
-			if (HeldOpen || Companion.Ask(Mo2, ProfileName, "ping", CompanionPing, a_ct)) {
+			// Mod Organizer stays open, and the run writes the order files under it. Before that it reads them in again: a change of the
+			// player's it holds unwritten (its writer waits 200 ms) is written first - Mod Organizer writes a pending list before it
+			// reads one - and its lists then match the files. Left pending, its writer put its whole list over the run's write a
+			// moment later, and the run's switches were undone
+			if (HeldOpen) {
+				ReadBackIn(a_ct, true);
+				HeldOpen = true;
+				return;
+			}
+			// (asked first whether it answers at all: one that does not is given up on in seconds, never after the refresh's minutes)
+			if (Companion.Ask(Mo2, ProfileName, "ping", CompanionPing, a_ct)) {
+				ReadBackIn(a_ct, true);
 				HeldOpen = true;
 				return;
 			}
@@ -892,7 +962,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			var limitSaid = limit.TotalMinutes >= 1 ? $"{limit.TotalMinutes:0.#} minutes" : $"{limit.TotalSeconds:0} seconds";
 			var open = RunningProbe == null ? Uia.Boxes(Pids()).Select(b => b.Text).FirstOrDefault(_leftAlone.Contains) : null;
 			throw new StepFailedException($"Mod Organizer did not close within {limitSaid} - " +
-				(open != null ? "it shows a box only you can answer: " + Trim(open) : "it shows no box this program knows; close it yourself, then start again"));
+				(open != null ? "it shows a box only the player can answer: " + Trim(open) : "it shows no box this program knows; close it by hand, then start again"));
 		}
 		_log.Detail($"Mod Organizer closed after {sw.Elapsed.TotalSeconds:0} s");
 		a_ct.WaitHandle.WaitOne(800);
@@ -915,11 +985,11 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		var w = Stopwatch.StartNew();
 		while (PlayerUsing(Pids(), Native.ForegroundPid(), Native.SinceLastInput())) {
 			if (!told) {
-				_log.Warn($"you are using Mod Organizer - the run closes it once you have left it alone for {PlayerQuiet.TotalSeconds:0} seconds (or switched to another window)");
+				_log.Warn($"Mod Organizer is in use - the run closes it once it was left alone for {PlayerQuiet.TotalSeconds:0} seconds (or switched to another window)");
 				told = true;
 			}
 			if (w.Elapsed > UserWait) {
-				throw new Mo2BusyException($"Mod Organizer was in use for {UserWait.TotalMinutes:0} minutes - the run stopped here without closing it; run again from this step when you are done");
+				throw new Mo2BusyException($"Mod Organizer was in use for {UserWait.TotalMinutes:0} minutes - the run stopped here without closing it; run again from this step when it is free");
 			}
 			a_ct.ThrowIfCancellationRequested();
 			a_ct.WaitHandle.WaitOne(TimeSpan.FromSeconds(2));
@@ -960,7 +1030,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 						Uia.Press(no);
 					}
 					throw new Mo2BusyException("Mod Organizer asked to end programs that are still running, " +
-						(theirs.Count > 0 ? $"among them yours ({string.Join(", ", theirs.Select(t => t.Image).Distinct())})" : "and Windows would not say whose they are") +
+						(theirs.Count > 0 ? $"among them the player's ({string.Join(", ", theirs.Select(t => t.Image).Distinct())})" : "and Windows would not say whose they are") +
 						$" - answered No, left open: {Trim(box.Text)}");
 				}
 			}
@@ -968,7 +1038,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			// may be the player's own work in MO2 and is left alone - the close then waits, and names it at its limit
 			if (!CloseBox(box.Text, box.Buttons.Count)) {
 				if (_leftAlone.Add(box.Text)) {
-					_log.Warn($"Mod Organizer shows a box this run does not answer - left for you: {Trim(box.Text)}");
+					_log.Warn($"Mod Organizer shows a box this run does not answer - left for the player: {Trim(box.Text)}");
 				}
 				continue;
 			}
@@ -1062,7 +1132,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		try {
 			p = Process.GetProcessById(a_pid);
 		} catch (ArgumentException) {
-			throw new StepFailedException($"{a_what} started and ended at once - start it yourself once to see what it says");
+			throw new StepFailedException($"{a_what} started and ended at once - start it once by hand to see what it says");
 		}
 		bool ended;
 		try {
@@ -1076,7 +1146,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		if (ended) {
 			p.Dispose();
-			throw new StepFailedException($"{a_what} started and ended at once - start it yourself once to see what it says");
+			throw new StepFailedException($"{a_what} started and ended at once - start it once by hand to see what it says");
 		}
 		return p;
 	}
@@ -1121,7 +1191,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				lines.AddRange(RawLinesSince(f.FullName, 0, int.MaxValue).Where(l => l.Contains("inject", StringComparison.OrdinalIgnoreCase) ||
 					l.Contains("inithooks called", StringComparison.OrdinalIgnoreCase) || l.Contains("remove from process", StringComparison.OrdinalIgnoreCase)).TakeLast(400).Select(s => "  " + s));
 			}
-			// a title may hold characters a file name cannot (an executable called "xEdit: clean")
+			// a title may hold characters a file name cannot (an executable called "DynDOLOD: x64")
 			var safe = string.Concat(a_title.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c)).Trim();
 			var file = Path.Combine(folder, $"{(safe == "" ? "tool" : safe)} did not start.txt");
 			Files.WriteAtomic(file, string.Join("\r\n", lines) + "\r\n");
@@ -1358,13 +1428,14 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	}
 
 	// run an arbitrary program inside MO2's virtual folder (MO2 cannot start some tools straight - FasterNGIO ends at once); its
-	// process (by its image, once it appears) is the run's own, so a stop ends it by PID
+	// process (by its image, once it appears) is the run's own, so a stop ends it by PID. Only a process Mod Organizer started or
+	// hooked into its virtual folder is that tool: a copy the player opens in the same minute is never taken for it, nor ended
 	public int? RunInside(string a_program, string a_args, string a_image, CancellationToken a_ct)
 	{
 		Start(a_ct);
 		var old = Procs.Pids(a_image).ToHashSet();
 		var cmd = $"{Quote(Mo2.Exe)}{Instance} -p {Quote(ProfileName)} run {Quote(a_program)} -a {Quote(a_args)}";
-		var pid = LaunchTool(cmd, () => FreshPid(a_image, old), TimeSpan.FromMinutes(1), a_ct);
+		var pid = LaunchTool(cmd, () => FreshPid(a_image, old, IsMo2s), TimeSpan.FromMinutes(1), a_ct);
 		if (pid is { } p) {
 			Ours(p);
 		}

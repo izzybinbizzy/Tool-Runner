@@ -12,18 +12,29 @@ public static class DataFolder
 
 	// -> the folder to use. Never moves a folder an old copy of the program may still be writing (a_oldRunning), never takes
 	// a non-empty folder of the new name over, and finishes a repoint an earlier start did not complete.
-	public static string Adopt(string a_parent, string a_suffix, Func<bool>? a_oldRunning = null)
+	// a_movedFrom: the folders a move of the data into this one starts from
+	public static string Adopt(string a_parent, string a_suffix, Func<bool>? a_oldRunning = null, IEnumerable<string>? a_movedFrom = null)
 	{
 		var now = Path.Combine(a_parent, Brand.Name + a_suffix);
 		var pending = Path.Combine(now, Pending);
 		if (File.Exists(pending)) {
-			var source = File.ReadAllText(pending).Trim();
+			var source = "";
+			try {
+				Files.Retry(() => source = File.ReadAllText(pending).Trim());
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				// still held: the mark stays, and the next start finishes the repoint. Where a folder the data moves from still holds
+				// it, this may be the copy of a move that never counted: that folder is the data
+				return a_movedFrom?.FirstOrDefault(f => !Files.SamePath(f, now) && HasData(f) && MovedTo(f) == null) ?? now;
+			}
 			// A copy made by a move that never counted (its source still holds the data, with no mark of a move): neither
 			// repointed nor used - the data is still where it came from, and the move can be made again from there
-			if (!Files.SamePath(source, now) && HasData(source) && MovedTo(source) == null) {
+			if (source.Length > 0 && !Files.SamePath(source, now) && HasData(source) && MovedTo(source) == null) {
 				return source;
 			}
-			Repoint(now, source);
+			// (a mark that names nothing has nothing to repoint from)
+			if (source.Length > 0) {
+				Repoint(now, source);
+			}
 		}
 		var olds = Brand.OldNames.Select(n => Path.Combine(a_parent, n + a_suffix)).Where(Directory.Exists).ToList();
 		if (olds.Count == 0) {
@@ -242,7 +253,7 @@ public static class DataFolder
 			try {
 				whole = RemoveLeftCopy(a_copy);
 			} catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) {
-				throw new IOException($"{a_what} ({a_why.Message}), and the part already copied could not be removed again ({a_copy}) - delete that folder yourself; your data is still where it was", a_why);
+				throw new IOException($"{a_what} ({a_why.Message}), and the part already copied could not be removed again ({a_copy}) - delete that folder by hand; the data is still where it was", a_why);
 			}
 			throw new IOException(whole ? $"{a_what} ({a_why.Message}) - it is still where it was" :
 				$"{a_what} ({a_why.Message}) - it is still where it was; the part copied was taken away, and what another program put in {a_copy} stays there", a_why);
@@ -302,7 +313,7 @@ public static class DataFolder
 			try {
 				RemoveLeftCopy(to);
 			} catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) {
-				throw new IOException($"the old folder could not be marked as moved ({e.Message}), and the copy could not all be removed again ({to}) - delete what is left of it yourself; your data is still where it was", e);
+				throw new IOException($"the old folder could not be marked as moved ({e.Message}), and the copy could not all be removed again ({to}) - delete what is left of it by hand; the data is still where it was", e);
 			}
 			throw new IOException($"the old folder could not be marked as moved ({e.Message}) - it is still where it was", e);
 		}

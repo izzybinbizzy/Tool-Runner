@@ -25,10 +25,38 @@ public static class Plugins
 		}
 	}
 
+	// A plugin's masters as last read, with the file's time and size then: read again only when the file changed. What a run
+	// switches off, each preview and the Plan tab (worked out again after every change while it shows) ask for the masters of
+	// every ticked plugin - on a list of 1,200 plugins, each header read again every time. A file written in the last two
+	// seconds is always read again: a second write within the clock's tick of the first could leave its time and size as they were
+	static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Stamp, long Size, string[] Masters)> s_masters = new(StringComparer.OrdinalIgnoreCase);
+	static readonly TimeSpan MastersSettled = TimeSpan.FromSeconds(2);
+
+	// the clock the two seconds are counted on (the offline tests hold it still)
+	public static Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
+
 	// The plugins a plugin needs. A file that is no plugin (it does not begin as one) needs none. One that begins as a plugin
 	// and ends before its header is whole, or whose header does not add up, throws an IOException: its masters are not known,
-	// and it is never taken for a plugin that needs none
+	// and it is never taken for a plugin that needs none (nor kept)
 	public static List<string> Masters(string a_path)
+	{
+		var info = new FileInfo(a_path);
+		var settled = info.Exists && UtcNow() - info.LastWriteTimeUtc >= MastersSettled;
+		if (settled && s_masters.TryGetValue(a_path, out var known) && known.Stamp == info.LastWriteTimeUtc && known.Size == info.Length) {
+			return [.. known.Masters];
+		}
+		var read = ReadMasters(a_path);
+		if (settled) {
+			// (never without end: a load order has a few thousand plugins at most)
+			if (s_masters.Count > 20000) {
+				s_masters.Clear();
+			}
+			s_masters[a_path] = (info.LastWriteTimeUtc, info.Length, [.. read]);
+		}
+		return read;
+	}
+
+	static List<string> ReadMasters(string a_path)
 	{
 		var outList = new List<string>();
 		using var fs = new FileStream(a_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
@@ -71,7 +99,8 @@ public static class Plugins
 			} else if (type == "MAST") {
 				var body = data.AsSpan(i + 6, (int)len);
 				var z = body.IndexOf((byte)0);
-				outList.Add(Encoding.Latin1.GetString(z >= 0 ? body[..z] : body));
+				// (read as the file's name reads in Windows: a Cyrillic master read letter by letter was never found, and counted as missing)
+				outList.Add(Files.DecodeName(z >= 0 ? body[..z] : body));
 			}
 			i += 6 + (int)len;
 		}

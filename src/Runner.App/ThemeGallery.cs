@@ -13,6 +13,13 @@ public static class ThemeGallery
 	// three cards side by side
 	const double CardWidth = 162;
 
+	// a button that is only its content: read from its markup once and shared by every card (a template is sealed on its first
+	// use, and a sealed one serves any number of buttons)
+	static ControlTemplate? s_bare;
+
+	static ControlTemplate Bare => s_bare ??= (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
+		"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Button'><ContentPresenter/></ControlTemplate>");
+
 	static SolidColorBrush Fill(Color a_c)
 	{
 		var b = new SolidColorBrush(a_c);
@@ -106,7 +113,7 @@ public static class ThemeGallery
 		{
 			var name = new TextBlock { Text = a_l.Name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 8, 0, 0) };
 			name.SetResourceReference(TextBlock.ForegroundProperty, "Text");
-			var kind = new TextBlock { Text = a_l.Problem ?? WindowWords.Word(a_l.Dark ? "Dark" : "Light") + (a_l.File == null ? "" : "  ·  " + WindowWords.Word("your file")), Style = (Style)a_w.FindResource("MutedText"),
+			var kind = new TextBlock { Text = a_l.Problem ?? WindowWords.Word(a_l.Dark ? "Dark" : "Light") + (a_l.File == null ? "" : "  ·  " + WindowWords.Word("added file")), Style = (Style)a_w.FindResource("MutedText"),
 				TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
 			var inUse = new TextBlock { Text = WindowWords.Word("In use"), FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Right, Visibility = Visibility.Collapsed };
 			inUse.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
@@ -123,9 +130,7 @@ public static class ThemeGallery
 			marks[a_l.Name] = (frame, inUse);
 			// the card is its own picture: a plain button (keyboard, screen reader) with no chrome of its own
 			var b = new Button { Content = frame, Margin = new Thickness(6), Padding = new Thickness(0), Cursor = System.Windows.Input.Cursors.Hand, ToolTip = a_l.About == "" ? null : a_l.About,
-				Background = Brushes.Transparent, BorderThickness = new Thickness(0),
-				Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
-					"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Button'><ContentPresenter/></ControlTemplate>") };
+				Background = Brushes.Transparent, BorderThickness = new Thickness(0), Template = Bare };
 			System.Windows.Automation.AutomationProperties.SetName(b, WindowWords.Format(a_l.Dark ? "{0} theme, dark" : "{0} theme, light", a_l.Name));
 			System.Windows.Automation.AutomationProperties.SetHelpText(b, a_l.About);
 			b.GotKeyboardFocus += (_, _) => frame.SetResourceReference(Border.BorderBrushProperty, "AccentLight");
@@ -151,7 +156,8 @@ public static class ThemeGallery
 					list = [(Theme.Default, null), .. Theme.BuiltInNames.Select(b => (b, (string?)null))];
 					err = "The Themes folder could not be read: " + e.Message;
 				}
-				return (list.Select(t => Theme.LookOf(t.Name, t.File)).ToList(), err);
+				var basis = Theme.DefaultLook();
+				return (list.Select(t => Theme.LookOf(t.Name, t.File, basis)).ToList(), err);
 			});
 			cards.Children.Clear();
 			marks.Clear();
@@ -172,12 +178,17 @@ public static class ThemeGallery
 		cards.Unloaded += (_, _) => Theme.Changed -= OnChanged;
 
 		var copy = new Button { Content = "New theme from the one in use ...", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 8, 8),
-			ToolTip = "Makes a copy of the look in use as a theme file for you to change: every color, font, size and corner, each with where it shows" };
+			ToolTip = "Makes a copy of the look in use as a theme file to change: every color, font, size and corner, each with where it shows" };
 		copy.Click += async (_, _) => {
 			copy.IsEnabled = false;
 			try {
 				var current = Theme.Current;
-				var file = await Task.Run(() => Theme.CopyAs(current, Theme.List().FirstOrDefault(t => t.Name == current).File));
+				var file = await Task.Run(() => Theme.List().FirstOrDefault(t => t.Name == current) is { Name: not null } entry ? Theme.CopyAs(current, entry.File) : null);
+				// (the file of the look in use was taken out of the Themes folder since it was picked: nothing to copy it from)
+				if (file == null) {
+					a_vm.Say("The theme in use is no longer in the Themes folder - pick a look, then make the new theme from it.", "warn");
+					return;
+				}
 				a_vm.Say($"Made: {System.IO.Path.GetFileName(file)}. Change its values in any text editor, then press Look again here.", "good");
 				System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{file}\"") { UseShellExecute = true })?.Dispose();
 				Fill2();
@@ -188,7 +199,7 @@ public static class ThemeGallery
 			}
 		};
 		var open = new Button { Content = "Open the Themes folder", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 8, 8),
-			ToolTip = "A theme is one file: drop one here (yours or someone else's) and press Look again" };
+			ToolTip = "A theme is one file: drop one here and press Look again" };
 		open.Click += (_, _) => {
 			try {
 				Theme.EnsureFolder();

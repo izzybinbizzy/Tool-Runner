@@ -121,7 +121,7 @@ public static class QuietGame
 		a_ctx.Log.Detail($"the game starts in a small, muted window ({Width} x {Height})");
 	}
 
-	// a file that will not go back stops the run: the next step would run in the quiet window, and the run's record keeps the file for "Put my profile back"
+	// a file that will not go back stops the run: the next step would run in the quiet window, and the run's record keeps the file for "Put the profile back"
 	public static void PutBack(RunContext a_ctx)
 	{
 		var notBack = a_ctx.QuietFiles.SelectMany(path => StepKit.PutFilesBack(a_ctx, path)).ToList();

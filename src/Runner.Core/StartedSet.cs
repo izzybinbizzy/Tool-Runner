@@ -86,6 +86,9 @@ public sealed class StartedSet : IEnumerable<int>
 				old.Dispose();
 			}
 		}
+		if (at is { } startedAt) {
+			Recorded?.Invoke(a_pid, startedAt, image);
+		}
 	}
 
 	// Every hold given up, when the run this set belongs to is over. What is on record stays on record; from here a number
@@ -358,7 +361,14 @@ public sealed class StartedSet : IEnumerable<int>
 		foreach (var p in spare) {
 			p?.Dispose();
 		}
+		foreach (var (pid, at) in found) {
+			Recorded?.Invoke(pid, at, Procs.Image(pid));
+		}
 	}
+
+	// Told of each process put on record (its number, its start time, its program), outside every lock of this set: the run
+	// keeps them in its record, for a put-back after the run itself was ended from outside
+	public Action<int, DateTime, string>? Recorded { get; set; }
 
 	// Which of a_rows (process, its parent's number) are children of a_parents (each with its recorded start time), and of
 	// those children, and so on - each with its own start time. A process counts as a child only when

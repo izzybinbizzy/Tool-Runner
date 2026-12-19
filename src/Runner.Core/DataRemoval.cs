@@ -23,8 +23,8 @@ public static class DataRemoval
 		}
 		var all = a_runs;
 		return all.Any(j => j.Live && j.OwnerAlive) ? "a run is going - wait for it to end" :
-			all.Any(j => j.Unfinished) ? "a run did not finish - put your profile back first, or its switched-off outputs stay off" :
-			bad is { } b ? $"the run record in \"{Path.GetFileName(b.Folder)}\" could not be read ({b.Why.Message}) - it may be a run that still needs your profile put back" : null;
+			all.Any(j => j.Unfinished) ? "a run did not finish - put the profile back first, or its switched-off outputs stay off" :
+			bad is { } b ? $"the run record in \"{Path.GetFileName(b.Folder)}\" could not be read ({b.Why.Message}) - it may be a run that still needs its profile put back" : null;
 	}
 
 	public static Plan Make(string a_dataDir, bool a_keepSetups)
@@ -37,7 +37,8 @@ public static class DataRemoval
 		// that cannot be read, or a folder that cannot be listed, refuses the removal: its backups would be left behind unseen
 		try {
 			if (Directory.Exists(setups)) {
-				foreach (var f in Directory.GetFiles(setups, "*.json")) {
+				// (the program's own files beside the setups are no setups: a damaged one names no backups)
+				foreach (var f in Directory.GetFiles(setups, "*.json").Where(f => !Setup.IsStore(f))) {
 					Setup s;
 					try {
 						s = Setup.Load(f);
@@ -211,8 +212,8 @@ public static class DataRemoval
 				var (size, room) = (SizeOf(p), BinRoom(p));
 				// (a drive with no bin takes nothing, an empty file or folder included)
 				if (room == 0 || size > room) {
-					failed.Add(room == 0 ? $"{p}: its drive keeps no Recycle Bin, so Windows would delete it for good - left in place; delete it yourself when you are sure"
-						: $"{p}: {size / 1048576:#,0} MB is more than its drive's Recycle Bin takes ({room / 1048576:#,0} MB), so Windows would delete it for good - left in place; delete it yourself when you are sure");
+					failed.Add(room == 0 ? $"{p}: its drive keeps no Recycle Bin, so Windows would delete it for good - left in place, to be deleted by hand"
+						: $"{p}: {size / 1048576:#,0} MB is more than its drive's Recycle Bin takes ({room / 1048576:#,0} MB), so Windows would delete it for good - left in place, to be deleted by hand");
 					continue;
 				}
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {

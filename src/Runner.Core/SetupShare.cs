@@ -49,11 +49,12 @@ public static partial class SetupShare
 		}
 		// the player's names masked in the values only - a key is the setup's own wording, and a name equal to one ("Steps") must
 		// not rename it; nor is a step's own key a name
-		MaskValues(root, a_names ?? BugReport.Names());
+		var names = a_names ?? BugReport.Names();
+		MaskValues(root, names);
 		root["shared"] = new JsonObject {
 			["by"] = $"{Brand.Name} {a_version}",
 			["on"] = DateTime.Now.ToString("yyyy-MM-dd", InvariantCulture),
-			["setYourself"] = new JsonArray(removed.Select(r => (JsonNode)JsonValue.Create(r)!).ToArray()),
+			["setYourself"] = new JsonArray(removed.Select(r => (JsonNode)JsonValue.Create(BugReport.Mask(r, names))!).ToArray()),
 		};
 		return new Result(root, removed);
 	}
@@ -271,7 +272,7 @@ public static partial class SetupShare
 		s.Save(dst);
 		var lines = new List<string> { "setup written: " + dst };
 		if (a_for != null) {
-			lines.Add($"it runs your Mod Organizer ({a_for.Mo2Exe}) and the profile {a_for.Profile}");
+			lines.Add($"it runs this Mod Organizer ({a_for.Mo2Exe}) and the profile {a_for.Profile}");
 		}
 		if (renamed > 0) {
 			lines.Add($"{renamed} output mod name(s) made for the profile \"{was}\" are named after {a_for!.Profile} now");

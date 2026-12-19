@@ -73,7 +73,7 @@ public static partial class Files
 	}
 
 	public static void WriteAtomic(string a_path, string a_text, Encoding? a_encoding = null) =>
-		WriteAtomic(a_path, (a_encoding ?? new UTF8Encoding(false)).GetBytes(a_text));
+		WriteAtomic(a_path, (a_encoding ?? Utf8).GetBytes(a_text));
 
 	// read a file another program may hold open for writing (logs, MO2's files)
 	public static byte[] ReadShared(string a_path)
@@ -122,6 +122,10 @@ public static partial class Files
 
 	static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
+	// UTF-8 as a file is written in it: with no mark, and with one
+	public static readonly UTF8Encoding Utf8 = new(false);
+	static readonly UTF8Encoding Utf8Marked = new(true);
+
 	// the PC's own code page (what the game and most tools write a file in when they do not say): 1252 in the west, 1251 for
 	// Cyrillic, 932 for Japanese ...
 	static readonly Lazy<Encoding> Ansi = new(() => {
@@ -152,15 +156,25 @@ public static partial class Files
 			return Encoding.BigEndianUnicode.GetString(a_bytes, 2, a_bytes.Length - 2);
 		}
 		if (a_bytes.Length >= 3 && a_bytes[0] == 0xEF && a_bytes[1] == 0xBB && a_bytes[2] == 0xBF) {
-			a_encoding = new UTF8Encoding(true);
+			a_encoding = Utf8Marked;
 			return Encoding.UTF8.GetString(a_bytes, 3, a_bytes.Length - 3);
 		}
 		try {
-			a_encoding = new UTF8Encoding(false);
+			a_encoding = Utf8;
 			return StrictUtf8.GetString(a_bytes);
 		} catch (DecoderFallbackException) {
 			a_encoding = Ansi.Value;
 			return a_encoding.GetString(a_bytes);
+		}
+	}
+
+	// a name inside a file, with no mark in front: UTF-8 when its bytes are that, else the PC's own code page
+	public static string DecodeName(ReadOnlySpan<byte> a_bytes)
+	{
+		try {
+			return StrictUtf8.GetString(a_bytes);
+		} catch (DecoderFallbackException) {
+			return Ansi.Value.GetString(a_bytes);
 		}
 	}
 
@@ -354,12 +368,12 @@ public static partial class Files
 	static void MoveLink(string a_link, string a_target)
 	{
 		if (Directory.Exists(a_target) || File.Exists(a_target)) {
-			throw new IOException($"{a_link} is a link to another folder and {a_target} is there already - not moved; move or remove the link yourself");
+			throw new IOException($"{a_link} is a link to another folder and {a_target} is there already - not moved; move or remove the link by hand");
 		}
 		try {
 			Retry(() => Directory.Move(a_link, a_target), true);
 		} catch (IOException e) when ((e.HResult & 0xFFFF) == NotSameDevice) {
-			throw new IOException($"{a_link} is a link to another folder and cannot go to another disk - move or remove the link yourself", e);
+			throw new IOException($"{a_link} is a link to another folder and cannot go to another disk - move or remove the link by hand", e);
 		}
 	}
 

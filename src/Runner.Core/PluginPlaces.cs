@@ -36,7 +36,7 @@ public static partial class PluginPlaces
 		void Say(string a_plugin, string a_text)
 		{
 			if (named.Add(a_plugin)) {
-				outList.Add(new Issue("", false, a_text + " - move it there in your plugin order"));
+				outList.Add(new Issue("", false, a_text + " - move it there in the plugin order"));
 			}
 		}
 		bool LastOnes(string a_p) => Is(a_p, DynEsp) || Is(a_p, Occlusion);

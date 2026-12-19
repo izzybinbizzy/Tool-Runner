@@ -16,12 +16,16 @@ public static class CommandBox
 	// The labels that hold every word typed, the ones that start with what was typed first, each group in the order given
 	public static List<T> Match<T>(IReadOnlyList<T> a_items, Func<T, string> a_label, string a_q)
 	{
+		// (the query too: a label of the window handed in keeps a Korean word's joiners)
+		a_q = WindowWords.Plain(a_q);
 		var words = a_q.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 		if (words.Length == 0) {
 			return [.. a_items];
 		}
-		var hits = a_items.Where(i => words.All(w => a_label(i).Contains(w, StringComparison.OrdinalIgnoreCase))).ToList();
-		return [.. hits.Where(i => a_label(i).StartsWith(a_q.Trim(), StringComparison.OrdinalIgnoreCase)), .. hits.Where(i => !a_label(i).StartsWith(a_q.Trim(), StringComparison.OrdinalIgnoreCase))];
+		// (a label as typed: without the joiners that keep a Korean word on one line)
+		string Label(T a_i) => WindowWords.Plain(a_label(a_i));
+		var hits = a_items.Where(i => words.All(w => Label(i).Contains(w, StringComparison.OrdinalIgnoreCase))).ToList();
+		return [.. hits.Where(i => Label(i).StartsWith(a_q.Trim(), StringComparison.OrdinalIgnoreCase)), .. hits.Where(i => !Label(i).StartsWith(a_q.Trim(), StringComparison.OrdinalIgnoreCase))];
 	}
 
 	// a_find: what "find a setting" does with the words typed
@@ -30,9 +34,9 @@ public static class CommandBox
 	// the box itself (the off-screen pictures draw it without waiting on it); a_type: types into its search box
 	public static Window Make(Window a_owner, IReadOnlyList<Item> a_items, Action<string> a_find, out Action<string> a_type)
 	{
-		var room = SystemParameters.WorkArea;
+		var room = Screens.WorkArea(a_owner);
 		var w = new Window {
-			Owner = a_owner, Title = "Do something", Width = Math.Min(560, room.Width), Height = Math.Min(460, room.Height), WindowStartupLocation = WindowStartupLocation.CenterOwner,
+			Owner = a_owner, Title = "Commands", Width = Math.Min(560, room.Width), Height = Math.Min(460, room.Height), WindowStartupLocation = WindowStartupLocation.CenterOwner,
 			Background = Brushes2.Get("Panel"), Foreground = Brushes2.Get("Text"), ResizeMode = ResizeMode.CanResize, ShowInTaskbar = false,
 			MinWidth = UiState.Least(360, room.Width), MinHeight = UiState.Least(240, room.Height),
 			FontFamily = (System.Windows.Media.FontFamily)a_owner.FindResource("UiFont"), FontSize = (double)a_owner.FindResource("SizeBody"),
@@ -105,8 +109,15 @@ public static class CommandBox
 		dock.Children.Add(list);
 		w.Content = new Border { Background = Brushes2.Get("Panel"), Child = dock };
 		w.Loaded += (_, _) => box.Focus();
-		// what was picked is done once the box has gone (a box it opens is then not stacked over this one)
-		w.Closed += (_, _) => chosen?.Do();
+		// What was picked is done once the box has gone (a box it opens is then not stacked over this one) - really gone: Closed
+		// comes before the box's own window is destroyed, and Windows gives the keyboard to the owner as it destroys it, so a
+		// window the command opened right here lost the keyboard to the main window at once (and the main window's control did
+		// not get it back either). Done a moment later, the window it opens is the last to be activated, and keeps the keyboard
+		w.Closed += (_, _) => {
+			if (chosen is { } picked) {
+				a_owner.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, picked.Do);
+			}
+		};
 		Fill();
 		a_type = t => box.Text = t;
 		return w;

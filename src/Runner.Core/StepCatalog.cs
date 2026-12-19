@@ -8,7 +8,7 @@ public static class StepCatalog
 {
 	public static readonly IReadOnlyList<StepInfo> All = [
 		new("shaders", "Shader caches", "The game compiles each shader mod's cache at its main menu (Community Shaders and its forks).", InGame: true),
-		new("cleansave", "Clean save", "DynDOLOD's clean save: switched off in game, your place noted, to QASmoke, saved; the old outputs off; loaded, saved.", InGame: true),
+		new("cleansave", "Clean save", "DynDOLOD's clean save: switched off in game, the character's place noted, to QASmoke, saved; the old outputs off; loaded, saved.", InGame: true),
 		new("synthesis", "Synthesis", "Runs the saved Synthesis pipeline."),
 		new("landscapefixer", "Landscape Fixer", "Snow and blend fixes for the game's landscape meshes, in one plugin."),
 		new("pgpatcher", "PGPatcher", "Patches meshes and plugins for parallax, complex material and PBR textures."),
@@ -21,7 +21,7 @@ public static class StepCatalog
 		new("anvillod", "AnvilLOD", "Object, tree and grass LOD in place of DynDOLOD.", NeedsMo2: false),
 		new("pandora", "Pandora Behaviour Engine+", "Behaviour files for animation mods."),
 		new("nemesis", "Nemesis", "Behaviour files for animation mods, made by Nemesis in Pandora's place."),
-		new("playsave", "Final save", "The clean save loaded with every new output on, you taken back to your place, DynDOLOD on again, saved.", InGame: true),
+		new("playsave", "Final save", "The clean save loaded with every new output on, the character taken back to the place noted, DynDOLOD on again, saved.", InGame: true),
 	];
 
 	public static readonly IReadOnlyList<string> DefaultOrder = All.Select(s => s.Key).ToList();

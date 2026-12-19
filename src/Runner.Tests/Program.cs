@@ -20,6 +20,9 @@ public static class Program
 		if (a_args.Length > 0 && a_args[0] == "-autorun") {
 			return FakeAcmos(a_args);
 		}
+		if (a_args.Length > 0 && a_args[0] is "generate" or "--mo2") {
+			return FakeLodTool(a_args);
+		}
 		var filter = a_args.Length > 0 ? a_args[0] : "";
 		// a game that runs on this PC is not this test's business
 		Preflight.GameCheck = () => [];
@@ -41,6 +44,9 @@ public static class Program
 		InGame.FreeBytes = _ => 1L << 50;
 		DiskForecast.Real = DiskForecast.Real with { Free = _ => 1L << 50 };
 		SystemChecks.SteamRunning = () => false;
+		if (a_args is [CutOffWord, var what, var setupFile, var dataDir]) {
+			return CutOffChild(what, setupFile, dataDir);
+		}
 		// nor this PC's own data: the tests' data folder stands beside them before anything asks for one, so an app-data
 		// folder this PC chose for every copy of the program is never taken for theirs
 		// (two runs from the same folder take turns: the data folder beside them is shared, and one run's clean-up would take it
@@ -257,7 +263,7 @@ public static class Program
 			}
 			var root = new JsonObject {
 				["schema"] = 2, ["name"] = "Test", ["mo2"] = new JsonObject { ["exe"] = Exe, ["instance"] = Instance, ["profile"] = "Test" },
-				["backups"] = Backups, ["minFreeGb"] = 0, ["idleMinutes"] = 2, ["steps"] = steps,
+				["backups"] = Backups, ["idleMinutes"] = 2, ["steps"] = steps,
 			};
 			var setup = Setup.FromJson(root, SetupFile);
 			setup.Save();
@@ -490,6 +496,10 @@ public static class Program
 			body.Write(BitConverter.GetBytes((ushort)(a_long ? 0 : a_data.Length)));
 			body.Write(a_data);
 		}
+		Equal("Мой мод.esp", Files.DecodeName("Мой мод.esp"u8), "a master named in other letters reads as its file's name");
+		Equal("Plain.esm", Files.DecodeName("Plain.esm"u8), "and a plain one as ever");
+		byte[] old = [0xC9, (byte)'t', 0xE9];
+		Equal(Files.AnsiEncoding.GetString(old), Files.DecodeName(old), "bytes that are no UTF-8 are read in the PC's code page");
 		Field("MAST", "First.esm\0"u8.ToArray());
 		Field("ONAM", new byte[70000], true);
 		Field("MAST", "Second.esm\0"u8.ToArray());
@@ -653,10 +663,6 @@ public static class Program
 		Check(KnownBoxes.Describe(new BoxSeen("x.exe", false, "T", new string('a', 400), [])).EndsWith("a ...", StringComparison.Ordinal), "a long text cut short");
 		// a plugin by its ending, in any letter case
 		Check(Plugins.IsPlugin("Skyrim.ESM") && Plugins.IsPlugin("Patch.esl") && !Plugins.IsPlugin("Patch.esp.bak") && !Plugins.IsPlugin("esp"), "a plugin is known by its ending");
-		// the download's name as GitHub lists it: its spaces made dots
-		Check(ProgramUpdate.SameAssetName("Tool.Runner.1.1.zip", "Tool Runner 1.1.zip"), "GitHub's dots for spaces");
-		Check(!ProgramUpdate.SameAssetName(null, "Tool Runner 1.1.zip") && !ProgramUpdate.SameAssetName("Tool.Runner.1.2.zip", "Tool Runner 1.1.zip"),
-			"no name listed, or another version's");
 		Equal(BoxMove.Name, KnownBoxes.Judge(new BoxSeen("TexGenx64.exe", false, "TexGen", "Exit TexGen?", ["Yes", "No"]), true).Move, "a tool's own box is only named, whatever the setup says about the game's");
 
 		pressed.Clear();
@@ -833,13 +839,11 @@ public static class Program
 		Equal(Crdw.Renew.Changed, Crdw.When(Setup.FromJson(new JsonObject { ["crdwCache"] = "leave" })), "the first builds' \"leave\" was written by every save of the settings, chosen or not: it says nothing");
 		Equal(Crdw.Renew.Always, Crdw.When(Setup.FromJson(new JsonObject { ["crdwCache"] = "refresh" })), "their \"refresh\" had to be picked: it still counts");
 		Equal(Crdw.Renew.Never, Crdw.When(Setup.FromJson(new JsonObject { ["crdwCache"] = "refresh", [Crdw.SettingName] = "never" })), "and what is picked now outranks it");
-		// what the settings window shows (and so what a save writes) is what the run does today - never the list's first
-		// choice for a key that is empty or holds a word the list does not have
-		Equal("always", Crdw.Word(Setup.FromJson(new JsonObject { [Crdw.SettingName] = "", ["crdwCache"] = "refresh" })), "an empty value under the new key says nothing: the old key's \"refresh\" is shown, and a save keeps it");
-		Equal("always", Crdw.Word(Setup.FromJson(new JsonObject { [Crdw.SettingName] = "  ", ["crdwCache"] = "refresh" })), "nor does one of blanks");
-		Equal("never", Crdw.Word(Setup.FromJson(new JsonObject { [Crdw.SettingName] = "Never" })), "what was picked is shown in the list's own word");
-		Equal("changed", Crdw.Word(Setup.FromJson(new JsonObject { [Crdw.SettingName] = "sometimes" })), "a word it does not know is shown as what the run does with it");
-		Equal("changed", Crdw.Word(Setup.FromJson(new JsonObject())), "and a setup that says nothing as the rule for it");
+		// a setup written by hand or by an older version: an empty value or blanks under the new key say nothing (the old key's
+		// "refresh" stands), and a word the setting does not have is the rule for a setup that says nothing
+		Equal(Crdw.Renew.Always, Crdw.When(Setup.FromJson(new JsonObject { [Crdw.SettingName] = "", ["crdwCache"] = "refresh" })), "an empty value under the new key says nothing");
+		Equal(Crdw.Renew.Always, Crdw.When(Setup.FromJson(new JsonObject { [Crdw.SettingName] = "  ", ["crdwCache"] = "refresh" })), "nor does one of blanks");
+		Equal(Crdw.Renew.Changed, Crdw.When(Setup.FromJson(new JsonObject { [Crdw.SettingName] = "sometimes" })), "a word it does not know is the rule for a setup that says nothing");
 		Check(Crdw.Writes("landscapefixer") && Crdw.Writes("grass") && !Crdw.Writes("cleansave") && !Crdw.Writes("playsave") && !Crdw.Writes("shaders"), "a step that only starts the game and saves changes no file the mod lists");
 
 		using var f = new FakeMo2();
@@ -1033,6 +1037,8 @@ public static class Program
 			try {
 				if (!a_p.HasExited) {
 					a_p.Kill(true);
+					// (an end is asked of Windows, not waited for: its program may still be held when the test's folder goes)
+					a_p.WaitForExit(10_000);
 				}
 			} catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException or NotSupportedException) {
 			}
@@ -1389,8 +1395,55 @@ public static class Program
 		Check(lines.Any(l => l.Contains("new game", StringComparison.Ordinal) && l.Contains("Clean save", StringComparison.Ordinal) && l.Contains("Final save", StringComparison.Ordinal)),
 			"the preview says what is left out: " + string.Join(" | ", lines));
 		Check(!lines.Any(l => l.StartsWith("The game starts", StringComparison.Ordinal)), "and that the game does not start");
+		var hidSave = ng.Clone();
+		hidSave.Root["steps"]!.AsArray().OfType<JsonObject>().First(o => Setup.Str(o, "step") == "cleansave")[Setup.HiddenKey] = true;
+		var hidLeft = RunPreview.Build(hidSave, Mo2Instance.Load(f.Exe, f.Instance), Runner.Plan(hidSave, null, null, null)).LeftOutForNewGame;
+		Equal("Final save", string.Join(",", hidLeft), "a hidden save step is not named as left out for a new game");
 		ng.Root["steps"]!.AsArray().OfType<JsonObject>().Where(o => Setup.Str(o, "step") is "landscapefixer" or "synthesis").ToList().ForEach(o => o["on"] = false);
 		Check(ng.Problems().Any(p => p.Contains("new game", StringComparison.Ordinal)), "only save steps on, on a new game: said plainly");
+	}
+
+	static void T_HiddenStepsNeverRunAndOnlyAddOnStepsDelete()
+	{
+		using var f = new FakeMo2();
+		var s = f.WriteSetup(("landscapefixer", []), ("synthesis", []), ("addon:Example Patcher", []));
+		Equal("landscapefixer,synthesis,addon:Example Patcher", string.Join(",", s.OnSteps.Select(x => x.Key)), "no step hidden: every ticked step is on");
+		s.Root["steps"]!.AsArray().OfType<JsonObject>().First(o => Setup.Str(o, "step") == "synthesis")[Setup.HiddenKey] = true;
+		s.Save();
+		var hid = Setup.Load(f.SetupFile);
+		Check(hid.Steps.First(x => x.Key == "synthesis").Hidden, "the hidden mark is kept in the setup file");
+		var all = hid.Clone();
+		foreach (var o in all.Root["steps"]!.AsArray().OfType<JsonObject>()) {
+			o[Setup.HiddenKey] = true;
+		}
+		Check(all.Problems().Any(x => x.Contains("a hidden step does not run", StringComparison.Ordinal)) && !all.Problems().Any(x => x.Contains("new game", StringComparison.Ordinal)), "every step hidden is said as that: " + string.Join(" | ", all.Problems()));
+		Check(hid.Steps.First(x => x.Key == "synthesis").On, "hiding a step leaves its tick as it was");
+		Equal("landscapefixer,addon:Example Patcher", string.Join(",", hid.OnSteps.Select(x => x.Key)), "a hidden step is not on");
+		Equal("landscapefixer,addon:Example Patcher", string.Join(",", hid.EnabledSteps.Select(x => x.Key)), "a hidden step does not run");
+		Equal("landscapefixer,addon:Example Patcher", string.Join(",", Runner.Plan(hid, null, null, null).Select(x => x.Key)), "nor is it in the plan");
+		var odd = hid.Clone();
+		var syn = odd.Root["steps"]!.AsArray().OfType<JsonObject>().First(o => Setup.Str(o, "step") == "synthesis");
+		syn["settings"] = new JsonObject { ["output_dir"] = "relative", ["output_mod"] = "bad:name" };
+		Check(!odd.Problems().Any(x => x.Contains("relative", StringComparison.Ordinal) || x.Contains("bad:name", StringComparison.Ordinal)),
+			"what a hidden step names blocks no check: " + string.Join(" | ", odd.Problems()));
+		syn.Remove(Setup.HiddenKey);
+		Check(odd.Problems().Any(x => x.Contains("relative", StringComparison.Ordinal)) && odd.Problems().Any(x => x.Contains("bad:name", StringComparison.Ordinal)),
+			"shown again, its folder and mod name are judged: " + string.Join(" | ", odd.Problems()));
+		foreach (var (only, from) in new (string?, string?)[] { ("synthesis", null), (null, "synthesis") }) {
+			ArgumentException? refusal = null;
+			try {
+				Runner.Plan(hid, only, from, null);
+			} catch (ArgumentException e) {
+				refusal = e;
+			}
+			Check(refusal?.Message.Contains("hidden", StringComparison.Ordinal) == true, "a run of only a hidden step, or from one, is refused naming why: " + refusal?.Message);
+		}
+		Equal(3, hid.Steps.Count, "a hidden step keeps its place in the setup");
+		Equal(1, hid.Steps.Select(x => x.Key).ToList().IndexOf("synthesis"), "and its place in the order");
+		var old = Setup.FromJson(new JsonObject { ["steps"] = new JsonArray(new JsonObject { ["step"] = "synthesis" }) });
+		Check(!old.Steps[0].Hidden && old.OnSteps.Count == 1, "a setup written before hiding existed reads every step as shown");
+		Check(Setup.CanDelete("addon:Example Patcher"), "a step another author's add-on brought can be deleted");
+		Check(!Setup.DeletesOurSteps && !Setup.CanDelete("synthesis") && !Setup.CanDelete("cleansave"), "steps that come with the program cannot, while that switch stays off");
 	}
 
 	static void T_SetupProblems()
@@ -1958,6 +2011,137 @@ public static class Program
 		Equal("From bytes", s.Name, "a setup read from its bytes (a BOM in front)");
 	}
 
+	// a tool's own folder made for its run goes again once the step emptied it; one that holds anything stays
+	static void T_AToolsEmptyFolderGoesAgain()
+	{
+		using var f = new FakeMo2();
+		f.WriteSetup(("landscapefixer", []));
+		var ctx = StepContext(f, "landscapefixer");
+		using var log = ctx.Log;
+		var made = Path.Combine(f.Mods, "LandscapeFixer Output");
+		Directory.CreateDirectory(made);
+		Check(StepKit.RemoveIfEmpty(ctx, made) && !Directory.Exists(made), "an empty one is gone");
+		Directory.CreateDirectory(made);
+		File.WriteAllText(Path.Combine(made, "left.txt"), "x");
+		Check(!StepKit.RemoveIfEmpty(ctx, made) && File.Exists(Path.Combine(made, "left.txt")), "one that holds a file stays");
+		Check(!StepKit.RemoveIfEmpty(ctx, Path.Combine(f.Mods, "never made")), "one that is not there is nothing to do");
+	}
+
+	// A run ended from outside leaves what it started going; its record names each one (number and start time), and the put-back
+	// ends exactly those - never a program that is not on record, nor one whose number is somebody else's by now
+	static void T_APutBackEndsWhatTheCutOffRunStarted()
+	{
+		using var f = new FakeMo2();
+		f.WriteSetup(("synthesis", []));
+		var ctx = StepContext(f, "synthesis");
+		using var log = ctx.Log;
+		Process Ping() => Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "PING.EXE"), "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
+		using var ours = Ping();
+		using var theirs = Ping();
+		using var endOurs = new StandIn(ours);
+		using var endTheirs = new StandIn(theirs);
+		var oursAt = Procs.StartTime(ours.Id) ?? throw new InvalidOperationException("the stand-in's start time could not be read");
+		var theirsAt = Procs.StartTime(theirs.Id) ?? throw new InvalidOperationException("the stand-in's start time could not be read");
+		// what a run puts on record as it starts its programs (the started set tells the record)
+		var set = new StartedSet { Recorded = ctx.Journal.AddProgram };
+		set.Add(ours.Id);
+		Check(Journal.Load(ctx.Journal.Folder).Programs.Any(p => p.Pid == ours.Id && p.StartedUtc == oursAt && p.Image.Equals("PING.EXE", StringComparison.OrdinalIgnoreCase)),
+			"a program the run starts is in its record on disk at once, by its number, start time and program");
+		// the other one's number on record with another start time: the number is somebody else's by now
+		ctx.Journal.AddProgram(theirs.Id, theirsAt.AddSeconds(-30), "PING.EXE");
+		// Faster Archives' repacker on record too (a stand-in under its name), its program not read as it went on record: asked again
+		// and never ended - a repack cut off leaves archives half written
+		var repackDir = Path.Combine(f.Root, "repacker");
+		Directory.CreateDirectory(repackDir);
+		File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), Path.Combine(repackDir, FasterArchives.ToolImage));
+		using var repacker = Process.Start(new ProcessStartInfo(Path.Combine(repackDir, FasterArchives.ToolImage), "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
+		using var endRepacker = new StandIn(repacker);
+		ctx.Journal.AddProgram(repacker.Id, Procs.StartTime(repacker.Id) ?? throw new InvalidOperationException("the stand-in's start time could not be read"), "");
+		// the game on record (a stand-in under its name): it may be writing a save
+		File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), Path.Combine(repackDir, InGame.GameImage));
+		using var game = Process.Start(new ProcessStartInfo(Path.Combine(repackDir, InGame.GameImage), "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
+		using var endGame = new StandIn(game);
+		ctx.Journal.AddProgram(game.Id, Procs.StartTime(game.Id) ?? throw new InvalidOperationException("the stand-in's start time could not be read"), InGame.GameImage);
+		set.Release();
+		Runner.EndCutOffPrograms(Journal.Load(ctx.Journal.Folder), log);
+		Check(ours.WaitForExit(10_000), "the put-back ends the program the cut-off run started");
+		Check(!theirs.HasExited, "and never one whose number is another program's by now");
+		Check(!repacker.HasExited, "nor Faster Archives' repacker, on record or not");
+		Check(!game.HasExited, "nor the game, which may be writing a save");
+		// a program on record with another under it that is not (started after the run was cut off): only the one on record is
+		// ended, and the other once it is on record itself
+		using var parent = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c \"ping -n 60 127.0.0.1 >nul\"") { UseShellExecute = false, CreateNoWindow = true })!;
+		using var endParent = new StandIn(parent);
+		var child = 0;
+		for (var i = 0; i < 100 && child == 0; ++i) {
+			child = Procs.Tree(parent.Id).FirstOrDefault(p => p != parent.Id && Procs.Image(p).Equals("PING.EXE", StringComparison.OrdinalIgnoreCase));
+			if (child == 0) {
+				Thread.Sleep(50);
+			}
+		}
+		Check(child != 0, "(the stand-in started its child)");
+		var childAt = Procs.StartTime(child) ?? throw new InvalidOperationException("the child's start time could not be read");
+		try {
+			ctx.Journal.AddProgram(parent.Id, Procs.StartTime(parent.Id) ?? throw new InvalidOperationException("the stand-in's start time could not be read"), "cmd.exe");
+			Runner.EndCutOffPrograms(Journal.Load(ctx.Journal.Folder), log);
+			Check(parent.WaitForExit(10_000), "a program on record is ended");
+			Check(Procs.StartTime(child) == childAt, "but alone: one under it that is not on record is never ended");
+			ctx.Journal.AddProgram(child, childAt, "PING.EXE");
+			Runner.EndCutOffPrograms(Journal.Load(ctx.Journal.Folder), log);
+			Check(Procs.StartTime(child) == null, "one put on record is ended by its own number and start time");
+		} finally {
+			Procs.KillTree(child, childAt);
+		}
+	}
+
+	// Settings saved while the main window changed the setup: what Settings changed is written, what the main window did meanwhile
+	// stays - a step hidden, deleted, moved or switched - and a change to a step deleted meanwhile goes with it
+	static void T_SettingsKeepWhatTheMainWindowChanged()
+	{
+		JsonObject Step(string a_key, JsonObject? a_settings = null) => new() { ["step"] = a_key, ["on"] = true, ["settings"] = a_settings ?? new JsonObject() };
+		var opened = new JsonObject {
+			["name"] = "Test", ["keepBackups"] = 5, ["alerts"] = new JsonObject { ["sound"] = true, ["flash"] = false },
+			["steps"] = new JsonArray(Step("synthesis"), Step("texgen", new JsonObject { ["deadline_min"] = 30 }), Step("myaddon", new JsonObject { ["file"] = "a.json" }), Step("dyndolod")),
+		};
+		// in Settings: a run-wide number, one alert, TexGen's limit, the add-on's limit, and DynDOLOD switched off
+		var edited = (JsonObject)opened.DeepClone();
+		edited["keepBackups"] = 2;
+		edited["alerts"]!["sound"] = false;
+		edited["steps"]![1]!["settings"]!["deadline_min"] = 45;
+		edited["steps"]![2]!["settings"]!["deadline_min"] = 9;
+		edited["steps"]![3]!["on"] = false;
+		// meanwhile in the main window: Synthesis hidden, the add-on deleted, DynDOLOD moved to the top, a new game ticked, the flash on
+		var now = (JsonObject)opened.DeepClone();
+		now["steps"]![0]![Setup.HiddenKey] = true;
+		var steps = now["steps"]!.AsArray();
+		steps.RemoveAt(2);
+		var dyn = steps[2]!;
+		steps.RemoveAt(2);
+		steps.Insert(0, dyn);
+		now["newGame"] = true;
+		now["alerts"]!["flash"] = true;
+		var merged = Setup.MergeEdits(opened, edited, now);
+		var keys = merged["steps"]!.AsArray().Select(n => Setup.Str((JsonObject)n!, "step")).ToList();
+		Equal("dyndolod,synthesis,texgen", string.Join(",", keys), "the main window's order stands, the deleted add-on stays deleted");
+		Check(merged["steps"]![1]![Setup.HiddenKey]?.GetValue<bool>() == true, "the step hidden meanwhile stays hidden");
+		Check(merged["steps"]![0]!["on"]?.GetValue<bool>() == false, "Settings' switch reaches DynDOLOD where it stands now");
+		Equal(45, merged["steps"]![2]!["settings"]!["deadline_min"]!.GetValue<int>(), "Settings' change to a step is written");
+		Equal(2, merged["keepBackups"]!.GetValue<int>(), "and its run-wide one");
+		Check(merged["newGame"]?.GetValue<bool>() == true, "a setting only the main window changed stays");
+		Check(merged["alerts"]!["sound"]!.GetValue<bool>() == false && merged["alerts"]!["flash"]!.GetValue<bool>(), "inside one setting, each side's own change");
+		Check(!merged.ToJsonString().Contains("myaddon", StringComparison.Ordinal), "the change to the add-on deleted meanwhile goes with it");
+		// nothing changed in the main window: the save is exactly what Settings holds
+		Check(JsonNode.DeepEquals(Setup.MergeEdits(opened, edited, (JsonObject)opened.DeepClone()), edited), "with nothing changed meanwhile, what Settings holds is saved as it is");
+		// a step listed twice: the second one's change reaches the second one
+		var twice = new JsonObject { ["steps"] = new JsonArray(Step("pandora"), Step("pandora")) };
+		var twiceEdited = (JsonObject)twice.DeepClone();
+		twiceEdited["steps"]![1]!["on"] = false;
+		var twiceNow = (JsonObject)twice.DeepClone();
+		twiceNow["steps"]![0]![Setup.HiddenKey] = true;
+		var both = Setup.MergeEdits(twice, twiceEdited, twiceNow)["steps"]!.AsArray();
+		Check(both[0]![Setup.HiddenKey]?.GetValue<bool>() == true && both[0]!["on"]!.GetValue<bool>() && both[1]!["on"]!.GetValue<bool>() == false, "a step listed twice: each entry keeps its own changes");
+	}
+
 	static void T_CheckBoxPixels()
 	{
 		var px = new int[20 * 3];
@@ -1966,6 +2150,30 @@ public static class Program
 		}
 		Check(CheckList.IsTicked(new Picture(20, 3, px), 3, 15, 1), "a filled box is ticked");
 		Check(!CheckList.IsTicked(new Picture(20, 3, new int[60]), 3, 15, 1), "a grey box is not");
+		// a grey accent: the same box in no color at all, on a white list and on a dark one - ticked by its fill, empty by its
+		// border alone, the check mark across the fill left uncounted
+		static Picture Row(int a_back, int a_border, int a_fill, int a_mark)
+		{
+			static int Grey(int a_v) => unchecked((int)0xFF000000) | a_v << 16 | a_v << 8 | a_v;
+			var row = Enumerable.Repeat(Grey(a_back), 20 * 9).ToArray();
+			for (var y = 2; y < 8; ++y) {
+				for (var x = 3; x < 15; ++x) {
+					row[y * 20 + x] = Grey(x is 3 or 14 ? a_border : x is 7 or 8 ? a_mark : a_fill);
+				}
+			}
+			return new Picture(20, 9, row);
+		}
+		Check(CheckList.IsTicked(Row(255, 96, 96, 255), 3, 15, 5, 1), "a grey accent's filled box is ticked");
+		Check(!CheckList.IsTicked(Row(255, 96, 245, 245), 3, 15, 5, 1), "its empty box is not, for all its border");
+		Check(CheckList.IsTicked(Row(32, 150, 170, 20), 3, 15, 5, 1), "a dark list's filled box is ticked");
+		Check(!CheckList.IsTicked(Row(32, 150, 45, 45), 3, 15, 5, 1), "and its empty one is not");
+		Check(!CheckList.IsTicked(Row(255, 96, 96, 255), 3, 15, 5, null), "a colorless fill counts only where Windows' accent has no color");
+		// a time or a size is never broken in two, in English or in a shipped language's units; a word that only begins like one is left
+		var nb = "\u00A0";
+		Equal("1" + nb + "h" + nb + "27" + nb + "min, 3.6" + nb + "GB", ToolRunner.App.MainViewModel.KeptWhole("1 h 27 min, 3.6 GB"), "English");
+		Equal("1" + nb + "godz." + nb + "27" + nb + "min", ToolRunner.App.MainViewModel.KeptWhole("1 godz. 27 min"), "Polish");
+		Equal("28" + nb + "мин", ToolRunner.App.MainViewModel.KeptWhole("28 мин"), "Russian");
+		Equal("2 steps, 3 sizes", ToolRunner.App.MainViewModel.KeptWhole("2 steps, 3 sizes"), "no unit inside a word");
 	}
 
 	// ------------------------------------------------------------------ the whole run, with test steps
@@ -2187,7 +2395,7 @@ public static class Program
 		f.Mod("Old Patch", ("OldPatch.esp", false, ["BaseMod.esp", "Gone.esp"]));
 		With("Old Patch", "synthesis");
 		gate = Runner.CheckStart(new RunRequest(f.SetupFile, f.Data));
-		Check(!gate.Starts && gate.Why.Contains("its old output cannot be used: OldPatch.esp needs Gone.esp, which is no longer in your load order", StringComparison.Ordinal), "a master that is gone: " + gate.Why);
+		Check(!gate.Starts && gate.Why.Contains("its old output cannot be used: OldPatch.esp needs Gone.esp, which is no longer in the load order", StringComparison.Ordinal), "a master that is gone: " + gate.Why);
 		Equal("TR-321", RunnerErrors.Find(gate.Why)?.Code ?? "", "with what to do about it");
 		// (the mod list does not name "Old Patch" yet: the run adds its line and switches it on)
 		With("Output B", "synthesis");
@@ -2280,7 +2488,7 @@ public static class Program
 		Check(gate.Starts, "a master in the overwrite folder is there: " + gate.Why);
 		File.Delete(Path.Combine(f.Overwrite, "InOverwrite.esp"));
 		gate = Runner.CheckStart(new RunRequest(f.SetupFile, f.Data));
-		Check(!gate.Starts && gate.Why.Contains("PatchOnOverwrite.esp needs InOverwrite.esp, which is no longer in your load order", StringComparison.Ordinal), "and one that is nowhere still stops the start: " + gate.Why);
+		Check(!gate.Starts && gate.Why.Contains("PatchOnOverwrite.esp needs InOverwrite.esp, which is no longer in the load order", StringComparison.Ordinal), "and one that is nowhere still stops the start: " + gate.Why);
 		// the profile a run's end leaves is what counts for the game: a master whose mod was switched off after the check
 		// (a command of the setup before the run) is not there, whatever was ticked when the check looked
 		f.Mod("Old Patch", ("OldPatch.esp", false, ["BaseMod.esp"]));
@@ -2764,7 +2972,7 @@ public static class Program
 
 		// A run that lists one output's line, and then meets the mod list held by another program - its next line cannot be
 		// written, nor the first one taken out again - stops at the start with the put-back ON OFFER: the line it wrote is
-		// still there. Once the list is free, "Put my profile back" takes the line out, and the mod's folder is as it was
+		// still there. Once the list is free, "Put the profile back" takes the line out, and the mod's folder is as it was
 		using var k3 = new FakeMo2();
 		k3.Mod("Shared", ("Shared.esp", false, []));
 		k3.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Shared" }), ("texgen", new JsonObject { ["output_mod"] = "Output New" }));
@@ -2809,7 +3017,7 @@ public static class Program
 		Equal(emptyBefore, k.Text("modlist.txt"), "and its new line is gone again");
 
 		// A line the put-back cannot take out again (the mod list held by another program for a moment) is named as not back -
-		// the run and "Put my profile back" then stay on offer -, and the next put-back takes it out
+		// the run and "Put the profile back" then stay on offer -, and the next put-back takes it out
 		using var q = new FakeMo2();
 		q.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
 		q.Mod("Loose", ("Loose.esp", false, []));
@@ -2905,7 +3113,7 @@ public static class Program
 		Check(w.Any(l => l.StartsWith("In the game: ", StringComparison.Ordinal) && l.Contains("the distance shows things that are not there up close", StringComparison.Ordinal)), "what the player sees, for this tool");
 		Check(w.Any(l => l.Contains("the settings its tool had then", StringComparison.Ordinal)) && w.Any(l => l.Contains("switched off in Mod Organizer now: the run switches it on", StringComparison.Ordinal)), "its old settings, and that the run switches it on");
 		var unknown = OldOutput.Warning(look with { ChangedSince = null, ByRun = false, BuiltAgainBefore = [], BuiltOnIt = ["DynDOLOD"], On = true, Step = "texgen", Name = "TexGen" }, "My Profile");
-		Check(unknown.Any(l => l.Contains("no run of this setup on record built it", StringComparison.Ordinal)) && unknown.Any(l => l.StartsWith("What changed in your mods since then is not known", StringComparison.Ordinal)), "what is not known is said as not known");
+		Check(unknown.Any(l => l.Contains("no run of this setup on record built it", StringComparison.Ordinal)) && unknown.Any(l => l.StartsWith("What changed in the mods since then is not known", StringComparison.Ordinal)), "what is not known is said as not known");
 		Check(unknown.Any(l => l.StartsWith("Built on top of it in this run: DynDOLOD - it reads this old output", StringComparison.Ordinal)), "and the tool that builds on it");
 
 		using var f = new FakeMo2();
@@ -3285,10 +3493,14 @@ public static class Program
 		var dir = Path.Combine(f.Root, "pack test");
 		Directory.CreateDirectory(Path.Combine(dir, RunUndo.OutputsFolder, "Mod"));
 		File.WriteAllText(Path.Combine(dir, RunUndo.OutputsFolder, "Mod", "a.txt"), "a");
+		// an odd second and a part of one: a zip's own time would round both away
+		var when = new DateTime(2026, 11, 3, 21, 7, 13, 457, DateTimeKind.Utc);
+		File.SetLastWriteTimeUtc(Path.Combine(dir, RunUndo.OutputsFolder, "Mod", "a.txt"), when);
 		RunUndo.Pack(dir, RunLog.Null);
 		Check(File.Exists(Path.Combine(dir, RunUndo.OutputsZip)), "packed");
 		RunUndo.Unpack(dir);
 		Equal("a", File.ReadAllText(Path.Combine(dir, RunUndo.OutputsFolder, "Mod", "a.txt")), "unpacked whole");
+		Equal(when, File.GetLastWriteTimeUtc(Path.Combine(dir, RunUndo.OutputsFolder, "Mod", "a.txt")), "with the very time it had");
 		Check(!File.Exists(Path.Combine(dir, RunUndo.OutputsZip)), "the zip gone after it");
 		// a folder that will not go once the zip is whole: said as packed, and the zip brings everything back
 		var held = Path.Combine(f.Root, "pack held");
@@ -3336,9 +3548,7 @@ public static class Program
 		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
 			StepKit.KeepFile(ctx, inMod);
 			File.WriteAllText(inMod, "painted");
-			StepKit.Settled(ctx, [inMod]);
-			ctx.Journal.Built.Add("Output A");
-			ctx.Journal.Save();
+			StepKit.Settled(ctx, "Output A", [inMod]);
 		}));
 		g.WriteSetup(("landscapefixer", new JsonObject()));
 		Equal(RunState.Finished, Runner.Run(new RunRequest(g.SetupFile, g.Data)).State, "a step that changed a file in place");
@@ -3902,7 +4112,18 @@ public static class Program
 		try {
 			Check(!Procs.KillOnly(parent.Id, parentBegan.AddSeconds(-90)) && !parent.HasExited, "ended alone: never under a number that is another process's by now");
 			Check(Procs.KillOnly(parent.Id, parentBegan) && parent.WaitForExit(5000), "the very process on record is ended");
-			Check(Procs.StartTime(child) == childBegan, "and what it started is still running");
+			// (said in full when it fails: once, in the whole suite on a PC loaded by two builds and a game, the child read as gone)
+			var childNow = Procs.StartTime(child);
+			string How()
+			{
+				try {
+					using var c = Process.GetProcessById(child);
+					return c.HasExited ? $"ended with exit code {c.ExitCode} at {c.ExitTime:HH:mm:ss.fff}" : $"running, started {c.StartTime.ToUniversalTime():HH:mm:ss.fff}";
+				} catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) {
+					return "not there: " + e.Message;
+				}
+			}
+			Check(childNow == childBegan, $"and what it started is still running (it started {childBegan:HH:mm:ss.fff}; now {childNow?.ToString("HH:mm:ss.fff") ?? "no start time"}, {How()})");
 		} finally {
 			Procs.KillTree(child, childBegan);
 		}
@@ -4341,6 +4562,73 @@ public static class Program
 		Equal(StepState.Skipped, j.Step("pgpatcher")!.State, "the step after it never ran");
 	}
 
+	static void T_AFullDiskEndsAStepAndNothingIsLost()
+	{
+		using var f = new FakeMo2();
+		string Lists() => string.Join("\n---\n", new[] { "modlist.txt", "plugins.txt", "loadorder.txt" }.Select(f.Text));
+		var before = Lists();
+		var full = true;
+		StepRegistry.Replace(new FakeStep("synthesis", (ctx, s) => {
+			StepKit.ParkMod(ctx, "synthesis", "Output B");
+			File.WriteAllText(Path.Combine(ctx.Mo2.ModDir("Output B"), "half.txt"), "half");
+			if (full) {
+				throw new IOException("Es steht nicht genug Speicherplatz auf dem Datentraeger zur Verfuegung", unchecked((int)0x80070070));
+			}
+			FakeMo2.Plugin(Path.Combine(ctx.Mo2.ModDir("Output B"), "OutB.esp"), false);
+			ctx.SetAfter("Output B");
+		}));
+		f.WriteSetup(("synthesis", new JsonObject { ["output_mod"] = "Output B" }));
+		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Equal(RunState.Failed, r.State, "the run ends");
+		Check(r.Verdict.Contains("the disk is full: Es steht", StringComparison.Ordinal) && Explain.For("", r.Verdict)?.Code == "TR-438", "a full disk is named with what to do: " + r.Verdict);
+		Check(File.Exists(Path.Combine(f.Mods, "Output B", "OutB.esp")) && !File.Exists(Path.Combine(f.Mods, "Output B", "half.txt")), "the old output is back, the half-written file is not in it");
+		Equal(before, Lists(), "the order files byte for byte as before");
+		Check(Journal.Interrupted(Runner.RunsDir(f.Data)) == null, "nothing is left to put back");
+		full = false;
+		var again = Runner.Run(Retry.Request(Journal.Load(r.Folder!), f.Data)!);
+		Check(again.State == RunState.Finished && File.Exists(Path.Combine(f.Mods, "Output B", "half.txt")), "with room again it goes on from that step: " + again.Verdict);
+	}
+
+	// a profile with no mod in it, and a setup of thirty steps: both go through the plan, the preview, the check and a whole run
+	static void T_AnEmptyProfileAndAVeryLongSetupWork()
+	{
+		using (var f = new FakeMo2()) {
+			foreach (var file in new[] { "modlist.txt", "plugins.txt", "loadorder.txt" }) {
+				File.WriteAllText(Path.Combine(f.ProfileDir, file), "# This file was automatically generated by Mod Organizer.\r\n");
+			}
+			StepRegistry.Replace(new FakeStep("synthesis", (ctx, s) => WriteOutput(ctx, "synthesis", "First Output", "First.esp")));
+			var setup = f.WriteSetup(("synthesis", new JsonObject { ["output_mod"] = "First Output" }));
+			var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+			Equal(0, Preflight.Run(setup, mo2, [.. setup.EnabledSteps.Select(s => s.Key)]).Count(i => i.Blocking), "an empty profile stops no start");
+			Equal(1, RunPreview.Build(setup, mo2, setup.EnabledSteps).Steps.Count, "and has a preview");
+			var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+			Check(r.State == RunState.Finished && ProfileOf(f).IsOn("First Output"), "its first output is its first mod: " + r.Verdict);
+			Equal(RunState.Restored, Runner.Undo(Journal.Load(r.Folder!)).State, "and is undone again");
+			Check(!f.Text("modlist.txt").Contains("+First Output", StringComparison.Ordinal), "the profile is empty as before: " + f.Text("modlist.txt"));
+		}
+		using (var f = new FakeMo2()) {
+			var ran = new List<string>();
+			var own = StepCatalog.DefaultOrder.Where(k => k is not ("shaders" or "cleansave" or "playsave" or "nemesis" or "anvillod")).ToList();
+			foreach (var k in own) {
+				StepRegistry.Replace(new FakeStep(k, (ctx, s) => {
+					ran.Add(k);
+					WriteOutput(ctx, k, "Out " + k, k + ".esp");
+				}));
+			}
+			var addOns = Enumerable.Range(1, 30 - own.Count).Select(i => AddOns.KeyPrefix + "Tool " + i).ToList();
+			var setup = f.WriteSetup([.. own.Concat(addOns).Select(k => (k, new JsonObject { ["output_mod"] = "Out " + k.Replace(AddOns.KeyPrefix, "", StringComparison.Ordinal) }))]);
+			var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+			Equal(30, setup.EnabledSteps.Count, "thirty steps are read");
+			Equal(0, setup.Problems().Count, "and are a right setup: " + string.Join("; ", setup.Problems()));
+			Equal(30, RunPreview.Build(setup, mo2, setup.EnabledSteps).Steps.Count, "all in the preview");
+			Equal(own.Count, Runner.Plan(setup, null, null, own[^1]).Count, "a run up to the last of our own");
+			var gate = Runner.CheckStart(new RunRequest(f.SetupFile, f.Data));
+			Check(!gate.Starts && gate.Why.Contains("Tool 1", StringComparison.Ordinal), "an add-on nobody allowed stops the start by its name: " + gate.Why);
+			var r = Runner.Run(new RunRequest(f.SetupFile, f.Data, null, null, own[^1]));
+			Check(r.State == RunState.Finished && ran.Count == own.Count && own.All(k => ProfileOf(f).IsOn("Out " + k)), $"{ran.Count} steps in one run: {r.Verdict}");
+		}
+	}
+
 	static void T_StopAfterThisStep()
 	{
 		using var f = new FakeMo2();
@@ -4670,35 +4958,58 @@ public static class Program
 	}
 
 	// a global instance (%LOCALAPPDATA%\ModOrganizer\<name>) is named on MO2's command line; a portable one is not
-	static void T_GlobalInstanceIsNamed()
-	{
+	static void T_GlobalInstanceIsNamed() => FastReady(() => {
 		using var f = new FakeMo2();
 		Equal(null, Mo2Instance.Load(f.Exe, f.Instance).GlobalName, "portable: no -i");
-	}
+		string Started(Mo2Instance a_mo2)
+		{
+			var cmds = new List<string>();
+			new Mo2Control(a_mo2, "Test", RunLog.Null) {
+				RunningProbe = () => false, LeftoverProbe = () => [], ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
+				Launch = (cmd, _) => {
+					cmds.Add(cmd);
+					return 1;
+				},
+			}.Start(default);
+			return cmds.Single();
+		}
+		Check(!Started(Mo2Instance.Load(f.Exe, f.Instance)).Contains(" -i ", StringComparison.Ordinal), "and none on the command line");
+		var keep = Mo2Instance.GlobalRoot;
+		try {
+			// a global instance as Mod Organizer keeps one: its settings in a folder of the instance's name under the app-data root
+			// (here the fake's own, so nothing of this PC's is read)
+			var root = Path.Combine(f.Root, "AppData", "ModOrganizer");
+			Mo2Instance.GlobalRoot = () => root.ToUpperInvariant() + "\\";
+			var global = Path.Combine(root, "My Global");
+			Directory.CreateDirectory(global);
+			File.Copy(Path.Combine(f.Instance, "ModOrganizer.ini"), Path.Combine(global, "ModOrganizer.ini"));
+			var mo2 = Mo2Instance.Load(f.Exe, global);
+			Equal("My Global", mo2.GlobalName, "its name, the root spelt in other letters and with a closing slash");
+			Check(Started(mo2).Contains(" -i \"My Global\" -p ", StringComparison.Ordinal), "named on Mod Organizer's command line, in quotes: " + Started(mo2));
+			var deeper = Path.Combine(global, "nested");
+			Directory.CreateDirectory(deeper);
+			File.Copy(Path.Combine(f.Instance, "ModOrganizer.ini"), Path.Combine(deeper, "ModOrganizer.ini"));
+			Equal(null, Mo2Instance.Load(f.Exe, deeper).GlobalName, "a folder deeper under the root is no global instance");
+		} finally {
+			Mo2Instance.GlobalRoot = keep;
+		}
+	});
 
-	// a tool's version on its page against the player's copy, written the many ways tools write them
+	// a tool's version against another (the proven one, the player's copy), written the many ways tools write them
 	static void T_ToolVersionsCompare()
 	{
-		Check(!ToolUpdates.IsNewer("2.3.1.0", "2.3.1"), "2.3.1.0 = 2.3.1");
-		Check(!ToolUpdates.IsNewer("5.0.0.0b-", "5.0.0-beta"), "5.0.0.0b- = 5.0.0-beta");
-		Check(!ToolUpdates.IsNewer("3.0.0.217", "Alpha-217"), "DynDOLOD's file version 3.0.0.217 = its page's Alpha-217");
-		Check(ToolUpdates.IsNewer("3.0.0.217", "Alpha-218"), "Alpha-218 is newer");
-		Check(ToolUpdates.IsNewer("1.0.4.0", "1.0.6"), "1.0.6 is newer than 1.0.4");
-		Check(!ToolUpdates.IsNewer("0.2.54.0", "0.2.11"), "an older number on the page is not newer");
-		Check(!ToolUpdates.IsNewer("", "1.0"), "no version of ours: never called newer");
-		Check(ToolUpdates.IsNewer("1.9.2", "2.0"), "2.0 (its zero trimmed) is newer than 1.9.2");
-		Check(!ToolUpdates.IsNewer("2.1.0", "2.0"), "2.0 is not newer than 2.1.0");
-		Check(ToolUpdates.IsNewer("1.1.2", "1.2"), "1.2 is newer than 1.1.2, though its numbers end it");
-		Check(ToolUpdates.IsNewer("1.2.1", "2.1"), "2.1 is newer than 1.2.1");
-		Check(!ToolUpdates.IsNewer("1.2", "1.1.2"), "and 1.1.2 is not newer than 1.2");
-		// the line under the rows counts every tool a row names (TexGen and DynDOLOD share one row)
-		var both = new ToolUpdates.Result("texgen", "TexGen / DynDOLOD", "3.0", "", false, "page", "could not ask its page: x", 2);
-		var one = new ToolUpdates.Result("pgpatcher", "PGPatcher", "1.0", "1.0", false, "page2", null);
-		Check(ToolUpdates.Summary([both, one]).StartsWith("2 tool(s) could not be checked", StringComparison.Ordinal), "a shared row's two tools both counted: " + ToolUpdates.Summary([both, one]));
-		Check(ToolUpdates.Summary([both with { Problem = null, Newer = true }, one]).StartsWith("2 tool(s) have a newer version", StringComparison.Ordinal), "both tools of a shared row newer");
-		Equal("Every tool is up to date.", ToolUpdates.Summary([one]), "nothing newer, nothing unchecked");
-		Check(ToolUpdates.SummaryParts([both, one]) is (var withPlace, 2) && withPlace.Contains("{0}", StringComparison.Ordinal) && ToolUpdates.SummaryParts([one]).Count == null,
-			"the same summary with a place for its number, for the window's language");
+		Check(!ToolInfo.IsNewer("2.3.1.0", "2.3.1"), "2.3.1.0 = 2.3.1");
+		Check(!ToolInfo.IsNewer("5.0.0.0b-", "5.0.0-beta"), "5.0.0.0b- = 5.0.0-beta");
+		Check(!ToolInfo.IsNewer("3.0.0.217", "Alpha-217"), "DynDOLOD's file version 3.0.0.217 = its page's Alpha-217");
+		Check(ToolInfo.IsNewer("3.0.0.217", "Alpha-218"), "Alpha-218 is newer");
+		Check(ToolInfo.IsNewer("1.0.4.0", "1.0.6"), "1.0.6 is newer than 1.0.4");
+		Check(!ToolInfo.IsNewer("0.2.54.0", "0.2.11"), "an older number on the page is not newer");
+		Check(!ToolInfo.IsNewer("", "1.0"), "no version of ours: never called newer");
+		Check(ToolInfo.IsNewer("1.9.2", "2.0"), "2.0 (its zero trimmed) is newer than 1.9.2");
+		Check(!ToolInfo.IsNewer("2.1.0", "2.0"), "2.0 is not newer than 2.1.0");
+		Check(ToolInfo.IsNewer("1.1.2", "1.2"), "1.2 is newer than 1.1.2, though its numbers end it");
+		Check(ToolInfo.IsNewer("1.2.1", "2.1"), "2.1 is newer than 1.2.1");
+		Check(!ToolInfo.IsNewer("1.2", "1.1.2"), "and 1.1.2 is not newer than 1.2");
 	}
 
 	// the settings a tool's own window wrote: found, kept, put in place for a run and put back after
@@ -4766,7 +5077,7 @@ public static class Program
 		Check(Mo2Control.WhyBusy([], [], [], [], false) == null, "nothing holds it: no words, the tool opens at once");
 		Equal("the game is running (SkyrimSE.exe)", Mo2Control.WhyBusy([], ["SkyrimSE.exe"], [], [], false), "the game");
 		Check(Mo2Control.WhyBusy(["a mod.7z"], ["SkyrimSE.exe"], [], [], false)!.StartsWith("Mod Organizer is downloading", StringComparison.Ordinal), "a download first");
-		Check(Mo2Control.WhyBusy([], [], ["xEdit.exe", "xEdit.exe"], [], false) == "a program you started runs under Mod Organizer (xEdit.exe)", "a program of the player's, named once");
+		Check(Mo2Control.WhyBusy([], [], ["xEdit.exe", "xEdit.exe"], [], false) == "a program started by hand runs under Mod Organizer (xEdit.exe)", "a program of the player's, named once");
 		Check(Mo2Control.WhyBusy([], [], [], null, false)!.StartsWith("Windows would not list", StringComparison.Ordinal), "a look Windows refused is never 'nothing'");
 		Check(Mo2Control.WhyBusy([], [], [], [], true)!.StartsWith("Windows would not list", StringComparison.Ordinal), "nor is a blind one");
 
@@ -5077,7 +5388,7 @@ public static class Program
 		Equal("Output A", Off(shared, Runner.Plan(shared, null, "xlodgen", null)), "an output the run makes again goes off for it");
 		// a step this version does not know is in no run: its output is not kept on as an earlier one, and a later step that makes
 		// the same output switches it off as in a whole run
-		var unknown = f.WriteSetup(("easynpc", new JsonObject { ["output_mod"] = "Shared" }), ("synthesis", new JsonObject { ["output_mod"] = "Output A" }),
+		var unknown = f.WriteSetup(("a step of an older version", new JsonObject { ["output_mod"] = "Shared" }), ("synthesis", new JsonObject { ["output_mod"] = "Output A" }),
 			("dyndolod", new JsonObject { ["output_mod"] = "Shared" }));
 		Check(!Runner.EarlierOutputs(unknown, Runner.Plan(unknown, "synthesis", null, null)).Contains("Shared"), "an unknown step keeps nothing on");
 		// an earlier output that a step of the run replaces goes off all the same
@@ -5087,7 +5398,7 @@ public static class Program
 		Check(!Duplicates.Off(setup, st, from).Contains("Output A") && Duplicates.Off(setup, st).Contains("Output A"), "the rival check's off list is the run's own");
 		// ... a step this version does not have is no kept step either, its old output left alone
 		var old = Setup.FromJson(new JsonObject { ["steps"] = new JsonArray(
-			new JsonObject { ["step"] = "easynpc", [OldOutput.Key] = true, ["settings"] = new JsonObject { ["output_mod"] = "Old NPC" } },
+			new JsonObject { ["step"] = "a step of an older version", [OldOutput.Key] = true, ["settings"] = new JsonObject { ["output_mod"] = "Old Output" } },
 			new JsonObject { ["step"] = "synthesis", [OldOutput.Key] = true, ["settings"] = new JsonObject { ["output_mod"] = "Output A" } }) });
 		Equal("synthesis", string.Join(",", old.KeptSteps.Select(s => s.Key)), "only a step this version has keeps its old output");
 		// ... a run recorded by an older version that changed the plugin order still left something for Undo
@@ -5125,6 +5436,77 @@ public static class Program
 		Equal(then, File.GetLastWriteTimeUtc(file), "and its time");
 	}
 
+	// a touchpad's small turns add up to one row, and a turn the other way starts anew
+	static void T_ATouchpadsSmallTurnsMakeOneNotch()
+	{
+		Equal(40, ToolRunner.App.ToolsDialog.Notches(0, 40, out var n), "a small turn is kept");
+		Equal(0, n, "and moves nothing yet");
+		Equal(0, ToolRunner.App.ToolsDialog.Notches(80, 40, out n), "the turn that makes a notch");
+		Equal(1, n, "moves one row");
+		Equal(0, ToolRunner.App.ToolsDialog.Notches(0, -240, out n), "a wheel turned twice");
+		Equal(-2, n, "moves two");
+		Equal(-30, ToolRunner.App.ToolsDialog.Notches(90, -30, out n), "a turn the other way starts anew");
+		Equal(0, n, "with nothing moved");
+	}
+
+	static void T_AModListHalfWrittenIsNoLook()
+	{
+		using var f = new FakeMo2();
+		var list = Path.Combine(f.Root, "a list being written.txt");
+		File.WriteAllText(list, "+Mod A\r\n+Mod");
+		// (its writer goes on right after the first read, which met the list half written)
+		Mo2Changes.AfterFirstRead = () => File.WriteAllText(list, "+Mod A\r\n+Mod B\r\n");
+		try {
+			Equal("+Mod A\r\n+Mod B\r\n", System.Text.Encoding.UTF8.GetString(Mo2Changes.ReadWhole(list, "Test")), "the list is read once its writer is done");
+		} finally {
+			Mo2Changes.AfterFirstRead = null;
+		}
+	}
+
+	static void T_OnlyWhatARunUsesHoldsItBack()
+	{
+		using var f = new FakeMo2();
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		var gone = Enumerable.Range('D', 23).Select(c => $"{(char)c}:\\").First(d => !Directory.Exists(d));
+		var setup = f.WriteSetup(("pgpatcher", new JsonObject { ["output_mod"] = "Output A" }), ("xlodgen", new JsonObject { ["output_mod"] = "Output B", ["output_dir"] = gone + "LOD" }));
+		bool Held(params string[] a_steps) => Preflight.Run(setup, mo2, a_steps).Any(i => i.Blocking && i.Text.Contains("on a drive that is not there", StringComparison.Ordinal));
+		Check(Held("pgpatcher", "xlodgen"), "a step of the run writes to a drive that is gone");
+		Check(!Held("pgpatcher"), "a run without that step does not ask for its drive");
+		// a hidden step of an older version is out of every run: it holds none back
+		setup = f.WriteSetup(("pgpatcher", new JsonObject { ["output_mod"] = "Output A" }), ("snowfixer", []));
+		Check(setup.Problems().Any(p => p.Contains("no longer supported", StringComparison.Ordinal)), "in the list, it is named");
+		setup.Root["steps"]![1]!["hidden"] = true;
+		Check(!setup.Problems().Any(p => p.Contains("no longer supported", StringComparison.Ordinal)), "hidden, it is not");
+		// shader caches that are never rebuilt start no game, so the entry that starts it is not asked for
+		setup = f.WriteSetup(("shaders", new JsonObject { ["shader_mod"] = "Base Mod", ["output_mod"] = "Output A" }));
+		List<Issue> Shaders() => [.. StepRegistry.For("shaders")!.Check(new CheckContext { Setup = setup, Mo2 = mo2, Profile = ProfileOf(f), States = ProfileOf(f).States() }, new StepSettings(setup.Steps[0].Settings)).Where(i => i.Blocking)];
+		Check(Shaders().Count > 0, "rebuilt when changed: the game's starter is missing");
+		setup.Root["shaderRebuild"] = "never";
+		Equal(0, Shaders().Count, "never rebuilt: nothing to say");
+		// a run asked for a hidden step, and tools added while Mod Organizer is open: refused with what to do
+		Equal("TR-107", RunnerErrors.Find("Pandora is hidden in this setup, so it does not run (show it again in the step list to run it)")?.Code, "a hidden step");
+		Equal("TR-221", RunnerErrors.Find("close Mod Organizer first - it writes this list when it closes (one started as administrator counts too, its path cannot be read)")?.Code, "Mod Organizer open");
+	}
+
+	static void T_TheGrassCheckSaysWhatTheGameWillNotUse()
+	{
+		const string off = "; comment\r\nUse-grass-cache = false\r\nDynDOLOD-Grass-Mode = 0\r\n";
+		Equal(2, ToolRunner.Steps.GrassStep.NgioNotes(off, true).Count, "the cache off, and no DynDOLOD mode with DynDOLOD in the run");
+		Check(ToolRunner.Steps.GrassStep.NgioNotes(off, false) is [var only] && only.Contains("Use-grass-cache", StringComparison.Ordinal), "without DynDOLOD only the cache is said");
+		Equal(0, ToolRunner.Steps.GrassStep.NgioNotes("Use-grass-cache=True\nDynDOLOD-Grass-Mode = 1\n", true).Count, "both set: nothing to say");
+		Equal(0, ToolRunner.Steps.GrassStep.NgioNotes("", true).Count, "a file without the settings: nothing is guessed");
+		Equal(0, ToolRunner.Steps.GrassStep.NgioNotes("; Use-grass-cache = false\n", true).Count, "a comment is no setting");
+	}
+
+	static void T_TheStagesCardLeavesTheTabsRoom()
+	{
+		Equal(370.0, ToolRunner.App.CardsOverLog.CardMost(500), "a tall column: the tab keeps its least height");
+		Equal(120.0, ToolRunner.App.CardsOverLog.CardMost(200), "a low one: the larger part is the card's");
+		var top = ToolRunner.App.Ring.EndOf(0, new System.Windows.Point(50, 50), 40);
+		var quarter = ToolRunner.App.Ring.EndOf(0.25, new System.Windows.Point(50, 50), 40);
+		Check(Math.Abs(top.X - 50) < 0.01 && Math.Abs(top.Y - 10) < 0.01 && Math.Abs(quarter.X - 90) < 0.01 && Math.Abs(quarter.Y - 50) < 0.01, $"the ring starts at the top and goes clockwise: {top}, {quarter}");
+	}
+
 	// a program anyone can be running counts as the tool only when it is Mod Organizer's; a script's own program is the command interpreter
 	static void T_ASharedProgramCountsOnlyWhenItIsMo2s()
 	{
@@ -5144,7 +5526,195 @@ public static class Program
 		Directory.CreateDirectory(Path.GetDirectoryName(java)!);
 		File.WriteAllText(java, "");
 		File.WriteAllText(ini, ToolFinder.WithExecutable(File.ReadAllText(ini), "Java Tool", java, ""));
-		Equal("", ToolUpdates.Yours(Mo2Instance.Load(f.Exe, f.Instance), new StepSettings(new JsonObject { ["executable"] = "Java Tool" })).Version, "no version from Java");
+		Equal("", ToolInfo.Yours(Mo2Instance.Load(f.Exe, f.Instance), new StepSettings(new JsonObject { ["executable"] = "Java Tool" })).Version, "no version from Java");
+	}
+
+	// a whole run keeps a copy of the profile's files in its backup, removes an empty scratch folder of a tool (one that still
+	// holds files is left and said), and names what Mod Organizer's overwrite holds after it
+	static void T_ARunKeepsTheProfileClearsItsScratchAndNamesWhatOverwriteHolds()
+	{
+		using var f = new FakeMo2();
+		var scratch = Path.Combine(f.Root, "Scratch");
+		var empty = Path.Combine(scratch, "empty tool");
+		var full = Path.Combine(scratch, "full tool");
+		var outside = Path.Combine(f.Root, "Elsewhere", "tool");
+		foreach (var d in new[] { empty, full, outside }) {
+			Directory.CreateDirectory(d);
+		}
+		File.WriteAllText(Path.Combine(full, "left behind.txt"), "x");
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+			WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp");
+			File.WriteAllText(Path.Combine(f.Overwrite, "a tool's leftover.ini"), "x");
+		}));
+		StepRegistry.Replace(new FakeStep("synthesis", (ctx, s) => { }));
+		StepRegistry.Replace(new FakeStep("pandora", (ctx, s) => { }));
+		var setup = f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A", ["output_dir"] = empty }), ("synthesis", new JsonObject { ["output_dir"] = full }),
+			("pandora", new JsonObject { ["output_dir"] = outside }));
+		setup.Root["scratch"] = scratch;
+		setup.Save();
+		var listBefore = File.ReadAllBytes(Path.Combine(f.ProfileDir, "modlist.txt"));
+		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Equal(RunState.Finished, r.State, r.Verdict);
+		var j = Journal.Load(r.Folder!);
+		var kept = Path.Combine(j.BackupDir, "profile Test", "modlist.txt");
+		Check(File.Exists(kept) && File.ReadAllBytes(kept).AsSpan().SequenceEqual(listBefore), "the profile's files as they stood before the run are in its backup");
+		Check(!Directory.Exists(empty), "an empty scratch folder of a tool is removed");
+		Check(File.Exists(Path.Combine(full, "left behind.txt")), "one that still holds files is left as it is");
+		Check(Directory.Exists(outside), "a tool's folder outside the scratch folder is never touched");
+		var log = File.ReadAllText(Path.Combine(r.Folder!, "log.txt"));
+		Check(log.Contains("scratch folder left as it is - it still holds 1 file(s)", StringComparison.Ordinal), "and the log says why it was left");
+		Check(j.Notes.Any(n => n.StartsWith("Mod Organizer's overwrite holds 1 file(s) after the run (a tool's leftover.ini)", StringComparison.Ordinal)),
+			"what overwrite holds after the run is named in its notes: " + string.Join(" | ", j.Notes));
+	}
+
+	// the player's own switches in Mod Organizer count as a change to the game's files once each: a new one, one that stands
+	// otherwise or one taken back is a change; the same switch met again at a later step is not
+	static void T_ThePlayersSwitchesCountOnce()
+	{
+		using var f = new FakeMo2();
+		f.WriteSetup(("landscapefixer", []));
+		var ctx = StepContext(f, "landscapefixer");
+		using var ctxLog = ctx.Log;
+		Dictionary<string, char> Theirs(params (string Mod, char State)[] a_s) => a_s.ToDictionary(x => x.Mod, x => x.State, StringComparer.OrdinalIgnoreCase);
+		Check(!ctx.CountTheirs(Theirs()), "nothing switched, nothing counted");
+		Check(ctx.CountTheirs(Theirs(("Base Mod", '-'))), "a mod they switched off is a change");
+		Check(!ctx.CountTheirs(Theirs(("base mod", '-'))), "the same switch at the next step is not counted again, however the mod is spelled");
+		Check(ctx.CountTheirs(Theirs(("Base Mod", '+'))), "the same mod standing otherwise is");
+		Check(ctx.CountTheirs(Theirs(("Base Mod", '+'), ("Replaced", '-'))), "one more switch is");
+		Check(ctx.CountTheirs(Theirs(("Replaced", '-'))), "one taken back is");
+		Check(ctx.CountTheirs(Theirs()), "and all taken back is");
+		Check(!ctx.CountTheirs(Theirs()), "after which nothing is new");
+	}
+
+	// an error is said in words: the engine's own and Windows' about a file as they are, a Stop as a stop, and a fault of .NET's
+	// as a fault of the program, with its type
+	static void T_AnErrorIsSaidInWords()
+	{
+		Equal("stopped on request", Runner.Plain(new OperationCanceledException()), "a Stop");
+		Equal("the tool crashed", Runner.Plain(new StepFailedException("the tool crashed")), "a step's failure as it says it");
+		Equal("the file is in use", Runner.Plain(new IOException("the file is in use")), "Windows' words about a file");
+		const int diskFull = unchecked((int)0x80070070), held = unchecked((int)0x80070020);
+		Equal("the disk is full: Kein Platz", Runner.Plain(new IOException("Kein Platz", diskFull)), "a full disk is named whatever language Windows speaks");
+		Equal("TR-438", RunnerErrors.Find(Runner.PlainStep(new IOException("Kein Platz", diskFull)))?.Code, "and comes with what to do");
+		Equal("In Gebrauch - close what holds it", Runner.PlainStep(new IOException("In Gebrauch", held)), "a file held in a step");
+		Equal("TR-427", RunnerErrors.Find(Runner.PlainStep(new IOException("In Gebrauch", held)))?.Code, "with what to do about it");
+		Equal("access denied", Runner.Plain(new UnauthorizedAccessException("access denied")), "and about a folder it may not write");
+		using var f = new FakeMo2();
+		var setup = f.WriteSetup(("landscapefixer", []));
+		var engine = Thrown<ArgumentException>(() => Runner.Plan(setup, "nosuchstep", null, null), "the engine refuses a step it does not have");
+		Equal(engine.Message, Runner.Plain(engine), "an exception the engine itself threw keeps its words");
+		var dotnet = Thrown<InvalidOperationException>(() => Array.Empty<int>().First(), "a fault inside .NET");
+		Check(Runner.Plain(dotnet).StartsWith("something unexpected went wrong (InvalidOperationException: ", StringComparison.Ordinal) &&
+			Runner.Plain(dotnet).EndsWith(") - the run's detailed log has more", StringComparison.Ordinal), "said as a fault of the program: " + Runner.Plain(dotnet));
+		Check(Runner.Plain(new InvalidOperationException("never thrown")).StartsWith("something unexpected went wrong", StringComparison.Ordinal), "and one that was never thrown, with no place it came from");
+	}
+
+	// a put-back whose run's log cannot be opened says so and changes nothing: the put-back stays on offer
+	static void T_APutBackWhoseLogCannotOpenSaysSo()
+	{
+		using var f = new FakeMo2();
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+			StepKit.ParkMod(ctx, "landscapefixer", "Output A");
+			ctx.Journal.Pid = 999999;
+			ctx.Journal.Save();
+			throw new CrashForTest();
+		}));
+		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+		try {
+			RunUntilCrash(f);
+		} catch (CrashForTest) {
+		}
+		var j = Journal.Interrupted(Runner.RunsDir(f.Data))!;
+		var logFile = Path.Combine(j.Folder, "log.txt");
+		File.Delete(logFile);
+		// (a folder where the log goes: Windows refuses to open it as a file)
+		Directory.CreateDirectory(logFile);
+		var listNow = f.Text("modlist.txt");
+		var r = Runner.Restore(Journal.Load(j.Folder));
+		Check(r.State == RunState.Failed && r.Verdict.StartsWith("could not put the profile back: the run's log could not be opened (", StringComparison.Ordinal), "said in words: " + r.Verdict);
+		Equal(listNow, f.Text("modlist.txt"), "nothing of the profile was written");
+		Check(Journal.Interrupted(Runner.RunsDir(f.Data)) != null, "and the put-back is still on offer");
+		Directory.Delete(logFile);
+		Equal(RunState.Restored, Runner.Restore(Journal.Load(j.Folder)).State, "once the log can be opened it goes through");
+	}
+
+	// the run's own game ended over a box nobody can answer: the game alone, and of what runs under it only a program the run
+	// started itself (its number and start time on record) - never one the run has no record of
+	static void T_AGameEndedOverABoxTakesOnlyWhatTheRunStarted()
+	{
+		using var f = new FakeMo2();
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		using var log = new RunLog(Path.Combine(f.Data, "end game log"));
+		var control = new Mo2Control(mo2, "Test", log);
+		// a stand-in game with two programs under it (pings that end by themselves within a minute): one put on the run's record
+		using var game = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+			"/d /c \"start \"\" /b ping -n 60 127.0.0.1 >nul & ping -n 60 127.0.0.1 >nul\"") { UseShellExecute = false, CreateNoWindow = true })!;
+		using var endGame = new StandIn(game);
+		List<int> under = [];
+		for (var i = 0; i < 100 && under.Count < 2; ++i) {
+			under = Procs.Tree(game.Id).Where(p => p != game.Id && Procs.Image(p).Equals("PING.EXE", StringComparison.OrdinalIgnoreCase)).ToList();
+			if (under.Count < 2) {
+				Thread.Sleep(50);
+			}
+		}
+		Check(under.Count == 2, "(both programs run under the stand-in game)");
+		var gameAt = Procs.StartTime(game.Id) ?? throw new InvalidOperationException("the stand-in's start time could not be read");
+		var (ours, theirs) = (under[0], under[1]);
+		var startedAt = under.ToDictionary(p => p, p => Procs.StartTime(p));
+		var theirsAt = startedAt[theirs];
+		try {
+			control.Started.Add(game.Id);
+			control.Started.Add(ours);
+			Runner.EndGameAlone(control, game.Id, gameAt, log);
+			Check(game.WaitForExit(5000), "the game is ended");
+			for (var i = 0; i < 100 && Procs.StartTime(ours) != null; ++i) {
+				Thread.Sleep(50);
+			}
+			Check(Procs.StartTime(ours) == null, "the program under it that the run started is ended with it");
+			Check(theirsAt != null && Procs.StartTime(theirs) == theirsAt, "the one the run has no record of keeps running");
+		} finally {
+			// (each by the start time it was seen with: its number may be another program's by now)
+			foreach (var (p, seen) in startedAt) {
+				if (seen is { } at) {
+					Procs.KillTree(p, at);
+				}
+			}
+			// (the holds the record took on each process are let go, as a run's end lets them go)
+			control.Started.Release();
+		}
+		log.Dispose();
+		Check(File.ReadAllText(Path.Combine(f.Data, "end game log", "log.txt")).Contains($"ended PING.EXE (process {ours}) with the game: started by this run", StringComparison.OrdinalIgnoreCase),
+			"and the log names what was ended");
+	}
+
+	// Two buttons of the main window, or two entries of the step list's menu, that stand there together never share an access
+	// key - in English and in every shipped language: the second press would only move the focus, never press
+	static void T_NoTwoButtonsShareAnAccessKey()
+	{
+		string[] always = ["_New setup", "_Put the profile back", "Compact _view", "T_ools", "_Settings", "Pop ou_t"];
+		string[] ready = [.. always, "_Check", "_Dry run", "Run _again from {0}"];
+		string[] running = [.. always, "Stop _after this step", "Stop _now", "_Done"];
+		string[] menu = ["Run _only this step", "Run _from this step", "Run un_til this step", "D_elete this step", "Show h_idden steps ({0})", "Open _settings", "Open the output _mod's folder", "Open the tool's Mod _Page",
+			"Move _up", "Move _down"];
+		List<(string Where, string[] Texts)> together = [];
+		foreach (var use in new[] { "Use o_ld output", "Build it a_gain" }) {
+			together.Add(("the window, nothing running", [.. ready, use]));
+			// (New setup is greyed while a run goes)
+			together.Add(("the window, a run going", [.. running.Where(b => b != "_New setup"), use]));
+			foreach (var hide in new[] { "_Hide this step", "Sho_w this step again" }) {
+				together.Add(("the step's menu", [.. menu, use, hide]));
+			}
+		}
+		var found = new List<string>();
+		foreach (var name in ToolRunner.App.WindowWords.Shipped().Prepend("English")) {
+			var words = name == "English" ? [] : ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText(name)!, out _)!;
+			foreach (var (where, texts) in together) {
+				Check(name == "English" || texts.All(words.ContainsKey), $"{name} holds every one of them: {string.Join(" | ", texts.Where(x => !words.ContainsKey(x)))}");
+				found.AddRange(texts.Select(x => words.GetValueOrDefault(x, x)).GroupBy(w => char.ToUpperInvariant(w[w.IndexOf('_') + 1])).Where(g => g.Count() > 1)
+					.Select(g => $"{name}, {where}, Alt+{g.Key}: {string.Join(" | ", g)}"));
+			}
+		}
+		Check(found.Count == 0, "shared access keys - " + string.Join("; ", found.Distinct()));
 	}
 
 	// The languages shipped inside the program: each one reads, gives every text a translation (none left empty), keeps one access
@@ -5185,8 +5755,8 @@ public static class Program
 		// (the scan itself, on a made-up file: a call inside a comment is no text the window shows, and an escape is read as
 		// the compiler reads it)
 		var fixture = SourceWindowWords("// WindowWords.Word(\"Draft label\")\n/* WindowWords.Word(\"Also a draft\") */\nvar a = WindowWords.Word(\"\\x0041\");\n" +
-			"var b = WindowWords.Word(\"\\x41g\\U0001F600\\a\");\n", "Fixture.cs");
-		Equal("A | Ag\U0001F600\a", string.Join(" | ", fixture.Keys), "only the real calls, their escapes read as the compiler reads them");
+			"var b = WindowWords.Word(\"\\x41g\\U0001F600\\a\");\nvar c = WindowWords.Word(Name('\\x41'));\nvar d = Other(\"Not shown\") + Other(\"x\");\n", "Fixture.cs");
+		Equal("A | Ag\U0001F600\a", string.Join(" | ", fixture.Keys), "only the real calls, their escapes read as the compiler reads them (an escaped character in a call too)");
 		var keys = new SortedDictionary<string, string>(StringComparer.Ordinal);
 		foreach (var file in Directory.GetFiles(app, "*.cs")) {
 			foreach (var (key, where) in SourceWindowWords(File.ReadAllText(file), Path.GetFileName(file))) {
@@ -5337,7 +5907,8 @@ public static class Program
 			} else if (c == '$' && a_s[i + 1] == '"') {
 				i = SourceInterpolated(a_s, i).After - 1;
 			} else if (c == '\'') {
-				i += a_s[i + 1] == '\\' ? 3 : 2;
+				// (an escaped character closes after its escape, a \u escape too: the quote looked for begins past the backslash's own character)
+				i += a_s[i + 1] == '\\' ? (a_s.IndexOf('\'', i + 3) - i) : 2;
 			} else if (c == '/' && a_s[i + 1] == '/') {
 				i = a_s.IndexOf('\n', i);
 			}
@@ -5449,6 +6020,118 @@ public static class Program
 		}
 	}
 
+	// "Settings > Game steps > Character to load" in a message or a refusal's advice: the page is one the window has, and the
+	// setting it names stands on that page
+	static void T_AdviceNamesThePageASettingIsOn()
+	{
+		var app = Path.Combine(Path.GetDirectoryName(SourceDir())!, "Runner.App");
+		var panel = File.ReadAllLines(Path.Combine(app, "SettingsPanel.cs"));
+		var pages = panel.SelectMany(l => System.Text.RegularExpressions.Regex.Matches(l, "(\\w+) = Page\\(\"([^\"]+)\"\\)")).ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value);
+		Check(pages.Count == 10, $"the settings' pages are read off the window's source: {pages.Count}");
+		var on = new List<(string Label, string Page)>();
+		var now = "";
+		foreach (var line in panel) {
+			if (System.Text.RegularExpressions.Regex.Match(line, "\\bstack = (\\w+);") is { Success: true } moved) {
+				now = pages.GetValueOrDefault(moved.Groups[1].Value, now);
+			}
+			string Of(string a_panel) => a_panel == "stack" ? now : pages.GetValueOrDefault(a_panel, "");
+			foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(line, "\\b(?:Field|Choice)\\((\\w+), apply, \"([^\"]+)\"")) {
+				on.Add((m.Groups[2].Value, Of(m.Groups[1].Value)));
+			}
+			if (System.Text.RegularExpressions.Regex.Match(line, "^\\s*CharacterChoice\\((\\w+), apply") is { Success: true } who) {
+				on.Add(("Character to load", Of(who.Groups[1].Value)));
+			}
+		}
+		Check(on.Count > 25 && on.Contains(("Character to load", "Game steps")) && on.Contains(("Scratch folder (emptied after a run)", "Advanced")), $"each setting with its page: {on.Count}");
+		// what else a page shows, by the words its source draws (headings, buttons, a step's own settings) and the steps' names
+		var words = panel.SelectMany(l => System.Text.RegularExpressions.Regex.Matches(l, "\"([A-Z][^\"]{2,})\"")).Select(m => System.Text.RegularExpressions.Regex.Replace(m.Groups[1].Value.Replace("_", "", StringComparison.Ordinal), " (?:\\(|\\.\\.\\.).*", ""))
+			.Concat(StepCatalog.DefaultOrder.Select(StepCatalog.Name)).ToHashSet(StringComparer.Ordinal);
+		// the same words by the page that draws them (a step's own page holds the steps' names): advice that names a heading or a
+		// button sends the player to the page it stands on
+		var drawnOn = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+		// a part drawn by a function of its own ("BackupsBlock(a_w, a_vm, backupPage)") belongs to the page it is drawn on
+		var inPart = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+		var page2 = "";
+		var part = "";
+		foreach (var line in panel) {
+			if (System.Text.RegularExpressions.Regex.Match(line, "^\\tstatic \\S+ (\\w+)\\(") is { Success: true } fn) {
+				part = fn.Groups[1].Value;
+			}
+			if (System.Text.RegularExpressions.Regex.Match(line, "\\bstack = (\\w+);") is { Success: true } moved) {
+				page2 = pages.GetValueOrDefault(moved.Groups[1].Value, page2);
+			}
+			if (!drawnOn.TryGetValue(page2, out var here)) {
+				drawnOn[page2] = here = new HashSet<string>(StringComparer.Ordinal);
+			}
+			if (!inPart.TryGetValue(part, out var mine)) {
+				inPart[part] = mine = new HashSet<string>(StringComparer.Ordinal);
+			}
+			foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(line, "\"([A-Z][^\"]{2,})\"")) {
+				var w = System.Text.RegularExpressions.Regex.Replace(m.Groups[1].Value.Replace("_", "", StringComparison.Ordinal), " (?:\\(|\\.\\.\\.).*", "");
+				here.Add(w);
+				mine.Add(w);
+			}
+		}
+		foreach (var line in panel) {
+			foreach (System.Text.RegularExpressions.Match call in System.Text.RegularExpressions.Regex.Matches(line, "\\b(\\w+)\\([^()]*\\b(\\w+Page)\\)")) {
+				if (inPart.TryGetValue(call.Groups[1].Value, out var drawn) && pages.TryGetValue(call.Groups[2].Value, out var onPage)) {
+					if (!drawnOn.TryGetValue(onPage, out var there)) {
+						drawnOn[onPage] = there = new HashSet<string>(StringComparer.Ordinal);
+					}
+					there.UnionWith(drawn);
+				}
+			}
+		}
+		drawnOn.TryAdd("Steps", []);
+		drawnOn["Steps"].UnionWith(StepCatalog.DefaultOrder.Select(StepCatalog.Name));
+		// (the labels of a step's settings stand at the top of the file, before any page is drawn: a step's page shows them)
+		drawnOn["Steps"].UnionWith(inPart.GetValueOrDefault("") ?? []);
+		bool OnPage(string a_page, string a_shown) => drawnOn.TryGetValue(a_page, out var w) && w.Any(x => a_shown.StartsWith(x, StringComparison.Ordinal));
+		// the add-ons' heading stands on Tools: advice naming it on another page is caught
+		Check(OnPage("Tools", "ADD-ONS") && !OnPage("Program", "ADD-ONS"), "a heading is known by the page it stands on");
+		var seen = 0;
+		foreach (var file in new[] { SourceDir(), app }.SelectMany(d => Directory.EnumerateFiles(d, "*.cs", SearchOption.AllDirectories)).Where(f => !System.Text.RegularExpressions.Regex.IsMatch(f, @"\\(obj|bin)\\"))) {
+			foreach (var line in File.ReadLines(file).Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal))) {
+				foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(line, "(?<!Mod Organizer \\()Settings > ([A-Z][a-z]+(?: steps)?)( > )?(.*)")) {
+					var (page, rest) = (m.Groups[1].Value, m.Groups[3].Value);
+					Check(pages.ContainsValue(page), $"{Path.GetFileName(file)} names a page the settings do not have: {m.Value}");
+					seen++;
+					if (m.Groups[2].Success) {
+						var quoted = System.Text.RegularExpressions.Regex.Match(rest, "^\\\\\"([^\\\\\"]+)\\\\\"");
+						var named = on.Where(o => quoted.Success ? o.Label.StartsWith(quoted.Groups[1].Value, StringComparison.Ordinal) : rest.StartsWith(System.Text.RegularExpressions.Regex.Replace(o.Label, " \\(.*", ""), StringComparison.Ordinal)).ToList();
+						// (a heading or a button of the page, which no field declares)
+						if (named.Count == 0) {
+							var shown = quoted.Success ? quoted.Groups[1].Value : rest;
+							Check(words.Any(w => shown.StartsWith(w, StringComparison.Ordinal)), $"{Path.GetFileName(file)} names a setting no page has: {m.Value}");
+							Check(OnPage(page, shown), $"{Path.GetFileName(file)} names what {page} does not show: {m.Value}");
+							continue;
+						}
+						Check(named.Any(o => o.Page == page), $"{Path.GetFileName(file)} sends the player to the wrong page: {m.Value} - it is on {string.Join(" / ", named.Select(o => o.Page))}");
+					}
+				}
+			}
+		}
+		Check(seen > 20, $"the advice was read: {seen}");
+		// "History > Bug report": a button of that window, by the words on it
+		var history = File.ReadAllText(Path.Combine(app, "MainWindow.xaml.cs"));
+		history = history[history.IndexOf("	Grid HistoryPanel()", StringComparison.Ordinal)..];
+		history = history[..history.IndexOf("\n	}", StringComparison.Ordinal)];
+		var buttons = System.Text.RegularExpressions.Regex.Matches(history, "new Button \\{ Content = \"([^\"]+)\"").Select(m => m.Groups[1].Value.Replace(" ...", "", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
+		Check(buttons.Contains("Bug report") && buttons.Contains("Undo this run"), "History's buttons are read off its panel: " + string.Join(", ", buttons));
+		// each "History > ..." of a text: the button's whole label, then the end of the words caught or a blank ("Open folder shows
+		// it") - never a label that only starts the same ("Bug reporter" is not "Bug report")
+		IEnumerable<(string Said, bool Known)> HistoryButtons(string a_text) =>
+			System.Text.RegularExpressions.Regex.Matches(a_text, "History > ([A-Z][a-z]+(?: [a-z]+)*)").Select(m => (m.Value,
+				buttons.Any(b => b.Length > 4 && (m.Groups[1].Value == b || m.Groups[1].Value.StartsWith(b + " ", StringComparison.Ordinal)))));
+		foreach (var entry in RunnerErrors.All) {
+			foreach (var (said, known) in HistoryButtons(entry.Todo)) {
+				Check(known, $"{entry.Code} names a button History does not have: {said}");
+			}
+		}
+		Check(HistoryButtons("send it (History > Bug report).").Single().Known && HistoryButtons("History > Open folder shows it").Single().Known &&
+			!HistoryButtons("send it (History > Bug reporter).").Single().Known, "a button is named by its whole label");
+	}
+
 	// the languages packed into the program are the language files, every one, byte for byte, each found by its name (names
 	// with letters of other alphabets too) - and nothing else is in the pack
 	static void T_ThePackedLanguagesAreTheLanguageFiles()
@@ -5463,6 +6146,14 @@ public static class Program
 		Equal(string.Join("|", files), string.Join("|", ToolRunner.App.WindowWords.Shipped()), "the pack holds every language file and nothing else");
 		foreach (var name in files) {
 			Equal(File.ReadAllText(Path.Combine(folder, name + ".json")), ToolRunner.App.WindowWords.ShippedText(name), name + ": the packed text is the file's");
+			// laid out as "Make a language file" writes one: one entry a line, by key in ordinal order (a translator's file made from
+			// it lines up with the shipped ones, and a key added out of place is seen in review)
+			var whole = File.ReadAllText(Path.Combine(folder, name + ".json"));
+			Check(whole.Replace("\r\n", "", StringComparison.Ordinal).IndexOfAny(['\r', '\n']) < 0, name + ": every line ends as the language file writer ends it (CR LF, no lone CR or LF)");
+			var lines = whole.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.StartsWith("  \"", StringComparison.Ordinal)).ToList();
+			var keys = lines.Select(l => System.Text.Json.Nodes.JsonNode.Parse("{" + l.TrimEnd(',') + "}")!.AsObject().Single().Key).ToList();
+			Equal(ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText(name)!, out _)!.Count, keys.Count, name + ": one entry a line");
+			Check(keys.SequenceEqual(keys.Order(StringComparer.Ordinal)), name + ": the keys in order, first out of place: " + keys.Where((k, i) => i > 0 && string.CompareOrdinal(keys[i - 1], k) > 0).FirstOrDefault());
 		}
 		Equal<string?>(null, ToolRunner.App.WindowWords.ShippedText("No Such Language"), "a language that is not there");
 	}
@@ -5679,11 +6370,11 @@ public static class Program
 	// entries - is in every shipped language as well, not only what a picture of the window showed
 	static void T_EveryShippedLanguageHasTheSettingsTexts()
 	{
-		string[] more = [.. ToolFinder.WhereTexts, .. LodGuide.Words, .. ToolUpdates.SummaryTexts, .. StepCatalog.All.Select(s => s.About), StepCatalog.Info(AddOns.KeyPrefix + "x").About, StepCatalog.RunsAfter,
+		string[] more = [.. ToolFinder.WhereTexts, .. LodGuide.Words, .. StepCatalog.All.Select(s => s.About), StepCatalog.Info(AddOns.KeyPrefix + "x").About, StepCatalog.RunsAfter,
 			.. StepCatalog.MustPrecede.Select(r => r.Why).Distinct(), "LOD output mods switched off before the first step (one per line)",
 			"{0} (default {1})", "Show setup: {0}", "Settings of {0}", "Run only {0}", "Find in the settings: \"{0}\"", "Most recent save (any character)",
-			"leave it to me (unanswered, the step stops)", "every run", "never", "skip it during the run (it asks in a normal game)",
-			"new cache at every game start", "leave it alone - warn me only", "off", "on", "none", "set by the step", "Data folder (setups, runs, backups): {0}", ToolRunner.App.MainWindow.FooterText, "Data folder: {0}",
+			"leave it to the player (unanswered, the step stops)", "every run", "never", "skip it during the run (it asks in a normal game)",
+			"off", "on", "none", "set by the step", "Data folder (setups, runs, backups): {0}", ToolRunner.App.MainWindow.FooterText, "Data folder: {0}",
 			"Advanced", "Shortcuts", "COMMAND LINE", "STEPS > {0}", "This step's command-line settings are on the Advanced page.", "Characters in this profile's saves: {0}", "{0} saves",
 			"No saves yet in {0}", "Reading the saves of this profile ...", "The theme's font", "These settings change:", "Mod Page", "Help page", "the tool's Mod Page"];
 		var must = ToolRunner.App.SettingsPanel.StepLabels.Concat(more).ToList();
@@ -5767,6 +6458,90 @@ public static class Program
 			Equal("{ broken", File.ReadAllText(mine), "a translator's file that does not read is left as it is");
 		} finally {
 			File.Delete(mine);
+		}
+	}
+
+	// A screen reader switches a check box through UI Automation's toggle, which raises no Click: a setting switched that way left
+	// Settings' Save greyed. Every switch the window acts on hears the change itself, however it was made
+	static void T_AScreenReadersToggleIsAChange()
+	{
+		Exception? failed = null;
+		var t = new Thread(() => {
+			try {
+				var box = new System.Windows.Controls.CheckBox { IsChecked = false };
+				var (clicks, heard) = (0, 0);
+				box.Click += (_, _) => ++clicks;
+				ToolRunner.App.Switches.OnSwitch(box, () => ++heard);
+				var toggle = (System.Windows.Automation.Provider.IToggleProvider)new System.Windows.Automation.Peers.CheckBoxAutomationPeer(box);
+				toggle.Toggle();
+				Check(box.IsChecked == true, "the toggle switched it on");
+				Equal(0, clicks, "the toggle raised no Click (the cause)");
+				Equal(1, heard, "the switch was heard");
+				toggle.Toggle();
+				Equal(2, heard, "and switched off again, heard again");
+			} catch (Exception e) {
+				failed = e;
+			}
+		});
+		t.SetApartmentState(ApartmentState.STA);
+		t.Start();
+		t.Join();
+		if (failed != null) {
+			throw failed;
+		}
+		// no check box of the window acts on Click alone
+		var src = Path.Combine(Path.GetDirectoryName(SourceDir())!, "Runner.App");
+		var clickOnly = Directory.GetFiles(src, "*.cs").SelectMany(f => File.ReadLines(f).Select((l, i) => (f, i, l)))
+			.Where(x => System.Text.RegularExpressions.Regex.IsMatch(x.l, @"\b(box|wrap|newVersions|mo2Notice)\.Click \+=")).Select(x => $"{Path.GetFileName(x.f)}:{x.i + 1}").ToList();
+		Check(clickOnly.Count == 0, "a check box acting on Click alone: " + string.Join(", ", clickOnly));
+	}
+
+	// Korean lines break between its words only: its window words carry word joiners, which WPF's line breaking keeps together;
+	// a text with places and one with an access key keep both, what is typed and heard goes without them, and other languages
+	// are left as they are
+	static void T_KoreanLinesBreakOnlyBetweenWords()
+	{
+		const string j = "⁠";
+		try {
+			ToolRunner.App.WindowWords.Use(new Dictionary<string, string> { ["Run only {0}"] = "{0}만 실행", ["_Check"] = "확인(_C)", ["Settings"] = "Einstellungen" });
+			var run = ToolRunner.App.WindowWords.Format("Run only {0}", "xLODGen");
+			Check(run.Contains(j), "the words of a Korean text are joined");
+			Equal("xLODGen만 실행", ToolRunner.App.WindowWords.Plain(run), "its places are filled, and it reads the same without the joiners");
+			Check(ToolRunner.App.WindowWords.Word("_Check").Contains("(_C)"), "an access key's mark stays before its letter");
+			Equal("Einstellungen", ToolRunner.App.WindowWords.Word("Settings"), "another language is left as it is");
+			Equal(1, ToolRunner.App.CommandBox.Match([ToolRunner.App.WindowWords.Word("_Check"), "Start"], s => s, "확인").Count, "the command box finds a Korean word as typed");
+			// a label of the window handed in as the query (the off-screen pictures look up the AI section by its heading)
+			var joined = ToolRunner.App.WindowWords.KeepWordsWhole("확인");
+			Equal(1, ToolRunner.App.CommandBox.Match([ToolRunner.App.WindowWords.Word("_Check"), "Start"], s => s, joined).Count, "... and by a label with its joiners");
+			var steps = new List<JsonObject> { new() { ["step"] = "xlodgen", ["settings"] = new JsonObject { ["note"] = "확인하세요" } } };
+			Equal(1, ToolRunner.App.SettingsPanel.StepsWith(steps, joined, -1).Count, "the settings' search finds a step's Korean value by a joined query");
+		} finally {
+			ToolRunner.App.WindowWords.Use(new Dictionary<string, string>());
+		}
+		// WPF itself: a line just too narrow for both words takes the joined words one to a line, never part of the second on the first
+		Exception? failed = null;
+		var t = new Thread(() => {
+			try {
+				double Widest(string a_text, double a_room)
+				{
+					var f = new System.Windows.Media.FormattedText(a_text, System.Globalization.CultureInfo.GetCultureInfo("ko-KR"), System.Windows.FlowDirection.LeftToRight,
+						new System.Windows.Media.Typeface("Segoe UI"), 14, System.Windows.Media.Brushes.Black, 1) { MaxTextWidth = a_room };
+					return f.Width;
+				}
+				var first = Widest("실행합니다 확", 10000);
+				var room = first + 1;
+				var loose = Widest("실행합니다 확인하세요", room);
+				var joined = Widest(ToolRunner.App.WindowWords.KeepWordsWhole("실행합니다 확인하세요"), room);
+				Check(loose > joined + 1, $"without joiners the first line takes a letter of the next word ({loose:0.0} wide), with them it ends at the space ({joined:0.0})");
+			} catch (Exception e) {
+				failed = e;
+			}
+		});
+		t.SetApartmentState(ApartmentState.STA);
+		t.Start();
+		t.Join();
+		if (failed != null) {
+			throw failed;
 		}
 	}
 
@@ -5890,6 +6665,9 @@ public static class Program
 		Equal(@"-o:""C:\New""", XLodGenStep.WithOutput("", @"C:\New"), "no arguments at all");
 		Equal(@"-sse -d:""C:\Game Copy\Data""", XLodGenStep.WithData("-sse", @"C:\Game Copy"), "the game Mod Organizer runs named");
 		Equal(@"-sse -d:""E:\Mine""", XLodGenStep.WithData(@"-sse -d:""E:\Mine""", @"C:\Game Copy"), "a data folder the player set stays");
+		Equal(@"-o:""C:\New"" -sse -d:""C:\Game\Data""", XLodGenStep.Arguments("-sse", @"-o:""E:\Old"" -tes5", @"C:\New", @"C:\Game"), "the setup's own arguments in place of the entry's, with the step's output folder");
+		Equal(@"-o:""C:\New"" -tes5 -d:""C:\Game\Data""", XLodGenStep.Arguments(null, @"-o:""E:\Old"" -tes5", @"C:\New", @"C:\Game"), "none of its own: the entry's, its -o: replaced");
+		Equal(@"-o:""C:\New"" -d:""C:\Game\Data""", XLodGenStep.Arguments(null, null, @"C:\New", @"C:\Game"), "no arguments anywhere");
 	}
 
 	// seen in a real run: xLODGen had moved its output into its own mod, so ACMOS read an empty scratch folder
@@ -5918,9 +6696,9 @@ public static class Program
 			var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 			if (home != "") {
 				Equal<string?>("a whole drive", StepKit.KeptFolder(Path.GetPathRoot(home)!), "a drive's own root");
-				Equal<string?>("your user folder", StepKit.KeptFolder(home + "\\"), "the player's own folder");
+				Equal<string?>("the user folder", StepKit.KeptFolder(home + "\\"), "the player's own folder");
 				Check(StepKit.KeptFolder(Path.GetDirectoryName(home)!) != null, "a folder that holds it");
-				Equal<string?>("your Downloads folder", StepKit.KeptFolder(Path.Combine(home, "downloads")), "their downloads, however it is spelled");
+				Equal<string?>("the Downloads folder", StepKit.KeptFolder(Path.Combine(home, "downloads")), "their downloads, however it is spelled");
 				Equal<string?>(null, StepKit.KeptFolder(Path.Combine(home, "Downloads", "Modding", "xLODGen Output")), "a folder of its own inside one of them is fine");
 			}
 			Equal<string?>(null, StepKit.KeptFolder(scratch), "and so is the tool's own scratch folder");
@@ -6017,6 +6795,488 @@ public static class Program
 			Journal = j, Cancel = a_cancel, BackupFolder = j.BackupDir, DevBench = a_devBench ?? new(), Guide = a_guide ?? new NoGuide() };
 	}
 
+	// Every step that comes with the program taken through every way a run can go, a stand-in in its tool's place; a line is printed
+	// for each way, so the log shows which step went through which. Four steps as a rule, all of them when asked for
+	// (the environment names ToolRunnerEveryStep): the whole list takes minutes
+	static void T_EveryStepThroughEveryWayOfARun()
+	{
+		var all = Environment.GetEnvironmentVariable("ToolRunnerEveryStep") != null;
+		var wrong = new List<string>();
+		foreach (var key in StepCatalog.DefaultOrder.Where(k => all || k is "shaders" or "cleansave" or "dyndolod" or "playsave")) {
+			try {
+				ThroughEveryWay(key);
+			} catch (Exception e) {
+				// (every step has its turn: one that fails hides none after it)
+				wrong.Add(key + ": " + e.Message);
+			} finally {
+				StepRegistry.PutBackOwn();
+			}
+		}
+		Check(wrong.Count == 0, string.Join(" || ", wrong));
+	}
+
+	static void ThroughEveryWay(string a_key)
+	{
+		void Said(string a_way) => Console.WriteLine($"      {a_key}: {a_way}");
+		var makes = OldOutput.MakesOutput(a_key);
+		var first = a_key == "landscapefixer" ? "synthesis" : "landscapefixer";
+		var last = a_key is "pandora" or "nemesis" ? "texgen" : "pandora";
+		string[] order = a_key == "shaders" ? [a_key, first, last] : [first, a_key, last];
+		JsonObject Of(string a_step) => a_step == first ? new JsonObject { ["output_mod"] = "Output A" } : a_step == last ? new JsonObject { ["output_mod"] = "Output C" } :
+			makes ? new JsonObject { ["output_mod"] = "Output B" } : [];
+		var ran = new List<string>();
+		Action<RunContext>? inside = null;
+		bool? firstOn = null, ownOffBefore = null;
+		string Own(FakeMo2 a_f, string a_file) => Path.Combine(a_f.Mods, "Output B", a_file);
+
+		// one run of the three steps in a Mod Organizer of its own; a_change alters the setup's own step first
+		(RunOutcome Out, Setup Setup) Go(FakeMo2 a_f, string? a_only = null, string? a_from = null, string? a_until = null, Action<JsonObject, Setup>? a_change = null)
+		{
+			StepRegistry.Replace(new FakeStep(first, (ctx, s) => {
+				ran.Add(first);
+				ownOffBefore = !ctx.Profile.IsOn("Output B");
+				WriteOutput(ctx, first, "Output A", "OutA.esp");
+			}));
+			StepRegistry.Replace(new FakeStep(last, (ctx, s) => {
+				ran.Add(last);
+				WriteOutput(ctx, last, "Output C", "OutC.esp");
+			}));
+			StepRegistry.Replace(new FakeStep(a_key, (ctx, s) => {
+				ran.Add(a_key);
+				firstOn = ctx.Profile.IsOn("Output A");
+				if (inside != null) {
+					inside(ctx);
+				} else if (makes) {
+					WriteOutput(ctx, a_key, s.OutputMod!, "OutB.esp");
+				}
+			}));
+			// (this profile keeps its saves itself: a run's forecast of the room the saves take never reads this PC's own)
+			if (!File.Exists(Path.Combine(a_f.ProfileDir, "settings.ini"))) {
+				File.WriteAllText(Path.Combine(a_f.ProfileDir, "settings.ini"), "[General]\r\nLocalSaves=true\r\n");
+				Directory.CreateDirectory(Path.Combine(a_f.ProfileDir, "saves"));
+				File.WriteAllText(Path.Combine(a_f.ProfileDir, "saves", "Save 1.ess"), "save");
+			}
+			var setup = a_f.WriteSetup([.. order.Select(k => (k, Of(k)))]);
+			a_change?.Invoke(setup.Root["steps"]!.AsArray().OfType<JsonObject>().First(o => Setup.Str(o, "step") == a_key), setup);
+			setup.Save();
+			ran.Clear();
+			return (Runner.Run(new RunRequest(a_f.SetupFile, a_f.Data, a_only, a_from, a_until)), setup);
+		}
+		string Ran() => string.Join(",", ran);
+		// (the final save comes after every tool, wherever the setup has it)
+		string InTurn(IEnumerable<string> a_steps) => string.Join(",", a_steps.OrderBy(k => k == "playsave"));
+		var mo2 = (FakeMo2 a_f) => Mo2Instance.Load(a_f.Exe, a_f.Instance);
+
+		var rules = StepCatalog.MustPrecede.Where(r => r.Before == a_key || r.After == a_key).ToList();
+		foreach (var r in rules) {
+			Check(StepCatalog.OrderWarnings([r.After, r.Before]).Count == 1 && StepCatalog.OrderWarnings([r.Before, r.After]).Count == 0, $"{a_key}: {r.Before} before {r.After} is warned about the wrong way round");
+		}
+		Said($"moved: {rules.Count} order rule(s) warn when broken");
+		Check(ToolRunner.App.SettingsPanel.OfferedKeys(a_key).Count > 0, a_key + " has settings on its page");
+		Said($"settings page: {ToolRunner.App.SettingsPanel.OfferedKeys(a_key).Count} option(s)");
+		using (var f = new FakeMo2()) {
+			// the step's own check with nothing set: what is missing is named, and the start is refused with what to do
+			// (a save of this profile: the clean save asks for one, and this PC's own saves are not this test's business)
+			File.WriteAllText(Path.Combine(f.ProfileDir, "settings.ini"), "[General]\r\nLocalSaves=true\r\n");
+			Directory.CreateDirectory(Path.Combine(f.ProfileDir, "saves"));
+			File.WriteAllText(Path.Combine(f.ProfileDir, "saves", "Save 1.ess"), "save");
+			var s = f.WriteSetup((a_key, []));
+			var context = new CheckContext { Setup = s, Mo2 = mo2(f), Profile = ProfileOf(f), States = ProfileOf(f).States() };
+			var found = StepRegistry.For(a_key)!.Check(context, new StepSettings([])).Where(i => i.Blocking).ToList();
+			if (a_key is "cleansave" or "playsave") {
+				Check(found.Count == 0 && StepRegistry.For(a_key)!.Check(context, new StepSettings([])).Any(i => i.Text.Contains("by hand", StringComparison.Ordinal)), $"{a_key}: without DevBench the save is the player's, step by step");
+				f.Mod("DevBench");
+				Directory.CreateDirectory(Path.Combine(f.Mods, "DevBench", "SKSE", "Plugins"));
+				File.WriteAllText(Path.Combine(f.Mods, "DevBench", "SKSE", "Plugins", "DevBench.dll"), "");
+				var list = Path.Combine(f.ProfileDir, "modlist.txt");
+				File.WriteAllText(list, File.ReadAllText(list).Replace("+Base Mod", "+DevBench\r\n+Base Mod", StringComparison.Ordinal));
+				context = new CheckContext { Setup = s, Mo2 = mo2(f), Profile = ProfileOf(f), States = ProfileOf(f).States() };
+				found = StepRegistry.For(a_key)!.Check(context, new StepSettings(new JsonObject { ["launch_executable"] = "No such entry" })).Where(i => i.Blocking).ToList();
+				// (a loader that comes out of a mod's Root folder when the game starts is there in time)
+				List<Issue> Loader() => [.. StepRegistry.For(a_key)!.Check(context, new StepSettings([])).Where(i => i.Blocking)];
+				Equal("TR-303", RunnerErrors.Find(Loader().Single().Text)?.Code, "the game's starter is gone: said before the run");
+				Directory.CreateDirectory(Path.Combine(f.Mods, "Base Mod", "Root"));
+				File.WriteAllText(Path.Combine(f.Mods, "Base Mod", "Root", "skse64_loader.exe"), "");
+				Equal("TR-303", RunnerErrors.Find(Loader().Single().Text)?.Code, "in a ticked mod's Root folder with nothing to put it in the game folder (no Root Builder): still gone");
+				// Root Builder in Mod Organizer puts it there as Mod Organizer starts the game (the check reads Mod Organizer again)
+				var rootBuilder = Path.Combine(f.Instance, "plugins", "rootbuilder");
+				Directory.CreateDirectory(rootBuilder);
+				context = new CheckContext { Setup = s, Mo2 = mo2(f), Profile = ProfileOf(f), States = ProfileOf(f).States() };
+				Equal(0, Loader().Count, "in a ticked mod's Root folder with Root Builder on: nothing to say");
+				File.Delete(Path.Combine(f.Mods, "Base Mod", "Root", "skse64_loader.exe"));
+				Directory.CreateDirectory(Path.Combine(f.Overwrite, "Root"));
+				File.WriteAllText(Path.Combine(f.Overwrite, "Root", "skse64_loader.exe"), "");
+				Equal(0, Loader().Count, "in overwrite's Root folder with Root Builder on: nothing to say either");
+				File.Delete(Path.Combine(f.Overwrite, "Root", "skse64_loader.exe"));
+				Directory.CreateDirectory(Path.Combine(f.Overwrite, "Root", "elsewhere"));
+				File.WriteAllText(Path.Combine(f.Overwrite, "Root", "elsewhere", "skse64_loader.exe"), "");
+				Equal("TR-303", RunnerErrors.Find(Loader().Single().Text)?.Code, "a file of that name that would land in another folder is not the starter");
+				Directory.Delete(rootBuilder);
+				s.Root["steps"]![0]!["settings"]!["launch_executable"] = "No such entry";
+				s.Save();
+			}
+			Check(found.Count > 0 && found.All(i => RunnerErrors.Find(i.Text) != null), $"{a_key} with no tool set: " + string.Join(" | ", found.Select(i => i.Text)));
+			var refused = Runner.CheckStart(new RunRequest(f.SetupFile, f.Data));
+			Check(!refused.Starts && RunnerErrors.Find(refused.Why) != null, a_key + " does not start without its tool: " + refused.Why);
+			Said("tool missing: " + string.Join(", ", found.Select(i => RunnerErrors.Find(i.Text)!.Code).Distinct()));
+		}
+		if (a_key == "cleansave") {
+			// (its first half is the game's own work before any step: the game runs show the rest)
+			Check(OldOutput.WhyNot(a_key, new StepSettings([])) != null, "it has no old output to use");
+			return;
+		}
+
+		using (var f = new FakeMo2()) {
+			var (r, setup) = Go(f);
+			Equal(RunState.Finished, r.State, $"{a_key} in a whole run: {r.Verdict}");
+			Equal(InTurn(order), Ran(), a_key + " runs in its turn");
+			if (makes) {
+				Check(ownOffBefore == true && File.Exists(Own(f, "new.txt")) && ProfileOf(f).IsOn("Output B"), a_key + ": its output off before the first tool, made new, on after it");
+			}
+			Said("whole run");
+			var section = LastRuns.Build(setup, mo2(f), Journal.All(Runner.RunsDir(f.Data)), f.Data).Single(x => x.Key == a_key);
+			Check(section.Latest?.State == StepState.Done && section.LastDone != null && LastRuns.Line(section) != "never run", a_key + ": its last run is told: " + LastRuns.Line(section));
+			Said("last run: " + LastRuns.Line(section));
+			var undone = Runner.Undo(Journal.Load(r.Folder!));
+			Equal(RunState.Restored, undone.State, a_key + " undone: " + undone.Verdict);
+			Check(!makes || (!File.Exists(Own(f, "new.txt")) && File.Exists(Own(f, "OutB.esp"))), a_key + ": the output from before the run is back");
+			Said("undone");
+		}
+		foreach (var way in new[] { "only", "from", "until" }) {
+			using var f = new FakeMo2();
+			var (r, setup) = Go(f, way == "only" ? a_key : null, way == "from" ? a_key : null, way == "until" ? a_key : null);
+			Equal(RunState.Finished, r.State, $"{a_key}, {way}: {r.Verdict}");
+			var at = Array.IndexOf(order, a_key);
+			Equal(InTurn(way == "only" ? [a_key] : way == "from" ? order[at..] : order[..(at + 1)]), Ran(), $"{a_key}, {way}: those steps and no other");
+			Check(way != "from" || !makes || firstOn == true, a_key + ": the outputs before it stay on for it");
+			Said("run " + way);
+		}
+		if (makes) {
+			using var f = new FakeMo2();
+			var (r, _) = Go(f, a_from: a_key, a_change: (o, s) => s.Root[Runner.KeepEarlierSetting] = false);
+			Check(r.State == RunState.Finished && firstOn == false && ProfileOf(f).IsOn("Output A"), a_key + ": with that switched off they are off for it, and on again after the run");
+			Said("run from, earlier outputs off");
+		}
+		foreach (var way in new[] { "off", "hidden" }) {
+			using var f = new FakeMo2();
+			var (r, setup) = Go(f, a_change: (o, s) => o[way == "off" ? "on" : Setup.HiddenKey] = way != "off");
+			Equal(RunState.Finished, r.State, $"{a_key} {way}: {r.Verdict}");
+			var again = Setup.Load(f.SetupFile);
+			Check(!ran.Contains(a_key) && again.Steps.Any(x => x.Key == a_key) && Runner.Plan(again, null, null, null).All(x => x.Key != a_key), $"{a_key} {way}: not run, not planned, still in the setup");
+			Check(RunPreview.Build(again, mo2(f), Runner.Plan(again, null, null, null)).Steps.All(x => x.Key != a_key), $"{a_key} {way}: not in the preview");
+			Throws<ArgumentException>(() => Runner.Plan(again, a_key, null, null), $"{a_key} {way}: a run of it alone is refused");
+			Said("switched " + way);
+		}
+		if (makes) {
+			using var f = new FakeMo2();
+			var (r, setup) = Go(f, a_change: (o, s) => o[OldOutput.Key] = true);
+			var j = Journal.Load(r.Folder!);
+			Check(r.State == RunState.Finished && !ran.Contains(a_key) && ProfileOf(f).IsOn("Output B") && !File.Exists(Own(f, "new.txt")) && j.UsedOld.Any(u => u.Step == a_key && u.Done),
+				$"{a_key}: its old output used in its place: {r.Verdict}");
+			var look = OldOutput.LookAt(setup, mo2(f), ProfileOf(f).States(), Runner.Plan(setup, null, null, null)).Single();
+			Check(OldOutput.Warning(look, "Test").Any(l => l.Contains(OldOutput.Of(a_key).WhenOld, StringComparison.Ordinal)), a_key + ": the words say what its old output means in the game");
+			FakeMo2.Plugin(Own(f, "OutB.esp"), false, "Gone.esm");
+			Equal("TR-321", RunnerErrors.Find(Runner.CheckStart(new RunRequest(f.SetupFile, f.Data)).Why)?.Code, a_key + ": an old output whose master is gone is refused");
+			File.Delete(Own(f, "OutB.esp"));
+			Equal("TR-320", RunnerErrors.Find(Runner.CheckStart(new RunRequest(f.SetupFile, f.Data)).Why)?.Code, a_key + ": and so is one that is not there");
+			Said("old output used, refused with a master gone, refused with none there");
+		} else {
+			Check(OldOutput.WhyNot(a_key, new StepSettings([])) is { Length: > 20 }, a_key + ": no old output to use, said why");
+			Said("no old output to use, said why");
+		}
+		using (var f = new FakeMo2()) {
+			void Park(RunContext a_ctx)
+			{
+				if (makes) {
+					StepKit.ParkMod(a_ctx, a_key, "Output B");
+				}
+			}
+			inside = ctx => {
+				Park(ctx);
+				throw new StepFailedException("the stand-in said no");
+			};
+			var (r, _) = Go(f);
+			var j = Journal.Load(r.Folder!);
+			Check(r.State == RunState.Failed && r.Verdict.Contains("said no", StringComparison.Ordinal), $"{a_key} failed: {r.Verdict}");
+			Check(ProfileOf(f).IsOn("Output A") && ProfileOf(f).IsOn("Output B") && File.Exists(Own(f, "OutB.esp")) && !File.Exists(Own(f, "new.txt")), a_key + ": its old output and the profile are back");
+			Said("failed: old output and profile back");
+			Equal(a_key, Retry.FromStep(j), a_key + ": the run goes on from it");
+			inside = null;
+			ran.Clear();
+			var more = Runner.Run(Retry.Request(j, f.Data)!);
+			Check(more.State == RunState.Finished && ran.Contains(a_key) && (a_key == "shaders" || !ran.Contains(first)), $"{a_key} run again: {more.Verdict}, {Ran()}");
+			Said("run again from it");
+		}
+		using (var f = new FakeMo2()) {
+			inside = ctx => {
+				if (makes) {
+					StepKit.ParkMod(ctx, a_key, "Output B");
+				}
+				Commands.Send(ctx.Journal.Folder, "stop");
+				for (var i = 0; i < 80; ++i) {
+					ctx.Cancel.ThrowIfCancellationRequested();
+					Thread.Sleep(100);
+				}
+				throw new StepFailedException("the stop was not seen");
+			};
+			var (r, _) = Go(f);
+			Check(r.State != RunState.Finished && !r.Verdict.Contains("not seen", StringComparison.Ordinal) && File.Exists(Own(f, "OutB.esp")) && ProfileOf(f).IsOn("Output B"), $"{a_key} stopped: {r.Verdict}");
+			Said("stop now");
+		}
+		using (var f = new FakeMo2()) {
+			var taken = false;
+			inside = ctx => {
+				Commands.Send(ctx.Journal.Folder, "stop after");
+				for (var i = 0; i < 80 && !ctx.Journal.StopAfterStep; ++i) {
+					Thread.Sleep(50);
+				}
+				taken = ctx.Journal.StopAfterStep;
+				if (makes) {
+					WriteOutput(ctx, a_key, "Output B", "OutB.esp");
+				}
+			};
+			var (r, _) = Go(f);
+			Check(taken, $"{a_key}: the run took the stop-after while its step went");
+			Check(a_key == "playsave" ? r.State == RunState.Finished : r.State == RunState.Stopped && !ran.Contains(last) && (!makes || File.Exists(Own(f, "new.txt"))), $"{a_key}, stop after it: {r.Verdict}");
+			Said("stop after it");
+			inside = null;
+		}
+		if (makes) {
+			using (var f = new FakeMo2()) {
+				var (r, _) = Go(f, a_change: (o, s) => o["settings"]!["output_mod"] = "Output a");
+				Check(r.Folder == null && RunnerErrors.Find(r.Verdict)?.Code == "TR-324" && ran.Count == 0, $"{a_key} with another step's output mod is refused: {r.Verdict}");
+			}
+			using (var f = new FakeMo2()) {
+				var (r, _) = Go(f, a_change: (o, s) => o["settings"]!["output_mod"] = "Renamed Output");
+				Check(r.State == RunState.Finished && ProfileOf(f).IsOn("Renamed Output") && File.Exists(Path.Combine(f.Mods, "Renamed Output", "new.txt")), $"{a_key}: a mod that is not there is made: {r.Verdict}");
+			}
+			using (var f = new FakeMo2()) {
+				ProfileOf(f).SetMods([], ["Output B", "Needs B"]);
+				var (r, _) = Go(f);
+				Check(r.State == RunState.Finished && ProfileOf(f).IsOn("Output B"), $"{a_key}: an unticked output is on once it was made anew: {r.Verdict}");
+			}
+			Said("output mod shared (refused), missing (made), unticked (on after)");
+		}
+	}
+
+	// The run, the put-back and the undo each in a process of their own, ended from outside at moments spread over the whole of
+	// them (a power cut, Task Manager): whatever had been done, pressing the button again brings the order files back byte for
+	// byte and leaves every output whole, the old one or the new one. A few moments as a rule, many when asked for
+	// (the environment names ToolRunnerEveryStep)
+	static void T_AProcessEndedAtAnyMomentIsPutRight()
+	{
+		var many = Environment.GetEnvironmentVariable("ToolRunnerEveryStep") != null ? 60 : 6;
+		using (var f = CutOffSetup()) {
+			s_cutOld = CutOffFiles(f);
+			var (whole, ended) = CutOff(f, "run", TimeSpan.FromMinutes(2));
+			Check(!ended && Journal.All(Runner.RunsDir(f.Data)).Single().State == RunState.Finished, "left alone, the run finishes");
+			s_cutWhole = whole;
+			s_cutNew = CutOffFiles(f);
+		}
+		var met = new Dictionary<string, int>(StringComparer.Ordinal);
+		var inside = 0;
+		for (var i = 1; i <= many; ++i) {
+			using var f = CutOffSetup();
+			var order = CutOffOrder(f);
+			var at = s_cutWhole * ((double)i / (many + 1));
+			var (_, cut) = CutOff(f, "run", at);
+			var j = Journal.All(Runner.RunsDir(f.Data)).FirstOrDefault();
+			inside += cut && j?.Unfinished == true ? 1 : 0;
+			var during = !cut ? "by itself, the run done" : j == null ? "before the run had a record" : !j.Unfinished ? "after the run had finished"
+				: j.Steps.FirstOrDefault(s => s.State == StepState.Running) is { } step ? "during " + step.Name
+				: j.Steps.All(s => s.State == StepState.Pending) ? "before the first step" : j.Steps.All(s => s.State == StepState.Done) ? "in the put-back at the run's end" : "between two steps";
+			met[during] = met.GetValueOrDefault(during) + 1;
+			// What may be new after the put-back, by the record as the cut-off left it (read before anything puts it right): only
+			// an output the record calls finished - its step done, or its new output kept (Replaced: the step's end had written
+			// that, and died before it wrote the step done). Every other one is as it was before, even when its tool had written
+			// every new file by the time it was ended. No record: nothing was touched; a finished run may leave every output new
+			IReadOnlyCollection<string>? mayBeNew = j == null ? [] : !j.Unfinished ? null
+				: [.. j.Steps.Where(s => s.State == StepState.Done).Select(s => CutOffMods[s.Key]).Concat(j.Parked.Where(p => p.Replaced).Select(p => p.Mod))];
+			if (j?.Unfinished == true) {
+				Check(!Runner.CheckStart(new RunRequest(f.SetupFile, f.Data)).Starts, "nothing new starts over it");
+				// (the put-back is cut off too, then pressed again)
+				CutOff(f, "restore", s_cutWhole * (0.15 + 0.5 * i / (many + 1)));
+				j = Journal.Load(j.Folder);
+				if (j.Unfinished) {
+					var back = Runner.Restore(j);
+					Equal(RunState.Restored, back.State, $"ended {during}: {back.Verdict}");
+				}
+			}
+			CutOffWhole(f, order, "ended " + during, false, mayBeNew);
+			Console.WriteLine($"      ended {at.TotalMilliseconds:0} ms in, {during}: put right");
+			if (j is { State: RunState.Finished }) {
+				CutOff(f, "undo", s_cutWhole * 0.5);
+				var undone = Runner.Undo(Journal.Load(j.Folder));
+				Check(undone.State == RunState.Restored || undone.Verdict.Contains("undone already", StringComparison.Ordinal), "an undo cut off and pressed again: " + undone.Verdict);
+				CutOffWhole(f, order, "an undo cut off", true);
+				Console.WriteLine("      an undo ended part way: put right");
+			}
+		}
+		Console.WriteLine("      " + string.Join(", ", met.Select(m => $"{m.Value} {m.Key}")));
+		Check(inside > 0, "some of them ended inside the run");
+		// an undo ended at moments spread over it, after a run that finished
+		for (var i = 1; i <= Math.Max(2, many / 6); ++i) {
+			using var f = CutOffSetup();
+			var order = CutOffOrder(f);
+			CutOffSteps();
+			var done = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+			Equal(RunState.Finished, done.State, done.Verdict);
+			CutOff(f, "undo", s_cutWhole * (0.1 + 0.8 * i / (Math.Max(2, many / 6) + 1)));
+			var r = Runner.Undo(Journal.Load(done.Folder!));
+			Check(r.State == RunState.Restored || r.Verdict.Contains("undone already", StringComparison.Ordinal), "pressed again: " + r.Verdict);
+			CutOffWhole(f, order, "an undo cut off", true);
+			Console.WriteLine($"      undo ended, moment {i}: put right");
+		}
+	}
+
+	static TimeSpan s_cutWhole;
+	// every file of the three outputs before the run and after it, by its bytes
+	static Dictionary<string, string> s_cutOld = [], s_cutNew = [];
+
+	static Dictionary<string, string> CutOffFiles(FakeMo2 a_f) => new[] { "Output A", "Output B", "Output C" }
+		.SelectMany(m => Directory.GetFiles(Path.Combine(a_f.Mods, m), "*", SearchOption.AllDirectories))
+		.ToDictionary(p => Path.GetRelativePath(a_f.Mods, p), p => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(p))), StringComparer.OrdinalIgnoreCase);
+
+	static FakeMo2 CutOffSetup()
+	{
+		var f = new FakeMo2();
+		try {
+			return CutOffFill(f);
+		} catch {
+			f.Dispose();
+			throw;
+		}
+	}
+
+	static FakeMo2 CutOffFill(FakeMo2 f)
+	{
+		// (a third output the lists know already, so a run adds no line to them)
+		f.Mod("Output C", ("OutC.esp", false, []));
+		foreach (var (file, line, with) in new[] { ("modlist.txt", "+Output A", "+Output C\r\n+Output A"), ("plugins.txt", "*OutA.esp", "*OutC.esp\r\n*OutA.esp"), ("loadorder.txt", "OutA.esp", "OutC.esp\r\nOutA.esp") }) {
+			var p = Path.Combine(f.ProfileDir, file);
+			File.WriteAllText(p, File.ReadAllText(p).Replace(line, with, StringComparison.Ordinal));
+		}
+		foreach (var mod in new[] { "Output A", "Output B", "Output C" }) {
+			for (var i = 0; i < 40; ++i) {
+				File.WriteAllText(Path.Combine(f.Mods, mod, $"old {i}.txt"), "old");
+			}
+		}
+		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }), ("pgpatcher", new JsonObject { ["output_mod"] = "Output B" }), ("texgen", new JsonObject { ["output_mod"] = "Output C" }));
+		return f;
+	}
+
+	static List<string> CutOffOrder(FakeMo2 a_f) => [.. new[] { "modlist.txt", "plugins.txt", "loadorder.txt" }.Select(n => Convert.ToHexString(File.ReadAllBytes(Path.Combine(a_f.ProfileDir, n))))];
+
+	// each step of the cut-off runs and the output mod it makes
+	static readonly Dictionary<string, string> CutOffMods = new(StringComparer.Ordinal) { ["landscapefixer"] = "Output A", ["pgpatcher"] = "Output B", ["texgen"] = "Output C" };
+
+	// every order file as before, every output mod whole, byte for byte: all it held before the run or all the run makes of it
+	// (a_old: what it held before, every one of them; a_mayBeNew: the mods that may hold what the run made - the others what they held before)
+	static void CutOffWhole(FakeMo2 a_f, List<string> a_order, string a_when, bool a_old = false, IReadOnlyCollection<string>? a_mayBeNew = null)
+	{
+		Check(CutOffOrder(a_f).SequenceEqual(a_order), a_when + ": the order files byte for byte as before: " + string.Join(" / ", new[] { "modlist.txt", "plugins.txt", "loadorder.txt" }.Select(a_f.Text)));
+		var now = CutOffFiles(a_f);
+		foreach (var mod in new[] { "Output A", "Output B", "Output C" }) {
+			Dictionary<string, string> Of(Dictionary<string, string> a_all) => a_all.Where(p => p.Key.StartsWith(mod + "\\", StringComparison.OrdinalIgnoreCase)).ToDictionary(p => p.Key, p => p.Value);
+			List<string> Off(Dictionary<string, string> a_want) => [.. Of(now).Where(p => Of(a_want).GetValueOrDefault(p.Key) != p.Value).Select(p => p.Key).Concat(Of(a_want).Keys.Except(Of(now).Keys))];
+			var (old, made) = (Off(s_cutOld), Off(s_cutNew));
+			var newAllowed = !a_old && (a_mayBeNew == null || a_mayBeNew.Contains(mod));
+			Check(old.Count == 0 || (newAllowed && made.Count == 0), $"{a_when}: {mod} is whole{(newAllowed ? "" : " and as before")} (not as before: {string.Join(", ", old.Take(3))}; not as made: {string.Join(", ", made.Take(3))})");
+		}
+	}
+
+	static void CutOffSteps()
+	{
+		foreach (var (key, mod, plugin) in new[] { ("landscapefixer", "Output A", "OutA.esp"), ("pgpatcher", "Output B", "OutB.esp"), ("texgen", "Output C", "OutC.esp") }) {
+			StepRegistry.Replace(new FakeStep(key, (ctx, s) => {
+				WriteOutput(ctx, key, mod, plugin);
+				File.Delete(Path.Combine(ctx.Mo2.ModDir(mod), "new.txt"));
+				for (var i = 0; i < 40; ++i) {
+					File.WriteAllText(Path.Combine(ctx.Mo2.ModDir(mod), $"new {i}.txt"), "new");
+					Thread.Sleep(2);
+				}
+			}));
+		}
+	}
+
+	static Process CutOffStart(FakeMo2 a_f, string a_what)
+	{
+		var exe = Path.Combine(AppContext.BaseDirectory, Path.GetFileNameWithoutExtension(typeof(Program).Assembly.Location) + ".exe");
+		var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true };
+		foreach (var a in new[] { CutOffWord, a_what, a_f.SetupFile, a_f.Data }) {
+			psi.ArgumentList.Add(a);
+		}
+		return Process.Start(psi)!;
+	}
+
+	// a_after is counted from where the other process begins its work (it says so in a file); how long it worked, and whether it
+	// was ended from here. One that ended by itself did what it was started for
+	static (TimeSpan Took, bool Ended) CutOff(FakeMo2 a_f, string a_what, TimeSpan a_after)
+	{
+		var begins = Path.Combine(a_f.Root, a_what + " begins");
+		File.Delete(begins);
+		using var p = CutOffStart(a_f, a_what);
+		var ended = false;
+		var sw = Stopwatch.StartNew();
+		try {
+			while (!File.Exists(begins) && !p.WaitForExit(2)) {
+				Check(sw.Elapsed < TimeSpan.FromMinutes(2), "the other process begins its " + a_what);
+			}
+			sw.Restart();
+			ended = !p.WaitForExit(a_after);
+		} finally {
+			if (!p.HasExited) {
+				p.Kill(true);
+			}
+			p.WaitForExit();
+		}
+		Check(ended || p.ExitCode == 0, $"the other process's {a_what} was refused or failed (exit code {p.ExitCode})");
+		return (sw.Elapsed, ended);
+	}
+
+	const string CutOffWord = "-cut-off";
+
+	// the other process: the one thing it was started for, until it ends or is ended
+	static int CutOffChild(string a_what, string a_setup, string a_data)
+	{
+		// (a made-up Mod Organizer of these tests and nothing else, whatever the command line names)
+		var scratch = Path.Combine(Path.GetTempPath(), "Tool Runner tests");
+		if (!Files.IsUnder(a_setup, scratch) || !Files.IsUnder(a_data, scratch)) {
+			Console.WriteLine("not one of the tests' own folders");
+			return 3;
+		}
+		// (and of this very test's: the made-up Mod Organizer beside its data, every folder it reads or writes inside it - a
+		// settings file that sends its profiles or mods elsewhere is refused)
+		var fixture = Path.GetDirectoryName(Path.GetFullPath(a_data))!;
+		bool Ours(string a_exe, string? a_instance)
+		{
+			if (!Files.IsUnder(a_exe, fixture) || a_instance is { Length: > 0 } && !Files.IsUnder(a_instance, fixture)) {
+				return false;
+			}
+			var mo2 = Mo2Instance.Load(a_exe, a_instance);
+			return new[] { mo2.BaseDir, mo2.ModsDir, mo2.ProfilesDir, mo2.OverwriteDir, mo2.DownloadsDir, mo2.GameDir }.All(d => Files.IsUnder(d, fixture));
+		}
+		var setup = Setup.Load(a_setup);
+		if (!Files.IsUnder(fixture, scratch) || !Ours(setup.Mo2Exe, setup.Mo2Instance)) {
+			Console.WriteLine("the setup names a Mod Organizer that is not this test's");
+			return 3;
+		}
+		// (a command before or after the run reaches whatever it names - this test's setup has none, so one is never run here)
+		if (setup.BeforeRun.Count > 0 || setup.AfterRun.Count > 0) {
+			Console.WriteLine("the setup runs commands of its own");
+			return 3;
+		}
+		CutOffSteps();
+		var j = a_what == "run" ? null : Journal.All(Runner.RunsDir(a_data)).First();
+		if (j != null && !Ours(j.Mo2Exe, j.Mo2Instance)) {
+			Console.WriteLine("the run's record names a Mod Organizer that is not this test's");
+			return 3;
+		}
+		File.WriteAllText(Path.Combine(Path.GetDirectoryName(a_data)!, a_what + " begins"), "");
+		var state = (j == null ? Runner.Run(new RunRequest(a_setup, a_data)) : a_what == "undo" ? Runner.Undo(j) : Runner.Restore(j)).State;
+		return state is RunState.Finished or RunState.Restored ? 0 : 1;
+	}
+
 	// the stand-in for ACMOS Road Generator: every terrain texture of -l: painted into -o:, and the log ACMOS writes beside itself
 	// (naming the folder it was given)
 	static int FakeAcmos(string[] a_args)
@@ -6035,6 +7295,122 @@ public static class Program
 		return 0;
 	}
 
+	// the stand-in for AnvilLOD and TreeLODGen: what it was told, kept beside the files it makes (--files, --exit and --quiet come
+	// from the step's extra arguments)
+	static int FakeLodTool(string[] a_args)
+	{
+		string After(string a_name, string a_else) => Array.IndexOf(a_args, a_name) is >= 0 and var i ? a_args[i + 1] : a_else;
+		var outDir = After("--output", "");
+		if (!Files.IsUnder(outDir, Path.Combine(Path.GetTempPath(), "Tool Runner tests"))) {
+			Console.WriteLine("not one of the tests' own folders: " + outDir);
+			return 3;
+		}
+		Directory.CreateDirectory(outDir);
+		for (var i = 0; i < int.Parse(After("--files", "3"), System.Globalization.CultureInfo.InvariantCulture); ++i) {
+			File.WriteAllText(Path.Combine(outDir, $"tree {i}.nif"), "made");
+		}
+		File.WriteAllText(Path.Combine(outDir, "told.txt"), string.Join("|", a_args));
+		if (!a_args.Contains("--quiet")) {
+			File.WriteAllText(Path.Combine(outDir, "TreeLODGen_report.csv"), "tree,model");
+		}
+		Console.WriteLine("Done in 1 s");
+		return int.Parse(After("--exit", "0"), System.Globalization.CultureInfo.InvariantCulture);
+	}
+
+	// the two LOD tools that run as a command: what the setup says reaches them, what they make is judged, the rest stays off
+	static void T_TheCommandLineLodToolsGetWhatTheSetupSays()
+	{
+		using var f = new FakeMo2();
+		var standIn = Path.Combine(AppContext.BaseDirectory, Path.GetFileNameWithoutExtension(typeof(Program).Assembly.Location) + ".exe");
+		f.Mod("LOD Output");
+		var outDir = Path.Combine(f.Mods, "LOD Output");
+		string Told() => File.ReadAllText(Path.Combine(outDir, "told.txt"));
+		JsonObject Settings(params (string Key, JsonNode Value)[] a_more)
+		{
+			var o = new JsonObject { ["exe"] = standIn, ["output_mod"] = "LOD Output", ["dyndolod"] = Path.Combine(f.Root, "DynDOLOD"), ["min_files"] = 3 };
+			foreach (var (k, v) in a_more) {
+				o[k] = v;
+			}
+			return o;
+		}
+		f.WriteSetup(("anvillod", Settings()), ("treelodgen", Settings()));
+		RunContext Ran(IStep a_step, JsonObject a_settings)
+		{
+			var ctx = StepContext(f, a_step.Key);
+			try {
+				a_step.Run(ctx, new StepSettings(a_settings));
+			} finally {
+				ctx.Log.Dispose();
+				// (the step alone: no run's end lets go of the programs it started)
+				ctx.Control.ReleaseOwned();
+			}
+			return ctx;
+		}
+		var anvil = Ran(new AnvilLodStep(), Settings(("replaces", new JsonArray("Replaced"))));
+		Check(Told().StartsWith("generate|--mo2|" + f.Instance, StringComparison.OrdinalIgnoreCase) && Told().Contains("|--profile|Test|--dyndolod|" + Path.Combine(f.Root, "DynDOLOD") + "|--preset|high|", StringComparison.Ordinal),
+			"AnvilLOD is told the instance, the profile, the rules and its own usual preset: " + Told());
+		Check(!Told().Contains("--skse-dll", StringComparison.Ordinal), "which of its SKSE plugins goes in is AnvilLOD's to read off the game");
+		Check(anvil.PendingEnable.Contains("LOD Output") && anvil.Journal.Retire.Contains("Replaced"), "its output goes on, the one it replaces stays off");
+		Ran(new AnvilLodStep(), Settings(("skse_dll", "17"), ("preset", "low"), ("extra_args", new JsonArray("--candles"))));
+		Check(Told().Contains("|--preset|low|", StringComparison.Ordinal) && Told().Contains("|--skse-dll|17|--candles", StringComparison.Ordinal), "what the player set goes along, the extra arguments last: " + Told());
+		Check(Thrown<StepFailedException>(() => Ran(new AnvilLodStep(), Settings(("min_files", 50))), "too few files").Message.Contains("came out with", StringComparison.Ordinal), "fewer files than the step wants is a failure");
+		Check(Thrown<StepFailedException>(() => Ran(new AnvilLodStep(), Settings(("extra_args", new JsonArray("--exit", "2")))), "an error").Message.Contains("exit code 2", StringComparison.Ordinal), "and so is an exit code");
+
+		var trees = Ran(new TreeLodGenStep(), Settings(("extra_args", new JsonArray("--only", "pine"))));
+		Check(Told().StartsWith("--mo2|" + f.Instance, StringComparison.OrdinalIgnoreCase) && Told().Contains("|--no-pause|--dyndolod|", StringComparison.Ordinal) && Told().EndsWith("|--only|pine", StringComparison.Ordinal),
+			"TreeLODGen is told the same, and never waits for a key: " + Told());
+		Check(trees.PendingEnable.Contains("LOD Output"), "its output goes on");
+		Check(Thrown<StepFailedException>(() => Ran(new TreeLodGenStep(), Settings(("extra_args", new JsonArray("--exit", "1")))), "an error").Message.Contains("exit code 1", StringComparison.Ordinal), "an exit code fails it");
+		Check(Thrown<StepFailedException>(() => Ran(new TreeLodGenStep(), Settings(("extra_args", new JsonArray("--quiet")))), "no report").Message.Contains("no new report", StringComparison.Ordinal), "no report of this run fails it");
+	}
+
+	// what the DynDOLOD family can be told before a run: its window's mode, an old folder underneath, the preset
+	static void T_DynDolodsFolderAndPresetAreReadBeforeARun()
+	{
+		using var f = new FakeMo2();
+		var root = Path.Combine(f.Root, "DynDOLOD");
+		var ini = Path.Combine(root, "Edit Scripts", "DynDOLOD", "DynDOLOD_SSE.ini");
+		var exe = Path.Combine(root, "DynDOLODx64.exe");
+		var preset = Path.Combine(root, "My preset.ini");
+		Directory.CreateDirectory(Path.GetDirectoryName(ini)!);
+		File.WriteAllText(exe, "");
+		File.WriteAllText(ini, "[DynDOLOD]\r\nExpert=0\r\n");
+		var mo2Ini = Path.Combine(f.Instance, "ModOrganizer.ini");
+		File.WriteAllText(mo2Ini, File.ReadAllText(mo2Ini).Replace("size=1\r\n", "size=2\r\n2\\title=DynDOLOD\r\n2\\binary=" + exe.Replace('\\', '/') + "\r\n2\\arguments=\r\n", StringComparison.Ordinal));
+		var settings = new JsonObject { ["executable"] = "DynDOLOD", ["output_dir"] = Path.Combine(root, "DynDOLOD_Output"), ["output_mod"] = "Output A", ["no_terrain_underside"] = true, ["preset"] = preset };
+		f.WriteSetup(("dyndolod", settings));
+		string Found(IStep a_step, JsonObject a_settings) => string.Join(" | ", a_step.Check(new CheckContext { Setup = Setup.Load(f.SetupFile), Mo2 = Mo2Instance.Load(f.Exe, f.Instance), Profile = ProfileOf(f) },
+			new StepSettings(a_settings)).Where(i => i.Blocking).Select(i => RunnerErrors.Find(i.Text)?.Code + " " + i.Text));
+		var first = Found(new DynDolodStep(), settings);
+		Check(first.Contains("TR-309", StringComparison.Ordinal) && first.Contains("TR-315", StringComparison.Ordinal) && !first.Contains("TR-313", StringComparison.Ordinal), "its wizard, and a preset that is not there: " + first);
+		File.WriteAllText(ini, "[DynDOLOD]\r\nExpert=1\r\n");
+		File.WriteAllBytes(preset, Encoding.Latin1.GetBytes("[Preset]\r\nName=Forêt\r\nDoTerrainUnderside= 1 \r\nUltraTreeLOD=0\r\n"));
+		Equal("", Found(new DynDolodStep(), settings), "Expert mode and the preset there: nothing to say");
+		var logs = Path.Combine(root, "Logs");
+		Directory.CreateDirectory(logs);
+		File.WriteAllText(Path.Combine(logs, "DynDOLOD_SSE_log.txt"), "an older version's");
+		File.SetLastWriteTimeUtc(Path.Combine(logs, "DynDOLOD_SSE_log.txt"), DateTime.UtcNow.AddDays(-30));
+		Check(Found(new DynDolodStep(), settings).StartsWith("TR-313", StringComparison.Ordinal), "a program newer than every log beside it was unpacked over an older one");
+		File.SetLastWriteTimeUtc(exe, DateTime.UtcNow.AddDays(-60));
+		Equal("", Found(new DynDolodStep(), settings), "a log of its own since: the folder is right");
+
+		var tree = new JsonObject { ["exe"] = exe, ["output_mod"] = "Output A", ["preset"] = preset };
+		Check(Found(new TreeLodGenStep(), tree).StartsWith("TR-314", StringComparison.Ordinal), "a preset without Ultra tree LOD would leave TreeLODGen's models unused");
+
+		// the terrain underside: off in the preset for the run, its accented letters and line ends as they were, and back after it
+		var ctx = StepContext(f, "dyndolod");
+		using var log = ctx.Log;
+		DynDolodStep.UndersideOff(ctx, preset);
+		Equal("[Preset]\r\nName=Forêt\r\nDoTerrainUnderside=0\r\nUltraTreeLOD=0\r\n", Encoding.Latin1.GetString(File.ReadAllBytes(preset)), "only that one value changed");
+		Equal(0, StepKit.PutFilesBack(ctx).Count, "the player's preset goes back");
+		Check(Encoding.Latin1.GetString(File.ReadAllBytes(preset)).Contains("DoTerrainUnderside= 1 ", StringComparison.Ordinal), "as it was");
+		File.WriteAllText(preset, "[Preset]\r\nUltraTreeLOD=1\r\n");
+		Equal("TR-423", RunnerErrors.Find(Thrown<StepFailedException>(() => DynDolodStep.UndersideOff(ctx, preset), "a preset that never says").Message)?.Code, "a preset that does not say stops the step");
+		Equal("", Found(new TreeLodGenStep(), tree), "Ultra tree LOD in the preset: nothing to say");
+		File.WriteAllText(mo2Ini, File.ReadAllText(mo2Ini) + "mod_directory=" + Path.Combine(f.Root, "Other mods").Replace('\\', '/') + "\r\n");
+		Check(Found(new TreeLodGenStep(), tree).StartsWith("TR-333", StringComparison.Ordinal), "mods kept outside the base folder: TreeLODGen would find none, and it is said before the run");
+	}
+
 	// real runs ticked xLODGen's LOD levels, the first list in its options, instead of its worldspaces
 	static void T_TheWorldspaceListIsTheOneWithNames()
 	{
@@ -6044,6 +7420,10 @@ public static class Program
 		Equal<int?>(0, XLodGenStep.PickWorldspaces([worlds, levels]), "whichever comes first");
 		Equal<int?>(null, XLodGenStep.PickWorldspaces([levels]), "numbers only: no worldspace list yet");
 		Equal<int?>(null, XLodGenStep.PickWorldspaces([]), "no list at all");
+		Equal("Tamreil, Gone", string.Join(", ", CheckList.NotOffered(["Tamreil", "markarthworld", "Gone"], worlds)), "a name the tool does not offer is found, whatever its letters' case");
+		Equal(0, CheckList.NotOffered(["Gone", "All"], worlds).Count, "all asks for no name");
+		Equal(0, CheckList.NotOffered([], worlds).Count, "nor does an empty setting");
+		Equal("TR-437", RunnerErrors.Find("xLODGen offers none of the worldspaces this step is set to: Gone")?.Code, "with what to do about it");
 	}
 
 	static void T_SynthesisLoadingErrorIsNotAFailure()
@@ -6089,7 +7469,7 @@ public static class Program
 	}
 
 	// the room a run needs is the forecast's alone: an old setup's flat floor ("minFreeGb") no longer stops a start
-	static void T_LowDiskRefused()
+	static void T_AnOldFlatDiskFloorStopsNoStart()
 	{
 		using var f = new FakeMo2();
 		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => { }));
@@ -6497,7 +7877,7 @@ public static class Program
 			HiddenDesktop.OnPlayersDesktop = pids => pids.Count > 0 ? [(nint)1] : [];
 			using (var leaky = new HiddenDesktop("Tool-Runner-test-b")) {
 				using var p = leaky.Start(ping, Path.GetTempPath());
-				// (up to 20 s: the suite runs at Idle priority beside other builds, where the guard's look can be late; the tool
+				// (up to 20 s: the suite may run on a PC busy with other builds, where the guard's look can be late; the tool
 				// itself would run 30 s, so an end inside 20 s is still the guard's)
 				var sw = Stopwatch.StartNew();
 				while (!p.HasExited && sw.Elapsed < TimeSpan.FromSeconds(20)) {
@@ -6663,37 +8043,6 @@ public static class Program
 		Check(!Brand.Made("Save9 - Lydia"), "a player's save");
 		Check(!Brand.Made(Brand.Name + "clean save"), "only the name followed by \" - \"");
 		Check(Brand.AllNames.First() == Brand.Name && Brand.AllNames.Contains("MO2 Tool Runner"), "both names known, the new one first");
-	}
-
-	// runs at a set time are gone: only a task an older version made is recognised, and removed
-	static void T_OldTimedRunsAreClearedAway()
-	{
-		Check(Schedule.IsOurs("Tool Runner - Bottled Shaders 1A2B3C"), "a task of ours");
-		Check(Schedule.IsOurs("\\MO2 Tool Runner - Bottled Shaders 1A2B3C"), "one made under the old name");
-		Check(!Schedule.IsOurs("MicrosoftEdgeUpdateTaskMachineCore"), "anyone else's task");
-		Check(!Schedule.IsOurs("MO2 Tool Runner"), "only the name followed by \" - \"");
-		Check(Schedule.IsOurs("mo2 tool runner - Bottled 1A2B3C"), "any case");
-		Check(Schedule.StartsOurs("<Exec><Command>\"C:\\Some Folder\\MO2 Tool Runner.exe\"</Command></Exec>"), "a task starting the old program");
-		Check(Schedule.StartsOurs("<Exec><Command>C:\\x\\Tool Runner.exe</Command></Exec>"), "or the new one");
-		Check(!Schedule.StartsOurs("<Exec><Command>cmd.exe</Command></Exec>"), "a task of the player's own that only shares the name");
-		// Windows itself, only where asked (harmless tasks a year ahead, removed at once)
-		if (Environment.GetEnvironmentVariable("ToolRunnerScheduleProbe") != "1") {
-			return;
-		}
-		const string probe = "MO2 Tool Runner - zz offline leftover", theirs = "MO2 Tool Runner - zz offline not ours";
-		// what is tested is which task goes, never how fast Windows answers: a PC busy with other work took over 30 s
-		var limit = Schedule.Limit;
-		Schedule.Limit = TimeSpan.FromMinutes(3);
-		try {
-			Check(Schedule.AddProbe(probe) && Schedule.Exists(probe), "a leftover task made");
-			Check(Schedule.AddProbe(theirs, "cmd.exe") && Schedule.Exists(theirs), "a same-named task of the player's made");
-			Check(Schedule.RemoveLeftovers(n => n == probe || n == theirs).SequenceEqual([probe]), "only ours is removed");
-			Check(!Schedule.Exists(probe) && Schedule.Exists(theirs), "Windows no longer has ours, still has theirs");
-		} finally {
-			Schedule.DeleteProbe(probe);
-			Schedule.DeleteProbe(theirs);
-			Schedule.Limit = limit;
-		}
 	}
 
 	// The data kept in Windows' app-data folder - copied whole, its paths repointed, the old folder gone; never
@@ -6876,6 +8225,20 @@ public static class Program
 			Throws<InvalidOperationException>(() => DataFolder.MoveTo(from14, to14), "a published copy that also holds another's file");
 			Check(File.Exists(Path.Combine(to14, "theirs.txt")) && !File.Exists(Path.Combine(to14, "Setups", "S.json")) && File.Exists(Path.Combine(from14, "Setups", "S.json")),
 				"its own copy is gone, the other file stays, the data is where it was");
+			// the same copy, its mark held by another program at the start: the folder the move started from still holds the data
+			var appHeld = Path.Combine(root, "appdata held");
+			var fromHeld = Path.Combine(root, "beside held", Brand.Name + " Data");
+			var toHeld = Path.Combine(appHeld, Brand.Name);
+			Directory.CreateDirectory(Path.Combine(fromHeld, "Setups"));
+			File.WriteAllText(Path.Combine(fromHeld, "Setups", "S.json"), "{}");
+			Directory.CreateDirectory(Path.Combine(toHeld, "Setups"));
+			File.WriteAllText(Path.Combine(toHeld, "Setups", "S.json"), "{}");
+			File.WriteAllText(Path.Combine(toHeld, ".renamed from.txt"), fromHeld);
+			using (new FileStream(Path.Combine(toHeld, ".renamed from.txt"), FileMode.Open, FileAccess.Read, FileShare.None)) {
+				Equal(fromHeld, DataFolder.Adopt(appHeld, "", null, [fromHeld]), "the copy is not taken while its mark cannot be read");
+				Equal(toHeld, DataFolder.Adopt(appHeld, "", null, [Path.Combine(root, "nothing here")]), "with no such folder the one there is the data");
+			}
+			Equal(fromHeld, DataFolder.Adopt(appHeld, ""), "read, the mark says the same");
 			// a "(being copied)" folder that holds someone else's files is not this move's: the move waits for it, the files stay
 			var from11 = Path.Combine(root, "beside 11", Brand.Name + " Data");
 			var to11 = Path.Combine(root, "appdata 11", Brand.Name);
@@ -7401,6 +8764,39 @@ public static class Program
 		}
 	}
 
+	// the check asked for by hand says whatever a start would be refused for: a fault of the setup itself, and a folder on a drive
+	// that is not there
+	static void T_TheCheckSaysWhatAStartWouldRefuse()
+	{
+		using var f = new FakeMo2();
+		StepRegistry.Replace(new FakeStep("synthesis", (ctx, s) => WriteOutput(ctx, "synthesis", "Output A", "OutA.esp")));
+		var setup = f.WriteSetup(("synthesis", new JsonObject { ["output_mod"] = "Output A" }));
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		Equal(0, Preflight.Whole(setup, mo2).Count(i => i.Blocking), "a right setup: " + string.Join("; ", Preflight.Whole(setup, mo2).Where(i => i.Blocking).Select(i => i.Text)));
+		var gone = Enumerable.Range('D', 23).Reverse().Select(c => $"{(char)c}:\\").First(d => !Directory.Exists(d));
+		foreach (var (key, value, code) in new[] { ("backups", "", "TR-111"), ("backups", gone + "Backups", "TR-220"), ("scratch", gone + "Scratch", "TR-220"), ("name", "..\\x", "") }) {
+			var keep = setup.Root[key]?.DeepClone();
+			setup.Root[key] = value;
+			setup.Save();
+			var stops = Preflight.Whole(setup, mo2).Where(i => i.Blocking).Select(i => i.Text).ToList();
+			var start = Runner.CheckStart(new RunRequest(f.SetupFile, f.Data));
+			Check(stops.Count > 0 && !start.Starts && stops.Contains(start.Refusals[0].Text), $"{key} = \"{value}\": the check says it as the start does: {string.Join("; ", stops)} / {start.Why}");
+			Check(code == "" || RunnerErrors.Find(stops[0])?.Code == code, $"{key} = \"{value}\": with what to do: {stops[0]}");
+			setup.Root[key] = keep;
+		}
+		// a profile that is gone, and none named: the preview says it as the check does, never in Windows' words
+		foreach (var (name, code) in new[] { ("No such profile", "TR-201"), ("", "TR-111") }) {
+			setup.Root["mo2"]!["profile"] = name;
+			var said = "";
+			try {
+				RunPreview.Build(setup, mo2, [.. setup.EnabledSteps]);
+			} catch (FileNotFoundException e) {
+				said = e.Message;
+			}
+			Equal(code, RunnerErrors.Find(said)?.Code, $"the preview of a setup with the profile \"{name}\": {said}");
+		}
+	}
+
 	static void T_PrecheckCarriesThePcChecks()
 	{
 		using var f = new FakeMo2();
@@ -7450,7 +8846,7 @@ public static class Program
 		// a step's output folder deep down is warned about too
 		var deepOut = Path.Combine(f.Root, new string('o', SystemChecks.LongFolder));
 		var withOut = f.WriteSetup(("pandora", new JsonObject { ["output_dir"] = deepOut }));
-		Check(Preflight.Run(withOut, mo2, []).Any(i => i.Text.Contains(deepOut, StringComparison.Ordinal)), "a step's output folder is checked for its length");
+		Check(Preflight.Run(withOut, mo2, ["pandora"]).Any(i => i.Text.Contains(deepOut, StringComparison.Ordinal)), "a step's output folder is checked for its length");
 	}
 
 	// a blocking PC check refuses the run before anything is touched
@@ -7577,6 +8973,18 @@ public static class Program
 			}
 			foreach (var fill in new[] { "BannerBad", "GuidedFill", "HoverFill" }) {
 				Need("text on " + fill, C("Text"), C(fill), 4.5);
+			}
+			// a picked row is the quieter accent laid over what is behind it, stronger under the pointer and while it is pressed
+			string Over(string a_back, double a_part)
+			{
+				var (top, under) = (Convert.FromHexString(C("AccentDim").TrimStart('#')[^6..]), Convert.FromHexString(C(a_back).TrimStart('#')[^6..]));
+				return "#" + Convert.ToHexString([.. top.Zip(under, (x, y) => (byte)Math.Round(x * a_part + y * (1 - a_part)))]);
+			}
+			foreach (var back in new[] { "Panel", "Panel2" }) {
+				foreach (var part in ToolRunner.App.Theme.SelectedRow.Values.Distinct()) {
+					Need($"text on a picked row of {back}, {part} strong", C("Text"), Over(back, part), 4.5);
+				}
+				Need("a picked row beside the others on " + back, Over(back, 0.55), C(back), 1.25);
 			}
 			foreach (var (a, b) in new[] { ("Good", "Warn"), ("Warn", "Bad"), ("Good", "Bad") }) {
 				var d = Math.Abs(Hue(C(a)) - Hue(C(b)));
@@ -8218,7 +9626,7 @@ public static class Program
 		var lines = ToolErrors.Simple("DynDOLOD", StepState.Failed, "Out of memory", mem);
 		Equal(4, lines.Count, "what, what to do, help, the tool's words: " + string.Join(" | ", lines));
 		Check(lines[0] == "DynDOLOD did not finish: " + mem!.What && lines[1].StartsWith("What to do: ", StringComparison.Ordinal) &&
-			lines[2] == "Help: https://dyndolod.info/FAQ" && lines[3] == "The tool's own words: Out of memory", "the lines in order");
+			lines[2] == "Help: https://dyndolod.info/FAQ" && lines[3] == "The tool's words: Out of memory", "the lines in order");
 		var plain = ToolErrors.Simple("TexGen", StepState.Failed, "the tool crashed", null);
 		Check(plain.Count == 2 && plain[0] == "TexGen did not finish: the tool crashed" && plain[1].Contains("detailed log", StringComparison.Ordinal), "an unknown error points to the detailed log");
 		Equal("TexGen was stopped.", ToolErrors.Simple("TexGen", StepState.Stopped, "cancelled", mem).Single(), "a stop is only a stop");
@@ -8283,6 +9691,13 @@ public static class Program
 				box.AppendLines(new string('x', 160_000) + "\n");
 				box.KeepLast(150_000);
 				Check(box.Document.Blocks.Count == 1 && box.Text.TrimEnd('\n').Length == 160_000, $"a line over the budget is kept alone and whole ({box.Document.Blocks.Count} lines, {box.Length} characters)");
+				// the widest line gone with the cut: the page is no wider than what is left needs
+				box.Clear();
+				box.AppendLines(new string('w', 5000) + "\n");
+				Check(box.Document.PageWidth > 10_000, $"as wide as its widest line ({box.Document.PageWidth})");
+				box.AppendLines(string.Concat(Enumerable.Repeat("a short line\n", 12_000)));
+				box.KeepLast(150_000);
+				Check(double.IsNaN(box.Document.PageWidth) || box.Document.PageWidth < 1000, $"and back once that line went ({box.Document.PageWidth})");
 				Console.WriteLine($"      9,000 lines added and cut in {took.TotalMilliseconds:0} ms");
 			} catch (Exception e) {
 				failed = e;
@@ -8308,6 +9723,11 @@ public static class Program
 		Equal("Bad", ToolRunner.App.LogView.BrushKey("21:00  !!! The game shows a message box this run cannot answer"), "what goes off plan (simple)");
 		Equal("Good", ToolRunner.App.LogView.BrushKey("21:00  a line that says ! somewhere"), "a mark only counts right after the time");
 		Equal("Text", ToolRunner.App.LogView.BrushKey(""), "an empty line has no color of its own");
+		// the log's page: the view's width while every line fits it, else wide enough for the longest line
+		Check(double.IsNaN(ToolRunner.App.LogView.PageWidthFor(false, 80, 8, 700)), "short lines: no sideways bar");
+		Check(ToolRunner.App.LogView.PageWidthFor(false, 120, 8, 700) is >= 976 and < 1400, "a line past the edge widens the page past it");
+		Check(double.IsNaN(ToolRunner.App.LogView.PageWidthFor(true, 5000, 8, 700)), "wrapped lines stay in the view");
+		Equal(7, ToolRunner.App.LogView.Cells("ab \u4f60\u597d"), "wide letters count as two");
 	}
 
 	static void T_FailedRunsSimpleLogSaysWhatToDo()
@@ -8331,8 +9751,12 @@ public static class Program
 		Check(simple.Any(l => l.Contains(" finished in ", StringComparison.Ordinal)), "the first step's end: " + all);
 		Check(simple.Any(l => l == "PGPatcher did not finish: A plugin needs a master plugin that is not loaded."), "the failure in plain words: " + all);
 		Check(simple.Any(l => l.StartsWith("What to do: Install and tick the missing master", StringComparison.Ordinal)), "what to do: " + all);
-		Check(simple.Any(l => l == "The tool's own words: PGPatcher.esp requires master Gone.esm"), "the tool's own words: " + all);
+		Check(simple.Any(l => l == "The tool's words: PGPatcher.esp requires master Gone.esm"), "the tool's own words: " + all);
 		Check(simple[^1].StartsWith("Failed: stopped at PGPatcher", StringComparison.Ordinal), "the verdict last: " + all);
+		// a note that opens with the step's name is not said under it a second time
+		StepRegistry.Replace(new FakeStep("pgpatcher", (ctx, s) => throw new StepFailedException("PGPatcher: its window said no")));
+		var named = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Check(named.Verdict.StartsWith("stopped at PGPatcher: its window said no - ", StringComparison.Ordinal), "the step named once: " + named.Verdict);
 		// the summary above the verdict: its title and why the run ended in red, what to do in yellow, its other rows as planned
 		Check(marked.Any(l => l.StartsWith("!!! Stopped by a problem after ", StringComparison.Ordinal)) && marked.Any(l => l.StartsWith("!!!   Why: PGPatcher", StringComparison.Ordinal)),
 			"the summary says how the run ended in red: " + all);
@@ -8452,14 +9876,14 @@ public static class Program
 		var said = new List<(string, bool)>();
 		ToolRunner.App.A11y.Heard = (t, i) => said.Add((t, i));
 		try {
-			ToolRunner.App.A11y.Say(null!, "Your turn in the game", true);
+			ToolRunner.App.A11y.Say(null!, "To do in the game", true);
 			ToolRunner.App.A11y.Say(null!, "   ");
 			ToolRunner.App.A11y.Say(null!, new string('x', 900));
 		} finally {
 			ToolRunner.App.A11y.Heard = null;
 		}
 		Equal(2, said.Count, "blank text is never said");
-		Check(said[0].Item2 && said[0].Item1 == "Your turn in the game", "an important line as important");
+		Check(said[0].Item2 && said[0].Item1 == "To do in the game", "an important line as important");
 		Check(said[1].Item1.Length < 620, "a long text is cut for the reader");
 	}
 
@@ -8493,6 +9917,10 @@ public static class Program
 	{
 		Check(DataRemoval.Make(a_f.Data, true).Remove.Contains(a_work, StringComparer.OrdinalIgnoreCase), "its ProgramData work folder goes too");
 		Check(!DataRemoval.Make(a_f.Data, true).Remove.Any(p => p.EndsWith("not there", StringComparison.Ordinal)), "a work folder that does not exist is not listed");
+		var store = Path.Combine(a_setupsDir, Setup.StoreNames[0]);
+		File.WriteAllText(store, "{ cut o");
+		Equal(null, DataRemoval.Make(a_f.Data, true).Refused, "a damaged file of the program's beside the setups stops no removal");
+		File.Delete(store);
 		// a setup deleted since: its run record still names its backup, which goes too - a record pointing at a folder not named
 		// like a run backup removes nothing
 		var goneBackup = Path.Combine(a_setup.BackupDir, "2026-10-30 19-00-00 Gone Setup");
@@ -8555,20 +9983,24 @@ public static class Program
 	// everywhere (paths included) - and a name inside an ordinary word is left alone
 	static void T_BugReportMasksThePlayersNames()
 	{
-		var names = new List<(string, string)> { ("Sam-PC", "<this PC>"), ("Sam", "<you>") };
-		Equal(@"C:\Users\<you>\Documents on <this PC>; Samland stays", BugReport.Mask(@"C:\Users\sam\Documents on SAM-PC; Samland stays", names), "whole names, any case");
+		var names = new List<(string, string)> { ("Sam-PC", "<this PC>"), ("Sam", "<player>") };
+		Equal(@"C:\Users\<player>\Documents on <this PC>; Samland stays", BugReport.Mask(@"C:\Users\sam\Documents on SAM-PC; Samland stays", names), "whole names, any case");
 		var realFolder = BugReport.UserFolder;
 		try {
 			// a short user name is never in the names list, but its user folder is masked in every way a path is written
 			BugReport.UserFolder = @"C:\Users\Li";
-			Equal(@"<your user folder>\x, <your user folder>\\y, <your user folder>/z, C:\Users\Lisa stays",
+			Equal(@"<user folder>\x, <user folder>\\y, <user folder>/z, C:\Users\Lisa stays",
 				BugReport.Mask(@"C:\Users\Li\x, C:\\Users\\Li\\y, C:/Users/Li/z, C:\Users\Lisa stays", []), "the user folder, however short its name");
 		} finally {
 			BugReport.UserFolder = realFolder;
 		}
-		Equal(@"""C:\\Users\\<you>\\x""", BugReport.Mask(@"""C:\\Users\\Jos\u00E9\\x""", [("José", "<you>")]), "a name as a JSON file escapes it");
+		Equal(@"""C:\\Users\\<player>\\x""", BugReport.Mask(@"""C:\\Users\\Jos\u00E9\\x""", [("José", "<player>")]), "a name as a JSON file escapes it");
 		using var f = new FakeMo2();
 		var setup = f.WriteSetup(("pandora", new JsonObject()));
+		Check(BugReport.About("1.0", setup).Contains("  on  Pandora", StringComparison.Ordinal), "a step's switch: " + BugReport.About("1.0", setup));
+		setup.Root["steps"]![0]![Setup.HiddenKey] = true;
+		Check(BugReport.About("1.0", setup).Contains("  hid Pandora", StringComparison.Ordinal), "a hidden step never runs, and the report says it is hidden");
+		setup = f.WriteSetup(("pandora", new JsonObject()));
 		var me = Environment.UserName;
 		var folder = Path.Combine(Runner.RunsDir(f.Data), "2026-11-02 21-00-00 " + setup.Name);
 		Directory.CreateDirectory(folder);
@@ -8592,7 +10024,7 @@ public static class Program
 			}
 			if (e.FullName == "run/log.txt") {
 				// the user folder itself is masked first (a short user name too), so the path reads as the folder's mask
-				var userFolderMasked = text.Contains(@"<your user folder>\Desktop", StringComparison.Ordinal) || text.Contains(@"C:\Users\<you>\Desktop", StringComparison.Ordinal);
+				var userFolderMasked = text.Contains(@"<user folder>\Desktop", StringComparison.Ordinal) || text.Contains(@"C:\Users\<player>\Desktop", StringComparison.Ordinal);
 				Check(userFolderMasked && text.Contains("<this PC>", StringComparison.Ordinal), "the log's path and PC name masked: " + text);
 			}
 			if (e.FullName == "about.txt") {
@@ -8642,13 +10074,13 @@ public static class Program
 	// end of a long one
 	static void T_TheProgramsOwnVersionsCompareNumberByNumber()
 	{
-		Check(ProgramUpdate.IsNewer("1.1.2", "1.2"), "1.2 comes after 1.1.2");
-		Check(ProgramUpdate.IsNewer("1.2.1", "v2.1"), "2.1 comes after 1.2.1");
-		Check(ProgramUpdate.IsNewer("1.0.0.0", "v1.0.1"), "a third number");
-		Check(ProgramUpdate.IsNewer("1.9", "1.10"), "ten comes after nine");
-		Check(!ProgramUpdate.IsNewer("1.1.0.0", "v1.1"), "the same version written two ways");
-		Check(!ProgramUpdate.IsNewer("1.2", "1.1.9"), "an older one");
-		Check(!ProgramUpdate.IsNewer("1.2", "unknown") && !ProgramUpdate.IsNewer("", "1.2"), "a value with no number says nothing");
+		Check(ProgramVersion.IsNewer("1.1.2", "1.2"), "1.2 comes after 1.1.2");
+		Check(ProgramVersion.IsNewer("1.2.1", "v2.1"), "2.1 comes after 1.2.1");
+		Check(ProgramVersion.IsNewer("1.0.0.0", "v1.0.1"), "a third number");
+		Check(ProgramVersion.IsNewer("1.9", "1.10"), "ten comes after nine");
+		Check(!ProgramVersion.IsNewer("1.1.0.0", "v1.1"), "the same version written two ways");
+		Check(!ProgramVersion.IsNewer("1.2", "1.1.9"), "an older one");
+		Check(!ProgramVersion.IsNewer("1.2", "unknown") && !ProgramVersion.IsNewer("", "1.2"), "a value with no number says nothing");
 	}
 
 	// a tool's version is remembered for the very program a step runs: a setup whose step runs another copy of the tool never
@@ -8707,54 +10139,85 @@ public static class Program
 		Equal(0, Runner.PruneBackupsOf(setup, Runner.RunsDir(f.Data), null, 0, RunLog.Null).Count, "0 = keep them all");
 	}
 
-	// a newer version of the program is told at most once a day (one look on the web, then the remembered answer),
-	// a version set aside with "Not now" is not told again but the next newer one is, the switch turns the look off, and a look that
-	// fails stays quiet
-	static void T_ANewVersionIsToldOnceADay()
+	// a log's last lines are cut off its end exactly as splitting the whole text and taking its last lines gives them
+	static void T_ALogsLastLinesAreTheWholeSplitsLast()
 	{
-		var dir = Path.Combine(Path.GetTempPath(), "Tool Runner test new version " + Guid.NewGuid().ToString("N"));
-		var looks = 0;
-		var newest = "1.1";
-		var fail = false;
-		ProgramUpdate.Probe = _ => {
-			++looks;
-			return fail ? throw new System.Net.Http.HttpRequestException("offline") : Task.FromResult("v" + newest);
-		};
+		foreach (var text in new[] { "", "\n", "a", "a\n", "\na", "a\nb\nc", "a\nb\nc\n", "\n\n\n", "x\r\ny\r\n", "one\ntwo\nthree\nfour\nfive\n" }) {
+			foreach (var n in new[] { 1, 2, 3, 5, 300 }) {
+				// (the lines themselves, count included: joined, one empty line and none read the same)
+				Check(text.Split('\n').TakeLast(n).SequenceEqual(InGame.LastLines(text, n)), $"the last {n} line(s) of \"{text.Replace("\n", "\\n", StringComparison.Ordinal)}\"");
+			}
+		}
+	}
+
+	// The ticked mods in the list's order, from one read of the mod list, are exactly the mod order filtered by the states: a mod
+	// switched off, a separator, and a name listed twice (its last line counts) included
+	static void T_TheTickedModsAreTheOrderFilteredByTheStates()
+	{
+		using var f = new FakeMo2();
+		f.Mod("Off Mod");
+		f.Mod("Twice");
+		var modlist = Path.Combine(f.ProfileDir, "modlist.txt");
+		File.WriteAllText(modlist, File.ReadAllText(modlist).Replace("+Base Mod", "-Off Mod\r\n+Twice\r\n*Unmanaged\r\n+Base Mod\r\n-Twice\r\n+Twice", StringComparison.Ordinal));
+		var profile = new Profile(Mo2Instance.Load(f.Exe, f.Instance), "Test", () => false);
+		var states = profile.States();
+		var expected = profile.ModOrder().Where(m => states.TryGetValue(m, out var c) && c == '+').ToList();
+		Equal(string.Join("|", expected), string.Join("|", profile.TickedInOrder()), "the same mods in the same order");
+		Check(!profile.TickedInOrder().Contains("Off Mod") && !profile.TickedInOrder().Contains("Unmanaged"), "a mod switched off and an unmanaged entry are not ticked");
+	}
+
+	// A plugin's masters read once and kept by the file's time and size: a file changed since is read again, and one written in the
+	// last moments is always read again (a second write within the clock's tick of the first can leave both as they were)
+	static void T_APluginsMastersAreKeptUntilItChanges()
+	{
+		var dir = Path.Combine(Path.GetTempPath(), "Tool Runner tests", "masters " + Guid.NewGuid().ToString("N")[..8]);
+		Directory.CreateDirectory(dir);
 		try {
-			var now = new DateTime(2026, 11, 8, 12, 0, 0, DateTimeKind.Utc);
-			string? Ask(string a_current, DateTime a_at) => ProgramUpdate.Newer(dir, a_current, a_at, CancellationToken.None).GetAwaiter().GetResult();
-			Equal("v1.1", Ask("1.0", now), "a newer version is told");
-			Equal(1, looks, "one look on the web");
-			Equal("v1.1", Ask("1.0", now.AddHours(5)), "told again from what was remembered");
-			Equal(1, looks, "no second look within a day");
-			Equal(null, Ask("1.1", now.AddHours(6)), "the version you have is nothing new");
-			ProgramUpdate.SetAside(dir, "v1.1");
-			Equal(null, Ask("1.0", now.AddHours(7)), "a version set aside is not told again");
-			newest = "1.2";
-			Equal("v1.2", Ask("1.0", now.AddDays(1).AddHours(1)), "the next newer one is told after a day");
-			Equal(2, looks, "a day later it looks again");
-			ProgramUpdate.SetOff(dir, true);
-			Equal(null, Ask("1.0", now.AddDays(3)), "the switch turns it off");
-			Equal(2, looks, "switched off, it never looks");
-			ProgramUpdate.SetOff(dir, false);
-			fail = true;
-			Equal(null, Ask("1.0", now.AddDays(4)), "a failed look says nothing");
-			var afterFail = looks;
-			Equal(null, Ask("1.0", now.AddDays(4).AddHours(3)), "still nothing the same day");
-			Equal(afterFail, looks, "a failed look counts as the day's look - never asked again each start");
-			Check(ProgramUpdate.Page.StartsWith("https://", StringComparison.Ordinal), "its download page is a web address");
-			// switched off while a look is out on the web: the look's answer neither undoes the switch nor is told
-			fail = false;
-			newest = "1.3";
-			ProgramUpdate.Probe = _ => {
-				++looks;
-				ProgramUpdate.SetOff(dir, true);
-				return Task.FromResult("v" + newest);
-			};
-			Equal(null, Ask("1.0", now.AddDays(6)), "switched off during the look: nothing told");
-			Check(ProgramUpdate.IsOff(dir), "and the switch stays off");
+			static byte[] Plugin(params string[] a_masters)
+			{
+				var fields = new List<byte>();
+				foreach (var m in a_masters) {
+					var name = System.Text.Encoding.ASCII.GetBytes(m + "\0");
+					fields.AddRange("MAST"u8.ToArray());
+					fields.AddRange(BitConverter.GetBytes((ushort)name.Length));
+					fields.AddRange(name);
+				}
+				var head = new List<byte>("TES4"u8.ToArray());
+				head.AddRange(BitConverter.GetBytes((uint)fields.Count));
+				head.AddRange(new byte[16]);
+				head.AddRange(fields);
+				return [.. head];
+			}
+			var p = Path.Combine(dir, "Patch.esp");
+			File.WriteAllBytes(p, Plugin("Skyrim.esm", "A.esm"));
+			var old = DateTime.UtcNow.AddMinutes(-5);
+			File.SetLastWriteTimeUtc(p, old);
+			Equal("Skyrim.esm|A.esm", string.Join("|", Plugins.Masters(p)), "read");
+			var handed = Plugins.Masters(p);
+			handed.Clear();
+			Equal("Skyrim.esm|A.esm", string.Join("|", Plugins.Masters(p)), "what was kept is not the caller's list to change");
+			// A file written in the last two seconds is read again every time, even at the very time and size it had: a second
+			// write within the clock's tick of the first leaves both as they were. The clock is held still a moment after its time
+			var recent = DateTime.UtcNow.AddMinutes(-1);
+			Plugins.UtcNow = () => recent.AddSeconds(1);
+			try {
+				File.WriteAllBytes(p, Plugin("Skyrim.esm", "A.esm"));
+				File.SetLastWriteTimeUtc(p, recent);
+				Equal("Skyrim.esm|A.esm", string.Join("|", Plugins.Masters(p)), "a recent file read");
+				File.WriteAllBytes(p, Plugin("Skyrim.esm", "B.esm"));
+				File.SetLastWriteTimeUtc(p, recent);
+				Equal("Skyrim.esm|B.esm", string.Join("|", Plugins.Masters(p)), "the same time and size, written a moment ago: read again, never the masters kept");
+			} finally {
+				Plugins.UtcNow = () => DateTime.UtcNow;
+			}
+			File.SetLastWriteTimeUtc(p, old.AddSeconds(1));
+			Equal("Skyrim.esm|B.esm", string.Join("|", Plugins.Masters(p)), "and with another time once settled");
+			File.WriteAllBytes(p, Plugin("Skyrim.esm", "C.esm", "D.esm"));
+			File.SetLastWriteTimeUtc(p, old.AddSeconds(1));
+			Equal("Skyrim.esm|C.esm|D.esm", string.Join("|", Plugins.Masters(p)), "another size is another file, whatever its time");
+			File.Delete(p);
+			Throws<FileNotFoundException>(() => Plugins.Masters(p), "a file that is gone is never answered from what was kept");
 		} finally {
-			ProgramUpdate.Probe = null;
 			try {
 				Directory.Delete(dir, true);
 			} catch (IOException) {
@@ -8762,206 +10225,32 @@ public static class Program
 		}
 	}
 
-	// A new version is taken from the program's own GitHub release and put in place of the one
-	// that runs. The download is checked before anything is replaced (GitHub's check sum of it, plain file names only, the
-	// program inside it at the version asked for), each new file is read back, the old ones are set aside and removed at the
-	// next start, a step that fails takes every step before it back, and the data folder beside the program is no part of it.
-	static void T_ANewVersionIsDownloadedCheckedAndPutInPlace()
+	// what is new, said once at the first start of another version: this version's own lines of the changelog, and the setup keys
+	// read differently since the version before; read off the changelog beside the program
+	static void T_WhatIsNewIsReadOffTheChangelog()
 	{
-		var top = Path.Combine(Path.GetTempPath(), "Tool Runner test install " + Guid.NewGuid().ToString("N"));
-		var program = Path.Combine(top, "program");
-		var data = Path.Combine(program, "Tool Runner Data");
-		var web = Path.Combine(top, "web");
-		Directory.CreateDirectory(Path.Combine(data, "Setups"));
-		Directory.CreateDirectory(web);
-		string MakeZip(string a_name, params (string Name, string Text)[] a_files)
-		{
-			var zip = Path.Combine(web, a_name);
-			File.Delete(zip);
-			using var z = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create);
-			foreach (var (name, text) in a_files) {
-				using var w = new StreamWriter(z.CreateEntry(name).Open());
-				w.Write(text);
-			}
-			return zip;
-		}
-		static string Sha(string a_file)
-		{
-			using var f = File.OpenRead(a_file);
-			return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(f)).ToLowerInvariant();
-		}
-		var exeName = ProgramUpdate.ProgramFile;
-		var good = MakeZip("good.zip", (exeName, "the program, version 1.1"), ("README.txt", "readme 1.1"), ("CHANGELOG.txt", "changes 1.1"));
-		static JsonObject Answer(string a_zip, string? a_sha = null, string? a_url = null, string? a_name = null) => new() {
-			["tag_name"] = "v1.1",
-			["assets"] = new JsonArray(
-				new JsonObject { ["name"] = "Source code.zip", ["browser_download_url"] = $"https://github.com/{ProgramUpdate.GitHubRepo}/archive/v1.1.zip", ["size"] = 5 },
-				// GitHub lists an uploaded "Tool Runner 1.1.zip" under the name it gives it, its space made a dot
-				new JsonObject { ["name"] = a_name ?? $"{Brand.Name.Replace(' ', '.')}.1.1.zip", ["browser_download_url"] = a_url ?? $"https://github.com/{ProgramUpdate.GitHubRepo}/releases/download/v1.1/Tool.Runner.1.1.zip",
-					["size"] = new FileInfo(a_zip).Length, ["digest"] = "sha256:" + (a_sha ?? Sha(a_zip)) }),
-		};
-		var serve = good;
-		ProgramUpdate.AssetProbe = (_, _) => Task.FromResult<Stream>(File.OpenRead(serve));
-		ProgramUpdate.VersionOf = f => File.ReadAllText(f).Contains("version 1.1", StringComparison.Ordinal) ? "1.1.0.0" : "1.0.0.0";
+		var top = Path.Combine(Path.GetTempPath(), "Tool Runner test whats new " + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(top);
 		try {
-			static ProgramUpdate.Release Latest(JsonObject a_answer)
-			{
-				ProgramUpdate.ReleaseProbe = _ => Task.FromResult<JsonObject?>(a_answer);
-				return ProgramUpdate.Latest(CancellationToken.None).GetAwaiter().GetResult();
-			}
-			string Download(ProgramUpdate.Release a_r) => ProgramUpdate.Download(a_r, data, null, CancellationToken.None).GetAwaiter().GetResult();
-			bool NothingLeft() => !Directory.Exists(ProgramUpdate.UpdatesDir(data)) || !Directory.EnumerateFileSystemEntries(ProgramUpdate.UpdatesDir(data)).Any();
-
-			// what is not taken at all
-			Throws<InvalidOperationException>(() => Latest(Answer(good, a_url: "https://example.com/Tool.Runner.1.1.zip")), "a download from anywhere but the program's own repository");
-			Throws<InvalidOperationException>(() => Latest(Answer(good, a_name: "Something else.zip")), "a release without the program's own zip");
-			Throws<InvalidOperationException>(() => Latest([]), "an answer with no release");
-			var noSum = Answer(good);
-			((JsonObject)((JsonArray)noSum["assets"]!)[1]!).Remove("digest");
-			Throws<InvalidOperationException>(() => Latest(noSum), "a download GitHub gives no check sum for: never installed from here");
-			// what is fetched and then refused: nothing of it stays
-			Throws<InvalidOperationException>(() => Download(Latest(Answer(good, a_sha: new string('0', 64)))), "a download whose check sum is not GitHub's");
-			Check(NothingLeft(), "and nothing of it is kept");
-			serve = MakeZip("folder.zip", (exeName, "the program, version 1.1"), ("sub/evil.txt", "x"));
-			Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a zip with a file in a folder");
-			serve = MakeZip("up.zip", (exeName, "the program, version 1.1"), ("..\\evil.txt", "x"));
-			Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a zip with a file that points out of its folder");
-			serve = MakeZip("noexe.zip", ("README.txt", "readme"));
-			Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a zip without the program");
-			serve = MakeZip("other.zip", (exeName, "the program, version 1.0"));
-			Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a program that says it is another version");
-			serve = Path.Combine(web, "nozip.zip");
-			File.WriteAllText(serve, "this is no zip");
-			Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a download that is no zip");
-			// one file twice (as Windows sees names): the second copy would land on the first and on its set-aside copy
-			var twice = MakeZip("twice.zip", (exeName, "the program, version 1.1"), (exeName.ToUpperInvariant(), "the program, version 1.1"));
-			serve = twice;
-			Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a zip holding one file twice");
-			// a download that stops coming is ended, never waited on for good
-			var quietWas = ToolUpdates.FetchQuiet;
-			ToolUpdates.FetchQuiet = TimeSpan.FromMilliseconds(300);
-			ProgramUpdate.AssetProbe = (_, _) => Task.FromResult<Stream>(new SilentStream(7));
-			try {
-				var clock = System.Diagnostics.Stopwatch.StartNew();
-				Throws<System.Net.Http.HttpRequestException>(() => Download(Latest(Answer(good))), "a download that sends a little and then nothing");
-				Check(clock.Elapsed < TimeSpan.FromSeconds(10), $"ended after the quiet stretch, not later ({clock.Elapsed.TotalSeconds:0.0} s)");
-			} finally {
-				ToolUpdates.FetchQuiet = quietWas;
-				ProgramUpdate.AssetProbe = (_, _) => Task.FromResult<Stream>(File.OpenRead(serve));
-			}
-			Check(NothingLeft(), "none of the refused downloads is kept");
-			// the name as it was uploaded is still the program's own download
-			Equal($"{Brand.Name} 1.1.zip", Latest(Answer(good, a_name: $"{Brand.Name} 1.1.zip")).Asset, "a download listed under its name with spaces");
-
-			// the real thing
-			serve = good;
-			var release = Latest(Answer(good));
-			Equal("v1.1", release.Version, "the release's version");
-			Equal($"{Brand.Name.Replace(' ', '.')}.1.1.zip", release.Asset, "the download found under the name GitHub lists, and kept under it");
-			var zip = Download(release);
-			Check(File.Exists(zip) && Path.GetDirectoryName(zip) == ProgramUpdate.UpdatesDir(data) && !File.Exists(zip + ".part"), "the checked download is in the data folder's Updates, whole");
-			File.WriteAllText(Path.Combine(program, exeName), "the program, version 1.0");
-			File.WriteAllText(Path.Combine(program, "README.txt"), "readme 1.0");
-			File.WriteAllText(Path.Combine(data, "Setups", "mine.json"), "{ \"name\": \"mine\" }");
-
-			// a file of the program that cannot be replaced: every step is taken back
-			using (File.Open(Path.Combine(program, "README.txt"), FileMode.Open, FileAccess.Read, FileShare.None)) {
-				Throws<IOException>(() => ProgramUpdate.Install(zip, program, data), "a file held by another program stops the install");
-			}
-			Equal("the program, version 1.0", File.ReadAllText(Path.Combine(program, exeName)), "after a failed install the program is the old one, under its own name");
-			Equal("readme 1.0", File.ReadAllText(Path.Combine(program, "README.txt")), "and so is every other file");
-			Equal("README.txt," + exeName, string.Join(",", Directory.GetFiles(program).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal)), "nothing new and nothing set aside is left beside it");
-
-			// never while a run or a put-back goes
-			using (var held = new ManualResetEventSlim(false))
-			using (var done = new ManualResetEventSlim(false)) {
-				var other = new Thread(() => {
-					using var hold = Runner.HoldIfFree();
-					held.Set();
-					done.Wait();
-				});
-				other.Start();
-				held.Wait();
-				try {
-					Throws<InvalidOperationException>(() => ProgramUpdate.Install(zip, program, data), "an install beside a run");
-				} finally {
-					done.Set();
-					other.Join();
-				}
-			}
-			Equal("the program, version 1.0", File.ReadAllText(Path.Combine(program, exeName)), "and nothing was touched");
-
-			// a zip holding one file twice is refused before anything is written
-			Throws<InvalidOperationException>(() => ProgramUpdate.Install(twice, program, data), "an install of a zip holding one file twice");
-			Equal("README.txt," + exeName, string.Join(",", Directory.GetFiles(program).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal)), "and nothing was written or set aside");
-
-			var started = ProgramUpdate.Install(zip, program, data);
-			Equal(Path.Combine(program, exeName), started, "the program to start again");
-			Equal("the program, version 1.1", File.ReadAllText(started), "the new program is in place");
-			Equal("readme 1.1", File.ReadAllText(Path.Combine(program, "README.txt")), "with its other files");
-			Equal("changes 1.1", File.ReadAllText(Path.Combine(program, "CHANGELOG.txt")), "a file the old version did not have too");
-			var oldExe = Path.Combine(program, Path.GetFileNameWithoutExtension(exeName) + " (old).exe");
-			Equal("the program, version 1.0", File.ReadAllText(oldExe), "the old program is set aside, not written over");
-			Check(File.Exists(Path.Combine(program, "README (old).txt")) && Directory.GetFiles(program, "*.new").Length == 0, "and so is each file it replaced; nothing half written is left");
-			Equal("{ \"name\": \"mine\" }", File.ReadAllText(Path.Combine(data, "Setups", "mine.json")), "the data folder beside the program was not touched");
-
-			// never beside a run, a put-back or another install (the lock Install takes): nothing removed, the record kept
-			using (var held = new ManualResetEventSlim(false))
-			using (var done = new ManualResetEventSlim(false)) {
-				var other = new Thread(() => {
-					using var hold = Runner.HoldIfFree();
-					held.Set();
-					done.Wait();
-				});
-				other.Start();
-				held.Wait();
-				try {
-					ProgramUpdate.CleanUp(data);
-				} finally {
-					done.Set();
-					other.Join();
-				}
-			}
-			Check(File.Exists(oldExe) && File.Exists(Path.Combine(program, "README (old).txt")) && File.Exists(zip), "a clean-up while the lock is held elsewhere removes nothing and keeps its record");
-
-			// the next start clears what the install set aside - one that will not go yet stays on record for the start after
-			using (File.Open(oldExe, FileMode.Open, FileAccess.Read, FileShare.None)) {
-				ProgramUpdate.CleanUp(data);
-			}
-			Check(File.Exists(oldExe) && !File.Exists(Path.Combine(program, "README (old).txt")) && !File.Exists(zip), "the first clean-up takes what it can (the old program is still ending)");
-			ProgramUpdate.CleanUp(data);
-			Check(!File.Exists(oldExe) && NothingLeft(), "the next takes the rest, and its own record");
-			// a record that names a file in a folder that holds no copy of this program removes nothing there
-			var elsewhere = Path.Combine(top, "elsewhere");
-			Directory.CreateDirectory(elsewhere);
-			var notMine = Path.Combine(elsewhere, "Notes (old).txt");
-			File.WriteAllText(notMine, "a file of someone else's");
-			Directory.CreateDirectory(ProgramUpdate.UpdatesDir(data));
-			File.WriteAllText(Path.Combine(ProgramUpdate.UpdatesDir(data), "installed.json"), System.Text.Json.JsonSerializer.Serialize(new ProgramUpdate.Installed([notMine], Path.Combine(top, "nowhere.zip"))));
-			ProgramUpdate.CleanUp(data);
-			Check(File.Exists(notMine), "a file outside the program's own folder is never removed by a clean-up");
-			Equal("the program, version 1.1", File.ReadAllText(started), "the program in place stays");
-
-			// what is new, said once: this version's own lines, and the setup keys read differently since the version before
 			var log = "Tool Runner - changelog\n\n1.1\n- A new thing.\n  It goes on here.\n\n1.0 (not released yet)\n- First version.\n";
-			Equal("- A new thing.|  It goes on here.", string.Join("|", ProgramUpdate.WhatsNew(log, "1.0", "1.1")), "this version's lines of the changelog, and nothing a player on 1.0 already had");
-			var fromBefore = ProgramUpdate.WhatsNew(log, "0.9", "1.1");
+			Equal("- A new thing.|  It goes on here.", string.Join("|", ProgramVersion.WhatsNew(log, "1.0", "1.1")), "this version's lines of the changelog, and nothing a player on 1.0 already had");
+			var fromBefore = ProgramVersion.WhatsNew(log, "0.9", "1.1");
 			Check(fromBefore.Any(l => l.Contains("directoryCache", StringComparison.Ordinal)) && fromBefore[0] == "- A new thing.", "coming from before 1.0, the setup key 1.0 reads differently is named too");
-			Check(ProgramUpdate.SameVersion("v1.1", "1.1.0.0") && !ProgramUpdate.SameVersion("1.1", "1.2") && !ProgramUpdate.SameVersion("", "1.1"), "a version is the same however it is written");
-			Check(!ProgramUpdate.SameVersion("unknown", "v1.1") && !ProgramUpdate.SameVersion("v1.1", "unknown"), "and a value with no version in it is never the same as one");
-			Check(!ProgramUpdate.SameVersion("0.1.1.0", "1.1") && !ProgramUpdate.SameVersion("1.1", "0.1.1.0") && !ProgramUpdate.SameVersion("1.1.1", "1.1"), "a short version is never taken as the end of a long one");
-			serve = MakeZip("unknown.zip", (exeName, "the program, no version"));
-			ProgramUpdate.VersionOf = f => File.ReadAllText(f).Contains("version 1.1", StringComparison.Ordinal) ? "1.1.0.0" : "unknown";
-			Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a program that says no version at all");
+			// the changelog's own layout: a rule of dashes under the heading, then NEW / CHANGED / FIXED groups
+			var grouped = "Tool Runner - changelog\n\n\n1.1\n-------------------------------\n\nNEW\n  - A new thing.\n\nFIXED\n  - A fixed thing.\n\n\n1.0\n-------------------------------\n\nNEW\n  - First version.\n";
+			Equal("NEW|  - A new thing.||FIXED|  - A fixed thing.", string.Join("|", ProgramVersion.WhatsNew(grouped, "1.0", "1.1")), "no rule of dashes, each group under its heading with a blank line between");
+			var emptyGroup = "1.1\n-------------------------------\n\nNEW\n  - A new thing.\n\nCHANGED\n\nFIXED\n  - A fixed thing.\n\n1.0\n\nNEW\n  - First version.\n";
+			Equal("NEW|  - A new thing.||FIXED|  - A fixed thing.", string.Join("|", ProgramVersion.WhatsNew(emptyGroup, "1.0", "1.1")), "a group with no line under it is not shown");
+			Equal(0, ProgramVersion.WhatsNew("1.1\n---\n\nNEW\n\nFIXED\n\n1.0\n\nNEW\n  - First version.\n", "1.0", "1.1").Count, "a version with only empty groups shows no box");
+			Check(ProgramVersion.SameVersion("v1.1", "1.1.0.0") && !ProgramVersion.SameVersion("1.1", "1.2") && !ProgramVersion.SameVersion("", "1.1"), "a version is the same however it is written");
+			Check(!ProgramVersion.SameVersion("unknown", "v1.1") && !ProgramVersion.SameVersion("v1.1", "unknown"), "and a value with no version in it is never the same as one");
+			Check(!ProgramVersion.SameVersion("0.1.1.0", "1.1") && !ProgramVersion.SameVersion("1.1", "0.1.1.0") && !ProgramVersion.SameVersion("1.1.1", "1.1"), "a short version is never taken as the end of a long one");
 			// the changelog read off its file: one that does not read gives nothing (the version is then not marked as seen)
 			var changelog = Path.Combine(top, "CHANGELOG.txt");
-			Check(ProgramUpdate.ReadWhatsNew(changelog, "1.0", "1.1") == null, "a changelog that is not there");
+			Check(ProgramVersion.ReadWhatsNew(changelog, "1.0", "1.1") == null, "a changelog that is not there");
 			File.WriteAllText(changelog, log);
-			Equal("- A new thing.|  It goes on here.", string.Join("|", ProgramUpdate.ReadWhatsNew(changelog, "1.0", "1.1") ?? []), "a changelog read off its file");
+			Equal("- A new thing.|  It goes on here.", string.Join("|", ProgramVersion.ReadWhatsNew(changelog, "1.0", "1.1") ?? []), "a changelog read off its file");
 		} finally {
-			ProgramUpdate.ReleaseProbe = null;
-			ProgramUpdate.AssetProbe = null;
-			ProgramUpdate.VersionOf = ToolVersions.Version;
 			try {
 				Directory.Delete(top, true);
 			} catch (IOException) {
@@ -8969,93 +10258,77 @@ public static class Program
 		}
 	}
 
-	// a download that gives a_first bytes and then nothing more, until it is cancelled
-	sealed class SilentStream(int a_first) : Stream
+	// Earlier versions looked for a newer version on the web and could install it: what they left in the data folder (their notes,
+	// the Updates folder, and the files an install set aside beside the program) is removed once at a start - only what the
+	// install's record names as set aside, beside this program or in its Fonts folder; never with a run going; a file that will
+	// not go yet keeps its record for the next start. Nothing of this goes on the network.
+	static void T_AnEarlierVersionsUpdateFilesAreRemovedOnce()
 	{
-		int _left = a_first;
-
-		public override async ValueTask<int> ReadAsync(Memory<byte> a_buffer, CancellationToken a_ct = default)
-		{
-			if (_left > 0) {
-				var n = Math.Min(_left, a_buffer.Length);
-				a_buffer.Span[..n].Fill((byte)'x');
-				_left -= n;
-				return n;
-			}
-			await Task.Delay(Timeout.Infinite, a_ct).ConfigureAwait(false);
-			return 0;
-		}
-
-		public override bool CanRead => true;
-		public override bool CanSeek => false;
-		public override bool CanWrite => false;
-		public override long Length => throw new NotSupportedException();
-		public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-		public override void Flush() { }
-		public override int Read(byte[] a_buffer, int a_offset, int a_count) => throw new NotSupportedException();
-		public override long Seek(long a_offset, SeekOrigin a_origin) => throw new NotSupportedException();
-		public override void SetLength(long a_value) => throw new NotSupportedException();
-		public override void Write(byte[] a_buffer, int a_offset, int a_count) => throw new NotSupportedException();
-	}
-
-	// The client's own timeout covers only an answer's headers. A server on this PC that sends its
-	// headers and then nothing is ended after the quiet stretch, and one that keeps sending a byte now and then by the deadline
-	static void T_ADownloadThatStopsComingIsEnded()
-	{
-		var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-		listener.Start();
-		var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-		using var stop = new CancellationTokenSource();
-		// each connection: the request read, headers promising more than is sent, then a byte every a_every ms (or nothing)
-		async Task Serve(int a_every)
-		{
-			using var client = await listener.AcceptTcpClientAsync(stop.Token);
-			var s = client.GetStream();
-			var buf = new byte[4096];
-			// the request's first piece is enough: the answer goes out whatever it asked
-			if (await s.ReadAsync(buf, stop.Token) == 0) {
-				return;
-			}
-			await s.WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\nabc"u8.ToArray(), stop.Token);
-			try {
-				while (!stop.IsCancellationRequested) {
-					await Task.Delay(a_every <= 0 ? Timeout.Infinite : a_every, stop.Token);
-					await s.WriteAsync("x"u8.ToArray(), stop.Token);
-				}
-			} catch (Exception e) when (e is OperationCanceledException or IOException) {
-			}
-		}
-		var quietWas = ToolUpdates.FetchQuiet;
-		var deadlineWas = ToolUpdates.FetchDeadline;
+		var top = Path.Combine(Path.GetTempPath(), "Tool Runner test old updates " + Guid.NewGuid().ToString("N"));
+		var program = Path.Combine(top, "program");
+		var data = Path.Combine(program, "Tool Runner Data");
+		var updates = Path.Combine(data, "Updates");
+		var notes = Path.Combine(data, "new version.json");
+		var elsewhere = Path.Combine(top, "elsewhere");
+		Directory.CreateDirectory(Path.Combine(program, "Fonts"));
+		Directory.CreateDirectory(updates);
+		Directory.CreateDirectory(elsewhere);
 		try {
-			var url = $"http://127.0.0.1:{port}/Tool.Runner.1.1.zip";
-			ToolUpdates.FetchQuiet = TimeSpan.FromMilliseconds(400);
-			_ = Serve(0);
-			var clock = System.Diagnostics.Stopwatch.StartNew();
-			using (var to = new MemoryStream()) {
-				var e = Thrown<System.Net.Http.HttpRequestException>(() => ToolUpdates.Fetch(url, to, 1 << 20, null, CancellationToken.None).GetAwaiter().GetResult(), "headers, then nothing");
-				Check(e.Message.Contains("nothing came", StringComparison.Ordinal) && clock.Elapsed < TimeSpan.FromSeconds(10), $"ended as stopped, after the quiet stretch ({clock.Elapsed.TotalSeconds:0.0} s: {e.Message})");
+			File.WriteAllText(Path.Combine(program, Brand.Name + ".exe"), "the program");
+			var oldExe = Path.Combine(program, Brand.Name + " (old).exe");
+			var oldFont = Path.Combine(program, "Fonts", "Plain (old).ttf");
+			var notOld = Path.Combine(program, "README.txt");
+			var notMine = Path.Combine(elsewhere, "Notes (old).txt");
+			foreach (var f in new[] { oldExe, oldFont, notOld, notMine }) {
+				File.WriteAllText(f, "x");
 			}
-			ToolUpdates.FetchQuiet = TimeSpan.FromSeconds(5);
-			ToolUpdates.FetchDeadline = TimeSpan.FromMilliseconds(1500);
-			_ = Serve(100);
-			clock.Restart();
-			using (var to = new MemoryStream()) {
-				var e = Thrown<System.Net.Http.HttpRequestException>(() => ToolUpdates.Fetch(url, to, 1 << 20, null, CancellationToken.None).GetAwaiter().GetResult(), "a byte now and then, past the deadline");
-				Check(e.Message.Contains("did not finish", StringComparison.Ordinal) && clock.Elapsed < TimeSpan.FromSeconds(10) && to.Length > 3, $"ended by the deadline, with what had come so far ({clock.Elapsed.TotalSeconds:0.0} s, {to.Length} bytes: {e.Message})");
+			File.WriteAllText(notes, """{"At":"2026-12-12T16:32:00Z","Newest":"","Off":true}""");
+			File.WriteAllText(Path.Combine(updates, "Tool.Runner.1.1.zip"), "a download");
+			File.WriteAllText(Path.Combine(updates, "installed.json"), new JsonObject {
+				["Old"] = new JsonArray(oldExe, oldFont, notOld, notMine), ["Zip"] = Path.Combine(updates, "Tool.Runner.1.1.zip"),
+			}.ToJsonString());
+			// with a run going (the lock held by another thread: a thread may take its own lock again) nothing is touched
+			using (var taken = new ManualResetEventSlim())
+			using (var done = new ManualResetEventSlim()) {
+				var holder = new Thread(() => {
+					using var hold = Runner.HoldIfFree();
+					taken.Set();
+					done.Wait();
+				});
+				holder.Start();
+				taken.Wait();
+				try {
+					ProgramVersion.ForgetOldUpdates(data, "Fonts");
+					Check(File.Exists(notes) && Directory.Exists(updates) && File.Exists(oldExe), "nothing removed while the lock is held elsewhere");
+				} finally {
+					done.Set();
+					holder.Join();
+				}
 			}
-			// the caller's own cancel stays a cancel
-			using (var mine = new CancellationTokenSource(300))
-			using (var to = new MemoryStream()) {
-				ToolUpdates.FetchDeadline = TimeSpan.FromMinutes(1);
-				_ = Serve(0);
-				Throws<OperationCanceledException>(() => ToolUpdates.Fetch(url, to, 1 << 20, null, mine.Token).GetAwaiter().GetResult(), "the caller's own cancel");
+			// a set-aside file still held (the old program still ending) keeps the record for the next start
+			using (new FileStream(oldExe, FileMode.Open, FileAccess.Read, FileShare.None)) {
+				ProgramVersion.ForgetOldUpdates(data, "Fonts");
+				Check(File.Exists(oldExe) && File.Exists(Path.Combine(updates, "installed.json")), "a held file stays, and so does its record");
+				Check(!File.Exists(oldFont), "the set-aside font that could go went");
+				Check(!File.Exists(notes), "the notes of the old look went");
 			}
+			ProgramVersion.ForgetOldUpdates(data, "Fonts");
+			Check(!File.Exists(oldExe) && !Directory.Exists(updates) && !File.Exists(notes), "the next start removes the rest: the set-aside program, the Updates folder, the notes");
+			Check(File.Exists(notOld), "a file the record names without the set-aside mark stays");
+			Check(File.Exists(notMine), "a file outside the program's own folder is never removed");
+			Check(File.Exists(Path.Combine(program, Brand.Name + ".exe")), "the program itself stays");
+			// a record that does not read names nothing: its folder still goes, and a data folder with nothing of it is left alone
+			Directory.CreateDirectory(updates);
+			File.WriteAllText(Path.Combine(updates, "installed.json"), "not json");
+			ProgramVersion.ForgetOldUpdates(data, "Fonts");
+			Check(!Directory.Exists(updates), "an unreadable record's folder goes");
+			ProgramVersion.ForgetOldUpdates(data, "Fonts");
+			Check(Directory.Exists(data) && Directory.Exists(Path.Combine(program, "Fonts")), "nothing else of the data folder or the program is touched");
 		} finally {
-			ToolUpdates.FetchQuiet = quietWas;
-			ToolUpdates.FetchDeadline = deadlineWas;
-			stop.Cancel();
-			listener.Stop();
+			try {
+				Directory.Delete(top, true);
+			} catch (IOException) {
+			}
 		}
 	}
 
@@ -9097,13 +10370,16 @@ public static class Program
 				  "steps": [ { "step": "pgpatcher", "on": true, "settings": { "settings": "PBR", "output_mod": "Sam Output" } } ] }
 				""");
 			var named = Setup.Load(source);
-			List<(string Name, string Mask)> names = [("Sam", "<you>"), ("Steps", "<this PC>")];
+			List<(string Name, string Mask)> names = [("Sam", "<player>"), ("Steps", "<this PC>")];
 			var shared = SetupShare.Share(named, "1.0", names);
 			Check(shared.Setup["steps"] is JsonArray { Count: 1 }, "a key that is also a name stays the setup's own key");
-			Equal("<you> Profile", shared.Setup["mo2"]?["profile"]?.ToString(), "a name in a value is masked");
+			Equal("<player> Profile", shared.Setup["mo2"]?["profile"]?.ToString(), "a name in a value is masked");
 			Equal("pgpatcher", shared.Setup["steps"]?[0]?["step"]?.ToString(), "a step's own key is no name");
 			Check(shared.Removed.Any(x => x.Contains("PGPatcher settings set \"PBR\"", StringComparison.Ordinal)), "the settings set it names is the other player's to make: " +
 				string.Join("; ", shared.Removed));
+			named.Steps[0].Settings["settings"] = "Sam PBR";
+			Check(!SetupShare.Share(named, "1.0", names).Setup.ToJsonString().Contains("Sam", StringComparison.OrdinalIgnoreCase), "a name in the settings set it names is masked in the copy's own list too");
+			named.Steps[0].Settings["settings"] = "PBR";
 			var (file, _) = SetupShare.Write(named, dir, "1.0", names);
 			Check(!Path.GetFileName(file).Contains("Sam", StringComparison.OrdinalIgnoreCase), "the file name masked too: " + Path.GetFileName(file));
 			Check(File.ReadAllText(source).Contains("Sam Output", StringComparison.Ordinal), "the setup itself is untouched");
@@ -9366,17 +10642,6 @@ public static class Program
 		Equal(1, ToolRunner.App.MainWindow.DropPlace(1, 0, true), "right under the row above it: it stays");
 		Equal(1, ToolRunner.App.MainWindow.DropPlace(1, 2, false), "right above the row below it: it stays");
 
-		// what the check says about the tools' versions
-		var newer = new ToolUpdates.Result("synthesis", "Synthesis", "0.35", "0.36", true, "https://example.invalid/synthesis", null);
-		var same = new ToolUpdates.Result("dyndolod", "TexGen / DynDOLOD", "3.0", "3.0", false, "https://example.invalid/dyndolod", null, 2);
-		var unasked = new ToolUpdates.Result("pandora", "Pandora", "?", "", false, "https://example.invalid/pandora", "could not ask its page: offline");
-		var lines = ToolRunner.App.MainViewModel.UpdateLines([newer, same]);
-		Check(lines.Count == 1 && lines[0].Contains("Synthesis 0.36 is out (you have 0.35)", StringComparison.Ordinal) && lines[0].Contains("by hand", StringComparison.Ordinal),
-			"a newer tool is one line with both versions and how it is installed: " + string.Join(" | ", lines));
-		Equal("Updates: every tool is up to date.", string.Join(" | ", ToolRunner.App.MainViewModel.UpdateLines([same])), "nothing newer: one line for all");
-		Check(string.Join(" | ", ToolRunner.App.MainViewModel.UpdateLines([same, unasked])).Contains("1 tool(s) could not be checked", StringComparison.Ordinal), "a tool that could not be asked is never counted as up to date");
-		Equal(0, ToolRunner.App.MainViewModel.UpdateLines([]).Count, "a setup with no tool to ask: nothing said");
-
 		// a remembered size is held to what the screen has room for now
 		Equal(900.0, ToolRunner.App.UiState.Fit(900, 780, 420, 1920), "a kept size that fits is used");
 		Equal(780.0, ToolRunner.App.UiState.Fit(null, 780, 420, 1920), "none kept: the usual one");
@@ -9426,6 +10691,20 @@ public static class Program
 			Directory.Delete(kept, true);
 			ToolRunner.App.UiState.Save();
 			Check(!ToolRunner.App.UiState.Unsaved && JsonNode.Parse(File.ReadAllText(kept))!["test.width"]!.GetValue<double>() == 900, "and the next write puts it in the file");
+			// held by another program when it is first read: what it keeps is not known, so nothing is written over it until it
+			// reads - and then what it kept is still there, with what was set since
+			File.WriteAllText(kept, """{ "test.width": 640, "test.font": "Cinzel" }""");
+			ToolRunner.App.UiState.FileForTests = kept;
+			using (File.Open(kept, FileMode.Open, FileAccess.Read, FileShare.None)) {
+				Equal(null, ToolRunner.App.UiState.Number("test.width"), "a file that is held gives nothing");
+				ToolRunner.App.UiState.Set("test.width", 900);
+				ToolRunner.App.UiState.Save();
+				Check(ToolRunner.App.UiState.Unsaved, "and nothing is written over it");
+			}
+			ToolRunner.App.UiState.Save();
+			var both = JsonNode.Parse(File.ReadAllText(kept))!;
+			Check(both["test.width"]!.GetValue<double>() == 900 && both["test.font"]!.ToString() == "Cinzel", "once it reads, what it kept stays beside what was set since: " + both.ToJsonString());
+			Equal("Cinzel", ToolRunner.App.UiState.Text("test.font"), "and the window knows it again");
 			// The closing window's last write is made on a worker: tried, and tried once more when the disk refused. After it
 			// the program's end leaves the file alone - its own write would be made on the window's thread
 			Check(!ToolRunner.App.UiState.WrittenAtClose, "(no window has made its last write yet)");
@@ -9623,7 +10902,7 @@ public static class Program
 		Equal("unchanged!", File.ReadAllText(Path.Combine(copy, "Old.ess")), "the older backup going takes nothing from this one");
 	}
 
-	// "Learn its settings" cut off with a tool's mod switched on: the next run puts that right before it reads the profile
+	// A tool's set-up (Learn) cut off with a tool's mod switched on: the next run puts that right before it reads the profile
 	static void T_ALearnCutOffLeavesNoModOn()
 	{
 		using var f = new FakeMo2();
@@ -9682,6 +10961,25 @@ public static class Program
 			Check(!Directory.Exists(Path.Combine(backup, InGame.SavesCopyFolder + ".part")), "no part left");
 		} finally {
 			InGame.FreeBytes = keepFree;
+		}
+		// the room the steps still to come need on that disk, as the forecast counts it, is kept free too: an output of 8 GB to
+		// build again leaves no room on a disk with 6 GB free, and the same disk takes the copy once that step is behind the run
+		var keepForecast = DiskForecast.Real;
+		try {
+			InGame.FreeBytes = _ => 6L << 30;
+			DiskForecast.Real = keepForecast with { SizeOf = _ => 8L << 30 };
+			var withTool = f.WriteSetup(("cleansave", new JsonObject()), ("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+			var ahead = new Journal { Id = "saves ahead", Folder = j.Folder, SetupFile = withTool.File, SetupName = withTool.Name, Profile = "Test", Started = DateTime.Now,
+				Steps = [new StepRecord { Key = "cleansave", State = StepState.Running }, new StepRecord { Key = "landscapefixer", State = StepState.Pending }] };
+			var before = new RunContext { Setup = withTool, Mo2 = mo2, Profile = p, Control = ctx.Control, Log = log, Journal = ahead, Cancel = CancellationToken.None, BackupFolder = backup };
+			Equal<string?>(null, InGame.CopySaves(before), "a step still to come that needs the room: no copy");
+			Check(Files.ReadSharedText(log.TextPath!).Contains("this run needs free", StringComparison.Ordinal), "and the log says why");
+			ahead.Steps[1].State = StepState.Done;
+			Check(InGame.CopySaves(before) != null, "that step behind the run: the copy is made");
+			Directory.Delete(Path.Combine(backup, InGame.SavesCopyFolder), true);
+		} finally {
+			InGame.FreeBytes = keepFree;
+			DiskForecast.Real = keepForecast;
 		}
 		// a Stop during the copy leaves no part behind
 		using var stop = new CancellationTokenSource();
@@ -9817,29 +11115,92 @@ public static class Program
 		Check(InGame.SaveWait <= TimeSpan.FromMinutes(5), "a blocked save is said, never waited on for long");
 	}
 
-	// the old timed runs' tasks are looked for once per data folder (Windows' task list took 35 s at every start); only a clean pass
-	// leaves the marker
-	static void T_OldTimedRunsAreLookedForOnce()
+	// a mod that blocks saving: the step says so, or - only when the setup asks for it - switches the game's saving back on and
+	// asks once more (a stand-in for DevBench writes the save into the made-up profile's own saves)
+	static void T_ABlockedSaveIsForcedOnlyWhenTheSetupSaysSo()
 	{
-		var dir = Path.Combine(Path.GetTempPath(), "Tool Runner test once " + Guid.NewGuid().ToString("N"));
-		var looks = 0;
+		var keep = InGame.SaveWait;
+		InGame.SaveWait = TimeSpan.FromSeconds(1);
 		try {
-			Schedule.RemoveLeftoversOnce(dir, () => { ++looks; return false; });
-			Equal(1, looks, "the first start looks");
-			Check(!File.Exists(Path.Combine(dir, Schedule.ClearedMarker)), "a pass that was not clean leaves no marker");
-			Schedule.RemoveLeftoversOnce(dir, () => { ++looks; return true; });
-			Equal(1, looks, "but a command is not held up by it again the same day");
-			File.SetLastWriteTimeUtc(Path.Combine(dir, Schedule.TriedMarker), DateTime.UtcNow - Schedule.TryEvery - TimeSpan.FromMinutes(1));
-			Schedule.RemoveLeftoversOnce(dir, () => { ++looks; return true; });
-			Equal(2, looks, "a day later it looks again");
-			Check(File.Exists(Path.Combine(dir, Schedule.ClearedMarker)), "a clean pass leaves it");
-			Schedule.RemoveLeftoversOnce(dir, () => { ++looks; return true; });
-			Equal(2, looks, "and no start looks after that");
-		} finally {
-			if (Directory.Exists(dir)) {
-				Directory.Delete(dir, true);
+			foreach (var (force, works) in new[] { (false, false), (true, true), (true, false) }) {
+				using var f = new FakeMo2();
+				File.WriteAllText(Path.Combine(f.ProfileDir, "settings.ini"), "[General]\r\nLocalSaves=true\r\n");
+				var saves = Path.Combine(f.ProfileDir, "saves");
+				Directory.CreateDirectory(saves);
+				var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+				probe.Start();
+				var port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
+				probe.Stop();
+				using var http = new System.Net.HttpListener();
+				http.Prefixes.Add($"http://localhost:{port}/");
+				http.Start();
+				var asked = new List<string>();
+				var open = false;
+				var serve = Task.Run(() => {
+					while (http.IsListening) {
+						System.Net.HttpListenerContext c;
+						try {
+							c = http.GetContext();
+						} catch (Exception e) when (e is System.Net.HttpListenerException or ObjectDisposedException or InvalidOperationException) {
+							return;
+						}
+						var what = c.Request.Url!.AbsolutePath.Split('/')[^1];
+						lock (asked) {
+							asked.Add(what);
+						}
+						if (what == "papyrus") {
+							open = works;
+						} else if (what == "game" && open) {
+							File.WriteAllText(Path.Combine(saves, "Made.ess"), "a save");
+							File.WriteAllText(Path.Combine(saves, "Made.skse"), "its co-save");
+						}
+						var bytes = Encoding.UTF8.GetBytes("""{"result":{"called":true,"returned":null}}""");
+						c.Response.ContentType = "application/json";
+						c.Response.OutputStream.Write(bytes);
+						c.Response.Close();
+					}
+				});
+				var setup = f.WriteSetup(("cleansave", new JsonObject()));
+				setup.Root["forceSave"] = force;
+				setup.Save();
+				var ctx = StepContext(f, "cleansave", new DevBench($"http://localhost:{port}/api/tool/"));
+				try {
+					if (works) {
+						InGame.SaveAndQuit(ctx, "Made");
+						Check(File.Exists(Path.Combine(saves, "Made.ess")), "the save is there after the second try");
+					} else {
+						Equal(InGame.SaveNotMade("Made", force), Thrown<StepFailedException>(() => InGame.SaveAndQuit(ctx, "Made"), "a save that was not made ends the step").Message, "in words that fit what was tried");
+					}
+				} finally {
+					ctx.Log.Dispose();
+					http.Stop();
+					serve.Wait(TimeSpan.FromSeconds(5));
+				}
+				lock (asked) {
+					Equal(force ? "game,papyrus,game" : "game", string.Join(",", asked), $"asked to force {force}: saving is switched back on only then, and the save asked for once more");
+				}
 			}
+		} finally {
+			InGame.SaveWait = keep;
 		}
+	}
+
+	// the alerts of a setup that says nothing of them, and of one that does; a step that waits says so again when the setup asks
+	static void T_TheAlertsAndTheReminderFollowTheSetup()
+	{
+		using var f = new FakeMo2();
+		var setup = f.WriteSetup(("cleansave", new JsonObject()));
+		Equal((true, true, false), (setup.AlertNotification, setup.AlertSound, setup.AlertFlash), "a notification and a sound, no flash");
+		foreach (var (toast, sound, flash) in new[] { (false, true, true), (true, false, false), (false, false, false) }) {
+			setup.Root["alerts"] = new JsonObject { ["notification"] = toast, ["sound"] = sound, ["flash"] = flash };
+			setup.Save();
+			var read = Setup.Load(f.SetupFile);
+			Equal((toast, sound, flash), (read.AlertNotification, read.AlertSound, read.AlertFlash), "each as the setup says");
+		}
+		var at = new DateTime(2026, 10, 27, 21, 0, 0);
+		Check(!ToolRunner.App.MainViewModel.ReminderDue(0, at, at.AddDays(1)), "no reminder asked for: none, however long it waits");
+		Check(!ToolRunner.App.MainViewModel.ReminderDue(2.5, at, at.AddMinutes(2.4)) && ToolRunner.App.MainViewModel.ReminderDue(2.5, at, at.AddMinutes(2.5)), "one every two and a half minutes");
+		Check(!ToolRunner.App.MainViewModel.ReminderDue(-1, at, at.AddDays(1)) && !ToolRunner.App.MainViewModel.ReminderDue(1e300, at, at.AddDays(1)), "a number out of range is none");
 	}
 
 	// only what each tool's own document says - DynDOLOD.esp and Occlusion.esp last, Occlusion.esp after DynDOLOD.esp,
@@ -9958,298 +11319,26 @@ public static class Program
 		}
 	}
 
-	// DirAccess: the ticked mods' Root files go into the game folder for a step's game starts (the first in the mod order wins,
-	// overwrite's above them, an unticked mod's never, a Root folder's Data never), a player's file there is kept and put back,
-	// an equal one left alone; when the step ends they come out, and what the game made meanwhile goes into the profile's own
-	// mod. Off unless the setup says so; after a crash Restore takes them out and keeps what the game made
-	static void T_DirAccessPutsRootFilesInForAStep()
+	// Root Builder read off Mod Organizer: installed and not switched off - its own setting, or every part of it that puts files in
+	// switched off in the plugin list, or Mod Organizer's Python plugins off - counts as on (a launcher in a Root folder is found
+	// through it)
+	static void T_RootBuilderIsReadFromModOrganizer()
 	{
 		using var f = new FakeMo2();
-		f.WriteSetup(("landscapefixer", new JsonObject()));
-		void Put(string a_path, string a_text)
-		{
-			Directory.CreateDirectory(Path.GetDirectoryName(a_path)!);
-			File.WriteAllText(a_path, a_text);
+		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
+		var plain = File.ReadAllText(ini);
+		Check(!Mo2Instance.Load(f.Exe, f.Instance).RootBuilderOn, "no Root Builder in the plugins folder: not on");
+		Directory.CreateDirectory(Path.Combine(f.Instance, "plugins", "rootbuilder"));
+		Check(Mo2Instance.Load(f.Exe, f.Instance).RootBuilderOn, "installed and never switched: on (its own default)");
+		foreach (var (off, why) in new[] {
+			("[PluginPersistance]\r\nRootBuilder\\enabled=false\r\nRootBuilder%20Autobuild\\enabled=false\r\nRootBuilder%20Build%20Tool\\enabled=false\r\n", "every part that puts files in switched off in the plugin list"),
+			("[Plugins]\r\nRootBuilder\\enabled=false\r\n", "switched off by its own setting"),
+			("[PluginPersistance]\r\nPython%20Proxy\\enabled=false\r\n", "Mod Organizer's Python plugins switched off") }) {
+			File.WriteAllText(ini, plain + off);
+			Check(!Mo2Instance.Load(f.Exe, f.Instance).RootBuilderOn, why + ": not on");
 		}
-		var loader = Path.Combine(f.Game, "skse64_loader.exe");
-		Put(Path.Combine(f.Mods, "Master Mod", "Root", "skse64_loader.exe"), "master");
-		Put(Path.Combine(f.Mods, "Base Mod", "Root", "skse64_loader.exe"), "base");
-		Put(Path.Combine(f.Mods, "Base Mod", "Root", "enbseries.ini"), "the preset's");
-		Put(Path.Combine(f.Mods, "Base Mod", "Root", "same.txt"), "same");
-		Put(Path.Combine(f.Mods, "Base Mod", "Root", "Data", "Never.esp"), "data");
-		Put(Path.Combine(f.Overwrite, "Root", "d3d11.dll"), "overwrite's");
-		Put(Path.Combine(f.Mods, "Not Ticked", "Root", "other.dll"), "unticked");
-		Put(Path.Combine(f.Game, "enbseries.ini"), "the player's");
-		Put(Path.Combine(f.Game, "same.txt"), "same");
-		var ctx = StepContext(f, "landscapefixer");
-		using (ctx.Log) {
-			DirAccess.Apply(ctx);
-			Check(!File.Exists(loader) && ctx.DirAccessBefore == null, "off unless the setup switches it on: nothing put in");
-			Check(DirAccess.Check(ctx.Setup, ctx.Profile) is { Blocking: false } note && note.Text.Contains("Base Mod", StringComparison.Ordinal), "and the check names the ticked mods that hold a Root folder");
-		}
-		var json = JsonNode.Parse(File.ReadAllText(f.SetupFile))!.AsObject();
-		json[DirAccess.SettingName] = true;
-		File.WriteAllText(f.SetupFile, json.ToJsonString());
-		ctx = StepContext(f, "landscapefixer");
-		using (ctx.Log) {
-			Equal(null, DirAccess.Check(ctx.Setup, ctx.Profile), "on: nothing to say");
-			var checkContext = new CheckContext { Setup = ctx.Setup, Mo2 = ctx.Mo2, Profile = ctx.Profile, States = ctx.Profile.States() };
-			Check(StepKit.CheckExecutable(checkContext, "landscapefixer", "SKSE").Any(), "a program only a Root folder brings is not there for a tool: Root files go in for game starts alone");
-			DirAccess.Apply(ctx);
-			Equal("master", File.ReadAllText(loader), "the first ticked mod in the order wins");
-			Equal("the preset's", File.ReadAllText(Path.Combine(f.Game, "enbseries.ini")), "the mod's file stands in for this step");
-			Equal("overwrite's", File.ReadAllText(Path.Combine(f.Game, "d3d11.dll")), "overwrite's Root too");
-			Check(!File.Exists(Path.Combine(f.Game, "other.dll")), "an unticked mod's Root is not used");
-			Check(!File.Exists(Path.Combine(f.Game, "Data", "Never.esp")), "the game's Data folder is never written");
-			Check(!ctx.DirAccessFiles.Contains(Path.Combine(f.Game, "same.txt"), StringComparer.OrdinalIgnoreCase), "an equal file is left alone");
-			Put(Path.Combine(f.Game, "made by the game.log"), "the game's");
-			Put(Path.Combine(f.Game, "Logs", "new.txt"), "in a new folder");
-			DirAccess.PutBack(ctx);
-			Check(!File.Exists(loader) && !File.Exists(Path.Combine(f.Game, "d3d11.dll")), "the files put in are out again");
-			Equal("the player's", File.ReadAllText(Path.Combine(f.Game, "enbseries.ini")), "the player's own file is back");
-			Equal("same", File.ReadAllText(Path.Combine(f.Game, "same.txt")), "the equal file stays");
-			var mod = Path.Combine(f.Mods, DirAccess.ModName("Test"), "Root");
-			Equal("the game's", File.ReadAllText(Path.Combine(mod, "made by the game.log")), "what the game made is kept in the profile's own mod");
-			Equal("in a new folder", File.ReadAllText(Path.Combine(mod, "Logs", "new.txt")), "a folder of it too");
-			Check(!File.Exists(Path.Combine(f.Game, "made by the game.log")) && !Directory.Exists(Path.Combine(f.Game, "Logs")), "and nothing of it stays in the game folder");
-			Check(!f.Text("modlist.txt").Contains(DirAccess.ModName("Test"), StringComparison.Ordinal), "its mod list is not written mid-step");
-			Check(!Profile.MadeByUs(File.ReadAllText(Path.Combine(f.Mods, DirAccess.ModName("Test"), "meta.ini"))), "nor is the mod marked as a run's output");
-
-			// a crash between the two: the put-back of the kept files and Restore's sweep. The stop is the record's last mark
-			DirAccess.Apply(ctx);
-			Equal("master", File.ReadAllText(loader), "in again for the next step");
-			Put(Path.Combine(f.Game, "late.txt"), "after the crash");
-			ctx.DirAccessBeat!.Dispose();
-			var record = Path.Combine(ctx.BackupFolder, "dir access", "game folder before.txt");
-			var stoppedAt = File.GetLastWriteTimeUtc(record);
-			Check(StepKit.PutFilesBack(ctx).Count == 0 && !File.Exists(loader), "the kept files' put-back takes them out");
-			var later = Path.Combine(f.Game, "the player's later.dll");
-			Put(later, "put there a moment after the crash");
-			File.SetCreationTimeUtc(later, stoppedAt + DirAccess.Beat + TimeSpan.FromSeconds(1));
-			Check(DirAccess.Pending(ctx), "the record says a sweep is owed");
-			DirAccess.Restore(ctx);
-			Equal("after the crash", File.ReadAllText(Path.Combine(mod, "late.txt")), "and Restore keeps what the game made");
-			Check(!File.Exists(Path.Combine(f.Game, "late.txt")), "out of the game folder");
-			Equal("put there a moment after the crash", File.ReadAllText(later), "a file that came after the run's last mark is not the run's: it stays");
-			Check(!DirAccess.Pending(ctx), "nothing owed after it");
-			DirAccess.Restore(ctx);
-			Equal("the player's", File.ReadAllText(Path.Combine(f.Game, "enbseries.ini")), "a second Restore finds nothing more to do");
-			Check(File.Exists(later), "and leaves the player's file alone");
-			File.Delete(later);
-			// (a run that starts again has a state of its own)
-			ctx.DirAccessBefore = null;
-			ctx.DirAccessFiles.Clear();
-			ctx.DirAccessBeat = null;
-
-			// while the Root files are out the run marks its record, and stops when they come out
-			var beat = DirAccess.Beat;
-			DirAccess.Beat = TimeSpan.FromMilliseconds(50);
-			try {
-				DirAccess.Apply(ctx);
-				File.SetLastWriteTimeUtc(record, DateTime.UtcNow - TimeSpan.FromMinutes(5));
-				Thread.Sleep(500);
-				Check(File.GetLastWriteTimeUtc(record) > DateTime.UtcNow - TimeSpan.FromMinutes(1), "the record's time is marked while a step runs");
-				DirAccess.PutBack(ctx);
-				Check(ctx.DirAccessBeat == null && !DirAccess.Pending(ctx), "and no longer once the step's files are out");
-			} finally {
-				DirAccess.Beat = beat;
-			}
-
-			// a step whose sweep cannot move a file: the step's state goes all the same, the record stays owed, and the next step's
-			// end takes what it could not move with its own
-			DirAccess.Apply(ctx);
-			var held = Path.Combine(f.Game, "held.log");
-			Put(held, "held open");
-			using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.Read)) {
-				Throws<IOException>(() => DirAccess.PutBack(ctx), "a file held open stops the sweep");
-			}
-			Check(ctx.DirAccessBefore == null && ctx.DirAccessFiles.Count == 0 && ctx.DirAccessBeat == null, "and the step's state is gone all the same");
-			Check(DirAccess.Pending(ctx), "while its sweep stays owed");
-			var between = Path.Combine(f.Game, "the player's between.ini");
-			Put(between, "put there between the steps");
-			File.SetCreationTimeUtc(between, File.GetLastWriteTimeUtc(record) + DirAccess.Beat + TimeSpan.FromSeconds(1));
-			DirAccess.Apply(ctx);
-			Equal("master", File.ReadAllText(loader), "so the next step's game start has the Root files");
-			DirAccess.PutBack(ctx);
-			Check(!File.Exists(loader), "and its put-back takes them out");
-			Equal("held open", File.ReadAllText(Path.Combine(mod, "held.log")), "with what the step before could not move");
-			Check(!File.Exists(held) && !DirAccess.Pending(ctx), "nothing of it left, nothing owed");
-			Equal("put there between the steps", File.ReadAllText(between), "a file put into the game folder between the steps is not the run's: it stays");
-			File.Delete(between);
-
-			// a file that comes into the game folder after the step's end, while its files are still being put back, stays
-			DirAccess.Apply(ctx);
-			var meanwhile = Path.Combine(f.Game, "the player's meanwhile.ini");
-			Put(meanwhile, "put there during the put-back");
-			File.SetCreationTimeUtc(meanwhile, DateTime.UtcNow + TimeSpan.FromMinutes(1));
-			DirAccess.PutBack(ctx);
-			Check(File.Exists(meanwhile) && !DirAccess.Pending(ctx), "it is the player's: not moved, nothing owed");
-			File.Delete(meanwhile);
-
-			// a sweep owed at the run's end is tried again against its own record (Runner.Finish, then Restore)
-			DirAccess.Apply(ctx);
-			var held2 = Path.Combine(f.Game, "held again.log");
-			Put(held2, "held at the step's end");
-			using (new FileStream(held2, FileMode.Open, FileAccess.Read, FileShare.Read)) {
-				Throws<IOException>(() => DirAccess.PutBack(ctx), "held at the step's end");
-			}
-			DirAccess.Restore(ctx);
-			Equal("held at the step's end", File.ReadAllText(Path.Combine(mod, "held again.log")), "moved once it is free");
-			Check(!DirAccess.Pending(ctx), "and nothing is owed");
-
-			// marks the beat missed: the step's end is the record's last mark, so the retry still takes what the step's game made
-			// after the last beat, and nothing made later
-			DirAccess.Apply(ctx);
-			ctx.DirAccessBeat!.Dispose();
-			ctx.DirAccessBeat = null;
-			File.SetLastWriteTimeUtc(record, DateTime.UtcNow - TimeSpan.FromMinutes(5));
-			var unmarked = Path.Combine(f.Game, "made after a missed mark.log");
-			Put(unmarked, "made by the step's game");
-			using (new FileStream(unmarked, FileMode.Open, FileAccess.Read, FileShare.Read)) {
-				Throws<IOException>(() => DirAccess.PutBack(ctx), "held at the step's end too");
-			}
-			Check(File.GetLastWriteTimeUtc(record) > DateTime.UtcNow - TimeSpan.FromMinutes(1), "the step's end is marked on the record");
-			var afterEnd = Path.Combine(f.Game, "the player's after the step.ini");
-			Put(afterEnd, "put there after the step");
-			// (two seconds after it: well within a beat of the step's end)
-			File.SetCreationTimeUtc(afterEnd, DateTime.UtcNow + TimeSpan.FromSeconds(2));
-			DirAccess.Restore(ctx);
-			Equal("made by the step's game", File.ReadAllText(Path.Combine(mod, "made after a missed mark.log")), "the run's end moves what the step's game made");
-			Equal("put there after the step", File.ReadAllText(afterEnd), "and leaves what came after the step's end");
-			File.Delete(afterEnd);
-
-			// the final save's game starts after the run's record says finished: the record says a sweep may be owed before the
-			// game starts, even when every Root file stands there already and nothing is kept
-			var standing = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-			foreach (var (rel, src) in DirAccess.Placed(ctx.Profile)) {
-				var dst = Path.Combine(f.Game, rel);
-				standing[dst] = File.Exists(dst) ? File.ReadAllText(dst) : null;
-				Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
-				File.Copy(src, dst, true);
-			}
-			var keptBefore = ctx.Journal.Kept.Count;
-			ctx.Journal.InGameAfter = true;
-			ctx.Journal.NeedsRestore = false;
-			DirAccess.Apply(ctx);
-			Check(ctx.Journal.Kept.Count == keptBefore && ctx.Journal.NeedsRestore, "Restore is on offer while the final save's game runs, with nothing kept");
-			DirAccess.PutBack(ctx);
-			ctx.Journal.InGameAfter = false;
-			ctx.Journal.NeedsRestore = false;
-			foreach (var (dst, text) in standing) {
-				if (text == null) {
-					File.Delete(dst);
-				} else {
-					File.WriteAllText(dst, text);
-				}
-			}
-
-			// a placed file that would not come out stays the run's to put back: never swept into the mod
-			DirAccess.Apply(ctx);
-			ctx.DirAccessBeat!.Dispose();
-			ctx.DirAccessBeat = null;
-			using (new FileStream(loader, FileMode.Open, FileAccess.Read, FileShare.Read)) {
-				Check(StepKit.PutFilesBack(ctx).Count > 0, "the loader is held");
-				DirAccess.Restore(ctx);
-				Check(File.Exists(loader) && !File.Exists(Path.Combine(mod, "skse64_loader.exe")), "and the sweep leaves it for the put-back");
-			}
-			Check(StepKit.PutFilesBack(ctx).Count == 0 && !File.Exists(loader), "which takes it out once it is free");
-			ctx.DirAccessBefore = null;
-			ctx.DirAccessFiles.Clear();
-
-			// Mod Organizer's or this program's folders inside the game folder get no Root file; a folder that holds the game
-			// (a Wabbajack list's Mod Organizer) is no such folder
-			var profileFile = Path.Combine("MO2", "profiles", "Test", "modlist.txt");
-			Put(Path.Combine(f.Mods, "Base Mod", "Root", profileFile), "a mod's copy");
-			Check(!DirAccess.Placed(ctx.Profile, [Path.Combine(f.Game, "MO2")]).ContainsKey(profileFile), "nothing goes into Mod Organizer's folders");
-			Check(DirAccess.Placed(ctx.Profile, [f.Root]).ContainsKey("skse64_loader.exe"), "while a folder around the game keeps nothing out");
-			File.Delete(Path.Combine(f.Mods, "Base Mod", "Root", profileFile));
-
-			// a folder link inside a Root folder is not gone into: its files stand somewhere else
-			var elsewhere = Path.Combine(f.Root, "elsewhere");
-			Put(Path.Combine(elsewhere, "outside.dll"), "not the mod's");
-			Junction(Path.Combine(f.Mods, "Base Mod", "Root", "linked"), elsewhere);
-			Check(!DirAccess.Placed(ctx.Profile).ContainsKey(Path.Combine("linked", "outside.dll")), "a link's files are not placed");
-			Directory.Delete(Path.Combine(f.Mods, "Base Mod", "Root", "linked"));
-			// nor is a Root folder that is a link itself; a mod whose own folder is one is the mod all the same
-			var linkedMod = Path.Combine(f.Mods, "Base Mod");
-			var rootThere = Path.Combine(linkedMod, "Root");
-			MoveDir(rootThere, rootThere + " aside");
-			Junction(rootThere, elsewhere);
-			Check(!DirAccess.Placed(ctx.Profile).ContainsKey("outside.dll"), "a linked Root folder's files are not placed");
-			Directory.Delete(rootThere);
-			MoveDir(rootThere + " aside", rootThere);
-			MoveDir(linkedMod, linkedMod + " aside");
-			Junction(linkedMod, linkedMod + " aside");
-			Check(DirAccess.Placed(ctx.Profile).ContainsKey("skse64_loader.exe"), "a linked mod's Root files are");
-			Directory.Delete(linkedMod);
-			MoveDir(linkedMod + " aside", linkedMod);
-			// a link far down a file's way is a link all the same (past the 47 folders a split by count would stop at)
-			var deep = Path.Combine(f.Root, "deep");
-			var way = Path.Combine([.. Enumerable.Repeat("d", 48)]);
-			Directory.CreateDirectory(Path.Combine(deep, way));
-			Junction(Path.Combine(deep, way, "linked"), elsewhere);
-			Check(Files.ThroughLink(deep, Path.Combine(way, "linked", "x.ini")), "a link 49 folders down is seen");
-			Check(!Files.ThroughLink(deep, Path.Combine(way, "plain", "x.ini")), "and a plain way that deep is none");
-			Directory.Delete(Path.Combine(deep, way, "linked"));
-
-			// a folder link on the way: nothing is put into the game folder through one, and nothing the game made is moved into
-			// the profile's mod through one - that sweep stays owed until the link is gone
-			var away = Path.Combine(f.Root, "away");
-			var awayToo = Path.Combine(f.Root, "away too");
-			Directory.CreateDirectory(away);
-			Directory.CreateDirectory(awayToo);
-			Junction(Path.Combine(f.Game, "presets"), away);
-			Put(Path.Combine(f.Mods, "Base Mod", "Root", "presets", "x.ini"), "the mod's");
-			Directory.CreateDirectory(mod);
-			Junction(Path.Combine(mod, "made"), awayToo);
-			DirAccess.Apply(ctx);
-			Check(!File.Exists(Path.Combine(away, "x.ini")) && File.Exists(loader), "a Root file is not written through a folder link in the game folder, the others are");
-			var made = Path.Combine(f.Game, "made", "new.txt");
-			Put(made, "the game's");
-			Throws<IOException>(() => DirAccess.PutBack(ctx), "a link in the mod stops the sweep");
-			Check(File.Exists(made) && !File.Exists(Path.Combine(awayToo, "new.txt")) && DirAccess.Pending(ctx), "the file stays in the game folder, owed");
-			Check(!File.Exists(loader), "while the Root files are out again");
-			Directory.Delete(Path.Combine(mod, "made"));
-			DirAccess.Restore(ctx);
-			Check(!File.Exists(made) && File.Exists(Path.Combine(mod, "made", "new.txt")) && !DirAccess.Pending(ctx), "with the link gone, Restore moves it into the mod");
-			Directory.Delete(Path.Combine(f.Game, "presets"));
-			Directory.Delete(Path.Combine(f.Mods, "Base Mod", "Root", "presets"), true);
-			Directory.Delete(Path.Combine(mod, "made"), true);
-
-			// the mod's own folder a link: the same
-			var modFolder = Path.GetDirectoryName(mod)!;
-			var whole = modFolder + " aside";
-			MoveDir(modFolder, whole);
-			Junction(modFolder, awayToo);
-			DirAccess.Apply(ctx);
-			Put(made, "the game's");
-			Throws<IOException>(() => DirAccess.PutBack(ctx), "the mod's own folder a link stops the sweep");
-			Check(File.Exists(made) && !Directory.EnumerateFileSystemEntries(awayToo).Any() && DirAccess.Pending(ctx), "nothing is moved through it, the sweep stays owed");
-			Directory.Delete(modFolder);
-			MoveDir(whole, modFolder);
-			DirAccess.Restore(ctx);
-			Check(!File.Exists(made) && File.Exists(Path.Combine(mod, "made", "new.txt")), "with the mod's folder back, Restore moves it there");
-			Directory.Delete(Path.Combine(mod, "made"), true);
-
-			// the whole mods folder kept on another disk through a link: every mod stands there, this one too, so the sweep is done
-			var modsAway = f.Mods + " away";
-			MoveDir(f.Mods, modsAway);
-			Junction(f.Mods, modsAway);
-			DirAccess.Apply(ctx);
-			Put(made, "the game's");
-			DirAccess.PutBack(ctx);
-			Check(!File.Exists(made) && !DirAccess.Pending(ctx) && File.Exists(Path.Combine(modsAway, DirAccess.ModName("Test"), "Root", "made", "new.txt")), "a linked mods folder is the mods folder: the file is in the mod, nothing owed");
-			Directory.Delete(f.Mods);
-			MoveDir(modsAway, f.Mods);
-			Directory.Delete(Path.Combine(mod, "made"), true);
-
-			// Mod Organizer, or this program's data, kept inside the game folder: never looked at
-			var inside = Path.Combine(f.Game, "MO2");
-			Put(Path.Combine(inside, "overwrite", "tool output.esp"), "a tool's");
-			Check(!DirAccess.Look(f.Game, [inside]).Any(r => r.StartsWith("MO2", StringComparison.OrdinalIgnoreCase)), "a skipped folder is neither looked into nor listed");
-			Check(DirAccess.Look(f.Game).Contains(Path.Combine("MO2", "overwrite", "tool output.esp")), "while one not skipped is");
-			Directory.Delete(inside, true);
-		}
+		File.WriteAllText(ini, plain + "[PluginPersistance]\r\nRootBuilder\\enabled=false\r\nRootBuilder%20Build%20Tool\\enabled=false\r\n");
+		Check(Mo2Instance.Load(f.Exe, f.Instance).RootBuilderOn, "its Autobuild still on: on");
 	}
 
 	// AnvilLOD takes DynDOLOD's place: found like any tool, its step made by New setup - switched off where DynDOLOD is there
@@ -10271,6 +11360,16 @@ public static class Program
 		Check(!only.On && Files.SamePath(Setup.Str(only.Settings, "exe")!, Path.Combine(f.Mods, "Anvil Tool", "AnvilLOD.exe")) && Setup.Str(only.Settings, "output_mod") == "AnvilLOD Output - Test",
 			"its step, off, with its program and its output: " + only.Settings.ToJsonString());
 		Check(only.Settings["dyndolod"] == null, "DynDOLOD's folder is left for the player to set, never written as nothing");
+		// FasterNGIO is found in the mods: a ticked mod's copy before one in a mod that is switched off, wherever each stands in the list
+		var lines = File.ReadAllLines(Path.Combine(f.ProfileDir, "modlist.txt")).ToList();
+		lines.Insert(1, "-Old Grass Tool");
+		File.WriteAllLines(Path.Combine(f.ProfileDir, "modlist.txt"), lines);
+		f.Mod("Old Grass Tool");
+		File.WriteAllText(Path.Combine(f.Mods, "Old Grass Tool", "FasterNGIO.exe"), "");
+		string? Grass() => Setup.Str(SetupMaker.Make(f.Exe, f.Instance, "Test", "Grass", f.Data).Steps.Single(s => s.Key == "grass").Settings, "fasterngio_exe");
+		Equal(Path.Combine(f.Mods, "Old Grass Tool", "FasterNGIO.exe"), Grass(), "the only copy there is");
+		File.WriteAllText(Path.Combine(f.Mods, "Base Mod", "FasterNGIO.exe"), "");
+		Equal(Path.Combine(f.Mods, "Base Mod", "FasterNGIO.exe"), Grass(), "the ticked mod's copy");
 		Check(alone.Steps.All(s => s.Key != "dyndolod") && Setup.List(only.Settings, "replaces").Count == 0, "no DynDOLOD: nothing for it to keep off");
 		// with both, DynDOLOD's step is on and AnvilLOD's is there, off; each names the other's output
 		ToolFinder.AddFound(Mo2Instance.Load(f.Exe, f.Instance), ToolFinder.Find(Mo2Instance.Load(f.Exe, f.Instance), [f.Mods]));
@@ -10413,9 +11512,9 @@ public static class Program
 		Check(ToolRunner.App.MainWindow.CardsCanMove(100, 300, -120) && ToolRunner.App.MainWindow.CardsCanMove(100, 300, 120), "cards in the middle move both ways");
 		Check(!ToolRunner.App.MainWindow.CardsCanMove(0, 0, -120) && !ToolRunner.App.MainWindow.CardsCanMove(0, 0, 120), "cards that all fit move no way: the log takes the wheel");
 		Check(!ToolRunner.App.MainWindow.CardsCanMove(0, 300, 120) && !ToolRunner.App.MainWindow.CardsCanMove(300, 300, -120), "at their end that way neither");
-		const string ini = "[General]\r\ngeometry=@ByteArray(1)\r\nselected_profile=@ByteArray(Lumina)\r\n[customExecutables]\r\nsize=1\r\n1\\title=xLODGen\r\n[Settings]\r\nstyle=dark\r\n";
+		const string ini = "[General]\r\ngeometry=@ByteArray(1)\r\nselected_profile=@ByteArray(Main)\r\n[customExecutables]\r\nsize=1\r\n1\\title=xLODGen\r\n[Settings]\r\nstyle=dark\r\n";
 		Equal("size=1\n1\\title=xLODGen", ToolRunner.App.Mo2Watch.Executables(ini), "the Executables list alone");
-		Equal(ToolRunner.App.Mo2Watch.Executables(ini), ToolRunner.App.Mo2Watch.Executables(ini.Replace("geometry=@ByteArray(1)", "geometry=@ByteArray(2)", StringComparison.Ordinal).Replace("Lumina", "Other", StringComparison.Ordinal)),
+		Equal(ToolRunner.App.Mo2Watch.Executables(ini), ToolRunner.App.Mo2Watch.Executables(ini.Replace("geometry=@ByteArray(1)", "geometry=@ByteArray(2)", StringComparison.Ordinal).Replace("(Main)", "(Other)", StringComparison.Ordinal)),
 			"the window's place and the profile shown are no change");
 		Check(ToolRunner.App.Mo2Watch.Executables(ini) != ToolRunner.App.Mo2Watch.Executables(ini.Replace("size=1", "size=2\r\n2\\title=TexGen", StringComparison.Ordinal)), "a program added is");
 		Equal("", ToolRunner.App.Mo2Watch.Executables("[General]\r\n"), "none listed");
@@ -10431,6 +11530,92 @@ public static class Program
 		Check(!ToolRunner.Steps.PgPatcherStep.PgLiteRoute(false, Params(true)), "PGLite not ticked: a full output");
 		Check(!ToolRunner.Steps.PgPatcherStep.PgLiteRoute(true, new JsonObject()), "settings without a shader section: a full output");
 		Check(!ToolRunner.Steps.PgPatcherStep.PgLiteRoute(true, new JsonObject { ["shaderpatcher"] = new JsonObject { ["truepbr"] = "yes" } }), "a value of the wrong kind is no PBR");
+	}
+
+	// the settings only a setup file holds (or a line few players touch): where PGPatcher's settings file is looked for, the stop on
+	// a PGLite mismatch, one more folder a tool's settings are learned from, a step's Nexus page, the words of a start button
+	static void T_TheRareSettingsOfAStepAreUsed()
+	{
+		using var f = new FakeMo2();
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		string Live(JsonObject a_settings) => ToolRunner.Steps.PgPatcherStep.LiveSettings(mo2, new StepSettings(a_settings));
+		Equal(@"X:\PG\settings.json", Live(new JsonObject { ["live_settings"] = @"X:\PG\settings.json", ["pgpatcher_mod"] = "Base Mod", ["executable"] = "SKSE" }), "the file the setup names comes first");
+		Equal(Path.Combine(f.Mods, "Base Mod", "PGPatcher", "cfg", "settings.json"), Live(new JsonObject { ["pgpatcher_mod"] = "Base Mod", ["executable"] = "SKSE" }), "then the mod it names");
+		Equal(Path.Combine(f.Game, "cfg", "settings.json"), Path.GetFullPath(Live(new JsonObject { ["executable"] = "SKSE" })), "else beside the program of its entry");
+		Equal("", Live(new JsonObject { ["executable"] = "Nothing" }), "and with no such entry there is none");
+
+		// the settings set says PGLite mode, PGLite is not ticked: stopped only where the setup asks for it
+		var s = f.WriteSetup(("pgpatcher", new JsonObject { ["settings"] = "Lite" }));
+		var set = Path.Combine(Path.GetDirectoryName(f.SetupFile)!, "pgpatcher settings", "Lite.json");
+		Directory.CreateDirectory(Path.GetDirectoryName(set)!);
+		List<string> Said(bool a_mode, bool a_check)
+		{
+			File.WriteAllText(set, new JsonObject { ["params"] = new JsonObject { ["processing"] = new JsonObject { ["pglitemode"] = a_mode } } }.ToJsonString());
+			var c = new CheckContext { Setup = Setup.Load(f.SetupFile), Mo2 = mo2, Profile = ProfileOf(f), States = ProfileOf(f).States() };
+			return [.. new ToolRunner.Steps.PgPatcherStep().Check(c, new StepSettings(new JsonObject { ["settings"] = "Lite", ["output_mod"] = "Output B", ["pglite_check"] = a_check }))
+				.Where(i => i.Blocking && i.Text.Contains("PGLite Mode", StringComparison.Ordinal)).Select(i => i.Text)];
+		}
+		Equal(1, Said(true, true).Count, "asked to stop, and the two do not fit");
+		Equal(0, Said(false, true).Count, "asked to stop, and they fit");
+		Equal(0, Said(true, false).Count, "not asked: the run follows PGLite's tick by itself");
+		Check(s.Steps.Count == 1, "one step");
+
+		// No settings set and no settings of PGPatcher's own: PGPatcher started with --autostart would close at once (its settings
+		// not valid, said only on a console nobody sees) - the check says so first. Saved through Mod Organizer, they stand in the
+		// overwrite folder at the same place, and that counts
+		var noSet = new StepSettings(new JsonObject { ["pgpatcher_mod"] = "Base Mod", ["executable"] = "SKSE", ["output_mod"] = "Output B" });
+		List<Issue> NoSet() => [.. new ToolRunner.Steps.PgPatcherStep().Check(new CheckContext { Setup = Setup.Load(f.SetupFile), Mo2 = mo2, Profile = ProfileOf(f), States = ProfileOf(f).States() }, noSet)
+			.Where(i => i.Blocking && i.Text.Contains("no settings yet", StringComparison.Ordinal))];
+		Equal("TR-424", RunnerErrors.Find(NoSet().Single().Text)?.Code, "none anywhere: stopped before the run, with what to do");
+		var inOverwrite = Path.Combine(f.Overwrite, "PGPatcher", "cfg", "settings.json");
+		Directory.CreateDirectory(Path.GetDirectoryName(inOverwrite)!);
+		File.WriteAllText(inOverwrite, "{}");
+		Equal(0, NoSet().Count, "saved in the overwrite folder: those are its settings");
+		File.Delete(inOverwrite);
+		var inMod = Live(new JsonObject { ["pgpatcher_mod"] = "Base Mod" });
+		Directory.CreateDirectory(Path.GetDirectoryName(inMod)!);
+		File.WriteAllText(inMod, "{}");
+		Equal(0, NoSet().Count, "in its own folder: the same");
+		// kept with the setup (Set up the tools) and gone from the tool's folder since: the run puts the kept copy in place first
+		f.WriteSetup(("pgpatcher", new JsonObject { ["pgpatcher_mod"] = "Base Mod", ["executable"] = "SKSE", ["output_mod"] = "Output B" }));
+		ToolSettings.Keep(Setup.Load(f.SetupFile), "pgpatcher", "PGPatcher", [inMod]);
+		File.Delete(inMod);
+		Equal(0, NoSet().Count, "kept with the setup for that very file: no refusal");
+		var before = Preflight.Run(Setup.Load(f.SetupFile), mo2, ["pgpatcher"]);
+		Check(!before.Any(i => i.Blocking && (i.Text.Contains("no settings yet", StringComparison.Ordinal) || i.Text.Contains("outside their folder", StringComparison.Ordinal))),
+			"the check before a run takes the kept settings as they are: " + string.Join(" | ", before.Select(i => i.Text)));
+		var pgRun = StepContext(f, "pgpatcher");
+		using (pgRun.Log) {
+			Equal(inMod, ToolSettings.Apply(pgRun, "pgpatcher").Single(), "the run puts the kept file back where PGPatcher reads it");
+		}
+		Equal("{}", File.ReadAllText(inMod), "with what was kept");
+		// its twin standing in the overwrite folder (saved through Mod Organizer) is the file PGPatcher reads: the one a run uses and
+		// the one learned with the setup, beside the mod's own, whatever program the entry starts
+		File.WriteAllText(inOverwrite, "{\"twin\": 1}");
+		var named = new StepSettings(new JsonObject { ["pgpatcher_mod"] = "Base Mod", ["executable"] = "SKSE" });
+		Check(Files.SamePath(inOverwrite, ToolRunner.Steps.PgPatcherStep.EffectiveSettings(mo2, named)), "the twin is the file PGPatcher reads");
+		var learnedFrom = ToolSettings.KnownFiles(mo2, named, Path.Combine(f.Root, "Launchers", "pg.exe"), "pgpatcher");
+		Check(learnedFrom.Any(x => Files.SamePath(x, inOverwrite)) && learnedFrom.Any(x => Files.SamePath(x, inMod)), "and both are learned: " + string.Join(" | ", learnedFrom));
+		File.Delete(inOverwrite);
+
+		var roots = ToolSettings.Roots(mo2, new StepSettings(new JsonObject { ["settings_dirs"] = new JsonArray(@"X:\Tool settings") }), @"X:\Tool\Tool.exe", "synthesis");
+		Check(roots.Contains(@"X:\Tool settings") && roots.Contains(@"X:\Tool") && roots.Contains(mo2.OverwriteDir), "the folder the step names is looked through beside the usual ones: " + string.Join(" | ", roots));
+
+		// a step setting earlier versions offered (a Nexus number for a look on the web) is neither offered nor shown, and a setup
+		// that still holds it, or the old switch for that look, loads and runs as before
+		Check(!ToolRunner.App.SettingsPanel.OfferedKeys("pandora").Contains("nexus_id") && !ToolRunner.App.SettingsPanel.OfferedKeys("synthesis").Contains("nexus_id"),
+			"no step offers a Nexus number any more");
+		f.WriteSetup(("pandora", new JsonObject { ["nexus_id"] = "12x" }));
+		// (both keys in the file itself, read through the loader a start reads it with)
+		var old = Setup.Load(f.SetupFile);
+		old.Root["checkUpdates"] = true;
+		old.Save();
+		Check(File.ReadAllText(f.SetupFile).Contains("checkUpdates", StringComparison.Ordinal) && File.ReadAllText(f.SetupFile).Contains("nexus_id", StringComparison.Ordinal), "the file holds both old keys");
+		var again = Setup.Load(f.SetupFile);
+		Check(again.EnabledSteps.Any(s => s.Key == "pandora"), "an old setup with both keys still loads, its step on");
+
+		Equal("Start|OK", string.Join("|", ToolRunner.Steps.DynDolodFamily.StartButtons(new StepSettings([]))), "the usual words");
+		Equal("Starten|Los|OK", string.Join("|", ToolRunner.Steps.DynDolodFamily.StartButtons(new StepSettings(new JsonObject { ["start_buttons"] = new JsonArray("Starten", "Los") }))), "a setup's words in their place");
 	}
 
 	// xLODGen's terrain LOD may stay in the folder it was built into (to be installed by hand), and then ACMOS cannot run after it
@@ -10497,13 +11682,66 @@ public static class Program
 		}
 	}
 
+	// each tool of the AI connection runs the command it stands for, and no line an app can send ends the connection
+	static void T_TheAiConnectionAnswersEveryToolAndEveryLine()
+	{
+		var dir = Path.Combine(Path.GetTempPath(), "tool runner mcp lines " + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(dir);
+		try {
+			var file = Path.Combine(dir, "Allowed.json");
+			File.WriteAllText(file, "{\"" + Setup.AiSetting + "\": true, \"steps\": [{\"step\": \"texgen\"}, {\"step\": \"dyndolod\"}]}");
+			var ran = new List<string>();
+			var exit = 0;
+			(string, int) Fake(string[] a_args, bool a_starts)
+			{
+				ran.Add(string.Join(" ", a_args));
+				return exit == -1 ? throw new IOException("the disk is gone") : ("{}", exit);
+			}
+			List<JsonNode?> Talk(params string[] a_lines)
+			{
+				using var said = new StringWriter { NewLine = "\n" };
+				Equal(0, ToolRunner.App.Mcp.Serve(new StringReader(string.Join("\n", a_lines)), said, dir, Fake), "the end of its input ends it, cleanly");
+				return [.. said.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => JsonNode.Parse(l))];
+			}
+			static string Call(string a_tool, string a_args) => "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"" + a_tool + "\",\"arguments\":" + a_args + "}}";
+			const string OfSetup = "{\"setup\":\"Allowed\"}";
+			foreach (var (tool, args, command) in new[] { ("check", OfSetup, $"check --setup {file} --json"), ("dry_run", OfSetup, $"dryrun --setup {file} --json"),
+				("preview", "{\"setup\":\"Allowed\",\"until\":\"texgen\"}", $"preview --setup {file} --until texgen --json"), ("start_run", "{\"setup\":\"Allowed\",\"only\":\"dyndolod\"}", $"run --setup {file} --only dyndolod --json"),
+				("retry", OfSetup, $"retry --setup {file} --json"), ("changes", OfSetup, $"changes --setup {file} --json"),
+				("status", "{}", "status --json"), ("catalog", "{}", "catalog --json") }) {
+				ran.Clear();
+				var reply = Talk(Call(tool, args));
+				Check(reply.Count == 1 && reply[0]?["result"]?["isError"]?.GetValue<bool>() == false, tool + " answers: " + reply.FirstOrDefault()?.ToJsonString());
+				Equal(command, string.Join(" | ", ran), tool + " is that one command");
+			}
+			exit = 1;
+			Check(Talk(Call("retry", OfSetup))[0]?["result"]?["isError"]?.GetValue<bool>() == true, "a start that was refused is a failure");
+			exit = -1;
+			Check(Talk(Call("check", OfSetup))[0]?.ToJsonString().Contains("the disk is gone", StringComparison.Ordinal) == true, "a command that cannot be carried out says why");
+			exit = 0;
+
+			var odd = Talk("", "not json", "[1]", "{\"id\":1,\"method\":5}", "{\"id\":2}", new string('x', 2_000_000), "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"}");
+			Equal("-32700,-32600,-32602,-32601,-32700,", string.Join(",", odd.Select(r => r?["error"]?["code"]?.ToJsonString() ?? "")), "each line gets its own answer, and the last one is still served");
+			using var gone = new GoneReader();
+			Equal(0, ToolRunner.App.Mcp.Serve(new StringReader("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"}"), gone, dir, Fake), "an app that closed before its answer is no error");
+		} finally {
+			Directory.Delete(dir, true);
+		}
+	}
+
+	// an app's end of the line that is closed already
+	sealed class GoneReader : StringWriter
+	{
+		public override void WriteLine(string? value) => throw new IOException("the pipe is being closed");
+	}
+
 	// a player's AI app drives a setup through the MCP connection - only one the player allowed, and only through the commands
 	static void T_AnAiAssistantDrivesItThroughMcp()
 	{
 		var dir = Path.Combine(Path.GetTempPath(), "tool runner mcp " + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(dir);
 		try {
-			File.WriteAllText(Path.Combine(dir, "Allowed.json"), "{\"" + Setup.AiSetting + "\": true}");
+			File.WriteAllText(Path.Combine(dir, "Allowed.json"), "{\"" + Setup.AiSetting + "\": true, \"steps\": [{\"step\": \"texgen\"}, {\"step\": \"dyndolod\"}]}");
 			File.WriteAllText(Path.Combine(dir, "Mine.json"), "{}");
 			File.WriteAllText(Path.Combine(dir, "output sizes.json"), "{}");
 			var ran = new List<(string Args, bool Starts)>();
@@ -10521,6 +11759,8 @@ public static class Program
 
 			var hello = Ask("initialize", new JsonObject { ["protocolVersion"] = "2025-06-18" });
 			Equal("2025-06-18", hello?["result"]?["protocolVersion"]?.GetValue<string>(), "it speaks the version the app asked for");
+			Equal("2025-03-26", Ask("initialize", new JsonObject { ["protocolVersion"] = "2025-03-26" })?["result"]?["protocolVersion"]?.GetValue<string>(), "an older version it knows");
+			Equal("2025-06-18", Ask("initialize", new JsonObject { ["protocolVersion"] = "2099-01-01" })?["result"]?["protocolVersion"]?.GetValue<string>(), "a version it does not know: its own newest, never a claim to speak the other");
 			Equal("tool-runner", hello?["result"]?["serverInfo"]?["name"]?.GetValue<string>(), "and names itself");
 			Check(ToolRunner.App.Mcp.Answer(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = "notifications/initialized" }, dir, Fake) == null, "a notice gets no answer");
 			var tools = Ask("tools/list")?["result"]?["tools"]?.AsArray().Select(t => t?["name"]?.GetValue<string>()).ToList() ?? [];
@@ -10538,6 +11778,10 @@ public static class Program
 			Equal($"check --setup {Path.Combine(dir, "Allowed.json")} --json", ran[^1].Args, "through the program's own command, with its JSON");
 			Call("dry_run", new JsonObject { ["setup"] = "Allowed", ["from"] = "texgen" });
 			Equal($"dryrun --setup {Path.Combine(dir, "Allowed.json")} --from texgen --json", ran[^1].Args, "a step to begin at goes with it");
+			var ranBefore = ran.Count;
+			var noStep = Call("dry_run", new JsonObject { ["setup"] = "Allowed", ["only"] = "pgpatcher" });
+			Check(Failed(noStep) && Text(noStep).Contains("no step", StringComparison.Ordinal) && ran.Count == ranBefore, "a step the setup does not have runs nothing, said in words: " + Text(noStep));
+			Check(Failed(Call("start_run", new JsonObject { ["setup"] = "Allowed", ["until"] = "--setup" })) && ran.Count == ranBefore, "an option passed as a step runs nothing");
 			var started = Call("start_run", new JsonObject { ["setup"] = "Allowed" });
 			Check(!Failed(started) && ran[^1].Starts && Text(started).Contains("started", StringComparison.Ordinal), "a run is started and left to go: " + Text(started));
 			var status = Call("status");
@@ -10705,13 +11949,16 @@ public static class Program
 		Check(Says("""{ "schema": 2 }""", "\"schema\""), "another schema");
 		Check(Says("""{ "schema": 1 }""", "\"program\" is missing"), "a key left out");
 		Check(Says(Good.Replace("\"page\"", "\"pgae\"", StringComparison.Ordinal), "typing mistake"), "a key misspelt");
-		Check(Says(Good.Replace("tools/MyPatcher.exe", "../other/x.exe", StringComparison.Ordinal), "inside your mod"), "a program outside the mod");
-		Check(Says(Good.Replace("tools/MyPatcher.exe", "C:/x.exe", StringComparison.Ordinal), "inside your mod"), "a whole path");
-		Check(Says(Good.Replace("tools/MyPatcher.exe", "tools/run.bat", StringComparison.Ordinal), "inside your mod"), "not a program");
+		Check(Says(Good.Replace("tools/MyPatcher.exe", "../other/x.exe", StringComparison.Ordinal), "inside the mod"), "a program outside the mod");
+		Check(Says(Good.Replace("tools/MyPatcher.exe", "C:/x.exe", StringComparison.Ordinal), "inside the mod"), "a whole path");
+		Check(Says(Good.Replace("tools/MyPatcher.exe", "tools/run.bat", StringComparison.Ordinal), "inside the mod"), "not a program");
 		Check(Says(Good.Replace("\"synthesis\"", "\"nothing\"", StringComparison.Ordinal), "which is no step"), "a step that does not exist");
 		Check(Says(Good.Replace("My Patcher Output", "My:Output", StringComparison.Ordinal), "good folder name"), "an output that makes no folder");
 		Check(Says(Good.Replace("\"minutes\": 30", "\"minutes\": 0", StringComparison.Ordinal), "\"minutes\""), "a time that is no time");
 		Check(Says(Good.Replace("https://example.com/p", "http://example.com/p", StringComparison.Ordinal), "https"), "a page that is not https");
+		Check(Says(Good.Replace("\"--auto\"", "[ \"--auto\" ]", StringComparison.Ordinal), "\"arguments\" must be a text"), "a list where a text belongs is never left out in silence");
+		var number = AddOns.Problems(Good.Replace("\"My Patcher\"", "5", StringComparison.Ordinal));
+		Check(number.Count == 1 && number[0].Contains("\"name\" must be a text", StringComparison.Ordinal), "a name that is a number is told once: " + string.Join("; ", number));
 
 		using var f = new FakeMo2();
 		var mod = Path.Combine(f.Mods, "Base Mod");
@@ -10732,8 +11979,21 @@ public static class Program
 		Equal("My Patcher", StepCatalog.Name(addOn.Key), "its name in the window");
 		Check(StepCatalog.Known(addOn.Key) && StepRegistry.For(addOn.Key) is AddOnStep, "a step like any other");
 		Check(setup.Problems().Count == 0, "the setup reads: " + string.Join("; ", setup.Problems()));
+		((JsonArray)setup.Root["steps"]!).RemoveAt(1);
 		AddOns.AddToSetup(setup.Root, addOn with { After = null }, "Test");
-		Equal("synthesis|pgpatcher|addon:My Patcher|texgen|playsave", string.Join("|", setup.Steps.Select(s => s.Key)), "saying nothing: before the LOD tools, and never twice");
+		Equal("synthesis|pgpatcher|addon:My Patcher|texgen|playsave", string.Join("|", setup.Steps.Select(s => s.Key)), "saying nothing: before the LOD tools");
+		// allowed again after a change: where it stands, its switch and what was set for it are the player's
+		var mine = (JsonObject)setup.Root["steps"]![2]!;
+		mine["on"] = false;
+		mine["settings"]!["output_mod"] = "My Name For It";
+		mine["settings"]!["deadline_min"] = 45;
+		Check(AddOns.AddToSetup(setup.Root, addOn with { Hash = "another", Minutes = 30 }, "Test") == null, "nothing to say");
+		Equal("synthesis|pgpatcher|addon:My Patcher|texgen|playsave", string.Join("|", setup.Steps.Select(s => s.Key)), "it keeps its place, and is there once");
+		Check(mine["on"]!.GetValue<bool>() == false && mine["settings"]!["output_mod"]!.ToString() == "My Name For It" && mine["settings"]!["deadline_min"]!.GetValue<int>() == 45, "its switch, its output and its time stay");
+		Equal("another", mine["settings"]!["sha"]!.ToString(), "and what was allowed is the new file");
+		AddOns.AddToSetup(setup.Root, addOn with { Minutes = 90 }, "Test");
+		Equal(90, mine["settings"]!["deadline_min"]!.GetValue<int>(), "a tool that needs longer now gets the time its file asks for");
+		mine["on"] = true;
 		// allowed, then changed
 		var check = new CheckContext { Setup = setup, Mo2 = mo2, Profile = ProfileOf(f), States = ProfileOf(f).States() };
 		var settings = new StepSettings(setup.Steps[2].Settings);
@@ -10755,8 +12015,23 @@ public static class Program
 		Check(AddOns.OutputTaken(mo2, other, changedNow) == null, "a name nobody has");
 		f.Mod("My Patcher Output - Test", ("Theirs.esp", false, []));
 		Equal("My Patcher Output - Test", AddOns.OutputTaken(mo2, other, changedNow), "a mod of the player's is named, never replaced");
+		Check(AddOns.OutputTaken(mo2, setup, changedNow) == null, "one already in the setup writes where the setup says, so that mod is no clash");
+		// a folder of that name that will not list is taken too, and asking never throws
+		var lockedOut = new DirectoryInfo(Path.Combine(f.Mods, "My Patcher Output - Test"));
+		var me = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+		var deny = new System.Security.AccessControl.FileSystemAccessRule(me, System.Security.AccessControl.FileSystemRights.ListDirectory, System.Security.AccessControl.AccessControlType.Deny);
+		var acl = System.IO.FileSystemAclExtensions.GetAccessControl(lockedOut);
+		acl.AddAccessRule(deny);
+		System.IO.FileSystemAclExtensions.SetAccessControl(lockedOut, acl);
+		try {
+			Equal("My Patcher Output - Test", AddOns.OutputTaken(mo2, other, changedNow), "a folder that does not list is named as taken");
+		} finally {
+			acl.RemoveAccessRule(deny);
+			System.IO.FileSystemAclExtensions.SetAccessControl(lockedOut, acl);
+		}
 		// its two places cannot both hold
 		Check(AddOns.AddToSetup(other.Root, changedNow with { After = "synthesis", Before = "pgpatcher" }, "Test") == null, "both can hold");
+		((JsonArray)other.Root["steps"]!).RemoveAt(1);
 		Check(AddOns.AddToSetup(other.Root, changedNow with { After = "pgpatcher", Before = "synthesis" }, "Test") is { } clash && clash.Contains("the other way round", StringComparison.Ordinal), "both cannot: the player is told");
 		Directory.Delete(Path.Combine(f.Mods, "My Patcher Output - Test"), true);
 		AddOns.AddToSetup(setup.Root, changedNow, "Test");
@@ -10887,6 +12162,18 @@ public static class Program
 		stop.Cancel();
 		answering.Wait();
 		Equal($"refresh\n{mo2.BaseDir}\nTest", heard.Single(), "what was asked, and of which Mod Organizer");
+		// a read-in before the run's write that took a tick of the player's back out is named; "kept" and an old companion's "ok" are not
+		Equal("mod A, plugin A.esp", Mo2Control.LostInReadBack("lost mod A|plugin A.esp"), "what was lost, in words");
+		Check(Mo2Control.LostInReadBack("kept") == null && Mo2Control.LostInReadBack("ok") == null, "nothing lost");
+		// ticks Mod Organizer would not take back are their own answer, with their own catalog entry - never read as put back
+		Check(Mo2Control.LostInReadBack("unrestored mod B") == null, "a tick still out is never read as one put back");
+		var still = Mo2Control.LostInReadBack("unrestored mod B|11 more", "unrestored ");
+		Equal("mod B, 11 more", still, "the ticks still out, in words, with how many more");
+		Equal("TR-442", RunnerErrors.Find(Mo2Control.UnrestoredWords(still!))?.Code, "its stop finds TR-442, never TR-440's put-back text");
+		Check(Mo2Control.UnreadCopy("kept") == null && Mo2Control.UnreadCopy("unkept") == null, "only its own answer names a copy");
+		Equal("kept 1 2.json", Mo2Control.UnreadCopy("unread kept 1 2.json"), "the copy kept from before the read-in");
+		Equal("TR-444", RunnerErrors.Find(Mo2Control.UnreadWords(@"D:\MO2\plugins\data\ToolRunner\kept 1 2.json"))?.Code, "ticks that could not be read after it: a stop of its own");
+		AfterARefusedKeep(mo2, folder);
 		Equal(0, Directory.GetFiles(folder).Length, "and nothing left behind");
 		// a Stop before the plugin took the question takes it back: nothing was done, and the plugin can no longer take it
 		using (var stopped = new CancellationTokenSource(TimeSpan.FromMilliseconds(150))) {
@@ -10927,11 +12214,286 @@ public static class Program
 		var entry = Mo2MenuEntry.Text(@"D:\Tools\Tool Runner.exe");
 		Check(entry.Contains("self._mine(base, profile)", StringComparison.Ordinal), "the plugin answers only for its own instance and profile");
 		Check(entry.Contains("onNextRefresh", StringComparison.Ordinal) && entry.Contains("refresh(False)", StringComparison.Ordinal), "the plugin reads the lists back in, without saving its own over them");
+		Check(entry.Contains("REFRESH_LIMIT_S", StringComparison.Ordinal) && entry.Contains("except Exception:", StringComparison.Ordinal), "a refresh that never ends, or is refused, does not silence it for good");
+		CompanionRefreshGivenUp(entry);
 		Check(!Mo2MenuEntry.Present(mo2), "no entry yet");
 		Mo2MenuEntry.Add(mo2, @"D:\Tools\Tool Runner.exe");
 		Check(Mo2MenuEntry.Present(mo2), "the entry is there");
 		var control = new Mo2Control(mo2, "Test", RunLog.Null);
 		Check(!control.HeldOpen, "Mod Organizer is not held open unless asked");
+	}
+
+	// The companion run for real in Python, with a made-up Mod Organizer and a clock of its own: a refresh Mod Organizer never
+	// finishes holds the next question only until the limit, the question after it is answered then, and the refresh's late
+	// "finished" answers nothing. Python is what Mod Organizer runs the plugin in: a PC without it cannot check this, and says so
+	// A read-in that had to keep the player's change was refused: every later one asks to keep first - the put-back's too, which asks
+	// for the plain read-in otherwise - until one has kept it
+	static void AfterARefusedKeep(Mo2Instance a_mo2, string a_folder)
+	{
+		var readIn = typeof(Mo2Control).GetMethod("ReadBackIn", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+		var control = new Mo2Control(a_mo2, "Test", RunLog.Null);
+		string Asked(bool a_keep, params string[] a_answers)
+		{
+			var asked = new List<string>();
+			using var done = new CancellationTokenSource();
+			var answering = Task.Run(() => {
+				while (!done.IsCancellationRequested) {
+					foreach (var ask in Directory.GetFiles(a_folder, "ask *.txt")) {
+						string what;
+						try {
+							what = File.ReadAllText(ask).Split('\n')[0];
+							File.Delete(ask);
+						} catch (IOException) {
+							continue;
+						}
+						asked.Add(what);
+						File.WriteAllText(Path.Combine(a_folder, $"done {Path.GetFileNameWithoutExtension(ask)["ask ".Length..]}.txt"), a_answers[Math.Min(asked.Count, a_answers.Length) - 1]);
+					}
+					Thread.Sleep(10);
+				}
+			});
+			var stopped = false;
+			try {
+				readIn.Invoke(control, [CancellationToken.None, a_keep]);
+			} catch (System.Reflection.TargetInvocationException e) when (e.InnerException is StepFailedException) {
+				stopped = true;
+			} finally {
+				done.Cancel();
+				answering.Wait();
+			}
+			return string.Join(", ", asked) + (stopped ? " - stopped" : "");
+		}
+		Equal("refresh", Asked(false, "ok"), "nothing refused before: the run's own write is read in plainly");
+		Equal("refresh keep - stopped", Asked(true, "unkept"), "ticks that could not be kept stop the run");
+		Equal("refresh keep - stopped", Asked(false, "unkept"), "the put-back's read-in keeps first as well, and stops as long as it cannot");
+		Equal("refresh keep - stopped", Asked(false, "lost mod A"), "a tick lost again and put back stops it too");
+		Equal("refresh keep", Asked(false, "kept"), "once they are kept it goes on");
+		Equal("refresh", Asked(false, "ok"), "and the next one is plain again");
+		Equal("refresh keep - stopped", Asked(true, "unread kept 1 2.json"), "ticks that could not be read after it: stopped, never read in again without a look");
+		Equal("refresh keep, refresh", Asked(false, "ok", "ok"), "a companion from before \"refresh keep\" reads in plainly");
+		Equal("refresh", Asked(false, "ok"), "with nothing left to keep");
+	}
+
+	static void CompanionRefreshGivenUp(string a_entry)
+	{
+		var python = PythonExe();
+		Check(python != null, "the companion's own code is checked in Python: install Python (or name it in ToolRunnerPython) to run this test");
+		if (python == null) {
+			return;
+		}
+		var dir = Path.Combine(Path.GetTempPath(), "Tool Runner tests", "companion " + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(Path.Combine(dir, "mo2"));
+		try {
+			File.WriteAllText(Path.Combine(dir, "menu.py"), a_entry);
+			File.WriteAllText(Path.Combine(dir, "harness.py"), """
+				import json, os, sys, types
+				src, base = sys.argv[1], sys.argv[2]
+				class Any:
+				    def __init__(self, *a, **k): pass
+				    def __getattr__(self, n): return Any()
+				    def __call__(self, *a, **k): return Any()
+				class Signal:
+				    def __init__(self): self.calls = []
+				    def connect(self, f): self.calls.append(f)
+				    def emit(self, *a): [f(*a) for f in self.calls]
+				class Watcher:
+				    made = []
+				    def __init__(self): self.paths, self.directoryChanged = [], Signal(); Watcher.made.append(self)
+				    def directories(self): return list(self.paths)
+				    def addPath(self, p): self.paths.append(p)
+				for name in ("PyQt6", "PyQt6.QtCore", "PyQt6.QtGui", "PyQt6.QtWidgets"):
+				    m = types.ModuleType(name)
+				    m.QCoreApplication = m.QTimer = m.QIcon = m.QMessageBox = Any
+				    m.QFileSystemWatcher = Watcher
+				    sys.modules[name] = m
+				mobase = types.ModuleType("mobase")
+				class IPluginTool:
+				    def __init__(self): pass
+				mobase.IPluginTool = IPluginTool
+				mobase.ModState = types.SimpleNamespace(ACTIVE=2)
+				mobase.PluginState = types.SimpleNamespace(ACTIVE=2, INACTIVE=1)
+				mobase.VersionInfo = lambda *a: a
+				sys.modules["mobase"] = mobase
+				ns = {"__name__": "menu"}
+				exec(compile(open(src, encoding="utf-8").read(), src, "exec"), ns)
+				clock = [1000.0]
+				ns["time"] = types.SimpleNamespace(monotonic=lambda: clock[0])
+				class Org:
+				    def __init__(self): self.later, self.refreshes = [], 0
+				    def pluginDataPath(self): return base
+				    def basePath(self): return base
+				    def profileName(self): return "Test"
+				    def onNextRefresh(self, a_call, a_flag): self.later.append(a_call)
+				    def refresh(self, a_save): self.refreshes += 1
+				org = Org()
+				e = ns["Entry"]()
+				e._org = org
+				d = os.path.join(base, "ToolRunner")
+				os.makedirs(d)
+				def ask(i, what):
+				    with open(os.path.join(d, "ask %s.txt" % i), "w", encoding="utf-8") as f:
+				        f.write("%s\n%s\nTest" % (what, base))
+				def done(i):
+				    p = os.path.join(d, "done %s.txt" % i)
+				    return open(p, encoding="utf-8").read() if os.path.exists(p) else None
+				ask("a", "refresh")
+				e._look()
+				assert org.refreshes == 1 and done("a") is None, "the refresh is asked of Mod Organizer, not answered yet"
+				ask("b", "ping")
+				clock[0] += ns["REFRESH_LIMIT_S"] - 1
+				e._look()
+				assert done("b") is None, "while the refresh may still finish, the next question waits"
+				clock[0] += 2
+				e._look()
+				assert done("b") == "ok", "past the limit the next question is answered"
+				org.later[0]()
+				assert done("a") is None, "the refresh given up on answers nothing when it finishes late"
+				# "refresh keep": the ticks Mod Organizer held before the read-in are compared with those after it
+				class Mods:
+				    def __init__(self, s): self.s = s
+				    def allMods(self): return list(self.s)
+				    def state(self, m): return 2 if self.s[m] else 0
+				    def setActive(self, m, on): self.s[m] = on
+				class Plugs:
+				    def __init__(self, s): self.s = s
+				    def pluginNames(self): return list(self.s)
+				    def state(self, p): return 2 if self.s[p] else 1
+				    def setState(self, p, st): self.s[p] = st == 2
+				org.mods, org.plugs = {"A": True, "B": False}, {"A.esp": True}
+				org.modList = lambda: Mods(org.mods)
+				org.pluginList = lambda: Plugs(org.plugs)
+				ask("k", "refresh keep")
+				e._look()
+				org.later[-1]()
+				assert done("k") == "kept", "nothing lost in the read-in: kept (%r)" % done("k")
+				ask("l", "refresh keep")
+				e._look()
+				# its own write of the player's tick failed: the read-in takes the tick back out
+				org.mods["A"] = False
+				org.later[-1]()
+				assert done("l") == "lost mod A", "a tick taken back out is named (%r)" % done("l")
+				assert org.mods["A"] is True, "and put back in Mod Organizer itself"
+				def kept(end): return [n for n in os.listdir(d) if n.startswith("kept ") and n.endswith(end)]
+				def snap(end): return json.load(open(os.path.join(d, kept(end)[0]), encoding="utf-8"))
+				assert kept(" l back.json"), "the copy kept on disk stays, marked put back: the tick is in Mod Organizer's memory, not yet on disk"
+				assert snap(" l back.json") == {"mod A": True, "mod B": False, "plugin A.esp": True}, "and it holds every tick as it stood before the read-in (%r)" % snap(" l back.json")
+				org.plugs["A.esp"] = True
+				ask("p", "refresh keep")
+				e._look()
+				assert kept(" p.json") and snap(" p.json")["plugin A.esp"] is True, "the ticks are on disk before the read-in, as they stood"
+				org.plugs["A.esp"] = False
+				org.later[-1]()
+				assert done("p") == "lost plugin A.esp" and org.plugs["A.esp"] is True, "a plugin's tick too (%r)" % done("p")
+				with open(os.path.join(d, "kept 0123456789ab x back.json"), "w") as f: f.write("{}")
+				ask("q", "refresh keep")
+				e._look()
+				org.later[-1]()
+				assert done("q") == "kept" and not kept(" l back.json") and not kept(" p back.json") and not kept(" q.json"), "a read-in that finds every tick on disk takes its own copy and every put-back copy of its profile away"
+				assert kept(" x back.json"), "never another Mod Organizer's or profile's copy"
+				# a put-back Mod Organizer does not take: said apart, and the copy stays
+				ask("u", "refresh keep")
+				e._look()
+				org.mods["B"] = True
+				org.plugs["A.esp"] = False
+				class Stuck(Mods):
+				    def setActive(self, m, on): raise RuntimeError("refused")
+				org.modList = lambda: Stuck(org.mods)
+				org.later[-1]()
+				assert done("u") == "unrestored mod B" and org.mods["B"] is True and org.plugs["A.esp"] is True, "only the tick that could not be put back is named, never called back (%r)" % done("u")
+				assert kept(" u.json") and snap(" u.json")["mod B"] is False, "and its copy stays on disk, holding the tick as it was"
+				# a put-back copy whose tick is not on disk (Mod Organizer ended before it saved) is never taken on its name
+				with open(os.path.join(d, "kept %s z back.json" % e._kept_tag()), "w", encoding="utf-8") as f: json.dump({"mod B": False}, f)
+				org.modList = lambda: Mods(org.mods)
+				ask("v", "refresh keep")
+				e._look()
+				org.later[-1]()
+				assert done("v") == "kept" and kept(" u.json"), "a clean read-in later never takes a copy whose tick did not go back (%r)" % done("v")
+				assert kept(" z back.json"), "nor a put-back copy whose tick the files do not hold"
+				ask("w", "refresh keep")
+				e._look()
+				del org.mods["A"]
+				org.later[-1]()
+				assert done("w") == "kept", "a mod gone from the list meanwhile is no tick lost (%r)" % done("w")
+				assert e._names(["mod %d" % i for i in range(12)]) == "|".join(["mod %d" % i for i in range(10)] + ["2 more"]), "past ten ticks, how many more"
+				def nolist(): raise RuntimeError("no list")
+				org.modList = nolist
+				asked = org.refreshes
+				ask("m", "refresh keep")
+				e._look()
+				assert done("m") == "unkept" and org.refreshes == asked, "ticks that cannot be read are kept nowhere, so nothing is read in (%r)" % done("m")
+				org.modList = lambda: Mods(org.mods)
+				ask("n", "refresh keep")
+				e._look()
+				org.modList = nolist
+				org.later[-1]()
+				assert done("n") == "unread " + os.path.basename(kept(" n.json")[0]), "ticks that cannot be read after the read-in: said so, and their copy stays (%r)" % done("n")
+				# Windows' notice of the folder is what hears a question at once; the slow look only reconciles
+				e2 = ns["Entry"]()
+				e2.init(org)
+				w = Watcher.made[-1]
+				assert w.directories() == [d], "the questions' folder is watched once the plugin starts"
+				assert ns["LOOK_EVERY_MS"] >= 1000, "the folder is no longer looked at twice a second"
+				ask("c", "ping")
+				w.directoryChanged.emit(d)
+				assert done("c") == "ok", "a question is answered as soon as the folder's change is told"
+				e2._look()
+				assert w.directories() == [d], "and the folder is watched once, not again at each look"
+				print("PASS")
+				""");
+			var psi = new ProcessStartInfo(python) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+			foreach (var a in new[] { "-I", Path.Combine(dir, "harness.py"), Path.Combine(dir, "menu.py"), Path.Combine(dir, "mo2") }) {
+				psi.ArgumentList.Add(a);
+			}
+			using var p = Process.Start(psi)!;
+			try {
+				// (both read beside a wait that ends: a Python that hangs holds no test after it)
+				var err = p.StandardError.ReadToEndAsync();
+				var said = p.StandardOutput.ReadToEndAsync();
+				var ended = p.WaitForExit(60_000);
+				Check(ended, "the companion's check in Python ends within a minute");
+				var read = ended && said.Wait(TimeSpan.FromSeconds(10)) && err.Wait(TimeSpan.FromSeconds(10));
+				Check(!ended || read, "and what it said is read");
+				if (read) {
+					Check(said.Result.Trim() == "PASS", "the companion gives up a refresh that never finishes and hears the next question: " + said.Result.Trim() + " " + err.Result.Trim());
+				}
+			} finally {
+				if (!p.HasExited) {
+					p.Kill(true);
+					p.WaitForExit(10_000);
+				}
+			}
+		} finally {
+			try {
+				Directory.Delete(dir, true);
+			} catch (IOException) {
+			}
+		}
+	}
+
+	// Python, where it is: named in ToolRunnerPython, else on the PATH (never Windows' store stand-in), else where python.org's
+	// installers put it
+	static string? PythonExe()
+	{
+		if (Environment.GetEnvironmentVariable("ToolRunnerPython") is { Length: > 0 } named && File.Exists(named)) {
+			return named;
+		}
+		foreach (var d in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)) {
+			var exe = Path.Combine(d.Trim(), "python.exe");
+			// (a Python 2 first on the PATH is passed by: the companion is Python 3 code, as Mod Organizer runs it)
+			if (!d.Contains("WindowsApps", StringComparison.OrdinalIgnoreCase) && File.Exists(exe) && FileVersionInfo.GetVersionInfo(exe).FileMajorPart >= 3) {
+				return exe;
+			}
+		}
+		// the places python.org's installers put it: the Python install manager (pythoncore-*), the installer for one user and the
+		// one for all users (Python3*), the newest of each first
+		var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+		foreach (var (dir, pattern) in new[] { (Path.Combine(local, "Python"), "pythoncore-*"), (Path.Combine(local, "Programs", "Python"), "Python3*"),
+			(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Python3*") }) {
+			if (Directory.Exists(dir) && Directory.GetDirectories(dir, pattern).Select(x => Path.Combine(x, "python.exe")).Where(File.Exists).OrderDescending(StringComparer.Ordinal).FirstOrDefault() is { } found) {
+				return found;
+			}
+		}
+		return null;
 	}
 
 	// each step's help is its tool's own page (never a guess), and the save steps get DynDOLOD's clean-save help
@@ -11010,7 +12572,7 @@ public static class Program
 		Check(single.Count == 1 && single[0].Cache == open && single[0].Layers.Count == 0 && single[0].Off.Contains("TEST layer"), "one ticked shader mod: its own cache, no layers");
 		states["Open Shaders"] = '-';
 		var (none, why) = ShaderStep.Plan(all, states, order, false, [], []);
-		Check(none.Count == 0 && why.Any(n => n.Contains("no shader mod is ticked", StringComparison.Ordinal)), "nothing ticked: nothing built, and said");
+		Check(none.Count == 0 && why.Any(n => n.Contains("none of the shader mods this step lists is ticked", StringComparison.Ordinal)), "nothing ticked: nothing built, and said");
 	}
 
 	// The end of a compile. In a real run the shader log was never found and, found, its last line read "remaining=549" five minutes
@@ -11211,6 +12773,22 @@ public static class Program
 		var j = Journal.All(Runner.RunsDir(f.Data)).First();
 		Check(j.Built.Contains("Part One"), "on record as built (a put-back after a crash keeps it too)");
 		Check(File.Exists(Path.Combine(f.Mods, "Part One", "made.txt")), "its files stay");
+
+		// ... and an output settled where it stands (ACMOS, an add-on, Synthesis): its old output, parked for the step, is replaced
+		// in the same write - a failure after it never lays the old output back into a mod on record as built
+		using var g = new FakeMo2();
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+			StepKit.ParkMod(ctx, "landscapefixer", "Output A");
+			File.WriteAllText(Path.Combine(g.Mods, "Output A", "Painted.esp"), "new");
+			StepKit.Settled(ctx, "Output A", []);
+			throw new StepFailedException("the scratch folder could not be removed");
+		}));
+		g.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+		var settled = Runner.Run(new RunRequest(g.SetupFile, g.Data));
+		Equal(RunState.Failed, settled.State, "the run failed after the output was settled");
+		Check(File.Exists(Path.Combine(g.Mods, "Output A", "Painted.esp")) && !File.Exists(Path.Combine(g.Mods, "Output A", "OutA.esp")), "the settled output stays, its old one is not laid back over it");
+		var gj = Journal.Load(settled.Folder!);
+		Check(gj.Built.Contains("Output A") && gj.Parked.Single(p => p.Mod == "Output A").Replaced, "on record as built, its old output replaced");
 	}
 
 	// Stop is seen by every wait of a put-back: a close with no cancellation of its own, under a pressed Stop, is not held, and a
@@ -11558,13 +13136,19 @@ public static class Program
 				File.Copy(ping, Path.Combine(leftDir, leftName));
 				var sw = Stopwatch.StartNew();
 				var stepAt = TimeSpan.Zero;
-				StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => stepAt = sw.Elapsed));
+				// (told by the program itself, not by a clock: on a PC busy with a build beside the tests the run's own start took
+				// 20 s, and a bound of 15 s failed it though the step never waited)
+				var leftStillThere = false;
+				StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+					stepAt = sw.Elapsed;
+					leftStillThere = Procs.Pids(leftName).Count > 0;
+				}));
 				var s = f.WriteSetup(("landscapefixer", []));
 				s.Root["beforeRun"] = new JsonArray($"start \"\" /b \"{Path.Combine(leftDir, leftName)}\" -n 30 127.0.0.1");
 				s.Save();
 				var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 				Equal(RunState.Finished, r.State, r.Verdict);
-				Check(stepAt > TimeSpan.Zero && stepAt < TimeSpan.FromSeconds(15), $"the first step began after {stepAt.TotalSeconds:0.0} s, not once the program left behind had ended (29 s)");
+				Check(stepAt > TimeSpan.Zero && leftStillThere, $"the first step began ({stepAt.TotalSeconds:0.0} s in) while the program the command left behind still ran - never once it had ended");
 			} finally {
 				// each one held open first, then known by the name read through that very handle (this test's own, unique): a number
 				// that went to another program after it was listed is never ended
@@ -12073,6 +13657,184 @@ public static class Program
 		Equal("-1073741819", GrassStep.WrapperExit("started\r\nworking\r\nexit code -1073741819 \r\n"), "the wrapper's own last line is, with its number");
 	}
 
+	// the stage's tabs and the log's boxes stand on one line while both fit with a gap, else the boxes go under the tabs
+	static void T_TheTabsLineBreaksOnlyWhenItMust()
+	{
+		Check(ToolRunner.App.TabsLine.OneLine(200, 190, 398), "both fit exactly, the gap between them");
+		Check(!ToolRunner.App.TabsLine.OneLine(200, 190, 397), "a hair too little: two lines, nothing over the other");
+		Check(ToolRunner.App.TabsLine.OneLine(500, 0, 397), "no boxes: one line however wide the tabs are");
+	}
+
+	// a command typed in a command prompt with its answer sent to a file, or on to another program: the console the program joins
+	// takes nothing of it
+	static void T_ACommandsAnswerGoesWhereItIsSent()
+	{
+		var exe = Path.Combine(AppContext.BaseDirectory, "Tool Runner.exe");
+		Check(File.Exists(exe), "the program stands beside its tests");
+		var dir = Path.Combine(Path.GetTempPath(), "Tool Runner tests", "answers " + Guid.NewGuid().ToString("N")[..8]);
+		Directory.CreateDirectory(dir);
+		// The program started here takes the tests' own data folder beside it, never the player's in Windows' app-data folder:
+		// a program that stands in the temporary folder keeps its data there instead, so the temporary folder it is given is
+		// one of this test's (the tests run from a build in the temporary folder too). Proven after: that folder is as it was
+		var appData = new DirectoryInfo(ToolRunner.App.AppPaths.AppDataFolder);
+		string AppDataNow() => appData.Exists ? string.Join("|", appData.EnumerateFileSystemInfos("*", SearchOption.AllDirectories).Select(i => i.FullName + "@" + i.LastWriteTimeUtc.Ticks).Order(StringComparer.Ordinal)) : "none";
+		var appDataBefore = AppDataNow();
+		try {
+			string At(string a_name) => Path.Combine(dir, a_name);
+			Directory.CreateDirectory(At("temp"));
+			void Typed(string a_line)
+			{
+				File.WriteAllText(At("typed.cmd"), "@echo off\r\n" + a_line + "\r\n", new System.Text.UTF8Encoding(false));
+				var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /c \"\"{At("typed.cmd")}\"\"") { UseShellExecute = false, CreateNoWindow = true };
+				psi.Environment["TEMP"] = psi.Environment["TMP"] = At("temp");
+				using var p = Process.Start(psi)!;
+				if (!p.WaitForExit(60000)) {
+					// (what it started holds the files it was sent to: ended and waited for, or the folder could not go)
+					p.Kill(true);
+					p.WaitForExit(10000);
+					Check(false, "the command ends");
+				}
+			}
+			Typed($"\"{exe}\" --help > \"{At("help.txt")}\"");
+			Check(File.ReadAllText(At("help.txt")).Contains("dryrun", StringComparison.Ordinal), "the answer is in the file");
+			Typed($"\"{exe}\" nosuchcommand > \"{At("out.txt")}\" 2> \"{At("err.txt")}\"");
+			Check(File.ReadAllText(At("out.txt")).Contains("nosuchcommand", StringComparison.Ordinal) && File.ReadAllText(At("err.txt")) == "", "a slip is said there too, with the errors sent elsewhere");
+			Typed($"\"{exe}\" --help | %SystemRoot%\\System32\\find.exe \"dryrun\" > \"{At("piped.txt")}\"");
+			Check(File.ReadAllText(At("piped.txt")).Contains("dryrun", StringComparison.Ordinal), "another program reads the answer");
+			File.WriteAllText(At("asked.txt"), "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\"}\n", new System.Text.UTF8Encoding(false));
+			Typed($"\"{exe}\" mcp < \"{At("asked.txt")}\" > \"{At("answered.txt")}\"");
+			Check(File.ReadAllText(At("answered.txt")).Contains("\"id\":7", StringComparison.Ordinal), "and what is sent to it is read: " + File.ReadAllText(At("answered.txt")));
+			appData.Refresh();
+			Check(AppDataNow() == appDataBefore, "the player's own data in Windows' app-data folder is untouched by the program started here");
+		} finally {
+			Directory.Delete(dir, true);
+		}
+	}
+
+	// one beat of the run's watch for boxes while no box is there: it comes every three seconds for as long as a run goes
+	static void T_ABeatOfTheBoxWatchIsCheap()
+	{
+		using var f = new FakeMo2();
+		using var log = new RunLog(Path.Combine(f.Data, "beat log"));
+		var control = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", log);
+		using var tool = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "ping.exe"), "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+		try {
+			control.Started.Add(tool.Id);
+			var family = new RunWindows.Family();
+			var reader = new RunWindows.Reader();
+			var took = new List<double>();
+			// what a beat costs is the processor time it takes, not how long it waited for a turn on a PC busy with other work (a
+			// game and a build beside these tests made the same beat take three times as long by the clock)
+			var me = Process.GetCurrentProcess();
+			var cpu0 = me.TotalProcessorTime;
+			for (var i = 0; i < 60; ++i) {
+				var sw = Stopwatch.StartNew();
+				control.Started.Sweep();
+				var open = reader.Boxes(family.Now(control.RunProcesses(), control.Started.Contains, control.Started.Owned()));
+				took.Add(sw.Elapsed.TotalMilliseconds);
+				Equal(0, open.Count, "no box is there");
+			}
+			var middle = took.Order().ElementAt(took.Count / 2);
+			me.Refresh();
+			var spent = (me.TotalProcessorTime - cpu0).TotalMilliseconds / took.Count;
+			Console.WriteLine($"      a beat with one program of the run and no box: {middle:0.0} ms (the middle of {took.Count}; the first {took[0]:0.0} ms)");
+			Console.WriteLine($"      the processor time a beat takes: {spent:0.0} ms");
+			Check(spent < 100, $"a beat is a small part of its three seconds ({spent:0.0} ms of processor time; {middle:0.0} ms by the clock)");
+		} finally {
+			Procs.End(tool);
+			control.ReleaseOwned();
+		}
+	}
+
+	// the compact view's line: what is empty is left out, and a line breaks between its parts, never inside a time or a count
+	static void T_TheCompactLineBreaksBetweenItsPartsOnly()
+	{
+		var line = (string)new ToolRunner.App.JoinNonEmpty().Convert(["step 6 of 13", "", null, "done about 9:21 PM"], typeof(string), null, System.Globalization.CultureInfo.InvariantCulture);
+		Equal("step 6 of 13  ·  done about 9:21 PM", line, "two parts, each in one piece");
+		Equal("", (string)new ToolRunner.App.JoinNonEmpty().Convert(["", null], typeof(string), null, System.Globalization.CultureInfo.InvariantCulture), "nothing to say: an empty line");
+	}
+
+	// the wait for FasterNGIO: its own last line ends it whatever it printed before, and each way it can hang is a failure with
+	// its reason - never started, silent for the stall minutes, over the step's time though it goes on writing - or a Stop
+	static void T_GrassStallEndsTheStep()
+	{
+		using var f = new FakeMo2();
+		f.WriteSetup(("grass", new JsonObject { ["output_mod"] = "Output A" }));
+		var outFile = Path.Combine(f.Root, "output.txt");
+		var was = GrassStep.Minute;
+		GrassStep.Minute = TimeSpan.FromMilliseconds(300);
+		try {
+			string Ends(bool a_started, int a_stall, int a_limit, Func<int, string?> a_writes, bool a_stop = false)
+			{
+				File.Delete(outFile);
+				using var stop = new CancellationTokenSource();
+				using var done = new CancellationTokenSource();
+				var writer = Task.Run(() => {
+					for (var i = 0; !done.IsCancellationRequested; ++i) {
+						if (a_writes(i) is { } line) {
+							File.AppendAllText(outFile, line);
+						}
+						if (a_stop && i == 5) {
+							stop.Cancel();
+						}
+						Thread.Sleep(30);
+					}
+				});
+				try {
+					var ctx = StepContext(f, "grass", a_cancel: stop.Token);
+					using var log = ctx.Log;
+					GrassStep.WaitForWrapper(ctx, new StepSettings(new JsonObject { ["stall_min"] = a_stall, ["deadline_min"] = a_limit }), outFile, a_started);
+					return "";
+				} catch (StepFailedException e) {
+					return e.Message;
+				} catch (OperationCanceledException) {
+					return "stopped";
+				} finally {
+					done.Cancel();
+					writer.Wait();
+				}
+			}
+			Equal("", Ends(true, 10, 30, i => i < 8 ? $"cell {i}, a worker ended with exit code 0\r\n" : i == 8 ? "exit code 0\r\n" : null), "its own last line ends the wait");
+			// a worker's line read and the wait still going: the wrapper's own last line is held back until the wait has shown it
+			// read a worker's, then given - only that ends it
+			File.Delete(outFile);
+			{
+				// (the wait is stopped and waited for however this part ends - before its log, its files and the minute go)
+				using var end = new CancellationTokenSource();
+				var ctx = StepContext(f, "grass", a_cancel: end.Token);
+				using var log = ctx.Log;
+				var waiting = Task.Run(() => GrassStep.WaitForWrapper(ctx, new StepSettings(new JsonObject { ["stall_min"] = 10, ["deadline_min"] = 30 }), outFile, true));
+				try {
+					File.AppendAllText(outFile, "cell 0, a worker ended with exit code 0\r\n");
+					bool ReadAWorker() => ctx.Journal.Step("grass")?.Activity?.Contains("a worker ended", StringComparison.Ordinal) == true;
+					var looked = Stopwatch.StartNew();
+					while (!ReadAWorker() && !waiting.IsCompleted && looked.Elapsed < TimeSpan.FromSeconds(10)) {
+						Thread.Sleep(10);
+					}
+					Check(ReadAWorker(), "the wait read the worker's line");
+					// (a look every 10 ms here: many of them)
+					Thread.Sleep(150);
+					Check(!waiting.IsCompleted, "a worker's \"ended with exit code 0\" does not end the wait");
+					File.AppendAllText(outFile, "exit code 0\r\n");
+					Check(waiting.Wait(TimeSpan.FromSeconds(10)), "the wrapper's own last line ends it");
+				} finally {
+					end.Cancel();
+					try {
+						waiting.Wait(TimeSpan.FromSeconds(10));
+					} catch (AggregateException) {
+						// (a wait ended by the Stop above, or one that had failed: its end is all that is waited for here)
+					}
+				}
+			}
+			Check(Ends(false, 10, 30, _ => null).Contains("did not start FasterNGIO", StringComparison.Ordinal), "nothing started and nothing written: said at once");
+			Check(Ends(true, 3, 30, i => i == 0 ? "cell 0\r\n" : null).Contains("wrote nothing for 3 minutes", StringComparison.Ordinal), "silent for the stall minutes");
+			Check(Ends(true, 10, 5, i => $"cell {i}\r\n").Contains("passed its 5 minute limit", StringComparison.Ordinal), "still writing when the step's time is up");
+			Equal("stopped", Ends(true, 10, 30, i => $"cell {i}\r\n", true), "a Stop ends the wait");
+		} finally {
+			GrassStep.Minute = was;
+		}
+	}
+
 	// An output a tool rewrites where it stands in its mod (nothing new lands in overwrite): its old bytes are kept first. The
 	// run that finished keeps the new one, an undo puts the old one back with the rest of the mod left alone, and a step that
 	// fails half way gets the old one back
@@ -12153,9 +13915,10 @@ public static class Program
 		File.WriteAllText(live, "first");
 		ToolSettings.Keep(setup, "landscapefixer", "SomeTool", [live]);
 		var dir = ToolSettings.Folder(setup, "landscapefixer");
-		Directory.Move(dir, dir + " new");
+		// (moved the way the program moves a folder: a scanner holding a file it just wrote refuses a bare rename for a moment)
+		Files.MoveDirectory(dir, dir + " new");
 		Check(ToolSettings.Load(setup, "landscapefixer") != null && Directory.Exists(dir) && !Directory.Exists(dir + " new"), "a whole new set left beside the step's folder is taken up");
-		Directory.Move(dir, dir + " old");
+		Files.MoveDirectory(dir, dir + " old");
 		Check(ToolSettings.Load(setup, "landscapefixer") != null && Directory.Exists(dir), "with only the old one left, it stands again");
 		File.WriteAllText(live, "second");
 		ToolSettings.Keep(setup, "landscapefixer", "SomeTool", [live]);
@@ -12554,7 +14317,8 @@ public static class Program
 				var end = a_src.IndexOf('\n', i);
 				i = end < 0 ? a_src.Length : end;
 			} else if (c == '\'') {
-				i += a_src[i + 1] == '\\' ? 3 : 2;
+				// (an escaped character closes after its escape, a \u escape too: the quote looked for begins past the backslash's own character)
+				i += a_src[i + 1] == '\\' ? (a_src.IndexOf('\'', i + 3) - i) : 2;
 			} else if (c == '"' && a_src.AsSpan(i).StartsWith("\"\"\"")) {
 				i = a_src.IndexOf("\"\"\"", i + 3, StringComparison.Ordinal) + 2;
 			} else if (c is '$' or '@' && (a_src[i + 1] == '"' || (a_src[i + 1] is '$' or '@' && a_src[i + 2] == '"'))) {
@@ -12609,7 +14373,7 @@ public static class Program
 		return missing;
 	}
 
-	// FasterNGIO is one of the tools set up in its window (his ask 2026-11-30, "add faster ngio"): it is listed in Set up your tools
+	// FasterNGIO is one of the tools set up in its window: it is listed in Set up the tools
 	// under its own name, its settings.ini is learned from FasterNGIO's settings folder, and since its command line reads none of
 	// that file, a run passes each choice the window saved as its option - only the values the window itself writes
 	static void T_FasterNgioIsSetUpInItsWindowAndARunUsesWhatItSaved()
@@ -12624,7 +14388,7 @@ public static class Program
 		Check(!ToolSettings.CanLearn(new StepSettings(new JsonObject { ["by"] = "game", ["fasterngio_exe"] = exe })), "not when the game makes the cache");
 		Check(!ToolSettings.CanLearn(new StepSettings(new JsonObject { ["output_mod"] = "x" })), "nor without FasterNGIO's program");
 		var tools = ToolSettings.ToSetUp(setup);
-		Equal("grass", string.Join(", ", tools.Select(t => t.Step)), "listed in Set up your tools (Synthesis has no window there)");
+		Equal("grass", string.Join(", ", tools.Select(t => t.Step)), "listed in Set up the tools (Synthesis has no window there)");
 		Equal("FasterNGIO", tools[0].Name, "under the tool's own name, not the step's");
 		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
 		var w = ToolSettings.WindowOf(mo2, new StepSettings(grass))!;
@@ -12655,7 +14419,7 @@ public static class Program
 		Check(GrassStep.WrapperRefuses(exe, GrassStep.Args(saved, null)) == null, "and nothing of it is refused by the wrapper's own check");
 	}
 
-	// Set up your tools said "left as it is" for xLODGen and Landscape Fixer after both had saved their settings: each keeps them
+	// Set up the tools said "left as it is" for xLODGen and Landscape Fixer after both had saved their settings: each keeps them
 	// in a file outside every folder that was looked at (xLODGen's LOD options in xEdit's Plugins.sseviewsettings in the local
 	// app-data folder, Landscape Fixer's one file per Mod Organizer instance in the app-data folder). Those files are looked at
 	// now and a run may put them in place. Pandora's run gets the patches it was set to (it reads them from the folder it builds
@@ -12746,6 +14510,10 @@ public static class Program
 			ctx.Journal.Kept[^1].Backup = null;
 			Check(Files.IsUnder(PandoraStep.NewestPicks(PandoraStep.SavedPicks(ctx, "Output P"))!, ToolSettings.Folder(ctx.Setup, "pandora")),
 				"nothing there before the run: the kept set");
+			// kept again unchanged, the list keeps its own age: a newer last run's list wins over it
+			File.SetLastWriteTimeUtc(inOverwrite, t0.AddDays(-3));
+			ToolSettings.Keep(ctx.Setup, "pandora", "Pandora", [inOverwrite]);
+			Equal(lastRun, PandoraStep.NewestPicks(PandoraStep.SavedPicks(ctx, "Output P")), "an old list kept again stays old");
 		}
 		// a file root in a folder left out (the step's output) is left out too
 		var outFile = Path.Combine(f.Root, "Out", "settings.json");
@@ -12754,8 +14522,8 @@ public static class Program
 		Check(!ToolSettings.Scan([outFile], [Path.Combine(f.Root, "Out")]).ContainsKey(outFile), "never a file of the output folder");
 	}
 
-	// A tool set up from Set up your tools while the player has Mod Organizer open (his find 2026-11-30: nothing opened, "even with
-	// keep mo2 open"): the Mod Organizer stays open and the tool is started through it when nothing in the profile has to change,
+	// A tool set up from Set up the tools while the player has Mod Organizer open: that Mod
+	// Organizer stays open and the tool is started through it when nothing in the profile has to change,
 	// and always when Keep MO2 open is on with its Tools menu entry (the companion reads a changed mod list back in). Mod
 	// Organizer's own record of a mod is never learned as a tool's setting
 	static void T_AToolIsSetUpThroughAnOpenModOrganizer()
@@ -12937,17 +14705,11 @@ public static class Program
 		}
 	}
 
-	// small things each said once: a release file under the name GitHub gives it, an output's name from its pattern, a version
-	// with a number in it, a mod's page off Mod Organizer's own record
+	// small things each said once: an output's name from its pattern, a mod's page off Mod Organizer's own record
 	static void T_SmallNamesAndPages()
 	{
-		Check(ProgramUpdate.SameAssetName("Tool.Runner.1.1.zip", "Tool Runner 1.1.zip"), "GitHub's dots for our spaces");
-		Check(ProgramUpdate.SameAssetName("tool.runner.1.1.ZIP", "Tool Runner 1.1.zip"), "case does not count");
-		Check(!ProgramUpdate.SameAssetName("Tool.Runner.1.10.zip", "Tool Runner 1.1.zip"), "another version is another file");
-		Check(!ProgramUpdate.SameAssetName(null, "Tool Runner 1.1.zip"), "no name is no match");
 		Equal("DynDOLOD Output - My Profile", SetupMaker.OutputName("{output} - {profile}", "DynDOLOD Output", "My Profile"), "the usual pattern");
 		Equal("My Profile (DynDOLOD Output)", SetupMaker.OutputName("{PROFILE} ({Output})", "DynDOLOD Output", "My Profile"), "a pattern of the player's own, however it is cased");
-		Check(ToolUpdates.HasVersion("3.0.0.217") && ToolUpdates.HasVersion("Alpha-217") && !ToolUpdates.HasVersion("unknown") && !ToolUpdates.HasVersion(""), "a version has a number in it");
 		var dir = Path.Combine(Path.GetTempPath(), "Tool Runner tests", "pages " + Guid.NewGuid().ToString("N")[..8]);
 		Directory.CreateDirectory(dir);
 		try {
@@ -13193,7 +14955,7 @@ public static class Program
 			p.SetMods(["DLC: Dawnguard"], []);
 			Check(false, "it was switched");
 		} catch (KeyNotFoundException e) {
-			Check(e.Message.Contains("Mod Organizer's own entries", StringComparison.Ordinal), "said as what it is, not as missing: " + e.Message);
+			Check(e.Message.Contains("Mod Organizer's fixed entries", StringComparison.Ordinal), "said as what it is, not as missing: " + e.Message);
 		}
 		Check(p.States()["DLC: Dawnguard"] == '*', "left as it was");
 	}
@@ -13772,6 +15534,8 @@ public static class Program
 	static void T_TheCommandLineRefusesWhatACommandDoesNotTake()
 	{
 		static string? Not(params string[] a_args) => ToolRunner.App.Cli.NotTaken(a_args);
+		Check(ToolRunner.App.Cli.Refused(new Mo2BusyException("close Mod Organizer first")) && ToolRunner.App.Cli.Refused(new IOException()) && !ToolRunner.App.Cli.Refused(new InvalidOperationException()),
+			"an open Mod Organizer is a refusal in plain words, never a fault of the program");
 		Check(Not("run", "--setup", "x.json", "--form", "texgen")?.StartsWith("--form is no option of run (it takes: --setup, --only, --from, --until, --json)", StringComparison.Ordinal) == true,
 			"a misspelt option is said, with the ones the command has: " + Not("run", "--setup", "x.json", "--form", "texgen"));
 		Equal("--only needs what it names right after it", Not("run", "--setup", "x.json", "--only"), "an option at the end with nothing after it");
@@ -13799,7 +15563,7 @@ public static class Program
 		}
 		var cli = File.ReadAllText(cliFile);
 		var help = System.Text.RegularExpressions.Regex.Match(cli, "Console\\.WriteLine\\(\"Tool Runner - ([^\"]+)\"\\)").Groups[1].Value.Split('|').Select(c => c.Trim()).Where(c => c != "").ToList();
-		Check(help.Count >= 20, "the help line's commands were read: " + help.Count);
+		Check(help.Count >= 19, "the help line's commands were read: " + help.Count);
 		foreach (var command in help) {
 			Check(Not(command, "--no-such-option") is { } said && said.Contains("is no option of " + command, StringComparison.Ordinal), command + " refuses an option it does not have");
 		}
@@ -14152,7 +15916,6 @@ public static class Program
 		}
 	}
 
-	// a bug report is made when a file it would hold cannot be read: that file's place says why
 	// a put-back whose run's Mod Organizer is no longer where its record says is refused - the setup's Mod Organizer of today,
 	// with a profile of the same name, is never written in its place
 	static void T_APutBackNeverWritesIntoAnotherModOrganizer()
@@ -14173,6 +15936,7 @@ public static class Program
 		Check(before.AsSpan().SequenceEqual(File.ReadAllBytes(list)), "the other Mod Organizer's profile is as it was");
 	}
 
+	// a bug report is made when a file it would hold cannot be read: that file's place says why
 	static void T_ABugReportIsMadeWithAFileItCannotRead()
 	{
 		using var f = new FakeMo2();
@@ -14551,8 +16315,8 @@ public static class Program
 			Check(Row("Why") == "" && Row("What to do") == "", "nothing to explain after a run that finished");
 			// a run that was cut off says what to press
 			j.State = RunState.Running;
-			Check(RunSummary.Of(j) is { Kind: "bad", Title: "Did not finish" } cutOff && cutOff.Rows.Any(x => x.Label == "Next" && x.Text.Contains("Put my profile back", StringComparison.Ordinal)), "a run that was cut off");
-			Check(RunSummary.Of(j).Rows.Any(x => x.Label.StartsWith("New output", StringComparison.Ordinal) && x.Text.Contains("switched on once your profile is put back", StringComparison.Ordinal)),
+			Check(RunSummary.Of(j) is { Kind: "bad", Title: "Did not finish" } cutOff && cutOff.Rows.Any(x => x.Label == "Next" && x.Text.Contains("Put the profile back", StringComparison.Ordinal)), "a run that was cut off");
+			Check(RunSummary.Of(j).Rows.Any(x => x.Label.StartsWith("New output", StringComparison.Ordinal) && x.Text.Contains("switched on once the profile is put back", StringComparison.Ordinal)),
 				"its outputs are built, not yet on");
 			j.Undoing = true;
 			Check(RunSummary.Of(j).Rows.Any(x => x.Label.StartsWith("New output", StringComparison.Ordinal) && x.Text.Contains("sets them aside", StringComparison.Ordinal)),
@@ -14636,8 +16400,6 @@ public static class Program
 		Check(preview["steps"]![0]!["usualSeconds"] == null && preview["offForTheRun"]!.AsArray().Any(m => m!["mod"]!.ToString() == "Output A"), "a preview");
 		var tools = Reports.Tools([new ToolFinder.Row(new ToolFinder.Tool("dyndolod", "DynDOLOD", ["DynDOLODx64.exe"], "", "https://dyndolod.info", "its own folder"), ToolFinder.Found.Missing, null)], null);
 		Check(tools["tools"]![0]!["state"]!.ToString() == "notFound" && tools["added"] == null, "tools");
-		var updates = Reports.Updates(setup, [new ToolUpdates.Result("dyndolod", "DynDOLOD", "3.0", "3.1", true, "https://dyndolod.info", null)]);
-		Check(updates["anyNewer"]!.GetValue<bool>() && updates["tools"]![0]!["newest"]!.ToString() == "3.1", "updates");
 		var when = new DateTime(2026, 1, 2, 3, 4, 5);
 		var changes = Reports.Changes(setup, when, 2, [new Mo2Changes.Change(when, "outside the runner", "A Mod", "ticked", ["Test"])]);
 		Check(changes["watchedSince"]!.ToString() == "2026-01-02T03:04:05" && changes["newChanges"]!.GetValue<int>() == 2 && changes["changes"]![0]!["profiles"]![0]!.ToString() == "Test", "changes");
@@ -14692,6 +16454,14 @@ public static class Program
 			Check(exit == 1 && !refused["wouldStart"]!.GetValue<bool>() && refused["refusals"]![0]!["code"]!.ToString() == "TR-102", $"a dry run of a setup that is not there (exit {exit}): {text}");
 			(exit, text) = Ask("preview", "--json");
 			Check(exit == 3 && JsonNode.Parse(text)!["error"]!.ToString().Contains("--setup", StringComparison.Ordinal), $"a command with an argument missing (exit {exit}): {text}");
+			// a setup that names no Mod Organizer, as one just brought in: said as that, with its code and what to do, both ways
+			var bare = Path.Combine(scratch, "bare.json");
+			File.WriteAllText(bare, """{ "schema": 2, "name": "Bare", "mo2": { "exe": "", "profile": "" }, "steps": [] }""");
+			(exit, text) = Ask("check", "--setup", bare, "--json");
+			var none = JsonNode.Parse(text)!;
+			Check(exit == 1 && none["error"]!.ToString().Contains("is not set", StringComparison.Ordinal) && none["code"]!.ToString() == "TR-111" && none["todo"]!.ToString() != "", $"no Mod Organizer named (exit {exit}): {text}");
+			(exit, text) = Ask("check", "--setup", bare);
+			Check(exit == 1 && text.Contains("What to do: ", StringComparison.Ordinal) && text.Contains("[TR-111]", StringComparison.Ordinal), $"the same in words (exit {exit}): {text}");
 		} finally {
 			for (var i = 0; i < 20 && Directory.Exists(scratch); i++) {
 				try {
@@ -14710,18 +16480,18 @@ public static class Program
 		var run = ToolRunner.App.MainViewModel.CloseState(true, false, "");
 		Check(run.Kind == "warn" && run.Text == "Closing stops the run", "a run going: closing stops it cleanly");
 		Check(ToolRunner.App.MainViewModel.CloseState(false, true, "").Text.Contains("starting", StringComparison.Ordinal), "a run starting");
-		Equal(("bad", "Do not close yet: your profile is being put back"), ToolRunner.App.MainViewModel.CloseState(true, true, "your profile is being put back"), "the window's own work comes first");
+		Equal(("bad", "Do not close yet: the profile is being put back"), ToolRunner.App.MainViewModel.CloseState(true, true, "the profile is being put back"), "the window's own work comes first");
 		var work = new ToolRunner.App.WorkInHand();
 		int changed = 0, freed = 0;
 		work.Changed += () => ++changed;
 		work.Freed += () => ++freed;
 		Equal("", work.Now, "nothing in hand");
-		var putBack = work.Begin("your profile is being put back");
+		var putBack = work.Begin("the profile is being put back");
 		var learn = work.Begin("DynDOLOD is open to learn its settings");
 		Equal("DynDOLOD is open to learn its settings", work.Now, "the newest is named");
 		learn.Dispose();
 		learn.Dispose();
-		Check(work.Now == "your profile is being put back" && freed == 0, "one ended (let go twice changes nothing): the other is still in hand");
+		Check(work.Now == "the profile is being put back" && freed == 0, "one ended (let go twice changes nothing): the other is still in hand");
 		putBack.Dispose();
 		Check(work.Now == "" && freed == 1 && changed == 4, $"the last one ended: free, said once ({freed}, {changed})");
 	}
@@ -14754,7 +16524,7 @@ public static class Program
 			return;
 		}
 		// "Again[i]": the file layer's own tries when another program holds a file for a moment (about two seconds in all)
-		var allowed = new HashSet<string> { "Poll", "i == 0 ? 0 : 200", "Again[i]" };
+		var allowed = new HashSet<string> { "Poll", "i == 0 ? BetweenReads : TimeSpan.FromMilliseconds(200)", "Again[i]" };
 		var found = new List<string>();
 		foreach (var file in Directory.EnumerateFiles(a_core, "*.cs", SearchOption.AllDirectories).Where(p => !p.Contains(@"\obj\", StringComparison.Ordinal) && !p.Contains(@"\bin\", StringComparison.Ordinal))) {
 			var lines = File.ReadAllLines(file);
@@ -14936,8 +16706,6 @@ public static class Program
 		Check(Profile.MadeByUs("[General]\r\ncomments=made by Skyrim Utility Patcher\r\n") && Profile.MadeByUs("comments=made by Tool Runner") &&
 		      Profile.MadeByUs("comments=made by Output Manager") && Profile.MadeByUs("comments=made by MO2 Tool Runner") &&
 		      !Profile.MadeByUs("comments=made by DynDOLOD"), "an output mod made under an old name is known as its own");
-		Check(Schedule.IsOurs("MO2 Tool Runner - Bottled Shaders 1A2B3C") && Schedule.IsOurs("\\Output Manager - Bottled Shaders 1A2B3C") && !Schedule.IsOurs("Some Tool Runner - x"),
-			"a task an old name left is still its own to clear away");
 		Check(!Brand.Compact.Contains(' ', StringComparison.Ordinal) && Brand.OldCompact.Contains("SkyrimUtilityPatcher") && Brand.OldCompact.Contains("OutputManager") &&
 		      Brand.OldWorkRoots.Any(r => r.EndsWith("\\SkyrimUtilityPatcher", StringComparison.Ordinal)) && Brand.OldWorkRoots.Any(r => r.EndsWith("\\MO2ToolRunner", StringComparison.Ordinal)) &&
 		      Brand.WorkRoot.EndsWith("\\ToolRunner", StringComparison.Ordinal) && !Brand.OldWorkRoots.Contains(Brand.WorkRoot), "its ProgramData folder, and the old ones the clean removal still takes");
@@ -14954,6 +16722,24 @@ public static class Program
 			"""{ "schema": 1, "name": "My Patcher", "author": "A Modder", "page": "https://example.com/p", "program": "tools/MyPatcher.exe", "arguments": "--auto", "output": "My Patcher Output", "minutes": 30, "makes": "MyPatch.esp", "after": "synthesis" }""");
 		var found = AddOns.Find(mo2, ProfileOf(f));
 		Check(found.Count == 1 && found[0].Problems.Count == 0 && found[0].AddOn?.Name == "My Patcher", "an add-on in the old name's folder is found: " + string.Join("; ", found.SelectMany(x => x.Problems)));
+		// an add-on folder that will not list is that folder's row: the add-ons of every other folder are still found
+		var locked = new DirectoryInfo(Path.Combine(mod, AddOns.FolderInMod));
+		locked.Create();
+		var me = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+		var deny = new System.Security.AccessControl.FileSystemAccessRule(me, System.Security.AccessControl.FileSystemRights.ListDirectory, System.Security.AccessControl.AccessControlType.Deny);
+		var acl = System.IO.FileSystemAclExtensions.GetAccessControl(locked);
+		acl.AddAccessRule(deny);
+		System.IO.FileSystemAclExtensions.SetAccessControl(locked, acl);
+		try {
+			var withLocked = AddOns.Find(mo2, ProfileOf(f));
+			Check(withLocked.Count == 2 && withLocked.Any(x => x.AddOn?.Name == "My Patcher") &&
+			      withLocked.Any(x => Files.SamePath(x.File, locked.FullName) && x.Problems.Single().StartsWith("its add-on folder could not be read", StringComparison.Ordinal)),
+				"one folder that does not list is named, the rest still found: " + string.Join("; ", withLocked.Select(x => x.File + " " + string.Join(",", x.Problems))));
+		} finally {
+			acl.RemoveAccessRule(deny);
+			System.IO.FileSystemAclExtensions.SetAccessControl(locked, acl);
+		}
+		locked.Delete();
 		Check(AddOns.IsFolderInMod("Skyrim Utility Patcher") && AddOns.IsFolderInMod(AddOns.FolderInMod) && !AddOns.IsFolderInMod("tools"), "and its folder is known by either name");
 
 		// the Tools menu entry: the old-named file leaves when the new one is added; another author's file of that name stays
@@ -15107,7 +16893,8 @@ public static class Program
 			if (dialogLooks > 0) {
 				Console.WriteLine($"      (dialogs of Explorer's own stood open at its looks, {dialogLooks} dialog-look(s) in all: its allowance grows by 16 KB for each)");
 			}
-			// a growth is a leak when it goes on to the end: a cache fills and stops, so the last third must not grow like the first
+			// a leak: more growth over the whole path than a cache that fills once and stops can take (the marks above, printed for
+			// each third, show where it grew)
 			if (p1.Managed - p0.Managed > 1024 * 1024 + 16L * 1024 * dialogLooks || p1.Handles - p0.Handles > 20) {
 				grew.Add($"{name} grew {(p1.Managed - p0.Managed) / 1024} KB and {p1.Handles - p0.Handles} handles");
 			}

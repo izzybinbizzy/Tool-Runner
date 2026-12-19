@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net.Http;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
@@ -174,8 +175,10 @@ public static partial class InGame
 	// A crash logger's own report file, by its name (a dump or a helper's log beside it is not the report a player reads). A
 	// report carries its time in its name ("crash-2026-11-07-23-07-14.log"); the logger's own plugin log ("CrashLogger.log",
 	// written at every start) is none - a run once named it as the crash report of a game that had only closed.
-	public static bool IsCrashReport(string a_fileName) =>
-		Regex.IsMatch(a_fileName, @"^(crash[-_ ]?\d.*\.log|Crash_.*\.txt|SkyrimDiag_Crash_.*_SkyrimDiagReport\.txt)$", RegexOptions.IgnoreCase);
+	public static bool IsCrashReport(string a_fileName) => CrashReportName().IsMatch(a_fileName);
+
+	[GeneratedRegex(@"^(crash[-_ ]?\d.*\.log|Crash_.*\.txt|SkyrimDiag_Crash_.*_SkyrimDiagReport\.txt)$", RegexOptions.IgnoreCase)]
+	private static partial Regex CrashReportName();
 
 	// every crash report written since a_since, newest first - one per crash logger that wrote one
 	public static List<string> CrashReports(IReadOnlyList<string> a_logFolders, string a_overwrite, DateTime a_since)
@@ -230,7 +233,7 @@ public static partial class InGame
 		}
 		string[] tail;
 		try {
-			tail = Files.ReadSharedTailText(log, LogTailBytes).Split('\n').TakeLast(300).ToArray();
+			tail = LastLines(Files.ReadSharedTailText(log, LogTailBytes), 300);
 		} catch (IOException) {
 			return false;
 		}
@@ -311,10 +314,26 @@ public static partial class InGame
 			return false;
 		}
 		try {
-			return BootPassOver(Files.ReadSharedTailText(log, LogTailBytes).Split('\n').TakeLast(300).ToList(), a_since);
+			return BootPassOver(LastLines(Files.ReadSharedTailText(log, LogTailBytes), 300), a_since);
 		} catch (IOException) {
 			return false;
 		}
+	}
+
+	// a text's last a_n lines, as Split('\n') gives them (the empty one after a last line end counts as one): only that end is split
+	public static string[] LastLines(string a_text, int a_n)
+	{
+		var at = a_text.Length;
+		var found = 0;
+		while (found < a_n && at > 0) {
+			var nl = a_text.LastIndexOf('\n', at - 1);
+			if (nl < 0) {
+				break;
+			}
+			at = nl;
+			++found;
+		}
+		return found < a_n ? a_text.Split('\n') : a_text[(at + 1)..].Split('\n');
 	}
 
 	// how much of a shader log's end holds its last 300 lines, with room to spare (a line is a few hundred letters at most)
@@ -329,7 +348,8 @@ public static partial class InGame
 	public static string SavesDir(Profile a_profile)
 	{
 		var ini = Path.Combine(a_profile.Dir, "settings.ini");
-		var local = File.Exists(ini) && Files.ReadSharedText(ini).Split('\n').Any(l => l.Trim().Equals("LocalSaves=true", StringComparison.OrdinalIgnoreCase));
+		List<string> iniLines = File.Exists(ini) ? Files.ReadSharedText(ini).Split('\n').Select(l => l.Trim()).ToList() : [];
+		var local = iniLines.Any(l => l.Equals("LocalSaves=true", StringComparison.OrdinalIgnoreCase));
 		if (local) {
 			return Path.Combine(a_profile.Dir, "saves");
 		}
@@ -337,7 +357,7 @@ public static partial class InGame
 		var gog = QuietGame.IsGog(a_profile.Mo2.GameDir);
 		var myGames = Path.Combine(docs, "My Games", gog ? "Skyrim Special Edition GOG" : "Skyrim Special Edition");
 		// the game's INIs: the profile's own when it keeps them (LocalSettings), else My Games'; SkyrimCustom.ini wins
-		var localInis = File.Exists(ini) && Files.ReadSharedText(ini).Split('\n').Any(l => l.Trim().Equals("LocalSettings=true", StringComparison.OrdinalIgnoreCase));
+		var localInis = iniLines.Any(l => l.Equals("LocalSettings=true", StringComparison.OrdinalIgnoreCase));
 		var iniDir = localInis ? a_profile.Dir : myGames;
 		var savePath = GameInis.Select(n => Path.Combine(iniDir, n)).Where(File.Exists)
 			.Select(f => Files.ReadSharedText(f).Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("sLocalSavePath=", StringComparison.OrdinalIgnoreCase)))
@@ -391,10 +411,44 @@ public static partial class InGame
 	// what the guided clean save asks the player to load
 	static string LoadWhat(RunContext a_ctx, StepSettings a_s) =>
 		a_s.Str("save") is { Length: > 0 } named ? $"load the save \"{named}\"" :
-		Character(a_ctx) is { } who ? $"load the newest save of {who}" : "load your newest save";
+		Character(a_ctx) is { } who ? $"load the newest save of {who}" : "load the newest save";
 
 	// the steps that start the runner's own game (the clean save, the final save, the shader caches, the game-run grass cache)
 	static readonly HashSet<string> GameSteps = ["cleansave", "playsave", "shaders", "grass"];
+
+	// the entry in Mod Organizer's list that starts the game for a step, looked at before the run: the last step of a long run
+	// would otherwise be the first to find it gone
+	internal static string Launcher(StepSettings a_s) => a_s.Str("launch_executable") ?? "SKSE";
+	// (a Root folder - a ticked mod's or overwrite's - can hold the loader: it comes into the game folder only as the game starts,
+	// and only when Root Builder in Mod Organizer puts it there - at the very place the entry names)
+	internal static IEnumerable<Steps.Issue> CheckLauncher(Steps.CheckContext a_c, string a_step, StepSettings a_s)
+	{
+		var file = a_c.Mo2.Executable(Launcher(a_s))?.Binary;
+		return file != null && !File.Exists(file) && PlacedAtStart(a_c, file) ? [] : Steps.StepKit.CheckExecutable(a_c, a_step, Launcher(a_s));
+	}
+
+	static bool PlacedAtStart(Steps.CheckContext a_c, string a_file)
+	{
+		if (!a_c.Mo2.RootBuilderOn) {
+			return false;
+		}
+		var game = Path.GetFullPath(a_c.Mo2.GameDir);
+		var full = Path.GetFullPath(a_file);
+		if (!Files.IsUnder(full, game)) {
+			return false;
+		}
+		var rel = Path.GetRelativePath(game, full);
+		try {
+			// the overwrite's Root folder, then the ticked mods'
+			return a_c.Profile.TickedInOrder().Select(m => Path.Combine(a_c.Mo2.ModDir(m), RootFolder)).Prepend(Path.Combine(a_c.Mo2.OverwriteDir, RootFolder))
+				.Any(r => File.Exists(Path.Combine(r, rel)));
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return false;
+		}
+	}
+
+	// the folder of a mod Root Builder copies into the game folder
+	const string RootFolder = "Root";
 
 	// when the runner's own game ran on this profile, as UTC time spans (a step still going: up to now) - only those, never a
 	// whole run: a save the player makes while a tool step runs is still theirs
@@ -458,10 +512,10 @@ public static partial class InGame
 			return (a_named, "the save the setup names");
 		}
 		if (a_oldClean != null && (a_playerTime == null || a_oldClean > a_playerTime)) {
-			return (SaveClean, "an earlier run's clean save - no save of yours is newer");
+			return (SaveClean, "an earlier run's clean save - no save of the player's is newer");
 		}
 		return a_player != null
-			? (a_player, a_oldClean != null ? "your newest save - newer than the earlier run's clean save" : "your newest save (this run made no clean save)")
+			? (a_player, a_oldClean != null ? "the newest save - newer than the earlier run's clean save" : "the newest save (this run made no clean save)")
 			: (null, "no save to load");
 	}
 
@@ -480,7 +534,7 @@ public static partial class InGame
 				return null;
 			}
 			var mine = NewestPlayerSave(a_ctx.Profile, OurRuns(a_ctx), Character(a_ctx));
-			return $"your newest save \"{newest}\" was made by this run's game (in QASmoke, DynDOLOD maybe off) - to play, load a save made while playing" +
+			return $"the newest save \"{newest}\" was made by this run's game (in QASmoke, DynDOLOD maybe off) - to play, load a save made while playing" +
 				(mine != null ? $" (\"{mine}\" is the newest)" : "") + " or a run's \"ready to play\" save, never one of its other saves";
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			return null;
@@ -510,7 +564,7 @@ public static partial class InGame
 	// that opens meanwhile (seconds after the load, pausing the game) is answered like a load box
 	static void Settle(RunContext a_ctx, string a_step, int a_seconds, string a_why)
 	{
-		a_ctx.Activity(a_step, a_why);
+		a_ctx.Activity(a_step, $"{a_why} ({a_seconds} s)");
 		// counted on a clock that only runs forward: the PC's clock being set (a time sync) never ends or stretches the wait
 		var began = DateTime.UtcNow;
 		var ran = Stopwatch.StartNew();
@@ -627,7 +681,7 @@ public static partial class InGame
 				var with = idx < box.Labels.Count && box.Labels[idx].Trim() != "" ? $"\"{box.Labels[idx].Trim()}\"" : $"its button {idx + 1}";
 				answer = $"closed with {with} (the run does not know this box)";
 				note = $"the game showed a message this run does not know, and it was closed with {with}: {said} - if that was the wrong answer, switch that question off in the mod that asks it, " +
-				       "or have the run leave such messages to you (Settings > Advanced)";
+				       "or have the run leave such messages to the player (Settings > Advanced)";
 			}
 			if (!Send(() => a_ctx.DevBench.Call("menu", new { action = "accept", index = idx }))) {
 				// the run has let go of the watch (or the watch is in the middle of something else): nothing was answered
@@ -860,7 +914,7 @@ public static partial class InGame
 		a_s.Mounted ? ("still on a mount (a dragon in flight cannot be left)", true) :
 		a_s.Busy ? ("in a kill move or bleeding out", false) :
 		a_s.Menu ? ("in a conversation or a menu", false) :
-		a_s.ControlsOff ? ("in a scene, with your controls off", false) : null;
+		a_s.ControlsOff ? ("in a scene, with the controls off", false) : null;
 
 	static PlayerState ReadPlayer(RunContext a_ctx, string? a_vampireLord)
 	{
@@ -900,14 +954,14 @@ public static partial class InGame
 				if (sw.Elapsed <= TeleportWait * 2) {
 					since = sw.Elapsed;
 				}
-				a_log.Detail($"you are {h.Why} - waiting before the teleport");
+				a_log.Detail($"the character is {h.Why} - waiting before the teleport");
 			}
 			var limit = h.Stop ? TeleportWait : TeleportShortWait;
 			if (sw.Elapsed - since > limit) {
 				if (h.Stop) {
-					return $"your character is {h.Why}, after {sw.Elapsed.TotalMinutes:0.#} minute(s) of waiting - load a save where you are not, and run this step again";
+					return $"the character is {h.Why}, after {sw.Elapsed.TotalMinutes:0.#} minute(s) of waiting - load a save where that is not so, and run this step again";
 				}
-				a_log.Warn($"your character still reads as {h.Why}, after {sw.Elapsed.TotalMinutes:0.#} minute(s) of waiting - going on with the teleport");
+				a_log.Warn($"the character still reads as {h.Why}, after {sw.Elapsed.TotalMinutes:0.#} minute(s) of waiting - going on with the teleport");
 				return null;
 			}
 			a_ct.WaitHandle.WaitOne(TeleportPoll);
@@ -932,7 +986,7 @@ public static partial class InGame
 				a_ctx.DevBench.PapyrusOn(Player, "Actor", "StopCombat");
 			}
 		} catch (Exception e) when (Helps(a_ctx, e)) {
-			a_ctx.Log.Warn("could not check your character before the teleport: " + e.Message);
+			a_ctx.Log.Warn("could not check the character before the teleport: " + e.Message);
 			return;
 		}
 		if (stop != null) {
@@ -958,11 +1012,11 @@ public static partial class InGame
 		try {
 			var found = Teammates(a_ctx.DevBench.Call("inspect", new { kind = "refs", formType = "Actor", radius = 4096, limit = 2000 }, 20));
 			if (found.Count > 0) {
-				a_ctx.Log.Detail($"{found.Count} follower(s) with you: {string.Join(", ", found)}");
+				a_ctx.Log.Detail($"{found.Count} follower(s) along: {string.Join(", ", found)}");
 			}
 			return found;
 		} catch (Exception e) when (Helps(a_ctx, e)) {
-			a_ctx.Log.Warn("your followers could not be read before the teleport: " + e.Message);
+			a_ctx.Log.Warn("the followers could not be read before the teleport: " + e.Message);
 			return [];
 		}
 	}
@@ -977,7 +1031,7 @@ public static partial class InGame
 				a_ctx.DevBench.PapyrusOn(f, "ObjectReference", "MoveTo", new { form = Player }, (i % 3 - 1) * 70.0, -90.0 - i / 3 * 70.0, 0.0, true);
 				++moved;
 			} catch (Exception e) when (Helps(a_ctx, e)) {
-				a_ctx.Log.Warn($"follower {f} was not moved to you: " + e.Message);
+				a_ctx.Log.Warn($"follower {f} was not moved along: " + e.Message);
 			}
 		}
 		if (moved > 0) {
@@ -1017,7 +1071,7 @@ public static partial class InGame
 		}
 		NoGameRunning(a_ctx);
 		GameStart.Prepare(a_ctx);
-		a_ctx.Control.LaunchGame(a_s.Str("launch_executable") ?? "SKSE", FreshGamePid(), a_ctx.Cancel);
+		a_ctx.Control.LaunchGame(Launcher(a_s), FreshGamePid(), a_ctx.Cancel);
 	}
 
 	// the game up, any compile waited out, `a_save` loaded, frames moving, god mode on (nothing may kill the player while it waits)
@@ -1184,7 +1238,7 @@ public static partial class InGame
 		return new ShaderPass(compiling, total, done, Number(a_state["diskHitTasks"]));
 	}
 
-	static ShaderPass? ShaderPassNow(RunContext a_ctx)
+	public static ShaderPass? ShaderPassNow(RunContext a_ctx)
 	{
 		try {
 			return ReadShaderPass(a_ctx.DevBench.Call("inspect", new { kind = "shadercache" }, 5));
@@ -1258,7 +1312,8 @@ public static partial class InGame
 				a_ctx.Pause(TimeSpan.FromSeconds(5));
 				continue;
 			}
-			if (!seen && BootPassOverIn(logs, a_since) && !Compiling(logs, a_ctx.Mo2.OverwriteDir, a_since)) {
+			var compiling = Compiling(logs, a_ctx.Mo2.OverwriteDir, a_since);
+			if (!seen && !compiling && BootPassOverIn(logs, a_since)) {
 				passOverSince ??= sw.Elapsed;
 				if (sw.Elapsed - passOverSince >= TimeSpan.FromSeconds(30)) {
 					a_ctx.Log.Detail("the shader mod says its start-up pass is over - no compile to wait for");
@@ -1267,7 +1322,7 @@ public static partial class InGame
 			} else {
 				passOverSince = null;
 			}
-			if (Compiling(logs, a_ctx.Mo2.OverwriteDir, a_since)) {
+			if (compiling) {
 				if (!seen) {
 					a_ctx.Log.Detail("shaders are compiling - the load waits for them");
 					a_ctx.Activity(a_step, "waiting for the game's shaders to compile");
@@ -1287,7 +1342,6 @@ public static partial class InGame
 		throw new StepFailedException($"the shaders were still compiling after {max.TotalMinutes:0} minutes");
 	}
 
-	// the game's own save, waited until the file is on disk and stopped growing, then the game closed
 	// how long a save may take to appear at all; one being written is never cut short by it
 	public static TimeSpan SaveWait { get; set; } = TimeSpan.FromMinutes(3);
 
@@ -1320,6 +1374,7 @@ public static partial class InGame
 		}
 	}
 
+	// the game's own save, waited until the file is on disk and stopped growing, then the game closed
 	public static void SaveAndQuit(RunContext a_ctx, string a_name)
 	{
 		var t0 = DateTime.UtcNow.AddSeconds(-2);
@@ -1399,7 +1454,7 @@ public static partial class InGame
 			a_ctx.Pause(TimeSpan.FromSeconds(1));
 		}
 		var save = NewestSave(a_ctx.Profile, before) ?? throw new StepFailedException("no new save was made");
-		a_ctx.Log.Detail($"your save: \"{save}\"");
+		a_ctx.Log.Detail($"the save: \"{save}\"");
 		return save;
 	}
 
@@ -1423,17 +1478,17 @@ public static partial class InGame
 		if (!Auto(a_ctx)) {
 			var made = GuidedSave(a_ctx, "cleansave", a_s, $"In the game: {LoadWhat(a_ctx, a_s)} and wait a full minute. " +
 				(dyn ? "Open DynDOLOD's menu (MCM), switch DynDOLOD off, and wait half a minute. " : "") +
-				$"Note exactly where you are standing (you go back there at the end). Open the console and type: coc {cell} - once you are there and your followers have caught up, save.");
-			SameCharacter(a_ctx, made, "the save you made");
+				$"Note exactly where the character stands (the last step goes back there). Open the console and type: coc {cell} - once there, with the followers caught up, save.");
+			SameCharacter(a_ctx, made, "the save just made");
 			a_ctx.CleanSaveName = made;
 			return;
 		}
 		var save = a_s.Str("save") is { Length: > 0 } named ? named : NewestPlayerSave(a_ctx.Profile, OurRuns(a_ctx), Character(a_ctx)) ?? throw new StepFailedException(
-			Character(a_ctx) is { } who ? $"the profile has no save of {who} (the character this setup picked) to load" : "the profile has no save of yours to load");
-		a_ctx.Log.Detail($"your newest save: \"{save}\"");
+			Character(a_ctx) is { } who ? $"the profile has no save of {who} (the character this setup picked) to load" : "the profile has no save to load");
+		a_ctx.Log.Detail($"the save it starts from: \"{save}\"");
 		try {
 			StartAndLoad(a_ctx, "cleansave", a_s, save);
-			Settle(a_ctx, "cleansave", a_s.Int("wait_s", 60), "letting your save settle for a minute");
+			Settle(a_ctx, "cleansave", a_s.Int("wait_s", 60), "letting the save settle");
 			const string cls = "SHESON_DynDOLOD_Plugin";
 			if (dyn) {
 				var was = a_ctx.DevBench.Papyrus(cls, "GetMyActive")?.GetValue<bool>() == true;
@@ -1441,7 +1496,7 @@ public static partial class InGame
 				if (was) {
 					a_ctx.DevBench.Papyrus(cls, "SetMyActive", false);
 				}
-				Settle(a_ctx, "cleansave", a_s.Int("dyndolod_wait_s", 30), "DynDOLOD switched off - waiting half a minute");
+				Settle(a_ctx, "cleansave", a_s.Int("dyndolod_wait_s", 30), "DynDOLOD switched off - waiting for it");
 				if (a_ctx.DevBench.Papyrus(cls, "GetMyActive")?.GetValue<bool>() == true) {
 					throw new StepFailedException("DynDOLOD did not switch off");
 				}
@@ -1454,9 +1509,9 @@ public static partial class InGame
 				a_ctx.DevBench.PapyrusOn(marker, "ObjectReference", "SetAngle", 0.0, 0.0, angle);
 				a_ctx.Journal.ReturnMarker = marker;
 				a_ctx.Journal.Save();
-				a_ctx.Log.Detail($"your place recorded (marker {marker})");
+				a_ctx.Log.Detail($"the character's place recorded (marker {marker})");
 			} else {
-				a_ctx.Log.Warn("your place could not be recorded - the final save will leave you in " + cell);
+				a_ctx.Log.Warn("the character's place could not be recorded - the final save will stand in " + cell);
 			}
 			MoveWithFollowers(a_ctx, () => a_ctx.DevBench.Console("coc " + cell), () => WaitPlace(a_ctx));
 			a_ctx.Pause(TimeSpan.FromSeconds(a_s.Int("settle_s", 10)));
@@ -1487,7 +1542,7 @@ public static partial class InGame
 		}
 		try {
 			StartAndLoad(a_ctx, "cleansave", a_s, from);
-			Settle(a_ctx, "cleansave", a_s.Int("wait_s", 60), "letting the clean save settle for a minute");
+			Settle(a_ctx, "cleansave", a_s.Int("wait_s", 60), "letting the clean save settle");
 			SaveAndQuit(a_ctx, SaveClean);
 			a_ctx.CleanSaveName = SaveClean;
 		} catch {
@@ -1497,9 +1552,6 @@ public static partial class InGame
 		a_ctx.Log.Detail($"clean save made: \"{SaveClean}\"");
 	}
 
-	// the final save: the clean save loaded with every new output on, a full minute, the player taken back to the place
-	// recorded before QASmoke, DynDOLOD on again, saved. A compile at this start means the shader cache was out of date - said
-	// in the run's result (rebuilding another tool's output never makes the shaders stale)
 	// before the first step that loads a save, the player's saves (each save and its SKSE co-save) are copied into
 	// the run's backup folder - once a run, the setup's "copySaves" (on unless switched off). A copy that cannot be made, or that would
 	// not leave the room the run needs, is said and the run goes on: it is a safety copy, never a reason to stop
@@ -1524,7 +1576,7 @@ public static partial class InGame
 		try {
 			var from = SavesDir(a_ctx.Profile);
 			if (!Directory.Exists(from)) {
-				a_ctx.Log.Warn($"your saves were not copied first: no saves folder at {from}");
+				a_ctx.Log.Warn($"the saves were not copied first: no saves folder at {from}");
 				return null;
 			}
 			var files = new DirectoryInfo(from).EnumerateFiles().Where(f => f.Extension.Equals(".ess", StringComparison.OrdinalIgnoreCase) ||
@@ -1535,10 +1587,10 @@ public static partial class InGame
 			var bytes = files.Where(f => Same(f) == null).Sum(f => f.Length);
 			var mb = bytes / 1048576.0;
 			Directory.CreateDirectory(a_ctx.BackupFolder);
-			// the run's outputs and backups come first: the room the pre-check promised them stays free
-			var margin = a_lastStep ? 1 : a_ctx.Setup.MinFreeGb;
-			if (FreeBytes(a_ctx.BackupFolder) < bytes + margin * 1073741824L) {
-				a_ctx.Log.Warn($"your saves were not copied first: {mb:0} MB would not leave the {margin} GB this run needs free - your saves folder is untouched by it");
+			// the run's outputs and backups come first: the room the forecast gives the steps still to come stays free, and a gigabyte more
+			var margin = (a_lastStep ? 0 : StillNeeded(a_ctx)) + 1073741824L;
+			if (FreeBytes(a_ctx.BackupFolder) < bytes + margin) {
+				a_ctx.Log.Warn($"the saves were not copied first: {mb:0} MB would not leave the {DiskForecast.Size(margin)} this run needs free - the saves folder is untouched by it");
 				return null;
 			}
 			if (Directory.Exists(part)) {
@@ -1556,8 +1608,8 @@ public static partial class InGame
 				} else if (!Native.HardLink(dest, same.FullName)) {
 					// a link that cannot be made (another disk, a file system without links) is a copy after all, and its room was
 					// not counted above: never taken out of what the run's outputs were promised
-					if (FreeBytes(a_ctx.BackupFolder) < f.Length + remaining + margin * 1073741824L) {
-						throw new IOException($"an unchanged save could not be linked to the last run's copy, and copying it would not leave the {margin} GB this run needs free");
+					if (FreeBytes(a_ctx.BackupFolder) < f.Length + remaining + margin) {
+						throw new IOException($"an unchanged save could not be linked to the last run's copy, and copying it would not leave the {DiskForecast.Size(margin)} this run needs free");
 					}
 					f.CopyTo(dest, false);
 				}
@@ -1565,16 +1617,26 @@ public static partial class InGame
 			// whole or not at all: a copy cut off part way is never taken for a full one
 			Files.MoveDirectory(part, to);
 			var saves = files.Count(f => f.Extension.Equals(".ess", StringComparison.OrdinalIgnoreCase));
-			a_ctx.Log.Detail($"your saves copied first: {saves} save(s), {mb:0} MB new, into the run's backup ({SavesCopyFolder})");
+			a_ctx.Log.Detail($"the saves copied first: {saves} save(s), {mb:0} MB new, into the run's backup ({SavesCopyFolder})");
 			return to;
 		} catch (OperationCanceledException) {
 			DropPart(part);
 			throw;
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) {
 			DropPart(part);
-			a_ctx.Log.Warn($"your saves could not be copied first ({e.Message}) - the run goes on; your saves folder is untouched by it");
+			a_ctx.Log.Warn($"the saves could not be copied first ({e.Message}) - the run goes on; the saves folder is untouched by it");
 			return null;
 		}
+	}
+
+	// what the steps still to come need on the disk of the run's backup, as the forecast before the start counts it: their new
+	// outputs and the old ones kept beside them
+	static long StillNeeded(RunContext a_ctx)
+	{
+		var left = a_ctx.Journal.Steps.Where(s => s.State is StepState.Pending or StepState.Running).Select(s => s.Key).ToHashSet(StringComparer.Ordinal);
+		var todo = a_ctx.Setup.EnabledSteps.Where(s => left.Contains(s.Key)).ToList();
+		var disk = DiskForecast.Real.Volume(a_ctx.BackupFolder);
+		return DiskForecast.Build(a_ctx.Setup, a_ctx.Mo2, todo).Disks.FirstOrDefault(d => d.Key == disk)?.Needs ?? 0;
 	}
 
 	static void DropPart(string a_part)
@@ -1588,6 +1650,9 @@ public static partial class InGame
 		}
 	}
 
+	// the final save: the clean save loaded with every new output on, a full minute, the player taken back to the place
+	// recorded before QASmoke, DynDOLOD on again, saved. A compile at this start means the shader cache was out of date - said
+	// in the run's result (rebuilding another tool's output never makes the shaders stale)
 	public static void PlaySave(RunContext a_ctx, StepSettings a_s)
 	{
 		CopySaves(a_ctx, true);
@@ -1616,13 +1681,13 @@ public static partial class InGame
 			marker = kept;
 			a_ctx.Journal.ReturnMarker = kept;
 			a_ctx.Journal.Save();
-			a_ctx.Log.Detail("the place you stood at before the clean save is taken from the run that made that save");
+			a_ctx.Log.Detail("the character's place before the clean save is taken from the run that made that save");
 		}
 		// a Stop ends this wait too (a download can hold Mod Organizer open for half an hour)
 		a_ctx.Control.Close(null, a_ctx.Cancel);
 		if (!Auto(a_ctx)) {
-			GuidedSave(a_ctx, "playsave", a_s, $"In the game: load \"{from}\" and wait a full minute. Go back to the place you noted at the start" +
-				" (the console: coc <that place>) and let your followers catch up, check DynDOLOD is on in its menu (MCM), and save.");
+			GuidedSave(a_ctx, "playsave", a_s, $"In the game: load \"{from}\" and wait a full minute. Go back to the place noted at the start" +
+				" (the console: coc <that place>) and let the followers catch up, check DynDOLOD is on in its menu (MCM), and save.");
 			return;
 		}
 		try {
@@ -1631,20 +1696,20 @@ public static partial class InGame
 				a_ctx.Log.Warn("the game compiled shaders at this start - the shader cache was out of date (a shader mod, its settings or the game changed)");
 				a_ctx.Journal.Notes.Add("the shader cache was out of date at the final save - the next run rebuilds it");
 			}
-			Settle(a_ctx, "playsave", a_s.Int("wait_s", 60), "letting the save settle for a minute");
+			Settle(a_ctx, "playsave", a_s.Int("wait_s", 60), "letting the save settle");
 			if (marker != null) {
 				ReadyToMove(a_ctx);
 				MoveWithFollowers(a_ctx, () => a_ctx.DevBench.PapyrusOn(Player, "ObjectReference", "MoveTo", new { form = marker }, 0.0, 0.0, 0.0, true),
 					() => WaitPlace(a_ctx));
-				Settle(a_ctx, "playsave", a_s.Int("settle_s", 10), "back at your place");
+				Settle(a_ctx, "playsave", a_s.Int("settle_s", 10), "back at the noted place");
 				try {
 					a_ctx.DevBench.PapyrusOn(marker, "ObjectReference", "Delete");
 				} catch (Exception e) when (Helps(a_ctx, e)) {
 					a_ctx.Log.Warn("the place marker was not removed: " + e.Message);
 				}
-				a_ctx.Log.Detail("you are back where you stood before the clean save");
+				a_ctx.Log.Detail("the character is back where it stood before the clean save");
 			} else {
-				a_ctx.Log.Warn("no place was recorded in this run (the clean save was made by an earlier run) - the player stays where the clean save left them");
+				a_ctx.Log.Warn("no place was recorded in this run (the clean save was made by an earlier run) - the character stays where the clean save left it");
 				a_ctx.Journal.Notes.Add("the final save was made where the clean save ended - no place from before it was recorded in this run");
 			}
 			if (DynOff(a_ctx)) {

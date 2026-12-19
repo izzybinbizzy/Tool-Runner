@@ -37,7 +37,7 @@ public static class AppPaths
 	static string Resolve()
 	{
 		try {
-			// a data folder beside the program whose data moved (Settings > Keep data through updates): the place it moved to,
+			// a data folder beside the program whose data moved (Settings > Program > Keep data through updates): the place it moved to,
 			// whatever is left of the old one removed
 			foreach (var name in Brand.AllNames) {
 				var old = Path.Combine(AppContext.BaseDirectory, name + " Data");
@@ -71,7 +71,8 @@ public static class AppPaths
 			Files.TryDelete(probe);
 			return beside;
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			var local = DataFolder.Adopt(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "");
+			var local = DataFolder.Adopt(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "", null,
+				Brand.AllNames.Select(n => Path.Combine(AppContext.BaseDirectory, n + " Data")));
 			Directory.CreateDirectory(local);
 			return local;
 		}
@@ -198,24 +199,41 @@ public static partial class ConsoleAttach
 	[return: MarshalAs(UnmanagedType.Bool)]
 	private static partial bool AttachConsole(int a_pid);
 
+	[LibraryImport("kernel32.dll")]
+	private static partial nint GetStdHandle(int a_which);
+
+	[LibraryImport("kernel32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool SetStdHandle(int a_which, nint a_handle);
+
+	[LibraryImport("kernel32.dll")]
+	private static partial uint GetFileType(nint a_handle);
+
+	const int Input = -10, Output = -11, Error = -12;
+	const uint Disk = 1, Pipe = 3;
+
 	public static void ToParent()
 	{
+		// The console joined puts itself in the place of all three: what the caller had sent to a file or a pipe ("... status >
+		// answer.txt" in a command prompt) then stayed empty. Each of those is remembered and put back after
+		var kept = new[] { Input, Output, Error }.Select(w => (Which: w, Handle: GetStdHandle(w))).Where(h => GetFileType(h.Handle) is Disk or Pipe).ToList();
 		// the console owns these writers for the rest of the program's life (a command ends the process right after)
 #pragma warning disable CA2000
 		if (AttachConsole(-1)) {
+			foreach (var (which, handle) in kept) {
+				SetStdHandle(which, handle);
+			}
 			// A console shows bytes in its own code page, which holds few letters: UTF-8 written there came out as wrong letters,
 			// and the code page itself has no Cyrillic or Chinese. Text for a console goes as UTF-16 - .NET then hands it to
 			// Windows' wide-character console call, every letter the font has shown and the console's code page left as the
 			// player set it. A file or a pipe - a script - gets UTF-8 without a byte-order mark, as before
-			System.Text.Encoding encoding;
-			if (Console.IsOutputRedirected) {
-				encoding = new System.Text.UTF8Encoding(false);
-			} else {
+			if (!Console.IsOutputRedirected || !Console.IsErrorRedirected) {
 				Console.OutputEncoding = System.Text.Encoding.Unicode;
-				encoding = new System.Text.UnicodeEncoding(false, false);
 			}
-			Console.SetOut(new ReaderGone(new StreamWriter(Console.OpenStandardOutput(), encoding) { AutoFlush = true }));
-			Console.SetError(Console.Out);
+			static ReaderGone To(Stream a_stream, bool a_file) =>
+				new(new StreamWriter(a_stream, a_file ? new System.Text.UTF8Encoding(false) : new System.Text.UnicodeEncoding(false, false)) { AutoFlush = true });
+			Console.SetOut(To(Console.OpenStandardOutput(), Console.IsOutputRedirected));
+			Console.SetError(Console.IsOutputRedirected || Console.IsErrorRedirected ? To(Console.OpenStandardError(), Console.IsErrorRedirected) : Console.Out);
 		} else {
 			// (started with no console to join - a script, a scheduled task: what it reads from the error stream stays apart
 			// from what it reads from the output)
@@ -234,21 +252,25 @@ public static partial class ConsoleAttach
 
 		public override System.Text.Encoding Encoding => a_to.Encoding;
 
-		public override void Write(char a_value) => Try(() => a_to.Write(a_value));
+		// (each write hands its value on with a static call: no closure is made per write - a character at a time, for the
+		// writes TextWriter breaks into characters)
+		public override void Write(char a_value) => Try(static (w, v) => w.Write(v), a_value);
 
-		public override void Write(string? a_value) => Try(() => a_to.Write(a_value));
+		public override void Write(char[] a_buffer, int a_index, int a_count) => Try(static (w, v) => w.Write(v.Buffer, v.Index, v.Count), (Buffer: a_buffer, Index: a_index, Count: a_count));
 
-		public override void WriteLine(string? a_value) => Try(() => a_to.WriteLine(a_value));
+		public override void Write(string? a_value) => Try(static (w, v) => w.Write(v), a_value);
 
-		public override void Flush() => Try(a_to.Flush);
+		public override void WriteLine(string? a_value) => Try(static (w, v) => w.WriteLine(v), a_value);
 
-		void Try(Action a_write)
+		public override void Flush() => Try(static (w, _) => w.Flush(), 0);
+
+		void Try<T>(Action<TextWriter, T> a_write, T a_value)
 		{
 			if (_gone) {
 				return;
 			}
 			try {
-				a_write();
+				a_write(a_to, a_value);
 			} catch (Exception e) when (e is IOException or ObjectDisposedException or UnauthorizedAccessException) {
 				_gone = true;
 			}

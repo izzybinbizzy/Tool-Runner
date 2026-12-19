@@ -162,6 +162,20 @@ public abstract class LauncherStep : IStep
 			StepKit.ParkMod(a_ctx, Key, tw!);
 		}
 		var outDir = toolDir ?? a_ctx.Mo2.ModDir(mod);
+		// a folder of its own the tool makes in the mods folder for this run: once its files are in the output mod it is gone again
+		// (left there empty, Mod Organizer listed it as a new mod of nothing - seen after a real run on a full mod list)
+		var madeForThisRun = toolDir != null && !Directory.Exists(toolDir);
+		try {
+			RunAndCollect(a_ctx, a_s, mod, name, image, tw, toolDir, outDir);
+		} finally {
+			if (madeForThisRun) {
+				StepKit.RemoveIfEmpty(a_ctx, toolDir!);
+			}
+		}
+	}
+
+	void RunAndCollect(RunContext a_ctx, StepSettings a_s, string mod, string name, string image, string? tw, string? toolDir, string outDir)
+	{
 		var t0 = DateTime.UtcNow;
 		PointAtThisRun(a_ctx, outDir);
 		var exeDir = a_ctx.Mo2.Executable(a_s.Req("executable"))?.Binary is { Length: > 0 } bin ? Path.GetDirectoryName(bin) : null;
@@ -240,7 +254,7 @@ public abstract class LauncherStep : IStep
 		if (Uia.Boxes(StepKit.PidsOf(a_image)()).FirstOrDefault() is { } box) {
 			// its whole text goes into the log (the failure line keeps it too); the tool is then closed so the profile can be put back
 			throw new StepFailedException($"{a_name} showed a box this step does not know, so the step stopped without answering it (the tool is closed " +
-				$"so your profile can be put back; run {a_name} yourself to see the box again). It said: {box.Text.Trim()}");
+				$"so the profile can be put back; run {a_name} by hand to see the box again). It said: {box.Text.Trim()}");
 		}
 	}
 }
@@ -257,7 +271,7 @@ public sealed class LandscapeFixerStep : LauncherStep
 	// it keeps one settings file per Mod Organizer instance, named after the folder holding that instance's ModOrganizer.ini
 	protected override string SettingsFile(RunContext a_ctx) => SettingsFileOf(a_ctx.Mo2);
 
-	// (its window saves there too: what Set up your tools keeps of it)
+	// (its window saves there too: what Set up the tools keeps of it)
 	public static string SettingsFileOf(Mo2Instance a_mo2) =>
 		Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LandscapeFixer", "instances", InstanceFile(a_mo2.IniPath));
 
@@ -286,16 +300,56 @@ public sealed class PgPatcherStep : IStep
 		"Tick PGLite to use its mode, or switch on \"pglite_check\" in the step's settings to be stopped instead";
 
 	// PGPatcher reads <its exe folder>\cfg\settings.json (as MO2 shows it)
-	static string LiveSettings(Mo2Instance a_mo2, StepSettings a_s) =>
+	public static string LiveSettings(Mo2Instance a_mo2, StepSettings a_s) =>
 		a_s.Str("live_settings") ??
 		(a_s.Str("pgpatcher_mod") is { } mod ? Path.Combine(a_mo2.ModDir(mod), "PGPatcher", "cfg", "settings.json") : null) ??
 		(a_mo2.Executable(a_s.Str("executable") ?? "")?.Binary is { Length: > 0 } bin ? Path.Combine(Path.GetDirectoryName(bin)!, "cfg", "settings.json") : "");
+
+	// the settings file PGPatcher reads in fact: saved by a PGPatcher opened through Mod Organizer, its settings stand in the
+	// overwrite folder, which wins over the mod's own folder - one answer for the run and for the settings learned for it
+	public static string EffectiveSettings(Mo2Instance a_mo2, StepSettings a_s)
+	{
+		var live = LiveSettings(a_mo2, a_s);
+		return live != "" && InOverwrite(a_mo2, live) is { Length: > 0 } over && File.Exists(over) ? over : live;
+	}
+
+	// a file inside a mod's folder, at the same place in Mod Organizer's overwrite folder: where a tool opened through Mod Organizer
+	// saves a file its own folder did not have ("" for a file outside the mods)
+	static string InOverwrite(Mo2Instance a_mo2, string a_file)
+	{
+		var mods = Path.GetFullPath(a_mo2.ModsDir).TrimEnd('\\') + "\\";
+		var full = Path.GetFullPath(a_file);
+		if (!full.StartsWith(mods, StringComparison.OrdinalIgnoreCase)) {
+			return "";
+		}
+		var inMod = full[mods.Length..];
+		var cut = inMod.IndexOf('\\');
+		return cut < 0 ? "" : Path.Combine(a_mo2.OverwriteDir, inMod[(cut + 1)..]);
+	}
+
+	// settings kept with the setup (Set up the tools) for that very file: the run puts them in place before PGPatcher starts
+	static bool LearnedHere(Setup a_setup, params string[] a_files)
+	{
+		try {
+			return ToolSettings.Load(a_setup, "pgpatcher") is { } learned &&
+			       learned.Files.Any(f => a_files.Any(p => p != "" && Files.SamePath(f.Live, p)));
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// (kept settings that cannot be read now are no settings the run could put in place)
+			return false;
+		}
+	}
 
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
 		foreach (var i in StepKit.CheckExecutable(a_c, Key, a_s.Str("executable"))) yield return i;
 		if (a_s.OutputMod == null) yield return new Issue(Key, true, "no output mod is set");
 		var set = SettingsSet(a_c.Setup, a_s);
+		// No settings at all: PGPatcher started with --autostart finds its settings not valid (no output folder), says so only on
+		// the console Mod Organizer does not show, and closes before it writes a log - the run would only see it close
+		if (set == null && LiveSettings(a_c.Mo2, a_s) is { Length: > 0 } live && !File.Exists(live) && !File.Exists(InOverwrite(a_c.Mo2, live)) &&
+		    a_c.Mo2.Executable(a_s.Str("executable") ?? "")?.Binary is { Length: > 0 } && !LearnedHere(a_c.Setup, live, InOverwrite(a_c.Mo2, live))) {
+			yield return new Issue(Key, true, $"PGPatcher has no settings yet ({live} is not there): set it up once in PGPatcher's window (Tools > Set up the tools), then start again");
+		}
 		if (set != null && !File.Exists(set)) {
 			yield return new Issue(Key, true, "the PGPatcher settings set is missing: " + set);
 		} else if (set != null && a_s.Bool("pglite_check", false)) {
@@ -313,7 +367,8 @@ public sealed class PgPatcherStep : IStep
 		var mod = a_s.OutputMod!;
 		var image = a_s.Str("image") ?? "PGPatcher.exe";
 		var t0 = DateTime.UtcNow;
-		var live = LiveSettings(a_ctx.Mo2, a_s);
+		// (the file it reads: the one the run points at its output mod and puts back)
+		var live = EffectiveSettings(a_ctx.Mo2, a_s);
 		var set = SettingsSet(a_ctx.Setup, a_s);
 		// its output pointed at the output mod for the run: a stored settings set (ENB / PBR ...) or PGPatcher's own file
 		var source = set ?? (File.Exists(live) ? live : null);
@@ -367,6 +422,21 @@ public sealed class PgPatcherStep : IStep
 				try {
 					using var proc = a_ctx.Control.RunExecutable(a_s.Req("executable"), image, a_s.Str("args") ?? "--autostart", a_ctx.Cancel);
 					var esp = Path.Combine(a_ctx.Mo2.ModDir(mod), "PGPatcher.esp");
+					// its output's newest write, walked at most every 10 s: a PBR setup's output is tens of thousands of files, and
+					// the done-look below comes every 2 s for the minute it waits on that output to stay quiet
+					var outputWrote = DateTime.MinValue;
+					var walked = System.Diagnostics.Stopwatch.StartNew();
+					var walkedOnce = false;
+					// a_fresh: walked now whatever the time since the last walk (a write in those seconds must never pass as quiet)
+					DateTime OutputWrote(bool a_fresh = false)
+					{
+						if (a_fresh || !walkedOnce || walked.Elapsed >= TimeSpan.FromSeconds(10)) {
+							outputWrote = Files.NewestWrite(a_ctx.Mo2.ModDir(mod));
+							walked.Restart();
+							walkedOnce = true;
+						}
+						return outputWrote;
+					}
 					a_ctx.Activity(Key, "PGPatcher is patching");
 					Waits.Tool(a_ctx, Key, proc, a_s.Deadline(60), () => {
 						foreach (var box in Uia.Boxes(StepKit.PidsOf(image)())) {
@@ -390,7 +460,9 @@ public sealed class PgPatcherStep : IStep
 								Uia.Press(ok);
 							}
 						}
-						return File.Exists(esp) && File.GetLastWriteTimeUtc(esp) > t0 && DateTime.UtcNow - Files.NewestWrite(a_ctx.Mo2.ModDir(mod)) > TimeSpan.FromSeconds(60) ?
+						// quiet by the last walk: walked once more before it counts as done, so only a full quiet minute ends the step
+						var quiet = TimeSpan.FromSeconds(60);
+						return File.Exists(esp) && File.GetLastWriteTimeUtc(esp) > t0 && DateTime.UtcNow - OutputWrote() > quiet && DateTime.UtcNow - OutputWrote(true) > quiet ?
 							Waits.Poll.Done : Waits.Poll.Wait;
 					}, a_onIdle: () => File.Exists(esp) && File.GetLastWriteTimeUtc(esp) > t0);
 					a_ctx.Log.Detail("PGPatcher finished (a new PGPatcher.esp, its output quiet for a minute)");
@@ -736,7 +808,7 @@ public sealed class PandoraStep : IStep
 	public static string Picks(string a_dir) => Path.Combine(a_dir, "Pandora_Engine", "ActiveMods.json");
 
 	// A run points Pandora at the step's folder, emptied first, so the patches the player set were never there: the newest of
-	// what was saved is put there first - the set Set up your tools kept, the last run's (in the output mod), the one Pandora
+	// what was saved is put there first - the set Set up the tools kept, the last run's (in the output mod), the one Pandora
 	// saved building into the game's Data (Mod Organizer's overwrite). Null: none saved anywhere
 	public static string? NewestPicks(IEnumerable<(string File, DateTime AtUtc)> a_saved) =>
 		a_saved.Where(s => File.Exists(s.File)).OrderByDescending(s => s.AtUtc).Select(s => s.File).FirstOrDefault();
@@ -748,7 +820,7 @@ public sealed class PandoraStep : IStep
 		    learned.Files.FirstOrDefault(f => Path.GetFileName(f.Live).Equals("ActiveMods.json", StringComparison.OrdinalIgnoreCase)) is { } kept) {
 			var stored = Path.Combine(ToolSettings.Folder(a_ctx.Setup, "pandora"), kept.Stored);
 			if (Files.IsUnder(stored, ToolSettings.Folder(a_ctx.Setup, "pandora"))) {
-				saved.Add((stored, learned.At.ToUniversalTime()));
+				saved.Add((stored, kept.Written ?? learned.At.ToUniversalTime()));
 			}
 		}
 		foreach (var f in new[] { Picks(a_ctx.Mo2.ModDir(a_mod)), Picks(a_ctx.Mo2.OverwriteDir) }) {
@@ -859,7 +931,7 @@ public sealed class NemesisStep : IStep
 	// the plugin of its PCEA patch, at the top of the game's Data: Nemesis writes its animation list into it where it stands
 	public const string PceaPlugin = "Nemesis PCEA.esp";
 
-	public const string NoneTicked = "Nemesis has no patches ticked - set it up once: tick the patches you use in its window, press Launch and let it finish";
+	public const string NoneTicked = "Nemesis has no patches ticked - set it up once: tick the patches in use in its window, press Launch and let it finish";
 
 	public const string OverwriteHolds = "Mod Organizer's overwrite folder holds behaviour files of an earlier Nemesis run";
 
@@ -870,7 +942,7 @@ public sealed class NemesisStep : IStep
 
 	public static string OverwriteRefusal(int a_count) =>
 		$"{OverwriteHolds} ({a_count} file(s)): they would win over the new build in the game - in Mod Organizer, move them out of overwrite " +
-		"into a mod of their own (or delete them), then start again";
+		"into a separate mod (or delete them), then start again";
 
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
@@ -907,7 +979,7 @@ public sealed class NemesisStep : IStep
 		}
 	}
 
-	// the patches ticked in its window as a run builds them: the newer of what Nemesis has now and what Set up your tools kept.
+	// the patches ticked in its window as a run builds them: the newer of what Nemesis has now and what Set up the tools kept.
 	// a_on / a_off: the mods the step switches on / off for its start, counted as the run will have them (the check reads the
 	// profile before they are switched)
 	public static List<string> Picked(Setup a_setup, Mo2Instance a_mo2, Profile a_profile, string? a_own, IReadOnlyCollection<string>? a_on = null, IReadOnlyCollection<string>? a_off = null)
@@ -947,7 +1019,7 @@ public sealed class NemesisStep : IStep
 		return new[] { Path.Combine(a_mo2.OverwriteDir, rel) }.Concat(mods.Select(m => Path.Combine(a_mo2.ModDir(m), rel))).FirstOrDefault(File.Exists);
 	}
 
-	// the newer of a cache file as Nemesis has it now and the copy Set up your tools kept with the setup (null: neither)
+	// the newer of a cache file as Nemesis has it now and the copy Set up the tools kept with the setup (null: neither)
 	public static string? NewestPicks(Setup a_setup, string? a_live, string a_name)
 	{
 		var saved = new List<(string File, DateTime AtUtc)>();
@@ -958,7 +1030,7 @@ public sealed class NemesisStep : IStep
 		    learned.Files.FirstOrDefault(f => Path.GetFileName(f.Live).Equals(a_name, StringComparison.OrdinalIgnoreCase)) is { } kept) {
 			var stored = Path.Combine(ToolSettings.Folder(a_setup, "nemesis"), kept.Stored);
 			if (Files.IsUnder(stored, ToolSettings.Folder(a_setup, "nemesis"))) {
-				saved.Add((stored, learned.At.ToUniversalTime()));
+				saved.Add((stored, kept.Written ?? learned.At.ToUniversalTime()));
 			}
 		}
 		return PandoraStep.NewestPicks(saved);
@@ -1144,7 +1216,7 @@ public sealed class NemesisStep : IStep
 									throw new StepFailedException("Nemesis logged errors: " + err);
 								}
 							}
-							throw new StepFailedException($"Nemesis ended with the code {code} ({what.Replace("Nemesis is ", "")}) and wrote no error line - start it yourself once to see what it says");
+							throw new StepFailedException($"Nemesis ended with the code {code} ({what.Replace("Nemesis is ", "")}) and wrote no error line - start it once by hand to see what it says");
 						}
 					} finally {
 						StepKit.CloseTool(a_ctx, image);
@@ -1180,7 +1252,7 @@ public sealed class NemesisStep : IStep
 				Files.Copy(file, to, true);
 			}
 			if (overLoose.Count > 0) {
-				a_ctx.Log.Detail($"Nemesis wrote over {overLoose.Count} file(s) of ticked mods: those are in {mod} now, and each mod has its own file back");
+				a_ctx.Log.Detail($"Nemesis wrote over {overLoose.Count} file(s) of ticked mods: those are in {mod} now, and each mod has its file back");
 			}
 			a_ctx.Log.Detail($"{mod} now holds the {written.Count + overLoose.Count} file(s) Nemesis made");
 			a_ctx.Note($"Nemesis: {written.Count + overLoose.Count} file(s) built");

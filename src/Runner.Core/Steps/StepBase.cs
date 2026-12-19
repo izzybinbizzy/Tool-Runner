@@ -73,7 +73,7 @@ public static class StepKit
 
 	// the same as a switch of its own, for a step with no switch around its tool (held until the tool is closed)
 	public static Toggle? ToolModOn(RunContext a_ctx, StepSettings a_s) =>
-		ToolMods(a_ctx, a_s) is { Count: > 0 } mods ? new Toggle(a_ctx, mods, [], a_s.Req("executable") + "'s own mod", a_ctx.Cancel) : null;
+		ToolMods(a_ctx, a_s) is { Count: > 0 } mods ? new Toggle(a_ctx, mods, [], a_s.Req("executable") + "'s mod", a_ctx.Cancel) : null;
 
 	// a tool mod that holds a plugin, or cannot be read, is never switched on by the program (a folder that cannot be listed is no
 	// proof that it holds none)
@@ -87,7 +87,7 @@ public static class StepKit
 		}
 		if (holds) {
 			throw new StepFailedException($"{a_tool}'s program is inside the mod \"{a_mod}\", which is switched off in this profile - Mod Organizer cannot " +
-				"start a program from a switched-off mod; tick that mod (it holds a plugin, so the program does not switch it on for you)");
+				"start a program from a switched-off mod; tick that mod (it holds a plugin, so the program does not switch it on)");
 		}
 	}
 
@@ -274,22 +274,9 @@ public static class StepKit
 		}
 	}
 
-	// files kept only while a step changed them in place: the change is complete, so they are never put back
-	public static void Settled(RunContext a_ctx, IReadOnlyCollection<string> a_paths)
-	{
-		if (a_paths.Count == 0) {
-			return;
-		}
-		foreach (var k in a_ctx.Journal.Kept.Where(k => !k.Done && a_paths.Contains(k.Path, StringComparer.OrdinalIgnoreCase))) {
-			k.Done = true;
-			k.Settled = true;
-		}
-		a_ctx.Journal.Save();
-	}
-
-	// The same, with the output mod on record as built in the SAME write. In two writes, a crash between them left a plugin
-	// replaced in place that no record called this run's: the put-back passed over the settled file, and an undo found
-	// nothing this run had left
+	// Files kept only while a step changed them in place: the change is complete, so they are never put back - with the output
+	// mod on record as built in the SAME write. In two writes, a crash between them left a file replaced in place that no record
+	// called this run's: the put-back passed over the settled file, and an undo found nothing this run had left
 	public static void Settled(RunContext a_ctx, string a_builtMod, IReadOnlyCollection<string> a_paths)
 	{
 		if (!a_ctx.Journal.Built.Contains(a_builtMod, StringComparer.OrdinalIgnoreCase)) {
@@ -299,7 +286,29 @@ public static class StepKit
 			k.Done = true;
 			k.Settled = true;
 		}
+		// the mod's old output, parked for this step, is replaced in the same write (as Finished does): left open, a failure after
+		// this point put the old output back into a mod still on record as built, and an undo then took that old output out
+		foreach (var p in a_ctx.Journal.Parked.Where(p => string.Equals(p.Mod, a_builtMod, StringComparison.OrdinalIgnoreCase) && !p.Replaced && !p.PutBack)) {
+			p.Replaced = true;
+		}
 		a_ctx.Journal.Save();
+	}
+
+	// a folder a tool made for its run and the step has emptied: taken away, so no empty mod is left in Mod Organizer's list. One
+	// that holds anything (a file the move left, the player's own) stays, as every mod folder does
+	public static bool RemoveIfEmpty(RunContext a_ctx, string a_dir)
+	{
+		try {
+			if (!Directory.Exists(a_dir) || Directory.EnumerateFileSystemEntries(a_dir).Any()) {
+				return false;
+			}
+			Directory.Delete(a_dir, false);
+			a_ctx.Log.Detail($"the folder the tool made for this run is empty and gone again: {Path.GetFileName(a_dir)}");
+			return true;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			a_ctx.Log.Warn($"the empty folder the tool made for this run stays ({e.Message}): {a_dir}");
+			return false;
+		}
 	}
 
 	// an output mod made mid-run (the shader caches' mods): its line is recorded at once, so a Restore after a crash keeps it
@@ -342,13 +351,13 @@ public static class StepKit
 		}
 		var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 		(string Dir, string What)[] kept = [
-			(home, "your user folder"), (Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "your desktop"),
-			(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "your Documents folder"), (home == "" ? "" : Path.Combine(home, "Downloads"), "your Downloads folder"),
-			(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "your Pictures folder"), (Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), "your Music folder"),
-			(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "your Videos folder"), (Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Windows' own folder"),
+			(home, "the user folder"), (Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "the desktop"),
+			(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "the Documents folder"), (home == "" ? "" : Path.Combine(home, "Downloads"), "the Downloads folder"),
+			(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "the Pictures folder"), (Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), "the Music folder"),
+			(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "the Videos folder"), (Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Windows' folder"),
 			(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "the Program Files folder"), (Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "the Program Files folder"),
 			(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Windows' program data folder"),
-			(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "your app-data folder"), (Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "your app-data folder"),
+			(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "the app-data folder"), (Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "the app-data folder"),
 		];
 		return kept.FirstOrDefault(k => k.Dir != "" && Files.IsUnder(k.Dir, full)).What;
 	}

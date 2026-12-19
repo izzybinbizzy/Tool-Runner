@@ -33,7 +33,7 @@ public sealed class XLodGenStep : IStep
 				// xLODGen writes where its -o: says - and that is in Mod Organizer's entry for it, not here: the step puts its own
 				// output folder into the arguments it starts xLODGen with (a real run wrote into another folder)
 				// the game MO2 runs is named whatever the arguments came from (a setup's own too), unless they name one themselves
-				var args = WithData(a_s.Str("args") ?? WithOutput(a_ctx.Mo2.Executable(a_s.Req("executable"))?.Arguments ?? "", outDir), a_ctx.Mo2.GameDir);
+				var args = Arguments(a_s.Str("args"), a_ctx.Mo2.Executable(a_s.Req("executable"))?.Arguments, outDir, a_ctx.Mo2.GameDir);
 				a_ctx.Log.Detail("xLODGen's arguments: " + args);
 				using var proc = a_ctx.Control.RunExecutable(a_s.Req("executable"), image, args, a_ctx.Cancel);
 				var main = StepKit.WaitWindow(a_ctx, image, t => t.Contains("LODGen", StringComparison.Ordinal), TimeSpan.FromMinutes(10), "xLODGen's window");
@@ -42,8 +42,7 @@ public sealed class XLodGenStep : IStep
 				var opts = Find(a_ctx, main, e => Uia.Name(e) == "LODGen Options" && Uia.Type(e) == ControlType.Window, TimeSpan.FromMinutes(15), "xLODGen's options",
 					proc, logBox, (clock, deadline));
 				var list = WorldspaceList(a_ctx, opts, TimeSpan.FromSeconds(30));
-				var want = a_s.List("worldspaces");
-				CheckList.Set(a_ctx, list, n => want.Count == 0 || want.Contains("all", StringComparer.OrdinalIgnoreCase) || want.Contains(n.Split(' ')[0], StringComparer.OrdinalIgnoreCase));
+				CheckList.Worldspaces(a_ctx, "xLODGen", list, a_s.List("worldspaces"));
 				Uia.Press(Uia.Button(opts, "Generate") ?? throw new StepFailedException("xLODGen's options have no Generate button"));
 				a_ctx.Activity(Key, "generating terrain LOD");
 				var told = Stopwatch.StartNew();
@@ -95,6 +94,12 @@ public sealed class XLodGenStep : IStep
 		}
 	}
 
+	// what xLODGen is started with: the setup's own arguments in place of Mod Organizer's entry's, and either way the step's
+	// output folder as its -o: (a setup's arguments without one left xLODGen writing where its default says, and the step read an
+	// empty folder) and the game MO2 runs as its -d: unless they name one
+	public static string Arguments(string? a_setups, string? a_entrys, string a_outDir, string a_gameDir) =>
+		WithData(WithOutput(a_setups ?? a_entrys ?? "", a_outDir), a_gameDir);
+
 	// the tool's arguments with its output folder set to ours: an -o: already there is replaced, else one is put first
 	public static string WithOutput(string a_args, string a_outDir)
 	{
@@ -121,8 +126,7 @@ public sealed class XLodGenStep : IStep
 
 	// A tool's log box as a wait needs it: the last a_most letters of the main window's fullest memo, looked up at every look.
 	// Which memo that is, is asked by length alone, and its text crosses from the tool's process only when that length is
-	// new, or StaleAfter is over: every memo's whole text was fetched,
-	// and made a text here, at every look
+	// new, or StaleAfter is over (fetching every memo's whole text at every look cost the tool's process and this one alike)
 	internal sealed class LogBox(nint a_main, int a_most)
 	{
 		// (a tool that writes its progress again in place keeps the length: its line is read anew this often all the same)
@@ -313,13 +317,14 @@ public sealed class AcmosStep : IStep
 		var args = $"-autorun -t:\"{roads}\" -l:\"{lod}\" -o:\"{roadsOut}\"";
 		var cmd = $"{Mo2Control.Quote(exe)} {args}";
 		a_ctx.Activity(Key, "painting roads into the terrain LOD");
+		a_ctx.Control.ReadBackInIfHeld(a_ctx.Cancel, true);
 		string body;
 		// Hidden unless the step's "hidden" is switched off (a setting lets players turn it off): on a PC where a hidden
 		// start does not work the tool then runs in the open like the others - started as any program, never brought to the front
 		using (var desk = a_s.Bool("hidden", true) ? new HiddenDesktop() : null) {
 			using var proc = desk?.Start(cmd, toolDir) ??
 				Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = toolDir }) ?? throw new StepFailedException("could not start " + exe);
-			// the run's own, at the setup's priority like every other tool
+			// one of the run's own processes: Stop's sweep ends it at once
 			a_ctx.Control.Ours(proc.Id);
 			try {
 				Waits.Exit(a_ctx, Key, proc, a_s.Deadline(60));
@@ -355,7 +360,9 @@ public sealed class AcmosStep : IStep
 			}
 			throw new StepFailedException($"ACMOS: its painted textures could not all go into {mod} ({e.Message}) - the plain ones are put back");
 		}
-		StepKit.Settled(a_ctx, plain);
+		// (the mod on record as built in the same write: a crash right after left painted textures in a mod no record called this
+		// run's, so no undo was offered and an earlier run's undo could lay its lists over them)
+		StepKit.Settled(a_ctx, mod, plain);
 		Files.DeleteDir(roadsOut);
 		a_ctx.SetAfter(mod);
 	}
@@ -417,6 +424,10 @@ public sealed class TreeLodGenStep : IStep
 		if (preset != null && (!File.Exists(preset) || !Regex.IsMatch(Files.ReadSharedText(preset), @"(?mi)^UltraTreeLOD=1\s*$"))) {
 			yield return new Issue(Key, true, "DynDOLOD's preset does not use Ultra tree LOD, so it would ignore TreeLODGen's models");
 		}
+		// (it is told one folder and looks for "mods" and "profiles" inside it)
+		if (!Files.SamePath(a_c.Mo2.ModsDir, Path.Combine(a_c.Mo2.BaseDir, "mods")) || !Files.SamePath(a_c.Mo2.ProfilesDir, Path.Combine(a_c.Mo2.BaseDir, "profiles"))) {
+			yield return new Issue(Key, true, $"TreeLODGen cannot read a Mod Organizer that keeps its mods and profiles apart (mods in {a_c.Mo2.ModsDir}, profiles in {a_c.Mo2.ProfilesDir})");
+		}
 	}
 
 	public void Run(RunContext a_ctx, StepSettings a_s)
@@ -455,6 +466,8 @@ public static class Cli
 			psi.ArgumentList.Add(a);
 		}
 		a_ctx.Log.Detail(Path.GetFileName(a_exe) + " " + string.Join(" ", psi.ArgumentList.Select(Mo2Control.Quote)));
+		// (no start of Mod Organizer's reads the lists back in for a tool that runs beside it)
+		a_ctx.Control.ReadBackInIfHeld(a_ctx.Cancel, true);
 		using var p = Process.Start(psi) ?? throw new StepFailedException("could not start " + a_exe);
 		// one of the run's own processes: Stop's sweep ends it at once
 		a_ctx.Control.Ours(p.Id);
@@ -590,7 +603,7 @@ public abstract class DynDolodFamily : IStep
 			var root = Path.GetDirectoryName(exe)!;
 			var ini = Path.Combine(root, "Edit Scripts", "DynDOLOD", Tool == "TexGen" ? "TexGen_SSE.ini" : "DynDOLOD_SSE.ini");
 			if (Tool == "DynDOLOD" && File.Exists(ini) && !Regex.IsMatch(Files.ReadSharedText(ini), @"(?mi)^Expert=1\s*$")) {
-				yield return new Issue(Key, true, "DynDOLOD is not in Expert mode (its settings file, Expert=1) - the runner needs its Expert window to start it");
+				yield return new Issue(Key, true, "DynDOLOD is not in Expert mode (its settings file, Expert=1) - Tool Runner needs its Expert window to start it");
 			}
 			var logs = Path.Combine(root, "Logs");
 			if (Directory.Exists(logs)) {
@@ -598,7 +611,7 @@ public abstract class DynDolodFamily : IStep
 				var newestLog = Files.NewestWrite(logs);
 				if (newestLog != DateTime.MinValue && newestLog < exeTime) {
 					yield return new Issue(Key, true, "DynDOLOD looks unpacked over an older version (its Logs folder is older than its program) - " +
-						"TexGen will refuse to start. Unpack the new version into a new, empty folder (dyndolod.info/Updating), keeping your preset and settings files.");
+						"TexGen will refuse to start. Unpack the new version into a new, empty folder (dyndolod.info/Updating), keeping the preset and settings files.");
 				}
 			}
 		}
@@ -651,8 +664,10 @@ public abstract class DynDolodFamily : IStep
 					if (Regex.IsMatch(txt, DoneRx, RegexOptions.IgnoreCase)) {
 						return Waits.Poll.Done;
 					}
-					if (Regex.IsMatch(txt, @"^Error:", RegexOptions.Multiline)) {
-						throw new StepFailedException($"{Tool} reported an error: {txt[^Math.Min(500, txt.Length)..]}");
+					// (from its "Error:" line on: what stood before it - the log's date, the versions it found - is no part of the error)
+					if (Regex.Match(txt, @"^Error:", RegexOptions.Multiline) is { Success: true } error) {
+						var said = txt[error.Index..].Trim();
+						throw new StepFailedException($"{Tool} reported an error: {(said.Length > 500 ? said[..500] : said)}");
 					}
 					if (proc.HasExited) {
 						throw new StepFailedException($"{Tool} closed before it finished");
@@ -678,9 +693,12 @@ public abstract class DynDolodFamily : IStep
 	// what the tool writes after its last question, waited for before it may be closed (TexGen: nothing)
 	protected virtual void Saved(RunContext a_ctx, string a_outDir, DateTime a_sinceUtc) { }
 
+	// the words the start button may have: the setup's, else "Start" - and "OK" either way
+	public static string[] StartButtons(StepSettings a_s) => [.. a_s.List("start_buttons").DefaultIfEmpty("Start"), "OK"];
+
 	protected virtual void DriveOptions(RunContext a_ctx, AutomationElement a_opts, StepSettings a_s)
 	{
-		var b = Uia.Button(a_opts, [.. a_s.List("start_buttons").DefaultIfEmpty("Start"), "OK"]) ??
+		var b = Uia.Button(a_opts, StartButtons(a_s)) ??
 		        throw new StepFailedException($"{Tool}: no Start button in its options window (DynDOLOD needs Expert mode)");
 		Uia.Press(b);
 	}
@@ -747,20 +765,25 @@ public sealed class DynDolodStep : DynDolodFamily
 	{
 		// a setup's own rule: no terrain underside - written into the preset the options window loads, read back
 		if (a_s.Bool("no_terrain_underside", false) && a_s.Str("preset") is { } preset) {
-			// read as single bytes (an ANSI preset keeps every accented letter); [ \t]* keeps the line's own \r
-			var raw = System.Text.Encoding.Latin1.GetString(Files.ReadShared(preset));
-			var fixedText = Regex.Replace(raw, @"(?mi)^(DoTerrainUnderside)=[ \t]*1[ \t]*(?=\r?$)", "$1=0");
-			if (fixedText != raw) {
-				StepKit.KeepFile(a_ctx, preset);
-				Files.WriteAtomic(preset, System.Text.Encoding.Latin1.GetBytes(fixedText));
-				a_ctx.Log.Detail("DynDOLOD preset: terrain underside switched off (setup rule) - the old one is in the run's backup");
-			}
-			if (!Regex.IsMatch(Files.ReadSharedText(preset), @"(?mi)^DoTerrainUnderside=[ \t]*0[ \t]*\r?$")) {
-				throw new StepFailedException("DynDOLOD's preset still makes a terrain underside");
-			}
+			UndersideOff(a_ctx, preset);
 		}
 		base.Run(a_ctx, a_s);
 		a_ctx.Journal.Retire.AddRange(a_s.List("replaces").Where(m => !a_ctx.Journal.Retire.Contains(m)));
+	}
+
+	public static void UndersideOff(RunContext a_ctx, string a_preset)
+	{
+		// read as single bytes (an ANSI preset keeps every accented letter); [ \t]* keeps the line's own \r
+		var raw = System.Text.Encoding.Latin1.GetString(Files.ReadShared(a_preset));
+		var fixedText = Regex.Replace(raw, @"(?mi)^(DoTerrainUnderside)=[ \t]*1[ \t]*(?=\r?$)", "$1=0");
+		if (fixedText != raw) {
+			StepKit.KeepFile(a_ctx, a_preset);
+			Files.WriteAtomic(a_preset, System.Text.Encoding.Latin1.GetBytes(fixedText));
+			a_ctx.Log.Detail("DynDOLOD preset: terrain underside switched off (setup rule) - the old one is in the run's backup");
+		}
+		if (!Regex.IsMatch(Files.ReadSharedText(a_preset), @"(?mi)^DoTerrainUnderside=[ \t]*0[ \t]*\r?$")) {
+			throw new StepFailedException("DynDOLOD's preset still makes a terrain underside");
+		}
 	}
 
 	// how long its plugins must stand unchanged before they count as saved, and how long the save may take (the offline tests
@@ -806,8 +829,9 @@ public sealed class DynDolodStep : DynDolodFamily
 		var pick = XLodGenStep.PickWorldspaces(lists.Select(l => (IReadOnlyList<string>)Uia.All(l, ControlType.ListItem).Select(Uia.Name).ToList()).ToList());
 		var list = pick is { } i ? lists[i] : null;
 		if (list != null) {
-			var want = a_s.List("worldspaces");
-			CheckList.Set(a_ctx, list, n => want.Count == 0 || want.Contains("all", StringComparer.OrdinalIgnoreCase) || want.Contains(n.Split(' ')[0], StringComparer.OrdinalIgnoreCase));
+			CheckList.Worldspaces(a_ctx, Tool, list, a_s.List("worldspaces"));
+		} else if (a_s.List("worldspaces") is { Count: > 0 } want && !want.Contains("all", StringComparer.OrdinalIgnoreCase)) {
+			throw new StepFailedException($"{Tool}'s options show no worldspace list, so {string.Join(", ", want)} could not be picked");
 		}
 		base.DriveOptions(a_ctx, a_opts, a_s);
 	}
@@ -828,10 +852,13 @@ public sealed class AnvilLodStep : IStep
 	public void Run(RunContext a_ctx, StepSettings a_s)
 	{
 		var mod = a_s.OutputMod!;
-		var args = new List<string> { "generate", "--mo2", a_ctx.Mo2Dir, "--mo2-mods", a_ctx.Mo2.ModsDir, "--mo2-profiles", a_ctx.Mo2.ProfilesDir,
+		var args = new List<string> { "generate", "--mo2", a_ctx.Mo2.IniDir, "--mo2-mods", a_ctx.Mo2.ModsDir, "--mo2-profiles", a_ctx.Mo2.ProfilesDir,
 			"--mo2-overwrite", a_ctx.Mo2.OverwriteDir, "--mo2-game", a_ctx.Mo2.GameDir, "--profile", a_ctx.Profile.Name, "--dyndolod", a_s.Req("dyndolod"),
-			"--preset", a_s.Str("preset") ?? "high", "--skse-dll", a_s.Str("skse_dll") ?? "1170", "--output", a_ctx.Mo2.ModDir(mod),
-			"--report", Path.Combine(a_ctx.Journal.Folder, "AnvilLOD report.json") };
+			"--preset", a_s.Str("preset") ?? "high", "--output", a_ctx.Mo2.ModDir(mod), "--report", Path.Combine(a_ctx.Journal.Folder, "AnvilLOD report.json") };
+		// left out, AnvilLOD reads the game's version itself and puts in the plugin made for it
+		if (a_s.Str("skse_dll") is { Length: > 0 } dll) {
+			args.AddRange(["--skse-dll", dll]);
+		}
 		args.AddRange(a_s.List("extra_args"));
 		using (new Toggle(a_ctx, a_s.List("enable_during"), [.. a_s.List("replaces"), .. a_s.List("disable_during")], "AnvilLOD", a_ctx.Cancel)) {
 			StepKit.ParkMod(a_ctx, Key, mod);

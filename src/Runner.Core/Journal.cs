@@ -52,6 +52,15 @@ public sealed class OldUse
 	public bool Done { get; set; }
 }
 
+// a program the run started, or found running under one it started: its number with its start time, so a put-back after the
+// run itself was ended from outside ends that very program - never another that has its number by then
+public sealed class ProgramRecord
+{
+	public int Pid { get; set; }
+	public DateTime StartedUtc { get; set; }
+	public string Image { get; set; } = "";
+}
+
 // an output moved into the run's backup before a tool rewrote it; put back when its step did not finish
 public sealed class ParkRecord
 {
@@ -158,6 +167,29 @@ public sealed class Journal
 	// the run switched mods off before its first tool: its put-back switches them on again, which changes those files once more
 	public bool SwitchedOff { get; set; }
 	public List<string> Notes { get; set; } = [];
+	// every program the run started or found under one it started (Mod Organizer, the tools, what they started): a run ended
+	// from outside leaves them running, and only this record tells its put-back that they are the run's, not the player's
+	public List<ProgramRecord> Programs { get; set; } = [];
+
+	// one more program on record, written at once (from whichever thread found it)
+	// (a write that did not go through is tried again at the next one - a program told again included - and every later save
+	// of the record carries the list too: a program is on record only once a write of it went through)
+	public void AddProgram(int a_pid, DateTime a_startedUtc, string a_image)
+	{
+		lock (_gate) {
+			if (Programs.Any(p => p.Pid == a_pid && p.StartedUtc == a_startedUtc) && !_programsUnwritten) {
+				return;
+			}
+			if (!Programs.Any(p => p.Pid == a_pid && p.StartedUtc == a_startedUtc)) {
+				Programs.Add(new ProgramRecord { Pid = a_pid, StartedUtc = a_startedUtc, Image = a_image });
+			}
+			_programsUnwritten = true;
+		}
+		TrySave();
+	}
+
+	// a program put on record that no write has carried to disk yet
+	bool _programsUnwritten;
 
 	[JsonIgnore]
 	public string Folder { get; set; } = "";
@@ -183,6 +215,7 @@ public sealed class Journal
 		lock (_gate) {
 			Files.WriteAtomic(File, JsonSerializer.SerializeToUtf8Bytes(this, Options));
 			Interlocked.Increment(ref s_writes);
+			_programsUnwritten = false;
 		}
 	}
 
@@ -194,6 +227,7 @@ public sealed class Journal
 			a_change();
 			Files.WriteAtomic(File, JsonSerializer.SerializeToUtf8Bytes(this, Options));
 			Interlocked.Increment(ref s_writes);
+			_programsUnwritten = false;
 		}
 	}
 

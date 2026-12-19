@@ -87,11 +87,18 @@ public static class Mo2Changes
 
 	// a mod list read while something rewrites it would report its missing mods as removed (and the next look as added): it
 	// counts only when two reads in a row agree and it is not empty (MO2 always writes its first line) - else no look at all
-	static byte[] ReadWhole(string a_file, string a_profile)
+	public static TimeSpan BetweenReads { get; set; } = TimeSpan.FromMilliseconds(60);
+
+	// the offline tests' writer, once the first read is made
+	public static Action? AfterFirstRead { get; set; }
+
+	public static byte[] ReadWhole(string a_file, string a_profile)
 	{
 		var last = Files.ReadShared(a_file);
+		AfterFirstRead?.Invoke();
 		for (var i = 0; i < 5; ++i) {
-			Thread.Sleep(i == 0 ? 0 : 200);
+			// (time between the first two reads as well: a list its writer is half way through reads the same twice at once)
+			Thread.Sleep(i == 0 ? BetweenReads : TimeSpan.FromMilliseconds(200));
 			var again = Files.ReadShared(a_file);
 			if (again.AsSpan().SequenceEqual(last) && again.Length > 0) {
 				return again;
@@ -273,10 +280,15 @@ public static class Mo2Changes
 			using var gate = Gate.Take(dir);
 			// a kept file that does not read is no history at all: not known
 			var file = Path.Combine(dir, "changes.json");
-			if (File.Exists(file) && !Parses(file)) {
-				return ([], null, null);
+			// (read and parsed once: it holds up to 10,000 rows)
+			List<Change> rows = [];
+			if (File.Exists(file)) {
+				try {
+					rows = ParseRows(Files.ReadSharedText(file));
+				} catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) {
+					return ([], null, null);
+				}
 			}
-			var rows = Read(dir);
 			var next = ReadLook(Path.Combine(dir, "next look.json"));
 			var last = next != null && rows.Any(r => r.When == next.Taken) ? next : ReadLook(Path.Combine(dir, "last look.json"));
 			// one that was set aside (unreadable) started the kept history over: it is whole only since then
@@ -317,16 +329,6 @@ public static class Mo2Changes
 			return ParseRows(Files.ReadSharedText(file));
 		} catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) {
 			return [];
-		}
-	}
-
-	static bool Parses(string a_file)
-	{
-		try {
-			ParseRows(Files.ReadSharedText(a_file));
-			return true;
-		} catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) {
-			return false;
 		}
 	}
 

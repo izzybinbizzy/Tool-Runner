@@ -554,8 +554,8 @@ public static partial class Procs
 		try {
 			using var p = Process.GetProcessById(a_root);
 			// (the handle is taken here and kept by the object: what follows speaks of this one process, whatever becomes of its number)
-			_ = p.SafeHandle;
-			if (p.HasExited || p.StartTime.ToUniversalTime() != a_startedUtc) {
+			// (its start read off that handle, in UTC as StartTime reads it)
+			if (p.HasExited || !GetProcessTimes(p.SafeHandle.DangerousGetHandle(), out var created, out _, out _, out _) || DateTime.FromFileTimeUtc(created) != a_startedUtc) {
 				return false;
 			}
 			p.Kill(a_tree);
@@ -572,16 +572,21 @@ public static partial class Procs
 	}
 
 	// when a process started (null = gone or not readable) - a PID alone can be reused by a new process after a crash
+	// Asked of the process through one handle that reads nothing else - every record a run keeps is asked this at every beat of
+	// its watch, and a Process object for each answer was most of that beat. Read in UTC straight off Windows' own stamp (the
+	// local time and back, as Process.StartTime gives it, is an hour out for a process started in the hour a clock change repeats)
 	public static DateTime? StartTime(int a_pid)
 	{
-		try {
-			using var p = Process.GetProcessById(a_pid);
-			return p.HasExited ? null : p.StartTime.ToUniversalTime();
-		} catch (ArgumentException) {
-		} catch (InvalidOperationException) {
-		} catch (Win32Exception) {
+		var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, false, (uint)a_pid);
+		if (h == 0) {
+			return null;
 		}
-		return null;
+		try {
+			// (a process that ended stays openable while anyone holds a handle to it: its handle is signalled)
+			return WaitForSingleObject(h, 0) != 0 && GetProcessTimes(h, out var created, out _, out _, out _) ? DateTime.FromFileTimeUtc(created) : null;
+		} finally {
+			CloseHandle(h);
+		}
 	}
 
 	[LibraryImport("kernel32.dll", SetLastError = true)]
@@ -669,19 +674,18 @@ public static partial class Procs
 		}
 	}
 
+	// A process this user may not open is never one of ours (a PID reused by a protected one): not ours alive - a leak guard that
+	// kept following it would read that stranger's children as the tool's. Asked through one handle, as StartTime is
 	public static bool Alive(int a_pid)
 	{
+		var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, false, (uint)a_pid);
+		if (h == 0) {
+			return false;
+		}
 		try {
-			using var p = Process.GetProcessById(a_pid);
-			return !p.HasExited;
-		} catch (ArgumentException) {
-			return false;
-		} catch (InvalidOperationException) {
-			return false;
-		} catch (Win32Exception) {
-			// a process this user may not open is never one of ours (a PID reused by a protected one): not ours alive - a leak
-			// guard that kept following it would read that stranger's children as the tool's
-			return false;
+			return WaitForSingleObject(h, 0) != 0;
+		} finally {
+			CloseHandle(h);
 		}
 	}
 

@@ -10,6 +10,9 @@ public static class CheckList
 	public static bool[] Ticks(nint a_list, int a_count, CancellationToken a_ct = default)
 	{
 		var outArr = new bool[a_count];
+		// (no row selected: a selected row is drawn in the selection's color, which the brightness of an empty box stands apart from)
+		Ask(a_list, Native.LB_SETCURSEL, -1);
+		var grey = GreyAccent();
 		var pic = Capture.Client(a_list) ?? throw new StepFailedException("could not draw the worldspace list to read its ticks");
 		for (int i = 0; i < a_count; ++i) {
 			var r = ItemRect(a_list, i);
@@ -23,7 +26,7 @@ public static class CheckList
 			if (cy < 0 || cy >= pic.Height) {
 				throw new StepFailedException($"could not see row {i} of the worldspace list to read its tick");
 			}
-			outArr[i] = IsTicked(pic, r.Left + 3, Math.Min(pic.Width, r.Left + 15), cy);
+			outArr[i] = IsTicked(pic, r.Left + 3, Math.Min(pic.Width, r.Left + 15), cy, grey ? r.Top + 1 : null);
 		}
 		Ask(a_list, Native.LB_SETTOPINDEX, 0);
 		return outArr;
@@ -34,8 +37,10 @@ public static class CheckList
 	static nint Ask(nint a_list, uint a_msg, nint a_w) => Native.TrySend(a_list, a_msg, a_w, 0, out var answer) ? answer :
 		throw new StepFailedException("the tool's worldspace list does not answer - its window is not responding");
 
-	// a ticked box is filled with the accent color; an empty one is grey / white
-	public static bool IsTicked(Picture a_pic, int a_x0, int a_x1, int a_y)
+	// A ticked box is filled with the accent color; an empty one is grey / white. Windows' accent may itself be a grey, which no
+	// color tells from an empty box: there the fill is told by how far its brightness stands from the list's own background
+	// (a_yList: a line of the same row above its box), which an empty box keeps to
+	public static bool IsTicked(Picture a_pic, int a_x0, int a_x1, int a_y, int? a_yList = null)
 	{
 		var colored = 0;
 		for (int x = Math.Max(0, a_x0); x < a_x1; ++x) {
@@ -44,7 +49,35 @@ public static class CheckList
 				++colored;
 			}
 		}
-		return colored >= 3;
+		return colored >= 3 || a_yList is { } line && Filled(a_pic, a_x0, a_x1, a_y, line);
+	}
+
+	// Windows' accent color, which a themed box is filled with, holds no color: read off the registry Windows keeps it in (its bytes
+	// are alpha, blue, green, red); not known counts as a colored one
+	public static bool GreyAccent()
+	{
+		try {
+			using var dwm = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\DWM");
+			if (dwm?.GetValue("AccentColor") is int abgr) {
+				var (r, g, b) = (abgr & 0xFF, abgr >> 8 & 0xFF, abgr >> 16 & 0xFF);
+				return Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) <= 30;
+			}
+		} catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) {
+		}
+		return false;
+	}
+
+	// most of the box stands apart from the list's background (an empty one: its thin border alone)
+	static bool Filled(Picture a_pic, int a_x0, int a_x1, int a_y, int a_yList)
+	{
+		static int Light((int R, int G, int B) a_c) => (a_c.R * 299 + a_c.G * 587 + a_c.B * 114) / 1000;
+		var (from, to) = (Math.Max(0, a_x0), Math.Max(0, a_x1));
+		if (to - from < 4 || a_yList < 0 || a_yList >= a_pic.Height) {
+			return false;
+		}
+		var back = Light(a_pic.At(from, a_yList));
+		var far = Enumerable.Range(from, to - from).Count(x => Math.Abs(Light(a_pic.At(x, a_y)) - back) > 60);
+		return far * 2 > to - from;
 	}
 
 	static Native.RECT ItemRect(nint a_list, int a_i)
@@ -54,6 +87,29 @@ public static class CheckList
 			throw new StepFailedException("the tool's worldspace list does not answer - its window is not responding");
 		}
 		return r;
+	}
+
+	// a row is "Tamriel [WRLD:0000003C]": the name a setup gives is what stands before the blank
+	static bool Wants(IReadOnlyList<string> a_want, string a_row) =>
+		a_want.Count == 0 || a_want.Contains("all", StringComparer.OrdinalIgnoreCase) || a_want.Contains(a_row.Split(' ')[0], StringComparer.OrdinalIgnoreCase);
+
+	// the worldspaces a setup names that the tool does not offer (a slip of the hand, a mod taken out)
+	public static List<string> NotOffered(IReadOnlyList<string> a_want, IReadOnlyList<string> a_rows) =>
+		a_want.Contains("all", StringComparer.OrdinalIgnoreCase) ? [] : [.. a_want.Where(w => !a_rows.Any(r => r.Split(' ')[0].Equals(w, StringComparison.OrdinalIgnoreCase)))];
+
+	// The worldspaces a step builds, ticked in the tool's list. A name the list lacks is said; with none of them there nothing
+	// would be ticked, and the tool would be started on no work at all
+	public static void Worldspaces(RunContext a_ctx, string a_tool, AutomationElement a_list, IReadOnlyList<string> a_want)
+	{
+		var missing = NotOffered(a_want, [.. Uia.All(a_list, ControlType.ListItem).Select(Uia.Name)]);
+		if (missing.Count > 0 && missing.Count == a_want.Count) {
+			throw new StepFailedException($"{a_tool} offers none of the worldspaces this step is set to: {string.Join(", ", missing)}");
+		}
+		if (missing.Count > 0) {
+			a_ctx.Log.Warn($"{a_tool} does not offer {string.Join(", ", missing)} - the other worldspaces are built");
+			a_ctx.Note($"{a_tool}: not built, since it does not offer them: {string.Join(", ", missing)}");
+		}
+		Set(a_ctx, a_list, n => Wants(a_want, n));
 	}
 
 	// tick exactly the wanted rows; returns how many were toggled; fails when a row would not take its tick

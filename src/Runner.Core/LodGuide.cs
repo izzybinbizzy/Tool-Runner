@@ -39,7 +39,7 @@ public static class LodGuide
 	const string CsTitle = "DynDOLOD's page on Community Shaders (its grass LOD settings)";
 	const string CsNote = "This setup runs Community Shaders (or a fork of it). With its Grass Optimizations the far grass is made from DynDOLOD's grass " +
 		"assets, so DynDOLOD's grass brightness settings do not change it: DynDOLOD's Community Shaders page has the settings for this setup. " +
-		"Its Grass Lighting values change the near grass too - your look, set them in Community Shaders' menu.";
+		"Its Grass Lighting values change the near grass too - a matter of taste, set in Community Shaders' menu.";
 
 	// what a mod changes, as Find names it (several joined by this)
 	public const string KindsJoin = ", ";

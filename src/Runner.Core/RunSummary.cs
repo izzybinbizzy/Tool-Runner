@@ -54,13 +54,13 @@ public sealed class RunSummary
 			}
 		}
 		var from = Retry.FromStep(a_j) is { } key ? a_j.Step(key)?.Name ?? StepCatalog.Name(key) : null;
-		var next = cutOff ? (a_j.Undoing ? "Undo this run again (History) to finish what the undo began." : "Press \"Put my profile back\": outputs may still be switched off.") :
+		var next = cutOff ? (a_j.Undoing ? "Undo this run again (History) to finish what the undo began." : "Press \"Put the profile back\": outputs may still be switched off.") :
 			a_j.State switch {
 				RunState.Finished when a_j.Step("playsave")?.State == StepState.Done => $"Load the save \"{InGame.SaveReady}\" and play.",
-				RunState.Finished => "Nothing left to do: your profile is as it was, with the new outputs on.",
-				RunState.Restored => a_j.Undone ? "Your outputs and lists are as they were before this run." : "Your profile is as it was, with the outputs that finished on.",
+				RunState.Finished => "Nothing left to do: the profile is as it was, with the new outputs on.",
+				RunState.Restored => a_j.Undone ? "The outputs and lists are as they were before this run." : "The profile is as it was, with the outputs that finished on.",
 				_ when from != null => $"Fix what stopped it, then press \"Run again from {from}\": the steps that finished are not run again.",
-				_ => "Your profile is back as it was.",
+				_ => "The profile is back as it was.",
 			};
 		s.Rows.Add(new Row("Next", next));
 		var sizes = a_j.Steps.Where(x => x.Output != null && x.OutputBytes != null).GroupBy(x => x.Output!, StringComparer.OrdinalIgnoreCase)
@@ -70,7 +70,7 @@ public sealed class RunSummary
 				string.Join(", ", a_j.Built.Select(m => sizes.TryGetValue(m, out var b) ? $"{m} ({DiskForecast.Size(b)})" : m)) +
 				// a run cut off before its profile was put back has built them, but nothing has switched them on yet
 				(a_j.Undoing ? " - built; the undo that was cut off sets them aside when it is finished" :
-					cutOff ? " - built; switched on once your profile is put back" : " - on in Mod Organizer")));
+					cutOff ? " - built; switched on once the profile is put back" : " - on in Mod Organizer")));
 		}
 		// (only the ones whose old output the run did switch on: one a Stop cut off before that is as the profile had it)
 		if (a_j.UsedOld.Any(u => u.Done) && !a_j.Undone) {
@@ -149,7 +149,7 @@ public static class RunStatus
 				l.Add("  now: " + r.Doing);
 			}
 			if (a_s.Waiting != "") {
-				l.Add("  waits for you: " + a_s.Waiting);
+				l.Add("  waits: " + a_s.Waiting);
 			}
 			if (r.StopAfterStep) {
 				l.Add("  asked to stop after this step");

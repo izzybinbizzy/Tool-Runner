@@ -86,6 +86,9 @@ public static class Theme
 
 	public static readonly double[] TextScales = [1, 1.15, 1.3, 1.5];
 
+	// (the off-screen pictures: before the theme is applied, which lays the sizes out; nothing is kept)
+	public static void ScaleForPictures(double a_scale) => TextScale = a_scale;
+
 	public static void SetTextScale(double a_scale)
 	{
 		TextScale = TextScales.Contains(a_scale) ? a_scale : 1;
@@ -156,10 +159,16 @@ public static class Theme
 		["OnAccent"] = "OnAccent", ["HoverFill"] = "HoverFill", ["BannerBad"] = "BannerBad", ["GuidedFill"] = "GuidedFill", ["Shade"] = "Shade",
 	};
 
+	// the Fluent list row's brushes while it is selected, and how strongly each shows
+	public static readonly IReadOnlyDictionary<string, double> SelectedRow = new Dictionary<string, double>(StringComparer.Ordinal) {
+		["ListBoxItemSelectedBackgroundThemeBrush"] = 0.55, ["ListBoxItemSelectedBackgroundPointerOverThemeBrush"] = 0.7,
+		["ListBoxItemSelectedBackgroundPressedThemeBrush"] = 0.85, ["ListBoxItemBackgroundSelectedPressedThemeBrush"] = 0.85,
+	};
+
 	static readonly Dictionary<string, string> FontKeys = new(StringComparer.Ordinal) { ["Ui"] = "UiFont", ["Heading"] = "HeadFont", ["Mono"] = "MonoFont" };
 
 	static readonly Dictionary<string, string> CornerKeys = new(StringComparer.Ordinal) {
-		["CardCorner"] = "CardCorner", ["ButtonCorner"] = "ButtonCorner", ["CheckBoxCorner"] = "CheckBoxCorner", ["GuidedBoxCorner"] = "GuidedBoxCorner",
+		["CardCorner"] = "CardCorner", ["StepCorner"] = "StepCorner", ["ButtonCorner"] = "ButtonCorner", ["CheckBoxCorner"] = "CheckBoxCorner", ["GuidedBoxCorner"] = "GuidedBoxCorner",
 	};
 
 	static readonly Dictionary<string, string> AccentKeys = new(StringComparer.Ordinal) {
@@ -294,9 +303,14 @@ public static class Theme
 	static Color ColorOr(JsonObject? a_colors, string a_key, Color a_else) => ColorOf(Value(a_colors?[a_key])) ?? a_else;
 
 	// what a theme looks like, for its card in the gallery; a key it leaves out shows the default's value, as applying it would
-	public static Look LookOf(string a_name, string? a_file)
+	public static Look LookOf(string a_name, string? a_file) => LookOf(a_name, a_file, DefaultLook());
+
+	// the default theme's own file, parsed: a gallery parses it once for all its cards (only read from then on)
+	public static JsonObject DefaultLook() => JsonNode.Parse(ShippedText(Default), documentOptions: JsonRead.Plain) as JsonObject ?? [];
+
+	public static Look LookOf(string a_name, string? a_file, JsonObject a_default)
 	{
-		var basis = JsonNode.Parse(ShippedText(Default), documentOptions: JsonRead.Plain) as JsonObject ?? [];
+		var basis = a_default;
 		JsonObject? own = null;
 		string? problem = null;
 		try {
@@ -536,6 +550,17 @@ public static class Theme
 				res[key] = b;
 			}
 		}
+		// a selected list row in this theme's colors (App.xaml's brushes are fixed once drawn and would keep the default look's)
+		if (res["AccentDimColor"] is Color dim && res["TextColor"] is Color ink) {
+			foreach (var (k, part) in SelectedRow) {
+				var b = new SolidColorBrush(dim) { Opacity = part };
+				b.Freeze();
+				res[k] = b;
+			}
+			var words = new SolidColorBrush(ink);
+			words.Freeze();
+			res["ListBoxItemSelectedForegroundThemeBrush"] = words;
+		}
 		if (((a_t["gradients"] as JsonObject)?["PrimaryAndProgress"] as JsonObject)?["stops"] is JsonArray stops && stops.Count >= 2) {
 			var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
 			foreach (var s in stops.OfType<JsonObject>()) {
@@ -590,6 +615,10 @@ public static class Theme
 					a_problems.Add($"shape.{name}: {d} is out of range");
 				}
 			}
+			// (a theme that names no roundness for the steps: never rounder than its cards)
+			if (shape["StepCorner"] == null && res["CardCorner"] is CornerRadius card && res["StepCorner"] is CornerRadius step) {
+				res["StepCorner"] = new CornerRadius(Math.Min(card.TopLeft, step.TopLeft));
+			}
 		}
 		if (a_t["highContrastPairs"] is JsonValue hc && hc.TryGetValue<bool>(out var pairs) && pairs) {
 			// a selected or hovered row and the attention banner: Windows' highlight behind its highlight text, as Windows draws them
@@ -597,8 +626,7 @@ public static class Theme
 			var ht = new SolidColorBrush(SystemColors.HighlightTextColor);
 			hb.Freeze();
 			ht.Freeze();
-			foreach (var k in new[] { "ListBoxItemSelectedBackgroundThemeBrush", "ListBoxItemSelectedBackgroundPointerOverThemeBrush", "ListBoxItemSelectedBackgroundPressedThemeBrush",
-				         "ListBoxItemBackgroundSelectedPressedThemeBrush" }) {
+			foreach (var k in SelectedRow.Keys) {
 				res[k] = hb;
 			}
 			res["ListBoxItemSelectedForegroundThemeBrush"] = ht;

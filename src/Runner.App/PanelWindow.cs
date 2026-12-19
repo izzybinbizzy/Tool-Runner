@@ -22,7 +22,7 @@ public sealed class PanelWindow : Window
 		Owner = a_owner;
 		ShowInTaskbar = false;
 		ResizeMode = ResizeMode.CanResize;
-		var room = SystemParameters.WorkArea;
+		var room = Screens.WorkArea(a_owner);
 		MinWidth = Math.Min(Least, room.Width);
 		MinHeight = Math.Min(320, room.Height);
 		Width = UiState.Fit(UiState.Number(a_key + ".width"), a_width, MinWidth, room.Width);
@@ -87,19 +87,53 @@ public sealed class PanelWindow : Window
 		System.Windows.Automation.AutomationProperties.SetName(this, Title);
 	}
 
-	// the title bar in plain case: "HISTORY" -> "History", "MO2 CHANGES" -> "MO2 Changes" (a word with a digit in it stays whole)
+	// the title bar in plain case: "HISTORY" -> "History" (a word with a digit in it stays whole)
 	public static string Plain(string a_heading) =>
 		string.Join(' ', a_heading.Split(' ').Select(w => w.Length < 2 || w.Any(char.IsDigit) ? w : w[..1] + w[1..].ToLowerInvariant()));
 
 	// the keyboard into the panel: what a_first focuses, else the first thing in its own content, else its Close button
+	// The keyboard on the panel's first control. History, Themes and the log opened with the keyboard on the bare window (the
+	// keys audit's "focus in"): the window takes the keyboard itself as it opens, and the old check of "focus within" read that
+	// as a control already holding it. Tried again when the window is activated, in case it was not yet when this ran
 	public void TakeKeyboard(Action? a_first = null)
 	{
-		Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () => {
+		// (never for the off-screen pictures: a keyboard focus asks Windows for its own focus, which activates the window)
+		if (App.Headless) {
+			return;
+		}
+		void Take()
+		{
 			a_first?.Invoke();
-			if (!IsKeyboardFocusWithin && !_body.MoveFocus(new TraversalRequest(FocusNavigationDirection.First))) {
-				MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+			// (a window that opens takes the keyboard itself, so "focus within" was already true and nothing was ever focused:
+			// only a control of the panel's counts)
+			if ((!IsKeyboardFocusWithin || IsKeyboardFocused) && (FirstStop(_body) ?? FirstStop(this)) is { } first) {
+				Keyboard.Focus(first);
 			}
-		});
+		}
+		Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, Take);
+		if (!IsActive) {
+			void Once(object? a_s, EventArgs a_e)
+			{
+				Activated -= Once;
+				Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, Take);
+			}
+			Activated += Once;
+		}
+	}
+
+	// the first control in a_root that Tab stops on: focusable, switched on and shown (in the order the content is laid out)
+	public static IInputElement? FirstStop(DependencyObject a_root)
+	{
+		for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(a_root); ++i) {
+			var c = System.Windows.Media.VisualTreeHelper.GetChild(a_root, i);
+			if (c is UIElement { Focusable: true, IsEnabled: true, IsVisible: true } u && KeyboardNavigation.GetIsTabStop(u)) {
+				return u;
+			}
+			if (FirstStop(c) is { } inner) {
+				return inner;
+			}
+		}
+		return null;
 	}
 
 	// the off-screen pictures only: the panel's own scroller at a_y (never the one inside a text box)
