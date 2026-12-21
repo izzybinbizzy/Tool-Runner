@@ -1140,9 +1140,14 @@ public sealed partial class MainViewModel : Observable
 	}
 
 	// nothing would run: a step that is switched on but hidden is shown again from the list's menu first
-	string NothingRuns() => Steps.Any(s => s.On && s.Hidden) ?
-		WindowWords.Word("Nothing would run now: the steps that are switched on are hidden. Pick Show hidden steps in the list's menu, pick the step, then Show this step again.") :
-		WindowWords.Word("Nothing would run now. Switch a step on in the list.");
+	string NothingRuns() => WindowWords.Word(WhyNothingRuns([.. Steps.Where(s => s.On).Select(s => (s.Hidden, s.LeftOut, s.UsesOld))]));
+
+	// what keeps the switched-on steps from running, by the first thing the player can change (the steps, all of them switched on)
+	public static string WhyNothingRuns(IReadOnlyList<(bool Hidden, bool LeftOut, bool UsesOld)> a_on) =>
+		a_on.Any(s => s.Hidden) ? "Nothing would run now: the steps that are switched on are hidden. Pick Show hidden steps in the list's menu, pick the step, then Show this step again." :
+		a_on.Any(s => s.UsesOld) ? "Nothing would run now: the steps that are switched on use their old output. Pick one, then Build it again in the list's menu, or switch another step on." :
+		a_on.Any(s => s.LeftOut) ? "Nothing would run now: the steps that are switched on are left out for a new game. Untick New game, or switch another step on in the list." :
+		"Nothing would run now. Switch a step on in the list.";
 
 	// what a press of START does now, under "Ready"
 	string ReadyLine()
@@ -2159,7 +2164,21 @@ public sealed partial class MainViewModel : Observable
 	// only); one save at a time, and while one is on its way the setup is not changed again, so what is shown and what is
 	// being written never part ways. Says how it went; true when the file holds the setup
 	// a save's answer when a run turned out to be using the setup: nothing was written
-	const string InUse = "\u0000in use";
+	public const string InUse = "\u0000in use";
+
+	// Written only when no run is known to use the setup. Run records that cannot be read say nothing of that: a refused save like
+	// any other, so the caller takes its change back out of the setup shown
+	public static string? WriteUnlessInUse(Func<Journal?> a_active, string a_data, string a_file, string a_text, string a_copies)
+	{
+		try {
+			if (a_active() is { } j && string.Equals(j.SetupFile, a_file, StringComparison.OrdinalIgnoreCase)) {
+				return InUse;
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return $"the run records could not be read ({e.Message}), so it is not known whether a run is using this setup - try again";
+		}
+		return WriteSetup(a_data, a_file, a_text, a_copies);
+	}
 
 	public async Task<bool> SaveSetup()
 	{
@@ -2183,7 +2202,7 @@ public sealed partial class MainViewModel : Observable
 		try {
 			// (with the data's write lock: a move of the data folder by this or another copy of the program finishes first, and a
 			// save after it would land in a folder that is no longer the data's)
-			var save = Task.Run(() => Engine.Active() is { } j && string.Equals(j.SetupFile, file, StringComparison.OrdinalIgnoreCase) ? InUse : WriteSetup(data, file, text, copies));
+			var save = Task.Run(() => WriteUnlessInUse(() => Engine.Active(), data, file, text, copies));
 			PendingSetupSave = save;
 			why = await save;
 		} finally {

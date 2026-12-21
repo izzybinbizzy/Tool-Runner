@@ -1241,13 +1241,16 @@ public static class Runner
 		a_ctx.Log.Simple($"{StepCatalog.Name(a_s.Key)} finished in {sw.Elapsed.TotalMinutes:0.0} min");
 		ApplyAfter(a_ctx, a_ctx.Cancel);
 		// a Mod Organizer kept open reads the lists in now, not only when the next tool starts through it: until then it holds
-		// the old ones, and one click of the player's would have it save those over what this step switched. After the last tool the
-		// run closes it next: a finished run never fails on that answer
-		if (a_ctx.Journal.Steps.Any(x => x.State == StepState.Pending)) {
+		// the old ones, and one click of the player's would have it save those over what this step switched. After the last tool, or
+		// a stop asked for after this step, the run closes it next: neither ever fails on that answer
+		if (GoesOn(a_ctx.Journal)) {
 			a_ctx.Control.ReadBackInIfHeld(a_ctx.Cancel, true);
 		}
 		return true;
 	}
+
+	// whether the run goes on to another step after the one that just ended
+	public static bool GoesOn(Journal a_j) => !a_j.StopAfterStep && a_j.Steps.Any(x => x.State == StepState.Pending);
 
 	// How big the step's output came out, for the run's summary and for the next run's forecast of the room it needs. A note for
 	// later, never what decides a step that has finished: a folder that will not list is simply not measured

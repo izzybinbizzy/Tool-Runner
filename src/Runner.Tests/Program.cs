@@ -4679,6 +4679,44 @@ public static class Program
 		Check(File.Exists(Path.Combine(f.Mods, "Output A", "new.txt")), "the running step finished");
 	}
 
+	// a stop asked for after this step goes before Mod Organizer is asked to read its lists in: its answer never fails such a run
+	static void T_AStopAfterThisStepIsNoGoingOn()
+	{
+		var j = new Journal { Steps = [new StepRecord { Key = "landscapefixer", State = StepState.Done }, new StepRecord { Key = "synthesis", State = StepState.Pending }] };
+		Check(Runner.GoesOn(j), "a step is still to come");
+		j.StopAfterStep = true;
+		Check(!Runner.GoesOn(j), "a stop was asked for");
+		j.StopAfterStep = false;
+		j.Steps[1].State = StepState.Done;
+		Check(!Runner.GoesOn(j), "nothing is to come");
+	}
+
+	// run records that cannot be read refuse a save like any other reason, never by an error past the caller that takes its change back
+	static void T_ASaveWithUnreadableRunRecordsIsRefused()
+	{
+		using var f = new FakeMo2();
+		var file = Path.Combine(f.Root, "S.json");
+		File.WriteAllText(file, "{}");
+		string? Save(Func<Journal?> a_active) => ToolRunner.App.MainViewModel.WriteUnlessInUse(a_active, f.Root, file, "{ \"name\": \"new\" }", Path.Combine(f.Root, "copies"));
+		foreach (var e in new Exception[] { new IOException("held"), new UnauthorizedAccessException("no") }) {
+			Check(Save(() => throw e)?.Contains("run records could not be read (" + e.Message, StringComparison.Ordinal) == true, "refused in words: " + e.GetType().Name);
+		}
+		Equal(ToolRunner.App.MainViewModel.InUse, Save(() => new Journal { SetupFile = file.ToUpperInvariant() }), "a run uses it");
+		Equal("{}", File.ReadAllText(file), "nothing was written by any of them");
+		Equal<string?>(null, Save(() => new Journal { SetupFile = "another.json" }), "a run of another setup: saved");
+		Check(File.ReadAllText(file).Contains("new", StringComparison.Ordinal), "and it is there");
+	}
+
+	// a list whose switched-on steps all stay out says what the player can change, never "switch a step on"
+	static void T_NothingRunsSaysWhatToChange()
+	{
+		static string Why(params (bool, bool, bool)[] a_on) => ToolRunner.App.MainViewModel.WhyNothingRuns(a_on);
+		Check(Why().EndsWith("Switch a step on in the list.", StringComparison.Ordinal), "every step off");
+		Check(Why((false, true, false)).Contains("Untick New game", StringComparison.Ordinal), "only save steps on, for a new game");
+		Check(Why((false, false, true)).Contains("Build it again", StringComparison.Ordinal), "only old outputs used");
+		Check(Why((false, true, false), (true, false, false)).Contains("Show hidden steps", StringComparison.Ordinal), "a hidden one goes first");
+	}
+
 	static void T_StopNowIsSafe()
 	{
 		using var f = new FakeMo2();
@@ -7694,7 +7732,8 @@ public static class Program
 		// (beside the program's own: the user's temp folder can hold a space, which the command file's path may not)
 		var work = AddOnStep.WorkDir = Path.Combine(Path.GetDirectoryName(Brand.WorkRoot)!, "ToolRunnerTests-" + Guid.NewGuid().ToString("N"));
 		var starts = 0;
-		var printed = "";
+		var (printed, late) = ("", "");
+		CancellationTokenSource? stop = null;
 		try {
 			f.Mod("Patcher");
 			f.Mod("Patch Output");
@@ -7709,14 +7748,19 @@ public static class Program
 				var read = AddOns.Read(file, Path.Combine(f.Mods, "Patcher")) ?? throw new InvalidOperationException("the add-on does not read: " + string.Join("; ", AddOns.Problems(File.ReadAllText(file), Path.Combine(f.Mods, "Patcher"))));
 				var settings = new JsonObject { ["file"] = file, ["sha"] = read.Hash, ["output_mod"] = "Patch Output" };
 				f.WriteSetup((read.Key, settings));
-				var ctx = StepContext(f, read.Key);
+				var ctx = StepContext(f, read.Key, null, stop?.Token ?? default);
 				ctx.Control.RunningProbe = () => true;
 				ctx.Control.ReadyProbe = () => new(true, true, TimeSpan.FromSeconds(9), null);
 				// (Mod Organizer's part: it starts what it is asked to; the patcher writes its file before it ends)
 				ctx.Control.Launch = (a_cmd, _) => {
+					var file = System.Text.RegularExpressions.Regex.Match(a_cmd, "/c ([^\"]+\\.cmd)").Groups[1].Value;
+					if (stop != null) {
+						late = file;
+						stop.Cancel();
+						return a_cmd.IndexOf(" run ", StringComparison.Ordinal);
+					}
 					File.WriteAllText(made, "plugin");
 					++starts;
-					var file = System.Text.RegularExpressions.Regex.Match(a_cmd, "/c ([^\"]+\\.cmd)").Groups[1].Value;
 					using var p = Process.Start(new ProcessStartInfo("cmd.exe", "/c " + file) { UseShellExecute = false, CreateNoWindow = true })!;
 					p.WaitForExit();
 					return a_cmd.IndexOf(" run ", StringComparison.Ordinal);
@@ -7739,10 +7783,20 @@ public static class Program
 			Check(File.Exists(Path.Combine(f.Mods, "Patch Output", "MyPatch.esp")), "one that ended well is taken");
 			Check(starts == 2 && printed.Contains("cmd.exe", StringComparison.OrdinalIgnoreCase), "and started once too");
 			Equal(0, Directory.GetFiles(AddOnStep.WorkDir).Length, "nothing of either start is left behind");
+			// a Stop before Mod Organizer came to start it: the command file is gone, so a start that comes after starts nothing
+			File.Delete(made);
+			stop = new CancellationTokenSource();
+			Thrown<OperationCanceledException>(() => Run("cmd.exe"), "a Stop while the start was on its way");
+			Check(late != "" && !File.Exists(late), "the command file is gone: " + late);
+			using (var p = Process.Start(new ProcessStartInfo("cmd.exe", "/c " + late) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true })!) {
+				p.WaitForExit();
+				Check(p.ExitCode != 0 && Directory.GetFiles(AddOnStep.WorkDir).Length == 0, "started late, it starts nothing");
+			}
 			Check(GrassStep.WrapperText("a", "", "said", null, "ended").EndsWith(">\"ended\" echo %TRCODE%\r\n", StringComparison.Ordinal), "the end code stands alone in its file, after everything else");
 		} finally {
 			Mo2Control.QuickToolSettle = keep;
 			AddOnStep.WorkDir = keepWork;
+			stop?.Dispose();
 			if (Directory.Exists(work)) {
 				Directory.Delete(work, true);
 			}
@@ -8376,11 +8430,10 @@ public static class Program
 			File.WriteAllText(Path.Combine(toHeld, "Setups", "S.json"), "{}");
 			File.WriteAllText(Path.Combine(toHeld, ".renamed from.txt"), fromHeld);
 			using (new FileStream(Path.Combine(toHeld, ".renamed from.txt"), FileMode.Open, FileAccess.Read, FileShare.None)) {
-				Equal(fromHeld, DataFolder.Adopt(appHeld, "", null, [fromHeld]), "the copy is not taken while its mark cannot be read");
-				Equal(toHeld, DataFolder.Adopt(appHeld, "", null, [Path.Combine(root, "nothing here")]), "with no such folder and no list of a move, the one there is the data (an old name's rename)");
+				Equal(toHeld, DataFolder.Adopt(appHeld, ""), "with no list of a move, the one there is the data (an old name's rename)");
 				// ... one that still carries the move's list may be a copy that never counted, and nothing says from where
 				File.WriteAllText(Path.Combine(toHeld, ".copied.txt"), "Setups\\S.json\n");
-				Equal("TR-222", RunnerErrors.Find(Thrown<DataHeldException>(() => DataFolder.Adopt(appHeld, "", null, [Path.Combine(root, "nothing here")]), "a copy whose mark cannot be read").Message)?.Code, "it is not used on a guess");
+				Equal("TR-222", RunnerErrors.Find(Thrown<DataHeldException>(() => DataFolder.Adopt(appHeld, ""), "a copy whose mark cannot be read").Message)?.Code, "it is not used on a guess");
 				File.Delete(Path.Combine(toHeld, ".copied.txt"));
 			}
 			Equal(fromHeld, DataFolder.Adopt(appHeld, ""), "read, the mark says the same");
@@ -8388,7 +8441,7 @@ public static class Program
 			File.WriteAllText(Path.Combine(fromHeld, ".moved to.txt"), toHeld);
 			using (new FileStream(Path.Combine(fromHeld, ".moved to.txt"), FileMode.Open, FileAccess.Read, FileShare.None)) {
 				Equal("TR-222", RunnerErrors.Find(Thrown<DataHeldException>(() => DataFolder.MovedTo(fromHeld), "a move mark that cannot be read").Message)?.Code, "never taken for no mark");
-				Thrown<DataHeldException>(() => DataFolder.Adopt(appHeld, "", null, [fromHeld]), "nor by a start that looks at both folders");
+				Thrown<DataHeldException>(() => DataFolder.Adopt(appHeld, ""), "nor by a start that finds the copy");
 				Check(DataFolder.WhyNotWritable(fromHeld)?.Contains("has moved out of", StringComparison.Ordinal) == true, "and a save there is refused");
 			}
 			File.Delete(Path.Combine(fromHeld, ".moved to.txt"));

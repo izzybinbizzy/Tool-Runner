@@ -340,6 +340,8 @@
   "Not saved: a run is using this setup right now - save when it is done (what was typed stays here).": "Não salvo: uma execução está usando esta predefinição agora - salve quando ela terminar (o que foi digitado continua aqui).",
   "Nothing would run now. Switch a step on in the list.": "Nada seria executado agora. Ative uma etapa na lista.",
   "Nothing would run now: the steps that are switched on are hidden. Pick Show hidden steps in the list's menu, pick the step, then Show this step again.": "Nada seria executado agora: as etapas ativadas estão ocultas. Escolha Mostrar etapas ocultas no menu da lista, escolha a etapa e depois Mostrar esta etapa novamente.",
+  "Nothing would run now: the steps that are switched on are left out for a new game. Untick New game, or switch another step on in the list.": "Nada seria executado agora: as etapas ativadas são puladas em um jogo novo. Desmarque Novo jogo ou ative outra etapa na lista.",
+  "Nothing would run now: the steps that are switched on use their old output. Pick one, then Build it again in the list's menu, or switch another step on.": "Nada seria executado agora: as etapas ativadas usam a saída antiga delas. Escolha uma e depois Gerar de novo no menu da lista, ou ative outra etapa.",
   "Now: {0}": "Agora: {0}",
   "OK": "OK",
   "OLD OUTPUT USED": "SAÍDA ANTIGA USADA",

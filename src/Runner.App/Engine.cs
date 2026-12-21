@@ -86,8 +86,7 @@ public static class AppPaths
 			Files.TryDelete(probe);
 			return beside;
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			var local = DataFolder.Adopt(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "", null,
-				Brand.AllNames.Select(n => Path.Combine(AppContext.BaseDirectory, n + " Data")));
+			var local = DataFolder.Adopt(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "");
 			Directory.CreateDirectory(local);
 			return local;
 		}

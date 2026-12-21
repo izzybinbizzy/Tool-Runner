@@ -1112,8 +1112,12 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		// a new process of the tool's name that Mod Organizer did not start (the player's own copy, started in the same moment): never
 		// taken for the tool, so it is never closed or ended by this run - named if the tool itself never comes
 		var untraced = new HashSet<int>();
+		var shells = a_awaited == null ? null : Procs.Pids(Path.GetFileName(a_title)).ToHashSet();
 		int Watch()
 		{
+			if (shells != null) {
+				HoldShell(Path.GetFileName(a_title), shells);
+			}
 			try {
 				// a child of Mod Organizer, and any new copy of Mod Organizer itself whoever started it (the helper it runs for a
 				// program it cannot start directly lived 3 s and was missed by the parent test alone)
@@ -1370,6 +1374,21 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 	}
 
+	// The command file a tool is started through runs before the tool does: its interpreter goes on the run's record as it appears,
+	// so a Stop in that moment ends it with whatever it starts. a_seen: those judged already, the ones from before the start included
+	void HoldShell(string a_image, HashSet<int> a_seen)
+	{
+		foreach (var pid in Procs.Pids(a_image).Where(p => !a_seen.Contains(p))) {
+			var ours = IsMo2s(pid, out var blind);
+			if (ours) {
+				Ours(pid);
+			}
+			if (ours || !blind) {
+				a_seen.Add(pid);
+			}
+		}
+	}
+
 	public int? LaunchTool(string a_cmd, Func<int> a_freshPid, TimeSpan a_limit, CancellationToken a_ct)
 	{
 		for (var attempt = 0; attempt < 3; ++attempt) {
@@ -1501,8 +1520,13 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	{
 		Start(a_ct);
 		var old = Procs.Pids(a_image).ToHashSet();
+		var shell = Path.GetFileName(a_program);
+		var shells = Procs.Pids(shell).ToHashSet();
 		var cmd = $"{Quote(Mo2.Exe)}{Instance} -p {Quote(ProfileName)} run {Quote(a_program)} -a {Quote(a_args)}";
-		var pid = LaunchTool(cmd, () => FreshPid(a_image, old, IsMo2s), TimeSpan.FromMinutes(1), a_ct);
+		var pid = LaunchTool(cmd, () => {
+			HoldShell(shell, shells);
+			return FreshPid(a_image, old, IsMo2s);
+		}, TimeSpan.FromMinutes(1), a_ct);
 		if (pid is { } p) {
 			Ours(p);
 		}
