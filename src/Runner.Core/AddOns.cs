@@ -307,14 +307,23 @@ public sealed class AddOnStep(string a_key) : IStep
 		StepKit.EnsureOutput(a_ctx, output);
 		// a tool told to write into its output mod rewrites its file where it stands
 		StepKit.KeepInPlace(a_ctx, output, addOn.Makes);
+		// the file it promises, written since: a small patcher may be done before it is seen, and Collect judges it by what it wrote
+		// (in overwrite, or straight in its output mod where it stood there already)
+		var makes = addOn.Makes == null ? [] : new[] { a_ctx.Mo2.OverwriteDir, a_ctx.Mo2.ModDir(output) }.Select(d => Path.GetFullPath(Path.Combine(d, addOn.Makes)))
+			.Select(f => (File: f, Was: File.Exists(f) ? File.GetLastWriteTimeUtc(f) : (DateTime?)null)).ToArray();
+		bool Wrote() => makes.Any(m => File.Exists(m.File) && File.GetLastWriteTimeUtc(m.File) != m.Was);
 		try {
-			using var proc = a_ctx.Control.RunExecutable(addOn.ProgramPath, image, addOn.Arguments == "" ? null : addOn.Arguments, a_ctx.Cancel, null, true);
+			using var proc = a_ctx.Control.RunProgram(addOn.ProgramPath, image, addOn.Arguments == "" ? null : addOn.Arguments, a_ctx.Cancel, Wrote);
 			// it runs: Windows holds its file from here
 			held.Dispose();
 			a_ctx.Activity(Key, addOn.Name + " is working");
-			Waits.Tool(a_ctx, Key, proc, a_s.Deadline(addOn.Minutes), () => proc.HasExited ? Waits.Poll.Done : Waits.Poll.Wait);
-			if (proc.HasExited && proc.ExitCode != 0) {
-				throw new StepFailedException($"{addOn.Name} ended with the code {proc.ExitCode}");
+			if (proc != null) {
+				Waits.Tool(a_ctx, Key, proc, a_s.Deadline(addOn.Minutes), () => proc.HasExited ? Waits.Poll.Done : Waits.Poll.Wait);
+				if (proc.HasExited && proc.ExitCode != 0) {
+					throw new StepFailedException($"{addOn.Name} ended with the code {proc.ExitCode}");
+				}
+			} else {
+				a_ctx.Log.Say($"{addOn.Name} was done before its end code could be read - what it wrote is what is checked");
 			}
 		} finally {
 			StepKit.CloseTool(a_ctx, image);

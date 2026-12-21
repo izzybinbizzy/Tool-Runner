@@ -1851,6 +1851,10 @@ public static class Runner
 			}
 			// (one whose program could not be read as it went on record is asked again: it may be the repacker)
 			var image = p.Image == "" ? Procs.Image(p.Pid) : p.Image;
+			if (image.Equals("ModOrganizer.exe", StringComparison.OrdinalIgnoreCase)) {
+				// closed the usual way right after this (Close), so a change it still holds is saved
+				continue;
+			}
 			if (FasterArchives.IsTool(image)) {
 				a_log.Warn($"  {image} ({p.Pid}) is left running: a repack cut off would leave the game's archives half written");
 			} else if (Mo2Control.GameImages.Contains(image, StringComparer.OrdinalIgnoreCase)) {

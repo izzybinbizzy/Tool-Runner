@@ -150,7 +150,8 @@ public sealed class Setup
 		return "PGLite is ticked in this profile, so the PGPatcher step was switched off (PGLite does that work in the game). With PBR textures and DynDOLOD, tick it again: it then makes only the files DynDOLOD needs.";
 	}
 
-	public JsonObject? StepSettings(string a_key) => Steps.FirstOrDefault(s => s.Key == a_key)?.Settings;
+	// (a key listed twice with one row hidden: the shown row is the one that runs)
+	public JsonObject? StepSettings(string a_key) => Steps.Where(s => s.Key == a_key).OrderBy(s => s.Hidden).FirstOrDefault()?.Settings;
 
 	JsonObject Obj(string a_key) => Root[a_key] as JsonObject ?? new JsonObject();
 
@@ -235,7 +236,7 @@ public sealed class Setup
 			Steps.Any(s => s.On && s.Hidden) && Steps.Where(s => s.On && !s.Hidden).All(s => LeftOutForNewGame(s.Key) || NotKnown.Contains(s.Key)) ?
 				"nothing would run: the other steps that are switched on are hidden, and a hidden step does not run" :
 			Steps.Any(s => s.On) ? "only the save steps are switched on, and they are left out for a new game" : "every step is switched off");
-		var dup = Steps.GroupBy(s => s.Key).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+		var dup = Steps.Where(s => !s.Hidden).GroupBy(s => s.Key).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
 		if (dup.Count > 0) p.Add("a step is listed twice: " + string.Join(", ", dup));
 		// SnowFixer and AutoBlend are no longer supported: Landscape Fixer, by the same author, replaced both (hidden, such a step
 		// is out of every run already)

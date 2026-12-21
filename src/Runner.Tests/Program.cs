@@ -1443,7 +1443,12 @@ public static class Program
 		twice.Save();
 		twice = Setup.Load(f.SetupFile);
 		Equal("synthesis", string.Join(",", Runner.Plan(twice, "synthesis", null, null).Select(x => x.Key)), "a key listed twice, one row hidden: only the shown row runs, never refused");
+		Check(!twice.Problems().Any(p => p.Contains("listed twice", StringComparison.Ordinal)), "nor by the start's own check, which the preview does not ask");
+		Check(ReferenceEquals(twice.StepSettings("synthesis"), twice.Steps.Single(s => s.Key == "synthesis" && !s.Hidden).Settings), "and what is asked of that key is the shown row's");
 		Equal("synthesis", string.Join(",", Runner.Plan(twice, null, "synthesis", null).Select(x => x.Key)), "and a run from it starts at the shown row");
+		twice.Root["steps"]!.AsArray().OfType<JsonObject>().First(o => Setup.Str(o, "step") == "synthesis").Remove(Setup.HiddenKey);
+		twice.Save();
+		Check(Setup.Load(f.SetupFile).Problems().Any(p => p.Contains("listed twice", StringComparison.Ordinal)), "two shown rows of one key are still refused");
 		Equal(3, hid.Steps.Count, "a hidden step keeps its place in the setup");
 		Equal(1, hid.Steps.Select(x => x.Key).ToList().IndexOf("synthesis"), "and its place in the order");
 		var old = Setup.FromJson(new JsonObject { ["steps"] = new JsonArray(new JsonObject { ["step"] = "synthesis" }) });
@@ -2068,8 +2073,14 @@ public static class Program
 		using var game = Process.Start(new ProcessStartInfo(Path.Combine(repackDir, InGame.GameImage), "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
 		using var endGame = new StandIn(game);
 		ctx.Journal.AddProgram(game.Id, Procs.StartTime(game.Id) ?? throw new InvalidOperationException("the stand-in's start time could not be read"), InGame.GameImage);
+		// a Mod Organizer on record (a before-run command started it): it may hold a change of the player's, so the close after this ends it
+		File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), Path.Combine(repackDir, "ModOrganizer.exe"));
+		using var manager = Process.Start(new ProcessStartInfo(Path.Combine(repackDir, "ModOrganizer.exe"), "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
+		using var endManager = new StandIn(manager);
+		ctx.Journal.AddProgram(manager.Id, Procs.StartTime(manager.Id) ?? throw new InvalidOperationException("the stand-in's start time could not be read"), "ModOrganizer.exe");
 		set.Release();
 		Runner.EndCutOffPrograms(Journal.Load(ctx.Journal.Folder), log);
+		Check(!manager.HasExited, "Mod Organizer is left to its own close, never cut off");
 		Check(ours.WaitForExit(10_000), "the put-back ends the program the cut-off run started");
 		Check(!theirs.HasExited, "and never one whose number is another program's by now");
 		Check(!repacker.HasExited, "nor Faster Archives' repacker, on record or not");
@@ -7614,6 +7625,38 @@ public static class Program
 		Equal(1, launches, "a request with no box is not sent again");
 	});
 
+	// an add-on's program that is done between two looks started and did its work: Mod Organizer's log of its virtual folder names it,
+	// or the file it makes is there; one that never started is still said to have not
+	static void T_AProgramDoneBeforeItIsSeenDidStart() => FastReady(() => {
+		using var f = new FakeMo2();
+		var keep = Mo2Control.QuickToolSettle;
+		Mo2Control.QuickToolSettle = TimeSpan.FromSeconds(1);
+		try {
+			var program = Path.Combine(f.Mods, "Base Mod", "tools", "Quick " + Guid.NewGuid().ToString("N")[..8] + ".exe");
+			var logs = Path.Combine(f.Instance, "logs");
+			Directory.CreateDirectory(logs);
+			var log = Path.Combine(logs, "usvfs-2026-01-01_00-00-00.log");
+			string Hook(string a_program) => $"12:00:00.000 [I] inithooks called mod_organizer_instance in process {a_program}:29100 (log level 1, dump type 1, dump path C:/x/crashDumps)\r\n";
+			// the same program in an earlier session, and another program now, are not this start
+			File.WriteAllText(log, Hook(program));
+			Mo2Control Control(Action a_started) => new(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
+				RunningProbe = () => true,
+				ReadyProbe = () => new(true, true, TimeSpan.FromSeconds(9), null),
+				Launch = (_, _) => { a_started(); return 1; },
+			};
+			var image = Path.GetFileName(program);
+			var sw = Stopwatch.StartNew();
+			Check(Control(() => File.AppendAllText(log, Hook(program))).RunProgram(program, image, null, default) == null, "it started and ended: no process to hold, no failure");
+			Check(sw.Elapsed >= TimeSpan.FromSeconds(1) && sw.Elapsed < TimeSpan.FromSeconds(30), $"known after the settle, not at the start limit ({sw.Elapsed.TotalSeconds:0.0} s)");
+			var made = Path.Combine(f.Overwrite, "MyPatch.esp");
+			Check(Control(() => File.WriteAllText(made, "plugin")).RunProgram(program, image, null, default, () => File.Exists(made)) == null, "with no log of it, the file it makes says so");
+			Check(Mo2Control.HookOf(Hook(program).Trim(), program.ToUpperInvariant()) && !Mo2Control.HookOf(Hook(Path.Combine(f.Mods, "Other.exe")).Trim(), program), "only its own path is it");
+			Check(!Mo2Control.HookOf("remove from process 28992", program), "a line that names no program is none");
+		} finally {
+			Mo2Control.QuickToolSettle = keep;
+		}
+	});
+
 	// two MO2 starts in the same second: the loser's "already running" box is answered OK, and MO2 is then ready
 	// only within a minute of a start this run sent; a box of a copy the player started is left alone (and named on time-out)
 	static void T_AlreadyRunningBoxIsAnswered() => FastReady(() => {
@@ -11446,6 +11489,8 @@ public static class Program
 		Equal("[01-01-2026 10:00:01] ERROR(1027): Unable to open file", ToolRunner.Steps.NemesisStep.ErrorIn(log, DateTime.UtcNow.AddMinutes(-1)), "its error line");
 		Equal(null, ToolRunner.Steps.NemesisStep.ErrorIn(log, DateTime.UtcNow.AddMinutes(5)), "a log older than the step is not this run's");
 		Equal(null, ToolRunner.Steps.NemesisStep.ErrorIn(Path.Combine(ow, "none.txt"), DateTime.MinValue), "no log, no error");
+		Equal("SkyrimDataDirectory=C:\\My Game\\Data\r\nMaxAnimation=20000\r\n", ToolRunner.Steps.NemesisStep.WithGame("SkyrimDataDirectory=auto\r\nMaxAnimation=20000\r\n", @"C:\My Game"), "Nemesis is told the game Mod Organizer runs");
+		Equal("SkyrimDataDirectory=D:\\Theirs\\Data\\\r\n", ToolRunner.Steps.NemesisStep.WithGame("SkyrimDataDirectory=D:\\Theirs\\Data\\\r\n", @"C:\My Game"), "a folder the player set is left as it is");
 
 		// the files it writes over where they stand loose in a mod (Mod Organizer writes such a change into that mod): kept first
 		foreach (var rel in new[] { @"meshes\actors\character\behaviors\0_master.hkx", @"meshes\actors\character\characters\defaultmale.hkx",
@@ -12277,8 +12322,8 @@ public static class Program
 		Equal("refresh", Asked(false, "ok"), "and the next one is plain again");
 		Equal("refresh keep - stopped", Asked(true, "unread kept 1 2.json"), "ticks that could not be read after it: stopped, never read in again without a look");
 		Equal("refresh keep - stopped", Asked(true, "unread"), "an earlier companion's bare unread stops the step too");
-		Equal("refresh keep, refresh", Asked(false, "ok", "ok"), "a companion from before \"refresh keep\" reads in plainly");
-		Equal("refresh", Asked(false, "ok"), "with nothing left to keep");
+		Equal("refresh keep - stopped", Asked(false, "ok"), "a companion from before \"refresh keep\" cannot keep them: stopped, never read in plainly");
+		Equal("refresh keep", Asked(false, "kept"), "and the keep stays owed until a companion that can has done it");
 	}
 
 	static void CompanionRefreshGivenUp(string a_entry)

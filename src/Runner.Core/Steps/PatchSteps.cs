@@ -1142,6 +1142,29 @@ public sealed class NemesisStep : IStep
 		return outList;
 	}
 
+	// With "auto", as it comes, Nemesis takes the game folder the registry names. Where Mod Organizer runs another copy of the game (a
+	// modlist's own) it stops with ERROR(6010), so it is told that folder for the run; its own file comes back after
+	static void TellTheGame(RunContext a_ctx, string? a_own)
+	{
+		const string key = @"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Bethesda Softworks\Skyrim Special Edition";
+		if (EngineFile(a_ctx.Mo2, a_ctx.Profile, a_own, "nemesis.ini") is not { } ini ||
+			(Microsoft.Win32.Registry.GetValue(key, "Installed Path", null) is string named && Files.SamePath(named, a_ctx.Mo2.GameDir))) {
+			return;
+		}
+		var was = Files.ReadSharedText(ini);
+		var told = WithGame(was, a_ctx.Mo2.GameDir);
+		if (told == was) {
+			return;
+		}
+		StepKit.KeepFile(a_ctx, ini);
+		Files.WriteAtomic(ini, told);
+		a_ctx.Log.Detail($"Nemesis: told the game folder Mod Organizer runs ({a_ctx.Mo2.GameDir}) for this run");
+	}
+
+	// its settings with "auto" replaced by the game's Data folder; a folder the player set is left as it is
+	public static string WithGame(string a_ini, string a_gameDir) =>
+		Regex.Replace(a_ini, @"(?im)^([ \t]*SkyrimDataDirectory[ \t]*=[ \t]*)auto[ \t]*(?=\r?$)", m => m.Groups[1].Value + Path.Combine(a_gameDir, "Data"));
+
 	// the first error line of one of its logs written since the step began (null: none, or no new log)
 	public static string? ErrorIn(string? a_log, DateTime a_sinceUtc)
 	{
@@ -1149,6 +1172,46 @@ public sealed class NemesisStep : IStep
 			return null;
 		}
 		return Files.ReadSharedText(a_log).Split('\n').Select(l => l.Trim()).FirstOrDefault(l => Regex.IsMatch(l, @"\bERROR\(\d+\)"));
+	}
+
+	// one start of Nemesis with a_args, to its end; its box, its end code or an error line in its logs fails the step
+	void Stage(RunContext a_ctx, string a_title, string a_image, string? a_own, string a_args, string a_what, string a_log, TimeSpan a_deadline)
+	{
+		var started = DateTime.UtcNow;
+		try {
+			using var proc = a_ctx.Control.RunExecutable(a_title, a_image, a_args, a_ctx.Cancel);
+			a_ctx.Activity(Key, a_what);
+			Waits.Tool(a_ctx, Key, proc, a_deadline, () => {
+				foreach (var box in Uia.Boxes(StepKit.PidsOf(a_image)())) {
+					a_ctx.Log.Detail("Nemesis says: " + box.Text);
+					if (Regex.IsMatch(box.Text, @"error|critical|critital|exception|failed", RegexOptions.IgnoreCase)) {
+						throw new StepFailedException("Nemesis: " + box.Text);
+					}
+					if (Uia.Button(box.Element, "OK", "Close") is { } b) {
+						Uia.Press(b);
+					}
+				}
+				return proc.HasExited ? Waits.Poll.Done : Waits.Poll.Wait;
+			});
+			// its own end code (read in its source: each start ends with 0, or 1 on an error): its logs name the error, and
+			// a stage that ended with 1 and no error line is still no finished stage
+			var code = proc.ExitCode;
+			if (code != 0) {
+				foreach (var name in new[] { "CriticalLog.txt", a_log }) {
+					if (ErrorIn(EngineFile(a_ctx.Mo2, a_ctx.Profile, a_own, name), started) is { } err) {
+						throw new StepFailedException("Nemesis logged errors: " + err);
+					}
+				}
+				throw new StepFailedException($"Nemesis ended with the code {code} ({a_what.Replace("Nemesis is ", "")}) and wrote no error line - start it once by hand to see what it says");
+			}
+		} finally {
+			StepKit.CloseTool(a_ctx, a_image);
+		}
+		foreach (var name in new[] { "CriticalLog.txt", a_log }) {
+			if (ErrorIn(EngineFile(a_ctx.Mo2, a_ctx.Profile, a_own, name), started) is { } err) {
+				throw new StepFailedException("Nemesis logged errors: " + err);
+			}
+		}
 	}
 
 	public void Run(RunContext a_ctx, StepSettings a_s)
@@ -1190,42 +1253,9 @@ public sealed class NemesisStep : IStep
 					throw new StepFailedException(NoneTicked);
 				}
 				a_ctx.Log.Detail($"Nemesis: the patches ticked in its window, in its order: {string.Join(" ", codes)}");
+				TellTheGame(a_ctx, own);
 				foreach (var (args, what, log) in new[] { ("-update", "Nemesis is updating its engine", "UpdateLog.txt"), ("-generate " + string.Join(" ", codes), "Nemesis is building behaviour files", "PatchLog.txt") }) {
-					var started = DateTime.UtcNow;
-					try {
-						using var proc = a_ctx.Control.RunExecutable(title, image, args, a_ctx.Cancel);
-						a_ctx.Activity(Key, what);
-						Waits.Tool(a_ctx, Key, proc, deadline, () => {
-							foreach (var box in Uia.Boxes(StepKit.PidsOf(image)())) {
-								a_ctx.Log.Detail("Nemesis says: " + box.Text);
-								if (Regex.IsMatch(box.Text, @"error|critical|critital|exception|failed", RegexOptions.IgnoreCase)) {
-									throw new StepFailedException("Nemesis: " + box.Text);
-								}
-								if (Uia.Button(box.Element, "OK", "Close") is { } b) {
-									Uia.Press(b);
-								}
-							}
-							return proc.HasExited ? Waits.Poll.Done : Waits.Poll.Wait;
-						});
-						// its own end code (read in its source: each start ends with 0, or 1 on an error): its logs name the error, and
-						// a stage that ended with 1 and no error line is still no finished stage
-						var code = proc.ExitCode;
-						if (code != 0) {
-							foreach (var name in new[] { "CriticalLog.txt", log }) {
-								if (ErrorIn(EngineFile(a_ctx.Mo2, a_ctx.Profile, own, name), started) is { } err) {
-									throw new StepFailedException("Nemesis logged errors: " + err);
-								}
-							}
-							throw new StepFailedException($"Nemesis ended with the code {code} ({what.Replace("Nemesis is ", "")}) and wrote no error line - start it once by hand to see what it says");
-						}
-					} finally {
-						StepKit.CloseTool(a_ctx, image);
-					}
-					foreach (var name in new[] { "CriticalLog.txt", log }) {
-						if (ErrorIn(EngineFile(a_ctx.Mo2, a_ctx.Profile, own, name), started) is { } err) {
-							throw new StepFailedException("Nemesis logged errors: " + err);
-						}
-					}
+					Stage(a_ctx, title, image, own, args, what, log, deadline);
 				}
 				var patchLog = EngineFile(a_ctx.Mo2, a_ctx.Profile, own, "PatchLog.txt");
 				if (patchLog == null || File.GetLastWriteTimeUtc(patchLog) < t0) {

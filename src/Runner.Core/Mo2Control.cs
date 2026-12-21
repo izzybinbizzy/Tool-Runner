@@ -289,9 +289,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		a_keep |= _unkept;
 		_unkept = a_keep;
 		var said = Companion.Answer(Mo2, ProfileName, a_keep ? "refresh keep" : "refresh", CompanionRefresh, a_ct);
-		// (a companion from before "refresh keep" answers it "ok" and reads nothing in: the plain read-in)
+		// a companion from before "refresh keep" answers it "ok" and reads nothing in: it cannot keep what Mod Organizer holds
 		if (a_keep && said == "ok") {
-			said = Companion.Answer(Mo2, ProfileName, "refresh", CompanionRefresh, a_ct);
+			throw new StepFailedException("Mod Organizer still runs an earlier version of Tool Runner's menu entry, which cannot keep its ticks before it reads its lists in, so nothing was read in - close Mod Organizer, then run again from this step");
 		}
 		if (said == null) {
 			throw new StepFailedException($"Mod Organizer's companion did not read the lists back in within {CompanionRefresh.TotalMinutes:0} minutes - put the profile back, then switch off \"Keep Mod Organizer open\" in Settings");
@@ -1071,8 +1071,24 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	static string Trim(string a_s) => a_s.Length > 200 ? a_s[..200] + " ..." : a_s;
 
 	// run one of MO2's executables through the running instance; returns the tool's process once it exists
-	// a_byPath: a_title is the program's own path, for one that is in no Executables list (an add-on's)
-	public Process RunExecutable(string a_title, string a_image, string? a_args, CancellationToken a_ct, TimeSpan? a_startTimeout = null, bool a_byPath = false)
+	public Process RunExecutable(string a_title, string a_image, string? a_args, CancellationToken a_ct, TimeSpan? a_startTimeout = null)
+	{
+		var proc = RunThrough(a_title, a_image, a_args, a_startTimeout, false, null, a_ct);
+		if (proc == null) {
+			throw new StepFailedException($"{a_image} started and ended at once - start it once by hand to see what it says");
+		}
+		return proc;
+	}
+
+	// a program by its own path, one that is in no Executables list (an add-on's). Null: it started and had ended again before it
+	// was seen, as a small patcher does; a_wrote (the file it makes is there) says so where Mod Organizer keeps no log of it
+	public Process? RunProgram(string a_path, string a_image, string? a_args, CancellationToken a_ct, Func<bool>? a_wrote = null) =>
+		RunThrough(a_path, a_image, a_args, null, true, a_wrote, a_ct);
+
+	// how long a program that started must stay unseen before it counts as ended (one that starts itself again is seen in it)
+	public static TimeSpan QuickToolSettle { get; set; } = TimeSpan.FromSeconds(5);
+
+	Process? RunThrough(string a_title, string a_image, string? a_args, TimeSpan? a_startTimeout, bool a_byPath, Func<bool>? a_wrote, CancellationToken a_ct)
 	{
 		Start(a_ct);
 		var old = Procs.Pids(a_image).ToHashSet();
@@ -1083,7 +1099,11 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		_log.Detail($"running {a_title} through Mod Organizer{(string.IsNullOrEmpty(a_args) ? "" : " with " + a_args)}");
 		var cmd = $"{Quote(Mo2.Exe)}{Instance} -p {Quote(ProfileName)} run {(a_byPath ? "" : "-e ")}{Quote(a_title)}" + (string.IsNullOrEmpty(a_args) ? "" : $" -a {Quote(a_args)}");
 		var logAt = LogLength();
+		var vfsAt = VfsLogs();
 		var asked = DateTime.Now;
+		// a program by its path that came and went between two looks: since when that is known (0: it is not)
+		long goneSince = 0;
+		var ended = false;
 		// what Mod Organizer starts while the tool is awaited - every process whose parent is one of its own, as it appears (a tool
 		// that starts and ends between two looks is still named); kept with the rest only when the tool never appears
 		var started = new List<string>();
@@ -1107,7 +1127,17 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			}
 			// only a process Mod Organizer started (or one hooked into its virtual folder) is the tool: "this run's" is what lets
 			// the run close it, and end it at a Stop
-			return FreshPid(a_image, old, Traced);
+			var fresh = FreshPid(a_image, old, Traced);
+			if (fresh != 0 || !a_byPath) {
+				return fresh;
+			}
+			if (goneSince == 0) {
+				goneSince = Hooked(vfsAt, a_title) || a_wrote?.Invoke() == true ? Environment.TickCount64 : 0;
+				return 0;
+			}
+			ended = Environment.TickCount64 - goneSince >= QuickToolSettle.TotalMilliseconds;
+			// (any number but 0 ends the wait: the process it stands for is gone and never opened)
+			return ended ? -1 : 0;
 		}
 		bool Traced(int a_pid)
 		{
@@ -1123,23 +1153,52 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			$"{a_image} did not start within {startLimit.TotalMinutes:0} minutes - is MO2's executable \"{a_title}\" right?" +
 			(untraced.Count > 0 ? $" (a new {a_image} did start - process {string.Join(", ", untraced)} - but not through Mod Organizer: it is left alone)" : "") +
 			WhatMo2Said(a_title, a_image, logAt) + KeepEvidence(a_title, logAt, asked, started));
+		if (ended) {
+			_log.Detail($"{a_image} started through Mod Organizer and had ended before it was seen at work");
+			return null;
+		}
 		_log.Detail($"{a_image} started through Mod Organizer (process {pid})");
 		Ours(pid);
-		return Open(pid, a_image);
+		return OpenLive(pid, a_image);
 	}
+
+	// Mod Organizer's logs of its virtual folder as they stand, each with its length - asked of the file itself: the folder's own
+	// listing keeps an open file's old length until it is closed
+	Dictionary<string, long> VfsLogs()
+	{
+		try {
+			var logs = new DirectoryInfo(Path.GetDirectoryName(Mo2Log)!);
+			return logs.Exists ? logs.EnumerateFiles("usvfs-*.log").ToDictionary(f => f.FullName, f => new FileInfo(f.FullName).Length, StringComparer.OrdinalIgnoreCase) : [];
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return [];
+		}
+	}
+
+	// whether a program was put into the virtual folder since a_from: its log names every program with its path, one that ended
+	// between two looks too
+	bool Hooked(Dictionary<string, long> a_from, string a_program) =>
+		VfsLogs().Any(log => log.Value != a_from.GetValueOrDefault(log.Key) &&
+			RawLinesSince(log.Key, a_from.GetValueOrDefault(log.Key), int.MaxValue).Any(l => HookOf(l, a_program)));
+
+	public static bool HookOf(string a_line, string a_program) =>
+		System.Text.RegularExpressions.Regex.Match(a_line, @"inithooks called .*? in process (.+?):\d+ \(") is { Success: true } m && Files.SamePath(m.Groups[1].Value, a_program);
 
 	// A process just seen starting, held for the step. One that ended in the moment between (a missing DLL, a console tool that
 	// prints how to use it and ends) is said in words - it used to reach the player as .NET's own "Process with an Id of 4412 is
 	// not running"
 	// The process held open from here on: Procs.End ends it through this one handle, so a number that changes hands after it
 	// ended never leads to another program
-	public static Process Open(int a_pid, string a_what)
+	public static Process Open(int a_pid, string a_what) => OpenLive(a_pid, a_what) ??
+		throw new StepFailedException($"{a_what} started and ended at once - start it once by hand to see what it says");
+
+	// the same, null for one that has ended
+	static Process? OpenLive(int a_pid, string a_what)
 	{
 		Process p;
 		try {
 			p = Process.GetProcessById(a_pid);
 		} catch (ArgumentException) {
-			throw new StepFailedException($"{a_what} started and ended at once - start it once by hand to see what it says");
+			return null;
 		}
 		bool ended;
 		try {
@@ -1153,7 +1212,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		if (ended) {
 			p.Dispose();
-			throw new StepFailedException($"{a_what} started and ended at once - start it once by hand to see what it says");
+			return null;
 		}
 		return p;
 	}
