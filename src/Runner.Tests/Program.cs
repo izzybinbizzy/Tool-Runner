@@ -12274,9 +12274,6 @@ public static class Program
 		Check(!control.HeldOpen, "Mod Organizer is not held open unless asked");
 	}
 
-	// The companion run for real in Python, with a made-up Mod Organizer and a clock of its own: a refresh Mod Organizer never
-	// finishes holds the next question only until the limit, the question after it is answered then, and the refresh's late
-	// "finished" answers nothing. Python is what Mod Organizer runs the plugin in: a PC without it cannot check this, and says so
 	// A read-in that had to keep the player's change was refused: every later one asks to keep first - the put-back's too, which asks
 	// for the plain read-in otherwise - until one has kept it
 	static void AfterARefusedKeep(Mo2Instance a_mo2, string a_folder)
@@ -12326,6 +12323,9 @@ public static class Program
 		Equal("refresh keep", Asked(false, "kept"), "and the keep stays owed until a companion that can has done it");
 	}
 
+	// The companion run for real in Python, with a made-up Mod Organizer and a clock of its own: a refresh Mod Organizer never
+	// finishes holds the next question only until the limit, the question after it is answered then, and the refresh's late
+	// "finished" answers nothing. Python is what Mod Organizer runs the plugin in: a PC without it cannot check this, and says so
 	static void CompanionRefreshGivenUp(string a_entry)
 	{
 		var python = PythonExe();

@@ -1073,9 +1073,9 @@ public static partial class ToolSettings
 		}
 		// the files it keeps that did not change this time stay in the set too (PGPatcher's own settings in the overwrite
 		// beside a changed file elsewhere): a run puts back the whole set the tool had, never only what changed
-		var nowRoots2 = Roots(mo2, s, exe, a_step);
+		var rootsAfter = Roots(mo2, s, exe, a_step);
 		var unchanged = KnownFiles(mo2, s, exe, a_step)
-			.Concat(had?.Files.Select(f => f.Live).Where(f => nowRoots2.Any(r => Files.IsUnder(f, r))) ?? [])
+			.Concat(had?.Files.Select(f => f.Live).Where(f => rootsAfter.Any(r => Files.IsUnder(f, r))) ?? [])
 			.Where(f => File.Exists(f) && !skip.Any(k => Files.IsUnder(f, k)) && !IsModRecord(mo2, f));
 		changed = [.. changed.Concat(unchanged).DistinctBy(f => Path.GetFullPath(f), StringComparer.OrdinalIgnoreCase)];
 		var l = Keep(a_setup, a_step, tool, changed, values, notBuilt);

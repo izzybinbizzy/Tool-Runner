@@ -1137,12 +1137,12 @@ public sealed partial class MainViewModel : Observable
 		_ = LoadPlan();
 	}
 
-	// what a press of START does now, under "Ready"
 	// nothing would run: a step that is switched on but hidden is shown again from the list's menu first
 	string NothingRuns() => Steps.Any(s => s.On && s.Hidden) ?
 		WindowWords.Word("Nothing would run now: the steps that are switched on are hidden. Pick Show hidden steps in the list's menu, pick the step, then Show this step again.") :
 		WindowWords.Word("Nothing would run now. Switch a step on in the list.");
 
+	// what a press of START does now, under "Ready"
 	string ReadyLine()
 	{
 		var on = Steps.Count(s => s.Runs);

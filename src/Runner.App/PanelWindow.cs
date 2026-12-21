@@ -91,10 +91,8 @@ public sealed class PanelWindow : Window
 	public static string Plain(string a_heading) =>
 		string.Join(' ', a_heading.Split(' ').Select(w => w.Length < 2 || w.Any(char.IsDigit) ? w : w[..1] + w[1..].ToLowerInvariant()));
 
-	// the keyboard into the panel: what a_first focuses, else the first thing in its own content, else its Close button
-	// The keyboard on the panel's first control. History, Themes and the log opened with the keyboard on the bare window (the
-	// keys audit's "focus in"): the window takes the keyboard itself as it opens, and the old check of "focus within" read that
-	// as a control already holding it. Tried again when the window is activated, in case it was not yet when this ran
+	// the keyboard into the panel: what a_first focuses, else the first control in its own content, else its Close button. Tried
+	// again when the window is activated, in case it was not yet when this ran
 	public void TakeKeyboard(Action? a_first = null)
 	{
 		// (never for the off-screen pictures: a keyboard focus asks Windows for its own focus, which activates the window)

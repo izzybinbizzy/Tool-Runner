@@ -38,9 +38,8 @@ public static class A11y
 		}));
 
 	// A window of the program that closes while it has the keyboard hands it back to the window it belongs to. Windows gives the
-	// activation to the next window it finds, which is not always the owner: after History, Settings, Themes, the log window or
-	// the command box closed, the keyboard was in no control of the main window in about half the runs of the keys audit, and a
-	// keyboard or screen-reader player was left nowhere
+	// activation to the next window it finds, which is not always the owner: the keyboard is then in no control of the program, and
+	// a keyboard or screen-reader player is left nowhere
 	public static void HandFocusBackOnClose() =>
 		EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((a_s, _) => {
 			if (a_s is not Window { Owner: not null } w) {
