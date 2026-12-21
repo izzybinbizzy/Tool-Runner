@@ -258,6 +258,8 @@ public static class RunnerErrors
 			"Press Add to Vortex in New setup, restart Vortex, open it on Skyrim Special Edition and pick the profile the message names. Then press Check (F5)."),
 		E("TR-446", "Vortex refused|Vortex gave no answer for|Vortex did not switch", "Vortex did not carry out what the run asked of it (a mod or plugin switched, a deploy). It may show a question of its own that waits for an answer, or its deploy stopped on a file another program holds.",
 			"Look at Vortex: answer its question or its notice, deploy once by hand, then run again from this step."),
+		E("TR-447", "could not be joined to Vortex's mods", "Some tools look for the mods inside one folder. Tool Runner makes a link there to Vortex's mod staging folder, and Windows did not make it: the staging folder is on a network drive, or a real folder already has that name.",
+			"Move or remove the folder the message names if it is a real one, keep Vortex's mod staging folder on a drive of this PC (Vortex: Settings > Mods), then run again from this step."),
 		E("TR-438", "the disk is full", "A disk ran out of room while the program or a tool wrote to it.",
 			"Make room on the disk the message names, then go on where it stopped: run again from this step, or press the same button once more."),
 		E("TR-433", "no Generate button|worldspace list|worldspace ticks|no Start button|its last question has no|no usable|did not appear|closed before|closed when|window closed|did not start working when|did not start its patchers",
