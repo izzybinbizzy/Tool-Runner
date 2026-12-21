@@ -10146,6 +10146,10 @@ public static class Program
 		Equal(@"C:\M\mods\Out", (string?)at["OutputLocation"], "this run's output");
 		Equal("system", (string?)at["UiTheme"], "the player's other settings stay");
 		Equal("Test", (string?)System.Text.Json.Nodes.JsonNode.Parse(ToolRunner.Steps.LauncherStep.PointedAt(null, @"C:\M", "Test", @"C:\G", @"C:\O"))!["Mo2ProfileName"], "a tool never run before");
+		// Vortex: no Mod Organizer, so its shared settings file, told "None / Vortex" and nothing of an instance
+		var plain = System.Text.Json.Nodes.JsonNode.Parse(ToolRunner.Steps.LauncherStep.PointedAt("{ \"ModManager\": 1, \"Mo2InstancePath\": \"E\", \"Mo2ProfileName\": \"A\" }", null, "Test", @"C:\G", @"C:\O"))!;
+		Check((int)plain["ModManager"]! == 0 && (string?)plain["Mo2InstancePath"] == "" && (string?)plain["Mo2ProfileName"] == "" && (string?)plain["GameLocation"] == @"C:\G", "with Vortex it reads the game folder itself");
+		Check(LandscapeFixerStep.SettingsFileIn(null).EndsWith(@"\LandscapeFixer\settings.json", StringComparison.Ordinal), "from the file it reads without Mod Organizer");
 		// Its author's word (Landscape Fixer): its settings file is no stable contract. A file it wrote that no longer
 		// holds a field this program points it with (renamed in a newer version) is not written over: the step stops, names
 		// the field, and says the fault is Tool Runner's to report - never the tool author's
@@ -10153,7 +10157,7 @@ public static class Program
 		// the field that tells it the mods are Mod Organizer's is one too, and the stop says what it is for
 		const string noManager = "{ \"Mo2InstancePath\": \"C:\\\\M\", \"Mo2ProfileName\": \"A\", \"GameLocation\": \"C:\\\\G\", \"OutputLocation\": \"C:\\\\O\" }";
 		Equal("ModManager", LauncherStep.MissingField(noManager), "a file without the mod manager's field is found");
-		Check(LauncherStep.SettingsProblem(noManager, "Landscape Fixer")?.Contains("\"ModManager\", which Tool Runner sets to tell it the mods are in Mod Organizer", StringComparison.Ordinal) == true,
+		Check(LauncherStep.SettingsProblem(noManager, "Landscape Fixer")?.Contains("\"ModManager\", which Tool Runner sets to tell it which mod manager holds the mods", StringComparison.Ordinal) == true,
 			"and the stop names what that field is for");
 		Equal<string?>(null, LauncherStep.MissingField(null), "no file yet: a new one gets them all");
 		Equal("Mo2InstancePath", LauncherStep.MissingField("{}"), "a file the tool wrote with no fields holds none of them");

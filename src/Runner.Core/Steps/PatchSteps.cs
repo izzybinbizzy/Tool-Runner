@@ -15,12 +15,13 @@ public abstract class LauncherStep : IStep
 
 	// the tool keeps one Mod Organizer, profile and output in its own settings, whatever it was last pointed at: without this it
 	// builds from that other profile and writes into that other mods folder. The file goes back after the step
-	public static string PointedAt(string? a_settings, string a_instance, string a_profile, string a_game, string a_output)
+	// a_instance null: the mods are in Vortex, whose deployed game folder the tool reads as any game (its "None / Vortex")
+	public static string PointedAt(string? a_settings, string? a_instance, string a_profile, string a_game, string a_output)
 	{
 		var json = a_settings is { Length: > 0 } ? JsonNode.Parse(a_settings, documentOptions: JsonRead.Plain)?.AsObject() ?? [] : [];
-		json["ModManager"] = 1;
-		json["Mo2InstancePath"] = a_instance;
-		json["Mo2ProfileName"] = a_profile;
+		json["ModManager"] = a_instance == null ? 0 : 1;
+		json["Mo2InstancePath"] = a_instance ?? "";
+		json["Mo2ProfileName"] = a_instance == null ? "" : a_profile;
 		json["GameLocation"] = a_game;
 		json["OutputLocation"] = a_output;
 		return json.ToJsonString(JsonWrite.Indented);
@@ -67,7 +68,7 @@ public abstract class LauncherStep : IStep
 		} catch (JsonException) {
 			return $"{a_name}'s settings file does not read as settings - nothing was changed and {a_name} was not started." + OursToFix(a_name);
 		}
-		var why = gone == Manager ? "tell it the mods are in Mod Organizer" : "point it at this profile and this output";
+		var why = gone == Manager ? "tell it which mod manager holds the mods" : "point it at this profile and this output";
 		return gone == null ? null : $"{a_name}'s settings file no longer holds \"{gone}\", which Tool Runner sets to {why} - nothing was changed and {a_name} was not started." + OursToFix(a_name);
 	}
 
@@ -84,7 +85,7 @@ public abstract class LauncherStep : IStep
 	{
 		var file = SettingsFile(a_ctx);
 		// the instance is the folder that holds ModOrganizer.ini (its base folder can point elsewhere - a mods folder moved off it)
-		var text = PointedAt(File.Exists(file) ? File.ReadAllText(file) : null, Path.GetDirectoryName(a_ctx.Mo2.IniPath)!, a_ctx.Profile.Name, a_ctx.Mo2.GameDir, a_output);
+		var text = PointedAt(File.Exists(file) ? File.ReadAllText(file) : null, a_ctx.Mo2.Vortex != null ? null : Path.GetDirectoryName(a_ctx.Mo2.IniPath)!, a_ctx.Profile.Name, a_ctx.Mo2.GameDir, a_output);
 		StepKit.KeepFile(a_ctx, file);
 		Directory.CreateDirectory(Path.GetDirectoryName(file)!);
 		Files.WriteAtomic(file, text);
@@ -268,12 +269,18 @@ public sealed class LandscapeFixerStep : LauncherStep
 	protected override string? TranslationFolder => "LandscapeFixer_translations";
 	protected override string? OutputPlugin => "LandscapeFixer.esp";
 
-	// it keeps one settings file per Mod Organizer instance, named after the folder holding that instance's ModOrganizer.ini
+	// it keeps one settings file per Mod Organizer instance, named after the folder holding that instance's ModOrganizer.ini, and
+	// one shared file where no Mod Organizer started it (its SettingsStore)
 	protected override string SettingsFile(RunContext a_ctx) => SettingsFileOf(a_ctx.Mo2);
 
 	// (its window saves there too: what Set up the tools keeps of it)
-	public static string SettingsFileOf(Mo2Instance a_mo2) =>
-		Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LandscapeFixer", "instances", InstanceFile(a_mo2.IniPath));
+	public static string SettingsFileOf(Mo2Instance a_mo2) => SettingsFileIn(a_mo2.Vortex != null ? null : a_mo2.IniPath);
+
+	public static string SettingsFileIn(string? a_ini)
+	{
+		var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LandscapeFixer");
+		return a_ini == null ? Path.Combine(root, "settings.json") : Path.Combine(root, "instances", InstanceFile(a_ini));
+	}
 
 	public static string InstanceFile(string a_ini) =>
 		string.Concat(Path.GetFileName(Path.GetDirectoryName(Path.GetFullPath(a_ini)))!.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)) + ".json";
