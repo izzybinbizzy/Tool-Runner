@@ -13557,23 +13557,30 @@ public static class Program
 			Directory.CreateDirectory(outDir);
 			var since = DateTime.UtcNow.AddSeconds(-1);
 			Throws<StepFailedException>(() => DynDolodStep.WaitSaved(ctx, outDir, since), "plugins that never come");
-			var lastWrite = TimeSpan.Zero;
-			var sw = Stopwatch.StartNew();
-			var saving = Task.Run(() => {
-				Thread.Sleep(300);
-				File.WriteAllText(Path.Combine(outDir, "DynDOLOD.esm"), "esm");
-				Thread.Sleep(500);
-				File.WriteAllText(Path.Combine(outDir, "DynDOLOD.esp"), "esp");
-				Thread.Sleep(1200);
-				File.WriteAllText(Path.Combine(outDir, "Occlusion.esp"), "occlusion");
-				lastWrite = sw.Elapsed;
-			});
 			DynDolodStep.SaveLimit = TimeSpan.FromSeconds(30);
-			DynDolodStep.WaitSaved(ctx, outDir, since);
-			var saved = sw.Elapsed;
-			saving.Wait();
-			Check(File.Exists(Path.Combine(outDir, "Occlusion.esp")), "the last plugin was waited for");
-			Check(saved - lastWrite >= TimeSpan.FromSeconds(1.5), $"and they stood unchanged first: saved at {saved.TotalSeconds:0.0} s, last write at {lastWrite.TotalSeconds:0.0} s");
+			// (on a PC busy with a build this writer itself may pause longer than the wait's quiet time: such a round says nothing)
+			for (var round = 1; ; ++round) {
+				foreach (var old in Directory.GetFiles(outDir)) {
+					File.Delete(old);
+				}
+				var sw = Stopwatch.StartNew();
+				List<TimeSpan> writes = [];
+				var saving = Task.Run(() => {
+					foreach (var (pause, name) in new[] { (300, "DynDOLOD.esm"), (500, "DynDOLOD.esp"), (1200, "Occlusion.esp") }) {
+						Thread.Sleep(pause);
+						File.WriteAllText(Path.Combine(outDir, name), name);
+						writes.Add(sw.Elapsed);
+					}
+				});
+				DynDolodStep.WaitSaved(ctx, outDir, since);
+				var saved = sw.Elapsed;
+				saving.Wait();
+				if (writes[2] - writes[1] > TimeSpan.FromSeconds(1.5) && round < 6) {
+					continue;
+				}
+				Check(saved - writes[2] >= TimeSpan.FromSeconds(1.5), $"the last plugin was waited for, and they stood unchanged first: saved at {saved.TotalSeconds:0.0} s, writes at {string.Join(", ", writes.Select(w => $"{w.TotalSeconds:0.0}"))} s");
+				break;
+			}
 		} finally {
 			(DynDolodStep.SaveQuiet, DynDolodStep.SaveLimit) = (quiet, limit);
 			ctx.Log.Dispose();
