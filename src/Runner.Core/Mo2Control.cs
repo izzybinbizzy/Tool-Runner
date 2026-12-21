@@ -713,7 +713,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	public Func<ReadySignals>? ReadyProbe { get; set; }
 	public Action<string>? PressBoxProbe { get; set; }
-	public Func<string, string, int> Launch { get; set; } = StartDetached;
+	public Func<string, string, int> Launch { get; set; } = a_mo2.Vortex == null ? StartDetached : HiddenDesktop.StartBeside;
 	public static TimeSpan ReadyQuiet { get; set; } = TimeSpan.FromSeconds(3);
 	public static TimeSpan ReadyLimit { get; set; } = TimeSpan.FromMinutes(5);
 	public static TimeSpan Poll { get; set; } = TimeSpan.FromMilliseconds(500);

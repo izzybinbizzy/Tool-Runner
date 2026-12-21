@@ -7,7 +7,7 @@ namespace ToolRunner;
 // its window never shows on the player's screen and can never take the focus. Proven (ACMOS: 8 s, "All Done!").
 public sealed partial class HiddenDesktop : IDisposable
 {
-	const uint GENERIC_ALL = 0x10000000, CREATE_NO_WINDOW = 0x08000000;
+	const uint GENERIC_ALL = 0x10000000, CREATE_NO_WINDOW = 0x08000000, CREATE_BREAKAWAY_FROM_JOB = 0x01000000;
 
 	[LibraryImport("user32.dll", EntryPoint = "CreateDesktopW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
 	private static partial nint CreateDesktop(string a_name, nint a_device, nint a_mode, uint a_flags, uint a_access, nint a_sa);
@@ -75,6 +75,21 @@ public sealed partial class HiddenDesktop : IDisposable
 		}
 		Watch(root);
 		return p;
+	}
+
+	// A program started as this one's own, on the desktop and with the user folder this one has (Windows' management service, which
+	// Mod Organizer is started through, gives a program neither). Out of the job this program sits in, where that job lets a program
+	// out, so it outlives it. Its window shows without taking the front. Returns its number
+	public static int StartBeside(string a_commandLine, string a_cwd)
+	{
+		var si = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>(), dwFlags = 1, wShowWindow = 4 };
+		if (!CreateProcessW(null, (a_commandLine + "\0").ToCharArray(), 0, 0, false, CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB, 0, a_cwd, ref si, out var pi) &&
+		    !CreateProcessW(null, (a_commandLine + "\0").ToCharArray(), 0, 0, false, CREATE_NO_WINDOW, 0, a_cwd, ref si, out pi)) {
+			throw new InvalidOperationException($"Windows could not start {a_commandLine} (error {Marshal.GetLastWin32Error()})");
+		}
+		CloseHandle(pi.hThread);
+		CloseHandle(pi.hProcess);
+		return pi.dwProcessId;
 	}
 
 	// THE LEAK GUARD: a tool started here must never show on the player's screen (a start that ignores the desktop it was

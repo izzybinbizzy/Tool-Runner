@@ -7796,6 +7796,18 @@ public static class Program
 		var mo2 = Mo2Instance.Load(v.Exe, v.DataDir);
 		var entry = mo2.Executable("The tool")!;
 		Check(Files.SamePath(newer, entry.Binary) && mo2.Executables.Count(e => e.Title == "The tool") == 1 && Files.SamePath(Path.GetDirectoryName(newer)!, entry.WorkingDirectory), "a tool's new place is taken over: " + entry.Binary);
+		// a program is started with this one's own surroundings, never through Windows' management service
+		var said = Path.Combine(f.Root, "surroundings.txt");
+		Environment.SetEnvironmentVariable("ToolRunnerTestWord", "heard");
+		try {
+			var pid = HiddenDesktop.StartBeside($"\"{Path.Combine(Environment.SystemDirectory, "cmd.exe")}\" /c echo %ToolRunnerTestWord%> \"{said}\"", f.Root);
+			for (var sw = Stopwatch.StartNew(); sw.Elapsed < TimeSpan.FromSeconds(10) && Procs.StartTime(pid) != null;) {
+				Thread.Sleep(50);
+			}
+			Equal("heard", File.ReadAllText(said).Trim(), "what this program was given");
+		} finally {
+			Environment.SetEnvironmentVariable("ToolRunnerTestWord", null);
+		}
 		// TreeLODGen: one folder that holds mods and profiles; the mods of the step deployed before it starts
 		f.Mod("LOD Output");
 		v.Mods.Add(("LOD Output", false));

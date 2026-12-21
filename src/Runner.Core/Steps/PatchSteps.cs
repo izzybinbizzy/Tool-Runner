@@ -765,7 +765,7 @@ public sealed class SynthesisStep : IStep
 		a_ctx.Log.Detail("Synthesis: building its patchers outside Mod Organizer first");
 		a_ctx.Activity("synthesis", "building Synthesis's patchers");
 		// the build copy is the run's own: closed by its PID after the build (else the run inside MO2 finds Synthesis running)
-		a_ctx.Control.Started.Add(Mo2Control.StartDetached(Mo2Control.Quote(a_exe), Path.GetDirectoryName(a_exe)!));
+		a_ctx.Control.Started.Add(a_ctx.Control.Launch(Mo2Control.Quote(a_exe), Path.GetDirectoryName(a_exe)!));
 		var sw = System.Diagnostics.Stopwatch.StartNew();
 		var last = "";
 		try {
