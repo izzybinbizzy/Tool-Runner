@@ -6,6 +6,9 @@ namespace ToolRunner;
 
 // The program's data folder after the rename: one made under the old name is taken over by renaming it (same drive, nothing
 // copied), and every path inside its setups and run records that points into the old folder is pointed into the new one.
+// two folders may hold the data, and nothing says now which of them does: no start uses either on a guess
+public sealed class DataHeldException(string a_why) : Exception(a_why);
+
 public static class DataFolder
 {
 	const string Pending = ".renamed from.txt";
@@ -24,7 +27,14 @@ public static class DataFolder
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 				// still held: the mark stays, and the next start finishes the repoint. Where a folder the data moves from still holds
 				// it, this may be the copy of a move that never counted: that folder is the data
-				return a_movedFrom?.FirstOrDefault(f => !Files.SamePath(f, now) && HasData(f) && MovedTo(f) == null) ?? now;
+				if (a_movedFrom?.FirstOrDefault(f => !Files.SamePath(f, now) && HasData(f) && MovedTo(f) == null) is { } from) {
+					return from;
+				}
+				// (a copy keeps the move's list until the move has counted: this one may not have, and where it came from is not known)
+				if (File.Exists(Path.Combine(now, CopiedList))) {
+					throw new DataHeldException($"{now} is a copy of the program's data, and the file that says where it was copied from ({Pending}) cannot be read ({e.Message}). This start cannot tell which of the two folders holds the data, so it changed nothing");
+				}
+				return now;
 			}
 			// A copy made by a move that never counted (its source still holds the data, with no mark of a move): neither
 			// repointed nor used - the data is still where it came from, and the move can be made again from there

@@ -120,6 +120,18 @@ public static class Cli
 		return code;
 	}
 
+	// a start that may not use its data folder: said as any refusal, exit 1 (the AI server too: its app reads the reason off its error stream)
+	public static int CannotStart(string[] a_args, string a_why)
+	{
+		if (a_args is ["mcp"]) {
+			Console.Error.WriteLine(a_why);
+			return 1;
+		}
+		ConsoleAttach.ToParent();
+		Said(a_args, a_why);
+		return 1;
+	}
+
 	static int Carry(string[] a_args)
 	{
 		ConsoleAttach.ToParent();

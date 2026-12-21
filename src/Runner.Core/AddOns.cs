@@ -307,57 +307,82 @@ public sealed class AddOnStep(string a_key) : IStep
 		StepKit.EnsureOutput(a_ctx, output);
 		// a tool told to write into its output mod rewrites its file where it stands
 		StepKit.KeepInPlace(a_ctx, output, addOn.Makes);
-		// the file it promises, written since: a small patcher may be done before it is seen, and Collect judges it by what it wrote
-		// (in overwrite, or straight in its output mod where it stood there already)
-		var makes = addOn.Makes == null ? [] : new[] { a_ctx.Mo2.OverwriteDir, a_ctx.Mo2.ModDir(output) }.Select(d => Path.GetFullPath(Path.Combine(d, addOn.Makes)))
-			.Select(f => (File: f, Was: File.Exists(f) ? File.GetLastWriteTimeUtc(f) : (DateTime?)null)).ToArray();
-		bool Wrote() => makes.Any(m => File.Exists(m.File) && File.GetLastWriteTimeUtc(m.File) != m.Was);
-		try {
-			using var proc = a_ctx.Control.RunProgram(addOn.ProgramPath, image, addOn.Arguments == "" ? null : addOn.Arguments, a_ctx.Cancel, Wrote);
-			a_ctx.Activity(Key, addOn.Name + " is working");
-			if (proc != null) {
-				// it runs: Windows holds its file from here
-				held.Dispose();
-				Waits.Tool(a_ctx, Key, proc, a_s.Deadline(addOn.Minutes), () => proc.HasExited ? Waits.Poll.Done : Waits.Poll.Wait);
-				if (proc.HasExited && proc.ExitCode != 0) {
-					throw new StepFailedException($"{addOn.Name} ended with the code {proc.ExitCode}");
-				}
-			} else {
-				a_ctx.Log.Detail($"{addOn.Name} was done before it could be watched - once more, for its end code");
-				if (EndCode(a_ctx, a_s, addOn) is var code && code != "0") {
-					throw new StepFailedException($"{addOn.Name} ended with the code {code}");
-				}
-			}
-		} finally {
-			StepKit.CloseTool(a_ctx, image);
+		if (RunOnce(a_ctx, a_s, addOn, image, held) is var code && code != "0") {
+			throw new StepFailedException($"{addOn.Name} ended with the code {code}");
 		}
 		Collect(a_ctx, Key, output, addOn.Makes, before);
 		a_ctx.SetAfter(output);
 	}
 
-	// the program run through a command file that writes down its end code, and that code: what it wrote says nothing of how it ended
-	static string EndCode(RunContext a_ctx, StepSettings a_s, AddOn a_addOn)
+	// where the command file and what the program printed are written (the offline tests give a folder of their own)
+	public static string WorkDir { get; set; } = Path.Combine(Brand.WorkRoot, "add-on");
+
+	// The program run once, inside a small command file that writes down its end code: a patcher may be done before it is seen, and
+	// what it wrote says nothing of how it ended. -> that code. What it printed is kept with the run.
+	// (a path or an argument the command file cannot carry starts straight, and is judged by its own process)
+	string RunOnce(RunContext a_ctx, StepSettings a_s, AddOn a_addOn, string a_image, FileStream a_held)
 	{
-		var work = Path.Combine(Brand.WorkRoot, "add-on");
-		// (no space and no quote in that file's path, as for FasterNGIO: Mod Organizer passes it through cmd /c)
-		if (work.IndexOfAny([' ', '"', '&', '^']) >= 0 || GrassStep.WrapperRefuses(a_addOn.ProgramPath, a_addOn.Arguments) != null) {
-			throw new StepFailedException($"{a_addOn.Name} was done too soon to be watched, and its end code could not be read: its program's path or arguments hold a character a command line would read as a command");
-		}
-		Directory.CreateDirectory(work);
-		var (cmd, said) = (Path.Combine(work, "run.cmd"), Path.Combine(work, "output.txt"));
-		Files.TryDelete(said);
-		Files.WriteAtomic(cmd, GrassStep.WrapperText(a_addOn.ProgramPath, a_addOn.Arguments.Replace("%", "%%", StringComparison.Ordinal), said), new System.Text.UTF8Encoding(false));
-		using var shell = a_ctx.Control.RunProgram(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "cmd.exe", "/c " + cmd, a_ctx.Cancel, () => File.Exists(said));
-		for (var sw = System.Diagnostics.Stopwatch.StartNew(); sw.Elapsed < a_s.Deadline(a_addOn.Minutes); a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
-			a_ctx.Cancel.ThrowIfCancellationRequested();
-			if (File.Exists(said) && GrassStep.WrapperExit(Files.ReadSharedText(said)) is { } code) {
-				return code;
-			}
-			if (!File.Exists(said) && sw.Elapsed > TimeSpan.FromSeconds(30)) {
-				break;
+		var deadline = a_s.Deadline(a_addOn.Minutes);
+		// (no space and no quote in the command file's path, as for FasterNGIO: Mod Organizer passes it through cmd /c)
+		if (WorkDir.IndexOfAny([' ', '"', '&', '^']) >= 0 || GrassStep.WrapperRefuses(a_addOn.ProgramPath, a_addOn.Arguments) != null) {
+			try {
+				using var straight = a_ctx.Control.RunProgram(a_addOn.ProgramPath, a_image, a_addOn.Arguments == "" ? null : a_addOn.Arguments, a_ctx.Cancel) ??
+					throw new StepFailedException($"{a_addOn.Name} was done too soon to be watched, and its end code could not be read: its program's path or arguments hold a character a command line would read as a command");
+				a_held.Dispose();
+				a_ctx.Activity(Key, a_addOn.Name + " is working");
+				Waits.Tool(a_ctx, Key, straight, deadline, () => straight.HasExited ? Waits.Poll.Done : Waits.Poll.Wait);
+				return straight.ExitCode.ToString(InvariantCulture);
+			} finally {
+				StepKit.CloseTool(a_ctx, a_image);
 			}
 		}
-		throw new StepFailedException($"{a_addOn.Name} was done too soon to be watched, and its end code could not be read - start it once by hand to see what it says");
+		Directory.CreateDirectory(WorkDir);
+		// (what a start that was cut off left goes; the names are this start's own, so nothing an earlier one wrote is ever read as its answer)
+		foreach (var left in Directory.GetFiles(WorkDir)) {
+			Files.TryDelete(left);
+		}
+		var id = Guid.NewGuid().ToString("N")[..12];
+		var (cmd, said) = (Path.Combine(WorkDir, $"run-{id}.cmd"), Path.Combine(WorkDir, $"output-{id}.txt"));
+		string? Code() => File.Exists(said) ? GrassStep.WrapperExit(Files.ReadSharedTailText(said, 4096)) : null;
+		try {
+			Files.WriteAtomic(cmd, GrassStep.WrapperText(a_addOn.ProgramPath, a_addOn.Arguments.Replace("%", "%%", StringComparison.Ordinal), said, Path.GetDirectoryName(a_addOn.ProgramPath)), new System.Text.UTF8Encoding(false));
+			using var proc = a_ctx.Control.RunProgram(Path.Combine(Environment.SystemDirectory, "cmd.exe"), a_image, "/c " + cmd, a_ctx.Cancel, () => Code() != null, a_addOn.ProgramPath);
+			a_ctx.Activity(Key, a_addOn.Name + " is working");
+			if (proc != null) {
+				// it runs: Windows holds its file from here
+				a_held.Dispose();
+				Waits.Tool(a_ctx, Key, proc, deadline, () => Code() != null ? Waits.Poll.Done : Waits.Poll.Wait);
+			}
+			// done before it was seen, or not seen yet: its own last line says when it has ended
+			for (var sw = Stopwatch.StartNew(); Code() == null; a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
+				a_ctx.Cancel.ThrowIfCancellationRequested();
+				if (sw.Elapsed > deadline) {
+					throw new StepFailedException($"{a_addOn.Name} passed its {deadline.TotalMinutes:0} minute limit");
+				}
+				if (!File.Exists(said) && sw.Elapsed > TimeSpan.FromSeconds(30)) {
+					throw new StepFailedException($"{a_addOn.Name} did not start: its command file never ran, so its end code could not be read - look at Mod Organizer for a box it shows, then run again from this step");
+				}
+			}
+			return Code()!;
+		} finally {
+			// (closed before its output is taken: a tool ended by a Stop has its last words in it)
+			StepKit.CloseTool(a_ctx, a_image);
+			KeepOutput(a_ctx, said, a_addOn.Name);
+			Files.TryDelete(cmd);
+			Files.TryDelete(said);
+		}
+	}
+
+	// what the program printed, kept in the run's folder (a copy that cannot be made never fails the step: the log says so)
+	static void KeepOutput(RunContext a_ctx, string a_said, string a_name)
+	{
+		try {
+			if (File.Exists(a_said)) {
+				Files.Copy(a_said, Path.Combine(a_ctx.Journal.Folder, a_name + " output.txt"), true);
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			a_ctx.Log.Detail($"what {a_name} printed could not be kept with the run: {e.Message}");
+		}
 	}
 
 	// what the tool wrote into overwrite, each file at its own place in the output mod; a tool that wrote nothing, or not the file it promised, failed.

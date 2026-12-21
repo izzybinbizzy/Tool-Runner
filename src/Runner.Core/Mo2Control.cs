@@ -1082,13 +1082,14 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	// a program by its own path, one that is in no Executables list (an add-on's). Null: it started and had ended again before it
 	// was seen, as a small patcher does; a_wrote (the file it makes is there) says so where Mod Organizer keeps no log of it
-	public Process? RunProgram(string a_path, string a_image, string? a_args, CancellationToken a_ct, Func<bool>? a_wrote = null) =>
-		RunThrough(a_path, a_image, a_args, null, true, a_wrote, a_ct);
+	// a_awaited: the program that is awaited, where a_path is a command line that starts it
+	public Process? RunProgram(string a_path, string a_image, string? a_args, CancellationToken a_ct, Func<bool>? a_wrote = null, string? a_awaited = null) =>
+		RunThrough(a_path, a_image, a_args, null, true, a_wrote, a_ct, a_awaited);
 
 	// how long a program that started must stay unseen before it counts as ended (one that starts itself again is seen in it)
 	public static TimeSpan QuickToolSettle { get; set; } = TimeSpan.FromSeconds(5);
 
-	Process? RunThrough(string a_title, string a_image, string? a_args, TimeSpan? a_startTimeout, bool a_byPath, Func<bool>? a_wrote, CancellationToken a_ct)
+	Process? RunThrough(string a_title, string a_image, string? a_args, TimeSpan? a_startTimeout, bool a_byPath, Func<bool>? a_wrote, CancellationToken a_ct, string? a_awaited = null)
 	{
 		Start(a_ct);
 		var old = Procs.Pids(a_image).ToHashSet();
@@ -1132,7 +1133,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				return fresh;
 			}
 			if (goneSince == 0) {
-				goneSince = Hooked(vfsAt, a_title) || a_wrote?.Invoke() == true ? Environment.TickCount64 : 0;
+				goneSince = Hooked(vfsAt, a_awaited ?? a_title) || a_wrote?.Invoke() == true ? Environment.TickCount64 : 0;
 				return 0;
 			}
 			ended = Environment.TickCount64 - goneSince >= QuickToolSettle.TotalMilliseconds;
@@ -1150,7 +1151,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		var startLimit = a_startTimeout ?? TimeSpan.FromMinutes(3);
 		var pid = LaunchTool(cmd, Watch, startLimit, a_ct) ?? throw new StepFailedException(
-			$"{a_image} did not start within {startLimit.TotalMinutes:0} minutes - is MO2's executable \"{a_title}\" right?" +
+			$"{a_image} did not start within {startLimit.TotalMinutes:0} minutes - is MO2's executable \"{a_awaited ?? a_title}\" right?" +
 			(untraced.Count > 0 ? $" (a new {a_image} did start - process {string.Join(", ", untraced)} - but not through Mod Organizer: it is left alone)" : "") +
 			WhatMo2Said(a_title, a_image, logAt) + KeepEvidence(a_title, logAt, asked, started));
 		if (ended) {

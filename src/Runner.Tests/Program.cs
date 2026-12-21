@@ -2107,6 +2107,10 @@ public static class Program
 			opened.AddProgram(child, childAt, "PING.EXE", false);
 			Runner.EndCutOffPrograms(opened, log);
 			Check(Procs.StartTime(child) == childAt, "what a tool merely opened is never ended");
+			// the same process, known since as one the run started: on record as its own, and kept so whatever a later look says
+			opened.AddProgram(child, childAt, "PING.EXE");
+			opened.AddProgram(child, childAt, "PING.EXE", false);
+			Check(opened.Programs.Single().Own && Journal.Load(ctx.Journal.Folder).Programs.Single().Own, "found under another program first, then the run's own");
 			ctx.Journal.AddProgram(child, childAt, "PING.EXE", false);
 			Runner.EndCutOffPrograms(Journal.Load(ctx.Journal.Folder), log);
 			Check(Procs.StartTime(child) == null, "a child under the name of a program the run started is that tool, and is ended by its own number and start time");
@@ -7662,6 +7666,9 @@ public static class Program
 			Check(sw.Elapsed >= TimeSpan.FromSeconds(1) && sw.Elapsed < TimeSpan.FromSeconds(30), $"known after the settle, not at the start limit ({sw.Elapsed.TotalSeconds:0.0} s)");
 			var made = Path.Combine(f.Overwrite, "MyPatch.esp");
 			Check(Control(() => File.WriteAllText(made, "plugin")).RunProgram(program, image, null, default, () => File.Exists(made)) == null, "with no log of it, the file it makes says so");
+			var shell = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+			sw.Restart();
+			Check(Control(() => File.AppendAllText(log, Hook(shell) + Hook(program))).RunProgram(shell, image, "/c run.cmd", default, null, program) == null, "started by a command file: its own path is the one that says so");
 			Check(Mo2Control.HookOf(Hook(program).Trim(), program.ToUpperInvariant()) && !Mo2Control.HookOf(Hook(Path.Combine(f.Mods, "Other.exe")).Trim(), program), "only its own path is it");
 			Check(!Mo2Control.HookOf("remove from process 28992", program), "a line that names no program is none");
 		} finally {
@@ -7669,12 +7676,16 @@ public static class Program
 		}
 	});
 
-	// an add-on's program that is done before it is seen is run once more through a command file, and its end code decides: a file it
-	// wrote and then an error is no output
+	// an add-on's program that is done before it is seen is judged by the end code its command file wrote down, and is started once: a
+	// file it wrote and then an error is no output, and what it printed is kept with the run
 	static void T_AQuickAddOnIsJudgedByItsEndCode() => FastReady(() => {
 		using var f = new FakeMo2();
 		var keep = Mo2Control.QuickToolSettle;
+		var keepWork = AddOnStep.WorkDir;
 		Mo2Control.QuickToolSettle = TimeSpan.FromSeconds(1);
+		AddOnStep.WorkDir = Path.Combine(Path.GetTempPath(), "add-on-" + Guid.NewGuid().ToString("N"));  // (no space, as under ProgramData)
+		var starts = 0;
+		var printed = "";
 		try {
 			f.Mod("Patcher");
 			f.Mod("Patch Output");
@@ -7695,27 +7706,34 @@ public static class Program
 				// (Mod Organizer's part: it starts what it is asked to; the patcher writes its file before it ends)
 				ctx.Control.Launch = (a_cmd, _) => {
 					File.WriteAllText(made, "plugin");
-					var at = a_cmd.IndexOf(" run ", StringComparison.Ordinal);
-					if (a_cmd.Contains("run.cmd", StringComparison.Ordinal)) {
-						using var p = Process.Start(new ProcessStartInfo("cmd.exe", "/c " + Path.Combine(Brand.WorkRoot, "add-on", "run.cmd")) { UseShellExecute = false, CreateNoWindow = true })!;
-						p.WaitForExit();
-					}
-					return at;
+					++starts;
+					var file = System.Text.RegularExpressions.Regex.Match(a_cmd, "/c ([^\"]+\\.cmd)").Groups[1].Value;
+					using var p = Process.Start(new ProcessStartInfo("cmd.exe", "/c " + file) { UseShellExecute = false, CreateNoWindow = true })!;
+					p.WaitForExit();
+					return a_cmd.IndexOf(" run ", StringComparison.Ordinal);
 				};
 				try {
 					new AddOnStep(read.Key).Run(ctx, new StepSettings(settings));
 				} finally {
+					var kept = Path.Combine(ctx.Journal.Folder, "My patcher output.txt");
+					printed = File.Exists(kept) ? File.ReadAllText(kept) : "";
 					ctx.Log.Dispose();
 					ctx.Control.ReleaseOwned();
 				}
 			}
-			Check(Thrown<StepFailedException>(() => Run("no-such-program-" + Guid.NewGuid().ToString("N")), "an error").Message.Contains("ended with the code 1", StringComparison.Ordinal), "a file written before an error is no output");
+			var said = Thrown<StepFailedException>(() => Run("no-such-program-" + Guid.NewGuid().ToString("N")), "an error").Message;
+			Check(said.Contains("ended with the code 1", StringComparison.Ordinal), "a file written before an error is no output: " + said);
 			Check(!File.Exists(Path.Combine(f.Mods, "Patch Output", "MyPatch.esp")), "and never reaches the output mod");
+			Check(starts == 1 && printed.Contains("exit code 1", StringComparison.Ordinal), $"started once, what it printed kept with the run: {starts}, {printed}");
 			File.Delete(made);
 			Run("cmd.exe");
 			Check(File.Exists(Path.Combine(f.Mods, "Patch Output", "MyPatch.esp")), "one that ended well is taken");
+			Check(starts == 2 && printed.Contains("cmd.exe", StringComparison.OrdinalIgnoreCase), "and started once too");
+			Equal(0, Directory.GetFiles(AddOnStep.WorkDir).Length, "nothing of either start is left behind");
 		} finally {
 			Mo2Control.QuickToolSettle = keep;
+			Directory.Delete(AddOnStep.WorkDir, true);
+			AddOnStep.WorkDir = keepWork;
 		}
 	});
 
@@ -8347,7 +8365,11 @@ public static class Program
 			File.WriteAllText(Path.Combine(toHeld, ".renamed from.txt"), fromHeld);
 			using (new FileStream(Path.Combine(toHeld, ".renamed from.txt"), FileMode.Open, FileAccess.Read, FileShare.None)) {
 				Equal(fromHeld, DataFolder.Adopt(appHeld, "", null, [fromHeld]), "the copy is not taken while its mark cannot be read");
-				Equal(toHeld, DataFolder.Adopt(appHeld, "", null, [Path.Combine(root, "nothing here")]), "with no such folder the one there is the data");
+				Equal(toHeld, DataFolder.Adopt(appHeld, "", null, [Path.Combine(root, "nothing here")]), "with no such folder and no list of a move, the one there is the data (an old name's rename)");
+				// ... one that still carries the move's list may be a copy that never counted, and nothing says from where
+				File.WriteAllText(Path.Combine(toHeld, ".copied.txt"), "Setups\\S.json\n");
+				Equal("TR-222", RunnerErrors.Find(Thrown<DataHeldException>(() => DataFolder.Adopt(appHeld, "", null, [Path.Combine(root, "nothing here")]), "a copy whose mark cannot be read").Message)?.Code, "it is not used on a guess");
+				File.Delete(Path.Combine(toHeld, ".copied.txt"));
 			}
 			Equal(fromHeld, DataFolder.Adopt(appHeld, ""), "read, the mark says the same");
 			// a "(being copied)" folder that holds someone else's files is not this move's: the move waits for it, the files stay
