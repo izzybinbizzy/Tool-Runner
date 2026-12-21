@@ -657,6 +657,33 @@ public static partial class Procs
 		}
 	}
 
+	// the command line a process was started with (null: it is gone, or may not be asked)
+	public static unsafe string? CommandLine(int a_pid)
+	{
+		const int ProcessCommandLineInformation = 60;
+		var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, false, (uint)a_pid);
+		if (h == 0) {
+			return null;
+		}
+		try {
+			// (a process that ended stays openable while anyone holds a handle to it)
+			if (WaitForSingleObject(h, 0) == 0) {
+				return null;
+			}
+			// a UNICODE_STRING with its text behind it: a command line is at most 32,767 characters
+			var room = new byte[16 + 2 * 32768];
+			fixed (byte* at = room) {
+				return NtQueryInformationProcess(h, ProcessCommandLineInformation, at, (uint)room.Length, out _) == 0 ?
+					new string(*(char**)(at + 8), 0, *(ushort*)at / 2) : null;
+			}
+		} finally {
+			CloseHandle(h);
+		}
+	}
+
+	[LibraryImport("ntdll.dll")]
+	private static unsafe partial int NtQueryInformationProcess(nint a_process, int a_class, void* a_out, uint a_size, out uint a_needed);
+
 	// A process this user may not open is never one of ours (a PID reused by a protected one): not ours alive - a leak guard that
 	// kept following it would read that stranger's children as the tool's. Asked through one handle, as StartTime is
 	public static bool Alive(int a_pid)
