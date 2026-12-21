@@ -110,8 +110,12 @@ public sealed class XLodGenStep : IStep
 
 	// xLODGen, TexGen and DynDOLOD find the game through the registry; with a game copy of Mod Organizer's own that is a folder MO2
 	// does not map ("DynDOLOD Resources SE version information not found"), so the game MO2 runs is named with -d:
+	// They work for many games, and one told of none starts for Fallout 4: Skyrim Special Edition is named unless a game is
 	public static string WithData(string a_args, string a_gameDir)
 	{
+		if (!Regex.IsMatch(a_args, @"(^|\s)[-/](sse|tes5vr|tes5|tes4r|tes4|enderalse|enderal|fo3|fnv|fo4vr|fo4|fo76|sf1)(\s|$)", RegexOptions.IgnoreCase)) {
+			a_args = (a_args + " -sse").Trim();
+		}
 		if (Regex.IsMatch(a_args, @"(^|\s)-d:", RegexOptions.IgnoreCase)) {
 			return a_args;
 		}
@@ -124,7 +128,9 @@ public sealed class XLodGenStep : IStep
 		return last.Length > 140 ? last[..140] : last;
 	}
 
-	// A tool's log box as a wait needs it: the last a_most letters of the main window's fullest memo, looked up at every look.
+	// A tool's log box as a wait needs it: the last a_most letters of the memo the main window shows, looked up at every look (its
+	// help pages are memos too, hidden behind their tabs, and longer than the log of a load that failed at once). A memo that
+	// grew while it was watched is the log for good, whichever page the player turns to.
 	// Which memo that is, is asked by length alone, and its text crosses from the tool's process only when that length is
 	// new, or StaleAfter is over (fetching every memo's whole text at every look cost the tool's process and this one alike)
 	internal sealed class LogBox(nint a_main, int a_most)
@@ -133,7 +139,7 @@ public sealed class XLodGenStep : IStep
 		static readonly TimeSpan StaleAfter = TimeSpan.FromSeconds(10);
 
 		char[] _buf = [];
-		nint _memo;
+		nint _memo, _log;
 		string _tail = "";
 		long _readAt;
 
@@ -143,7 +149,7 @@ public sealed class XLodGenStep : IStep
 		public string Tail()
 		{
 			nint best = 0;
-			var most = 0;
+			var (shown, most) = (false, 0);
 			foreach (var h in Native.ChildWindows(a_main)) {
 				if (Native.ClassName(h) != "TMemo") {
 					continue;
@@ -153,12 +159,20 @@ public sealed class XLodGenStep : IStep
 					// its window's thread does not answer: the other memos are that thread's too, and each would be waited for
 					return Nothing();
 				}
-				if (n > most) {
+				if (h == _log) {
 					(best, most) = (h, n);
+					break;
+				}
+				var s = Native.IsWindowVisible(h);
+				if (IsLog(s, n, shown, most)) {
+					(best, shown, most) = (h, s, n);
 				}
 			}
 			if (best == 0) {
 				return Nothing();
+			}
+			if (best == _memo && most > Length) {
+				_log = best;
 			}
 			if (best == _memo && most == Length && Environment.TickCount64 - _readAt < StaleAfter.TotalMilliseconds) {
 				return _tail;
@@ -177,6 +191,10 @@ public sealed class XLodGenStep : IStep
 			return "";
 		}
 	}
+
+	// whether a memo is the log rather than the best one so far: a shown one before a hidden one, then the fuller; never an empty one
+	public static bool IsLog(bool a_shown, int a_length, bool a_bestShown, int a_most) =>
+		a_length > 0 && (a_shown == a_bestShown ? a_length > a_most : a_shown || a_most == 0);
 
 	// xLODGen's options hold more than one check list - its LOD levels ("", 4, 8, 16, 32) as well as the worldspaces, and UI
 	// Automation's order put the levels first (real runs ticked the LOD levels and left the worldspaces
