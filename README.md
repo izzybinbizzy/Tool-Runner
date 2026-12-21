@@ -22,7 +22,7 @@ Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLO
 - **Each tool keeps its settings.** **Tools** (on the left) opens each tool of the setup, FasterNGIO included, through the open Mod Organizer; set it up and close it, and every run uses those settings. The runner never copies another author's window.
 - **In-game steps.** With DevBench the clean save and the final save run by themselves; without it both are guided step by step. For a new character, tick **New game** beside START and both are left out.
 - **A summary at the end:** what finished, what it built and how big, what to do next.
-- **Nothing goes on the network.** No update check and no download: a new version of the program or of a tool is yours to get from its page. A Mod Page opens in your own browser only when you click it; DevBench is reached on this PC only.
+- **Nothing goes on the network.** No update check and no download: a new version of the program or of a tool is downloaded by hand from its page. A Mod Page opens in the browser only on a click; DevBench is reached on this PC only.
 - **Also:**
   - the mods LOD is built from, each with its Mod Page
   - what changed in Mod Organizer since a step last ran (mods added, removed, ticked, unticked or moved)
