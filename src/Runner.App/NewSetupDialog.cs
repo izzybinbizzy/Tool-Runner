@@ -77,7 +77,7 @@ public static class NewSetupDialog
 			Visibility = Visibility.Collapsed, ToolTip = "Puts Tool Runner's extension into Vortex, so a run can read, switch and deploy the mods there" };
 		addVortex.Click += (_, _) => {
 			try {
-				Vortex.Extension.Add(InstanceDir() ?? Vortex.DefaultData);
+				Vortex.Extension.Add(InstanceDir() ?? Vortex.DefaultData, Environment.ProcessPath);
 				note.Text = WindowWords.Word("Added. Restart Vortex on Skyrim Special Edition, then pick its program here again.");
 				note.Foreground = Brushes2.Get("Muted");
 				loaded = null;

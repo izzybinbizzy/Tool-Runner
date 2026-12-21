@@ -1,13 +1,13 @@
 // Tool Runner's extension inside Vortex. Author: izzydoingit. GPL-3.0-or-later.
 //
-// It keeps "state.json" in the "tool runner" folder of Vortex's app data: the active game and profile, its mods, its tools and
+// It keeps "state.json" in the "tool runner" folder of Vortex's data folder: the active game and profile, its mods, its tools and
 // where they are, written again whenever one of them changes. And it answers Tool Runner there: "ask <id>.txt" holds one
 // question, "done <id>.txt" gets its answer.
 //   mod 1 <id> / mod 0 <id>          a mod switched in the active profile               "ok"
 //   plugin 1 <file> / plugin 0 <file>  a plugin switched                                "ok"
 //   deploy                           the active profile deployed                        "deployed", else the reason
 //   add <folder>                     an output mod made for that folder of the staging folder   "added <id>"
-// Nothing goes on the network.
+// Its button among Vortex's own opens the program named in "program.txt" there. Nothing goes on the network.
 
 const fs = require('fs');
 const path = require('path');
@@ -16,7 +16,7 @@ const { actions, selectors, util } = require('vortex-api');
 const GAME = 'skyrimse';
 
 function folderOf() {
-  return path.join(util.getVortexPath('appData'), 'tool runner');
+  return path.join(util.getVortexPath('userData'), 'tool runner');
 }
 
 function writeWhole(file, text) {
@@ -115,7 +115,21 @@ async function answer(api, question) {
   return 'unknown question';
 }
 
+function openProgram(api) {
+  let program = '';
+  try {
+    program = fs.readFileSync(path.join(folderOf(), 'program.txt'), 'utf8').trim();
+    fs.accessSync(program);
+  } catch (err) {
+    api.sendNotification({ type: 'warning', id: 'tool-runner-gone', message: 'Tool Runner is no longer where it was - press Add to Vortex in its New setup again' });
+    return;
+  }
+  api.runExecutable(program, [], { cwd: path.dirname(program), detach: true, suggestDeploy: false })
+    .catch((err) => api.sendNotification({ type: 'warning', id: 'tool-runner-start', message: 'Tool Runner did not start: ' + err.message }));
+}
+
 function init(context) {
+  context.registerAction('global-icons', 90, 'launch-simple', {}, 'Tool Runner', () => openProgram(context.api), () => selectors.activeGameId(context.api.getState()) === GAME);
   context.once(() => {
     const api = context.api;
     const folder = folderOf();
@@ -166,6 +180,8 @@ function init(context) {
       }
     };
     fs.watch(folder, () => { look().catch(() => undefined); });
+    // (Windows can lose a notice)
+    setInterval(() => { look().catch(() => undefined); }, 2000);
     look().catch(() => undefined);
   });
   return true;

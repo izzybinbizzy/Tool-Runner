@@ -7411,7 +7411,7 @@ public static class Program
 			Directory.CreateDirectory(Path.GetDirectoryName(PluginsTxt)!);
 			File.WriteAllText(Exe, "");
 			File.Copy(Path.Combine(AppContext.BaseDirectory, Path.GetFileNameWithoutExtension(typeof(Program).Assembly.Location) + ".exe"), Tool, true);
-			Vortex.Extension.Add(DataDir);
+			Vortex.Extension.Add(DataDir, null);
 			Vortex.OpenProbe = () => true;
 			foreach (var m in new[] { "Master Mod", "Base Mod", "Replaced", "Output A", "Output B", "Needs B" }) {
 				Mods.Add((m, true));
@@ -7739,6 +7739,145 @@ public static class Program
 		vortex.Look();
 		vortex.Collect();
 		Check(!Directory.Exists(there) && !Directory.Exists(own), "an empty one leaves nothing");
+	}
+
+	// the real Vortex on a made-up game, in a data folder and a Windows user folder of the test's own, on a desktop nobody sees:
+	// ToolRunnerRealVortex = its Vortex.exe (skipped when unset). A state file sets it up (--merge), its extension answers a whole
+	// run and the undo
+	static void T_ARealVortexCarriesARun()
+	{
+		if (Environment.GetEnvironmentVariable("ToolRunnerRealVortex") is not { Length: > 0 } exe || !File.Exists(exe)) {
+			Console.WriteLine("      (skipped: ToolRunnerRealVortex not set)");
+			return;
+		}
+		using var f = new FakeMo2();
+		var user = Path.Combine(f.Root, "User");
+		var roaming = Path.Combine(user, "AppData", "Roaming");
+		var data = Path.Combine(roaming, "vortex");
+		var was = new Dictionary<string, string?>();
+		void Env(string a_name, string a_value)
+		{
+			was[a_name] = Environment.GetEnvironmentVariable(a_name);
+			Environment.SetEnvironmentVariable(a_name, a_value);
+		}
+		var ids = new List<int>();
+		using var desk = new HiddenDesktop("Tool-Runner-test-vortex");
+		try {
+			foreach (var d in new[] { data, Path.Combine(user, "AppData", "Local"), Path.Combine(user, "Documents"), Path.Combine(user, "Desktop") }) {
+				Directory.CreateDirectory(d);
+			}
+			Env("USERPROFILE", user);
+			Env("APPDATA", roaming);
+			Env("LOCALAPPDATA", Path.Combine(user, "AppData", "Local"));
+			Env("VORTEX_E2E", "1");
+			Env("ELECTRON_USERDATA", data);
+			Env("ELECTRON_APPDATA", roaming);
+			// the user's own folders are never reached: Windows itself answers a program started like this with the test's
+			using (var p = Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -Command [Console]::OutputEncoding=[Text.Encoding]::UTF8;[Environment]::GetFolderPath('MyDocuments')") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8 })!) {
+				Equal(Path.Combine(user, "Documents"), p.StandardOutput.ReadToEnd().Trim(), "the documents folder of a program started here");
+			}
+
+			var head = new byte[512];
+			"MZ"u8.CopyTo(head);
+			head[0x3C] = 0x40;
+			"PE\0\0"u8.CopyTo(head.AsSpan(0x40));
+			head[0x44] = 0x64;
+			head[0x45] = 0x86;
+			foreach (var name in new[] { "SkyrimSE.exe", "SkyrimSELauncher.exe" }) {
+				File.WriteAllBytes(Path.Combine(f.Game, name), head);
+			}
+			foreach (var name in new[] { "binkw64.dll", "steam_api64.dll" }) {
+				File.WriteAllText(Path.Combine(f.Game, name), "");
+			}
+			File.WriteAllText(Path.Combine(f.Mods, "__vortex_staging_folder"), "{\"instance\":\"toolrunner\",\"game\":\"skyrimse\"}");
+			JsonObject Of(params (string Key, JsonNode? Value)[] a_values) => new(a_values.Select(v => KeyValuePair.Create(v.Key, v.Value)));
+			string[] mods = ["Master Mod", "Base Mod", "Replaced", "Output A", "Output B", "Needs B"];
+			var had = Path.Combine(user, "state.json");
+			File.WriteAllText(had, Of(
+				("app", Of(("instanceId", "toolrunner"))),
+				("settings", Of(
+					("nexus", Of(("associateNXM", false))), ("update", Of(("channel", "none"))), ("automation", Of(("deploy", false))), ("plugins", Of(("autoSort", false))),
+					("profiles", Of(("activeProfileId", "p1"), ("nextProfileId", "p1"), ("lastActiveProfile", Of(("skyrimse", "p1"))))),
+					("gameMode", Of(("discovered", Of(("skyrimse", Of(("path", f.Game), ("pathSetManually", true), ("store", "steam"), ("tools", Of()))))))),
+					("mods", Of(("installPath", Of(("skyrimse", f.Mods))), ("activator", Of(("skyrimse", "hardlink_activator"))))))),
+				("persistent", Of(
+					("profiles", Of(("p1", Of(("id", "p1"), ("gameId", "skyrimse"), ("name", "Test"), ("lastActivated", 1),
+						("modState", Of([.. mods.Select(m => (m, (JsonNode?)Of(("enabled", true), ("enabledTime", 1))))])))))),
+					("mods", Of(("skyrimse", Of([.. mods.Select(m => (m, (JsonNode?)Of(("id", m), ("state", "installed"), ("type", ""), ("installationPath", m), ("attributes", Of(("name", m))))))]))))))).ToJsonString());
+			Process Start(string a_args)
+			{
+				var p = desk.Start(Mo2Control.Quote(exe) + " " + a_args, Path.GetDirectoryName(exe)!);
+				ids.Add(p.Id);
+				return p;
+			}
+			Vortex.Extension.Add(data, null);
+			var state = Path.Combine(data, "tool runner", "state.json");
+			using var vortex = Start("--merge " + Mo2Control.Quote(had));
+			for (var sw = Stopwatch.StartNew(); !File.Exists(state); Thread.Sleep(250)) {
+				Check(!vortex.HasExited && sw.Elapsed < TimeSpan.FromMinutes(3), $"Vortex wrote its state ({(vortex.HasExited ? "it ended with " + vortex.ExitCode : "still open")}); its windows: " +
+					string.Join(" | ", desk.Windows().Where(Native.IsWindowVisible).Select(Native.WindowText)));
+			}
+			Console.WriteLine($"      its state after {(DateTime.Now - vortex.StartTime).TotalSeconds:0} s: {File.ReadAllText(state).ReplaceLineEndings(" ")[..400]}");
+			Vortex.PluginsWait = TimeSpan.FromMinutes(1);
+			var mo2 = Mo2Instance.Load(exe, data);
+			mo2.Vortex!.Push("Test", RunLog.Null, CancellationToken.None);
+			Check(File.Exists(Path.Combine(f.Game, "Data", "OutA.esp")), "its first deploy");
+			// (Vortex lists a new plugin unticked: the player's ticks, set as a player's click there would)
+			mo2.Vortex.Pull("Test");
+			new Profile(mo2, "Test", () => false).ActivatePlugins(mods);
+			mo2.Vortex.Push("Test", RunLog.Null, CancellationToken.None);
+			mo2.Vortex.Ended();
+			Equal(6, File.ReadAllLines(mo2.Vortex.Read().PluginsTxt).Count(l => l.StartsWith('*')), "every plugin ticked");
+
+			void Tool(RunContext a_ctx, string a_mod, string a_plugin)
+			{
+				StepKit.ParkMod(a_ctx, a_ctx.Journal.Steps.Find(s => s.State == StepState.Running)!.Key, a_mod);
+				StepKit.EnsureOutput(a_ctx, a_mod);
+				a_ctx.Control.Start(a_ctx.Cancel);
+				FakeMo2.Plugin(Path.Combine(f.Game, "Data", a_plugin), false);
+				Directory.CreateDirectory(Path.Combine(f.Game, "Data", "textures"));
+				File.WriteAllText(Path.Combine(f.Game, "Data", "textures", a_mod + ".dds"), a_mod);
+				a_ctx.Control.ToolEnded();
+				var ow = a_ctx.Mo2.OverwriteDir;
+				Files.Move(Path.Combine(ow, a_plugin), Path.Combine(a_ctx.Mo2.ModDir(a_mod), a_plugin), true);
+				Directory.CreateDirectory(Path.Combine(a_ctx.Mo2.ModDir(a_mod), "textures"));
+				Files.Move(Path.Combine(ow, "textures", a_mod + ".dds"), Path.Combine(a_ctx.Mo2.ModDir(a_mod), "textures", a_mod + ".dds"), true);
+				a_ctx.SetAfter(a_mod);
+			}
+			StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => Tool(ctx, "Output A", "OutA.esp")));
+			StepRegistry.Replace(new FakeStep("synthesis", (ctx, s) => Tool(ctx, "Made Here", "Made.esp")));
+			var setup = f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }), ("synthesis", new JsonObject { ["output_mod"] = "Made Here" }));
+			setup.Root["mo2"] = new JsonObject { ["exe"] = exe, ["instance"] = data, ["profile"] = "Test" };
+			setup.Save();
+			var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+			Console.WriteLine("      " + string.Join("\n      ", File.ReadAllLines(Path.Combine(r.Folder!, "log.txt")).Where(l => l.Contains("Vortex", StringComparison.Ordinal))));
+			Equal(RunState.Finished, r.State, r.Verdict);
+			var now = mo2.Vortex.Read();
+			Check(now.Mods.Exists(m => m is { Folder: "Made Here", On: true }) && now.Mods.Exists(m => m is { Folder: "Output A", On: true }), "the outputs are mods of Vortex's, on");
+			var ticks = File.ReadAllText(now.PluginsTxt);
+			foreach (var p in new[] { "MasterMod.esm", "BaseMod.esp", "Old.esp", "OutA.esp", "OutB.esp", "NeedsB.esp", "Made.esp" }) {
+				Check(ticks.Contains("*" + p, StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(f.Game, "Data", p)), p + " is on, in its place: " + ticks.ReplaceLineEndings(" "));
+			}
+			Equal("Made Here", File.ReadAllText(Path.Combine(f.Game, "Data", "textures", "Made Here.dds")), "the output stands in the game folder");
+			var undone = Runner.Undo(Journal.Load(r.Folder!));
+			Check(Journal.Load(r.Folder!).Undone, "undone: " + undone.Verdict);
+			now = mo2.Vortex.Read();
+			Check(!now.Mods.Exists(m => m is { Folder: "Made Here", On: true }) && now.Mods.Count(m => m.On) == 6, "Vortex holds what it held: " + string.Join(" ", now.Mods.Select(m => m.Folder + (m.On ? "+" : "-"))));
+			Check(!File.Exists(Path.Combine(f.Game, "Data", "Made.esp")) && File.Exists(Path.Combine(f.Game, "Data", "OutA.esp")), "and so does the game folder");
+			Check(desk.Leak == null, "it showed on the player's screen: " + desk.Leak);
+		} catch (Exception) {
+			foreach (var log in Directory.GetFiles(data, "vortex*.log")) {
+				Console.WriteLine("      " + string.Join("\n      ", Files.ReadSharedText(log).Split('\n').TakeLast(40)));
+			}
+			throw;
+		} finally {
+			ids.ForEach(Procs.KillTree);
+			foreach (var (name, value) in was) {
+				Environment.SetEnvironmentVariable(name, value);
+			}
+			Thread.Sleep(1000);
+			Files.DeleteDir(user);
+		}
 	}
 
 	// what the DynDOLOD family can be told before a run: its window's mode, an old folder underneath, the preset

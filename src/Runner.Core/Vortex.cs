@@ -562,8 +562,8 @@ public sealed partial class Vortex
 
 		public static bool IsCurrent(string a_data) => Present(a_data) && Parts.All(p => Files.ReadSharedText(Path.Combine(There(a_data), p.File)) == Text(p.Resource));
 
-		// written whole; Vortex loads it at its next start
-		public static void Add(string a_data)
+		// written whole; Vortex loads it at its next start. a_program: what its button there opens
+		public static void Add(string a_data, string? a_program)
 		{
 			if (!Directory.Exists(a_data)) {
 				throw new DirectoryNotFoundException($"Vortex has no data folder at {a_data} - start Vortex once, or pick the folder it was started with (--user-data)");
@@ -572,6 +572,9 @@ public sealed partial class Vortex
 			foreach (var (file, resource) in Parts) {
 				Files.WriteAtomic(Path.Combine(There(a_data), file), Text(resource));
 			}
+			var folder = Path.Combine(a_data, "tool runner");
+			Directory.CreateDirectory(folder);
+			Files.WriteAtomic(Path.Combine(folder, "program.txt"), a_program ?? "");
 		}
 	}
 }
