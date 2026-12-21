@@ -10678,7 +10678,7 @@ public static class Program
 		Equal("5 min", ToolRunner.App.MainViewModel.Long(TimeSpan.FromMinutes(5)), "and in English");
 	}
 
-	// a step dragged to any place, a check that also looks for updates, windows that keep their size
+	// a step dragged to any place, windows that keep their size
 	static void T_StepsAreDraggedAndWindowsKeepTheirSize()
 	{
 		// where a dragged row lands: its place in the list afterwards (taking it out first moves the rows after it up by one)
