@@ -11,6 +11,17 @@ public static class AppPaths
 
 	public static string Data { get; } = Resolve();
 
+	// why this start may not use its data folder (null: it may). Asked before anything else: every other look needs that folder
+	public static string? Held()
+	{
+		try {
+			_ = Data;
+			return null;
+		} catch (TypeInitializationException e) when (e.InnerException is DataHeldException held) {
+			return held.Message;
+		}
+	}
+
 	public static string Setups => Path.Combine(Data, "Setups");
 	public static string Runs => Runner.RunsDir(Data);
 

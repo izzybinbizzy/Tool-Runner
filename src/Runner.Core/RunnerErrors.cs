@@ -103,6 +103,8 @@ public static class RunnerErrors
 			"Plug that drive in, or pick another folder in Settings (Setup for the backups, Advanced for the scratch folder, Steps for a tool's output folder)."),
 		E("TR-221", "close Mod Organizer first - it writes this list", "Mod Organizer is open. It writes its list of programs when it closes, over anything added meanwhile.",
 			"Close Mod Organizer (one started as administrator counts too), then add the tools again."),
+		E("TR-222", "cannot tell which of the two folders holds the data", "The program's data was being moved to another folder, the move did not finish, and the file that says where it came from is held by another program or may not be read.",
+			"Wait a moment (a virus scan or a sync program lets go of it) or close what holds that file, then start the program again. Nothing is lost: the data is still in the folder it was moved from."),
 		E("TR-218", "has Mod Organizer come up since", "A run asked Windows to start Mod Organizer and Windows never answered. Nothing on the PC can tell whether that start will still come, so the profile is put back only once it is confirmed to have settled.",
 			"Look whether Mod Organizer came up. Then press \"Put the profile back\" and answer its question (on the command line: restore --late-start-settled); a Mod Organizer that is open is closed before anything is written."),
 		E("TR-219", "the file that keeps what was changed in Mod Organizer during the run", "The changes made in Mod Organizer during a run were kept in a file in the run's backup folder, and that file does not read now (it is in use, locked by another program, or damaged). It may hold the newest changes, so the profile is left as it is, with those changes in it.",

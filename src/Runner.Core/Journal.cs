@@ -179,11 +179,15 @@ public sealed class Journal
 	public void AddProgram(int a_pid, DateTime a_startedUtc, string a_image, bool a_own = true)
 	{
 		lock (_gate) {
-			if (Programs.Any(p => p.Pid == a_pid && p.StartedUtc == a_startedUtc) && !_programsUnwritten) {
+			var known = Programs.FirstOrDefault(p => p.Pid == a_pid && p.StartedUtc == a_startedUtc);
+			// (found under another program first, and known since as one the run started itself: its own from here on)
+			if (known != null && (known.Own || !a_own) && !_programsUnwritten) {
 				return;
 			}
-			if (!Programs.Any(p => p.Pid == a_pid && p.StartedUtc == a_startedUtc)) {
+			if (known == null) {
 				Programs.Add(new ProgramRecord { Pid = a_pid, StartedUtc = a_startedUtc, Image = a_image, Own = a_own });
+			} else {
+				known.Own |= a_own;
 			}
 			_programsUnwritten = true;
 		}
