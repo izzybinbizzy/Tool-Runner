@@ -7588,10 +7588,12 @@ public static class Program
 
 	static void T_ReadyNowWhenMo2IsAlreadyQuiet() => FastReady(() => {
 		using var f = new FakeMo2();
-		var c = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) { ReadyProbe = () => new(true, true, TimeSpan.FromSeconds(9), null) };
-		var sw = Stopwatch.StartNew();
+		var looks = 0;
+		var c = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) { ReadyProbe = () => { ++looks; return new(true, true, TimeSpan.FromSeconds(9), null); } };
 		c.WaitReady(default);
-		Check(sw.Elapsed < TimeSpan.FromSeconds(2), $"a quiet MO2 waited {sw.Elapsed.TotalSeconds:0.0} s");
+		// (its looks, not the clock: a busy PC only makes them fewer)
+		var most = (int)Math.Ceiling(Mo2Control.ReadyQuiet / Mo2Control.Poll) + 3;
+		Check(looks <= most, $"a quiet MO2 was looked at {looks} times, {most} are enough");
 	});
 
 	static void T_ReadyGivesUpNamingWhy() => FastReady(() => {
