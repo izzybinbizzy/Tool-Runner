@@ -117,11 +117,13 @@ public sealed class GrassStep : IStep
 				? "FasterNGIO's arguments hold a character that the command line it runs through would read as a command (& | < > ^ or a line break) - take it out of the step's \"fasterngio_args\""
 				: null;
 
-	// a_dir: the folder the program is started in (null: the one the command file runs in)
-	public static string WrapperText(string a_exe, string a_args, string a_outFile, string? a_dir = null) =>
+	// a_dir: the folder the program is started in (null: the one the command file runs in); a_codeFile: a file that gets the end code
+	// alone, once the program has ended (what it prints itself can end on any line)
+	public static string WrapperText(string a_exe, string a_args, string a_outFile, string? a_dir = null, string? a_codeFile = null) =>
 		$"@echo off\r\nchcp 65001 >nul\r\n" + (a_dir == null ? "" : $"cd /d \"{a_dir.Replace("%", "%%", StringComparison.Ordinal)}\"\r\n") +
 		$"echo started %DATE% %TIME% > \"{a_outFile}\"\r\n\"{a_exe.Replace("%", "%%", StringComparison.Ordinal)}\" {a_args} >> \"{a_outFile}\" 2>&1\r\n" +
-		$"set TRCODE=%ERRORLEVEL%\r\necho.>> \"{a_outFile}\"\r\necho exit code %TRCODE% >> \"{a_outFile}\"\r\n";
+		$"set TRCODE=%ERRORLEVEL%\r\necho.>> \"{a_outFile}\"\r\necho exit code %TRCODE% >> \"{a_outFile}\"\r\n" +
+		(a_codeFile == null ? "" : $">\"{a_codeFile}\" echo %TRCODE%\r\n");
 
 	// What FasterNGIO's window was set to (its settings.ini, learned in "Set up the tools"), as its command line takes it: the
 	// command line reads none of the window's file, so each choice is passed as its option. Only values the window itself

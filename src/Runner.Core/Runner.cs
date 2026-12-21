@@ -1241,8 +1241,11 @@ public static class Runner
 		a_ctx.Log.Simple($"{StepCatalog.Name(a_s.Key)} finished in {sw.Elapsed.TotalMinutes:0.0} min");
 		ApplyAfter(a_ctx, a_ctx.Cancel);
 		// a Mod Organizer kept open reads the lists in now, not only when the next tool starts through it: until then it holds
-		// the old ones, and one click of the player's would have it save those over what this step switched
-		a_ctx.Control.ReadBackInIfHeld(a_ctx.Cancel, true);
+		// the old ones, and one click of the player's would have it save those over what this step switched. After the last tool the
+		// run closes it next: a finished run never fails on that answer
+		if (a_ctx.Journal.Steps.Any(x => x.State == StepState.Pending)) {
+			a_ctx.Control.ReadBackInIfHeld(a_ctx.Cancel, true);
+		}
 		return true;
 	}
 

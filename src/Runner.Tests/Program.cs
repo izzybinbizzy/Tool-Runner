@@ -7683,7 +7683,8 @@ public static class Program
 		var keep = Mo2Control.QuickToolSettle;
 		var keepWork = AddOnStep.WorkDir;
 		Mo2Control.QuickToolSettle = TimeSpan.FromSeconds(1);
-		AddOnStep.WorkDir = Path.Combine(Path.GetTempPath(), "add-on-" + Guid.NewGuid().ToString("N"));  // (no space, as under ProgramData)
+		// (beside the program's own: the user's temp folder can hold a space, which the command file's path may not)
+		var work = AddOnStep.WorkDir = Path.Combine(Path.GetDirectoryName(Brand.WorkRoot)!, "ToolRunnerTests-" + Guid.NewGuid().ToString("N"));
 		var starts = 0;
 		var printed = "";
 		try {
@@ -7730,10 +7731,13 @@ public static class Program
 			Check(File.Exists(Path.Combine(f.Mods, "Patch Output", "MyPatch.esp")), "one that ended well is taken");
 			Check(starts == 2 && printed.Contains("cmd.exe", StringComparison.OrdinalIgnoreCase), "and started once too");
 			Equal(0, Directory.GetFiles(AddOnStep.WorkDir).Length, "nothing of either start is left behind");
+			Check(GrassStep.WrapperText("a", "", "said", null, "ended").EndsWith(">\"ended\" echo %TRCODE%\r\n", StringComparison.Ordinal), "the end code stands alone in its file, after everything else");
 		} finally {
 			Mo2Control.QuickToolSettle = keep;
-			Directory.Delete(AddOnStep.WorkDir, true);
 			AddOnStep.WorkDir = keepWork;
+			if (Directory.Exists(work)) {
+				Directory.Delete(work, true);
+			}
 		}
 	});
 
@@ -8372,6 +8376,14 @@ public static class Program
 				File.Delete(Path.Combine(toHeld, ".copied.txt"));
 			}
 			Equal(fromHeld, DataFolder.Adopt(appHeld, ""), "read, the mark says the same");
+			// the folder the data moved out of, its mark held: a move all the same - it is not used again, and nothing is saved in it
+			File.WriteAllText(Path.Combine(fromHeld, ".moved to.txt"), toHeld);
+			using (new FileStream(Path.Combine(fromHeld, ".moved to.txt"), FileMode.Open, FileAccess.Read, FileShare.None)) {
+				Equal("TR-222", RunnerErrors.Find(Thrown<DataHeldException>(() => DataFolder.MovedTo(fromHeld), "a move mark that cannot be read").Message)?.Code, "never taken for no mark");
+				Thrown<DataHeldException>(() => DataFolder.Adopt(appHeld, "", null, [fromHeld]), "nor by a start that looks at both folders");
+				Check(DataFolder.WhyNotWritable(fromHeld)?.Contains("has moved out of", StringComparison.Ordinal) == true, "and a save there is refused");
+			}
+			File.Delete(Path.Combine(fromHeld, ".moved to.txt"));
 			// a "(being copied)" folder that holds someone else's files is not this move's: the move waits for it, the files stay
 			var from11 = Path.Combine(root, "beside 11", Brand.Name + " Data");
 			var to11 = Path.Combine(root, "appdata 11", Brand.Name);
