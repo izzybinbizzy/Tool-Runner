@@ -6700,7 +6700,13 @@ public static class Program
 		Equal(@"-sse -d:""E:\Mine""", XLodGenStep.WithData(@"-sse -d:""E:\Mine""", @"C:\Game Copy"), "a data folder the player set stays");
 		Equal(@"-o:""C:\New"" -sse -d:""C:\Game\Data""", XLodGenStep.Arguments("-sse", @"-o:""E:\Old"" -tes5", @"C:\New", @"C:\Game"), "the setup's own arguments in place of the entry's, with the step's output folder");
 		Equal(@"-o:""C:\New"" -tes5 -d:""C:\Game\Data""", XLodGenStep.Arguments(null, @"-o:""E:\Old"" -tes5", @"C:\New", @"C:\Game"), "none of its own: the entry's, its -o: replaced");
-		Equal(@"-o:""C:\New"" -d:""C:\Game\Data""", XLodGenStep.Arguments(null, null, @"C:\New", @"C:\Game"), "no arguments anywhere");
+		Equal(@"-o:""C:\New"" -sse -d:""C:\Game\Data""", XLodGenStep.Arguments(null, null, @"C:\New", @"C:\Game"), "no arguments anywhere: Skyrim Special Edition named, or the tool starts for Fallout 4");
+		Equal(@"-d:""E:\Mine -sse"" -sse", XLodGenStep.WithData(@"-d:""E:\Mine -sse""", @"C:\Game"), "a folder's name is no game");
+		Equal(@"/TES5VR -d:""C:\Game\Data""", XLodGenStep.WithData("/TES5VR", @"C:\Game"), "a game the player named stays, however it is written");
+		// (as measured: a load that failed at once, its log of 688 letters beside a hidden help page of 11,210)
+		Check(XLodGenStep.IsLog(true, 688, false, 11210) && !XLodGenStep.IsLog(false, 11210, true, 688), "the shown box is the log, however long a hidden help page is");
+		Check(XLodGenStep.IsLog(false, 11210, false, 688) && XLodGenStep.IsLog(false, 1, false, 0), "with none shown, the fullest");
+		Check(!XLodGenStep.IsLog(true, 0, false, 11210) && !XLodGenStep.IsLog(true, 688, true, 688), "never an empty one, and the first of two alike");
 	}
 
 	// seen in a real run: xLODGen had moved its output into its own mod, so ACMOS read an empty scratch folder
