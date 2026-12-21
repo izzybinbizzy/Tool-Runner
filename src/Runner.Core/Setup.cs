@@ -150,8 +150,7 @@ public sealed class Setup
 		return "PGLite is ticked in this profile, so the PGPatcher step was switched off (PGLite does that work in the game). With PBR textures and DynDOLOD, tick it again: it then makes only the files DynDOLOD needs.";
 	}
 
-	// (a key listed twice with one row hidden: the shown row is the one that runs)
-	public JsonObject? StepSettings(string a_key) => Steps.Where(s => s.Key == a_key).OrderBy(s => s.Hidden).FirstOrDefault()?.Settings;
+	public JsonObject? StepSettings(string a_key) => Steps.FirstOrDefault(s => s.Key == a_key)?.Settings;
 
 	JsonObject Obj(string a_key) => Root[a_key] as JsonObject ?? new JsonObject();
 
@@ -216,6 +215,10 @@ public sealed class Setup
 
 	public static Setup FromJson(JsonObject a_root, string a_file = "") => new() { Root = a_root, File = a_file };
 
+	// a step's key names its one row everywhere (its settings, a run of it alone, its place): a file with two rows of a key, a hidden
+	// one among them, is refused whole (null: each stands once)
+	public string? Twice => Steps.GroupBy(s => s.Key).Where(g => g.Count() > 1).Select(g => g.Key).ToList() is { Count: > 0 } twice ? "a step is listed twice: " + string.Join(", ", twice) : null;
+
 	// what is wrong with it, in plain words (empty = fine)
 	public List<string> Problems()
 	{
@@ -236,8 +239,7 @@ public sealed class Setup
 			Steps.Any(s => s.On && s.Hidden) && Steps.Where(s => s.On && !s.Hidden).All(s => LeftOutForNewGame(s.Key) || NotKnown.Contains(s.Key)) ?
 				"nothing would run: the other steps that are switched on are hidden, and a hidden step does not run" :
 			Steps.Any(s => s.On) ? "only the save steps are switched on, and they are left out for a new game" : "every step is switched off");
-		var dup = Steps.Where(s => !s.Hidden).GroupBy(s => s.Key).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
-		if (dup.Count > 0) p.Add("a step is listed twice: " + string.Join(", ", dup));
+		if (Twice is { } twice) p.Add(twice);
 		// SnowFixer and AutoBlend are no longer supported: Landscape Fixer, by the same author, replaced both (hidden, such a step
 		// is out of every run already)
 		foreach (var gone in Steps.Where(s => !s.Hidden).Select(s => s.Key).Where(k => k is "snowfixer" or "autoblend").Distinct()) {
@@ -498,8 +500,11 @@ public sealed class Setup
 			if (a_base[i] is not JsonObject was || a_edited[i] is not JsonObject now || Key(was) is not { } step) {
 				continue;
 			}
-			var place = a_base.Take(i).Count(n => Key(n) == step);
-			if (a_steps.Where(n => Key(n) == step).Skip(place).FirstOrDefault() is JsonObject target) {
+			// (a file that lists a step twice is refused at a start, and can still be put right here: its row is the one that stands as this
+			// one was opened, wherever it was moved meanwhile; else the one at its place)
+			var same = a_steps.Where(n => Key(n) == step).ToList();
+			var place = same.ElementAtOrDefault(a_base.Take(i).Count(n => Key(n) == step));
+			if ((JsonNode.DeepEquals(place, was) ? place : same.FirstOrDefault(n => JsonNode.DeepEquals(n, was)) ?? place) is JsonObject target) {
 				MergeInto(was, now, target, false);
 			}
 		}

@@ -314,22 +314,50 @@ public sealed class AddOnStep(string a_key) : IStep
 		bool Wrote() => makes.Any(m => File.Exists(m.File) && File.GetLastWriteTimeUtc(m.File) != m.Was);
 		try {
 			using var proc = a_ctx.Control.RunProgram(addOn.ProgramPath, image, addOn.Arguments == "" ? null : addOn.Arguments, a_ctx.Cancel, Wrote);
-			// it runs: Windows holds its file from here
-			held.Dispose();
 			a_ctx.Activity(Key, addOn.Name + " is working");
 			if (proc != null) {
+				// it runs: Windows holds its file from here
+				held.Dispose();
 				Waits.Tool(a_ctx, Key, proc, a_s.Deadline(addOn.Minutes), () => proc.HasExited ? Waits.Poll.Done : Waits.Poll.Wait);
 				if (proc.HasExited && proc.ExitCode != 0) {
 					throw new StepFailedException($"{addOn.Name} ended with the code {proc.ExitCode}");
 				}
 			} else {
-				a_ctx.Log.Say($"{addOn.Name} was done before its end code could be read - what it wrote is what is checked");
+				a_ctx.Log.Detail($"{addOn.Name} was done before it could be watched - once more, for its end code");
+				if (EndCode(a_ctx, a_s, addOn) is var code && code != "0") {
+					throw new StepFailedException($"{addOn.Name} ended with the code {code}");
+				}
 			}
 		} finally {
 			StepKit.CloseTool(a_ctx, image);
 		}
 		Collect(a_ctx, Key, output, addOn.Makes, before);
 		a_ctx.SetAfter(output);
+	}
+
+	// the program run through a command file that writes down its end code, and that code: what it wrote says nothing of how it ended
+	static string EndCode(RunContext a_ctx, StepSettings a_s, AddOn a_addOn)
+	{
+		var work = Path.Combine(Brand.WorkRoot, "add-on");
+		// (no space and no quote in that file's path, as for FasterNGIO: Mod Organizer passes it through cmd /c)
+		if (work.IndexOfAny([' ', '"', '&', '^']) >= 0 || GrassStep.WrapperRefuses(a_addOn.ProgramPath, a_addOn.Arguments) != null) {
+			throw new StepFailedException($"{a_addOn.Name} was done too soon to be watched, and its end code could not be read: its program's path or arguments hold a character a command line would read as a command");
+		}
+		Directory.CreateDirectory(work);
+		var (cmd, said) = (Path.Combine(work, "run.cmd"), Path.Combine(work, "output.txt"));
+		Files.TryDelete(said);
+		Files.WriteAtomic(cmd, GrassStep.WrapperText(a_addOn.ProgramPath, a_addOn.Arguments.Replace("%", "%%", StringComparison.Ordinal), said), new System.Text.UTF8Encoding(false));
+		using var shell = a_ctx.Control.RunProgram(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "cmd.exe", "/c " + cmd, a_ctx.Cancel, () => File.Exists(said));
+		for (var sw = System.Diagnostics.Stopwatch.StartNew(); sw.Elapsed < a_s.Deadline(a_addOn.Minutes); a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
+			a_ctx.Cancel.ThrowIfCancellationRequested();
+			if (File.Exists(said) && GrassStep.WrapperExit(Files.ReadSharedText(said)) is { } code) {
+				return code;
+			}
+			if (!File.Exists(said) && sw.Elapsed > TimeSpan.FromSeconds(30)) {
+				break;
+			}
+		}
+		throw new StepFailedException($"{a_addOn.Name} was done too soon to be watched, and its end code could not be read - start it once by hand to see what it says");
 	}
 
 	// what the tool wrote into overwrite, each file at its own place in the output mod; a tool that wrote nothing, or not the file it promised, failed.

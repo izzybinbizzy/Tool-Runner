@@ -59,6 +59,8 @@ public sealed class ProgramRecord
 	public int Pid { get; set; }
 	public DateTime StartedUtc { get; set; }
 	public string Image { get; set; } = "";
+	// started by the run itself (false: by a program of the run's - its own child, or something it merely opened)
+	public bool Own { get; set; } = true;
 }
 
 // an output moved into the run's backup before a tool rewrote it; put back when its step did not finish
@@ -174,14 +176,14 @@ public sealed class Journal
 	// one more program on record, written at once (from whichever thread found it)
 	// (a write that did not go through is tried again at the next one - a program told again included - and every later save
 	// of the record carries the list too: a program is on record only once a write of it went through)
-	public void AddProgram(int a_pid, DateTime a_startedUtc, string a_image)
+	public void AddProgram(int a_pid, DateTime a_startedUtc, string a_image, bool a_own = true)
 	{
 		lock (_gate) {
 			if (Programs.Any(p => p.Pid == a_pid && p.StartedUtc == a_startedUtc) && !_programsUnwritten) {
 				return;
 			}
 			if (!Programs.Any(p => p.Pid == a_pid && p.StartedUtc == a_startedUtc)) {
-				Programs.Add(new ProgramRecord { Pid = a_pid, StartedUtc = a_startedUtc, Image = a_image });
+				Programs.Add(new ProgramRecord { Pid = a_pid, StartedUtc = a_startedUtc, Image = a_image, Own = a_own });
 			}
 			_programsUnwritten = true;
 		}
