@@ -29,12 +29,13 @@ function pluginsTxt(store) {
   return path.join(util.getVortexPath('localAppData'), name, 'plugins.txt');
 }
 
-// what Tool Runner reads (null while Vortex manages another game, or none)
+// what Tool Runner reads (null while Vortex manages no game yet; another game alone is named)
 async function stateOf(api) {
   const state = api.getState();
   const profile = selectors.activeProfile(state);
-  if (selectors.activeGameId(state) !== GAME || !profile) {
-    return null;
+  const active = selectors.activeGameId(state);
+  if (active !== GAME || !profile) {
+    return active && active !== GAME ? { game: active } : null;
   }
   const found = (state.settings.gameMode.discovered || {})[GAME] || {};
   const mods = (state.persistent.mods || {})[GAME] || {};
@@ -135,7 +136,7 @@ function init(context) {
     const folder = folderOf();
     fs.mkdirSync(folder, { recursive: true });
     let last = '';
-    const keep = async () => {
+    const keepNow = async () => {
       try {
         const now = await stateOf(api);
         const text = now === null ? '' : JSON.stringify(now, null, 1);
@@ -146,6 +147,12 @@ function init(context) {
       } catch (err) {
         api.sendNotification({ type: 'warning', id: 'tool-runner-state', message: 'Tool Runner could not be told of the mod list: ' + err.message });
       }
+    };
+    // (one after another: a slow older look never writes over a newer one)
+    let going = Promise.resolve();
+    const keep = () => {
+      going = going.then(keepNow);
+      return going;
     };
     const soon = new util.Debouncer(keep, 300);
     for (const at of [['persistent', 'profiles'], ['persistent', 'mods', GAME], ['settings', 'profiles'], ['settings', 'gameMode', 'discovered', GAME],

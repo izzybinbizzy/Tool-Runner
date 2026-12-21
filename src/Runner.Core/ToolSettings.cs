@@ -587,6 +587,24 @@ public static partial class ToolSettings
 	// the mod a tool's set-up (Learn) switched on for the tool's window, named until it is off again: a crash in between leaves this for the next look
 	public static string SwitchRecord(Setup a_setup) => a_setup.File + ".tool on";
 
+	// with Vortex, the lists and the files of a tool's set-up handed back to it once what the tool saved is kept
+	sealed class LevelAtEnd(Mo2Control a_control, RunLog a_log) : IDisposable
+	{
+		public bool On { get; set; } = true;
+
+		public void Dispose()
+		{
+			if (!On) {
+				return;
+			}
+			try {
+				a_control.HandBack();
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) {
+				a_log.Warn("Vortex could not be brought level after the tool closed (" + e.Message + ") - deploy there once");
+			}
+		}
+	}
+
 	// The mod switched on for the tool's window stays on after a Stop only while the tool may be open under it: once the tool
 	// was started. A Stop before that puts it back
 	public static bool KeepsModOn(bool a_toolStarted, bool a_stopped) => a_toolStarted && a_stopped;
@@ -814,6 +832,7 @@ public static partial class ToolSettings
 		// The player pressed "Set it up". A Mod Organizer they have open stays open when it can (KeepsOpen): the tool is started
 		// through it. Otherwise it closes the way Start closes it, never waited on for half an hour
 		var control = new Mo2Control(mo2, a_setup.Profile, a_log) { AllowCloseTheirs = true };
+		using var level = new LevelAtEnd(control, a_log);
 		var keepOpen = KeepsOpen(a_setup, mo2, s, control, out var companion, a_step);
 		if (keepOpen && companion) {
 			// a mod the tool needs is switched inside the open Mod Organizer by the companion: Mod Organizer itself sets it, nothing
@@ -970,6 +989,11 @@ public static partial class ToolSettings
 			try {
 				// (several mods are named together: "A", "B")
 				var names = string.Join("\", \"", toolMods);
+				// (a tool that may still be open keeps Vortex's mods as they are too: the next run brings them level)
+				level.On = !KeepsModOn(started, a_ct.IsCancellationRequested);
+				if (level.On) {
+					control.ToolEnded();
+				}
 				if (toolMods.Count > 0 && KeepsModOn(started, a_ct.IsCancellationRequested)) {
 					// the player stopped waiting: closing Mod Organizer now would wait on the very tool still open under it. The
 					// mods stay on record (SwitchRecord) and the next run, or the next tool set up, switches them off

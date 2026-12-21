@@ -396,8 +396,8 @@ public sealed class PgPatcherStep : IStep
 				}
 				if (conf["params"]?["modmanager"] is JsonObject manager && manager.ContainsKey("mo2instancedir")) {
 					if (a_ctx.Mo2.Vortex != null) {
-						// (it reads Vortex's own record of the deploy)
-						manager["type"] = "Vortex";
+						// (its number for Vortex, whose own record of the deploy it reads)
+						manager["type"] = 1;
 					} else {
 						manager["mo2instancedir"] = Path.GetDirectoryName(a_ctx.Mo2.IniPath)!;
 					}

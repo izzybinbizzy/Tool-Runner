@@ -7396,7 +7396,9 @@ public static class Program
 		public string Method = "hardlink_activator";
 		// this program under another name: one started as a tool is told from the tests themselves
 		public string Tool { get; } = Path.Combine(AppContext.BaseDirectory, $"Vortex test tool {Environment.ProcessId}.exe");
-		public string Refuses = "";
+		public string Refuses = "", Active = "Test";
+		public string? ToolAt;
+		public string ToolArgs = "";
 		public string DataDir => Path.Combine(_f.Root, "Vortex data");
 		public string Folder => Path.Combine(DataDir, "tool runner");
 		public string Exe => Path.Combine(_f.Root, "Vortex.exe");
@@ -7470,9 +7472,9 @@ public static class Program
 		{
 			File.WriteAllLines(PluginsTxt, ["# made by Vortex", .. Plugins.Select(p => (p.On ? "*" : "") + p.Name)]);
 			Files.WriteAtomic(Path.Combine(Folder, "state.json"), new JsonObject {
-				["game"] = "skyrimse", ["gameDir"] = _f.Game, ["profile"] = "Test", ["staging"] = _f.Mods, ["downloads"] = Path.Combine(_f.Root, "Downloads"), ["downloading"] = 0, ["pluginsTxt"] = PluginsTxt,
+				["game"] = "skyrimse", ["gameDir"] = _f.Game, ["profile"] = Active, ["staging"] = _f.Mods, ["downloads"] = Path.Combine(_f.Root, "Downloads"), ["downloading"] = 0, ["pluginsTxt"] = PluginsTxt,
 				["mods"] = new JsonArray([.. Mods.Select(m => (JsonNode)new JsonObject { ["id"] = m.Id, ["folder"] = m.Id, ["name"] = m.Id, ["on"] = m.On })]),
-				["tools"] = new JsonArray(new JsonObject { ["name"] = "The tool", ["path"] = Tool, ["args"] = "" }),
+				["tools"] = new JsonArray(new JsonObject { ["name"] = "The tool", ["path"] = ToolAt ?? Tool, ["args"] = ToolArgs }),
 			}.ToJsonString());
 		}
 
@@ -7718,6 +7720,139 @@ public static class Program
 			Vortex.AnswerWait = wait;
 		}
 		Check(!Directory.GetFiles(v.Folder, "ask *.txt").Any(), "a question nobody answered is taken back");
+	}
+
+	// each profile of Vortex's keeps its own record of how both stood, and a run of one never reaches into another
+	static void T_VortexProfilesAreKeptApart()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		void Is(string a_mod, bool a_on) => v.Mods[v.Mods.FindIndex(m => m.Id == a_mod)] = (a_mod, a_on);
+		_ = Mo2Instance.Load(v.Exe, v.DataDir);
+		v.Active = "Second";
+		Is("Replaced", false);
+		v.Write();
+		_ = Mo2Instance.Load(v.Exe, v.DataDir);
+		v.Active = "Test";
+		Is("Replaced", true);
+		v.Write();
+		_ = Mo2Instance.Load(v.Exe, v.DataDir);
+		v.Active = "Second";
+		v.Write();
+		var mo2 = Mo2Instance.Load(v.Exe, v.DataDir);
+		Check(File.ReadAllText(Path.Combine(v.Folder, "profiles", "Second", "modlist.txt")).Contains("+Replaced", StringComparison.Ordinal), "a mod switched on in the second profile is on here");
+		Check(Thrown<StepFailedException>(() => mo2.Vortex!.Push("Test", RunLog.Null, CancellationToken.None), "the other profile").Message.Contains("switch to it", StringComparison.Ordinal), "a run of one never writes into another");
+	}
+
+	// a deployed file that is read-only or held by another program, and a crash between a start and its end
+	static void T_VortexFilesSurviveACrash()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		var vortex = Mo2Instance.Load(v.Exe, v.DataDir).Vortex!;
+		vortex.Pull("Test");
+		// the mod's file is replaced by another one, and the deployed copy is read-only
+		var (own, there) = (Path.Combine(f.Mods, "Replaced", "Old.esp"), Path.Combine(v.GameData, "Old.esp"));
+		File.Move(own, own + ".was");
+		FakeMo2.Plugin(own, false, "MasterMod.esm");
+		File.SetAttributes(there, FileAttributes.ReadOnly);
+		using (new FileStream(Path.Combine(v.GameData, "BaseMod.esp"), FileMode.Open, FileAccess.Read, FileShare.Delete)) {
+			using var held = new FileStream(Path.Combine(f.Mods, "Master Mod", "MasterMod.esm"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+			// (looked at only: a deploy of the stand-in's needs its files)
+			vortex.Ended();
+			vortex.Pull("Test");
+		}
+		File.Delete(Path.Combine(v.Folder, "changed before the run.json"));
+		File.WriteAllText(Path.Combine(v.Folder, "changed before the run.json"), "[]");
+		vortex.Push("Test", RunLog.Null, CancellationToken.None);
+		Equal(0, v.Boxes.Count, "a read-only file is brought level: " + string.Join(" ", v.Boxes));
+		Check(File.ReadAllBytes(own).SequenceEqual(File.ReadAllBytes(there)), "by the mod's own copy");
+		// the overwrite holds a newer copy of a deployed file, given to a start; the program is gone before the start's end
+		Directory.CreateDirectory(vortex.Overwrite);
+		File.WriteAllText(Path.Combine(vortex.Overwrite, "BaseMod.esp"), "newer");
+		vortex.Look();
+		Equal("newer", File.ReadAllText(Path.Combine(v.GameData, "BaseMod.esp")), "the overwrite wins for the start");
+		File.WriteAllText(Path.Combine(v.GameData, "half made.nif"), "x");
+		vortex = Mo2Instance.Load(v.Exe, v.DataDir).Vortex!;
+		vortex.Collect();
+		Equal("newer", File.ReadAllText(Path.Combine(vortex.Overwrite, "BaseMod.esp")), "after a crash the given file is back");
+		Check(!File.Exists(Path.Combine(v.GameData, "half made.nif")) && File.Exists(Path.Combine(vortex.Overwrite, "half made.nif")), "and what the tool wrote is collected");
+		vortex.Push("Test", RunLog.Null, CancellationToken.None);
+		Equal(0, v.Boxes.Count, "nothing for Vortex to ask");
+	}
+
+	// a tool Vortex starts from a new folder, one told a single folder, one started by a small command file, another game
+	static void T_VortexToolsAreFoundAndStarted()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		_ = v.SetupFor(("treelodgen", new JsonObject()));
+		var newer = Path.Combine(f.Root, "New folder", Path.GetFileName(v.Tool));
+		Directory.CreateDirectory(Path.GetDirectoryName(newer)!);
+		File.WriteAllText(newer, "");
+		_ = Mo2Instance.Load(v.Exe, v.DataDir);
+		v.ToolAt = newer;
+		v.Write();
+		var mo2 = Mo2Instance.Load(v.Exe, v.DataDir);
+		var entry = mo2.Executable("The tool")!;
+		Check(Files.SamePath(newer, entry.Binary) && mo2.Executables.Count(e => e.Title == "The tool") == 1 && Files.SamePath(Path.GetDirectoryName(newer)!, entry.WorkingDirectory), "a tool's new place is taken over: " + entry.Binary);
+		// TreeLODGen: one folder that holds mods and profiles; the mods of the step deployed before it starts
+		f.Mod("LOD Output");
+		v.Mods.Add(("LOD Output", false));
+		v.Write();
+		var settings = new JsonObject { ["exe"] = v.Tool, ["output_mod"] = "LOD Output", ["enable_during"] = new JsonArray("Needs B") };
+		Equal(0, new TreeLodGenStep().Check(new CheckContext { Setup = Setup.Load(f.SetupFile), Mo2 = mo2, Profile = new Profile(mo2, "Test", () => false) }, new StepSettings(settings)).Count(i => i.Blocking), "TreeLODGen is not refused");
+		var ctx = StepContext(f, "treelodgen");
+		try {
+			lock (v.Asked) {
+				v.Asked.Clear();
+			}
+			new TreeLodGenStep().Run(ctx, new StepSettings(settings));
+			var told = File.ReadAllText(Path.Combine(f.Mods, "LOD Output", "told.txt")).Split('|');
+			Check(File.Exists(Path.Combine(told[1], "mods", "Base Mod", "BaseMod.esp")) && File.Exists(Path.Combine(told[1], "profiles", "Test", "modlist.txt")), "its one folder holds both: " + told[1]);
+			Check(v.Asked.Contains("deploy"), "the game folder was deployed for it");
+			// a program behind a command file, done before it was seen
+			var keep = Mo2Control.QuickToolSettle;
+			Mo2Control.QuickToolSettle = TimeSpan.FromSeconds(1);
+			try {
+				Equal(null, ctx.Control.RunInside(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c exit 1", "no such tool.exe", CancellationToken.None), "never seen: no process, and no wait of a minute");
+			} finally {
+				Mo2Control.QuickToolSettle = keep;
+			}
+		} finally {
+			ctx.Log.Dispose();
+			ctx.Control.ReleaseOwned();
+		}
+		File.WriteAllText(Path.Combine(v.Folder, "state.json"), "{\"game\":\"fallout4\"}");
+		Equal("TR-445", RunnerErrors.Find(Thrown<InvalidDataException>(() => Mo2Instance.Load(v.Exe, v.DataDir), "another game").Message)?.Code, "another game stops it before anything is changed");
+	}
+
+	// a tool set up in its own window: an earlier step's output is on while it is open, and Vortex holds what it held after it
+	static void T_VortexIsLevelAfterAToolsSetUp()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		f.Mod("LOD Output");
+		File.WriteAllText(Path.Combine(f.Mods, "LOD Output", "lod.nif"), "x");
+		v.Mods.Add(("LOD Output", false));
+		v.ToolArgs = $"generate --output \"{Path.Combine(v.GameData, "made")}\"";
+		v.Write();
+		var before = v.OnNow;
+		var setup = v.SetupFor(("treelodgen", new JsonObject { ["exe"] = v.Tool, ["output_mod"] = "LOD Output" }),
+			("dyndolod", new JsonObject { ["executable"] = "The tool", ["image"] = Path.GetFileName(v.Tool), ["output_mod"] = "Output A", ["output_dir"] = Path.Combine(f.Root, "DynDOLOD_Output") }));
+		using var log = new RunLog(Directory.CreateDirectory(Path.Combine(f.Root, "log")).FullName);
+		try {
+			_ = ToolSettings.Learn(setup, "dyndolod", log, CancellationToken.None);
+		} catch (StepFailedException) {
+			// (this stand-in saves no settings)
+		}
+		lock (v.Asked) {
+			Check(v.Asked.Contains("mod 1 LOD Output"), "on while the tool was open: " + string.Join(" | ", v.Asked));
+		}
+		Equal(before, v.OnNow, "off again in Vortex");
+		Check(File.Exists(Path.Combine(v.GameData, "made", "told.txt")) && !File.Exists(Path.Combine(v.GameData, "lod.nif")), "the game folder as the tool left it, the output out of it");
+		Check(!File.Exists(Path.Combine(v.Folder, "changed before the run.json")), "nothing of it is left beside the lists");
+		Equal(0, v.Boxes.Count, "nothing for Vortex to ask: " + string.Join(" ", v.Boxes));
 	}
 
 	// the folder a shader mod writes its cache into is watched in the overwrite while the game runs, also across a second start

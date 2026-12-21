@@ -425,7 +425,8 @@ public sealed class TreeLodGenStep : IStep
 			yield return new Issue(Key, true, "DynDOLOD's preset does not use Ultra tree LOD, so it would ignore TreeLODGen's models");
 		}
 		// (it is told one folder and looks for "mods" and "profiles" inside it)
-		if (!Files.SamePath(a_c.Mo2.ModsDir, Path.Combine(a_c.Mo2.BaseDir, "mods")) || !Files.SamePath(a_c.Mo2.ProfilesDir, Path.Combine(a_c.Mo2.BaseDir, "profiles"))) {
+		// (with Vortex the run joins the two there)
+		if (a_c.Mo2.Vortex == null && (!Files.SamePath(a_c.Mo2.ModsDir, Path.Combine(a_c.Mo2.BaseDir, "mods")) || !Files.SamePath(a_c.Mo2.ProfilesDir, Path.Combine(a_c.Mo2.BaseDir, "profiles")))) {
 			yield return new Issue(Key, true, $"TreeLODGen cannot read a Mod Organizer that keeps its mods and profiles apart (mods in {a_c.Mo2.ModsDir}, profiles in {a_c.Mo2.ProfilesDir})");
 		}
 	}
@@ -433,6 +434,7 @@ public sealed class TreeLodGenStep : IStep
 	public void Run(RunContext a_ctx, StepSettings a_s)
 	{
 		var mod = a_s.OutputMod ?? throw new StepFailedException("no output mod is set");
+		a_ctx.Mo2.Vortex?.JoinMods();
 		var args = new List<string> { "--mo2", a_ctx.Mo2.BaseDir, "--profile", a_ctx.Profile.Name, "--data", Path.Combine(a_ctx.Mo2.GameDir, "Data"),
 			"--output", a_ctx.Mo2.ModDir(mod), "--no-pause" };
 		if (a_s.Str("dyndolod") is { Length: > 0 } dyn) {
@@ -459,6 +461,19 @@ public sealed class TreeLodGenStep : IStep
 public static class Cli
 {
 	public static (int Code, string Text) Run(RunContext a_ctx, string a_step, string a_exe, IEnumerable<string> a_args, TimeSpan a_deadline, string a_outFile)
+	{
+		if (a_ctx.Mo2.Vortex != null) {
+			// (it reads the game folder itself: the mods as the step has them are deployed there first)
+			a_ctx.Control.Start(a_ctx.Cancel);
+		}
+		try {
+			return RunIt(a_ctx, a_step, a_exe, a_args, a_deadline, a_outFile);
+		} finally {
+			a_ctx.Control.ToolEnded();
+		}
+	}
+
+	static (int Code, string Text) RunIt(RunContext a_ctx, string a_step, string a_exe, IEnumerable<string> a_args, TimeSpan a_deadline, string a_outFile)
 	{
 		var psi = new ProcessStartInfo(a_exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
 			RedirectStandardInput = true, WorkingDirectory = Path.GetDirectoryName(a_exe)! };

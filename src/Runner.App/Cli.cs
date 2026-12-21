@@ -273,6 +273,7 @@ public static class Cli
 
 	static int RunOne(RunRequest a_req, bool a_json = false)
 	{
+		Speak(a_req.SetupFile);
 		// the run's log on the command line while it goes; a script that asked for JSON gets its one object and nothing else
 		var outcome = Runner.Run(a_json ? a_req : a_req with { Echo = Console.WriteLine });
 		var ended = Ended(outcome);
@@ -454,6 +455,15 @@ public static class Cli
 		return problems.Count == 0 ? 0 : 1;
 	}
 
+	// (a setup that does not read is refused by the run itself, in words)
+	static void Speak(string a_file)
+	{
+		try {
+			Vortex.Spoken = Vortex.Is(Setup.Load(a_file).Mo2Exe);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or ArgumentException) {
+		}
+	}
+
 	// a setup of a command, whose mod manager every message then names
 	static Setup Loaded(string a_file)
 	{
@@ -497,6 +507,7 @@ public static class Cli
 			Console.WriteLine("nothing to undo: this setup has no run that changed anything");
 			return 0;
 		}
+		Vortex.Spoken = Vortex.Is(j.Mo2Exe);
 		var r = Runner.Undo(j);
 		Console.WriteLine(r.Verdict);
 		return r.State == RunState.Restored ? 0 : 1;
@@ -510,6 +521,7 @@ public static class Cli
 			Console.WriteLine("nothing to put back: no run was interrupted");
 			return 0;
 		}
+		Vortex.Spoken = Vortex.Is(j.Mo2Exe);
 		// a start Windows never answered: put back only when the command says it has settled (the window asks instead)
 		var r = Runner.Restore(j, a_args.Contains("--late-start-settled", StringComparer.Ordinal));
 		Console.WriteLine(r.Verdict);

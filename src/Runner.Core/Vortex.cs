@@ -37,9 +37,11 @@ public sealed partial class Vortex
 	public string Folder => Path.Combine(_data, "tool runner");
 	public string Overwrite => Path.Combine(Folder, "overwrite");
 	string Profiles => Path.Combine(Folder, "profiles");
-	string LevelFile => Path.Combine(Folder, "level.json");
+	// (in the profile's own folder: Vortex keeps each profile's switches apart)
+	string LevelFile(State a_s) => Path.Combine(Dir(a_s), "level.json");
 	string ChangedFile => Path.Combine(Folder, "changed before the run.json");
 	string Ini => Path.Combine(Folder, "ModOrganizer.ini");
+	string BeforeFile => Path.Combine(Folder, "data before the start.json");
 
 	// a message of this program about the mod manager, for a player whose mod manager is Vortex
 	// (a folder or file of that name in a path stays as it is)
@@ -73,7 +75,7 @@ public sealed partial class Vortex
 		if (!ProfileFolder(s.Profile).Equals(a_profile, StringComparison.OrdinalIgnoreCase)) {
 			yield return new("", true, $"Vortex has the profile \"{s.Profile}\" active, and this setup is made for \"{a_profile}\" - switch to it in Vortex");
 		}
-		if (Manifest(s) is { } m && m.RootElement.TryGetProperty("deploymentMethod", out var how) && how.GetString() is "move_activator" or "symlink_activator_elevate") {
+		if (Method(s) is "move_activator" or "symlink_activator_elevate") {
 			yield return new("", true, "Vortex deploys by moving files or asks Windows at each deploy - set its deployment method to Hardlink Deployment (Vortex, Settings, Mods) and deploy once");
 		}
 		foreach (var (step, name) in Watched.Where(w => a_steps.Contains(w.Step) && Directory.Exists(Path.Combine(DataOf(s), w.Name)))) {
@@ -147,10 +149,13 @@ public sealed partial class Vortex
 		// Vortex's own tools and the game's starter, each once by its program
 		var listed = Mo2Instance.ReadQtIni(text).GetValueOrDefault("customExecutables") ?? [];
 		var have = listed.Where(kv => kv.Key.EndsWith(@"\binary", StringComparison.Ordinal)).Select(kv => kv.Value).ToList();
-		var titles = listed.Where(kv => kv.Key.EndsWith(@"\title", StringComparison.Ordinal)).Select(kv => kv.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+		var titles = listed.Where(kv => kv.Key.EndsWith(@"\title", StringComparison.Ordinal)).DistinctBy(kv => kv.Value, StringComparer.OrdinalIgnoreCase)
+			.ToDictionary(kv => kv.Value, kv => kv.Key[..^@"\title".Length], StringComparer.OrdinalIgnoreCase);
 		foreach (var t in a_s.Tools.Prepend(new Tool("SKSE", Path.Combine(a_s.GameDir, "skse64_loader.exe"), ""))
-			         .Where(t => File.Exists(t.Path) && !have.Any(h => Files.SamePath(h, t.Path)) && titles.Add(t.Name))) {
-			text = ToolFinder.WithExecutable(text, t.Name, t.Path, t.Args);
+			         .Where(t => File.Exists(t.Path) && !have.Any(h => Files.SamePath(h, t.Path)))) {
+			// (a tool moved to a new folder keeps its name on Vortex's dashboard, and its entry here takes the new place)
+			text = titles.TryGetValue(t.Name, out var at1) ? ToolFinder.WithPath(text, at1, t.Path) : ToolFinder.WithExecutable(text, t.Name, t.Path, t.Args);
+			titles.TryAdd(t.Name, "");
 			have.Add(t.Path);
 		}
 		if (text != was) {
@@ -159,13 +164,25 @@ public sealed partial class Vortex
 		}
 	}
 
+	// a tool that is told one folder and looks for "mods" and "profiles" inside it finds the staging folder as this one's "mods"
+	public void JoinMods()
+	{
+		var (mods, staging) = (Path.Combine(Folder, "mods"), Read().Staging);
+		if (Directory.Exists(mods) && Files.IsLink(mods)) {
+			Directory.Delete(mods);
+		}
+		if (!Join(mods, staging)) {
+			throw new StepFailedException($"the folder {mods} could not be joined to Vortex's mods in {staging}");
+		}
+	}
+
 	// ---- the lists, level with Vortex
 
-	Level ReadLevel()
+	Level ReadLevel(State a_s)
 	{
 		static Dictionary<string, bool> Any(Dictionary<string, bool>? a_d) => new(a_d ?? [], StringComparer.OrdinalIgnoreCase);
 		try {
-			var l = File.Exists(LevelFile) ? JsonSerializer.Deserialize<Level>(Files.ReadShared(LevelFile), Json) : null;
+			var l = File.Exists(LevelFile(a_s)) ? JsonSerializer.Deserialize<Level>(Files.ReadShared(LevelFile(a_s)), Json) : null;
 			return new(Any(l?.Mods), Any(l?.Plugins));
 		} catch (JsonException) {
 			return new(Any(null), Any(null));
@@ -195,7 +212,7 @@ public sealed partial class Vortex
 	{
 		var dir = Dir(a_s);
 		Directory.CreateDirectory(dir);
-		var level = ReadLevel();
+		var level = ReadLevel(a_s);
 		var (modlist, plugins) = (Path.Combine(dir, "modlist.txt"), Path.Combine(dir, "plugins.txt"));
 		var (mods, real) = (InVortex(a_s), Lines(a_s.PluginsTxt, '*'));
 		// (the mod Vortex deploys last wins, and stands first in this list; one it does not hold yet stands before them all)
@@ -208,7 +225,7 @@ public sealed partial class Vortex
 		var inOrder = merged.OrderBy(p => order.FindIndex(o => o.Equals(p.Name, StringComparison.OrdinalIgnoreCase)) is >= 0 and var i ? i : int.MaxValue).ToList();
 		Put(plugins, string.Concat(inOrder.Select(p => (p.On ? "*" : "") + p.Name + "\r\n")), Files.AnsiEncoding);
 		Put(Path.Combine(dir, "loadorder.txt"), string.Concat(inOrder.Select(p => p.Name + "\r\n")), Files.Utf8);
-		SaveLevel(mods, real);
+		SaveLevel(a_s, mods, real);
 	}
 
 	static void Put(string a_file, string a_text, System.Text.Encoding a_how)
@@ -219,10 +236,10 @@ public sealed partial class Vortex
 		}
 	}
 
-	void SaveLevel(IEnumerable<(string Name, bool On)> a_mods, IEnumerable<(string Name, bool On)> a_plugins)
+	void SaveLevel(State a_s, IEnumerable<(string Name, bool On)> a_mods, IEnumerable<(string Name, bool On)> a_plugins)
 	{
 		static Dictionary<string, bool> D(IEnumerable<(string Name, bool On)> a_l) => a_l.DistinctBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Name, x => x.On);
-		Files.WriteAtomic(LevelFile, JsonSerializer.Serialize(new Level(D(a_mods), D(a_plugins))));
+		Files.WriteAtomic(LevelFile(a_s), JsonSerializer.Serialize(new Level(D(a_mods), D(a_plugins))));
 	}
 
 	// what the player switched in Vortex since both were level, into the lists here
@@ -257,12 +274,22 @@ public sealed partial class Vortex
 		var before = (JsonSerializer.Deserialize<List<string>>(Files.ReadShared(ChangedFile)) ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		foreach (var f in Unlevel(a_s).Where(f => !before.Contains(f.Rel))) {
 			if (f.DataThere) {
-				File.Delete(f.InData);
+				TakeOut(f.InData);
 			}
 			if (f.OwnThere) {
 				Directory.CreateDirectory(Path.GetDirectoryName(f.InData)!);
 				PutLink(f.InData, f.Own);
 			}
+		}
+	}
+
+	// (some mods ship files marked read-only, and Windows refuses to delete one)
+	static void TakeOut(string a_file)
+	{
+		var f = new FileInfo(a_file);
+		if (f.Exists) {
+			f.IsReadOnly = false;
+			f.Delete();
 		}
 	}
 
@@ -288,7 +315,7 @@ public sealed partial class Vortex
 			a_log.Detail($"Vortex: the output mod {m.Name} added");
 		}
 		// (one Vortex had when both were level and the list has lost - an undo took its line out - is off)
-		var gone = ReadLevel().Mods.Keys.Where(n => ids.ContainsKey(n) && !wanted.Any(w => w.Name.Equals(n, StringComparison.OrdinalIgnoreCase))).Select(n => (Name: n, On: false));
+		var gone = ReadLevel(s).Mods.Keys.Where(n => ids.ContainsKey(n) && !wanted.Any(w => w.Name.Equals(n, StringComparison.OrdinalIgnoreCase))).Select(n => (Name: n, On: false));
 		var switched = 0;
 		foreach (var (name, on) in wanted.Concat(gone).Where(m => ids.TryGetValue(m.Name, out var v) && v.On != m.On)) {
 			Asked($"mod {(on ? 1 : 0)} {ids[name].Id}", "ok", AnswerWait, a_ct);
@@ -317,7 +344,7 @@ public sealed partial class Vortex
 		if (off.Count > 0) {
 			throw new StepFailedException($"Vortex did not switch {off.Count} plugin(s) ({string.Join(", ", off.Take(3).Select(p => p.Name))}) - open its Plugins page, then run again from this step");
 		}
-		SaveLevel(wanted.Where(m => ids.ContainsKey(m.Name)), now.Select(p => (p.Key, p.Value)));
+		SaveLevel(s, wanted.Where(m => ids.ContainsKey(m.Name)), now.Select(p => (p.Key, p.Value)));
 	}
 
 	// ---- questions to the extension
@@ -354,6 +381,9 @@ public sealed partial class Vortex
 
 	// ---- what a tool writes into the game's Data folder
 
+	// how Data stood before the start, on the disk too: after a crash the put-back collects by it
+	sealed record DataBefore(Dictionary<string, long[]> Files, List<string> Dirs, List<string> Given);
+
 	Dictionary<string, (long Length, DateTime At)>? _before;
 	HashSet<string> _dirsBefore = [];
 	// what stood in the overwrite and was put into Data for this start: it goes back there after it
@@ -378,20 +408,28 @@ public sealed partial class Vortex
 		if (Directory.Exists(Overwrite)) {
 			// (a watched folder stays here for a start: it is joined to Data whole)
 			var stay = !a_over ? [] : Watched.Where(w => !Holds(Path.Combine(data, w.Name))).Select(w => Path.Combine(Overwrite, w.Name)).ToList();
-			foreach (var f in Files.Under(Overwrite).Where(f => !stay.Any(s => Files.IsUnder(f.FullName, s))).ToList()) {
+			var give = Files.Under(Overwrite).Where(f => !stay.Any(s => Files.IsUnder(f.FullName, s))).ToList();
+			if (a_over) {
+				_given.UnionWith(give.Select(f => Path.GetRelativePath(Overwrite, f.FullName)));
+				if (give.Count > 0) {
+					_before = Stand(data);
+					SaveBefore();
+				}
+			}
+			foreach (var f in give) {
 				var to = Path.Combine(data, Path.GetRelativePath(Overwrite, f.FullName));
 				if (a_over || !File.Exists(to)) {
 					Directory.CreateDirectory(Path.GetDirectoryName(to)!);
 					// (never written into the file that stands there: it is the mod's own copy too)
-					File.Delete(to);
+					TakeOut(to);
 					Files.Move(f.FullName, to);
-					if (a_over) {
-						_given.Add(Path.GetRelativePath(Overwrite, f.FullName));
-					}
 				}
 			}
 		}
 	}
+
+	static Dictionary<string, (long Length, DateTime At)> Stand(string a_data) =>
+		Files.Under(a_data).ToDictionary(f => Path.GetRelativePath(a_data, f.FullName), f => (f.Length, f.LastWriteTimeUtc), StringComparer.OrdinalIgnoreCase);
 
 	// before a tool or the game starts: Data as it stands
 	public void Look()
@@ -399,8 +437,9 @@ public sealed partial class Vortex
 		GiveBack(true);
 		var data = DataOf(Read());
 		Directory.CreateDirectory(Overwrite);
-		_before = Files.Under(data).ToDictionary(f => Path.GetRelativePath(data, f.FullName), f => (f.Length, f.LastWriteTimeUtc), StringComparer.OrdinalIgnoreCase);
+		_before = Stand(data);
 		_dirsBefore = Directory.EnumerateDirectories(data, "*", SearchOption.AllDirectories).ToHashSet(StringComparer.OrdinalIgnoreCase);
+		SaveBefore();
 		foreach (var name in Watched.Select(w => w.Name)) {
 			var there = Path.Combine(data, name);
 			if (Directory.Exists(there)) {
@@ -422,10 +461,12 @@ public sealed partial class Vortex
 	// and the mod's own file is put back in its place
 	public int Collect()
 	{
+		if (_before == null) {
+			LoadBefore();
+		}
 		if (_before is not { } before) {
 			return 0;
 		}
-		_before = null;
 		var s = Read();
 		var data = DataOf(s);
 		Unjoin(data);
@@ -455,6 +496,7 @@ public sealed partial class Vortex
 			from.Add(Path.GetDirectoryName(f.FullName)!);
 			++moved;
 		}
+		_before = null;
 		_given.Clear();
 		// the folders it made go with their files, deepest first and only while empty
 		foreach (var d in from.SelectMany(d => Up(d, data)).Distinct(StringComparer.OrdinalIgnoreCase).Where(d => !_dirsBefore.Contains(d)).OrderByDescending(d => d.Length)) {
@@ -462,7 +504,25 @@ public sealed partial class Vortex
 				Directory.Delete(d);
 			}
 		}
+		Files.TryDelete(BeforeFile);
 		return moved;
+	}
+
+	void SaveBefore() => Files.WriteAtomic(BeforeFile, JsonSerializer.SerializeToUtf8Bytes(new DataBefore(
+		(_before ?? []).ToDictionary(f => f.Key, f => new[] { f.Value.Length, f.Value.At.Ticks }), [.. _dirsBefore], [.. _given])));
+
+	void LoadBefore()
+	{
+		try {
+			if (!File.Exists(BeforeFile) || JsonSerializer.Deserialize<DataBefore>(Files.ReadShared(BeforeFile)) is not { } was) {
+				return;
+			}
+			_before = was.Files.ToDictionary(f => f.Key, f => (f.Value[0], new DateTime(f.Value[1], DateTimeKind.Utc)), StringComparer.OrdinalIgnoreCase);
+			_dirsBefore = was.Dirs.ToHashSet(StringComparer.OrdinalIgnoreCase);
+			_given.UnionWith(was.Given);
+		} catch (JsonException) {
+			// (cut off as it was written: the start it was for never came)
+		}
 	}
 
 	static IEnumerable<string> Up(string a_dir, string a_root)
@@ -474,6 +534,12 @@ public sealed partial class Vortex
 
 	// Vortex's own record of its last deploy (null: none was made)
 	static JsonDocument? Manifest(State a_s) => Path.Combine(DataOf(a_s), "vortex.deployment.json") is var f && File.Exists(f) ? JsonDocument.Parse(Files.ReadShared(f)) : null;
+
+	static string? Method(State a_s)
+	{
+		using var doc = Manifest(a_s);
+		return doc != null && doc.RootElement.TryGetProperty("deploymentMethod", out var how) ? how.GetString() : null;
+	}
 
 	// each file of Data that Vortex deployed, with the mod's copy it came from
 	static Dictionary<string, string> Deployed(State a_s)
@@ -537,6 +603,17 @@ public sealed partial class Vortex
 
 	// one file under two names (a hard link, or a link that leads to it)
 	static bool SameFile(string a_a, string a_b)
+	{
+		try {
+			return OneFile(a_a, a_b);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// (one another program holds for itself: told by its size and time)
+			var (x, y) = (new FileInfo(a_a), new FileInfo(a_b));
+			return x.Exists && y.Exists && (x.Length, x.LastWriteTimeUtc) == (y.Length, y.LastWriteTimeUtc);
+		}
+	}
+
+	static bool OneFile(string a_a, string a_b)
 	{
 		using var a = File.OpenHandle(a_a, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 		using var b = File.OpenHandle(a_b, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);

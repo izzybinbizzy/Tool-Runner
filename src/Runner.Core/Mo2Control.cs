@@ -1122,10 +1122,15 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		var args = string.IsNullOrEmpty(a_args) ? entry.Arguments : a_args;
 		var pid = Launch(Quote(entry.Binary) + (args == "" ? "" : " " + args), entry.WorkingDirectory == "" ? Path.GetDirectoryName(entry.Binary)! : entry.WorkingDirectory);
 		Ours(pid);
+		var starter = pid;
 		if (!Path.GetFileName(entry.Binary).Equals(a_image, StringComparison.OrdinalIgnoreCase)) {
 			// a starter of the tool (a script host, a launcher): the tool itself is waited for by its image
 			pid = 0;
 			for (var sw = Stopwatch.StartNew(); pid == 0; pid = FreshPid(a_image, a_old)) {
+				if (a_byPath && sw.Elapsed > QuickToolSettle && Procs.StartTime(starter) == null) {
+					// (its starter has ended and it is nowhere: done before it was seen)
+					return null;
+				}
 				if (sw.Elapsed > a_limit) {
 					throw new StepFailedException($"{a_image} did not start within {a_limit.TotalMinutes:0} minutes - is the program \"{a_title}\" right?");
 				}
