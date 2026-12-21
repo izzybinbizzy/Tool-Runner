@@ -309,7 +309,7 @@ public sealed class AddOnStep(string a_key) : IStep
 		StepKit.KeepInPlace(a_ctx, output, addOn.Makes);
 		// the file it promises, written since: a small patcher may be done before it is seen, and Collect judges it by what it wrote
 		// (in overwrite, or straight in its output mod where it stood there already)
-		var makes = addOn.Makes == null ? [] : new[] { a_ctx.Mo2.OverwriteDir, a_ctx.Mo2.ModDir(output) }.Select(d => Path.GetFullPath(Path.Combine(d, addOn.Makes)))
+		var makes = addOn.Makes == null ? [] : a_ctx.Mo2.ToolWrites(addOn.Makes).Append(Path.Combine(a_ctx.Mo2.ModDir(output), addOn.Makes)).Select(Path.GetFullPath)
 			.Select(f => (File: f, Was: File.Exists(f) ? File.GetLastWriteTimeUtc(f) : (DateTime?)null)).ToArray();
 		bool Wrote() => makes.Any(m => File.Exists(m.File) && File.GetLastWriteTimeUtc(m.File) != m.Was);
 		try {

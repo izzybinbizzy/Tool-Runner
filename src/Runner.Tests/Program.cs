@@ -7381,6 +7381,366 @@ public static class Program
 		Check(Thrown<StepFailedException>(() => Ran(new TreeLodGenStep(), Settings(("extra_args", new JsonArray("--quiet")))), "no report").Message.Contains("no new report", StringComparison.Ordinal), "no report of this run fails it");
 	}
 
+	// ------------------------------------------------------------------ Vortex
+	// Vortex as this program meets it: its data folder, its record of the last deploy, and its extension's answers, off a folder of
+	// the test's own. Asked holds each question; Boxes what Vortex would have asked the player (a file changed outside it)
+	sealed class FakeVortex : IDisposable
+	{
+		readonly FakeMo2 _f;
+		readonly Thread _answers;
+		readonly Func<bool> _open = Vortex.OpenProbe;
+		volatile bool _end;
+		public readonly List<(string Id, bool On)> Mods = [];
+		public readonly List<(string Name, bool On)> Plugins = [];
+		public readonly List<string> Asked = [], Boxes = [];
+		public string Method = "hardlink_activator";
+		// this program under another name: one started as a tool is told from the tests themselves
+		public string Tool { get; } = Path.Combine(AppContext.BaseDirectory, $"Vortex test tool {Environment.ProcessId}.exe");
+		public string Refuses = "";
+		public string DataDir => Path.Combine(_f.Root, "Vortex data");
+		public string Folder => Path.Combine(DataDir, "tool runner");
+		public string Exe => Path.Combine(_f.Root, "Vortex.exe");
+		public string GameData => Path.Combine(_f.Game, "Data");
+		public string PluginsTxt => Path.Combine(_f.Root, "Local", "plugins.txt");
+		public string ProfileDir => Path.Combine(Folder, "profiles", "Test");
+
+		public FakeVortex(FakeMo2 a_f)
+		{
+			_f = a_f;
+			Directory.CreateDirectory(Folder);
+			Directory.CreateDirectory(Path.GetDirectoryName(PluginsTxt)!);
+			File.WriteAllText(Exe, "");
+			File.Copy(Path.Combine(AppContext.BaseDirectory, Path.GetFileNameWithoutExtension(typeof(Program).Assembly.Location) + ".exe"), Tool, true);
+			Vortex.Extension.Add(DataDir);
+			Vortex.OpenProbe = () => true;
+			foreach (var m in new[] { "Master Mod", "Base Mod", "Replaced", "Output A", "Output B", "Needs B" }) {
+				Mods.Add((m, true));
+			}
+			foreach (var p in new[] { "MasterMod.esm", "BaseMod.esp", "Old.esp", "OutA.esp", "OutB.esp", "NeedsB.esp" }) {
+				Plugins.Add((p, true));
+			}
+			Deploy();
+			Write();
+			_answers = new Thread(() => {
+				while (!_end) {
+					foreach (var ask in Directory.GetFiles(Folder, "ask *.txt")) {
+						try {
+							var q = File.ReadAllText(ask);
+							File.Delete(ask);
+							string said;
+							lock (Asked) {
+								Asked.Add(q);
+								said = Refuses != "" && q.StartsWith(Refuses, StringComparison.Ordinal) ? "not done: a test says so" : Answer(q);
+							}
+							Write();
+							Files.WriteAtomic(Path.Combine(Folder, "done" + Path.GetFileName(ask)[3..]), said);
+						} catch (IOException) {
+							// (still being written: the next look finds it)
+						}
+					}
+					Thread.Sleep(20);
+				}
+			}) { IsBackground = true };
+			_answers.Start();
+		}
+
+		string Answer(string a_q)
+		{
+			var w = a_q.Split(' ', 3);
+			switch (w[0]) {
+			case "deploy":
+				Deploy();
+				return "deployed";
+			case "add":
+				Mods.Add((a_q[4..], false));
+				return "added " + a_q[4..];
+			case "mod":
+				Mods[Mods.FindIndex(m => m.Id == w[2])] = (w[2], w[1] == "1");
+				return "ok";
+			case "plugin":
+				Plugins.RemoveAll(p => p.Name.Equals(w[2], StringComparison.OrdinalIgnoreCase));
+				Plugins.Add((w[2], w[1] == "1"));
+				return "ok";
+			default:
+				return "unknown question";
+			}
+		}
+
+		public void Write()
+		{
+			File.WriteAllLines(PluginsTxt, ["# made by Vortex", .. Plugins.Select(p => (p.On ? "*" : "") + p.Name)]);
+			Files.WriteAtomic(Path.Combine(Folder, "state.json"), new JsonObject {
+				["game"] = "skyrimse", ["gameDir"] = _f.Game, ["profile"] = "Test", ["staging"] = _f.Mods, ["downloads"] = Path.Combine(_f.Root, "Downloads"), ["downloading"] = 0, ["pluginsTxt"] = PluginsTxt,
+				["mods"] = new JsonArray([.. Mods.Select(m => (JsonNode)new JsonObject { ["id"] = m.Id, ["folder"] = m.Id, ["name"] = m.Id, ["on"] = m.On })]),
+				["tools"] = new JsonArray(new JsonObject { ["name"] = "The tool", ["path"] = Tool, ["args"] = "" }),
+			}.ToJsonString());
+		}
+
+		string Manifest => Path.Combine(GameData, "vortex.deployment.json");
+
+		// its deploy: what changed outside it since the last one is a question first, then the old links go and the ticked mods' files
+		// are linked, the later mod's over the earlier's
+		void Deploy()
+		{
+			var last = File.Exists(Manifest) ? JsonNode.Parse(File.ReadAllText(Manifest))!["files"]!.AsArray().Select(f => ((string)f!["relPath"]!, (string)f["source"]!)).ToList() : [];
+			foreach (var (rel, source) in last) {
+				var (own, there) = (Path.Combine(_f.Mods, source, rel), Path.Combine(GameData, rel));
+				if (File.Exists(own) != File.Exists(there) || (File.Exists(own) && !Linked(own, there))) {
+					Boxes.Add(rel);
+				}
+			}
+			last.ForEach(l => File.Delete(Path.Combine(GameData, l.Item1)));
+			var now = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+			foreach (var (id, _) in Mods.Where(m => m.On && Directory.Exists(Path.Combine(_f.Mods, m.Id)))) {
+				foreach (var f in Files.Under(Path.Combine(_f.Mods, id)).Where(f => f.Name != "meta.ini")) {
+					now[Path.GetRelativePath(Path.Combine(_f.Mods, id), f.FullName)] = id;
+				}
+			}
+			foreach (var (rel, id) in now) {
+				var there = Path.Combine(GameData, rel);
+				Directory.CreateDirectory(Path.GetDirectoryName(there)!);
+				File.Delete(there);
+				using var p = Process.Start(new ProcessStartInfo("cmd.exe", $"/d /c mklink /H \"{there}\" \"{Path.Combine(_f.Mods, id, rel)}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+				p.WaitForExit();
+			}
+			foreach (var gone in Plugins.Where(p => !File.Exists(Path.Combine(GameData, p.Name))).ToList()) {
+				Plugins.Remove(gone);
+			}
+			foreach (var made in now.Keys.Where(r => Path.GetExtension(r) is ".esp" or ".esm" && !Plugins.Any(p => p.Name.Equals(r, StringComparison.OrdinalIgnoreCase)))) {
+				Plugins.Add((made, false));
+			}
+			File.WriteAllText(Manifest, new JsonObject { ["version"] = 1, ["deploymentMethod"] = Method,
+				["files"] = new JsonArray([.. now.Select(n => (JsonNode)new JsonObject { ["relPath"] = n.Key, ["source"] = n.Value, ["target"] = "" })]) }.ToJsonString());
+		}
+
+		// one file under two names: what is written through one is read through the other
+		static bool Linked(string a_a, string a_b)
+		{
+			var at = File.GetLastWriteTimeUtc(a_a);
+			try {
+				File.SetLastWriteTimeUtc(a_a, new DateTime(2001, 2, 3, 4, 5, 6, DateTimeKind.Utc));
+				return File.GetLastWriteTimeUtc(a_b) == new DateTime(2001, 2, 3, 4, 5, 6, DateTimeKind.Utc);
+			} finally {
+				File.SetLastWriteTimeUtc(a_a, at);
+			}
+		}
+
+		public Setup SetupFor(params (string Step, JsonObject Settings)[] a_steps)
+		{
+			var setup = _f.WriteSetup(a_steps);
+			setup.Root["mo2"] = new JsonObject { ["exe"] = Exe, ["instance"] = DataDir, ["profile"] = "Test" };
+			setup.Save();
+			return Setup.Load(_f.SetupFile);
+		}
+
+		public string List(string a_name) => File.ReadAllText(Path.Combine(ProfileDir, a_name)).ReplaceLineEndings(" ").Trim();
+		public string OnNow => string.Join(" ", Mods.Where(m => m.On).Select(m => m.Id));
+
+		public void Dispose()
+		{
+			_end = true;
+			_answers.Join();
+			File.Delete(Tool);
+			Vortex.OpenProbe = _open;
+		}
+	}
+
+	// Vortex's mods, plugins and tools read as an instance's; what the player switched there comes in, what a run switched stays
+	static void T_VortexReadsAsAnInstance()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		var mo2 = Mo2Instance.Load(v.Exe, v.DataDir);
+		Check(mo2.Vortex != null, "it is Vortex's");
+		Equal("Test", mo2.SelectedProfile, "its active profile");
+		Check(Files.SamePath(f.Game, mo2.GameDir) && Files.SamePath(f.Mods, mo2.ModsDir) && mo2.Executable("The tool") != null, "the game, the staging folder and the tools: " + mo2.GameDir + " " + mo2.ModsDir);
+		var profile = new Profile(mo2, "Test", () => false);
+		Equal(6, profile.States().Count(s => s.Value == '+'), "the ticked mods");
+		Equal("*MasterMod.esm *BaseMod.esp *Old.esp *OutA.esp *OutB.esp *NeedsB.esp", v.List("plugins.txt"), "the plugins in Vortex's order");
+		// a switch of a run's not yet in Vortex, and one of the player's in Vortex: both stand after the next look
+		profile.SetMods([], ["Replaced"], RunLog.Null);
+		v.Mods[v.Mods.FindIndex(m => m.Id == "Base Mod")] = ("Base Mod", false);
+		v.Mods.Add(("New Mod", true));
+		v.Mods.RemoveAll(m => m.Id == "Needs B");
+		v.Write();
+		_ = Mo2Instance.Load(v.Exe, v.DataDir);
+		var list = v.List("modlist.txt");
+		Check(list.StartsWith("+New Mod +Output B +Output A -Replaced", StringComparison.Ordinal) && list.Contains("-Replaced", StringComparison.Ordinal) && list.Contains("-Base Mod", StringComparison.Ordinal) && !list.Contains("Needs B", StringComparison.Ordinal), "both changes: " + list);
+		// a tool set up here stays in the ini when Vortex's are read again
+		File.WriteAllText(Path.Combine(f.Root, "Other.exe"), "");
+		var ini = Path.Combine(v.Folder, "ModOrganizer.ini");
+		File.WriteAllText(ini, ToolFinder.WithExecutable(File.ReadAllText(ini), "Other", Path.Combine(f.Root, "Other.exe"), ""));
+		Check(Mo2Instance.Load(v.Exe, v.DataDir) is var again && again.Executable("Other") != null && again.Executable("The tool") != null, "each tool stays");
+	}
+
+	// a text about the mod manager in a Vortex player's words, a path in it as it is
+	static void T_VortexWordsLeavePathsAlone()
+	{
+		Equal("close Vortex first (Vortex's list, Vortex.exe)", Vortex.Words("close Mod Organizer first (MO2's list, ModOrganizer.exe)"), "the words");
+		foreach (var path in new[] { @"C:\Games\MO2\mods\A", @"C:\Mod Organizer 2\ModOrganizer.exe", @"D:\Mod Organizer\x.txt", "D:/MO2/x", "SOMO2 MO2x" }) {
+			Equal(path, Vortex.Words(path), "a path");
+		}
+		Equal("no Mod Organizer here", Vortex.Own("no Mod Organizer here"), "said only for a Vortex setup");
+	}
+
+	// what stops a start with Vortex, in its own words, each with its entry
+	static void T_VortexIsCheckedBeforeARun()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		var setup = v.SetupFor(("shaders", new JsonObject()));
+		List<Issue> Found(string a_profile = "Test") => [.. Mo2Instance.Load(v.Exe, v.DataDir).Vortex!.Check(a_profile, ["shaders"])];
+		Equal(0, Found().Count, "all as it should be: " + string.Join(" | ", Found().Select(i => i.Text)));
+		void Says(string a_part, string a_code, string a_profile = "Test")
+		{
+			var i = Found(a_profile).Find(x => x.Text.Contains(a_part, StringComparison.Ordinal));
+			Check(i is { Blocking: true }, a_part + ": " + string.Join(" | ", Found(a_profile).Select(x => x.Text)));
+			Equal(a_code, RunnerErrors.Find(i!.Text)?.Code, a_part);
+		}
+		Vortex.OpenProbe = () => false;
+		Says("Vortex is not open", "TR-445");
+		Vortex.OpenProbe = () => true;
+		Says("has the profile", "TR-445", "Another");
+		Directory.CreateDirectory(Path.Combine(v.GameData, "ShaderCache"));
+		Equal(0, Found().Count, "an empty folder is no cache");
+		File.WriteAllText(Path.Combine(v.GameData, "ShaderCache", "a.bin"), "x");
+		Says("loose ShaderCache", "TR-445");
+		Directory.Delete(Path.Combine(v.GameData, "ShaderCache"), true);
+		File.WriteAllText(Path.Combine(v.GameData, "vortex.deployment.json"), "{\"deploymentMethod\":\"move_activator\",\"files\":[]}");
+		Says("moving files", "TR-445");
+		// the whole check says Vortex, never Mod Organizer
+		var all = Preflight.Run(setup, Mo2Instance.Load(v.Exe, v.DataDir), ["shaders"]);
+		Check(!all.Any(i => i.Text.Contains("Mod Organizer", StringComparison.Ordinal) || i.Text.Contains("MO2", StringComparison.Ordinal)), string.Join(" | ", all.Select(i => i.Text)));
+		// no list yet, and no extension
+		File.Delete(Path.Combine(v.Folder, "state.json"));
+		Equal("TR-445", RunnerErrors.Find(Thrown<FileNotFoundException>(() => Mo2Instance.Load(v.Exe, v.DataDir), "no list").Message)?.Code, "no list yet");
+		Directory.Delete(Path.Combine(v.DataDir, "plugins"), true);
+		Check(Thrown<FileNotFoundException>(() => Mo2Instance.Load(v.Exe, v.DataDir), "no extension").Message.Contains("Add to Vortex", StringComparison.Ordinal), "it says how to add it");
+		Check(!Vortex.Extension.Present(v.DataDir), "nothing was added by itself");
+	}
+
+	// a whole run with Vortex: a tool writes into Data, its files reach the output mod, Vortex holds the mod and its plugin at the end
+	// and never had to ask the player about a changed file; then the run undone, and Vortex holds what it held
+	static void T_AWholeRunWithVortex()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		// a file of the player's own, loose in Data, and one Vortex deployed that the tool writes over
+		File.WriteAllText(Path.Combine(v.GameData, "mine.txt"), "mine");
+		var before = v.OnNow;
+		var setup = v.SetupFor(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }), ("synthesis", new JsonObject { ["output_mod"] = "Made Here" }));
+		var image = Path.GetFileName(v.Tool);
+		string? inData = null;
+		var firstSeen = false;
+		void Tool(RunContext a_ctx, string a_mod, string a_plugin)
+		{
+			StepKit.ParkMod(a_ctx, "landscapefixer", a_mod);
+			StepKit.EnsureOutput(a_ctx, a_mod);
+			using (var p = a_ctx.Control.RunExecutable("The tool", image, $"generate --output \"{Path.Combine(v.GameData, "textures", a_mod)}\"", a_ctx.Cancel)) {
+				p.WaitForExit();
+				firstSeen = File.Exists(Path.Combine(v.GameData, "textures", "Output A", "tree 0.nif"));
+				// (what it writes over a deployed file: a new one in its place, as programs that save safely do)
+				File.Delete(Path.Combine(v.GameData, "Old.esp"));
+				FakeMo2.Plugin(Path.Combine(v.GameData, "Old.esp"), false, "MasterMod.esm");
+				FakeMo2.Plugin(Path.Combine(v.GameData, a_plugin), false);
+			}
+			StepKit.CloseTool(a_ctx, image);
+			var ow = a_ctx.Mo2.OverwriteDir;
+			inData = string.Join(" ", Files.Under(ow).Select(x => Path.GetRelativePath(ow, x.FullName)).Order(StringComparer.Ordinal));
+			Files.Move(Path.Combine(ow, a_plugin), Path.Combine(a_ctx.Mo2.ModDir(a_mod), a_plugin), true);
+			Directory.Move(Path.Combine(ow, "textures"), Path.Combine(a_ctx.Mo2.ModDir(a_mod), "textures"));
+			File.Delete(Path.Combine(ow, "Old.esp"));
+			a_ctx.SetAfter(a_mod);
+		}
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => Tool(ctx, "Output A", "OutA.esp")));
+		StepRegistry.Replace(new FakeStep("synthesis", (ctx, s) => Tool(ctx, "Made Here", "Made.esp")));
+		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Equal(RunState.Finished, r.State, r.Verdict);
+		var log = File.ReadAllText(Path.Combine(r.Folder!, "log.txt"));
+		Check(inData == @"Made.esp Old.esp textures\Made Here\TreeLODGen_report.csv textures\Made Here\told.txt textures\Made Here\tree 0.nif textures\Made Here\tree 1.nif textures\Made Here\tree 2.nif", "what a tool wrote into Data was collected: " + inData);
+		Check(firstSeen, "the second tool saw the first one's output in the game folder");
+		Equal(0, v.Boxes.Count, "Vortex never had to ask: " + string.Join(" ", v.Boxes));
+		Check(v.Mods.Contains(("Made Here", true)) && v.Mods.Contains(("Output A", true)), "the outputs are mods of Vortex's, on: " + v.OnNow);
+		Check(v.Plugins.Contains(("Made.esp", true)) && v.Plugins.Contains(("OutA.esp", true)), "and their plugins: " + string.Join(" ", v.Plugins));
+		Equal("BaseMod.esp Made.esp MasterMod.esm NeedsB.esp Old.esp OutA.esp OutB.esp", string.Join(" ", v.Plugins.Where(p => p.On).Select(p => p.Name).Order(StringComparer.Ordinal)), "every plugin is on, those of the mods switched off for a while too");
+		Equal("mine", File.ReadAllText(Path.Combine(v.GameData, "mine.txt")), "the player's own file");
+		Check(File.Exists(Path.Combine(v.GameData, "textures", "Made Here", "tree 1.nif")), "the output stands in the game folder");
+		Check(File.ReadAllBytes(Path.Combine(v.GameData, "Old.esp")).SequenceEqual(File.ReadAllBytes(Path.Combine(f.Mods, "Replaced", "Old.esp"))), "a deployed file a tool replaced is the mod's own again");
+		Check(!log.Contains("Mod Organizer", StringComparison.Ordinal), "the log speaks of Vortex: " + string.Join(" | ", log.Split('\n').Where(l => l.Contains("Mod Organizer", StringComparison.Ordinal)).Take(5)));
+		Check(!File.Exists(Path.Combine(v.Folder, "changed before the run.json")), "nothing of the run is left beside it");
+
+		// undone: Vortex holds what it held
+		Check(Runner.Undo(Journal.Load(r.Folder!)) is var undone && Journal.Load(r.Folder!).Undone, "undone: " + undone.Verdict);
+		Equal(before, string.Join(" ", v.Mods.Where(m => m.On && m.Id != "Made Here").Select(m => m.Id)), "the mods on");
+		Check(!v.Mods.Contains(("Made Here", true)), "the mod the run made is off");
+		Equal("BaseMod.esp MasterMod.esm NeedsB.esp Old.esp OutA.esp OutB.esp", string.Join(" ", v.Plugins.Where(p => p.On).Select(p => p.Name).Order(StringComparer.Ordinal)), "the plugins on");
+		Equal(0, v.Boxes.Count, "and never asked: " + string.Join(" ", v.Boxes));
+	}
+
+	// a step that fails with Vortex, a deploy Vortex refuses, and a question of its own that waits: the run ends with its words, all put back
+	static void T_VortexRefusingStopsTheStep()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		_ = v.SetupFor(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+		var before = v.OnNow;
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+			StepKit.ParkMod(ctx, "landscapefixer", "Output A");
+			lock (v.Asked) {
+				v.Refuses = "deploy";
+			}
+			try {
+				ctx.Control.Start(ctx.Cancel);
+			} finally {
+				lock (v.Asked) {
+					v.Refuses = "";
+				}
+			}
+		}));
+		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Equal(RunState.Failed, r.State, r.Verdict);
+		var j = Journal.Load(r.Folder!);
+		var why = j.Steps[0].Note ?? "";
+		Check((r.Verdict + why).Contains("Vortex refused", StringComparison.Ordinal), "its words: " + r.Verdict + " | " + why);
+		Check(!j.NeedsRestore, "nothing left to put back");
+		Equal(before, v.OnNow, "Vortex holds what it held");
+		Check(File.Exists(Path.Combine(f.Mods, "Output A", "OutA.esp")) && File.Exists(Path.Combine(v.GameData, "OutA.esp")), "and the output stands as before, deployed");
+		Equal(0, v.Boxes.Count, "it never had to ask: " + string.Join(" ", v.Boxes));
+		// no answer in time
+		var wait = Vortex.AnswerWait;
+		Vortex.AnswerWait = TimeSpan.FromMilliseconds(300);
+		try {
+			var mo2 = Mo2Instance.Load(v.Exe, v.DataDir);
+			v.Dispose();
+			new Profile(mo2, "Test", () => false).SetMods([], ["Replaced"], RunLog.Null);
+			Equal("TR-446", RunnerErrors.Find(Thrown<StepFailedException>(() => mo2.Vortex!.Push("Test", RunLog.Null, CancellationToken.None), "no answer").Message)?.Code, "an answer that never comes ends the wait");
+		} finally {
+			Vortex.AnswerWait = wait;
+		}
+		Check(!Directory.GetFiles(v.Folder, "ask *.txt").Any(), "a question nobody answered is taken back");
+	}
+
+	// the folder a shader mod writes its cache into is watched in the overwrite while the game runs, also across a second start
+	static void T_VortexJoinsTheCacheFolderForAStart()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		var vortex = Mo2Instance.Load(v.Exe, v.DataDir).Vortex!;
+		var (there, own) = (Path.Combine(v.GameData, "ShaderCache"), Path.Combine(vortex.Overwrite, "ShaderCache"));
+		vortex.Look();
+		File.WriteAllText(Path.Combine(there, "a.bin"), "1");
+		Check(File.Exists(Path.Combine(own, "a.bin")), "seen in the overwrite while it runs");
+		vortex.Collect();
+		Check(!Directory.Exists(there) && File.Exists(Path.Combine(own, "a.bin")), "the join goes, the cache stays");
+		vortex.Look();
+		Check(File.Exists(Path.Combine(there, "a.bin")), "a second start finds what the first made");
+		vortex.Collect();
+		File.Delete(Path.Combine(own, "a.bin"));
+		vortex.Look();
+		vortex.Collect();
+		Check(!Directory.Exists(there) && !Directory.Exists(own), "an empty one leaves nothing");
+	}
+
 	// what the DynDOLOD family can be told before a run: its window's mode, an old folder underneath, the preset
 	static void T_DynDolodsFolderAndPresetAreReadBeforeARun()
 	{
@@ -13557,23 +13917,30 @@ public static class Program
 			Directory.CreateDirectory(outDir);
 			var since = DateTime.UtcNow.AddSeconds(-1);
 			Throws<StepFailedException>(() => DynDolodStep.WaitSaved(ctx, outDir, since), "plugins that never come");
-			var lastWrite = TimeSpan.Zero;
-			var sw = Stopwatch.StartNew();
-			var saving = Task.Run(() => {
-				Thread.Sleep(300);
-				File.WriteAllText(Path.Combine(outDir, "DynDOLOD.esm"), "esm");
-				Thread.Sleep(500);
-				File.WriteAllText(Path.Combine(outDir, "DynDOLOD.esp"), "esp");
-				Thread.Sleep(1200);
-				File.WriteAllText(Path.Combine(outDir, "Occlusion.esp"), "occlusion");
-				lastWrite = sw.Elapsed;
-			});
 			DynDolodStep.SaveLimit = TimeSpan.FromSeconds(30);
-			DynDolodStep.WaitSaved(ctx, outDir, since);
-			var saved = sw.Elapsed;
-			saving.Wait();
-			Check(File.Exists(Path.Combine(outDir, "Occlusion.esp")), "the last plugin was waited for");
-			Check(saved - lastWrite >= TimeSpan.FromSeconds(1.5), $"and they stood unchanged first: saved at {saved.TotalSeconds:0.0} s, last write at {lastWrite.TotalSeconds:0.0} s");
+			// (on a PC busy with a build this writer itself may pause longer than the wait's quiet time: such a round says nothing)
+			for (var round = 1; ; ++round) {
+				foreach (var old in Directory.GetFiles(outDir)) {
+					File.Delete(old);
+				}
+				var sw = Stopwatch.StartNew();
+				List<TimeSpan> writes = [];
+				var saving = Task.Run(() => {
+					foreach (var (pause, name) in new[] { (300, "DynDOLOD.esm"), (500, "DynDOLOD.esp"), (1200, "Occlusion.esp") }) {
+						Thread.Sleep(pause);
+						File.WriteAllText(Path.Combine(outDir, name), name);
+						writes.Add(sw.Elapsed);
+					}
+				});
+				DynDolodStep.WaitSaved(ctx, outDir, since);
+				var saved = sw.Elapsed;
+				saving.Wait();
+				if (writes[2] - writes[1] > TimeSpan.FromSeconds(1.5) && round < 6) {
+					continue;
+				}
+				Check(saved - writes[2] >= TimeSpan.FromSeconds(1.5), $"the last plugin was waited for, and they stood unchanged first: saved at {saved.TotalSeconds:0.0} s, writes at {string.Join(", ", writes.Select(w => $"{w.TotalSeconds:0.0}"))} s");
+				break;
+			}
 		} finally {
 			(DynDolodStep.SaveQuiet, DynDolodStep.SaveLimit) = (quiet, limit);
 			ctx.Log.Dispose();

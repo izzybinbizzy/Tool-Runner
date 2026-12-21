@@ -15,7 +15,15 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	public Mo2Instance Mo2 { get; } = a_mo2;
 	public string ProfileName { get; } = a_profile;
-	readonly RunLog _log = a_log;
+	readonly RunLog _log = InItsWords(a_mo2, a_log);
+
+	static RunLog InItsWords(Mo2Instance a_mo2, RunLog a_log)
+	{
+		if (a_mo2.Vortex != null && a_log != RunLog.Null) {
+			a_log.Words = Vortex.Words;
+		}
+		return a_log;
+	}
 
 	// (a WMI start cannot reach a hidden desktop: its WinstationDesktop setting was ignored and the window opened on the player's
 	// screen - measured; a hidden start goes through HiddenDesktop.Start, which watches for exactly that)
@@ -495,6 +503,12 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	public void Start(CancellationToken a_ct)
 	{
+		if (Mo2.Vortex is { } vortex) {
+			ToolEnded();
+			vortex.Push(ProfileName, _log, a_ct);
+			vortex.Look();
+			return;
+		}
 		if (HeldOpen) {
 			if (IsRunning()) {
 				ReadBackIn(a_ct);
@@ -801,6 +815,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		if (RunningProbe?.Invoke() is { } probed) {
 			return probed;
 		}
+		if (Mo2.Vortex != null) {
+			// (Vortex may stay open: nothing of a run writes a file it holds)
+			return false;
+		}
 		var (mine, unreadable) = Mo2ProcessesBoth();
 		return mine.Count > 0 || unreadable.Count > 0 || Procs.LookFailed || OwnStarting();
 	}
@@ -878,6 +896,12 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	public void Close(TimeSpan? a_timeout = null, CancellationToken a_ct = default)
 	{
+		if (Mo2.Vortex is { } vortex) {
+			// (nothing to close: what the player switched in Vortex comes into the lists before the run writes them)
+			ToolEnded();
+			vortex.Pull(ProfileName);
+			return;
+		}
 		LateStartsSettled(a_ct);
 		if (!IsRunning()) {
 			HeldOpen = false;
@@ -1085,6 +1109,61 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	public Process? RunProgram(string a_path, string a_image, string? a_args, CancellationToken a_ct, Func<bool>? a_wrote = null) =>
 		RunThrough(a_path, a_image, a_args, null, true, a_wrote, a_ct);
 
+	// Vortex has no virtual folder: a program is started as it stands on the disk, on the game folder as just deployed. Null: it had
+	// ended before it was seen
+	Process? StartDirect(string a_title, string a_image, string? a_args, bool a_byPath, HashSet<int> a_old, TimeSpan a_limit, CancellationToken a_ct)
+	{
+		var entry = a_byPath ? new Mo2Executable(a_title, a_title, "", "") : Mo2.Executable(a_title) ??
+			throw new StepFailedException($"Mod Organizer has no executable called \"{a_title}\"");
+		if (!File.Exists(entry.Binary)) {
+			throw new StepFailedException($"\"{a_title}\" names a program which does not exist: {entry.Binary}");
+		}
+		a_ct.ThrowIfCancellationRequested();
+		var args = string.IsNullOrEmpty(a_args) ? entry.Arguments : a_args;
+		var pid = Launch(Quote(entry.Binary) + (args == "" ? "" : " " + args), entry.WorkingDirectory == "" ? Path.GetDirectoryName(entry.Binary)! : entry.WorkingDirectory);
+		Ours(pid);
+		if (!Path.GetFileName(entry.Binary).Equals(a_image, StringComparison.OrdinalIgnoreCase)) {
+			// a starter of the tool (a script host, a launcher): the tool itself is waited for by its image
+			pid = 0;
+			for (var sw = Stopwatch.StartNew(); pid == 0; pid = FreshPid(a_image, a_old)) {
+				if (sw.Elapsed > a_limit) {
+					throw new StepFailedException($"{a_image} did not start within {a_limit.TotalMinutes:0} minutes - is the program \"{a_title}\" right?");
+				}
+				if (a_ct.WaitHandle.WaitOne(Poll)) {
+					a_ct.ThrowIfCancellationRequested();
+				}
+			}
+			Ours(pid);
+		}
+		_log.Detail($"{a_image} started (process {pid})");
+		return OpenLive(pid, a_image);
+	}
+
+	// a tool or the game has ended: with Vortex, what it wrote into the game's Data folder goes into the overwrite folder
+	public void ToolEnded()
+	{
+		if (Mo2.Vortex?.Collect() is > 0 and var n) {
+			_log.Detail($"{n} new file(s) of the game's Data folder collected");
+		}
+	}
+
+	// the run's lists are final: with Vortex they are handed back to it and deployed, and what no output took goes back into Data
+	public void HandBack()
+	{
+		if (Mo2.Vortex is not { } vortex) {
+			return;
+		}
+		ToolEnded();
+		vortex.GiveBack();
+		try {
+			vortex.Push(ProfileName, _log, CancellationToken.None);
+			vortex.Ended();
+		} catch (StepFailedException e) {
+			// (an IOException: the put-back stays on offer, as for any list that could not be written)
+			throw new IOException(e.Message, e);
+		}
+	}
+
 	// how long a program that started must stay unseen before it counts as ended (one that starts itself again is seen in it)
 	public static TimeSpan QuickToolSettle { get; set; } = TimeSpan.FromSeconds(5);
 
@@ -1095,6 +1174,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		// (Java is any Java program's: only a new process counts as the tool, below)
 		if (old.Count > 0 && !IsShared(a_image)) {
 			throw new StepFailedException($"{a_image} is already running (process {string.Join(", ", old)}) - close it first");
+		}
+		if (Mo2.Vortex != null) {
+			_log.Detail($"running {a_title}{(string.IsNullOrEmpty(a_args) ? "" : " with " + a_args)}");
+			return StartDirect(a_title, a_image, a_args, a_byPath, old, a_startTimeout ?? TimeSpan.FromMinutes(3), a_ct);
 		}
 		_log.Detail($"running {a_title} through Mod Organizer{(string.IsNullOrEmpty(a_args) ? "" : " with " + a_args)}");
 		var cmd = $"{Quote(Mo2.Exe)}{Instance} -p {Quote(ProfileName)} run {(a_byPath ? "" : "-e ")}{Quote(a_title)}" + (string.IsNullOrEmpty(a_args) ? "" : $" -a {Quote(a_args)}");
@@ -1419,8 +1502,23 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	{
 		EnsureSteam(a_ct);
 		Start(a_ct);
-		_log.Detail($"starting the game through Mod Organizer ({a_title})");
 		var startLimit = TimeSpan.FromMinutes(5);
+		if (Mo2.Vortex != null) {
+			_log.Detail($"starting the game ({a_title})");
+			using (StartDirect(a_title, Path.GetFileName(Mo2.Executable(a_title)?.Binary ?? a_title), null, false, [], startLimit, a_ct)) {
+			}
+			for (var sw = Stopwatch.StartNew(); sw.Elapsed < startLimit;) {
+				if (a_gamePid() is var up && up != 0) {
+					Started.Add(up);
+					return up;
+				}
+				if (a_ct.WaitHandle.WaitOne(Poll)) {
+					a_ct.ThrowIfCancellationRequested();
+				}
+			}
+			throw new StepFailedException($"the game did not start within {startLimit.TotalMinutes:0} minutes");
+		}
+		_log.Detail($"starting the game through Mod Organizer ({a_title})");
 		var pid = LaunchTool($"{Quote(Mo2.Exe)}{Instance} -p {Quote(ProfileName)} run -e {Quote(a_title)}", a_gamePid, startLimit, a_ct) ??
 			throw new StepFailedException($"the game did not start within {startLimit.TotalMinutes:0} minutes - is MO2's executable \"{a_title}\" right?");
 		// the run's own game: the only one it may close (a game the player starts is never touched)
@@ -1500,6 +1598,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	{
 		Start(a_ct);
 		var old = Procs.Pids(a_image).ToHashSet();
+		if (Mo2.Vortex != null) {
+			using var direct = StartDirect(a_program, a_image, a_args, true, old, TimeSpan.FromMinutes(1), a_ct);
+			return direct?.Id;
+		}
 		var cmd = $"{Quote(Mo2.Exe)}{Instance} -p {Quote(ProfileName)} run {Quote(a_program)} -a {Quote(a_args)}";
 		var pid = LaunchTool(cmd, () => FreshPid(a_image, old, IsMo2s), TimeSpan.FromMinutes(1), a_ct);
 		if (pid is { } p) {

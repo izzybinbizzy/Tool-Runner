@@ -63,12 +63,30 @@ public static class NewSetupDialog
 			System.Windows.Automation.AutomationProperties.SetName(a_edit, a_label);
 			stack.Children.Add(d);
 		}
-		Row(WindowWords.Word("Mod Organizer's program (ModOrganizer.exe)"), exe, browse);
+		Row(WindowWords.Word("The mod manager's program (ModOrganizer.exe or Vortex.exe)"), exe, browse);
 		Row(WindowWords.Word("MO2 instance"), instance);
 		Row(WindowWords.Word("Profile"), profile);
 		Row(WindowWords.Word("Setup name"), name);
 		Row(WindowWords.Word("Output mod names ({output} and {profile} are filled in)"), pattern);
 		stack.Children.Add(note);
+
+		// the program the instances below were read for
+		string? loaded = null;
+		// Vortex is asked through a small extension of this program's, put into Vortex's plugins folder on this press alone
+		var addVortex = new Button { Content = "Add to Vortex", Style = (Style)a_owner.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0),
+			Visibility = Visibility.Collapsed, ToolTip = "Puts Tool Runner's extension into Vortex, so a run can read, switch and deploy the mods there" };
+		addVortex.Click += (_, _) => {
+			try {
+				Vortex.Extension.Add(InstanceDir() ?? Vortex.DefaultData);
+				note.Text = WindowWords.Word("Added. Restart Vortex on Skyrim Special Edition, then pick its program here again.");
+				note.Foreground = Brushes2.Get("Muted");
+				loaded = null;
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) {
+				note.Text = e.Message;
+				note.Foreground = Brushes2.Get("Bad");
+			}
+		};
+		stack.Children.Add(addVortex);
 
 		// a step exists only for a tool Mod Organizer's list holds, so this comes before the setup is made
 		var findTools = new Button { Content = "Find the tools ...", Style = (Style)a_owner.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0),
@@ -92,16 +110,17 @@ public static class NewSetupDialog
 
 		// the instances this program can open: beside it (portable), and the global ones (filled again only for another program,
 		// so a picked instance and profile survive a click in and out of the box)
-		string? loaded = null;
 		void FillInstances()
 		{
 			loaded = Typed();
 			var list = new List<KeyValuePair<string, string?>>();
-			var dir = File.Exists(loaded) ? Path.GetDirectoryName(Path.GetFullPath(loaded)) : null;
+			var vortex = Vortex.Is(loaded);
+			addVortex.Visibility = vortex ? Visibility.Visible : Visibility.Collapsed;
+			var dir = !vortex && File.Exists(loaded) ? Path.GetDirectoryName(Path.GetFullPath(loaded)) : null;
 			if (dir != null && File.Exists(Path.Combine(dir, "ModOrganizer.ini"))) {
 				list.Add(new(WindowWords.Word("Portable (beside Mod Organizer)"), null));
 			}
-			list.AddRange(Mo2Instance.GlobalInstances().Select(d => new KeyValuePair<string, string?>(Path.GetFileName(d), d)));
+			list.AddRange(vortex ? [new("Vortex", null)] : Mo2Instance.GlobalInstances().Select(d => new KeyValuePair<string, string?>(Path.GetFileName(d), d)));
 			instance.ItemsSource = list;
 			instance.SelectedIndex = list.Count > 0 ? 0 : -1;
 			instance.IsEnabled = list.Count > 0;
@@ -172,7 +191,7 @@ public static class NewSetupDialog
 		};
 		instance.SelectionChanged += (_, _) => _ = Fill();
 		browse.Click += (_, _) => {
-			var d = new OpenFileDialog { Filter = "Mod Organizer|ModOrganizer.exe", Title = WindowWords.Word("Mod Organizer's program"), InitialDirectory = Pickers.Start() };
+			var d = new OpenFileDialog { Filter = "Mod Organizer, Vortex|ModOrganizer.exe;Vortex.exe", Title = WindowWords.Word("The mod manager's program (ModOrganizer.exe or Vortex.exe)"), InitialDirectory = Pickers.Start() };
 			if (d.ShowDialog(w) == true) {
 				exe.Text = d.FileName;
 				FillInstances();

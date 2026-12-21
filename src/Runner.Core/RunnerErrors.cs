@@ -254,6 +254,10 @@ public static class RunnerErrors
 			"Close Mod Organizer, check that its plugins folder (the data folder inside it) can be written, then run again from this step."),
 		E("TR-444", "ticks could not be read after its lists were read in", "With \"Keep MO2 open during a run\" on, Mod Organizer read its lists in again, and its ticks could not be read after that. Nothing says whether a change made in it just before was saved, so the step stopped before its next write to the profile (what earlier steps built stays).",
 			"The file the message names holds the ticks as they were before. Check them in Mod Organizer, set any that is missing, then run again from this step."),
+		E("TR-445", "Tool Runner's extension is not in Vortex|Tool Runner's extension in Vortex is missing|Vortex has not written its mod list|what Vortex wrote for Tool Runner does not read|Vortex manages no Skyrim|Vortex is not open|Vortex deploys by moving|that is in no mod of Vortex|Vortex has the profile", "With Vortex as the mod manager, a run reads the mods and switches them through Tool Runner's extension inside Vortex: Vortex must be open, on Skyrim Special Edition and the setup's profile, with that extension added.",
+			"Press Add to Vortex in New setup, restart Vortex, open it on Skyrim Special Edition and pick the profile the message names. Then press Check (F5)."),
+		E("TR-446", "Vortex refused|Vortex gave no answer for|Vortex did not switch", "Vortex did not carry out what the run asked of it (a mod or plugin switched, a deploy). It may show a question of its own that waits for an answer, or its deploy stopped on a file another program holds.",
+			"Look at Vortex: answer its question or its notice, deploy once by hand, then run again from this step."),
 		E("TR-438", "the disk is full", "A disk ran out of room while the program or a tool wrote to it.",
 			"Make room on the disk the message names, then go on where it stopped: run again from this step, or press the same button once more."),
 		E("TR-433", "no Generate button|worldspace list|worldspace ticks|no Start button|its last question has no|no usable|did not appear|closed before|closed when|window closed|did not start working when|did not start its patchers",
@@ -299,7 +303,9 @@ public static class RunnerErrors
 				ours = ours[..(cut + said.Length)];
 			}
 		}
-		return All.FirstOrDefault(e => e.Any.Any(a => ours.Contains(a, StringComparison.OrdinalIgnoreCase)));
+		Entry? Said(string a_words) => All.FirstOrDefault(e => e.Any.Any(a => a_words.Contains(a, StringComparison.OrdinalIgnoreCase)));
+		// (a message in a Vortex player's words is found by the words it was written in)
+		return Said(ours) ?? Said(ours.Replace("Vortex", "Mod Organizer", StringComparison.Ordinal));
 	}
 }
 
@@ -313,9 +319,9 @@ public static class Explain
 		var own = RunnerErrors.Find(a_text);
 		// what a tool itself said: its documented meaning (its author's own help) goes before the catalog's general words for it
 		if ((own == null || own.Code == RunnerErrors.ToolsOwnWords) && ToolErrors.Explain(a_step, a_text) is { } tool) {
-			return new Answer(null, tool.What, tool.Todo, tool.Help);
+			return new Answer(null, Vortex.Own(tool.What), Vortex.Own(tool.Todo), tool.Help);
 		}
-		return own == null ? null : new Answer(own.Code, own.What, own.Todo, null);
+		return own == null ? null : new Answer(own.Code, Vortex.Own(own.What), Vortex.Own(own.Todo), null);
 	}
 
 	// one refusal as lines for a person: what was found, then what to do (and nothing more when nobody knows better)

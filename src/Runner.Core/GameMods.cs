@@ -24,6 +24,9 @@ public static class GameStart
 			if (File.Exists(ow)) {
 				return ow;
 			}
+			if (a_profile.Mo2.Vortex is { } vortex) {
+				return vortex.Winning(a_rel);
+			}
 			_ticked ??= a_profile.TickedInOrder();
 			return _ticked.Select(m => Path.Combine(a_profile.Mo2.ModDir(m), a_rel)).FirstOrDefault(File.Exists);
 		}

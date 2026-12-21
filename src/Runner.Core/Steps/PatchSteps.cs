@@ -395,7 +395,12 @@ public sealed class PgPatcherStep : IStep
 					game["dir"] = a_ctx.Mo2.GameDir;
 				}
 				if (conf["params"]?["modmanager"] is JsonObject manager && manager.ContainsKey("mo2instancedir")) {
-					manager["mo2instancedir"] = Path.GetDirectoryName(a_ctx.Mo2.IniPath)!;
+					if (a_ctx.Mo2.Vortex != null) {
+						// (it reads Vortex's own record of the deploy)
+						manager["type"] = "Vortex";
+					} else {
+						manager["mo2instancedir"] = Path.GetDirectoryName(a_ctx.Mo2.IniPath)!;
+					}
 				}
 				// the PGLite route: its mode follows PGLite's tick (a player who asked to be stopped on a mismatch is, in Check)
 				if (!a_s.Bool("pglite_check", false) && conf["params"] is JsonObject pars) {
@@ -530,7 +535,7 @@ public sealed class SynthesisStep : IStep
 				var grown = new GrowingText { KeepAll = false };
 				var said = new LogDigest();
 				Waits.Tool(a_ctx, Key, proc, a_s.Deadline(90), () => {
-					var fresh = new[] { espOw, espMod }.FirstOrDefault(p => File.Exists(p) && File.GetLastWriteTimeUtc(p) > t0);
+					var fresh = a_ctx.Mo2.ToolWrites("Synthesis.esp").Append(espMod).FirstOrDefault(p => File.Exists(p) && File.GetLastWriteTimeUtc(p) > t0);
 					if (fresh != null && DateTime.UtcNow - File.GetLastWriteTimeUtc(fresh) > TimeSpan.FromSeconds(20)) {
 						return Waits.Poll.Done;
 					}

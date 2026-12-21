@@ -23,9 +23,11 @@ public static partial class SystemChecks
 			}
 		}
 		var self = SelfAdmin();
-		Guard("how Mod Organizer runs", () => self ? Admin(true, false, false) : Admin(false, Mo2Unreadable(a_mo2), false));
-		Guard("whether Mod Organizer is set to run as administrator", () => self ? [] : Admin(false, false, AdminFlagged(a_mo2.Exe)));
-		Guard("for another Mod Organizer", () => OtherMo2(Mo2Paths(), a_mo2.Exe));
+		if (a_mo2.Vortex == null) {
+			Guard("how Mod Organizer runs", () => self ? Admin(true, false, false) : Admin(false, Mo2Unreadable(a_mo2), false));
+			Guard("whether Mod Organizer is set to run as administrator", () => self ? [] : Admin(false, false, AdminFlagged(a_mo2.Exe)));
+			Guard("for another Mod Organizer", () => OtherMo2(Mo2Paths(), a_mo2.Exe));
+		}
 		Guard("the plugin limit", () => PluginLimit(CountPlugins(a_profile)));
 		Guard("the output plugins' places", () => PluginPlaces.Check(a_profile.ActivePlugins()));
 		Guard("whether Windows waits to restart", () => Power(RestartPending(), null));

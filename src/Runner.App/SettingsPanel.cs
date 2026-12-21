@@ -527,7 +527,8 @@ public static class SettingsPanel
 		work["diskForecastStops"] ??= true;
 		Field(runPage, apply, "Do not start a run that will not fit on the disk (off: warn only)", work, "diskForecastStops", JsonValueKind.True);
 		work["keepMo2Open"] ??= false;
-		Field(runPage, apply, "Keep MO2 open during a run (fewer restarts; needs the MO2 Tools menu entry)", work, "keepMo2Open", JsonValueKind.True);
+		// (Vortex always stays open)
+		if (!Vortex.Spoken) Field(runPage, apply, "Keep MO2 open during a run (fewer restarts; needs the MO2 Tools menu entry)", work, "keepMo2Open", JsonValueKind.True);
 
 		// ---- Backups: only the last few runs' kept, as a zip, their size and a clean-up
 		work["keepBackups"] ??= 5;
@@ -734,7 +735,8 @@ public static class SettingsPanel
 		// the program in Mod Organizer's Tools menu
 		// (Mod Organizer's ini and its plugins folder are read off the window's thread, as the rest of Settings reads the disk: the
 		// heading, its note and the button stand at once, and are filled in once the read is back)
-		if (a_vm.Setup is { } menuSetup && Environment.ProcessPath is { } program) {
+		// (Vortex has no such menu)
+		if (a_vm.Setup is { } menuSetup && !Vortex.Is(menuSetup.Mo2Exe) && Environment.ProcessPath is { } program) {
 			Head("MO2 TOOLS MENU");
 			var menuNote = new TextBlock { Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
 				Text = WindowWords.Word("An entry in Mod Organizer's Tools menu that opens this program on the profile Mod Organizer shows. It is one small file in Mod Organizer's plugins folder.") };

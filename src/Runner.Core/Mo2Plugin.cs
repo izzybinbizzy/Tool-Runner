@@ -37,7 +37,7 @@ public static class Mo2MenuEntry
 	}
 
 	// the entry under the program's name now: an older name's entry cannot answer this version (its data folder is another)
-	public static bool Present(Mo2Instance a_mo2) => File.Exists(There(a_mo2));
+	public static bool Present(Mo2Instance a_mo2) => a_mo2.Vortex == null && File.Exists(There(a_mo2));
 }
 
 // A run closes and starts Mod Organizer about 13 times (about 6 minutes). With this option on it stays open: the order files are written

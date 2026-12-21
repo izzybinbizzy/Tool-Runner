@@ -29,7 +29,7 @@ public sealed class StepRecord
 	public StepState State { get; set; }
 	public DateTime? Started { get; set; }
 	public DateTime? Ended { get; set; }
-	public string Note { get; set; } = "";
+	public string Note { get; set => field = Vortex.Own(value); } = "";
 	public string Activity { get; set; } = "";
 	public double? Progress { get; set; }
 	// the mod this run's step builds into (null: a step with no output mod)
@@ -129,7 +129,7 @@ public sealed class Journal
 	public DateTime Started { get; set; }
 	public DateTime? Ended { get; set; }
 	public RunState State { get; set; }
-	public string Verdict { get; set; } = "";
+	public string Verdict { get; set => field = Vortex.Is(Mo2Exe) ? Vortex.Words(value) : value; } = "";
 	public string? ResumeFrom { get; set; }
 	public bool StopAfterStep { get; set; }
 	public List<StepRecord> Steps { get; set; } = [];

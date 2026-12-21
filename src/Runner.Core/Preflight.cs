@@ -57,6 +57,12 @@ public static class Preflight
 
 	public static List<Issue> Run(Setup a_setup, Mo2Instance a_mo2, IReadOnlyList<string> a_steps)
 	{
+		var found = Look(a_setup, a_mo2, a_steps);
+		return a_mo2.Vortex is not { } vortex ? found : [.. vortex.Check(a_setup.Profile, a_steps), .. found.Select(i => i with { Text = Vortex.Words(i.Text) })];
+	}
+
+	static List<Issue> Look(Setup a_setup, Mo2Instance a_mo2, IReadOnlyList<string> a_steps)
+	{
 		var outList = new List<Issue>();
 		// steps an older version had (or a name this program never knew): left out, and said - here, so F5, the window's check, the
 		// check command and a start all say it

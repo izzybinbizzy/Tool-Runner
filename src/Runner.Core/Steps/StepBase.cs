@@ -435,7 +435,11 @@ public static class StepKit
 	}
 
 	// a tool left open keeps MO2 locked: its windows asked to close, then the process tree ended (by PID)
-	public static void CloseTool(RunContext a_ctx, string? a_image) => CloseTool(a_ctx.Control, a_image, a_ctx.Log);
+	public static void CloseTool(RunContext a_ctx, string? a_image)
+	{
+		CloseTool(a_ctx.Control, a_image, a_ctx.Log);
+		a_ctx.Control.ToolEnded();
+	}
 
 	// the processes of this image that this run started, and the children of them (a packed program runs its window in a child
 	// - also one whose launcher has ended since: StartedSet.Sweep keeps it on record)

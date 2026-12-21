@@ -1,0 +1,174 @@
+// Tool Runner's extension inside Vortex. Author: izzydoingit. GPL-3.0-or-later.
+//
+// It keeps "state.json" in the "tool runner" folder of Vortex's app data: the active game and profile, its mods, its tools and
+// where they are, written again whenever one of them changes. And it answers Tool Runner there: "ask <id>.txt" holds one
+// question, "done <id>.txt" gets its answer.
+//   mod 1 <id> / mod 0 <id>          a mod switched in the active profile               "ok"
+//   plugin 1 <file> / plugin 0 <file>  a plugin switched                                "ok"
+//   deploy                           the active profile deployed                        "deployed", else the reason
+//   add <folder>                     an output mod made for that folder of the staging folder   "added <id>"
+// Nothing goes on the network.
+
+const fs = require('fs');
+const path = require('path');
+const { actions, selectors, util } = require('vortex-api');
+
+const GAME = 'skyrimse';
+
+function folderOf() {
+  return path.join(util.getVortexPath('appData'), 'tool runner');
+}
+
+function writeWhole(file, text) {
+  fs.writeFileSync(file + '.part', text, 'utf8');
+  fs.renameSync(file + '.part', file);
+}
+
+function pluginsTxt(store) {
+  const name = { gog: 'Skyrim Special Edition GOG', epic: 'Skyrim Special Edition EPIC' }[store] || 'Skyrim Special Edition';
+  return path.join(util.getVortexPath('localAppData'), name, 'plugins.txt');
+}
+
+// what Tool Runner reads (null while Vortex manages another game, or none)
+async function stateOf(api) {
+  const state = api.getState();
+  const profile = selectors.activeProfile(state);
+  if (selectors.activeGameId(state) !== GAME || !profile) {
+    return null;
+  }
+  const found = (state.settings.gameMode.discovered || {})[GAME] || {};
+  const mods = (state.persistent.mods || {})[GAME] || {};
+  const downloads = Object.values(state.persistent.downloads.files || {});
+  // the mods as Vortex deploys them: a later one's file wins (a circle in the rules leaves them unsorted)
+  let ids = Object.keys(mods).filter((id) => mods[id].state === 'installed');
+  try {
+    ids = (await util.sortMods(GAME, ids.map((id) => mods[id]), api)).map((mod) => mod.id);
+  } catch (err) {
+    // the order they are listed in stays
+  }
+  return {
+    game: GAME,
+    gameDir: found.path || '',
+    profile: profile.name,
+    staging: selectors.installPathForGame(state, GAME),
+    downloads: selectors.downloadPathForGame(state, GAME),
+    downloading: downloads.filter((d) => d.state === 'started' || d.state === 'finalizing').length,
+    pluginsTxt: pluginsTxt(found.store),
+    mods: ids.map((id) => ({
+      id,
+      folder: mods[id].installationPath || '',
+      name: util.renderModName(mods[id]),
+      on: !!util.getSafe(profile, ['modState', id, 'enabled'], false),
+    })),
+    tools: Object.values(found.tools || {}).filter((t) => t && t.path).map((t) => ({
+      name: t.name || path.basename(t.path, '.exe'), path: t.path, args: (t.parameters || []).join(' '),
+    })),
+  };
+}
+
+function deploy(api) {
+  return new Promise((resolve) => {
+    // (as a deploy pressed by hand: Vortex's own question before an automatic one is not asked)
+    api.events.emit('deploy-mods', (err) => resolve(err ? 'not deployed: ' + (err.message || String(err)) : 'deployed'),
+      undefined, undefined, { manual: true });
+  });
+}
+
+async function answer(api, question) {
+  const state = api.getState();
+  const profile = selectors.activeProfile(state);
+  if (selectors.activeGameId(state) !== GAME || !profile) {
+    return 'Vortex does not manage Skyrim Special Edition right now';
+  }
+  const [what, ...rest] = question.trim().split(' ');
+  if (what === 'deploy') {
+    return deploy(api);
+  }
+  if (what === 'add') {
+    const name = rest.join(' ');
+    const mods = (state.persistent.mods || {})[GAME] || {};
+    const there = Object.keys(mods).find((id) => (mods[id].installationPath || '').toLowerCase() === name.toLowerCase());
+    if (there) {
+      return 'added ' + there;
+    }
+    fs.mkdirSync(path.join(selectors.installPathForGame(state, GAME), name), { recursive: true });
+    await util.toPromise((cb) => api.events.emit('create-mod', GAME, {
+      id: name, state: 'installed', type: '', installationPath: name,
+      attributes: { name, author: 'Tool Runner', installTime: new Date().toISOString() },
+    }, cb));
+    return 'added ' + name;
+  }
+  const on = rest[0] === '1';
+  const id = rest.slice(1).join(' ');
+  if (what === 'mod' && id) {
+    if (!((state.persistent.mods || {})[GAME] || {})[id]) {
+      return 'no such mod';
+    }
+    api.store.dispatch(actions.setModEnabled(profile.id, id, on));
+    return 'ok';
+  }
+  if (what === 'plugin' && id) {
+    // (an action of Vortex's own plugin extension, which gives other extensions no function for it)
+    api.store.dispatch({ type: 'SET_PLUGIN_ENABLED', payload: { pluginName: id, enabled: on } });
+    return 'ok';
+  }
+  return 'unknown question';
+}
+
+function init(context) {
+  context.once(() => {
+    const api = context.api;
+    const folder = folderOf();
+    fs.mkdirSync(folder, { recursive: true });
+    let last = '';
+    const keep = async () => {
+      try {
+        const now = await stateOf(api);
+        const text = now === null ? '' : JSON.stringify(now, null, 1);
+        if (text !== last && text !== '') {
+          writeWhole(path.join(folder, 'state.json'), text);
+          last = text;
+        }
+      } catch (err) {
+        api.sendNotification({ type: 'warning', id: 'tool-runner-state', message: 'Tool Runner could not be told of the mod list: ' + err.message });
+      }
+    };
+    const soon = new util.Debouncer(keep, 300);
+    for (const at of [['persistent', 'profiles'], ['persistent', 'mods', GAME], ['settings', 'profiles'], ['settings', 'gameMode', 'discovered', GAME],
+      ['persistent', 'downloads', 'files']]) {
+      api.onStateChange(at, () => soon.schedule());
+    }
+    api.events.on('gamemode-activated', () => soon.schedule());
+    keep().catch(() => undefined);
+
+    const busy = new Set();
+    const look = async () => {
+      const asks = fs.readdirSync(folder).filter((n) => /^ask \w+\.txt$/.test(n) && !busy.has(n));
+      for (const n of asks) {
+        busy.add(n);
+        try {
+          const question = fs.readFileSync(path.join(folder, n), 'utf8');
+          fs.unlinkSync(path.join(folder, n));
+          let said;
+          try {
+            said = await answer(api, question);
+          } catch (err) {
+            said = 'failed: ' + err.message;
+          }
+          // (the lists first: whoever hears the answer reads them next)
+          await keep();
+          writeWhole(path.join(folder, n.replace(/^ask /, 'done ')), said + '\n');
+        } catch (err) {
+          // the question went back, or is still being written: the next notice of the folder finds it
+        } finally {
+          busy.delete(n);
+        }
+      }
+    };
+    fs.watch(folder, () => { look().catch(() => undefined); });
+    look().catch(() => undefined);
+  });
+  return true;
+}
+
+module.exports = { default: init };

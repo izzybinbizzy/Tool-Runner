@@ -203,7 +203,7 @@ public static class Cli
 	static int ShareCmd(string[] a_args)
 	{
 		var file = Opt(a_args, "--setup") ?? throw new ArgumentException("--setup <file> is needed");
-		var setup = Named(() => Setup.Load(Path.GetFullPath(file)));
+		var setup = Loaded(Path.GetFullPath(file));
 		var (outFile, removed) = SetupShare.Write(setup, Opt(a_args, "--out") is { } o ? Path.GetFullPath(o) : Path.Combine(AppPaths.Data, "Shared setups"), MainWindow.AppVersion);
 		Console.WriteLine($"shared copy: {outFile}");
 		foreach (var r in removed) {
@@ -313,7 +313,7 @@ public static class Cli
 
 	static int Check(string[] a_args)
 	{
-		var setup = Named(() => Setup.Load(SetupArg(a_args)));
+		var setup = Loaded(SetupArg(a_args));
 		var mo2 = Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance);
 		var issues = Preflight.Whole(setup, mo2);
 		var ready = !issues.Any(i => i.Blocking);
@@ -377,7 +377,7 @@ public static class Cli
 
 	static int Preview(string[] a_args)
 	{
-		var setup = Named(() => Setup.Load(SetupArg(a_args)));
+		var setup = Loaded(SetupArg(a_args));
 		var mo2 = Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance);
 		var usual = Engine.UsualTimes(setup.File);
 		var p = RunPreview.Build(setup, mo2, Runner.Plan(setup, Opt(a_args, "--only"), Opt(a_args, "--from"), Opt(a_args, "--until")), DryRun.LastOf(setup, mo2, AppPaths.Data));
@@ -392,7 +392,7 @@ public static class Cli
 
 	static int Lod(string[] a_args)
 	{
-		var setup = Named(() => Setup.Load(SetupArg(a_args)));
+		var setup = Loaded(SetupArg(a_args));
 		var step = Opt(a_args, "--step") ?? throw new ArgumentException("--step <step> is needed (grass, texgen, dyndolod, treelodgen, xlodgen, anvillod)");
 		if (!LodGuide.Applies(step)) {
 			throw new ArgumentException($"\"{step}\" is not a LOD step");
@@ -413,7 +413,7 @@ public static class Cli
 	// --look notes what changed since the last look first (refused while a run goes: its changes would read as made outside it)
 	static int Changes(string[] a_args)
 	{
-		var setup = Named(() => Setup.Load(SetupArg(a_args)));
+		var setup = Loaded(SetupArg(a_args));
 		var mo2 = Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance);
 		var dir = Mo2Changes.Dir(AppPaths.Data, mo2);
 		int? looked = null;
@@ -454,7 +454,15 @@ public static class Cli
 		return problems.Count == 0 ? 0 : 1;
 	}
 
-	// the first-start helper: tools --mo2 <ModOrganizer.exe> [--instance <folder>] [--add]
+	// a setup of a command, whose mod manager every message then names
+	static Setup Loaded(string a_file)
+	{
+		var setup = Named(() => Setup.Load(a_file));
+		Vortex.Spoken = Vortex.Is(setup.Mo2Exe);
+		return setup;
+	}
+
+	// the first-start helper: tools --mo2 <ModOrganizer.exe or Vortex.exe> [--instance <folder>] [--add]
 	static int ToolsCmd(string[] a_args)
 	{
 		if (Opt(a_args, "--mo2") is not { } exe) {

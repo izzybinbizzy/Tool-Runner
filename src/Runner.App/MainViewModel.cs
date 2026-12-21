@@ -218,7 +218,15 @@ public sealed partial class MainViewModel : Observable
 
 	// the button under the steps and the right-click entry: what pressing it does for the selected step
 	public string UseOldLabel => WindowWords.Word(SelectedStep?.UsesOld == true ? "Build it a_gain" : "Use o_ld output");
-	public bool Mo2Open { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(Mo2Text)); } }
+	public bool Mo2Open { get; set { if (Set(ref field, value)) Mo2Shown(); } }
+	// its light: a run closes Mod Organizer, and needs Vortex open
+	public bool Mo2Warns => Mo2Open != Vortex.Spoken;
+
+	void Mo2Shown()
+	{
+		OnPropertyChanged(nameof(Mo2Text));
+		OnPropertyChanged(nameof(Mo2Warns));
+	}
 	public bool GameRunning { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(GameText)); } }
 	public string Mo2Text => WindowWords.Word(Mo2Open ? "Mod Organizer open" : "Mod Organizer closed");
 	public string GameText => WindowWords.Word(GameRunning ? "Skyrim running" : "Skyrim not running");
@@ -273,6 +281,7 @@ public sealed partial class MainViewModel : Observable
 		RingChanged();
 		_ = LoadPlan();
 		OnPropertyChanged(nameof(Mo2Open));
+		OnPropertyChanged(nameof(Mo2Warns));
 		OnPropertyChanged(nameof(GameRunning));
 		OnPropertyChanged(nameof(CloseKind));
 		Guide = [.. Guide];
@@ -521,7 +530,7 @@ public sealed partial class MainViewModel : Observable
 	Task RunRestore() => Restore();
 	Task RunCheck() => Check();
 
-	public Setup? Setup { get; private set { field = value; ++_setupEdits; OnPropertyChanged(nameof(CanStart)); OnPropertyChanged(nameof(CanRun)); OnPropertyChanged(nameof(NewGame)); } }
+	public Setup? Setup { get; private set { field = value; if (value != null) { WindowWords.Speak(value.Mo2Exe); Mo2Shown(); } ++_setupEdits; OnPropertyChanged(nameof(CanStart)); OnPropertyChanged(nameof(CanRun)); OnPropertyChanged(nameof(NewGame)); } }
 	// Counts every change to the setup shown: another one picked or read again, and each change saved into it (a step
 	// switched, moved, set to use its old output, its settings). What a check found for the setup as it was before the
 	// change is not shown as the findings of the setup as it is now
@@ -1201,19 +1210,19 @@ public sealed partial class MainViewModel : Observable
 	{
 		// the kind first: a screen reader hears the message as soon as it changes, and its urgency comes from the kind
 		MessageKind = a_kind;
-		Message = a_text;
+		Message = Vortex.Own(a_text);
 	}
 
 	// ---------------------------------------------------------------- the live view
 	bool _polling, _pollAgain;
 
-	// Mod Organizer, then the game's images: one look at the process list answers both
-	static readonly string[] Watched = ["ModOrganizer.exe", .. Mo2Control.GameImages];
+	// the mod managers, then the game's images: one look at the process list answers both
+	static readonly string[] Watched = ["ModOrganizer.exe", Vortex.Program, .. Mo2Control.GameImages];
 
 	static (bool Mo2, bool Game) Seen()
 	{
 		var up = Procs.Running(Watched);
-		return (up[0], up.AsSpan(1).Contains(true));
+		return (up[Vortex.Spoken ? 1 : 0], up.AsSpan(2).Contains(true));
 	}
 
 	// what shows is made up (the off-screen pictures) or the window is closed: a look still on its way changes nothing

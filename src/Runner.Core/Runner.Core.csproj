@@ -16,6 +16,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="AddOn\menu.py" LogicalName="MenuEntry" />
+    <EmbeddedResource Include="AddOn\vortex\index.js" LogicalName="VortexIndex" />
+    <EmbeddedResource Include="AddOn\vortex\info.json" LogicalName="VortexInfo" />
   </ItemGroup>
 
 </Project>

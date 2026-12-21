@@ -1427,6 +1427,7 @@ public static partial class InGame
 			Thread.Sleep(500);
 		}
 		a_ctx.Log.Detail(Gone(g) ? "the game is closed" : "the game is closing - it has not let go yet, and Mod Organizer's close waits for it");
+		a_ctx.Control.ToolEnded();
 	}
 
 	// has this very process ended? (one Windows no longer lets us ask about is gone)

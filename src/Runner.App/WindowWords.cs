@@ -84,7 +84,33 @@ public static class WindowWords
 	}
 
 	// a text the code shows in a list (not one the window's walk reaches) in the language in use
-	public static string Word(string a_english) => s_words.TryGetValue(a_english, out var w) ? w : a_english;
+	public static string Word(string a_english) => Own(s_words.TryGetValue(a_english, out var w) ? w : a_english);
+
+	// the texts shown with the setup's own mod manager in them, by what is shown: another setup's window reads them as they were
+	static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> s_own = new(StringComparer.Ordinal);
+
+	static string Own(string a_text)
+	{
+		var shown = Vortex.Own(a_text);
+		if (shown != a_text) {
+			s_own[shown] = a_text;
+		}
+		return shown;
+	}
+
+	// the setup in use is of this mod manager: every open window's texts say so
+	public static void Speak(string a_mo2Exe)
+	{
+		if (Vortex.Spoken == Vortex.Is(a_mo2Exe)) {
+			return;
+		}
+		Vortex.Spoken = !Vortex.Spoken;
+		if (Application.Current is { } app) {
+			foreach (var w in app.Windows.OfType<Window>()) {
+				Tree(w);
+			}
+		}
+	}
 
 	// a text with names put into it ("Run only {0}"): the language's own form of it, the names as they are; a translation whose
 	// places do not fit falls back to the English form
@@ -217,8 +243,9 @@ public static class WindowWords
 		// written only where a translation differs: a value set here would end a theme's resource, a style's value or a text's inlines
 		void Do(string a_text, Action<string> a_set)
 		{
-			a_seen?.Invoke(s_english.GetValueOrDefault(a_text, a_text));
-			if (s_words.TryGetValue(a_text, out var word) && word != a_text) {
+			var text = s_own.GetValueOrDefault(a_text, a_text);
+			a_seen?.Invoke(s_english.GetValueOrDefault(text, text));
+			if (Own(s_words.GetValueOrDefault(text, text)) is var word && word != a_text) {
 				a_set(word);
 			}
 		}
@@ -276,7 +303,7 @@ public static class WindowWords
 
 	public static void Tree(DependencyObject a_root)
 	{
-		if (s_words.Count > 0) {
+		if (s_words.Count > 0 || Vortex.Spoken || !s_own.IsEmpty) {
 			Walk(a_root, null);
 		}
 	}

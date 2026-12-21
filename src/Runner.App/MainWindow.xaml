@@ -484,7 +484,7 @@
       <DockPanel>
         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,24,0">
           <TextBlock Margin="0,0,18,0" AutomationProperties.Name="{Binding Mo2Text}">
-            <Run Text="●" Foreground="{Binding Mo2Open, Converter={StaticResource StateBrush}, ConverterParameter=warn}"/>
+            <Run Text="●" Foreground="{Binding Mo2Warns, Converter={StaticResource StateBrush}, ConverterParameter=warn}"/>
             <Run Text="{Binding Mo2Text, Mode=OneWay}" Foreground="{DynamicResource Text}"/>
           </TextBlock>
           <TextBlock Margin="0,0,18,0" AutomationProperties.Name="{Binding GameText}">

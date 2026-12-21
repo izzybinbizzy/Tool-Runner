@@ -32,6 +32,12 @@ public sealed partial class Mo2Instance
 	// the parts of Root Builder that put files into the game folder, by the names Mod Organizer's plugin list keeps them under
 	static readonly string[] RootBuilderParts = ["RootBuilder", "RootBuilder Autobuild", "RootBuilder Build Tool"];
 	public IReadOnlyList<Mo2Executable> Executables { get; }
+	// the setup's mod manager is Vortex: this instance is the folder kept level with it (Vortex.cs). Null for Mod Organizer
+	public Vortex? Vortex { get; private init; }
+
+	// where a tool that is still open may have written a file of the game's Data folder: the overwrite, with Vortex Data itself
+	public IEnumerable<string> ToolWrites(string a_rel) =>
+		Vortex == null ? [Path.Combine(OverwriteDir, a_rel)] : [Path.Combine(OverwriteDir, a_rel), Path.Combine(GameDir, "Data", a_rel)];
 
 	Mo2Instance(string a_exe, string a_ini, Dictionary<string, Dictionary<string, string>> a_sections)
 	{
@@ -138,12 +144,16 @@ public sealed partial class Mo2Instance
 		Directory.Exists(ProfilesDir) ? Directory.GetDirectories(ProfilesDir).Select(Path.GetFileName).OfType<string>().Order() : [];
 
 	// The instance of ModOrganizer.exe: the instance folder the setup names (a_instanceDir); with none named, a ModOrganizer.ini
-	// beside the exe (portable)
+	// beside the exe (portable). For a Vortex.exe a_instanceDir is Vortex's data folder (none named: its usual one)
 	public static Mo2Instance Load(string a_mo2Exe, string? a_instanceDir = null)
 	{
 		if (!File.Exists(a_mo2Exe)) {
 			// (a setup just brought in names none yet)
 			throw new FileNotFoundException(string.IsNullOrWhiteSpace(a_mo2Exe) ? "Mod Organizer's program is not set in this setup" : "Mod Organizer was not found at " + a_mo2Exe);
+		}
+		if (Vortex.Is(a_mo2Exe)) {
+			var (vortex, own) = Vortex.Open(a_instanceDir);
+			return new Mo2Instance(Path.GetFullPath(a_mo2Exe), own, ReadQtIni(Files.ReadSharedText(own))) { Vortex = vortex };
 		}
 		var exeDir = Path.GetDirectoryName(Path.GetFullPath(a_mo2Exe))!;
 		string? ini = null;

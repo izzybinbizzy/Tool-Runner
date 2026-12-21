@@ -32,6 +32,9 @@ public sealed class RunLog : IDisposable
 
 	volatile EchoQueue? _echo;
 
+	// each line's words turned to the player's own mod manager (null: as they are written)
+	public Func<string, string>? Words { get; set; }
+
 	// how long the end of a run waits for the lines still on their way to the command line
 	public static TimeSpan EchoWait { get; set; } = TimeSpan.FromSeconds(5);
 
@@ -203,6 +206,7 @@ public sealed class RunLog : IDisposable
 
 	public void Say(string a_text, Level a_level = Level.Info)
 	{
+		a_text = Words?.Invoke(a_text) ?? a_text;
 		var line = $"{DateTime.Now.ToString("HH:mm:ss", InvariantCulture)}  {(a_level == Level.Detail ? "  " : "")}{MarkOf(a_level)}{a_text}";
 		lock (_gate) {
 			Write(false, line);
@@ -222,6 +226,7 @@ public sealed class RunLog : IDisposable
 	// warning or a failure, so the window colors both the same way
 	public void Simple(string a_text, Level a_level = Level.Info)
 	{
+		a_text = Words?.Invoke(a_text) ?? a_text;
 		lock (_gate) {
 			Write(true, $"{DateTime.Now.ToString("HH:mm", InvariantCulture)}  {MarkOf(a_level)}{a_text}");
 		}

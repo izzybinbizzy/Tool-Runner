@@ -1740,6 +1740,7 @@ public static class Runner
 		}
 		// (the setup's own plugin places; a Stop is often why this put-back runs: it never ends the wait for Mod Organizer here)
 		ApplyAfter(a_ctx, CancellationToken.None);
+		a_ctx.Control.HandBack();
 	}
 
 	// A mod that stood in the mods folder with no line in the mod list got one from the run before its first step (EnsureMod,
@@ -1829,7 +1830,7 @@ public static class Runner
 			return Mo2Instance.Load(a_setup.Mo2Exe, a_setup.Mo2Instance);
 		}
 		var instance = string.IsNullOrWhiteSpace(a_j.Mo2Instance) ? null : a_j.Mo2Instance;
-		if (!File.Exists(a_j.Mo2Exe) || instance != null && !File.Exists(Path.Combine(instance, "ModOrganizer.ini"))) {
+		if (!File.Exists(a_j.Mo2Exe) || instance != null && !File.Exists(Path.Combine(instance, Vortex.MarkOf(a_j.Mo2Exe)))) {
 			throw new IOException($"the Mod Organizer this run worked in is no longer where its record says ({a_j.Mo2Exe}{(instance != null ? ", instance " + instance : "")}) - " +
 				"put it back there to put the run's profile back; another Mod Organizer's profile is never written in its place");
 		}
@@ -2098,6 +2099,7 @@ public static class Runner
 			if (ctx.MarksLeft.Count > 0) {
 				throw new IOException(string.Join(", ", MarksLeftWords(ctx.MarksLeft)) + " could not be set again");
 			}
+			control.HandBack();
 		} catch (Exception e) {
 			log.Error("undo failed: " + Plain(e));
 			var left = a_j.Undoing ? "it stopped half way, and nothing new starts until it is undone again: what moved is on record, its files are in the run's backup" : "nothing was changed";

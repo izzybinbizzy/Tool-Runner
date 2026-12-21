@@ -5,7 +5,10 @@ namespace ToolRunner;
 // in the window, the last lines of the simple log, and what the command line prints after a run.
 public sealed class RunSummary
 {
-	public sealed record Row(string Label, string Text);
+	public sealed record Row(string Label, string Text)
+	{
+		public string Text { get; init; } = Vortex.Own(Text);
+	}
 
 	public string Title { get; private init; } = "";
 	// good, warn or bad: how the window colors the title

@@ -180,7 +180,8 @@ public static class ToolFinder
 				return Procs.ExePath(p);
 			}
 		}).ToList().Any(p => p == null || Files.SamePath(p, a_mo2.Exe));
-		if (running) {
+		// (with Vortex the list is this program's own)
+		if (running && a_mo2.Vortex == null) {
 			throw new Mo2BusyException("close Mod Organizer first - it writes this list when it closes (one started as administrator counts too, its path cannot be read)");
 		}
 		var taken = a_mo2.Executables.Select(e => e.Title).ToHashSet(StringComparer.OrdinalIgnoreCase);
