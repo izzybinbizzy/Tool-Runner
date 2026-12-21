@@ -698,14 +698,24 @@ public partial class App : Application
 		Save("7h what a setup starts", startsBox);
 		startsBox.Close();
 		// New setup as it opens, with its Import button
-		var newBox = NewSetupDialog.Build(w, (_, _) => { });
-		newBox.ShowActivated = false;
-		newBox.WindowStartupLocation = WindowStartupLocation.Manual;
-		newBox.Left = -30000;
-		newBox.Top = -30000;
-		newBox.Show();
-		Pump(newBox, 600);
-		Save("9f new setup", newBox);
+		Window NewBox(string a_name, (string Exe, string? Instance, string Profile)? a_for)
+		{
+			var box = NewSetupDialog.Build(w, (_, _) => { }, a_for);
+			box.ShowActivated = false;
+			box.WindowStartupLocation = WindowStartupLocation.Manual;
+			box.Left = -30000;
+			box.Top = -30000;
+			box.Show();
+			Pump(box, 600);
+			Save(a_name, box);
+			return box;
+		}
+		// the same with a Vortex picked that has no extension of this program's yet (a made-up one)
+		var noVortex = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "Tool Runner picture " + Guid.NewGuid().ToString("N")[..8])).FullName;
+		File.WriteAllText(Path.Combine(noVortex, "Vortex.exe"), "");
+		NewBox("9g new setup, Vortex", (Path.Combine(noVortex, "Vortex.exe"), noVortex, "")).Close();
+		Directory.Delete(noVortex, true);
+		var newBox = NewBox("9f new setup", null);
 		newBox.Close();
 		// the window in a shipped language whose words run long: nothing may be cut off or overlap. Taken last: the labels it
 		// sets stay German, and no English picture or window word may come after it

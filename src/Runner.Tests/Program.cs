@@ -7579,6 +7579,8 @@ public static class Program
 	static void T_VortexWordsLeavePathsAlone()
 	{
 		Equal("close Vortex first (Vortex's list, Vortex.exe)", Vortex.Words("close Mod Organizer first (MO2's list, ModOrganizer.exe)"), "the words");
+		Equal("the program (ModOrganizer.exe or Vortex.exe)", Vortex.Words("the program (ModOrganizer.exe or Vortex.exe)"), "one that names both");
+		Equal("it is not in Vortex's dashboard", Vortex.Words("it is not in Mod Organizer's Executables list"), "where Vortex keeps its tools");
 		foreach (var path in new[] { @"C:\Games\MO2\mods\A", @"C:\Mod Organizer 2\ModOrganizer.exe", @"D:\Mod Organizer\x.txt", "D:/MO2/x", "SOMO2 MO2x" }) {
 			Equal(path, Vortex.Words(path), "a path");
 		}

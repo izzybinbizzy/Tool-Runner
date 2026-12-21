@@ -116,6 +116,15 @@ public static class NewSetupDialog
 			var list = new List<KeyValuePair<string, string?>>();
 			var vortex = Vortex.Is(loaded);
 			addVortex.Visibility = vortex ? Visibility.Visible : Visibility.Collapsed;
+			// the box's own words name the mod manager picked (kept in the Tag as they were, for another one picked after)
+			foreach (var t in stack.Children.OfType<TextBlock>().Where(t => t != note)) {
+				if (vortex && t.Tag == null) {
+					t.Tag = WindowWords.Word(t.Text);
+					t.Text = Vortex.Words((string)t.Tag);
+				} else if (!vortex && t.Tag is string was) {
+					(t.Text, t.Tag) = (was, null);
+				}
+			}
 			var dir = !vortex && File.Exists(loaded) ? Path.GetDirectoryName(Path.GetFullPath(loaded)) : null;
 			if (dir != null && File.Exists(Path.Combine(dir, "ModOrganizer.ini"))) {
 				list.Add(new(WindowWords.Word("Portable (beside Mod Organizer)"), null));

@@ -46,7 +46,8 @@ public sealed partial class Vortex
 	// a message of this program about the mod manager, for a player whose mod manager is Vortex
 	// (a folder or file of that name in a path stays as it is)
 	public static string Words(string a_text) => a_text.Contains("ModOrganizer.exe", StringComparison.Ordinal) || a_text.Contains("Mod Organizer", StringComparison.Ordinal) || a_text.Contains("MO2", StringComparison.Ordinal)
-		? InText().Replace(a_text, m => m.Value == "ModOrganizer.exe" ? Program : "Vortex") : a_text;
+		? InText().Replace(a_text, m => m.Value != "ModOrganizer.exe" ? "Vortex" : a_text.Contains(Program, StringComparison.Ordinal) ? m.Value : Program)
+			.Replace("Vortex's Executables list", "Vortex's dashboard", StringComparison.Ordinal) : a_text;
 
 	[System.Text.RegularExpressions.GeneratedRegex(@"(?<![\\/\w])(Mod Organizer|MO2|ModOrganizer\.exe)(?![\\/\w]|\.\w| 2\\)")]
 	private static partial System.Text.RegularExpressions.Regex InText();
