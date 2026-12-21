@@ -133,23 +133,4 @@ public sealed class PanelWindow : Window
 		}
 		return null;
 	}
-
-	// the off-screen pictures only: the panel's own scroller at a_y (never the one inside a text box)
-	public void ScrollTo(double a_y)
-	{
-		static ScrollViewer? Find(DependencyObject a_d)
-		{
-			for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(a_d); ++i) {
-				var c = System.Windows.Media.VisualTreeHelper.GetChild(a_d, i);
-				if (c is System.Windows.Controls.Primitives.TextBoxBase or ListBox) {
-					continue;
-				}
-				if ((c as ScrollViewer ?? Find(c)) is { } s) {
-					return s;
-				}
-			}
-			return null;
-		}
-		Find(_body)?.ScrollToVerticalOffset(a_y);
-	}
 }

@@ -9,16 +9,20 @@ public static class AppPaths
 {
 	public static string Exe => Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, Brand.Name + ".exe");
 
-	public static string Data { get; } = Resolve();
+	static readonly (string Data, string? Held) s_found = Find();
+
+	public static string Data => s_found.Data;
 
 	// why this start may not use its data folder (null: it may). Asked before anything else: every other look needs that folder
-	public static string? Held()
+	public static string? Held => s_found.Held;
+
+	// (a reason, never an exception out of this class's own start: that one would come wherever the runtime first touches it)
+	static (string, string?) Find()
 	{
 		try {
-			_ = Data;
-			return null;
-		} catch (TypeInitializationException e) when (e.InnerException is DataHeldException held) {
-			return held.Message;
+			return (Resolve(), null);
+		} catch (DataHeldException e) {
+			return ("", e.Message);
 		}
 	}
 

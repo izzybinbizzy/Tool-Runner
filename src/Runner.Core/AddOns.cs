@@ -342,10 +342,11 @@ public sealed class AddOnStep(string a_key) : IStep
 			Files.TryDelete(left);
 		}
 		var id = Guid.NewGuid().ToString("N")[..12];
-		var (cmd, said) = (Path.Combine(WorkDir, $"run-{id}.cmd"), Path.Combine(WorkDir, $"output-{id}.txt"));
-		string? Code() => File.Exists(said) ? GrassStep.WrapperExit(Files.ReadSharedTailText(said, 4096)) : null;
+		var (cmd, said, ended) = (Path.Combine(WorkDir, $"run-{id}.cmd"), Path.Combine(WorkDir, $"output-{id}.txt"), Path.Combine(WorkDir, $"ended-{id}.txt"));
+		// (its line is whole once the line end is there)
+		string? Code() => File.Exists(ended) && Files.ReadSharedText(ended) is var line && line.EndsWith('\n') ? line.Trim() : null;
 		try {
-			Files.WriteAtomic(cmd, GrassStep.WrapperText(a_addOn.ProgramPath, a_addOn.Arguments.Replace("%", "%%", StringComparison.Ordinal), said, Path.GetDirectoryName(a_addOn.ProgramPath)), new System.Text.UTF8Encoding(false));
+			Files.WriteAtomic(cmd, GrassStep.WrapperText(a_addOn.ProgramPath, a_addOn.Arguments.Replace("%", "%%", StringComparison.Ordinal), said, Path.GetDirectoryName(a_addOn.ProgramPath), ended), new System.Text.UTF8Encoding(false));
 			using var proc = a_ctx.Control.RunProgram(Path.Combine(Environment.SystemDirectory, "cmd.exe"), a_image, "/c " + cmd, a_ctx.Cancel, () => Code() != null, a_addOn.ProgramPath);
 			a_ctx.Activity(Key, a_addOn.Name + " is working");
 			if (proc != null) {
@@ -353,7 +354,7 @@ public sealed class AddOnStep(string a_key) : IStep
 				a_held.Dispose();
 				Waits.Tool(a_ctx, Key, proc, deadline, () => Code() != null ? Waits.Poll.Done : Waits.Poll.Wait);
 			}
-			// done before it was seen, or not seen yet: its own last line says when it has ended
+			// done before it was seen, or not seen yet: the end code's file says when it has ended
 			for (var sw = Stopwatch.StartNew(); Code() == null; a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
 				a_ctx.Cancel.ThrowIfCancellationRequested();
 				if (sw.Elapsed > deadline) {
@@ -370,6 +371,7 @@ public sealed class AddOnStep(string a_key) : IStep
 			KeepOutput(a_ctx, said, a_addOn.Name);
 			Files.TryDelete(cmd);
 			Files.TryDelete(said);
+			Files.TryDelete(ended);
 		}
 	}
 

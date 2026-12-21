@@ -16,7 +16,7 @@ public static partial class Native
 	public static bool HardLink(string a_new, string a_existing) => CreateHardLinkW(a_new, a_existing, 0);
 
 	public const uint WM_CLOSE = 0x0010, WM_GETTEXT = 0x000D, WM_GETTEXTLENGTH = 0x000E, WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101,
-		WM_CHAR = 0x0102, WM_MOUSEMOVE = 0x0200, WM_LBUTTONDOWN = 0x0201, WM_LBUTTONUP = 0x0202, BM_CLICK = 0x00F5;
+		WM_CHAR = 0x0102, BM_CLICK = 0x00F5;
 	public const uint LB_SETCURSEL = 0x0186, LB_SETTOPINDEX = 0x0197, LB_GETCOUNT = 0x018B, LB_GETITEMRECT = 0x0198;
 	public const int VK_RETURN = 0x0D, VK_SPACE = 0x20;
 
@@ -283,23 +283,6 @@ public static partial class Native
 			return true;
 		}, 0);
 		return outList;
-	}
-
-	// a button click by posted messages to the control's own window (no focus, no real mouse): move, down, up at once - Tk
-	// re-reads the real cursor on a timer, so the three go together
-	public static void PostClick(nint a_hwnd)
-	{
-		GetClientRect(a_hwnd, out var r);
-		var lp = (nint)(((r.Height / 2) << 16) | (r.Width / 2 & 0xFFFF));
-		PostMessage(a_hwnd, WM_MOUSEMOVE, 0, lp);
-		PostMessage(a_hwnd, WM_LBUTTONDOWN, 1, lp);
-		PostMessage(a_hwnd, WM_LBUTTONUP, 0, lp);
-	}
-
-	public static void PostKey(nint a_hwnd, int a_vk)
-	{
-		PostMessage(a_hwnd, WM_KEYDOWN, a_vk, 0);
-		PostMessage(a_hwnd, WM_KEYUP, a_vk, 0);
 	}
 
 	// keep the PC from sleeping while a run goes (the screen may still turn off and lock - nothing here needs it on)

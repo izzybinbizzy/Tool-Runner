@@ -8,7 +8,7 @@ public static class Program
 	[STAThread]
 	public static int Main(string[] a_args)
 	{
-		var held = AppPaths.Held();
+		var held = AppPaths.Held;
 		if (Cli.Handles(a_args)) {
 			App.Headless = true;
 			if (held != null) {

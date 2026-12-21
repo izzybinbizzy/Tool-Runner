@@ -144,15 +144,23 @@ public static class DataFolder
 	// start goes to the new folder (AppPaths: MovedTo), and a start that finds the old folder still there removes it.
 	public const string MovedMark = ".moved to.txt";
 
-	// where the data of a_dir moved to (null: it did not move)
+	// where the data of a_dir moved to (null: it did not move). A mark that is there and cannot be read is a move all the same: the
+	// folder is never taken for the data then (what a start writes into it would be removed with it once the mark reads again)
 	public static string? MovedTo(string a_dir)
 	{
-		try {
-			var mark = Path.Combine(a_dir, MovedMark);
-			return File.Exists(mark) && File.ReadAllText(mark).Trim() is { Length: > 0 } to ? to : null;
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+		var mark = Path.Combine(a_dir, MovedMark);
+		if (!File.Exists(mark)) {
 			return null;
 		}
+		var to = "";
+		try {
+			Files.Retry(() => to = File.ReadAllText(mark).Trim());
+		} catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) {
+			return null;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			throw new DataHeldException($"the program's data moved out of {a_dir}, and the file that says where to ({MovedMark}) cannot be read ({e.Message}). This start cannot tell which of the two folders holds the data, so it changed nothing");
+		}
+		return to.Length > 0 ? to : null;
 	}
 
 	// a start found an old folder whose data moved: the new folder is marked the player's choice (a move cut off right after
@@ -353,9 +361,15 @@ public static class DataFolder
 
 	// Why the data may not be written in a_data now (null: it may) - asked with HoldWrites held: a move that finished meanwhile
 	// left the move mark there, or removed the folder whole, mark and all. A write then would make the old folder again
-	public static string? WhyNotWritable(string a_data) =>
-		MovedTo(a_data) is { } moved ? $"the program's data has moved to {moved} - start Tool Runner again, then save there" :
-		!Directory.Exists(a_data) ? $"the program's data is no longer in {a_data} - start Tool Runner again" : null;
+	public static string? WhyNotWritable(string a_data)
+	{
+		try {
+			return MovedTo(a_data) is { } moved ? $"the program's data has moved to {moved} - start Tool Runner again, then save there" :
+				!Directory.Exists(a_data) ? $"the program's data is no longer in {a_data} - start Tool Runner again" : null;
+		} catch (DataHeldException) {
+			return $"the program's data has moved out of {a_data} - start Tool Runner again, then save there";
+		}
+	}
 
 	sealed class WriteHold : IDisposable
 	{
