@@ -5586,10 +5586,14 @@ public static class Program
 		try {
 			Equal(0, Mo2Control.FreshPid("PING.EXE", [], _ => false), "somebody else's is not the tool");
 			Equal(ping.Id, Mo2Control.FreshPid("PING.EXE", [], id => id == ping.Id), "its own is");
+			Check(Procs.CommandLine(ping.Id)?.TrimEnd().EndsWith("-n 30 127.0.0.1", StringComparison.Ordinal) == true, "a process is asked for its command line: " + Procs.CommandLine(ping.Id));
+			Equal<bool?>(true, Mo2Control.IsShellOf(ping.Id, "/c 127.0.0.1"), "an interpreter that names this start's command file is this start's");
+			Equal<bool?>(false, Mo2Control.IsShellOf(ping.Id, @"/c C:\ProgramData\run-1.cmd"), "the player's own, opened in the same moment, is not");
 		} finally {
 			ping.Kill();
 			ping.WaitForExit();
 		}
+		Equal<bool?>(null, Mo2Control.IsShellOf(ping.Id, "/c 127.0.0.1"), "one that is gone is not known, and not taken");
 		using var f = new FakeMo2();
 		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
 		// a Java tool's version is Java's, not the tool's: not known, and never read as up to date
@@ -12437,7 +12441,8 @@ public static class Program
 	{
 		var readIn = typeof(Mo2Control).GetMethod("ReadBackIn", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
 		var control = new Mo2Control(a_mo2, "Test", RunLog.Null);
-		string Asked(bool a_keep, params string[] a_answers)
+		string Asked(bool a_keep, params string[] a_answers) => AskedAs(a_keep, false, a_answers);
+		string AskedAs(bool a_keep, bool a_mayClose, params string[] a_answers)
 		{
 			var asked = new List<string>();
 			using var done = new CancellationTokenSource();
@@ -12457,17 +12462,18 @@ public static class Program
 					Thread.Sleep(10);
 				}
 			});
-			var stopped = false;
+			var (stopped, closes) = (false, false);
 			try {
-				readIn.Invoke(control, [CancellationToken.None, a_keep]);
+				closes = !(bool)readIn.Invoke(control, [CancellationToken.None, a_keep, a_mayClose])!;
 			} catch (System.Reflection.TargetInvocationException e) when (e.InnerException is StepFailedException) {
 				stopped = true;
 			} finally {
 				done.Cancel();
 				answering.Wait();
 			}
-			return string.Join(", ", asked) + (stopped ? " - stopped" : "");
+			return string.Join(", ", asked) + (stopped ? " - stopped" : closes ? " - closes" : "");
 		}
+		Equal("refresh keep - closes", AskedAs(true, true, "ok"), "an earlier companion before the run wrote anything: Mod Organizer closes as usual, no stop");
 		Equal("refresh", Asked(false, "ok"), "nothing refused before: the run's own write is read in plainly");
 		Equal("refresh keep - stopped", Asked(true, "unkept"), "ticks that could not be kept stop the run");
 		Equal("refresh keep - stopped", Asked(false, "unkept"), "the put-back's read-in keeps first as well, and stops as long as it cannot");
@@ -12477,6 +12483,7 @@ public static class Program
 		Equal("refresh keep - stopped", Asked(true, "unread kept 1 2.json"), "ticks that could not be read after it: stopped, never read in again without a look");
 		Equal("refresh keep - stopped", Asked(true, "unread"), "an earlier companion's bare unread stops the step too");
 		Equal("refresh keep - stopped", Asked(false, "ok"), "a companion from before \"refresh keep\" cannot keep them: stopped, never read in plainly");
+		Equal("refresh keep - stopped", AskedAs(true, true, "ok"), "a change refused before is still held in Mod Organizer: a stop, whatever may close");
 		Equal("refresh keep", Asked(false, "kept"), "and the keep stays owed until a companion that can has done it");
 	}
 

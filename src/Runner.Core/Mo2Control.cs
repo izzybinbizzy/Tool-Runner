@@ -284,13 +284,19 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// make it final). After the run's own write (a_keep false) the read is only to take that write in - unless a read-in that had
 	// to keep the player's change was refused before it (_unkept): until one has kept it, every read-in keeps first, the
 	// put-back's too, or the change still held in Mod Organizer would go with it
-	void ReadBackIn(CancellationToken a_ct, bool a_keep = false)
+	// a_mayClose: nothing is written yet, so a companion that cannot keep is no stop -> false, and nothing was read in
+	bool ReadBackIn(CancellationToken a_ct, bool a_keep = false, bool a_mayClose = false)
 	{
+		var owed = _unkept;
 		a_keep |= _unkept;
 		_unkept = a_keep;
 		var said = Companion.Answer(Mo2, ProfileName, a_keep ? "refresh keep" : "refresh", CompanionRefresh, a_ct);
 		// a companion from before "refresh keep" answers it "ok" and reads nothing in: it cannot keep what Mod Organizer holds
 		if (a_keep && said == "ok") {
+			if (a_mayClose && !owed) {
+				_unkept = false;
+				return false;
+			}
 			throw new StepFailedException("Mod Organizer still runs an earlier version of Tool Runner's menu entry, which cannot keep its ticks before it reads its lists in, so nothing was read in - close Mod Organizer, then run again from this step");
 		}
 		if (said == null) {
@@ -315,6 +321,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		_unkept = false;
 		HeldOpen = false;
+		return true;
 	}
 
 	// a read-in that had to keep a change held in Mod Organizer was refused, and none has kept it since
@@ -441,14 +448,19 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		return outList;
 	}
 
-	public static bool InVfs(Process a_p)
+	// a_by: only the virtual folder of the Mod Organizer in that folder - what it starts loads the hook library beside its exe
+	public static bool InVfs(Process a_p, string? a_by = null)
 	{
 		try {
-			return a_p.Modules.Cast<ProcessModule>().Any(m => m.ModuleName.StartsWith("usvfs", StringComparison.OrdinalIgnoreCase));
+			return a_p.Modules.Cast<ProcessModule>().Any(m => m.ModuleName.StartsWith("usvfs", StringComparison.OrdinalIgnoreCase) &&
+				(a_by == null || SameFolder(Path.GetDirectoryName(m.FileName)!, a_by)));
 		} catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException) {
 			return false;
 		}
 	}
+
+	static bool SameFolder(string a_a, string a_b) =>
+		Files.SamePath(a_a, a_b) || (Files.FinalPath(a_a) is { } a && Files.FinalPath(a_b) is { } b && Files.SamePath(a, b));
 
 	public void WaitForLeftovers(CancellationToken a_ct)
 	{
@@ -932,13 +944,17 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				HeldOpen = true;
 				return;
 			}
+			var why = "does not answer";
 			// (asked first whether it answers at all: one that does not is given up on in seconds, never after the refresh's minutes)
 			if (Companion.Ask(Mo2, ProfileName, "ping", CompanionPing, a_ct)) {
-				ReadBackIn(a_ct, true);
-				HeldOpen = true;
-				return;
+				// (one from before "refresh keep" did nothing: the run has written nothing yet, so Mod Organizer closes and saves its own)
+				if (ReadBackIn(a_ct, true, true)) {
+					HeldOpen = true;
+					return;
+				}
+				why = "is from an earlier version";
 			}
-			_log.Warn("Mod Organizer's companion does not answer, so Mod Organizer closes between the steps as usual (add the Tools menu entry in Settings, and start Mod Organizer once)");
+			_log.Warn($"Mod Organizer's companion {why}, so Mod Organizer closes between the steps as usual (add the Tools menu entry in Settings, and start Mod Organizer once)");
 			CompanionOn = false;
 			CompanionGaveUp?.Invoke();
 		}
@@ -1112,11 +1128,11 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		// a new process of the tool's name that Mod Organizer did not start (the player's own copy, started in the same moment): never
 		// taken for the tool, so it is never closed or ended by this run - named if the tool itself never comes
 		var untraced = new HashSet<int>();
-		var shells = a_awaited == null ? null : Procs.Pids(Path.GetFileName(a_title)).ToHashSet();
+		var shells = a_awaited == null || a_args == null ? null : Procs.Pids(Path.GetFileName(a_title)).ToHashSet();
 		int Watch()
 		{
 			if (shells != null) {
-				HoldShell(Path.GetFileName(a_title), shells);
+				HoldShell(Path.GetFileName(a_title), a_args!, shells);
 			}
 			try {
 				// a child of Mod Organizer, and any new copy of Mod Organizer itself whoever started it (the helper it runs for a
@@ -1347,7 +1363,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		return pid;
 	}
 
-	// started under Mod Organizer, or hooked into its virtual folder (the shell that started it may have ended). A process ends only by a PID this run started
+	// started under Mod Organizer, or hooked into its virtual folder (the shell that started it may have ended; another Mod
+	// Organizer's virtual folder is not this one's). A process ends only by a PID this run started
 	bool IsMo2s(int a_pid) => IsMo2s(a_pid, out _);
 
 	// a_blind: Windows would not give its list of processes, so "not under Mod Organizer" was not learned
@@ -1368,7 +1385,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		try {
 			using var p = Process.GetProcessById(a_pid);
-			return InVfs(p);
+			return InVfs(p, Path.GetDirectoryName(Mo2.Exe));
 		} catch (Exception e) when (e is ArgumentException or InvalidOperationException) {
 			return false;
 		}
@@ -1376,18 +1393,23 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	// The command file a tool is started through runs before the tool does: its interpreter goes on the run's record as it appears,
 	// so a Stop in that moment ends it with whatever it starts. a_seen: those judged already, the ones from before the start included
-	void HoldShell(string a_image, HashSet<int> a_seen)
+	void HoldShell(string a_image, string a_args, HashSet<int> a_seen)
 	{
 		foreach (var pid in Procs.Pids(a_image).Where(p => !a_seen.Contains(p))) {
-			var ours = IsMo2s(pid, out var blind);
-			if (ours) {
-				Ours(pid);
-			}
-			if (ours || !blind) {
+			// (one that cannot be told yet is looked at again)
+			if (IsShellOf(pid, a_args) is { } ours) {
 				a_seen.Add(pid);
+				if (ours) {
+					Ours(pid);
+				}
 			}
 		}
 	}
+
+	// whether a command interpreter runs this very request: its command line names the command file (the last word of "/c <file>",
+	// a path without spaces). Being Mod Organizer's is not enough: the player may open one through Mod Organizer too. Null: not known
+	public static bool? IsShellOf(int a_pid, string a_args) =>
+		Procs.CommandLine(a_pid)?.Contains(a_args.Split(' ')[^1], StringComparison.OrdinalIgnoreCase);
 
 	public int? LaunchTool(string a_cmd, Func<int> a_freshPid, TimeSpan a_limit, CancellationToken a_ct)
 	{
@@ -1524,7 +1546,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		var shells = Procs.Pids(shell).ToHashSet();
 		var cmd = $"{Quote(Mo2.Exe)}{Instance} -p {Quote(ProfileName)} run {Quote(a_program)} -a {Quote(a_args)}";
 		var pid = LaunchTool(cmd, () => {
-			HoldShell(shell, shells);
+			HoldShell(shell, a_args, shells);
 			return FreshPid(a_image, old, IsMo2s);
 		}, TimeSpan.FromMinutes(1), a_ct);
 		if (pid is { } p) {
