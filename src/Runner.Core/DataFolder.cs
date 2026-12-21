@@ -15,8 +15,7 @@ public static class DataFolder
 
 	// -> the folder to use. Never moves a folder an old copy of the program may still be writing (a_oldRunning), never takes
 	// a non-empty folder of the new name over, and finishes a repoint an earlier start did not complete.
-	// a_movedFrom: the folders a move of the data into this one starts from
-	public static string Adopt(string a_parent, string a_suffix, Func<bool>? a_oldRunning = null, IEnumerable<string>? a_movedFrom = null)
+	public static string Adopt(string a_parent, string a_suffix, Func<bool>? a_oldRunning = null)
 	{
 		var now = Path.Combine(a_parent, Brand.Name + a_suffix);
 		var pending = Path.Combine(now, Pending);
@@ -25,12 +24,9 @@ public static class DataFolder
 			try {
 				Files.Retry(() => source = File.ReadAllText(pending).Trim());
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-				// still held: the mark stays, and the next start finishes the repoint. Where a folder the data moves from still holds
-				// it, this may be the copy of a move that never counted: that folder is the data
-				if (a_movedFrom?.FirstOrDefault(f => !Files.SamePath(f, now) && HasData(f) && MovedTo(f) == null) is { } from) {
-					return from;
-				}
-				// (a copy keeps the move's list until the move has counted: this one may not have, and where it came from is not known)
+				// still held: the mark stays, and the next start finishes the repoint.
+				// (a copy keeps the move's list until the move has counted: this one may not have, and only the mark says where it came
+				// from - data beside this copy of the program may be another copy's)
 				if (File.Exists(Path.Combine(now, CopiedList))) {
 					throw new DataHeldException($"{now} is a copy of the program's data, and the file that says where it was copied from ({Pending}) cannot be read ({e.Message}). This start cannot tell which of the two folders holds the data, so it changed nothing");
 				}

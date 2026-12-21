@@ -366,10 +366,12 @@ public sealed class AddOnStep(string a_key) : IStep
 			}
 			return Code()!;
 		} finally {
+			// (the command file first: one Mod Organizer starts after a Stop, or that has not come to its program yet, starts nothing)
+			Files.TryDelete(cmd);
 			// (closed before its output is taken: a tool ended by a Stop has its last words in it)
 			StepKit.CloseTool(a_ctx, a_image);
+			StepKit.CloseTool(a_ctx, "cmd.exe");
 			KeepOutput(a_ctx, said, a_addOn.Name);
-			Files.TryDelete(cmd);
 			Files.TryDelete(said);
 			Files.TryDelete(ended);
 		}

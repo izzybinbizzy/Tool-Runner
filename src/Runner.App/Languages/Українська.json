@@ -340,6 +340,8 @@
   "Not saved: a run is using this setup right now - save when it is done (what was typed stays here).": "Не збережено: цей набір зараз використовує запуск — збережіть, коли він завершиться (введене залишається тут).",
   "Nothing would run now. Switch a step on in the list.": "Зараз нічого не запуститься. Увімкніть крок у списку.",
   "Nothing would run now: the steps that are switched on are hidden. Pick Show hidden steps in the list's menu, pick the step, then Show this step again.": "Зараз нічого не запуститься: увімкнені кроки приховані. Виберіть у меню списку «Показати приховані кроки», виберіть крок, потім «Знову показати цей крок».",
+  "Nothing would run now: the steps that are switched on are left out for a new game. Untick New game, or switch another step on in the list.": "Зараз нічого не запуститься: увімкнені кроки пропускаються для нової гри. Зніміть позначку «Нова гра» або увімкніть у списку інший крок.",
+  "Nothing would run now: the steps that are switched on use their old output. Pick one, then Build it again in the list's menu, or switch another step on.": "Зараз нічого не запуститься: увімкнені кроки використовують свій старий результат. Виберіть один із них, потім «Зібрати знову» в меню списку, або увімкніть інший крок.",
   "Now: {0}": "Зараз: {0}",
   "OK": "ОК",
   "OLD OUTPUT USED": "ВИКОРИСТОВУЄТЬСЯ СТАРИЙ РЕЗУЛЬТАТ",

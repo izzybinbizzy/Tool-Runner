@@ -340,6 +340,8 @@
   "Not saved: a run is using this setup right now - save when it is done (what was typed stays here).": "Kaydedilmedi: şu anda bir çalıştırma bu kurulumu kullanıyor - bittiğinde kaydedin (yazılanlar burada kalır).",
   "Nothing would run now. Switch a step on in the list.": "Şu anda hiçbir şey çalışmaz. Listede bir adımı açın.",
   "Nothing would run now: the steps that are switched on are hidden. Pick Show hidden steps in the list's menu, pick the step, then Show this step again.": "Şu anda hiçbir şey çalışmaz: açık olan adımlar gizli. Listenin menüsünde Gizli adımları göster'i seçin, adımı seçin, ardından Bu adımı yeniden göster'i seçin.",
+  "Nothing would run now: the steps that are switched on are left out for a new game. Untick New game, or switch another step on in the list.": "Şu anda hiçbir şey çalışmaz: açık olan adımlar yeni oyun için atlanıyor. Yeni oyun işaretini kaldırın ya da listede başka bir adımı açın.",
+  "Nothing would run now: the steps that are switched on use their old output. Pick one, then Build it again in the list's menu, or switch another step on.": "Şu anda hiçbir şey çalışmaz: açık olan adımlar eski çıktılarını kullanıyor. Birini seçin, ardından listenin menüsünde Yeniden oluştur'u seçin ya da başka bir adımı açın.",
   "Now: {0}": "Şimdi: {0}",
   "OK": "Tamam",
   "OLD OUTPUT USED": "ESKİ ÇIKTI KULLANILIYOR",

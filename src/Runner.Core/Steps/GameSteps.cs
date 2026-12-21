@@ -283,14 +283,17 @@ public sealed class GrassStep : IStep
 		Files.WriteAtomic(cmd, WrapperText(exe, args, outFile), new System.Text.UTF8Encoding(false));
 		var image = Path.GetFileName(exe);
 		using (new Toggle(a_ctx, [], [mod], "the grass cache", a_ctx.Cancel)) {
-			var started = a_ctx.Control.RunInside(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c " + cmd, image, a_ctx.Cancel);
-			a_ctx.Activity(Key, "FasterNGIO is building the grass cache");
 			var sw = Stopwatch.StartNew();
 			try {
+				var started = a_ctx.Control.RunInside(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c " + cmd, image, a_ctx.Cancel);
+				a_ctx.Activity(Key, "FasterNGIO is building the grass cache");
 				WaitForWrapper(a_ctx, a_s, outFile, started != null);
 			} finally {
+				// (the command file first: one that has not come to its program yet starts nothing)
+				Files.TryDelete(cmd);
 				// a stop or a stall: the run's own FasterNGIO ended by its PID
 				StepKit.CloseTool(a_ctx, image);
+				StepKit.CloseTool(a_ctx, "cmd.exe");
 			}
 			var body = File.Exists(outFile) ? Files.ReadSharedText(outFile) : "";
 			var lines = body.TrimEnd().Split('\n');

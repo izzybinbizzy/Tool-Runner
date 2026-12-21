@@ -340,6 +340,8 @@
   "Not saved: a run is using this setup right now - save when it is done (what was typed stays here).": "저장되지 않음: 지금 실행이 이 구성을 사용 중입니다 - 끝나면 저장하세요(입력한 내용은 여기 남습니다).",
   "Nothing would run now. Switch a step on in the list.": "지금은 아무것도 실행되지 않습니다. 목록에서 단계를 켜세요.",
   "Nothing would run now: the steps that are switched on are hidden. Pick Show hidden steps in the list's menu, pick the step, then Show this step again.": "지금은 아무것도 실행되지 않습니다. 켜 둔 단계가 숨겨져 있습니다. 목록 메뉴에서 숨긴 단계 표시를 고르고, 단계를 고른 다음 이 단계 다시 표시를 고르세요.",
+  "Nothing would run now: the steps that are switched on are left out for a new game. Untick New game, or switch another step on in the list.": "지금은 아무것도 실행되지 않습니다. 켜 둔 단계는 새 게임에서 건너뜁니다. 새 게임 선택을 해제하거나 목록에서 다른 단계를 켜세요.",
+  "Nothing would run now: the steps that are switched on use their old output. Pick one, then Build it again in the list's menu, or switch another step on.": "지금은 아무것도 실행되지 않습니다. 켜 둔 단계가 이전 출력을 사용합니다. 단계를 고른 다음 목록 메뉴에서 다시 만들기를 고르거나 다른 단계를 켜세요.",
   "Now: {0}": "현재: {0}",
   "OK": "확인",
   "OLD OUTPUT USED": "이전 출력 사용",
