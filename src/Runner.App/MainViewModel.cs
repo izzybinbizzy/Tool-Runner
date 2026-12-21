@@ -913,9 +913,11 @@ public sealed partial class MainViewModel : Observable
 	{
 		var entries = Setup?.Steps ?? [];
 		foreach (var s in Steps) {
+			// (its own entry, also in a file that lists a step twice)
+			var entry = entries.Where(x => x.Key == s.Key).ElementAtOrDefault(Steps.TakeWhile(x => x != s).Count(x => x.Key == s.Key));
 			s.LeftOut = Setup?.LeftOutForNewGame(s.Key) == true;
-			s.UsesOld = entries.FirstOrDefault(x => x.Key == s.Key) is { } entry && Setup!.UsesOld(entry);
-			s.Hidden = entries.FirstOrDefault(x => x.Key == s.Key)?.Hidden == true;
+			s.UsesOld = entry != null && Setup!.UsesOld(entry);
+			s.Hidden = entry?.Hidden == true;
 			s.ShowHidden = ShowHiddenSteps;
 		}
 		// (what the last run's record offers to start from is offered as long as the setup runs that step)

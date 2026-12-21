@@ -334,8 +334,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	// the step's stop when Mod Organizer would not take a lost tick back (TR-442)
 	public static string UnrestoredWords(string a_ticks) =>
-		$"Mod Organizer could not save a change made in it before the run went on, and it would not take the change back ({a_ticks}) - " +
-		"set those ticks again in Mod Organizer by hand, let it save them, then run again from this step";
+		$"Mod Organizer could not save a change made in it before the run went on, and it would not take the change back, or that could not be checked ({a_ticks}) - " +
+		"look at those ticks in Mod Organizer, set by hand what is not right, let it save them, then run again from this step";
 
 	// what a "refresh keep" answer says was lost ("lost ": put back since; "unrestored ": still out), in words (null: nothing)
 	public static string? LostInReadBack(string a_answer, string a_word = "lost ") =>

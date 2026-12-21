@@ -87,7 +87,7 @@ public sealed class StartedSet : IEnumerable<int>
 			}
 		}
 		if (at is { } startedAt) {
-			Recorded?.Invoke(a_pid, startedAt, image);
+			Recorded?.Invoke(a_pid, startedAt, image, true);
 		}
 	}
 
@@ -362,13 +362,13 @@ public sealed class StartedSet : IEnumerable<int>
 			p?.Dispose();
 		}
 		foreach (var (pid, at) in found) {
-			Recorded?.Invoke(pid, at, Procs.Image(pid));
+			Recorded?.Invoke(pid, at, Procs.Image(pid), false);
 		}
 	}
 
-	// Told of each process put on record (its number, its start time, its program), outside every lock of this set: the run
+	// Told of each process put on record (its number, its start time, its program, whether the run itself started it), outside every lock of this set: the run
 	// keeps them in its record, for a put-back after the run itself was ended from outside
-	public Action<int, DateTime, string>? Recorded { get; set; }
+	public Action<int, DateTime, string, bool>? Recorded { get; set; }
 
 	// Which of a_rows (process, its parent's number) are children of a_parents (each with its recorded start time), and of
 	// those children, and so on - each with its own start time. A process counts as a child only when

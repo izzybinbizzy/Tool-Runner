@@ -25,9 +25,11 @@ public static class Runner
 	// the steps a request runs, in the setup's order
 	public static List<Setup.StepEntry> Plan(Setup a_setup, string? a_only, string? a_from, string? a_until)
 	{
+		if (a_setup.Twice is { } twice) {
+			throw new ArgumentException(twice);
+		}
 		var order = a_setup.EnabledSteps;
 		foreach (var k in new[] { a_only, a_from, a_until }.OfType<string>()) {
-			// a key with a row that runs is asked for that row: another row of the same key left out never refuses it
 			if (order.Any(s => s.Key == k)) {
 				continue;
 			}
@@ -1853,6 +1855,11 @@ public static class Runner
 			var image = p.Image == "" ? Procs.Image(p.Pid) : p.Image;
 			if (image.Equals("ModOrganizer.exe", StringComparison.OrdinalIgnoreCase)) {
 				// closed the usual way right after this (Close), so a change it still holds is saved
+				continue;
+			}
+			// a child on record is ended only as the tool itself under another number, never as something a tool opened (as at a Stop)
+			if (!p.Own && !a_j.Programs.Any(o => o.Own && o.Image.Equals(image, StringComparison.OrdinalIgnoreCase))) {
+				a_log.Say($"  {(image == "" ? "a program" : image)} ({p.Pid}) is left running: a tool of the run that did not finish had opened it");
 				continue;
 			}
 			if (FasterArchives.IsTool(image)) {

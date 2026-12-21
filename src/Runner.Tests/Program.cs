@@ -1442,13 +1442,11 @@ public static class Program
 		twice.Root["steps"]!.AsArray().OfType<JsonObject>().First(o => Setup.Str(o, "step") == "synthesis")[Setup.HiddenKey] = true;
 		twice.Save();
 		twice = Setup.Load(f.SetupFile);
-		Equal("synthesis", string.Join(",", Runner.Plan(twice, "synthesis", null, null).Select(x => x.Key)), "a key listed twice, one row hidden: only the shown row runs, never refused");
-		Check(!twice.Problems().Any(p => p.Contains("listed twice", StringComparison.Ordinal)), "nor by the start's own check, which the preview does not ask");
-		Check(ReferenceEquals(twice.StepSettings("synthesis"), twice.Steps.Single(s => s.Key == "synthesis" && !s.Hidden).Settings), "and what is asked of that key is the shown row's");
-		Equal("synthesis", string.Join(",", Runner.Plan(twice, null, "synthesis", null).Select(x => x.Key)), "and a run from it starts at the shown row");
+		Check(twice.Problems().Any(p => p.Contains("listed twice: synthesis", StringComparison.Ordinal)), "a step listed twice is refused, also with one row hidden");
+		Equal("TR-113", RunnerErrors.Find(Thrown<ArgumentException>(() => Runner.Plan(twice, "landscapefixer", null, null), "the preview").Message)?.Code, "and by the preview's plan, with the same words");
 		twice.Root["steps"]!.AsArray().OfType<JsonObject>().First(o => Setup.Str(o, "step") == "synthesis").Remove(Setup.HiddenKey);
 		twice.Save();
-		Check(Setup.Load(f.SetupFile).Problems().Any(p => p.Contains("listed twice", StringComparison.Ordinal)), "two shown rows of one key are still refused");
+		Check(Setup.Load(f.SetupFile).Problems().Any(p => p.Contains("listed twice", StringComparison.Ordinal)), "and with both shown");
 		Equal(3, hid.Steps.Count, "a hidden step keeps its place in the setup");
 		Equal(1, hid.Steps.Select(x => x.Key).ToList().IndexOf("synthesis"), "and its place in the order");
 		var old = Setup.FromJson(new JsonObject { ["steps"] = new JsonArray(new JsonObject { ["step"] = "synthesis" }) });
@@ -2103,9 +2101,15 @@ public static class Program
 			Runner.EndCutOffPrograms(Journal.Load(ctx.Journal.Folder), log);
 			Check(parent.WaitForExit(10_000), "a program on record is ended");
 			Check(Procs.StartTime(child) == childAt, "but alone: one under it that is not on record is never ended");
-			ctx.Journal.AddProgram(child, childAt, "PING.EXE");
+			// something a tool opened, under a name the run started nothing by, stays the player's (an own program of that name went above:
+			// the record is a new one)
+			var opened = new Journal { Folder = ctx.Journal.Folder };
+			opened.AddProgram(child, childAt, "PING.EXE", false);
+			Runner.EndCutOffPrograms(opened, log);
+			Check(Procs.StartTime(child) == childAt, "what a tool merely opened is never ended");
+			ctx.Journal.AddProgram(child, childAt, "PING.EXE", false);
 			Runner.EndCutOffPrograms(Journal.Load(ctx.Journal.Folder), log);
-			Check(Procs.StartTime(child) == null, "one put on record is ended by its own number and start time");
+			Check(Procs.StartTime(child) == null, "a child under the name of a program the run started is that tool, and is ended by its own number and start time");
 		} finally {
 			Procs.KillTree(child, childAt);
 		}
@@ -2157,6 +2161,14 @@ public static class Program
 		twiceNow["steps"]![0]![Setup.HiddenKey] = true;
 		var both = Setup.MergeEdits(twice, twiceEdited, twiceNow)["steps"]!.AsArray();
 		Check(both[0]![Setup.HiddenKey]?.GetValue<bool>() == true && both[0]!["on"]!.GetValue<bool>() && both[1]!["on"]!.GetValue<bool>() == false, "a step listed twice: each entry keeps its own changes");
+		// ... and one moved in the main window meanwhile is found again by what it held
+		var apart = (JsonObject)twice.DeepClone();
+		apart["steps"]![1]![Setup.HiddenKey] = true;
+		var apartEdited = (JsonObject)apart.DeepClone();
+		apartEdited["steps"]![0]!["on"] = false;
+		var moved = new JsonObject { ["steps"] = new JsonArray(apart["steps"]![1]!.DeepClone(), apart["steps"]![0]!.DeepClone()) };
+		var after = Setup.MergeEdits(apart, apartEdited, moved)["steps"]!.AsArray();
+		Check(after[0]!["on"]!.GetValue<bool>() && after[1]!["on"]!.GetValue<bool>() == false, "the change reaches the row it was made on, wherever it stands now");
 	}
 
 	static void T_CheckBoxPixels()
@@ -7652,6 +7664,56 @@ public static class Program
 			Check(Control(() => File.WriteAllText(made, "plugin")).RunProgram(program, image, null, default, () => File.Exists(made)) == null, "with no log of it, the file it makes says so");
 			Check(Mo2Control.HookOf(Hook(program).Trim(), program.ToUpperInvariant()) && !Mo2Control.HookOf(Hook(Path.Combine(f.Mods, "Other.exe")).Trim(), program), "only its own path is it");
 			Check(!Mo2Control.HookOf("remove from process 28992", program), "a line that names no program is none");
+		} finally {
+			Mo2Control.QuickToolSettle = keep;
+		}
+	});
+
+	// an add-on's program that is done before it is seen is run once more through a command file, and its end code decides: a file it
+	// wrote and then an error is no output
+	static void T_AQuickAddOnIsJudgedByItsEndCode() => FastReady(() => {
+		using var f = new FakeMo2();
+		var keep = Mo2Control.QuickToolSettle;
+		Mo2Control.QuickToolSettle = TimeSpan.FromSeconds(1);
+		try {
+			f.Mod("Patcher");
+			f.Mod("Patch Output");
+			var program = Path.Combine(f.Mods, "Patcher", "Quick " + Guid.NewGuid().ToString("N")[..8] + ".exe");
+			File.Copy(Path.Combine(Environment.SystemDirectory, "where.exe"), program);
+			var made = Path.Combine(f.Overwrite, "MyPatch.esp");
+			void Run(string a_args)
+			{
+				var addOn = new JsonObject { ["schema"] = 1, ["author"] = "a modder", ["name"] = "My patcher", ["program"] = Path.GetFileName(program), ["arguments"] = a_args, ["output"] = "Patch Output", ["makes"] = "MyPatch.esp", ["minutes"] = 1 };
+				var file = Directory.CreateDirectory(Path.Combine(f.Mods, "Patcher", Brand.Compact)).FullName + "\\my patcher.json";
+				File.WriteAllText(file, addOn.ToJsonString());
+				var read = AddOns.Read(file, Path.Combine(f.Mods, "Patcher")) ?? throw new InvalidOperationException("the add-on does not read: " + string.Join("; ", AddOns.Problems(File.ReadAllText(file), Path.Combine(f.Mods, "Patcher"))));
+				var settings = new JsonObject { ["file"] = file, ["sha"] = read.Hash, ["output_mod"] = "Patch Output" };
+				f.WriteSetup((read.Key, settings));
+				var ctx = StepContext(f, read.Key);
+				ctx.Control.RunningProbe = () => true;
+				ctx.Control.ReadyProbe = () => new(true, true, TimeSpan.FromSeconds(9), null);
+				// (Mod Organizer's part: it starts what it is asked to; the patcher writes its file before it ends)
+				ctx.Control.Launch = (a_cmd, _) => {
+					File.WriteAllText(made, "plugin");
+					var at = a_cmd.IndexOf(" run ", StringComparison.Ordinal);
+					if (a_cmd.Contains("run.cmd", StringComparison.Ordinal)) {
+						using var p = Process.Start(new ProcessStartInfo("cmd.exe", "/c " + Path.Combine(Brand.WorkRoot, "add-on", "run.cmd")) { UseShellExecute = false, CreateNoWindow = true })!;
+						p.WaitForExit();
+					}
+					return at;
+				};
+				try {
+					new AddOnStep(read.Key).Run(ctx, new StepSettings(settings));
+				} finally {
+					ctx.Log.Dispose();
+					ctx.Control.ReleaseOwned();
+				}
+			}
+			Check(Thrown<StepFailedException>(() => Run("no-such-program-" + Guid.NewGuid().ToString("N")), "an error").Message.Contains("ended with the code 1", StringComparison.Ordinal), "a file written before an error is no output");
+			Check(!File.Exists(Path.Combine(f.Mods, "Patch Output", "MyPatch.esp")), "and never reaches the output mod");
+			File.Delete(made);
+			Run("cmd.exe");
+			Check(File.Exists(Path.Combine(f.Mods, "Patch Output", "MyPatch.esp")), "one that ended well is taken");
 		} finally {
 			Mo2Control.QuickToolSettle = keep;
 		}
