@@ -290,10 +290,15 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		var owed = _unkept;
 		a_keep |= _unkept;
 		_unkept = a_keep;
-		var said = Companion.Answer(Mo2, ProfileName, a_keep ? "refresh keep" : "refresh", CompanionRefresh, a_ct);
+		var id = Guid.NewGuid().ToString("N");
+		if (a_keep) {
+			KeepAsked?.Invoke(id);
+		}
+		var said = Companion.Answer(Mo2, ProfileName, a_keep ? "refresh keep" : "refresh", CompanionRefresh, a_ct, id);
 		// a companion from before "refresh keep" answers it "ok" and reads nothing in: it cannot keep what Mod Organizer holds
 		if (a_keep && said == "ok") {
 			if (a_mayClose && !owed) {
+				KeepAsked?.Invoke(null);
 				_unkept = false;
 				return false;
 			}
@@ -319,10 +324,17 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		if (LostInReadBack(said, "unrestored ") is { } stillOut) {
 			throw new StepFailedException(UnrestoredWords(stillOut));
 		}
+		if (a_keep) {
+			KeepAsked?.Invoke(null);
+		}
 		_unkept = false;
 		HeldOpen = false;
 		return true;
 	}
+
+	// a read-in that keeps what Mod Organizer holds: its id before it is asked (the companion's copy carries it), null once one
+	// has kept it. For the run's record: cut off in between, the copy alone holds what that read-in took out
+	public Action<string?>? KeepAsked { get; set; }
 
 	// a read-in that had to keep a change held in Mod Organizer was refused, and none has kept it since
 	bool _unkept;
@@ -632,6 +644,23 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		_ownMo2.Release();
 	}
 
+	// The player's Mod Organizer this run's requests go to, as one is handed over (null: the run's own takes them). Mod Organizer
+	// gives every request to the first one started; a second, opened beside it with --multiple, takes none
+	(int Pid, DateTime At)? _askedOf;
+
+	void NoteAsked()
+	{
+		_askedOf = null;
+		if (_lastStarted is { } own && _ownMo2.SameProcess(own)) {
+			return;
+		}
+		foreach (var p in TheirMo2()) {
+			if (Procs.StartTime(p) is { } at && (_askedOf is not { } first || at < first.At)) {
+				_askedOf = (p, at);
+			}
+		}
+	}
+
 	public bool AllowCloseTheirs { get; set; }
 
 	public static TimeSpan UserWait { get; set; } = TimeSpan.FromMinutes(30);
@@ -847,7 +876,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				found.Add(p);
 				continue;
 			}
-			var under = IsMo2s(p, out var blind);
+			var under = IsMo2s(p, out var blind, true);
 			// whose it is could not be read: counted, so the close waits rather than ends a repack that may be this instance's
 			if (under || blind) {
 				found.Add(p);
@@ -1363,15 +1392,26 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		return pid;
 	}
 
-	// started under Mod Organizer, or hooked into its virtual folder (the shell that started it may have ended; another Mod
-	// Organizer's virtual folder is not this one's). A process ends only by a PID this run started
+	// started under the Mod Organizer this run's requests go to, or hooked into its virtual folder (the shell that started it may
+	// have ended; another Mod Organizer's virtual folder is not this one's). A process ends only by a PID this run started
 	bool IsMo2s(int a_pid) => IsMo2s(a_pid, out _);
 
 	// a_blind: Windows would not give its list of processes, so "not under Mod Organizer" was not learned
-	bool IsMo2s(int a_pid, out bool a_blind)
+	// a_any: under any Mod Organizer of this program, a second one the player opened included (what a close waits for)
+	public bool IsMo2s(int a_pid, out bool a_blind, bool a_any = false)
 	{
 		var mo2 = Pids().ToHashSet();
 		a_blind = Procs.LookFailed;
+		HashSet<int> others = [];
+		if (!a_any) {
+			// (what a program on the run's record started is the run's, whichever of them still lives)
+			Started.Sweep();
+			if (Started.Owned().Contains(a_pid)) {
+				return true;
+			}
+			others = [.. TheirMo2().Where(p => _askedOf is not { } asked || asked.Pid != p || asked.At != Procs.StartTime(p))];
+			a_blind |= Procs.LookFailed;
+		}
 		var parents = new Dictionary<int, int>();
 		foreach (var (pid, parent) in Procs.Snapshot()) {
 			parents[pid] = parent;
@@ -1379,9 +1419,14 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		a_blind |= Procs.LookFailed;
 		var at = a_pid;
 		for (var up = 0; up < 8 && parents.TryGetValue(at, out var parent); ++up, at = parent) {
-			if (mo2.Contains(parent)) {
+			// (a copy of itself Mod Organizer starts for a program it cannot start straight: whose that one is, its own parent says)
+			if (mo2.Contains(parent) && !others.Contains(parent)) {
 				return true;
 			}
+		}
+		// (they share one hook library: with another one open, or not known, its parent alone says whose it is)
+		if (others.Count > 0 || a_blind && !a_any) {
+			return false;
 		}
 		try {
 			using var p = Process.GetProcessById(a_pid);
@@ -1396,25 +1441,29 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	void HoldShell(string a_image, string a_args, HashSet<int> a_seen)
 	{
 		foreach (var pid in Procs.Pids(a_image).Where(p => !a_seen.Contains(p))) {
-			// (one that cannot be told yet is looked at again)
-			if (IsShellOf(pid, a_args) is { } ours) {
+			// Mod Organizer's AND on this request: the player may open one through Mod Organizer, or run the file by hand
+			// (one that cannot be told yet, or not yet as Mod Organizer's, is looked at again)
+			var asked = IsShellOf(pid, a_args);
+			if (asked == true && IsMo2s(pid)) {
 				a_seen.Add(pid);
-				if (ours) {
-					Ours(pid);
-				}
+				Ours(pid);
+			} else if (asked == false) {
+				a_seen.Add(pid);
 			}
 		}
 	}
 
-	// whether a command interpreter runs this very request: its command line names the command file (the last word of "/c <file>",
-	// a path without spaces). Being Mod Organizer's is not enough: the player may open one through Mod Organizer too. Null: not known
+	// whether a command interpreter was started with these very arguments ("/c <file>", a path without spaces). Null: not known
 	public static bool? IsShellOf(int a_pid, string a_args) =>
-		Procs.CommandLine(a_pid)?.Contains(a_args.Split(' ')[^1], StringComparison.OrdinalIgnoreCase);
+		Procs.CommandLine(a_pid) is { } line ? Unquoted(line).EndsWith(" " + Unquoted(a_args), StringComparison.OrdinalIgnoreCase) : null;
+
+	static string Unquoted(string a_text) => a_text.Replace("\"", "", StringComparison.Ordinal).Trim();
 
 	public int? LaunchTool(string a_cmd, Func<int> a_freshPid, TimeSpan a_limit, CancellationToken a_ct)
 	{
 		for (var attempt = 0; attempt < 3; ++attempt) {
 			WaitReady(a_ct);
+			NoteAsked();
 			var askedTool = Asking();
 			_mo2LaunchedAt = Environment.TickCount64;
 			// the second Mod Organizer that hands the request on is the run's own, never taken for the player's while it lives

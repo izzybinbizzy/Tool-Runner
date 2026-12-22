@@ -777,7 +777,8 @@ public static partial class ToolSettings
 
 	// FasterNGIO's window, opened inside Mod Organizer's virtual folder through a small command file (as the grass step starts
 	// it: Mod Organizer does not start it straight), so the window reads the profile's load order. "start" leaves FasterNGIO
-	// running on its own and the command file ends at once
+	// running on its own; the command file ends a few seconds after it - a program whose starter is gone by the first look
+	// cannot be told from one that a second open Mod Organizer started
 	static int OpenFasterNgio(Mo2Control a_control, ToolWindow a_w, CancellationToken a_ct)
 	{
 		if (Steps.GrassStep.WrapperRefuses(a_w.Exe, null) is { } refused) {
@@ -789,7 +790,7 @@ public static partial class ToolSettings
 		}
 		Directory.CreateDirectory(work);
 		var cmd = Path.Combine(work, "window.cmd");
-		Files.WriteAtomic(cmd, $"@chcp 65001 >nul\r\n@start \"FasterNGIO\" \"{a_w.Exe.Replace("%", "%%", StringComparison.Ordinal)}\" --gui\r\n", new System.Text.UTF8Encoding(false));
+		Files.WriteAtomic(cmd, $"@chcp 65001 >nul\r\n@start \"FasterNGIO\" \"{a_w.Exe.Replace("%", "%%", StringComparison.Ordinal)}\" --gui\r\n@ping -n 6 127.0.0.1 >nul\r\n", new System.Text.UTF8Encoding(false));
 		return a_control.RunInside(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c " + cmd, a_w.Image, a_ct)
 			?? throw new StepFailedException("Mod Organizer did not start FasterNGIO's window within a minute - look at Mod Organizer for a box it shows, then try again");
 	}

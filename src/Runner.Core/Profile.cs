@@ -192,30 +192,40 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	// never read as none (which would undo that change)
 	public bool LoadOurs()
 	{
-		if (OursFile == null) {
+		if (ReadOurs() is not { } read) {
 			return false;
+		}
+		_ours = read;
+		try {
+			LoadSwitch();
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) {
+			throw Unreadable(SwitchFile ?? OursFile!, e);
+		}
+		return true;
+	}
+
+	// the expectation in the run's folder, read only (null: none there)
+	public Dictionary<string, char>? ReadOurs()
+	{
+		if (OursFile == null) {
+			return null;
 		}
 		Dictionary<string, char>? read;
 		try {
 			read = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, char>>(Files.ReadShared(OursFile));
 		} catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) {
-			return false;
+			return null;
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) {
 			throw Unreadable(OursFile, e);
 		}
 		if (read == null) {
 			throw Unreadable(OursFile, new System.Text.Json.JsonException("it holds nothing"));
 		}
-		_ours = new Dictionary<string, char>(StringComparer.OrdinalIgnoreCase);
+		var ours = new Dictionary<string, char>(StringComparer.OrdinalIgnoreCase);
 		foreach (var (m, c) in read) {
-			_ours[m] = c;
+			ours[m] = c;
 		}
-		try {
-			LoadSwitch();
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) {
-			throw Unreadable(SwitchFile ?? OursFile, e);
-		}
-		return true;
+		return ours;
 	}
 
 	// A file held or locked may read later: the put-back waits for it. One whose contents are broken never will: it is set aside

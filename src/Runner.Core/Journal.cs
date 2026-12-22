@@ -285,6 +285,10 @@ public sealed class Journal
 	// all again, so one that was cut off, or could not (a mod's folder did not read), is tried again with what the player had
 	public TheirsKept? Theirs { get; set; }
 
+	// the read-ins asked of the open Mod Organizer that had to keep its ticks first, and that none has kept since
+	// (Mo2Control.KeepAsked): cut off now, the companion's copies of these hold what the player had just changed
+	public List<string> KeepsAsked { get; set; } = [];
+
 	// a start Windows had not answered when the put-back stopped on it (UTC): it could still bring Mod Organizer up, so a
 	// put-back pressed later waits until that can no longer happen
 	public DateTime? UnansweredStartAt { get; set; }

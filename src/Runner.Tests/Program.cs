@@ -5587,13 +5587,15 @@ public static class Program
 			Equal(0, Mo2Control.FreshPid("PING.EXE", [], _ => false), "somebody else's is not the tool");
 			Equal(ping.Id, Mo2Control.FreshPid("PING.EXE", [], id => id == ping.Id), "its own is");
 			Check(Procs.CommandLine(ping.Id)?.TrimEnd().EndsWith("-n 30 127.0.0.1", StringComparison.Ordinal) == true, "a process is asked for its command line: " + Procs.CommandLine(ping.Id));
-			Equal<bool?>(true, Mo2Control.IsShellOf(ping.Id, "/c 127.0.0.1"), "an interpreter that names this start's command file is this start's");
-			Equal<bool?>(false, Mo2Control.IsShellOf(ping.Id, @"/c C:\ProgramData\run-1.cmd"), "the player's own, opened in the same moment, is not");
+			Equal<bool?>(true, Mo2Control.IsShellOf(ping.Id, "-n 30 127.0.0.1"), "an interpreter started with this request's arguments is this start's");
+			Equal<bool?>(false, Mo2Control.IsShellOf(ping.Id, "/c 127.0.0.1"), "one that only names the same file is not");
+			Equal<bool?>(false, Mo2Control.IsShellOf(ping.Id, "0 127.0.0.1"), "nor one whose words merely end like them");
+			Equal<bool?>(false, Mo2Control.IsShellOf(ping.Id, "-n 30 127.0.0"), "nor one that goes on after them");
 		} finally {
 			ping.Kill();
 			ping.WaitForExit();
 		}
-		Equal<bool?>(null, Mo2Control.IsShellOf(ping.Id, "/c 127.0.0.1"), "one that is gone is not known, and not taken");
+		Equal<bool?>(null, Mo2Control.IsShellOf(ping.Id, "-n 30 127.0.0.1"), "one that is gone is not known, and not taken");
 		using var f = new FakeMo2();
 		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
 		// a Java tool's version is Java's, not the tool's: not known, and never read as up to date
@@ -5603,6 +5605,112 @@ public static class Program
 		File.WriteAllText(ini, ToolFinder.WithExecutable(File.ReadAllText(ini), "Java Tool", java, ""));
 		Equal("", ToolInfo.Yours(Mo2Instance.Load(f.Exe, f.Instance), new StepSettings(new JsonObject { ["executable"] = "Java Tool" })).Version, "no version from Java");
 	}
+
+	static Process Started(string a_exe, string a_args) => Process.Start(new ProcessStartInfo(a_exe, a_args) { UseShellExecute = false, CreateNoWindow = true })!;
+
+	// the PING a stand-in started, once it is there (a_not: another one than this)
+	static int PingUnder(Process a_parent, int a_not = 0)
+	{
+		for (var i = 0; i < 200; ++i, Thread.Sleep(50)) {
+			if (Procs.Tree(a_parent.Id).FirstOrDefault(p => p != a_not && Procs.Image(p).Equals("PING.EXE", StringComparison.OrdinalIgnoreCase)) is var ping and not 0) {
+				return ping;
+			}
+		}
+		throw new InvalidOperationException("the stand-in started nothing");
+	}
+
+	// two Mod Organizers of one program open (stand-ins: the command interpreter under its name): a request goes to the first one
+	// started, or to the run's own - what the other one starts is the player's, and only a close still waits for it
+	static void T_AToolOfAnotherModOrganizerIsNotTheRuns() => FastReady(() => {
+		using var f = new FakeMo2();
+		File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), f.Exe, true);
+		const string work = "/d /c \"ping -n 60 127.0.0.1 >nul\"";
+		using var first = Started(f.Exe, $"/d /c \"start /b ping -n 60 127.0.0.1 >nul & \"{f.Exe}\" /d /c ping -n 61 127.0.0.1 >nul\"");
+		using var endFirst = new StandIn(first);
+		var underFirst = PingUnder(first);
+		using var second = Started(f.Exe, work);
+		using var endSecond = new StandIn(second);
+		var underSecond = PingUnder(second);
+		Mo2Control Control(int a_started, bool a_open) => new(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
+			RunningProbe = () => a_open,
+			LeftoverProbe = () => [],
+			ReadyProbe = () => new(true, true, TimeSpan.FromSeconds(9), null),
+			Launch = (_, _) => a_started,
+		};
+		// the player's own is used (the second Mod Organizer that hands the request on has ended by then: no such process)
+		var theirs = Control(1, true);
+		Check(!theirs.IsMo2s(underFirst, out var blind) && !blind, "before anything was asked, nothing is the run's");
+		Equal<int?>(underFirst, theirs.LaunchTool("x", () => underFirst, TimeSpan.FromSeconds(5), default), "(the request was handed on)");
+		Check(theirs.IsMo2s(underFirst, out _), "what the first one started - it takes the requests - starts is the tool");
+		Check(!theirs.IsMo2s(underSecond, out _), "what the second one starts is the player's");
+		// (a third, started by the first: the copy of itself Mod Organizer starts for a program it cannot start straight)
+		var underCopy = PingUnder(first, underFirst);
+		Check(theirs.IsMo2s(underCopy, out _), "and what a copy of itself that the first one started starts is the tool");
+		Check(theirs.IsMo2s(underSecond, out _, true), "a close still waits for it");
+		// the run started its own: it takes the requests, whichever was there before it
+		var own = Control(second.Id, false);
+		own.Start(default);
+		own.LaunchTool("x", () => underSecond, TimeSpan.FromSeconds(5), default);
+		Check(own.IsMo2s(underSecond, out _), "what the run's own starts is the run's");
+		Check(!own.IsMo2s(underFirst, out _), "what the player's starts beside it is not");
+		Procs.FailLooks = 100;
+		try {
+			Check(!own.IsMo2s(underSecond, out var unseen) && unseen, "a list Windows would not give: not known, and asked again");
+		} finally {
+			Procs.FailLooks = 0;
+		}
+		own.ReleaseOwned();
+	});
+
+	// The command file of a start: the interpreter Mod Organizer runs it with is the run's. One the player runs on the same file by
+	// hand, and one that only names it, are never put on its record
+	static void T_OnlyModOrganizersOwnShellOfThisStartIsTheRuns() => FastReady(() => {
+		using var f = new FakeMo2();
+		var cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+		File.Copy(cmd, f.Exe, true);
+		// (beside the program's own work folder: the user's temp folder can hold a space, which the command file's path may not)
+		var work = Path.Combine(Path.GetDirectoryName(Brand.WorkRoot)!, "ToolRunnerTests-" + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(work);
+		var wrapper = Path.Combine(work, "run.cmd");
+		File.WriteAllText(wrapper, "@ping -n 60 127.0.0.1 >nul\r\n");
+		var all = new List<Process>();
+		Process Add(Process a_p)
+		{
+			all.Add(a_p);
+			return a_p;
+		}
+		try {
+			Process? byHand = null, names = null, mo2 = null;
+			var c = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
+				RunningProbe = () => true,
+				ReadyProbe = () => new(true, true, TimeSpan.FromSeconds(9), null),
+				Launch = (_, _) => {
+					byHand = Add(Started(cmd, "/c " + wrapper));
+					names = Add(Started(cmd, $"/d /c ping -n 60 127.0.0.1 >nul & rem {wrapper}"));
+					PingUnder(byHand);
+					PingUnder(names);
+					mo2 = Add(Started(f.Exe, $"/d /c \"{cmd} /c {wrapper}\""));
+					return mo2.Id;
+				},
+			};
+			var pid = c.RunInside(cmd, "/c " + wrapper, "PING.EXE", default);
+			var tree = Procs.Tree(mo2!.Id);
+			Check(pid is { } tool && tree.Contains(tool), "the tool is the one Mod Organizer started");
+			var shell = tree.First(p => p != mo2.Id && Procs.Image(p).Equals("cmd.exe", StringComparison.OrdinalIgnoreCase));
+			Equal<bool?>(true, Mo2Control.IsShellOf(byHand!.Id, "/c " + wrapper), "(the one run by hand has the very same arguments)");
+			Check(c.Started.Contains(shell), "and so is the interpreter it runs the command file with");
+			Check(!c.Started.Contains(byHand.Id), "one the player runs on the same file stays the player's");
+			Check(!c.Started.Contains(names!.Id), "and one that only names the file");
+			c.ReleaseOwned();
+		} finally {
+			foreach (var p in all) {
+				new StandIn(p).Dispose();
+				p.Dispose();
+			}
+			Files.TryDelete(wrapper);
+			Directory.Delete(work, true);
+		}
+	});
 
 	// a whole run keeps a copy of the profile's files in its backup, removes an empty scratch folder of a tool (one that still
 	// holds files is left and said), and names what Mod Organizer's overwrite holds after it
@@ -12440,7 +12548,19 @@ public static class Program
 	static void AfterARefusedKeep(Mo2Instance a_mo2, string a_folder)
 	{
 		var readIn = typeof(Mo2Control).GetMethod("ReadBackIn", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
-		var control = new Mo2Control(a_mo2, "Test", RunLog.Null);
+		// what the run's record holds of the keeps asked, as the run keeps it; each is on it before the companion hears it
+		var owed = new List<string>();
+		var late = 0;
+		var control = new Mo2Control(a_mo2, "Test", RunLog.Null) {
+			KeepAsked = id => {
+				if (id == null) {
+					owed.Clear();
+				} else {
+					late += File.Exists(Path.Combine(a_folder, $"ask {id}.txt")) ? 1 : 0;
+					owed.Add(id);
+				}
+			},
+		};
 		string Asked(bool a_keep, params string[] a_answers) => AskedAs(a_keep, false, a_answers);
 		string AskedAs(bool a_keep, bool a_mayClose, params string[] a_answers)
 		{
@@ -12457,6 +12577,7 @@ public static class Program
 							continue;
 						}
 						asked.Add(what);
+						late += what == "refresh keep" && (owed.Count == 0 || !ask.Contains(owed[^1], StringComparison.Ordinal)) ? 1 : 0;
 						File.WriteAllText(Path.Combine(a_folder, $"done {Path.GetFileNameWithoutExtension(ask)["ask ".Length..]}.txt"), a_answers[Math.Min(asked.Count, a_answers.Length) - 1]);
 					}
 					Thread.Sleep(10);
@@ -12478,7 +12599,9 @@ public static class Program
 		Equal("refresh keep - stopped", Asked(true, "unkept"), "ticks that could not be kept stop the run");
 		Equal("refresh keep - stopped", Asked(false, "unkept"), "the put-back's read-in keeps first as well, and stops as long as it cannot");
 		Equal("refresh keep - stopped", Asked(false, "lost mod A"), "a tick lost again and put back stops it too");
+		Equal(4, owed.Count, "every keep none has answered with \"kept\" is on the run's record");
 		Equal("refresh keep", Asked(false, "kept"), "once they are kept it goes on");
+		Check(owed.Count == 0 && late == 0, "and the record lets go of them; each was on it under the question's own number before it was asked");
 		Equal("refresh", Asked(false, "ok"), "and the next one is plain again");
 		Equal("refresh keep - stopped", Asked(true, "unread kept 1 2.json"), "ticks that could not be read after it: stopped, never read in again without a look");
 		Equal("refresh keep - stopped", Asked(true, "unread"), "an earlier companion's bare unread stops the step too");
@@ -15963,6 +16086,83 @@ public static class Program
 			"without the player's word nothing is written and the put-back stays on offer: " + asked.Verdict);
 		var after = Runner.Restore(Journal.Load(j.Folder), true);
 		Check(after.State == RunState.Restored && Journal.Load(j.Folder).UnansweredStartAt == null, "with it, the profile is put back and the start is let go of: " + after.Verdict);
+	}
+
+	// A run that kept Mod Organizer open is cut off while it reads its lists in: the change the read-in took out of the lists is set
+	// again off the companion's copy - the mods the run itself had switched are not, a plugin's tick alone is named - and a run whose
+	// ticks were all kept (its copy is gone) is put back as ever. Ticks put back in Mod Organizer count only as it has saved them
+	// since: what the player changed back by then stays so. A copy that is not readable is named, and never holds the put-back up
+	static void T_ACutOffReadInsChangesComeBackFromTheKeptCopy()
+	{
+		foreach (var (name, savedSince, comes) in new[] { ("kept 0a1b {0}.json", false, true), ("kept 0a1b {0}.json", true, true), ("kept 0a1b {0} back.json", false, true),
+				("kept 0a1b {0} back.json", true, false), ("kept 0a1b another.json", false, false), ("held", false, false) }) {
+			using var f = new FakeMo2();
+			f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+			var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+			var profile = new Profile(mo2, "Test", () => false);
+			const string id = "11112222333344445555666677778888";
+			var j = new Journal { Id = "cut", Folder = Path.Combine(Runner.RunsDir(f.Data), "cut"), SetupFile = Path.GetFullPath(f.SetupFile), SetupName = "Test", Profile = "Test",
+				Mo2Exe = f.Exe, Mo2Instance = f.Instance, BackupDir = f.Backups, Started = DateTime.Now.AddHours(-1), State = RunState.Failed, NeedsRestore = true, Mo2KeptOpen = true, KeepsAsked = { id } };
+			Directory.CreateDirectory(j.Folder);
+			j.SaveSnapshot(profile.Snapshot());
+			j.Save();
+			// the run switched its output and a replaced mod off; then the player unticked one mod, installed another and unticked
+			// a plugin, and the read-in took all three out of the lists again
+			f.Mod("New Mod", ("NewMod.esp", false, []));
+			profile.OursFile = Path.Combine(j.Folder, Profile.WatchFileName);
+			profile.WatchForOthers();
+			profile.SetMods([], ["Output A", "Replaced"]);
+			var folder = Companion.Folder(mo2);
+			Directory.CreateDirectory(folder);
+			var copy = Path.Combine(folder, name == "held" ? $"kept 0a1b {id}.json" : string.Format(CultureInfo.InvariantCulture, name, id));
+			File.WriteAllText(copy, System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, bool> {
+				["mod Needs B"] = true, ["mod Output B"] = true, ["mod Output A"] = false, ["mod Replaced"] = false, ["mod Master Mod"] = true, ["mod Base Mod"] = false,
+				["mod New Mod"] = true, ["mod DLC: Dawnguard"] = false, ["mod Other_separator"] = false, ["mod Overwrite"] = false,
+				["plugin MasterMod.esm"] = true, ["plugin NeedsB.esp"] = false, ["plugin OutB.esp"] = true, ["plugin NewMod.esp"] = true,
+			}));
+			File.SetLastWriteTimeUtc(profile.ModList, File.GetLastWriteTimeUtc(copy).AddMinutes(savedSince ? 1 : -1));
+			using var held = name == "held" ? new FileStream(copy, FileMode.Open, FileAccess.ReadWrite, FileShare.None) : null;
+			var done = Runner.Restore(Journal.Load(j.Folder));
+			Equal(RunState.Restored, done.State, "put back: " + done.Verdict);
+			var now = new Profile(mo2, "Test", () => false).States();
+			Check(now["Output A"] == '+' && now["Replaced"] == '+' && now["Needs B"] == '+' && now["DLC: Dawnguard"] == '*' && now["Other_separator"] == '-', $"{name}: what the run had switched is as before it");
+			Equal(comes ? '-' : '+', now["Base Mod"], name + ": the mod unticked just before the read-in");
+			Equal(comes ? '+' : '-', now.GetValueOrDefault("New Mod", '-'), name + ": the mod installed and ticked just before it");
+			var said = string.Join("\n", Directory.GetFiles(j.Folder, "*.txt").Select(Files.ReadSharedText));
+			Equal(comes, said.Contains("off NeedsB.esp", StringComparison.Ordinal), name + ": a plugin's tick alone is named, not set");
+			Equal(held != null, said.Contains("could not be read (" + copy, StringComparison.Ordinal), name + ": a copy that does not read is named");
+			var after = Journal.Load(j.Folder);
+			Check(after.KeepsAsked.Count == 0 && after.Theirs == null, "and the record lets go of it");
+		}
+	}
+
+	// ... also one cut off before it had switched anything (no lists of before the run to put back), and of two copies the newer
+	// one is the player's last word: what was changed back by then is not set again off the older one
+	static void T_ACutOffReadInBeforeTheRunsFirstSwitchComesBackToo()
+	{
+		using var f = new FakeMo2();
+		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		const string older = "aaaabbbbccccddddeeeeffff00001111", newer = "11112222333344445555666677778888";
+		var j = new Journal { Id = "early", Folder = Path.Combine(Runner.RunsDir(f.Data), "early"), SetupFile = Path.GetFullPath(f.SetupFile), SetupName = "Test", Profile = "Test",
+			Mo2Exe = f.Exe, Mo2Instance = f.Instance, BackupDir = f.Backups, Started = DateTime.Now.AddHours(-1), State = RunState.Failed, NeedsRestore = true, Mo2KeptOpen = true, KeepsAsked = { older, newer } };
+		Directory.CreateDirectory(j.Folder);
+		j.Save();
+		var folder = Companion.Folder(mo2);
+		Directory.CreateDirectory(folder);
+		void Copy(string a_name, bool a_base, bool a_master) => File.WriteAllText(Path.Combine(folder, a_name), System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, bool> {
+			["mod Needs B"] = true, ["mod Output B"] = true, ["mod Output A"] = true, ["mod Replaced"] = true, ["mod Master Mod"] = a_master, ["mod Base Mod"] = a_base,
+			["mod DLC: Dawnguard"] = false, ["mod Other_separator"] = false,
+		}));
+		Copy($"kept 0a1b {older} back.json", true, false);
+		Copy($"kept 0a1b {newer}.json", false, true);
+		var done = Runner.Restore(Journal.Load(j.Folder));
+		Equal(RunState.Restored, done.State, "put back: " + done.Verdict);
+		var now = new Profile(mo2, "Test", () => false).States();
+		Equal("-Base Mod +Master Mod +Needs B +Output A +Output B +Replaced", string.Join(" ", now.Where(p => p.Value != '*' && !p.Key.EndsWith("_separator", StringComparison.Ordinal))
+			.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Value + p.Key)), "only the change the newest copy holds is set again");
+		var after = Journal.Load(j.Folder);
+		Check(after.KeepsAsked.Count == 0 && after.Theirs == null, "and the record lets go of it");
 	}
 
 	// What the player changed during the run, kept before a put-back's lists go back: the newer of the run's record and the

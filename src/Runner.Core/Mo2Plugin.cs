@@ -52,10 +52,11 @@ public static class Companion
 		Answer(a_mo2, a_profile, a_what, a_wait, a_ct) != null;
 
 	// what the plugin wrote as its answer (null: none within a_wait). A plugin from before an ask was known answers it "ok"
-	public static string? Answer(Mo2Instance a_mo2, string a_profile, string a_what, TimeSpan a_wait, CancellationToken a_ct)
+	// a_id: the question's own number, where the asker keeps it (a new one otherwise)
+	public static string? Answer(Mo2Instance a_mo2, string a_profile, string a_what, TimeSpan a_wait, CancellationToken a_ct, string? a_id = null)
 	{
 		var folder = Folder(a_mo2);
-		var id = Guid.NewGuid().ToString("N");
+		var id = a_id ?? Guid.NewGuid().ToString("N");
 		var ask = Path.Combine(folder, $"ask {id}.txt");
 		var done = Path.Combine(folder, $"done {id}.txt");
 		Files.WriteAtomic(ask, $"{a_what}\n{a_mo2.BaseDir}\n{a_profile}");
@@ -84,6 +85,18 @@ public static class Companion
 		} finally {
 			Files.TryDelete(ask);
 			Files.TryDelete(done);
+		}
+	}
+
+	// The copy of Mod Organizer's ticks the plugin made for one "refresh keep" (null: there is none - every tick was found on
+	// disk after it, or the plugin never took the question)
+	public static string? KeptCopy(Mo2Instance a_mo2, string a_id)
+	{
+		try {
+			return Directory.EnumerateFiles(Folder(a_mo2), "kept *.json").FirstOrDefault(f =>
+				Path.GetFileNameWithoutExtension(f) is var n && (n.EndsWith(" " + a_id, StringComparison.Ordinal) || n.EndsWith($" {a_id} back", StringComparison.Ordinal)));
+		} catch (DirectoryNotFoundException) {
+			return null;
 		}
 	}
 

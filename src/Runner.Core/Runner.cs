@@ -295,6 +295,11 @@ public static class Runner
 			journal.Mo2KeptOpen = false;
 			journal.Save();
 		};
+		control.KeepAsked = a_id => {
+			// (a new list each time: the record may be written by another thread meanwhile)
+			journal.KeepsAsked = a_id == null ? [] : [.. journal.KeepsAsked, a_id];
+			_ = journal.TrySave() || journal.TrySave();
+		};
 		// what the run waits on the player for goes into the record, where the window reads it
 		control.WaitingForPlayer = a_what => {
 			journal.Doing = a_what == "" ? "" : WaitingPrefix + a_what;
@@ -1585,6 +1590,87 @@ public static class Runner
 		return inRecord == null ? inFile : inFile == null || inRecord.At >= inFile.At ? inRecord : inFile;
 	}
 
+	// A run cut off while the open Mod Organizer kept its ticks and read its lists in: a change of the player's that read-in took
+	// back out is in no list any more, only in the companion's copy - and nothing else is read off a run that kept Mod
+	// Organizer open. A mod that stands otherwise in the copy than the run had left it, and than it was before the run, is the
+	// player's change: it goes with what an earlier put-back kept, and is set again like that. -> the newest copy's plugin ticks
+	static Dictionary<string, bool> TakeInKept(RunContext a_ctx, IReadOnlyDictionary<string, byte[]> a_snap)
+	{
+		var plugins = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+		// (the newest first: an older one adds only what a newer one does not name)
+		var copies = a_ctx.Journal.KeepsAsked.AsEnumerable().Reverse().Select(id => Companion.KeptCopy(a_ctx.Mo2, id)).OfType<string>().ToList();
+		if (copies.Count == 0) {
+			return plugins;
+		}
+		// (cut off before the run had taken its picture of the lists: it had switched nothing, so they are compared as they stand)
+		var switched = a_snap.Count > 0;
+		if ((switched ? a_ctx.Profile.ReadOurs() : a_ctx.Profile.States()) is not { } ours) {
+			a_ctx.Log.Warn($"the run was cut off while Mod Organizer read its lists in, and what the run had switched by then is not known: compare the ticks in Mod Organizer with the copy it kept ({string.Join(", ", copies)})");
+			return plugins;
+		}
+		var before = switched ? Profile.StatesOf(a_snap) : ours;
+		var kept = KeptTheirs(a_ctx) ?? new TheirsKept();
+		var named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		foreach (var copy in copies) {
+			Dictionary<string, bool> held;
+			try {
+				held = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, bool>>(Files.ReadSharedText(copy)) ?? throw new System.Text.Json.JsonException("it holds nothing");
+			} catch (Exception e) when (e is System.Text.Json.JsonException or IOException or UnauthorizedAccessException) {
+				a_ctx.Log.Warn($"the ticks Mod Organizer kept when the run was cut off could not be read ({copy}: {e.Message}) - look at the last changes made in it before that");
+				continue;
+			}
+			// A copy marked put back: Mod Organizer held these ticks again. A list it has saved since is the player's last word, and
+			// the copy counts only where that list says the same
+			var saved = Path.GetFileNameWithoutExtension(copy).EndsWith(" back", StringComparison.Ordinal) &&
+				File.GetLastWriteTimeUtc(a_ctx.Profile.ModList) > File.GetLastWriteTimeUtc(copy);
+			var (stand, ticks) = saved ? (a_ctx.Profile.States(), a_ctx.Profile.PluginMarks()) : (null, null);
+			a_ctx.Log.Detail($"the run was cut off while Mod Organizer read its lists in: its ticks from just before are read from {copy}");
+			foreach (var (key, on) in held) {
+				if (key.StartsWith("mod ", StringComparison.Ordinal)) {
+					var mod = key["mod ".Length..];
+					// (a fixed entry of Mod Organizer's, '*', is never switched)
+					bool Same(Dictionary<string, char> a_list) => a_list.TryGetValue(mod, out var c) ? c == '*' || c == '+' == on : !on;
+					if (named.Add(mod) && !Same(ours) && !Same(before) && (stand == null || Same(stand))) {
+						kept.Mods.TryAdd(mod, on ? '+' : '-');
+					}
+				} else if (key.StartsWith("plugin ", StringComparison.Ordinal)) {
+					var plugin = key["plugin ".Length..];
+					plugins.TryAdd(plugin, ticks != null && ticks.TryGetValue(plugin, out var tick) ? tick : on);
+				}
+			}
+		}
+		if (kept.Mods.Count > 0) {
+			foreach (var (plugin, on) in plugins) {
+				kept.Marks.TryAdd(plugin, on);
+			}
+			kept.At = DateTime.UtcNow;
+			a_ctx.Journal.Theirs = kept;
+			_ = a_ctx.Journal.TrySave() || a_ctx.Journal.TrySave();
+			if (!switched) {
+				// (with no lists to put back, the put-back sets nothing again: done here)
+				a_ctx.Log.Warn($"{kept.Mods.Count} mod(s) were changed in Mod Organizer just before the run was cut off - set again: " +
+					string.Join(", ", kept.Mods.Select(p => (p.Value == '+' ? "on " : "off ") + p.Key)));
+				ReapplyTheirs(a_ctx, kept.Mods, kept.Marks);
+				if (a_ctx.MarksLeft.Count == 0) {
+					LetGoOfTheirs(a_ctx);
+				}
+			}
+		}
+		return plugins;
+	}
+
+	// a put-back sets no plugin's tick by itself (only those of a mod the player switched): the ones that copy held otherwise
+	// than before the run and than now are named
+	static void NamePluginsNotSet(RunContext a_ctx, Dictionary<string, bool> a_held, Dictionary<string, bool> a_before)
+	{
+		var now = a_ctx.Profile.PluginMarks();
+		var left = a_held.Where(p => a_before.TryGetValue(p.Key, out var was) && was != p.Value && now.TryGetValue(p.Key, out var tick) && tick != p.Value)
+			.Select(p => (p.Value ? "on " : "off ") + p.Key).Order(StringComparer.OrdinalIgnoreCase).ToList();
+		if (left.Count > 0) {
+			a_ctx.Log.Warn($"{left.Count} plugin tick(s) changed in Mod Organizer just before the run was cut off are as they were before the run: {string.Join(", ", left.Take(20))}{(left.Count > 20 ? ", ..." : "")} - set them again in Mod Organizer if they were meant to stay");
+		}
+	}
+
 	// what the player changed is all set again: the record lets go of it, and so does the backup folder's file
 	public static void LetGoOfTheirs(RunContext a_ctx)
 	{
@@ -1946,7 +2032,13 @@ public static class Runner
 			control.Close();
 			notBack = PutBackParked(ctx, null);
 			filesNotBack = StepKit.PutFilesBack(ctx);
-			PutBack(ctx, a_j.LoadSnapshot());
+			var snap = a_j.LoadSnapshot();
+			var marks = snap.Count > 0 ? Profile.MarksOf(snap) : ctx.Profile.PluginMarks();
+			var held = TakeInKept(ctx, snap);
+			PutBack(ctx, snap);
+			NamePluginsNotSet(ctx, held, marks);
+			// (what could not be set yet stays in the record's Theirs)
+			a_j.KeepsAsked = [];
 		} catch (Exception e) {
 			log.Error("restore failed: " + Plain(e));
 			return new RunOutcome(RunState.Failed, "could not put the profile back: " + Plain(e), a_j.Folder);
