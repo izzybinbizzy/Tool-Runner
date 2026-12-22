@@ -1594,7 +1594,7 @@ public static class Runner
 	// back out is in no list any more, only in the companion's copy - and nothing else is read off a run that kept Mod
 	// Organizer open. A mod that stands otherwise in the copy than the run had left it, and than it was before the run, is the
 	// player's change: it goes with what an earlier put-back kept, and is set again like that. -> the newest copy's plugin ticks
-	static Dictionary<string, bool> TakeInKept(RunContext a_ctx, IReadOnlyDictionary<string, byte[]> a_snap)
+	static Dictionary<string, bool> TakeInKept(RunContext a_ctx, Dictionary<string, byte[]> a_snap)
 	{
 		var plugins = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 		// (the newest first: an older one adds only what a newer one does not name)
