@@ -5554,6 +5554,21 @@ public static class Program
 		Check(Shaders().Count > 0, "rebuilt when changed: the game's starter is missing");
 		setup.Root["shaderRebuild"] = "never";
 		Equal(0, Shaders().Count, "never rebuilt: nothing to say");
+		// a cache that is current is not built, so no game starts for it either; one that changed, or a setup that always builds, is
+		setup.Root["shaderRebuild"] = "whenChanged";
+		var kept = Path.Combine(f.Mods, "Output A", "ShaderCache");
+		Directory.CreateDirectory(kept);
+		File.WriteAllText(Path.Combine(kept, "a shader.bin"), "compiled");
+		var built = new ShaderStep.Cache("Base Mod", "Output A", null);
+		File.WriteAllText(Path.Combine(f.Mods, "Output A", Brand.Name + " cache.json"), new JsonObject {
+			["fingerprint"] = ShaderStep.Fingerprint(mo2, built, ProfileOf(f)), ["files"] = 1, ["verified"] = true, ["winners"] = true, ["settings"] = "boot", ["meta"] = "version",
+		}.ToJsonString());
+		Equal(0, Shaders().Count, "a current cache: no game starts, nothing to say");
+		setup.Root["shaderRebuild"] = "always";
+		Check(Shaders().Count > 0, "always rebuilt: the starter is asked for, current or not");
+		setup.Root["shaderRebuild"] = "whenChanged";
+		File.WriteAllText(Path.Combine(f.Mods, "Base Mod", "Shaders.dll"), "another version");
+		Check(Shaders().Count > 0, "the shader mod changed: its cache is built, so the starter is asked for");
 		// a run asked for a hidden step, and tools added while Mod Organizer is open: refused with what to do
 		Equal("TR-107", RunnerErrors.Find("Pandora is hidden in this setup, so it does not run (show it again in the step list to run it)")?.Code, "a hidden step");
 		Equal("TR-221", RunnerErrors.Find("close Mod Organizer first - it writes this list when it closes (one started as administrator counts too, its path cannot be read)")?.Code, "Mod Organizer open");

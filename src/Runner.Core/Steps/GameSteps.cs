@@ -438,12 +438,25 @@ public sealed class ShaderStep : IStep
 		return list;
 	}
 
-	// would a run build any cache of these in this profile (a shader mod there; one switched off only when the setup asks)
+	// would a run build any cache of these in this profile: a shader mod there (one switched off only when the setup asks) whose
+	// cache is not current, or any at all when the setup always rebuilds them. What cannot be read counts as one to build
 	static bool Builds(CheckContext a_c, StepSettings a_s, IReadOnlyList<Cache> a_caches)
 	{
 		var states = a_c.States.Count > 0 ? a_c.States : a_c.Profile.States();
-		return Plan(a_caches, states, a_c.Profile.ModOrder(), a_s.Bool("build_for_off", false), [], []).Builds.Count > 0;
+		var builds = Plan(a_caches, states, a_c.Profile.ModOrder(), a_s.Bool("build_for_off", false), [], []).Builds;
+		try {
+			return a_c.Setup.ShaderRebuild switch {
+				ShaderRebuild.Never => false,
+				ShaderRebuild.Always => builds.Count > 0,
+				_ => builds.Any(b => WhyStale(a_c.Mo2, b.Cache, a_c.Profile, Theirs(a_caches, b), b.Layers) != null),
+			};
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return true;
+		}
 	}
+
+	// the other caches' mods, left out of this one's fingerprint; its layers are part of it
+	static List<string> Theirs(IReadOnlyList<Cache> a_all, Build a_b) => [.. OtherCacheMods(a_all, a_b.Cache).Except(a_b.Layers, StringComparer.OrdinalIgnoreCase)];
 
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
@@ -451,9 +464,10 @@ public sealed class ShaderStep : IStep
 		if (caches.Count == 0) {
 			yield return new Issue(Key, true, "no shader cache is set (each needs its shader mod and its output mod)");
 		}
-		// (a setup that never rebuilds them starts no game here, and neither does one with no listed shader mod in the profile)
-		if (a_c.Setup.ShaderRebuild != ShaderRebuild.Never && caches.Count > 0 && Builds(a_c, a_s, caches)) {
-			foreach (var i in InGame.CheckLauncher(a_c, Key, a_s)) yield return i;
+		// (only a cache that is built starts the game; the caches are read only when there is something to say about its starter)
+		var starter = InGame.CheckLauncher(a_c, Key, a_s).ToList();
+		if (starter.Count > 0 && caches.Count > 0 && Builds(a_c, a_s, caches)) {
+			foreach (var i in starter) yield return i;
 		}
 		// Which listed shader mods are in the profile, ticked or not, is never a finding: players name their shader mods their own
 		// way and use shader plugins this program does not know, so a cache that is not built is only said in the run's log
@@ -762,8 +776,7 @@ public sealed class ShaderStep : IStep
 				a_ctx.Log.Detail($"the {c.ShaderMod} cache: not rebuilt (setup: never)");
 				continue;
 			}
-			// the layers are part of this cache (hashed with it); every other cache's mods are left out of its fingerprint
-			var theirs = OtherCacheMods(all, c).Except(b.Layers, StringComparer.OrdinalIgnoreCase).ToList();
+			var theirs = Theirs(all, b);
 			if (mode == ShaderRebuild.WhenChanged) {
 				if (WhyStale(a_ctx.Mo2, c, a_ctx.Profile, theirs, b.Layers) is not { } why) {
 					// left exactly as the player has it: a cache this run did not build is never recorded as this run's output
