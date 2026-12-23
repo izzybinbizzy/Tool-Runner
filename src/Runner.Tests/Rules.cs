@@ -822,6 +822,9 @@ public static partial class Program
 			WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp");
 			Commands.Send(ctx.Journal.Folder, "stop");
 			Check(ctx.Cancel.WaitHandle.WaitOne(20000), "the Stop came");
+			// (Mod Organizer still open as the step ends: the Stop is met in the wait for it to close, outside of any step)
+			var looks = 0;
+			ctx.Control.RunningProbe = () => looks++ < 3;
 		}));
 		StepRegistry.Replace(new FakeStep("synthesis", (ctx, s) => throw new InvalidOperationException("never reached")));
 		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }), ("synthesis", new JsonObject { ["output_mod"] = "Output B" }));
