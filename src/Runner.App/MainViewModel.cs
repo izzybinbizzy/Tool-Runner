@@ -121,6 +121,11 @@ public sealed partial class MainViewModel : Observable
 				// another setup: the run just watched was not its own (one going is found again at the next look)
 				if (!string.Equals(was, value?.File, StringComparison.OrdinalIgnoreCase)) {
 					_run = null;
+					// (nor are the last check's findings and what was last said about it)
+					if (was != null) {
+						Issues.Clear();
+						Say("");
+					}
 				}
 				LoadSteps();
 				WantsLook?.Invoke();
