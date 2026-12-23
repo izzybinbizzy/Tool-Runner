@@ -1605,10 +1605,17 @@ public static class Runner
 			a_ctx.MarksLeft.Clear();
 			var marks = theirs.Count == 0 ? [] : KeepTheirs(a_ctx, theirs, a_snap).Marks;
 			a_ctx.Profile.Restore(a_snap);
+			// What the run expects the list to say is the state before it from here on, and the player's own switches laid back
+			// over it are no part of that: an undo weeks later reads the difference as theirs. Left as the run's last switch had
+			// it, a mod that was off for the tools alone read as switched on by the player, and one the player did switch as the
+			// run's own - the undo then took it back, under a message that says it stays
+			a_ctx.Profile.Expect(before);
 			if (theirs.Count > 0) {
 				a_ctx.Log.Warn($"you changed {theirs.Count} mod(s) in Mod Organizer during the run - kept as you left them: " +
 					string.Join(", ", theirs.Select(p => (p.Value == '+' ? "on " : "off ") + p.Key)));
+				var expected = a_ctx.Profile.OursNow();
 				ReapplyTheirs(a_ctx, theirs, marks);
+				a_ctx.Profile.OursBack(expected);
 			}
 			if (a_ctx.MarksLeft.Count == 0) {
 				LetGoOfTheirs(a_ctx);

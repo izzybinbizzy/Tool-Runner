@@ -1,5 +1,7 @@
 using System.IO;
+using System.Text.Json.Nodes;
 using ToolRunner;
+using ToolRunner.Steps;
 
 namespace ToolRunner.Tests;
 
@@ -125,5 +127,46 @@ public static partial class Program
 		Equal('-', p.ChangedByOthers()["Base Mod"], "the player had it off");
 		p.OursBack(p.OursNow());
 		Equal('-', p.ChangedByOthers()["Base Mod"], "still known after a step's put-back");
+	}
+
+	// An undo tells the player's own changes from the run's. A mod the run had off for its tools (it needs an output) and
+	// back on at the end was named as switched by the player; and one the player did switch while the run went on was put back
+	// with the lists, under a message that says it stays as they left it
+	static void T_AnUndoKnowsWhoSwitchedWhat()
+	{
+		using var f = new FakeMo2();
+		// a plugin Mod Organizer has no line for yet, in a mod that goes off with the output it needs
+		FakeMo2.Plugin(Path.Combine(f.Mods, "Needs B", "Fresh.esp"), false, "OutB.esp");
+		var player = false;
+		StepRegistry.Replace(new FakeStep("synthesis", (ctx, s) => {
+			WriteOutput(ctx, "synthesis", "Output B", "OutB.esp");
+			if (player) {
+				var list = Path.Combine(f.ProfileDir, "modlist.txt");
+				File.WriteAllText(list, File.ReadAllText(list).Replace("+Base Mod", "-Base Mod", StringComparison.Ordinal));
+			}
+		}));
+		f.WriteSetup(("synthesis", new JsonObject { ["output_mod"] = "Output B" }));
+		var before = ProfileOf(f).Snapshot();
+		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Equal(RunState.Finished, r.State, r.Verdict);
+		Check(ProfileOf(f).IsOn("Needs B"), "on again after the run");
+		var back = Runner.Undo(Journal.Load(r.Folder!));
+		Equal(RunState.Restored, back.State, back.Verdict);
+		Check(!File.ReadAllText(Path.Combine(r.Folder!, "log.txt")).Contains("you changed", StringComparison.Ordinal), "the player changed nothing");
+		foreach (var (name, was) in before) {
+			Check(was.AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(f.ProfileDir, name))), name + " is byte for byte as before the run");
+		}
+
+		player = true;
+		Thread.Sleep(1100);
+		r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Equal(RunState.Finished, r.State, r.Verdict);
+		Check(!ProfileOf(f).IsOn("Base Mod"), "what they switched off meanwhile is off after the run");
+		back = Runner.Undo(Journal.Load(r.Folder!));
+		Equal(RunState.Restored, back.State, back.Verdict);
+		Check(!ProfileOf(f).IsOn("Base Mod"), "and after the undo");
+		Check(ProfileOf(f).IsOn("Needs B"), "the rest as before the run");
+		var said = File.ReadAllLines(Path.Combine(r.Folder!, "log.txt")).Where(l => l.Contains("since this run began", StringComparison.Ordinal)).ToList();
+		Check(said.Count == 1 && said[0].Contains("you changed 1 mod(s)", StringComparison.Ordinal) && said[0].Contains("off Base Mod", StringComparison.Ordinal), "and that one alone is named: " + string.Join(" | ", said));
 	}
 }

@@ -105,6 +105,7 @@ dotnet run --project src/Runner.Tests -c Release
 - `src/Runner.Core` - the engine: setups, the run and its record, the steps, Mod Organizer and the game (no window).
 - `src/Runner.App` - the window and the command line (`Tool Runner.exe`).
 - `src/Runner.Tests` - the offline tests, against a fake Mod Organizer folder in a scratch directory, with no MO2 and no game needed.
+- `src/AddOn.Tests` - the same for the two Mod Organizer add-ons it can place (`python src/AddOn.Tests/test_core.py` and `test_plugin.py`, any Python 3.10 or newer).
 
 The release is one framework-dependent, single-file exe and the `Fonts` folder beside it (the fonts Settings offers, each with its licence): `dotnet publish src/Runner.App -c Release`.
 
