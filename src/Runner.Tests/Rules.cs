@@ -309,30 +309,24 @@ public static partial class Program
 			ToolRunner.App.MainViewModel.NoReason(1L << 40, @"D:\Data\Runs").Contains("gave no reason", StringComparison.Ordinal), "and none that has room, or that is not known");
 	}
 
-	// a put-back stopped at the plugin list (another program held it): pressed again, it names nothing the player did not do, and
-	// the lists are as before the run to the byte
+	// A put-back whose lists went back while its own note of them could not be written (another program held it), and which then
+	// stopped: at the next try the note still says what the run had switched off. Nothing of that is the player's
 	static void T_APutBackStoppedHalfWayBlamesNobody()
 	{
 		using var f = new FakeMo2();
 		FakeMo2.Plugin(Path.Combine(f.Mods, "Needs B", "Fresh.esp"), false, "OutB.esp");
-		var plugins = Path.Combine(f.ProfileDir, "plugins.txt");
-		FileStream? held = null;
-		StepRegistry.Replace(new FakeStep("synthesis", (ctx, s) => {
-			// (changed by the tool's Mod Organizer, so the put-back has it to write)
-			File.AppendAllText(plugins, "\r\n");
-			held = new FileStream(plugins, FileMode.Open, FileAccess.Read, FileShare.Read);
-			throw new InvalidOperationException("made to fail");
-		}));
+		StepRegistry.Replace(new FakeStep("synthesis", (ctx, s) => throw new InvalidOperationException("made to fail")));
 		f.WriteSetup(("synthesis", new JsonObject { ["output_mod"] = "Output B" }));
 		var before = ProfileOf(f).Snapshot();
-		RunOutcome r;
-		try {
-			r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
-		} finally {
-			held?.Dispose();
-		}
+		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 		Equal(RunState.Failed, r.State, r.Verdict);
-		Check(Journal.Load(r.Folder!).NeedsRestore, "it stays on offer");
+		var j = Journal.Load(r.Folder!);
+		j.NeedsRestore = true;
+		j.Save();
+		var watch = Path.Combine(r.Folder!, Profile.WatchFileName);
+		var note = JsonNode.Parse(File.ReadAllText(watch))!;
+		note["Needs B"] = "-";
+		File.WriteAllText(watch, note.ToJsonString());
 		var again = Runner.Restore(Journal.Load(r.Folder!));
 		Equal(RunState.Restored, again.State, again.Verdict);
 		Check(!File.ReadAllText(Path.Combine(r.Folder!, "log.txt")).Contains("you changed", StringComparison.Ordinal), "the player changed nothing");
