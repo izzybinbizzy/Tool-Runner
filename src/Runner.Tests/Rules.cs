@@ -958,6 +958,13 @@ public static partial class Program
 			new JsonObject { ["step"] = "dyndolod", ["settings"] = new JsonObject { ["preset"] = @"D:\DynDOLOD\mine.ini" } }) }), "1.0", []);
 		Check(shared.Removed.Contains($"a path of the sharing PC ({StepCatalog.Name("dyndolod")}: preset)"), string.Join(" | ", shared.Removed));
 
+		// the preview holds what the forecast says of the disks
+		OutputSizes.Remember(setup, mo2.ModDir("Output A"), 3L << 30);
+		var ahead = Setup.FromJson(new JsonObject { ["name"] = "Mine", ["mo2"] = new JsonObject { ["exe"] = f.Exe, ["profile"] = "Test" }, ["backups"] = f.Backups,
+			["steps"] = new JsonArray(new JsonObject { ["step"] = "landscapefixer", ["on"] = true, ["settings"] = new JsonObject { ["output_mod"] = "Output A" } }) }, setup.File);
+		var preview = RunPreview.Build(ahead, mo2, ahead.EnabledSteps).Lines(_ => null);
+		Check(preview.Any(l => l.StartsWith("Room on disk", StringComparison.Ordinal)) && preview.Any(l => l.Contains("Output A", StringComparison.Ordinal) && l.Contains("GB", StringComparison.Ordinal)), string.Join(" | ", preview));
+
 		// AnvilLOD's check looks for DynDOLOD's folder, not only for its name
 		var tool = Path.Combine(f.Root, "AnvilLOD.exe");
 		File.WriteAllText(tool, "");
