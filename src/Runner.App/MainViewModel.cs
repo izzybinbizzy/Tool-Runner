@@ -1408,11 +1408,17 @@ public sealed partial class MainViewModel : Observable
 			// the engine's own words begin "not started: " already
 			Say("Not started: " + WithTodo(why.StartsWith("not started: ", StringComparison.Ordinal) ? why["not started: ".Length..] : why), "bad");
 			StartAsked = null;
-		} else if (DateTime.Now - asked > TimeSpan.FromSeconds(90) && (!EngineAlive(_startPid, asked) || DateTime.Now - asked > TimeSpan.FromMinutes(15))) {
-			Say("The run did not start and gave no reason - nothing was changed. Press Check (F5) to see what is wrong.", "bad");
+		} else if (DateTime.Now - asked is var since && since > TimeSpan.FromSeconds(20) && (!EngineAlive(_startPid, asked) || since > TimeSpan.FromMinutes(15))) {
+			// (its record or its refusal is written before it ends, and read here within a quarter of a minute: neither will come)
+			Say(NoReason(Files.FreeOn(AppPaths.Runs), AppPaths.Runs), "bad");
 			StartAsked = null;
 		}
 	}
+
+	// a start that ended with no word: on a full disk it could write none
+	public static string NoReason(long? a_free, string a_runs) => a_free < 5 * 1024 * 1024
+		? $"The run did not start - nothing was changed. The disk of the program's data ({Path.GetPathRoot(Path.GetFullPath(a_runs))}) is full: free some room on it, then start again."
+		: "The run did not start and gave no reason - nothing was changed. Press Check (F5) to see what is wrong.";
 
 	// a refusal with what to do about it, when the catalog knows
 	static string WithTodo(string a_why) => Explain.For("", a_why) is { } a ? $"{a_why}. What to do: {a.Todo}" : a_why;

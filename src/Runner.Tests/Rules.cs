@@ -287,4 +287,25 @@ public static partial class Program
 		Equal(RunState.Restored, Runner.Restore(Journal.Load(r.Folder!)).State, "put back once more");
 		Check(ProfileOf(f).IsOn("Base Mod"), "a change made since wins");
 	}
+
+	// a data folder that takes no write (a full disk): the start is refused in words, and nothing of it is left on record
+	static void T_AStartThatCannotWriteItsRecordIsRefusedInWords()
+	{
+		using var f = new FakeMo2();
+		StepRegistry.Replace(new FakeStep("synthesis", (ctx, s) => { }));
+		f.WriteSetup(("synthesis", new JsonObject()));
+		// (a file stands where the runs' folder goes)
+		var runs = Runner.RunsDir(f.Data);
+		File.WriteAllText(runs, "x");
+		var before = f.Text("modlist.txt");
+		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Equal(RunState.Failed, r.State, "refused");
+		Check(r.Folder == null && r.Verdict.StartsWith("not started: the run's record could not be written", StringComparison.Ordinal), r.Verdict);
+		Check(RunnerErrors.Find(r.Verdict)?.Code == "TR-115", "with what to do about it");
+		Equal(before, f.Text("modlist.txt"), "nothing was changed");
+		// what the window says when the engine could not even write that
+		Check(ToolRunner.App.MainViewModel.NoReason(4096, @"D:\Data\Runs").Contains(@"(D:\) is full", StringComparison.Ordinal), "a full disk is named");
+		Check(ToolRunner.App.MainViewModel.NoReason(null, @"D:\Data\Runs").Contains("gave no reason", StringComparison.Ordinal) &&
+			ToolRunner.App.MainViewModel.NoReason(1L << 40, @"D:\Data\Runs").Contains("gave no reason", StringComparison.Ordinal), "and none that has room, or that is not known");
+	}
 }

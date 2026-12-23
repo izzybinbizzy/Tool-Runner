@@ -244,8 +244,19 @@ public static class Runner
 			Started = DateTime.Now, State = RunState.Running,
 			Steps = todo.Select(s => new StepRecord { Key = s.Key, Name = StepCatalog.Name(s.Key), State = StepState.Pending, Output = new StepSettings(s.Settings).OutputMod }).ToList(),
 		};
-		Directory.CreateDirectory(journal.Folder);
-		journal.Save();
+		try {
+			Directory.CreateDirectory(journal.Folder);
+			journal.Save();
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// a full disk, a data folder that takes no write: refused in words like any other start, never ended by it - and what
+			// was made of the run's folder goes again
+			Files.TryDelete(journal.File);
+			try {
+				Directory.Delete(journal.Folder);
+			} catch (Exception again) when (again is IOException or UnauthorizedAccessException) {
+			}
+			return Refuse("the run's record could not be written (" + e.Message + ") - is the disk full?");
+		}
 		using var opened = OpenLog(journal.Folder, out var noLog);
 		if (opened == null) {
 			// the record says "running" already: closed again, or once this program has ended the window would offer to put back
