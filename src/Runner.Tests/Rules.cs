@@ -914,4 +914,46 @@ public static partial class Program
 		Check(LastRuns.Line(section).Contains("cut off", StringComparison.Ordinal), LastRuns.Line(section));
 		Check(LastRuns.Detail(section, "P", [])[0] is { } first && first.Contains("cut off", StringComparison.Ordinal) && !first.Contains("Running now", StringComparison.Ordinal), LastRuns.Detail(section, "P", [])[0]);
 	}
+
+	// a run cut off in the middle of a tool: what the tool left in overwrite would win over the outputs the put-back switches on
+	// again, so it goes to the run's backup - the player's files, and what came once the run was dead, stay
+	static void T_ACutOffToolsFilesLeaveTheOverwrite()
+	{
+		foreach (var game in new[] { false, true }) {
+			using var f = new FakeMo2();
+			var ow = f.Overwrite;
+			string At(string a_name) => Path.Combine(ow, a_name);
+			Directory.CreateDirectory(At("SKSE"));
+			File.WriteAllText(At("mine.esp"), "the player's");
+			File.WriteAllText(At(@"SKSE\settings.ini"), "before");
+			File.SetLastWriteTimeUtc(At(@"SKSE\settings.ini"), DateTime.UtcNow.AddHours(-3));
+			StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+				var began = DateTime.UtcNow;
+				OverwriteRecord.Write(ctx.Journal.Folder, "landscapefixer", began, ow, Runner.OverwriteFiles(ctx));
+				if (game) {
+					ctx.GameLaunched = DateTime.Now;
+				}
+				File.WriteAllText(At("half.esp"), "half writ");
+				File.WriteAllText(At(@"SKSE\settings.ini"), "after");
+				OverwriteRecord.Beat(ctx.Journal.Folder);
+				ctx.Journal.Pid = 999999;
+				ctx.Journal.Save();
+				throw new CrashForTest();
+			}));
+			f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+			try {
+				RunUntilCrash(f);
+			} catch (CrashForTest) {
+			}
+			File.WriteAllText(At("later.esp"), "since");
+			File.SetLastWriteTimeUtc(At("later.esp"), DateTime.UtcNow.AddMinutes(5));
+			var j = Journal.Interrupted(Runner.RunsDir(f.Data))!;
+			Equal(RunState.Restored, Runner.Restore(j).State, "put back");
+			Check(!File.Exists(At("half.esp")) && File.ReadAllText(Path.Combine(j.BackupDir, "unfinished", "overwrite", "half.esp")) == "half writ", "the tool's file is in the run's backup");
+			Check(File.Exists(At("mine.esp")), "the player's file stays");
+			Equal(game, File.Exists(At(@"SKSE\settings.ini")), "a file of theirs that changed: the game's rewrite of it stays, a tool's goes with the rest");
+			Check(File.Exists(At("later.esp")) && j.Notes.Any(n => n.Contains("later.esp", StringComparison.Ordinal)), "what came after the run was cut off stays, and is named: " + string.Join(" | ", j.Notes));
+			Check(OverwriteRecord.Read(j.Folder) == null, "nothing left to look at again");
+		}
+	}
 }

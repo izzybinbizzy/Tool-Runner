@@ -93,6 +93,9 @@ public sealed class RunContext
 			lock (_fromWatch) {
 				_boxesAnswered.Clear();
 			}
+			// (on record too: after a crash, what the game rewrote of the player's in overwrite is told from what a tool made)
+			Journal.GameStarted = value;
+			Journal.TrySave();
 		}
 	}
 	public Dictionary<string, string> CleanSaveExtraOff { get; set; } = [];

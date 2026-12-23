@@ -164,6 +164,8 @@ public sealed class Journal
 	// the run switched mods off before its first tool: its put-back switches them on again, which changes those files once more
 	public bool SwitchedOff { get; set; }
 	public List<string> Notes { get; set; } = [];
+	// when the run last started its game (local time); null: it has not
+	public DateTime? GameStarted { get; set; }
 
 	[JsonIgnore]
 	public string Folder { get; set; } = "";

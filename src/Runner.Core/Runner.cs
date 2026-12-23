@@ -311,6 +311,7 @@ public static class Runner
 		using var boxes = new BoxWatch(() => {
 				// the same beat keeps the record of what the run's processes started themselves (StartedSet.Sweep)
 				control.Started.Sweep();
+				OverwriteRecord.Beat(journal.Folder);
 				var open = reader.Boxes(family.Now(control.RunProcesses(), control.Started.Contains, control.Started.Owned()));
 				// and the game's own message boxes, which are no windows of Windows': answered or closed at this beat, whatever
 				// the step in hand is doing (a notice once stood on the game's main menu for the five minutes a step spent
@@ -1159,6 +1160,7 @@ public static class Runner
 		try {
 			// inside the try: a folder of overwrite that cannot be listed fails this step like any other fault, with its record closed
 			overwriteBefore = OverwriteFiles(a_ctx);
+			OverwriteRecord.Write(a_ctx.Journal.Folder, a_s.Key, stepBegan, a_ctx.Mo2.OverwriteDir, overwriteBefore);
 			a_ctx.Cancel.ThrowIfCancellationRequested();
 			if (step == null) {
 				throw new StepFailedException("this step is not available in this version");
@@ -1219,6 +1221,7 @@ public static class Runner
 			if (overwriteBefore != null) {
 				MoveNewOverwrite(a_ctx, overwriteBefore, stepBegan);
 			}
+			OverwriteRecord.Remove(a_ctx.Journal.Folder);
 			return false;
 		}
 		// the step's output mod is this run's unless the step said it built nothing into it; what it switched on after it (SetAfter)
@@ -1246,6 +1249,7 @@ public static class Runner
 			r.Progress = null;
 			Crdw.StepEnded(a_ctx, true, Crdw.Writes(a_s.Key));
 		});
+		OverwriteRecord.Remove(a_ctx.Journal.Folder);
 		a_ctx.PendingRetire.Clear();
 		Measure(a_ctx, r);
 		a_ctx.Log.Say($"=== {StepCatalog.Name(a_s.Key)} done in {Times.Took(sw.Elapsed)} ===");
@@ -1953,6 +1957,13 @@ public static class Runner
 			notBack = PutBackParked(ctx, null);
 			filesNotBack = StepKit.PutFilesBack(ctx);
 			PutBack(ctx, a_j.LoadSnapshot());
+			// what the step in hand had left in overwrite would win over the outputs just put back
+			if (OverwriteRecord.Read(a_j.Folder) is { } was && a_j.Step(was.Record.Step)?.State != StepState.Done) {
+				ctx.GameLaunched = a_j.GameStarted;
+				MoveNewOverwrite(ctx, was.Record.Files.ToDictionary(f => Path.Combine(mo2.OverwriteDir, f.Key), f => f.Value, StringComparer.OrdinalIgnoreCase), was.Record.Began,
+					was.LastAlive + BoxWatch.Every + TimeSpan.FromSeconds(2));
+				OverwriteRecord.Remove(a_j.Folder);
+			}
 		} catch (Exception e) {
 			log.Error("restore failed: " + Plain(e));
 			return new RunOutcome(RunState.Failed, "could not put the profile back: " + Plain(e), a_j.Folder);
@@ -2230,7 +2241,8 @@ public static class Runner
 
 	// a failed step's new files in overwrite would win over the output put back: moved into the run's backup ("unfinished\overwrite")
 	// - only what the step made, and a crash report among them is named with where it went
-	static void MoveNewOverwrite(RunContext a_ctx, Dictionary<string, DateTime> a_before, DateTime a_beganUtc)
+	// (a_until: a run that was cut off is known to have been alive until then; what was written later is not known to be its own)
+	static void MoveNewOverwrite(RunContext a_ctx, Dictionary<string, DateTime> a_before, DateTime a_beganUtc, DateTime? a_until = null)
 	{
 		var ow = a_ctx.Mo2.OverwriteDir;
 		List<string> fresh, older;
@@ -2248,6 +2260,14 @@ public static class Runner
 			fresh = fresh.Except(rewritten, StringComparer.OrdinalIgnoreCase).ToList();
 			a_ctx.Log.Detail($"{rewritten.Count} file(s) of yours in Mod Organizer's overwrite that the game rewrote during the step are left as the game wrote them: " +
 				string.Join(", ", rewritten.Take(4).Select(Path.GetFileName)) + (rewritten.Count > 4 ? " ..." : ""));
+		}
+		if (a_until is { } until) {
+			var later = fresh.Where(f => File.GetLastWriteTimeUtc(f) > until || File.GetCreationTimeUtc(f) > until).ToList();
+			if (later.Count > 0) {
+				fresh = fresh.Except(later, StringComparer.OrdinalIgnoreCase).ToList();
+				a_ctx.Note($"{later.Count} file(s) came into Mod Organizer's overwrite after the run was cut off ({string.Join(", ", later.Take(4).Select(f => Path.GetRelativePath(ow, f)))}{(later.Count > 4 ? ", ..." : "")}). " +
+					"They are left there and win over every mod: if they are of the tool that was working then, delete them in Mod Organizer");
+			}
 		}
 		var reports = new List<string>();
 		var stayed = new List<string>();
