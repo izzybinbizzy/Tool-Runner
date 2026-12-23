@@ -96,6 +96,12 @@ test('a deploy Vortex skipped without a word is not called deployed', async () =
   assert.match(await vortex((v, callback) => callback(null)).ask('deploy'), /^not deployed/);
 });
 
+test('files Vortex could not place are named', async () => {
+  const v = vortex(goesThrough);
+  v.state.session.mods = { deploymentFailures: { skyrimse: [{ source: 'Big Mod' }, { source: 'Big Mod' }, { source: 'Other' }] } };
+  assert.strictEqual(await v.ask('deploy'), 'deployed but for 3 file(s) of Big Mod, Other');
+});
+
 test('a deploy that failed is told with its reason, which Vortex gives only when asked for it', async () => {
   const v = vortex((a_v, callback, options) => callback(options.failOnError ? new Error('the file is locked') : null));
   assert.strictEqual(await v.ask('deploy'), 'not deployed: the file is locked');

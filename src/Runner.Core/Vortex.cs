@@ -347,7 +347,9 @@ public sealed partial class Vortex
 		Settle(s, a_log);
 		// always deployed: an output a tool wrote into its mod reaches the game folder only this way
 		var sw = Stopwatch.StartNew();
-		Asked("deploy", "deployed", DeployWait, a_ct);
+		if (Asked("deploy", "deployed", DeployWait, a_ct) is { Length: > 0 } missed) {
+			a_log.Warn($"Vortex deployed {missed} - its notice says why; until it can place them, the game folder lacks them or holds an older copy");
+		}
 		a_log.Detail($"Vortex: {switched} mod(s) switched, deployed in {sw.Elapsed.TotalSeconds:0} s");
 		var ticks = Lines(Path.Combine(dir, "plugins.txt"), '*');
 		var real = Lines(s.PluginsTxt, '*').DistinctBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(p => p.Name, p => p.On, StringComparer.OrdinalIgnoreCase);

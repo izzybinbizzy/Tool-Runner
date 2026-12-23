@@ -5,7 +5,7 @@
 // question, "done <id>.txt" gets its answer.
 //   mod 1 <id> / mod 0 <id>          a mod switched in the active profile               "ok"
 //   plugin 1 <file> / plugin 0 <file>  a plugin switched                                "ok"
-//   deploy                           the active profile deployed                        "deployed", else the reason
+//   deploy                           the active profile deployed                        "deployed" and what it could not place, else the reason
 //   add <folder>                     an output mod made for that folder of the staging folder   "added <id>"
 // Its button among Vortex's own opens the program named in "program.txt" there. Nothing goes on the network.
 
@@ -107,7 +107,13 @@ async function deploy(api) {
   if (err) {
     return 'not deployed: ' + (err.message || String(err));
   }
-  return deployed > before ? 'deployed' : 'not deployed: Vortex did not finish it, its own notice says why';
+  if (deployed === before) {
+    return 'not deployed: Vortex did not finish it, its own notice says why';
+  }
+  // (files it could not place one by one stop no deploy: Vortex keeps them on a list, an earlier one has no such list)
+  const missed = util.getSafe(api.getState(), ['session', 'mods', 'deploymentFailures', GAME], []);
+  const from = [...new Set(missed.map((f) => f.source).filter((s) => s))];
+  return missed.length === 0 ? 'deployed' : `deployed but for ${missed.length} file(s) of ${from.slice(0, 3).join(', ')}${from.length > 3 ? ', ...' : ''}`;
 }
 
 async function answer(api, question) {
