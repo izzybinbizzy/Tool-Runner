@@ -696,6 +696,18 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 	}
 
+	// when the last wait found it ready (Windows' tick clock)
+	long? _readyAt;
+
+	// It was found ready a moment ago and nothing was asked of it since: one more look is enough, not the whole quiet time
+	// again. Start waits for it, and the request that follows waited once more - three seconds of every step and game start
+	bool StillReady()
+	{
+		var just = _readyAt is { } t && Environment.TickCount64 - t < 1500;
+		_readyAt = null;
+		return just && (ReadyProbe ?? ReadNow)() is { Window: true, Responsive: true, Box: null };
+	}
+
 	// MO2's "secondary process" box is ours to answer (it only says the request was lost - the caller asks again);
 	// any other box of MO2's keeps it from being ready and is named when the wait gives up
 	public void WaitReady(CancellationToken a_ct)
@@ -734,6 +746,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			if (why == null) {
 				quietSince ??= now;
 				if (now - quietSince >= ReadyQuiet) {
+					_readyAt = Environment.TickCount64;
 					return;
 				}
 			} else {
@@ -1438,7 +1451,11 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	public int? LaunchTool(string a_cmd, Func<int> a_freshPid, TimeSpan a_limit, CancellationToken a_ct, Func<bool>? a_look = null)
 	{
 		for (var attempt = 0; attempt < 3; ++attempt) {
-			WaitReady(a_ct);
+			if (attempt > 0 || !StillReady()) {
+				WaitReady(a_ct);
+			}
+			a_ct.ThrowIfCancellationRequested();
+			_readyAt = null;
 			var askedTool = Asking();
 			_mo2LaunchedAt = Environment.TickCount64;
 			// Root Builder builds for a program in the moment Mod Organizer starts it: a build mark older than this is no build of this run's

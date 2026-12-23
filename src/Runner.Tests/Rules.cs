@@ -742,4 +742,40 @@ public static partial class Program
 			}
 		}
 	}
+
+	// Mod Organizer found ready is asked at once: the quiet time is waited out once for a start and the request after it, never
+	// twice - but again when it shows a box meanwhile, when the readiness is old, and for each request after the first
+	static void T_AReadyModOrganizerIsAskedAtOnce()
+	{
+		using var f = new FakeMo2();
+		var (quiet, poll) = (Mo2Control.ReadyQuiet, Mo2Control.Poll);
+		try {
+			(Mo2Control.ReadyQuiet, Mo2Control.Poll) = (TimeSpan.FromMilliseconds(1200), TimeSpan.FromMilliseconds(50));
+			string? box = null;
+			var launched = new Stopwatch();
+			var control = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
+				RunningProbe = () => true, ReadyProbe = () => new(true, true, TimeSpan.Zero, box), Launch = (_, _) => { launched.Stop(); return Environment.ProcessId; },
+			};
+			long Asked()
+			{
+				launched.Restart();
+				Equal<int?>(4242, control.LaunchTool("x", () => 4242, TimeSpan.FromSeconds(5), default), "the tool");
+				return launched.ElapsedMilliseconds;
+			}
+			control.Start(default);
+			Check(Asked() < 800, $"right after a start: at once ({launched.ElapsedMilliseconds} ms)");
+			Check(Asked() >= 1100, $"the next request waits for the quiet time ({launched.ElapsedMilliseconds} ms)");
+			control.Start(default);
+			box = "Do you want to update?";
+			var gone = new Thread(() => { Thread.Sleep(400); box = null; });
+			gone.Start();
+			Check(Asked() >= 1400, $"a box that came meanwhile: waited out, and the quiet time after it ({launched.ElapsedMilliseconds} ms)");
+			gone.Join();
+			control.Start(default);
+			Thread.Sleep(1700);
+			Check(Asked() >= 1100, $"a readiness that is old counts for nothing ({launched.ElapsedMilliseconds} ms)");
+		} finally {
+			(Mo2Control.ReadyQuiet, Mo2Control.Poll) = (quiet, poll);
+		}
+	}
 }
