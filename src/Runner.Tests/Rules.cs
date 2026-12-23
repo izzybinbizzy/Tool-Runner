@@ -822,4 +822,22 @@ public static partial class Program
 			Check(r.Verdict.Contains(part, StringComparison.Ordinal), $"\"{part}\" in: {r.Verdict}");
 		}
 	}
+
+	// on the command line a setup is named as the window names it, or by its file; a file typed whole is never taken for a name
+	static void T_ASetupIsNamedOnTheCommandLine()
+	{
+		using var f = new FakeMo2();
+		f.WriteSetup();
+		var setups = Path.GetDirectoryName(f.SetupFile)!;
+		string Of(string a_typed) => ToolRunner.App.Cli.SetupNamed(a_typed, setups);
+		foreach (var typed in new[] { "Test", "Test.json", "test", f.SetupFile }) {
+			Check(Files.SamePath(Of(typed), f.SetupFile), $"{typed}: {Of(typed)}");
+		}
+		File.WriteAllText(Path.Combine(setups, "v1.2.json"), "{}");
+		Check(Files.SamePath(Of("v1.2"), Path.Combine(setups, "v1.2.json")), "a name with a dot in it");
+		var elsewhere = Path.Combine(f.Root, "elsewhere", "Test.json");
+		Equal(elsewhere, Of(elsewhere), "a path that is not there stays that path, never the setup of the same name");
+		Equal(Path.GetFullPath("Nowhere"), Of("Nowhere"), "a name that is none");
+		Equal(Path.GetFullPath(@"..\Test"), Of(@"..\Test"), "a path from here");
+	}
 }

@@ -70,6 +70,8 @@ Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLO
 
 ## Command line
 
+`--setup <file>` takes a setup by its name (`--setup "My Setup"`) or by its file.
+
 ```
 "Tool Runner.exe" run --setup <file> [--only <step> | --from <step> | --until <step>]
 "Tool Runner.exe" retry --setup <file>

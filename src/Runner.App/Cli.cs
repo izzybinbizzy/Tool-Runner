@@ -173,6 +173,10 @@ public static class Cli
 		} catch (ArgumentException e) {
 			// what was typed is wrong: an option left out, a file it names that is not there or is no setup (Named)
 			Said(a_args, e.Message);
+			// (the window that started a run whose setup is gone by now reads the reason here)
+			if (a_args[0] == "run") {
+				WriteRefusal(e.Message);
+			}
 			return 3;
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException) {
 			// the disk or Windows refused, or a file the command reads on its way is damaged (a run's record, Mod Organizer's own):
@@ -217,8 +221,7 @@ public static class Cli
 	// a copy of the setup another player can import - paths of this PC and its commands taken out
 	static int ShareCmd(string[] a_args)
 	{
-		var file = Opt(a_args, "--setup") ?? throw new ArgumentException("--setup <file> is needed");
-		var setup = Named(() => Setup.Load(Path.GetFullPath(file)));
+		var setup = Named(() => Setup.Load(SetupArg(a_args)));
 		var (outFile, removed) = SetupShare.Write(setup, Opt(a_args, "--out") is { } o ? Path.GetFullPath(o) : Path.Combine(AppPaths.Data, "Shared setups"), MainWindow.AppVersion);
 		Console.WriteLine($"shared copy: {outFile}");
 		foreach (var r in removed) {
@@ -230,7 +233,7 @@ public static class Cli
 	// the newest run of the setup (or of any setup), zipped with its logs for a bug report; prints where the zip is
 	static int BugReportCmd(string[] a_args)
 	{
-		var setup = Opt(a_args, "--setup") is { } s ? Path.GetFullPath(s) : null;
+		var setup = Opt(a_args, "--setup") is { } s ? SetupNamed(s, AppPaths.Setups) : null;
 		var run = Journal.All(AppPaths.Runs).FirstOrDefault(j => setup == null || string.Equals(j.SetupFile, setup, StringComparison.OrdinalIgnoreCase));
 		var zip = BugReport.Make(AppPaths.Data, run, Path.Combine(AppPaths.Data, "Bug reports"), MainWindow.AppVersion);
 		Console.WriteLine($"bug report: {zip}");
@@ -238,8 +241,31 @@ public static class Cli
 		return 0;
 	}
 
-	static string SetupArg(string[] a_args) =>
-		Opt(a_args, "--setup") is { } s ? Path.GetFullPath(s) : throw new ArgumentException("--setup <setup file> is needed");
+	static string SetupArg(string[] a_args)
+	{
+		var typed = Opt(a_args, "--setup") ?? throw new ArgumentException("--setup <setup> is needed: a setup's name, or its file");
+		var file = SetupNamed(typed, AppPaths.Setups);
+		// (a file that is not there is each command's own to answer: a dry run's answer to a script names it as a refusal)
+		if (File.Exists(file) || !Setup.PlainName(typed)) {
+			return file;
+		}
+		// a name that is not there is said with those that are, never as a file that does not read
+		var there = Mcp.Setups(AppPaths.Setups).Select(s => s.Name).ToList();
+		throw new ArgumentException($"there is no setup \"{typed}\" - " +
+			(there.Count == 0 ? $"none is in {AppPaths.Setups}" : $"the setups are: {string.Join(", ", there)}; one that stands elsewhere is named by its file"));
+	}
+
+	// A setup as it was typed: a file, or the name the window shows, with or without ".json" - then the one in a_setups. What
+	// names neither comes back as the file it would be (a run's record still names a setup that is gone)
+	public static string SetupNamed(string a_typed, string a_setups)
+	{
+		var file = Path.GetFullPath(a_typed);
+		if (File.Exists(file) || !Setup.PlainName(a_typed)) {
+			return file;
+		}
+		var own = Path.GetFullPath(Path.Combine(a_setups, a_typed + ".json"));
+		return File.Exists(own) ? own : Path.Combine(a_setups, a_typed) is var with && File.Exists(with) ? Path.GetFullPath(with) : file;
+	}
 
 	// what the command line names, read: a file that is not there or is no setup is what was typed (exit 3), never a fault found
 	// while the command works (exit 1)
@@ -379,7 +405,7 @@ public static class Cli
 	// what is going right now: exit 0 = nothing, 5 = a run is going, 1 = a run was cut off and its profile is not back
 	static int StatusCmd(string[] a_args)
 	{
-		var s = RunStatus.Take(AppPaths.Data, Opt(a_args, "--setup") is { } f ? Path.GetFullPath(f) : null);
+		var s = RunStatus.Take(AppPaths.Data, Opt(a_args, "--setup") is { } f ? SetupNamed(f, AppPaths.Setups) : null);
 		var exit = s.Run != null ? 5 : s.Interrupted != null ? 1 : 0;
 		if (Json(a_args)) {
 			return Print(Reports.Status(s, MainWindow.AppVersion), exit);
@@ -435,6 +461,9 @@ public static class Cli
 		}
 		foreach (var r in res) {
 			Console.WriteLine($"{(r.Newer ? "NEWER " : "      ")}  {r.Tool}: yours {r.Yours}, its page {r.Newest}{(r.Problem == null ? "" : " - " + r.Problem)}  {r.Page}");
+		}
+		if (res.Count == 0) {
+			Console.WriteLine("no tool of this setup has a page this program knows");
 		}
 		return res.Any(r => r.Newer) ? 4 : 0;
 	}
@@ -525,7 +554,7 @@ public static class Cli
 
 	static int RestoreCmd(string[] a_args)
 	{
-		var setup = Opt(a_args, "--setup") is { } s ? Path.GetFullPath(s) : null;
+		var setup = Opt(a_args, "--setup") is { } s ? SetupNamed(s, AppPaths.Setups) : null;
 		var j = Journal.All(AppPaths.Runs).FirstOrDefault(j => j.Unfinished && !j.OwnerAlive && (setup == null || string.Equals(j.SetupFile, setup, StringComparison.OrdinalIgnoreCase)));
 		if (j == null) {
 			Console.WriteLine("nothing to put back: no run was interrupted");
