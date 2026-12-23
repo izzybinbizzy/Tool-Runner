@@ -16129,7 +16129,7 @@ public static class Program
 			profile.SetMods([], ["Output A", "Replaced"]);
 			var folder = Companion.Folder(mo2);
 			Directory.CreateDirectory(folder);
-			var copy = Path.Combine(folder, name == "held" ? $"kept 0a1b {id}.json" : string.Format(CultureInfo.InvariantCulture, name, id));
+			var copy = Path.Combine(folder, name == "held" ? $"kept 0a1b {id}.json" : string.Format(System.Globalization.CultureInfo.InvariantCulture, name, id));
 			File.WriteAllText(copy, System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, bool> {
 				["mod Needs B"] = true, ["mod Output B"] = true, ["mod Output A"] = false, ["mod Replaced"] = false, ["mod Master Mod"] = true, ["mod Base Mod"] = false,
 				["mod New Mod"] = true, ["mod DLC: Dawnguard"] = false, ["mod Other_separator"] = false, ["mod Overwrite"] = false,
