@@ -18,9 +18,11 @@ add-on covers them without touching Root Builder's code:
 
 import ctypes
 import errno
+import fnmatch
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -191,16 +193,27 @@ class Core:
         self.rb_dir = Path(rb_dir)
         self.state_dir = Path(state_dir)
         self.state_file = self.state_dir / "state.json"
-        self.exclusions = [e.strip().lower().rstrip("\\/") for e in exclusions if e.strip()]
+        self.exclusions = [e.strip() if e.strip().startswith("r:") else e.strip().lower().replace("/", "\\").rstrip("\\") for e in exclusions if e.strip()]
         self.say = say
         self.last_leftovers = 0
 
     # ---- state ------------------------------------------------------------------------------
     def load_state(self):
+        """The add-on's own notes, or None. What does not read, or holds something else than what is kept there, counts as not
+        written: taken as it came, one damaged file ended every look after it on an error."""
         try:
-            return json.loads(self.state_file.read_text(encoding="utf-8"))
+            state = json.loads(self.state_file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
+        if not isinstance(state, dict):
+            return None
+        legacy = state.get("legacy")
+        state["legacy"] = {k: v for k, v in legacy.items() if isinstance(v, list) and len(v) == 2 and all(isinstance(n, (int, float)) for n in v)} \
+            if isinstance(legacy, dict) else {}
+        tick = state.get("tick")
+        if not (isinstance(tick, list) and len(tick) == 2 and all(isinstance(t, str) and t for t in tick)):
+            state.pop("tick", None)
+        return state
 
     def save_state(self, state):
         self.state_dir.mkdir(parents=True, exist_ok=True)
@@ -263,10 +276,10 @@ class Core:
         running game means the preset files in it may be a ticked mod's, still deployed."""
         if self.build_deployed():
             return "Root Builder has a build deployed"
-        if self.running():
-            return "the game is running"
         if runner_running():
             return "a Tool Runner run is going"
+        if self.running():  # (last: it starts a program to find out)
+            return "the game is running"
         return None
 
     def root_sources(self, ticked_mods):
@@ -281,9 +294,10 @@ class Core:
     def rb_game_files(self):
         """Root Builder's snapshot of the game folder (lower-case relative paths), or None when it has none."""
         try:
-            return set(json.loads((self.rb_dir / "GameData.json").read_text(encoding="utf-8-sig")).keys())
+            data = json.loads((self.rb_dir / "GameData.json").read_text(encoding="utf-8-sig"))
         except (OSError, ValueError):
             return None
+        return {k.lower() for k in data} if isinstance(data, dict) else None
 
     # ---- 1: after a run, overwrite\Root -> the profile's own mod -----------------------------
     def root_mods(self):
@@ -328,7 +342,10 @@ class Core:
         found = files_under(self.overwrite_root)
         todo = {}
         for rel, p in found.items():
-            st = p.stat()
+            try:
+                st = p.stat()
+            except OSError:
+                continue  # gone since it was listed
             old = legacy.get(rel.lower())
             if old is not None and old[0] == st.st_size and abs(old[1] - st.st_mtime) < 0.01:
                 continue
@@ -337,10 +354,18 @@ class Core:
             return None, 0, False
         mod = f"Root Changes - {profile}"
         with_root = self.root_mods()
-        stray = {rel: why for rel, p in todo.items() if (why := self.leftover_reason(rel, p, ticked_mods, mod, with_root))}
+        stray, held = {}, {}
+        for rel, p in todo.items():
+            try:
+                if why := self.leftover_reason(rel, p, ticked_mods, mod, with_root):
+                    stray[rel] = why
+            except OSError as e:
+                held[rel] = e
+        for rel in held:
+            todo.pop(rel)
+        self._say_held(held)
         if stray:
-            self._set_aside({rel: todo.pop(rel) for rel in stray}, profile, stray)
-            for rel in stray:
+            for rel in self._set_aside({rel: todo.pop(rel) for rel in stray}, profile, stray):
                 legacy.pop(rel.lower(), None)
             state["legacy"] = legacy
             self.save_state(state)
@@ -357,20 +382,36 @@ class Core:
                 encoding="utf-8")
             state["tick"] = [profile, mod]
             self.save_state(state)
-        moved = 0
-        for rel, src in todo.items():
-            dest = mod_dir / "Root" / rel
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            move_file(src, dest)
+        moved = self._move_all(todo, mod_dir / "Root")
+        for rel in moved:
             legacy.pop(rel.lower(), None)
-            moved += 1
         state["legacy"] = legacy
         self.save_state(state)
         remove_empty_dirs(self.overwrite_root)
-        self.say(f"moved {moved} new file(s) from overwrite\\Root into '{mod}'" + (" (new mod)" if created else ""))
-        for rel in list(todo)[:8]:
+        self.say(f"moved {len(moved)} new file(s) from overwrite\\Root into '{mod}'" + (" (new mod)" if created else ""))
+        for rel in moved[:8]:
             self.say(f"  {rel}")
-        return mod, moved, created
+        return mod, len(moved), created
+
+    def _move_all(self, files, to):
+        """Each file to its place under `to`; returns those that moved. One that another program holds open stays where it is and
+        is tried again at the next look - it used to end the look there, with every file after it left unmoved."""
+        moved, held = [], {}
+        for rel, src in files.items():
+            dest = to / rel
+            try:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                move_file(src, dest)
+                moved.append(rel)
+            except OSError as e:
+                held[rel] = e
+        self._say_held(held)
+        return moved
+
+    def _say_held(self, held):
+        if held:
+            rel, why = next(iter(held.items()))
+            self.say(f"{len(held)} file(s) in overwrite\\Root could not be moved now (first: {rel} - {why}) - tried again at the next look")
 
     def _set_aside(self, files, profile, reasons):
         """Move files out of overwrite\\Root into mods\\<LEFTOVERS>\\<date time> <profile>\\ - outside any Root folder, so Root
@@ -384,29 +425,45 @@ class Core:
                 "of a profile with no Root setup). Kept here by Root Builder Profiles, ticked nowhere, never deployed.\"\n",
                 encoding="utf-8")
         here = box / f"{time.strftime('%Y-%m-%d %H-%M-%S')} {profile}"
-        for rel, src in files.items():
-            dest = here / rel
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            move_file(src, dest)
-        self.last_leftovers = len(files)
-        self.say(f"set aside {len(files)} file(s) that are not '{profile}''s change into '{LEFTOVERS}\\{here.name}' (ticked nowhere):")
-        for rel in list(files)[:8]:
+        moved = self._move_all(files, here)
+        self.last_leftovers = len(moved)
+        self.say(f"set aside {len(moved)} file(s) that are not '{profile}''s change into '{LEFTOVERS}\\{here.name}' (ticked nowhere):")
+        for rel in moved[:8]:
             self.say(f"  {rel} - {reasons[rel]}")
+        return moved
 
     # ---- 2: the game folder ------------------------------------------------------------------
-    def game_files(self):
+    def game_preset_files(self):
+        """The preset files in the game folder that Root Builder does not leave out. Only the places a preset uses are listed: the
+        whole game folder can hold any number of files (a tool or a second game unpacked into it), and Mod Organizer's window
+        stands still while this looks."""
         out = {}
-        for dirpath, dirs, names in os.walk(self.game):
-            here = Path(dirpath)
-            at_top = here == self.game
-            if at_top:
-                dirs[:] = [d for d in dirs if d.lower() not in self.exclusions]
-            for name in names:
-                full = here / name
-                rel = str(full.relative_to(self.game))
-                if rel.lower() not in self.exclusions and not (at_top and name.lower() in self.exclusions):
-                    out[rel] = full
-        return out
+        try:
+            entries = list(os.scandir(self.game))
+        except OSError:
+            return out
+        for entry in entries:
+            if entry.is_file():
+                out[entry.name] = Path(entry.path)
+            elif f"{entry.name.lower()}\\" in PRESET_FOLDERS:
+                for rel, full in files_under(entry.path).items():
+                    out[f"{entry.name}\\{rel}"] = full
+        return {rel: p for rel, p in out.items() if is_preset_file(rel.lower()) and rel.lower() not in NEVER_MOVE and not self.excluded(rel)}
+
+    def excluded(self, rel):
+        """Root Builder's own rule: a file or folder by name, a pattern (*.ini), or "r:" and a regular expression. It leaves such a
+        file out of a mod's Root folder too, so one moved into a mod would never be deployed again."""
+        low = rel.lower()
+        for e in self.exclusions:
+            if e.startswith("r:"):
+                try:
+                    if re.match(e[2:], rel):
+                        return True
+                except re.error:
+                    pass
+            elif fnmatch.fnmatchcase(low, e) or fnmatch.fnmatchcase(low, e + "\\*"):
+                return True
+        return False
 
     def scan_game(self, ticked_mods=()):
         """Preset files in the game folder while nothing is deployed.
@@ -418,14 +475,15 @@ class Core:
         if reason:
             self.say(f"game folder check skipped: {reason}")
             return {}, {}
+        presets = self.game_preset_files()
+        if not presets:
+            return {}, {}  # (nearly always: no mod's folder has to be read for it)
         known = self.rb_game_files()
         provided = self.root_sources(ticked_mods)
         by_size = None
         adoptable, strays, owned = {}, {}, []
-        for rel, p in self.game_files().items():
+        for rel, p in presets.items():
             low = rel.lower()
-            if low in NEVER_MOVE or not is_preset_file(low):
-                continue
             if known is not None and low in known:
                 adoptable[rel] = p
                 continue

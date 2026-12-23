@@ -1674,10 +1674,7 @@ public sealed partial class MainViewModel : Observable
 		Estimate();
 	}
 
-	// the order the setup would have after moving a step; the warnings it would break (empty = fine)
-	public List<string> WarningsIfMoved(StepRow a_row, int a_delta) => WarningsIfMovedTo(a_row, Steps.IndexOf(a_row) + a_delta);
-
-	// the same for a step put at any place (a_to: its place in the list afterwards) - a step dragged there
+	// the warnings the setup's order would break with a step put at another place (a_to: its place in the list afterwards) - a step dragged there
 	public List<string> WarningsIfMovedTo(StepRow a_row, int a_to)
 	{
 		// each row keeps its own tick: a step listed twice is two rows, and the moved one is this very row

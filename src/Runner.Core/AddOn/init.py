@@ -56,7 +56,7 @@ class RootBuilderProfiles(mobase.IPluginTool):
         return self.description()
 
     def version(self):
-        return mobase.VersionInfo(1, 4, 2)
+        return mobase.VersionInfo(1, 4, 3)
 
     def icon(self):
         try:
@@ -98,7 +98,7 @@ class RootBuilderProfiles(mobase.IPluginTool):
         organizer.onFinishedRun(lambda app, code: self._later(self._after_run))
         organizer.onProfileChanged(lambda old, new: self._later(self._check_game))
         organizer.onUserInterfaceInitialized(lambda window: self._later(self._startup))
-        self._say(f"loaded (version 1.4.2), profile '{organizer.profileName()}'")
+        self._say(f"loaded (version 1.4.3), profile '{organizer.profileName()}'")
         return True
 
     def _say(self, line):
@@ -233,7 +233,9 @@ class RootBuilderProfiles(mobase.IPluginTool):
         """Any ENB / Effects 11 / ReShade file in the game folder that no ticked mod deploys (nothing is deployed while
         this runs) is offered for moving into a mod the user names. Saying no to a set means it is not asked again
         until the set changes; the Tools menu entry asks again."""
-        if not self._setting("checkgame"):
+        # (looked at first, and nearly always the end of it: what comes after starts a program and reads every ticked mod's Root folder,
+        # with Mod Organizer's window standing still meanwhile)
+        if not self._setting("checkgame") or not self._core.game_preset_files():
             return
         reason = self._core.busy_reason()
         if reason:

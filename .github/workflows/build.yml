@@ -30,6 +30,10 @@ jobs:
         run: dotnet build "src/Tool Runner.slnx" -c Release -nologo
       - name: Offline tests
         run: dotnet run --project src/Runner.Tests -c Release --no-build
+      - name: Add-on tests
+        run: python -B src/AddOn.Tests/test_core.py
+      - name: Add-on tests, the Mod Organizer side
+        run: python -B src/AddOn.Tests/test_plugin.py
       - name: Single-file exe
         shell: pwsh
         run: |

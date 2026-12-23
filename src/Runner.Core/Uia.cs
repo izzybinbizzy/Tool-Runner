@@ -138,9 +138,6 @@ public static class Uia
 	// the order of the control ids
 	static string WindowsWord(string a_standard) => Array.IndexOf(StandardNames, a_standard) is >= 0 and var i ? Native.ButtonWord((uint)i) : "";
 
-	// a button as our checks know it: its standard name, else its own words
-	public static string RoleName(AutomationElement a_b) => StandardName(AutomationId(a_b), Name(a_b)) ?? OwnWords(a_b);
-
 	static string OwnWords(AutomationElement a_b) => Name(a_b).Replace("&", "", StringComparison.Ordinal).Trim();
 
 	// A box's buttons as the checks know them. Its ONE button under Cancel's control id is a special case: Windows gives the
