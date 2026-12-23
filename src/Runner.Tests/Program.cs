@@ -8142,7 +8142,7 @@ public static partial class Program
 			Steps = [Ran("texgen", StepState.Done, t)] };
 		Directory.CreateDirectory(j.Folder);
 		j.Save();
-		File.WriteAllLines(Path.Combine(j.Folder, "log.txt"), [$"{t:HH:mm:ss}  === TexGen ===", $"{t:HH:mm:ss}  made the textures", $"{t:HH:mm:ss}  === TexGen done in 5.0 min ==="]);
+		File.WriteAllLines(Path.Combine(j.Folder, "log.txt"), new[] { "=== TexGen ===", "made the textures", "=== TexGen done in 5.0 min ===" }.Select(l => t.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) + "  " + l));
 		var never = LastRuns.Build(setup, mo2, Journal.All(Runner.RunsDir(f.Data)), f.Data);
 		Equal<IReadOnlyList<(string, string)>?>(null, never.Single(s => s.Key == "texgen").ChangedSince, "Mod Organizer never looked at: not known");
 		Mo2Changes.Record(mo2, f.Data, Mo2Changes.Outside);
@@ -8180,7 +8180,7 @@ public static partial class Program
 		Equal<IReadOnlyList<(string, string)>?>(null, LastRuns.Build(setup, mo2, Journal.All(Runner.RunsDir(f.Data)), f.Data).Single(s => s.Key == "texgen").ChangedSince,
 			"an unreadable history: not known");
 		File.WriteAllText(changes, good);
-		File.WriteAllText(Path.Combine(changesDir, $"changes unreadable {DateTime.Now.AddMinutes(1):yyyy-MM-dd HH-mm-ss}.json"), "x");
+		File.WriteAllText(Path.Combine(changesDir, "changes unreadable " + DateTime.Now.AddMinutes(1).ToString("yyyy-MM-dd HH-mm-ss", System.Globalization.CultureInfo.InvariantCulture) + ".json"), "x");
 		Equal<IReadOnlyList<(string, string)>?>(null, LastRuns.Build(setup, mo2, Journal.All(Runner.RunsDir(f.Data)), f.Data).Single(s => s.Key == "texgen").ChangedSince,
 			"a history started over after the step finished: not known");
 		Equal(before.Replace("+Base Mod", "-Base Mod", StringComparison.Ordinal).Replace("+Output A", "-Output A", StringComparison.Ordinal), File.ReadAllText(list),

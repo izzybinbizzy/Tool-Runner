@@ -427,4 +427,74 @@ public static partial class Program
 			System.Globalization.CultureInfo.CurrentCulture = was;
 		}
 	}
+
+	sealed class NoLookStep(Exception a_why) : IStep
+	{
+		public string Key => "synthesis";
+		public void Run(RunContext a_ctx, StepSettings a_s) => throw new InvalidOperationException("never run");
+		public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s) => throw a_why;
+	}
+
+	// what a check cannot look at stops the start: a run begun on it would stop later, with the tools' outputs switched off
+	static void T_ACheckThatCannotLookStopsTheStart()
+	{
+		using var f = new FakeMo2();
+		f.WriteSetup(("synthesis", new JsonObject()));
+		foreach (var (why, says) in new (Exception, string)[] { (new IOException("held"), "could not read a file: held"), (new UnauthorizedAccessException("no"), "could not read a file: no"),
+			(new InvalidOperationException("a text"), "a setting of the wrong kind: a text") }) {
+			StepRegistry.Replace(new NoLookStep(why));
+			var found = Preflight.Run(Setup.Load(f.SetupFile), Mo2Instance.Load(f.Exe, f.Instance), ["synthesis"]).Where(i => i.Step == "synthesis").ToList();
+			Check(found.Any(i => i.Blocking && i.Text.Contains(says, StringComparison.Ordinal)), says + " | " + string.Join(" | ", found.Select(i => i.Text)));
+			Equal(RunState.Failed, Runner.Run(new RunRequest(f.SetupFile, f.Data)).State, "and no run starts on it");
+		}
+		Check(ProfileOf(f).IsOn("Output A"), "the profile was not touched");
+	}
+
+	// Mod Organizer in the middle of a download is not closed under it: the start is refused until it is done
+	static void T_ADownloadUnderWayStopsTheStart()
+	{
+		using var f = new FakeMo2();
+		StepRegistry.Replace(new FakeStep("synthesis", (ctx, s) => { }));
+		f.WriteSetup(("synthesis", new JsonObject()));
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		Directory.CreateDirectory(mo2.DownloadsDir);
+		List<Issue> Look() => Preflight.Run(Setup.Load(f.SetupFile), mo2, ["synthesis"]).Where(i => i.Text.Contains("downloading", StringComparison.Ordinal)).ToList();
+		Equal(0, Look().Count, "none under way");
+		File.WriteAllText(Path.Combine(mo2.DownloadsDir, "A mod.7z.unfinished"), "half");
+		Check(Look() is [{ Blocking: true } only] && only.Text.Contains("A mod", StringComparison.Ordinal), "named, and nothing starts: " + string.Join(" | ", Look().Select(i => i.Text)));
+	}
+
+	// what a run built is named in its summary as it stands now: on, still to be switched on, or set aside again
+	static void T_TheSummaryNamesWhatWasBuilt()
+	{
+		Journal Of(Action<Journal> a_more)
+		{
+			var j = new Journal { State = RunState.Finished, Started = DateTime.Now.AddHours(-1), Ended = DateTime.Now, Built = ["Out A"], Steps = [new StepRecord { Key = "texgen", Name = "TexGen", State = StepState.Done }] };
+			a_more(j);
+			return j;
+		}
+		string? Row(Journal a_j) => RunSummary.Of(a_j).Rows.Where(r => r.Label.StartsWith("New output", StringComparison.Ordinal)).Select(r => r.ToString()).SingleOrDefault();
+		Equal("New output: Out A - on in Mod Organizer", Row(Of(_ => { })), "a finished run");
+		Equal("New outputs: Out A, Out B - on in Mod Organizer", Row(Of(j => j.Built.Add("Out B"))), "two of them");
+		Equal("New output: Out A - built; switched on once your profile is put back", Row(Of(j => j.NeedsRestore = true)), "its profile still owed");
+		Equal(null, Row(Of(j => (j.Undone, j.State) = (true, RunState.Restored))), "a run that was undone has none");
+	}
+
+	// packing the old outputs at the end wants room for them once more - unless the setup packs nothing
+	static void T_TheForecastWantsNoRoomForAPackThatIsOff()
+	{
+		using var f = new FakeMo2();
+		var setup = f.WriteSetup(("synthesis", new JsonObject { ["output_mod"] = "Output A" }));
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		const long gb = 1L << 30;
+		(long Needs, long Wants) Room()
+		{
+			var d = DiskForecast.Build(setup, mo2, setup.EnabledSteps, new DiskForecast.Probes(_ => "X", _ => 100 * gb, d => d.Equals(mo2.ModDir("Output A"), StringComparison.OrdinalIgnoreCase) ? 5 * gb : 0)).Disks.Single();
+			return (d.Needs, d.Wants);
+		}
+		var packed = Room();
+		Equal(packed.Needs + 5 * gb, packed.Wants, "packed");
+		setup.Root["zipBackups"] = false;
+		Equal((packed.Needs, packed.Needs), Room(), "kept as a folder");
+	}
 }
