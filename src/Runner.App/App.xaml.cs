@@ -116,6 +116,7 @@ public partial class App : Application
 		WindowFrame.PaintEveryWindowOnOpen();
 		var languageProblem = WindowWords.LoadPicked();
 		WindowWords.OnEveryWindow();
+		A11y.KeepTheKeyboard();
 		var w = new MainWindow();
 		if (Theme.Icon is { } icon) {
 			w.Icon = icon;

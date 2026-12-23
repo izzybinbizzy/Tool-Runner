@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
+using System.Windows.Input;
 
 namespace ToolRunner.App;
 
@@ -32,6 +33,43 @@ public static class A11y
 			// nothing listens, or the element went away: nothing to say it to
 		}
 	}
+
+	// The keyboard never falls out of a window. A button switched off while its work goes on drops it, and with it on nothing the
+	// window heard no key at all - Esc and every shortcut were dead until something was clicked (History after an undo). The window
+	// itself takes it then, and the button has it back when it is switched on again and nothing else took it meanwhile
+	public static void KeepTheKeyboard()
+	{
+		EventManager.RegisterClassHandler(typeof(Window), Keyboard.LostKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((a_s, a_e) => {
+			var w = (Window)a_s;
+			if (a_e.NewFocus != null) {
+				return;
+			}
+			if (a_e.OldFocus is UIElement { IsEnabled: false } off) {
+				void Back(object a_b, DependencyPropertyChangedEventArgs a_on)
+				{
+					off.IsEnabledChanged -= Back;
+					if (w.IsActive && (Keyboard.FocusedElement == null || Keyboard.FocusedElement == w)) {
+						off.Focus();
+					}
+				}
+				off.IsEnabledChanged += Back;
+			}
+			Catch(w);
+		}), true);
+		EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((a_s, _) => {
+			var w = (Window)a_s;
+			w.Activated -= Woken;
+			w.Activated += Woken;
+		}));
+	}
+
+	static void Woken(object? a_s, EventArgs a_e) => Catch((Window)a_s!);
+
+	static void Catch(Window a_w) => a_w.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () => {
+		if (a_w.IsActive && Keyboard.FocusedElement == null) {
+			Keyboard.Focus(a_w);
+		}
+	});
 
 	// a whole step in one sentence, for the step list's screen-reader status (its glyph and color say it to the eye)
 	public static string StepStatus(bool a_on, bool a_leftOut, StepState? a_state, string a_elapsed, string a_usual, string a_note, bool a_usesOld = false, string a_needs = "")
