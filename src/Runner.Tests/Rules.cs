@@ -911,6 +911,17 @@ public static partial class Program
 		Equal("200|40|0|1100", string.Join("|", ToolRunner.App.OnScreen.TopFor(200, 800, 0, 1040), ToolRunner.App.OnScreen.TopFor(200, 1000, 0, 1040), ToolRunner.App.OnScreen.TopFor(200, 1200, 0, 1040),
 			ToolRunner.App.OnScreen.TopFor(1300, 940, 1080, 2040)), "it moves up by what it lacks, on a screen below the first one too");
 
+		// of two shader mods' caches only the one the profile runs stays on: the other's is kept off for good, and off now
+		var two = new[] { new ShaderStep.Cache("Shaders A", "Output A", null), new ShaderStep.Cache("Shaders B", "Output B", null) };
+		var keep = StepContext(f, "shaders");
+		using (keep.Log) {
+			keep.Control.RunningProbe = () => false;
+			keep.Profile.SetMods(["Output A", "Output B"], []);
+			ShaderStep.Keep(keep, [.. two], two[0], keep.Profile.States());
+			Equal("Output B", string.Join("|", keep.Journal.Retire), "on record as replaced");
+			Check(!keep.Profile.IsOn("Output B") && keep.Journal.Built.Contains("Output A"), "and off, with the new one built");
+		}
+
 		// Nemesis's patches: in its window's order, each once, a ticked one its order list lacks last, one no longer ticked not at all
 		Equal("b|a|new", string.Join("|", NemesisStep.Codes("a\nnew\r\nb\nA\n", "b\ngone\na\nb\n")), "the ticked patches in the window's order");
 		Equal("a", string.Join("|", NemesisStep.Codes("a\n", null)), "no order list: as ticked");

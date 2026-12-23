@@ -283,7 +283,7 @@ public sealed class PgPatcherStep : IStep
 
 	// PGPatcher's settings ask for its PGLite mode with no PGLite ticked: that output alone would leave the game unpatched
 	public const string PgLiteModeOverruled = "PGPatcher's settings have its PGLite mode on, and PGLite is not ticked in this profile: this run makes PGPatcher's full output. " +
-		"Tick PGLite to use its mode, or switch on \"pglite_check\" in the step's settings to be stopped instead";
+		"Tick PGLite to use its mode, or switch on \"Stop when PGLite's tick and PGLite Mode disagree\" (Settings > Steps > PGPatcher) to be stopped instead";
 
 	// PGPatcher reads <its exe folder>\cfg\settings.json (as MO2 shows it)
 	static string LiveSettings(Mo2Instance a_mo2, StepSettings a_s) =>

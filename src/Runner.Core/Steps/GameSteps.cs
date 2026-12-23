@@ -50,7 +50,7 @@ public sealed class GrassStep : IStep
 			yield return new Issue(Key, true, $"\"by\" is \"{a_s.Str("by")}\" - it is \"fasterngio\" or \"game\"");
 		} else if (ByFasterNgio(a_s)) {
 			if (a_s.Str("fasterngio_exe") is not { Length: > 0 } exe || !File.Exists(exe)) {
-				yield return new Issue(Key, true, "FasterNGIO's program is not found (set \"fasterngio_exe\")");
+				yield return new Issue(Key, true, "FasterNGIO's program is not found (set it in Settings > Steps: FasterNGIO's program)");
 			} else if (WrapperRefuses(exe, a_s.Str("fasterngio_args")) is { } refused) {
 				yield return new Issue(Key, true, refused);
 			}
@@ -91,7 +91,7 @@ public sealed class GrassStep : IStep
 		a_exe.IndexOfAny(['&', '|', '<', '>', '^', '"', '\r', '\n']) >= 0
 			? "FasterNGIO's program path holds a character that the command line it runs through would read as a command (& | < > ^ \" or a line break) - move FasterNGIO to a folder whose path has none"
 			: (a_args ?? "").IndexOfAny(['&', '|', '<', '>', '^', '\r', '\n']) >= 0
-				? "FasterNGIO's arguments hold a character that the command line it runs through would read as a command (& | < > ^ or a line break) - take it out of the step's \"fasterngio_args\""
+				? "FasterNGIO's arguments hold a character that the command line it runs through would read as a command (& | < > ^ or a line break) - take it out of FasterNGIO's arguments (Settings > Advanced)"
 				: null;
 
 	public static string WrapperText(string a_exe, string a_args, string a_outFile) =>
@@ -694,7 +694,7 @@ public sealed class ShaderStep : IStep
 			if (a_buildForOff) {
 				builds.Add(new Build(c, [.. ModsOf([c]), .. a_enable], [.. ModsOf(have.Where(o => o != c)), .. outputs, .. a_disable], [], false));
 			} else {
-				notes.Add($"({c.ShaderMod} is switched off in this profile - its cache is not built; a setup that wants it too sets \"build_for_off\")");
+				notes.Add($"({c.ShaderMod} is switched off in this profile - its cache is not built; to have it too, switch on \"Also build the cache of a shader mod that is switched off\" in Settings > Steps)");
 			}
 		}
 		return (builds, notes);
