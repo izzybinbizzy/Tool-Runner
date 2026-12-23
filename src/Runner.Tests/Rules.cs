@@ -1185,4 +1185,50 @@ public static partial class Program
 		File.Delete(file);
 		Check(!one.ChangedOutside(), "a file that is gone holds no one's change");
 	}
+
+	// What a new setup starts with: which steps are on, what is switched on for a tool, and how it tells of itself
+	static void T_ANewSetupStartsAsItShould()
+	{
+		using var f = new FakeMo2();
+		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
+		var tools = new[] { "TexGenx64.exe", "xLODGenx64.exe", "AnvilLOD.exe" };
+		foreach (var t in tools) {
+			File.WriteAllText(Path.Combine(f.Root, t), "");
+		}
+		File.WriteAllText(ini, File.ReadAllText(ini).Replace("size=1\r\n", $"size={tools.Length + 1}\r\n" + string.Concat(tools.Select((t, i) =>
+			$"{i + 2}\\title={Path.GetFileNameWithoutExtension(t)}\r\n{i + 2}\\binary={Path.Combine(f.Root, t).Replace('\\', '/')}\r\n{i + 2}\\arguments=\r\n")), StringComparison.Ordinal));
+		var listed = Path.Combine(f.ProfileDir, "modlist.txt");
+		var was = File.ReadAllText(listed);
+		File.WriteAllText(listed, was.Replace("+Base Mod", "-Grass Cache_separator\r\n-xLODGen Resources_separator\r\n-xLODGen Resource - Terrain\r\n+Base Mod", StringComparison.Ordinal));
+		var made = SetupMaker.Make(f.Exe, f.Instance, "Test", "New", f.Data);
+		Equal("cleansave off, xlodgen on, texgen on, anvillod off, playsave off", string.Join(", ", made.Steps.Select(s => $"{s.Key} {(s.On ? "on" : "off")}")), "its steps");
+		Equal("xLODGen Resource - Terrain", string.Join("|", new StepSettings(made.StepSettings("xlodgen")!).List("enable_during")), "the mod, never the separator over it");
+		Check(made.AlertNotification && made.AlertSound && !made.AlertFlash, "a notice and a sound, no flashing");
+		Equal(false, made.StepSettings("cleansave")!["dyndolod_off"]!.GetValue<bool>(), "no DynDOLOD DLL in the profile");
+		// a ticked mod with DynDOLOD's own DLL: the clean save switches it off meanwhile; one that is not ticked is not on to begin with
+		f.Mod("DynDOLOD DLL");
+		Directory.CreateDirectory(Path.Combine(f.Mods, "DynDOLOD DLL", "SKSE", "Plugins"));
+		File.WriteAllText(Path.Combine(f.Mods, "DynDOLOD DLL", "SKSE", "Plugins", "DynDOLOD.dll"), "");
+		foreach (var (mark, off) in new[] { ('+', true), ('-', false) }) {
+			File.WriteAllText(listed, was.Replace("+Base Mod", $"{mark}DynDOLOD DLL\r\n+Base Mod", StringComparison.Ordinal));
+			Equal(off, SetupMaker.Make(f.Exe, f.Instance, "Test", "New", f.Data).StepSettings("cleansave")!["dyndolod_off"]!.GetValue<bool>(), "the DLL's mod " + mark);
+		}
+	}
+
+	// The lines of a run's summary that are there only when there is something to say
+	static void T_TheSummarySaysOnlyWhatIsSo()
+	{
+		static Journal Run() => new() { State = RunState.Stopped, Started = DateTime.Now.AddMinutes(-5), Ended = DateTime.Now, BackupDir = @"D:\Backups\one",
+			Steps = [new StepRecord { Key = "texgen", Name = "TexGen", State = StepState.Done }, new StepRecord { Key = "dyndolod", Name = "DynDOLOD", State = StepState.Stopped }] };
+		static string? Row(Journal a_j, string a_label) => RunSummary.Of(a_j).Rows.Where(r => r.Label == a_label).Select(r => r.Text).SingleOrDefault();
+		var j = Run();
+		Equal("1 of 2 finished; DynDOLOD was stopped", Row(j, "Steps"), "only the stopped one is called stopped");
+		Equal(null, Row(j, "Kept off"), "nothing was replaced");
+		Equal(null, Row(j, "Old outputs"), "nothing is in its backup");
+		j.Retire.Add("Old DynDOLOD");
+		j.Parked.Add(new ParkRecord { From = @"D:\MO2\mods\X", To = @"D:\Backups\one\outputs\X", Replaced = true });
+		Check(Row(j, "Kept off")?.StartsWith("Old DynDOLOD - ", StringComparison.Ordinal) == true && Row(j, "Old outputs")?.Contains(@"D:\Backups\one", StringComparison.Ordinal) == true, "what it replaced, and where the old ones are");
+		j.Undone = true;
+		Check(Row(j, "Kept off") == null && Row(j, "Old outputs") == null, "neither once the run is undone");
+	}
 }

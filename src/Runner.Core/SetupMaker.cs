@@ -39,6 +39,9 @@ public static class SetupMaker
 		var mo2 = Mo2Instance.Load(a_mo2Exe, a_instance);
 		var profile = new Profile(mo2, a_profile, () => false);
 		var states = profile.States();
+		// what is looked for by its name is a mod, never one of the list's separators: with a separator "xLODGen Resources" in the
+		// list, the xLODGen step switched that on, and the mod itself stayed off
+		var mods = states.Keys.Where(k => !Mo2Changes.IsSeparator(k)).ToList();
 		string Out(string a_o) => OutputName(a_pattern, a_o, a_profile);
 		var scratch = Path.Combine(a_dataDir, "Scratch", a_name);
 		var steps = new JsonArray();
@@ -79,7 +82,7 @@ public static class SetupMaker
 		var acmos = ByBinary(mo2, "ACMOS Road Generator.exe");
 		if (ByBinary(mo2, "xLODGenx64.exe", "xLODGen.exe") is { } xl) {
 			var o = new JsonObject { ["executable"] = xl.Title, ["output_dir"] = Path.Combine(scratch, "Terrain LOD"), ["worldspaces"] = new JsonArray("all"), ["deadline_min"] = 120 };
-			var res = states.Keys.FirstOrDefault(k => k.StartsWith("xLODGen Resource", StringComparison.OrdinalIgnoreCase));
+			var res = mods.FirstOrDefault(k => k.StartsWith("xLODGen Resource", StringComparison.OrdinalIgnoreCase));
 			if (res != null) o["enable_during"] = new JsonArray(res);
 			if (acmos == null) o["output_mod"] = Out("xLODGen Output");
 			Add("xlodgen", true, o);
@@ -89,7 +92,7 @@ public static class SetupMaker
 		}
 		// (Mod Organizer's own list first: a big modlist is looked through only for a program it does not name)
 		var ngio = ByBinary(mo2, "FasterNGIO.exe") is { } listed && File.Exists(listed.Binary) ? listed.Binary : FindInMods(mo2, profile, "FasterNGIO.exe");
-		if (ngio != null || states.Keys.Any(k => k.Contains("Grass Cache", StringComparison.OrdinalIgnoreCase) || k.Contains("NGIO", StringComparison.OrdinalIgnoreCase))) {
+		if (ngio != null || mods.Exists(k => k.Contains("Grass Cache", StringComparison.OrdinalIgnoreCase) || k.Contains("NGIO", StringComparison.OrdinalIgnoreCase))) {
 			var o = new JsonObject { ["output_mod"] = Out("Grass Cache"), ["deadline_min"] = ngio != null ? 30 : 360, ["launch_executable"] = skse };
 			o["by"] = ngio != null ? "fasterngio" : "game";
 			if (ngio != null) o["fasterngio_exe"] = ngio;
