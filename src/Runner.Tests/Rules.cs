@@ -942,6 +942,8 @@ public static partial class Program
 		Equal("", Anvil(f.Root), "a folder that is there");
 		Check(Anvil(null).StartsWith("TR-316", StringComparison.Ordinal) && Anvil(Path.Combine(f.Root, "gone")).StartsWith("TR-316", StringComparison.Ordinal), "none named, or one that is not there: " + Anvil(Path.Combine(f.Root, "gone")));
 
+		Check(RunnerErrors.Find(new TreeLodGenStep().Check(looks, new StepSettings(new JsonObject { ["exe"] = tool, ["output_mod"] = "Output A", ["dyndolod"] = Path.Combine(f.Root, "gone") })).Single(i => i.Blocking).Text)?.Code == "TR-316", "TreeLODGen's too");
+
 		// the record of overwrite, damaged or odd, never stands in the way of a put-back: it is then as if there were none
 		var odd = Path.Combine(f.Root, "odd run");
 		Directory.CreateDirectory(odd);

@@ -412,6 +412,7 @@ public sealed class TreeLodGenStep : IStep
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
 		if (a_s.Str("exe") is not { Length: > 0 } exe || !File.Exists(exe)) yield return new Issue(Key, true, "TreeLODGen's program is not found (set it in Settings > Steps: Program)");
+		if (a_s.Str("dyndolod") is { Length: > 0 } dyn && !Directory.Exists(dyn)) yield return new Issue(Key, true, $"TreeLODGen is to read DynDOLOD's folder, and {dyn} is not there");
 		if (a_s.OutputMod == null) yield return new Issue(Key, true, "no output mod is set");
 		var preset = a_s.Str("preset");
 		if (preset != null && (!File.Exists(preset) || !Regex.IsMatch(Files.ReadSharedText(preset), @"(?mi)^UltraTreeLOD=1\s*$"))) {
