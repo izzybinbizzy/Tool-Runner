@@ -249,6 +249,9 @@ public sealed partial class MainViewModel : Observable
 	{
 		public bool Next => Kind == "";
 		public string TitleKind => Next ? "" : "muted";
+
+		// (read out by a screen reader as it stands on the screen: only the next step's text shows)
+		public override string ToString() => Kind == "good" ? $"{Title}, {WindowWords.Word("done")}" : $"{Mark}. {Title}{(Next ? ". " + Text : "")}";
 	}
 
 	public IReadOnlyList<GuideRow> Guide { get; private set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasGuide)); } } = [];

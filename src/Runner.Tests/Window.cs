@@ -233,4 +233,14 @@ public static partial class Program
 			throw new InvalidOperationException(failed.Message, failed);
 		}
 	}
+
+	// a row a screen reader comes to is said in words, never as "GuideRow { Mark = 2, Title = ..."
+	static void T_EveryRowIsSaidInWords()
+	{
+		var steps = ToolRunner.App.MainViewModel.FirstSteps(true, false, false).Select(r => r.ToString()).ToList();
+		Equal("Make a setup, done", steps[0], "a step behind");
+		Check(steps[1].StartsWith("2. Check it. Press Check (F5).", StringComparison.Ordinal), "the next one with what it says: " + steps[1]);
+		Equal("3. Try a dry run", steps[2], "a later one by its name");
+		Equal("Why: out of memory", new RunSummary.Row("Why", "out of memory").ToString(), "a line of the summary");
+	}
 }
