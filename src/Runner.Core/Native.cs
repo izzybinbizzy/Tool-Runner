@@ -143,6 +143,9 @@ public static partial class Native
 	[return: MarshalAs(UnmanagedType.Bool)]
 	public static partial bool GetWindowRect(nint a_hwnd, out RECT a_rect);
 
+	[LibraryImport("kernel32.dll")]
+	public static partial uint GetOEMCP();
+
 	[LibraryImport("user32.dll")]
 	[return: MarshalAs(UnmanagedType.Bool)]
 	public static partial bool GetClientRect(nint a_hwnd, out RECT a_rect);

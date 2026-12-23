@@ -121,11 +121,12 @@ public static class Schedule
 	public static void DeleteProbe(string a_name) => Schtasks("/Delete", "/TN", a_name, "/F");
 
 	// schtasks writes in the console's code page, not UTF-8 (a localized Windows' messages came out garbled)
-	static Encoding ConsoleText()
+	// (asked of Windows: a command runs in the invariant culture, which names the United States' code page on every PC)
+	public static Encoding ConsoleText()
 	{
 		try {
 			Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-			return Encoding.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage);
+			return Encoding.GetEncoding((int)Native.GetOEMCP());
 		} catch (Exception e) when (e is ArgumentException or NotSupportedException) {
 			return Encoding.UTF8;
 		}

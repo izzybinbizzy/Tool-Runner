@@ -411,4 +411,20 @@ public static partial class Program
 		var reads = f.WriteSetup(("acmos", new JsonObject { ["reads"] = @"\Users\Public\Documents", ["then_move_to_mod"] = "X" }));
 		Check(reads.Problems().Any(p => p.Contains("acmos reads", StringComparison.Ordinal)), "ACMOS's folder too: " + string.Join(" | ", reads.Problems()));
 	}
+
+	// what a console program writes is read in this PC's own console code page, whatever culture the program runs in (a command
+	// runs in the invariant one)
+	static void T_AConsolesTextIsReadInThisPcsCodePage()
+	{
+		var was = System.Globalization.CultureInfo.CurrentCulture;
+		try {
+			System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+			var plain = Schedule.ConsoleText().CodePage;
+			System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("pl-PL");
+			Equal(plain, Schedule.ConsoleText().CodePage, "the same in every culture");
+			Equal((int)Native.GetOEMCP(), plain, "and it is Windows' own");
+		} finally {
+			System.Globalization.CultureInfo.CurrentCulture = was;
+		}
+	}
 }
