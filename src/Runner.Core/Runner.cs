@@ -654,7 +654,9 @@ public static class Runner
 			return new RunOutcome(journal.State, journal.Verdict, journal.Folder);
 		} catch (Exception e) {
 			log.Error("the run stopped: " + Plain(e));
-			return Finish(ctx, snap0, commands.Stopped ? RunState.Stopped : RunState.Failed, Plain(e));
+			// (a Stop is its own reason: with the exception's words for one, "stopped on request", the verdict said neither that
+			// the profile is back nor where to carry on)
+			return commands.Stopped ? Finish(ctx, snap0, RunState.Stopped) : Finish(ctx, snap0, RunState.Failed, Plain(e));
 		} finally {
 			try {
 				commands.Dispose();
@@ -1409,6 +1411,7 @@ public static class Runner
 				a_ctx.Log.Warn("the run's record could not be written just now (is the disk full?) - the put-back goes on");
 			}
 		}
+		var next = j.Steps.FirstOrDefault(r => r.State == StepState.Pending);
 		foreach (var r in j.Steps.Where(r => r.State == StepState.Pending)) {
 			r.State = StepState.Skipped;
 		}
@@ -1462,7 +1465,8 @@ public static class Runner
 		j.State = a_state == RunState.Finished ? RunState.Running : a_state;
 		j.Verdict = a_state switch {
 			RunState.Finished => "",
-			RunState.Stopped => a_why != null ? a_why + except : $"stopped {where} - the profile is back as it was, with this run's finished outputs on{except}; carry on from {failed?.Name}",
+			RunState.Stopped => a_why != null ? a_why + except : $"stopped {where} - the profile is back as it was, with this run's finished outputs on{except}" +
+				((failed ?? next) is { } from ? $"; carry on from {from.Name}" : ""),
 			_ => $"stopped {where}: {failed?.Note ?? a_why} - the profile is back as it was, with this run's finished outputs on{except}",
 		};
 		if (a_state != RunState.Finished) {

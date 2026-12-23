@@ -778,4 +778,24 @@ public static partial class Program
 			(Mo2Control.ReadyQuiet, Mo2Control.Poll) = (quiet, poll);
 		}
 	}
+
+	// a Stop that lands between two steps says what one inside a step says: where it stopped, that the profile is back, and
+	// where to carry on
+	static void T_AStopBetweenTwoStepsSaysWhereToCarryOn()
+	{
+		using var f = new FakeMo2();
+		// (the first step finishes though Stop was pressed while it worked; the look at Stop between the two ends the run)
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+			WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp");
+			Commands.Send(ctx.Journal.Folder, "stop");
+			Check(ctx.Cancel.WaitHandle.WaitOne(20000), "the Stop came");
+		}));
+		StepRegistry.Replace(new FakeStep("synthesis", (ctx, s) => throw new InvalidOperationException("never reached")));
+		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }), ("synthesis", new JsonObject { ["output_mod"] = "Output B" }));
+		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Equal(RunState.Stopped, r.State, r.Verdict);
+		foreach (var part in new[] { "the profile is back as it was", "carry on from " + StepCatalog.Name("synthesis") }) {
+			Check(r.Verdict.Contains(part, StringComparison.Ordinal), $"\"{part}\" in: {r.Verdict}");
+		}
+	}
 }
