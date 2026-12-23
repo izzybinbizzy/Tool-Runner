@@ -1360,4 +1360,41 @@ public static partial class Program
 		Equal("# comment *New1.esm *BaseMod.esp *OutA.esp", Of("plugins.txt"), "by the rule, in plugins.txt");
 		Equal("# comment Skyrim.esm New1.esm BaseMod.esp OutA.esp", Of("loadorder.txt"), "by the rule, in loadorder.txt");
 	}
+
+	// small things of the lists and pages that no other test would miss
+	static void T_WhatIsSaidOfASetupIsAboutThatSetup()
+	{
+		using var f = new FakeMo2();
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		var setup = f.WriteSetup(("grass", new JsonObject()), ("xlodgen", new JsonObject()));
+		// the page for Community Shaders only where it is used, and only for the steps it is about
+		string First(string a_step) => LodGuide.DocsFor(setup, mo2, a_step).Select(d => d.Url).FirstOrDefault() ?? "";
+		var (grass, terrain) = (First("grass"), First("xlodgen"));
+		Equal(null, LodGuide.SetupNote(setup, mo2, "grass"), "nothing to say without it");
+		f.Mod("Community Shaders");
+		Directory.CreateDirectory(Path.Combine(f.Mods, "Community Shaders", "SKSE", "Plugins"));
+		File.WriteAllText(Path.Combine(f.Mods, "Community Shaders", "SKSE", "Plugins", "CommunityShaders.dll"), "");
+		var list = Path.Combine(f.ProfileDir, "modlist.txt");
+		var was = File.ReadAllText(list);
+		File.WriteAllText(list, was.Replace("+Base Mod", "+Community Shaders\r\n+Base Mod", StringComparison.Ordinal));
+		Check(First("grass") != grass && First("grass") == First("dyndolod") && First("xlodgen") == terrain, $"its page first, for grass: {First("grass")}, not for terrain: {First("xlodgen")}");
+		Check(LodGuide.SetupNote(setup, mo2, "grass") != null && LodGuide.SetupNote(setup, mo2, "xlodgen") == null, "its note the same");
+		File.WriteAllText(list, was);
+
+		// a profile that is gone is a change of its own; a history set aside counts from the day it was set aside
+		DateTime day = new(2026, 11, 3, 10, 0, 0, DateTimeKind.Local);
+		var (before, after) = (new Mo2Changes.Look { Taken = day }, new Mo2Changes.Look { Taken = day.AddDays(1) });
+		before.Profiles["Test"] = [];
+		before.Profiles["Old one"] = [];
+		after.Profiles["Test"] = [];
+		Equal("Old one: profile removed", string.Join(" | ", Mo2Changes.Between(before, after, "x").Select(c => $"{c.Mod}: {c.What}")), "the profile that went");
+		Mo2Changes.Record(mo2, f.Data, Mo2Changes.Outside);
+		var dir = Mo2Changes.Dir(f.Data, mo2);
+		var began = Mo2Changes.WatchedSince(dir)!.Value;
+		File.WriteAllText(Path.Combine(dir, "changes unreadable 2020-01-01 00-00-00.json"), "x");
+		File.WriteAllText(Path.Combine(dir, "changes unreadable by hand.json"), "x");
+		Equal(began, Mo2Changes.Snapshot(mo2, f.Data, "Test").WatchedSince!.Value, "one set aside before the watch began changes nothing, nor one of another name");
+		File.WriteAllText(Path.Combine(dir, "changes unreadable 2090-01-01 00-00-00.json"), "x");
+		Equal(2090, Mo2Changes.Snapshot(mo2, f.Data, "Test").WatchedSince!.Value.Year, "a later one: whole only since then");
+	}
 }
