@@ -322,4 +322,26 @@ public static partial class Program
 		again.Save();
 		Equal(text, File.ReadAllText(whole.File), "a record read and written again is the same, byte for byte");
 	}
+
+	// A program is found in a mod's own folders and never looked for in the game's (a modlist's meshes and textures are most of its files)
+	static void T_AProgramIsFoundWithoutReadingTheGamesFolders()
+	{
+		using var f = new FakeMo2();
+		string Put(params string[] a_at)
+		{
+			var file = Path.Combine([f.Mods, .. a_at]);
+			Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+			File.WriteAllText(file, "x");
+			return file;
+		}
+		var right = Put("A tool", "Tools", "Deep", "fasterngio.EXE");
+		var odd = Put("Textures", "FasterNGIO.exe");
+		Put("Some mod", "meshes", "FasterNGIO.exe");
+		Put("Some mod", "Tools", "Textures", "FasterNGIO.exe");
+		Put("Some mod", "a", "b", "c", "FasterNGIO.exe");
+		Put("Some mod", "NotFasterNGIO.exe");
+		Check(Files.Named(f.Mods, ["FasterNGIO.exe"], 3, true).Order(StringComparer.Ordinal).SequenceEqual(new[] { right, odd }.Order(StringComparer.Ordinal)), "a mod that is called Textures is looked into, a folder of that name in a mod is not");
+		Equal(right, Files.Named(Path.Combine(f.Mods, "A tool"), ["FasterNGIO.exe"], 3, false).Single(), "and in one mod alone");
+		Equal(0, Files.Named(Path.Combine(f.Mods, "Some mod"), ["FasterNGIO.exe"], 2, false).Count(), "neither in the game's folders nor deeper than asked");
+	}
 }

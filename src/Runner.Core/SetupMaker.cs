@@ -21,11 +21,11 @@ public static class SetupMaker
 				continue;
 			}
 			try {
-				var hit = Directory.EnumerateFiles(d, a_file, new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 3, IgnoreInaccessible = true }).FirstOrDefault();
-				if (hit != null) {
+				if (Files.Named(d, [a_file], 3, false).FirstOrDefault() is { } hit) {
 					return hit;
 				}
-			} catch (IOException) {
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				// a mod that does not list holds nothing it can name
 			}
 		}
 		return null;
@@ -87,7 +87,8 @@ public static class SetupMaker
 				Add("acmos", true, new JsonObject { ["executable"] = acmos.Title, ["reads"] = Path.Combine(scratch, "Terrain LOD"), ["then_move_to_mod"] = Out("xLODGen Output"), ["deadline_min"] = 60 });
 			}
 		}
-		var ngio = FindInMods(mo2, profile, "FasterNGIO.exe");
+		// (Mod Organizer's own list first: a big modlist is looked through only for a program it does not name)
+		var ngio = ByBinary(mo2, "FasterNGIO.exe") is { } listed && File.Exists(listed.Binary) ? listed.Binary : FindInMods(mo2, profile, "FasterNGIO.exe");
 		if (ngio != null || states.Keys.Any(k => k.Contains("Grass Cache", StringComparison.OrdinalIgnoreCase) || k.Contains("NGIO", StringComparison.OrdinalIgnoreCase))) {
 			var o = new JsonObject { ["output_mod"] = Out("Grass Cache"), ["deadline_min"] = ngio != null ? 30 : 360, ["launch_executable"] = skse };
 			o["by"] = ngio != null ? "fasterngio" : "game";

@@ -63,11 +63,11 @@ public static class ToolFinder
 	static Dictionary<string, string> OnDisk(IEnumerable<string> a_places)
 	{
 		var want = Tools.SelectMany(t => t.Binaries).ToHashSet(StringComparer.OrdinalIgnoreCase);
-		var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = LookDeep, IgnoreInaccessible = true };
+
 		var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 		foreach (var place in a_places.Where(Directory.Exists)) {
 			try {
-				foreach (var f in Directory.EnumerateFiles(place, "*.exe", options).Where(f => want.Contains(Path.GetFileName(f)))) {
+				foreach (var f in Files.Named(place, want, LookDeep, true)) {
 					var name = Path.GetFileName(f);
 					if (!found.TryGetValue(name, out var had) || File.GetLastWriteTimeUtc(f) > File.GetLastWriteTimeUtc(had)) {
 						found[name] = f;

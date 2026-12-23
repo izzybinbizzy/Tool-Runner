@@ -289,6 +289,25 @@ public static partial class Files
 		return n;
 	}
 
+	// Where the game keeps its own kinds of files: a mod's meshes and textures are most of a big modlist's hundreds of thousands
+	// of files, and no program is ever in there
+	static readonly HashSet<string> s_gameFolders = new(StringComparer.OrdinalIgnoreCase) {
+		"meshes", "textures", "sound", "music", "scripts", "source", "seq", "interface", "strings", "video", "lodsettings", "grass", "shadersfx", "facegen", "materials", "dialogueviews",
+	};
+
+	// The files of these names under a folder, down to so many folders deep, the game's own folders passed over. a_list: the
+	// folder is a list of mods (or of programs), whose own names say nothing: one called "Textures" is looked into
+	public static IEnumerable<string> Named(string a_dir, IEnumerable<string> a_names, int a_deep, bool a_list)
+	{
+		var names = new HashSet<string>(a_names, StringComparer.OrdinalIgnoreCase).GetAlternateLookup<ReadOnlySpan<char>>();
+		var folders = s_gameFolders.GetAlternateLookup<ReadOnlySpan<char>>();
+		return new System.IO.Enumeration.FileSystemEnumerable<string>(a_dir, (ref e) => e.ToFullPath(),
+			new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = a_deep, IgnoreInaccessible = true }) {
+			ShouldIncludePredicate = (ref e) => !e.IsDirectory && names.Contains(e.FileName),
+			ShouldRecursePredicate = (ref e) => a_list && e.Directory.Length == e.RootDirectory.Length || !folders.Contains(e.FileName),
+		};
+	}
+
 	public static long SizeOf(string a_dir)
 	{
 		if (!Directory.Exists(a_dir)) {
