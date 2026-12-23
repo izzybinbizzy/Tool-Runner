@@ -955,7 +955,13 @@ public static class SettingsPanel
 				if (CommandKeys.Contains(key)) {
 					continue;
 				}
-				if (key.StartsWith('_')) {
+				// An add-on's file and the mark of what was allowed are written where it is allowed (Tools > ADD-ONS): typed over
+				// here, the step only stops at its next start. Its file is named, its mark is nothing to read
+				var addOns = aboutKey.StartsWith(AddOns.KeyPrefix, StringComparison.Ordinal);
+				if (addOns && key == "sha") {
+					continue;
+				}
+				if (key.StartsWith('_') || (addOns && key == "file")) {
 					stepHost.Children.Add(new TextBlock { Text = val?.ToString() ?? "", Style = (Style)a_w.FindResource("MutedText"), Margin = new Thickness(0, 0, 0, 8) });
 					continue;
 				}

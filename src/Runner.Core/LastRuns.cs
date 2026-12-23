@@ -107,6 +107,10 @@ public static class LastRuns
 				inside = text == $"=== {a_name} ===";
 				continue;
 			}
+			// (a run that was cut off in this step: what follows is the put-back's, or the undo's, not the tool's)
+			if (text.StartsWith("RESTORE: ", StringComparison.Ordinal) || text.StartsWith("UNDO: ", StringComparison.Ordinal)) {
+				break;
+			}
 			if (text.StartsWith("  ", StringComparison.Ordinal) || text.Trim() == "") {
 				continue;
 			}

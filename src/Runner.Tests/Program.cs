@@ -8115,6 +8115,8 @@ public static partial class Program
 		Equal("! a warning it gave|made 1,234 textures|=== TexGen done in 5.0 min ===", string.Join("|", LastRuns.LogLines(log, "TexGen")),
 			"its own lines from its start to its done line, no detail lines, nothing of the steps around it");
 		Equal("made 1,234 textures|=== TexGen done in 5.0 min ===", string.Join("|", LastRuns.LogLines(log, "TexGen", 2)), "at most the last few");
+		Equal("half way", string.Join("|", LastRuns.LogLines(["21:00:00  === TexGen ===", "21:01:00  half way", "09:00:00  RESTORE: putting the profile back after the run that did not finish", "09:00:01  put back"], "TexGen")),
+			"a step a crash cut off: its own lines, never the put-back's");
 		string[] failed = ["10:00:00  === DynDOLOD ===", "10:00:05  starting", "10:01:00  !!! DynDOLOD FAILED: out of memory", "10:01:01  the run stopped"];
 		Equal("starting|!!! DynDOLOD FAILED: out of memory", string.Join("|", LastRuns.LogLines(failed, "DynDOLOD")), "a failed step ends at its FAILED line");
 		Equal(0, LastRuns.LogLines(log, "Pandora").Count, "a step the log never names has no lines");

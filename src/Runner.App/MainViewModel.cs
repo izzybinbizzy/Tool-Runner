@@ -1004,7 +1004,8 @@ public sealed partial class MainViewModel : Observable
 		};
 		if (SelectedSetup != null && string.Equals(_run.SetupFile, SelectedSetup.File, StringComparison.OrdinalIgnoreCase)) {
 			foreach (var row in Steps) {
-				var rec = _run.Step(row.Key);
+				// (nothing an undone run did stands any more: a tick beside a last run that was stopped said two things at once)
+				var rec = _run.Undone ? null : _run.Step(row.Key);
 				// at work when the run was cut off: nothing works at it any more, and nobody knows for how long something did
 				var gone = rec != null && _run.Gone(rec);
 				row.State = gone ? StepState.Stopped : rec?.State;
