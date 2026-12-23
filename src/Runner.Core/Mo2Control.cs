@@ -279,6 +279,31 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// what stands for the downloads when their folder could not be looked into
 	public const string UnreadDownloads = "its downloads folder could not be read, so a download may be going";
 
+	// Is this unfinished download going right now? A paused one is an ".unfinished" file too, and so is every one that Mod
+	// Organizer was closed on, for as long as the player keeps it: counted as going, each held every start for good - also for
+	// who had paused it, as the refusal says to. Read in Mod Organizer's source (downloadmanager.cpp): it holds the file open to
+	// write while it downloads, and closes it at a pause, an error and its own end; at a pause it writes "paused=true" beside
+	// it. (That line stays when the download is taken up again, so the open file is asked first.) One written a moment ago and
+	// not paused may be between two tries of its own.
+	static bool UnderWay(string a_stub)
+	{
+		try {
+			using var _ = new FileStream(a_stub, FileMode.Open, FileAccess.Read, FileShare.Read);
+		} catch (FileNotFoundException) {
+			return false;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return true;
+		}
+		if (DateTime.UtcNow - File.GetLastWriteTimeUtc(a_stub) > TimeSpan.FromMinutes(1)) {
+			return false;
+		}
+		try {
+			return !Files.ReadSharedText(a_stub + ".meta").Split('\n').Any(l => l.Trim().Equals("paused=true", StringComparison.OrdinalIgnoreCase));
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return true;
+		}
+	}
+
 	// a download MO2 finished but whose "<file>.unfinished" stayed beside it, byte for byte the same: MO2 cannot finish it and
 	// resumes it at every start, so it is no download in progress (one would hold every start for good) - named,
 	// never deleted (the player removes it, or its row in MO2's Downloads tab)
@@ -301,7 +326,11 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			foreach (var stub in stubs) {
 				a_ct.ThrowIfCancellationRequested();
 				var done = stub[..^".unfinished".Length];
-				(File.Exists(done) && SameBytes(stub, done, a_ct) ? stale : active).Add(Path.GetFileName(stub));
+				if (File.Exists(done) && SameBytes(stub, done, a_ct)) {
+					stale.Add(Path.GetFileName(stub));
+				} else if (UnderWay(stub)) {
+					active.Add(Path.GetFileName(stub));
+				}
 			}
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			// a folder that could not be looked into is no answer: "nothing downloads" is not known, and Mod Organizer is never

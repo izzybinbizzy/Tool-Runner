@@ -497,4 +497,29 @@ public static partial class Program
 		setup.Root["zipBackups"] = false;
 		Equal((packed.Needs, packed.Needs), Room(), "kept as a folder");
 	}
+
+	// a download the player paused, or that Mod Organizer was closed on long ago, holds no start up; one it is writing does, also
+	// when its record still says it was paused once
+	static void T_APausedDownloadHoldsNothingUp()
+	{
+		var d = Path.Combine(Path.GetTempPath(), "Tool Runner tests", "dl " + Guid.NewGuid().ToString("N")[..8]);
+		Directory.CreateDirectory(d);
+		try {
+			var stub = Path.Combine(d, "A mod.7z.unfinished");
+			List<string> Going() => Mo2Control.Downloads(d).Active;
+			File.WriteAllText(stub, "half");
+			Equal(1, Going().Count, "written a moment ago, nothing said of a pause");
+			File.WriteAllText(stub + ".meta", "[General]\r\nmodID=1\r\npaused=true\r\nremoved=false\r\n");
+			Equal(0, Going().Count, "paused a moment ago: the start goes on at once");
+			using (new FileStream(stub, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite)) {
+				Equal(1, Going().Count, "taken up again: Mod Organizer has it open to write");
+			}
+			File.WriteAllText(stub + ".meta", "[General]\r\npaused=false\r\n");
+			Equal(1, Going().Count, "not paused");
+			File.SetLastWriteTimeUtc(stub, DateTime.UtcNow.AddDays(-30));
+			Equal(0, Going().Count, "a month old: nobody is writing it");
+		} finally {
+			Directory.Delete(d, true);
+		}
+	}
 }
