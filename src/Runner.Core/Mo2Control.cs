@@ -910,11 +910,12 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		while (IsRunning() && sw.Elapsed < limit) {
 			a_ct.ThrowIfCancellationRequested();
 			if (sw.Elapsed - lastPost > TimeSpan.FromSeconds(20)) {
+				// (still loading, it has no window yet: asked the moment it has one, not twenty seconds later)
 				var h = MainWindow();
 				if (h != 0) {
 					Native.PostMessage(h, Native.WM_CLOSE, 0, 0);
+					lastPost = sw.Elapsed;
 				}
-				lastPost = sw.Elapsed;
 			}
 			AnswerCloseBoxes();
 			Waits.Pause(TimeSpan.FromMilliseconds(700), a_ct);
