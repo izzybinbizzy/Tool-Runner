@@ -40,7 +40,8 @@ class Entry(mobase.IPluginTool):
         super().__init__()
         self._org = None
         self._timer = None
-        self._refreshing = False
+        # when the refresh under way was asked for (None: none is)
+        self._refreshing = None
 
     def init(self, organizer):
         self._org = organizer
@@ -75,8 +76,10 @@ class Entry(mobase.IPluginTool):
         return here == os.path.normcase(os.path.normpath(base)) and profile == self._org.profileName()
 
     def _look(self):
-        if self._refreshing:
+        # (a refresh Mod Organizer never says the end of is given up with the run that asked: the next run is answered again)
+        if self._refreshing is not None and time.monotonic() - self._refreshing < ASK_LIVES_S:
             return
+        self._refreshing = None
         try:
             names = [n for n in os.listdir(self._folder()) if n.startswith("ask ") and n.endswith(".txt")]
         except OSError:
@@ -95,10 +98,10 @@ class Entry(mobase.IPluginTool):
                 if stale:
                     continue
                 if what == "refresh":
-                    self._refreshing = True
+                    self._refreshing = time.monotonic()
 
                     def finished(a_id=ask_id):
-                        self._refreshing = False
+                        self._refreshing = None
                         try:
                             self._answer(a_id)
                         except OSError:
@@ -114,7 +117,7 @@ class Entry(mobase.IPluginTool):
                 self._answer(ask_id)
             except Exception:
                 # (whatever it was, the next look goes on: an error that leaves this method ends Mod Organizer's timer, or it)
-                self._refreshing = False
+                self._refreshing = None
 
     def name(self):
         return NAME
