@@ -320,6 +320,7 @@
   "Move it anyway?": "Przenieść mimo to?",
   "Move my data": "Przenieś moje dane",
   "Move the output into its mod after (off: it stays in the output folder)": "Przenieś potem wynik do jego moda (wyłączone: zostaje w folderze wyjściowym)",
+  "Switch the selected step on or off": "Włącz lub wyłącz zaznaczony krok",
   "Move the selected step": "Przesuń zaznaczony krok",
   "Moved": "Przeniesiono",
   "Moves Tool Runner's data (setups, run history, learned settings) into Windows' app-data folder, where every new version finds it": "Przenosi dane Tool Runner (zestawy, historię przebiegów, wyuczone ustawienia) do folderu danych aplikacji Windows, gdzie znajduje je każda nowa wersja",

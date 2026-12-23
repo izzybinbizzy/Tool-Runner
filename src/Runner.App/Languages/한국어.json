@@ -320,6 +320,7 @@
   "Move it anyway?": "그래도 이동할까요?",
   "Move my data": "내 데이터 이동",
   "Move the output into its mod after (off: it stays in the output folder)": "끝나면 출력을 해당 모드로 이동 (끄기: 출력 폴더에 남음)",
+  "Switch the selected step on or off": "선택한 단계 켜기/끄기",
   "Move the selected step": "선택한 단계 이동",
   "Moved": "이동함",
   "Moves Tool Runner's data (setups, run history, learned settings) into Windows' app-data folder, where every new version finds it": "Tool Runner의 데이터(구성, 실행 기록, 익힌 설정)를 Windows 앱 데이터 폴더로 옮깁니다. 새 버전마다 그곳에서 찾습니다",

@@ -320,6 +320,7 @@
   "Move it anyway?": "Yine de taşınsın mı?",
   "Move my data": "Verilerimi taşı",
   "Move the output into its mod after (off: it stays in the output folder)": "Çıktıyı sonra kendi moduna taşı (kapalı: çıktı klasöründe kalır)",
+  "Switch the selected step on or off": "Seçili adımı aç veya kapat",
   "Move the selected step": "Seçili adımı taşı",
   "Moved": "Taşındı",
   "Moves Tool Runner's data (setups, run history, learned settings) into Windows' app-data folder, where every new version finds it": "Tool Runner'ın verilerini (kurulumlar, çalıştırma geçmişi, öğrenilen ayarlar) Windows'un uygulama verileri klasörüne taşır; her yeni sürüm onları orada bulur",

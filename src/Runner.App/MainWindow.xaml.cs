@@ -193,6 +193,7 @@ public partial class MainWindow : Window
 		("Ctrl+N", "New setup"),
 		("Ctrl+F", "Find in the settings (in Settings)"),
 		("Alt+Up, Alt+Down", "Move the selected step"),
+		("Space", "Switch the selected step on or off"),
 	];
 
 	public void SayFooter()
@@ -606,13 +607,15 @@ public partial class MainWindow : Window
 	void Up_Click(object a_s, RoutedEventArgs a_e) => Move(RowOf(a_s), -1);
 	void Down_Click(object a_s, RoutedEventArgs a_e) => Move(RowOf(a_s), +1);
 
+	// (heard before the list itself: it keeps Space on a step for its own choosing, and the key did nothing on a step that was
+	// clicked. A step's tick box with the keyboard on it takes its Space itself)
 	async void StepList_KeyDown(object a_s, KeyEventArgs a_e)
 	{
 		if (Keyboard.Modifiers == ModifierKeys.Alt && a_e.SystemKey is Key.Up or Key.Down) {
 			// (marked as handled before the save is waited for: the key goes no further meanwhile)
 			a_e.Handled = true;
 			Move(_vm.SelectedStep, a_e.SystemKey == Key.Up ? -1 : +1);
-		} else if (a_e.Key == Key.Space && _vm.SelectedStep is { } row && !_vm.IsRunning) {
+		} else if (a_e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None && a_e.OriginalSource is not CheckBox && _vm.SelectedStep is { } row && !_vm.IsRunning) {
 			a_e.Handled = true;
 			row.On = !row.On;
 			await _vm.SetOn(row, row.On);
@@ -640,7 +643,11 @@ public partial class MainWindow : Window
 			return;
 		}
 		await _vm.MoveTo(a_row, a_to);
-		StepList.Focus();
+		// the keyboard goes with the step (on the list as a whole a screen reader names no step), whose row is drawn anew
+		StepList.UpdateLayout();
+		if (StepList.ItemContainerGenerator.ContainerFromItem(a_row) is not ListBoxItem moved || !moved.Focus()) {
+			StepList.Focus();
+		}
 	}
 
 	// ---------------------------------------------------------------- a step dragged to another place

@@ -320,6 +320,7 @@
   "Move it anyway?": "それでも移動しますか?",
   "Move my data": "データを移動",
   "Move the output into its mod after (off: it stays in the output folder)": "終わったら出力をその MOD に移動 (オフ: 出力フォルダーに残る)",
+  "Switch the selected step on or off": "選んだステップのオン/オフを切り替え",
   "Move the selected step": "選んだステップを移動",
   "Moved": "移動しました",
   "Moves Tool Runner's data (setups, run history, learned settings) into Windows' app-data folder, where every new version finds it": "Tool Runner のデータ (構成、実行履歴、覚えた設定) を Windows のアプリ データ フォルダーに移動します。新しいバージョンはどれもそこで見つけます",

@@ -320,6 +320,7 @@
   "Move it anyway?": "Усе одно перемістити?",
   "Move my data": "Перемістити мої дані",
   "Move the output into its mod after (off: it stays in the output folder)": "Перемістити результат у його мод після (вимк.: він лишається в теці виводу)",
+  "Switch the selected step on or off": "Увімкнути або вимкнути вибраний крок",
   "Move the selected step": "Перемістити вибраний крок",
   "Moved": "Переміщено",
   "Moves Tool Runner's data (setups, run history, learned settings) into Windows' app-data folder, where every new version finds it": "Переносить дані Tool Runner (набори, історію запусків, запам'ятані налаштування) у теку даних застосунків Windows, де їх знаходить кожна нова версія",

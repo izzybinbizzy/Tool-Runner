@@ -320,6 +320,7 @@
   "Move it anyway?": "仍然移动吗？",
   "Move my data": "移动我的数据",
   "Move the output into its mod after (off: it stays in the output folder)": "完成后将输出移入其模组（关闭：留在输出文件夹中）",
+  "Switch the selected step on or off": "打开或关闭所选步骤",
   "Move the selected step": "移动所选步骤",
   "Moved": "已移动",
   "Moves Tool Runner's data (setups, run history, learned settings) into Windows' app-data folder, where every new version finds it": "将 Tool Runner 的数据（方案、运行历史、已学习的设置）移到 Windows 的应用数据文件夹，每个新版本都能在那里找到它",

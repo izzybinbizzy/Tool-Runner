@@ -320,6 +320,7 @@
   "Move it anyway?": "Mover mesmo assim?",
   "Move my data": "Mover meus dados",
   "Move the output into its mod after (off: it stays in the output folder)": "Mover a saída para o mod dela depois (desligado: ela fica na pasta de saída)",
+  "Switch the selected step on or off": "Ligar ou desligar a etapa selecionada",
   "Move the selected step": "Mover a etapa selecionada",
   "Moved": "Movido",
   "Moves Tool Runner's data (setups, run history, learned settings) into Windows' app-data folder, where every new version finds it": "Move os dados do Tool Runner (predefinições, histórico de execuções, configurações aprendidas) para a pasta de dados de aplicativos do Windows, onde toda versão nova os encontra",
