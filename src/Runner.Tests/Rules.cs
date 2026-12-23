@@ -928,7 +928,7 @@ public static partial class Program
 			File.WriteAllText(At(@"SKSE\settings.ini"), "before");
 			File.SetLastWriteTimeUtc(At(@"SKSE\settings.ini"), DateTime.UtcNow.AddHours(-3));
 			StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
-				var began = DateTime.UtcNow;
+				var began = DateTime.UtcNow.AddHours(-14).AddMinutes(-5);
 				OverwriteRecord.Write(ctx.Journal.Folder, "landscapefixer", began, ow, Runner.OverwriteFiles(ctx));
 				if (game) {
 					ctx.GameLaunched = DateTime.Now;
@@ -948,7 +948,16 @@ public static partial class Program
 			File.WriteAllText(At("later.esp"), "since");
 			File.SetLastWriteTimeUtc(At("later.esp"), DateTime.UtcNow.AddMinutes(5));
 			var j = Journal.Interrupted(Runner.RunsDir(f.Data))!;
+			// (cut off yesterday evening, put back this morning)
+			var died = DateTime.Now.AddHours(-14);
+			File.SetLastWriteTime(j.File, died);
+			foreach (var file in new[] { "half.esp", @"SKSE\settings.ini" }) {
+				File.SetCreationTime(At(file), died);
+				File.SetLastWriteTime(At(file), died);
+			}
+			File.SetLastWriteTime(Path.Combine(j.Folder, OverwriteRecord.FileName), died.AddSeconds(3));
 			Equal(RunState.Restored, Runner.Restore(j).State, "put back");
+			Equal(died.AddSeconds(3), j.Ended!.Value, "it ended when it died, not when it was put back");
 			Check(!File.Exists(At("half.esp")) && File.ReadAllText(Path.Combine(j.BackupDir, "unfinished", "overwrite", "half.esp")) == "half writ", "the tool's file is in the run's backup");
 			Check(File.Exists(At("mine.esp")), "the player's file stays");
 			Equal(game, File.Exists(At(@"SKSE\settings.ini")), "a file of theirs that changed: the game's rewrite of it stays, a tool's goes with the rest");

@@ -1906,8 +1906,12 @@ public static class Runner
 			return new RunOutcome(RunState.Failed, $"Windows never answered a start of Mod Organizer that run asked it for at {never.ToLocalTime():HH:mm}, so it could still come up - " +
 				"has Mod Organizer come up since? The profile is put back only once you say so (the window asks; on the command line: restore --late-start-settled)", a_j.Folder);
 		}
-		// when the cut-off run last wrote its record, read before this put-back writes it again: the time that run died
+		// when the cut-off run last wrote its record or was last seen alive, read before this put-back writes the record again: the
+		// time that run died
 		var lastWritten = File.GetLastWriteTime(a_j.File);
+		if (a_j.State == RunState.Running && OverwriteRecord.Read(a_j.Folder)?.LastAlive.ToLocalTime() is { } alive && alive > lastWritten) {
+			lastWritten = alive;
+		}
 		if (SetupOf(a_j, out var noSetup) is not { } setup) {
 			return new RunOutcome(RunState.Failed, "the setup does not read: " + noSetup, a_j.Folder);
 		}
@@ -1930,6 +1934,9 @@ public static class Runner
 			Cancel = CancellationToken.None, BackupFolder = a_j.BackupDir,
 		};
 		log.Say("RESTORE: putting the profile back after the run that did not finish");
+		// (in the record before anything else is written to it. It was put at the moment of the put-back: a run that died within a
+		// minute and was put back the next morning read as one of fourteen hours)
+		a_j.Ended ??= lastWritten;
 		if (noSetup != null) {
 			log.Warn($"this run's setup does not read ({noSetup}) - the profile is put back all the same, without the setup's own plugin places");
 		}
@@ -1982,9 +1989,8 @@ public static class Runner
 			return new RunOutcome(RunState.Failed, a_j.Verdict, a_j.Folder);
 		}
 		// a step the crash cut off ends when its run record was last written - never left open (an open game step would read as
-		// the runner's game running "until now" and hide every save the player made since). The time was
-		// read at the top: by now this put-back has written the record itself
-		var died = a_j.Ended ?? lastWritten;
+		// the runner's game running "until now" and hide every save the player made since)
+		var died = a_j.Ended.Value;
 		foreach (var r in a_j.Steps.Where(r => r.State is StepState.Running or StepState.Pending)) {
 			if (r.State == StepState.Running) {
 				r.Ended ??= died;
@@ -1994,7 +2000,6 @@ public static class Runner
 		a_j.State = RunState.Restored;
 		a_j.NeedsRestore = false;
 		a_j.UnansweredStartAt = null;
-		a_j.Ended ??= DateTime.Now;
 		a_j.Verdict = "put back after an interrupted run - the profile is as it was, with the outputs that finished on" + LostNote(a_j);
 		if (a_j.CommandsOwed.Count > 0) {
 			var owed = $"this setup's command(s) before the run had run, and the one(s) after it had not when the run was cut off: {string.Join(" | ", a_j.CommandsOwed)} - run them yourself if they give back what the first took";
