@@ -410,7 +410,7 @@ public static partial class ToolSettings
 			var profile = new Profile(mo2, a_setup.Profile, () => true);
 			profile.States();
 			return (mo2, profile);
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or StepFailedException or InvalidOperationException or ArgumentException or NotSupportedException) {
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or StepFailedException or InvalidDataException or InvalidOperationException or ArgumentException or NotSupportedException) {
 			return (null, null);
 		}
 	}

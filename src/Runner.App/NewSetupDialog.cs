@@ -183,7 +183,7 @@ public static class NewSetupDialog
 				note.Text = a_said ?? WindowWords.F($"Found {list.Count} profile(s), {mo2.Executables.Count} executable(s); game: {mo2.GameDir}");
 				note.Foreground = Brushes2.Get("Muted");
 				return true;
-			} catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) {
+			} catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException or InvalidDataException) {
 				if (asked == fills) {
 					note.Text = e.Message;
 					note.Foreground = Brushes2.Get("Bad");
@@ -327,7 +327,7 @@ public static class NewSetupDialog
 							if (w.IsVisible && Typed() == exeText && InstanceDir() == inst) {
 								_ = Fill(WindowWords.F($"Added to Mod Organizer's list: {string.Join(", ", added)}."));
 							}
-						} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or Mo2BusyException) {
+						} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or Mo2BusyException) {
 							add.IsEnabled = true;
 							note.Text = WindowWords.Format("Not added: {0}", e.Message);
 							note.Foreground = Brushes2.Get("Bad");
@@ -338,7 +338,7 @@ public static class NewSetupDialog
 					};
 					toolRows.Children.Add(add);
 				}
-			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) {
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException) {
 				note.Text = e.Message;
 				note.Foreground = Brushes2.Get("Bad");
 			} finally {
@@ -451,7 +451,7 @@ public static class NewSetupDialog
 						try {
 							var mo2 = Mo2Instance.Load(exeText, inst);
 							mine = new(Path.GetFullPath(exeText), inst ?? Path.GetDirectoryName(mo2.IniPath)!, forProfile);
-						} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) {
+						} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException) {
 							// (no Mod Organizer that reads is picked: the setup is brought in without one, and Settings takes it)
 						}
 					}
