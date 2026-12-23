@@ -9,7 +9,14 @@ public static class AppPaths
 {
 	public static string Exe => Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, Brand.Name + ".exe");
 
-	public static string Data { get; } = Resolve();
+	public static string Data { get; } = Settled(Resolve());
+
+	// (its records and setups pointed at where it stands now, before anything reads them)
+	static string Settled(string a_data)
+	{
+		DataFolder.Settle(a_data);
+		return a_data;
+	}
 
 	public static string Setups => Path.Combine(Data, "Setups");
 	public static string Runs => Runner.RunsDir(Data);

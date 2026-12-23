@@ -1030,4 +1030,64 @@ public static partial class Program
 			Check(File.ReadAllText(Path.Combine(j.Folder, RunLog.SimpleName)).Contains("Put back after an interrupted run", StringComparison.Ordinal), "the simple log says how it ended");
 		}
 	}
+
+	// the program's folder moved to another place by hand: its runs are still its setups' runs, a setup's backups are made where
+	// the folder stands, and what lies outside it is left alone
+	static void T_AMovedProgramFolderKeepsItsHistory()
+	{
+		var top = Path.Combine(Path.GetTempPath(), "Tool Runner tests", "moved " + Guid.NewGuid().ToString("N")[..8]);
+		string Data(string a_place) => Path.Combine(top, a_place, "Tool Runner Data");
+		string SetupIn(string a_data) => Path.Combine(a_data, "Setups", "Mine.json");
+		void Make(string a_data, string? a_runOf = null)
+		{
+			Directory.CreateDirectory(Path.Combine(a_data, "Setups"));
+			File.WriteAllText(SetupIn(a_data), new JsonObject { ["name"] = "Mine", ["mo2"] = new JsonObject { ["exe"] = @"D:\MO2\ModOrganizer.exe" }, ["backups"] = Path.Combine(a_data, "Backups"), ["steps"] = new JsonArray() }.ToJsonString());
+			var j = new Journal { Id = "1", Folder = Path.Combine(a_data, "Runs", "2026-12-01 Mine"), SetupFile = a_runOf ?? SetupIn(a_data), SetupName = "Mine", Mo2Exe = @"D:\MO2\ModOrganizer.exe",
+				BackupDir = Path.Combine(a_data, "Backups", "2026-12-01 Mine"), State = RunState.Finished };
+			Directory.CreateDirectory(j.Folder);
+			j.Save();
+		}
+		void Stands(string a_data, string a_what)
+		{
+			var j = Journal.All(Runner.RunsDir(a_data)).Single();
+			Equal(SetupIn(a_data), j.SetupFile, a_what + ": the run is that setup's");
+			Equal(Path.Combine(a_data, "Backups", "2026-12-01 Mine"), j.BackupDir, a_what + ": its backup");
+			Equal(Path.Combine(a_data, "Backups"), Setup.Load(SetupIn(a_data)).BackupDir, a_what + ": where the setup's next ones go");
+			Equal(@"D:\MO2\ModOrganizer.exe", j.Mo2Exe, a_what + ": what lies elsewhere stays");
+		}
+		try {
+			DataFolder.Settle(Data("nothing here"));
+			Check(!Directory.Exists(Data("nothing here")), "no folder is made");
+			// one from a version before the mark: read off its newest run
+			Make(Data("a"));
+			Directory.CreateDirectory(Path.Combine(top, "b"));
+			Directory.Move(Data("a"), Data("b"));
+			DataFolder.Settle(Data("b"));
+			Stands(Data("b"), "moved once");
+			// from then on by its mark, also with no run to read it off
+			var before = File.GetLastWriteTimeUtc(SetupIn(Data("b")));
+			DataFolder.Settle(Data("b"));
+			Equal(before, File.GetLastWriteTimeUtc(SetupIn(Data("b"))), "standing still, nothing is written");
+			Directory.CreateDirectory(Path.Combine(top, "c"));
+			Directory.Move(Data("b"), Data("c"));
+			DataFolder.Settle(Data("c"));
+			Stands(Data("c"), "moved again");
+			// copied: the copy's records are its own, the first folder's stay as they are
+			foreach (var file in Directory.GetFiles(Data("c"), "*", SearchOption.AllDirectories)) {
+				var to = Path.Combine(Data("d"), Path.GetRelativePath(Data("c"), file));
+				Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+				File.Copy(file, to);
+			}
+			DataFolder.Settle(Data("d"));
+			Stands(Data("d"), "a copy");
+			Stands(Data("c"), "the one it was made of");
+			// a run of a setup kept somewhere else says nothing of where this folder stood
+			var other = Path.Combine(top, "elsewhere", "Setups", "Mine.json");
+			Make(Data("e"), other);
+			DataFolder.Settle(Data("e"));
+			Equal(other, Journal.All(Runner.RunsDir(Data("e"))).Single().SetupFile, "a setup's file elsewhere");
+		} finally {
+			Files.DeleteDir(top);
+		}
+	}
 }
