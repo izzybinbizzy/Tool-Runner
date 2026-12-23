@@ -716,14 +716,16 @@ public static partial class Program
 		Directory.CreateDirectory(Path.GetDirectoryName(tool)!);
 		File.Copy(Path.Combine(system, "cmd.exe"), tool);
 		var started = new List<Process>();
-		var says = "exit 7";
+		// (over in some hundredths of a second, as a small patcher is that the real Mod Organizer starts: it hooks a program
+		// before it runs. Straight from this stand-in one that only ends lives a few thousandths, which nothing could see)
+		var says = "ping -n 1 127.0.0.1 > nul & exit 7";
 		var control = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
 			RunningProbe = () => true, ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
 			Launch = (_, _) => {
 				if (says == "") {
 					return Environment.ProcessId;
 				}
-				var p = Process.Start(new ProcessStartInfo(f.Exe) { ArgumentList = { "/d", "/c", $"cd /d {Path.GetDirectoryName(tool)} & {image} /d /c {says} & ping -n 5 127.0.0.1 > nul" }, UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(tool)! })!;
+				var p = Process.Start(new ProcessStartInfo(f.Exe) { Arguments = $"/d /c {image} /d /c \"{says}\" & ping -n 5 127.0.0.1 > nul", UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(tool)! })!;
 				started.Add(p);
 				return p.Id;
 			},

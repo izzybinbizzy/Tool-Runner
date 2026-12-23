@@ -1140,7 +1140,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	// how often a tool just asked for is looked for (one walk of Windows' process list), and how long one that has ended is
 	// given to come back under another number (a launcher that starts itself again)
-	static readonly TimeSpan Glance = TimeSpan.FromMilliseconds(30);
+	// (close together while the tool is due, then wider: Mod Organizer can take minutes over a request)
+	static readonly TimeSpan Glance = TimeSpan.FromMilliseconds(10), WideGlance = TimeSpan.FromMilliseconds(30), Due = TimeSpan.FromSeconds(30);
 	static readonly TimeSpan ComesBack = TimeSpan.FromSeconds(2);
 
 	// The same for a tool that may have done its work before anyone looks: a small patcher is over in a tenth of a second. Looked
@@ -1495,6 +1496,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			}
 			var waited = Stopwatch.StartNew();
 			var lost = false;
+			using var fine = a_look == null ? null : new Native.FineClock();
 			while (waited.Elapsed < a_limit && !lost) {
 				if (a_ct.IsCancellationRequested) {
 					// a Stop while the start was on its way: a tool Mod Organizer has started meanwhile is the run's all the same -
@@ -1512,7 +1514,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				if (a_look == null) {
 					a_ct.WaitHandle.WaitOne(Poll);
 				} else {
-					for (var w = Stopwatch.StartNew(); !a_look() && w.Elapsed < Poll && !a_ct.WaitHandle.WaitOne(Glance);) {
+					for (var w = Stopwatch.StartNew(); !a_look() && w.Elapsed < Poll && !a_ct.WaitHandle.WaitOne(waited.Elapsed < Due ? Glance : WideGlance);) {
 					}
 				}
 			}

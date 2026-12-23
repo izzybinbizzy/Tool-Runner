@@ -117,6 +117,28 @@ public static partial class Native
 		return GetLastInputInfo(ref li) ? TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - li.Time)) : TimeSpan.MaxValue;
 	}
 
+	// Waits as short as they are asked for, while this is held. Windows' own clock ticks sixty-four times a second: a wait of ten
+	// thousandths took sixteen, one of thirty nearly fifty, and a program over in less was never seen
+	public sealed class FineClock : IDisposable
+	{
+		readonly bool _on = TimeBeginPeriod(1) == 0;
+		bool _over;
+
+		public void Dispose()
+		{
+			if (_on && !_over) {
+				_over = true;
+				_ = TimeEndPeriod(1);
+			}
+		}
+	}
+
+	[DllImport("winmm.dll", EntryPoint = "timeBeginPeriod")]
+	static extern uint TimeBeginPeriod(uint a_ms);
+
+	[DllImport("winmm.dll", EntryPoint = "timeEndPeriod")]
+	static extern uint TimeEndPeriod(uint a_ms);
+
 	// the process that owns the window in front (0 when none)
 	public static int ForegroundPid() => GetWindowThreadProcessId(GetForegroundWindow(), out var pid) == 0 ? 0 : (int)pid;
 
