@@ -32,7 +32,7 @@ public static class NewSetupDialog
 			MinHeight = UiState.Least(320, room.Height), ShowInTaskbar = false,
 			FontFamily = (System.Windows.Media.FontFamily)a_owner.FindResource("UiFont"), FontSize = (double)a_owner.FindResource("SizeBody"),
 		};
-		var stack = new StackPanel { Margin = new Thickness(22) };
+		var stack = new StackPanel { Margin = new Thickness(22, 22, 22, 0) };
 		stack.Children.Add(new TextBlock { Text = "NEW SETUP", Style = (Style)a_owner.FindResource("H1"), Margin = new Thickness(0, 0, 0, 6), FontSize = (double)a_owner.FindResource("SizeHeading1") });
 		stack.Children.Add(new TextBlock { Text = "One setup = one Mod Organizer profile. The steps are found from MO2's Executables list; you can switch any off afterwards.",
 			Style = (Style)a_owner.FindResource("MutedText"), Margin = new Thickness(0, 0, 0, 14) });
@@ -393,16 +393,20 @@ public static class NewSetupDialog
 				w.Close();
 			}
 		};
-		var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 18, 0, 0) };
+		var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(22, 18, 22, 22) };
 		bar.Children.Add(create);
 		bar.Children.Add(cancel);
 		bar.Children.Add(import);
-		stack.Children.Add(bar);
+		// (its buttons stay in sight below what scrolls)
+		var whole = new DockPanel();
+		DockPanel.SetDock(bar, Dock.Bottom);
+		whole.Children.Add(bar);
 		// the box can be sized; its content scrolls when it is made smaller than it needs (named for a screen reader, which
 		// meets the scrolling region as a pane of its own)
 		var fields = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
 		System.Windows.Automation.AutomationProperties.SetName(fields, "New setup fields");
-		w.Content = new Border { Background = Brushes2.Get("Panel"), Child = fields };
+		whole.Children.Add(fields);
+		w.Content = new Border { Background = Brushes2.Get("Panel"), Child = whole };
 		w.Closed += (_, _) => {
 			if (made != null) {
 				a_made(made, imported);

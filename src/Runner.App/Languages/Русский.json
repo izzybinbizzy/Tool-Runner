@@ -292,6 +292,7 @@
   "Main window": "Главное окно",
   "Make a language file ...": "Создать языковой файл ...",
   "Make a setup": "Создайте набор",
+  "No step is switched on: tick the ones to run.": "Ни один шаг не включён: отметьте те, что нужно выполнить.",
   "Make a setup first (New setup).": "Сначала создайте набор («Новый набор»).",
   "Make a setup for an MO2 profile (Ctrl+N)": "Создать набор для профиля MO2 (Ctrl+N)",
   "Make or pick a setup first.": "Сначала создайте или выберите набор.",

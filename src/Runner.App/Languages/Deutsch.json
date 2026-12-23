@@ -292,6 +292,7 @@
   "Main window": "Hauptfenster",
   "Make a language file ...": "Eine Sprachdatei erstellen ...",
   "Make a setup": "Ein Setup anlegen",
+  "No step is switched on: tick the ones to run.": "Kein Schritt ist eingeschaltet: hake die an, die laufen sollen.",
   "Make a setup first (New setup).": "Erstelle zuerst ein Setup (Neues Setup).",
   "Make a setup for an MO2 profile (Ctrl+N)": "Ein Setup für ein MO2-Profil erstellen (Ctrl+N)",
   "Make or pick a setup first.": "Erstelle oder wähle zuerst ein Setup.",

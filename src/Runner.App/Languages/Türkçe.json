@@ -292,6 +292,7 @@
   "Main window": "Ana pencere",
   "Make a language file ...": "Bir dil dosyası oluştur ...",
   "Make a setup": "Bir kurulum oluşturun",
+  "No step is switched on: tick the ones to run.": "Hiçbir adım açık değil: çalışacak olanları işaretle.",
   "Make a setup first (New setup).": "Önce bir kurulum oluşturun (Yeni kurulum).",
   "Make a setup for an MO2 profile (Ctrl+N)": "Bir MO2 profili için kurulum oluştur (Ctrl+N)",
   "Make or pick a setup first.": "Önce bir kurulum oluşturun ya da seçin.",

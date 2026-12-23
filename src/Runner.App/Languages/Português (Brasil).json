@@ -292,6 +292,7 @@
   "Main window": "Janela principal",
   "Make a language file ...": "Criar um arquivo de idioma ...",
   "Make a setup": "Crie uma predefinição",
+  "No step is switched on: tick the ones to run.": "Nenhuma etapa está ligada: marque as que devem ser executadas.",
   "Make a setup first (New setup).": "Crie uma predefinição primeiro (Nova predefinição).",
   "Make a setup for an MO2 profile (Ctrl+N)": "Criar uma predefinição para um perfil do MO2 (Ctrl+N)",
   "Make or pick a setup first.": "Crie ou escolha uma predefinição primeiro.",

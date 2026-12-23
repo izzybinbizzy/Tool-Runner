@@ -851,11 +851,16 @@ public sealed partial class MainViewModel : Observable
 		Summary = null;
 		_summaryOf = null;
 		StepOf = "";
+		// (nothing of the run shown before: another setup picked, one that has never run stood under the verdict, the clock and
+		// the log of the last one's)
+		(Verdict, Clock, Left, FinishAt) = ("", "", "", "");
+		TailLog();
 		TaskbarState = System.Windows.Shell.TaskbarItemProgressState.None;
 		NowTitle = WindowWords.Word("Ready");
 		var on = Steps.Count(s => s.Runs);
 		var about = EstimateText == "" ? "" : ", " + EstimateText;
 		NowActivity = SelectedSetup == null ? WindowWords.Word("Make a setup first (New setup).") :
+			on == 0 ? WindowWords.Word("No step is switched on: tick the ones to run.") :
 			WindowWords.F($"Press START to run the {on} step(s) that will run{about}. Press Check (F5) first to see that every tool is found.");
 	}
 
@@ -1605,7 +1610,7 @@ public sealed partial class MainViewModel : Observable
 		var setup = Setup.Clone();
 		var edits = _setupEdits;
 		try {
-			var found = await Task.Run(() => Preflight.Run(setup, Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance), setup.EnabledSteps.Select(s => s.Key).ToList()));
+			var found = await Task.Run(() => Preflight.Whole(setup));
 			// another setup was picked while this one was being checked, or this one was changed: the findings are for a setup
 			// that is no longer the one shown, and "checked" is not true of it either (a finding that stops a tool which no
 			// longer runs stood among the findings of the setup as changed)

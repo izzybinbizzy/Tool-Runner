@@ -900,6 +900,17 @@ public static partial class Program
 		File.WriteAllText(Path.Combine(f.Mods, "My Patcher Output - Test", "meta.ini"), "[General]\r\n");
 		Equal(null, AddOns.OutputTaken(mo2, setup, addOn), "a mod with nothing in it but Mod Organizer's own record");
 
+		// the check says what a start would refuse of the setup itself, also one that names no Mod Organizer
+		foreach (var step in (JsonArray)setup.Root["steps"]!) {
+			step!["on"] = false;
+		}
+		Check(Preflight.Whole(Setup.FromJson((JsonObject)setup.Root.DeepClone(), setup.File)).Any(i => i.Blocking && i.Text == "every step is switched off"), "no step switched on is not ready");
+		Check(Preflight.Whole(Setup.FromJson(new JsonObject { ["steps"] = new JsonArray() }, setup.File)).Any(i => i.Blocking), "an empty setup is not ready");
+
+		// a box that grows stays on its screen, its title bar too
+		Equal("200|40|0|1100", string.Join("|", ToolRunner.App.OnScreen.TopFor(200, 800, 0, 1040), ToolRunner.App.OnScreen.TopFor(200, 1000, 0, 1040), ToolRunner.App.OnScreen.TopFor(200, 1200, 0, 1040),
+			ToolRunner.App.OnScreen.TopFor(1300, 940, 1080, 2040)), "it moves up by what it lacks, on a screen below the first one too");
+
 		// Nemesis's patches: in its window's order, each once, a ticked one its order list lacks last, one no longer ticked not at all
 		Equal("b|a|new", string.Join("|", NemesisStep.Codes("a\nnew\r\nb\nA\n", "b\ngone\na\nb\n")), "the ticked patches in the window's order");
 		Equal("a", string.Join("|", NemesisStep.Codes("a\n", null)), "no order list: as ticked");

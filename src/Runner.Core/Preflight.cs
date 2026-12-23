@@ -50,6 +50,19 @@ public static class Preflight
 		$"xLODGen's output is set to stay in its folder, so {string.Join(" and ", a_after)} after it would build without the new terrain LOD " +
 		"(DynDOLOD makes its occlusion from it) - let xLODGen move its output into its mod, or move it in yourself before then";
 
+	// The check by itself (the window's Check, the command line's): what is wrong with the setup comes first, as at a start. Left
+	// out, a setup with no step switched on, or one step listed twice, was "Ready" - and START refused it
+	public static List<Issue> Whole(Setup a_setup)
+	{
+		var found = a_setup.Problems().Select(p => new Issue("", true, p)).ToList();
+		try {
+			found.AddRange(Run(a_setup, Mo2Instance.Load(a_setup.Mo2Exe, a_setup.Mo2Instance), a_setup.EnabledSteps.Select(s => s.Key).ToList()));
+		} catch (Exception e) when (found.Count > 0 && e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or InvalidOperationException) {
+			// (a setup that names no Mod Organizer has nothing to look at: what is wrong with it is said)
+		}
+		return found;
+	}
+
 	public static List<Issue> Run(Setup a_setup, Mo2Instance a_mo2, IReadOnlyList<string> a_steps)
 	{
 		var outList = new List<Issue>();

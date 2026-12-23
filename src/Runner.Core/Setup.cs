@@ -328,9 +328,11 @@ public sealed class Setup
 		}
 		foreach (var s in Steps) {
 			if (s.Key.StartsWith(AddOns.KeyPrefix, StringComparison.Ordinal)) {
-				// (the program is the mod's, named by its add-on file: what the setup says is that this very file was allowed)
-				var sha = Str(s.Settings, "sha") ?? "";
-				lines.Add($"{StepCatalog.Name(s.Key)} (an add-on): the program its mod brings" + (sha == "" ? "" : $", allowed as {sha[..Math.Min(12, sha.Length)]}"));
+				// (the program is the mod's, named by its add-on file: what the setup says is that this very file was allowed. One
+				// nobody has allowed starts nothing)
+				if (Str(s.Settings, "sha") is { Length: > 0 } sha) {
+					lines.Add($"{StepCatalog.Name(s.Key)} (an add-on): the program its mod brings, allowed as {sha[..Math.Min(12, sha.Length)]}");
+				}
 			}
 			foreach (var (key, value) in s.Settings) {
 				// ("image" is the name the tool's process runs under, which the step waits for: it starts nothing)

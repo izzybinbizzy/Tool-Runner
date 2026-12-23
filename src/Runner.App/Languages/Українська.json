@@ -292,6 +292,7 @@
   "Main window": "Головне вікно",
   "Make a language file ...": "Створити мовний файл ...",
   "Make a setup": "Створіть набір",
+  "No step is switched on: tick the ones to run.": "Жоден крок не увімкнено: позначте ті, які треба виконати.",
   "Make a setup first (New setup).": "Спершу створіть набір («Новий набір»).",
   "Make a setup for an MO2 profile (Ctrl+N)": "Створити набір для профілю MO2 (Ctrl+N)",
   "Make or pick a setup first.": "Спершу створіть або виберіть набір.",

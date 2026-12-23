@@ -292,6 +292,7 @@
   "Main window": "主窗口",
   "Make a language file ...": "创建语言文件 ...",
   "Make a setup": "创建方案",
+  "No step is switched on: tick the ones to run.": "没有打开任何步骤：请勾选要运行的步骤。",
   "Make a setup first (New setup).": "请先创建一个方案（“新方案”）。",
   "Make a setup for an MO2 profile (Ctrl+N)": "为 MO2 配置文件创建方案（Ctrl+N）",
   "Make or pick a setup first.": "请先创建或选择一个方案。",
