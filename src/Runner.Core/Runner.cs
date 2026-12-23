@@ -1976,7 +1976,7 @@ public static class Runner
 			// what the step in hand had left in overwrite would win over the outputs just put back
 			if (OverwriteRecord.Read(a_j.Folder) is { } was && a_j.Step(was.Record.Step)?.State != StepState.Done) {
 				ctx.GameLaunched = a_j.GameStarted;
-				MoveNewOverwrite(ctx, was.Record.Files.ToDictionary(f => Path.Combine(mo2.OverwriteDir, f.Key), f => f.Value, StringComparer.OrdinalIgnoreCase), was.Record.Began,
+				MoveNewOverwrite(ctx, was.Record.Files.ToDictionary(f => Path.GetFullPath(Path.Combine(mo2.OverwriteDir, f.Key)), f => f.Value, StringComparer.OrdinalIgnoreCase), was.Record.Began,
 					was.LastAlive + BoxWatch.Every + TimeSpan.FromSeconds(2));
 				OverwriteRecord.Remove(a_j.Folder);
 			}
@@ -2223,12 +2223,13 @@ public static class Runner
 		}
 	}
 
-	// overwrite's files and their times (what a step adds there is told apart from what was there before)
+	// overwrite's files and their times (what a step adds there is told apart from what was there before). The times come with the
+	// folders' own listing: asked for file by file, tens of thousands of grass files there took a question to Windows each
 	public static Dictionary<string, DateTime> OverwriteFiles(RunContext a_ctx)
 	{
-		var d = a_ctx.Mo2.OverwriteDir;
-		return Directory.Exists(d) ? Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories)
-			.ToDictionary(f => f, File.GetLastWriteTimeUtc, StringComparer.OrdinalIgnoreCase) : new(StringComparer.OrdinalIgnoreCase);
+		var d = new DirectoryInfo(a_ctx.Mo2.OverwriteDir);
+		return d.Exists ? d.EnumerateFiles("*", SearchOption.AllDirectories)
+			.ToDictionary(f => f.FullName, f => f.LastWriteTimeUtc, StringComparer.OrdinalIgnoreCase) : new(StringComparer.OrdinalIgnoreCase);
 	}
 
 	// What a step made in overwrite: a file that was there and changed, or one that was not there and was written or created
