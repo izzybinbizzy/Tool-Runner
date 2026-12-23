@@ -1770,6 +1770,9 @@ public static partial class Program
 		File.WriteAllText(feature, "[Info]\r\nVersion=1-1-0\r\n");
 		var changed = ShaderStep.Fingerprint(mo2, c, p);
 		Check(withProfile != changed, "a ticked mod's shader file is part of it");
+		File.Move(feature, feature.Replace("Grass.ini", "Grass Lighting.ini", StringComparison.Ordinal));
+		Check(changed != ShaderStep.Fingerprint(mo2, c, p), "the same bytes under another name are another shader file");
+		File.Move(feature.Replace("Grass.ini", "Grass Lighting.ini", StringComparison.Ordinal), feature);
 		FakeMo2.Plugin(Path.Combine(f.Mods, "Output A", "OutA.esp"), true);
 		var mesh = Path.Combine(f.Mods, "Output A", "Meshes", "lod.nif");
 		Directory.CreateDirectory(Path.GetDirectoryName(mesh)!);

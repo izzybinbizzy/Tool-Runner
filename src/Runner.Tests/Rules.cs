@@ -899,6 +899,10 @@ public static partial class Program
 		}
 		File.WriteAllText(Path.Combine(f.Mods, "My Patcher Output - Test", "meta.ini"), "[General]\r\n");
 		Equal(null, AddOns.OutputTaken(mo2, setup, addOn), "a mod with nothing in it but Mod Organizer's own record");
+
+		// Nemesis's patches: in its window's order, each once, a ticked one its order list lacks last, one no longer ticked not at all
+		Equal("b|a|new", string.Join("|", NemesisStep.Codes("a\nnew\r\nb\nA\n", "b\ngone\na\nb\n")), "the ticked patches in the window's order");
+		Equal("a", string.Join("|", NemesisStep.Codes("a\n", null)), "no order list: as ticked");
 	}
 
 	// a run whose program is gone is shown as cut off: its record says "running" for good, and the window counted on
