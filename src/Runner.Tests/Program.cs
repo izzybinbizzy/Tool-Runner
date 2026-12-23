@@ -8052,6 +8052,24 @@ public static class Program
 		Equal("TR-445", RunnerErrors.Find(Thrown<InvalidDataException>(() => Mo2Instance.Load(v.Exe, v.DataDir), "another game").Message)?.Code, "another game stops it before anything is changed");
 	}
 
+	// a plugin the player edited in Data, while a record of an earlier start still stood there, is never lost
+	static void T_APlayersEditOfADeployedFileIsSetAside()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		var vortex = Mo2Instance.Load(v.Exe, v.DataDir).Vortex!;
+		vortex.Pull("Test");
+		// (as an editor saves: a new file in the old one's place)
+		var there = Path.Combine(v.GameData, "BaseMod.esp");
+		File.Delete(there);
+		File.WriteAllText(there, "hours of work");
+		File.SetLastWriteTimeUtc(there, DateTime.UtcNow.AddMinutes(1));
+		vortex.Push("Test", RunLog.Null, CancellationToken.None);
+		Equal(0, v.Boxes.Count, "Vortex never had to ask: " + string.Join(" ", v.Boxes));
+		Check(File.ReadAllBytes(there).SequenceEqual(File.ReadAllBytes(Path.Combine(f.Mods, "Base Mod", "BaseMod.esp"))), "the mod's own file is deployed");
+		Equal("hours of work", File.ReadAllText(Path.Combine(v.Folder, "set aside", "BaseMod.esp")), "the edited one is kept");
+	}
+
 	// a tool set up in its own window: an earlier step's output is on while it is open, and Vortex holds what it held after it
 	static void T_VortexIsLevelAfterAToolsSetUp()
 	{

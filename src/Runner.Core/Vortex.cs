@@ -267,14 +267,21 @@ public sealed partial class Vortex
 	}
 
 	// what the run changed is brought level here, by the mod's own copy; what was so before the run stays Vortex's question
-	void Settle(State a_s)
+	void Settle(State a_s, RunLog a_log)
 	{
 		if (!File.Exists(ChangedFile)) {
 			return;
 		}
 		var before = (JsonSerializer.Deserialize<List<string>>(Files.ReadShared(ChangedFile)) ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
+		var deployed = File.GetLastWriteTimeUtc(Path.Combine(DataOf(a_s), "vortex.deployment.json"));
 		foreach (var f in Unlevel(a_s).Where(f => !before.Contains(f.Rel))) {
-			if (f.DataThere) {
+			// (one written since the last deploy may be the player's own edit, and stands nowhere else)
+			if (f.DataThere && File.GetLastWriteTimeUtc(f.InData) > deployed) {
+				var kept = Files.FreeFile(Path.Combine(Folder, "set aside", f.Rel));
+				Directory.CreateDirectory(Path.GetDirectoryName(kept)!);
+				Files.Move(f.InData, kept);
+				a_log.Warn($"{f.Rel} was changed in the game's Data folder since Vortex's last deploy - the mod's own file is back in its place, the changed one is kept: {kept}");
+			} else if (f.DataThere) {
 				TakeOut(f.InData);
 			}
 			if (f.OwnThere) {
@@ -322,7 +329,7 @@ public sealed partial class Vortex
 			Asked($"mod {(on ? 1 : 0)} {ids[name].Id}", "ok", AnswerWait, a_ct);
 			++switched;
 		}
-		Settle(s);
+		Settle(s, a_log);
 		// always deployed: an output a tool wrote into its mod reaches the game folder only this way
 		var sw = Stopwatch.StartNew();
 		Asked("deploy", "deployed", DeployWait, a_ct);
