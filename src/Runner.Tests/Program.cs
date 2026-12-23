@@ -4131,6 +4131,8 @@ public static partial class Program
 		File.Copy(Path.Combine(f.ProfileDir, "modlist.txt"), Path.Combine(p3, "modlist.txt"));
 		var added = Mo2Changes.Record(mo2, f.Data, Mo2Changes.Outside);
 		Check(Mo2Changes.Shown(added, [], ["TEST "]).Any(r => r.What == "profile added" && r.Mod == "TEST Profile"), "a profile named like a hidden mod still shows");
+		Directory.Delete(p3, true);
+		Check(Mo2Changes.Record(mo2, f.Data, Mo2Changes.Outside).Single() is { What: "profile removed", Mod: "TEST Profile" }, "and its going");
 		// one mod spelt two ways in two profiles is ONE row
 		File.WriteAllText(Path.Combine(f.ProfileDir, "modlist.txt"), File.ReadAllText(Path.Combine(f.ProfileDir, "modlist.txt")).Replace("+Master Mod", "-Master Mod", StringComparison.Ordinal));
 		File.WriteAllText(Path.Combine(second, "modlist.txt"), File.ReadAllText(Path.Combine(second, "modlist.txt")).Replace("+Master Mod", "-master mod", StringComparison.Ordinal));

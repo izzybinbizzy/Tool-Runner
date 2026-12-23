@@ -833,6 +833,7 @@ public static partial class Program
 		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 		Equal(RunState.Stopped, r.State, r.Verdict);
 		Check(RunSummary.Of(Journal.Load(r.Folder!)).Rows.Single(x => x.Label == "Next").Text.StartsWith("Press \"Run again from ", StringComparison.Ordinal), "the player's own Stop left nothing to fix");
+		Equal($"1 of 2 finished; not reached: {StepCatalog.Name("synthesis")}", RunSummary.Of(Journal.Load(r.Folder!)).Rows.Single(x => x.Label == "Steps").Text, "which steps finished, and which it never came to");
 		// what the window says while no step works
 		string Between(params StepState[] a_states) => ToolRunner.App.MainViewModel.Between(new Journal { Steps = [.. a_states.Select(s => new StepRecord { Key = "texgen", State = s })] });
 		Equal("Getting ready|Getting ready|Finishing up|Finishing up|Finishing up", string.Join("|", Between(StepState.Pending), Between(StepState.Done, StepState.Pending),
@@ -940,6 +941,17 @@ public static partial class Program
 		var shut = Path.Combine(f.Root, "shut", "CommunityShaders.log");
 		Directory.CreateDirectory(shut);
 		Equal(null, InGame.LastRemaining(shut), "nothing read, nothing thrown");
+
+		// a new setup finds the shader mods of its profile: the ticked one first, each with a cache mod of its own
+		foreach (var shader in new[] { "Shaders Off", "Shaders On" }) {
+			f.Mod(shader);
+			Directory.CreateDirectory(Path.Combine(f.Mods, shader, "SKSE", "Plugins"));
+			File.WriteAllText(Path.Combine(f.Mods, shader, "SKSE", "Plugins", "CommunityShaders.dll"), "");
+		}
+		var listed = Path.Combine(f.ProfileDir, "modlist.txt");
+		File.WriteAllText(listed, File.ReadAllText(listed).Replace("+Base Mod", "-Shaders Off\r\n+Shaders On\r\n+Base Mod", StringComparison.Ordinal));
+		var made = SetupMaker.Make(f.Exe, f.Instance, "Test", "With shaders", f.Data);
+		Equal("Shaders Off > Shader Cache - Test - Shaders Off|Shaders On > Shader Cache - Test", string.Join("|", (made.StepSettings("shaders")?["caches"] as JsonArray ?? []).Select(c => $"{c!["shader_mod"]} > {c["output_mod"]}").Order()), "both, the ticked one under the plain name");
 
 		// AnvilLOD's check looks for DynDOLOD's folder, not only for its name
 		var tool = Path.Combine(f.Root, "AnvilLOD.exe");
