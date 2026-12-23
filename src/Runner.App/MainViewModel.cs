@@ -186,6 +186,8 @@ public sealed partial class MainViewModel : Observable
 		OnPropertyChanged(nameof(VerdictKind));
 		OnPropertyChanged(nameof(Mo2Open));
 		OnPropertyChanged(nameof(GameRunning));
+		OnPropertyChanged(nameof(CloseKind));
+		System.Windows.Data.CollectionViewSource.GetDefaultView(Guide).Refresh();
 		// (their words too: the off-screen pictures draw the window again in another language without a restart)
 		OnPropertyChanged(nameof(Mo2Text));
 		OnPropertyChanged(nameof(GameText));

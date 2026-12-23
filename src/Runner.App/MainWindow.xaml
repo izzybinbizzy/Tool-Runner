@@ -52,7 +52,7 @@
           <TextBlock Text="Setup" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"
                      Visibility="{Binding Roomy, Converter={StaticResource Vis}}"/>
           <ComboBox x:Name="SetupBox" ItemsSource="{Binding Setups}" SelectedItem="{Binding SelectedSetup}" DisplayMemberPath="Name" MinWidth="120" MaxWidth="240"
-                    AutomationProperties.Name="Setup" IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}"
+                    AutomationProperties.Name="Setup" IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}" Margin="0,0,10,0"
                     ToolTip="The setup shown. Right-click to copy or rename it">
             <ComboBox.ContextMenu>
               <ContextMenu>
@@ -61,7 +61,7 @@
               </ContextMenu>
             </ComboBox.ContextMenu>
           </ComboBox>
-          <TextBlock Text="Profile" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="14,0,8,0"
+          <TextBlock Text="Profile" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="4,0,8,0"
                      Visibility="{Binding Roomy, Converter={StaticResource Vis}}"/>
           <ComboBox x:Name="ProfileBox" ItemsSource="{Binding Profiles}" SelectedItem="{Binding ShownProfile}" MinWidth="110" MaxWidth="200"
                     AutomationProperties.Name="MO2 profile" IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}" SelectionChanged="Profile_Changed"
@@ -116,15 +116,16 @@
         </DockPanel>
         <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="14,10">
           <StackPanel>
+            <!-- (each with room under it: in a language whose words are longer they stand in two rows) -->
             <WrapPanel>
-              <Button Content="Move _up" Style="{StaticResource Ghost}" Click="Up_Click" ToolTip="Alt+Up" Margin="0,0,8,0" IsEnabled="{Binding CanMoveUp}"
+              <Button Content="Move _up" Style="{StaticResource Ghost}" Click="Up_Click" ToolTip="Alt+Up" Margin="0,0,8,6" IsEnabled="{Binding CanMoveUp}"
                       ToolTipService.ShowOnDisabled="True"/>
-              <Button Content="Move do_wn" Style="{StaticResource Ghost}" Click="Down_Click" ToolTip="Alt+Down" Margin="0,0,8,0" IsEnabled="{Binding CanMoveDown}"
+              <Button Content="Move do_wn" Style="{StaticResource Ghost}" Click="Down_Click" ToolTip="Alt+Down" Margin="0,0,8,6" IsEnabled="{Binding CanMoveDown}"
                       ToolTipService.ShowOnDisabled="True"/>
-              <Button x:Name="UseOldButton" Content="{Binding UseOldLabel}" Style="{StaticResource Ghost}" Click="UseOld_Click"
+              <Button x:Name="UseOldButton" Content="{Binding UseOldLabel}" Style="{StaticResource Ghost}" Click="UseOld_Click" Margin="0,0,0,6"
                       ToolTip="The selected step is not run and the output its tool made before stays in your game. A box says first exactly what that means for this tool. Pressed again, the step is built anew."/>
             </WrapPanel>
-            <TextBlock Text="Drag a step to move it. Double-click for its settings, right-click for more." Style="{StaticResource MutedText}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+            <TextBlock Text="Drag a step to move it. Double-click for its settings, right-click for more." Style="{StaticResource MutedText}" TextWrapping="Wrap"/>
           </StackPanel>
         </Border>
         <Grid Margin="6,0">
@@ -180,7 +181,7 @@
                 <TextBlock x:Name="num" Grid.Column="1" Text="{Binding Number}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
                   <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
-                  <TextBlock Text="{x:Static local:WindowWords.RowLeftOut}" Style="{StaticResource MutedText}" TextWrapping="Wrap"
+                  <TextBlock x:Name="left" Text="{x:Static local:WindowWords.RowLeftOut}" Style="{StaticResource MutedText}" TextWrapping="Wrap"
                              Visibility="{Binding LeftOut, Converter={StaticResource Vis}}"/>
                   <TextBlock x:Name="old" Text="{x:Static local:WindowWords.RowUsesOld}" Style="{StaticResource MutedText}" TextWrapping="Wrap"
                              Foreground="{DynamicResource Warn}"
@@ -205,15 +206,27 @@
                 <Border Grid.ColumnSpan="5" Height="2" VerticalAlignment="Bottom" Margin="0,0,0,-4" Background="{DynamicResource Accent}" IsHitTestVisible="False"
                         Visibility="{Binding DropBelow, Converter={StaticResource Vis}}"/>
               </Grid>
-              <!-- high contrast: a selected row is Windows' highlight, so its colored texts take the highlight text color (else
-                   black on black on a white-background palette) -->
+              <!-- a selected row's fill is too near the quiet and the state colors for small words: they take the text's color
+                   there (the state keeps its color in its mark). In high contrast the row is Windows' highlight, so all of
+                   them take the highlight text color (else black on black on a white-background palette) -->
               <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                  <Setter TargetName="num" Property="Foreground" Value="{DynamicResource Text}"/>
+                  <Setter TargetName="left" Property="Foreground" Value="{DynamicResource Text}"/>
+                  <Setter TargetName="old" Property="Foreground" Value="{DynamicResource Text}"/>
+                  <Setter TargetName="needs" Property="Foreground" Value="{DynamicResource Text}"/>
+                  <Setter TargetName="note" Property="Foreground" Value="{DynamicResource Text}"/>
+                  <Setter TargetName="last" Property="Foreground" Value="{DynamicResource Text}"/>
+                  <Setter TargetName="elapsed" Property="Foreground" Value="{DynamicResource Text}"/>
+                  <Setter TargetName="usual" Property="Foreground" Value="{DynamicResource Text}"/>
+                </DataTrigger>
                 <MultiDataTrigger>
                   <MultiDataTrigger.Conditions>
                     <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"/>
                     <Condition Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True"/>
                   </MultiDataTrigger.Conditions>
                   <Setter TargetName="num" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
+                  <Setter TargetName="left" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
                   <Setter TargetName="old" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
                   <Setter TargetName="needs" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
                   <Setter TargetName="note" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>

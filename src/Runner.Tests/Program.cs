@@ -7543,6 +7543,12 @@ public static partial class Program
 				Need("text on " + back, C("Text"), C(back), 4.5);
 				Need("quiet text on " + back, C("Muted"), C(back), 4.5);
 			}
+			foreach (var (state, backs) in new[] { ("Good", new[] { "Bg", "Panel", "Panel2", "GuidedFill" }), ("Warn", ["Bg", "Panel", "Panel2", "GuidedFill"]),
+				         ("Bad", ["Bg", "Panel", "Panel2", "HoverFill", "BannerBad"]), ("Muted", ["GuidedFill", "HoverFill"]) }) {
+				foreach (var back in backs) {
+					Need($"{state} words on {back}", C(state), C(back), 4.5);
+				}
+			}
 			foreach (var back in new[] { "Panel2", "HoverFill", "Panel" }) {
 				Need("an outlined button's text on " + back, C("AccentLight"), C(back), 4.5);
 			}

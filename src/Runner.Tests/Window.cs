@@ -154,4 +154,22 @@ public static partial class Program
 		Check(!Files.IsSomeoneElses(Path.Combine(f.Root, "not there")), "a folder that is not there");
 		Check(Files.UserNumber.Length > 0 && Files.UserNumber.All(char.IsAsciiDigit), "the user's number: " + Files.UserNumber);
 	}
+
+	// A color a converter picks is picked again when the look changes: every value the window colors that way is told of by
+	// Repaint, or stands in a list that is drawn again there. One left out kept the old look's color until its value changed
+	static void T_ANewLookRepaintsEveryPickedColor()
+	{
+		var app = Path.Combine(Path.GetDirectoryName(SourceDir())!, "Runner.App");
+		if (!Directory.Exists(app)) {
+			Console.WriteLine($"  (skipped: the source is not at {app})");
+			return;
+		}
+		var colored = System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(app, "MainWindow.xaml")), @"\{Binding (\w+), Converter=\{StaticResource (?:KindBrush|StateBrush)\}").Select(m => m.Groups[1].Value).Distinct().ToList();
+		Check(colored.Count >= 8, "the colored values were found: " + string.Join(", ", colored));
+		var repaint = string.Concat(System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(app, "MainViewModel.cs")).Replace("\r", "", StringComparison.Ordinal), @"public void Repaint\(\)\n\t\{.*?\n\t\}", System.Text.RegularExpressions.RegexOptions.Singleline).Select(m => m.Value));
+		// (the guide's marks and titles: its whole list is drawn again)
+		string[] inGuide = repaint.Contains("GetDefaultView(Guide).Refresh()", StringComparison.Ordinal) ? ["Kind", "TitleKind"] : [];
+		var left = colored.Where(c => !repaint.Contains($"nameof({c})", StringComparison.Ordinal) && !inGuide.Contains(c)).ToList();
+		Check(left.Count == 0, "a new look leaves these in the old one's color: " + string.Join(", ", left));
+	}
 }

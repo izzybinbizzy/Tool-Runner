@@ -37,16 +37,16 @@
       "value": "#1C262E"
     },
     "Muted": {
-      "value": "#55626D"
+      "value": "#54616C"
     },
     "Good": {
-      "value": "#1B7A3E"
+      "value": "#1A773C"
     },
     "Warn": {
       "value": "#8A5700"
     },
     "Bad": {
-      "value": "#BF3A2E"
+      "value": "#AD342A"
     },
     "OnAccent": {
       "value": "#FFFFFF"

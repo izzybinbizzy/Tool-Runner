@@ -1029,6 +1029,10 @@ public static class SettingsPanel
 		if (a_vm.SelectedStep != null) {
 			pick.SelectedIndex = steps.FindIndex(s => Setup.Str(s, "step") == a_vm.SelectedStep.Key);
 		}
+		// (none selected in the main window: the first one - the page stood empty under an empty box, saying nothing)
+		if (pick.SelectedIndex < 0 && steps.Count > 0) {
+			pick.SelectedIndex = 0;
+		}
 
 		// ---- Advanced: what is rarely changed on every other page, then every setting that goes onto a command line, under the
 		// page it belongs to
@@ -1110,7 +1114,7 @@ public static class SettingsPanel
 
 		var save = new Button { Content = "_Save", Style = (Style)a_w.FindResource("Primary"), Margin = new Thickness(0, 0, 10, 0) };
 		var undo = new Button { Content = "_Undo changes", Style = (Style)a_w.FindResource("Ghost") };
-		var folders = new Button { Content = "Open the data folder", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(10, 0, 0, 0) };
+		var folders = new Button { Content = "Open the data folder", Style = (Style)a_w.FindResource("Ghost") };
 		save.Click += async (_, _) => {
 			if (NotThisSetup(openedFor, openedName, a_vm.Setup) is { } another) {
 				errors.Text = another;
@@ -1218,7 +1222,7 @@ public static class SettingsPanel
 			}
 		};
 		// a clean removal of everything the program keeps (to the Recycle Bin, never erased)
-		var remove = new Button { Content = "Remove program data ...", Style = (Style)a_w.FindResource("Danger"), Margin = new Thickness(10, 0, 0, 0),
+		var remove = new Button { Content = "Remove program data ...", Style = (Style)a_w.FindResource("Danger"), Margin = new Thickness(0, 0, 10, 6),
 			ToolTip = "Moves Tool Runner's data and run backups to the Recycle Bin. The mods the tools created stay in Mod Organizer." };
 		remove.Click += async (_, _) => {
 			remove.IsEnabled = false;
@@ -1228,13 +1232,16 @@ public static class SettingsPanel
 				remove.IsEnabled = true;
 			}
 		};
+		// (each with its room to the right and below: in a language whose words are longer they stand in two rows)
 		var bar = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
+		undo.Margin = folders.Margin = new Thickness(0, 0, 10, 6);
+		save.Margin = undo.Margin;
 		bar.Children.Add(save);
 		bar.Children.Add(undo);
 		bar.Children.Add(folders);
 		// the data kept in Windows' own app-data folder, so a new version unzipped anywhere keeps the run history
 		if (!AppPaths.InAppData) {
-			var keep = new Button { Content = "Keep data through updates ...", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(10, 0, 0, 0),
+			var keep = new Button { Content = "Keep data through updates ...", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 10, 6),
 				ToolTip = "Moves Tool Runner's data (setups, run history, learned settings) into Windows' app-data folder, where every new version finds it" };
 			keep.Click += async (_, _) => {
 				keep.IsEnabled = false;
@@ -1247,7 +1254,7 @@ public static class SettingsPanel
 			bar.Children.Add(keep);
 		} else if (!AppPaths.AppDataChosen) {
 			// the data is there already (this copy could not write beside itself): only a new copy elsewhere would not find it yet
-			var keep = new Button { Content = "Keep data through updates", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(10, 0, 0, 0),
+			var keep = new Button { Content = "Keep data through updates", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 10, 6),
 				ToolTip = "Every copy of Tool Runner on this PC uses this data folder from now on, also a new version unzipped into another folder" };
 			keep.Click += async (_, _) => {
 				keep.IsEnabled = false;
@@ -1265,7 +1272,7 @@ public static class SettingsPanel
 		}
 		bar.Children.Add(remove);
 		var where = new TextBlock { Text = WindowWords.Format("Data folder (setups, runs, backups): {0}", AppPaths.Data), Style = (Style)a_w.FindResource("MutedText"),
-			TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
+			TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
 		var dock = new DockPanel();
 		DockPanel.SetDock(where, Dock.Bottom);
 		DockPanel.SetDock(bar, Dock.Bottom);

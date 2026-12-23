@@ -61,7 +61,7 @@ public static class Theme
 			return JsonNode.Parse(ShippedText(a_name), documentOptions: JsonRead.Plain) as JsonObject ?? [];
 		}
 		if (a_name == ColorBlind) {
-			return new JsonObject { ["colors"] = Tokens(("Good", "#0072B2"), ("Warn", "#7A5C00"), ("Bad", "#B34E00"), ("BannerBad", "#FBE6D4")) };
+			return new JsonObject { ["colors"] = Tokens(("Good", "#0070AF"), ("Warn", "#7A5C00"), ("Bad", "#AB4B00"), ("BannerBad", "#FBE6D4")) };
 		}
 		var win = Hex(SystemColors.WindowColor);
 		var text = Hex(SystemColors.WindowTextColor);

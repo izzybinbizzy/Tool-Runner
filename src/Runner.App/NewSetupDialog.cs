@@ -402,7 +402,7 @@ public static class NewSetupDialog
 		// meets the scrolling region as a pane of its own)
 		var fields = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
 		System.Windows.Automation.AutomationProperties.SetName(fields, "New setup fields");
-		w.Content = fields;
+		w.Content = new Border { Background = Brushes2.Get("Panel"), Child = fields };
 		w.Closed += (_, _) => {
 			if (made != null) {
 				a_made(made, imported);
