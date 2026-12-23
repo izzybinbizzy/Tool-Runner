@@ -505,10 +505,10 @@ public static class SettingsPanel
 					.ConfigureAwait(true);
 				if (Ask.Show(a_w, "Shared copy made", WindowWords.F($"It is ready: {Path.GetFileName(file)}") + "\n\n" + WindowWords.Word("What the other player sets themselves:") + "\n" +
 				    (gone.Count == 0 ? WindowWords.Word("nothing") : string.Join("\n", gone.Select(g => "- " + g))) + "\n\n" + WindowWords.Word("They bring it in with New setup > Import a setup file."),
-				    "Show the file", "Close")) {
-					System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{file}\"") { UseShellExecute = true })?.Dispose();
+				    "Show the file", "Close") && MainViewModel.ShowFile(file) is { } notShown) {
+					a_vm.Say($"The shared copy is made, and its folder did not open ({notShown}): {file}", "warn");
 				}
-			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException or InvalidDataException) {
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException) {
 				a_vm.Say("The shared copy could not be made: " + e.Message, "bad");
 			} finally {
 				share.IsEnabled = true;

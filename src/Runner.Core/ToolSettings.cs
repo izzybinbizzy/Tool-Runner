@@ -750,12 +750,7 @@ public static partial class ToolSettings
 		if (Steps.GrassStep.WrapperRefuses(a_w.Exe, null) is { } refused) {
 			throw new StepFailedException(refused);
 		}
-		var work = Path.Combine(Brand.WorkRoot, "fasterngio");
-		if (work.IndexOfAny([' ', '"', '&', '^']) >= 0) {
-			throw new StepFailedException("FasterNGIO's wrapper needs a folder path without spaces - this PC's ProgramData has one: " + work);
-		}
-		Directory.CreateDirectory(work);
-		var cmd = Path.Combine(work, "window.cmd");
+		var cmd = Path.Combine(Steps.GrassStep.WrapperFolder(), "window.cmd");
 		Files.WriteAtomic(cmd, $"@chcp 65001 >nul\r\n@start \"FasterNGIO\" \"{a_w.Exe.Replace("%", "%%", StringComparison.Ordinal)}\" --gui\r\n", new System.Text.UTF8Encoding(false));
 		return a_control.RunInside(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c " + cmd, a_w.Image, a_ct)
 			?? throw new StepFailedException("Mod Organizer did not start FasterNGIO's window within a minute - look at Mod Organizer for a box it shows, then try again");

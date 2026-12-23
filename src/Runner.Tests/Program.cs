@@ -5668,7 +5668,7 @@ public static partial class Program
 			.. StepCatalog.MustPrecede.Select(r => r.Why).Distinct(), "LOD output mods switched off before the first step (one per line)",
 			"{0} (default {1})", "Show setup: {0}", "Settings of {0}", "Run only {0}", "Find in the settings: \"{0}\"", "Most recent save (any character)",
 			"leave it to me (unanswered, the step stops)", "every run", "never", "skip it during the run (it asks in a normal game)",
-			"new cache at every game start", "leave it alone - warn me only", "off", "on", "none", "set by the step", "Data folder (setups, runs, backups): {0}", ToolRunner.App.MainWindow.FooterText, "Data folder: {0}",
+			"off", "on", "none", "set by the step", "Data folder (setups, runs, backups): {0}", ToolRunner.App.MainWindow.FooterText, "Data folder: {0}",
 			"Advanced", "Shortcuts", "COMMAND LINE", "STEPS > {0}", "This step's command-line settings are on the Advanced page.", "Characters in this profile's saves: {0}", "{0} saves",
 			"No saves yet in {0}", "Reading the saves of this profile ...", "The theme's font", "These settings change:", "Mod Page", "Help page", "the tool's Mod Page"];
 		var must = ToolRunner.App.SettingsPanel.StepLabels.Concat(more).ToList();

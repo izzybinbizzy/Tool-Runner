@@ -167,6 +167,21 @@ public sealed class GrassStep : IStep
 	public static string? WrapperExit(string a_output) =>
 		Regex.Match(a_output, @"^exit code (-?\d+)\s*\z", RegexOptions.Multiline) is { Success: true } m ? m.Groups[1].Value : null;
 
+	// The folder of the small command file Mod Organizer starts FasterNGIO through. No space and no quote in its path: Mod
+	// Organizer passes it through cmd /c (the user's temp folder holds the user name, which often has a space - ProgramData does
+	// not). And this user's own: what is started from it is never another user's to change
+	public static string WrapperFolder()
+	{
+		var root = Brand.WorkRoot;
+		var work = Path.Combine(root, "fasterngio");
+		if (work.IndexOfAny([' ', '"', '&', '^']) >= 0) {
+			throw new StepFailedException("FasterNGIO's wrapper needs a folder path without spaces - this PC's ProgramData has one: " + work);
+		}
+		Directory.CreateDirectory(work);
+		return !Files.IsSomeoneElses(root) && !Files.IsSomeoneElses(work) ? work :
+			throw new StepFailedException($"the folder FasterNGIO is started from ({work}) belongs to another user of this PC, who could change what runs - remove that folder, then run again");
+	}
+
 	// how much of the wrapper's output a look reads: its last lines, the wrapper's own last line among them
 	const int OutputEnd = 64 * 1024;
 
@@ -178,13 +193,7 @@ public sealed class GrassStep : IStep
 		if (Directory.Exists(ow) && Directory.EnumerateFileSystemEntries(ow).Any()) {
 			StepKit.ParkDir(a_ctx, ow, "overwrite grass (before)", Key);
 		}
-		// no space and no quote in the wrapper's path: MO2 passes it through cmd /c (the user's temp folder holds the user name,
-		// which often has a space - ProgramData does not)
-		var work = Path.Combine(Brand.WorkRoot, "fasterngio");
-		if (work.IndexOfAny([' ', '"', '&', '^']) >= 0) {
-			throw new StepFailedException("FasterNGIO's wrapper needs a folder path without spaces - this PC's ProgramData has one: " + work);
-		}
-		Directory.CreateDirectory(work);
+		var work = WrapperFolder();
 		var outFile = Path.Combine(work, "output.txt");
 		Files.TryDelete(outFile);
 		var cmd = Path.Combine(work, "run.cmd");
@@ -980,7 +989,7 @@ public sealed class ShaderStep : IStep
 								if (!logFresh && !toldNoLog) {
 									toldNoLog = true;
 									a_ctx.Log.Detail($"no shader log of this start in {string.Join(" or ", logs)} - the compile's end is judged by the game itself (new shaders, its processor use); " +
-										"if your SKSE logs are written elsewhere, name that folder in Settings > Setup > SKSE log folder");
+										"if your SKSE logs are written elsewhere, name that folder in Settings > Advanced > SKSE log folder");
 								}
 							} else if (sw.Elapsed > TimeSpan.FromMinutes(a_s.Int("sanity_min", 3))) {
 								// never blamed on the shader mod while something else holds the game: what is on screen is named

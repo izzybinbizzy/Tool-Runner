@@ -353,6 +353,32 @@ public static partial class Files
 		}
 	}
 
+	// this user's own number on this PC (the last part of the security id Windows knows the user by)
+	public static string UserNumber
+	{
+		get {
+			using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+			return me.User?.Value.Split('-')[^1] ?? "0";
+		}
+	}
+
+	// a folder that is there and belongs to another user of this PC - neither to this one nor to Windows or its administrators.
+	// One whose owner Windows will not say is taken for another's
+	public static bool IsSomeoneElses(string a_dir)
+	{
+		if (!Directory.Exists(a_dir)) {
+			return false;
+		}
+		try {
+			using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+			return new DirectoryInfo(a_dir).GetAccessControl(System.Security.AccessControl.AccessControlSections.Owner).GetOwner(typeof(System.Security.Principal.SecurityIdentifier)) is not
+				System.Security.Principal.SecurityIdentifier owner || !(owner == me.User || owner.IsWellKnown(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid) ||
+				owner.IsWellKnown(System.Security.Principal.WellKnownSidType.LocalSystemSid));
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException) {
+			return true;
+		}
+	}
+
 	[LibraryImport("kernel32.dll", EntryPoint = "GetShortPathNameW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
 	private static partial uint GetShortPathName(string a_long, [Out] char[] a_short, uint a_room);
 

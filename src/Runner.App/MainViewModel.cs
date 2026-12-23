@@ -2041,10 +2041,25 @@ public sealed partial class MainViewModel : Observable
 			return "it is not there yet: " + a_dir;
 		}
 		try {
-			Process.Start(new ProcessStartInfo("explorer.exe", "\"" + a_dir + "\"") { UseShellExecute = true })?.Dispose();
+			Explorer("\"" + a_dir + "\"");
 			return null;
 		} catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) {
 			return e.Message;
 		}
 	}
+
+	// a file shown in its folder, picked; null = shown, else why not
+	public static string? ShowFile(string a_file)
+	{
+		try {
+			Explorer($"/select,\"{a_file}\"");
+			return null;
+		} catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) {
+			return e.Message;
+		}
+	}
+
+	// (Windows' own, by its whole path: named alone, another program of that name could be found first)
+	static void Explorer(string a_args) =>
+		Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), a_args) { UseShellExecute = true })?.Dispose();
 }

@@ -473,7 +473,8 @@ public sealed class SynthesisStep : IStep
 					}
 					var (done, why) = Judge(log, [.. Written(ow, t0), .. Written(modDir, t0)], DateTime.UtcNow, DateTime.UtcNow - exitedAt);
 					if (why != null) {
-						throw new StepFailedException(why + (runLog != null ? $" (its log: {runLog})" : ""));
+						var where = runLog != null ? $" (its log: {runLog})" : "";
+						throw new StepFailedException(why + where);
 					}
 					if (done && log?.Failure is { } error) {
 						a_ctx.Log.Warn($"Synthesis wrote every plugin of its run, and its log names an error all the same: {error} (its log: {runLog})");

@@ -196,8 +196,10 @@ public static partial class Program
 		Check(!done && why!.Contains("\"My NPC Patch\"", StringComparison.Ordinal) && why.Contains("a record was missing", StringComparison.Ordinal), "a later group that failed is named, never a finished step: " + why);
 		(done, why) = SynthesisStep.Judge(Log(first + over), [], now, null);
 		Check(!done && why!.Contains("\"Synthesis\"", StringComparison.Ordinal) && why.Contains("no error", StringComparison.Ordinal), "a run that ended and wrote nothing is said at once: " + why);
+		Equal("TR-434", RunnerErrors.Find(why!)?.Code, "with what to do about it");
 		(done, why) = SynthesisStep.Judge(Log(first), [Made("Synthesis.esp", 40)], now, TimeSpan.FromSeconds(31));
 		Check(!done && why!.Contains("before its run was over", StringComparison.Ordinal), "closed in the middle: " + why);
+		Equal("TR-408", RunnerErrors.Find(why!)?.Code, "with what to do about it");
 		Equal((false, (string?)null), SynthesisStep.Judge(Log(first), [], now, TimeSpan.FromSeconds(5)), "closed a moment ago: its last write is waited for");
 		Equal((true, (string?)null), SynthesisStep.Judge(null, [Made("Synthesis.esp", 21)], now, null), "no log to read: a quiet plugin is the end, as it was");
 		Equal((false, (string?)null), SynthesisStep.Judge(null, [Made("Synthesis.esp", 10)], now, null), "and not yet while it is fresh");

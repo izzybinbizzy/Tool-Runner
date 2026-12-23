@@ -95,4 +95,60 @@ public static partial class Program
 		File.WriteAllText(Path.Combine(mod, "meta.ini"), "[General]\r\nversion=2\r\n");
 		Equal(old, Files.NewestWrite(mod), "the newest of the tool's own files");
 	}
+
+	// A message that sends the player to a page of Settings, or to History, names one that is there, and on it a label that is
+	// there: read off the window's own source, page by page. A setting moved to another page fails here
+	static void T_EveryPlaceAMessageNamesIsThere()
+	{
+		var app = Path.Combine(Path.GetDirectoryName(SourceDir())!, "Runner.App");
+		if (!Directory.Exists(app)) {
+			Console.WriteLine($"  (skipped: the source is not at {app})");
+			return;
+		}
+		var source = File.ReadAllText(Path.Combine(app, "SettingsPanel.cs"));
+		var pages = System.Text.RegularExpressions.Regex.Matches(source, @"(\w+Page) = Page\(""([^""]+)""\)").ToDictionary(m => m.Groups[1].Value, m => (Name: m.Groups[2].Value, Labels: new List<string>()));
+		Check(pages.Count == 10, "the ten pages were found: " + string.Join(", ", pages.Values.Select(p => p.Name)));
+		// (what stands under the pages - Remove program data and its neighbours - is on none of them)
+		var onNone = new List<string>();
+		var on = "setupPage";
+		foreach (var line in source.Split('\n')) {
+			if (System.Text.RegularExpressions.Regex.Match(line, @"\bstack = (\w+Page);") is { Success: true } turned) {
+				on = turned.Groups[1].Value;
+			}
+			var to = System.Text.RegularExpressions.Regex.Match(line, @"(?:Field|Choice)\((\w+Page),") is { Success: true } named ? named.Groups[1].Value : on;
+			foreach (System.Text.RegularExpressions.Match text in System.Text.RegularExpressions.Regex.Matches(line, @"(?:(?:Field|Choice)\(\w+, apply, |Head\(|Content = )""((?:[^""\\]|\\.)+)""")) {
+				(line.Contains("Button { Content", StringComparison.Ordinal) ? onNone : pages[to].Labels).Add(text.Groups[1].Value.Replace("_", "", StringComparison.Ordinal).Replace(" ...", "", StringComparison.Ordinal));
+			}
+		}
+		pages["backupPage"].Labels.Add("Keep only the newest now");
+		pages["stepPage"].Labels.AddRange([.. App.SettingsPanel.StepLabels, .. StepCatalog.All.Select(s => s.Name), .. onNone]);
+		pages["toolPage"].Labels.AddRange(onNone);
+		var history = System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(app, "MainWindow.xaml.cs")), @"Content = ""([^""]+?)(?: \.\.\.)?""").Select(m => m.Groups[1].Value).ToList();
+		static bool Named(IEnumerable<string> a_labels, string a_place) => a_labels.Any(l => a_place.StartsWith(l.Split(" (")[0], StringComparison.OrdinalIgnoreCase) || l.StartsWith(a_place, StringComparison.OrdinalIgnoreCase));
+		var wrong = new List<string>();
+		var looked = 0;
+		var labels = 0;
+		foreach (var (code, text) in RunnerErrors.All.Select(e => (e.Code, e.Todo))) {
+			foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, @"(Settings|History) > ""?([A-Z][^>.,;()""]*)(?:"")?(?:> ""?([^>.,;()""]+))?")) {
+				++looked;
+				labels += m.Groups[3].Success ? 1 : 0;
+				var (first, second) = (m.Groups[2].Value.Trim(), m.Groups[3].Value.Trim());
+				var page = pages.Values.FirstOrDefault(p => first.StartsWith(p.Name, StringComparison.Ordinal));
+				if (m.Groups[1].Value == "History" ? !Named(history, first) : page.Name == null ? !Named(onNone, first) : second != "" && !Named(page.Labels, second)) {
+					wrong.Add($"{code}: {m.Value}");
+				}
+			}
+		}
+		Check(looked > 15 && labels > 8, $"the places were found in the texts ({looked}, {labels} of them with a label)");
+		Check(wrong.Count == 0, "places that are not there: " + string.Join(" | ", wrong));
+	}
+
+	// a folder this user made is this user's; one that is not there is nobody's
+	static void T_AFolderOfOnesOwnIsNotAnothers()
+	{
+		using var f = new FakeMo2();
+		Check(!Files.IsSomeoneElses(f.Root), "a folder made here");
+		Check(!Files.IsSomeoneElses(Path.Combine(f.Root, "not there")), "a folder that is not there");
+		Check(Files.UserNumber.Length > 0 && Files.UserNumber.All(char.IsAsciiDigit), "the user's number: " + Files.UserNumber);
+	}
 }

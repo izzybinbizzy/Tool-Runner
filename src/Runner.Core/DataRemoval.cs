@@ -55,7 +55,8 @@ public static class DataRemoval
 		// named the way the runner names a run backup, so a record that points anywhere else removes nothing
 		remove.AddRange(runs.Select(RunBackup).OfType<string>());
 		// its work folder in ProgramData (FasterNGIO's wrapper), under the new and the old name
-		foreach (var work in WorkRoots.Where(Directory.Exists)) {
+		// (one another user of this PC has there is theirs)
+		foreach (var work in WorkRoots.Where(w => Directory.Exists(w) && !Files.IsSomeoneElses(w))) {
 			remove.Add(work);
 		}
 		if (Directory.Exists(a_dataDir)) {

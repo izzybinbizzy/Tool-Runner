@@ -1192,7 +1192,9 @@ public partial class MainWindow : Window
 				    WindowWords.Word("Your Windows user name and your PC's name are masked. Nothing was sent anywhere.") + "\n\n" +
 				    WindowWords.Word("To report the bug: open an issue on the program's GitHub page, say what happened and what you expected, and attach this zip."),
 				    "Show the zip and open the issue page", "Close")) {
-					System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{zip}\"") { UseShellExecute = true })?.Dispose();
+					if (MainViewModel.ShowFile(zip) is { } notShown) {
+						_vm.Say($"The bug report is made, and its folder did not open ({notShown}): {zip}", "warn");
+					}
 					if (MainViewModel.OpenPage(BugReport.Issues) is { } why) {
 						_vm.Say("The issue page did not open: " + why, "bad");
 					}
