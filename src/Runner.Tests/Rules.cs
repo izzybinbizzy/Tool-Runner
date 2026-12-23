@@ -218,4 +218,26 @@ public static partial class Program
 			Equal(fails ? "" : "Replaced", string.Join(",", j.Retire), "and so on record");
 		}
 	}
+
+	// a write cut off half way leaves its temp file: the put-back clears it, from the profile and from an output nothing was built into
+	static void T_AWriteCutOffLeavesNothingBehind()
+	{
+		using var f = new FakeMo2();
+		var ours = Environment.ProcessId;
+		string Half(string a_dir, string a_name) => Path.Combine(a_dir, a_name);
+		File.WriteAllText(Half(f.ProfileDir, ".modlist.txt.99999.7.tmp"), "half");
+		File.WriteAllText(Half(f.ProfileDir, $".modlist.txt.{ours}.7.tmp"), "one being written now");
+		File.WriteAllText(Half(f.ProfileDir, ".mine.tmp"), "the player's");
+		var p = ProfileOf(f);
+		p.Restore(p.Snapshot());
+		Equal($".mine.tmp .modlist.txt.{ours}.7.tmp", string.Join(" ", Directory.GetFiles(f.ProfileDir, "*.tmp").Select(Path.GetFileName).Order(StringComparer.Ordinal)), "only what is a cut-off write of ours goes");
+		// cut off after its folder was made and before the first file was in it
+		var made = Path.Combine(f.Mods, "Brand New");
+		Directory.CreateDirectory(made);
+		File.WriteAllText(Half(made, ".meta.ini.99999.3.tmp"), "[Gen");
+		Check(p.TakeOutEmptyOutput("Brand New", Path.Combine(f.Backups, "run")) && !Directory.Exists(made), "that folder goes too");
+		Directory.CreateDirectory(made);
+		File.WriteAllText(Half(made, "theirs.txt"), "x");
+		Check(!p.TakeOutEmptyOutput("Brand New", Path.Combine(f.Backups, "run")) && Directory.Exists(made), "one that holds something stays");
+	}
 }

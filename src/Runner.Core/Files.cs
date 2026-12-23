@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.IO.Enumeration;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace ToolRunner;
 
@@ -307,6 +309,23 @@ public static partial class Files
 			ShouldRecursePredicate = (ref e) => a_list && e.Directory.Length == e.RootDirectory.Length || !folders.Contains(e.FileName),
 		};
 	}
+
+	// What a write of this program's left half done beside its file when the power or the process went in the middle of it
+	// (WriteAtomic's own name for it: ".<file>.<process>.<count>.tmp"). Never one of this process, which may be at it now
+	public static void DropHalfWritten(string a_dir)
+	{
+		if (!Directory.Exists(a_dir)) {
+			return;
+		}
+		foreach (var f in Directory.EnumerateFiles(a_dir, ".*.tmp").ToList()) {
+			if (HalfWritten().Match(Path.GetFileName(f)) is { Success: true } m && m.Groups[1].Value != Environment.ProcessId.ToString(CultureInfo.InvariantCulture)) {
+				TryDelete(f);
+			}
+		}
+	}
+
+	[GeneratedRegex(@"^\..+\.(\d+)\.\d+\.tmp$")]
+	private static partial Regex HalfWritten();
 
 	public static long SizeOf(string a_dir)
 	{

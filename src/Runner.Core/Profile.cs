@@ -547,7 +547,9 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	{
 		var d = Mo2.ModDir(a_mod);
 		var to = Path.Combine(a_parkIn, "empty outputs", a_mod);
-		var empty = IsEmptyOutput(d);
+		// (cut off between its folder and the first file in it, there is nothing in it at all)
+		Files.DropHalfWritten(d);
+		var empty = IsEmptyOutput(d) || (Directory.Exists(d) && !Directory.EnumerateFileSystemEntries(d).Any());
 		// Its folder is out already, only a line is left: an earlier take-out cut off between the two, or a saved mod list (which
 		// holds the line, read after the run had made it) laid back since. Not while the mods folder itself is away (its drive)
 		var lineLeft = !Directory.Exists(d) && (File.Exists(Path.Combine(to, "meta.ini")) || Directory.Exists(Mo2.ModsDir));
@@ -597,6 +599,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 				Files.TryDelete(Path.Combine(Dir, f));
 			}
 		}
+		Files.DropHalfWritten(Dir);
 		foreach (var (f, data) in a_snap) {
 			var bytes = data;
 			if (f.Equals("modlist.txt", StringComparison.OrdinalIgnoreCase) && Added.Count > 0) {
