@@ -1422,11 +1422,15 @@ public static partial class InGame
 		}
 		// Waited for by the process in hand. Listed again, a game that is still going away no longer says when it started and so
 		// reads as not this run's: it was called closed while it ran on for most of a minute (a big load order lets go slowly)
+		// (with Vortex its files are collected right after this, and nothing else waits for them to be let go)
+		var vortex = a_ctx.Mo2.Vortex != null;
+		var most = vortex ? TimeSpan.FromMinutes(3) : TimeSpan.FromSeconds(30);
 		var sw = Stopwatch.StartNew();
-		while (!Gone(g) && sw.Elapsed < TimeSpan.FromSeconds(30)) {
+		while (!Gone(g) && sw.Elapsed < most) {
 			Thread.Sleep(500);
 		}
-		a_ctx.Log.Detail(Gone(g) ? "the game is closed" : "the game is closing - it has not let go yet, and Mod Organizer's close waits for it");
+		a_ctx.Log.Detail(Gone(g) ? "the game is closed" : vortex ? "the game is closing - it has not let go after 3 minutes, so a file it holds may stop this step" :
+			"the game is closing - it has not let go yet, and Mod Organizer's close waits for it");
 		a_ctx.Control.ToolEnded();
 	}
 
