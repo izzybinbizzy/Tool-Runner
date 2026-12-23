@@ -8119,6 +8119,26 @@ public static class Program
 		Check(!Directory.Exists(there) && !Directory.Exists(own), "an empty one leaves nothing");
 	}
 
+	// a cache folder the player keeps on another disk through a link in Data stays that link, whatever a run starts
+	static void T_APlayersOwnLinkInDataStays()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		var vortex = Mo2Instance.Load(v.Exe, v.DataDir).Vortex!;
+		var (there, disk) = (Path.Combine(v.GameData, "Grass"), Directory.CreateDirectory(Path.Combine(f.Root, "Other disk")).FullName);
+		Junction(there, disk);
+		Check(vortex.Check("Test", ["grass"]).Any(i => i.Blocking && i.Text.Contains("loose Grass", StringComparison.Ordinal)), "the grass step says it");
+		Check(!vortex.Check("Test", ["texgen"]).Any(i => i.Text.Contains("Grass", StringComparison.Ordinal)), "another step has nothing to say");
+		vortex.Look();
+		Check(Files.IsLink(there), "it stands for a start");
+		vortex.Collect();
+		File.WriteAllText(Path.Combine(disk, "a.cgid"), "x");
+		vortex.Look();
+		vortex.Collect();
+		vortex.GiveBack();
+		Check(Files.IsLink(there) && File.Exists(Path.Combine(there, "a.cgid")), "and after it, with what it holds");
+	}
+
 	// the real Vortex on a made-up game, in a data folder and a Windows user folder of the test's own, on a desktop nobody sees:
 	// ToolRunnerRealVortex = its Vortex.exe (skipped when unset). A state file sets it up (--merge), its extension answers a whole
 	// run and the undo

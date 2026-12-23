@@ -79,9 +79,9 @@ public sealed partial class Vortex
 		if (Method(s) is "move_activator" or "symlink_activator_elevate") {
 			yield return new("", true, "Vortex deploys by moving files or asks Windows at each deploy - set its deployment method to Hardlink Deployment (Vortex, Settings, Mods) and deploy once");
 		}
-		foreach (var (step, name) in Watched.Where(w => a_steps.Contains(w.Step) && Directory.Exists(Path.Combine(DataOf(s), w.Name)))) {
+		foreach (var (step, name) in Watched.Where(w => a_steps.Contains(w.Step) && Directory.Exists(Path.Combine(DataOf(s), w.Name)) && !Joined(DataOf(s), w.Name))) {
 			var deployed = Deployed(s);
-			if (Files.Under(Path.Combine(DataOf(s), name)).Any(f => f.Name != Placeholder && !deployed.ContainsKey(Path.GetRelativePath(DataOf(s), f.FullName)))) {
+			if (Files.IsLink(Path.Combine(DataOf(s), name)) || Files.Under(Path.Combine(DataOf(s), name)).Any(f => f.Name != Placeholder && !deployed.ContainsKey(Path.GetRelativePath(DataOf(s), f.FullName)))) {
 				yield return new(step, true, $"the game's Data folder holds a loose {name} folder that is in no mod of Vortex - move it into a mod or delete it, the new one is built in its place");
 			}
 		}
@@ -456,7 +456,7 @@ public sealed partial class Vortex
 		foreach (var name in Watched.Select(w => w.Name)) {
 			var there = Path.Combine(data, name);
 			if (Directory.Exists(there)) {
-				if (Holds(there)) {
+				if (Files.IsLink(there) || Holds(there)) {
 					continue;
 				}
 				Directory.Delete(there, true);
@@ -581,7 +581,7 @@ public sealed partial class Vortex
 	{
 		foreach (var name in Watched.Select(w => w.Name)) {
 			var (join, own) = (Path.Combine(a_data, name), Path.Combine(Overwrite, name));
-			if (Directory.Exists(join) && Files.IsLink(join)) {
+			if (Joined(a_data, name)) {
 				// (the join alone: what it points at stays)
 				Directory.Delete(join);
 			}
@@ -590,6 +590,10 @@ public sealed partial class Vortex
 			}
 		}
 	}
+
+	// Data's folder of that name is the run's own link into the overwrite (one the player made is never touched)
+	bool Joined(string a_data, string a_name) => Path.Combine(a_data, a_name) is var link && Directory.Exists(link) && Files.IsLink(link) &&
+		new DirectoryInfo(link).LinkTarget is { } to && Files.SamePath(to, Path.Combine(Overwrite, a_name));
 
 	static bool Join(string a_link, string a_to)
 	{
