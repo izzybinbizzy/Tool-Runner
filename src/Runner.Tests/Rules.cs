@@ -522,4 +522,31 @@ public static partial class Program
 			Directory.Delete(d, true);
 		}
 	}
+
+	// a setup file damaged by hand comes back from the newest copy that reads, and the damaged one is kept too
+	static void T_ADamagedSetupComesBackFromItsNewestCopy()
+	{
+		using var f = new FakeMo2();
+		var setup = f.WriteSetup(("synthesis", new JsonObject()));
+		var copies = Path.Combine(f.Data, "Setup backups");
+		Equal(null, Setup.NewestCopyThatReads(f.SetupFile, copies), "no copy yet");
+		string With(int a_keep)
+		{
+			setup.Root["keepBackups"] = a_keep;
+			return setup.Root.ToJsonString();
+		}
+		for (var i = 1; i <= 3; ++i) {
+			Equal(null, Setup.WriteKeepingACopy(f.SetupFile, With(i), copies, new DateTime(2026, 10, i, 20, 0, 0)), "saved");
+		}
+		// another setup's copies, and one of this setup's that is damaged itself and newer than the good ones
+		File.WriteAllText(Path.Combine(copies, "Test 2 2026-12-01 10-00-00.json"), With(99));
+		File.WriteAllText(Path.Combine(copies, "Test 2026-12-01 10-00-00.json"), "{ half");
+		File.WriteAllText(f.SetupFile, "{ \"steps\": [ ");
+		Throws<System.Text.Json.JsonException>(() => Setup.Load(f.SetupFile), "it is damaged");
+		var copy = Setup.NewestCopyThatReads(f.SetupFile, copies)!.Value;
+		Equal(new DateTime(2026, 10, 3, 20, 0, 0), copy.At, "the newest that reads: the file as it stood before the last save");
+		Equal(null, Setup.WriteKeepingACopy(f.SetupFile, copy.Text, copies), "brought back");
+		Equal(2, Setup.Int(Setup.Load(f.SetupFile).Root, "keepBackups"), "and it is that one");
+		Check(Directory.GetFiles(copies).Any(c => File.ReadAllText(c) == "{ \"steps\": [ "), "the damaged file is kept with the copies");
+	}
 }

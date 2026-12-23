@@ -360,6 +360,48 @@ public static class SettingsPanel
 	static string Label(string a_key) => Labels.TryGetValue(a_key, out var l) ? l : a_key.Length == 0 ? "Unnamed setting" : char.ToUpperInvariant(a_key[0]) + a_key[1..].Replace('_', ' ');
 
 	// the program's own new versions - kept for the whole program, saved the moment it is ticked
+	// the picked setup's file does not read (edited by hand, cut off by another program): why, and the copy an earlier save kept
+	static void BringBack(MainWindow a_w, MainViewModel a_vm, StackPanel a_stack, SetupItem a_setup, string a_fault)
+	{
+		void Line(string a_text, string? a_style = null) => a_stack.Children.Add(new TextBlock { Text = a_text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
+			Style = a_style == null ? null : (Style)a_w.FindResource(a_style) });
+		Line(WindowWords.Format("The setup {0} does not read: {1}", a_setup.Name, a_fault));
+		if (!a_vm.SetupDamaged) {
+			return;
+		}
+		var copies = Path.Combine(AppPaths.Data, "Setup backups");
+		(string Text, DateTime At)? newest = null;
+		try {
+			newest = Setup.NewestCopyThatReads(a_setup.File, copies);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// (a folder of copies that will not list holds none that can be brought back)
+		}
+		if (newest is not { } copy) {
+			Line(WindowWords.Word("No earlier copy of it is kept: make the setup again with New setup."));
+			return;
+		}
+		var back = new Button { Content = WindowWords.Format("Bring back the copy of {0}", copy.At.ToString("MMM d HH:mm", System.Globalization.CultureInfo.CurrentCulture)),
+			Style = (Style)a_w.FindResource("Primary"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 8) };
+		back.Click += async (_, _) => {
+			back.IsEnabled = false;
+			var why = await Task.Run(() => {
+				using var writes = DataFolder.HoldWrites();
+				return Setup.WriteKeepingACopy(a_setup.File, copy.Text, copies);
+			}).ConfigureAwait(true);
+			if (why != null) {
+				a_vm.Say("The copy could not be brought back: " + why, "bad");
+				back.IsEnabled = true;
+				return;
+			}
+			a_vm.LoadSetups(a_setup.File);
+			a_vm.LoadSteps();
+			a_w.ShowPanel("settings", true, true);
+			a_vm.Say($"The setup is the copy of {copy.At.ToString("MMM d HH:mm", InvariantCulture)} again. Look through its settings, then press Check (F5).", "good");
+		};
+		a_stack.Children.Add(back);
+		Line(WindowWords.Word("A copy is kept at every save. The damaged file is kept with the copies."), "MutedText");
+	}
+
 	static void NewVersions(MainWindow a_w, StackPanel a_stack)
 	{
 		a_stack.Children.Add(new TextBlock { Text = "UPDATES", Style = (Style)a_w.FindResource("H2"), Margin = new Thickness(0, 18, 0, 8), Tag = HeadTag });
@@ -386,7 +428,11 @@ public static class SettingsPanel
 		if (a_vm.Setup == null) {
 			// the program's own new-version look happens with no setup too, so its switch is here as well
 			var none = new StackPanel();
-			none.Children.Add(new TextBlock { Text = "Make or pick a setup first.", TextWrapping = TextWrapping.Wrap });
+			if (a_vm.SetupFault is { } fault && a_vm.SelectedSetup is { } damaged) {
+				BringBack(a_w, a_vm, none, damaged, fault);
+			} else {
+				none.Children.Add(new TextBlock { Text = "Make or pick a setup first.", TextWrapping = TextWrapping.Wrap });
+			}
 			NewVersions(a_w, none);
 			return none;
 		}

@@ -391,6 +391,32 @@ public sealed class Setup
 		return Root.ToJsonString(WriteOptions);
 	}
 
+	// this setup's own copies: its name, the time, and for the later ones of one second a number
+	static System.Text.RegularExpressions.Regex CopyOf(string a_file) => new("^" + System.Text.RegularExpressions.Regex.Escape(Path.GetFileNameWithoutExtension(a_file)) +
+		@" (\d{4}-\d\d-\d\d \d\d-\d\d-\d\d)(?: (\d{1,9}))?\.json$");
+
+	// The newest copy of a setup that reads as one, with the time it was made; null when there is none. For a setup file that was
+	// damaged (edited by hand, cut off by another program): writing its text back is a save like any other, which keeps the
+	// damaged file among the copies
+	public static (string Text, DateTime At)? NewestCopyThatReads(string a_file, string a_copies)
+	{
+		if (!Directory.Exists(a_copies)) {
+			return null;
+		}
+		var own = CopyOf(a_file);
+		foreach (var (path, match) in Directory.GetFiles(a_copies, "*.json").Select(f => (f, own.Match(Path.GetFileName(f)))).Where(c => c.Item2.Success)
+			         .OrderByDescending(c => c.Item2.Groups[1].Value, StringComparer.Ordinal).ThenByDescending(c => c.Item2.Groups[2].Success ? int.Parse(c.Item2.Groups[2].Value, InvariantCulture) : 1)) {
+			try {
+				if (Load(path).Steps.Count > 0) {
+					return (Files.ReadSharedText(path), DateTime.ParseExact(match.Groups[1].Value, "yyyy-MM-dd HH-mm-ss", InvariantCulture));
+				}
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException or InvalidOperationException or FormatException) {
+				// (the damaged file itself may be the newest: the one before it)
+			}
+		}
+		return null;
+	}
+
 	// how many copies of a setup's earlier files are kept beside the data (the newest ones)
 	public const int CopiesKept = 20;
 
@@ -405,8 +431,7 @@ public sealed class Setup
 			if (System.IO.File.Exists(a_file)) {
 				var name = Path.GetFileNameWithoutExtension(a_file);
 				var stamp = (a_now ?? DateTime.Now).ToString("yyyy-MM-dd HH-mm-ss", InvariantCulture);
-				// this setup's own copies: its name, the time, and for the later ones of one second a number
-				var own = new System.Text.RegularExpressions.Regex("^" + System.Text.RegularExpressions.Regex.Escape(name) + @" (\d{4}-\d\d-\d\d \d\d-\d\d-\d\d)(?: (\d{1,9}))?\.json$");
+				var own = CopyOf(a_file);
 				List<(FileInfo File, string Stamp, int Number)> Own() => [.. new DirectoryInfo(a_copies).GetFiles("*.json").Select(f => (File: f, Is: own.Match(f.Name))).Where(c => c.Is.Success)
 					.Select(c => (c.File, c.Is.Groups[1].Value, c.Is.Groups[2].Success ? int.Parse(c.Is.Groups[2].Value, InvariantCulture) : 1))];
 				// A copy is never written over: two saves within one second each keep the file as it stood before them (the

@@ -22,7 +22,7 @@ public static class RunnerErrors
 		E("TR-101", "another run is going|a run is going - learn|a run is going - test", "Only one run, put-back or look at a tool goes at a time.",
 			"Wait for the run that is going, or stop it in the window (Stop now), then start again."),
 		E("TR-102", "the setup does not read", "The setup file is damaged or is not a setup.",
-			"Open Settings and save the setup again, or bring back a copy from the data folder's \"Setup backups\". A file edited by hand must stay valid JSON, with no name written twice in one place."),
+			"Pick the setup, open Settings and press \"Bring back the copy of ...\": every save keeps one (they are in the data folder's \"Setup backups\"). A file edited by hand must stay valid JSON, with no name written twice in one place."),
 		E("TR-103", "is damaged, so it cannot be told whether that run finished", "The record of the last run cannot be read, so the program cannot tell whether the profile was left half switched.",
 			"Look at the profile in Mod Organizer: are the expected outputs ticked? Then move that run's folder out of the Runs folder and start again."),
 		E("TR-104", "cannot be read right now", "Another program holds the last run's record for a moment (an antivirus, a backup tool).",

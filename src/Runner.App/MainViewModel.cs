@@ -557,8 +557,13 @@ public sealed partial class MainViewModel : Observable
 		}
 	}
 
+	// why the picked setup's file does not read (null: it does, or none is picked)
+	public string? SetupFault { get; private set; }
+	public bool SetupDamaged { get; private set; }
+
 	void ReadSteps(StepsRead? a_read = null)
 	{
+		SetupFault = null;
 		Steps.Clear();
 		Setup = null;
 		_lastDetail = [];
@@ -570,8 +575,11 @@ public sealed partial class MainViewModel : Observable
 			return;
 		}
 		var read = a_read ?? ReadOff(SelectedSetup.File);
+		SetupFault = read.Setup == null ? read.Error?.Message ?? "" : null;
+		// (a file another program holds is not damaged: there is nothing to bring back, only to try again)
+		SetupDamaged = read.Error is System.Text.Json.JsonException or InvalidDataException;
 		if (read.Setup == null) {
-			Say("This setup does not read: " + read.Error?.Message, "bad");
+			Say($"This setup does not read: {read.Error?.Message}{(SetupDamaged ? " - open Settings to bring back an earlier copy of it" : "")}", "bad");
 			return;
 		}
 		Setup = read.Setup;
