@@ -922,6 +922,17 @@ public static partial class Program
 			Check(!keep.Profile.IsOn("Output B") && keep.Journal.Built.Contains("Output A"), "and off, with the new one built");
 		}
 
+		// the record of overwrite, damaged or odd, never stands in the way of a put-back: it is then as if there were none
+		var odd = Path.Combine(f.Root, "odd run");
+		Directory.CreateDirectory(odd);
+		Check(OverwriteRecord.Read(odd) == null, "none");
+		foreach (var text in new[] { "", "{", "null", "[]", "7", """{"Files":null}""", """{"Files":{"a":"x"}}""", """{"Began":"yesterday"}""" }) {
+			File.WriteAllText(Path.Combine(odd, OverwriteRecord.FileName), text);
+			Check(OverwriteRecord.Read(odd) == null, "read as none: " + text);
+		}
+		OverwriteRecord.Beat(Path.Combine(f.Root, "no such run"));
+		OverwriteRecord.Remove(Path.Combine(f.Root, "no such run"));
+
 		// Nemesis's patches: in its window's order, each once, a ticked one its order list lacks last, one no longer ticked not at all
 		Equal("b|a|new", string.Join("|", NemesisStep.Codes("a\nnew\r\nb\nA\n", "b\ngone\na\nb\n")), "the ticked patches in the window's order");
 		Equal("a", string.Join("|", NemesisStep.Codes("a\n", null)), "no order list: as ticked");
