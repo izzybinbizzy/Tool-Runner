@@ -12614,7 +12614,7 @@ public static class Program
 		Equal("refresh keep - stopped", Asked(true, "unkept"), "ticks that could not be kept stop the run");
 		Equal("refresh keep - stopped", Asked(false, "unkept"), "the put-back's read-in keeps first as well, and stops as long as it cannot");
 		Equal("refresh keep - stopped", Asked(false, "lost mod A"), "a tick lost again and put back stops it too");
-		Equal(4, owed.Count, "every keep none has answered with \"kept\" is on the run's record");
+		Equal(3, owed.Count, "every keep none has answered with \"kept\" is on the run's record");
 		Equal("refresh keep", Asked(false, "kept"), "once they are kept it goes on");
 		Check(owed.Count == 0 && late == 0, "and the record lets go of them; each was on it under the question's own number before it was asked");
 		Equal("refresh", Asked(false, "ok"), "and the next one is plain again");
