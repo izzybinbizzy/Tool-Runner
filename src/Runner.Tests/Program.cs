@@ -12287,6 +12287,8 @@ public static partial class Program
 		} });
 		Equal(0, asked, "the next forecast reads the number: the folder is not walked again");
 		Check(next.Disks.Sum(d => d.Needs) >= 300_000 && next.NotKnown.Count == 0, "and it is what the forecast counts");
+		OutputSizes.Remember(setup, Path.Combine(f.Mods, "Output A"), 76);
+		Equal(0, DiskForecast.Build(setup, Mo2Instance.Load(f.Exe, f.Instance), setup.EnabledSteps).NotKnown.Count, "a small one a run has built is not \"never built here\"");
 	}
 
 	// ---- the catalog of the runner's own refusals and failures

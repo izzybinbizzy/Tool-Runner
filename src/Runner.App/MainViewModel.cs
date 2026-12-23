@@ -931,6 +931,10 @@ public sealed partial class MainViewModel : Observable
 			return;
 		}
 		IsRunning = _run.Live && _run.OwnerAlive;
+		// said of a run that has ended since: how it ended stands above
+		if (!IsRunning && Message == StartedSaid) {
+			Say("");
+		}
 		RetryFrom = !IsRunning && SelectedSetup != null && string.Equals(_run.SetupFile, SelectedSetup.File, StringComparison.OrdinalIgnoreCase) &&
 		            Retry.FromStep(_run) is { } from ? from : "";
 		StopAfterAsked = _run.StopAfterStep;
@@ -1404,6 +1408,8 @@ public sealed partial class MainViewModel : Observable
 		}
 	}
 
+	const string StartedSaid = "Started.";
+
 	// after Start: the run's own record appears (it started), or the engine's refusal (shown with its reason), or nothing
 	void FollowStart(List<Journal> a_runs)
 	{
@@ -1411,7 +1417,7 @@ public sealed partial class MainViewModel : Observable
 			return;
 		}
 		if (a_runs.FirstOrDefault(j => j.Started >= asked.AddSeconds(-5)) is { } fresh) {
-			Say(fresh.Unfinished ? "Started." : fresh.Verdict, fresh.State is RunState.Failed ? "bad" : "good");
+			Say(fresh.Unfinished ? StartedSaid : fresh.Verdict, fresh.State is RunState.Failed ? "bad" : "good");
 			StartAsked = null;
 		} else if (Engine.LastRefusal(asked) is { } why) {
 			// the engine's own words begin "not started: " already

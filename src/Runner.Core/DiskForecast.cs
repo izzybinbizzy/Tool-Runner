@@ -133,14 +133,15 @@ public sealed class DiskForecast
 		foreach (var b in OutputsOf(a_setup, a_todo).DistinctBy(o => o.Mod, StringComparer.OrdinalIgnoreCase)) {
 			var dir = a_mo2.ModDir(b.Mod);
 			long size;
+			var measured = known.TryGetValue(Path.GetFullPath(dir), out var was);
 			try {
-				size = known.TryGetValue(Path.GetFullPath(dir), out var was) ? was : probes.SizeOf(dir);
+				size = measured ? was : probes.SizeOf(dir);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 				f.NotMeasured.Add($"{b.Mod} could not be measured ({e.Message})");
 				continue;
 			}
-			// its meta.ini alone is no output
-			if (size < 4096) {
+			// its meta.ini alone is no output (one a run has built and measured is one, however small: a patch of a few records)
+			if (!measured && size < 4096) {
 				f.NotKnown.Add(b.Mod);
 				foreach (var d in new[] { dir, b.Scratch }.OfType<string>().Select(On).Distinct()) {
 					d.Unknown.Add(b.Mod);
