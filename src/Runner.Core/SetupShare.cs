@@ -10,8 +10,10 @@ namespace ToolRunner;
 public static partial class SetupShare
 {
 	// a drive path (C:\... or a bare C:), a UNC path (\\server\... or //server/...), a %VARIABLE% path (%ProgramFiles(x86)% too) or a
-	// home path (~\...), anywhere in a value - a web address (https://...) is none
-	[GeneratedRegex(@"(?i)(\b[a-z]:([\\/]|$|\s)|\\\\[^\\\s]+\\|(^|[\s""'=])//[^/\s]+/|%[a-z0-9_()]+%[\\/]|(^|\s|"")~[\\/])")]
+	// home path (~\...), anywhere in a value - a web address (https://...) is none. And what Windows follows without a drive in
+	// front of it: from the drive's root (\Users\..., /Users/...), from the folder a drive stands in (C:tool), and up out of a
+	// folder (..\)
+	[GeneratedRegex(@"(?i)(\b[a-z]:([\\/]|$|\s)|\\\\[^\\\s]+\\|(^|[\s""'=])//[^/\s]+/|%[a-z0-9_()]+%[\\/]|(^|\s|"")~[\\/]|(^|[\s""'=:])\\[^\\\s""]|^\s*/[^/\s]+/|^\s*[a-z]:[^\s]|(^|[\s""'=:\\/])\.\.([\\/]|$))")]
 	private static partial Regex PathLike();
 
 	public static bool HoldsPath(string a_value) => PathLike().IsMatch(a_value);

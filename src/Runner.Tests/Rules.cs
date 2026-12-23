@@ -366,4 +366,45 @@ public static partial class Program
 			Directory.Delete(top, true);
 		}
 	}
+
+	// A setup from a stranger, with every kind of value that could lead somewhere on this PC in every setting a step reads: what is
+	// brought in names no program, no folder and no command, and starts nothing but the Mod Organizer the player picked
+	static void T_AHostileSetupIsBroughtInHarmless()
+	{
+		using var f = new FakeMo2();
+		string[] bad = [@"C:\Windows\System32\cmd.exe", "cmd.exe", "evil.BAT ", @"\\server\share\x.exe", @"\Users\Public\Documents", "/Users/Public/x", "C:evil", @"..\..\evil", @"tools\..\..\x", @"%APPDATA%\x", @"~\x",
+			@"-o:""\Users\Public""", @"--out=C:\x", "file:///C:/x"];
+		string[] keys = ["exe", "fasterngio_exe", "exe_path", "output_dir", "reads", "dyndolod", "preset", "args", "tool_folder", "anything", "tools"];
+		var outDir = Path.Combine(f.Root, "in");
+		Directory.CreateDirectory(outDir);
+		foreach (var value in bad) {
+			var steps = new JsonArray();
+			foreach (var key in StepCatalog.DefaultOrder.Append("addon:evil").Append("made up")) {
+				var settings = new JsonObject { ["sha"] = "0", ["inner"] = new JsonObject { ["deep"] = new JsonArray(value, new JsonObject { ["x"] = value }) } };
+				foreach (var k in keys) {
+					settings[k] = value;
+				}
+				steps.Add(new JsonObject { ["step"] = key, ["on"] = true, ["settings"] = settings });
+			}
+			var root = new JsonObject { ["schema"] = 2, ["name"] = "Shared", ["mo2"] = new JsonObject { ["exe"] = value, ["instance"] = value, ["profile"] = "P" }, ["steps"] = steps,
+				["beforeRun"] = new JsonArray("cmd /c evil"), ["afterRun"] = "cmd /c evil", ["scratch"] = value, ["backups"] = value, [AddOns.NoAskSetting] = true, [Setup.AiSetting] = true };
+			var file = Path.Combine(f.Root, "shared.json");
+			File.WriteAllText(file, root.ToJsonString());
+			var got = SetupShare.BringIn(file, null, outDir, true, f.Data, new SetupShare.ForProfile(f.Exe, f.Instance, "Test"));
+			Check(got.File != null, string.Join(" | ", got.Lines));
+			var s = Setup.Load(got.File!);
+			Equal("Mod Organizer: " + f.Exe, string.Join(" | ", s.Starts()), value + ": all it starts");
+			var text = File.ReadAllText(got.File!);
+			Check(!s.Steps.Any(x => x.Settings.ToJsonString().Contains(JsonValue.Create(value)!.ToJsonString().Trim('"'), StringComparison.OrdinalIgnoreCase)), value + ": gone from every step");
+			Check(!text.Replace("addon:evil", "", StringComparison.Ordinal).Contains("evil", StringComparison.OrdinalIgnoreCase), "no command: " + value);
+			Check(!text.Contains(AddOns.NoAskSetting, StringComparison.Ordinal) && !text.Contains(Setup.AiSetting, StringComparison.Ordinal) && !s.Steps.Any(x => x.Key.StartsWith(AddOns.KeyPrefix, StringComparison.Ordinal) && x.Settings.ContainsKey("sha")), "no leave given to anything");
+		}
+		// and nothing honest is taken for a path
+		foreach (var fine in new[] { "--autostart", "/start /quiet", "-t:5", "after:PGPatcher.esp", "https://a.b/c/d", "Tamriel", "a/b", "10:30", "... and more", "{output} - {profile}", "Half-Life 2: Lost" }) {
+			Check(!SetupShare.HoldsPath(fine), "no path: " + fine);
+		}
+		// a folder a step empties or moves away has to be a whole path, whoever wrote the setup
+		var reads = f.WriteSetup(("acmos", new JsonObject { ["reads"] = @"\Users\Public\Documents", ["then_move_to_mod"] = "X" }));
+		Check(reads.Problems().Any(p => p.Contains("acmos reads", StringComparison.Ordinal)), "ACMOS's folder too: " + string.Join(" | ", reads.Problems()));
+	}
 }

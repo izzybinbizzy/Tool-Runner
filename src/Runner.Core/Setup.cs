@@ -211,7 +211,8 @@ public sealed class Setup
 		if (Profile == "") p.Add("the MO2 profile is not set");
 		if (BackupDir == "") p.Add("the backup folder is not set");
 		// whole local paths only: a relative one would follow whatever folder the run was started from
-		foreach (var (what, dir) in Folders()) {
+		// (and the folder ACMOS reads: what it holds is moved into a mod)
+		foreach (var (what, dir) in Folders().Concat(Steps.Select(s => ($"the folder {s.Key} reads", Str(s.Settings, "reads") ?? "")))) {
 			if (dir != "" && (!Path.IsPathFullyQualified(dir) || dir.StartsWith(@"\\", StringComparison.Ordinal))) {
 				p.Add($"{what} must be a whole path on this PC (like D:\\Modding\\...): {dir}");
 			}
