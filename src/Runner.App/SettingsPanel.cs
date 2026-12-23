@@ -730,6 +730,8 @@ public static class SettingsPanel
 								a_vm.Say(notNow, "warn");
 								return;
 							}
+							// (allowed right here: a setup whose programs were the player's own stays theirs, and is not asked about again)
+							var known = MainViewModel.StartsKnown(current);
 							var before = (JsonObject)current.Root.DeepClone();
 							var order = AddOns.AddToSetup(current.Root, addOn, current.Profile);
 							try {
@@ -744,6 +746,9 @@ public static class SettingsPanel
 								}
 								a_vm.Say("Not added: the setup could not be saved: " + e.Message, "bad");
 								return;
+							}
+							if (known) {
+								MainViewModel.AllowStarts(current);
 							}
 							a_vm.LoadSetups(current.File);
 							a_w.ShowPanel("settings", true);

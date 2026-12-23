@@ -320,7 +320,18 @@ public sealed class Setup
 		}
 		lines.AddRange(BeforeRun.Select(c => "a command before each run: " + c));
 		lines.AddRange(AfterRun.Select(c => "a command after each run: " + c));
+		if (Bool(Root, AddOns.NoAskSetting) == true) {
+			lines.Add("every add-on step, also after its mod changed it, without asking first");
+		}
+		if (Bool(Root, AiSetting) == true) {
+			lines.Add("what an AI assistant connected to this program asks of it");
+		}
 		foreach (var s in Steps) {
+			if (s.Key.StartsWith(AddOns.KeyPrefix, StringComparison.Ordinal)) {
+				// (the program is the mod's, named by its add-on file: what the setup says is that this very file was allowed)
+				var sha = Str(s.Settings, "sha") ?? "";
+				lines.Add($"{StepCatalog.Name(s.Key)} (an add-on): the program its mod brings" + (sha == "" ? "" : $", allowed as {sha[..Math.Min(12, sha.Length)]}"));
+			}
 			foreach (var (key, value) in s.Settings) {
 				// ("image" is the name the tool's process runs under, which the step waits for: it starts nothing)
 				if (key != "image" && value is JsonValue v && v.TryGetValue<string>(out var text) && text.Trim() != "" && NamesProgram(key, text)) {
@@ -335,16 +346,17 @@ public sealed class Setup
 		return lines;
 	}
 
-	// a mark of what the setup starts: the same for as long as none of it changes, whatever else in the setup does
+	// A mark of what the setup starts: the same for as long as none of it changes, whatever else in the setup does - its steps
+	// put in another order included (a step dragged in the window had the box come back at the next START)
 	public string StartsMark() =>
-		Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join("\n", Starts()))));
+		Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join("\n", Starts().Order(StringComparer.Ordinal)))));
+
+	// the player's leave for an AI assistant to drive the setup (Runner.App's Mcp): never brought in with a setup from elsewhere
+	public const string AiSetting = "aiControl";
 
 	// A setup that came from somewhere else never starts a program on this PC that the player did not point it at, and never
 	// allows an add-on for them: every program path it names is taken out (Mod Organizer's and each step's), and with it every
 	// add-on step's approval and the setting that turns the add-on question off. Returns what went, in words
-	// the player's leave for an AI assistant to drive the setup (Runner.App's Mcp): never brought in with a setup from elsewhere
-	public const string AiSetting = "aiControl";
-
 	public List<string> TakeOutWhatStartsPrograms()
 	{
 		var gone = new List<string>();

@@ -294,10 +294,15 @@ public static class Runner
 			journal.Save();
 		};
 		// what the run waits on the player for goes into the record, where the window reads it
-		control.WaitingForPlayer = a_what => {
-			journal.Doing = a_what == "" ? "" : WaitingPrefix + a_what;
+		// (what the run was at is said again once the wait is over)
+		var doing = "";
+		void WaitsFor(string a_what)
+		{
+			(journal.Doing, doing) = a_what == "" ? (doing, "") : (a_what, journal.Doing);
 			journal.TrySave();
-		};
+		}
+		control.WaitingForPlayer = a_what => WaitsFor(a_what == "" ? "" : WaitingPrefix + a_what);
+		control.NowDoing = WaitsFor;
 		// every box of every process the run starts, from its first step to its last (BoxWatch)
 		var family = new RunWindows.Family();
 		var reader = new RunWindows.Reader();
@@ -1243,8 +1248,8 @@ public static class Runner
 		});
 		a_ctx.PendingRetire.Clear();
 		Measure(a_ctx, r);
-		a_ctx.Log.Say($"=== {StepCatalog.Name(a_s.Key)} done in {sw.Elapsed.TotalMinutes:0.0} min ===");
-		a_ctx.Log.Simple($"{StepCatalog.Name(a_s.Key)} finished in {sw.Elapsed.TotalMinutes:0.0} min");
+		a_ctx.Log.Say($"=== {StepCatalog.Name(a_s.Key)} done in {Times.Took(sw.Elapsed)} ===");
+		a_ctx.Log.Simple($"{StepCatalog.Name(a_s.Key)} finished in {Times.Took(sw.Elapsed)}");
 		ApplyAfter(a_ctx, a_ctx.Cancel);
 		return true;
 	}

@@ -1017,23 +1017,38 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	public static TimeSpan PlayerQuiet { get; set; } = TimeSpan.FromSeconds(45);
 
-	public static bool PlayerUsing(IReadOnlyCollection<int> a_mo2Pids, int a_foregroundPid, TimeSpan a_sinceInput) =>
-		a_mo2Pids.Contains(a_foregroundPid) && a_sinceInput < PlayerQuiet;
+	// a_sinceStart: how long ago the run started that Mod Organizer (null: it did not). It comes to the front by itself, so what
+	// was touched before it was there - START in the runner's own window, above all - says nothing about it: a first step that
+	// took a few seconds was followed by three quarters of a minute of waiting for that click
+	public static bool PlayerUsing(IReadOnlyCollection<int> a_mo2Pids, int a_foregroundPid, TimeSpan a_sinceInput, TimeSpan? a_sinceStart = null) =>
+		a_mo2Pids.Contains(a_foregroundPid) && a_sinceInput < PlayerQuiet && (a_sinceStart is not { } start || a_sinceInput < start);
+
+	// told what the run waits for where it is not the player's to end ("" once it goes on): the window shows it as what the run does now
+	public Action<string>? NowDoing { get; set; }
 
 	void WaitWhilePlayerUses(CancellationToken a_ct)
 	{
 		var told = false;
 		var w = Stopwatch.StartNew();
-		while (PlayerUsing(Pids(), Native.ForegroundPid(), Native.SinceLastInput())) {
-			if (!told) {
-				_log.Warn($"you are using Mod Organizer - the run closes it once you have left it alone for {PlayerQuiet.TotalSeconds:0} seconds (or switched to another window)");
-				told = true;
+		try {
+			while (PlayerUsing(Pids(), Native.ForegroundPid(), Native.SinceLastInput(), _mo2LaunchedAt is { } at ? TimeSpan.FromMilliseconds(Environment.TickCount64 - at) : null)) {
+				if (!told) {
+					var said = $"you are using Mod Organizer - the run closes it once you have left it alone for {PlayerQuiet.TotalSeconds:0} seconds (or switched to another window)";
+					_log.Warn(said);
+					_log.Simple("Note: " + said, Level.Warn);
+					NowDoing?.Invoke(said);
+					told = true;
+				}
+				if (w.Elapsed > UserWait) {
+					throw new Mo2BusyException($"Mod Organizer was in use for {UserWait.TotalMinutes:0} minutes - the run stopped here without closing it; run again from this step when you are done");
+				}
+				a_ct.ThrowIfCancellationRequested();
+				a_ct.WaitHandle.WaitOne(TimeSpan.FromSeconds(2));
 			}
-			if (w.Elapsed > UserWait) {
-				throw new Mo2BusyException($"Mod Organizer was in use for {UserWait.TotalMinutes:0} minutes - the run stopped here without closing it; run again from this step when you are done");
+		} finally {
+			if (told) {
+				NowDoing?.Invoke("");
 			}
-			a_ct.ThrowIfCancellationRequested();
-			a_ct.WaitHandle.WaitOne(TimeSpan.FromSeconds(2));
 		}
 	}
 

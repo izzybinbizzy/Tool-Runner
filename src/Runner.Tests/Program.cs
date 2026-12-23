@@ -5569,6 +5569,7 @@ public static partial class Program
 		Check(Times.Between(from, to) == TimeSpan.FromHours(3), "three hours are three hours, whatever the clock did between them");
 		Check(Times.WholeMinutes(TimeSpan.FromMinutes(59.6)) == 60 && Times.WholeMinutes(TimeSpan.FromMinutes(-5)) == 0, "whole minutes, never below nothing");
 		Check(Times.HoursAndMinutes(TimeSpan.FromMinutes(59.6)) == "1 h 00 min", "59.6 minutes read 1 h 00 min: " + Times.HoursAndMinutes(TimeSpan.FromMinutes(59.6)));
+		Check(Times.Took(TimeSpan.FromSeconds(8.2)) == "8 s" && Times.Took(TimeSpan.FromMinutes(17.5)) == "17.5 min", "a step's time: seconds while they are few");
 		Check(Times.HoursAndMinutes(TimeSpan.FromMinutes(44.4)) == "44 min" && Times.HoursAndMinutes(TimeSpan.FromMinutes(125)) == "2 h 05 min", "minutes, and hours with minutes");
 		Check(RunSummary.Span(TimeSpan.FromMinutes(119.6)) == "2 h 00 min", "the summary rounds the same way: " + RunSummary.Span(TimeSpan.FromMinutes(119.6)));
 		Check(ToolRunner.App.MainViewModel.Short(TimeSpan.FromMinutes(59.6)) == "1h 00m", "the window's short form: " + ToolRunner.App.MainViewModel.Short(TimeSpan.FromMinutes(59.6)));
@@ -7809,6 +7810,8 @@ public static partial class Program
 		Check(!Mo2Control.PlayerUsing(mo2, 700, TimeSpan.FromSeconds(5)), "another program in front = not in use");
 		Check(!Mo2Control.PlayerUsing(mo2, 600, Mo2Control.PlayerQuiet + TimeSpan.FromSeconds(1)), "in front but left alone = not in use");
 		Check(!Mo2Control.PlayerUsing([], 0, TimeSpan.Zero), "no Mod Organizer = not in use");
+		Check(!Mo2Control.PlayerUsing(mo2, 600, TimeSpan.FromSeconds(12), TimeSpan.FromSeconds(9)), "touched before the run started it (the click on START) = not in use");
+		Check(Mo2Control.PlayerUsing(mo2, 600, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(9)), "touched since the run started it = in use");
 	}
 
 	// every window's frame is painted in the theme's colors: Windows reads a color as 0x00BBGGRR
@@ -13421,6 +13424,25 @@ public static partial class Program
 		((JsonObject)s.Root["steps"]![0]!["settings"]!)["output_mod"] = "Another Output";
 		s.Root["minFreeGb"] = 30;
 		Equal(mark, s.StartsMark(), "a step switched, a mod's name, a number: what it starts is the same, and so is its mark");
+		var steps = (JsonArray)s.Root["steps"]!;
+		var second = steps[1]!;
+		steps.RemoveAt(1);
+		steps.Insert(0, second);
+		Equal(mark, s.StartsMark(), "a step moved starts nothing new");
+		// an add-on step starts the program its mod brings, as it was allowed: another one, or a leave for all of them, is asked about
+		steps.Add(new JsonObject { ["step"] = AddOns.KeyPrefix + "My Patcher", ["on"] = true, ["settings"] = new JsonObject { ["sha"] = "0123456789ABCDEF", ["output_mod"] = "X" } });
+		var withAddOn = s.StartsMark();
+		Check(withAddOn != mark && s.Starts().Single(l => l.Contains("My Patcher", StringComparison.Ordinal)).Contains("0123456789AB", StringComparison.Ordinal), "an add-on is among what it starts: " + string.Join(" | ", s.Starts()));
+		steps[2]!["settings"]!["sha"] = "FEDCBA9876543210";
+		Check(s.StartsMark() != withAddOn, "another file allowed is another mark");
+		steps.RemoveAt(2);
+		foreach (var leave in new[] { AddOns.NoAskSetting, Setup.AiSetting }) {
+			s.Root[leave] = false;
+			Equal(mark, s.StartsMark(), leave + " switched off is nothing");
+			s.Root[leave] = true;
+			Check(s.StartsMark() != mark, leave + " is asked about");
+			s.Root.Remove(leave);
+		}
 		s.Root["afterRun"] = "other.bat";
 		Check(s.StartsMark() != mark, "another command is another mark");
 		Equal("starts.allowed.mine", ToolRunner.App.MainViewModel.StartsAllowedKey(s.File), "kept per setup, by its file's name");
