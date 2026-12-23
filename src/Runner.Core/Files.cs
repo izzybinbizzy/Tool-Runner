@@ -50,6 +50,12 @@ public static partial class Files
 				fs.Write(a_bytes);
 				fs.Flush(true);
 			}
+			// never on the word of the write alone: .NET takes one that stored less than it was given for a whole one, and a drive
+			// that ran full can answer so (not Windows' own disks; a network drive, Wine). A run's record cut at 4096 bytes was
+			// swapped in for the whole one, and nothing could be put back from it
+			if (new FileInfo(tmp).Length is var stored && stored != a_bytes.Length) {
+				throw new IOException($"{Path.GetFileName(a_path)} could not be written whole ({stored} of {a_bytes.Length} bytes) - is the disk full?");
+			}
 			Swap(tmp, a_path);
 		} catch {
 			TryDelete(tmp);
