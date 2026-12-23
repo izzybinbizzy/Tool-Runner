@@ -65,7 +65,7 @@ public static class Companion
 				if (File.Exists(done)) {
 					try {
 						return File.ReadAllText(done).Trim();
-					} catch (IOException) {
+					} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 						// (written by a rename: there and whole, or not there yet)
 					}
 				}
@@ -105,7 +105,9 @@ public static class Companion
 				return true;
 			} catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) {
 				return false;
-			} catch (IOException) {
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				// (Windows says "access denied" of one the plugin has just deleted while a virus scanner still holds it: let through,
+				// a Stop read as if the plugin had never taken the question, and a mod it switched stayed on with nobody told)
 				Thread.Sleep(50);
 			}
 		}
@@ -120,7 +122,7 @@ public static class Companion
 			if (File.Exists(a_done)) {
 				try {
 					return File.ReadAllText(a_done).Trim();
-				} catch (IOException) {
+				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 					// (written by a rename: there and whole, or not there yet)
 				}
 			}

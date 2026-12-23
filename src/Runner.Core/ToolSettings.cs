@@ -814,7 +814,7 @@ public static partial class ToolSettings
 					if (profile.IsOn(a_mod) == a_on) {
 						return true;
 					}
-				} catch (IOException) {
+				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 					// (Mod Organizer writing it this moment)
 				}
 				a_token.WaitHandle.WaitOne(200);

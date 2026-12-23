@@ -231,7 +231,7 @@ public static partial class InGame
 		string[] tail;
 		try {
 			tail = Files.ReadSharedTailText(log, LogTailBytes).Split('\n').TakeLast(300).ToArray();
-		} catch (IOException) {
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			return false;
 		}
 		for (int i = tail.Length - 1; i >= 0; --i) {
@@ -263,7 +263,7 @@ public static partial class InGame
 	{
 		try {
 			return RemainingIn(Files.ReadSharedText(a_log));
-		} catch (IOException) {
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			return null;
 		}
 	}
@@ -312,7 +312,7 @@ public static partial class InGame
 		}
 		try {
 			return BootPassOver(Files.ReadSharedTailText(log, LogTailBytes).Split('\n').TakeLast(300).ToList(), a_since);
-		} catch (IOException) {
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			return false;
 		}
 	}

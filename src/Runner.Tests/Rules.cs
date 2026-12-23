@@ -934,6 +934,11 @@ public static partial class Program
 			Check(!keep.Profile.IsOn("Output B") && keep.Journal.Built.Contains("Output A"), "and off, with the new one built");
 		}
 
+		// a log that Windows refuses to open (here a folder of its name; else one being replaced this moment) is no log, never a failed step
+		var shut = Path.Combine(f.Root, "shut", "CommunityShaders.log");
+		Directory.CreateDirectory(shut);
+		Equal(null, InGame.LastRemaining(shut), "nothing read, nothing thrown");
+
 		// AnvilLOD's check looks for DynDOLOD's folder, not only for its name
 		var tool = Path.Combine(f.Root, "AnvilLOD.exe");
 		File.WriteAllText(tool, "");
