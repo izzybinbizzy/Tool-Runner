@@ -317,7 +317,7 @@ public static partial class Files
 		if (!Directory.Exists(a_dir)) {
 			return;
 		}
-		foreach (var f in Directory.EnumerateFiles(a_dir, ".*.tmp").ToList()) {
+		foreach (var f in Directory.EnumerateFiles(a_dir).ToList()) {
 			if (HalfWritten().Match(Path.GetFileName(f)) is { Success: true } m && m.Groups[1].Value != Environment.ProcessId.ToString(CultureInfo.InvariantCulture)) {
 				TryDelete(f);
 			}
