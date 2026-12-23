@@ -67,12 +67,33 @@ async function stateOf(api) {
   };
 }
 
-function deploy(api) {
-  return new Promise((resolve) => {
-    // (as a deploy pressed by hand: Vortex's own question before an automatic one is not asked)
-    api.events.emit('deploy-mods', (err) => resolve(err ? 'not deployed: ' + (err.message || String(err)) : 'deployed'),
-      undefined, undefined, { manual: true });
-  });
+// Vortex deploys nothing while it takes the game or a tool for running - it looks every few seconds, so one just closed still
+// counts - and it calls that, as a deploy that failed, done
+const ENDED_WAIT = 30000;
+let ended = [];
+let deployed = 0;
+
+const running = (api) => Object.keys(util.getSafe(api.getState(), ['session', 'base', 'toolsRunning'], {}));
+
+async function deploy(api) {
+  const until = Date.now() + ENDED_WAIT;
+  while (running(api).length > 0 && Date.now() < until) {
+    await new Promise((resolve) => {
+      ended.push(resolve);
+      setTimeout(resolve, until - Date.now());
+    });
+  }
+  const left = running(api);
+  if (left.length > 0) {
+    return `not deployed: Vortex still takes ${left.join(', ')} for running`;
+  }
+  const before = deployed;
+  // (as a deploy pressed by hand: Vortex's own question before an automatic one is not asked)
+  const err = await new Promise((resolve) => api.events.emit('deploy-mods', resolve, undefined, undefined, { manual: true, failOnError: true }));
+  if (err) {
+    return 'not deployed: ' + (err.message || String(err));
+  }
+  return deployed > before ? 'deployed' : 'not deployed: Vortex did not finish it, its own notice says why';
 }
 
 async function answer(api, question) {
@@ -160,6 +181,13 @@ function init(context) {
       api.onStateChange(at, () => soon.schedule());
     }
     api.events.on('gamemode-activated', () => soon.schedule());
+    // (Vortex says this only of a deploy that went through)
+    api.onAsync('did-deploy', async () => { deployed += 1; });
+    api.onStateChange(['session', 'base', 'toolsRunning'], () => {
+      const waiting = ended;
+      ended = [];
+      waiting.forEach((resolve) => resolve());
+    });
     keep().catch(() => undefined);
 
     const busy = new Set();

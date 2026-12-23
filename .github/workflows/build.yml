@@ -28,6 +28,8 @@ jobs:
           dotnet-version: 10.0.x
       - name: Build
         run: dotnet build "src/Tool Runner.slnx" -c Release -nologo
+      - name: Vortex extension tests
+        run: node --test src/Runner.Tests/vortex.test.js
       - name: Offline tests
         run: dotnet run --project src/Runner.Tests -c Release --no-build
       - name: Single-file exe
