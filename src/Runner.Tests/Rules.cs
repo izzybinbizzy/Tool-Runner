@@ -702,7 +702,7 @@ public static partial class Program
 		// (Windows' own command processor stands in for Mod Organizer: what counts is that a process of that path starts the tool)
 		var system = Environment.SystemDirectory;
 		File.Copy(Path.Combine(system, "cmd.exe"), f.Exe, true);
-		var image = $"moment{Environment.ProcessId}.exe";
+		var image = $"moment{Guid.NewGuid().ToString("N")[..8]}.exe";
 		var tool = Path.Combine(f.Root, "tool", image);
 		Directory.CreateDirectory(Path.GetDirectoryName(tool)!);
 		File.Copy(Path.Combine(system, "cmd.exe"), tool);
@@ -729,21 +729,25 @@ public static partial class Program
 			}
 			Check(sw.Elapsed < TimeSpan.FromMinutes(1), $"within moments, never after the three minutes a start is given: {sw.Elapsed}");
 			// Mod Organizer gone (crashed) right after it started the tool: the tool is still the one it started
-			says = "exit 3 & start \"\" /b ping -n 3 127.0.0.1 > nul";
-			using (var open = Process.Start(new ProcessStartInfo(f.Exe) { ArgumentList = { "/d", "/k" }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true })!) {
+			using (var open = Process.Start(new ProcessStartInfo(f.Exe) { ArgumentList = { "/d", "/q", "/k" }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, WorkingDirectory = Path.GetDirectoryName(tool)! })!) {
 				started.Add(Process.GetProcessById(open.Id));
 				var through = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
 					RunningProbe = () => true, ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
 					Launch = (_, _) => {
-						open.StandardInput.WriteLine($"start \"\" /b \"{tool}\" /d /c ping -n 4 127.0.0.1");
-						open.StandardInput.WriteLine("exit");
+						// (it is gone before the first look is made)
+						open.StandardInput.WriteLine($"{image} /d /c \"ping -n 5 127.0.0.1 > nul\"");
+						for (var w = Stopwatch.StartNew(); Procs.Pids(image).Count == 0 && w.Elapsed < TimeSpan.FromSeconds(10);) {
+							Thread.Sleep(10);
+						}
+						open.Kill();
+						open.WaitForExit();
 						return Environment.ProcessId;
 					},
 				};
 				try {
 					using var p = through.RunExecutable("Tool", image, null, default, TimeSpan.FromSeconds(20));
-					Check(open.WaitForExit(10000), "what started it has ended");
-					Check(!p.HasExited || p.WaitForExit(1), "and it is the tool all the same");
+					Check(open.HasExited && !p.HasExited, "what started it has ended, and it is the tool all the same");
+					Procs.End(p);
 				} finally {
 					through.ReleaseOwned();
 				}
