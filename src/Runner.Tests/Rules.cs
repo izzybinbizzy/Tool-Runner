@@ -1,0 +1,129 @@
+using System.IO;
+using ToolRunner;
+
+namespace ToolRunner.Tests;
+
+// Rules of the engine that a fault put into its code on purpose got past every other quick test: each is asked for here by itself
+public static partial class Program
+{
+	// a record is unfinished for any one of its reasons: with one of them missed, the put-back or the undo is no longer on offer
+	static void T_ARunIsUnfinishedForAnyOneReason()
+	{
+		Check(!new Journal { State = RunState.Finished }.Unfinished, "a finished run");
+		Check(new Journal { State = RunState.Running }.Unfinished, "still on record as running");
+		Check(new Journal { State = RunState.Failed, NeedsRestore = true }.Unfinished, "its profile is owed");
+		Check(new Journal { State = RunState.Finished, Undoing = true }.Unfinished, "an undo of it was cut off");
+	}
+
+	// which later run keeps an earlier one from being undone: undoing under it would lay old lists or outputs over what it left
+	static void T_OnlyALaterRunOnTheSameThingsKeepsAnUndoBack()
+	{
+		using var f = new FakeMo2();
+		var snap = Path.Combine(f.Data, "first");
+		Directory.CreateDirectory(Path.Combine(snap, "before"));
+		var at = DateTime.Now.AddHours(-5);
+		Journal Run(string a_setup, string a_profile, string a_built, string? a_moved = null, double a_later = 0, string? a_instance = null) => new() {
+			SetupFile = a_setup, SetupName = a_setup, Profile = a_profile, Mo2Exe = f.Exe, Mo2Instance = a_instance ?? f.Instance, Built = [a_built], State = RunState.Finished,
+			Started = at.AddHours(a_later), Ended = at.AddHours(a_later + 0.5), Folder = snap, BackupDir = snap,
+			Parked = a_moved == null ? [] : [new ParkRecord { From = a_moved, To = snap, Replaced = true, IsFolder = true, Moved = true }],
+		};
+		var tool = Path.Combine(f.Root, "Tools", "DynDOLOD_Output");
+		var first = Run("a.json", "One", "Out one", tool);
+		Directory.CreateDirectory(first.SnapshotDir);
+		File.WriteAllText(Path.Combine(first.SnapshotDir, "modlist.txt"), "+x");
+		string? Why(Journal a_other) => RunUndo.WhyNot(first, [a_other, first]);
+		Equal(null, RunUndo.WhyNot(first, [first]), "alone it can be undone");
+		Equal(null, Why(Run("b.json", "Two", "Out two", null, 1)), "another setup, on another profile with other outputs");
+		Equal(null, Why(Run("b.json", "Two", "Out two", tool + " 2", 1)), "nor one that moved another folder");
+		Equal(null, Why(Run("a.json", "One", "Out one", tool, -1)), "nor an earlier run");
+		foreach (var (what, later) in new[] {
+			("the same setup", Run("a.json", "Two", "Out two", null, 1)),
+			("the same tool folder", Run("b.json", "Two", "Out two", tool.ToUpperInvariant() + "\\", 1)),
+			("the same profile", Run("b.json", "one", "Out two", null, 1)),
+			("the same output", Run("b.json", "Two", "out ONE", null, 1)),
+			("the same output, its portable instance not named", Run("b.json", "Two", "out ONE", null, 1, "")) }) {
+			Check(Why(later)?.Contains("a later run", StringComparison.Ordinal) == true, what + " keeps it back: " + Why(later));
+			later.Undone = true;
+			Equal(null, Why(later), what + ", undone itself, does not");
+		}
+		Equal(null, Why(Run("b.json", "One", "Out one", null, 1, Path.Combine(f.Root, "Another MO2"))), "the same names in another Mod Organizer are other mods");
+	}
+
+	// a file kept after its whole mod was parked is left to that park; one kept before it, or beside a park that was taken back, is not
+	static void T_AFilesFirstStateIsLeftOutOnlyUnderAReplacedMod()
+	{
+		static KeptFile File(string a_path, int a_seq) => new() { Path = a_path, Seq = a_seq, Settled = true };
+		static ParkRecord Park(int a_seq, bool a_replaced = true) => new() { From = @"C:\mods\Out", Replaced = a_replaced, Seq = a_seq };
+		var after = File(@"C:\mods\Out\a.dds", 5);
+		Equal(0, RunUndo.FirstStates([after], [Park(3)]).Count, "kept after the park");
+		Equal(1, RunUndo.FirstStates([after], [Park(7)]).Count, "kept before it");
+		Equal(1, RunUndo.FirstStates([after], [Park(3, false)]).Count, "a park that was put back holds nothing of it");
+		Equal(1, RunUndo.FirstStates([after], [Park(0)]).Count, "an older record's park, whose turn is not known");
+		Equal(1, RunUndo.FirstStates([File(@"C:\mods\Out 2\a.dds", 5)], [Park(3)]).Count, "a mod whose name begins the same");
+		Equal(5, RunUndo.FirstStates([after, File(@"C:\MODS\out\A.dds", 6)]).Single().Seq, "the first of two records of one file");
+	}
+
+	// plugins that go on together: each after the ones it needs, whatever else it needs
+	static void T_PluginsGoOnAfterTheirMasters()
+	{
+		using var f = new FakeMo2();
+		(string, string) Made(string a_name, params string[] a_masters)
+		{
+			var p = Path.Combine(f.Root, a_name);
+			FakeMo2.Plugin(p, false, a_masters);
+			return (a_name, p);
+		}
+		var c = Made("C.esp", "Skyrim.esm", "B.esp");
+		var b = Made("B.esp", "Skyrim.esm", "a.ESP", "Not here.esm");
+		var a = Made("A.esp", "Skyrim.esm");
+		static string Names(List<(string Plugin, string Path)> a_l) => string.Join(" ", a_l.Select(p => p.Plugin));
+		Equal("A.esp B.esp C.esp", Names(Profile.InPluginMasterOrder([c, b, a])), "a master that is not among them keeps nothing back");
+		var x = Made("X.esp", "Y.esp");
+		var y = Made("Y.esp", "X.esp");
+		Equal("A.esp X.esp Y.esp", Names(Profile.InPluginMasterOrder([x, a, y])), "two that need each other keep their order");
+		Equal("A.esp", Names(Profile.InPluginMasterOrder([Made("A.esp", "A.esp")])), "nor one that names itself");
+	}
+
+	// the plugin two ticked mods hold: unticked with one of them only when it is not asked to stay
+	static void T_ASharedPluginStaysOnlyWhenAsked()
+	{
+		using var f = new FakeMo2();
+		f.Mod("Copy of Old", ("Old.esp", false, []));
+		var list = Path.Combine(f.ProfileDir, "modlist.txt");
+		File.WriteAllText(list, File.ReadAllText(list).Replace("+Base Mod", "+Copy of Old\r\n+Base Mod", StringComparison.Ordinal));
+		Equal(0, ProfileOf(f).DeactivatePlugins(["Replaced"], true).Count, "another ticked mod still holds it");
+		Equal("Old.esp", string.Join(",", ProfileOf(f).DeactivatePlugins(["Replaced"])), "asked for by the mod alone it goes");
+	}
+
+	// a master in Mod Organizer's overwrite is in the game whatever is ticked
+	static void T_AMasterInOverwriteKeepsItsDependentsOn()
+	{
+		using var f = new FakeMo2();
+		Check(ProfileOf(f).Dependents(["Output A"]).Count > 0, "without it they go");
+		FakeMo2.Plugin(Path.Combine(f.Overwrite, "OutA.esp"), false);
+		Equal(0, ProfileOf(f).Dependents(["Output A"]).Count, "with it none does");
+	}
+
+	// the note of a switch under way goes once the switch stands: left behind, a later put-back read it as one that was cut off
+	static void T_ASwitchLeavesNoNoteBehind()
+	{
+		using var f = new FakeMo2();
+		var folder = Path.Combine(f.Data, "run");
+		Directory.CreateDirectory(folder);
+		var p = new Profile(Mo2Instance.Load(f.Exe, f.Instance), "Test", () => false) { OursFile = Path.Combine(folder, Profile.WatchFileName) };
+		p.WatchForOthers();
+		var before = p.OursNow();
+		p.SetMods([], ["Replaced"]);
+		Equal(Profile.WatchFileName, string.Join(",", Directory.GetFiles(folder).Select(Path.GetFileName)), "only what the run expects is on record");
+		p.SetMods(["Replaced"], []);
+		p.OursBack(before);
+		Equal(Profile.WatchFileName, string.Join(",", Directory.GetFiles(folder).Select(Path.GetFileName)), "and after a step's own put-back");
+		// a mod the player switched, switched over by the run: known until the list says it itself
+		var list = Path.Combine(f.ProfileDir, "modlist.txt");
+		File.WriteAllText(list, File.ReadAllText(list).Replace("+Base Mod", "-Base Mod", StringComparison.Ordinal));
+		p.SetMods(["Base Mod"], []);
+		Equal('-', p.ChangedByOthers()["Base Mod"], "the player had it off");
+		p.OursBack(p.OursNow());
+		Equal('-', p.ChangedByOthers()["Base Mod"], "still known after a step's put-back");
+	}
+}
