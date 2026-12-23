@@ -1894,6 +1894,9 @@ public static class Runner
 	// how long after a start Windows had not answered a put-back still waits: by then that start has come or never will
 	public static TimeSpan UnansweredStartHold { get; set; } = TimeSpan.FromMinutes(15);
 
+	// (the simple log - the window's default view - ended at the step a crash cut off, with nothing of the put-back or the undo)
+	static string Sentence(string a_verdict) => char.ToUpperInvariant(a_verdict[0]) + a_verdict[1..];
+
 	static RunOutcome RestoreLocked(Journal a_j, bool a_lateStartSettled)
 	{
 		// a start Windows had not answered when the run's own put-back stopped could still bring Mod Organizer up over this one:
@@ -1973,6 +1976,7 @@ public static class Runner
 			}
 		} catch (Exception e) {
 			log.Error("restore failed: " + Plain(e));
+			log.Simple("The profile could not be put back: " + Plain(e), Level.Error);
 			return new RunOutcome(RunState.Failed, "could not put the profile back: " + Plain(e), a_j.Folder);
 		}
 		if (data != null) {
@@ -1986,6 +1990,7 @@ public static class Runner
 				(notBack.Count > 0 || filesNotBack.Count > 0 ? " (kept off / in the backup)" : "") + " - press \"Put my profile back\" again once the files are free";
 			a_j.TrySave();
 			log.Error(a_j.Verdict);
+			log.Simple(Sentence(a_j.Verdict), Level.Error);
 			return new RunOutcome(RunState.Failed, a_j.Verdict, a_j.Folder);
 		}
 		// a step the crash cut off ends when its run record was last written - never left open (an open game step would read as
@@ -2011,6 +2016,7 @@ public static class Runner
 			log.Warn("the profile is back, but the run's record could not be written just now (is the disk full?) - it may still offer to put the profile back");
 		}
 		log.Say(a_j.Verdict);
+		log.Simple(Sentence(a_j.Verdict));
 		return new RunOutcome(RunState.Restored, a_j.Verdict, a_j.Folder);
 	}
 
@@ -2146,6 +2152,7 @@ public static class Runner
 			}
 		} catch (Exception e) {
 			log.Error("undo failed: " + Plain(e));
+			log.Simple("The undo stopped: " + Plain(e), Level.Error);
 			var left = a_j.Undoing ? "it stopped half way, and nothing new starts until it is undone again: what moved is on record, its files are in the run's backup" : "nothing was changed";
 			if (a_j.Undoing) {
 				a_j.State = RunState.Failed;
@@ -2167,6 +2174,7 @@ public static class Runner
 			log.Warn("everything is undone, but the run's record could not be written just now (is the disk full?) - it may still read as not undone");
 		}
 		log.Say(a_j.Verdict);
+		log.Simple(Sentence(a_j.Verdict));
 		if (data != null) {
 			NoteChanges(mo2, data, "undoing " + RunWho(a_j), log);
 		}
@@ -2270,7 +2278,7 @@ public static class Runner
 			var later = fresh.Where(f => File.GetLastWriteTimeUtc(f) > until || File.GetCreationTimeUtc(f) > until).ToList();
 			if (later.Count > 0) {
 				fresh = fresh.Except(later, StringComparer.OrdinalIgnoreCase).ToList();
-				a_ctx.Note($"{later.Count} file(s) came into Mod Organizer's overwrite after the run was cut off ({string.Join(", ", later.Take(4).Select(f => Path.GetRelativePath(ow, f)))}{(later.Count > 4 ? ", ..." : "")}). " +
+				a_ctx.Note($"{later.Count} file(s) in Mod Organizer's overwrite were written after the run was cut off ({string.Join(", ", later.Take(4).Select(f => Path.GetRelativePath(ow, f)))}{(later.Count > 4 ? ", ..." : "")}). " +
 					"They are left there and win over every mod: if they are of the tool that was working then, delete them in Mod Organizer");
 			}
 		}

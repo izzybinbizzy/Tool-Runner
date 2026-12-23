@@ -864,7 +864,11 @@ public sealed partial class MainViewModel : Observable
 		// the kind first: a screen reader hears the message as soon as it changes, and its urgency comes from the kind
 		MessageKind = a_kind;
 		Message = a_text;
+		Said?.Invoke();
 	}
+
+	// something was said - the same words again too, which change nothing in Message
+	public event Action? Said;
 
 	// ---------------------------------------------------------------- the live view
 	bool _polling, _pollAgain;

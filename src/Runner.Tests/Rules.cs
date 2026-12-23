@@ -963,6 +963,7 @@ public static partial class Program
 			Equal(game, File.Exists(At(@"SKSE\settings.ini")), "a file of theirs that changed: the game's rewrite of it stays, a tool's goes with the rest");
 			Check(File.Exists(At("later.esp")) && j.Notes.Any(n => n.Contains("later.esp", StringComparison.Ordinal)), "what came after the run was cut off stays, and is named: " + string.Join(" | ", j.Notes));
 			Check(OverwriteRecord.Read(j.Folder) == null, "nothing left to look at again");
+			Check(File.ReadAllText(Path.Combine(j.Folder, RunLog.SimpleName)).Contains("Put back after an interrupted run", StringComparison.Ordinal), "the simple log says how it ended");
 		}
 	}
 }

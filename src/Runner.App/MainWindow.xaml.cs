@@ -889,6 +889,7 @@ public partial class MainWindow : Window
 			return open;
 		}
 		var w = new PanelWindow(this, "log", "LOG", 960, 640);
+		w.Hears(_vm);
 		var box = new LogView();
 		box.AppendLines(LogBox.Text);
 		box.SetResourceReference(FontFamilyProperty, "MonoFont");
@@ -1103,6 +1104,7 @@ public partial class MainWindow : Window
 		if (w == null) {
 			var (width, height) = group switch { "settings" => (900.0, 720.0), "themes" => (780.0, 700.0), _ => (780.0, 680.0) };
 			w = new PanelWindow(this, group, "", width, height);
+			w.Hears(_vm);
 			_panels[group] = w;
 			w.PreviewKeyDown += OnKeys;
 			w.Closing += (_, e) => {
@@ -1620,8 +1622,22 @@ public partial class MainWindow : Window
 			_vm.Say("The run did not stop in 10 minutes, so the window stays open. Press Stop now again.", "bad");
 			return;
 		}
+		if (NotPutBack()) {
+			return;
+		}
 		_closeNow = true;
 		Close();
+	}
+
+	// A run that ended without putting the profile back (it crashed, or a file was held): the window was to close once that was
+	// done, so it stays, with the button that does it in sight. Closed again, it goes
+	bool NotPutBack()
+	{
+		if (Engine.Interrupted() == null) {
+			return false;
+		}
+		_vm.Say("The run ended without putting your profile back, so the window stays open: press \"Put my profile back\" at the top.", "bad");
+		return true;
 	}
 
 	// what the window remembers is being written as it closes / is written, and the window goes
@@ -1681,7 +1697,7 @@ public partial class MainWindow : Window
 				"Stop the run and close", "Keep the window open")) {
 				if (!StillGoing()) {
 					// it ended by itself while the question stood there: there is nothing to stop, and the window goes
-					ended = true;
+					ended = !NotPutBack();
 				} else if (run != null && MainViewModel.TrySend(run.Folder, "stop") is { } why) {
 					_vm.Say("The run did not get the stop: " + why + " - the window stays open; close it again to try once more.", "bad");
 				} else {
