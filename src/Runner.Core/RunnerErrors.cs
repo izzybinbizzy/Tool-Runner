@@ -118,7 +118,7 @@ public static class RunnerErrors
 			"Tick \"New game\" beside START for a new character, or make a save in the game first."),
 		E("TR-306", "the game route needs NGIO's PrecacheGrass.txt", "Making the grass cache with the game itself needs a file in the game folder, and this setup does not allow writing there.",
 			"Use FasterNGIO for the grass step (Settings > Steps > Grass cache), or switch on Settings > Advanced > \"Allow writing into the game folder\"."),
-		E("TR-308", "\"on_crash\" is", "A step's setting holds a word it does not know.",
+		E("TR-308", "\"on_crash\" is|\"by\" is", "A step's setting holds a word it does not know.",
 			"Open Settings > Steps and pick one of the words the message lists."),
 		E("TR-309", "DynDOLOD is not in Expert mode", "DynDOLOD starts in its wizard, and the step needs its Expert window.",
 			"Open DynDOLOD_SSE.ini in DynDOLOD's own folder (Edit Scripts\\DynDOLOD), set Expert=1, save, and press Check (F5)."),

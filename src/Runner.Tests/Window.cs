@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json.Nodes;
 using ToolRunner;
+using ToolRunner.Steps;
 
 namespace ToolRunner.Tests;
 
@@ -171,5 +172,30 @@ public static partial class Program
 		string[] inGuide = repaint.Contains("GetDefaultView(Guide).Refresh()", StringComparison.Ordinal) ? ["Kind", "TitleKind"] : [];
 		var left = colored.Where(c => !repaint.Contains($"nameof({c})", StringComparison.Ordinal) && !inGuide.Contains(c)).ToList();
 		Check(left.Count == 0, "a new look leaves these in the old one's color: " + string.Join(", ", left));
+	}
+
+	// The grass cache's two ways, read one way everywhere: the step, its check, the preview and the tool's own window. Any word
+	// but the exact "fasterngio" used to start the game for hours, unsaid by the preview
+	static void T_TheGrassRouteIsReadOneWay()
+	{
+		static StepSettings By(string? a_word) => new(a_word == null ? [] : new JsonObject { ["by"] = a_word });
+		Check(GrassStep.ByFasterNgio(By(null)) && GrassStep.ByFasterNgio(By("FasterNGIO")) && GrassStep.ByFasterNgio(By(" fasterngio ")), "FasterNGIO, however it is written, and when nothing is");
+		Check(GrassStep.ByGame(By("Game")) && !GrassStep.ByFasterNgio(By("Game")), "the game");
+		Check(!GrassStep.ByGame(By("faster ngio")) && !GrassStep.ByFasterNgio(By("faster ngio")), "another word is neither");
+		using var f = new FakeMo2();
+		var setup = f.WriteSetup(("grass", new JsonObject { ["by"] = "faster ngio", ["output_mod"] = "Output A" }));
+		var found = Preflight.Run(setup, Mo2Instance.Load(f.Exe, f.Instance), ["grass"]).Where(i => i.Blocking && i.Text.Contains("\"by\"", StringComparison.Ordinal)).ToList();
+		Check(found.Count == 1 && RunnerErrors.Find(found[0].Text)?.Code == "TR-308", "the check stops on it, with what to do: " + string.Join(" | ", found.Select(i => i.Text)));
+	}
+
+	// a number with a group's mark in it is asked about, never guessed
+	static void T_AGroupedNumberIsNotGuessed()
+	{
+		foreach (var text in new[] { "1,500", "1.500", " 20,000 ", "1,500,000" }) {
+			Check(App.SettingsPanel.Grouped(text), text);
+		}
+		foreach (var text in new[] { "1500", "1.5", "0,5", "0.125", "12", "", "1,50" }) {
+			Check(!App.SettingsPanel.Grouped(text), "read as it stands: " + text);
+		}
 	}
 }

@@ -46,7 +46,9 @@ public sealed class GrassStep : IStep
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
 		if (a_s.OutputMod == null) yield return new Issue(Key, true, "no output mod is set");
-		if ((a_s.Str("by") ?? "fasterngio") == "fasterngio") {
+		if (!ByGame(a_s) && !ByFasterNgio(a_s)) {
+			yield return new Issue(Key, true, $"\"by\" is \"{a_s.Str("by")}\" - it is \"fasterngio\" or \"game\"");
+		} else if (ByFasterNgio(a_s)) {
 			if (a_s.Str("fasterngio_exe") is not { Length: > 0 } exe || !File.Exists(exe)) {
 				yield return new Issue(Key, true, "FasterNGIO's program is not found (set \"fasterngio_exe\")");
 			} else if (WrapperRefuses(exe, a_s.Str("fasterngio_args")) is { } refused) {
@@ -57,12 +59,22 @@ public sealed class GrassStep : IStep
 		}
 	}
 
+	// which of the two makes the cache, read in one place (any letter case). A word that is neither is no choice: taken for the
+	// game, "FasterNGIO" started a game that builds for hours, and the preview had not said so
+	public static bool ByFasterNgio(StepSettings a_s) => By(a_s) == "fasterngio";
+
+	public static bool ByGame(StepSettings a_s) => By(a_s) == "game";
+
+	static string By(StepSettings a_s) => (a_s.Str("by") ?? "fasterngio").Trim().ToLowerInvariant();
+
 	public void Run(RunContext a_ctx, StepSettings a_s)
 	{
-		if ((a_s.Str("by") ?? "fasterngio") == "fasterngio") {
+		if (ByFasterNgio(a_s)) {
 			FasterNgio(a_ctx, a_s);
+		} else if (ByGame(a_s)) {
+			InTheGame(a_ctx, a_s);
 		} else {
-			ByGame(a_ctx, a_s);
+			throw new StepFailedException($"\"by\" is \"{a_s.Str("by")}\" - it is \"fasterngio\" or \"game\"");
 		}
 	}
 
@@ -274,7 +286,7 @@ public sealed class GrassStep : IStep
 	// by starting again. The limits: a first start that dies within 5 minutes is a broken setup; after that short
 	// crashes are normal, but more than 15 restarts, or 3 in a row that add no grass file, stop the step - and so does the
 	// step's own time limit (the time Faster Archives' window stands open is not counted).
-	void ByGame(RunContext a_ctx, StepSettings a_s)
+	void InTheGame(RunContext a_ctx, StepSettings a_s)
 	{
 		var mod = a_s.OutputMod!;
 		var off = a_ctx.Profile.Dependents([mod]).Keys.Concat(a_s.List("disable_during")).Append(mod).ToList();

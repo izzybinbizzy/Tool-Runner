@@ -58,7 +58,7 @@
   "AnvilLOD's page": "AnvilLOD のページ",
   "Asking the tools' pages ...": "ツールのページに問い合わせています ...",
   "Asks each tool's Mod Page (Nexus, GitHub) for the newest version - only when you press this.": "各ツールの Mod ページ (Nexus、GitHub) に最新バージョンを問い合わせます。これを押したときだけです。",
-  "At most once a day, when the window opens, Tool Runner asks its download page which version is newest - nothing else is sent, and nothing is downloaded: the page opens in your browser when you choose.": "1 日に 1 回まで、ウィンドウを開いたときに Tool Runner がダウンロード ページに最新バージョンを問い合わせます。ほかには何も送信せず、何もダウンロードしません。ページはあなたが選んだときにブラウザーで開きます。",
+  "At most once a day, when the window opens, Tool Runner asks its download page which version is newest - nothing else is sent, and nothing is downloaded until you press \"Download and install\".": "1 日に 1 回まで、ウィンドウを開いたときに Tool Runner がダウンロード ページに最新バージョンを問い合わせます。ほかには何も送信せず、「ダウンロードしてインストール」を押すまで何もダウンロードしません。",
   "BACKUPS": "バックアップ",
   "Back up my saves before a game step": "ゲーム内ステップの前にセーブをバックアップ",
   "Backups": "バックアップ",

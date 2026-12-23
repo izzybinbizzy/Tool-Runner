@@ -44,7 +44,7 @@ public sealed class RunPreview
 		foreach (var s in a_todo) {
 			var ss = new StepSettings(s.Settings);
 			p.Steps.Add(new StepLine(s.Key, StepCatalog.Name(s.Key), ss.OutputMod, ss.OutputMod is { } om && !st.ContainsKey(om)));
-			if (s.Key is "shaders" or "cleansave" or "playsave" || (s.Key == "grass" && ss.Str("by") == "game")) {
+			if (s.Key is "shaders" or "cleansave" or "playsave" || (s.Key == "grass" && GrassStep.ByGame(ss))) {
 				p.StartsTheGame.Add(StepCatalog.Name(s.Key));
 			}
 		}

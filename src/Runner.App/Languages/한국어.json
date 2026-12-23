@@ -58,7 +58,7 @@
   "AnvilLOD's page": "AnvilLOD 페이지",
   "Asking the tools' pages ...": "도구 페이지에 묻는 중 ...",
   "Asks each tool's Mod Page (Nexus, GitHub) for the newest version - only when you press this.": "각 도구의 모드 페이지(Nexus, GitHub)에 최신 버전을 묻습니다. 이 버튼을 누를 때만입니다.",
-  "At most once a day, when the window opens, Tool Runner asks its download page which version is newest - nothing else is sent, and nothing is downloaded: the page opens in your browser when you choose.": "하루에 많아야 한 번, 창이 열릴 때 Tool Runner가 다운로드 페이지에 최신 버전을 묻습니다. 그 밖에는 아무것도 보내지 않고 아무것도 내려받지 않습니다. 페이지는 원할 때 브라우저에서 열립니다.",
+  "At most once a day, when the window opens, Tool Runner asks its download page which version is newest - nothing else is sent, and nothing is downloaded until you press \"Download and install\".": "하루에 많아야 한 번, 창이 열릴 때 Tool Runner가 다운로드 페이지에 최신 버전을 묻습니다. 그 밖에는 아무것도 보내지 않으며, \"다운로드하여 설치\"를 누를 때까지 아무것도 내려받지 않습니다.",
   "BACKUPS": "백업",
   "Back up my saves before a game step": "게임 단계 전에 내 세이브 백업",
   "Backups": "백업",

@@ -58,7 +58,7 @@
   "AnvilLOD's page": "Strona AnvilLOD",
   "Asking the tools' pages ...": "Pytam strony narzędzi ...",
   "Asks each tool's Mod Page (Nexus, GitHub) for the newest version - only when you press this.": "Pyta stronę moda każdego narzędzia (Nexus, GitHub) o najnowszą wersję – tylko gdy to naciśniesz.",
-  "At most once a day, when the window opens, Tool Runner asks its download page which version is newest - nothing else is sent, and nothing is downloaded: the page opens in your browser when you choose.": "Najwyżej raz dziennie, przy otwarciu okna, Tool Runner pyta swoją stronę pobierania, która wersja jest najnowsza – nic więcej nie jest wysyłane ani pobierane: strona otwiera się w przeglądarce, gdy tak zdecydujesz.",
+  "At most once a day, when the window opens, Tool Runner asks its download page which version is newest - nothing else is sent, and nothing is downloaded until you press \"Download and install\".": "Najwyżej raz dziennie, przy otwarciu okna, Tool Runner pyta swoją stronę pobierania, która wersja jest najnowsza – nic więcej nie jest wysyłane i nic nie jest pobierane, dopóki nie naciśniesz „Pobierz i zainstaluj”.",
   "BACKUPS": "KOPIE ZAPASOWE",
   "Back up my saves before a game step": "Zrób kopię moich zapisów przed krokiem w grze",
   "Backups": "Kopie zapasowe",

@@ -58,7 +58,7 @@
   "AnvilLOD's page": "AnvilLOD'un sayfası",
   "Asking the tools' pages ...": "Araçların sayfalarına soruluyor ...",
   "Asks each tool's Mod Page (Nexus, GitHub) for the newest version - only when you press this.": "Her aracın mod sayfasına (Nexus, GitHub) en yeni sürümü sorar - yalnızca buna bastığınızda.",
-  "At most once a day, when the window opens, Tool Runner asks its download page which version is newest - nothing else is sent, and nothing is downloaded: the page opens in your browser when you choose.": "En fazla günde bir kez, pencere açılırken Tool Runner indirme sayfasına en yeni sürümü sorar - başka hiçbir şey gönderilmez ve hiçbir şey indirilmez: sayfa siz seçtiğinizde tarayıcınızda açılır.",
+  "At most once a day, when the window opens, Tool Runner asks its download page which version is newest - nothing else is sent, and nothing is downloaded until you press \"Download and install\".": "En fazla günde bir kez, pencere açılırken Tool Runner indirme sayfasına en yeni sürümü sorar - başka hiçbir şey gönderilmez ve \"İndir ve kur\" düğmesine basana kadar hiçbir şey indirilmez.",
   "BACKUPS": "YEDEKLER",
   "Back up my saves before a game step": "Bir oyun adımından önce kayıtlarımı yedekle",
   "Backups": "Yedekler",

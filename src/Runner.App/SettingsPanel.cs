@@ -367,7 +367,7 @@ public static class SettingsPanel
 		newVersions.Click += (_, _) => ProgramUpdate.SetOff(AppPaths.Data, newVersions.IsChecked != true);
 		a_stack.Children.Add(newVersions);
 		a_stack.Children.Add(new TextBlock { Text = WindowWords.Word("At most once a day, when the window opens, Tool Runner asks its download page which version is newest - nothing else is sent, " +
-			"and nothing is downloaded: the page opens in your browser when you choose."), Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap });
+			"and nothing is downloaded until you press \"Download and install\"."), Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap });
 	}
 
 	// Which drawing of the settings is the one on screen: counted on with every drawing, and when the settings window closes.
@@ -1662,6 +1662,10 @@ public static class SettingsPanel
 
 	static readonly JsonSerializerOptions Pretty = JsonWrite.IndentedLetters;
 
+	// "1,500" and "1.500" are fifteen hundred to some and one and a half to others: neither is guessed (read as one and a half,
+	// a wait of 1,500 seconds was one of a second and a half)
+	public static bool Grouped(string a_text) => System.Text.RegularExpressions.Regex.IsMatch(a_text.Trim(), @"^[1-9]\d{0,2}([.,]\d{3})+$");
+
 	// one setting: its editor by its kind; the returned function writes it back (or says what is wrong)
 	// a_onUnlessSet: a switch the setup does not hold yet shows on (its default), so saving the page keeps it what it was
 	static FrameworkElement Field(Panel a_host, List<Func<string?>> a_apply, string a_label, JsonObject a_obj, string a_key, JsonValueKind a_kind = JsonValueKind.String, bool a_onUnlessSet = false,
@@ -1678,7 +1682,7 @@ public static class SettingsPanel
 		var kind = cur?.GetValueKind() ?? a_kind;
 		// (a switch not in the setup yet is written as it shows, so what it showed is what it held)
 		var shownAs = Shown(a_obj, a_key, kind is JsonValueKind.True or JsonValueKind.False ? JsonValue.Create(cur?.GetValue<bool>() ?? a_onUnlessSet) : cur, a_label, a_step,
-			kind is not (JsonValueKind.True or JsonValueKind.False));
+			kind is not (JsonValueKind.True or JsonValueKind.False) && !(a_step != null && OneOf.ContainsKey(a_key)));
 		if (kind is JsonValueKind.True or JsonValueKind.False) {
 			// a switch's words take the row's width and the switch sits at its right edge, level with the other rows' boxes
 			var box = new CheckBox { IsChecked = cur?.GetValue<bool>() ?? a_onUnlessSet, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
@@ -1692,11 +1696,15 @@ public static class SettingsPanel
 			edit = box;
 		} else if (kind == JsonValueKind.Number) {
 			// (one line high whatever the label's height: a label of three lines drew its box three lines high)
-			var t = new TextBox { Text = cur?.ToString() ?? "", VerticalAlignment = VerticalAlignment.Center };
+			var was = cur?.ToString() ?? "";
+			var t = new TextBox { Text = was, VerticalAlignment = VerticalAlignment.Center };
 			a_apply.Add(() => {
 				if (t.Text.Trim() == "") {
 					a_obj.Remove(a_key);
 					return null;
+				}
+				if (t.Text != was && Grouped(t.Text)) {
+					return WindowWords.Format("{0}: needs a number, 0 or more", WindowWords.Word(a_label)) + " (1500, 1.5)";
 				}
 				if (!double.TryParse(t.Text.Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float, InvariantCulture, out var d) || !(d >= 0)) {
 					return WindowWords.Format("{0}: needs a number, 0 or more", WindowWords.Word(a_label));
@@ -1744,6 +1752,8 @@ public static class SettingsPanel
 			});
 			t.TextChanged += (_, _) => TypedIn(shownAs);
 			edit = t;
+		} else if (a_step != null && OneOf.TryGetValue(a_key, out var words)) {
+			edit = OneOfBox(a_obj, a_key, words, a_apply);
 		} else {
 			var t = new TextBox { Text = cur?.ToString() ?? "", VerticalAlignment = VerticalAlignment.Center };
 			a_apply.Add(() => {
@@ -1799,6 +1809,37 @@ public static class SettingsPanel
 		row.Children.Add(shown);
 		a_host.Children.Add(row);
 		return edit;
+	}
+
+	// the settings that take one of a few words: picked from a list, so no slip of the keyboard can choose for the player
+	static readonly Dictionary<string, string[]> OneOf = new(StringComparer.Ordinal) { ["by"] = ["fasterngio", "game"], ["on_crash"] = ["ask", "restart", "stop"] };
+
+	// the list for such a setting: its words, with nothing picked (the first line, empty) while the setup does not hold it, and
+	// a word the setup holds that is none of them shown as it stands
+	static ComboBox OneOfBox(JsonObject a_obj, string a_key, string[] a_words, List<Func<string?>> a_apply)
+	{
+		var cur = Setup.Str(a_obj, a_key);
+		var words = a_words.ToList();
+		var at = cur == null ? -1 : words.FindIndex(w => w.Equals(cur.Trim(), StringComparison.OrdinalIgnoreCase));
+		if (at < 0) {
+			words.Insert(0, cur ?? "");
+			at = 0;
+		}
+		var box = new ComboBox { ItemsSource = words, SelectedIndex = at, VerticalAlignment = VerticalAlignment.Center };
+		var had = a_obj[a_key]?.DeepClone();
+		box.SelectionChanged += (_, _) => Changed();
+		a_apply.Add(() => {
+			// (the line it was drawn with: as the setup holds it, letter by letter)
+			if (box.SelectedIndex == at && had != null) {
+				a_obj[a_key] = had.DeepClone();
+			} else if (box.SelectedItem is string { Length: > 0 } word) {
+				a_obj[a_key] = word;
+			} else {
+				a_obj.Remove(a_key);
+			}
+			return null;
+		});
+		return box;
 	}
 
 	// A path as it was typed or pasted: the blanks round it taken off, and the quotes Explorer's "Copy as path" puts round it

@@ -58,7 +58,7 @@
   "AnvilLOD's page": "AnvilLOD 的页面",
   "Asking the tools' pages ...": "正在询问各工具的页面 ...",
   "Asks each tool's Mod Page (Nexus, GitHub) for the newest version - only when you press this.": "向每个工具的 Mod 页面 (Nexus、GitHub) 查询最新版本——仅在你按下此按钮时。",
-  "At most once a day, when the window opens, Tool Runner asks its download page which version is newest - nothing else is sent, and nothing is downloaded: the page opens in your browser when you choose.": "每天最多一次，在窗口打开时，Tool Runner 会向它的下载页面询问最新版本——不发送其他任何内容，也不下载任何内容：页面在你选择时在浏览器中打开。",
+  "At most once a day, when the window opens, Tool Runner asks its download page which version is newest - nothing else is sent, and nothing is downloaded until you press \"Download and install\".": "每天最多一次，在窗口打开时，Tool Runner 会向它的下载页面询问最新版本——不发送其他任何内容，在你按下“下载并安装”之前也不下载任何内容。",
   "BACKUPS": "备份",
   "Back up my saves before a game step": "在游戏内步骤前备份我的存档",
   "Backups": "备份",

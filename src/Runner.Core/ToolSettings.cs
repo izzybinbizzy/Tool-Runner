@@ -205,7 +205,7 @@ public static partial class ToolSettings
 	public static bool CanLearn(StepSettings a_s) => a_s.Str("executable") != null || IsFasterNgio(a_s);
 
 	// the grass step building its cache with FasterNGIO (its default way) and naming the program
-	public static bool IsFasterNgio(StepSettings a_s) => a_s.Str("executable") == null && (a_s.Str("by") ?? "fasterngio") == "fasterngio" && a_s.Str("fasterngio_exe") is { Length: > 0 };
+	public static bool IsFasterNgio(StepSettings a_s) => a_s.Str("executable") == null && Steps.GrassStep.ByFasterNgio(a_s) && a_s.Str("fasterngio_exe") is { Length: > 0 };
 
 	// where FasterNGIO keeps what its window was set to (its source: Platform::UserSettings::DefaultPath, "settings.ini" there)
 	public static string FasterNgioSettingsDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FasterNGIO");
