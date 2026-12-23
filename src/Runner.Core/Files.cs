@@ -622,6 +622,12 @@ public static partial class Files
 		return p.StartsWith(r, StringComparison.OrdinalIgnoreCase);
 	}
 
+	// The same file or folder, however each path leads to it (a junction, a link, a SUBST drive letter). Windows names a running
+	// program by the path it was started with: a Mod Organizer opened from its real folder was "another" one to a setup that
+	// reaches it through a link, and every start was refused for it
+	public static bool SamePlace(string a_a, string a_b) =>
+		SamePath(a_a, a_b) || FinalPath(a_a) is { } a && FinalPath(a_b) is { } b && SamePath(a, b);
+
 	public static bool SamePath(string a_a, string a_b) =>
 		!string.IsNullOrWhiteSpace(a_a) && !string.IsNullOrWhiteSpace(a_b) &&
 		string.Equals(Path.GetFullPath(a_a).TrimEnd('\\'), Path.GetFullPath(a_b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);

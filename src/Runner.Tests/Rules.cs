@@ -1117,4 +1117,36 @@ public static partial class Program
 			Files.DeleteDir(top);
 		}
 	}
+
+	// one Mod Organizer reached by two paths (a folder that is a link to where it really is) is one, and no reason to refuse a start
+	static void T_AModOrganizerBehindALinkIsTheSameOne()
+	{
+		using var f = new FakeMo2();
+		var linked = Path.Combine(f.Root, "a link to it");
+		Check(!Files.SamePlace(f.Exe, Path.Combine(f.Root, "Another", "ModOrganizer.exe")) && Files.SamePlace(f.Exe, f.Exe.ToUpperInvariant()), "one that is not there is another; the same path is the same");
+		var other = Path.Combine(f.Root, "Another MO2", "ModOrganizer.exe");
+		Directory.CreateDirectory(Path.GetDirectoryName(other)!);
+		File.Copy(f.Exe, other);
+		Equal(1, SystemChecks.OtherMo2([other], f.Exe).Count(), "a second one stops a start");
+		try {
+			Junction(linked, Path.GetDirectoryName(f.Exe)!);
+		} catch (IOException e) {
+			Console.WriteLine($"      (no junction could be made here: the link part is skipped - {e.Message})");
+			return;
+		}
+		var through = Path.Combine(linked, Path.GetFileName(f.Exe));
+		Check(File.Exists(through) && Files.SamePlace(through, f.Exe) && !Files.SamePath(through, f.Exe), "two paths, one file");
+		Equal(0, SystemChecks.OtherMo2([through], f.Exe).Count() + SystemChecks.OtherMo2([f.Exe], through).Count(), "either way round it is ours");
+		// a running one, started by the other path
+		File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), f.Exe, true);
+		using var open = Process.Start(new ProcessStartInfo(f.Exe) { Arguments = "/d /q /k", UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true })!;
+		try {
+			f.WriteSetup();
+			Check(new Mo2Control(Mo2Instance.Load(through, linked), "Test", RunLog.Null).Pids().Contains(open.Id), "and it is the run's to see and close");
+		} finally {
+			open.Kill();
+			open.WaitForExit();
+			Directory.Delete(linked);
+		}
+	}
 }

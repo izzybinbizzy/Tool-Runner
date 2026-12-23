@@ -178,7 +178,7 @@ public static class ToolFinder
 			using (p) {
 				return Procs.ExePath(p);
 			}
-		}).Any(p => p == null || Files.SamePath(p, a_mo2.Exe));
+		}).Any(p => p == null || Files.SamePlace(p, a_mo2.Exe));
 		if (running) {
 			throw new Mo2BusyException("close Mod Organizer first - it writes this list when it closes (one started as administrator counts too, its path cannot be read)");
 		}

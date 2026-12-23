@@ -165,7 +165,7 @@ public static partial class SystemChecks
 	public static IEnumerable<Issue> OtherMo2(IEnumerable<string> a_running, string a_ours)
 	{
 		var ours = Path.GetFullPath(a_ours);
-		var others = a_running.Select(Path.GetFullPath).Where(e => !e.Equals(ours, StringComparison.OrdinalIgnoreCase))
+		var others = a_running.Select(Path.GetFullPath).Where(e => !Files.SamePlace(e, ours))
 			.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 		if (others.Count > 0) {
 			// a second ModOrganizer.exe hands its request to the copy already open, so a tool could start in the wrong install

@@ -175,7 +175,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		var outList = new List<int>();
 		foreach (var p in Procs.ByImage("ModOrganizer.exe")) {
 			var exe = Procs.ExePath(p);
-			if (a_unreadable ? exe == null : exe != null && string.Equals(Path.GetFullPath(exe), want, StringComparison.OrdinalIgnoreCase)) {
+			if (a_unreadable ? exe == null : exe != null && Files.SamePlace(exe, want)) {
 				outList.Add(p.Id);
 			}
 			p.Dispose();
