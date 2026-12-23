@@ -1573,6 +1573,8 @@ public static class Runner
 		Files.TryDelete(Path.Combine(a_ctx.BackupFolder, TheirsFile));
 	}
 
+	static bool Same(Dictionary<string, char> a_was, KeyValuePair<string, char> a_now) => a_was.TryGetValue(a_now.Key, out var c) && c == a_now.Value;
+
 	public static void PutBack(RunContext a_ctx, Dictionary<string, byte[]>? a_snap)
 	{
 		// the run is over: Mod Organizer closes as after any run
@@ -1584,10 +1586,15 @@ public static class Runner
 		// undone by the put-back - except on the mods this run owns (its outputs and the mods it replaces), which it decides
 		var own = a_ctx.Journal.Added.Concat(a_ctx.Journal.Built).Concat(a_ctx.Journal.BuiltOff).Concat(a_ctx.Journal.Retire).Concat(a_ctx.Journal.ParkedMods)
 			.Concat(a_ctx.Journal.UsedOld.Select(u => u.Mod)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-		var theirs = a_ctx.Profile.ChangedByOthers().Where(p => !own.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
+		// (and not one that stands as it is put back to anyway: a put-back stopped between the mod list and the plugin list - one
+		// of them held open - left every mod the run had switched like that, and each read as switched by the player)
+		var cutOff = KeptTheirs(a_ctx);
+		var was = a_snap == null ? [] : Profile.StatesOf(a_snap);
+		var theirs = a_ctx.Profile.ChangedByOthers().Where(p => !own.Contains(p.Key) && (Kept(p.Key) || !Same(was, p))).ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
+		bool Kept(string a_mod) => cutOff?.Mods.Keys.Contains(a_mod, StringComparer.OrdinalIgnoreCase) == true;
 		// a put-back cut off after its lists went back (the program stopped) left the player's switches out of them: what it had
 		// kept comes back with them - what the player has changed since wins
-		if (KeptTheirs(a_ctx) is { } cutOff) {
+		if (cutOff != null) {
 			foreach (var (mod, state) in cutOff.Mods.Where(p => !own.Contains(p.Key))) {
 				theirs.TryAdd(mod, state);
 			}
@@ -1612,7 +1619,7 @@ public static class Runner
 			foreach (var m in a_ctx.Journal.BuiltOff) {
 				a_ctx.Profile.Added.Add(m);
 			}
-			var before = Profile.StatesOf(a_snap);
+			var before = was;
 			// a mod the player installed during the run keeps its line (its state is set again below)
 			foreach (var m in theirs.Keys.Where(m => !before.ContainsKey(m))) {
 				a_ctx.Profile.Added.Add(m);
@@ -1998,6 +2005,12 @@ public static class Runner
 				var found = ctx.Profile.ChangedByOthers();
 				foreach (var m in a_j.Added.Concat(a_j.Built).Concat(a_j.Retire).Concat(a_j.ParkedMods)) {
 					found.Remove(m);
+				}
+				// (one that stands as the undo puts it back is no change to keep: an older version's record read every mod the run
+				// had off for its tools as switched by the player)
+				var was = Profile.StatesOf(a_j.LoadSnapshot());
+				foreach (var p in found.Where(p => Same(was, p)).ToList()) {
+					found.Remove(p.Key);
 				}
 				a_j.UndoMarks = found.Count > 0 ? ctx.Profile.PluginMarks() : [];
 				a_j.UndoTheirs = found;
