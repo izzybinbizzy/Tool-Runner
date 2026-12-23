@@ -736,10 +736,14 @@ public sealed class ShaderStep : IStep
 			Compile(a_ctx, a_s, b, theirs);
 			if (b.Runs) {
 				Keep(a_ctx, all, c, st);
-			} else if (!a_ctx.Journal.BuiltOff.Contains(c.OutputMod, StringComparer.OrdinalIgnoreCase)) {
+			} else {
 				// built for a shader mod switched off in the profile: kept, its line in the mod list too, and left off
-				a_ctx.Journal.BuiltOff.Add(c.OutputMod);
-				a_ctx.Journal.Save();
+				a_ctx.Journal.SaveWith(() => {
+					if (!a_ctx.Journal.BuiltOff.Contains(c.OutputMod, StringComparer.OrdinalIgnoreCase)) {
+						a_ctx.Journal.BuiltOff.Add(c.OutputMod);
+					}
+					a_ctx.Replaced(c.OutputMod);
+				});
 			}
 			++built;
 		}
@@ -759,20 +763,21 @@ public sealed class ShaderStep : IStep
 	// one cache's files for the other's shader mod, and it throws the cache away
 	public static void Keep(RunContext a_ctx, List<Cache> a_all, Cache a_c, Dictionary<string, char> a_states)
 	{
-		// the cache that stood in overwrite before the run is replaced with it: brought back by a later failure in this step, it
-		// would win over the new cache's mod and the game would read the old one
-		foreach (var p in a_ctx.Journal.Parked.Where(p => p.Step == "shaders" && p.IsFolder && !p.PutBack)) {
-			p.Replaced = true;
-		}
-		a_ctx.Finished(a_c.OutputMod);
 		var others = a_all.Where(o => o != a_c && !o.OutputMod.Equals(a_c.OutputMod, StringComparison.OrdinalIgnoreCase) && a_states.TryGetValue(o.OutputMod, out var f) && f == '+')
 			.Select(o => o.OutputMod).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+		// (all of it on record in one write with the new cache itself: Finished)
+		a_ctx.Finished(a_c.OutputMod, () => {
+			// the cache that stood in overwrite before the run is replaced with it: brought back by a later failure in this step, it
+			// would win over the new cache's mod and the game would read the old one
+			foreach (var p in a_ctx.Journal.Parked.Where(p => p.Step == "shaders" && p.IsFolder && !p.PutBack)) {
+				p.Replaced = true;
+			}
+			a_ctx.Journal.Retire.AddRange(others.Where(m => !a_ctx.Journal.Retire.Contains(m, StringComparer.OrdinalIgnoreCase)));
+		});
 		if (others.Count == 0) {
 			return;
 		}
 		a_ctx.Log.Detail($"kept off from here: {string.Join(", ", others)} - the cache of a shader mod this profile does not run would be read in place of {a_c.OutputMod}");
-		a_ctx.Journal.Retire.AddRange(others.Where(m => !a_ctx.Journal.Retire.Contains(m, StringComparer.OrdinalIgnoreCase)));
-		a_ctx.Journal.Save();
 		a_ctx.Control.Close(null, a_ctx.Cancel);
 		a_ctx.Profile.SetMods([], others, a_ctx.Log);
 	}
@@ -1080,7 +1085,6 @@ public sealed class ShaderStep : IStep
 			StepKit.ParkMod(a_ctx, "shaders", c.OutputMod);
 			Files.MoveContents(owCache, Path.Combine(a_ctx.Mo2.ModDir(c.OutputMod), "ShaderCache"));
 			Files.DeleteDir(owCache);
-			StepKit.MarkReplaced(a_ctx, c.OutputMod);
 		}
 		// stamped against the profile as it is put back, the state the next freshness check reads - never the compile's own switches
 		// the cache is built and kept by now: a stamp that cannot be written only means it is built again next time

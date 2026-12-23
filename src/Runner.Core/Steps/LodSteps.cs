@@ -760,7 +760,7 @@ public sealed class DynDolodStep : DynDolodFamily
 			}
 		}
 		base.Run(a_ctx, a_s);
-		a_ctx.Journal.Retire.AddRange(a_s.List("replaces").Where(m => !a_ctx.Journal.Retire.Contains(m)));
+		a_ctx.PendingRetire.AddRange(a_s.List("replaces"));
 	}
 
 	// how long its plugins must stand unchanged before they count as saved, and how long the save may take (the offline tests
@@ -845,6 +845,6 @@ public sealed class AnvilLodStep : IStep
 			throw new StepFailedException($"{mod} came out with {n} file(s)");
 		}
 		a_ctx.SetAfter(mod);
-		a_ctx.Journal.Retire.AddRange(a_s.List("replaces").Where(m => !a_ctx.Journal.Retire.Contains(m)));
+		a_ctx.PendingRetire.AddRange(a_s.List("replaces"));
 	}
 }

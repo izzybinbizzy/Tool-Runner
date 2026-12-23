@@ -353,14 +353,6 @@ public static class StepKit
 		return kept.FirstOrDefault(k => k.Dir != "" && Files.IsUnder(k.Dir, full)).What;
 	}
 
-	// a mod's new output is complete: its parked old output stays in the backup and is never put back
-	public static void MarkReplaced(RunContext a_ctx, string a_mod)
-	{
-		foreach (var p in a_ctx.Journal.Parked.Where(p => p.Mod == a_mod && !p.Replaced && !p.PutBack)) {
-			p.Replaced = true;
-		}
-		a_ctx.Journal.Save();
-	}
 
 	// A tool's own output folder emptied (so the tool writes into an empty one); its old content to the backup.
 	// a_comesBackFor: the step whose failure brings the old content back. For a folder the PLAYER uses - the shader cache and

@@ -193,4 +193,29 @@ public static partial class Program
 		Equal(RunState.Restored, back.State, back.Verdict);
 		Equal(before, f.Text("modlist.txt"), "and after an undo");
 	}
+
+	// a step takes a rival's place for good only when it ends well: a fault after its tool's work brings the old output back, and
+	// the rival stays on with it - it used to be left off too, and the player had neither
+	static void T_ARivalGoesOffOnlyWithTheOutputThatReplacesIt()
+	{
+		foreach (var fails in new[] { true, false }) {
+			using var f = new FakeMo2();
+			StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+				WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp");
+				ctx.PendingRetire.Add("Replaced");
+				if (fails) {
+					throw new IOException("a file held after the tool's work");
+				}
+			}));
+			f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+			var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+			Equal(fails ? RunState.Failed : RunState.Finished, r.State, r.Verdict);
+			var p = ProfileOf(f);
+			Equal(fails, p.IsOn("Replaced"), "the rival");
+			Check(p.IsOn("Output A"), "the output is on either way");
+			Equal(!fails, File.Exists(Path.Combine(f.Mods, "Output A", "new.txt")), "the new one only when the step ended well");
+			var j = Journal.Load(r.Folder!);
+			Equal(fails ? "" : "Replaced", string.Join(",", j.Retire), "and so on record");
+		}
+	}
 }

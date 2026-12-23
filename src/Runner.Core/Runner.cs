@@ -1187,6 +1187,7 @@ public static class Runner
 			StepKit.PutFilesBack(a_ctx);
 			a_ctx.QuietFiles.Clear();
 			a_ctx.NotBuiltInto.Clear();
+			a_ctx.PendingRetire.Clear();
 			// overwrite could not even be listed before the step: nothing in it can be told as the step's, so nothing is moved
 			if (overwriteBefore != null) {
 				MoveNewOverwrite(a_ctx, overwriteBefore, stepBegan);
@@ -1197,26 +1198,28 @@ public static class Runner
 		// always is
 		var single = new StepSettings(a_s.Settings).OutputMod is { } om && !a_ctx.NotBuiltInto.Contains(om) ? om : null;
 		a_ctx.NotBuiltInto.Clear();
-		foreach (var m in new[] { single }.OfType<string>().Concat(a_ctx.PendingEnable)) {
-			StepKit.MarkReplaced(a_ctx, m);
-			if (!a_ctx.Journal.Built.Contains(m)) {
-				a_ctx.Journal.Built.Add(m);
-			}
-		}
-		foreach (var p in a_ctx.Journal.Parked.Where(p => p.Step == a_s.Key && !p.PutBack)) {
-			p.Replaced = true;
-		}
+		// All a finished step means - its outputs built, their old ones left in the backup, the mods it takes the place of off, the
+		// step done - goes on record in the ONE write below. In two, a crash between them left a new output that no record called
+		// this run's: never switched on, the old one never back, and the rival it takes the place of off as well.
 		// The step is done from here, and on record as done BEFORE Mod Organizer is closed to tick its output: a Stop (or a
 		// Mod Organizer that is busy) in those seconds ends the run with a step that finished - never one left "running" for
 		// good - and the put-back ticks what it built
-		r.State = StepState.Done;
-		r.Ended = DateTime.Now;
-		r.Activity = "";
-		r.Progress = null;
-		Crdw.StepEnded(a_ctx, true, Crdw.Writes(a_s.Key));
 		// what the run's watch has to say about this step's game (a message it closed that the run does not know)
 		a_ctx.AddWatchNotes();
-		a_ctx.Journal.Save();
+		a_ctx.Journal.SaveWith(() => {
+			var j = a_ctx.Journal;
+			j.Built.AddRange(new[] { single }.OfType<string>().Concat(a_ctx.PendingEnable).Where(m => !j.Built.Contains(m)).Distinct().ToList());
+			foreach (var p in j.Parked.Where(p => !p.PutBack && (p.Step == a_s.Key || p.Mod == single || a_ctx.PendingEnable.Contains(p.Mod)))) {
+				p.Replaced = true;
+			}
+			j.Retire.AddRange(a_ctx.PendingRetire.Where(m => !j.Retire.Contains(m)).Distinct().ToList());
+			r.State = StepState.Done;
+			r.Ended = DateTime.Now;
+			r.Activity = "";
+			r.Progress = null;
+			Crdw.StepEnded(a_ctx, true, Crdw.Writes(a_s.Key));
+		});
+		a_ctx.PendingRetire.Clear();
 		Measure(a_ctx, r);
 		a_ctx.Log.Say($"=== {StepCatalog.Name(a_s.Key)} done in {sw.Elapsed.TotalMinutes:0.0} min ===");
 		a_ctx.Log.Simple($"{StepCatalog.Name(a_s.Key)} finished in {sw.Elapsed.TotalMinutes:0.0} min");

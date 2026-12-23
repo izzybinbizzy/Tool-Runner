@@ -224,7 +224,7 @@ public abstract class LauncherStep : IStep
 		if (toolDir != null && Directory.Exists(toolDir)) {
 			// its files into the output mod; its own folder stays (empty, its meta.ini kept) - nothing in a mod folder is erased
 			Files.MoveContents(toolDir, a_ctx.Mo2.ModDir(mod), n => n.Equals("meta.ini", StringComparison.OrdinalIgnoreCase));
-			StepKit.MarkReplaced(a_ctx, tw!);
+
 			a_ctx.Log.Detail($"its files moved into {mod}");
 		}
 		var n = Files.CountFiles(a_ctx.Mo2.ModDir(mod));
@@ -932,7 +932,7 @@ public sealed class PandoraStep : IStep
 		if (own != null && !File.Exists(keepSettings)) {
 			Files.WriteAtomic(keepSettings, own);
 		}
-		a_ctx.Journal.Retire.AddRange(a_s.List("replaces").Where(m => !a_ctx.Journal.Retire.Contains(m)));
+		a_ctx.PendingRetire.AddRange(a_s.List("replaces"));
 		a_ctx.SetAfter(mod);
 	}
 }
@@ -1287,7 +1287,7 @@ public sealed class NemesisStep : IStep
 				StepKit.PutFilesBack(a_ctx, file);
 			}
 		}
-		a_ctx.Journal.Retire.AddRange(a_s.List("replaces").Where(m => !a_ctx.Journal.Retire.Contains(m)));
+		a_ctx.PendingRetire.AddRange(a_s.List("replaces"));
 		a_ctx.SetAfter(mod);
 	}
 }
