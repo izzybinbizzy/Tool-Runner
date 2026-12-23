@@ -8159,6 +8159,21 @@ public static class Program
 		Check(!Directory.Exists(there) && !Directory.Exists(own), "an empty one leaves nothing");
 	}
 
+	// a link is made whatever its path holds, and none is left where it leads nowhere
+	static void T_AJunctionTakesAnyPath()
+	{
+		using var f = new FakeMo2();
+		var odd = Directory.CreateDirectory(Path.Combine(f.Root, "a %TEMP% & b")).FullName;
+		var (to, link, none) = (Directory.CreateDirectory(Path.Combine(odd, "to")).FullName, Path.Combine(odd, "link"), Path.Combine(odd, "none"));
+		File.WriteAllText(Path.Combine(to, "x.txt"), "x");
+		Check(Files.Junction(link, to) && Files.IsLink(link), "the link is made");
+		Check(File.ReadAllText(Path.Combine(link, "x.txt")) == "x" && Files.SamePath(new DirectoryInfo(link).LinkTarget!, to), "and leads there");
+		Directory.Delete(link);
+		Check(File.Exists(Path.Combine(to, "x.txt")), "taken off, it leaves what it led to");
+		Check(!Files.Junction(none, Path.Combine(odd, "gone")) && !Directory.Exists(none), "one that leads nowhere is no link, and none is left");
+		Check(!Files.Junction(to, odd) && File.Exists(Path.Combine(to, "x.txt")) && !Files.IsLink(to), "a folder that holds something is never made one");
+	}
+
 	// a cache folder the player keeps on another disk through a link in Data stays that link, whatever a run starts
 	static void T_APlayersOwnLinkInDataStays()
 	{

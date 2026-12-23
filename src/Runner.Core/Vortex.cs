@@ -172,7 +172,7 @@ public sealed partial class Vortex
 		if (Directory.Exists(mods) && Files.IsLink(mods)) {
 			Directory.Delete(mods);
 		}
-		if (!Join(mods, staging)) {
+		if (!Files.Junction(mods, staging)) {
 			throw new StepFailedException($"the folder {mods} could not be joined to Vortex's mods in {staging}");
 		}
 	}
@@ -477,7 +477,7 @@ public sealed partial class Vortex
 				Directory.Delete(there, true);
 			}
 			Directory.CreateDirectory(Path.Combine(Overwrite, name));
-			if (!Join(there, Path.Combine(Overwrite, name))) {
+			if (!Files.Junction(there, Path.Combine(Overwrite, name))) {
 				// (its files are collected after the start all the same; the empty folder goes)
 				Unjoin(data);
 			}
@@ -629,13 +629,6 @@ public sealed partial class Vortex
 	// Data's folder of that name is the run's own link into the overwrite (one the player made is never touched)
 	bool Joined(string a_data, string a_name) => Path.Combine(a_data, a_name) is var link && Directory.Exists(link) && Files.IsLink(link) &&
 		new DirectoryInfo(link).LinkTarget is { } to && Files.SamePath(to, Path.Combine(Overwrite, a_name));
-
-	static bool Join(string a_link, string a_to)
-	{
-		using var p = Process.Start(new ProcessStartInfo("cmd.exe", $"/d /c mklink /J {Mo2Control.Quote(a_link)} {Mo2Control.Quote(a_to)}") {
-			UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true });
-		return p != null && p.WaitForExit(10_000) && p.ExitCode == 0;
-	}
 
 	[StructLayout(LayoutKind.Sequential)]
 	struct FileIds

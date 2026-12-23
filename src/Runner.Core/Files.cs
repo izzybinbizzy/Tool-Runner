@@ -406,6 +406,53 @@ public static partial class Files
 	[return: MarshalAs(UnmanagedType.Bool)]
 	private static partial bool CloseHandle(nint a_handle);
 
+	[LibraryImport("kernel32.dll", SetLastError = true)]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool DeviceIoControl(nint a_handle, uint a_code, byte[] a_in, int a_inSize, nint a_out, int a_outSize, out int a_returned, nint a_overlapped);
+
+	// A junction a_link that leads to the folder a_to, by Windows' own call: a command line would read a "%NAME%" in either path as a
+	// variable. False, with nothing left behind, when Windows makes none or none that can be gone through (a folder on a network drive)
+	public static bool Junction(string a_link, string a_to)
+	{
+		var to = Path.GetFullPath(a_to);
+		var (named, shown) = (System.Text.Encoding.Unicode.GetBytes(@"\??\" + to), System.Text.Encoding.Unicode.GetBytes(to));
+		// a mount point's data: its tag, the length of what follows the first 8 bytes, the two names' places and lengths, the names (each ends in a 0)
+		const int Head = 16;
+		var data = new byte[Head + named.Length + 2 + shown.Length + 2];
+		BitConverter.TryWriteBytes(data, 0xA0000003u);
+		BitConverter.TryWriteBytes(data.AsSpan(4), (ushort)(data.Length - 8));
+		BitConverter.TryWriteBytes(data.AsSpan(10), (ushort)named.Length);
+		BitConverter.TryWriteBytes(data.AsSpan(12), (ushort)(named.Length + 2));
+		BitConverter.TryWriteBytes(data.AsSpan(14), (ushort)shown.Length);
+		named.CopyTo(data, Head);
+		shown.CopyTo(data, Head + named.Length + 2);
+		var made = !Directory.Exists(a_link);
+		Directory.CreateDirectory(a_link);
+		const uint GenericWrite = 0x40000000, ShareAll = 7, OpenExisting = 3, BackupSemantics = 0x02000000, OpenReparsePoint = 0x00200000, SetReparsePoint = 0x000900A4;
+		var h = CreateFile(Path.GetFullPath(a_link), GenericWrite, ShareAll, 0, OpenExisting, BackupSemantics | OpenReparsePoint, 0);
+		var joined = false;
+		if (h != -1) {
+			try {
+				joined = DeviceIoControl(h, SetReparsePoint, data, data.Length, 0, 0, out _, 0);
+			} finally {
+				CloseHandle(h);
+			}
+		}
+		if (joined) {
+			try {
+				_ = Directory.EnumerateFileSystemEntries(a_link).Any();
+				return true;
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				// (made, but it leads nowhere Windows goes)
+			}
+		}
+		if (joined || made) {
+			// (the link or the empty folder alone)
+			Directory.Delete(a_link);
+		}
+		return false;
+	}
+
 	[DllImport("kernel32.dll", EntryPoint = "GetFinalPathNameByHandleW", CharSet = CharSet.Unicode, SetLastError = true)]
 	static extern uint GetFinalPathNameByHandle(nint a_handle, [Out] char[] a_path, uint a_length, uint a_flags);
 
