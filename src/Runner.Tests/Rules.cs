@@ -953,6 +953,11 @@ public static partial class Program
 		var made = SetupMaker.Make(f.Exe, f.Instance, "Test", "With shaders", f.Data);
 		Equal("Shaders Off > Shader Cache - Test - Shaders Off|Shaders On > Shader Cache - Test", string.Join("|", (made.StepSettings("shaders")?["caches"] as JsonArray ?? []).Select(c => $"{c!["shader_mod"]} > {c["output_mod"]}").Order()), "both, the ticked one under the plain name");
 
+		// what a shared copy leaves out is told by the step's name, never by its place in the file
+		var shared = SetupShare.Share(Setup.FromJson(new JsonObject { ["name"] = "Mine", ["steps"] = new JsonArray(new JsonObject { ["step"] = "texgen", ["settings"] = new JsonObject() },
+			new JsonObject { ["step"] = "dyndolod", ["settings"] = new JsonObject { ["preset"] = @"D:\DynDOLOD\mine.ini" } }) }), "1.0", []);
+		Check(shared.Removed.Contains($"a path of the sharing PC ({StepCatalog.Name("dyndolod")}: preset)"), string.Join(" | ", shared.Removed));
+
 		// AnvilLOD's check looks for DynDOLOD's folder, not only for its name
 		var tool = Path.Combine(f.Root, "AnvilLOD.exe");
 		File.WriteAllText(tool, "");

@@ -42,7 +42,9 @@ public static partial class SetupShare
 			}
 			root.Remove(key);
 		}
+		var before = removed.Count;
 		Scrub(root, "", removed);
+		NameSteps(root, removed, before);
 		// a PGPatcher settings set is a file beside the setup, not in it: the other player makes their own of that name
 		foreach (var set in a_setup.Steps.Where(s => s.Key == "pgpatcher").Select(s => new StepSettings(s.Settings).Str("settings")).OfType<string>()
 			         .Where(s => s.Trim() != "").Distinct(StringComparer.OrdinalIgnoreCase)) {
@@ -93,8 +95,22 @@ public static partial class SetupShare
 	{
 		var removed = new List<string>();
 		Scrub(a_root, "", removed, "the PC it came from");
+		NameSteps(a_root, removed, 0);
 		return removed;
 	}
+
+	// what went from a step's settings, by the step's name: "steps[1].settings.preset" told nobody which tool to look at
+	static void NameSteps(JsonObject a_root, List<string> a_removed, int a_from)
+	{
+		var steps = a_root["steps"] as JsonArray;
+		for (var i = a_from; i < a_removed.Count; ++i) {
+			a_removed[i] = InStep().Replace(a_removed[i], m => int.TryParse(m.Groups[1].Value, InvariantCulture, out var n) && n < steps?.Count && steps[n] is JsonObject step && Setup.Str(step, "step") is { } key
+				? $"({StepCatalog.Name(key)}: " : m.Value);
+		}
+	}
+
+	[GeneratedRegex(@"\(steps\[(\d+)\]\.(?:settings\.)?")]
+	private static partial Regex InStep();
 
 	// every string value that holds a path of this PC is taken out (a list keeps its other items); what went is named
 	static void Scrub(JsonNode a_node, string a_where, List<string> a_removed, string a_whose = "the sharing PC")
