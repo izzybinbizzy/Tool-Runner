@@ -150,7 +150,7 @@ public static class LastRuns
 
 	static string Took(Ran a_r) => a_r.Ended is { } e ? Minutes(Times.Between(a_r.Started, e)) : "";
 
-	static string Minutes(TimeSpan a_t) => a_t.TotalMinutes < 1 ? $"{Math.Max(1, (int)a_t.TotalSeconds)} s" : Times.HoursAndMinutes(a_t);
+	static string Minutes(TimeSpan a_t) => a_t.TotalMinutes < 1 ? $"{Math.Max(1, a_t.TotalSeconds):0} s" : Times.HoursAndMinutes(a_t);
 
 	// "5 added, 3 ticked, 1 moved" off the change texts
 	public static string Counted(IEnumerable<(string Mod, string What)> a_changes) =>
