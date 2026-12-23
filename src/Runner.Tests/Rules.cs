@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json.Nodes;
 using ToolRunner;
@@ -690,6 +691,55 @@ public static partial class Program
 			Equal(at, File.GetLastWriteTimeUtc(ini), "its date");
 			Equal(locked, File.GetAttributes(ini).HasFlag(FileAttributes.ReadOnly), "its mark");
 			File.SetAttributes(ini, FileAttributes.Normal);
+		}
+	}
+
+	// A tool that is over in a moment - a modder's small patcher - is seen, held and judged by its exit code. Looked for twice
+	// a second it was missed, and a run waited three minutes for a program that had done its work long before
+	static void T_AToolThatIsOverInAMomentIsSeen()
+	{
+		using var f = new FakeMo2();
+		// (Windows' own command processor stands in for Mod Organizer: what counts is that a process of that path starts the tool)
+		var system = Environment.SystemDirectory;
+		File.Copy(Path.Combine(system, "cmd.exe"), f.Exe, true);
+		var image = $"moment{Environment.ProcessId}.exe";
+		var tool = Path.Combine(f.Root, "tool", image);
+		Directory.CreateDirectory(Path.GetDirectoryName(tool)!);
+		File.Copy(Path.Combine(system, "cmd.exe"), tool);
+		var started = new List<Process>();
+		var says = "exit 7";
+		var control = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
+			RunningProbe = () => true, ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
+			Launch = (_, _) => {
+				if (says == "") {
+					return Environment.ProcessId;
+				}
+				var p = Process.Start(new ProcessStartInfo(f.Exe) { ArgumentList = { "/d", "/c", $"cd /d {Path.GetDirectoryName(tool)} & {image} /d /c {says} & ping -n 5 127.0.0.1 > nul" }, UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(tool)! })!;
+				started.Add(p);
+				return p.Id;
+			},
+		};
+		var quiet = Mo2Control.ReadyQuiet;
+		try {
+			Mo2Control.ReadyQuiet = TimeSpan.Zero;
+			var sw = Stopwatch.StartNew();
+			using (var p = control.RunThrough(tool, image, null, () => false, null, true, default)) {
+				Check(p != null && p.WaitForExit(20000), "it is handed back, whether it has ended by then or is about to");
+				Equal(7, p!.ExitCode, "with its exit code");
+			}
+			Check(sw.Elapsed < TimeSpan.FromMinutes(1), $"within moments, never after the three minutes a start is given: {sw.Elapsed}");
+			// not one look saw it: its work tells
+			says = "";
+			Equal<Process?>(null, control.RunThrough(tool, image, null, () => true, null, true, default), "it came and went, and its work is there");
+			var none = Thrown<StepFailedException>(() => control.RunThrough(tool, image, null, () => false, TimeSpan.FromSeconds(1), true, default)?.Dispose(), "one that never came");
+			Check(none.Message.Contains("did not start within", StringComparison.Ordinal), none.Message);
+		} finally {
+			Mo2Control.ReadyQuiet = quiet;
+			control.ReleaseOwned();
+			foreach (var p in started) {
+				Procs.End(p);
+				p.Dispose();
+			}
 		}
 	}
 }

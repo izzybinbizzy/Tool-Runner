@@ -326,6 +326,20 @@ public static partial class Procs
 		return outList;
 	}
 
+	// the same, each with its parent's number
+	public static List<(int Pid, int Parent)> Of(string a_image)
+	{
+		var want = Path.GetFileNameWithoutExtension(a_image);
+		var outList = new List<(int, int)>();
+		Walk((pid, parent, image) => {
+			if (Is(image, want)) {
+				outList.Add((pid, parent));
+			}
+			return true;
+		});
+		return outList;
+	}
+
 	public static bool Running(string a_image)
 	{
 		var want = Path.GetFileNameWithoutExtension(a_image);

@@ -269,14 +269,24 @@ public sealed class AddOnStep(string a_key) : IStep
 		StepKit.EnsureOutput(a_ctx, output);
 		// a tool told to write into its output mod rewrites its file where it stands
 		StepKit.KeepInPlace(a_ctx, output, addOn.Makes);
+		var made = addOn.Makes == null ? null : Path.Combine(a_ctx.Mo2.ModDir(output), addOn.Makes);
+		var askedAt = DateTime.UtcNow;
 		try {
-			using var proc = a_ctx.Control.RunExecutable(addOn.ProgramPath, image, addOn.Arguments == "" ? null : addOn.Arguments, a_ctx.Cancel, null, true);
+			// (one that has done its work before anyone looks is told by that work: AddOns.Collect judges it as ever)
+			var proc = a_ctx.Control.RunThrough(addOn.ProgramPath, image, addOn.Arguments == "" ? null : addOn.Arguments,
+				() => Fresh(a_ctx, before).Count > 0 || (made != null && File.Exists(made) && File.GetLastWriteTimeUtc(made) >= askedAt), null, true, a_ctx.Cancel);
 			// it runs: Windows holds its file from here
 			held.Dispose();
 			a_ctx.Activity(Key, addOn.Name + " is working");
-			Waits.Tool(a_ctx, Key, proc, a_s.Deadline(addOn.Minutes), () => proc.HasExited ? Waits.Poll.Done : Waits.Poll.Wait);
-			if (proc.HasExited && proc.ExitCode != 0) {
-				throw new StepFailedException($"{addOn.Name} ended with the code {proc.ExitCode}");
+			// a program of the add-on's that its first one started goes on after it: the work is over when the last has ended
+			var clock = AwakeClock.StartNew();
+			while (proc != null) {
+				using var now = proc;
+				Waits.Tool(a_ctx, Key, now, a_s.Deadline(addOn.Minutes), () => now.HasExited ? Waits.Poll.Done : Waits.Poll.Wait, a_clock: clock);
+				if (now.HasExited && now.ExitCode != 0) {
+					throw new StepFailedException($"{addOn.Name} ended with the code {now.ExitCode}");
+				}
+				proc = StillWorking(a_ctx, addOn);
 			}
 		} finally {
 			StepKit.CloseTool(a_ctx, image);
@@ -285,14 +295,41 @@ public sealed class AddOnStep(string a_key) : IStep
 		a_ctx.SetAfter(output);
 	}
 
+	// A program out of the add-on's own mod that this run's start of it left running (a launcher that hands over and ends), held;
+	// null: none. Anything else a tool opens - the player's browser on a page, an editor on a log - is not waited for
+	static Process? StillWorking(RunContext a_ctx, AddOn a_addOn)
+	{
+		a_ctx.Control.Started.Sweep();
+		foreach (var pid in a_ctx.Control.Started.Owned()) {
+			Process? p = null;
+			try {
+				p = Process.GetProcessById(pid);
+				_ = p.SafeHandle;
+				if (!p.HasExited && Procs.ExePath(p) is { } exe && Files.IsUnder(exe, a_addOn.ModDir)) {
+					a_ctx.Log.Detail($"{Path.GetFileName(exe)} (process {pid}), which it started, is still working");
+					return p;
+				}
+			} catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) {
+				// (it has ended meanwhile, or is not to be looked into)
+			}
+			p?.Dispose();
+		}
+		return null;
+	}
+
+	// the files in overwrite that are new or changed since a_before (overwrite\Root is Root Builder's, whatever ran)
+	static List<string> Fresh(RunContext a_ctx, IReadOnlyDictionary<string, DateTime> a_before)
+	{
+		var root = Path.Combine(a_ctx.Mo2.OverwriteDir, "Root");
+		return Runner.OverwriteFiles(a_ctx).Where(n => (!a_before.TryGetValue(n.Key, out var t) || t != n.Value) && !Files.IsUnder(n.Key, root)).Select(n => n.Key).ToList();
+	}
+
 	// what the tool wrote into overwrite, each file at its own place in the output mod; a tool that wrote nothing, or not the file it promised, failed.
 	// Returns whether the output mod now holds what the tool made
 	public static bool Collect(RunContext a_ctx, string a_step, string a_mod, string? a_makes, IReadOnlyDictionary<string, DateTime> a_before, bool a_nothingIsFine = false)
 	{
 		var ow = a_ctx.Mo2.OverwriteDir;
-		// overwrite\Root is Root Builder's, whatever ran
-		var root = Path.Combine(ow, "Root");
-		var fresh = Runner.OverwriteFiles(a_ctx).Where(n => (!a_before.TryGetValue(n.Key, out var t) || t != n.Value) && !Files.IsUnder(n.Key, root)).Select(n => n.Key).ToList();
+		var fresh = Fresh(a_ctx, a_before);
 		if (fresh.Count == 0) {
 			// a tool told to write into the output mod itself: Mod Organizer's virtual folder passes that through
 			if (a_makes != null && a_ctx.Journal.Step(a_step)?.Started is { } since && Path.Combine(a_ctx.Mo2.ModDir(a_mod), a_makes) is var inMod && File.Exists(inMod) && File.GetLastWriteTimeUtc(inMod) >= since.ToUniversalTime()) {

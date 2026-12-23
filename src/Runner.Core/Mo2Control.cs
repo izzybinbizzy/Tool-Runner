@@ -1095,8 +1095,24 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	static string Trim(string a_s) => a_s.Length > 200 ? a_s[..200] + " ..." : a_s;
 
 	// run one of MO2's executables through the running instance; returns the tool's process once it exists
+	public Process RunExecutable(string a_title, string a_image, string? a_args, CancellationToken a_ct, TimeSpan? a_startTimeout = null)
+	{
+		var tool = RunThrough(a_title, a_image, a_args, null, a_startTimeout, false, a_ct);
+		return tool ?? throw EndedAtOnce(a_image);
+	}
+
+	// how often a tool just asked for is looked for (one walk of Windows' process list), and how long one that has ended is
+	// given to come back under another number (a launcher that starts itself again)
+	static readonly TimeSpan Glance = TimeSpan.FromMilliseconds(30);
+	static readonly TimeSpan ComesBack = TimeSpan.FromSeconds(2);
+
+	// The same for a tool that may have done its work before anyone looks: a small patcher is over in a tenth of a second. Looked
+	// for twice a second it was never seen, and the run gave it up after three minutes as "did not start", its work thrown
+	// away. It is held from the moment it is listed, so its exit code can be read after it has ended.
+	// a_made: the tool's own work is there. With it, one that has ended is handed back like any other, and null means that it
+	// came and went between two looks and left its work. Without it, a tool that has ended at once is a failure, said so
 	// a_byPath: a_title is the program's own path, for one that is in no Executables list (an add-on's)
-	public Process RunExecutable(string a_title, string a_image, string? a_args, CancellationToken a_ct, TimeSpan? a_startTimeout = null, bool a_byPath = false)
+	public Process? RunThrough(string a_title, string a_image, string? a_args, Func<bool>? a_made, TimeSpan? a_startTimeout, bool a_byPath, CancellationToken a_ct)
 	{
 		Start(a_ct);
 		var old = Procs.Pids(a_image).ToHashSet();
@@ -1115,8 +1131,37 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		// a new process of the tool's name that Mod Organizer did not start (the player's own copy, started in the same moment): never
 		// taken for the tool, so it is never closed or ended by this run - named if the tool itself never comes
 		var untraced = new HashSet<int>();
+		// each new process of the tool's name, held from the look that found it; Ours: Mod Organizer started it, or one of these did
+		var held = new Dictionary<int, (Process Process, bool Ours)>();
+		var glanced = new HashSet<int>();
+		long? endedAt = null, madeAt = null;
+		bool Look()
+		{
+			var came = false;
+			foreach (var (id, parent) in Procs.Of(a_image).Where(p => !old.Contains(p.Pid) && glanced.Add(p.Pid))) {
+				try {
+					var p = Process.GetProcessById(id);
+					try {
+						_ = p.SafeHandle;
+					} catch {
+						p.Dispose();
+						throw;
+					}
+					var ours = Pids().Contains(parent) || held.TryGetValue(parent, out var by) && by.Ours || IsMo2s(id);
+					held[id] = (p, ours);
+					if (ours) {
+						Ours(id);
+						came = true;
+					}
+				} catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) {
+					// (gone already, or not to be held by this user: the slower look below tells what it can)
+				}
+			}
+			return came;
+		}
 		int Watch()
 		{
+			Look();
 			try {
 				// a child of Mod Organizer, and any new copy of Mod Organizer itself whoever started it (the helper it runs for a
 				// program it cannot start directly lived 3 s and was missed by the parent test alone)
@@ -1131,11 +1176,25 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			}
 			// only a process Mod Organizer started (or one hooked into its virtual folder) is the tool: "this run's" is what lets
 			// the run close it, and end it at a Stop
-			return FreshPid(a_image, old, Traced);
+			if (FreshPid(a_image, old, Traced) is var live && live != 0) {
+				endedAt = null;
+				return live;
+			}
+			// every one that came has ended: the last of them is the tool, once none has come back in its place
+			if (held.LastOrDefault(h => h.Value.Ours) is { Value.Process: not null } last) {
+				endedAt ??= Environment.TickCount64;
+				return Environment.TickCount64 - endedAt >= ComesBack.TotalMilliseconds ? last.Key : 0;
+			}
+			// none was seen, none of its name runs, and its work is there (and still is at a later look)
+			if (a_made != null && glanced.Count == 0 && untraced.Count == 0 && a_made()) {
+				madeAt ??= Environment.TickCount64;
+				return Environment.TickCount64 - madeAt >= ComesBack.TotalMilliseconds ? OnlyItsWork : 0;
+			}
+			return 0;
 		}
 		bool Traced(int a_pid)
 		{
-			if (IsMo2s(a_pid)) {
+			if (held.TryGetValue(a_pid, out var h) && h.Ours || IsMo2s(a_pid)) {
 				untraced.Remove(a_pid);
 				return true;
 			}
@@ -1143,13 +1202,44 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			return false;
 		}
 		var startLimit = StartLimit(a_startTimeout ?? TimeSpan.FromMinutes(3));
-		var pid = LaunchTool(cmd, Watch, startLimit, a_ct) ?? throw new StepFailedException(
-			$"{a_image} did not start within {startLimit.TotalMinutes:0} minutes - is MO2's executable \"{a_title}\" right?" +
-			(untraced.Count > 0 ? $" (a new {a_image} did start - process {string.Join(", ", untraced)} - but not through Mod Organizer: it is left alone)" : "") +
-			WhatMo2Said(a_title, a_image, logAt) + KeepEvidence(a_title, logAt, asked, started));
-		_log.Detail($"{a_image} started through Mod Organizer (process {pid})");
-		Ours(pid);
-		return Open(pid, a_image);
+		Process? tool = null;
+		try {
+			var pid = LaunchTool(cmd, Watch, startLimit, a_ct, Look) ?? throw new StepFailedException(
+				$"{a_image} did not start within {startLimit.TotalMinutes:0} minutes - is MO2's executable \"{a_title}\" right?" +
+				(untraced.Count > 0 ? $" (a new {a_image} did start - process {string.Join(", ", untraced)} - but not through Mod Organizer: it is left alone)" : "") +
+				WhatMo2Said(a_title, a_image, logAt) + KeepEvidence(a_title, logAt, asked, started));
+			if (pid == OnlyItsWork) {
+				_log.Detail($"{a_image} was over before it could be looked at; what it wrote is there");
+				return null;
+			}
+			_log.Detail($"{a_image} started through Mod Organizer (process {pid})");
+			Ours(pid);
+			if (!held.TryGetValue(pid, out var h)) {
+				return Open(pid, a_image);
+			}
+			if (a_made == null && h.Process.HasExited) {
+				throw EndedAtOnce(a_image, h.Process);
+			}
+			return tool = h.Process;
+		} finally {
+			// (the holds go, all but the tool's own)
+			foreach (var (p, _) in held.Values.Where(h => h.Process != tool)) {
+				p.Dispose();
+			}
+		}
+	}
+
+	// what LaunchTool hands back for a tool no look has seen and whose work is there (never a process's number)
+	const int OnlyItsWork = -1;
+
+	static StepFailedException EndedAtOnce(string a_what, Process? a_p = null)
+	{
+		var code = 0;
+		try {
+			code = a_p?.ExitCode ?? 0;
+		} catch (InvalidOperationException) {
+		}
+		return new($"{a_what} started and ended at once - start it yourself once to see what it says" + (code == 0 ? "" : $" (it ended with the code {code})"));
 	}
 
 	// A process just seen starting, held for the step. One that ended in the moment between (a missing DLL, a console tool that
@@ -1163,7 +1253,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		try {
 			p = Process.GetProcessById(a_pid);
 		} catch (ArgumentException) {
-			throw new StepFailedException($"{a_what} started and ended at once - start it yourself once to see what it says");
+			throw EndedAtOnce(a_what);
 		}
 		bool ended;
 		try {
@@ -1176,8 +1266,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			ended = true;
 		}
 		if (ended) {
+			var why = EndedAtOnce(a_what, p);
 			p.Dispose();
-			throw new StepFailedException($"{a_what} started and ended at once - start it yourself once to see what it says");
+			throw why;
 		}
 		return p;
 	}
@@ -1334,7 +1425,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 	}
 
-	public int? LaunchTool(string a_cmd, Func<int> a_freshPid, TimeSpan a_limit, CancellationToken a_ct)
+	// a_look: a quick look for the tool between two whole ones; true ends the pause
+	public int? LaunchTool(string a_cmd, Func<int> a_freshPid, TimeSpan a_limit, CancellationToken a_ct, Func<bool>? a_look = null)
 	{
 		for (var attempt = 0; attempt < 3; ++attempt) {
 			WaitReady(a_ct);
@@ -1362,7 +1454,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				if (a_ct.IsCancellationRequested) {
 					// a Stop while the start was on its way: a tool Mod Organizer has started meanwhile is the run's all the same -
 					// put on its record, so the Stop ends it and nothing of it holds Mod Organizer (and the put-back) open
-					if (a_freshPid() is var came && came != 0) {
+					if (a_freshPid() is var came && came > 0) {
 						Ours(came);
 					}
 					a_ct.ThrowIfCancellationRequested();
@@ -1370,8 +1462,14 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				if (a_freshPid() is var pid && pid != 0) {
 					return pid;
 				}
+				a_look?.Invoke();
 				lost = (ReadyProbe ?? ReadNow)().Box?.Contains(SecondaryBox, StringComparison.OrdinalIgnoreCase) == true;
-				a_ct.WaitHandle.WaitOne(Poll);
+				if (a_look == null) {
+					a_ct.WaitHandle.WaitOne(Poll);
+				} else {
+					for (var w = Stopwatch.StartNew(); !a_look() && w.Elapsed < Poll && !a_ct.WaitHandle.WaitOne(Glance);) {
+					}
+				}
 			}
 			if (!lost) {
 				return null;

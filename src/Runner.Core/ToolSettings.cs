@@ -913,7 +913,14 @@ public static partial class ToolSettings
 			if (toWrite.Count > 0) {
 				profile.SetMods(toWrite, [], a_log);
 			}
-			using var proc = title != null ? control.RunExecutable(title, image, null, a_ct, TimeSpan.FromMinutes(5)) : Mo2Control.Open(OpenFasterNgio(control, window, a_ct), image);
+			System.Diagnostics.Process Opened()
+			{
+				if (title != null) {
+					return control.RunExecutable(title, image, null, a_ct, TimeSpan.FromMinutes(5));
+				}
+				return Mo2Control.Open(OpenFasterNgio(control, window, a_ct), image);
+			}
+			using var proc = Opened();
 			started = true;
 			a_log.Say($"{tool} is open - set it up as you want it, save, and close it");
 			a_opened?.Invoke();
