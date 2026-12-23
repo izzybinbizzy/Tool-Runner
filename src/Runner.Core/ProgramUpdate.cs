@@ -354,7 +354,12 @@ public static class ProgramUpdate
 					}
 				}
 			}
-			foreach (var fresh in written.ToList()) {
+			// On record before the first file is touched: a power cut from here on leaves files set aside and files only written,
+			// and the next start clears them - or, where a file's old copy is all there is of it, gives it its name back (CleanUp).
+			// The program itself goes last, so the moment it has no file of its name is the very end of it
+			var plan = written.OrderBy(f => Path.GetFileName(f).Equals(ProgramFile + NewMark, StringComparison.OrdinalIgnoreCase)).ToList();
+			Note(a_dataDir, new Installed(plan.Select(f => f[..^NewMark.Length]).Where(System.IO.File.Exists).Select(OldName).ToList(), a_zip, plan));
+			foreach (var fresh in plan) {
 				var file = fresh[..^NewMark.Length];
 				string? old = null;
 				if (System.IO.File.Exists(file)) {
@@ -388,13 +393,17 @@ public static class ProgramUpdate
 			}
 			throw;
 		}
+		return Path.Combine(a_programDir, ProgramFile);
+	}
+
+	static void Note(string a_dataDir, Installed a_what)
+	{
 		try {
 			Directory.CreateDirectory(UpdatesDir(a_dataDir));
-			Files.WriteAtomic(Record(a_dataDir), JsonSerializer.Serialize(new Installed(swapped.Select(s => s.Old).OfType<string>().ToList(), a_zip)));
+			Files.WriteAtomic(Record(a_dataDir), JsonSerializer.Serialize(a_what));
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			// not on record: the files set aside stay beside the program until the player removes them
 		}
-		return Path.Combine(a_programDir, ProgramFile);
 	}
 
 	// the file at a_there holds exactly what the zip's entry does
@@ -414,11 +423,15 @@ public static class ProgramUpdate
 	}
 
 	// the program's own folder: it holds the program, or it is the Fonts folder of one that does
-	static bool Ours(string a_dir) => System.IO.File.Exists(Path.Combine(a_dir, ProgramFile)) ||
-		(Path.GetFileName(a_dir).Equals(FontsFolder, StringComparison.OrdinalIgnoreCase) && Path.GetDirectoryName(a_dir) is { Length: > 0 } above && System.IO.File.Exists(Path.Combine(above, ProgramFile)));
+	// (also with the program itself only set aside: an install cut off at its last step)
+	static bool Ours(string a_dir)
+	{
+		static bool Holds(string a_d) => System.IO.File.Exists(Path.Combine(a_d, ProgramFile)) || System.IO.File.Exists(OldName(Path.Combine(a_d, ProgramFile)));
+		return Holds(a_dir) || (Path.GetFileName(a_dir).Equals(FontsFolder, StringComparison.OrdinalIgnoreCase) && Path.GetDirectoryName(a_dir) is { Length: > 0 } above && Holds(above));
+	}
 
-	// what an install set aside and took its files from
-	public sealed record Installed(List<string> Old, string Zip);
+	// what an install set aside, took its files from, and wrote beside their places
+	public sealed record Installed(List<string> Old, string Zip, List<string>? New = null);
 
 	// After an install, at the next start: the files it set aside and its download are removed. One that will not go yet (the
 	// old program still ending) stays on record for the start after. Under the lock Install takes: an install begun in the same
@@ -445,10 +458,23 @@ public static class ProgramUpdate
 		var left = (was.Old ?? []).Where(f => f != null && Path.GetFileNameWithoutExtension(f).EndsWith(" (old)", StringComparison.Ordinal) &&
 			Path.GetDirectoryName(f) is { Length: > 0 } dir && Ours(dir)).ToList();
 		foreach (var f in left.ToList()) {
-			TryDelete(f);
+			// (an install cut off between setting a file aside and putting the new one in its place: what was set aside is all
+			// there is of it, and goes back under its name)
+			var its = Path.Combine(Path.GetDirectoryName(f)!, Path.GetFileNameWithoutExtension(f)[..^" (old)".Length] + Path.GetExtension(f));
+			if (System.IO.File.Exists(its)) {
+				TryDelete(f);
+			} else if (System.IO.File.Exists(f)) {
+				try {
+					System.IO.File.Move(f, its);
+				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				}
+			}
 			if (!System.IO.File.Exists(f)) {
 				left.Remove(f);
 			}
+		}
+		foreach (var f in (was.New ?? []).Where(f => f != null && f.EndsWith(NewMark, StringComparison.Ordinal) && Path.GetDirectoryName(f) is { Length: > 0 } dir && Ours(dir))) {
+			TryDelete(f);
 		}
 		if (Files.IsUnder(was.Zip, UpdatesDir(a_dataDir))) {
 			TryDelete(was.Zip);

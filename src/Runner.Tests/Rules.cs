@@ -334,4 +334,36 @@ public static partial class Program
 			Check(was.AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(f.ProfileDir, name))), name + " is byte for byte as before the run");
 		}
 	}
+
+	// the power cut off in the middle of installing a new version, at its worst moment: the program has no file of its own name.
+	// The next start (from the copy set aside) gives it back, and clears what else the install left
+	static void T_AnInstallCutOffIsPutRight()
+	{
+		var top = Path.Combine(Path.GetTempPath(), "Tool Runner tests", "install cut " + Guid.NewGuid().ToString("N")[..8]);
+		var (program, data) = (Path.Combine(top, "program"), Path.Combine(top, "data"));
+		var fonts = Path.Combine(program, "Fonts");
+		Directory.CreateDirectory(fonts);
+		Directory.CreateDirectory(ProgramUpdate.UpdatesDir(data));
+		try {
+			string At(string a_name) => Path.Combine(program, a_name);
+			File.WriteAllText(At("Tool Runner (old).exe"), "1.0");
+			File.WriteAllText(At("Tool Runner.exe.new"), "1.1");
+			File.WriteAllText(At("README (old).txt"), "readme 1.0");
+			File.WriteAllText(At("README.txt"), "readme 1.1");
+			File.WriteAllText(Path.Combine(fonts, "One (old).ttf"), "old drawing");
+			File.WriteAllText(Path.Combine(fonts, "One.ttf"), "new drawing");
+			File.WriteAllText(At("notes.new"), "the player's");
+			var zip = Path.Combine(ProgramUpdate.UpdatesDir(data), "Tool.Runner.1.1.zip");
+			File.WriteAllText(zip, "zip");
+			File.WriteAllText(Path.Combine(ProgramUpdate.UpdatesDir(data), "installed.json"), System.Text.Json.JsonSerializer.Serialize(new ProgramUpdate.Installed(
+				[At("README (old).txt"), Path.Combine(fonts, "One (old).ttf"), At("Tool Runner (old).exe")], zip, [At("README.txt.new"), Path.Combine(fonts, "One.ttf.new"), At("Tool Runner.exe.new")])));
+			ProgramUpdate.CleanUp(data);
+			Equal("README.txt,Tool Runner.exe,notes.new", string.Join(",", Directory.GetFiles(program).Select(Path.GetFileName).Order(StringComparer.Ordinal)), "the program under its own name, nothing half done beside it");
+			Equal("1.0", File.ReadAllText(At("Tool Runner.exe")), "the copy that was set aside is the program again");
+			Equal("One.ttf", string.Join(",", Directory.GetFiles(fonts).Select(Path.GetFileName)), "the fonts' folder too");
+			Check(!Directory.EnumerateFiles(ProgramUpdate.UpdatesDir(data)).Any(), "and nothing is left on record");
+		} finally {
+			Directory.Delete(top, true);
+		}
+	}
 }
