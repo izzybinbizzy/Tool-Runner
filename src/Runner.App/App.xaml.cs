@@ -43,7 +43,7 @@ public partial class App : Application
 	public static void LogCrash(Exception a_e)
 	{
 		try {
-			Files.AppendCapped(Path.Combine(AppPaths.Data, "crash.txt"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {a_e}\r\n\r\n", CrashNotesMost);
+			Files.AppendCapped(Path.Combine(AppPaths.Data, "crash.txt"), $"{DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", InvariantCulture)}  {a_e}\r\n\r\n", CrashNotesMost);
 		} catch (IOException) {
 		} catch (UnauthorizedAccessException) {
 		}

@@ -1093,7 +1093,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				// program it cannot start directly lived 3 s and was missed by the parent test alone)
 				var mo2 = Pids().ToHashSet();
 				foreach (var (child, parent) in Procs.Snapshot().Where(p => (mo2.Contains(p.Parent) || mo2.Contains(p.Pid)) && known.Add(p.Pid))) {
-					started.Add($"{DateTime.Now:HH:mm:ss.f}  {Procs.Image(child)} (process {child}, started by {parent})");
+					started.Add($"{DateTime.Now.ToString("HH:mm:ss.f", InvariantCulture)}  {Procs.Image(child)} (process {child}, started by {parent})");
 				}
 			} catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) {
 				if (started.Count == 0 || !started[^1].StartsWith('(')) {

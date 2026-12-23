@@ -157,7 +157,7 @@ public static class SetupFiles
 			}
 		}
 		if (runs.FirstOrDefault(j => j.Unfinished) is { } open) {
-			throw new InvalidOperationException($"the run of {open.Started:MMM d HH:mm} did not finish - put the profile back first (the window's banner), then rename the setup");
+			throw new InvalidOperationException($"the run of {open.Started.ToString("MMM d HH:mm", InvariantCulture)} did not finish - put the profile back first (the window's banner), then rename the setup");
 		}
 		var to = Path.Combine(dir, a_name.Trim() + ".json");
 		var learned = LearnedDir(a_file);
