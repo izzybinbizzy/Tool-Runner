@@ -174,6 +174,41 @@ public static partial class Program
 		Check(left.Count == 0, "a new look leaves these in the old one's color: " + string.Join(", ", left));
 	}
 
+	// Space on a step: a list keeps that key for its own choosing, so it reaches the window only when it is heard on its way down.
+	// Heard on its way up, as it was, it did nothing on a step that had been clicked
+	static void T_SpaceReachesTheStepsBeforeTheirList()
+	{
+		Exception? failed = null;
+		var t = new Thread(() => {
+			try {
+				var list = new System.Windows.Controls.ListBox();
+				var item = new System.Windows.Controls.ListBoxItem { Content = "a step" };
+				list.Items.Add(item);
+				var (down, up) = (0, 0);
+				list.PreviewKeyDown += (_, _) => ++down;
+				list.KeyDown += (_, _) => ++up;
+				using var source = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("a list nobody sees") { WindowStyle = 0 }) { RootVisual = list };
+				list.UpdateLayout();
+				foreach (var e in new[] { System.Windows.Input.Keyboard.PreviewKeyDownEvent, System.Windows.Input.Keyboard.KeyDownEvent }) {
+					item.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, source, 0, System.Windows.Input.Key.Space) { RoutedEvent = e });
+				}
+				Equal("1, 0", $"{down}, {up}", "heard on the way down, kept by the list on the way up");
+			} catch (Exception e) when (e is not OutOfMemoryException) {
+				failed = e;
+			}
+		});
+		t.SetApartmentState(ApartmentState.STA);
+		t.Start();
+		t.Join();
+		if (failed != null) {
+			throw new InvalidOperationException(failed.Message, failed);
+		}
+		var window = Path.Combine(Path.GetDirectoryName(SourceDir())!, "Runner.App", "MainWindow.xaml");
+		if (File.Exists(window)) {
+			Check(File.ReadAllText(window).Contains(" PreviewKeyDown=\"StepList_KeyDown\"", StringComparison.Ordinal), "the steps' list hears its keys on the way down");
+		}
+	}
+
 	// The grass cache's two ways, read one way everywhere: the step, its check, the preview and the tool's own window. Any word
 	// but the exact "fasterngio" used to start the game for hours, unsaid by the preview
 	static void T_TheGrassRouteIsReadOneWay()
