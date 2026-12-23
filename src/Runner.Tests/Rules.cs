@@ -1231,4 +1231,40 @@ public static partial class Program
 		j.Undone = true;
 		Check(Row(j, "Kept off") == null && Row(j, "Old outputs") == null, "neither once the run is undone");
 	}
+
+	// Two windows of the program, one file of what they remember: each puts in what it changed itself, and nothing of the
+	// other's goes back to how it stood when this one started
+	static void T_TwoWindowsKeepWhatEachRemembers()
+	{
+		using var f = new FakeMo2();
+		var kept = Path.Combine(f.Root, "window.json");
+		File.WriteAllText(kept, """{"test.theme":"light","test.width":640}""");
+		string Now() => string.Join(" ", JsonNode.Parse(File.ReadAllText(kept))!.AsObject().OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value}"));
+		ToolRunner.App.UiState.FileForTests = kept;
+		try {
+			Equal("light", ToolRunner.App.UiState.Text("test.theme"), "read at the start");
+			// (the other window)
+			File.WriteAllText(kept, """{"test.theme":"dark","test.width":640,"test.allowed":"abc"}""");
+			ToolRunner.App.UiState.Set("test.width", 800);
+			ToolRunner.App.UiState.Save();
+			Equal("test.allowed=abc test.theme=dark test.width=800", Now(), "its own change is in, the other window's stand");
+			Equal("dark", ToolRunner.App.UiState.Text("test.theme"), "and this window knows them from then on");
+			// a write that failed keeps its change for the next one
+			File.Delete(kept);
+			Directory.CreateDirectory(kept);
+			ToolRunner.App.UiState.Set("test.width", 900);
+			ToolRunner.App.UiState.Save();
+			Directory.Delete(kept);
+			File.WriteAllText(kept, """{"test.width":1}""");
+			ToolRunner.App.UiState.Save();
+			Equal("test.allowed=abc test.theme=dark test.width=900", Now(), "the change of the write that failed");
+			// a file that does not read is written whole
+			File.WriteAllText(kept, "{ not json");
+			ToolRunner.App.UiState.Set("test.width", 1000);
+			ToolRunner.App.UiState.Save();
+			Equal("test.allowed=abc test.theme=dark test.width=1000", Now(), "over a damaged one");
+		} finally {
+			ToolRunner.App.UiState.FileForTests = null;
+		}
+	}
 }
