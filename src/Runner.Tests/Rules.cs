@@ -549,4 +549,40 @@ public static partial class Program
 		Equal(2, Setup.Int(Setup.Load(f.SetupFile).Root, "keepBackups"), "and it is that one");
 		Check(Directory.GetFiles(copies).Any(c => File.ReadAllText(c) == "{ \"steps\": [ "), "the damaged file is kept with the copies");
 	}
+
+	// The disk takes no write to the run's record while an old output goes back (it is full), and the put-back is pressed again
+	// once it does: the output is in its mod. It used to be moved out again as "half-written", and the mod left empty under a
+	// verdict that said everything was as before
+	static void T_AnOutputGoesBackOnceThoughItsRecordCouldNotSaySo()
+	{
+		using var f = new FakeMo2();
+		var mod = Path.Combine(f.Mods, "Output A");
+		File.WriteAllText(Path.Combine(mod, "the old one.txt"), "old");
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+			StepKit.ParkMod(ctx, "landscapefixer", "Output A");
+			File.WriteAllText(Path.Combine(mod, "half.txt"), "half");
+			throw new InvalidOperationException("made to fail");
+		}));
+		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		// the record as it stood before anything went back, and the files as they stood then
+		var j = Journal.Load(r.Folder!);
+		var park = j.Parked.Single(p => p.Mod == "Output A");
+		(park.PutBack, park.Returning, j.NeedsRestore) = (false, false, true);
+		j.Save();
+		Directory.CreateDirectory(park.To);
+		foreach (var name in new[] { "OutA.esp", "the old one.txt" }) {
+			File.Move(Path.Combine(mod, name), Path.Combine(park.To, name));
+		}
+		File.WriteAllText(Path.Combine(mod, "half.txt"), "half");
+		using (new FileStream(j.File, FileMode.Open, FileAccess.Read, FileShare.Read)) {
+			Runner.Restore(Journal.Load(r.Folder!));
+			Check(File.Exists(Path.Combine(mod, "the old one.txt")), "it goes back though the record cannot say so");
+		}
+		Check(!Journal.Load(r.Folder!).Parked.Single(p => p.Mod == "Output A").PutBack, "(the record on disk is the old one)");
+		var again = Runner.Restore(Journal.Load(r.Folder!));
+		Equal(RunState.Restored, again.State, again.Verdict);
+		Equal("OutA.esp,meta.ini,the old one.txt", string.Join(",", Directory.GetFiles(mod).Select(Path.GetFileName).Order(StringComparer.Ordinal)), "and it is still there after the next put-back, the half-written one out");
+		Check(Journal.Load(r.Folder!).Parked.Single(p => p.Mod == "Output A").PutBack && !Directory.Exists(park.To + " (going back)"), "on record now, and nothing is left of the note");
+	}
 }

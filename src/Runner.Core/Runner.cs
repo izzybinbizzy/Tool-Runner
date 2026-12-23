@@ -1298,9 +1298,16 @@ public static class Runner
 		var failed = new List<string>();
 		foreach (var p in a_ctx.Journal.Parked.Where(p => (a_step == null || p.Step == a_step) && !p.Replaced && !p.PutBack && !p.Lost).Reverse()) {
 			try {
+				// A put-back whose beginning the record could not take (a full disk): the folder's own name says it instead, as a
+				// rename needs no room. Without it the next try took what this one had brought back for the step's half-written
+				// output, moved it out again and found nothing left to put back - the mod stood empty, and was said to be as it was
+				var goingBack = p.To + " (going back)";
+				if (Directory.Exists(goingBack)) {
+					p.Returning = true;
+				}
 				// Its copy in the backup is not there. On a drive that is gone it may come back with the drive: not put back, and
 				// asked again. In a backup that is there it was cleared away: nothing can bring it back
-				var gone = !Directory.Exists(p.To);
+				var gone = !Directory.Exists(p.To) && !Directory.Exists(goingBack);
 				if (gone && Path.GetPathRoot(Path.GetFullPath(p.To)) is { Length: > 0 } drive && !Directory.Exists(drive)) {
 					throw new IOException($"the backup's drive {drive} is not there");
 				}
@@ -1342,11 +1349,28 @@ public static class Runner
 					continue;
 				}
 				p.Returning = true;
-				a_ctx.Journal.TrySave();
-				Files.MoveContents(p.To, p.From);
+				if (!a_ctx.Journal.TrySave() && Directory.Exists(p.To) && !Directory.Exists(goingBack)) {
+					try {
+						Files.MoveDirectory(p.To, goingBack);
+					} catch (Exception) {
+						// neither can say it: nothing is moved, and the put-back stays on offer
+						p.Returning = false;
+						throw;
+					}
+				}
+				foreach (var there in new[] { p.To, goingBack }.Where(Directory.Exists)) {
+					Files.MoveContents(there, p.From);
+				}
 				p.PutBack = true;
 				// the move is made: a record the disk refuses right now is not a put-back that failed
-				a_ctx.Journal.TrySave();
+				// (the folder that says so goes only once the record does)
+				if (a_ctx.Journal.TrySave() && Directory.Exists(goingBack) && Files.CountFiles(goingBack) == 0) {
+					try {
+						Files.DeleteDir(goingBack);
+					} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+						// (an empty folder in the backup: it goes with it)
+					}
+				}
 				a_ctx.Log.Detail($"{p.Mod}: its old output put back");
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 				failed.Add(p.Mod);
