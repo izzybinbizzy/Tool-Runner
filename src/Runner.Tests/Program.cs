@@ -7699,7 +7699,8 @@ public static class Program
 				Plugins.Add((made, false));
 			}
 			File.WriteAllText(Manifest, new JsonObject { ["version"] = 1, ["deploymentMethod"] = Method,
-				["files"] = new JsonArray([.. now.Select(n => (JsonNode)new JsonObject { ["relPath"] = n.Key, ["source"] = n.Value, ["target"] = "" })]) }.ToJsonString());
+				["files"] = new JsonArray([.. now.Select(n => (JsonNode)new JsonObject { ["relPath"] = n.Key, ["source"] = n.Value, ["target"] = "",
+					["time"] = new DateTimeOffset(File.GetLastWriteTimeUtc(Path.Combine(GameData, n.Key))).ToUnixTimeMilliseconds() })]) }.ToJsonString());
 		}
 
 		// one file under two names: what is written through one is read through the other
@@ -8092,6 +8093,21 @@ public static class Program
 		Equal(0, v.Boxes.Count, "Vortex never had to ask: " + string.Join(" ", v.Boxes));
 		Check(File.ReadAllBytes(there).SequenceEqual(File.ReadAllBytes(Path.Combine(f.Mods, "Base Mod", "BaseMod.esp"))), "the mod's own file is deployed");
 		Equal("hours of work", File.ReadAllText(Path.Combine(v.Folder, "set aside", "BaseMod.esp")), "the edited one is kept");
+		// (a file copied into Data keeps the date it had, which can be older than the deploy)
+		File.Delete(there);
+		File.WriteAllText(there, "an older version");
+		File.SetLastWriteTimeUtc(there, new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc));
+		vortex.Push("Test", RunLog.Null, CancellationToken.None);
+		Equal("an older version", File.ReadAllText(Path.Combine(v.Folder, "set aside", "BaseMod (2).esp")), "and so is one older than the deploy");
+		// (a mod built anew leaves the old deployed file in Data, as it was deployed: nothing of the player's)
+		var own = Path.Combine(f.Mods, "Base Mod", "BaseMod.esp");
+		var built = File.ReadAllBytes(own);
+		File.Delete(own);
+		File.WriteAllBytes(own, [.. built, 0]);
+		vortex.Push("Test", RunLog.Null, CancellationToken.None);
+		Equal(built.Length + 1, File.ReadAllBytes(there).Length, "the mod's new file is deployed");
+		Equal(2, Files.Under(Path.Combine(v.Folder, "set aside")).Count(), "and the old deployed one is not kept");
+		Equal(0, v.Boxes.Count, "nothing for Vortex to ask in all of it");
 	}
 
 	// a tool set up in its own window: an earlier step's output is on while it is open, and Vortex holds what it held after it

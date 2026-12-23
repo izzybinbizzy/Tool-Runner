@@ -273,10 +273,14 @@ public sealed partial class Vortex
 			return;
 		}
 		var before = (JsonSerializer.Deserialize<List<string>>(Files.ReadShared(ChangedFile)) ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
-		var deployed = File.GetLastWriteTimeUtc(Path.Combine(DataOf(a_s), "vortex.deployment.json"));
+		var times = new Dictionary<string, DateTime?>(StringComparer.OrdinalIgnoreCase);
+		foreach (var (rel, _, at) in Record(a_s)) {
+			times[rel] = at;
+		}
+		var deploy = File.GetLastWriteTimeUtc(Path.Combine(DataOf(a_s), "vortex.deployment.json"));
 		foreach (var f in Unlevel(a_s).Where(f => !before.Contains(f.Rel))) {
-			// (one written since the last deploy may be the player's own edit, and stands nowhere else)
-			if (f.DataThere && File.GetLastWriteTimeUtc(f.InData) > deployed) {
+			// (another file than the one deployed may be the player's own, and stands nowhere else)
+			if (f.DataThere && Replaced(f.InData, times.GetValueOrDefault(f.Rel), deploy)) {
 				var kept = Files.FreeFile(Path.Combine(Folder, "set aside", f.Rel));
 				Directory.CreateDirectory(Path.GetDirectoryName(kept)!);
 				Files.Move(f.InData, kept);
@@ -289,6 +293,17 @@ public sealed partial class Vortex
 				PutLink(f.InData, f.Own);
 			}
 		}
+	}
+
+	// a file of Data is no longer the one Vortex deployed: Vortex's own test, its time against the recorded one (a link's time is
+	// its own and tells nothing). Without a recorded time, one written after the deploy
+	static bool Replaced(string a_file, DateTime? a_recorded, DateTime a_deploy)
+	{
+		var f = new FileInfo(a_file);
+		if (f.Attributes.HasFlag(FileAttributes.ReparsePoint)) {
+			return false;
+		}
+		return a_recorded is { } at ? (f.LastWriteTimeUtc - at).Duration() >= TimeSpan.FromSeconds(1) : f.LastWriteTimeUtc > a_deploy;
 	}
 
 	// (some mods ship files marked read-only, and Windows refuses to delete one)
@@ -566,6 +581,16 @@ public sealed partial class Vortex
 	static Dictionary<string, string> Deployed(State a_s)
 	{
 		var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		foreach (var (rel, own, _) in Record(a_s)) {
+			found[rel] = own;
+		}
+		return found;
+	}
+
+	// ... and when that file was written, in milliseconds since 1970 as Vortex keeps it
+	static List<(string Rel, string Own, DateTime? At)> Record(State a_s)
+	{
+		var found = new List<(string Rel, string Own, DateTime? At)>();
 		using var doc = Manifest(a_s);
 		if (doc == null) {
 			return found;
@@ -575,7 +600,9 @@ public sealed partial class Vortex
 				if (f.TryGetProperty("relPath", out var rel) && f.TryGetProperty("source", out var source) && rel.GetString() is { Length: > 0 } r && source.GetString() is { Length: > 0 } m) {
 					r = r.Replace('/', '\\');
 					var under = f.TryGetProperty("target", out var target) ? target.GetString() ?? "" : "";
-					found[Path.Combine(under, r)] = Path.Combine(a_s.Staging, m, r);
+					var at = f.TryGetProperty("time", out var time) && time.ValueKind == JsonValueKind.Number && time.TryGetDouble(out var ms) && ms is > 0 and < 253402300799000 ?
+						DateTime.UnixEpoch.AddMilliseconds(ms) : (DateTime?)null;
+					found.Add((Path.Combine(under, r), Path.Combine(a_s.Staging, m, r), at));
 				}
 			}
 		}
