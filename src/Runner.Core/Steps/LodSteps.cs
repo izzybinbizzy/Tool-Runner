@@ -411,7 +411,7 @@ public sealed class TreeLodGenStep : IStep
 
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
-		if (a_s.Str("exe") is not { Length: > 0 } exe || !File.Exists(exe)) yield return new Issue(Key, true, "TreeLODGen's program is not found (set \"exe\")");
+		if (a_s.Str("exe") is not { Length: > 0 } exe || !File.Exists(exe)) yield return new Issue(Key, true, "TreeLODGen's program is not found (set it in Settings > Steps: Program)");
 		if (a_s.OutputMod == null) yield return new Issue(Key, true, "no output mod is set");
 		var preset = a_s.Str("preset");
 		if (preset != null && (!File.Exists(preset) || !Regex.IsMatch(Files.ReadSharedText(preset), @"(?mi)^UltraTreeLOD=1\s*$"))) {
@@ -820,8 +820,13 @@ public sealed class AnvilLodStep : IStep
 
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
-		if (a_s.Str("exe") is not { Length: > 0 } exe || !File.Exists(exe)) yield return new Issue(Key, true, "AnvilLOD's program is not found (set \"exe\")");
-		if (a_s.Str("dyndolod") is not { Length: > 0 }) yield return new Issue(Key, true, "AnvilLOD needs DynDOLOD's folder (its rule files) - set \"dyndolod\"");
+		if (a_s.Str("exe") is not { Length: > 0 } exe || !File.Exists(exe)) yield return new Issue(Key, true, "AnvilLOD's program is not found (set it in Settings > Steps: Program)");
+		if (a_s.Str("dyndolod") is not { Length: > 0 } dyn) {
+			yield return new Issue(Key, true, "AnvilLOD needs DynDOLOD's folder (its rule files) - set it in Settings > Steps: DynDOLOD's folder");
+		} else if (!Directory.Exists(dyn)) {
+			// (moved since, or a drive that is not there: said now, never at its step, hours into the run)
+			yield return new Issue(Key, true, $"AnvilLOD needs DynDOLOD's folder (its rule files), and {dyn} is not there");
+		}
 		if (a_s.OutputMod == null) yield return new Issue(Key, true, "no output mod is set");
 	}
 

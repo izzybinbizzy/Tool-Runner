@@ -934,6 +934,14 @@ public static partial class Program
 			Check(!keep.Profile.IsOn("Output B") && keep.Journal.Built.Contains("Output A"), "and off, with the new one built");
 		}
 
+		// AnvilLOD's check looks for DynDOLOD's folder, not only for its name
+		var tool = Path.Combine(f.Root, "AnvilLOD.exe");
+		File.WriteAllText(tool, "");
+		var looks = new CheckContext { Setup = setup, Mo2 = mo2, Profile = ProfileOf(f), States = ProfileOf(f).States() };
+		string Anvil(string? a_folder) => string.Join("|", new AnvilLodStep().Check(looks, new StepSettings(new JsonObject { ["exe"] = tool, ["output_mod"] = "Output A", ["dyndolod"] = a_folder })).Where(i => i.Blocking).Select(i => RunnerErrors.Find(i.Text)?.Code + ": " + i.Text));
+		Equal("", Anvil(f.Root), "a folder that is there");
+		Check(Anvil(null).StartsWith("TR-316", StringComparison.Ordinal) && Anvil(Path.Combine(f.Root, "gone")).StartsWith("TR-316", StringComparison.Ordinal), "none named, or one that is not there: " + Anvil(Path.Combine(f.Root, "gone")));
+
 		// the record of overwrite, damaged or odd, never stands in the way of a put-back: it is then as if there were none
 		var odd = Path.Combine(f.Root, "odd run");
 		Directory.CreateDirectory(odd);
