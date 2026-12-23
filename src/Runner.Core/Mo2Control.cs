@@ -1102,6 +1102,14 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		return tool ?? throw EndedAtOnce(a_image);
 	}
 
+	// The same for one that ends by itself when its work is done, however short that was: it is handed back also when it has
+	// ended by then, and the step judges it by its exit code and what it wrote
+	public Process RunToItsEnd(string a_title, string a_image, string? a_args, CancellationToken a_ct)
+	{
+		var tool = RunThrough(a_title, a_image, a_args, static () => false, null, false, a_ct);
+		return tool ?? throw EndedAtOnce(a_image);
+	}
+
 	// how often a tool just asked for is looked for (one walk of Windows' process list), and how long one that has ended is
 	// given to come back under another number (a launcher that starts itself again)
 	static readonly TimeSpan Glance = TimeSpan.FromMilliseconds(30);

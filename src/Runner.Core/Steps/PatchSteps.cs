@@ -390,10 +390,14 @@ public sealed class PgPatcherStep : IStep
 								Uia.Press(ok);
 							}
 						}
-						return File.Exists(esp) && File.GetLastWriteTimeUtc(esp) > t0 && DateTime.UtcNow - Files.NewestWrite(a_ctx.Mo2.ModDir(mod)) > TimeSpan.FromSeconds(60) ?
-							Waits.Poll.Done : Waits.Poll.Wait;
+						var written = File.Exists(esp) && File.GetLastWriteTimeUtc(esp) > t0;
+						// (closed: nothing more is written, so its output is judged as it stands - never after minutes of waiting for more)
+						if (proc.HasExited && StepKit.StartedRunning(a_ctx.Control, image).Count == 0) {
+							return written ? Waits.Poll.Done : throw new StepFailedException("PGPatcher closed before it finished");
+						}
+						return written && DateTime.UtcNow - Files.NewestWrite(a_ctx.Mo2.ModDir(mod)) > TimeSpan.FromSeconds(60) ? Waits.Poll.Done : Waits.Poll.Wait;
 					}, a_onIdle: () => File.Exists(esp) && File.GetLastWriteTimeUtc(esp) > t0);
-					a_ctx.Log.Detail("PGPatcher finished (a new PGPatcher.esp, its output quiet for a minute)");
+					a_ctx.Log.Detail("PGPatcher finished (a new PGPatcher.esp, and it closed or its output was quiet for a minute)");
 				} finally {
 					StepKit.CloseTool(a_ctx, image);
 				}
@@ -892,7 +896,7 @@ public sealed class PandoraStep : IStep
 			Files.WriteAtomic(settings, conf.ToJsonString(JsonWrite.Indented));
 			using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], a_s.List("disable_during"), "Pandora", a_ctx.Cancel)) {
 				try {
-					using var proc = a_ctx.Control.RunExecutable(a_s.Req("executable"), image, a_s.Str("args") ?? "--auto_run --auto_close", a_ctx.Cancel);
+					using var proc = a_ctx.Control.RunToItsEnd(a_s.Req("executable"), image, a_s.Str("args") ?? "--auto_run --auto_close", a_ctx.Cancel);
 					a_ctx.Activity(Key, "Pandora is building behaviour files");
 					Waits.Tool(a_ctx, Key, proc, a_s.Deadline(20), () => {
 						foreach (var box in Uia.Boxes(StepKit.PidsOf(image)())) {
@@ -1218,7 +1222,7 @@ public sealed class NemesisStep : IStep
 				foreach (var (args, what, log) in new[] { ("-update", "Nemesis is updating its engine", "UpdateLog.txt"), ("-generate " + string.Join(" ", codes), "Nemesis is building behaviour files", "PatchLog.txt") }) {
 					var started = DateTime.UtcNow;
 					try {
-						using var proc = a_ctx.Control.RunExecutable(title, image, args, a_ctx.Cancel);
+						using var proc = a_ctx.Control.RunToItsEnd(title, image, args, a_ctx.Cancel);
 						a_ctx.Activity(Key, what);
 						Waits.Tool(a_ctx, Key, proc, deadline, () => {
 							foreach (var box in Uia.Boxes(StepKit.PidsOf(image)())) {
