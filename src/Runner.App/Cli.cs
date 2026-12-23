@@ -293,7 +293,7 @@ public static class Cli
 			return 1;
 		}
 		if (Retry.Request(last, AppPaths.Data) is not { } req) {
-			Said(a_args, last.Unfinished ? "its last run did not finish - put the profile back first (restore)" : "its last run finished - nothing to run again");
+			Said(a_args, last.Live && last.OwnerAlive ? "another run is going - wait for it, or stop it in the window" : last.Unfinished ? "its last run did not finish - put the profile back first (restore)" : "its last run finished - nothing to run again");
 			return 1;
 		}
 		if (!Json(a_args)) {

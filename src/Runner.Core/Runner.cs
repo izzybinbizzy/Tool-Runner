@@ -22,9 +22,15 @@ public static class Runner
 
 	public static string RunsDir(string a_dataDir) => Path.Combine(a_dataDir, "Runs");
 
+	// A step as the command line or an AI assistant names it: by its key ("texgen"), or by the name the window shows ("Clean save")
+	static string? KeyOf(Setup a_setup, string? a_named) => a_named == null || a_setup.Steps.Any(s => s.Key == a_named) ? a_named :
+		a_setup.Steps.Select(s => s.Key).FirstOrDefault(k => k.Equals(a_named, StringComparison.OrdinalIgnoreCase)) ??
+		a_setup.Steps.Select(s => s.Key).FirstOrDefault(k => StepCatalog.Name(k).Equals(a_named, StringComparison.OrdinalIgnoreCase)) ?? a_named;
+
 	// the steps a request runs, in the setup's order
 	public static List<Setup.StepEntry> Plan(Setup a_setup, string? a_only, string? a_from, string? a_until)
 	{
+		(a_only, a_from, a_until) = (KeyOf(a_setup, a_only), KeyOf(a_setup, a_from), KeyOf(a_setup, a_until));
 		var order = a_setup.EnabledSteps;
 		foreach (var k in new[] { a_only, a_from, a_until }.OfType<string>()) {
 			if (a_setup.LeftOutForNewGame(k) && a_setup.Steps.Any(s => s.Key == k && s.On)) {

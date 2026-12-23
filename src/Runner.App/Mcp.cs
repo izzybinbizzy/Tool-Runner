@@ -131,7 +131,7 @@ public static class Mcp
 		}
 		if (a_tool.Steps) {
 			foreach (var (k, what) in new[] { ("only", "only this step"), ("from", "from this step on"), ("until", "up to this step") }) {
-				props[k] = new JsonObject { ["type"] = "string", ["description"] = $"Optional: {what} (a step's key, as preview shows it)." };
+				props[k] = new JsonObject { ["type"] = "string", ["description"] = $"Optional: {what} (a step's name or key, as preview shows them)." };
 			}
 		}
 		return new JsonObject { ["name"] = a_tool.Name, ["description"] = a_tool.About,
