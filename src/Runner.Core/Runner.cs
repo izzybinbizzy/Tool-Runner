@@ -183,7 +183,7 @@ public static class Runner
 		Mo2Instance mo2;
 		try {
 			mo2 = c.Mo2 = Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance);
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) {
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException) {
 			// (ArgumentException: a folder in Mod Organizer's settings file that is no path Windows takes)
 			return c.No(e.Message);
 		}
@@ -1991,7 +1991,7 @@ public static class Runner
 		Mo2Instance mo2;
 		try {
 			mo2 = Mo2Of(a_j, setup);
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) {
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException) {
 			return new RunOutcome(RunState.Failed, "could not put the profile back: " + e.Message, a_j.Folder);
 		}
 		using var opened = OpenLog(a_j.Folder, out var noLog);
@@ -2099,7 +2099,7 @@ public static class Runner
 		Mo2Instance mo2;
 		try {
 			mo2 = Mo2Of(a_j, setup);
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) {
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException) {
 			return new RunOutcome(RunState.Failed, "nothing was undone: " + e.Message, a_j.Folder);
 		}
 		using var opened = OpenLog(a_j.Folder, out var noLog);

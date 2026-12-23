@@ -7933,6 +7933,30 @@ public static class Program
 		Check(Thrown<StepFailedException>(() => mo2.Vortex!.Push("Test", RunLog.Null, CancellationToken.None), "the other profile").Message.Contains("switch to it", StringComparison.Ordinal), "a run of one never writes into another");
 	}
 
+	// Vortex on another game, or its record cut off: a start, a put-back and an undo say so, and none ends in an error of its own
+	static void T_VortexOnAnotherGameIsSaidInWords()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		_ = v.SetupFor(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+			StepKit.ParkMod(ctx, "landscapefixer", "Output A");
+			StepKit.EnsureOutput(ctx, "Output A");
+			FakeMo2.Plugin(Path.Combine(ctx.Mo2.ModDir("Output A"), "OutA.esp"), false);
+			ctx.SetAfter("Output A");
+		}));
+		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Equal(RunState.Finished, r.State, r.Verdict);
+		File.WriteAllText(Path.Combine(v.Folder, "state.json"), "{\"game\":\"fallout4\"}");
+		foreach (var (what, o) in new[] { ("an undo", Runner.Undo(Journal.Load(r.Folder!))), ("a put-back", Runner.Restore(Journal.Load(r.Folder!))), ("a start", Runner.Run(new RunRequest(f.SetupFile, f.Data))) }) {
+			Check(o.State != RunState.Finished && o.State != RunState.Restored && o.Verdict.Contains("Vortex manages no", StringComparison.Ordinal), what + ": " + o.Verdict);
+		}
+		v.Write();
+		var vortex = Mo2Instance.Load(v.Exe, v.DataDir).Vortex!;
+		File.WriteAllText(Path.Combine(v.GameData, "vortex.deployment.json"), "{\"files\":[{");
+		Equal("TR-445", RunnerErrors.Find(Thrown<InvalidDataException>(() => vortex.Check("Test", []).ToList(), "a cut-off record").Message)?.Code, "its record of the deploy");
+	}
+
 	// a deployed file that is read-only or held by another program, and a crash between a start and its end
 	static void T_VortexFilesSurviveACrash()
 	{

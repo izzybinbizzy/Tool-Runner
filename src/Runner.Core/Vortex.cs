@@ -546,7 +546,15 @@ public sealed partial class Vortex
 	}
 
 	// Vortex's own record of its last deploy (null: none was made)
-	static JsonDocument? Manifest(State a_s) => Path.Combine(DataOf(a_s), "vortex.deployment.json") is var f && File.Exists(f) ? JsonDocument.Parse(Files.ReadShared(f)) : null;
+	static JsonDocument? Manifest(State a_s)
+	{
+		var f = Path.Combine(DataOf(a_s), "vortex.deployment.json");
+		try {
+			return File.Exists(f) ? JsonDocument.Parse(Files.ReadShared(f)) : null;
+		} catch (JsonException e) {
+			throw new InvalidDataException("what Vortex wrote for Tool Runner does not read (its record of the last deploy: " + e.Message + ") - deploy once in Vortex, it offers its backup of it", e);
+		}
+	}
 
 	static string? Method(State a_s)
 	{
