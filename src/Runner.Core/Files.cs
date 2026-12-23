@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.IO.Enumeration;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -419,11 +420,11 @@ public static partial class Files
 		// a mount point's data: its tag, the length of what follows the first 8 bytes, the two names' places and lengths, the names (each ends in a 0)
 		const int Head = 16;
 		var data = new byte[Head + named.Length + 2 + shown.Length + 2];
-		BitConverter.TryWriteBytes(data, 0xA0000003u);
-		BitConverter.TryWriteBytes(data.AsSpan(4), (ushort)(data.Length - 8));
-		BitConverter.TryWriteBytes(data.AsSpan(10), (ushort)named.Length);
-		BitConverter.TryWriteBytes(data.AsSpan(12), (ushort)(named.Length + 2));
-		BitConverter.TryWriteBytes(data.AsSpan(14), (ushort)shown.Length);
+		BinaryPrimitives.WriteUInt32LittleEndian(data, 0xA0000003u);
+		BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(4), (ushort)(data.Length - 8));
+		BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(10), (ushort)named.Length);
+		BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(12), (ushort)(named.Length + 2));
+		BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(14), (ushort)shown.Length);
 		named.CopyTo(data, Head);
 		shown.CopyTo(data, Head + named.Length + 2);
 		var made = !Directory.Exists(a_link);
