@@ -840,4 +840,59 @@ public static partial class Program
 		Equal(Path.GetFullPath("Nowhere"), Of("Nowhere"), "a name that is none");
 		Equal(Path.GetFullPath(@"..\Test"), Of(@"..\Test"), "a path from here");
 	}
+
+	// small promises no other test held to: planting a fault in each of these places went unseen
+	static void T_SmallPromisesOfTheRecords()
+	{
+		using var f = new FakeMo2();
+		var setup = f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+		// a tool's log longer than the look at how it is written, with a letter of two bytes across the end of that look
+		var log = Path.Combine(f.Root, "tool.log");
+		foreach (var shift in new[] { 0, 1 }) {
+			File.WriteAllText(log, new string('x', shift) + "\n" + string.Concat(Enumerable.Repeat("äöü ÄÖÜ 0123456789\n", 6000)) + "[00:01] [1] [ListVars] <Debug: Größe: Überall>\n", new System.Text.UTF8Encoding(false));
+			Equal("Überall", ToolSettings.ReadVars(log).GetValueOrDefault("Größe"), "a long log is read in the letters it is written in");
+		}
+
+		// a set cut off part way is left beside the step's folder: nothing of it gets into the next one
+		var live = Path.Combine(f.Root, "tool.ini");
+		File.WriteAllText(live, "now");
+		var fresh = ToolSettings.Folder(setup, "landscapefixer") + " new";
+		Directory.CreateDirectory(Path.Combine(fresh, "files"));
+		File.WriteAllText(Path.Combine(fresh, "files", "9 old.ini"), "of an attempt that was cut off");
+		ToolSettings.Keep(setup, "landscapefixer", "SomeTool", [live]);
+		Equal("1 tool.ini", string.Join("|", Directory.GetFiles(Path.Combine(ToolSettings.Folder(setup, "landscapefixer"), "files")).Select(Path.GetFileName)), "the files of this attempt alone");
+
+		// a file taken out of the record is out of the record on the disk too: a power cut right after puts nothing back over it
+		var ctx = StepContext(f, "landscapefixer");
+		using (ctx.Log) {
+			StepKit.KeepFile(ctx, live);
+			Equal(1, Journal.Load(ctx.Journal.Folder).Kept.Count, "on record");
+			StepKit.Forget(ctx, live);
+			Equal(0, Journal.Load(ctx.Journal.Folder).Kept.Count, "and off it, on the disk");
+
+			// a setting that cannot be written for a game start: said, the file as it was
+			var ini = Path.Combine(f.Root, "mod.ini");
+			File.WriteAllText(ini, "[General]\r\nbAsk=1\r\n");
+			using (new FileStream(ini, FileMode.Open, FileAccess.Read, FileShare.Read)) {
+				Check(!GameStart.Change(ctx, ini, "General", "bAsk", "0", "changed"), "held by another program: not changed, and said so");
+			}
+			using (new FileStream(ini, FileMode.Open, FileAccess.Read, FileShare.None)) {
+				Check(!GameStart.Change(ctx, ini, "General", "bAsk", "0", "changed"), "locked whole: the same, never a failed step");
+			}
+			Equal("[General]\r\nbAsk=1\r\n", File.ReadAllText(ini), "as it was");
+			Check(GameStart.Change(ctx, ini, "General", "bAsk", "0", "changed") && File.ReadAllText(ini).Contains("bAsk=0", StringComparison.Ordinal), "free again: changed");
+			Equal(0, StepKit.PutFilesBack(ctx).Count, "and back after the step");
+			Equal("[General]\r\nbAsk=1\r\n", File.ReadAllText(ini), "as the player had it");
+		}
+
+		// an output mod Mod Organizer has made and nothing filled is nobody's: an add-on may have its name
+		var mo2 = Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance);
+		var addOn = new AddOn("", "", "My Patcher", "me", "", "p.exe", "", "My Patcher Output", 0, null, null, null, "");
+		f.Mod("My Patcher Output - Test");
+		foreach (var file in Directory.GetFiles(Path.Combine(f.Mods, "My Patcher Output - Test")).Where(x => Path.GetFileName(x) != "meta.ini")) {
+			File.Delete(file);
+		}
+		File.WriteAllText(Path.Combine(f.Mods, "My Patcher Output - Test", "meta.ini"), "[General]\r\n");
+		Equal(null, AddOns.OutputTaken(mo2, setup, addOn), "a mod with nothing in it but Mod Organizer's own record");
+	}
 }

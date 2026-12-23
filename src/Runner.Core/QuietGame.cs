@@ -101,10 +101,18 @@ public static class QuietGame
 			.SelectMany(d => TweaksFiles.Select(n => Path.Combine(d, "SKSE", "Plugins", n))).Where(File.Exists)
 			.Select(f => (f, (Func<string, string>)DisplayTweaks)));
 		foreach (var (path, change) in files) {
+			// written back the way it was written (the game's own files are in the PC's code page: an accented value stays one).
+			// Read before it is kept: one another program has locked whole is left alone and said, as one that cannot be written is
+			string text;
+			System.Text.Encoding how;
+			try {
+				text = Files.DecodeText(Files.ReadShared(path), out how);
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				a_ctx.Log.Warn($"{Path.GetFileName(path)} could not be changed for the small window ({e.Message}) - the game may start as it usually does");
+				continue;
+			}
 			StepKit.KeepFile(a_ctx, path);
 			try {
-				// written back the way it was written (the game's own files are in the PC's code page: an accented value stays one)
-				var text = Files.DecodeText(Files.ReadShared(path), out var how);
 				Files.WriteAtomic(path, Files.EncodeText(change(text), how));
 				a_ctx.QuietFiles.Add(path);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
