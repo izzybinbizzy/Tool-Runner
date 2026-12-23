@@ -217,7 +217,8 @@ public static class LastRuns
 		}
 		if (a_log.Count > 0) {
 			lines.Add("What it did:");
-			lines.AddRange(a_log.Select(x => "  " + x));
+			// (the log's own frame of a step's end is for finding it in the log)
+			lines.AddRange(a_log.Select(x => "  " + (x.StartsWith("=== ", StringComparison.Ordinal) && x.EndsWith(" ===", StringComparison.Ordinal) ? x[4..^4] : x)));
 		}
 		return lines;
 	}

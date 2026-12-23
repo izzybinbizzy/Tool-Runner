@@ -995,6 +995,7 @@ public static partial class Program
 		var ran = LastRuns.Of([j], "a.json")["texgen"];
 		var section = new LastRuns.Section("texgen", ran.Latest, ran.LastDone, null);
 		Check(LastRuns.Line(section).Contains("cut off", StringComparison.Ordinal), LastRuns.Line(section));
+		Equal("  a line|  TexGen done in 8 s", string.Join("|", LastRuns.Detail(section, "P", ["a line", "=== TexGen done in 8 s ==="]).TakeLast(2)), "the card's lines, without the log's frame");
 		Check(LastRuns.Detail(section, "P", [])[0] is { } first && first.Contains("cut off", StringComparison.Ordinal) && !first.Contains("Running now", StringComparison.Ordinal), LastRuns.Detail(section, "P", [])[0]);
 	}
 
