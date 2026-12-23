@@ -6,7 +6,7 @@ Runs the generators of a Mod Organizer 2 setup for Skyrim Special Edition / Anni
 
 Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLODGen with ACMOS roads, the grass cache, TreeLODGen, TexGen, DynDOLOD or AnvilLOD, Pandora or Nemesis, and a final save at the end.
 
-- **Download:** the Nexus page (the zip holds the program, its readme, its changelog and the licence).
+- **Download:** the Nexus page (the zip holds the program, its fonts, its readme, its changelog and the licence).
 - **The full guide:** [the wiki](https://github.com/izzybinbizzy/Tool-Runner/wiki).
 
 ## What it does
@@ -106,7 +106,7 @@ dotnet run --project src/Runner.Tests -c Release
 - `src/Runner.App` - the window and the command line (`Tool Runner.exe`).
 - `src/Runner.Tests` - the offline tests, against a fake Mod Organizer folder in a scratch directory, with no MO2 and no game needed.
 
-The release is one framework-dependent, single-file exe: `dotnet publish src/Runner.App -c Release`.
+The release is one framework-dependent, single-file exe and the `Fonts` folder beside it (the fonts Settings offers, each with its licence): `dotnet publish src/Runner.App -c Release`.
 
 ## Credits
 

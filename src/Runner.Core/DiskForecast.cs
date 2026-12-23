@@ -54,13 +54,16 @@ public sealed class DiskForecast
 		// null: Windows would not say
 		public long? Free { get; init; }
 		public List<Part> Parts { get; } = [];
+		// the outputs written to it whose size nobody knows yet
+		public List<string> Unknown { get; } = [];
 		public long Needs => Parts.Where(p => p.Needed).Sum(p => p.Bytes);
 		public long Wants => Parts.Sum(p => p.Bytes);
 	}
 
 	public List<Disk> Disks { get; } = [];
-	// outputs never built here: nothing to go by, the setup's floor stands in for them
+	// outputs never built here: nothing to go by. They never stop a start; a disk they go to that has little room is told of
 	public List<string> NotKnown { get; } = [];
+	const long LittleRoom = 20L << 30;
 	// what could not be measured, in words (a folder that would not list): never a reason to stop
 	public List<string> NotMeasured { get; } = [];
 
@@ -113,15 +116,16 @@ public sealed class DiskForecast
 		var probes = a_probes ?? Real;
 		var f = new DiskForecast();
 		var disks = new Dictionary<string, Disk>(StringComparer.OrdinalIgnoreCase);
-		void Add(string a_place, Part a_part)
+		Disk On(string a_place)
 		{
 			var key = probes.Volume(a_place);
 			if (!disks.TryGetValue(key, out var d)) {
 				disks[key] = d = new Disk { Key = key, Shown = Path.GetPathRoot(Path.GetFullPath(a_place)) ?? a_place, Free = probes.Free(a_place) };
 				f.Disks.Add(d);
 			}
-			d.Parts.Add(a_part);
+			return d;
 		}
+		void Add(string a_place, Part a_part) => On(a_place).Parts.Add(a_part);
 		var known = OutputSizes.Load(a_setup);
 		var backup = a_setup.BackupDir;
 		long oldOutputs = 0;
@@ -138,6 +142,9 @@ public sealed class DiskForecast
 			// its meta.ini alone is no output
 			if (size < 4096) {
 				f.NotKnown.Add(b.Mod);
+				foreach (var d in new[] { dir, b.Scratch }.OfType<string>().Select(On).Distinct()) {
+					d.Unknown.Add(b.Mod);
+				}
 				continue;
 			}
 			var grown = size + size * GrowthPercent / 100;
@@ -205,6 +212,8 @@ public sealed class DiskForecast
 					$"which it then leaves out: {Biggest(d.Parts.Where(p => !p.Needed))}");
 			} else if (d.Needs > 0 && free < d.Needs + d.Needs / 4) {
 				yield return new Steps.Issue("", false, $"{d.Shown} will be nearly full during this run: it needs about {Size(d.Needs)} of the {Size(free)} that is free");
+			} else if (d.Unknown.Count > 0 && free - d.Needs < LittleRoom) {
+				yield return new Steps.Issue("", false, $"{Size(free - d.Needs)} is left on {d.Shown} for {string.Join(", ", d.Unknown)}, never built here, so how much room {(d.Unknown.Count == 1 ? "it takes" : "they take")} is not known - LOD can take many gigabytes");
 			}
 		}
 		foreach (var n in NotMeasured) {
@@ -227,7 +236,7 @@ public sealed class DiskForecast
 			l.Insert(0, "Room on disk this run takes while it goes (from each output's size when it was last built):");
 		}
 		if (NotKnown.Count > 0) {
-			l.Add((l.Count == 0 ? "Room on disk: " : "  - ") + $"not known yet for {string.Join(", ", NotKnown)} (never built here) - the setup's own floor of free room stands in for {(NotKnown.Count == 1 ? "it" : "them")}.");
+			l.Add((l.Count == 0 ? "Room on disk: " : "  - ") + $"not known yet for {string.Join(", ", NotKnown)} (never built here): this run measures {(NotKnown.Count == 1 ? "it" : "them")}.");
 		}
 		return l;
 	}

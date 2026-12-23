@@ -12186,6 +12186,13 @@ public static partial class Program
 		Equal(one.Disks[0].Needs + 32 * gb, one.Disks[0].Wants, "and the pack at the end wants the old ones' size once more");
 		Check(one.NotKnown.SequenceEqual(["Never Built"]), "an output never built is named, not guessed: " + string.Join(", ", one.NotKnown));
 		Check(!one.Issues().Any(), "100 GB free: nothing to say");
+		// a first run has no size to go by: a disk with little room is told of, and never stops the start
+		var first = setup.EnabledSteps.Where(s => s.Key == "texgen").ToList();
+		Check(!On(_ => "X", first).Issues().Any(), "plenty of room for an output nobody has measured: nothing to say");
+		free = 3 * gb;
+		Check(On(_ => "X", first).Issues().Single() is { Blocking: false } little && little.Text.Contains("Never Built", StringComparison.Ordinal) && little.Text.Contains(DiskForecast.Size(3 * gb), StringComparison.Ordinal),
+			"3 GB for one: told, never stopped - " + string.Join(" | ", On(_ => "X", first).Issues().Select(i => i.Text)));
+		Check(!On(_ => "X", first).Lines().Any(l => l.Contains("floor", StringComparison.Ordinal)), "and nothing is said to stand in for its size");
 		free = 40 * gb;
 		var tight = one = On(_ => "X");
 		Check(tight.Issues().Single() is { Blocking: false } note && note.Text.Contains("packing the old outputs", StringComparison.Ordinal), "room for the run but not its extras: told, never stopped");

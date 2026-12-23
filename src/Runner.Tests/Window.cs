@@ -121,6 +121,9 @@ public static partial class Program
 			}
 		}
 		pages["backupPage"].Labels.Add("Keep only the newest now");
+		// (the character's list is drawn by a method of its own, called for the Game steps page)
+		Check(source.Contains("CharacterChoice(stack, apply, work", StringComparison.Ordinal) && source.Contains("const string label = \"Character to load\"", StringComparison.Ordinal), "(the character's list is where it was)");
+		pages["gamePage"].Labels.Add("Character to load");
 		pages["stepPage"].Labels.AddRange([.. App.SettingsPanel.StepLabels, .. StepCatalog.All.Select(s => s.Name), .. onNone]);
 		pages["toolPage"].Labels.AddRange(onNone);
 		var history = System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(app, "MainWindow.xaml.cs")), @"Content = ""([^""]+?)(?: \.\.\.)?""").Select(m => m.Groups[1].Value).ToList();

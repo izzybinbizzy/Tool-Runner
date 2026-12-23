@@ -1535,7 +1535,7 @@ public static partial class InGame
 			var bytes = files.Where(f => Same(f) == null).Sum(f => f.Length);
 			var mb = bytes / 1048576.0;
 			Directory.CreateDirectory(a_ctx.BackupFolder);
-			// the run's outputs and backups come first: the room the pre-check promised them stays free
+			// the run's outputs and backups come first: room for them stays free
 			var margin = a_lastStep ? 1 : a_ctx.Setup.MinFreeGb;
 			if (FreeBytes(a_ctx.BackupFolder) < bytes + margin * 1073741824L) {
 				a_ctx.Log.Warn($"your saves were not copied first: {mb:0} MB would not leave the {margin} GB this run needs free - your saves folder is untouched by it");
