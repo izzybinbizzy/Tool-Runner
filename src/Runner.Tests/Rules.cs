@@ -283,6 +283,15 @@ public static partial class Program
 			Check(!ProfileOf(f).IsOn("Base Mod"), "cut off " + what);
 			Check(ProfileOf(f).IsOn("Needs B"), "and the rest as before the run");
 		}
+		// ... and one stopped between the mod list and the plugin list (another program holds that one), after an earlier one had set
+		// the switch again and was cut off: the mod list says "on" by then, and that is the put-back's own word, not the player's
+		CutOff(theirs, '-');
+		using (new FileStream(Path.Combine(f.ProfileDir, "plugins.txt"), FileMode.Open, FileAccess.Read, FileShare.Read)) {
+			Equal(RunState.Failed, Runner.Restore(Journal.Load(r.Folder!)).State, "stopped at the plugin list");
+		}
+		Check(ProfileOf(f).IsOn("Base Mod"), "(the mod list had gone back by then)");
+		Equal(RunState.Restored, Runner.Restore(Journal.Load(r.Folder!)).State, "put back once it is free");
+		Check(!ProfileOf(f).IsOn("Base Mod"), "the player's switch is still theirs");
 		// switched on again by the player since the put-back that set it: that is newer, and stands
 		CutOff(theirs.Replace("-Base Mod", "+Base Mod", StringComparison.Ordinal), '-');
 		Equal(RunState.Restored, Runner.Restore(Journal.Load(r.Folder!)).State, "put back once more");
