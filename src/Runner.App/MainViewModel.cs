@@ -1831,10 +1831,12 @@ public sealed partial class MainViewModel : Observable
 	// A setup's text written to its file, with the data's write lock held: a move of the data folder by this or another copy
 	// of the program finishes first, and a write after it - into a folder that moved, or is gone - is refused, never made in
 	// the old place. Null when written; else why not
-	public static string? WriteSetup(string a_data, string a_file, string a_text, string a_copies)
+	// a_changed: whether the file was changed outside meanwhile, looked at with the lock held - of two windows saving at once
+	// the second finds the first one's change
+	public static string? WriteSetup(string a_data, string a_file, string a_text, string a_copies, Func<bool>? a_changed = null)
 	{
 		using var writes = DataFolder.HoldWrites();
-		return DataFolder.WhyNotWritable(a_data) ?? Setup.WriteKeepingACopy(a_file, a_text, a_copies);
+		return DataFolder.WhyNotWritable(a_data) ?? (a_changed?.Invoke() == true ? Setup.ChangedOutsideText : Setup.WriteKeepingACopy(a_file, a_text, a_copies));
 	}
 
 	// The setup shown, written to its file - away from the window's own thread, where the copy into "Setup backups", the
@@ -1864,7 +1866,7 @@ public sealed partial class MainViewModel : Observable
 			// (with the data's write lock: a move of the data folder by this or another copy of the program finishes first, and a
 			// save after it would land in a folder that is no longer the data's)
 			var data = AppPaths.Data;
-			var write = Task.Run(() => WriteSetup(data, file, text, copies));
+			var write = Task.Run(() => WriteSetup(data, file, text, copies, setup.ChangedOutside));
 			PendingSetupSave = write;
 			why = await write;
 		} finally {
@@ -1875,13 +1877,28 @@ public sealed partial class MainViewModel : Observable
 			// The caller takes the change back out of the setup shown. A check that began while the change stood in memory
 			// read a setup that is now neither shown nor saved: its findings are not this setup's either
 			++_setupEdits;
-		} else if (!ReferenceEquals(Setup, setup) && StillShown(file, Setup?.File)) {
+			if (why == Setup.ChangedOutsideText) {
+				_ = ReadAgain(file);
+			}
+		} else {
+			setup.OnFile = text;
+		}
+		if (why == null && !ReferenceEquals(Setup, setup) && StillShown(file, Setup?.File)) {
 			// This setup was picked away and picked again while it was being written: what is shown was read from the file as
 			// it stood before the write. Read again, with what was saved - shown stale, the next change would have written
 			// the old values back over this one
 			LoadSteps();
 		}
 		return why == null;
+	}
+
+	// the setup read from its file as it is now, once whoever asked for the save has taken its change back out
+	async Task ReadAgain(string a_file)
+	{
+		await Task.Yield();
+		if (!Saving && StillShown(a_file, Setup?.File)) {
+			LoadSteps();
+		}
 	}
 
 	// each step's usual minutes - the made-up run of the pictures only

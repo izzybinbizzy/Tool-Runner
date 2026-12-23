@@ -730,6 +730,11 @@ public static class SettingsPanel
 								a_vm.Say(notNow, "warn");
 								return;
 							}
+							if (current.ChangedOutside()) {
+								a_vm.LoadSetups(current.File);
+								a_vm.Say("Not added: " + Setup.ChangedOutsideText + ".", "warn");
+								return;
+							}
 							// (allowed right here: a setup whose programs were the player's own stays theirs, and is not asked about again)
 							var known = MainViewModel.StartsKnown(current);
 							var before = (JsonObject)current.Root.DeepClone();
@@ -1252,20 +1257,20 @@ public static class SettingsPanel
 				// is lost), marked as not saved - closing them asks first - and say why in the settings themselves
 				if (!saved && MainViewModel.StillShown(openedFor, s_openedFor) && s_errors is { } now) {
 					Changed();
-					now.Text = "Not saved: " + a_vm.Message + " - what these settings show is not in the setup's file yet: press Save again.";
+					now.Text = a_vm.Message + " - what these settings show is not in the setup's file yet: press Save again.";
 				}
 				return;
 			}
 			// another setup was picked while this one was being written: its file holds what was saved (or not), and the
 			// setup shown now is neither read again nor are these settings drawn again over it
 			if (NotThisSetup(openedFor, openedName, a_vm.Setup) != null) {
-				errors.Text = saved ? "" : "Not saved: " + a_vm.Message;
+				errors.Text = saved ? "" : a_vm.Message;
 				return;
 			}
 			if (!saved) {
 				// memory back to what is on disk; Settings keeps what was typed for another try
 				a_vm.LoadSteps();
-				errors.Text = "Not saved: " + a_vm.Message;
+				errors.Text = a_vm.Message;
 				return;
 			}
 			a_vm.LoadSteps();

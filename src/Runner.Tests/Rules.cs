@@ -1149,4 +1149,40 @@ public static partial class Program
 			Directory.Delete(linked);
 		}
 	}
+
+	// Two windows of the program on one setup (or an editor beside it): the one that saves second never writes its older copy
+	// over the first one's change
+	static void T_AWindowDoesNotSaveOverAnothersChange()
+	{
+		using var f = new FakeMo2();
+		var file = f.WriteSetup(("synthesis", new JsonObject()), ("texgen", new JsonObject())).File;
+		var copies = Path.Combine(f.Data, "Setup backups");
+		string? Save(Setup a_s)
+		{
+			var text = a_s.Text();
+			var why = ToolRunner.App.MainViewModel.WriteSetup(f.Data, a_s.File, text, copies, a_s.ChangedOutside);
+			if (why == null) {
+				a_s.OnFile = text;
+			}
+			return why;
+		}
+		var (one, two) = (Setup.Load(file), Setup.Load(file));
+		Check(!one.ChangedOutside() && !two.ChangedOutside(), "read and not touched");
+		((JsonObject)one.Root["steps"]![0]!)["on"] = false;
+		Equal<string?>(null, Save(one), "the first saves");
+		((JsonObject)two.Root["steps"]![1]!)["on"] = false;
+		Equal(Setup.ChangedOutsideText, Save(two), "the second is told");
+		Equal("texgen", string.Join(",", Setup.Load(file).EnabledSteps.Select(s => s.Key)), "and the first one's change stands");
+		// read again, the change goes in; the first one's own next save is no outside change to itself until then
+		two = Setup.Load(file);
+		((JsonObject)two.Root["steps"]![1]!)["on"] = false;
+		Equal<string?>(null, Save(two), "read again, it saves");
+		Equal<string?>(null, Save(two), "and again, over its own");
+		Equal(0, Setup.Load(file).EnabledSteps.Count, "both changes are in the file");
+		Check(one.ChangedOutside(), "now the first is behind");
+		one.Save();
+		Check(!one.ChangedOutside(), "a setup knows what it wrote itself");
+		File.Delete(file);
+		Check(!one.ChangedOutside(), "a file that is gone holds no one's change");
+	}
 }

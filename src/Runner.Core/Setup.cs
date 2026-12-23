@@ -185,6 +185,23 @@ public sealed class Setup
 
 	public static Setup Load(string a_file) => FromText(Files.ReadSharedText(a_file), a_file);
 
+	// The file's text as this setup was read from it, or last written to it (null: neither)
+	public string? OnFile { get; set; }
+
+	// The file holds something else than this setup was read from: another window of the program saved it, or an editor. A whole
+	// setup written over it from memory took that change back out with no word
+	public bool ChangedOutside()
+	{
+		try {
+			return OnFile != null && System.IO.File.Exists(File) && Files.ReadSharedText(File) != OnFile;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// (not to be read this moment: the write itself says what is wrong)
+			return false;
+		}
+	}
+
+	public const string ChangedOutsideText = "this setup's file was changed outside this window (by a run, in another window of the program, or in an editor) - it has been read again; make the change once more";
+
 	// a setup file's text as its object, read as Load reads it (comments and a last comma allowed); null when it holds no object
 	public static JsonObject? RootOf(string a_text) => JsonNode.Parse(a_text, documentOptions: ReadOptions) as JsonObject;
 
@@ -198,7 +215,7 @@ public sealed class Setup
 	{
 		var node = JsonNode.Parse(a_text, documentOptions: ReadOptions) as JsonObject ??
 		           throw new InvalidDataException("not a setup file (no JSON object): " + a_file);
-		return new Setup { File = a_file, Root = node };
+		return new Setup { File = a_file, Root = node, OnFile = a_text };
 	}
 
 	public static Setup FromJson(JsonObject a_root, string a_file = "") => new() { Root = a_root, File = a_file };
@@ -395,7 +412,9 @@ public sealed class Setup
 	public void Save(string? a_file = null)
 	{
 		File = a_file ?? File;
-		Files.WriteAtomic(File, Text());
+		var text = Text();
+		Files.WriteAtomic(File, text);
+		OnFile = text;
 	}
 
 	// the setup as its file holds it
