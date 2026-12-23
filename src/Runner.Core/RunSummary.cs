@@ -68,6 +68,8 @@ public sealed class RunSummary
 				RunState.Finished when a_j.Step("playsave")?.State == StepState.Done => $"Load the save \"{InGame.SaveReady}\" and play.",
 				RunState.Finished => "Nothing left to do: your profile is as it was, with the new outputs on.",
 				RunState.Restored => a_j.Undone ? "Your outputs and lists are as they were before this run." : "Your profile is as it was, with the outputs that finished on.",
+				// (the player's own Stop: there is nothing to fix)
+				RunState.Stopped when from != null && failed.Count == 0 => $"Press \"Run again from {from}\" to carry on: the steps that finished are not run again.",
 				_ when from != null => $"Fix what stopped it, then press \"Run again from {from}\": the steps that finished are not run again.",
 				_ => "Your profile is back as it was.",
 			};

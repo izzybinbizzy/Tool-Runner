@@ -818,6 +818,11 @@ public static partial class Program
 		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }), ("synthesis", new JsonObject { ["output_mod"] = "Output B" }));
 		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 		Equal(RunState.Stopped, r.State, r.Verdict);
+		Check(RunSummary.Of(Journal.Load(r.Folder!)).Rows.Single(x => x.Label == "Next").Text.StartsWith("Press \"Run again from ", StringComparison.Ordinal), "the player's own Stop left nothing to fix");
+		// what the window says while no step works
+		string Between(params StepState[] a_states) => ToolRunner.App.MainViewModel.Between(new Journal { Steps = [.. a_states.Select(s => new StepRecord { Key = "texgen", State = s })] });
+		Equal("Getting ready|Getting ready|Finishing up|Finishing up|Finishing up", string.Join("|", Between(StepState.Pending), Between(StepState.Done, StepState.Pending),
+			Between(StepState.Stopped, StepState.Pending), Between(StepState.Failed, StepState.Pending), Between(StepState.Done, StepState.Skipped)), "a run that has stopped, failed or done its steps is on its way out");
 		foreach (var part in new[] { "the profile is back as it was", "carry on from " + StepCatalog.Name("synthesis") }) {
 			Check(r.Verdict.Contains(part, StringComparison.Ordinal), $"\"{part}\" in: {r.Verdict}");
 		}

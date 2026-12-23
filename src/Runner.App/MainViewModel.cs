@@ -932,14 +932,14 @@ public sealed partial class MainViewModel : Observable
 		}
 		IsRunning = _run.Live && _run.OwnerAlive;
 		// said of a run that has ended since: how it ended stands above
-		if (!IsRunning && Message == StartedSaid) {
+		if (!IsRunning && Message is StartedSaid or StopAfterSaid or StopNowSaid) {
 			Say("");
 		}
 		RetryFrom = !IsRunning && SelectedSetup != null && string.Equals(_run.SetupFile, SelectedSetup.File, StringComparison.OrdinalIgnoreCase) &&
 		            Retry.FromStep(_run) is { } from ? from : "";
 		StopAfterAsked = _run.StopAfterStep;
 		var cur = _run.Steps.FirstOrDefault(s => s.State == StepState.Running);
-		NowTitle = IsRunning ? (cur?.Name ?? WindowWords.Word(_run.FinishingUp ? "Finishing up" : "Getting ready")) : _run.State switch {
+		NowTitle = IsRunning ? (cur?.Name ?? WindowWords.Word(Between(_run))) : _run.State switch {
 			RunState.Finished => WindowWords.Word("Finished"),
 			RunState.Stopped => WindowWords.Word("Stopped"),
 			RunState.Restored => WindowWords.Word("Put back"),
@@ -1408,7 +1408,16 @@ public sealed partial class MainViewModel : Observable
 		}
 	}
 
+	// what is said of the run going, and gone with it
 	const string StartedSaid = "Started.";
+	const string StopAfterSaid = "It will stop when this step is done, and put your profile back.";
+	const string StopNowSaid = "Stopping now: the tool is closed and your profile put back.";
+
+	// What a run is at while no step of it works: on its way to the next one - or, with a step stopped or failed or none left to
+	// do, on its way out (the profile is put back, the last chores done). "Getting ready" stood there while a stopped run ended
+	public static string Between(Journal a_run) =>
+		a_run.FinishingUp || a_run.Steps.Any(s => s.State is StepState.Stopped or StepState.Failed) || (a_run.Steps.Count > 0 && a_run.Steps.All(s => s.State != StepState.Pending))
+			? "Finishing up" : "Getting ready";
 
 	// after Start: the run's own record appears (it started), or the engine's refusal (shown with its reason), or nothing
 	void FollowStart(List<Journal> a_runs)
@@ -1451,7 +1460,7 @@ public sealed partial class MainViewModel : Observable
 	{
 		if (Engine.Active() is { } j) {
 			if (Send(j, "stop after")) {
-				Say("It will stop when this step is done, and put your profile back.", "warn");
+				Say(StopAfterSaid, "warn");
 			}
 		} else {
 			Say("No run is going.", "");
@@ -1462,7 +1471,7 @@ public sealed partial class MainViewModel : Observable
 	{
 		if (Engine.Active() is { } j) {
 			if (Send(j, "stop")) {
-				Say("Stopping now: the tool is closed and your profile put back.", "warn");
+				Say(StopNowSaid, "warn");
 			}
 		} else {
 			Say("No run is going.", "");
