@@ -938,11 +938,12 @@ public sealed partial class MainViewModel : Observable
 		RetryFrom = !IsRunning && SelectedSetup != null && string.Equals(_run.SetupFile, SelectedSetup.File, StringComparison.OrdinalIgnoreCase) &&
 		            Retry.FromStep(_run) is { } from ? from : "";
 		StopAfterAsked = _run.StopAfterStep;
-		var cur = _run.Steps.FirstOrDefault(s => s.State == StepState.Running);
+		var cur = IsRunning ? _run.Steps.FirstOrDefault(s => s.State == StepState.Running) : null;
 		NowTitle = IsRunning ? (cur?.Name ?? WindowWords.Word(Between(_run))) : _run.State switch {
 			RunState.Finished => WindowWords.Word("Finished"),
 			RunState.Stopped => WindowWords.Word("Stopped"),
 			RunState.Restored => WindowWords.Word("Put back"),
+			RunState.Running => WindowWords.Word("Did not finish"),
 			_ => WindowWords.Word("Stopped by a problem"),
 		};
 		// between and after the steps the run itself says what it is at (a setup's command, packing the old outputs); and what it
@@ -967,7 +968,7 @@ public sealed partial class MainViewModel : Observable
 			System.Windows.Shell.TaskbarItemProgressState.Paused => Math.Max(RunProgress, 0.1),
 			_ => RunProgress,
 		};
-		var elapsed = Times.Between(_run.Started, _run.Ended ?? DateTime.Now);
+		var elapsed = Times.Between(_run.Started, IsRunning ? _run.Ended ?? DateTime.Now : _run.LastKnown);
 		Clock = Long(elapsed);
 		// the running setup's own usual times, whichever setup is picked in the list
 		var usual = RunUsual(_run, runs);
@@ -1000,10 +1001,12 @@ public sealed partial class MainViewModel : Observable
 		if (SelectedSetup != null && string.Equals(_run.SetupFile, SelectedSetup.File, StringComparison.OrdinalIgnoreCase)) {
 			foreach (var row in Steps) {
 				var rec = _run.Step(row.Key);
-				row.State = rec?.State;
-				row.IsCurrent = rec?.State == StepState.Running;
-				row.Note = rec?.Note ?? "";
-				row.Elapsed = rec?.Started is { } st ? Short(Times.Between(st, rec.Ended ?? DateTime.Now)) : "";
+				// at work when the run was cut off: nothing works at it any more, and nobody knows for how long something did
+				var gone = rec != null && _run.Gone(rec);
+				row.State = gone ? StepState.Stopped : rec?.State;
+				row.IsCurrent = !gone && rec?.State == StepState.Running;
+				row.Note = gone ? WindowWords.Word("did not finish") : rec?.Note ?? "";
+				row.Elapsed = !gone && rec?.Started is { } st ? Short(Times.Between(st, rec.Ended ?? DateTime.Now)) : "";
 			}
 		}
 		TailLog();
@@ -1416,7 +1419,7 @@ public sealed partial class MainViewModel : Observable
 	// What a run is at while no step of it works: on its way to the next one - or, with a step stopped or failed or none left to
 	// do, on its way out (the profile is put back, the last chores done). "Getting ready" stood there while a stopped run ended
 	public static string Between(Journal a_run) =>
-		a_run.FinishingUp || a_run.Steps.Any(s => s.State is StepState.Stopped or StepState.Failed) || (a_run.Steps.Count > 0 && a_run.Steps.All(s => s.State != StepState.Pending))
+		a_run.FinishingUp || a_run.StopAfterStep || a_run.Steps.Any(s => s.State is StepState.Stopped or StepState.Failed) || (a_run.Steps.Count > 0 && a_run.Steps.All(s => s.State != StepState.Pending))
 			? "Finishing up" : "Getting ready";
 
 	// after Start: the run's own record appears (it started), or the engine's refusal (shown with its reason), or nothing

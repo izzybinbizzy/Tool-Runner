@@ -525,6 +525,7 @@
   "Stop when the shader mod shows no sign of running for (minutes)": "Остановить, если мод шейдеров не подаёт признаков работы (минут)",
   "Stopped": "Остановлено",
   "Stopped by a problem": "Остановлено из-за проблемы",
+  "Did not finish": "Не завершён",
   "Stopped waiting for {0}.": "Ожидание {0} прекращено.",
   "Stopped. The tools left are as they were.": "Остановлено. Оставшиеся инструменты - такие, какими были.",
   "Stopping - {0} is not opened ...": "Остановка - {0} не открывается ...",

@@ -1598,6 +1598,9 @@ public partial class MainWindow : Window
 	// the window goes once the run has stopped and put the profile back; a run that does not stop in 10 minutes keeps the window
 	async Task CloseWhenStopped(Journal? a_run)
 	{
+		// (asked for by a close that is still being refused: Windows closes no window from inside that, so a run already over by
+		// now left it open for good)
+		await Task.Yield();
 		// (counted on a clock that only runs forward: the PC's own may be set, or change for the summer, while this waits)
 		var waited = System.Diagnostics.Stopwatch.StartNew();
 		// a run that appears meanwhile is stopped too: the one a start was still checking for
@@ -1668,6 +1671,7 @@ public partial class MainWindow : Window
 			// a run never goes on unseen behind a closed window (it would close Mod Organizer a minute after the window went), not
 			// even one still starting: closing stops it - the tool closed, the profile put back - or the window stays open
 			var run = Engine.Active();
+			var ended = false;
 			if (_stopping) {
 				_vm.Say("Still stopping the run - the window closes once your profile is back.", "warn");
 			} else if (Ask.Show(this, run == null ? "A run is starting" : "A run is going",
@@ -1675,7 +1679,10 @@ public partial class MainWindow : Window
 					? "Closing the window stops the run as soon as it starts (nothing has been changed yet). The window closes once that is done."
 					: "Closing the window stops the run: the tool it is running is closed and your profile put back, as with Stop now. The window closes once that is done.",
 				"Stop the run and close", "Keep the window open")) {
-				if (run != null && MainViewModel.TrySend(run.Folder, "stop") is { } why) {
+				if (!StillGoing()) {
+					// it ended by itself while the question stood there: there is nothing to stop, and the window goes
+					ended = true;
+				} else if (run != null && MainViewModel.TrySend(run.Folder, "stop") is { } why) {
 					_vm.Say("The run did not get the stop: " + why + " - the window stays open; close it again to try once more.", "bad");
 				} else {
 					_vm.Say("Stopping the run - the window closes once your profile is back.", "warn");
@@ -1683,7 +1690,7 @@ public partial class MainWindow : Window
 					_ = CloseWhenStopped(run);
 				}
 			}
-			a_e.Cancel = true;
+			a_e.Cancel = !ended;
 		}
 		// it really closes: its panel windows go with it without a question of their own, and its size is kept
 		if (!a_e.Cancel) {

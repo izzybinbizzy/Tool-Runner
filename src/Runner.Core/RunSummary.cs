@@ -28,9 +28,7 @@ public sealed class RunSummary
 
 	public static RunSummary Of(Journal a_j)
 	{
-		// the last moment the run itself wrote down, for a run that was cut off
-		var ended = a_j.Ended ?? a_j.Steps.Select(s => s.Ended ?? s.Started).Where(t => t != null).Max() ?? a_j.Started;
-		var took = Span(Times.Between(a_j.Started, ended));
+		var took = Span(Times.Between(a_j.Started, a_j.LastKnown));
 		var cutOff = a_j.State == RunState.Running || a_j.NeedsRestore || a_j.Undoing;
 		var s = new RunSummary {
 			Title = cutOff ? "Did not finish" : a_j.State switch {

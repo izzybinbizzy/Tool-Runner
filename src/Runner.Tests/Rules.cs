@@ -900,4 +900,18 @@ public static partial class Program
 		File.WriteAllText(Path.Combine(f.Mods, "My Patcher Output - Test", "meta.ini"), "[General]\r\n");
 		Equal(null, AddOns.OutputTaken(mo2, setup, addOn), "a mod with nothing in it but Mod Organizer's own record");
 	}
+
+	// a run whose program is gone is shown as cut off: its record says "running" for good, and the window counted on
+	static void T_ARunThatIsGoneIsNotAtWork()
+	{
+		var started = DateTime.Now.AddMinutes(-9);
+		var j = new Journal { SetupFile = "a.json", Folder = "f", Started = started, State = RunState.Running, Pid = 0,
+			Steps = [new StepRecord { Key = "xlodgen", State = StepState.Done, Started = started, Ended = started.AddMinutes(2) }, new StepRecord { Key = "texgen", State = StepState.Running, Started = started.AddMinutes(3) }, new StepRecord { Key = "dyndolod" }] };
+		Check(j.Gone(j.Steps[1]) && !j.Gone(j.Steps[0]) && !j.Gone(j.Steps[2]), "the step it was at, and that one alone");
+		Equal(started.AddMinutes(3), j.LastKnown, "the last it wrote down");
+		var ran = LastRuns.Of([j], "a.json")["texgen"];
+		var section = new LastRuns.Section("texgen", ran.Latest, ran.LastDone, null);
+		Check(LastRuns.Line(section).Contains("cut off", StringComparison.Ordinal), LastRuns.Line(section));
+		Check(LastRuns.Detail(section, "P", [])[0] is { } first && first.Contains("cut off", StringComparison.Ordinal) && !first.Contains("Running now", StringComparison.Ordinal), LastRuns.Detail(section, "P", [])[0]);
+	}
 }

@@ -525,6 +525,7 @@
   "Stop when the shader mod shows no sign of running for (minutes)": "シェーダー MOD が動いている様子がないときに止めるまでの時間 (分)",
   "Stopped": "停止しました",
   "Stopped by a problem": "問題のため停止しました",
+  "Did not finish": "未完了",
   "Stopped waiting for {0}.": "{0} を待つのをやめました。",
   "Stopped. The tools left are as they were.": "停止しました。残りのツールはそのままです。",
   "Stopping - {0} is not opened ...": "停止中 - {0} は開かれません ...",

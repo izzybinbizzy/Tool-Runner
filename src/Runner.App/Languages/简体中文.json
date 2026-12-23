@@ -525,6 +525,7 @@
   "Stop when the shader mod shows no sign of running for (minutes)": "着色器模组多久没有运行迹象后停止（分钟）",
   "Stopped": "已停止",
   "Stopped by a problem": "因问题而停止",
+  "Did not finish": "未完成",
   "Stopped waiting for {0}.": "已停止等待 {0}。",
   "Stopped. The tools left are as they were.": "已停止。剩下的工具保持原样。",
   "Stopping - {0} is not opened ...": "正在停止——不会打开 {0} ...",

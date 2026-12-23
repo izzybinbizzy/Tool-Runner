@@ -525,6 +525,7 @@
   "Stop when the shader mod shows no sign of running for (minutes)": "Gölgelendirici modu şu süre çalıştığına dair bir işaret vermezse durdur (dakika)",
   "Stopped": "Durduruldu",
   "Stopped by a problem": "Bir sorun yüzünden durdu",
+  "Did not finish": "Bitmedi",
   "Stopped waiting for {0}.": "{0} için bekleme bırakıldı.",
   "Stopped. The tools left are as they were.": "Durduruldu. Kalan araçlar olduğu gibi duruyor.",
   "Stopping - {0} is not opened ...": "Durduruluyor - {0} açılmıyor ...",

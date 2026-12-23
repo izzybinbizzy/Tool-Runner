@@ -525,6 +525,7 @@
   "Stop when the shader mod shows no sign of running for (minutes)": "Zatrzymaj, gdy mod shaderów nie daje znaku działania przez (minuty)",
   "Stopped": "Zatrzymano",
   "Stopped by a problem": "Zatrzymano z powodu problemu",
+  "Did not finish": "Nie ukończono",
   "Stopped waiting for {0}.": "Przestano czekać na {0}.",
   "Stopped. The tools left are as they were.": "Zatrzymano. Pozostałe narzędzia są takie, jak były.",
   "Stopping - {0} is not opened ...": "Zatrzymywanie - {0} nie zostanie otwarte ...",

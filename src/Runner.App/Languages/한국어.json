@@ -525,6 +525,7 @@
   "Stop when the shader mod shows no sign of running for (minutes)": "셰이더 모드가 실행되는 기색이 없을 때 멈추기까지의 시간 (분)",
   "Stopped": "중지됨",
   "Stopped by a problem": "문제로 인해 중지됨",
+  "Did not finish": "끝나지 않음",
   "Stopped waiting for {0}.": "{0} 기다리기를 그만두었습니다.",
   "Stopped. The tools left are as they were.": "중지됨. 남은 도구들은 그대로입니다.",
   "Stopping - {0} is not opened ...": "중지하는 중 - {0}을(를) 열지 않습니다 ...",

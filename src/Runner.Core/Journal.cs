@@ -301,6 +301,13 @@ public sealed class Journal
 	// the boxes open now that the run does not answer itself (a tool's, Mod Organizer's, one of the game's it does not know), in words
 	public string Box { get; set; } = "";
 
+	// a run whose program is gone (a crash, the PC switched off) with this still on record as at work: nothing works at it any more
+	public bool Gone(StepRecord a_step) => a_step.State == StepState.Running && !(Live && OwnerAlive);
+
+	// the last moment the run itself wrote down: when it ended, or for a run that was cut off the last its steps say
+	[JsonIgnore]
+	public DateTime LastKnown => Ended ?? Steps.Select(s => s.Ended ?? s.Started).Where(t => t != null).Max() ?? Started;
+
 	// what the window and the command line follow as "the run that is going", while its owner lives
 	[JsonIgnore]
 	public bool Live => Unfinished || InGameAfter || FinishingUp;

@@ -10,8 +10,9 @@ namespace ToolRunner;
 // them), and so are the mods Settings > Advanced > MO2 CHANGES hides. A step with changes since it finished is out of date.
 public static class LastRuns
 {
+	// CutOff: at work when its run was cut off (a crash, the PC switched off), whatever its record still says.
 	// Output: the mod that run built into (null = a run from before it was recorded, or a step with no output mod)
-	public sealed record Ran(DateTime RunStarted, string RunFolder, string Name, StepState State, DateTime Started, DateTime? Ended, string Note, string? Output = null);
+	public sealed record Ran(DateTime RunStarted, string RunFolder, string Name, StepState State, DateTime Started, DateTime? Ended, string Note, string? Output = null, bool CutOff = false);
 
 	// ChangedSince null = not known: Mod Organizer was not watched yet when the step finished, the kept history no longer reaches
 	// back that far, or its mod list was being rewritten as it was read. OutputNow: the mod the setup names for its output today
@@ -30,7 +31,7 @@ public static class LastRuns
 		var found = new Dictionary<string, (Ran? Latest, Ran? LastDone)>(StringComparer.Ordinal);
 		foreach (var j in a_runs.Where(j => !j.Undone && string.Equals(j.SetupFile, a_setupFile, StringComparison.OrdinalIgnoreCase)).OrderByDescending(j => j.Started)) {
 			foreach (var s in j.Steps.Where(s => s.Started != null && s.State is not (StepState.Pending or StepState.Skipped))) {
-				var ran = new Ran(j.Started, j.Folder, s.Name, s.State, s.Started!.Value, s.Ended, s.Note, s.Output);
+				var ran = new Ran(j.Started, j.Folder, s.Name, s.State, s.Started!.Value, s.Ended, s.Note, s.Output, j.Gone(s));
 				found.TryGetValue(s.Key, out var had);
 				found[s.Key] = (had.Latest ?? ran, had.LastDone ?? (s.State == StepState.Done && s.Ended != null ? ran : null));
 			}
@@ -152,7 +153,7 @@ public static class LastRuns
 		string.Join(", ", a_changes.GroupBy(c => c.What.Split(' ')[0]).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
 			.Select(g => $"{g.Count()} {g.Key}"));
 
-	static string Ended(Ran a_r) => a_r.State switch {
+	static string Ended(Ran a_r) => a_r.CutOff ? "cut off" : a_r.State switch {
 		StepState.Done => "finished",
 		StepState.Failed => "failed",
 		StepState.Stopped => "stopped",
@@ -190,7 +191,7 @@ public static class LastRuns
 		var lines = new List<string> {
 			l.State switch {
 				StepState.Done => $"Last run: {When(l.Started)}, finished in {Took(l)}.",
-				StepState.Running => $"Running now, since {When(l.Started)}.",
+				StepState.Running when !l.CutOff => $"Running now, since {When(l.Started)}.",
 				_ => $"Last run: {When(l.Started)}, {Ended(l)}{(Took(l) is { Length: > 0 } t ? " after " + t : "")}{(l.Note == "" ? "." : ": " + l.Note)}",
 			},
 		};
