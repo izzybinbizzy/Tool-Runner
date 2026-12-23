@@ -665,4 +665,31 @@ public static partial class Program
 		Check(!File.Exists(mark), "never run by the put-back");
 		Equal(0, Journal.Load(r.Folder!).CommandsOwed.Count, "and said once");
 	}
+
+	// a settings file the player locked (read-only): whatever took the mark off - the tool, a run cut off in the middle of a
+	// write - it goes back locked, with what it held and its own date; one that was not locked is not locked by it
+	static void T_AKeptFileGoesBackWithItsReadOnlyMark()
+	{
+		using var f = new FakeMo2();
+		f.WriteSetup(("synthesis", []));
+		var ctx = StepContext(f, "synthesis");
+		using var log = ctx.Log;
+		var at = new DateTime(2020, 5, 5, 0, 0, 0, DateTimeKind.Utc);
+		foreach (var locked in new[] { true, false }) {
+			var ini = Path.Combine(f.Root, locked ? "locked.ini" : "open.ini");
+			File.WriteAllText(ini, "theirs");
+			File.SetLastWriteTimeUtc(ini, at);
+			File.SetAttributes(ini, locked ? FileAttributes.ReadOnly : FileAttributes.Normal);
+			StepKit.KeepFile(ctx, ini);
+			File.SetAttributes(ini, FileAttributes.Normal);
+			File.WriteAllText(ini, "the run's");
+			// (as a put-back after a crash has it: from the record on disk)
+			Equal(locked, Journal.Load(ctx.Journal.Folder).Kept.Single(k => k.Path == ini).ReadOnly, "on record");
+			Equal(0, StepKit.PutFilesBack(ctx, ini).Count, "put back");
+			Equal("theirs", File.ReadAllText(ini), "what it held");
+			Equal(at, File.GetLastWriteTimeUtc(ini), "its date");
+			Equal(locked, File.GetAttributes(ini).HasFlag(FileAttributes.ReadOnly), "its mark");
+			File.SetAttributes(ini, FileAttributes.Normal);
+		}
+	}
 }

@@ -169,7 +169,7 @@ public static class StepKit
 			backup = Files.FreeFile(Path.Combine(dir, $"{seq} {Path.GetFileName(a_path)}"));
 			Files.Copy(a_path, backup);
 		}
-		a_ctx.Journal.Kept.Add(new KeptFile { Path = a_path, Backup = backup, Seq = seq });
+		a_ctx.Journal.Kept.Add(new KeptFile { Path = a_path, Backup = backup, Seq = seq, ReadOnly = backup != null && File.GetAttributes(a_path).HasFlag(FileAttributes.ReadOnly) });
 		// The final save runs after the run's record says finished: from this file on there is something to put back
 		// again, and the record says so in the same write as the file's own entry - BEFORE the file is changed. Said only
 		// after the change, a crash in between left a changed file that nothing offered to put back.
@@ -211,6 +211,18 @@ public static class StepKit
 		a_ctx.Log.Detail($"{Path.GetFileName(a_k.Path)}: the file that stood there is kept in {copy}");
 	}
 
+	// A kept file as it was before the run: what it held, its time (a file in overwrite with a new time reads as the step's
+	// own) and its read-only mark. The mark is off for the moment a write swaps the file in, and a tool may take it off: read
+	// off what stands there now, a run cut off in that moment gave the player back a file that was no longer locked
+	public static void AsKept(KeptFile a_k, byte[] a_old)
+	{
+		Files.WriteAtomic(a_k.Path, a_old);
+		File.SetLastWriteTimeUtc(a_k.Path, File.GetLastWriteTimeUtc(a_k.Backup!));
+		if (a_k.ReadOnly) {
+			File.SetAttributes(a_k.Path, File.GetAttributes(a_k.Path) | FileAttributes.ReadOnly);
+		}
+	}
+
 	// the kept files back as they were (one, or every one still out when a_path is null); returns those it could not put back
 	public static List<string> PutFilesBack(RunContext a_ctx, string? a_path = null)
 	{
@@ -235,9 +247,7 @@ public static class StepKit
 				} else {
 					var old = File.ReadAllBytes(k.Backup);
 					KeepWhatStands(a_ctx, k, old);
-					Files.WriteAtomic(k.Path, old);
-					// as it was, its time too: a file in overwrite with a new time reads as the step's own
-					File.SetLastWriteTimeUtc(k.Path, File.GetLastWriteTimeUtc(k.Backup));
+					AsKept(k, old);
 				}
 				k.Done = true;
 				a_ctx.Log.Detail($"{Path.GetFileName(k.Path)} put back as it was");

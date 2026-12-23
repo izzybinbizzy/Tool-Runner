@@ -87,6 +87,8 @@ public sealed class KeptFile
 {
 	public string Path { get; set; } = "";
 	public string? Backup { get; set; }
+	// the player had it marked read-only (a settings file locked against its own tool): it goes back so
+	public bool ReadOnly { get; set; }
 	public bool Done { get; set; }
 	// changed in place for good (no park record covers it): an undo puts this file back on its own
 	public bool Settled { get; set; }

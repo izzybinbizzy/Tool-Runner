@@ -2082,8 +2082,7 @@ public static class Runner
 			var inPlace = RunUndo.FirstStates(a_j.Kept.Where(k => k.Settled), a_j.Parked);
 			foreach (var k in inPlace) {
 				if (k.Backup != null && File.Exists(k.Backup)) {
-					Files.WriteAtomic(k.Path, File.ReadAllBytes(k.Backup));
-					File.SetLastWriteTimeUtc(k.Path, File.GetLastWriteTimeUtc(k.Backup));
+					StepKit.AsKept(k, File.ReadAllBytes(k.Backup));
 					log.Detail($"{Path.GetFileName(k.Path)}: back as it was before this run");
 				} else if (k.Backup == null && File.Exists(k.Path)) {
 					// a file this run made new, straight into a mod that holds other things: only that file goes - set aside in the
