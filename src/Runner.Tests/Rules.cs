@@ -169,4 +169,28 @@ public static partial class Program
 		var said = File.ReadAllLines(Path.Combine(r.Folder!, "log.txt")).Where(l => l.Contains("since this run began", StringComparison.Ordinal)).ToList();
 		Check(said.Count == 1 && said[0].Contains("you changed 1 mod(s)", StringComparison.Ordinal) && said[0].Contains("off Base Mod", StringComparison.Ordinal), "and that one alone is named: " + string.Join(" | ", said));
 	}
+
+	// An output mod the run made and never built into is out of the mod list for good: the saved list, which holds its line, is
+	// laid back again by a put-back tried once more (the first one cut off) and by an undo
+	static void T_AnOutputNeverBuiltLeavesNoLineBehind()
+	{
+		using var f = new FakeMo2();
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp")));
+		StepRegistry.Replace(new FakeStep("texgen", (ctx, s) => throw new InvalidOperationException("made to fail")));
+		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }), ("texgen", new JsonObject { ["output_mod"] = "Brand New" }));
+		var before = f.Text("modlist.txt");
+		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Equal(RunState.Failed, r.State, r.Verdict);
+		Equal(before, f.Text("modlist.txt"), "gone after the run");
+		// as the record stands when a put-back ended a moment before it could say so
+		var j = Journal.Load(r.Folder!);
+		j.NeedsRestore = true;
+		j.Save();
+		var again = Runner.Restore(Journal.Load(r.Folder!));
+		Equal(RunState.Restored, again.State, again.Verdict);
+		Equal(before, f.Text("modlist.txt"), "gone after a second put-back");
+		var back = Runner.Undo(Journal.Load(r.Folder!));
+		Equal(RunState.Restored, back.State, back.Verdict);
+		Equal(before, f.Text("modlist.txt"), "and after an undo");
+	}
 }

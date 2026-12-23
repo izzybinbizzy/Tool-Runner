@@ -548,8 +548,9 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		var d = Mo2.ModDir(a_mod);
 		var to = Path.Combine(a_parkIn, "empty outputs", a_mod);
 		var empty = IsEmptyOutput(d);
-		// an earlier take-out cut off after its folder moved and before its line went: only the line is left to take out
-		var lineLeft = !Directory.Exists(d) && File.Exists(Path.Combine(to, "meta.ini"));
+		// Its folder is out already, only a line is left: an earlier take-out cut off between the two, or a saved mod list (which
+		// holds the line, read after the run had made it) laid back since. Not while the mods folder itself is away (its drive)
+		var lineLeft = !Directory.Exists(d) && (File.Exists(Path.Combine(to, "meta.ini")) || Directory.Exists(Mo2.ModsDir));
 		if (!empty && !lineLeft) {
 			return false;
 		}
@@ -567,6 +568,9 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		Added.Remove(a_mod);
 		_ours?.Remove(a_mod);
 		SaveOurs();
+		if (n == 0 && !empty) {
+			return false;
+		}
 		a_log?.Detail($"{a_mod}: nothing was built into it - taken out of the mod list (its empty folder is in the run's backup)");
 		return true;
 	}

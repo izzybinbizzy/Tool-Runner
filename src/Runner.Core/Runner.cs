@@ -1623,11 +1623,11 @@ public static class Runner
 		}
 		// an output left empty (its step failed, was stopped, or never ran) never stays in the mod list - one the run made:
 		// a folder that was there before the run stays where it is, empty or not, and only loses its new line (below)
+		// (it stays on record as one the run added: the saved mod list holds its line, and is laid back again by a put-back that
+		// is tried once more and by an undo - struck off the record here, that line then stood for a mod there was no more)
 		foreach (var a in a_ctx.Journal.Added.Where(a => !WasThere(a_ctx.Journal, a)).ToList()) {
 			try {
-				if (a_ctx.Profile.TakeOutEmptyOutput(a, a_ctx.BackupFolder, a_ctx.Log)) {
-					a_ctx.Journal.Added.Remove(a);
-				}
+				a_ctx.Profile.TakeOutEmptyOutput(a, a_ctx.BackupFolder, a_ctx.Log);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 				a_ctx.Log.Warn($"{a}: is empty but could not be taken out ({e.Message})");
 			}
