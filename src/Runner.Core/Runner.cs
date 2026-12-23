@@ -255,7 +255,7 @@ public static class Runner
 				Directory.Delete(journal.Folder);
 			} catch (Exception again) when (again is IOException or UnauthorizedAccessException) {
 			}
-			return Refuse("the run's record could not be written (" + e.Message + ") - is the disk full?");
+			return Refuse("the run's folder could not be written (" + e.Message + ") - is the disk full?");
 		}
 		using var opened = OpenLog(journal.Folder, out var noLog);
 		if (opened == null) {

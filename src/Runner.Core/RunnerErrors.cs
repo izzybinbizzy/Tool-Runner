@@ -48,7 +48,7 @@ public static class RunnerErrors
 			"Make a new setup for the profile (New setup), or take the named step out of the setup file. SnowFixer and AutoBlend were replaced by Landscape Fixer."),
 		E("TR-114", "is not a mod's name", "A setting that must be a mod's name holds a path or a character Windows does not allow in a folder name.",
 			"Open Settings and give the step a plain mod name there (one folder name, no \\ / : or \"..\"). A setup file from someone else is brought in with New setup > Import a setup file (or the import command), which checks this."),
-		E("TR-115", "the run's log could not be opened|the run's record could not be written", "The run's own folder could not be written (the disk is full, or the data folder lost its access).",
+		E("TR-115", "the run's log could not be opened|the run's folder could not be written", "The run's own folder could not be written (the disk is full, or the data folder lost its access).",
 			"Free some room on the disk the program's data folder is on, or move the program to a folder with write access, then start again."),
 		E("TR-116", "command ended with exit code|command did not end within|could not start:", "A command this setup runs before or after a run failed.",
 			"Open Settings > Advanced > COMMAND LINE (the commands before and after a run), run that command by hand in a command window to see what it says, and fix or remove it."),

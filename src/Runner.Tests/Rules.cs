@@ -300,7 +300,7 @@ public static partial class Program
 		var before = f.Text("modlist.txt");
 		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 		Equal(RunState.Failed, r.State, "refused");
-		Check(r.Folder == null && r.Verdict.StartsWith("not started: the run's record could not be written", StringComparison.Ordinal), r.Verdict);
+		Check(r.Folder == null && r.Verdict.StartsWith("not started: the run's folder could not be written", StringComparison.Ordinal), r.Verdict);
 		Check(RunnerErrors.Find(r.Verdict)?.Code == "TR-115", "with what to do about it");
 		Equal(before, f.Text("modlist.txt"), "nothing was changed");
 		// what the window says when the engine could not even write that
