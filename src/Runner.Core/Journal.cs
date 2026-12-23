@@ -132,6 +132,10 @@ public sealed class Journal
 	// the run switches it back on at the step's place (OldOutput), and Done once it has; a put-back switches the ones that
 	// were carried out on like what the run built, and leaves the others as the profile had them before the run
 	public List<OldUse> UsedOld { get; set; } = [];
+	// The setup's commands after a run, for as long as a command before it has run and they have not: they give back what it
+	// took. A run that was cut off leaves them here, and its put-back names them. (Named, never run by it: one of them may
+	// just as well switch the PC off)
+	public List<string> CommandsOwed { get; set; } = [];
 	public List<string> Retire { get; set; } = [];
 	public List<string> Added { get; set; } = [];
 	// Output mods that stood in the mods folder with no line in the mod list: the run gave each one its line before its

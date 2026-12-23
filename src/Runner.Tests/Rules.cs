@@ -635,4 +635,34 @@ public static partial class Program
 		var done = SetupFiles.Rename(g.SetupFile, "Other", Runner.RunsDir(g.Data));
 		Check(Setup.NewestCopyThatReads(done.File, kept) != null && !File.Exists(Path.Combine(Runner.RunsDir(g.Data), "rename under way.json")), "a rename that ended");
 	}
+
+	// a command before a run took something, and the run was cut off: the put-back names the command that gives it back, once -
+	// and never runs it (it may just as well switch the PC off)
+	static void T_ACutOffRunNamesTheCommandItStillOwes()
+	{
+		using var f = new FakeMo2();
+		StepRegistry.Replace(new FakeStep("synthesis", (ctx, s) => {
+			Check(Journal.Load(ctx.Journal.Folder).CommandsOwed.Count == 1, "on record while the run goes");
+			WriteOutput(ctx, "synthesis", "Output B", "OutB.esp");
+		}));
+		var setup = f.WriteSetup(("synthesis", new JsonObject { ["output_mod"] = "Output B" }));
+		var mark = Path.Combine(f.Root, "after ran.txt");
+		var cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+		setup.Root["beforeRun"] = new JsonArray($"\"{cmd}\" /c exit 0");
+		setup.Root["afterRun"] = new JsonArray($"\"{cmd}\" /c echo x> \"{mark}\"");
+		setup.Save();
+		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Equal(RunState.Finished, r.State, r.Verdict);
+		var j = Journal.Load(r.Folder!);
+		Equal(0, j.CommandsOwed.Count, "a run that ended owes none");
+		// the record as a run leaves it that was cut off
+		File.Delete(mark);
+		(j.State, j.NeedsRestore, j.CommandsOwed) = (RunState.Running, true, [.. setup.AfterRun]);
+		j.Save();
+		var back = Runner.Restore(Journal.Load(r.Folder!));
+		Equal(RunState.Restored, back.State, back.Verdict);
+		Check(back.Verdict.Contains("after ran.txt", StringComparison.Ordinal) && Journal.Load(r.Folder!).Notes.Any(n => n.Contains("after ran.txt", StringComparison.Ordinal)), "named: " + back.Verdict);
+		Check(!File.Exists(mark), "never run by the put-back");
+		Equal(0, Journal.Load(r.Folder!).CommandsOwed.Count, "and said once");
+	}
 }

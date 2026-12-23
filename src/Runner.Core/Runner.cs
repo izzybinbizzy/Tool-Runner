@@ -388,6 +388,10 @@ public static class Runner
 			// Organizer may still be open: its files as saved); what those commands change, and Mod Organizer's last save as it
 			// closes, is the run's (MO2 is closed only after them - one may be the claim that makes closing it safe)
 			NoteChanges(mo2, a_req.DataDir, Mo2Changes.Outside, log);
+			if (setup.BeforeRun.Count > 0 && setup.AfterRun.Count > 0) {
+				journal.CommandsOwed = [.. setup.AfterRun];
+				journal.Save();
+			}
 			foreach (var cmd in setup.BeforeRun) {
 				Hook(ctx, cmd, "before the run", cts.Token);
 			}
@@ -567,6 +571,7 @@ public static class Runner
 				++journal.FilesChanged;
 				journal.TrySave();
 				Chore("the command after the run", () => Hook(ctx, cmd, "after the run", CancellationToken.None, cts.Token));
+				journal.CommandsOwed.Remove(cmd);
 			}
 			Chore("the look at Mod Organizer's overwrite", () => ReportOverwrite(ctx));
 			Chore("tidying old backups", () => PruneBackups(ctx));
@@ -672,7 +677,11 @@ public static class Runner
 						} catch (Exception e) when (e is not OutOfMemoryException) {
 							log.Warn("the command after the run did not work: " + Plain(e));
 						}
+						journal.CommandsOwed.Remove(cmd);
 					}
+				}
+				if (setup.AfterRun.Count > 0) {
+					journal.TrySave();
 				}
 				NoteChanges(mo2, a_req.DataDir, RunWho(journal), log);
 			} finally {
@@ -1967,6 +1976,12 @@ public static class Runner
 		a_j.UnansweredStartAt = null;
 		a_j.Ended ??= DateTime.Now;
 		a_j.Verdict = "put back after an interrupted run - the profile is as it was, with the outputs that finished on" + LostNote(a_j);
+		if (a_j.CommandsOwed.Count > 0) {
+			var owed = $"this setup's command(s) before the run had run, and the one(s) after it had not when the run was cut off: {string.Join(" | ", a_j.CommandsOwed)} - run them yourself if they give back what the first took";
+			a_j.Notes.Add(owed);
+			a_j.Verdict += ". " + char.ToUpperInvariant(owed[0]) + owed[1..];
+			a_j.CommandsOwed = [];
+		}
 		if (!a_j.TrySave()) {
 			log.Warn("the profile is back, but the run's record could not be written just now (is the disk full?) - it may still offer to put the profile back");
 		}
