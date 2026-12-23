@@ -1492,51 +1492,34 @@ public static partial class Program
 	{
 		using var f = new FakeMo2();
 		using var cts = new CancellationTokenSource();
-		var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-		probe.Start();
-		var port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
-		probe.Stop();
-		using var http = new System.Net.HttpListener();
-		http.Prefixes.Add($"http://localhost:{port}/");
-		http.Start();
+		using var http = new SmallServer();
+		var port = http.Port;
 		var order = new List<string>();
 		var moved = new List<string>();
-		var serve = Task.Run(() => {
-			while (http.IsListening) {
-				System.Net.HttpListenerContext c;
-				try {
-					c = http.GetContext();
-				} catch (Exception e) when (e is System.Net.HttpListenerException or ObjectDisposedException or InvalidOperationException) {
-					return;
+		var serve = http.Serve((path, text) => {
+			var body = JsonNode.Parse(text) as JsonObject ?? [];
+			string reply;
+			if (path.EndsWith("/inspect", StringComparison.Ordinal)) {
+				lock (order) {
+					order.Add("read");
 				}
-				using var reader = new StreamReader(c.Request.InputStream);
-				var body = JsonNode.Parse(reader.ReadToEnd()) as JsonObject ?? [];
-				string reply;
-				if (c.Request.Url!.AbsolutePath.EndsWith("/inspect", StringComparison.Ordinal)) {
-					lock (order) {
-						order.Add("read");
-					}
-					if (a_stopAfterRead) {
-						cts.Cancel();
-					}
-					reply = """{"result":{"refs":[{"formId":"0x00000014","actor":{"playerTeammate":true,"alive":true}},{"formId":"0x000A2C94","actor":{"playerTeammate":true,"alive":true}},{"formId":"0x0001B07F","actor":{"playerTeammate":true,"alive":false}}]}}""";
-				} else {
-					lock (order) {
-						order.Add("follow");
-					}
-					lock (moved) {
-						moved.Add($"{body["self"]?["form"]} {body["function"]} {(body["args"] as JsonArray)?[0]?["form"]}");
-					}
-					reply = """{"result":{"called":true,"returned":null}}""";
+				if (a_stopAfterRead) {
+					cts.Cancel();
 				}
-				var bytes = Encoding.UTF8.GetBytes(reply);
-				c.Response.ContentType = "application/json";
-				c.Response.OutputStream.Write(bytes);
-				c.Response.Close();
+				reply = """{"result":{"refs":[{"formId":"0x00000014","actor":{"playerTeammate":true,"alive":true}},{"formId":"0x000A2C94","actor":{"playerTeammate":true,"alive":true}},{"formId":"0x0001B07F","actor":{"playerTeammate":true,"alive":false}}]}}""";
+			} else {
+				lock (order) {
+					order.Add("follow");
+				}
+				lock (moved) {
+					moved.Add($"{body["self"]?["form"]} {body["function"]} {(body["args"] as JsonArray)?[0]?["form"]}");
+				}
+				reply = """{"result":{"called":true,"returned":null}}""";
 			}
+			return reply;
 		});
 		f.WriteSetup(("cleansave", new JsonObject()));
-		var ctx = StepContext(f, "cleansave", new DevBench($"http://localhost:{port}/api/tool/"), cts.Token);
+		var ctx = StepContext(f, "cleansave", new DevBench($"http://127.0.0.1:{port}/api/tool/"), cts.Token);
 		Action teleport = () => InGame.MoveWithFollowers(ctx, () => { lock (order) { order.Add("move"); } }, () => { lock (order) { order.Add("wait"); } });
 		if (a_stopAfterRead) {
 			Throws<OperationCanceledException>(teleport, "a stop during the follower read ends the teleport");
@@ -1558,13 +1541,8 @@ public static partial class Program
 	static void T_AGameBoxIsClosedWhateverItIs()
 	{
 		using var f = new FakeMo2();
-		var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-		probe.Start();
-		var port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
-		probe.Stop();
-		using var http = new System.Net.HttpListener();
-		http.Prefixes.Add($"http://localhost:{port}/");
-		http.Start();
+		using var http = new SmallServer();
+		var port = http.Port;
 		// the boxes the made-up game shows, first to last; closes: false = its answer never takes
 		var boxes = new Queue<(string Body, string[] Buttons, int Cancel)>();
 		var accepted = new List<int>();
@@ -1575,63 +1553,51 @@ public static partial class Program
 		// the game's answer to "describe" held back until a test lets it go (a look that is still reading)
 		ManualResetEventSlim? holdDescribe = null;
 		using var describeAsked = new ManualResetEventSlim();
-		var serve = Task.Run(() => {
-			while (http.IsListening) {
-				System.Net.HttpListenerContext c;
-				try {
-					c = http.GetContext();
-				} catch (Exception e) when (e is System.Net.HttpListenerException or ObjectDisposedException or InvalidOperationException) {
-					return;
-				}
-				using var reader = new StreamReader(c.Request.InputStream);
-				var asked = JsonNode.Parse(reader.ReadToEnd()) as JsonObject ?? [];
-				if (asked["action"]?.ToString() == "describe" && Volatile.Read(ref holdDescribe) is { } held) {
-					describeAsked.Set();
-					held.Wait(TimeSpan.FromSeconds(10));
-				}
-				var reply = new JsonObject();
-				lock (boxes) {
-					switch (asked["action"]?.ToString()) {
-					case "list":
-						reply["messageBoxOpen"] = boxes.Count > 0;
-						reply["openMenus"] = tutorial ? new JsonArray("Main Menu", "Tutorial Menu") : new JsonArray("Main Menu");
-						break;
-					case "close":
-						closedMenus.Add(asked["name"]?.ToString() ?? "");
-						tutorial = false;
-						break;
-					case "describe" when boxes.Count > 0:
-						var (body, buttons, cancel) = boxes.Peek();
-						reply["messageBoxOpen"] = true;
-						reply["bodyText"] = body;
-						reply["buttons"] = new JsonArray(buttons.Select(b => (JsonNode?)b).ToArray());
-						reply["cancelIndex"] = cancel;
-						break;
-					case "describe":
-						reply["messageBoxOpen"] = false;
-						break;
-					case "call":
-						// (the game's own words for its boxes, asked for a box that is not in English: this game has none to give)
-						reply["called"] = true;
-						reply["returned"] = "";
-						break;
-					case "accept":
-						accepted.Add(asked["index"]?.GetValue<int>() ?? -1);
-						if (closes && boxes.Count > 0) {
-							boxes.Dequeue();
-						}
-						break;
-					}
-				}
-				var bytes = Encoding.UTF8.GetBytes(new JsonObject { ["result"] = reply }.ToJsonString());
-				c.Response.ContentType = "application/json";
-				c.Response.OutputStream.Write(bytes);
-				c.Response.Close();
+		var serve = http.Serve((path, text) => {
+			var asked = JsonNode.Parse(text) as JsonObject ?? [];
+			if (asked["action"]?.ToString() == "describe" && Volatile.Read(ref holdDescribe) is { } held) {
+				describeAsked.Set();
+				held.Wait(TimeSpan.FromSeconds(10));
 			}
+			var reply = new JsonObject();
+			lock (boxes) {
+				switch (asked["action"]?.ToString()) {
+				case "list":
+					reply["messageBoxOpen"] = boxes.Count > 0;
+					reply["openMenus"] = tutorial ? new JsonArray("Main Menu", "Tutorial Menu") : new JsonArray("Main Menu");
+					break;
+				case "close":
+					closedMenus.Add(asked["name"]?.ToString() ?? "");
+					tutorial = false;
+					break;
+				case "describe" when boxes.Count > 0:
+					var (body, buttons, cancel) = boxes.Peek();
+					reply["messageBoxOpen"] = true;
+					reply["bodyText"] = body;
+					reply["buttons"] = new JsonArray(buttons.Select(b => (JsonNode?)b).ToArray());
+					reply["cancelIndex"] = cancel;
+					break;
+				case "describe":
+					reply["messageBoxOpen"] = false;
+					break;
+				case "call":
+					// (the game's own words for its boxes, asked for a box that is not in English: this game has none to give)
+					reply["called"] = true;
+					reply["returned"] = "";
+					break;
+				case "accept":
+					accepted.Add(asked["index"]?.GetValue<int>() ?? -1);
+					if (closes && boxes.Count > 0) {
+						boxes.Dequeue();
+					}
+					break;
+				}
+			}
+			return new JsonObject { ["result"] = reply }.ToJsonString();
 		});
 		try {
 			var setup = f.WriteSetup(("cleansave", new JsonObject()));
-			var ctx = StepContext(f, "cleansave", new DevBench($"http://localhost:{port}/api/tool/"), CancellationToken.None);
+			var ctx = StepContext(f, "cleansave", new DevBench($"http://127.0.0.1:{port}/api/tool/"), CancellationToken.None);
 			using (ctx.Log) {
 				Equal(null, InGame.LookAtGameBox(ctx, out var none, true), "no box open: nothing to do");
 				Check(none == null && accepted.Count == 0, "and nothing pressed");
@@ -1686,7 +1652,7 @@ public static partial class Program
 			setup.Root[InGame.UnknownBoxSetting] = "stop";
 			setup.Save();
 			Check(!InGame.ClosesUnknown(Setup.Load(f.SetupFile)) && InGame.ClosesUnknown(Setup.FromJson(new JsonObject())), "close is the rule for a setup that says nothing; \"stop\" leaves such boxes to the player");
-			ctx = StepContext(f, "cleansave", new DevBench($"http://localhost:{port}/api/tool/"), CancellationToken.None);
+			ctx = StepContext(f, "cleansave", new DevBench($"http://127.0.0.1:{port}/api/tool/"), CancellationToken.None);
 			using (ctx.Log) {
 				accepted.Clear();
 				lock (boxes) {
@@ -1702,7 +1668,7 @@ public static partial class Program
 			}
 			// The watch's own look answers only while the run holds the watch: a look that was
 			// still reading when the run let go sends no answer into a game the run has left. A step's own look answers as ever
-			ctx = StepContext(f, "cleansave", new DevBench($"http://localhost:{port}/api/tool/"), CancellationToken.None);
+			ctx = StepContext(f, "cleansave", new DevBench($"http://127.0.0.1:{port}/api/tool/"), CancellationToken.None);
 			using (ctx.Log) {
 				using var watch = new BoxWatch(() => [], ctx.Log, _ => { });
 				var watched = new RunContext { Setup = ctx.Setup, Mo2 = ctx.Mo2, Profile = ctx.Profile, Control = ctx.Control, Log = ctx.Log, Journal = ctx.Journal,
@@ -8610,7 +8576,8 @@ public static partial class Program
 			if (e.FullName == "run/log.txt") {
 				// the user folder itself is masked first (a short user name too), so the path reads as the folder's mask
 				var userFolderMasked = text.Contains(@"<your user folder>\Desktop", StringComparison.Ordinal) || text.Contains(@"C:\Users\<you>\Desktop", StringComparison.Ordinal);
-				Check(userFolderMasked && text.Contains("<this PC>", StringComparison.Ordinal), "the log's path and PC name masked: " + text);
+				// (a PC's name of one or two letters is left alone, as a user's is: masked, it would take parts of ordinary words)
+				Check(userFolderMasked && (Environment.MachineName.Length < 3 || text.Contains("<this PC>", StringComparison.Ordinal)), "the log's path and PC name masked: " + text);
 			}
 			if (e.FullName == "about.txt") {
 				Check(text.Contains(Brand.Name + " 1.0", StringComparison.Ordinal) && text.Contains("Windows:", StringComparison.Ordinal), "the versions: " + text);
@@ -8841,6 +8808,11 @@ public static partial class Program
 			Check(NothingLeft(), "and nothing of it is kept");
 			serve = MakeZip("folder.zip", (exeName, "the program, version 1.1"), ("sub/evil.txt", "x"));
 			Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a zip with a file in a folder");
+			foreach (var odd in new[] { "Fonts/deeper/x.ttf", "Fonts/../evil.txt", "Fonts/..", "Fonts\\x.ttf", "/evil.txt", "Fonts/CON.ttf", "C:/evil.txt" }) {
+				serve = MakeZip("odd.zip", (exeName, "the program, version 1.1"), (odd, "x"));
+				Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a zip that holds " + odd);
+				Throws<InvalidOperationException>(() => ProgramUpdate.Install(serve, program, data), "an install of one that holds " + odd);
+			}
 			serve = MakeZip("up.zip", (exeName, "the program, version 1.1"), ("..\\evil.txt", "x"));
 			Throws<InvalidOperationException>(() => Download(Latest(Answer(serve))), "a zip with a file that points out of its folder");
 			serve = MakeZip("noexe.zip", ("README.txt", "readme"));
@@ -8958,6 +8930,24 @@ public static partial class Program
 			ProgramUpdate.CleanUp(data);
 			Check(File.Exists(notMine), "a file outside the program's own folder is never removed by a clean-up");
 			Equal("the program, version 1.1", File.ReadAllText(started), "the program in place stays");
+
+			// The release as it is published: the fonts Settings offers in their folder beside the program. A font that is the
+			// same already is not touched, not even while the window holds it open to draw with
+			var fonts = Path.Combine(program, "Fonts");
+			Directory.CreateDirectory(fonts);
+			File.WriteAllText(Path.Combine(fonts, "Same.ttf"), "one font");
+			File.WriteAllText(Path.Combine(fonts, "Newer.ttf"), "old drawing");
+			File.WriteAllText(started, "the program, version 1.0");
+			serve = MakeZip("fonts.zip", (exeName, "the program, version 1.1"), ("Fonts/", ""), ("Fonts/Same.ttf", "one font"), ("Fonts/Newer.ttf", "new drawing"), ("Fonts/Added.ttf", "a third"));
+			var withFonts = Download(Latest(Answer(serve)));
+			using (File.Open(Path.Combine(fonts, "Same.ttf"), FileMode.Open, FileAccess.Read, FileShare.Read)) {
+				ProgramUpdate.Install(withFonts, program, data);
+			}
+			Equal("one font|new drawing|a third", string.Join('|', new[] { "Same.ttf", "Newer.ttf", "Added.ttf" }.Select(n => File.ReadAllText(Path.Combine(fonts, n)))), "the fonts are in their folder");
+			Equal("Added.ttf,Newer (old).ttf,Newer.ttf,Same.ttf", string.Join(",", Directory.GetFiles(fonts).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal)), "only the one that changed was set aside");
+			ProgramUpdate.CleanUp(data);
+			Check(!File.Exists(Path.Combine(fonts, "Newer (old).ttf")) && File.Exists(Path.Combine(fonts, "Newer.ttf")), "and the next start removes that copy");
+			Check(NothingLeft(), "with its record");
 
 			// what is new, said once: this version's own lines, and the setup keys read differently since the version before
 			var log = "Tool Runner - changelog\n\n1.1\n- A new thing.\n  It goes on here.\n\n1.0 (not released yet)\n- First version.\n";

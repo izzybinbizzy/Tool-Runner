@@ -6,8 +6,9 @@ namespace ToolRunner;
 
 // "A new version is out": at most once a day the program reads the newest version of ITSELF where it is
 // published - its Nexus page once it has one, until then the repository's latest GitHub release - and the window says so with
-// a link to the download page. Nothing is downloaded or installed: the download stays the player's. The player can turn the
-// check off, and a version they set aside ("Not now") is not mentioned again; the next newer one is.
+// a link to the download page and, while it comes from GitHub, an Install button (further down). The look itself downloads
+// and installs nothing. The player can turn it off, and a version they set aside ("Not now") is not mentioned again; the
+// next newer one is.
 public static class ProgramUpdate
 {
 	// its Nexus mod number once the page is published (null until then)
@@ -108,8 +109,22 @@ public static class ProgramUpdate
 
 	public const long MaxDownload = 50L * 1024 * 1024;
 	const long MaxUnpacked = 200L * 1024 * 1024;
-	const int MaxFiles = 32;
+	const int MaxFiles = 64;
 	const string NewMark = ".new";
+
+	// the one folder the program has beside itself: the fonts Settings offers (FontPick). Every other file stands at the top
+	public const string FontsFolder = "Fonts";
+
+	// where an entry of the download goes below the program's folder; null: it is no plain file of the program. ("" = the
+	// entry of the folder itself, which some zip programs write: nothing to unpack)
+	static string? PlaceOf(ZipArchiveEntry a_e)
+	{
+		var parts = a_e.FullName.Split('/');
+		if (parts.Length == 2 && parts[0].Equals(FontsFolder, StringComparison.OrdinalIgnoreCase)) {
+			return parts[1] == "" && a_e.Length == 0 ? "" : Setup.PlainName(parts[1]) ? Path.Combine(FontsFolder, parts[1]) : null;
+		}
+		return parts.Length == 1 && Setup.PlainName(parts[0]) ? parts[0] : null;
+	}
 
 	public static bool Installs => NexusId == null;
 
@@ -174,9 +189,9 @@ public static class ProgramUpdate
 		return b.ToString().TrimEnd('.');
 	}
 
-	// the first name the zip holds twice (as Windows sees names: case does not count), or null
+	// the first file the zip holds twice (as Windows sees names: case does not count), or null
 	static string? Twice(ZipArchive a_zip) =>
-		a_zip.Entries.GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1)?.Key;
+		a_zip.Entries.GroupBy(e => e.FullName, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1)?.Key;
 
 	// the newest release and its download - from the program's own repository, or not at all
 	public static async Task<Release> Latest(CancellationToken a_ct)
@@ -261,15 +276,16 @@ public static class ProgramUpdate
 			if (zip.Entries.Count == 0 || zip.Entries.Count > MaxFiles || zip.Entries.Sum(e => e.Length) > MaxUnpacked) {
 				return "the download does not look like this program's own (too many files, or too big) - not installed";
 			}
-			// its files stand in the zip's root under plain names: nothing of it can land outside the program's own folder
-			if (zip.Entries.FirstOrDefault(e => e.FullName != e.Name || !Setup.PlainName(e.Name)) is { } odd) {
+			// its files stand in the zip's root or in its Fonts folder, under plain names: nothing of it can land outside the
+			// program's own folder
+			if (zip.Entries.FirstOrDefault(e => PlaceOf(e) == null) is { } odd) {
 				return $"the download holds \"{odd.FullName}\", which is no plain file of the program - not installed";
 			}
 			// two entries for one file: the second would be written over the first and over the first's set-aside copy
 			if (Twice(zip) is { } twice) {
 				return $"the download holds {twice} twice - not installed";
 			}
-			if (zip.Entries.FirstOrDefault(e => e.Name.Equals(ProgramFile, StringComparison.OrdinalIgnoreCase)) is not { } exe) {
+			if (zip.Entries.FirstOrDefault(e => e.FullName.Equals(ProgramFile, StringComparison.OrdinalIgnoreCase)) is not { } exe) {
 				return $"the download holds no {ProgramFile} - not installed";
 			}
 			// the program inside it says which version it is: looked at as a file beside the zip, never started
@@ -307,23 +323,28 @@ public static class ProgramUpdate
 	// The zip's files put in place of the program's own in a_programDir; returns the new program file. Refused while a run or
 	// a put-back goes. Each file is first written beside its place and read back against the zip; only then is the old one
 	// renamed aside ("... (old)") and the new one given its name - the running program too: Windows lets a running program
-	// be renamed, never written over. A step that fails takes every step before it back. The files set aside are on record
-	// in the data folder, and the next start removes them (CleanUp).
+	// be renamed, never written over. A file that is the same already is left as it is (the fonts hardly ever change, and the
+	// window may be holding the one it draws with). A step that fails takes every step before it back. The files set aside
+	// are on record in the data folder, and the next start removes them (CleanUp).
 	public static string Install(string a_zip, string a_programDir, string a_dataDir)
 	{
 		using var hold = Runner.HoldIfFree() ?? throw new InvalidOperationException("a run or a put-back is going - install the new version when it is done");
 		var written = new List<string>();
 		var swapped = new List<(string File, string? Old)>();
+		var fonts = Path.Combine(a_programDir, FontsFolder);
+		var hadFonts = Directory.Exists(fonts);
 		try {
 			using (var zip = System.IO.Compression.ZipFile.OpenRead(a_zip)) {
 				if (Twice(zip) is { } twice) {
 					throw new InvalidOperationException($"the download holds {twice} twice - not installed");
 				}
 				foreach (var e in zip.Entries) {
-					if (e.FullName != e.Name || !Setup.PlainName(e.Name)) {
-						throw new InvalidOperationException($"the download holds \"{e.FullName}\", which is no plain file of the program - not installed");
+					var place = PlaceOf(e) ?? throw new InvalidOperationException($"the download holds \"{e.FullName}\", which is no plain file of the program - not installed");
+					if (place == "" || SameAlready(e, Path.Combine(a_programDir, place))) {
+						continue;
 					}
-					var fresh = Path.Combine(a_programDir, e.Name + NewMark);
+					var fresh = Path.Combine(a_programDir, place + NewMark);
+					Directory.CreateDirectory(Path.GetDirectoryName(fresh)!);
 					written.Add(fresh);
 					e.ExtractToFile(fresh, true);
 					using var inZip = e.Open();
@@ -358,6 +379,13 @@ public static class ProgramUpdate
 				}
 			}
 			written.ForEach(TryDelete);
+			if (!hadFonts) {
+				try {
+					Directory.Delete(fonts);
+				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+					// (never made, or something in it would not go)
+				}
+			}
 			throw;
 		}
 		try {
@@ -368,6 +396,26 @@ public static class ProgramUpdate
 		}
 		return Path.Combine(a_programDir, ProgramFile);
 	}
+
+	// the file at a_there holds exactly what the zip's entry does
+	static bool SameAlready(ZipArchiveEntry a_e, string a_there)
+	{
+		try {
+			using var there = new FileStream(a_there, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+			if (there.Length != a_e.Length) {
+				return false;
+			}
+			using var inZip = a_e.Open();
+			return SameBytes(inZip, there);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// (not there, or not to be read: it is replaced, or the replacing says why not)
+			return false;
+		}
+	}
+
+	// the program's own folder: it holds the program, or it is the Fonts folder of one that does
+	static bool Ours(string a_dir) => System.IO.File.Exists(Path.Combine(a_dir, ProgramFile)) ||
+		(Path.GetFileName(a_dir).Equals(FontsFolder, StringComparison.OrdinalIgnoreCase) && Path.GetDirectoryName(a_dir) is { Length: > 0 } above && System.IO.File.Exists(Path.Combine(above, ProgramFile)));
 
 	// what an install set aside and took its files from
 	public sealed record Installed(List<string> Old, string Zip);
@@ -395,7 +443,7 @@ public static class ProgramUpdate
 		// - and only in a folder that holds this program: the record names files anywhere on the PC
 		// (a record that names no files at all - written by something else, or cut down by hand - names none)
 		var left = (was.Old ?? []).Where(f => f != null && Path.GetFileNameWithoutExtension(f).EndsWith(" (old)", StringComparison.Ordinal) &&
-			Path.GetDirectoryName(f) is { Length: > 0 } dir && System.IO.File.Exists(Path.Combine(dir, ProgramFile))).ToList();
+			Path.GetDirectoryName(f) is { Length: > 0 } dir && Ours(dir)).ToList();
 		foreach (var f in left.ToList()) {
 			TryDelete(f);
 			if (!System.IO.File.Exists(f)) {
