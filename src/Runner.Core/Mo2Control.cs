@@ -1156,6 +1156,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		// each new process of the tool's name, held from the look that found it; Ours: Mod Organizer started it, or one of these did
 		var held = new Dictionary<int, (Process Process, bool Ours)>();
 		var glanced = new HashSet<int>();
+		// Mod Organizer's own process, known from before the request: one that crashes right after it has started the tool is
+		// still the one that started it
+		var askedOf = Pids().ToHashSet();
 		long? endedAt = null, madeAt = null;
 		bool Look()
 		{
@@ -1169,7 +1172,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 						p.Dispose();
 						throw;
 					}
-					var ours = Pids().Contains(parent) || held.TryGetValue(parent, out var by) && by.Ours || IsMo2s(id);
+					var ours = askedOf.Contains(parent) || Pids().Contains(parent) || held.TryGetValue(parent, out var by) && by.Ours || IsMo2s(id);
 					held[id] = (p, ours);
 					if (ours) {
 						Ours(id);

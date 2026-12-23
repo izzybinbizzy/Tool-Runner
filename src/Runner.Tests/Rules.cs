@@ -728,6 +728,26 @@ public static partial class Program
 				Equal(7, p!.ExitCode, "with its exit code");
 			}
 			Check(sw.Elapsed < TimeSpan.FromMinutes(1), $"within moments, never after the three minutes a start is given: {sw.Elapsed}");
+			// Mod Organizer gone (crashed) right after it started the tool: the tool is still the one it started
+			says = "exit 3 & start \"\" /b ping -n 3 127.0.0.1 > nul";
+			using (var open = Process.Start(new ProcessStartInfo(f.Exe) { ArgumentList = { "/d", "/k" }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true })!) {
+				started.Add(Process.GetProcessById(open.Id));
+				var through = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
+					RunningProbe = () => true, ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
+					Launch = (_, _) => {
+						open.StandardInput.WriteLine($"start \"\" /b \"{tool}\" /d /c ping -n 4 127.0.0.1");
+						open.StandardInput.WriteLine("exit");
+						return Environment.ProcessId;
+					},
+				};
+				try {
+					using var p = through.RunExecutable("Tool", image, null, default, TimeSpan.FromSeconds(20));
+					Check(open.WaitForExit(10000), "what started it has ended");
+					Check(!p.HasExited || p.WaitForExit(1), "and it is the tool all the same");
+				} finally {
+					through.ReleaseOwned();
+				}
+			}
 			// not one look saw it: its work tells
 			says = "";
 			Equal<Process?>(null, control.RunThrough(tool, image, null, () => true, null, true, default), "it came and went, and its work is there");
