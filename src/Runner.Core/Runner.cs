@@ -1567,6 +1567,8 @@ public static class Runner
 		// the run is over: Mod Organizer closes as after any run
 		a_ctx.Control.CompanionOn = false;
 		a_ctx.Control.Close();
+		// (also after a run cut off before it had saved the lists, which has none to put back)
+		Files.DropHalfWritten(a_ctx.Profile.Dir);
 		// what the player changed in Mod Organizer while the run went on (a mod ticked, unticked or installed) is kept, never
 		// undone by the put-back - except on the mods this run owns (its outputs and the mods it replaces), which it decides
 		var own = a_ctx.Journal.Added.Concat(a_ctx.Journal.Built).Concat(a_ctx.Journal.BuiltOff).Concat(a_ctx.Journal.Retire).Concat(a_ctx.Journal.ParkedMods)

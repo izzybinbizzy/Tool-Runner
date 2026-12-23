@@ -311,18 +311,23 @@ public static partial class Files
 	}
 
 	// What a write of this program's left half done beside its file when the power or the process went in the middle of it
-	// (WriteAtomic's own name for it: ".<file>.<process>.<count>.tmp"). Never one of this process, which may be at it now
+	// (WriteAtomic's own name for it: ".<file>.<process>.<count>.tmp"). Never one this process wrote, which it may be at now: told
+	// by its number and its time, as Windows gives a number out again once its process has ended
 	public static void DropHalfWritten(string a_dir)
 	{
 		if (!Directory.Exists(a_dir)) {
 			return;
 		}
 		foreach (var f in Directory.EnumerateFiles(a_dir).ToList()) {
-			if (HalfWritten().Match(Path.GetFileName(f)) is { Success: true } m && m.Groups[1].Value != Environment.ProcessId.ToString(CultureInfo.InvariantCulture)) {
+			if (HalfWritten().Match(Path.GetFileName(f)) is { Success: true } m &&
+			    (m.Groups[1].Value != Environment.ProcessId.ToString(CultureInfo.InvariantCulture) || File.GetLastWriteTimeUtc(f) < s_began)) {
 				TryDelete(f);
 			}
 		}
 	}
+
+	// (every write of this process comes after this: it is set before the first of them)
+	static readonly DateTime s_began = DateTime.UtcNow.AddSeconds(-1);
 
 	[GeneratedRegex(@"^\..+\.(\d+)\.\d+\.tmp$")]
 	private static partial Regex HalfWritten();

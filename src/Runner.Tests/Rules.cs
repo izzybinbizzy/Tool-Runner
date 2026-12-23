@@ -228,6 +228,9 @@ public static partial class Program
 		File.WriteAllText(Half(f.ProfileDir, ".modlist.txt.99999.7.tmp"), "half");
 		File.WriteAllText(Half(f.ProfileDir, $".modlist.txt.{ours}.7.tmp"), "one being written now");
 		File.WriteAllText(Half(f.ProfileDir, ".mine.tmp"), "the player's");
+		// (a number Windows gave out again: an older process had this one's)
+		File.WriteAllText(Half(f.ProfileDir, $".plugins.txt.{ours}.2.tmp"), "half");
+		File.SetLastWriteTimeUtc(Half(f.ProfileDir, $".plugins.txt.{ours}.2.tmp"), DateTime.UtcNow.AddDays(-1));
 		var p = ProfileOf(f);
 		p.Restore(p.Snapshot());
 		Equal($".mine.tmp .modlist.txt.{ours}.7.tmp", string.Join(" ", Directory.GetFiles(f.ProfileDir, "*.tmp").Select(Path.GetFileName).Order(StringComparer.Ordinal)), "only what is a cut-off write of ours goes");
