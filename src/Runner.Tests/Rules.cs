@@ -380,7 +380,11 @@ public static partial class Program
 		foreach (var value in bad) {
 			var steps = new JsonArray();
 			foreach (var key in StepCatalog.DefaultOrder.Append("addon:evil").Append("made up")) {
-				var settings = new JsonObject { ["sha"] = "0", ["inner"] = new JsonObject { ["deep"] = new JsonArray(value, new JsonObject { ["x"] = value }) } };
+				var settings = new JsonObject { ["sha"] = "0", };
+				// (a program's bare name in a list starts nothing: no step reads one there)
+				if (SetupShare.HoldsPath(value)) {
+					settings["inner"] = new JsonObject { ["deep"] = new JsonArray(value, new JsonObject { ["x"] = value }) };
+				}
 				foreach (var k in keys) {
 					settings[k] = value;
 				}
