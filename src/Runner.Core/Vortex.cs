@@ -404,13 +404,18 @@ public sealed partial class Vortex
 	// of a deployed file too (as Mod Organizer's overwrite wins)
 	public void GiveBack(bool a_over = false)
 	{
-		var data = DataOf(Read());
+		var s = Read();
+		var data = DataOf(s);
 		Unjoin(data);
 		if (Directory.Exists(Overwrite)) {
 			// (a watched folder stays here for a start: it is joined to Data whole)
 			var stay = !a_over ? [] : Watched.Where(w => !Holds(Path.Combine(data, w.Name))).Select(w => Path.Combine(Overwrite, w.Name)).ToList();
-			var give = Files.Under(Overwrite).Where(f => !stay.Any(s => Files.IsUnder(f.FullName, s))).ToList();
+			var give = Files.Under(Overwrite).Where(f => !stay.Any(d => Files.IsUnder(f.FullName, d))).ToList();
 			if (a_over) {
+				// (only a mod's own copy is given way to: a file no mod holds, or one changed since its deploy, stands nowhere else)
+				var deployed = Deployed(s);
+				give.RemoveAll(f => Path.GetRelativePath(Overwrite, f.FullName) is var rel && Path.Combine(data, rel) is var there && File.Exists(there) &&
+					!(deployed.TryGetValue(rel, out var own) && File.Exists(own) && SameFile(own, there)));
 				_given.UnionWith(give.Select(f => Path.GetRelativePath(Overwrite, f.FullName)));
 				if (give.Count > 0) {
 					_before = Stand(data);

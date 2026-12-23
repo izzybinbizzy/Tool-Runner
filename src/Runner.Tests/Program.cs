@@ -7970,6 +7970,30 @@ public static class Program
 		Equal(0, v.Boxes.Count, "nothing for Vortex to ask");
 	}
 
+	// the overwrite wins over a mod's file for a start, never over one the player put into Data
+	static void T_AStartNeverReplacesAPlayersLooseFile()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		var vortex = Mo2Instance.Load(v.Exe, v.DataDir).Vortex!;
+		var (mine, edited) = (Path.Combine(v.GameData, "mine.ini"), Path.Combine(v.GameData, "BaseMod.esp"));
+		File.WriteAllText(mine, "the player's");
+		File.Delete(edited);
+		File.WriteAllText(edited, "edited in Data");
+		Directory.CreateDirectory(vortex.Overwrite);
+		foreach (var n in new[] { "mine.ini", "BaseMod.esp", "OutA.esp" }) {
+			File.WriteAllText(Path.Combine(vortex.Overwrite, n), "a tool's");
+		}
+		vortex.Look();
+		Equal("the player's", File.ReadAllText(mine), "a file no mod holds, for the start");
+		Equal("a tool's", File.ReadAllText(Path.Combine(v.GameData, "OutA.esp")), "a mod's file gives way");
+		vortex.Collect();
+		Equal("the player's", File.ReadAllText(mine), "and after it");
+		Equal("edited in Data", File.ReadAllText(edited), "a deployed file the player changed stays Vortex's question");
+		Check(File.ReadAllBytes(Path.Combine(v.GameData, "OutA.esp")).SequenceEqual(File.ReadAllBytes(Path.Combine(f.Mods, "Output A", "OutA.esp"))), "the mod's own is back");
+		Equal(3, Files.Under(vortex.Overwrite).Count(x => File.ReadAllText(x.FullName) == "a tool's"), "the overwrite holds what it held");
+	}
+
 	// a tool Vortex starts from a new folder, one told a single folder, one started by a small command file, another game
 	static void T_VortexToolsAreFoundAndStarted()
 	{
