@@ -1937,7 +1937,7 @@ public static class Runner
 		}
 		RunLog log = opened;
 		// the player pressed Restore: the Mod Organizer the cut-off run left open (or their own) is closed, as Start closes it
-		var control = new Mo2Control(mo2, a_j.Profile, log) { AllowCloseTheirs = true };
+		var control = new Mo2Control(mo2, a_j.Profile, log) { AllowCloseTheirs = true, MeetAll = true };
 		var ctx = new RunContext {
 			Setup = setup, Mo2 = mo2, Profile = new Profile(mo2, a_j.Profile, () => control.Running), Control = control, Log = log, Journal = a_j,
 			Cancel = CancellationToken.None, BackupFolder = a_j.BackupDir,

@@ -230,6 +230,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	public IReadOnlyDictionary<int, DateTime> Met => _met;
 
+	// Look for them for as long as Mod Organizer closes too (the put-back's control): a tool the dead run had just asked for
+	// begins while it does, and Mod Organizer stays until it is over
+	public bool MeetAll { get; init; }
+
 	// Windows would not give its list of processes at one of the last ForeignChildren's looks: what it returned may be short,
 	// and "nothing of the player's runs under Mod Organizer" was not learned
 	public bool ForeignBlind { get; private set; }
@@ -938,6 +942,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 					Native.PostMessage(h, Native.WM_CLOSE, 0, 0);
 					lastPost = sw.Elapsed;
 				}
+			}
+			if (MeetAll) {
+				_ = ForeignChildren(false);
 			}
 			AnswerCloseBoxes();
 			Waits.Pause(TimeSpan.FromMilliseconds(700), a_ct);
