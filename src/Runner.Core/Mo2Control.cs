@@ -1476,11 +1476,17 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 	}
 
+	// how long no Mod Organizer may be there, the tool not come yet, before the request counts as gone with it
+	public static TimeSpan GoneGrace { get; set; } = TimeSpan.FromSeconds(8);
+
 	// a_look: a quick look for the tool between two whole ones; true ends the pause
 	public int? LaunchTool(string a_cmd, Func<int> a_freshPid, TimeSpan a_limit, CancellationToken a_ct, Func<bool>? a_look = null)
 	{
+		var gone = false;
 		for (var attempt = 0; attempt < 3; ++attempt) {
-			if (attempt > 0 || !StillReady()) {
+			if (gone) {
+				Start(a_ct);
+			} else if (attempt > 0 || !StillReady()) {
 				WaitReady(a_ct);
 			}
 			a_ct.ThrowIfCancellationRequested();
@@ -1505,8 +1511,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			}
 			var waited = Stopwatch.StartNew();
 			var lost = false;
+			gone = false;
+			long? goneAt = null;
 			using var fine = a_look == null ? null : new Native.FineClock();
-			while (waited.Elapsed < a_limit && !lost) {
+			while (waited.Elapsed < a_limit && !lost && !gone) {
 				if (a_ct.IsCancellationRequested) {
 					// a Stop while the start was on its way: a tool Mod Organizer has started meanwhile is the run's all the same -
 					// put on its record, so the Stop ends it and nothing of it holds Mod Organizer (and the put-back) open
@@ -1520,12 +1528,23 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				}
 				a_look?.Invoke();
 				lost = (ReadyProbe ?? ReadNow)().Box?.Contains(SecondaryBox, StringComparison.OrdinalIgnoreCase) == true;
+				// Mod Organizer itself is no more (it crashed, or was closed by hand) and the tool did not come: nothing will start it.
+				// The run waited out its whole limit for it, minutes each time, and then named the tool's entry as the likely fault
+				goneAt = IsRunning() ? null : goneAt ?? Environment.TickCount64;
+				gone = goneAt is { } since && Environment.TickCount64 - since >= GoneGrace.TotalMilliseconds;
 				if (a_look == null) {
 					a_ct.WaitHandle.WaitOne(Poll);
 				} else {
 					for (var w = Stopwatch.StartNew(); !a_look() && w.Elapsed < Poll && !a_ct.WaitHandle.WaitOne(waited.Elapsed < Due ? Glance : WideGlance);) {
 					}
 				}
+			}
+			if (gone) {
+				if (attempt == 2) {
+					throw new StepFailedException($"Mod Organizer closed {attempt + 1} times before the tool started - its own log (logs\\mo_interface.log) may say why");
+				}
+				_log.Warn("Mod Organizer closed before the tool started (it crashed, or was closed by hand) - starting it again and asking once more");
+				continue;
 			}
 			if (!lost) {
 				return null;

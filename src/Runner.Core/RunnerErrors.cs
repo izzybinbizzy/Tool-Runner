@@ -169,7 +169,7 @@ public static class RunnerErrors
 			"Close what holds the file (Mod Organizer, a tool left open, an Explorer preview), then press \"Put my profile back\". Until then that mod stays switched off, and its old output is safe in the run's backup."),
 		E("TR-402", "the final save was not made|the save to play was not made", "Every tool finished and the outputs are on; only the last save in the game was not made.",
 			"Load the clean save by hand, walk back to the earlier spot, and save - or run only the Final save step (right-click it)."),
-		E("TR-403", "Mod Organizer was not ready after|Mod Organizer did not close within|Mod Organizer's companion did not read the lists back", "Mod Organizer did not answer in time (a box of Mod Organizer's left open, a very large load order, a slow disk).",
+		E("TR-403", "Mod Organizer was not ready after|Mod Organizer did not close within|Mod Organizer's companion did not read the lists back|times before the tool started", "Mod Organizer did not answer in time (a box of Mod Organizer's left open, a very large load order, a slow disk).",
 			"Open Mod Organizer once by hand and answer whatever it asks, close it, then run again from this step."),
 		E("TR-404", "the Mod Organizer you opened stayed open|Mod Organizer was in use for|Mod Organizer asked about downloads in progress|Mod Organizer asked to end programs that are still running",
 			"Mod Organizer was in use, and the run never closes it while it is in use.", "Finish the work in it, close Mod Organizer, and press \"Run again from\" this step."),

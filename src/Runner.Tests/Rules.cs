@@ -1291,4 +1291,45 @@ public static partial class Program
 		Check(Seen(began.AddMinutes(1), false, began.AddHours(-1)), "one that was there all along changes nothing");
 		Check(!OverwriteRecord.ToolSeen(was, new Dictionary<int, DateTime>(), _ => null), "none was seen");
 	}
+
+	// Mod Organizer gone before the tool it was asked for came: started again and asked once more, never waited for to the end
+	// of the limit - and one that goes every time is said to
+	static void T_ALostModOrganizerIsStartedAgain() => FastReady(() => {
+		var was = Mo2Control.GoneGrace;
+		Mo2Control.GoneGrace = TimeSpan.FromMilliseconds(300);
+		try {
+			foreach (var dies in new[] { 1, 2, 3 }) {
+				using var f = new FakeMo2();
+				bool open = true, tool = false;
+				int asked = 0, started = 0;
+				var c = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
+					RunningProbe = () => open,
+					ReadyProbe = () => new(open, open, TimeSpan.Zero, null),
+					Launch = (cmd, _) => {
+						if (!cmd.Contains(" run ", StringComparison.Ordinal)) {
+							++started;
+							open = true;
+						} else if (++asked <= dies) {
+							open = false;
+						} else {
+							tool = true;
+						}
+						return 1;
+					},
+				};
+				var clock = Stopwatch.StartNew();
+				int? Ask() => c.LaunchTool("ModOrganizer.exe run -e Tool", () => tool ? 4242 : 0, TimeSpan.FromMinutes(2), default);
+				if (dies < 3) {
+					Equal<int?>(4242, Ask(), "the tool");
+					Equal($"{dies + 1} asked, {dies} started", $"{asked} asked, {started} started", "one more start and request for each it died under");
+				} else {
+					var why = Thrown<StepFailedException>(() => Ask(), "gone three times").Message;
+					Check(why.Contains("closed 3 times", StringComparison.Ordinal) && RunnerErrors.Find(why)?.Code == "TR-403", why);
+				}
+				Check(clock.Elapsed < TimeSpan.FromSeconds(30), "and never the whole limit: " + clock.Elapsed);
+			}
+		} finally {
+			Mo2Control.GoneGrace = was;
+		}
+	});
 }
