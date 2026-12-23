@@ -1332,4 +1332,32 @@ public static partial class Program
 			Mo2Control.GoneGrace = was;
 		}
 	});
+
+	// a new master plugin where the player has no other: plugins.txt, which leaves the game's own masters out, and loadorder.txt
+	// say the same place - before the plugins, below the list's comment
+	static void T_AFirstMasterStandsBeforeThePlugins()
+	{
+		using var f = new FakeMo2();
+		string Of(string a_file) => string.Join(" ", File.ReadAllLines(Path.Combine(f.ProfileDir, a_file)));
+		void Lists()
+		{
+			File.WriteAllText(Path.Combine(f.ProfileDir, "plugins.txt"), "# comment\r\n*BaseMod.esp\r\n*OutA.esp\r\n");
+			File.WriteAllText(Path.Combine(f.ProfileDir, "loadorder.txt"), "# comment\r\nSkyrim.esm\r\nBaseMod.esp\r\nOutA.esp\r\n");
+		}
+		var listed = Path.Combine(f.ProfileDir, "modlist.txt");
+		File.WriteAllText(listed, File.ReadAllText(listed).Replace("+Master Mod", "+New Masters", StringComparison.Ordinal));
+		f.Mod("New Masters", ("New1.esm", true, []), ("New2.esp", true, ["New1.esm"]));
+		Lists();
+		ProfileOf(f).ActivatePlugins(["New Masters"]);
+		Equal("# comment *New1.esm *New2.esp *BaseMod.esp *OutA.esp", Of("plugins.txt"), "in plugins.txt");
+		Equal("# comment Skyrim.esm New1.esm New2.esp BaseMod.esp OutA.esp", Of("loadorder.txt"), "in loadorder.txt");
+		// a setup's own rule says "below the last master"
+		Lists();
+		foreach (var (file, star) in new[] { ("plugins.txt", "*"), ("loadorder.txt", "") }) {
+			File.AppendAllText(Path.Combine(f.ProfileDir, file), star + "New1.esm\r\n");
+		}
+		ProfileOf(f).PlacePlugins([new Profile.PlaceRule("New1.esm", "last_master")]);
+		Equal("# comment *New1.esm *BaseMod.esp *OutA.esp", Of("plugins.txt"), "by the rule, in plugins.txt");
+		Equal("# comment Skyrim.esm New1.esm BaseMod.esp OutA.esp", Of("loadorder.txt"), "by the rule, in loadorder.txt");
+	}
 }

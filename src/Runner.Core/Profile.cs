@@ -757,7 +757,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 							last = i;
 						}
 					}
-					pos = last + 1;
+					pos = last >= 0 ? last + 1 : FirstPlace(lines);
 				} else if (rule.Where.StartsWith("after:", StringComparison.OrdinalIgnoreCase)) {
 					var a = rule.Where[6..].ToLowerInvariant();
 					var j = lines.FindIndex(l => Bare(l) == a);
@@ -773,6 +773,15 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 			}
 		}
 		return moved;
+	}
+
+	// Where the first plugin of a list stands, below its opening comment: a master's place when the list names no other one.
+	// (plugins.txt leaves the game's own masters out: with none of the player's there, a new master went to its very end, below
+	// every plugin that may need it, while loadorder.txt, which names them all, had it below the masters)
+	static int FirstPlace(List<string> a_lines)
+	{
+		var first = a_lines.FindIndex(l => !l.StartsWith('#'));
+		return first >= 0 ? first : a_lines.Count;
 	}
 
 	// tick the plugins of these (just switched on) mods; a plugin the files do not list yet gets a place in BOTH files
@@ -821,7 +830,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 							last = k;
 						}
 					}
-					pos = last >= 0 ? last + 1 : lines.Count;
+					pos = last >= 0 ? last + 1 : FirstPlace(lines);
 				} else {
 					pos = lines.Count;
 				}
