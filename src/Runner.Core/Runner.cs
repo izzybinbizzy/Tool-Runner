@@ -1609,6 +1609,10 @@ public static class Runner
 			// what the player changed, kept in the run's record before the order files go back
 			a_ctx.MarksLeft.Clear();
 			var marks = theirs.Count == 0 ? [] : KeepTheirs(a_ctx, theirs, a_snap).Marks;
+			// (the player's own mods first, while the list still holds their switches: these are kept on record by now, so a cut-off
+			// on either side of the lists' going back reads right - noted after it, the state just put back read as a newer
+			// change of theirs at the next try, and took the kept one's place)
+			a_ctx.Profile.Expect(before.Where(p => theirs.ContainsKey(p.Key)).ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase));
 			a_ctx.Profile.Restore(a_snap);
 			// What the run expects the list to say is the state before it from here on, and the player's own switches laid back
 			// over it are no part of that: an undo weeks later reads the difference as theirs. Left as the run's last switch had

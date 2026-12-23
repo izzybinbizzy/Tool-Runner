@@ -243,4 +243,48 @@ public static partial class Program
 		File.WriteAllText(Half(made, "theirs.txt"), "x");
 		Check(!p.TakeOutEmptyOutput("Brand New", Path.Combine(f.Backups, "run")) && Directory.Exists(made), "one that holds something stays");
 	}
+
+	// A put-back cut off at any of its writes, and the next one cut off at any of its own: what the player switched during the
+	// run is still set at the end (each cut-off is the plugin list held open or the record as a dead program left it)
+	static void T_APutBackCutOffTwiceKeepsThePlayersSwitch()
+	{
+		using var f = new FakeMo2();
+		var list = Path.Combine(f.ProfileDir, "modlist.txt");
+		StepRegistry.Replace(new FakeStep("synthesis", (ctx, s) => {
+			WriteOutput(ctx, "synthesis", "Output B", "OutB.esp");
+			File.WriteAllText(list, File.ReadAllText(list).Replace("+Base Mod", "-Base Mod", StringComparison.Ordinal));
+			throw new InvalidOperationException("cut off here");
+		}));
+		f.WriteSetup(("synthesis", new JsonObject { ["output_mod"] = "Output B" }));
+		var before = File.ReadAllText(list);
+		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Equal(RunState.Failed, r.State, r.Verdict);
+		var watch = Path.Combine(r.Folder!, Profile.WatchFileName);
+		// as a put-back leaves things that ended right after it had set the player's switch again: theirs still on record, the
+		// expectation as that switch
+		void CutOff(string a_list, char a_expected)
+		{
+			var j = Journal.Load(r.Folder!);
+			j.NeedsRestore = true;
+			j.Theirs = new TheirsKept { At = DateTime.UtcNow, Mods = { ["Base Mod"] = '-' }, Marks = { ["BaseMod.esp"] = true } };
+			j.Save();
+			File.WriteAllText(list, a_list);
+			var ours = JsonNode.Parse(File.ReadAllText(watch))!;
+			ours["Base Mod"] = a_expected.ToString();
+			File.WriteAllText(watch, ours.ToJsonString());
+		}
+		var theirs = File.ReadAllText(list);
+		Check(theirs.Contains("-Base Mod", StringComparison.Ordinal), "off after the run");
+		foreach (var (at, expected, what) in new[] { (theirs, '-', "after it was set again"), (theirs, '+', "before the lists went back"), (before, '+', "after the lists went back") }) {
+			CutOff(at, expected);
+			var o = Runner.Restore(Journal.Load(r.Folder!));
+			Equal(RunState.Restored, o.State, o.Verdict);
+			Check(!ProfileOf(f).IsOn("Base Mod"), "cut off " + what);
+			Check(ProfileOf(f).IsOn("Needs B"), "and the rest as before the run");
+		}
+		// switched on again by the player since the put-back that set it: that is newer, and stands
+		CutOff(theirs.Replace("-Base Mod", "+Base Mod", StringComparison.Ordinal), '-');
+		Equal(RunState.Restored, Runner.Restore(Journal.Load(r.Folder!)).State, "put back once more");
+		Check(ProfileOf(f).IsOn("Base Mod"), "a change made since wins");
+	}
 }
