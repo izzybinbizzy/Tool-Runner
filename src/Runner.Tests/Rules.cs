@@ -1397,4 +1397,32 @@ public static partial class Program
 		File.WriteAllText(Path.Combine(dir, "changes unreadable 2090-01-01 00-00-00.json"), "x");
 		Equal(2090, Mo2Changes.Snapshot(mo2, f.Data, "Test").WatchedSince!.Value.Year, "a later one: whole only since then");
 	}
+
+	// Pandora's settings are written where it reads them: beside its program, seen as Mod Organizer shows it
+	static void T_PandoraReadsItsSettingsBesideItself()
+	{
+		using var f = new FakeMo2();
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		const string exe = "Pandora Behaviour Engine+.exe";
+		void Is(string a_file, string? a_program, string a_what) => Equal(a_file, PandoraStep.SettingsFile(mo2, a_program), a_what);
+		var overwrite = Path.Combine(f.Overwrite, "Settings.json");
+		Is(overwrite, Path.Combine(f.Mods, "Pandora", exe), "installed as a mod: in the game's Data, so in the overwrite");
+		Is(Path.Combine(f.Overwrite, "Tools", "Pandora", "Settings.json"), Path.Combine(f.Mods, "Pandora", "Tools", "Pandora", exe), "a folder inside a mod is that folder in Data");
+		Is(Path.Combine(f.Root, "Pandora", "Settings.json"), Path.Combine(f.Root, "Pandora", exe), "a folder of its own: that very folder");
+		Is(Path.Combine(f.Mods + " of mine", "Settings.json"), Path.Combine(f.Mods + " of mine", exe), "a folder whose name begins like the mods folder's is none of them");
+		Is(overwrite, Path.Combine(f.Game, "Data", exe), "unpacked into Data itself");
+		Is(Path.Combine(f.Overwrite, "P", "Settings.json"), Path.Combine(f.Overwrite, "P", exe), "or into the overwrite");
+		Is(Path.Combine(f.Game, "Settings.json"), Path.Combine(f.Game, exe), "the game's folder outside Data is shown as it is");
+		Is(overwrite, null, "not in the list any more: as before");
+
+		// the patches the player ticked lie where their own settings had it build
+		f.WriteSetup(("pandora", new JsonObject()));
+		var ctx = StepContext(f, "pandora");
+		var own = Path.Combine(f.Root, "My output");
+		var ticked = PandoraStep.Picks(own);
+		Directory.CreateDirectory(Path.GetDirectoryName(ticked)!);
+		File.WriteAllText(ticked, "[]");
+		Equal(ticked, PandoraStep.NewestPicks(PandoraStep.SavedPicks(ctx, "Output A", own)), "found there");
+		Equal(null, PandoraStep.NewestPicks(PandoraStep.SavedPicks(ctx, "Output A", "not a whole path")), "a path that is none is passed over");
+	}
 }

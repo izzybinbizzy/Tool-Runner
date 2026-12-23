@@ -842,7 +842,8 @@ public sealed class PandoraStep : IStep
 	public static string? NewestPicks(IEnumerable<(string File, DateTime AtUtc)> a_saved) =>
 		a_saved.Where(s => File.Exists(s.File)).OrderByDescending(s => s.AtUtc).Select(s => s.File).FirstOrDefault();
 
-	public static List<(string File, DateTime AtUtc)> SavedPicks(RunContext a_ctx, string a_mod)
+	// a_ownOutput: the folder the player's own settings have it build into (null: they name none)
+	public static List<(string File, DateTime AtUtc)> SavedPicks(RunContext a_ctx, string a_mod, string? a_ownOutput = null)
 	{
 		var saved = new List<(string, DateTime)>();
 		if (ToolSettings.Load(a_ctx.Setup, "pandora") is { } learned &&
@@ -852,7 +853,11 @@ public sealed class PandoraStep : IStep
 				saved.Add((stored, learned.At.ToUniversalTime()));
 			}
 		}
-		foreach (var f in new[] { Picks(a_ctx.Mo2.ModDir(a_mod)), Picks(a_ctx.Mo2.OverwriteDir) }) {
+		var places = new List<string> { Picks(a_ctx.Mo2.ModDir(a_mod)), Picks(a_ctx.Mo2.OverwriteDir) };
+		if (!string.IsNullOrWhiteSpace(a_ownOutput) && Path.IsPathFullyQualified(a_ownOutput)) {
+			places.Add(Picks(a_ownOutput));
+		}
+		foreach (var f in places.Distinct(StringComparer.OrdinalIgnoreCase)) {
 			// one the run already changed (the kept set put in place before the step) counts as it stood before the run: its copy in
 			// the run's backup, which keeps its time - none when there was none. The file there now is the kept set again, stamped
 			// now, and would win over a newer list saved before the run
@@ -864,12 +869,46 @@ public sealed class PandoraStep : IStep
 		return saved;
 	}
 
+	// Where Pandora reads its settings: beside its own program (its source, version 5: ApplicationPaths.ConfigFile). One that is
+	// installed as a mod sees itself in the game's Data folder, where Mod Organizer shows that mod, and what is written there
+	// lies in the overwrite, which wins over every mod. One in a folder of its own, outside the mods, reads the file of that
+	// folder: written into the overwrite all the same, the file was never read, and Pandora sat asking for the game
+	public static string SettingsFile(Mo2Instance a_mo2, string? a_program)
+	{
+		const string name = "Settings.json";
+		if (string.IsNullOrEmpty(a_program)) {
+			return Path.Combine(a_mo2.OverwriteDir, name);
+		}
+		var dir = Path.GetDirectoryName(Path.GetFullPath(a_program))!;
+		string Shown(string a_inData) => Path.GetFullPath(Path.Combine(a_mo2.OverwriteDir, a_inData, name));
+		if (Files.IsUnder(dir, a_mo2.ModsDir)) {
+			// (the first part is the mod's own folder: what is inside it stands in Data)
+			return Shown(Path.Combine([.. Path.GetRelativePath(a_mo2.ModsDir, dir).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Skip(1).Prepend(".")]));
+		}
+		foreach (var data in new[] { a_mo2.OverwriteDir, Path.Combine(a_mo2.GameDir, "Data") }) {
+			if (Files.IsUnder(dir, data)) {
+				return Shown(Path.GetRelativePath(data, dir));
+			}
+		}
+		return Path.Combine(dir, name);
+	}
+
 	public void Run(RunContext a_ctx, StepSettings a_s)
 	{
 		var outDir = a_s.Req("output_dir");
 		var image = a_s.Str("image") ?? "Pandora Behaviour Engine+.exe";
 		var mod = a_s.OutputMod!;
-		var picksFrom = NewestPicks(SavedPicks(a_ctx, mod));
+		var settings = SettingsFile(a_ctx.Mo2, a_ctx.Mo2.Executable(a_s.Req("executable"))?.Binary);
+		var before = File.Exists(settings) ? Files.ReadShared(settings) : null;
+		JsonObject conf;
+		try {
+			conf = before == null ? [] : JsonNode.Parse(Files.DecodeText(before), documentOptions: JsonRead.Plain) as JsonObject ?? [];
+		} catch (JsonException) {
+			throw new StepFailedException($"Pandora's Settings.json does not read - fix or move it first ({settings})");
+		}
+		var games = conf["games"] as JsonObject ?? (JsonObject)(conf["games"] = new JsonObject());
+		var game = games["SkyrimSE"] as JsonObject ?? (JsonObject)(games["SkyrimSE"] = new JsonObject());
+		var picksFrom = NewestPicks(SavedPicks(a_ctx, mod, Setup.Str(game, "outputPath")));
 		var picks = picksFrom != null ? Files.ReadShared(picksFrom) : null;
 		StepKit.ParkDir(a_ctx, outDir, "Pandora output");
 		if (picks != null) {
@@ -878,17 +917,9 @@ public sealed class PandoraStep : IStep
 			a_ctx.Log.Detail($"Pandora: the patches it was set to, from {picksFrom}");
 		}
 		var t0 = DateTime.UtcNow;
-		var settings = Path.Combine(a_ctx.Mo2.OverwriteDir, "Settings.json");
-		var before = File.Exists(settings) ? Files.ReadShared(settings) : null;
-		JsonObject conf;
-		try {
-			conf = before == null ? [] : JsonNode.Parse(Files.DecodeText(before), documentOptions: JsonRead.Plain) as JsonObject ?? [];
-		} catch (JsonException) {
-			throw new StepFailedException("Pandora's Settings.json in Mod Organizer's overwrite folder does not read - fix or move it first");
-		}
-		var games = conf["games"] as JsonObject ?? (JsonObject)(conf["games"] = new JsonObject());
-		var game = games["SkyrimSE"] as JsonObject ?? (JsonObject)(games["SkyrimSE"] = new JsonObject());
-		game["gameDataPath"] ??= Path.Combine(a_ctx.Mo2.GameDir, "Data");
+		// (always this Mod Organizer's game: Pandora saves its own folder for it at a first start that found no game, and with that
+		// in the file it asks where the game is at every start - in a run, with nobody there to answer)
+		game["gameDataPath"] = Path.Combine(a_ctx.Mo2.GameDir, "Data");
 		game["outputPath"] = Path.GetFullPath(outDir);
 		var stray = Path.Combine(a_ctx.Mo2.OverwriteDir, "Engine.log");
 		StepKit.KeepFile(a_ctx, settings);

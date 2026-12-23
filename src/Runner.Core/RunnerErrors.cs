@@ -217,7 +217,7 @@ public static class RunnerErrors
 			"Tick the xLODGen step before it (or run xLODGen once), make sure both name the same terrain LOD folder in Settings > Steps, then run again from the xLODGen step."),
 		E("TR-423", "preset still makes a terrain underside", "The step is set never to make a terrain underside, and the DynDOLOD preset it names could not be changed to say so.",
 			"Open DynDOLOD by hand, load that preset, switch the terrain underside off there and save the preset again - or switch \"Never make a terrain underside\" off on the step's page in Settings > Steps."),
-		E("TR-424", "PGPatcher's settings do not read|PGPatcher's settings have no output section|Settings.json in Mod Organizer's overwrite folder does not read|settings file is empty|settings file does not read as settings|settings file no longer holds",
+		E("TR-424", "PGPatcher's settings do not read|PGPatcher's settings have no output section|Pandora's Settings.json does not read|settings file is empty|settings file does not read as settings|settings file no longer holds",
 			"The tool's own settings file is missing, is not valid, or lacks a part the step sets.",
 			"Open the tool once through Mod Organizer, set it up and close it, so it writes its settings again; then run again from this step. A settings file the message names as broken can be moved away first."),
 		E("TR-425", "which is switched off in this profile", "The tool's program is inside a mod that is switched off in this profile, and Mod Organizer cannot start a program from there.",
