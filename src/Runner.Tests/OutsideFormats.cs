@@ -281,4 +281,45 @@ public static partial class Program
 		Equal(0, ctx.Journal.Parked.Count, "the mod was not moved to the backup");
 		Throws<StepFailedException>(() => SynthesisStep.Collect(ctx, "Output B", Runner.OverwriteFiles(ctx), DateTime.UtcNow.AddMinutes(1), DateTime.UtcNow.AddMinutes(1)), "a run that wrote no plugin");
 	}
+
+	// A run record with a "null" where a word, a list or a step belongs reads as if that were empty: the window looks at every
+	// record again and again, and one such record threw at each look
+	static void T_ANullInARunRecordIsPassedOver()
+	{
+		using var f = new FakeMo2();
+		var folder = Path.Combine(Runner.RunsDir(f.Data), "2026-11-02 21-00-00 Test");
+		Directory.CreateDirectory(folder);
+		var whole = new Journal { Id = "r", Folder = folder, SetupFile = f.SetupFile, SetupName = "Test", Profile = "Test", Started = DateTime.Now.AddHours(-1), Ended = DateTime.Now, State = RunState.Failed,
+			Verdict = "stopped", Steps = [new StepRecord { Key = "texgen", State = StepState.Done }, new StepRecord { Key = "dyndolod", State = StepState.Failed }], Built = ["A"],
+			Parked = [new ParkRecord { Step = "texgen", Mod = "A", From = f.Mods, To = f.Backups, Replaced = true, Seq = 1 }], Notes = ["n"], Mo2Instance = f.Instance };
+		whole.Save();
+		var text = File.ReadAllText(whole.File);
+		JsonObject Record() => (JsonObject)JsonNode.Parse(text)!;
+		void Reads(string a_what, Action<JsonObject> a_bend)
+		{
+			var o = Record();
+			a_bend(o);
+			File.WriteAllText(whole.File, o.ToJsonString());
+			var j = Journal.Load(folder);
+			_ = RunSummary.Of(j).Lines().ToList();
+			_ = LastRuns.Of([j], f.SetupFile);
+			_ = Retry.FromStep(j);
+			_ = RunUndo.WhyNot(j, [j]);
+			Check(j.Steps.All(s => s != null && s.Key != null) && j.Notes != null && j.Built != null && j.Parked.All(p => p?.From != null), a_what);
+		}
+		foreach (var key in Record().Select(p => p.Key).Where(k => k is not ("Pid" or "Started" or "State" or "LastSeq" or "FilesChanged")).ToList()) {
+			if (Record()[key] is not JsonValue v || v.GetValueKind() == System.Text.Json.JsonValueKind.String) {
+				Reads(key + " null", o => o[key] = null);
+			}
+		}
+		Reads("a step null", o => ((JsonArray)o["Steps"]!)[1] = null);
+		Reads("a step's name null", o => ((JsonArray)o["Steps"]!)[0]!["Key"] = null);
+		Reads("a built mod null", o => ((JsonArray)o["Built"]!)[0] = null);
+		Reads("a moved mod's place null", o => ((JsonArray)o["Parked"]!)[0]!["From"] = null);
+		// and a whole one is written and read as before
+		File.WriteAllText(whole.File, text);
+		var again = Journal.Load(folder);
+		again.Save();
+		Equal(text, File.ReadAllText(whole.File), "a record read and written again is the same, byte for byte");
+	}
 }

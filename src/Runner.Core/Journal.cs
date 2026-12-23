@@ -169,7 +169,29 @@ public sealed class Journal
 	static readonly JsonSerializerOptions Options = new() {
 		WriteIndented = true,
 		Converters = { new JsonStringEnumConverter() },
+		TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver { Modifiers = { NoNulls } },
 	};
+
+	// A record is read by the window at every look it takes: a "null" in it where a word or a list must be (a file mended by
+	// hand, a sync tool's merge) is passed over, and the empty value stands - taken in, it threw at each of those looks, for good
+	static void NoNulls(System.Text.Json.Serialization.Metadata.JsonTypeInfo a_type)
+	{
+		foreach (var p in a_type.Properties.Where(p => p is { Set: not null, IsSetNullable: false } && !p.PropertyType.IsValueType)) {
+			var set = p.Set!;
+			p.Set = (to, value) => {
+				if (value is System.Collections.IList { IsFixedSize: false } list) {
+					for (var i = list.Count - 1; i >= 0; --i) {
+						if (list[i] == null) {
+							list.RemoveAt(i);
+						}
+					}
+				}
+				if (value != null) {
+					set(to, value);
+				}
+			};
+		}
+	}
 
 	readonly Lock _gate = new();
 
