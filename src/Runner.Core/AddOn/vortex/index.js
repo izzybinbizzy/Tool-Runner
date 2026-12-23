@@ -75,7 +75,21 @@ let deployed = 0;
 
 const running = (api) => Object.keys(util.getSafe(api.getState(), ['session', 'base', 'toolsRunning'], {}));
 
+// the program this extension's button opens ('' before one was named)
+function programOf() {
+  try {
+    return fs.readFileSync(path.join(folderOf(), 'program.txt'), 'utf8').trim();
+  } catch (err) {
+    return '';
+  }
+}
+
 async function deploy(api) {
+  // (Vortex names a running tool by its file name in small letters; Tool Runner itself never ends while it waits here)
+  if (running(api).includes(path.basename(programOf() || 'Tool Runner.exe').toLowerCase())) {
+    return 'not deployed: Tool Runner was started from Vortex\'s dashboard, and Vortex deploys nothing while a tool of its dashboard runs - '
+      + 'close Tool Runner, open it with its own button in Vortex or from its folder, then run again from this step';
+  }
   const until = Date.now() + ENDED_WAIT;
   while (running(api).length > 0 && Date.now() < until) {
     await new Promise((resolve) => {
@@ -138,9 +152,8 @@ async function answer(api, question) {
 }
 
 function openProgram(api) {
-  let program = '';
+  const program = programOf();
   try {
-    program = fs.readFileSync(path.join(folderOf(), 'program.txt'), 'utf8').trim();
     fs.accessSync(program);
   } catch (err) {
     api.sendNotification({ type: 'warning', id: 'tool-runner-gone', message: 'Tool Runner is no longer where it was - press Add to Vortex in its New setup again' });

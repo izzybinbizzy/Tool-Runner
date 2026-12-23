@@ -82,6 +82,16 @@ test('a game just closed is waited out, as Vortex deploys nothing while it takes
   assert.strictEqual(v.deploys, 1);
 });
 
+test('Tool Runner started from the dashboard is told at once, with the way out', async () => {
+  const v = vortex(goesThrough);
+  fs.writeFileSync(path.join(v.data, 'tool runner', 'program.txt'), 'C:\\Tools\\Tool Runner.exe');
+  v.running = { 'tool runner.exe': { pid: 1 } };
+  const since = Date.now();
+  assert.match(await v.ask('deploy'), /^not deployed: Tool Runner was started from Vortex's dashboard/);
+  assert.ok(Date.now() - since < 5000);
+  assert.strictEqual(v.deploys, 0);
+});
+
 test('a deploy Vortex skipped without a word is not called deployed', async () => {
   assert.match(await vortex((v, callback) => callback(null)).ask('deploy'), /^not deployed/);
 });
