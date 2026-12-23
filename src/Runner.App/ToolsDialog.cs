@@ -89,8 +89,10 @@ public static class ToolsDialog
 			ShowInTaskbar = false, FontFamily = (System.Windows.Media.FontFamily)a_owner.FindResource("UiFont"), FontSize = (double)a_owner.FindResource("SizeBody"),
 		};
 		w.Closed += (_, _) => {
-			UiState.Set("tools.width", w.ActualWidth);
-			UiState.Set("tools.height", w.ActualHeight);
+			if (w.WindowState == WindowState.Normal) {
+				UiState.Set("tools.width", w.ActualWidth);
+				UiState.Set("tools.height", w.ActualHeight);
+			}
 		};
 		var dock = new DockPanel { Margin = new Thickness(22) };
 		var top = new StackPanel();

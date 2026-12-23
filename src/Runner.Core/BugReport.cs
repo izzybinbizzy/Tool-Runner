@@ -38,11 +38,13 @@ public static class BugReport
 	public static string UserFolder { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
 	// every whole-word use of each name (any letter case) replaced by its mask - as written, and as a JSON file writes it (a run
-	// record escapes letters such as "é" as \u00E9); the user folder itself first, in any of the ways a path is written
+	// record escapes letters such as "é" as \u00E9); the user folder itself first, in any of the ways a path is written: as it
+	// is, as a JSON file writes it, with "/", and by the short name Windows keeps beside a long one (C:\Users\SOMEON~1)
 	public static string Mask(string a_text, IEnumerable<(string Name, string Mask)> a_names)
 	{
 		if (UserFolder.Length > 3) {
-			foreach (var form in new[] { UserFolder, UserFolder.Replace(@"\", @"\\"), UserFolder.Replace('\\', '/') }.Distinct()) {
+			foreach (var form in new[] { UserFolder, Files.ShortPath(UserFolder) }.OfType<string>().SelectMany(p => new[] {
+				         p, p.Replace(@"\", @"\\"), System.Text.Json.JsonEncodedText.Encode(p).ToString(), p.Replace('\\', '/') }).Distinct()) {
 				a_text = Regex.Replace(a_text, Regex.Escape(form) + @"(?![\p{L}\p{N}])", "<your user folder>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 			}
 		}

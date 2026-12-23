@@ -166,7 +166,11 @@ public static class WindowWords
 				return $"the language {name} was not found: the window stays in English";
 			}
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return $"the language file {name} could not be read ({e.Message}): the window stays in English";
+			if (shipped == null) {
+				return $"the language file {name} could not be read ({e.Message}): the window stays in English";
+			}
+			Use(words);
+			return $"your language file {name} could not be read ({e.Message}): the window uses the shipped {name} without it";
 		}
 		Use(words);
 		return "";

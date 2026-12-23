@@ -71,7 +71,9 @@ public static class Plugins
 			} else if (type == "MAST") {
 				var body = data.AsSpan(i + 6, (int)len);
 				var z = body.IndexOf((byte)0);
-				outList.Add(Encoding.Latin1.GetString(z >= 0 ? body[..z] : body));
+				// (in the PC's own code page, as the game reads it, or in UTF-8, as some tools write it: read as the West's alone, a
+				// master with a Cyrillic letter or a curly apostrophe in its name matched no plugin there is)
+				outList.Add(Files.DecodeText((z >= 0 ? body[..z] : body).ToArray()));
 			}
 			i += 6 + (int)len;
 		}

@@ -393,6 +393,8 @@ public static class SettingsPanel
 		// whose settings these are, for as long as this panel stands (Save writes to no other setup)
 		var (openedFor, openedName) = (a_vm.Setup.File, a_vm.Setup.Name);
 		var work = (JsonObject)a_vm.Setup.Root.DeepClone();
+		// the setup as it stood then: what the main window changed in it since is told from what is changed here (Setup.TakeOver)
+		var drawn = (JsonObject)a_vm.Setup.Root.DeepClone();
 		// the setup's steps, and which of them is open on the Steps page (-1 = none) - the search names the other steps that hold its word
 		var steps = (work["steps"] as JsonArray)?.OfType<JsonObject>().ToList() ?? [];
 		var shown = -1;
@@ -1127,7 +1129,10 @@ public static class SettingsPanel
 				errors.Text = "Not saved:\n" + string.Join("\n", problems);
 				return;
 			}
-			var trial = Setup.FromJson((JsonObject)work.DeepClone(), a_vm.Setup!.File);
+			// a step ticked, moved or set to its old output in the main window since these settings were drawn stays that way
+			Setup.TakeOver(work, drawn, a_vm.Setup!.Root);
+			drawn = (JsonObject)a_vm.Setup.Root.DeepClone();
+			var trial = Setup.FromJson((JsonObject)work.DeepClone(), a_vm.Setup.File);
 			var p = trial.Problems();
 			if (p.Count > 0) {
 				errors.Text = "Not saved: " + string.Join("; ", p);
@@ -1607,8 +1612,9 @@ public static class SettingsPanel
 		if (HasChanges && !Ask.Show(a_w, "Settings not saved", "You changed settings and did not press Save. Go on without saving them?", "Go on", "Keep editing")) {
 			return;
 		}
-		var keepSetups = Ask.Show(a_w, "Keep your setups?", WindowWords.Word("Your setups (which steps run, in which order, with which settings) can stay, so a new copy of the program " +
-			"picks them up again. Everything else the program keeps goes."), "Keep my setups", "Remove them too");
+		// (keeping them is the safe answer: it has the keyboard, and Esc or the box's own close is it too)
+		var keepSetups = !Ask.Show(a_w, "Keep your setups?", WindowWords.Word("Your setups (which steps run, in which order, with which settings) can stay, so a new copy of the program " +
+			"picks them up again. Everything else the program keeps goes."), "Remove them too", "Keep my setups");
 		var plan = await Task.Run(() => DataRemoval.Make(AppPaths.Data, keepSetups));
 		if (plan.Refused != null) {
 			a_errors.Text = "Not removed: " + plan.Refused + ".";

@@ -6,11 +6,13 @@ out, delete this file from Mod Organizer's plugins folder.
 It is also the companion: a run that keeps Mod Organizer open (an option) writes "ask <id>.txt" into this plugin's data folder, naming the instance and
 profile it runs on. Only that Mod Organizer answers. "ping" is answered at once; "refresh" reads the mod and plugin lists back in, without saving them
 first, and is answered when that is over; "set 1 <mod>" / "set 0 <mod>" switches that mod on or off in Mod Organizer itself (nothing written under it)
-and answers how the mod stands now and how it stood before ("set 1 was 0").
+and answers how the mod stands now and how it stood before ("set 1 was 0"). A question nobody waits for any more (its run was cut off) is
+taken away unanswered: a mod switched by it, at a later start of Mod Organizer, would be switched for nobody.
 """
 
 import os
 import subprocess
+import time
 
 import mobase
 
@@ -29,6 +31,8 @@ NAME = "Tool Runner"
 # it must outlive the Mod Organizer a run closes, should that Mod Organizer sit in a job
 BREAKAWAY = 0x01000000
 LOOK_EVERY_MS = 500
+# a run waits three minutes for an answer at the most, and takes its question back then
+ASK_LIVES_S = 600
 
 
 class Entry(mobase.IPluginTool):
@@ -86,13 +90,20 @@ class Entry(mobase.IPluginTool):
                 # another Mod Organizer's question stays for that one to answer
                 if not self._mine(base, profile):
                     continue
+                stale = time.time() - os.path.getmtime(path) > ASK_LIVES_S
                 os.remove(path)
+                if stale:
+                    continue
                 if what == "refresh":
                     self._refreshing = True
 
                     def finished(a_id=ask_id):
                         self._refreshing = False
-                        self._answer(a_id)
+                        try:
+                            self._answer(a_id)
+                        except OSError:
+                            # (no answer: the run waits out its time and says so)
+                            pass
 
                     self._org.onNextRefresh(finished, False)
                     self._org.refresh(False)
@@ -101,7 +112,8 @@ class Entry(mobase.IPluginTool):
                     self._answer(ask_id, self._set(what[4], what[6:]))
                     continue
                 self._answer(ask_id)
-            except (OSError, ValueError):
+            except Exception:
+                # (whatever it was, the next look goes on: an error that leaves this method ends Mod Organizer's timer, or it)
                 self._refreshing = False
 
     def name(self):

@@ -92,8 +92,11 @@ public static class NewSetupDialog
 		// the instances this program can open: beside it (portable), and the global ones (filled again only for another program,
 		// so a picked instance and profile survive a click in and out of the box)
 		string? loaded = null;
+		// (the list being filled is no pick: whoever fills it reads the profiles itself, once)
+		var filling = false;
 		void FillInstances()
 		{
+			filling = true;
 			loaded = Typed();
 			var list = new List<KeyValuePair<string, string?>>();
 			var dir = File.Exists(loaded) ? Path.GetDirectoryName(Path.GetFullPath(loaded)) : null;
@@ -104,6 +107,7 @@ public static class NewSetupDialog
 			instance.ItemsSource = list;
 			instance.SelectedIndex = list.Count > 0 ? 0 : -1;
 			instance.IsEnabled = list.Count > 0;
+			filling = false;
 		}
 
 		string? InstanceDir() => instance.SelectedItem is KeyValuePair<string, string?> kv ? kv.Value : null;
@@ -133,7 +137,11 @@ public static class NewSetupDialog
 			FillInstances();
 			Fill();
 		};
-		instance.SelectionChanged += (_, _) => Fill();
+		instance.SelectionChanged += (_, _) => {
+			if (!filling) {
+				Fill();
+			}
+		};
 		browse.Click += (_, _) => {
 			var d = new OpenFileDialog { Filter = "Mod Organizer|ModOrganizer.exe", Title = WindowWords.Word("Mod Organizer's program") };
 			if (d.ShowDialog(w) == true) {

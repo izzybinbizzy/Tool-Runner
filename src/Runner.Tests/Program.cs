@@ -10,7 +10,7 @@ namespace ToolRunner.Tests;
 // The offline tests: every edge case proven against a fake Mod Organizer setup in a scratch folder (no real MO2, no game,
 // nothing of the PC's own touched). Exit 0 = every test passed.
 //   Runner.Tests.exe [<filter>]
-public static class Program
+public static partial class Program
 {
 	static int s_pass, s_fail;
 	static readonly List<string> Failures = [];

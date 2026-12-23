@@ -57,9 +57,11 @@ public sealed unsafe partial class Tray : IDisposable
 		_small = small;
 	}
 
+	// (cut to its room between two letters: one of a pair of characters, cut in two, shows as a box)
 	static void Copy(char* a_dst, int a_room, string a_text)
 	{
 		var n = Math.Min(a_text.Length, a_room - 1);
+		n -= n > 0 && n < a_text.Length && char.IsHighSurrogate(a_text[n - 1]) ? 1 : 0;
 		a_text.AsSpan(0, n).CopyTo(new Span<char>(a_dst, a_room));
 		a_dst[n] = '\0';
 	}

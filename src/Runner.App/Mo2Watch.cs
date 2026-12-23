@@ -155,6 +155,8 @@ public sealed class Mo2Watch : IDisposable
 			w.Changed += Seen;
 			w.Created += Seen;
 			w.Renamed += (s, e) => Seen(s, e);
+			// (more changes than its buffer held, or a drive gone for a moment: what was lost is not known, so the files are read)
+			w.Error += (s, _) => Seen(s, new FileSystemEventArgs(WatcherChangeTypes.Changed, a_dir, null));
 			w.EnableRaisingEvents = true;
 			_watchers.Add(w);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) {

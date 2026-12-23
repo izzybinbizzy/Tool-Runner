@@ -122,7 +122,7 @@ public partial class MainWindow : Window
 		};
 		// the off-screen pictures show a made-up run: nothing is watched for them
 		if (!App.Headless) {
-			_watch = new RunsWatch(AppPaths.Runs, Wake);
+			WatchRuns(true);
 		}
 		SayFooter();
 		// The log takes the mouse wheel only once the pointer has rested on it a moment (LogWheelWait): a wheel turned while the
@@ -1009,6 +1009,8 @@ public partial class MainWindow : Window
 			w.Close();
 		}
 		_logWindow?.Close();
+		// (now, as the panels: closed by the main window's own end, its size came too late for the last write)
+		_compact?.Close();
 	}
 
 	// a window the player asked for is brought forward (never for the off-screen pictures: nothing of theirs comes to the front)

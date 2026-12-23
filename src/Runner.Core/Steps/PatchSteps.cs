@@ -412,7 +412,8 @@ public sealed class PgPatcherStep : IStep
 }
 
 // Synthesis: it will not build its patchers inside MO2 (its own setting), so it is opened OUTSIDE MO2 first to build, then
-// run inside MO2; done = a new Synthesis.esp (in overwrite or in the output mod) that stopped changing
+// run inside MO2. Done = its own log says the run is over and every group it started has written its plugin (in overwrite or in
+// the output mod): a pipeline's groups run one after another, and each one's plugin is written as that group ends
 public sealed class SynthesisStep : IStep
 {
 	public string Key => "synthesis";
@@ -428,16 +429,22 @@ public sealed class SynthesisStep : IStep
 		var mod = a_s.OutputMod!;
 		var image = a_s.Str("image") ?? "Synthesis.exe";
 		var exePath = a_s.Str("exe_path") ?? a_ctx.Mo2.Executable(a_s.Req("executable"))?.Binary ?? throw new StepFailedException("Synthesis's program is not found");
-		var espMod = Path.Combine(a_ctx.Mo2.ModDir(mod), "Synthesis.esp");
-		var espOw = Path.Combine(a_ctx.Mo2.OverwriteDir, "Synthesis.esp");
 		var t0 = DateTime.UtcNow;
-		// a Synthesis whose output is the mod itself rewrites the plugin where it stands
-		StepKit.KeepInPlace(a_ctx, mod, "Synthesis.esp");
+		var (ow, modDir) = (a_ctx.Mo2.OverwriteDir, a_ctx.Mo2.ModDir(mod));
+		// a Synthesis Mod Organizer sends straight into the mod rewrites its plugins where they stand, and one of the player's in
+		// overwrite is written over: each is kept first - those that are there, and those its groups will make
+		var kept = Plugins.InMod(modDir).Concat(GroupPlugins(exePath)).Append("Synthesis.esp").Distinct(StringComparer.OrdinalIgnoreCase).Select(p => Path.Combine(modDir, p))
+			.Concat(Plugins.InMod(ow).Select(p => Path.Combine(ow, p))).ToList();
+		foreach (var file in kept) {
+			StepKit.KeepFile(a_ctx, file);
+		}
 		Build(a_ctx, a_s, image, exePath);
+		var before = Runner.OverwriteFiles(a_ctx);
+		var tRun = DateTime.UtcNow;
 		using (new Toggle(a_ctx, StepKit.ToolMods(a_ctx, a_s), a_s.List("disable_during"), "Synthesis", a_ctx.Cancel)) {
 			try {
-				var tRun = DateTime.UtcNow;
-				var logs = Path.Combine(Path.GetDirectoryName(exePath)!, "logs");
+				// (its logs folder is made where it is started in: Mod Organizer's entry may name another folder than the program's)
+				var logs = new[] { Path.GetDirectoryName(exePath), a_ctx.Mo2.Executable(a_s.Req("executable"))?.WorkingDirectory }.Where(d => !string.IsNullOrWhiteSpace(d)).Select(d => Path.Combine(d!, "logs")).ToList();
 				string? runLog = null;
 				UseMo2Game(a_ctx, exePath);
 				using var proc = a_ctx.Control.RunExecutable(a_s.Req("executable"), image, null, a_ctx.Cancel);
@@ -452,49 +459,127 @@ public sealed class SynthesisStep : IStep
 				}
 				Press(a_ctx, Win, proc);
 				a_ctx.Activity(Key, "Synthesis is running its patchers");
-				// judged by its window (its timers and patcher states change while it works), never by its CPU alone; a patcher
-				// that failed is read off Synthesis's own log the moment its run ends (one failed, no Synthesis.esp)
+				// judged by its window (its timers and patcher states change while it works), never by its CPU alone; how the run
+				// ended is read off Synthesis's own log
 				DateTime? exitedAt = null;
 				var grown = new GrowingText { KeepAll = false };
 				var said = new LogDigest();
 				Waits.Tool(a_ctx, Key, proc, a_s.Deadline(90), () => {
-					var fresh = new[] { espOw, espMod }.FirstOrDefault(p => File.Exists(p) && File.GetLastWriteTimeUtc(p) > t0);
-					if (fresh != null && DateTime.UtcNow - File.GetLastWriteTimeUtc(fresh) > TimeSpan.FromSeconds(20)) {
-						return Waits.Poll.Done;
-					}
+					// (the log before the plugins: what stands on the disk is then never older than what the log says was written)
 					runLog ??= RunLog(logs, tRun);
-					if (fresh == null && runLog != null && Judged(runLog, grown, said) is { } why) {
-						throw new StepFailedException($"Synthesis: {why} - it wrote no Synthesis.esp (its log: {runLog})");
-					}
-					// a Synthesis that closed is given a moment for its last write, then the step ends - never the 90-minute deadline
-					if (fresh == null && Exited(proc)) {
+					var log = runLog != null ? Read(runLog, grown, said) : null;
+					if (Exited(proc)) {
 						exitedAt ??= DateTime.UtcNow;
-						if (DateTime.UtcNow - exitedAt > TimeSpan.FromSeconds(30)) {
-							throw new StepFailedException("Synthesis closed without writing Synthesis.esp" + (runLog != null ? $" (its log: {runLog})" : ""));
-						}
 					}
-					return Waits.Poll.Wait;
+					var (done, why) = Judge(log, [.. Written(ow, t0), .. Written(modDir, t0)], DateTime.UtcNow, DateTime.UtcNow - exitedAt);
+					if (why != null) {
+						throw new StepFailedException(why + (runLog != null ? $" (its log: {runLog})" : ""));
+					}
+					if (done && log?.Failure is { } error) {
+						a_ctx.Log.Warn($"Synthesis wrote every plugin of its run, and its log names an error all the same: {error} (its log: {runLog})");
+					}
+					return done ? Waits.Poll.Done : Waits.Poll.Wait;
 				}, a_progress: () => Uia.WaitWindow(StepKit.PidsOf(image), t => t.Contains("Synthesis", StringComparison.Ordinal), TimeSpan.FromSeconds(2), a_ctx.Cancel) is { } open ? Uia.TextOf(open, int.MaxValue) : "");
 			} finally {
 				StepKit.CloseTool(a_ctx, image);
 			}
 		}
-		if (File.Exists(espOw) && File.GetLastWriteTimeUtc(espOw) > t0) {
-			StepKit.ParkMod(a_ctx, Key, mod);
-			Files.Move(espOw, espMod, true);
-			a_ctx.Log.Detail($"Synthesis.esp moved from overwrite into {mod}");
-		} else if (!File.Exists(espMod) || File.GetLastWriteTimeUtc(espMod) < t0) {
-			throw new StepFailedException("Synthesis wrote no new Synthesis.esp");
-		}
-		StepKit.Settled(a_ctx, mod, [espMod]);
+		Collect(a_ctx, mod, before, t0, tRun);
+		StepKit.Settled(a_ctx, mod, kept);
 		a_ctx.SetAfter(mod);
 	}
 
-	// the log Synthesis started for this run (it keeps one per start, plus Current.log)
-	static string? RunLog(string a_dir, DateTime a_since) => Directory.Exists(a_dir)
-		? new DirectoryInfo(a_dir).GetFiles("*.log").Where(f => !f.Name.Equals("Current.log", StringComparison.OrdinalIgnoreCase) && f.CreationTimeUtc >= a_since)
-			.OrderByDescending(f => f.CreationTimeUtc).Select(f => f.FullName).FirstOrDefault()
-		: null;
+	// Everything the run made in overwrite goes into the output mod, each file at its own place: the plugin of every group, the
+	// further plugins of one split over the master limit, its string files, and what a patcher writes beside its records. Left
+	// in overwrite, a file won over the output of every later run
+	public static void Collect(RunContext a_ctx, string a_mod, IReadOnlyDictionary<string, DateTime> a_before, DateTime a_stepBegan, DateTime a_runBegan)
+	{
+		var (ow, modDir) = (a_ctx.Mo2.OverwriteDir, a_ctx.Mo2.ModDir(a_mod));
+		// (overwrite\Root is Root Builder's, whatever ran)
+		var made = Runner.NewInOverwrite(a_before, Runner.OverwriteFiles(a_ctx), a_runBegan).Made.Where(f => !Files.IsUnder(f, Path.Combine(ow, "Root"))).ToList();
+		var inMod = Written(modDir, a_stepBegan);
+		if (inMod.Count == 0 && !made.Any(f => Plugins.IsPlugin(f))) {
+			throw new StepFailedException("Synthesis wrote no new plugin");
+		}
+		// (plugins written straight into the mod: the mod is this run's already, and its old plugins were kept one by one)
+		if (inMod.Count == 0) {
+			StepKit.ParkMod(a_ctx, "synthesis", a_mod);
+		}
+		foreach (var f in made) {
+			var to = Path.Combine(modDir, Path.GetRelativePath(ow, f));
+			if (inMod.Count > 0) {
+				StepKit.KeepFile(a_ctx, to);
+			}
+			Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+			Files.Move(f, to, true);
+		}
+		if (inMod.Count > 0) {
+			StepKit.Settled(a_ctx, a_mod, [.. made.Select(f => Path.Combine(modDir, Path.GetRelativePath(ow, f)))]);
+		}
+		if (made.Count > 0) {
+			a_ctx.Log.Detail($"{string.Join(", ", made.Take(6).Select(f => Path.GetRelativePath(ow, f)))}{(made.Count > 6 ? $" and {made.Count - 6} more" : "")} moved from overwrite into {a_mod}");
+		}
+	}
+
+	// the plugins at the top of a folder written since a_since, with their times
+	static List<(string Name, DateTime Written)> Written(string a_dir, DateTime a_since) =>
+		[.. Plugins.InMod(a_dir).Select(p => (Name: p, Written: File.GetLastWriteTimeUtc(Path.Combine(a_dir, p)))).Where(p => p.Written > a_since)];
+
+	// The plugins the groups of a pipeline make: each is named by its group, as a master file where the profile asks for one
+	// (of every profile, on or off: which one runs is Synthesis's to know). None when its settings do not read
+	static List<string> GroupPlugins(string a_exe)
+	{
+		var file = Path.Combine(Path.GetDirectoryName(a_exe)!, "PipelineSettings.json");
+		try {
+			return File.Exists(file) ? GroupPluginsOf(Files.ReadSharedText(file)) : [];
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return [];
+		}
+	}
+
+	public static List<string> GroupPluginsOf(string a_settings)
+	{
+		try {
+			return [.. ((JsonNode.Parse(a_settings, documentOptions: JsonRead.Plain) as JsonObject)?["Profiles"] as JsonArray ?? []).OfType<JsonObject>()
+				.SelectMany(p => (p["Groups"] as JsonArray ?? []).OfType<JsonObject>().Select(g => Setup.Str(g, "Name") is { } name && name.Trim() != "" && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
+					? name + (Setup.Bool(p, "ExportAsMasterFiles") == true ? ".esm" : ".esp") : null)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)];
+		} catch (System.Text.Json.JsonException) {
+			return [];
+		}
+	}
+
+	// The log Synthesis started for this run (it keeps one per start, plus Current.log)
+	static string? RunLog(IEnumerable<string> a_dirs, DateTime a_since) => a_dirs.Where(Directory.Exists)
+		.SelectMany(d => new DirectoryInfo(d).GetFiles("*.log")).Where(f => !f.Name.Equals("Current.log", StringComparison.OrdinalIgnoreCase) && f.CreationTimeUtc >= a_since)
+		.OrderByDescending(f => f.CreationTimeUtc).Select(f => f.FullName).FirstOrDefault();
+
+	// a plugin a group made: named as the group, or as one split off it over the master limit ("Synthesis_2")
+	static bool IsOf(string a_plugin, string a_group) => Path.GetFileNameWithoutExtension(a_plugin) is var stem && (stem.Equals(a_group, StringComparison.OrdinalIgnoreCase) ||
+		(stem.StartsWith(a_group + "_", StringComparison.OrdinalIgnoreCase) && stem.Length > a_group.Length + 1 && stem[(a_group.Length + 1)..].All(char.IsAsciiDigit)));
+
+	// How the run stands, by what Synthesis's log says (null: no log of it was found) and the plugins written since the step
+	// began: done, failed with why, or neither - still going. a_closed: how long its window has been closed (null: it is open).
+	// Synthesis writes each group's plugin as that group ends and goes on with the next: a plugin that has gone quiet says
+	// nothing of the groups after it - taken for the end, the later groups were cut off and their plugins never made
+	public static (bool Done, string? Why) Judge(LogDigest? a_log, IReadOnlyCollection<(string Name, DateTime Written)> a_fresh, DateTime a_nowUtc, TimeSpan? a_closed)
+	{
+		bool Quiet(int a_seconds) => a_fresh.Count > 0 && a_fresh.All(f => a_nowUtc - f.Written > TimeSpan.FromSeconds(a_seconds));
+		if (a_log is { Finished: true }) {
+			var missing = a_log.Groups.Where(g => !a_fresh.Any(f => IsOf(f.Name, g))).ToList();
+			if (a_fresh.Count > 0 && missing.Count == 0) {
+				return (Quiet(3), null);
+			}
+			var none = missing.Count == 0 ? "no plugin" : "no plugin for " + (missing.Count == 1 ? "its group " : "its groups ") + string.Join(", ", missing.Select(m => $"\"{m}\""));
+			return (false, a_log.Failure is { } error ? $"Synthesis: {error} - it wrote {none}" : $"Synthesis ended its run and wrote {none}; its log names no error");
+		}
+		// (no log to read: a plugin that has stopped changing is all there is to go by)
+		if (a_log == null && Quiet(20)) {
+			return (true, null);
+		}
+		// a Synthesis that closed is given a moment for its last write, then the step ends - never the 90-minute deadline
+		return (false, a_closed > TimeSpan.FromSeconds(30) ? a_fresh.Count == 0 ? "Synthesis closed without writing a plugin" :
+			$"Synthesis closed before its run was over (written so far: {string.Join(", ", a_fresh.Select(f => f.Name))})" : null);
+	}
 
 	// a finished run whose log holds an error: which patcher failed and why; null while it runs or when nothing failed
 	public static string? Failure(string a_log)
@@ -511,8 +596,14 @@ public sealed class SynthesisStep : IStep
 		bool _finished;
 		// the patcher that last started, the first error, and the patcher that had started when it came
 		string? _patcher, _error, _failed;
+		// the groups started, in their order (a new list at each: a copy taken for an unfinished line never adds to this one's)
+		List<string> _groups = [];
 
-		public void Restart() => (_finished, _patcher, _error, _failed) = (false, null, null, null);
+		public bool Finished => _finished;
+
+		public IReadOnlyList<string> Groups => _groups;
+
+		public void Restart() => (_finished, _patcher, _error, _failed, _groups) = (false, null, null, null, []);
 
 		// lines the log gained
 		public void Take(string a_added)
@@ -525,6 +616,9 @@ public sealed class SynthesisStep : IStep
 		void Line(string a_line)
 		{
 			_finished |= a_line.Contains("Finished patcher run", StringComparison.Ordinal);
+			if (a_line.Contains("= Starting Group Run: ", StringComparison.Ordinal) && Regex.Match(a_line, @"= Starting Group Run: (?<g>.+?) =+\s*$") is { Success: true } group) {
+				_groups = [.. _groups, group.Groups["g"].Value];
+			}
 			if (_error != null) {
 				return;
 			}
@@ -540,26 +634,28 @@ public sealed class SynthesisStep : IStep
 			(_failed != null ? $"its patcher \"{_failed}\" failed: " : "a patcher failed: ") + (_error.Length > 300 ? _error[..300] : _error);
 
 		// the same, with the line the log is still writing counted in
-		public string? FailureWith(string a_unfinished)
+		public LogDigest With(string a_unfinished)
 		{
 			if (a_unfinished.Length == 0) {
-				return Failure;
+				return this;
 			}
 			var with = (LogDigest)MemberwiseClone();
 			with.Line(a_unfinished);
-			return with.Failure;
+			return with;
 		}
+
+		public string? FailureWith(string a_unfinished) => With(a_unfinished).Failure;
 	}
 
-	// what the run's log says of a failure, read by what it gained since the last look
-	static string? Judged(string a_file, GrowingText a_log, LogDigest a_said)
+	// what the run's log says so far, read by what it gained since the last look
+	static LogDigest Read(string a_file, GrowingText a_log, LogDigest a_said)
 	{
 		a_log.Read(a_file);
 		if (a_log.Restarted) {
 			a_said.Restart();
 		}
 		a_said.Take(a_log.Added);
-		return a_said.FailureWith(a_log.Unfinished);
+		return a_said.With(a_log.Unfinished);
 	}
 
 	public const string GoRx = @"^GoButton|\bRun\b|RunPatchers";

@@ -1,0 +1,282 @@
+using System.IO;
+using System.Text;
+using System.Text.Json.Nodes;
+using ToolRunner;
+using ToolRunner.Steps;
+
+namespace ToolRunner.Tests;
+
+// Files other programs write, read by those programs' own rules (Qt's ini, a plugin's header, Synthesis's log), and the file
+// helpers at the edges Windows has: read-only folders, read-only targets, lists with two kinds of line ending
+public static partial class Program
+{
+	// A read-only FOLDER inside is no bar to removing a folder, as a read-only file is none: Windows refuses to remove it with
+	// "access denied", which .NET hands on as another kind of exception than a file's
+	static void T_AReadOnlyFolderInsideIsRemovedToo()
+	{
+		var dir = Path.Combine(Path.GetTempPath(), "Tool Runner tests", "read-only folder " + Guid.NewGuid().ToString("N")[..8]);
+		var inner = Path.Combine(dir, "a", "b");
+		Directory.CreateDirectory(inner);
+		File.WriteAllText(Path.Combine(inner, "x.txt"), "x");
+		File.SetAttributes(Path.Combine(inner, "x.txt"), FileAttributes.ReadOnly);
+		File.SetAttributes(inner, FileAttributes.Directory | FileAttributes.ReadOnly);
+		File.SetAttributes(Path.Combine(dir, "a"), FileAttributes.Directory | FileAttributes.ReadOnly);
+		try {
+			Files.DeleteDir(dir);
+			Check(!Directory.Exists(dir), "the folder is gone, its read-only folders and file with it");
+		} finally {
+			if (Directory.Exists(dir)) {
+				File.SetAttributes(inner, FileAttributes.Directory);
+				File.SetAttributes(Path.Combine(dir, "a"), FileAttributes.Directory);
+				foreach (var f in new DirectoryInfo(dir).EnumerateFiles("*", SearchOption.AllDirectories)) {
+					f.IsReadOnly = false;
+				}
+				Directory.Delete(dir, true);
+			}
+		}
+	}
+
+	// A read-only file that stands at the target is replaced by a move that replaces, as WriteAtomic replaces one
+	static void T_AMoveReplacesAReadOnlyFile()
+	{
+		using var f = new FakeMo2();
+		var (from, to) = (Path.Combine(f.Root, "from"), Path.Combine(f.Root, "to"));
+		Directory.CreateDirectory(from);
+		Directory.CreateDirectory(to);
+		File.WriteAllText(Path.Combine(from, "out.dds"), "new");
+		File.WriteAllText(Path.Combine(to, "out.dds"), "old");
+		File.SetAttributes(Path.Combine(to, "out.dds"), FileAttributes.ReadOnly);
+		Files.MoveContents(from, to);
+		Equal("new", File.ReadAllText(Path.Combine(to, "out.dds")), "the new file stands there");
+		Check(!File.Exists(Path.Combine(from, "out.dds")), "and is no longer where it was");
+	}
+
+	// A saved mod list with both kinds of line ending: every mod in it is seen, so an output that has a line gets no second one
+	static void T_AMixedModListGetsNoSecondLine()
+	{
+		var list = Encoding.UTF8.GetBytes("# x\r\n+First\n-My Output\n+Last\r\n");
+		var got = Files.DecodeText(Profile.KeepAdded(list, new Dictionary<string, char>(), ["My Output", "New One"]));
+		Equal(1, got.Split("My Output").Length - 1, "one line of it: " + got.Replace("\r", "\\r").Replace("\n", "\\n"));
+		Equal(1, got.Split("New One").Length - 1, "one line of the new one");
+	}
+
+	// A plugin in Mod Organizer's overwrite is in the game's Data folder, over every mod's copy of it
+	static void T_APluginInOverwriteCounts()
+	{
+		using var f = new FakeMo2();
+		FakeMo2.Plugin(Path.Combine(f.Overwrite, "Made.esp"), false);
+		FakeMo2.Plugin(Path.Combine(f.Overwrite, "OutA.esp"), true);
+		var p = ProfileOf(f);
+		var paths = p.PluginPaths();
+		Check(paths.TryGetValue("Made.esp", out var at) && Files.SamePath(at, Path.Combine(f.Overwrite, "Made.esp")), "a plugin only overwrite holds has its place");
+		Check(Files.SamePath(paths["OutA.esp"], Path.Combine(f.Overwrite, "OutA.esp")), "overwrite's copy wins over the mod's");
+		var list = Path.Combine(f.ProfileDir, "plugins.txt");
+		var before = SystemChecks.CountPlugins(p).Full;
+		File.AppendAllText(list, "*Made.esp\r\n");
+		Equal(before + 1, SystemChecks.CountPlugins(p).Full, "ticked, it counts toward the game's limit");
+		p.DeactivatePlugins(["Output A"], true);
+		Check(File.ReadAllText(list).Contains("*OutA.esp", StringComparison.Ordinal), "its mod gone off, a plugin overwrite still provides stays ticked");
+	}
+
+	// A master's name is in the PC's own code page (the game's) or in UTF-8 (some tools'), never always in one of the West's
+	static void T_AMasterNameIsReadAsItWasWritten()
+	{
+		var file = Path.Combine(Path.GetTempPath(), "Tool Runner tests", Guid.NewGuid().ToString("N")[..8] + ".esp");
+		Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+		void Write(byte[] a_master)
+		{
+			byte[] body = [.. "MAST"u8, .. BitConverter.GetBytes((ushort)(a_master.Length + 1)), .. a_master, 0];
+			var head = new byte[24];
+			"TES4"u8.CopyTo(head);
+			BitConverter.GetBytes((uint)body.Length).CopyTo(head, 4);
+			File.WriteAllBytes(file, [.. head, .. body]);
+		}
+		try {
+			const string name = "Наёмники’s Pack.esm";
+			Write(Encoding.UTF8.GetBytes(name));
+			Equal(name, Plugins.Masters(file).Single(), "written in UTF-8");
+			var ansi = Files.AnsiEncoding;
+			var own = new string([.. "Jarl’s Pack é.esm".Where(c => ansi.GetString(ansi.GetBytes([c])) == c.ToString())]);
+			Write(ansi.GetBytes(own));
+			Equal(own, Plugins.Masters(file).Single(), "written in the PC's own code page");
+		} finally {
+			File.Delete(file);
+		}
+	}
+
+	// Qt puts quotes round a WHOLE value that holds a comma, a semicolon or an equals sign (QSettingsPrivate::iniEscapedString):
+	// the game's folder is then "@ByteArray(...)" inside quotes. "@Invalid()" is no value, and a text that begins with "@" is
+	// written with a second one before it
+	static void T_AnIniValueInQuotesIsReadAsQtWritesIt()
+	{
+		static string Read(string a_value) => Mo2Instance.ReadQtIni("[General]\r\ngamePath=" + a_value + "\r\n")["General"]["gamePath"];
+		Equal(@"D:\Games, Mods\Skyrim", Read(@"""@ByteArray(D:\\Games, Mods\\Skyrim)"""), "a folder with a comma");
+		Equal(@"D:\A=B;C\Skyrim", Read(@"""@ByteArray(D:\\A=B;C\\Skyrim)"""), "with an equals sign and a semicolon");
+		Equal(@"D:\Spiele für mich, alle", Read(@"""@ByteArray(D:\\Spiele f\xc3\xbcr mich, alle)"""), "with a letter Qt escapes beside the comma");
+		Equal(@"D:\Games\Skyrim", Read(@"@ByteArray(D:\\Games\\Skyrim)"), "a plain one as before");
+		Equal("a, b", Read("\"a, b\""), "a plain text in quotes");
+		Equal("", Read("@Invalid()"), "no value at all");
+		Equal("@home", Read("@@home"), "a text that begins with an at sign");
+		Equal(@"D:\Games (old)\Skyrim", Read(@"@ByteArray(D:\\Games (old)\\Skyrim)"), "a bracket inside");
+		using var f = new FakeMo2(a_deeper: "Mods, all; of=them");
+		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
+		var text = File.ReadAllText(ini);
+		File.WriteAllText(ini, text.Replace($"gamePath=@ByteArray({f.Game.Replace("\\", "\\\\")})", $"gamePath=\"@ByteArray({f.Game.Replace("\\", "\\\\")})\""));
+		Check(Files.SamePath(Mo2Instance.Load(f.Exe, f.Instance).GameDir, f.Game), "the game of a Mod Organizer in such a folder: " + Mo2Instance.Load(f.Exe, f.Instance).GameDir);
+	}
+
+	// an old copy of a setup marked read-only (a backup program does that) is tidied away like any other: it stopped every
+	// later save of the setup
+	static void T_AReadOnlyOldCopyNeverStopsASave()
+	{
+		using var f = new FakeMo2();
+		var file = Path.Combine(f.Root, "One.json");
+		var copies = Path.Combine(f.Root, "copies");
+		File.WriteAllText(file, "{}");
+		var at = new DateTime(2026, 1, 1, 12, 0, 0);
+		for (var i = 0; i < Setup.CopiesKept + 3; ++i) {
+			Equal<string?>(null, Setup.WriteKeepingACopy(file, $"{{\"n\":{i}}}", copies, at.AddMinutes(i)), $"save {i + 1}");
+			foreach (var c in Directory.GetFiles(copies)) {
+				File.SetAttributes(c, FileAttributes.ReadOnly);
+			}
+		}
+		Equal(Setup.CopiesKept, Directory.GetFiles(copies).Length, "the older ones are tidied away");
+	}
+
+	// The preview and the run read a setup's bytes as every other look at it does: one saved in the PC's own code page too
+	static void T_ASetupsBytesAreReadOneWay()
+	{
+		using var f = new FakeMo2();
+		var ansi = Files.AnsiEncoding;
+		if (ansi.GetString(ansi.GetBytes("é")) != "é") {
+			return;
+		}
+		var file = Path.Combine(f.Root, "Ansi.json");
+		File.WriteAllBytes(file, ansi.GetBytes("{\"mo2\":{\"profile\":\"Café\"}}"));
+		Equal("Café", Setup.Load(file).Profile, "read off its file");
+		Equal("Café", Setup.Parse(File.ReadAllBytes(file), file).Profile, "read off its bytes");
+	}
+
+	// the player's user folder in the way a JSON file writes a letter outside plain English, and a two-letter name in it
+	static void T_AShortUserFolderIsMaskedInJsonToo()
+	{
+		var real = BugReport.UserFolder;
+		try {
+			BugReport.UserFolder = @"C:\Users\Jö";
+			Equal(@"""<your user folder>\\x""", BugReport.Mask(@"""C:\\Users\\J\u00F6\\x""", []), "as a run record writes it");
+			Equal(@"""<your user folder>\\x""", BugReport.Mask(@"""C:\\Users\\J\u00f6\\x""", []), "in small letters");
+		} finally {
+			BugReport.UserFolder = real;
+		}
+	}
+
+	// Synthesis writes each group's plugin as that group ends and goes on with the next one (its RunAllGroups, RunAGroup): a
+	// first plugin that lies quiet is not the end of the run. Its log says which groups began and when the run was over
+	static void T_APipelineOfSeveralGroupsIsWaitedOut()
+	{
+		static string Group(string a_name) => $"2026-10-27 16:04:36.640 -04:00 [INF] [T16] ================= Starting Group Run: {a_name} =================\r\n";
+		const string over = "2026-10-27 16:07:45.911 -04:00 [INF] [T2] Finished patcher run\r\n";
+		const string error = "2026-10-27 16:05:45.899 -04:00 [ERR] [T35] System.InvalidOperationException: a record was missing\r\n";
+		static SynthesisStep.LogDigest Log(string a_text)
+		{
+			var d = new SynthesisStep.LogDigest();
+			d.Take(a_text);
+			return d;
+		}
+		var now = DateTime.UtcNow;
+		(string, DateTime) Made(string a_name, int a_secondsAgo) => (a_name, now.AddSeconds(-a_secondsAgo));
+		var first = Group("Synthesis");
+		var both = first + Group("My NPC Patch");
+		Equal((false, (string?)null), SynthesisStep.Judge(Log(first), [Made("Synthesis.esp", 600)], now, null), "the first group's plugin is quiet and nothing says the run is over");
+		Equal((false, (string?)null), SynthesisStep.Judge(Log(both), [Made("Synthesis.esp", 600)], now, null), "the second group works");
+		Equal((true, (string?)null), SynthesisStep.Judge(Log(both + over), [Made("Synthesis.esp", 600), Made("My NPC Patch.esp", 5)], now, null), "over, with a plugin of each group");
+		Equal((true, (string?)null), SynthesisStep.Judge(Log(both + over), [Made("synthesis.ESP", 600), Made("My NPC Patch.esm", 5), Made("My NPC Patch_2.esm", 5)], now, null), "as master files, one split over the master limit");
+		Equal((false, (string?)null), SynthesisStep.Judge(Log(both + over), [Made("Synthesis.esp", 600), Made("My NPC Patch.esp", 1)], now, null), "a plugin written this very moment is given a moment");
+		var (done, why) = SynthesisStep.Judge(Log(both + error + over), [Made("Synthesis.esp", 600)], now, null);
+		Check(!done && why!.Contains("\"My NPC Patch\"", StringComparison.Ordinal) && why.Contains("a record was missing", StringComparison.Ordinal), "a later group that failed is named, never a finished step: " + why);
+		(done, why) = SynthesisStep.Judge(Log(first + over), [], now, null);
+		Check(!done && why!.Contains("\"Synthesis\"", StringComparison.Ordinal) && why.Contains("no error", StringComparison.Ordinal), "a run that ended and wrote nothing is said at once: " + why);
+		(done, why) = SynthesisStep.Judge(Log(first), [Made("Synthesis.esp", 40)], now, TimeSpan.FromSeconds(31));
+		Check(!done && why!.Contains("before its run was over", StringComparison.Ordinal), "closed in the middle: " + why);
+		Equal((false, (string?)null), SynthesisStep.Judge(Log(first), [], now, TimeSpan.FromSeconds(5)), "closed a moment ago: its last write is waited for");
+		Equal((true, (string?)null), SynthesisStep.Judge(null, [Made("Synthesis.esp", 21)], now, null), "no log to read: a quiet plugin is the end, as it was");
+		Equal((false, (string?)null), SynthesisStep.Judge(null, [Made("Synthesis.esp", 10)], now, null), "and not yet while it is fresh");
+		// a line cut off in the middle counts, and leaves the digest it was read with as it was
+		var log = Log(first);
+		Equal(2, log.With(Group("Two").TrimEnd()).Groups.Count, "the group of a line without its end");
+		Equal(1, log.Groups.Count, "the digest itself is as it was");
+	}
+
+	static void T_AGroupsPluginIsNamedByTheGroup()
+	{
+		var got = SynthesisStep.GroupPluginsOf("""
+			{ "$type": "x", "Version": 2, "Profiles": [
+				{ "$type": "SynthesisProfile", "ExportAsMasterFiles": false, "Groups": [ { "On": true, "Name": "Synthesis" }, { "On": false, "Name": "Late: patch" }, { "On": true, "Name": "NPCs" } ] },
+				{ "ExportAsMasterFiles": true, "Groups": [ { "On": true, "Name": "World" }, { "Name": "" } ] }, { "Nickname": "none" } ] }
+			""");
+		Equal("Synthesis.esp|NPCs.esp|World.esm", string.Join('|', got), "each group's plugin, a name no file can have left out");
+		Equal(0, SynthesisStep.GroupPluginsOf("not json").Count, "settings that do not read name none");
+	}
+
+	// What a Synthesis run made in overwrite is its output, whole: every group's plugin, string files, a patcher's own files. What
+	// stood there before stays, and an undo brings back a plugin of the player's that the run wrote over
+	static void T_ASynthesisRunsWholeOutputGoesIntoItsMod()
+	{
+		using var f = new FakeMo2();
+		var mod = Path.Combine(f.Mods, "Output A");
+		File.WriteAllText(Path.Combine(mod, "Synthesis.esp"), "the old patch");
+		File.WriteAllText(Path.Combine(mod, "Gone.esp"), "a group since removed");
+		foreach (var old in Directory.GetFiles(mod, "*.esp")) {
+			File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-1));
+		}
+		var theirs = Path.Combine(f.Overwrite, "theirs.ini");
+		File.WriteAllText(theirs, "theirs");
+		StepRegistry.Replace(new FakeStep("synthesis", (ctx, s) => {
+			var before = Runner.OverwriteFiles(ctx);
+			var began = DateTime.UtcNow;
+			Directory.CreateDirectory(Path.Combine(f.Overwrite, "Strings"));
+			Directory.CreateDirectory(Path.Combine(f.Overwrite, "Root"));
+			File.WriteAllText(Path.Combine(f.Overwrite, "Synthesis.esp"), "one");
+			File.WriteAllText(Path.Combine(f.Overwrite, "NPCs.esp"), "two");
+			File.WriteAllText(Path.Combine(f.Overwrite, "Strings", "Synthesis_English.STRINGS"), "three");
+			File.WriteAllText(Path.Combine(f.Overwrite, "Root", "d3dx9.dll"), "Root Builder's");
+			SynthesisStep.Collect(ctx, s.OutputMod!, before, began.AddSeconds(-1), began);
+			ctx.SetAfter(s.OutputMod!);
+		}));
+		var setup = f.WriteSetup(("synthesis", new JsonObject { ["output_mod"] = "Output A" }));
+		setup.Root["zipBackups"] = false;
+		setup.Save();
+		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Equal(RunState.Finished, r.State, "finished: " + r.Verdict);
+		Equal("one|two|three", string.Join('|', new[] { "Synthesis.esp", "NPCs.esp", @"Strings\Synthesis_English.STRINGS" }.Select(p => File.ReadAllText(Path.Combine(mod, p)))), "the whole output is in the mod");
+		Check(!File.Exists(Path.Combine(mod, "Gone.esp")), "nothing of the old output is left among it");
+		Check(!File.Exists(Path.Combine(f.Overwrite, "Synthesis.esp")) && !File.Exists(Path.Combine(f.Overwrite, "NPCs.esp")), "nothing of it is left in overwrite");
+		Check(File.Exists(theirs) && File.Exists(Path.Combine(f.Overwrite, "Root", "d3dx9.dll")), "what is not the run's stays there");
+		Equal(RunState.Restored, Runner.Undo(Journal.Load(r.Folder!)).State, "undone");
+		Equal("the old patch", File.ReadAllText(Path.Combine(mod, "Synthesis.esp")), "the old patch is back");
+		Check(File.Exists(Path.Combine(mod, "Gone.esp")) && !File.Exists(Path.Combine(mod, "NPCs.esp")), "with the rest of the old output, and nothing of the new one");
+	}
+
+	// Plugins Mod Organizer sends straight into the mod, with a further file in overwrite: the mod holds this run's output
+	// already and is never moved to the backup with it
+	static void T_ASynthesisThatWritesIntoItsModKeepsIt()
+	{
+		using var f = new FakeMo2();
+		var mod = Path.Combine(f.Mods, "Output A");
+		File.WriteAllText(Path.Combine(mod, "Synthesis.esp"), "the old patch");
+		f.WriteSetup(("synthesis", new JsonObject { ["output_mod"] = "Output A" }));
+		var ctx = StepContext(f, "synthesis");
+		StepKit.KeepInPlace(ctx, "Output A", "Synthesis.esp");
+		var before = Runner.OverwriteFiles(ctx);
+		var began = DateTime.UtcNow;
+		File.SetLastWriteTimeUtc(Path.Combine(mod, "OutA.esp"), began.AddDays(-1));
+		File.WriteAllText(Path.Combine(mod, "Synthesis.esp"), "one");
+		File.SetLastWriteTimeUtc(Path.Combine(mod, "Synthesis.esp"), began.AddSeconds(1));
+		File.WriteAllText(Path.Combine(f.Overwrite, "NPCs.esp"), "two");
+		SynthesisStep.Collect(ctx, "Output A", before, began, began);
+		Equal("one", File.ReadAllText(Path.Combine(mod, "Synthesis.esp")), "what was written into the mod stands");
+		Equal("two", File.ReadAllText(Path.Combine(mod, "NPCs.esp")), "what landed in overwrite is beside it");
+		Equal(0, ctx.Journal.Parked.Count, "the mod was not moved to the backup");
+		Throws<StepFailedException>(() => SynthesisStep.Collect(ctx, "Output B", Runner.OverwriteFiles(ctx), DateTime.UtcNow.AddMinutes(1), DateTime.UtcNow.AddMinutes(1)), "a run that wrote no plugin");
+	}
+}

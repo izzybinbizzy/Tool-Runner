@@ -8,7 +8,8 @@ namespace ToolRunner;
 // Papyrus calls, the message boxes. Without it the in-game steps are guided (the player does them, the window waits).
 public sealed class DevBench(string a_baseUrl = "http://127.0.0.1:8920/api/tool/")
 {
-	static readonly HttpClient Http = new();
+	// (never through a proxy: it is on this PC, and one named in the environment would be asked for "127.0.0.1" of its own)
+	static readonly HttpClient Http = new(new SocketsHttpHandler { UseProxy = false });
 
 	public JsonObject Call(string a_tool, object a_args, int a_timeoutSeconds = 15)
 	{

@@ -146,6 +146,7 @@ GAME_IMAGES = ("SkyrimSE.exe", "skse64_loader.exe")
 def game_running(images=GAME_IMAGES):
     try:
         done = subprocess.run(["tasklist", "/NH", "/FO", "CSV"], capture_output=True, text=True,
+                              errors="replace",  # (a program's name the PC's code page cannot read: never "running" for good)
                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=20)
         if done.returncode != 0:
             return True

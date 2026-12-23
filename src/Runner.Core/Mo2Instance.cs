@@ -226,17 +226,21 @@ public sealed partial class Mo2Instance
 		return sections;
 	}
 
-	// Qt's escapes undone once, in one pass (a second pass turned an argument's \\server into \server). An @ByteArray holds
-	// bytes - each character written stands for one - and the text in it (the game's folder) is UTF-8
+	// A value as Qt reads it (its QSettings: iniEscapedString and variantToString). The quotes come off first: Qt puts them
+	// round the WHOLE value when it holds a comma, a semicolon or an equals sign, "@ByteArray(" included - looked for inside
+	// it, a game in "D:\Games, Mods" was read as a folder called "@ByteArray(D:". Then the escapes are undone once, in one pass
+	// (a second pass turned an argument's \\server into \server). An @ByteArray holds bytes - each character written stands
+	// for one - and the text in it (the game's folder) is UTF-8; "@Invalid()" is no value, and a text that begins with "@" was
+	// written with a second one before it
 	static string QtValue(string a_v)
 	{
-		var m = ByteArray().Match(a_v);
-		var v = m.Success ? m.Groups[1].Value : a_v;
-		if (v.Length >= 2 && v[0] == '"' && v[^1] == '"') {
-			v = v[1..^1];
+		var v = a_v.Length >= 2 && a_v[0] == '"' && a_v[^1] == '"' ? a_v[1..^1] : a_v;
+		var m = ByteArray().Match(v);
+		if (!m.Success) {
+			return v == "@Invalid()" ? "" : Unescape(v.StartsWith("@@", StringComparison.Ordinal) ? v[1..] : v);
 		}
-		var text = Unescape(v);
-		if (m.Success && text.Any(c => c > 0x7F) && text.All(c => c <= 0xFF)) {
+		var text = Unescape(m.Groups[1].Value);
+		if (text.Any(c => c > 0x7F) && text.All(c => c <= 0xFF)) {
 			try {
 				return new System.Text.UTF8Encoding(false, true).GetString(System.Text.Encoding.Latin1.GetBytes(text));
 			} catch (System.Text.DecoderFallbackException) {

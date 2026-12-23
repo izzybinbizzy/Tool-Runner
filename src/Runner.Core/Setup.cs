@@ -191,12 +191,8 @@ public sealed class Setup
 	// ... and written as Save writes it
 	public static string TextOf(JsonNode a_root) => a_root.ToJsonString(WriteOptions);
 
-	// the setup as these bytes say (the preview reads the file once and shows exactly what then runs)
-	public static Setup Parse(byte[] a_bytes, string a_file)
-	{
-		using var r = new StreamReader(new MemoryStream(a_bytes), System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-		return FromText(r.ReadToEnd(), a_file);
-	}
+	// the setup as these bytes say, read as Load reads them (the preview reads the file once and shows exactly what then runs)
+	public static Setup Parse(byte[] a_bytes, string a_file) => FromText(Files.DecodeText(a_bytes), a_file);
 
 	static Setup FromText(string a_text, string a_file)
 	{
@@ -424,7 +420,8 @@ public sealed class Setup
 				// those made in one second. (With the PC's clock set back, the others all read newer than it - tidied by time
 				// alone, the copy of the version this save replaces was the one that went)
 				foreach (var old in Own().Where(c => !Files.SamePath(c.File.FullName, made)).OrderByDescending(c => c.Stamp, StringComparer.Ordinal).ThenByDescending(c => c.Number).Skip(CopiesKept - 1)) {
-					old.File.Delete();
+					// (one that will not go stays for the next save: an old copy never stops the setup itself from being saved)
+					Files.TryDelete(old.File.FullName);
 				}
 			}
 			Files.WriteAtomic(a_file, a_text);
@@ -435,5 +432,58 @@ public sealed class Setup
 	}
 
 	public Setup Clone() => FromJson((JsonObject)Root.DeepClone(), File);
+
+	// A copy of a setup being edited (Settings) takes over what changed in the setup itself since the copy was made - a step
+	// ticked, moved or set to its old output in the main window meanwhile - wherever the copy was not edited in the same place.
+	// Saved without it, the copy put those changes back as they were, with no word. a_drawn: the setup as it stood when the
+	// copy was made. The copy's own objects stay the ones they are (its editors hold on to them): only what is in them changes
+	public static void TakeOver(JsonObject a_copy, JsonObject a_drawn, JsonObject a_now)
+	{
+		foreach (var key in a_drawn.Select(p => p.Key).Union(a_now.Select(p => p.Key), StringComparer.Ordinal).ToList()) {
+			var (was, now, mine) = (a_drawn[key], a_now[key], a_copy[key]);
+			if (JsonNode.DeepEquals(was, now)) {
+				continue;
+			}
+			if (key == "steps" && mine is JsonArray steps && now is JsonArray nowSteps) {
+				TakeSteps(steps, was as JsonArray ?? [], nowSteps);
+			} else if (mine is JsonObject inner && now is JsonObject nowInner) {
+				TakeOver(inner, was as JsonObject ?? [], nowInner);
+			} else if (JsonNode.DeepEquals(mine, was)) {
+				if (a_now.ContainsKey(key)) {
+					a_copy[key] = now?.DeepClone();
+				} else {
+					a_copy.Remove(key);
+				}
+			}
+		}
+	}
+
+	// the steps in the order they stand in now, each still the copy's own object; one that came since is added, one that went goes
+	static void TakeSteps(JsonArray a_copy, JsonArray a_drawn, JsonArray a_now)
+	{
+		// (a step listed twice is told apart by which of the two it is)
+		static List<(string Id, JsonNode? Step)> Named(JsonArray a_steps)
+		{
+			var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+			var outList = new List<(string, JsonNode?)>();
+			foreach (var s in a_steps) {
+				var name = s is JsonObject o ? Str(o, "step") ?? "" : "";
+				outList.Add((name + "\n" + (seen[name] = seen.GetValueOrDefault(name) + 1).ToString(InvariantCulture), s));
+			}
+			return outList;
+		}
+		var mine = Named(a_copy).ToDictionary(s => s.Id, s => s.Step, StringComparer.Ordinal);
+		var drawn = Named(a_drawn).ToDictionary(s => s.Id, s => s.Step, StringComparer.Ordinal);
+		var now = Named(a_now);
+		a_copy.Clear();
+		foreach (var (id, step) in now) {
+			if (mine.GetValueOrDefault(id) is JsonObject own && step is JsonObject current) {
+				TakeOver(own, drawn.GetValueOrDefault(id) as JsonObject ?? [], current);
+				a_copy.Add(own);
+			} else {
+				a_copy.Add(step?.DeepClone());
+			}
+		}
+	}
 
 }

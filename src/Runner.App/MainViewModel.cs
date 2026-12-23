@@ -113,7 +113,20 @@ public sealed partial class MainViewModel : Observable
 	public ObservableCollection<HistoryRow> History { get; } = [];
 	public ObservableCollection<string> Issues { get; } = [];
 
-	public SetupItem? SelectedSetup { get; set { if (Set(ref field, value)) LoadSteps(); } }
+	public SetupItem? SelectedSetup {
+		get;
+		set {
+			var was = field?.File;
+			if (Set(ref field, value)) {
+				// another setup: the run just watched was not its own (one going is found again at the next look)
+				if (!string.Equals(was, value?.File, StringComparison.OrdinalIgnoreCase)) {
+					_run = null;
+				}
+				LoadSteps();
+				WantsLook?.Invoke();
+			}
+		}
+	}
 	public StepRow? SelectedStep { get; set { if (Set(ref field, value)) { ShowLastCard(); OnPropertyChanged(nameof(UseOldLabel)); MovesChanged(); } } }
 
 	// Move up / Move down only when the selected step can go that way: a button that does nothing when pressed is greyed

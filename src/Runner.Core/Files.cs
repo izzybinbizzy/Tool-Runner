@@ -179,10 +179,20 @@ public static partial class Files
 	// a text's bytes for a file, with the mark its encoding writes (UTF-16 and UTF-8-with-mark files keep theirs)
 	public static byte[] EncodeText(string a_text, Encoding a_encoding) => [.. a_encoding.GetPreamble(), .. a_encoding.GetBytes(a_text)];
 
-	public static void Move(string a_src, string a_dst, bool a_overwrite = false) => Retry(() => File.Move(a_src, a_dst, a_overwrite));
+	public static void Move(string a_src, string a_dst, bool a_overwrite = false) => Retry(() => Over(a_dst, a_overwrite, () => File.Move(a_src, a_dst, a_overwrite)));
 
-	public static void Copy(string a_src, string a_dst, bool a_overwrite = false) => Retry(() => File.Copy(a_src, a_dst, a_overwrite));
+	public static void Copy(string a_src, string a_dst, bool a_overwrite = false) => Retry(() => Over(a_dst, a_overwrite, () => File.Copy(a_src, a_dst, a_overwrite)));
 
+	// a file marked read-only that is to be replaced is ours to replace: Windows refuses until the mark is off
+	static void Over(string a_dst, bool a_overwrite, Action a_put)
+	{
+		try {
+			a_put();
+		} catch (UnauthorizedAccessException) when (a_overwrite && File.Exists(a_dst) && File.GetAttributes(a_dst).HasFlag(FileAttributes.ReadOnly)) {
+			File.SetAttributes(a_dst, FileAttributes.Normal);
+			a_put();
+		}
+	}
 	// a file that is not there is deleted already; one marked read-only is ours to delete all the same
 	public static void Delete(string a_path) => Retry(() => {
 		try {
@@ -202,7 +212,9 @@ public static partial class Files
 		}
 	}
 
-	// a folder and everything in it; read-only files inside (a tool's output often has them) do not stop it
+	// a folder and everything in it; read-only files and folders inside (a tool's output often has them) do not stop it. A
+	// folder Windows refuses to remove comes as an IOException with no number of Windows' own in it (.NET's
+	// RemoveDirectoryInternal), a file as an UnauthorizedAccessException: both are looked at
 	public static void DeleteDir(string a_dir) => Retry(() => {
 		if (!Directory.Exists(a_dir)) {
 			return;
@@ -219,13 +231,27 @@ public static partial class Files
 				Directory.Delete(link);
 			}
 			Directory.Delete(a_dir, true);
-		} catch (UnauthorizedAccessException) {
-			foreach (var f in Under(a_dir).Where(f => f.IsReadOnly)) {
-				f.IsReadOnly = false;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// (nothing in it is marked read-only: the refusal stands as it was, and Retry says whether it is tried again)
+			if (!MarksOff(a_dir)) {
+				throw;
 			}
 			Directory.Delete(a_dir, true);
 		}
 	});
+
+	// the read-only mark taken off a folder and everything in it (never through a link); false when nothing carried one
+	static bool MarksOff(string a_dir)
+	{
+		var marked = new FileSystemEnumerable<string>(a_dir, (ref FileSystemEntry a_e) => a_e.ToFullPath(), Whole) {
+			ShouldIncludePredicate = (ref FileSystemEntry a_e) => (a_e.Attributes & FileAttributes.ReadOnly) != 0 && (a_e.Attributes & FileAttributes.ReparsePoint) == 0,
+			ShouldRecursePredicate = (ref FileSystemEntry a_e) => (a_e.Attributes & FileAttributes.ReparsePoint) == 0,
+		}.Append(a_dir).Where(p => File.GetAttributes(p).HasFlag(FileAttributes.ReadOnly)).ToList();
+		foreach (var p in marked) {
+			File.SetAttributes(p, File.GetAttributes(p) & ~FileAttributes.ReadOnly);
+		}
+		return marked.Count > 0;
+	}
 
 	static readonly EnumerationOptions Whole = new() { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false };
 
@@ -275,13 +301,15 @@ public static partial class Files
 		return sum;
 	}
 
+	// when a file under a folder was last written (never: DateTime.MinValue). Mod Organizer's own record of a mod is no file of
+	// a tool's: rewritten while a tool runs, it read as that tool's output
 	public static DateTime NewestWrite(string a_dir)
 	{
 		if (!Directory.Exists(a_dir)) {
 			return DateTime.MinValue;
 		}
 		var newest = DateTime.MinValue;
-		foreach (var written in Under<DateTime>(a_dir, (ref FileSystemEntry a_e) => a_e.LastWriteTimeUtc.UtcDateTime)) {
+		foreach (var written in Under<DateTime>(a_dir, (ref FileSystemEntry a_e) => a_e.FileName.Equals("meta.ini", StringComparison.OrdinalIgnoreCase) ? DateTime.MinValue : a_e.LastWriteTimeUtc.UtcDateTime)) {
 			if (written > newest) {
 				newest = written;
 			}
@@ -323,6 +351,17 @@ public static partial class Files
 				Move(entry, target, true);
 			}
 		}
+	}
+
+	[LibraryImport("kernel32.dll", EntryPoint = "GetShortPathNameW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+	private static partial uint GetShortPathName(string a_long, [Out] char[] a_short, uint a_room);
+
+	// the short name Windows keeps beside a long path ("C:\Users\SOMEON~1"); null when it keeps none, or the path is not there
+	public static string? ShortPath(string a_path)
+	{
+		var room = new char[1024];
+		var n = GetShortPathName(a_path, room, (uint)room.Length);
+		return n > 0 && n < room.Length && new string(room, 0, (int)n) is var s && !s.Equals(a_path, StringComparison.OrdinalIgnoreCase) ? s : null;
 	}
 
 	// a folder that is a link to another folder (a junction, a symbolic link)

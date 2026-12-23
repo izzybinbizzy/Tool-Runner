@@ -2229,7 +2229,8 @@ public static class Runner
 		a_ct.ThrowIfCancellationRequested();
 		a_ctx.Log.Detail($"{a_when}: {a_command}");
 		// cmd reads its own quoting, not Windows' argument escaping: /s /c "<the command as written>" (its quotes kept as they are)
-		var psi = new ProcessStartInfo("cmd.exe", "/d /s /c \"" + a_command + "\"") {
+		// (Windows' own, by its whole path: named alone, one standing in the program's own folder would be taken first)
+		var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /s /c \"" + a_command + "\"") {
 			UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
 		};
 		using var p = Process.Start(psi) ?? throw new StepFailedException("could not start: " + a_command);

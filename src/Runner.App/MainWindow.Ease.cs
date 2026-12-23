@@ -104,6 +104,9 @@ public partial class MainWindow
 		string offered;
 		try {
 			offered = await Task.Run(() => SetupFiles.FreeCopyName(item.File));
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) {
+			_vm.Say("The copy could not be made: " + e.Message, "bad");
+			return;
 		} finally {
 			_copying = false;
 		}
@@ -331,7 +334,7 @@ public partial class MainWindow
 				Front(this);
 			}
 			SeenOrNot();
-			if (!App.Headless) {
+			if (!App.Headless && w.WindowState == WindowState.Normal) {
 				UiState.Set("compact.width", w.ActualWidth);
 				UiState.Set("compact.height", w.ActualHeight);
 			}

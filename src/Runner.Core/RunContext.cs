@@ -163,7 +163,8 @@ public sealed class RunContext
 			s.Progress = a_progress;
 			if (DateTime.UtcNow - _lastActivitySave > TimeSpan.FromSeconds(1) || a_text.StartsWith("WAITING", StringComparison.Ordinal)) {
 				_lastActivitySave = DateTime.UtcNow;
-				Journal.Save();
+				// (only what the window shows: a record the disk will not take this moment never fails the step that says it)
+				Journal.TrySave();
 			}
 		}
 	}

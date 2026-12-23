@@ -40,11 +40,18 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	static (List<string> Lines, string Nl, Encoding How) ReadLines(string a_path)
 	{
 		var text = Files.DecodeText(Files.ReadShared(a_path), out var how);
+		var (lines, nl) = Split(text);
+		return (lines, nl, how);
+	}
+
+	// a text's lines, and the line ending it is written back with
+	static (List<string> Lines, string Nl) Split(string a_text)
+	{
 		// A list with both kinds of line ending (one edited by hand) is still read line by line - split by one kind alone, two
 		// mods came back as one line - and is written back in the kind most of its lines have. Mod Organizer writes one kind
-		var windows = text.Split("\r\n").Length - 1;
-		var plain = text.Count(c => c == '\n') - windows;
-		return (text.Replace("\r\n", "\n").Split('\n').ToList(), windows > 0 && windows >= plain ? "\r\n" : "\n", how);
+		var windows = a_text.Split("\r\n").Length - 1;
+		var plain = a_text.Count(c => c == '\n') - windows;
+		return (a_text.Replace("\r\n", "\n").Split('\n').ToList(), windows > 0 && windows >= plain ? "\r\n" : "\n");
 	}
 
 	static void WriteLines(string a_path, List<string> a_lines, string a_nl, Encoding a_how) => Files.WriteAtomic(a_path, Files.EncodeText(string.Join(a_nl, a_lines), a_how));
@@ -592,9 +599,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	// (written back the way the saved file was: its mark, its code page)
 	public static byte[] KeepAdded(byte[] a_modlist, IReadOnlyDictionary<string, char> a_states, IEnumerable<string> a_added)
 	{
-		var text = Files.DecodeText(a_modlist, out var how);
-		var nl = text.Contains("\r\n") ? "\r\n" : "\n";
-		var lines = text.Split(nl).ToList();
+		var (lines, nl) = Split(Files.DecodeText(a_modlist, out var how));
 		var have = lines.Where(l => l.Length > 1 && l[0] is '+' or '-' or '*').Select(l => l[1..]).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		var at = lines.FindIndex(l => l.Length > 1 && l[0] is '+' or '-' or '*');
 		if (at < 0) {
@@ -608,7 +613,8 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	}
 
 	// ---- plugins ----
-	// where each plugin file lives: the game's Data folder, then every ticked mod (later in the left pane wins)
+	// where each plugin file lives: the game's Data folder, then every ticked mod (later in the left pane wins), then Mod
+	// Organizer's overwrite, which wins over them all
 	public Dictionary<string, string> PluginPaths()
 	{
 		var idx = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -627,6 +633,9 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 					idx[p] = Path.Combine(dir, p);
 				}
 			}
+		}
+		foreach (var p in Plugins.InMod(Mo2.OverwriteDir)) {
+			idx[p] = Path.Combine(Mo2.OverwriteDir, p);
 		}
 		return idx;
 	}
@@ -867,7 +876,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		}
 	}
 
-	// the plugin files ticked mods other than a_except provide, and the game's own Data folder (lower case)
+	// the plugin files ticked mods other than a_except provide, the game's own Data folder and Mod Organizer's overwrite
 	HashSet<string> ProvidedElsewhere(IEnumerable<string> a_except)
 	{
 		var except = new HashSet<string>(a_except, StringComparer.OrdinalIgnoreCase);
@@ -879,6 +888,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		if (Directory.Exists(data)) {
 			provided.UnionWith(Plugins.InMod(data));
 		}
+		provided.UnionWith(Plugins.InMod(Mo2.OverwriteDir));
 		return provided;
 	}
 

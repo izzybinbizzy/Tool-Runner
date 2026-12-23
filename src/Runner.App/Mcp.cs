@@ -14,7 +14,9 @@ namespace ToolRunner.App;
 public static class Mcp
 {
 	public const string Setting = Setup.AiSetting;
-	const string Protocol = "2025-06-18";
+	// the versions of the protocol this server speaks, the newest first (all it uses - tools and their text answers - is the
+	// same in each). An app that asks for another one is answered with the newest, and decides
+	public static readonly IReadOnlyList<string> Protocols = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 	sealed record Tool(string Name, string About, string Command, bool NeedsSetup, bool Steps = false, bool Starts = false);
 
@@ -37,25 +39,37 @@ public static class Mcp
 		var utf8 = new System.Text.UTF8Encoding(false);
 		using var input = new StreamReader(Console.OpenStandardInput(), utf8);
 		using var output = new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true, NewLine = "\n" };
-		string? line;
-		while ((line = input.ReadLine()) != null) {
-			if (line.Trim().Length == 0) {
-				continue;
+		try {
+			string? line;
+			while ((line = input.ReadLine()) != null) {
+				if (line.Trim().Length > 0 && Reply(line, AppPaths.Setups, Execute) is { } reply) {
+					output.WriteLine(reply.ToJsonString());
+				}
 			}
-			JsonObject? reply;
-			try {
-				reply = JsonNode.Parse(line) is JsonObject msg ? Answer(msg, AppPaths.Setups, Execute) : Error(null, -32600, "a message is one JSON object");
-			} catch (JsonException e) {
-				reply = Error(null, -32700, "the message does not read as JSON: " + e.Message);
-			} catch (Exception e) when (e is InvalidOperationException or FormatException) {
-				// (a member of the wrong kind: a method or a name that is no text)
-				reply = Error(null, -32600, "the message is not a request this server reads: " + e.Message);
-			}
-			if (reply != null) {
-				output.WriteLine(reply.ToJsonString());
-			}
+		} catch (IOException) {
+			// the app at the other end has gone: so does this server
 		}
 		return 0;
+	}
+
+	// One line taken and answered (null: nothing in it wants an answer). A line may hold several messages at once, as a list
+	// (version 2025-03-26 of the protocol): their answers go back as one list
+	public static JsonNode? Reply(string a_line, string a_setups, Func<string[], bool, (string Output, int Exit)> a_run)
+	{
+		JsonNode? read;
+		try {
+			// (a name given twice in one object is refused here, as JSON that does not read: found later, while a member is looked
+			// for, it is another kind of error)
+			read = JsonNode.Parse(a_line, documentOptions: JsonRead.Plain);
+		} catch (JsonException e) {
+			return Error(null, -32700, "the message does not read as JSON: " + e.Message);
+		}
+		static JsonObject NoRequest() => Error(null, -32600, "a message is one JSON object");
+		if (read is JsonArray { Count: > 0 } several) {
+			var answers = several.Select(m => m is JsonObject one ? Answer(one, a_setups, a_run) : NoRequest()).OfType<JsonNode>().ToArray();
+			return answers.Length > 0 ? new JsonArray(answers) : null;
+		}
+		return read is JsonObject msg ? Answer(msg, a_setups, a_run) : NoRequest();
 	}
 
 	// One message answered (null: a notice, which gets no answer). a_run carries out a command and gives its output and exit
@@ -71,6 +85,9 @@ public static class Mcp
 			return Request(id, a_msg, a_setups, a_run);
 		} catch (Exception e) when (e is InvalidOperationException or FormatException) {
 			return Error(id, -32602, "the request's parameters are not of the kind this server reads: " + e.Message);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException or System.ComponentModel.Win32Exception) {
+			// (a setups folder or a run's record Windows will not let be read this moment: said, and the next request is taken)
+			return Error(id, -32603, "Tool Runner could not look that up: " + e.Message);
 		}
 	}
 
@@ -81,7 +98,7 @@ public static class Mcp
 		switch (method) {
 			case "initialize":
 				return Result(id, new JsonObject {
-					["protocolVersion"] = a_msg["params"]?["protocolVersion"]?.GetValue<string>() ?? Protocol,
+					["protocolVersion"] = a_msg["params"]?["protocolVersion"]?.GetValue<string>() is { } asked && Protocols.Contains(asked) ? asked : Protocols[0],
 					["capabilities"] = new JsonObject { ["tools"] = new JsonObject() },
 					["serverInfo"] = new JsonObject { ["name"] = "tool-runner", ["version"] = typeof(Mcp).Assembly.GetName().Version?.ToString(2) ?? "" },
 					["instructions"] = "Tool Runner runs a Skyrim player's patchers (DynDOLOD, PGPatcher, Synthesis and the rest) in order through Mod Organizer. " +
