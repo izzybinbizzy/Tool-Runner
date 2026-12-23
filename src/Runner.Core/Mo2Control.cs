@@ -1210,11 +1210,12 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				endedAt ??= Environment.TickCount64;
 				return Environment.TickCount64 - endedAt >= ComesBack.TotalMilliseconds ? last.Key : 0;
 			}
-			// none was seen, none of its name runs, and its work is there (and still is at a later look)
-			if (a_made != null && glanced.Count == 0 && untraced.Count == 0 && a_made()) {
+			// none was seen that is surely it, none of its name runs (any more), and its work is there (and still is at a later look)
+			if (a_made != null && FreshPid(a_image, old) == 0 && a_made()) {
 				madeAt ??= Environment.TickCount64;
 				return Environment.TickCount64 - madeAt >= ComesBack.TotalMilliseconds ? OnlyItsWork : 0;
 			}
+			madeAt = null;
 			return 0;
 		}
 		bool Traced(int a_pid)
