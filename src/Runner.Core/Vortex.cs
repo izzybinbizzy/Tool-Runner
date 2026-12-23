@@ -323,8 +323,14 @@ public sealed partial class Vortex
 		}
 	}
 
-	// the run's end: the next one looks at the files anew
-	public void Ended() => Files.TryDelete(ChangedFile);
+	// the run's end: the next one looks at the files anew, and an answer nobody waited for any more goes
+	public void Ended()
+	{
+		Files.TryDelete(ChangedFile);
+		foreach (var late in Directory.GetFiles(Folder, "done *.txt")) {
+			Files.TryDelete(late);
+		}
+	}
 
 	// the lists here into Vortex, its files deployed into the game folder; true once Vortex holds every switch
 	public void Push(string a_profile, RunLog a_log, CancellationToken a_ct)

@@ -119,8 +119,7 @@ public static class ToolFinder
 
 	const string Section = "[customExecutables]";
 
-	// the ini's text with one more executable at the end of its list, every other line as it was
-	// the entry of that number started from another place
+	// the ini's text with the entry of that number started from another place
 	public static string WithPath(string a_ini, string a_entry, string a_binary)
 	{
 		var binary = Path.GetFullPath(a_binary).Replace('\\', '/');
@@ -129,6 +128,7 @@ public static class ToolFinder
 			l.StartsWith($@"{a_entry}\workingDirectory=", StringComparison.Ordinal) ? $@"{a_entry}\workingDirectory={QtText(Path.GetDirectoryName(binary)!.Replace('\\', '/'))}" : l));
 	}
 
+	// the ini's text with one more executable at the end of its list, every other line as it was
 	public static string WithExecutable(string a_ini, string a_title, string a_binary, string a_arguments)
 	{
 		var nl = a_ini.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
