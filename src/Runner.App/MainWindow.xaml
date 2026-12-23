@@ -122,7 +122,7 @@
                       ToolTipService.ShowOnDisabled="True"/>
               <Button Content="Move do_wn" Style="{StaticResource Ghost}" Click="Down_Click" ToolTip="Alt+Down" Margin="0,0,8,6" IsEnabled="{Binding CanMoveDown}"
                       ToolTipService.ShowOnDisabled="True"/>
-              <Button x:Name="UseOldButton" Content="{Binding UseOldLabel}" Style="{StaticResource Ghost}" Click="UseOld_Click" Margin="0,0,0,6"
+              <Button x:Name="UseOldButton" Content="{Binding UseOldLabel}" Style="{StaticResource Ghost}" Click="UseOld_Click" Margin="0,0,0,6" IsEnabled="{Binding CanUseOld}" ToolTipService.ShowOnDisabled="True"
                       ToolTip="The selected step is not run and the output its tool made before stays in your game. A box says first exactly what that means for this tool. Pressed again, the step is built anew."/>
             </WrapPanel>
             <TextBlock Text="Drag a step to move it. Double-click for its settings, right-click for more." Style="{StaticResource MutedText}" TextWrapping="Wrap"/>
@@ -145,7 +145,7 @@
               <MenuItem Header="Run _from this step" Click="RunFrom_Click"/>
               <MenuItem Header="Run un_til this step" Click="RunUntil_Click"/>
               <Separator/>
-              <MenuItem Header="{Binding UseOldLabel}" Click="UseOld_Click"/>
+              <MenuItem Header="{Binding UseOldLabel}" Click="UseOld_Click" IsEnabled="{Binding CanUseOld}"/>
               <Separator/>
               <MenuItem Header="Open _settings" Click="StepSettings_Click" InputGestureText="Double-click"/>
               <MenuItem Header="Open the output _mod's folder" Click="OpenOutput_Click"/>

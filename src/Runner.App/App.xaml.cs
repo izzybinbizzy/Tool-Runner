@@ -252,12 +252,12 @@ public partial class App : Application
 				at = at.AddMinutes(m);
 				full.Add($"{at:HH:mm:ss}  === {StepCatalog.Name(k)} done in {m.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} min ===");
 			}
-			full.Add($"{at:HH:mm:ss}  ALL DONE: finished: {steps.Count} step(s) in 101 min");
+			full.Add($"{at:HH:mm:ss}  ALL DONE: finished: {steps.Count} steps in 1 h 41 min");
 			var rows = new List<HistoryRow>();
 			foreach (var (when, took, verdict, ok, log) in new[] {
-				("Tue Oct 27  21:02", "1h 41m", $"finished: {steps.Count} step(s) in 101 min", true, full),
-				("Mon Oct 26  23:15", "30m", "finished: 3 step(s) in 30 min", true,
-					new List<string> { "23:15:02  Tool Runner - " + name + " (profile " + name + "), from TexGen: 3 steps", "23:45:10  ALL DONE: finished: 3 step(s) in 30 min" }),
+				("Tue Oct 27  21:02", "1h 41m", $"finished: {steps.Count} steps in 1 h 41 min", true, full),
+				("Mon Oct 26  23:15", "30m", "finished: 3 steps in 30 min", true,
+					new List<string> { "23:15:02  Tool Runner - " + name + " (profile " + name + "), from TexGen: 3 steps", "23:45:10  ALL DONE: finished: 3 steps in 30 min" }),
 				("Sun Oct 25  22:40", "48m", "stopped at DynDOLOD - the profile is back as it was, with this run's finished outputs on; carry on from DynDOLOD", false,
 					new List<string> { "22:40:11  Tool Runner - " + name + " (profile " + name + "), " + steps.Count + " steps", "23:28:30  stopped on request" }),
 			}) {

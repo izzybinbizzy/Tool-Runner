@@ -15,6 +15,11 @@ public sealed class RunSummary
 	public static string Span(TimeSpan a_t) => a_t.TotalMinutes < 1 ? "less than a minute" :
 		Times.HoursAndMinutes(a_t);
 
+	public static string Steps(int a_n) => a_n == 1 ? "1 step" : $"{a_n} steps";
+
+	// the verdict of a run that did all it was started for
+	public static string Finished(int a_steps, TimeSpan a_took) => $"finished: {Steps(a_steps)} in {Span(a_took)}";
+
 	static string Names(IEnumerable<StepRecord> a_steps) => string.Join(", ", a_steps.Select(s => s.Name));
 
 	public static RunSummary Of(Journal a_j)
@@ -142,7 +147,7 @@ public static class RunStatus
 		var l = new List<string>();
 		if (a_s.Run is { } r) {
 			var n = r.Steps.Count(x => x.State is StepState.Done or StepState.Skipped);
-			l.Add($"{a_s.State}: {r.SetupName}, started {r.Started.ToString("MMM d HH:mm", InvariantCulture)} ({RunSummary.Span(Times.Between(r.Started, DateTime.Now))} ago), {n} of {r.Steps.Count} step(s) done");
+			l.Add($"{a_s.State}: {r.SetupName}, started {r.Started.ToString("MMM d HH:mm", InvariantCulture)} ({RunSummary.Span(Times.Between(r.Started, DateTime.Now))} ago), {n} of {RunSummary.Steps(r.Steps.Count)} done");
 			if (a_s.Step is { } step) {
 				l.Add($"  now: {step.Name}{(step.Progress is { } p ? $" {p * 100:0} %" : "")}{(a_s.Waiting == "" && step.Activity != "" ? " - " + step.Activity : "")}");
 			} else if (r.Doing != "" && a_s.Waiting == "") {

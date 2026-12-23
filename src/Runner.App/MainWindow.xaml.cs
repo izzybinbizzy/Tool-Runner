@@ -1746,7 +1746,7 @@ public partial class MainWindow : Window
 }
 
 // a themed yes / no window (never a plain system box)
-public static class Ask
+public static partial class Ask
 {
 	public static bool Show(Window a_owner, string a_title, string a_text, string a_yes, string a_no)
 	{
@@ -1820,6 +1820,47 @@ public static class Ask
 	// a notice with one button (Enter and Esc both close it)
 	public static void Tell(Window a_owner, string a_title, string a_text, string a_ok) => Make(a_owner, a_title, a_text, a_ok, null, _ => { }).ShowDialog();
 
+	// The text of a box. A line of a list ("  - ...", "  12. ...") that is longer than the box goes on under its own words, not
+	// under its mark: at the box's edge, a line broken before a dash read as one more entry
+	public static FrameworkElement Body(string a_text)
+	{
+		// (of two runs: the window's words are put into its language whole, and a piece of a text that is not - a step's name
+		// alone in its line - never by itself)
+		static TextBlock Text(string a_t) => new() { TextWrapping = TextWrapping.Wrap, Inlines = { new System.Windows.Documents.Run(a_t), new System.Windows.Documents.Run() } };
+		var lines = a_text.Split('\n');
+		if (!lines.Any(l => ListLine().IsMatch(l))) {
+			return new TextBlock { Text = a_text, TextWrapping = TextWrapping.Wrap };
+		}
+		var all = new StackPanel();
+		var plain = new List<string>();
+		void Flush()
+		{
+			if (plain.Count > 0) {
+				all.Children.Add(Text(string.Join("\n", plain)));
+				plain.Clear();
+			}
+		}
+		foreach (var line in lines) {
+			if (ListLine().Match(line) is not { Success: true } m) {
+				plain.Add(line);
+				continue;
+			}
+			Flush();
+			var row = new DockPanel();
+			var mark = Text(m.Groups[1].Value);
+			DockPanel.SetDock(mark, Dock.Left);
+			row.Children.Add(mark);
+			row.Children.Add(Text(line[m.Length..]));
+			all.Children.Add(row);
+		}
+		Flush();
+		return all;
+	}
+
+	// blanks at the start, then a dash or a number, if there is one
+	[System.Text.RegularExpressions.GeneratedRegex(@"^( +(?:- |\d+\. )?|- |\d+\. )(?=\S)")]
+	private static partial System.Text.RegularExpressions.Regex ListLine();
+
 	// the box itself (the off-screen pictures draw it without waiting on it)
 	public static Window Make(Window a_owner, string a_title, string a_text, string a_yes, string? a_no, Action<bool> a_done)
 	{
@@ -1855,7 +1896,7 @@ public static class Ask
 		body.Children.Add(buttons);
 		// a long text (a run's preview) scrolls inside the box instead of growing past the screen
 		var scroll = new ScrollViewer { MaxHeight = 460, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = true,
-			Content = new TextBlock { Text = a_text, TextWrapping = TextWrapping.Wrap } };
+			Content = Body(a_text) };
 		System.Windows.Automation.AutomationProperties.SetName(scroll, a_title);
 		body.Children.Add(scroll);
 		w.Content = new Border { Background = Brushes2.Get("Panel"), Child = body };

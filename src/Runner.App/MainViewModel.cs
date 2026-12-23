@@ -136,10 +136,12 @@ public sealed partial class MainViewModel : Observable
 	void MovesChanged()
 	{
 		OnPropertyChanged(nameof(CanMoveUp));
+		OnPropertyChanged(nameof(CanUseOld));
 		OnPropertyChanged(nameof(CanMoveDown));
 	}
 
 	// the button under the steps and the right-click entry: what pressing it does for the selected step
+	public bool CanUseOld => !IsRunning && SelectedStep != null;
 	public string UseOldLabel => WindowWords.Word(SelectedStep?.UsesOld == true ? "Build it a_gain" : "Use o_ld output");
 	public bool Mo2Open { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(Mo2Text)); } }
 	public bool GameRunning { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(GameText)); } }
@@ -1950,7 +1952,7 @@ public sealed partial class MainViewModel : Observable
 		}
 		j.Ended = at;
 		j.Verdict = a_failed ? "stopped at DynDOLOD: DynDOLOD's window said: Out of memory - the profile is back as it was, with this run's finished outputs on"
-			: $"finished: {j.Steps.Count} step(s) in {((int)(at - start).TotalMinutes).ToString(InvariantCulture)} min";
+			: RunSummary.Finished(j.Steps.Count, at - start);
 		IsRunning = false;
 		NowTitle = a_failed ? "Stopped by a problem" : "Finished";
 		NowActivity = "";

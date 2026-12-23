@@ -331,7 +331,7 @@ public static class Runner
 		};
 		watched = ctx;
 		log.Say($"Tool Runner - {setup.Name} (profile {setup.Profile}), steps: {string.Join(", ", todo.Select(s => StepCatalog.Name(s.Key)))}");
-		log.Simple($"{setup.Name} started: {todo.Count} step(s) - {string.Join(", ", todo.Select(s => StepCatalog.Name(s.Key)))}");
+		log.Simple($"{setup.Name} started: {RunSummary.Steps(todo.Count)} - {string.Join(", ", todo.Select(s => StepCatalog.Name(s.Key)))}");
 		foreach (var w in check) {
 			// a finding about the run itself has no step to name (the log of a real run began its lines with a bare ": ")
 			var whose = w.Step == "" ? "" : StepCatalog.Name(w.Step) + ": ";
@@ -576,7 +576,7 @@ public static class Runner
 					log.Simple("Note: " + note, Level.Warn);
 				}
 			});
-			journal.Verdict = $"finished: {todo.Count} step(s) in {total.Elapsed.TotalMinutes.ToString("0", InvariantCulture)} min";
+			journal.Verdict = RunSummary.Finished(todo.Count, total.Elapsed);
 			journal.Ended = DateTime.Now;
 			journal.TrySave();
 			SaySummary(ctx);
@@ -631,7 +631,7 @@ public static class Runner
 			log.Warn("after the run had finished: " + Plain(e));
 			journal.Notes.Add("after the run had finished: " + Plain(e));
 			if (journal.State == RunState.Finished && journal.Verdict == "") {
-				journal.Verdict = $"finished: {todo.Count} step(s) in {total.Elapsed.TotalMinutes.ToString("0", InvariantCulture)} min";
+				journal.Verdict = RunSummary.Finished(todo.Count, total.Elapsed);
 			}
 			journal.Ended ??= DateTime.Now;
 			journal.TrySave();

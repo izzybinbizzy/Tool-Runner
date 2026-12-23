@@ -75,7 +75,8 @@ public static class ThemeGallery
 	{
 		var note = new TextBlock { Text = "Pick a look: it is used at once and kept for the next start.", Style = (Style)a_w.FindResource("MutedText"),
 			TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
-		var cards = new WrapPanel { Margin = new Thickness(-6, 0, 0, 0) };
+		// (4 px in from the panel's edge, which would cut the frame that shows a card has the keyboard)
+		var cards = new WrapPanel { Margin = new Thickness(-2, 0, 0, 0) };
 		var marks = new Dictionary<string, (Border Frame, TextBlock InUse)>(StringComparer.Ordinal);
 		void MarkCurrent()
 		{

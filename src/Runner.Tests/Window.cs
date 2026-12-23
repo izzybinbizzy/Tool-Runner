@@ -198,4 +198,39 @@ public static partial class Program
 			Check(!App.SettingsPanel.Grouped(text), "read as it stands: " + text);
 		}
 	}
+
+	// A box's list: each entry in a row of its own, no word lost, and no piece of it put into the window's language alone
+	static void T_ABoxsListKeepsItsWords()
+	{
+		Exception? failed = null;
+		var t = new Thread(() => {
+			try {
+				ToolRunner.App.WindowWords.Use(new Dictionary<string, string> { ["Final save"] = "Letzter Spielstand", ["Nothing has been changed yet."] = "Noch nichts geändert." });
+				static string Of(System.Windows.DependencyObject a_o) => a_o switch {
+					System.Windows.Controls.TextBlock b => string.Concat(b.Inlines.OfType<System.Windows.Documents.Run>().Select(r => r.Text)),
+					System.Windows.Controls.DockPanel d => string.Concat(d.Children.Cast<System.Windows.DependencyObject>().Select(Of)),
+					System.Windows.Controls.Panel p => string.Join("\n", p.Children.Cast<System.Windows.DependencyObject>().Select(Of)),
+					_ => "?",
+				};
+				const string text = "The tools that run:\n  1. xLODGen - remakes it\n  12. Final save\nAbout 5 min.\n\n- a line - with a dash\n      What to do: this\n\nNothing has been changed yet.";
+				var body = ToolRunner.App.Ask.Body(text);
+				ToolRunner.App.WindowWords.Tree(body);
+				Equal(text, Of(body), "every word stands as it was");
+				Equal(4, ((System.Windows.Controls.StackPanel)body).Children.OfType<System.Windows.Controls.DockPanel>().Count(), "four entries, each a row");
+				var plain = ToolRunner.App.Ask.Body("Nothing has been changed yet.");
+				ToolRunner.App.WindowWords.Tree(plain);
+				Equal("Noch nichts geändert.", ((System.Windows.Controls.TextBlock)plain).Text, "a text with no list is put into the language whole");
+			} catch (Exception e) when (e is not OutOfMemoryException) {
+				failed = e;
+			} finally {
+				ToolRunner.App.WindowWords.Use(new Dictionary<string, string>());
+			}
+		});
+		t.SetApartmentState(ApartmentState.STA);
+		t.Start();
+		t.Join();
+		if (failed != null) {
+			throw new InvalidOperationException(failed.Message, failed);
+		}
+	}
 }

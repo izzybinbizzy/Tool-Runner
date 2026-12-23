@@ -81,7 +81,7 @@ public sealed class RunPreview
 			l.Add($"  {i + 1}. {s.Name}{made}{(t is { } u ? $" (usually {Minutes(u)})" : "")}");
 		}
 		if (total > TimeSpan.Zero) {
-			l.Add($"About {Minutes(total)} in all{(untimed > 0 ? $", plus {untimed} step(s) never timed yet" : "")}.");
+			l.Add($"About {Minutes(total)} in all{(untimed > 0 ? $", plus {RunSummary.Steps(untimed)} never timed yet" : "")}.");
 		}
 		if (UsesOld.Count > 0) {
 			l.Add("");

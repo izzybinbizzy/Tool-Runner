@@ -319,7 +319,8 @@ public partial class MainWindow
 		foreach (var c in new UIElement[] { title, clock, bar, buttons }) {
 			body.Children.Add(c);
 		}
-		w.Content = body;
+		// (made small, or with big text: what no longer fits is scrolled to - Stop is the last thing in it)
+		w.Content = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
 		w.PreviewKeyDown += OnKeys;
 		void MainGone(object? a_sender, EventArgs a_args) => w.Close();
 		Closed += MainGone;
