@@ -395,6 +395,25 @@ public sealed class Setup
 	static System.Text.RegularExpressions.Regex CopyOf(string a_file) => new("^" + System.Text.RegularExpressions.Regex.Escape(Path.GetFileNameWithoutExtension(a_file)) +
 		@" (\d{4}-\d\d-\d\d \d\d-\d\d-\d\d)(?: (\d{1,9}))?\.json$");
 
+	// the copies of a renamed setup take its new name, so they are still found as its own (one that will not, or whose name is
+	// taken, stays under the old one: it is only a copy)
+	public static void RenameCopies(string a_from, string a_to, string a_copies)
+	{
+		try {
+			if (!Directory.Exists(a_copies)) {
+				return;
+			}
+			var (own, was, now) = (CopyOf(a_from), Path.GetFileNameWithoutExtension(a_from), Path.GetFileNameWithoutExtension(a_to));
+			foreach (var f in Directory.GetFiles(a_copies, "*.json").Where(f => own.IsMatch(Path.GetFileName(f)))) {
+				try {
+					System.IO.File.Move(f, Path.Combine(a_copies, now + Path.GetFileName(f)[was.Length..]), false);
+				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				}
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+		}
+	}
+
 	// The newest copy of a setup that reads as one, with the time it was made; null when there is none. For a setup file that was
 	// damaged (edited by hand, cut off by another program): writing its text back is a save like any other, which keeps the
 	// damaged file among the copies

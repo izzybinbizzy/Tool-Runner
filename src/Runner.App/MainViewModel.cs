@@ -387,6 +387,7 @@ public sealed partial class MainViewModel : Observable
 		_work.Changed += ShowClose;
 		// a step moved, or the list made again for another setup: the selected step's place changed
 		Steps.CollectionChanged += (_, _) => MovesChanged();
+		SetupFiles.FinishRename(AppPaths.Runs);
 		LoadSetups();
 		Poll();
 	}

@@ -137,6 +137,8 @@ public static class Cli
 		// prints a text or looks at one file)
 		try {
 			if (a_args[0] is "run" or "retry" or "check" or "preview" or "dryrun" or "restore" or "undo" or "updates" or "changes" or "tools" or "lod") {
+				// (a setup named here may be the one a cut-off rename left without its tools' settings)
+				SetupFiles.FinishRename(AppPaths.Runs);
 				foreach (var left in Schedule.RemoveLeftoversOnce(AppPaths.Data)) {
 					if (!Json(a_args)) {
 						Console.WriteLine("an old timed run's task could not be removed - delete it in Windows' Task Scheduler: " + left);

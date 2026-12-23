@@ -585,4 +585,54 @@ public static partial class Program
 		Equal("OutA.esp,meta.ini,the old one.txt", string.Join(",", Directory.GetFiles(mod).Select(Path.GetFileName).Order(StringComparer.Ordinal)), "and it is still there after the next put-back, the half-written one out");
 		Check(Journal.Load(r.Folder!).Parked.Single(p => p.Mod == "Output A").PutBack && !Directory.Exists(park.To + " (going back)"), "on record now, and nothing is left of the note");
 	}
+
+	// the PC switched off in the middle of a rename: at the next start the tools' settings, the runs and the kept copies are the
+	// renamed setup's, whichever move was the last one made
+	static void T_ACutOffRenameIsFinished()
+	{
+		foreach (var at in new[] { "before", "file", "folder", "names", "taken" }) {
+			using var f = new FakeMo2();
+			var setup = f.WriteSetup(("synthesis", new JsonObject()));
+			var (from, to, runs) = (f.SetupFile, Path.Combine(Path.GetDirectoryName(f.SetupFile)!, "After.json"), Runner.RunsDir(f.Data));
+			var live = Path.Combine(f.Root, "tool.ini");
+			File.WriteAllText(live, "set up");
+			ToolSettings.Keep(setup, "synthesis", "Synthesis", [live]);
+			var run = Path.Combine(runs, "2026-11-02 21-00-00 Test");
+			Directory.CreateDirectory(run);
+			new Journal { Folder = run, SetupFile = from, SetupName = "Test", State = RunState.Finished }.Save();
+			var copies = Path.Combine(f.Data, "Setup backups");
+			Setup.WriteKeepingACopy(from, File.ReadAllText(from), copies);
+			var note = Path.Combine(runs, "rename under way.json");
+			File.WriteAllText(note, new JsonObject { ["From"] = from, ["To"] = to }.ToJsonString());
+			var (own, next) = (ToolSettings.SetupConfigs(from), ToolSettings.SetupConfigs(to));
+			if (at != "before") {
+				File.Move(from, to);
+			}
+			if (at is "folder" or "names") {
+				Directory.Move(own, next);
+			}
+			if (at == "names") {
+				File.WriteAllText(to, File.ReadAllText(to).Replace("\"Test\",", "\"After\",", StringComparison.Ordinal));
+			}
+			if (at == "taken") {
+				// a new setup under the old name since: what stands under that name is that one's
+				File.Copy(to, from);
+			}
+			SetupFiles.FinishRename(runs);
+			Check(!File.Exists(note), at + ": the note is gone");
+			var mine = at is "before" or "taken" ? from : to;
+			Equal("Synthesis", ToolSettings.Load(Setup.Load(mine), "synthesis")?.Tool, at + ": its tools' settings");
+			Check(Files.SamePath(Journal.Load(run).SetupFile, mine), at + ": its run");
+			Check(Setup.NewestCopyThatReads(mine, copies) != null, at + ": its copies");
+			Equal(at is "before" or "taken" ? "Test" : "After", Setup.Load(mine).Name, at + ": its own name");
+			SetupFiles.FinishRename(runs);
+		}
+		// a whole rename takes the copies along and leaves no note
+		using var g = new FakeMo2();
+		g.WriteSetup(("synthesis", new JsonObject()));
+		var kept = Path.Combine(g.Data, "Setup backups");
+		Setup.WriteKeepingACopy(g.SetupFile, File.ReadAllText(g.SetupFile), kept);
+		var done = SetupFiles.Rename(g.SetupFile, "Other", Runner.RunsDir(g.Data));
+		Check(Setup.NewestCopyThatReads(done.File, kept) != null && !File.Exists(Path.Combine(Runner.RunsDir(g.Data), "rename under way.json")), "a rename that ended");
+	}
 }
