@@ -44,6 +44,19 @@ public sealed class OverwriteRecord
 	// the step has ended, and what it left is dealt with
 	public static void Remove(string a_runFolder) => ToolRunner.Files.TryDelete(At(a_runFolder));
 
+	// how long after the run's last sign of life a tool it had asked Mod Organizer for may still begin
+	static readonly TimeSpan LateStart = TimeSpan.FromSeconds(15);
+
+	// Was the cut-off step's own tool still at work when the put-back closed Mod Organizer? a_met: the programs seen under Mod
+	// Organizer then, with when each began. One that began while the step was in hand is its tool, gone on alone after the run
+	// died - and once it is over, all that is new in overwrite is known to be its work, whenever it was written. Nothing is known when
+	// one has not ended (it may still write), or when another program was begun there later: that one is the player's
+	public static bool ToolSeen((OverwriteRecord Record, DateTime LastAlive) a_was, IReadOnlyDictionary<int, DateTime> a_met, Func<int, DateTime?> a_startOf)
+	{
+		var its = a_met.Where(p => p.Value >= a_was.Record.Began.ToUniversalTime().AddSeconds(-1) && p.Value <= a_was.LastAlive + LateStart).ToList();
+		return its.Count > 0 && its.TrueForAll(p => a_startOf(p.Key) != p.Value) && a_met.Values.All(at => at <= a_was.LastAlive + LateStart);
+	}
+
 	// null: no step was in hand, or its record does not read. LastAlive: when the run was last seen alive
 	public static (OverwriteRecord Record, DateTime LastAlive)? Read(string a_runFolder)
 	{

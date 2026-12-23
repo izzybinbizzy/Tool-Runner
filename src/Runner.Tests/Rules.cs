@@ -1267,4 +1267,28 @@ public static partial class Program
 			ToolRunner.App.UiState.FileForTests = null;
 		}
 	}
+
+	// the cut-off step's tool that went on alone, told from what else runs under Mod Organizer at the put-back
+	static void T_AToolThatOutlivedItsRunIsKnown()
+	{
+		var began = DateTime.UtcNow.AddMinutes(-10);
+		var alive = began.AddMinutes(6);
+		var was = (new OverwriteRecord { Step = "synthesis", Began = began }, alive);
+		bool Seen(DateTime a_start, bool a_goesOn = false, DateTime? a_other = null)
+		{
+			var met = new Dictionary<int, DateTime> { [4100] = a_start };
+			if (a_other is { } o) {
+				met[4200] = o;
+			}
+			return OverwriteRecord.ToolSeen(was, met, p => a_goesOn ? met[p] : p == 4100 ? a_start.AddHours(1) : null);
+		}
+		Check(Seen(began.AddMinutes(1)), "begun in the step and over (its number is another's by now)");
+		Check(Seen(alive.AddSeconds(5)), "asked for by the run, begun just after it died");
+		Check(!Seen(alive.AddMinutes(1)), "a program of the player's, begun later");
+		Check(!Seen(began.AddMinutes(-3)), "one that ran before the step");
+		Check(!Seen(began.AddMinutes(1), true), "one that is still at work");
+		Check(!Seen(began.AddMinutes(1), false, alive.AddMinutes(2)), "a program of the player's beside it, begun later: what is new may be theirs");
+		Check(Seen(began.AddMinutes(1), false, began.AddHours(-1)), "one that was there all along changes nothing");
+		Check(!OverwriteRecord.ToolSeen(was, new Dictionary<int, DateTime>(), _ => null), "none was seen");
+	}
 }

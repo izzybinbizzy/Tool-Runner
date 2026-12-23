@@ -7561,6 +7561,8 @@ public static partial class Program
 				Need("a heading on " + back, C("Accent"), C(back), 3.0);
 				Need("a border on " + back, C("Line"), C(back), 1.25);
 			}
+			// (a setting's label is that color too, at the text's own size)
+			Need("a setting's label", C("Accent"), C("Panel"), 4.5);
 			var stops = t["gradients"]!["PrimaryAndProgress"]!["stops"]!.AsArray();
 			Check(stops.Count >= 2, name + ": the primary gradient has its stops");
 			foreach (var stop in stops) {

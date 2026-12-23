@@ -1977,7 +1977,7 @@ public static class Runner
 			if (OverwriteRecord.Read(a_j.Folder) is { } was && a_j.Step(was.Record.Step)?.State != StepState.Done) {
 				ctx.GameLaunched = a_j.GameStarted;
 				MoveNewOverwrite(ctx, was.Record.Files.ToDictionary(f => Path.GetFullPath(Path.Combine(mo2.OverwriteDir, f.Key)), f => f.Value, StringComparer.OrdinalIgnoreCase), was.Record.Began,
-					was.LastAlive + BoxWatch.Every + TimeSpan.FromSeconds(2));
+					OverwriteRecord.ToolSeen(was, control.Met, Procs.StartTime) ? null : was.LastAlive + BoxWatch.Every + TimeSpan.FromSeconds(2));
 				OverwriteRecord.Remove(a_j.Folder);
 			}
 		} catch (Exception e) {

@@ -213,6 +213,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			if (image == "" || image.Equals("ModOrganizer.exe", StringComparison.OrdinalIgnoreCase) || IsThisProgram(image)) {
 				continue;
 			}
+			if (Procs.StartTime(pid) is { } began) {
+				_met[pid] = began;
+			}
 			if (a_windowed && Native.TopWindowsOf([pid]).Count == 0) {
 				continue;
 			}
@@ -220,6 +223,12 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		return outList;
 	}
+
+	// every program seen under Mod Organizer that this control did not start, and when it began (UTC): a put-back after a crash
+	// tells the cut-off step's own tool by it (OverwriteRecord.ToolSeen)
+	readonly Dictionary<int, DateTime> _met = [];
+
+	public IReadOnlyDictionary<int, DateTime> Met => _met;
 
 	// Windows would not give its list of processes at one of the last ForeignChildren's looks: what it returned may be short,
 	// and "nothing of the player's runs under Mod Organizer" was not learned
