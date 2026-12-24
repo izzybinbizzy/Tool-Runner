@@ -1955,4 +1955,33 @@ public static partial class Program
 			mo2.WaitForExit();
 		}
 	}
+
+	// a tool that will not close is ended, asked again when that is refused, and never said to be closed when it is not
+	static void T_AToolThatStaysIsSaidSo()
+	{
+		using var f = new FakeMo2();
+		var was = StepKit.EndTool;
+		var ping = Path.Combine(f.Root, "stubborn.exe");
+		File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), ping);
+		using var p = Process.Start(new ProcessStartInfo(ping, "-n 90 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
+		try {
+			var said = new List<string>();
+			using var log = RunLog.Listening((text, _) => said.Add(text));
+			var c = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", log);
+			c.Started.Add(p.Id);
+			var tries = 0;
+			StepKit.EndTool = (_, _) => ++tries < 0;
+			StepKit.CloseTool(c, "stubborn.exe", log);
+			Check(tries == 3 && !p.HasExited && said.Any(x => x.Contains("could not be closed", StringComparison.Ordinal)) && !said.Any(x => x.EndsWith("stubborn.exe closed", StringComparison.Ordinal)), $"three tries, and the truth ({tries}): " + string.Join(" | ", said));
+			(tries, said) = (0, []);
+			StepKit.EndTool = (pid, at) => ++tries == 2 && was(pid, at);
+			StepKit.CloseTool(c, "stubborn.exe", log);
+			Check(tries == 2 && p.WaitForExit(5000), $"ended at the second try ({tries})");
+		} finally {
+			StepKit.EndTool = was;
+			if (!p.HasExited) {
+				p.Kill();
+			}
+		}
+	}
 }

@@ -513,15 +513,31 @@ public static class StepKit
 		}
 		// each by its number AND the start time on the run's record: one whose number changed hands since is no longer ours. The
 		// candidates are read first: a child that look puts on record is in the start times read after it
-		var candidates = Ours();
-		var at = a_control.Started.OwnedAt();
-		foreach (var pid in candidates) {
-			if (at.TryGetValue(pid, out var started)) {
-				Procs.KillTree(pid, started);
+		// (Windows can refuse an end for a moment: asked again, and one that stays is said - Mod Organizer does not close over it)
+		for (var tries = 0; tries < 3; ++tries) {
+			var candidates = Ours();
+			if (candidates.Count == 0) {
+				break;
 			}
+			if (tries > 0) {
+				Thread.Sleep(1000);
+			}
+			var at = a_control.Started.OwnedAt();
+			foreach (var pid in candidates) {
+				if (at.TryGetValue(pid, out var started)) {
+					EndTool(pid, started);
+				}
+			}
+		}
+		if (Ours() is { Count: > 0 } stays) {
+			a_log.Warn($"{a_image} could not be closed (process {string.Join(", ", stays)}) - close it yourself: Mod Organizer stays open as long as it runs");
+			return;
 		}
 		a_log.Detail($"{a_image} closed");
 	}
+
+	// the offline tests only: how a tool that did not close is ended
+	public static Func<int, DateTime, bool> EndTool { get; set; } = Procs.KillTree;
 
 	public static Func<IReadOnlyCollection<int>> PidsOf(string a_image) => () => Procs.Pids(a_image);
 
