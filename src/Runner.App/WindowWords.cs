@@ -84,19 +84,52 @@ public static class WindowWords
 	}
 
 	// a text the code shows in a list (not one the window's walk reaches) in the language in use
-	public static string Word(string a_english) => Own(s_words.TryGetValue(a_english, out var w) ? w : a_english);
+	public static string Word(string a_english) => Word(a_english, Vortex.Spoken);
 
-	// the texts shown with the setup's own mod manager in them, by what is shown: another setup's window reads them as they were
-	static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> s_own = new(StringComparer.Ordinal);
-
-	static string Own(string a_text)
+	// ... of the mod manager named
+	public static string Word(string a_english, bool a_vortex)
 	{
-		var shown = Vortex.Own(a_text);
-		if (shown != a_text) {
-			s_own[shown] = a_text;
+		var word = s_words.GetValueOrDefault(a_english, a_english);
+		if (!a_vortex) {
+			return word;
+		}
+		var shown = OnVortex.TryGetValue(a_english, out var said) ? s_words.GetValueOrDefault(said, said) : Vortex.Words(word);
+		if (shown != word) {
+			s_own[shown] = word;
 		}
 		return shown;
 	}
+
+	// What is not true of Vortex with its name alone put in: a run needs it open and never closes it, it has no list of programs with
+	// that name, and a tool found on the PC goes into this program's own
+	public static readonly IReadOnlyDictionary<string, string> OnVortex = new Dictionary<string, string>(StringComparer.Ordinal) {
+		["Each output goes back to what it was before this run, and the mod and plugin lists too. Mod Organizer closes for it. Mods ticked, unticked or installed since stay as they are; a change of order goes back with the lists. This run's outputs stay in its backup."] =
+			"Each output goes back to what it was before this run, and the mod and plugin lists too. Vortex stays open and deploys them. Mods ticked, unticked or installed since stay as they are. This run's outputs stay in its backup.",
+		["{0} opens through Mod Organizer (an open Mod Organizer stays open when it can; otherwise it closes first). Set it up the way every run should use it, save, and close it - the settings are then kept with this setup. To change them later, do this again."] =
+			"{0} opens on the mods as Vortex deploys them now. Set it up the way every run should use it, save, and close it - the settings are then kept with this setup. To change them later, do this again.",
+		["{0} opens through Mod Organizer, and Mod Organizer is closed first - never while that is open. Close it and set the tool up again, or wait here: {1} opens by itself once it has ended, and the waiting can be stopped at any time."] =
+			"{0} opens on the mods as Vortex deploys them, never while that is open. Close it and try again, or wait here: {1} opens by itself once it has ended, and the waiting can be stopped at any time.",
+		["{0} opens through Mod Organizer, and Mod Organizer is closed first - never while that is open. Close it and try again, or wait here: {1} opens by itself once it has ended, and the waiting can be stopped at any time."] =
+			"{0} opens on the mods as Vortex deploys them, never while that is open. Close it and try again, or wait here: {1} opens by itself once it has ended, and the waiting can be stopped at any time.",
+		["Opens {0} through Mod Organizer (an open Mod Organizer stays open when it can)"] =
+			"Opens {0} on the mods as Vortex deploys them now",
+		["The grass cache NGIO and DynDOLOD read: made by FasterNGIO in seconds, or by NGIO in the game, as its Mod Organizer button does."] =
+			"The grass cache NGIO and DynDOLOD read: made by FasterNGIO in seconds, or by NGIO in the game.",
+		["MO2 Executables entry"] = "Tool on Vortex's dashboard",
+		["Game launcher (MO2 Executables entry)"] = "Game launcher (tool on Vortex's dashboard)",
+		["MO2 instance"] = "Vortex's data folder",
+		["MO2 instance folder"] = "Vortex's data folder",
+		["Browse for MO2 instance folder"] = "Browse for Vortex's data folder",
+		["Add the {0} found tool(s) to Mod Organizer's list"] =
+			"Add the {0} found tool(s) to this program's list",
+		["Added to Mod Organizer's list: {0}."] = "Added to this program's list: {0}.",
+		["{0}: in Mod Organizer's list"] = "{0}: in this program's list",
+		["Says which tools Mod Organizer's list holds, which are on this PC but not listed, and where to get the rest"] =
+			"Says which tools are on Vortex's dashboard or in this program's list, which are on this PC but in neither, and where to get the rest",
+	};
+
+	// the texts shown with the setup's own mod manager in them, by what is shown: another setup's window reads them as they were
+	static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> s_own = new(StringComparer.Ordinal);
 
 	// the setup in use is of this mod manager: every open window's texts say so
 	public static void Speak(string a_mo2Exe)
@@ -244,8 +277,9 @@ public static class WindowWords
 		void Do(string a_text, Action<string> a_set)
 		{
 			var text = s_own.GetValueOrDefault(a_text, a_text);
-			a_seen?.Invoke(s_english.GetValueOrDefault(text, text));
-			if (Own(s_words.GetValueOrDefault(text, text)) is var word && word != a_text) {
+			var english = s_english.GetValueOrDefault(text, text);
+			a_seen?.Invoke(english);
+			if (Word(english) is var word && word != a_text) {
 				a_set(word);
 			}
 		}

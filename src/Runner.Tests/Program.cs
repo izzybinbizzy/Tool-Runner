@@ -7908,6 +7908,25 @@ public static partial class Program
 	}
 
 	// a text about the mod manager in a Vortex player's words, a path in it as it is
+	// the sentences that are not true of Vortex with its name put in have their own, in every language the program comes with
+	static void T_VortexHasItsOwnSentences()
+	{
+		var own = ToolRunner.App.WindowWords.OnVortex;
+		foreach (var lang in ToolRunner.App.WindowWords.Shipped()) {
+			var words = JsonNode.Parse(ToolRunner.App.WindowWords.ShippedText(lang)!)!.AsObject();
+			foreach (var (mo2, vortex) in own) {
+				Check(words.ContainsKey(mo2), $"{lang}: it still says {mo2}");
+				var said = (string?)words[vortex] ?? "";
+				Check(said != "" && !said.Contains("Mod Organizer", StringComparison.Ordinal) && !said.Contains("MO2", StringComparison.Ordinal), $"{lang}: {vortex}");
+				Equal(vortex.Count(c => c == '{'), said.Count(c => c == '{'), $"{lang}: the places in {vortex}");
+			}
+		}
+		const string undo = "Each output goes back to what it was before this run, and the mod and plugin lists too. Mod Organizer closes for it. Mods ticked, unticked or installed since stay as they are; a change of order goes back with the lists. This run's outputs stay in its backup.";
+		Check(ToolRunner.App.WindowWords.Word(undo, true).Contains("Vortex stays open", StringComparison.Ordinal), "the undo's question on Vortex");
+		Equal(undo, ToolRunner.App.WindowWords.Word(undo, false), "and on Mod Organizer");
+		Equal("Vortex open", ToolRunner.App.WindowWords.Word("Mod Organizer open", true), "a text of no sentence of its own has the name put in");
+	}
+
 	static void T_VortexWordsLeavePathsAlone()
 	{
 		Equal("close Vortex first (Vortex's list, Vortex.exe)", Vortex.Words("close Mod Organizer first (MO2's list, ModOrganizer.exe)"), "the words");

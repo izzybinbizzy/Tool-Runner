@@ -119,8 +119,9 @@ public static class NewSetupDialog
 			// the box's own words name the mod manager picked (kept in the Tag as they were, for another one picked after)
 			foreach (var t in stack.Children.OfType<TextBlock>().Where(t => t != note)) {
 				if (vortex && t.Tag == null) {
-					t.Tag = WindowWords.Word(t.Text);
-					t.Text = Vortex.Words((string)t.Tag);
+					var english = t.Text;
+					t.Tag = WindowWords.Word(english);
+					t.Text = WindowWords.Word(english, true);
 				} else if (!vortex && t.Tag is string was) {
 					(t.Text, t.Tag) = (was, null);
 				}
