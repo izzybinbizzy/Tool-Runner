@@ -9,6 +9,11 @@ on:
   pull_request:
     paths-ignore: ["**/*.md"]
   workflow_dispatch:
+    inputs:
+      live:
+        description: Also run the program against the real Mod Organizer (downloads it, about 10 minutes more)
+        type: boolean
+        default: false
 
 concurrency:
   group: build-${{ github.ref }}
@@ -45,3 +50,16 @@ jobs:
           dotnet publish src/Runner.App -c Release -nologo -o publish
           $exe = Get-Item "publish/Tool Runner.exe"
           "### Tool Runner.exe: $([math]::Round($exe.Length / 1KB)) KB" >> $env:GITHUB_STEP_SUMMARY
+      # the finished program against the real Mod Organizer 2.5.2, with a made-up game and mods (Runner.Tests/Live.cs)
+      - name: Live, with the real Mod Organizer
+        if: ${{ inputs.live }}
+        timeout-minutes: 40
+        shell: pwsh
+        run: |
+          curl.exe -sSLf --retry 3 -o mo2.7z https://github.com/ModOrganizer2/modorganizer/releases/download/v2.5.2/Mod.Organizer-2.5.2.7z
+          if ((Get-FileHash mo2.7z).Hash -ne 'E6376EFD87FD5DDD95AEE959405E8F067AFA526EA6C2C0C5AA03C5108BF4A815') { throw 'not the Mod Organizer this test knows' }
+          $live = Join-Path (Split-Path $env:GITHUB_WORKSPACE) live
+          7z x mo2.7z "-o$live\MO2" -y | Select-Object -Last 3
+          Copy-Item publish "$live\Tool Runner" -Recurse
+          dotnet run --project src/Runner.Tests -c Release --no-build -- -live "$live\MO2" "$live\Tool Runner\Tool Runner.exe"
+          exit $LASTEXITCODE

@@ -26,6 +26,12 @@ public static partial class Program
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "Synthesis") {
 			return FakeSynthesis();
 		}
+		if (a_args.Length > 2 && a_args[0] == "-live") {
+			return Live(a_args[1], a_args[2]);
+		}
+		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "LiveTool") {
+			return LiveTool(a_args);
+		}
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "nxmhandler") {
 			File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "answer.txt"), MessageBoxW(0, "A nxm handler from a different Mod Organizer installation has been registered. Do you want to replace it?", "Change Handler?", 4)
 				.ToString(System.Globalization.CultureInfo.InvariantCulture));
