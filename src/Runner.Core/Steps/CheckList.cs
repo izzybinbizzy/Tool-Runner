@@ -55,10 +55,11 @@ public static class CheckList
 		if (colored >= 3) {
 			return true;
 		}
-		// inside the frame of a box 13 points wide and more (it is that wide at 100 % and grows to the right and down)
+		// the middle of a box 13 points wide and more (it is that wide at 100 % and grows to the right and down), clear of its
+		// frame by two points and more on every side: a list that draws its boxes a point or two off is read all the same
 		var (least, most) = (255 * 3, 0);
 		for (var y = Math.Max(0, a_y - 3); y <= Math.Min(a_pic.Height - 1, a_y + 3); ++y) {
-			for (var x = Math.Max(0, a_left + 4); x <= Math.Min(a_pic.Width - 1, a_left + 10); ++x) {
+			for (var x = Math.Max(0, a_left + 5); x <= Math.Min(a_pic.Width - 1, a_left + 10); ++x) {
 				var (r, g, b) = a_pic.At(x, y);
 				(least, most) = (Math.Min(least, r + g + b), Math.Max(most, r + g + b));
 			}

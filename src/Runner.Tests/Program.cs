@@ -1968,6 +1968,11 @@ public static partial class Program
 		Check(!Ticked(Row(Dark, 0xA0A0A0, Dark)), "and empty");
 		Check(Ticked(Row(Black, White, Black, (x, y) => Mark(x, y) ? White : null)) && !Ticked(Row(Black, White, Black)), "high contrast");
 		Check(!Ticked(Row(White, 0x333333, White, (_, y) => 0xF8F8F8 - y * 0x020202)), "a soft shade in an empty box is no tick");
+		// a list that draws its boxes a little off
+		foreach (var off in new[] { -2, -1, 1, 2 }) {
+			Check(CheckList.IsTicked(Row(White, 0x333333, White, (x, y) => Mark(x, y) ? 0x333333 : null), off, 7), "a tick drawn " + off + " off");
+			Check(!CheckList.IsTicked(Row(White, 0x333333, White), off, 7), "an empty box drawn " + off + " off");
+		}
 	}
 
 	// ------------------------------------------------------------------ the whole run, with test steps
