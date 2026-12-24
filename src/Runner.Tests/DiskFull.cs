@@ -4,7 +4,7 @@ using ToolRunner;
 
 namespace ToolRunner.Tests;
 
-// The disk runs full in the middle of a run: "-full <run|undo|settings|backups> <folder> <KB to leave at first> <at last> <step>", the folder on a small disk of its
+// The disk runs full in the middle of a run: "-full <run|undo|settings|backups|unplug> <folder> <KB to leave at first> <at last> <step>", the folder on a small disk of its
 // own that may be filled to the brim. A run is made with a little more room left each time, so each ends somewhere else; then the
 // room is back, the profile is put back where the run asks for it, and the lists and every output have to be whole. (Not one of the offline
 // tests: they cannot fill the disk they run on)
@@ -154,6 +154,75 @@ public static partial class Program
 				f.Dispose();
 			}
 		}
+		return Told(said, wrong);
+	}
+
+	// a drive that goes away in the middle of a run - with the backups on it, or with Mod Organizer's mods - and is there again later. Under
+	// Wine alone, whose drives are links. (a_from .. a_to: thousandths of a whole run)
+	static int DriveUnplugged(string a_folder, int a_from, int a_to, int a_step)
+	{
+		if (!OnWine() || !OnASmallDisk(a_folder, false)) {
+			return 3;
+		}
+		var (wrong, said) = (0, new SortedDictionary<string, int>(StringComparer.Ordinal));
+		var whole = TimeSpan.Zero;
+		void Plug(bool a_in)
+		{
+			Wine.Sh(a_in ? $"ln -sfn -- \"$1\" \"$WINEPREFIX/dosdevices/x:\"" : "rm -f -- \"$WINEPREFIX/dosdevices/x:\"", a_folder);
+			for (var i = 0; i < 200 && Directory.Exists(@"X:\") != a_in; ++i) {
+				Thread.Sleep(20);
+			}
+			Check(Directory.Exists(@"X:\") == a_in, a_in ? "(the drive is there)" : "(the drive is gone)");
+		}
+		for (var part = a_from; part <= a_to; part += a_step) {
+			Plug(true);
+			var f = CutOffSetup();
+			try {
+				var s = Setup.Load(f.SetupFile);
+				s.Root["backups"] = @"X:\Backups";
+				s.Save();
+				s_cutOld = CutOffFiles(f);
+				var order = CutOffOrder(f);
+				if (whole == TimeSpan.Zero) {
+					(whole, _) = CutOff(f, "run", TimeSpan.FromMinutes(3));
+					s_cutNew = CutOffFiles(f);
+					Equal(RunState.Restored, Apart(f, "undo").Outcome.State, "undone");
+				}
+				var run = Task.Run(() => Apart(f, "run"));
+				var begins = Path.Combine(f.Root, "run begins");
+				File.Delete(begins);
+				for (var i = 0; i < 6000 && !File.Exists(begins); ++i) {
+					Thread.Sleep(5);
+				}
+				Thread.Sleep(whole * (part / 1000.0));
+				Plug(false);
+				var (r, printed) = run.Result;
+				Equal("", printed, "the run comes to its own end");
+				var words = r.State + ": " + r.Verdict.Split(':')[0];
+				if (Journal.All(Runner.RunsDir(f.Data)).FirstOrDefault(j => j.Unfinished) != null) {
+					// pressed while the drive is still away, and once it is back
+					var (away, _) = Apart(f, "restore");
+					words += "; put back without the drive: " + away.State;
+					Plug(true);
+					var (back, _) = Apart(f, "restore");
+					words += "; with it: " + back.State;
+					Check(back.State == RunState.Restored || away.State == RunState.Restored, back.Verdict);
+				}
+				said[words] = said.GetValueOrDefault(words) + 1;
+				var last = Journal.All(Runner.RunsDir(f.Data)).FirstOrDefault();
+				CutOffWhole(f, order, $"unplugged at {part} of 1000", false, last == null ? [] : last.State == RunState.Finished ? null : [.. last.Steps.Where(x => x.State == StepState.Done).Select(x => CutOffMods[x.Key]).Concat(last.Parked.Where(p => p.Replaced).Select(p => p.Mod))]);
+			} catch (InvalidOperationException e) {
+				++wrong;
+				Console.WriteLine($"  WRONG at {part}: {e.Message}");
+			} finally {
+				Plug(true);
+				if (Directory.Exists(@"X:\Backups")) {
+					Files.DeleteDir(@"X:\Backups");
+				}
+				f.Dispose();
+			}
+		}
+		Plug(false);
 		return Told(said, wrong);
 	}
 

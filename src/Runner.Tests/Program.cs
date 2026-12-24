@@ -65,7 +65,7 @@ public static partial class Program
 			return LivePatcher(a_args);
 		}
 		if (a_args is ["-full", var disk, var small, var least, var most, var by]) {
-			return (disk == "undo" ? UndoOnAFullDisk : disk == "settings" ? SettingsOnAFullDisk : disk == "backups" ? BackupsOnAFullDisk : (Func<string, int, int, int, int>)DiskFull)(small, int.Parse(least, System.Globalization.CultureInfo.InvariantCulture), int.Parse(most, System.Globalization.CultureInfo.InvariantCulture), int.Parse(by, System.Globalization.CultureInfo.InvariantCulture));
+			return (disk == "undo" ? UndoOnAFullDisk : disk == "settings" ? SettingsOnAFullDisk : disk == "backups" ? BackupsOnAFullDisk : disk == "unplug" ? DriveUnplugged : (Func<string, int, int, int, int>)DiskFull)(small, int.Parse(least, System.Globalization.CultureInfo.InvariantCulture), int.Parse(most, System.Globalization.CultureInfo.InvariantCulture), int.Parse(by, System.Globalization.CultureInfo.InvariantCulture));
 		}
 		if (a_args.Length > 1 && a_args[0] == "-fuzz") {
 			return Fuzz(double.Parse(a_args[1], System.Globalization.CultureInfo.InvariantCulture), a_args.Length > 2 ? int.Parse(a_args[2], System.Globalization.CultureInfo.InvariantCulture) : Environment.TickCount);
