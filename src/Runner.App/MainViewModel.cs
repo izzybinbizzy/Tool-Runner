@@ -2110,7 +2110,11 @@ public sealed partial class MainViewModel : Observable
 			return "it is not there yet: " + a_dir;
 		}
 		try {
-			Explorer("\"" + a_dir + "\"");
+			if (Wine.Here) {
+				PlayersOwn(a_dir);
+			} else {
+				Explorer("\"" + a_dir + "\"");
+			}
 			return null;
 		} catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) {
 			return e.Message;
@@ -2121,12 +2125,21 @@ public sealed partial class MainViewModel : Observable
 	public static string? ShowFile(string a_file)
 	{
 		try {
-			Explorer($"/select,\"{a_file}\"");
+			if (Wine.Here) {
+				PlayersOwn(Path.GetDirectoryName(a_file)!);
+			} else {
+				Explorer($"/select,\"{a_file}\"");
+			}
 			return null;
 		} catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) {
 			return e.Message;
 		}
 	}
+
+	// On Linux: the player's own file manager, by way of Wine's helper for that. Wine's "explorer" is a bare window that knows none of
+	// their folders. (It can open a folder, not pick a file in it)
+	static void PlayersOwn(string a_dir) =>
+		Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "winebrowser.exe")) { UseShellExecute = false, ArgumentList = { new Uri(a_dir).AbsoluteUri } })?.Dispose();
 
 	// (Windows' own, by its whole path: named alone, another program of that name could be found first)
 	static void Explorer(string a_args) =>

@@ -107,8 +107,9 @@ public static class ProgramUpdate
 	// the version a program file says it is (the offline tests answer for a stand-in file)
 	public static Func<string, string> VersionOf { get; set; } = ToolVersions.Version;
 
-	public const long MaxDownload = 50L * 1024 * 1024;
-	const long MaxUnpacked = 200L * 1024 * 1024;
+	// (the Linux download brings .NET along, and is larger for it)
+	public static long MaxDownload => LinuxCopy ? 200L * 1024 * 1024 : 50L * 1024 * 1024;
+	static long MaxUnpacked => LinuxCopy ? 600L * 1024 * 1024 : 200L * 1024 * 1024;
 	const int MaxFiles = 64;
 	const string NewMark = ".new";
 
@@ -127,6 +128,13 @@ public static class ProgramUpdate
 	}
 
 	public static bool Installs => NexusId == null;
+
+	// Is this copy the one made for Linux? It has the starter beside it, and brings what a prefix there does not have. A release
+	// holds a download for each, and this copy takes its own. (The Windows download under Wine stays what it is)
+	public const string LinuxStarter = "tool-runner.sh";
+	public static bool LinuxCopy { get; set; } = Wine.Here && System.IO.File.Exists(Path.Combine(AppContext.BaseDirectory, LinuxStarter));
+
+	public static string DownloadName(string a_version) => $"{Brand.Name} {a_version.TrimStart('v', 'V')}{(LinuxCopy ? " Linux" : "")}.zip";
 
 	public static string ProgramFile => Brand.Name + ".exe";
 
@@ -198,7 +206,7 @@ public static class ProgramUpdate
 	{
 		var o = await (ReleaseProbe?.Invoke(a_ct) ?? ToolUpdates.GitHubRelease(GitHubRepo, a_ct)).ConfigureAwait(false);
 		var version = o?["tag_name"]?.ToString() is { Length: > 0 } tag ? tag : throw new InvalidOperationException("GitHub gave no release");
-		var want = $"{Brand.Name} {version.TrimStart('v', 'V')}.zip";
+		var want = DownloadName(version);
 		var asset = (o!["assets"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(a => SameAssetName(a["name"]?.ToString(), want));
 		if (asset?["browser_download_url"]?.ToString() is not { } url) {
 			throw new InvalidOperationException($"the release {version} has no download named \"{want}\" - take it from its page");
@@ -392,6 +400,10 @@ public static class ProgramUpdate
 				}
 			}
 			throw;
+		}
+		// (a file written from a zip under Wine is no program to Linux, and the starter could not be started any more)
+		if (Wine.Here && Path.Combine(a_programDir, LinuxStarter) is var starter && System.IO.File.Exists(starter)) {
+			Wine.Sh("chmod +x -- \"$1\"", starter);
 		}
 		return Path.Combine(a_programDir, ProgramFile);
 	}

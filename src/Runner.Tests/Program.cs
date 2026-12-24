@@ -7083,7 +7083,7 @@ public static partial class Program
 			Directory.CreateDirectory(Path.Combine(percent, "target"));
 			Junction(Path.Combine(percent, "link"), Path.Combine(percent, "target"));
 			Check(Files.FinalPath(Path.Combine(percent, "link")) is { } leads && Files.SamePath(leads, Path.Combine(percent, "target")), "a junction in a folder whose name holds %...% leads where it was made to");
-			Directory.Delete(Path.Combine(percent, "link"));
+			Files.DeleteDir(Path.Combine(percent, "link"));
 			Check(Directory.Exists(link), "the test's junction was made");
 			Throws<InvalidOperationException>(() => DataFolder.MoveTo(from5 + " again", link), "a link is refused as the new place");
 			Throws<InvalidOperationException>(() => DataFolder.MoveTo(from5 + " again", Path.Combine(link, "deeper")), "a folder reached through a link into the data is refused");
@@ -9016,6 +9016,16 @@ public static partial class Program
 			Equal(otherLetters, Latest(Answer(good, a_url: otherLetters)).Url, "the program's own repository, its name in other letters: one place to GitHub");
 			string Download(ProgramUpdate.Release a_r) => ProgramUpdate.Download(a_r, data, null, CancellationToken.None).GetAwaiter().GetResult();
 			bool NothingLeft() => !Directory.Exists(ProgramUpdate.UpdatesDir(data)) || !Directory.EnumerateFileSystemEntries(ProgramUpdate.UpdatesDir(data)).Any();
+
+			// the copy made for Linux takes the download made for it, and only that
+			ProgramUpdate.LinuxCopy = true;
+			try {
+				Throws<InvalidOperationException>(() => Latest(Answer(good)), "the Windows download, for the Linux copy");
+				Equal("Tool.Runner.1.1.Linux.zip", Latest(Answer(good, a_name: "Tool.Runner.1.1.Linux.zip")).Asset, "its own download");
+			} finally {
+				ProgramUpdate.LinuxCopy = false;
+			}
+			Throws<InvalidOperationException>(() => Latest(Answer(good, a_name: "Tool.Runner.1.1.Linux.zip")), "the Linux download, for a Windows copy");
 
 			// what is not taken at all
 			Throws<InvalidOperationException>(() => Latest(Answer(good, a_url: "https://example.com/Tool.Runner.1.1.zip")), "a download from anywhere but the program's own repository");
