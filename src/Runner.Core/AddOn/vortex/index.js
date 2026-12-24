@@ -8,6 +8,7 @@
 //   deploy                           the active profile deployed, its plugins sorted    "deployed" and what it could not place, else the reason
 //   add <folder>                     an output mod made for that folder of the staging folder   "added <id>"
 //   rules [{"mod":"<id>","over":["<id>", ...]}, ...]   each of these mods wins over those with the same files   "ok"
+//   order [{"plugin":"<file>","after":"<file>"}, ...]   these load in that order, the plugins sorted again   "ok"
 // Its button among Vortex's own opens the program named in "program.txt" there. Nothing goes on the network.
 
 const fs = require('fs');
@@ -131,6 +132,46 @@ function programOf() {
   }
 }
 
+// Rules for LOOT where its own list has no word on two plugins of ours. Vortex gives such a rule no room for a mark, so which ones came
+// from here is kept in a file; one the player made himself, either way round, stays
+async function setOrder(api, wanted) {
+  const file = path.join(folderOf(), 'plugin rules.json');
+  let had = [];
+  try {
+    had = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (err) {
+    // (none so far)
+  }
+  const is = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const same = (a, b) => is(a.plugin, b.plugin) && is(a.after, b.after);
+  const told = (plugin, after) => util.getSafe(api.getState(), ['userlist', 'plugins'], [])
+    .some((p) => is(p.name, plugin) && (p.after || []).some((a) => is(a.name || a, after)));
+  const say = async (type, list) => {
+    list.forEach((r) => api.store.dispatch({ type, payload: { pluginId: r.plugin.toLowerCase(), reference: r.after.toLowerCase(), type: 'after' } }));
+    // (LOOT reads the rules from Vortex's file of them, which is written a moment later)
+    await sleep(1000);
+    const failed = await new Promise((resolve) => { api.events.emit('autosort-plugins', false, resolve); });
+    await listRests(api);
+    return failed;
+  };
+  if (!util.getSafe(api.getState(), ['settings', 'plugins', 'autoSort'], false)) {
+    return 'ok';
+  }
+  const gone = had.filter((h) => !wanted.some((w) => same(h, w)));
+  const added = wanted.filter((w) => !told(w.plugin, w.after) && !told(w.after, w.plugin));
+  const keep = had.filter((h) => !gone.includes(h) && told(h.plugin, h.after));
+  writeWhole(file, JSON.stringify([...keep, ...added]));
+  if (gone.length > 0) {
+    await say('REMOVE_USERLIST_RULE', gone);
+  }
+  if (added.length > 0 && await say('ADD_USERLIST_RULE', added)) {
+    // (a circle with rules of LOOT's or the player's: theirs count)
+    await say('REMOVE_USERLIST_RULE', added);
+    writeWhole(file, JSON.stringify(keep));
+  }
+  return 'ok';
+}
+
 async function deploy(api) {
   // (Vortex names a running tool by its file name in small letters; Tool Runner itself never ends while it waits here)
   if (running(api).includes(path.win32.basename(programOf() || 'Tool Runner.exe').toLowerCase())) {
@@ -248,6 +289,9 @@ async function answer(api, question) {
   }
   if (what === 'rules') {
     return setRules(api, JSON.parse(rest.join(' ')));
+  }
+  if (what === 'order') {
+    return setOrder(api, JSON.parse(rest.join(' ')));
   }
   if (what === 'add') {
     const name = rest.join(' ');

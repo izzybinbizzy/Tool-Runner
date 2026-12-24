@@ -16,6 +16,7 @@ function vortex(a_deploy) {
   const state = {
     session: { base: { toolsRunning: {}, activity: { mods: [], plugins: [] } } },
     settings: { gameMode: { discovered: { skyrimse: { path: data } } }, plugins: { autoSort: false } },
+    userlist: { plugins: [] },
     persistent: { mods: { skyrimse: {} }, downloads: { files: {} } },
   };
   const changes = [];
@@ -83,6 +84,32 @@ function vortex(a_deploy) {
     installPathForGame: () => data, downloadPathForGame: () => data,
   };
   const rulesNow = (a_mod, a_rules) => { state.persistent.mods.skyrimse = { ...state.persistent.mods.skyrimse, [a_mod]: { ...state.persistent.mods.skyrimse[a_mod], rules: a_rules } }; };
+  const plugins = { 'autosort-plugins': 0 };
+  events.on('autosort-plugins', (manual, callback) => {
+    plugins['autosort-plugins'] += 1;
+    // (LOOT refuses a circle, here one with its own "Occlusion.esp after DynDOLOD.esp")
+    const bad = (state.userlist.plugins.find((p) => p.name === 'dyndolod.esp') || { after: [] }).after.includes('occlusion.esp');
+    callback(bad ? new Error('cyclic interaction') : null);
+  });
+  v.sortCalls = () => plugins['autosort-plugins'];
+  // (gamebryo_plugin_management/reducers/userlist.ts)
+  api.store.dispatch = (a_action) => {
+    if (typeof a_action === 'function') {
+      a_action();
+      return;
+    }
+    const { pluginId, reference } = a_action.payload;
+    let entry = state.userlist.plugins.find((p) => p.name.toUpperCase() === pluginId.toUpperCase());
+    if (a_action.type === 'ADD_USERLIST_RULE') {
+      if (!entry) {
+        entry = { name: pluginId, after: [] };
+        state.userlist.plugins.push(entry);
+      }
+      entry.after = [...new Set([...(entry.after || []), reference])];
+    } else if (entry) {
+      entry.after = (entry.after || []).filter((a) => a.toUpperCase() !== reference.toUpperCase());
+    }
+  };
   const actions = {
     addModRule: (game, mod, rule) => () => rulesNow(mod, [...(state.persistent.mods.skyrimse[mod].rules || []), rule]),
     removeModRule: (game, mod, rule) => () => rulesNow(mod, state.persistent.mods.skyrimse[mod].rules.filter((r) => r !== rule)),
@@ -201,6 +228,25 @@ test('deployed is said once the plugins are sorted, which Vortex does after it',
   v.state.loadOrder = { 'a.esp': { name: 'a.esp', enabled: true, loadOrder: 0 } };
   assert.strictEqual(await v.ask('deploy'), 'deployed');
   assert.ok(sorted);
+});
+
+test('a plugin rule of ours stands where LOOT has no word, and goes when it is not wanted', async () => {
+  const v = vortex(goesThrough);
+  v.state.settings.plugins.autoSort = true;
+  v.state.userlist.plugins = [{ name: 'His.esp', after: ['Mine.esp'] }];
+  const order = (a_list) => v.ask('order ' + JSON.stringify(a_list.map(([plugin, after]) => ({ plugin, after }))));
+  const list = () => v.state.userlist.plugins.filter((p) => p.after.length > 0).map((p) => `${p.name}: ${p.after.join(', ')}`);
+  assert.strictEqual(await order([['PG_1.esp', 'Synthesis.esp'], ['Mine.esp', 'His.esp'], ['His.esp', 'Mine.esp']]), 'ok');
+  assert.deepStrictEqual(list(), ['His.esp: Mine.esp', 'pg_1.esp: synthesis.esp']);
+  assert.strictEqual(await order([['PG_1.esp', 'Synthesis.esp'], ['DynDOLOD.esp', 'Occlusion.esp']]), 'ok');
+  assert.deepStrictEqual(list(), ['His.esp: Mine.esp', 'pg_1.esp: synthesis.esp']);
+  assert.strictEqual(await order([]), 'ok');
+  assert.deepStrictEqual(list(), ['His.esp: Mine.esp']);
+  const sorts = v.sortCalls();
+  v.state.settings.plugins.autoSort = false;
+  await order([['PG_1.esp', 'Synthesis.esp']]);
+  assert.strictEqual(v.sortCalls(), sorts);
+  assert.deepStrictEqual(list(), ['His.esp: Mine.esp']);
 });
 
 // (the extension looks at its folder for as long as Vortex runs)

@@ -7647,6 +7647,18 @@ public static class Program
 					Rules.AddRange(o["over"]!.AsArray().Select(x => (mod, (string)x!, true)).Where(r => !Rules.Any(p => !p.Ours && (p.Mod, p.Over) == (r.Item2, r.mod))));
 				}
 				return "ok";
+			case "order":
+				Orders.Clear();
+				foreach (var o in JsonNode.Parse(a_q[6..])!.AsArray()) {
+					var (late, early) = ((string)o!["plugin"]!, (string)o["after"]!);
+					Orders.Add(late + " after " + early);
+					if (Plugins.FindIndex(p => p.Name == late) is var at && at < Plugins.FindIndex(p => p.Name == early)) {
+						Plugins.Insert(Plugins.FindIndex(p => p.Name == early) + 1, Plugins[at]);
+						Plugins.RemoveAt(at);
+					}
+				}
+				File.WriteAllText(Path.Combine(Folder, "plugin rules.json"), a_q[6..]);
+				return "ok";
 			case "add":
 				Mods.Add((a_q[4..], false));
 				return "added " + a_q[4..];
@@ -7700,6 +7712,7 @@ public static class Program
 		}
 
 		public bool Restarted;
+		public readonly List<string> Orders = [];
 
 		// the pairs it refuses to start the game for (mod-dependency-manager/src/unsolvedConflictsCheck.ts): a file in both, no rule on it
 		public List<string> Unresolved()
@@ -7811,6 +7824,11 @@ public static class Program
 		string Now(string a_file) => File.ReadAllText(Path.Combine(v.GameData, "meshes", "rocks", a_file));
 		Equal("Output A|Output B|The player's last word", $"{Now("a.nif")}|{Now("b.nif")}|{Now("c.nif")}", "the later step's file, the output's over the mod's, the player's rule");
 		Equal("", string.Join(", ", v.Unresolved()), "nothing left to ask");
+		// (the sorting had the later step's plugin first: OutA.esp, OutB.esp)
+		Equal("OutA.esp after OutB.esp", string.Join(", ", v.Orders), "a plugin rule, only where the sorting has them the wrong way round");
+		var asked = v.Asked.Count(q => q.StartsWith("order", StringComparison.Ordinal));
+		mo2.Vortex.Push("Test", RunLog.Null, CancellationToken.None);
+		Equal(asked, v.Asked.Count(q => q.StartsWith("order", StringComparison.Ordinal)), "and it is not asked for again");
 		Equal("Output A>Output B, Output A>Zebra meshes, Output B>Zebra meshes", string.Join(", ", v.Rules.Where(r => r.Ours).Select(r => r.Mod + ">" + r.Over).Order(StringComparer.Ordinal)),
 			"a rule for each mod that shares a file, no other");
 		// the next build holds another file: its rules go with it

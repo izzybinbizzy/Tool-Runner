@@ -362,6 +362,7 @@ public sealed partial class Vortex
 			a_log.Warn($"Vortex deployed {missed} - its notice says why; until it can place them, the game folder lacks them or holds an older copy");
 		}
 		a_log.Detail($"Vortex: {switched} mod(s) switched, deployed in {sw.Elapsed.TotalSeconds:0} s");
+		OrderPlugins(s, a_ct);
 		var ticks = Lines(Path.Combine(dir, "plugins.txt"), '*');
 		var real = Lines(s.PluginsTxt, '*').DistinctBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(p => p.Name, p => p.On, StringComparer.OrdinalIgnoreCase);
 		var off = ticks.Where(p => (real.TryGetValue(p.Name, out var on) && on) != p.On && File.Exists(Path.Combine(s.GameDir, "Data", p.Name))).ToList();
@@ -442,6 +443,37 @@ public sealed partial class Vortex
 		if (wins.Count > 0) {
 			Asked("rules " + JsonSerializer.Serialize(wins, Json), "ok", AnswerWait, a_ct);
 			a_log.Detail($"Vortex: {wins.Count} output(s) win over {wins.Sum(w => w.Over.Count)} mod(s) with the same files");
+		}
+	}
+
+	sealed record Order(string Plugin, string After);
+
+	string OrderFile => Path.Combine(Folder, "plugin rules.json");
+
+	// Vortex sorts the plugins by LOOT's list, which puts most outputs where their authors want them. Of two it has no word on (PGPatcher's
+	// and Synthesis's) either may come first; the later step's was built with the earlier one's loaded, so it loads after it. A rule is
+	// made only where the sorting has them the other way round. (A master never loads after a plugin that is none)
+	void OrderPlugins(State a_s, CancellationToken a_ct)
+	{
+		List<Order> had;
+		try {
+			had = File.Exists(OrderFile) ? JsonSerializer.Deserialize<List<Order>>(Files.ReadShared(OrderFile), Json) ?? [] : [];
+		} catch (JsonException) {
+			had = [];
+		}
+		var place = Lines(a_s.PluginsTxt, '*').Select((p, i) => (p.Name, i)).DistinctBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(p => p.Name, p => p.i, StringComparer.OrdinalIgnoreCase);
+		var ours = Outputs.SelectMany((o, i) => Plugins.InMod(Path.Combine(a_s.Staging, o)).Select(p => (Name: p, Step: i, File: Path.Combine(a_s.Staging, o, p))))
+			.DistinctBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
+		bool There(string a_name) => ours.Any(p => p.Name.Equals(a_name, StringComparison.OrdinalIgnoreCase));
+		var want = had.Where(h => There(h.Plugin) && There(h.After)).ToList();
+		var known = ours.Where(p => place.ContainsKey(p.Name)).ToList();
+		foreach (var late in known) {
+			foreach (var early in known.Where(e => e.Step < late.Step && place[e.Name] > place[late.Name] && Plugins.IsMaster(e.File) == Plugins.IsMaster(late.File))) {
+				want.Add(new(late.Name, early.Name));
+			}
+		}
+		if (want.Count != had.Count || want.Count > want.Intersect(had).Count()) {
+			Asked("order " + JsonSerializer.Serialize(want.Distinct(), Json), "ok", DeployWait, a_ct);
 		}
 	}
 
