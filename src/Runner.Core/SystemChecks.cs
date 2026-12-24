@@ -26,6 +26,7 @@ public static partial class SystemChecks
 		Guard("how Mod Organizer runs", () => self ? Admin(true, false, false) : Admin(false, Mo2Unreadable(a_mo2), false));
 		Guard("whether Mod Organizer is set to run as administrator", () => self ? [] : Admin(false, false, AdminFlagged(a_mo2.Exe)));
 		Guard("for another Mod Organizer", () => OtherMo2(Mo2Paths(), a_mo2.Exe));
+		Guard("whether Mod Organizer has questions of its own first", () => FirstQuestions(a_mo2, Mo2Version(a_mo2.Exe), Mo2HidesReminder(), Mo2Paths()));
 		Guard("the plugin limit", () => PluginLimit(CountPlugins(a_profile)));
 		Guard("the output plugins' places", () => PluginPlaces.Check(a_profile.ActivePlugins()));
 		Guard("whether Windows waits to restart", () => Power(RestartPending(), null));
@@ -37,6 +38,31 @@ public static partial class SystemChecks
 		Guard("for folders that cause trouble", () => TroubleFolders(ReadTrouble(folders, notes)).ToList());
 		outList.AddRange(notes);
 		return outList;
+	}
+
+	// ---- Mod Organizer's own first questions: at an instance's first start (its game's wiki, the categories), and at the first start
+	// of 2.5 or newer on an older instance (the categories again). They hold it before it takes any request, and each is the
+	// player's to answer: known from its ini before a run, not five minutes into one (its source, 2.5.2: MainWindow::showEvent)
+	public static Func<string, Version?> Mo2Version { get; set; } = a_exe => {
+		var v = System.Diagnostics.FileVersionInfo.GetVersionInfo(a_exe);
+		return v.FileMajorPart == 0 ? null : new Version(v.FileMajorPart, v.FileMinorPart, v.FileBuildPart);
+	};
+
+	// "Don't show this again" of the second one
+	public static Func<bool> Mo2HidesReminder { get; set; } = () =>
+		Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Mod Organizer Team\Mod Organizer", "HideCategoryReminder", null) is string s && s.Equals("true", StringComparison.OrdinalIgnoreCase);
+
+	public static IEnumerable<Issue> FirstQuestions(Mo2Instance a_mo2, Version? a_exe, bool a_hidden, IReadOnlyList<string> a_open)
+	{
+		// (one that is open may have asked already: what it was told is in its ini once it closes)
+		if (a_open.Any(p => Files.SamePlace(p, a_mo2.Exe))) {
+			yield break;
+		}
+		if (a_mo2.NeverOpened) {
+			yield return new Issue("", true, "Mod Organizer has not been opened with this instance yet and asks its first questions when it is - open it once, answer them, close it");
+		} else if (a_exe >= new Version(2, 5) && !a_hidden && (!Version.TryParse(a_mo2.LastOpenedWith, out var last) || last < new Version(2, 5))) {
+			yield return new Issue("", true, "Mod Organizer has not been opened with this instance since its update to 2.5 or newer and asks about your categories when it is - open it once, answer that, close it");
+		}
 	}
 
 	// ---- the PC's memory: the LOD tools are the usual "out of memory" (dyndolod.info/FAQ), so a

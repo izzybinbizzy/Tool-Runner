@@ -27,6 +27,11 @@ public sealed partial class Mo2Instance
 	public string? GlobalName { get; }
 	public IReadOnlyList<Mo2Executable> Executables { get; }
 
+	// never opened yet (Mod Organizer writes "false" once its first questions are answered; no word of it reads as true to it),
+	// and the version that opened this instance last ("": not said)
+	public bool NeverOpened { get; }
+	public string LastOpenedWith { get; }
+
 	Mo2Instance(string a_exe, string a_ini, Dictionary<string, Dictionary<string, string>> a_sections)
 	{
 		Exe = a_exe;
@@ -52,6 +57,8 @@ public sealed partial class Mo2Instance
 		GameName = Get("General", "gameName");
 		SelectedProfile = Get("General", "selected_profile");
 		Language = Get("Settings", "language");
+		NeverOpened = !Get("General", "first_start").Equals("false", StringComparison.OrdinalIgnoreCase);
+		LastOpenedWith = Get("General", "version");
 		// on unless the ini says otherwise: Mod Organizer writes a plugin's setting only once it has changed, and Root Builder's own default is on.
 		// A plugin switched off in Mod Organizer's plugin list is kept in [PluginPersistance] under its name (a space written %20): Root
 		// Builder itself, or its Autobuild part, which builds before a program and clears after it (ReadQtIni has undone the %20)

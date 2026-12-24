@@ -2225,4 +2225,28 @@ public static partial class Program
 			Mo2Control.GoneGrace = grace;
 		}
 	});
+
+	// an instance whose next start asks questions is told before a run, and only that one
+	static void T_AnInstanceWithFirstQuestionsIsToldBefore()
+	{
+		using var f = new FakeMo2();
+		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
+		var was = File.ReadAllText(ini);
+		string Asks(string a_first, string a_version, string? a_exe = "2.5.2", bool a_hidden = false, bool a_open = false)
+		{
+			File.WriteAllText(ini, was.Replace("first_start=false\r\n", a_first, StringComparison.Ordinal).Replace("version=2.5.2\r\n", a_version, StringComparison.Ordinal));
+			var said = SystemChecks.FirstQuestions(Mo2Instance.Load(f.Exe, f.Instance), a_exe == null ? null : Version.Parse(a_exe), a_hidden, a_open ? [f.Exe] : []).ToList();
+			Check(said.All(i => i.Blocking && RunnerErrors.Find(i.Text)?.Code == "TR-220"), "each stops the run and has its code");
+			return string.Concat(said.Select(i => i.Text.Contains("categories", StringComparison.Ordinal) ? "categories" : "first"));
+		}
+		Equal("", Asks("first_start=false\r\n", "version=2.5.2\r\n"), "in use");
+		Equal("first", Asks("first_start=true\r\n", "version=2.5.2\r\n"), "never opened");
+		Equal("first", Asks("", ""), "never opened, and nothing said of it");
+		Equal("categories", Asks("first_start=false\r\n", "version=2.4.4\r\n"), "opened with 2.4 last");
+		Equal("categories", Asks("first_start=false\r\n", ""), "with one that kept no version");
+		Equal("", Asks("first_start=false\r\n", "version=2.4.4\r\n", "2.4.4"), "and still 2.4");
+		Equal("", Asks("first_start=false\r\n", "version=2.4.4\r\n", null), "a version nobody can read");
+		Equal("", Asks("first_start=false\r\n", "version=2.4.4\r\n", a_hidden: true), "not to be shown again");
+		Equal("", Asks("first_start=true\r\n", "version=2.4.4\r\n", a_open: true), "open right now: it has asked");
+	}
 }

@@ -58,6 +58,8 @@ public static partial class Program
 		SystemChecks.Mo2Unreadable = _ => false;
 		SystemChecks.AdminFlagged = _ => false;
 		SystemChecks.Mo2Paths = () => [];
+		SystemChecks.Mo2Version = _ => new Version(2, 5, 2);
+		SystemChecks.Mo2HidesReminder = () => false;
 		SystemChecks.RestartPending = () => false;
 		SystemChecks.Battery = () => null;
 		SystemChecks.MemoryProbe = () => (32, 16);
@@ -237,7 +239,7 @@ public static partial class Program
 			Directory.CreateDirectory(Overwrite);
 			File.WriteAllText(Exe, "");
 			File.WriteAllText(Path.Combine(Instance, "ModOrganizer.ini"),
-				$"[General]\r\ngameName=Skyrim Special Edition\r\ngamePath=@ByteArray({Game.Replace("\\", "\\\\")})\r\nselected_profile=@ByteArray(Test)\r\n" +
+				$"[General]\r\ngameName=Skyrim Special Edition\r\ngamePath=@ByteArray({Game.Replace("\\", "\\\\")})\r\nselected_profile=@ByteArray(Test)\r\nfirst_start=false\r\nversion=2.5.2\r\n" +
 				"[customExecutables]\r\nsize=1\r\n1\\title=SKSE\r\n1\\binary=" + Path.Combine(Game, "skse64_loader.exe").Replace('\\', '/') + "\r\n1\\arguments=\r\n" +
 				"[Settings]\r\nbase_directory=" + Instance.Replace('\\', '/') + "\r\n");
 			Plugin(Path.Combine(Game, "Data", "Skyrim.esm"), true);

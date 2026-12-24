@@ -103,6 +103,8 @@ public static class RunnerErrors
 			"Look whether Mod Organizer came up. Then press \"Put my profile back\" and answer its question (on the command line: restore --late-start-settled); a Mod Organizer that is open is closed before anything is written."),
 		E("TR-219", "the file that keeps what you changed in Mod Organizer during the run", "The changes made in Mod Organizer during a run were kept in a file in the run's backup folder, and that file does not read now (it is in use, locked by another program, or damaged). It may hold the newest changes, so the profile is left as it is, with those changes in it.",
 			"Close any program that has the file open (an editor, a backup or sync tool), then press the same button again (\"Put my profile back\" or \"Undo this run\"). A damaged file is set aside the first time: pressing again then goes ahead without it, and changes made in Mod Organizer during the run may be undone."),
+		E("TR-220", "and asks its first questions when it is|and asks about your categories when it is", "Mod Organizer asks a few questions of its own the first time an instance is opened, and about your categories the first time 2.5 or newer opens an older one. It takes no tool before they are answered, and they are yours to answer.",
+			"Open Mod Organizer once by hand on this instance, answer what it asks, close it, and start again."),
 
 		// ---- the check before a run: a step's own settings and its tool
 		E("TR-301", "no output mod is set|no output folder is set|the terrain LOD folder it reads is not set|no shader cache is set", "A step has no place to put what it makes.",
