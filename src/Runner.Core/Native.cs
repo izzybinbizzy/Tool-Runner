@@ -157,6 +157,43 @@ public static partial class Native
 		return GetLastInputInfo(ref li) ? TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - li.Time)) : TimeSpan.MaxValue;
 	}
 
+	// This program's own presses of buttons, each with the player's last touch before it (Windows' tick clock)
+	static readonly Queue<(long From, long To, long Before)> s_presses = new();
+
+	// A box that closes under the mouse counts for Windows as the mouse having moved, within a few thousandths of a second (measured: 5
+	// to 20). So this program's own press of one of Mod Organizer's boxes looked like the player at work there, and the run waited
+	// three quarters of a minute for them to stop
+	public static void Pressing(Action a_press)
+	{
+		var (from, before) = (Environment.TickCount64, PlayersInput());
+		try {
+			a_press();
+		} finally {
+			lock (s_presses) {
+				s_presses.Enqueue((from, Environment.TickCount64, before));
+				while (s_presses.Count > 32) {
+					s_presses.Dequeue();
+				}
+			}
+		}
+	}
+
+	static long PlayersInput()
+	{
+		var since = SinceLastInput();
+		lock (s_presses) {
+			return since == TimeSpan.MaxValue ? long.MinValue : TouchedAt(Environment.TickCount64 - (long)since.TotalMilliseconds, s_presses);
+		}
+	}
+
+	// when the player last touched anything: Windows' own word for it, unless that falls into one of this program's presses or a
+	// moment after (both clocks tick in steps of sixteen thousandths) - then what it was before that press
+	public static long TouchedAt(long a_last, IEnumerable<(long From, long To, long Before)> a_presses) =>
+		a_presses.Where(p => a_last >= p.From - 32 && a_last <= p.To + 250).Select(p => (long?)p.Before).FirstOrDefault() ?? a_last;
+
+	// how long since the player last touched the keyboard or mouse, this program's own presses left out
+	public static TimeSpan SincePlayersInput() => PlayersInput() is var at && at == long.MinValue ? TimeSpan.MaxValue : TimeSpan.FromMilliseconds(Math.Max(0, Environment.TickCount64 - at));
+
 	[LibraryImport("user32.dll")]
 	[return: MarshalAs(UnmanagedType.Bool)]
 	private static partial bool GetCursorPos(out POINT a_at);
@@ -942,7 +979,7 @@ public static partial class Procs
 	private static partial uint WaitForSingleObject(nint a_handle, uint a_ms);
 
 	// a running process's program file (null: gone, ended, or closed to this user)
-	static unsafe string? PathOf(int a_pid)
+	public static unsafe string? PathOf(int a_pid)
 	{
 		var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, false, (uint)a_pid);
 		if (h == 0) {

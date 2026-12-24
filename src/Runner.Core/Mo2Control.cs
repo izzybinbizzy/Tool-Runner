@@ -1512,7 +1512,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		var told = false;
 		var w = Stopwatch.StartNew();
 		try {
-			while (PlayerUsing(Pids(), Native.ForegroundPid(), Native.SinceLastInput(), _mo2LaunchedAt is { } at ? TimeSpan.FromMilliseconds(Environment.TickCount64 - at) : null)) {
+			while (PlayerUsing(Pids(), Native.ForegroundPid(), Native.SincePlayersInput(), _mo2LaunchedAt is { } at ? TimeSpan.FromMilliseconds(Environment.TickCount64 - at) : null)) {
 				if (!told) {
 					var said = $"Mod Organizer is in use - the run closes it once it was left alone for {PlayerQuiet.TotalSeconds:0} seconds (or switched to another window)";
 					_log.Warn(said);
@@ -2170,8 +2170,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	List<int> EasyLodBuilders()
 	{
-		var mo2 = Pids().ToHashSet();
-		return [.. Procs.Of(EasyLod.ProgramFile).Where(p => mo2.Contains(p.Parent)).Select(p => p.Pid)];
+		// (known by its own place, in this Mod Organizer's plugins, not by its parent's: Windows does not always tell the place of a
+		// Mod Organizer that is loading something, and a builder that then passed for nobody's built on after a Stop)
+		return EasyLod.Program(Mo2) is not { } program ? [] :
+			[.. Procs.Of(EasyLod.ProgramFile).Where(p => Procs.Image(p.Parent).Equals("ModOrganizer.exe", StringComparison.OrdinalIgnoreCase) && Procs.PathOf(p.Pid) is { } at && Files.SamePlace(at, program)).Select(p => p.Pid)];
 	}
 
 	// A Stop while a start was on its way. Mod Organizer has the request and may start the tool all the same, a moment from now: waited for
@@ -2197,17 +2199,17 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				}
 				return;
 			}
+			foreach (var pid in watches ? EasyLodBuilders() : []) {
+				held = true;
+				if (Procs.StartTime(pid) is { } began && Procs.KillOnly(pid, began)) {
+					_log.Detail("EasyLod's look called off: Stop was pressed");
+				}
+			}
 			if (sw.Elapsed > (refused ?? (held ? TimeSpan.FromSeconds(17) : TimeSpan.Zero)) + LateTool) {
 				return;
 			}
 			if (!watches) {
 				continue;
-			}
-			foreach (var pid in EasyLodBuilders()) {
-				held = true;
-				if (Procs.StartTime(pid) is { } began && Procs.KillOnly(pid, began)) {
-					_log.Detail("EasyLod's look called off: Stop was pressed");
-				}
 			}
 			foreach (var box in Uia.Boxes(Pids())) {
 				if (EasyLod.Answer(box.Title, box.Text, true) is { } way) {

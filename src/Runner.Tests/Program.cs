@@ -9646,6 +9646,12 @@ public static partial class Program
 		Check(!Mo2Control.PlayerUsing(mo2, 700, TimeSpan.FromSeconds(5)), "another program in front = not in use");
 		Check(!Mo2Control.PlayerUsing(mo2, 600, Mo2Control.PlayerQuiet + TimeSpan.FromSeconds(1)), "in front but left alone = not in use");
 		Check(!Mo2Control.PlayerUsing([], 0, TimeSpan.Zero), "no Mod Organizer = not in use");
+		// the program's own presses are none of the player's: one after the other, the second while the first box still closes
+		(long, long, long)[] presses = [(10_000, 10_010, 4_000), (10_020, 10_030, 4_000), (50_000, 50_010, 47_000)];
+		Equal(4_000L, Native.TouchedAt(10_015, presses), "a box closed under the mouse: the player's last touch is the one before");
+		Equal(47_000L, Native.TouchedAt(50_200, presses), "a moment after a press too");
+		Equal(47_000L, Native.TouchedAt(47_000, presses), "their own touch before it stands");
+		Equal(51_000L, Native.TouchedAt(51_000, presses), "and one after it");
 		Check(!Mo2Control.PlayerUsing(mo2, 600, TimeSpan.FromSeconds(12), TimeSpan.FromSeconds(9)), "touched before the run started it (the click on START) = not in use");
 		Check(Mo2Control.PlayerUsing(mo2, 600, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(9)), "touched since the run started it = in use");
 	}

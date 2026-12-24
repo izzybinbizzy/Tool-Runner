@@ -342,6 +342,13 @@ public static class Uia
 	// press any more
 	public static bool Press(AutomationElement a_e)
 	{
+		var pressed = false;
+		Native.Pressing(() => pressed = PressIt(a_e));
+		return pressed;
+	}
+
+	static bool PressIt(AutomationElement a_e)
+	{
 		try {
 			var h = Ask(() => a_e.Current.NativeWindowHandle);
 			if (h != 0 && (Native.ClassName(h).Equals("Button", StringComparison.OrdinalIgnoreCase) || Wine.Here && ControlOf(h) == ControlType.Button)) {
