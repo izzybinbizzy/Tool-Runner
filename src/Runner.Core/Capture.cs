@@ -63,9 +63,10 @@ public static partial class Capture
 	// The client area of a window, or null when it cannot be drawn. Windows' own finished picture of it first; where that is
 	// blank (nothing is put together for a screen nobody sees - the PC locked, a remote session left), the one the window
 	// paints itself when it is asked to
-	public static Picture? Client(nint a_hwnd) => Client(a_hwnd, true) is { Blank: false } whole ? whole : Client(a_hwnd, false);
+	public static Picture? Client(nint a_hwnd) => Client(a_hwnd, PW_CLIENTONLY | PW_RENDERFULLCONTENT) is { Blank: false } whole ? whole : Client(a_hwnd, PW_CLIENTONLY);
 
-	public static Picture? Client(nint a_hwnd, bool a_composed)
+	// a_how: Windows' flags for PrintWindow
+	public static Picture? Client(nint a_hwnd, uint a_how)
 	{
 		if (!Native.GetClientRect(a_hwnd, out var r) || r.Width <= 0 || r.Height <= 0) {
 			return null;
@@ -75,7 +76,7 @@ public static partial class Capture
 		var bmp = dc == 0 ? 0 : CreateCompatibleBitmap(screen, r.Width, r.Height);
 		var old = bmp == 0 ? 0 : SelectObject(dc, bmp);
 		try {
-			if (bmp == 0 || !Native.PrintWindow(a_hwnd, dc, a_composed ? PW_CLIENTONLY | PW_RENDERFULLCONTENT : PW_CLIENTONLY)) {
+			if (bmp == 0 || !Native.PrintWindow(a_hwnd, dc, a_how)) {
 				return null;
 			}
 			SelectObject(dc, old);

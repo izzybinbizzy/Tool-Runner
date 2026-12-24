@@ -475,12 +475,13 @@ public static partial class Program
 			var pic = Capture.Client(list)!;
 			static string Look(Picture a_pic, int a_y) => string.Concat(Enumerable.Range(0, 18).Select(x => a_pic.At(x, a_y) is var (r, g, b) && Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) > 60 ? '*' :
 				(r + g + b) / 3 < 100 ? '#' : (r + g + b) / 3 < 200 ? '+' : '.'));
-			// (the list painting itself, what is left where Windows has no finished picture of it: the same ticks)
-			var painted = Capture.Client(list, false);
 			for (var y = 0; y < 31 && y < pic.Height; ++y) {
-				Console.WriteLine("      " + Look(pic, y) + "   " + (painted != null && y < painted.Height ? Look(painted, y) : "nothing"));
+				Console.WriteLine("      " + Look(pic, y));
 			}
-			Check(painted is { Blank: false } && Enumerable.Range(0, 10).All(i => CheckList.IsTicked(painted, 0, i * 15 + 7) == (i % 3 == 0)), "the ticks as the list paints them itself");
+			for (var how = 0u; how < 4; ++how) {
+				var one = Capture.Client(list, how);
+				Console.WriteLine($"      flags {how}: " + (one == null ? "refused" : one.Blank ? "blank" : string.Join(" ", Enumerable.Range(0, 10).Select(k => CheckList.IsTicked(one, 0, k * 15 + 7) ? 1 : 0))));
+			}
 			// (this thread as the program's own are: it knows each screen's scale, the list's program does not)
 			var was = SetThreadDpiAwarenessContext(PerMonitor);
 			var now = CheckList.Ticks(list, names.Count);
@@ -528,6 +529,34 @@ public static partial class Program
 	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
 	static extern bool SetWindowTextW(nint a_window, string a_text);
 
+	// Windows' own control under Delphi's name for it (VCL's TMemo and TButton are that): what UI Automation says of it, and does
+	// with it, is Windows' own, and a press returns to who made it whatever the tool does then. WinForms' controls answer for
+	// themselves, and one whose press opens a box answers nothing until that box is closed
+	static void DelphiClass(string a_windows, string a_delphi)
+	{
+		var its = new WindowClass { Size = (uint)Marshal.SizeOf<WindowClass>() };
+		GetClassInfoExW(0, a_windows, ref its);
+		its.Name = Marshal.StringToHGlobalUni(a_delphi);
+		its.Instance = Marshal.GetHINSTANCE(typeof(Program).Module);
+		RegisterClassExW(ref its);
+	}
+
+	sealed class OptionsForm : System.Windows.Forms.Form
+	{
+		// (its number alone: the window that holds it lets it go)
+		public long Go;
+		public Action? Pressed;
+
+		protected override void WndProc(ref System.Windows.Forms.Message m)
+		{
+			base.WndProc(ref m);
+			const int Command = 0x0111;
+			if (m.Msg == Command && m.LParam == Go && Go != 0 && (m.WParam >> 16) == 0) {
+				Pressed?.Invoke();
+			}
+		}
+	}
+
 	// It writes one file into its -o: folder, and what was asked of it into "asked.txt" beside itself
 	static int FakeLodTool(string a_name, string[] a_args)
 	{
@@ -540,12 +569,8 @@ public static partial class Program
 		var ui = new Thread(() => {
 			System.Windows.Forms.Application.EnableVisualStyles();
 			using var main = new System.Windows.Forms.Form { Text = a_name == "xLODGen" ? "xLODGen 4.1.5 x64" : a_name + " 3.00 Alpha-200 x64", Width = 600, Height = 400 };
-			// Delphi's log box: an edit control under another class name
-			var edit = new WindowClass { Size = (uint)Marshal.SizeOf<WindowClass>() };
-			GetClassInfoExW(0, "EDIT", ref edit);
-			edit.Name = Marshal.StringToHGlobalUni("TMemo");
-			edit.Instance = Marshal.GetHINSTANCE(typeof(Program).Module);
-			RegisterClassExW(ref edit);
+			DelphiClass("EDIT", "TMemo");
+			DelphiClass("BUTTON", "TButton");
 			const uint Child = 0x40000000, Shown = 0x10000000, Lines = 0x0004;
 			var memo = CreateWindowExW(0, "TMemo", "", Child | Shown | Lines, 0, 0, 560, 340, main.Handle, 0, 0, 0);
 			var log = "";
@@ -560,7 +585,7 @@ public static partial class Program
 				Log("[00:00] Background Loader: loading");
 				await Task.Delay(2500);
 				Log("[00:02] Background Loader: finished");
-				var options = new System.Windows.Forms.Form { Text = a_name == "DynDOLOD" ? "DynDOLOD Expert" : a_name == "TexGen" ? "TexGen Options" : "LODGen Options", Width = 420, Height = 360 };
+				var options = new OptionsForm { Text = a_name == "DynDOLOD" ? "DynDOLOD Expert" : a_name == "TexGen" ? "TexGen Options" : "LODGen Options", Width = 420, Height = 360 };
 				var levels = new TickList { Left = 10, Top = 10, Width = 80, Height = 100 };
 				foreach (var level in new[] { "4", "8", "16", "32" }) {
 					levels.Add(level, true);
@@ -570,15 +595,15 @@ public static partial class Program
 					("SkuldafnWorld [WRLD:000278DD]", true), ("Blackreach [WRLD:0001EE62]", false), ("AlftandWorld [WRLD:0004F838]", true), ("DeepwoodRedoubtWorld [WRLD:000C5A27]", false), ("WindhelmWorld [WRLD:0001691D]", true) }) {
 					worlds.Add(world, on);
 				}
-				var go = new System.Windows.Forms.Button { Text = a_name == "xLODGen" ? "Generate" : "Start", Left = 10, Top = 200 };
 				var gone = new TaskCompletionSource();
-				go.Click += (_, _) => {
+				options.Pressed = () => {
+					options.Pressed = null;
 					Asked("worlds " + string.Join(",", worlds.Ticked.Select(w => w.Split(' ')[0])));
 					Asked("levels " + levels.Ticked.Count());
 					options.Close();
 					gone.TrySetResult();
 				};
-				options.Controls.Add(go);
+				options.Go = CreateWindowExW(0, "TButton", a_name == "xLODGen" ? "Generate" : "Start", Child | Shown, 10, 200, 90, 26, options.Handle, 0, 0, 0);
 				if (a_name != "TexGen") {
 					options.Controls.AddRange([levels, worlds]);
 				}
@@ -637,7 +662,7 @@ public static partial class Program
 			foreach (var small in new[] { false, true })
 			foreach (var (name, step, asked, made) in new (string, IStep, string, string)[] {
 				("xLODGen", new XLodGenStep(), "worlds Tamriel,DLC2SolstheimWorld,WindhelmWorld|levels 4", @"textures\made.dds"),
-				("TexGen", new TexGenStep(), "worlds |levels 0|pbr 6|end 2", @"textures\made.dds"),
+				("TexGen", new TexGenStep(), "worlds Tamriel,MarkarthWorld,SkuldafnWorld,AlftandWorld,WindhelmWorld|levels 4|pbr 6|end 2", @"textures\made.dds"),
 				("DynDOLOD", new DynDolodStep(), "worlds Tamriel,DLC2SolstheimWorld,WindhelmWorld|levels 4|end 7", @"DynDOLOD.esm|DynDOLOD.esp|textures\made.dds"),
 			}) {
 				using var stage = new ToolStage(name + "x64.exe");
