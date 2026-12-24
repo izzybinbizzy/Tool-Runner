@@ -212,8 +212,8 @@ public static class Preflight
 }
 
 // a second, older output of the same tool still ticked (an earlier manual run, another tool's output under
-// another name). A new output goes to the bottom of Mod Organizer's left pane, so an old copy higher up WINS and hides the fresh
-// build without a word - each is named before the run. Only files nothing but that tool writes count (measured on a 1,200-mod
+// another name). The lower one in Mod Organizer's left pane wins: an old copy below the output hides the fresh build, and one above
+// it still gives the game every file the fresh build no longer has - each is named before the run. Only files nothing but that tool writes count (measured on a 1,200-mod
 // testing setup: Pandora's and Nemesis's engine folders are also in 50 ordinary animation mods, so they are not used)
 public static class Duplicates
 {
