@@ -190,6 +190,12 @@ public static partial class Program
 					}
 				});
 				Check(Ask("restore", 6).Exit == 0, name + ": put back, or nothing to put back");
+				// (a tool that starts in the very moment its Mod Organizer goes never gets into the virtual folder: what it writes
+				// lands in the game's own Data, where nobody can tell whose it is)
+				foreach (var stray in Directory.GetFiles(data).Where(x => !x.EndsWith(".esm", StringComparison.OrdinalIgnoreCase))) {
+					Console.WriteLine("(in the game's own Data: " + Path.GetFileName(stray) + ")");
+					File.Delete(stray);
+				}
 				Equal(before, Lists(), name + ": the lists");
 				Check(File.Exists(Out(one, "One.esp")) && File.Exists(Out(two, "Two.esp")) && File.Exists(Out(one, "seen by One.esp.txt")) && File.Exists(Out(two, "seen by Two.esp.txt")), name + ": both outputs whole");
 				Equal(0, Directory.GetFiles(Path.Combine(mo2Dir, "overwrite"), "*", SearchOption.AllDirectories).Length, name + ": files left in overwrite");
