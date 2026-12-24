@@ -837,52 +837,64 @@ public sealed class SynthesisStep : IStep
 		}
 	}
 
-	// The settings for the copy that builds outside Mod Organizer. It blocks every group, and builds nothing for a run, when it
-	// finds no game (seen with 0.37.1: a PC whose modlist runs a game copy of its own has none on record in Windows), and when
-	// the plugin list outside Mod Organizer names a plugin the game's own Data does not hold (its source: ProfileVm's global
-	// error). Neither is anything to a build: it is given Mod Organizer's game, and passes over missing plugins
-	public static string ForBuild(string a_settings, string a_data) => EachProfile(WithDataFolder(a_settings, a_data), (p, _) => {
-		if (Setup.Bool(p, Ignore) == true) {
-			return false;
+	// The settings for the copy that builds outside Mod Organizer. Synthesis blocks every group, and builds nothing for a run, when
+	// it finds no game (a PC whose modlist runs a game copy of its own has none on record in Windows), and when the plugin list
+	// outside Mod Organizer names plugins the game's own Data does not hold; with none of them there it shows a page about that in
+	// place of its groups (each seen with 0.37.1). None of it is anything to a build: it is given Mod Organizer's game, and
+	// opened in its MO2 mode, in which a copy outside Mod Organizer is there to build alone and asks for no plugin (its source:
+	// Mo2PrepModeProvider). A version from before that mode passes over missing plugins by its other switch
+	public static string ForBuild(string a_settings, string a_data) => Changed(WithDataFolder(a_settings, a_data), root => {
+		var changed = Switch(root, Mo2Mode, true);
+		foreach (var p in Profiles(root)) {
+			changed |= Switch(p, Ignore, true);
 		}
-		p[Ignore] = true;
-		return true;
+		return changed;
 	});
 
-	const string Ignore = "IgnoreMissingMods";
+	const string Mo2Mode = "BlockBuildingWithinMo2", Ignore = "IgnoreMissingMods";
 
-	// ... and that switch as the player has it again, for the run (the building copy saved its settings as it closed)
+	// ... and both switches as the player has them again, for the run (the building copy saved its settings as it closed)
 	public static string AfterBuild(string a_now, string a_asSet)
 	{
-		var theirs = Profiles(a_asSet).ToList();
-		return EachProfile(a_now, (p, i) => {
-			var id = Setup.Str(p, "ID");
-			var was = (id is { Length: > 0 } ? theirs.Find(t => Setup.Str(t, "ID") == id) : null) ?? theirs.ElementAtOrDefault(i);
-			var (now, then) = (Setup.Bool(p, Ignore) == true, was != null && Setup.Bool(was, Ignore) == true);
-			if (now == then) {
-				return false;
+		if (Read(a_asSet) is not { } was) {
+			return a_now;
+		}
+		var theirs = Profiles(was).ToList();
+		return Changed(a_now, root => {
+			var changed = Switch(root, Mo2Mode, Setup.Bool(was, Mo2Mode) == true);
+			foreach (var (p, i) in Profiles(root).Select((p, i) => (p, i))) {
+				var id = Setup.Str(p, "ID");
+				var its = (id is { Length: > 0 } ? theirs.Find(t => Setup.Str(t, "ID") == id) : null) ?? theirs.ElementAtOrDefault(i);
+				changed |= Switch(p, Ignore, its != null && Setup.Bool(its, Ignore) == true);
 			}
-			p[Ignore] = then;
-			return true;
+			return changed;
 		});
 	}
 
-	static IEnumerable<JsonObject> Profiles(string a_settings)
+	// (one that is not there is off)
+	static bool Switch(JsonObject a_in, string a_key, bool a_on)
+	{
+		if ((Setup.Bool(a_in, a_key) == true) == a_on) {
+			return false;
+		}
+		a_in[a_key] = a_on;
+		return true;
+	}
+
+	static IEnumerable<JsonObject> Profiles(JsonObject a_root) => (a_root["Profiles"] as JsonArray ?? []).OfType<JsonObject>();
+
+	static JsonObject? Read(string a_settings)
 	{
 		try {
-			return ((JsonNode.Parse(a_settings, documentOptions: JsonRead.Plain) as JsonObject)?["Profiles"] as JsonArray ?? []).OfType<JsonObject>();
+			return JsonNode.Parse(a_settings, documentOptions: JsonRead.Plain) as JsonObject;
 		} catch (System.Text.Json.JsonException) {
-			return [];
+			return null;
 		}
 	}
 
-	// the settings with each profile changed (a_change: true = it did); a file that does not read, or needs no change, as it is
-	static string EachProfile(string a_settings, Func<JsonObject, int, bool> a_change)
-	{
-		var profiles = Profiles(a_settings).ToList();
-		var changed = profiles.Select((p, i) => a_change(p, i)).ToList().Contains(true);
-		return changed ? profiles[0].Root.ToJsonString(JsonWrite.Indented) : a_settings;
-	}
+	// the settings with a change made (a_change: true = it did); a file that does not read, or needs no change, as it is
+	static string Changed(string a_settings, Func<JsonObject, bool> a_change) =>
+		Read(a_settings) is { } root && a_change(root) ? root.ToJsonString(JsonWrite.Indented) : a_settings;
 
 	// Why Synthesis would run nothing, by its log (its window says "Blocking Error" alone, among the names of its parts): the last
 	// reason it gave, unless it took it back; null: none

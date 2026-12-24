@@ -211,17 +211,18 @@ public static partial class Program
 		var here = AppContext.BaseDirectory;
 		var what = File.ReadAllLines(Path.Combine(here, "stand-in.txt"));
 		var inside = Environment.GetEnvironmentVariable(InsideMo2) == "1";
-		var mode = what.Contains("mo2 mode");
 		var groups = what.Where(l => l.StartsWith("group ", StringComparison.Ordinal)).Select(l => l[6..]).ToList();
 		var overwrite = what.First(l => l.StartsWith("overwrite ", StringComparison.Ordinal))[10..];
 		File.AppendAllText(Path.Combine(here, "starts.txt"), (inside ? "inside" : "outside") + "\n");
 		var its = Path.Combine(here, "PipelineSettings.json");
-		var profile = File.Exists(its) ? JsonNode.Parse(File.ReadAllText(its))!["Profiles"]![0]! : null;
+		var pipeline = File.Exists(its) ? JsonNode.Parse(File.ReadAllText(its)) : null;
+		var profile = pipeline?["Profiles"]![0]!;
+		var mode = what.Contains("mo2 mode") || (bool?)pipeline?["BlockBuildingWithinMo2"] == true;
 		if (profile != null) {
-			File.AppendAllText(Path.Combine(here, "settings seen.txt"), $"{(inside ? "inside" : "outside")}: {(profile["DataPathOverride"] == null ? "no game" : "the game")}, missing plugins {((bool?)profile["IgnoreMissingMods"] == true ? "passed over" : "minded")}\n");
+			File.AppendAllText(Path.Combine(here, "settings seen.txt"), $"{(inside ? "inside" : "outside")}: {(profile["DataPathOverride"] == null ? "no game" : "the game")}, missing plugins {((bool?)profile["IgnoreMissingMods"] == true ? "passed over" : "minded")}, {(mode ? "MO2 mode" : "no mode")}\n");
 		}
 		string? blocked = !what.Contains("no game") ? null : profile?["DataPathOverride"] == null ? "DataFolder: Could not automatically locate Data folder.  Run game once to properly register things." :
-			!inside && (bool?)profile["IgnoreMissingMods"] != true ? "Load order had missing mods: Gone.esp" : null;
+			!inside && !mode ? "The following mods are listed in your load order but could not be found in your data folder." : null;
 		var ui = new Thread(() => {
 			var window = new Window { Title = "Synthesis", Width = 700, Height = 500, ShowActivated = false, Left = 40, Top = 40 };
 			static Button Named(string a_id, object? a_content = null)
@@ -495,7 +496,7 @@ public static partial class Program
 		var none = Step("no mode", "no game", "group First", "group Second");
 		Check(none.Failed == null, "built and run where Synthesis finds no game by itself: " + none.Failed);
 		Equal("First.esp,Second.esp", none.Made, "every group there too");
-		Equal("outside: the game, missing plugins passed over|inside: the game, missing plugins minded", File.ReadAllText(Path.Combine(stage.Folder, "settings seen.txt")).Trim().Replace("\n", "|", StringComparison.Ordinal),
+		Equal("outside: the game, missing plugins passed over, MO2 mode|inside: the game, missing plugins minded, no mode", File.ReadAllText(Path.Combine(stage.Folder, "settings seen.txt")).Trim().Replace("\n", "|", StringComparison.Ordinal),
 			"what the build alone needs is not the run's");
 		// (with no settings to give the game in: told in Synthesis's own words)
 		File.Delete(settings);

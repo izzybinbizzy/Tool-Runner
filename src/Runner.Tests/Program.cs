@@ -8486,15 +8486,17 @@ public static partial class Program
 			  { "ID": "b", "DataPathOverride": "E:\\Theirs\\Data", "IgnoreMissingMods": true },
 			  { "ID": "c" } ] }
 			""";
-		static string Seen(string a_text) => string.Join(" ", JsonNode.Parse(a_text)!["Profiles"]!.AsArray().OrderBy(p => p!["ID"]!.ToString(), StringComparer.Ordinal)
+		static string Seen(string a_text) => ((bool?)JsonNode.Parse(a_text)!["BlockBuildingWithinMo2"] == true ? "mode " : "") + string.Join(" ", JsonNode.Parse(a_text)!["Profiles"]!.AsArray().OrderBy(p => p!["ID"]!.ToString(), StringComparer.Ordinal)
 			.Select(p => $"{p!["ID"]}:{p["DataPathOverride"]?.ToString()[..1] ?? "-"}{((bool?)p["IgnoreMissingMods"] == true ? "+" : "-")}"));
 		var build = SynthesisStep.ForBuild(theirs, "G:\\Game\\Data");
-		Equal("a:G+ b:E+ c:G+", Seen(build), "for the build");
+		Equal("mode a:G+ b:E+ c:G+", Seen(build), "for the build");
 		var saved = JsonNode.Parse(build)!;
 		var first = saved["Profiles"]![0]!;
 		saved["Profiles"]!.AsArray().RemoveAt(0);
 		saved["Profiles"]!.AsArray().Add(first);
 		Equal("a:G- b:E+ c:G-", Seen(SynthesisStep.AfterBuild(saved.ToJsonString(), theirs)), "and for the run after it");
+		var withMode = theirs.Replace("\"Version\": 2,", "\"Version\": 2, \"BlockBuildingWithinMo2\": true,", StringComparison.Ordinal);
+		Equal("mode a:G- b:E+ c:G-", Seen(SynthesisStep.AfterBuild(SynthesisStep.ForBuild(withMode, "G:\\Game\\Data"), withMode)), "a player who has its MO2 mode on keeps it");
 		Equal(theirs, SynthesisStep.AfterBuild(theirs, theirs), "nothing to put back: the file as it is");
 		Equal("{ broken", SynthesisStep.ForBuild("{ broken", "G:\\Game\\Data"), "settings that do not read are left alone");
 	}
