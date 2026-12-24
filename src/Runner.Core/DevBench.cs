@@ -6,8 +6,29 @@ namespace ToolRunner;
 
 // DevBench (Nexus 181326) - the game's remote control the in-game steps use when it is installed: load, save, console,
 // Papyrus calls, the message boxes. Without it the in-game steps are guided (the player does them, the window waits).
-public sealed class DevBench(string a_baseUrl = "http://127.0.0.1:8920/api/tool/")
+// (every call and answer here is held to DevBench's own source, github.com/alandtse/devbench, as of its version 1.43)
+public sealed class DevBench(string a_baseUrl = DevBench.UsualUrl, string? a_portFile = null)
 {
+	const string UsualUrl = "http://127.0.0.1:8920/api/tool/";
+
+	// DevBench takes the next free port when its own is taken (or the port its config names), and writes the one it took here.
+	// (this place, not the one beside its DLL: that one is inside Mod Organizer's folders)
+	static readonly string PortFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "devbench", "se", "runtime.json");
+
+	readonly string? _portFile = a_portFile ?? (a_baseUrl == UsualUrl ? PortFile : null);
+	string _url = a_baseUrl;
+
+	// where DevBench says it answers, when that is another place than the one asked last (null: it says nothing else)
+	string? MovedTo()
+	{
+		try {
+			return _portFile != null && File.Exists(_portFile) && (JsonNode.Parse(Files.ReadSharedText(_portFile), documentOptions: JsonRead.Plain) as JsonObject)?["port"] is JsonValue p &&
+				p.TryGetValue<int>(out var port) && port is > 0 and < 65536 && $"http://127.0.0.1:{port}/api/tool/" is var url && url != _url ? url : null;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) {
+			return null;
+		}
+	}
+
 	// (never through a proxy: it is on this PC, and one named in the environment would be asked for "127.0.0.1" of its own)
 	static readonly HttpClient Http = new(new SocketsHttpHandler { UseProxy = false });
 
@@ -29,17 +50,52 @@ public sealed class DevBench(string a_baseUrl = "http://127.0.0.1:8920/api/tool/
 		// small server reads)
 		using var asked = JsonContent.Create(a_args);
 		asked.LoadIntoBufferAsync(cts.Token).GetAwaiter().GetResult();
-		using var resp = Http.PostAsync(a_baseUrl + a_tool, asked, cts.Token).GetAwaiter().GetResult();
-		resp.EnsureSuccessStatusCode();
+		using var resp = Http.PostAsync(_url + a_tool, asked, cts.Token).GetAwaiter().GetResult();
+		if (!resp.IsSuccessStatusCode) {
+			// (its own words say what it refused; the number alone said nothing)
+			throw new HttpRequestException($"DevBench refused \"{a_tool}\": {Refusal(resp.Content.ReadAsStringAsync(cts.Token).GetAwaiter().GetResult(), (int)resp.StatusCode)}", null, resp.StatusCode);
+		}
 		var node = JsonNode.Parse(resp.Content.ReadAsStringAsync(cts.Token).GetAwaiter().GetResult(), documentOptions: JsonRead.Plain) as JsonObject ?? [];
 		return node["result"] as JsonObject ?? node;
 	}
 
+	static string Refusal(string a_body, int a_status)
+	{
+		try {
+			if ((JsonNode.Parse(a_body, documentOptions: JsonRead.Plain) as JsonObject)?["error"]?.ToString() is { Length: > 0 } said) {
+				return said.Length > 400 ? said[..400] + " ..." : said;
+			}
+		} catch (JsonException) {
+		}
+		return $"error {a_status}";
+	}
+
+	// a refusal that stays one however often it is asked (a wrong name, nothing like it there), told from a game that is busy
+	public static bool RefusedForGood(Exception a_e) =>
+		a_e is HttpRequestException { StatusCode: System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.NotFound };
+
 	public bool Answers()
+	{
+		if (Healthy()) {
+			return true;
+		}
+		if (MovedTo() is not { } other) {
+			return false;
+		}
+		var before = _url;
+		_url = other;
+		if (Healthy()) {
+			return true;
+		}
+		_url = before;
+		return false;
+	}
+
+	bool Healthy()
 	{
 		try {
 			return Call("inspect", new { kind = "health" }, 5)["frame"] != null;
-		} catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or OperationCanceledException) {
+		} catch (Exception e) when (e is HttpRequestException or JsonException) {
 			return false;
 		}
 	}
@@ -53,12 +109,19 @@ public sealed class DevBench(string a_baseUrl = "http://127.0.0.1:8920/api/tool/
 		}
 	}
 
+	// (timeoutMs: DevBench itself gives a script three seconds unless told otherwise, and a big load order's scripts run behind
+	// for longer than that just after a save has loaded)
 	public JsonNode? Papyrus(string a_script, string a_function, params object[] a_args) =>
-		Returned(Call("papyrus", new { action = "call", script = a_script, function = a_function, args = a_args }, 30), a_script, a_function);
+		Returned(Call("papyrus", new { action = "call", script = a_script, function = a_function, args = Arguments(a_args), timeoutMs = 25000 }, 30), a_script, a_function);
 
 	// a Papyrus member function called on one reference (its form id, e.g. "0x00000014" for the player)
 	public JsonNode? PapyrusOn(string a_self, string a_script, string a_function, params object[] a_args) =>
-		Returned(Call("papyrus", new { action = "call", script = a_script, function = a_function, args = a_args, self = new { form = a_self } }, 40), a_script, a_function);
+		Returned(Call("papyrus", new { action = "call", script = a_script, function = a_function, args = Arguments(a_args), self = new { form = a_self }, timeoutMs = 35000 }, 40), a_script, a_function);
+
+	// A number with a decimal point is written with one: .NET writes 70.0 as 70, DevBench reads that as a whole number, and the
+	// game then takes the whole number's bits for a decimal one (next to nothing)
+	static object[] Arguments(object[] a_args) =>
+		[.. a_args.Select(a => a is double d ? JsonNode.Parse(d.ToString("0.0##############", InvariantCulture))! : a)];
 
 	static JsonNode? Returned(JsonNode a_r, string a_script, string a_function)
 	{

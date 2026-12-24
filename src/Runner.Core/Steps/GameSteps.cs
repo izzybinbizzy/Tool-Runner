@@ -859,8 +859,13 @@ public sealed class ShaderStep : IStep
 	// next time
 	public static (string Result, bool Verified)? Done(Look a_l, int a_minFiles, TimeSpan a_quiet, TimeSpan a_idle)
 	{
-		if (a_l.LogText.Split('\n').LastOrDefault(l => l.Contains("Shader compilation completed", StringComparison.Ordinal)) is { } done) {
-			return (done.Trim(), true);
+		// (a "started" after the last "completed" is the next batch: Open Shaders ends one and begins again when more is asked of it)
+		var began = a_l.LogText.LastIndexOf("Shader compilation started", StringComparison.Ordinal);
+		var ended = a_l.LogText.LastIndexOf("Shader compilation completed", StringComparison.Ordinal);
+		if (ended > began) {
+			var from = a_l.LogText.LastIndexOf('\n', ended) + 1;
+			var to = a_l.LogText.IndexOf('\n', ended);
+			return (a_l.LogText[from..(to < 0 ? a_l.LogText.Length : to)].Trim(), true);
 		}
 		var enough = a_l.Files >= a_minFiles;
 		// (a last count above 0 says nothing about now: Bottled Shaders writes that line only for a slow shader - InGame.RemainingIn)
@@ -871,7 +876,7 @@ public sealed class ShaderStep : IStep
 			return null;
 		}
 		// Open Shaders opens a compile with "started" and always closes it with "completed": while it is open, only its own line ends it
-		var open = a_l.LogText.LastIndexOf("Shader compilation started", StringComparison.Ordinal) >= 0;
+		var open = began >= 0;
 		// NewThisStart: a start that only loads (a restart with the earlier start's shaders already in the cache) is quiet too -
 		// only shaders THIS start compiled show its compile ran and ended
 		if (!open && a_l.NewThisStart > 0 && a_l.Cores is { } now && a_l.PeakCores >= BusyCores && a_l.SinceNewFile >= a_idle && a_l.LowFor >= a_idle) {
@@ -881,6 +886,31 @@ public sealed class ShaderStep : IStep
 			return ($"compile finished by quiet: no new shader and no shader log line for {a_quiet.TotalMinutes:0} minutes ({a_l.Files} files)", false);
 		}
 		return null;
+	}
+
+	// A compile's end has to last (the step's "settle_s"): the first batch of shaders can be over seconds before the shader mod
+	// queues the next, and a game closed in between left a cache with a part of them
+	public sealed class LastingEnd(TimeSpan a_for)
+	{
+		TimeSpan _since;
+
+		// the end as it was last seen, while nothing has taken it back (null: none)
+		public (string Result, bool Verified)? Seen { get; private set; }
+
+		// one look's verdict, and when (on a clock that only runs forward): the end once it has lasted; a_again: work began again
+		public (string Result, bool Verified)? Take((string Result, bool Verified)? a_end, TimeSpan a_now, out bool a_again)
+		{
+			a_again = a_end == null && Seen != null;
+			if (a_end == null) {
+				Seen = null;
+				return null;
+			}
+			if (Seen == null) {
+				_since = a_now;
+			}
+			Seen = a_end;
+			return a_now - _since >= a_for ? a_end : null;
+		}
 	}
 
 	// The game ended before the compile did (a crash was logged as "the game stopped ... start 2" and the
@@ -976,6 +1006,7 @@ public sealed class ShaderStep : IStep
 					// the shader mod runs and whether a compile is open
 					var grown = new GrowingText { KeepAll = false };
 					var said = new LogDigest();
+					var lasting = new LastingEnd(TimeSpan.FromSeconds(Math.Max(0, a_s.Int("settle_s", 30))));
 					while (!g.HasExited) {
 						a_ctx.Cancel.ThrowIfCancellationRequested();
 						// (looked up again at every look: a mapped log folder may only be made during this start)
@@ -1041,9 +1072,13 @@ public sealed class ShaderStep : IStep
 							lastCpu = null;
 						}
 						var sinceLog = logFresh ? DateTime.UtcNow - File.GetLastWriteTimeUtc(log!) : TimeSpan.MaxValue;
-						if (Done(new Look(text, n, n - atLaunch, lastChange.Elapsed, sinceLog, cores, peak, low?.Elapsed ?? TimeSpan.Zero, sane), minFiles, quiet, idle) is { } end) {
+						var looksDone = Done(new Look(text, n, n - atLaunch, lastChange.Elapsed, sinceLog, cores, peak, low?.Elapsed ?? TimeSpan.Zero, sane), minFiles, quiet, idle);
+						if (lasting.Take(looksDone, sw.Elapsed, out var again) is { } end) {
 							(result, verified) = end;
 							break;
+						}
+						if (again) {
+							a_ctx.Log.Detail("the compile went on after it had looked finished - waiting for its real end");
 						}
 						if (total.Elapsed > a_s.Deadline(180)) {
 							Procs.End(g);
@@ -1051,6 +1086,10 @@ public sealed class ShaderStep : IStep
 						}
 						// a Stop ends the wait at once (the game is ended by the stop itself)
 						a_ctx.Cancel.WaitHandle.WaitOne(5000);
+					}
+					// (a game that went down after the compile's end took nothing with it)
+					if (result == null && !a_ctx.Cancel.IsCancellationRequested && lasting.Seen is { } seen) {
+						(result, verified) = seen;
 					}
 					if (result != null) {
 						break;
@@ -1069,8 +1108,8 @@ public sealed class ShaderStep : IStep
 					a_ctx.Pause(TimeSpan.FromSeconds(5));
 				}
 				a_ctx.Log.Detail(result);
-				// (a Stop in this pause leaves through the catch below, which closes the game before Mod Organizer is asked to close)
-				a_ctx.Pause(TimeSpan.FromSeconds(a_s.Int("settle_s", 30)));
+				// (a Stop leaves through the catch below, which closes the game before Mod Organizer is asked to close)
+				a_ctx.Cancel.ThrowIfCancellationRequested();
 			} catch {
 				InGame.CloseGame(a_ctx);
 				throw;

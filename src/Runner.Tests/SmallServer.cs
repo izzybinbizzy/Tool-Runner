@@ -18,14 +18,18 @@ sealed class SmallServer : IDisposable
 	public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
 	// every request answered by a_reply (its path, its body -> the answer's body) until Stop
-	public Task Serve(Func<string, string, string> a_reply) => Task.Run(() => {
+	public Task Serve(Func<string, string, string> a_reply) => Serve((path, body) => (200, a_reply(path, body)));
+
+	// ... with the answer's status too (DevBench refuses with 400 and 404, and its reason as "error")
+	public Task Serve(Func<string, string, (int Status, string Body)> a_reply) => Task.Run(() => {
 		while (!_stopped) {
 			try {
 				using var client = _listener.AcceptTcpClient();
 				using var stream = client.GetStream();
 				if (Take(stream) is var (path, body)) {
-					var answer = Encoding.UTF8.GetBytes(a_reply(path, body));
-					stream.Write(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {answer.Length}\r\nConnection: close\r\n\r\n"));
+					var (status, said) = a_reply(path, body);
+					var answer = Encoding.UTF8.GetBytes(said);
+					stream.Write(Encoding.ASCII.GetBytes($"HTTP/1.1 {status} {(status == 200 ? "OK" : "Refused")}\r\nContent-Type: application/json\r\nContent-Length: {answer.Length}\r\nConnection: close\r\n\r\n"));
 					stream.Write(answer);
 				}
 			} catch (Exception e) when (e is SocketException or IOException or ObjectDisposedException or InvalidOperationException) {

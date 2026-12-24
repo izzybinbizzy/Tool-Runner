@@ -1516,6 +1516,9 @@ public static partial class Program
 		Equal<long?>(10, InGame.ReadShaderPass(JsonNode.Parse("""{"compiling":true,"totalTasks":3201,"completedTasks":50,"diskHitTasks":40}""")!.AsObject())!.CompiledSoFar,
 			"one that has done more than it read from its cache has compiled the rest of what it did");
 		Check(!InGame.ReadShaderPass(JsonNode.Parse("""{"compiling":false,"totalTasks":0,"completedTasks":0}""")!.AsObject())!.Over, "nothing queued yet (the game has only just come up): not over");
+		// (as the shader mods count: one that failed is dealt with)
+		var broken = InGame.ReadShaderPass(JsonNode.Parse("""{"compiling":false,"totalTasks":3201,"completedTasks":3199,"diskHitTasks":3199,"failedTasks":2}""")!.AsObject())!;
+		Check(broken.Over && broken.Compiled == 0 && InGame.ShaderPassSaid(broken).Contains("2 would not compile", StringComparison.Ordinal), "two broken shaders: over all the same, and said - " + InGame.ShaderPassSaid(broken));
 		Equal<long?>(null, InGame.ReadShaderPass(JsonNode.Parse("""{"compiling":false,"totalTasks":12,"completedTasks":12}""")!.AsObject())!.Compiled, "a shader mod that does not say what came from its cache");
 		Equal<InGame.ShaderPass?>(null, InGame.ReadShaderPass(JsonNode.Parse("""{"cacheFiles":3201}""")!.AsObject()), "an answer that says nothing about a pass");
 	}
@@ -10086,6 +10089,83 @@ public static partial class Program
 		Check(InGame.SaveWait <= TimeSpan.FromMinutes(5), "a blocked save is said, never waited on for long");
 	}
 
+	// Each call into the game held to DevBench's own source (1.43), on a stand-in that answers in its shapes
+	static void T_TheGamesAnswersAreReadAsDevBenchGivesThem()
+	{
+		using var f = new FakeMo2();
+		f.WriteSetup(("cleansave", []));
+		using var http = new SmallServer();
+		var asked = new List<JsonObject>();
+		Func<string, (int, string)> answer = _ => (200, "{}");
+		_ = http.Serve((path, body) => {
+			lock (asked) {
+				asked.Add(JsonNode.Parse(body)!.AsObject());
+			}
+			return answer(path[(path.LastIndexOf('/') + 1)..]);
+		});
+		var ctx = StepContext(f, "cleansave", new DevBench($"http://127.0.0.1:{http.Port}/api/tool/"));
+		using var log = ctx.Log;
+
+		// what it refuses comes with its own reason
+		answer = _ => (404, """{"error":"save 'Gone' not found in C:\\Saves","code":404}""");
+		var refused = Throws<System.Net.Http.HttpRequestException>(() => ctx.DevBench.Call("game", new { action = "load", name = "Gone" }), "a load it refuses");
+		Check(refused.Message.Contains("save 'Gone' not found", StringComparison.Ordinal) && DevBench.RefusedForGood(refused), "its own words, and no use asking again: " + refused.Message);
+		answer = _ => (504, """{"error":"main-thread task did not start within 5000ms","code":504}""");
+		Check(!DevBench.RefusedForGood(Throws<System.Net.Http.HttpRequestException>(() => ctx.DevBench.Call("inspect", new { kind = "state" }), "a busy game")), "a busy game is asked again");
+
+		// a script's numbers: a decimal one keeps its point, or the game is handed a whole number where it wants a decimal
+		answer = _ => (200, """{"called":true,"returned":null,"returnedType":"None"}""");
+		ctx.DevBench.PapyrusOn("0x00000014", "ObjectReference", "MoveTo", new { form = "0x00000014" }, -70.0, 0.0, 12.5, 1, true);
+		JsonObject call;
+		lock (asked) {
+			call = asked[^1];
+		}
+		Equal("{\"form\":\"0x00000014\"},-70.0,0.0,12.5,1,true", string.Join(",", call["args"]!.AsArray().Select(a => a!.ToJsonString())), "the arguments as they go out");
+		Check(call["timeoutMs"]?.GetValue<int>() >= 20000, "a script gets longer than DevBench's own three seconds: " + call["timeoutMs"]);
+
+		// a new place is there once the loading screen is gone - it is one of the open menus, no field of its own
+		var exe = Path.Combine(f.Root, InGame.GameImage);
+		File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), exe);
+		using var game = Process.Start(new ProcessStartInfo(exe, "-n 120 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
+		using var end = new StandIn(game);
+		ctx.Control.Started.Add(game.Id);
+		var looks = 0;
+		answer = tool => tool == "menu"
+			? (200, new JsonObject { ["openMenus"] = ++looks is 2 or 3 or 4 ? new JsonArray("HUD Menu", "Loading Menu") : new JsonArray("HUD Menu"), ["messageBoxOpen"] = false, ["registered"] = new JsonArray() }.ToJsonString())
+			: (200, """{"playerLoaded":true,"frame":5}""");
+		InGame.PlacePoll = TimeSpan.FromMilliseconds(50);
+		try {
+			InGame.WaitPlace(ctx);
+		} finally {
+			InGame.PlacePoll = TimeSpan.FromSeconds(3);
+		}
+		Equal(6, looks, "the loading screen that came up a moment later was waited out");
+
+		// the shader mod's word: Open Shaders under DevBench's own inspect, Community Shaders under its own name
+		const string pass = """{"compiling":false,"completedTasks":7,"totalTasks":7,"failedTasks":0,"currentFailedCount":0,"frame_count":9}""";
+		answer = tool => tool == "communityshaders.inspect" ? (200, pass) : (400, """{"error":"unknown kind 'shadercache'","code":400}""");
+		Check(InGame.ShaderPassNow(ctx) is { Over: true, Total: 7 }, "Community Shaders is heard");
+		answer = tool => tool == "inspect" ? (200, pass) : (404, """{"error":"unknown tool","code":404}""");
+		Check(InGame.ShaderPassNow(ctx) is { Over: true, Total: 7 }, "Open Shaders is heard");
+		answer = _ => (404, "{}");
+		Equal(null, InGame.ShaderPassNow(ctx), "no shader mod that says");
+
+		// DevBench moved to another port (its own was taken): found by the file it writes
+		answer = _ => (200, """{"frame":5,"pid":1}""");
+		var ports = Path.Combine(f.Root, "runtime.json");
+		var moved = new DevBench($"http://127.0.0.1:{FreePort()}/api/tool/", ports);
+		Check(!moved.Answers(), "nothing says where it is");
+		File.WriteAllText(ports, "{\"port\":" + http.Port + "}\n");
+		Check(moved.Answers() && moved.Frame() == 5, "found where it says, and asked there from then on");
+	}
+
+	static int FreePort()
+	{
+		using var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+		l.Start();
+		return ((System.Net.IPEndPoint)l.LocalEndpoint).Port;
+	}
+
 	// a game that goes down under a save is said as gone, at once: it was waited on for three minutes and then blamed on a mod
 	// that blocks saving. And a DevBench that does not answer in time is never read as the player's Stop
 	static void T_AGameThatGoesDownUnderASaveIsSaid()
@@ -11167,7 +11247,19 @@ public static partial class Program
 		var open = "[info] Shader compilation started (3169 tasks queued)\n";
 		Equal(null, ShaderStep.Done(At(open, 3000, 60, 0.5, 14.0, 60), min, quiet, idle), "Open Shaders has an open compile: only its own line ends it");
 		var said = ShaderStep.Done(At(open + "[info] Shader compilation completed: 3169/3169 tasks (0 failed) in 29m\n", 3169, 0, 14.0, 14.0, 0), min, quiet, idle);
-		Check(said is { Verified: true } && said.Value.Result.StartsWith("[info] Shader compilation completed", StringComparison.Ordinal), "and that line ends it at once");
+		Check(said is { Verified: true } && said.Value.Result == "[info] Shader compilation completed: 3169/3169 tasks (0 failed) in 29m", "and that line ends it at once: " + said?.Result);
+		// a first small batch is over, and the next has begun: the first one's end is not the compile's
+		var twice = open + "[info] Shader compilation completed: 3/3 tasks (0 failed) in 1s\n" + open;
+		Equal(null, ShaderStep.Done(At(twice, 900, 10, 12.0, 14.0, 0), min, quiet, idle), "a batch that began after one that ended is still to end");
+		Equal(null, ShaderStep.Done(At(twice, 900, 60, 0.5, 14.0, 60), min, quiet, idle), "and only its own line ends it");
+		// ... and an end has to last before the game is closed
+		var lasting = new ShaderStep.LastingEnd(TimeSpan.FromSeconds(30));
+		Equal(null, lasting.Take(("batch one", true), TimeSpan.FromSeconds(10), out _), "just ended: not yet");
+		Equal(null, lasting.Take(null, TimeSpan.FromSeconds(15), out var again), "taken back");
+		Check(again && lasting.Seen == null, "and said once");
+		Equal(null, lasting.Take(("batch two", true), TimeSpan.FromSeconds(45), out again), "a new end counts from itself, not from the first");
+		Check(!again && lasting.Seen?.Result == "batch two", "seen");
+		Equal("batch two", lasting.Take(("batch two", true), TimeSpan.FromSeconds(76), out _)?.Result, "lasted: that is the end");
 
 		Equal(null, ShaderStep.Done(At("", 3305, 200, null, 0, 0, a_sinceLog: 1e6), min, quiet, idle), "the processor cannot be read: the old quiet rule, not before its minutes");
 		var byQuiet = ShaderStep.Done(At("", 3305, 301, null, 0, 0, a_sinceLog: 301), min, quiet, idle);

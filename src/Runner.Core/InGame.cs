@@ -811,24 +811,33 @@ public static partial class InGame
 		return outList;
 	}
 
+	public static TimeSpan PlacePoll { get; set; } = TimeSpan.FromSeconds(3);
+
+	// is the game's loading screen up? (DevBench names every open menu; the loading screen is one of them)
+	static bool LoadingScreen(RunContext a_ctx) =>
+		(a_ctx.DevBench.Call("menu", new { action = "list" }, 10)["openMenus"] as JsonArray)?.Any(m => m?.ToString() == "Loading Menu") == true;
+
 	// after a teleport: the new place loaded (the player there, no loading screen), within 5 minutes
-	static void WaitPlace(RunContext a_ctx)
+	// (seen twice in a row: the loading screen comes up a moment after the call that brings it)
+	public static void WaitPlace(RunContext a_ctx)
 	{
 		var sw = Stopwatch.StartNew();
-		a_ctx.Pause(TimeSpan.FromSeconds(3));
+		var there = 0;
+		a_ctx.Pause(PlacePoll);
 		while (sw.Elapsed < TimeSpan.FromMinutes(5)) {
 			a_ctx.Cancel.ThrowIfCancellationRequested();
 			if (!GameUp(a_ctx)) {
 				throw GameClosed(a_ctx, "while the new place loaded");
 			}
 			try {
-				if (a_ctx.DevBench.Call("inspect", new { kind = "state" }, 10)["playerLoaded"]?.GetValue<bool>() == true &&
-				    a_ctx.DevBench.Call("menu", new { action = "list" }, 10)["loading"]?.GetValue<bool>() != true) {
+				there = a_ctx.DevBench.Call("inspect", new { kind = "state" }, 10)["playerLoaded"]?.GetValue<bool>() == true && !LoadingScreen(a_ctx) ? there + 1 : 0;
+				if (there >= 2) {
 					return;
 				}
 			} catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or System.Text.Json.JsonException or FormatException) {
+				there = 0;
 			}
-			a_ctx.Pause(TimeSpan.FromSeconds(3));
+			a_ctx.Pause(PlacePoll);
 		}
 		throw new StepFailedException("the new place did not finish loading within 5 minutes");
 	}
@@ -1090,7 +1099,7 @@ public static partial class InGame
 				if (!GameUp(a_ctx)) {
 					throw GameClosed(a_ctx, $"before it took the load of \"{a_save}\"");
 				}
-				if (t.Elapsed > TimeSpan.FromMinutes(3)) {
+				if (DevBench.RefusedForGood(e) || t.Elapsed > TimeSpan.FromMinutes(3)) {
 					throw new StepFailedException($"the game never accepted the load of \"{a_save}\": {e.Message}");
 				}
 				a_ctx.Pause(TimeSpan.FromSeconds(3));
@@ -1107,7 +1116,7 @@ public static partial class InGame
 					a_ctx.Pause(TimeSpan.FromSeconds(3));
 					continue;
 				}
-				if (a_ctx.DevBench.Call("inspect", new { kind = "state" }, 10)["playerLoaded"]?.GetValue<bool>() == true) {
+				if (a_ctx.DevBench.Call("inspect", new { kind = "state" }, 10)["playerLoaded"]?.GetValue<bool>() == true && !LoadingScreen(a_ctx)) {
 					var f1 = a_ctx.DevBench.Frame();
 					a_ctx.Pause(TimeSpan.FromSeconds(2));
 					var f2 = a_ctx.DevBench.Frame();
@@ -1162,13 +1171,15 @@ public static partial class InGame
 	// What the shader mod itself says about its start-up pass, where it says anything (Open Shaders does, through DevBench's
 	// "shadercache"): is it compiling, how many shaders it queued, how many of them are done, and how many it took from its
 	// cache on disk (null where it does not say that).
-	public sealed record ShaderPass(bool Compiling, long Total, long Done, long? FromCache)
+	// Failed: shaders that would not compile. They count as dealt with, as the shader mod itself counts them: left out, one
+	// broken shader kept every game start of a run waiting its full five minutes
+	public sealed record ShaderPass(bool Compiling, long Total, long Done, long? FromCache, long Failed = 0)
 	{
 		// its pass ran and is over: nothing is left to wait for
-		public bool Over => !Compiling && Total > 0 && Done >= Total;
+		public bool Over => !Compiling && Total > 0 && Done + Failed >= Total;
 
 		// how many shaders this start had to compile itself (0: every one came from the cache; null: it does not say)
-		public long? Compiled => FromCache is { } hits ? Math.Max(0, Total - hits) : null;
+		public long? Compiled => FromCache is { } hits ? Math.Max(0, Total - Failed - hits) : null;
 
 		// how many of those it has compiled so far: the ones done that did not come from the cache. While the pass is still
 		// going, the shaders not done yet say nothing - they may all still come from the cache (3,201 queued, 40 done, 40 of
@@ -1184,21 +1195,35 @@ public static partial class InGame
 		    Number(a_state["completedTasks"]) is not { } done) {
 			return null;
 		}
-		return new ShaderPass(compiling, total, done, Number(a_state["diskHitTasks"]));
+		return new ShaderPass(compiling, total, done, Number(a_state["diskHitTasks"]), Number(a_state["failedTasks"]) ?? 0);
 	}
 
-	static ShaderPass? ShaderPassNow(RunContext a_ctx)
+	// Open Shaders answers as a part of DevBench's own "inspect", Community Shaders under a name of its own
+	static readonly string[] ShaderPassAt = ["inspect", "communityshaders.inspect"];
+
+	public static ShaderPass? ShaderPassNow(RunContext a_ctx)
 	{
-		try {
-			return ReadShaderPass(a_ctx.DevBench.Call("inspect", new { kind = "shadercache" }, 5));
-		} catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or FormatException or System.Text.Json.JsonException) {
-			// no shader mod that answers this, or a game that does not answer right now
-			return null;
+		foreach (var at in ShaderPassAt) {
+			try {
+				if (ReadShaderPass(a_ctx.DevBench.Call(at, new { kind = "shadercache" }, 5)) is { } pass) {
+					return pass;
+				}
+			} catch (HttpRequestException e) when (DevBench.RefusedForGood(e)) {
+				// nobody answers to that name in this game
+			} catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or FormatException or System.Text.Json.JsonException) {
+				// a game that does not answer right now
+				return null;
+			}
 		}
+		return null;
 	}
 
 	// what a start's shader pass came to, in the log's words
-	public static string ShaderPassSaid(ShaderPass a_pass) => a_pass.Compiled switch {
+	public static string ShaderPassSaid(ShaderPass a_pass) => PassSaid(a_pass) +
+		(a_pass.Failed > 0 ? $"; {a_pass.Failed} would not compile (the shader mod's own log names them)" : "");
+
+	static string PassSaid(ShaderPass a_pass) => a_pass.Compiled switch {
+		0 when a_pass.Failed > 0 => $"the shader mod says its shaders are ready: {a_pass.Total - a_pass.Failed} of {a_pass.Total} taken from its cache, none compiled",
 		0 => $"the shader mod says its shaders are ready: all {a_pass.Total} taken from its cache, none compiled",
 		{ } compiled => $"the shader mod says its shaders are ready: {compiled} of {a_pass.Total} compiled at this start, the rest taken from its cache",
 		_ => $"the shader mod says its shaders are ready ({a_pass.Done} of {a_pass.Total})",
@@ -1428,6 +1453,10 @@ public static partial class InGame
 	{
 		if (a_e is not (HttpRequestException or System.Text.Json.JsonException)) {
 			return null;
+		}
+		if (a_e is HttpRequestException { StatusCode: not null } && GameUp(a_ctx)) {
+			// (it did answer)
+			return new StepFailedException("the game did not run one of the step's calls: " + a_e.Message);
 		}
 		// (its port goes first, the process a moment later)
 		var sw = Stopwatch.StartNew();
