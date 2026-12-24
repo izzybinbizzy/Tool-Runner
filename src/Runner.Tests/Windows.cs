@@ -582,7 +582,7 @@ public static partial class Program
 			File.Delete(Path.Combine(stage.Folder, "starts.txt"));
 			f.Mod("Synthesis Output", ("Old Group.esp", false, []));
 			Ticked(f, "Synthesis Output");
-			f.WriteSetup(("synthesis", new JsonObject { ["executable"] = "Synthesis", ["output_mod"] = "Synthesis Output", ["build_min"] = 1 }));
+			f.WriteSetup(("synthesis", new JsonObject { ["executable"] = "Synthesis", ["output_mod"] = "Synthesis Output", ["build_min"] = 3 }));
 			var failed = stage.Run(f, new SynthesisStep());
 			var made = string.Join(",", Directory.GetFiles(Path.Combine(f.Mods, "Synthesis Output"), "*.esp").Select(Path.GetFileName).Order(StringComparer.Ordinal));
 			return (failed, made, File.ReadAllText(Path.Combine(stage.Folder, "starts.txt")).Trim().Replace('\n', ','));
