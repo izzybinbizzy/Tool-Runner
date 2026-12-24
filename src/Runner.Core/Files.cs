@@ -258,9 +258,12 @@ public static partial class Files
 			return;
 		}
 		if (Wine.Here) {
-			// (a link itself, or a folder with links in it: only the links go)
-			Wine.Sh("rm -rf -- \"$1\"", a_dir);
-			return;
+			// Linux takes the links out alone, where Wine would empty what they point at. The rest goes Windows' way below: Linux deletes
+			// a file another program still holds without a word, and a tool that is still at work would not be noticed
+			Wine.Sh("if [ -L \"$1\" ]; then rm -f -- \"$1\"; else find \"$1\" -type l -delete; fi", a_dir);
+			if (!Directory.Exists(a_dir)) {
+				return;
+			}
 		}
 		// a folder that is itself a link goes as the link: what it points at is never touched
 		if (IsLink(a_dir)) {

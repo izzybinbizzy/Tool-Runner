@@ -1009,6 +1009,27 @@ public static partial class Program
 		}
 	}
 
+	// A file another program still holds stops the delete of its folder, under Wine too, where Linux itself would take it without a word
+	static void T_AHeldFileStopsTheDeleteOfItsFolder()
+	{
+		using var f = new FakeMo2();
+		var dir = Path.Combine(f.Root, "still written to");
+		Directory.CreateDirectory(Path.Combine(dir, "textures"));
+		var file = Path.Combine(dir, "textures", "a.dds");
+		File.WriteAllText(file, "half");
+		using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read)) {
+			var stopped = false;
+			try {
+				Files.DeleteDir(dir);
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				stopped = true;
+			}
+			Check(stopped && File.Exists(file), "the delete is refused, and the file is there");
+		}
+		Files.DeleteDir(dir);
+		Check(!Directory.Exists(dir), "let go of, it goes");
+	}
+
 	// A link on Linux is only ever itself: deleted, it goes alone, deleted with the folder it is in it takes nothing behind it with it,
 	// and moved it still points where it did. (Wine, asked for each of these, does it to what the link points at)
 	static void T_ALinuxLinkIsNeverWhatItPointsAt()
@@ -1231,7 +1252,7 @@ public static partial class Program
 		} finally {
 			open.Kill();
 			open.WaitForExit();
-			Directory.Delete(linked);
+			Files.DeleteDir(linked);
 		}
 	}
 

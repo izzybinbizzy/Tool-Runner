@@ -146,7 +146,7 @@ public static partial class Wine
 				if (sw.Elapsed > TimeSpan.FromSeconds(30) && !File.Exists(said + ".part")) {
 					throw new IOException("Linux's shell gave no answer");
 				}
-				Thread.Sleep(sw.Elapsed < TimeSpan.FromSeconds(1) ? 5 : 100);
+				Thread.Sleep(20);
 			}
 			if (!answer.EndsWith("ended 0", StringComparison.Ordinal)) {
 				throw new IOException("Linux could not do it: " + answer);
