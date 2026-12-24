@@ -445,7 +445,8 @@ public static partial class Program
 			});
 			Console.WriteLine($"stopped after {clock.Elapsed.TotalSeconds:0} s");
 			Check(stopped.Out.Contains(EasyLod.Busy, StringComparison.Ordinal), "the plugin was seen at work");
-			Check(stopped.Exit == 2 && clock.Elapsed < TimeSpan.FromSeconds(90), "a Stop while the plugin holds the start back");
+			Check(stopped.Exit == 2 && clock.Elapsed < TimeSpan.FromSeconds(25), "a Stop while the plugin holds the start back is heard at once");
+			Check(stopped.Out.Contains("called off: Stop was pressed", StringComparison.Ordinal) && !stopped.Out.Contains("LiveTool.exe started through", StringComparison.Ordinal), "its builder is ended, and the tool does not come after it");
 			Check(File.Exists(seen) && File.GetLastWriteTimeUtc(seen) == before, "the tool it held back never started");
 			Check(!new[] { "ModOrganizer", "lodlite_cli", "LiveTool" }.Any(x => Process.GetProcessesByName(x).Length > 0), "nothing left open");
 		}
