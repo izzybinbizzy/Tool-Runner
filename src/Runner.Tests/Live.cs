@@ -166,6 +166,38 @@ public static partial class Program
 			Check(lists.Contains("*One.esp", StringComparison.Ordinal) && lists.Contains("*Two.esp", StringComparison.Ordinal), a_when + ": the plugins on: " + lists);
 			Check(Process.GetProcessesByName("ModOrganizer").Length == 0, a_when + ": Mod Organizer closed");
 		}
+		// Runs cut off at moments that differ (the same ones each time): the program, Mod Organizer or both ended hard. A run that
+		// goes on without Mod Organizer finishes by itself; one that is gone is put back. Either way the profile is as it was,
+		// both outputs stand whole, and nothing is left over
+		void CutOff()
+		{
+			var random = new Random(20261224);
+			var before = Lists();
+			for (var n = 1; n <= 12; ++n) {
+				Save(n % 2 == 0);
+				var (at, who) = (random.Next(1000, 26_000), random.Next(3));
+				var name = $"cut off {n} ({new[] { "the program", "Mod Organizer", "both" }[who]} after {at / 1000.0:0.0} s{(n % 2 == 0 ? ", kept open" : "")})";
+				Console.WriteLine("\n--- " + name);
+				var run = Ask("run --setup Live", 6, p => {
+					p.WaitForExit(at);
+					if (who != 1 && !p.HasExited) {
+						p.Kill();
+					}
+					if (who != 0) {
+						foreach (var m in Process.GetProcessesByName("ModOrganizer")) {
+							Procs.End(m);
+						}
+					}
+				});
+				Check(Ask("restore", 6).Exit == 0, name + ": put back, or nothing to put back");
+				Equal(before, Lists(), name + ": the lists");
+				Check(File.Exists(Out(one, "One.esp")) && File.Exists(Out(two, "Two.esp")) && File.Exists(Out(one, "seen by One.esp.txt")) && File.Exists(Out(two, "seen by Two.esp.txt")), name + ": both outputs whole");
+				Equal(0, Directory.GetFiles(Path.Combine(mo2Dir, "overwrite"), "*", SearchOption.AllDirectories).Length, name + ": files left in overwrite");
+				Check(!new[] { "ModOrganizer", "LiveTool", "LiveNetTool" }.Any(x => Process.GetProcessesByName(x).Length > 0), name + ": a program left open");
+			}
+			Save(false);
+		}
+
 		// PGPatcher and Pandora themselves, in folders of their own
 		void RealTools()
 		{
@@ -252,6 +284,7 @@ public static partial class Program
 			}
 			Check(Ask("undo --setup Live").Exit == 0, "the last run undone");
 			Equal(settled, Lists(), "the lists after an undo");
+			CutOff();
 			if (a_pgPatcher != null && a_pandora != null) {
 				RealTools();
 			}
