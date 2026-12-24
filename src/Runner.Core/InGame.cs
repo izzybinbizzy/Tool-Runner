@@ -326,6 +326,10 @@ public static partial class InGame
 		return Directory.Exists(d) && DateTime.UtcNow - Files.NewestWrite(d) < TimeSpan.FromSeconds(a_quietSeconds);
 	}
 
+	// (Windows, which reads the line for the game, takes no notice of blanks around the = and of quote marks around the value)
+	[GeneratedRegex(@"^[ \t]*sLocalSavePath[ \t]*=([^\r\n]*)", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
+	private static partial Regex SavePathLine();
+
 	public static string SavesDir(Profile a_profile)
 	{
 		var ini = Path.Combine(a_profile.Dir, "settings.ini");
@@ -340,8 +344,7 @@ public static partial class InGame
 		var localInis = File.Exists(ini) && Files.ReadSharedText(ini).Split('\n').Any(l => l.Trim().Equals("LocalSettings=true", StringComparison.OrdinalIgnoreCase));
 		var iniDir = localInis ? a_profile.Dir : myGames;
 		var savePath = GameInis.Select(n => Path.Combine(iniDir, n)).Where(File.Exists)
-			.Select(f => Files.ReadSharedText(f).Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("sLocalSavePath=", StringComparison.OrdinalIgnoreCase)))
-			.FirstOrDefault(l => l != null)?["sLocalSavePath=".Length..].Trim();
+			.Select(f => SavePathLine().Match(Files.ReadSharedText(f))).FirstOrDefault(m => m.Success)?.Groups[1].Value.Trim().Trim('"');
 		return Path.Combine(myGames, string.IsNullOrEmpty(savePath) ? "Saves" : savePath.TrimEnd('\\'));
 	}
 

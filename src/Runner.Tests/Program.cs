@@ -4752,6 +4752,8 @@ public static partial class Program
 		File.WriteAllText(Path.Combine(p.Dir, "settings.ini"), "[General]\r\nLocalSettings=true\r\n");
 		File.WriteAllText(Path.Combine(p.Dir, "Skyrim.ini"), "[General]\r\nsLocalSavePath=Saves\\MO2 Test\\\r\n");
 		Check(InGame.SavesDir(p).EndsWith(@"Skyrim Special Edition\Saves\MO2 Test", StringComparison.OrdinalIgnoreCase), "the profile's own save path: " + InGame.SavesDir(p));
+		File.WriteAllText(Path.Combine(p.Dir, "Skyrim.ini"), "[General]\r\n sLocalSavePath = \"Saves\\MO2 Test\\\" \r\n");
+		Check(InGame.SavesDir(p).EndsWith(@"Skyrim Special Edition\Saves\MO2 Test", StringComparison.OrdinalIgnoreCase), "blanks around the = and quote marks: the same folder: " + InGame.SavesDir(p));
 		File.WriteAllText(Path.Combine(p.Dir, "Skyrim.ini"), "[General]\r\n");
 		Check(InGame.SavesDir(p).EndsWith(@"Skyrim Special Edition\Saves", StringComparison.OrdinalIgnoreCase), "none set: the game's own Saves");
 	}
