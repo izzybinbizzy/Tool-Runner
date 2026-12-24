@@ -1984,4 +1984,58 @@ public static partial class Program
 			}
 		}
 	}
+
+	// a list Mod Organizer had taken away when it ended is laid back: before it is started again, after a step, and by a put-back
+	static void T_AListMo2TookWithItIsLaidBack()
+	{
+		using (var f = new FakeMo2()) {
+			// a put-back after a crash, with nothing but the run's own record to go by
+			StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+				StepKit.ParkMod(ctx, "landscapefixer", "Output A");
+				ctx.Journal.Pid = 999999;
+				ctx.Journal.Save();
+				throw new CrashForTest();
+			}));
+			f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+			var before = File.ReadAllText(Path.Combine(f.ProfileDir, "modlist.txt"));
+			try {
+				RunUntilCrash(f);
+			} catch (CrashForTest) {
+			}
+			File.Delete(Path.Combine(f.ProfileDir, "modlist.txt"));
+			var r = Runner.Restore(Journal.Interrupted(Runner.RunsDir(f.Data))!);
+			Equal(RunState.Restored, r.State, "put back: " + r.Verdict);
+			Equal(before, File.ReadAllText(Path.Combine(f.ProfileDir, "modlist.txt")), "the list of before the run");
+		}
+		using (var f = new FakeMo2()) {
+			var list = Path.Combine(f.ProfileDir, "modlist.txt");
+			var order = Path.Combine(f.ProfileDir, "loadorder.txt");
+			// in a run: switched for a step, gone with Mod Organizer, which is started again
+			f.WriteSetup(("synthesis", []));
+			var ctx = StepContext(f, "synthesis");
+			ctx.Control.BeforeStart = () => ctx.Profile.Mend(ctx.Log, a_starting: true);
+			var (running, atStart) = (false, new List<string>());
+			ctx.Control.RunningProbe = () => running;
+			ctx.Control.LeftoverProbe = () => [];
+			ctx.Control.ReadyProbe = () => new(true, true, TimeSpan.Zero, null);
+			ctx.Control.Launch = (_, _) => { atStart.Add(File.Exists(list) ? File.ReadAllText(list) : "none"); return 1; };
+			var whole = File.ReadAllText(list);
+			FastReady(() => {
+				using (new Toggle(ctx, [], ["Output A"], "a tool")) {
+					ctx.Control.Start(default);
+					File.Delete(list);
+					File.Delete(order);
+					ctx.Control.Start(default);
+					Check(atStart.Count == 2 && atStart[0].Contains("-Output A", StringComparison.Ordinal) && atStart[0] == atStart[1] && File.Exists(order), "started again with the list it had, as the step needs it");
+					File.Delete(list);
+				}
+			});
+			Equal(whole, File.ReadAllText(list), "and after the step as it was before it");
+			// one it never had is not made up
+			File.Delete(Path.Combine(f.ProfileDir, "archives.txt"));
+			ctx.Profile.Mend(ctx.Log);
+			Check(!File.Exists(Path.Combine(f.ProfileDir, "archives.txt")), "a file it can be without stays away");
+			ctx.Log.Dispose();
+		}
+	}
 }

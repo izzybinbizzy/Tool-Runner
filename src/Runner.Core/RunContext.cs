@@ -271,6 +271,7 @@ public sealed class Toggle : IDisposable
 		_label = a_label;
 		// a Stop already asked for: nothing is switched and nothing started
 		a_ct.ThrowIfCancellationRequested();
+		a_ctx.Profile.Mend(a_ctx.Log);
 		var st = a_ctx.Profile.States();
 		// (each list gone through once, whatever the caller handed in: one that is worked out as it is read was worked out
 		// three times)
@@ -321,6 +322,7 @@ public sealed class Toggle : IDisposable
 			_ctx.Log.Error($"could not close Mod Organizer to put the mods back after {_label}: {e.Message}");
 			throw;
 		}
+		_ctx.Profile.Mend(_ctx.Log, _snap);
 		// what the player changed in Mod Organizer while the step's switches were on: read before the order
 		// files go back, laid back over them after, and still counted as the player's (the expectation goes back to before the
 		// step), so the run's final put-back sees and keeps it too

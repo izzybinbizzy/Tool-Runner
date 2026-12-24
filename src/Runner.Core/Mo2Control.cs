@@ -610,6 +610,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		return Native.TopWindowsOf(pids).FirstOrDefault(h => Native.WindowText(h).Contains("Mod Organizer v2", StringComparison.Ordinal));
 	}
 
+	// what is seen to right before Mod Organizer is started, while it is closed (the run looks after the profile's lists)
+	public Action? BeforeStart { get; set; }
+
 	public void Start(CancellationToken a_ct)
 	{
 		if (HeldOpen) {
@@ -629,6 +632,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			// a Stop already asked for never starts Mod Organizer (it would only have to be closed again for the put-back)
 			a_ct.ThrowIfCancellationRequested();
 			HoldInstance();
+			BeforeStart?.Invoke();
 			_log.Detail($"starting Mod Organizer (profile {ProfileName})");
 			var askedAt = Asking();
 			_mo2LaunchedAt = Environment.TickCount64;

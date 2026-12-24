@@ -287,6 +287,7 @@ public static class Runner
 			CompanionOn = Setup.Bool(setup.Root, "keepMo2Open") == true && Mo2MenuEntry.Present(mo2),
 		};
 		forThisRun = control;
+		control.BeforeStart = () => profile.Mend(log, a_starting: true);
 		control.StopAsked = cts.Token;
 		// a start of Mod Organizer is in the run's record from before it is asked until Windows answers it - a put-back after a
 		// crash waits for it; one that cannot be recorded is not asked
@@ -1634,6 +1635,7 @@ public static class Runner
 		a_ctx.Control.Close();
 		// (also after a run cut off before it had saved the lists, which has none to put back)
 		Files.DropHalfWritten(a_ctx.Profile.Dir);
+		a_ctx.Profile.Mend(a_ctx.Log, a_snap);
 		// what the player changed in Mod Organizer while the run went on (a mod ticked, unticked or installed) is kept, never
 		// undone by the put-back - except on the mods this run owns (its outputs and the mods it replaces), which it decides
 		var own = a_ctx.Journal.Added.Concat(a_ctx.Journal.Built).Concat(a_ctx.Journal.BuiltOff).Concat(a_ctx.Journal.Retire).Concat(a_ctx.Journal.ParkedMods)

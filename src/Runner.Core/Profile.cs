@@ -578,6 +578,32 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	}
 
 	// ---- the order files, byte for byte ----
+	// The lists a profile cannot be without, as they stood whole when Mod Organizer was last started
+	static readonly string[] s_needed = ["modlist.txt", "plugins.txt", "loadorder.txt"];
+	readonly Dictionary<string, byte[]> _whole = new(StringComparer.OrdinalIgnoreCase);
+
+	// Mod Organizer takes a list away and puts the new one in its place (its SafeWriteFile): ended between the two - a crash, a
+	// kill - it leaves none. Started again without its mod list it makes a new one with every mod off, and a put-back that
+	// reads the list had nothing to read: it failed at every try, with the list of before the run lying in its record. One
+	// that is gone is laid back as it was at the last start, or as a_else has it. a_starting: Mod Organizer starts next, so
+	// what stands there now is kept for the next time
+	public void Mend(RunLog a_log, IReadOnlyDictionary<string, byte[]>? a_else = null, bool a_starting = false)
+	{
+		if (!Directory.Exists(Dir) || a_mo2Running()) {
+			return;
+		}
+		foreach (var f in s_needed) {
+			var p = Path.Combine(Dir, f);
+			if (!File.Exists(p) && (_whole.TryGetValue(f, out var was) || a_else?.TryGetValue(f, out was) == true)) {
+				Files.WriteAtomic(p, was!);
+				a_log.Warn($"{f} was gone (Mod Organizer ended while it was writing it) - the one from before is back");
+			}
+			if (a_starting && File.Exists(p)) {
+				_whole[f] = Files.ReadShared(p);
+			}
+		}
+	}
+
 	public Dictionary<string, byte[]> Snapshot()
 	{
 		var snap = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
