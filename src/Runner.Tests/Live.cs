@@ -12,6 +12,7 @@ namespace ToolRunner.Tests;
 //   Runner.Tests.exe -livesynthesis <folder with ModOrganizer.exe> <Tool Runner.exe> <folder with Synthesis.exe>
 //   Runner.Tests.exe -liveinstalled <folder with ModOrganizer.exe> <Tool Runner.exe>
 //   Runner.Tests.exe -liverootbuilder <folder with ModOrganizer.exe> <Tool Runner.exe> <folder with the unpacked Root Builder>
+//   Runner.Tests.exe -liveeasylod <folder with ModOrganizer.exe> <Tool Runner.exe> <folder with EasyLod's unpacked Mod Organizer plugin>
 // The two tools it runs are inside a mod, started by Mod Organizer in its virtual folder: Windows' own command line under
 // another name, and this test program (a .NET program crashes as it starts there, with this Mod Organizer and .NET 9 and newer,
 // unless it is built with CETCompat off as this one is). Each writes down what it sees in Data and makes a plugin there.
@@ -58,7 +59,7 @@ public static partial class Program
 	const string LiveRockHeight = "H4sIAAAAAAAC/+3LwQmAMBAEwLUCU4KlKKQD2/GRzqMgQsCPPz9z7HC3j6t1X44kc0nW3DIlw/o8y2Ub7qQ/uUt5/7TWOgAAAAAAAAAAAAAAAAAAAPCvE20hwQyAQAAA";
 	const string LiveSettings = "H4sIAAAAAAAC/51VbW/aMBD+K1E+Tqxq6cumfsuAAmtCopC9takqkxyJhxNHttPBqv733QUCrBIS4kuenJ97zvb5fH61K6ZYoe3bVztjBRCmXNm39sNtHOeygDiuNag4ZnXKTRwXsquAiTgeknfHNqsKRedvHTsTcsZExUySg6I4ChImklowAzNZlylOMmdCA/oWMi1YybK1I8bkpTasTOC4uT2/a1OQLtJCSg1zLkCqlMIZVUO7rC5OJWtT1eb4fXkrKxhaG1XHrkSd8VKwMkPtoMwE1zkO/+XVbjeV1GZv3ynXbCagUrAexK0aUByd29XN+VLrNh0dO2dczYX8U7D9oK28iYmKAnQueJYbTmvZuckEtG7GXm0mMAxOKFMQmH5MCSUCZ3q0nV40xoU7nucTTMYNhN4GnAYisr4EUZ/A9+8Reo43JXC9iMCfEPR9P0QY/AxchDu3se6+hROEYeiQYOQ8UJRRPyDBuO96BEGPLMftjciaDEl3P/hFnPvdJbk7HhLnOc1avPG0RzCNSBeE/leEaS+kaafukHTTyCEucprQUTgYIPwYOIH91FknBM8MC+ARzZmQyWJj2h/iOMEiVkzH8QfUoJ2uylQKmW4Hdv/P+Pu8/Tvb8AVTC1BNAAyfwgulfnuwUFIhpDCr8XJk2e7gWsoolsB7qqiF4SbHckzbgqmw7gz8F9vA0tQKsGbo8mIlvLCSC8FmmrUbnC5WihfWRyta++rzM2QpZe+Ji0NE9xBxeYi4OkRcHyJuDhGfDhGfN0Sg5G9IjNUTTHGzspyxb42YmFshaCtgyQLS4z334h8vOj9JdXGSqnuS6vIk1dVJquuTVDfvVU9YzTpn2M73OmAii0rAsu2l25uBzxdW/XLb+PFbzdSuQa4D4UUr9Vyq9UvXioxMitYTXWtOJPX6Gp8m7PdQ0guXA72Ltl5pvIL229s/xWKPRDQHAAA=";
 
-	static int Live(string a_mo2, string a_program, string? a_pgPatcher = null, string? a_pandora = null, string? a_synthesis = null, string? a_rootBuilder = null, bool a_installed = false)
+	static int Live(string a_mo2, string a_program, string? a_pgPatcher = null, string? a_pandora = null, string? a_synthesis = null, string? a_rootBuilder = null, bool a_installed = false, string? a_easyLod = null)
 	{
 		// Mod Organizer's program; its instance (settings, logs) and the folder of that one's mods, profiles and overwrite. All one
 		// place for a portable Mod Organizer. An installed one keeps the instance in the user's app data, and here its mods on a
@@ -375,6 +376,58 @@ public static partial class Program
 			Check(File.ReadAllBytes(settings).AsSpan().SequenceEqual(Unpacked(LiveSettings)), "PGPatcher's settings as they were");
 			Check(Process.GetProcessesByName("PGPatcher").Length == 0 && Process.GetProcessesByName("ModOrganizer").Length == 0, "everything closed");
 		}
+		// EasyLod itself, its program and its plugin in Mod Organizer, with a small world to build. Each has to take the other's build
+		// for its own: the step goes on from what the plugin built, and the plugin, which looks before every start of the game (here:
+		// before every program), finds nothing to do after the step
+		void RealEasyLod()
+		{
+			var plugin = Path.Combine(home, "plugins", "lodlite");
+			Files.CopyTree(Path.Combine(Path.GetFullPath(a_easyLod!), "lodlite"), plugin, default);
+			TinyWorld(Path.Combine(mo2Dir, "mods", "Base Mod"), 0);
+			File.AppendAllText(Path.Combine(profile, "plugins.txt"), "*TinyWorld.esm\r\n");
+			var order = Path.Combine(profile, "loadorder.txt");
+			File.WriteAllText(order, File.ReadAllText(order).Replace("Base.esp", "TinyWorld.esm\r\nBase.esp", StringComparison.Ordinal));
+			File.AppendAllText(Path.Combine(instance, "ModOrganizer.ini"), "\r\n[Plugins]\r\nlodlite\\executables=cmd.exe;LiveTool.exe\r\n");
+			var tool = setup["steps"]![0]!.DeepClone();
+			const string mod = EasyLod.UsualOutput;
+			void Write(string a_name, params JsonNode[] a_steps)
+			{
+				setup["name"] = a_name;
+				setup["steps"] = new JsonArray(a_steps);
+				setup["keepMo2Open"] = false;
+				File.WriteAllText(Path.Combine(setups, a_name + ".json"), setup.ToJsonString(new() { WriteIndented = true }));
+			}
+			Write("Live LOD", new JsonObject { ["step"] = "easylod", ["on"] = true, ["settings"] = new JsonObject { ["exe"] = Path.Combine(plugin, "lodlite_cli.exe"), ["output_mod"] = mod, ["min_files"] = 10, ["deadline_min"] = 10 } }, tool);
+			Write("Live plugin", tool.DeepClone());
+			string Looked()
+			{
+				var log = File.ReadAllText(Path.Combine(instance, "logs", "lodlite.log"));
+				Console.WriteLine("the plugin's own log:\n" + log);
+				File.Delete(Path.Combine(instance, "logs", "lodlite.log"));
+				return log;
+			}
+			string Run(string a_name, string a_what)
+			{
+				Check(Ask($"run --setup \"{a_name}\"", 15) is { Exit: 0 }, a_what);
+				Check(Process.GetProcessesByName("ModOrganizer").Length == 0 && Process.GetProcessesByName("lodlite_cli").Length == 0, a_what + ": everything closed");
+				return File.ReadAllText(Path.Combine(LastLog(), "log.txt"));
+			}
+			var built = Path.Combine(mo2Dir, "mods", mod, "meshes", "terrain", "tinyworld", "TinyWorld.4.0.0.btr");
+			var first = Run("Live LOD", "EasyLod, and a tool after it");
+			Check(File.Exists(built) && first.Contains("1 of 1 world(s) built", StringComparison.Ordinal), "its LOD is in its mod");
+			Check(Lists().Contains("+" + mod, StringComparison.Ordinal), "which is on: " + Lists());
+			var looked = Looked();
+			Check(looked.Contains("TinyWorld: up to date", StringComparison.Ordinal) && looked.Contains("exit 0", StringComparison.Ordinal), "its plugin has nothing left to build: the step told it all as the plugin does");
+			Check(first.Contains("EasyLod's plugin in Mod Organizer says", StringComparison.Ordinal), "and what the plugin tells about its missing mod was read and closed");
+			// the land changed, and only the plugin there to see it: the tool's start is held back while it builds
+			var was = File.ReadAllBytes(built);
+			TinyWorld(Path.Combine(mo2Dir, "mods", "Base Mod"), 300);
+			var held = Run("Live plugin", "a tool the plugin holds back");
+			Check(Looked().Contains("--- TinyWorld", StringComparison.Ordinal) && !File.ReadAllBytes(built).AsSpan().SequenceEqual(was), "the plugin built it again");
+			Console.WriteLine("its window was " + (held.Contains(EasyLod.Busy, StringComparison.Ordinal) ? "seen" : "not seen (it shows after three seconds of work)"));
+			Check(Run("Live LOD", "EasyLod after its plugin").Contains("nothing had changed", StringComparison.Ordinal), "and the step goes on from what the plugin built");
+			Looked();
+		}
 		// Synthesis itself, with a pipeline of two groups. No game is known to this Windows, as on a PC whose modlist runs a copy of
 		// the game of its own: Synthesis finds none by itself, neither as it builds outside Mod Organizer nor as it runs inside
 		void RealSynthesis()
@@ -540,6 +593,11 @@ public static partial class Program
 			if (a_installed) {
 				Installed();
 				Console.WriteLine("\n=== LIVE, INSTALLED: ALL AS IT SHOULD BE ===");
+				return 0;
+			}
+			if (a_easyLod != null) {
+				RealEasyLod();
+				Console.WriteLine("\n=== LIVE, EASYLOD: ALL AS IT SHOULD BE ===");
 				return 0;
 			}
 			if (a_rootBuilder != null) {

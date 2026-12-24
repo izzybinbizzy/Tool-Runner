@@ -58,6 +58,49 @@ public static partial class Program
 		return 0;
 	}
 
+	// A worldspace of 8 x 8 cells with land and nothing else, and its LOD settings: enough for the real EasyLod to build terrain LOD
+	// from. a_height raises the land, so there is something to build again
+	static void TinyWorld(string a_dir, float a_height)
+	{
+		static byte[] Join(params byte[][] a_parts) => [.. a_parts.SelectMany(p => p)];
+		static byte[] Tag(string a_t) => System.Text.Encoding.ASCII.GetBytes(a_t);
+		static byte[] Field(string a_t, params byte[][] a_b) => Join(a_b) is var b ? Join(Tag(a_t), BitConverter.GetBytes((ushort)b.Length), b) : [];
+		static byte[] Record(string a_t, uint a_id, uint a_flags, params byte[][] a_b) => Join(a_b) is var b
+			? Join(Tag(a_t), BitConverter.GetBytes(b.Length), BitConverter.GetBytes(a_flags), BitConverter.GetBytes(a_id), BitConverter.GetBytes(0), BitConverter.GetBytes((ushort)44), BitConverter.GetBytes((ushort)0), b) : [];
+		static byte[] Group(byte[] a_label, int a_type, params byte[][] a_b) => Join(a_b) is var b
+			? Join(Tag("GRUP"), BitConverter.GetBytes(24 + b.Length), a_label, BitConverter.GetBytes(a_type), BitConverter.GetBytes(0), BitConverter.GetBytes(0), b) : [];
+		static byte[] Place(int a_y, int a_x) => Join(BitConverter.GetBytes((short)a_y), BitConverter.GetBytes((short)a_x));
+		const uint world = 0x800;
+		var next = world + 1;
+		byte[] Cell(int a_x, int a_y)
+		{
+			var (cell, land) = (next++, next++);
+			var heights = new byte[33 * 33 + 3];
+			for (var row = 0; row < 33; ++row) {
+				var before = 0;
+				for (var at = 0; at < 33; ++at) {
+					var h = (int)(6 * Math.Sin((a_x * 32 + at) / 9.0) * Math.Cos((a_y * 32 + row) / 11.0));
+					heights[row * 33 + at] = unchecked((byte)(sbyte)(at == 0 ? 0 : h - before));
+					before = h;
+				}
+			}
+			return Join(Record("CELL", cell, 0, Field("DATA", BitConverter.GetBytes((ushort)2)), Field("XCLC", BitConverter.GetBytes(a_x), BitConverter.GetBytes(a_y), BitConverter.GetBytes(0))),
+				Group(BitConverter.GetBytes(cell), 6, Group(BitConverter.GetBytes(cell), 9,
+					Record("LAND", land, 0, Field("DATA", BitConverter.GetBytes(1)), Field("VHGT", BitConverter.GetBytes(a_height), heights)))));
+		}
+		var blocks = new List<byte[]>();
+		foreach (var (y, x) in new[] { (-1, -1), (-1, 0), (0, -1), (0, 0) }) {
+			var cells = Enumerable.Range(0, 16).Select(i => Cell((x < 0 ? -4 : 0) + i % 4, (y < 0 ? -4 : 0) + i / 4)).ToArray();
+			blocks.Add(Group(Place(y, x), 4, Group(Place(y, x), 5, cells)));
+		}
+		var body = Group(Tag("WRLD"), 0, Record("WRLD", world, 0, Field("EDID", Tag("TinyWorld\0")), Field("DATA", [0]), Field("DNAM", BitConverter.GetBytes(-2048f), BitConverter.GetBytes(-14000f))),
+			Group(BitConverter.GetBytes(world), 1, [.. blocks]));
+		Directory.CreateDirectory(Path.Combine(a_dir, "lodsettings"));
+		File.WriteAllBytes(Path.Combine(a_dir, "TinyWorld.esm"),
+			Join(Record("TES4", 0, 1, Field("HEDR", BitConverter.GetBytes(1.7f), BitConverter.GetBytes(200), BitConverter.GetBytes(0x900)), Field("CNAM", Tag("tests\0"))), body));
+		File.WriteAllBytes(Path.Combine(a_dir, "lodsettings", "TinyWorld.lod"), Join(Place(-4, -4), BitConverter.GetBytes(8), BitConverter.GetBytes(4), BitConverter.GetBytes(32)));
+	}
+
 	const string EasyLodPlugin = "def version(self):\n    return mobase.VersionInfo(0, 7, 2, mobase.ReleaseType.ALPHA)\n";
 
 	// EasyLod in the made-up Mod Organizer: its plugin's folder with the stand-in program (its own files beside it), as the player unpacks it

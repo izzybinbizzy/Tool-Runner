@@ -90,7 +90,7 @@ public static class CheckList
 	// would be ticked, and the tool would be started on no work at all
 	public static void Worldspaces(RunContext a_ctx, string a_tool, AutomationElement a_list, IReadOnlyList<string> a_want)
 	{
-		var missing = NotOffered(a_want, [.. Uia.All(a_list, ControlType.ListItem).Select(Uia.Name)]);
+		var missing = NotOffered(a_want, Uia.Rows(a_list));
 		if (missing.Count > 0 && missing.Count == a_want.Count) {
 			throw new StepFailedException($"{a_tool} offers none of the worldspaces this step is set to: {string.Join(", ", missing)}");
 		}

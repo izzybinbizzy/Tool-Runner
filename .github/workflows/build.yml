@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       live:
-        description: Also run the finished program against the real Mod Organizer, PGPatcher, Pandora, Synthesis and Root Builder (downloads them)
+        description: Also run the finished program against the real Mod Organizer, PGPatcher, Pandora, Synthesis, Root Builder and EasyLod (downloads them)
         type: boolean
         default: false
       pictures:
@@ -76,7 +76,8 @@ jobs:
       - name: Wine
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends wine wine64 xvfb
+          # (with fonts: a letter no font has ends a program that draws with .NET's windows at once)
+          sudo apt-get install -qy --no-install-recommends wine wine64 xvfb fonts-wine fonts-liberation fonts-wqy-microhei fonts-nanum
           wine --version
       - name: The download starts there
         run: |
@@ -94,7 +95,7 @@ jobs:
           cd tests
           xvfb-run -a -s "-screen 0 1920x1200x24" wine Runner.Tests.exe
 
-  # On request: the finished program against the real Mod Organizer, PGPatcher and Pandora ("tools"), Synthesis and Root Builder each on its
+  # On request: the finished program against the real Mod Organizer, PGPatcher and Pandora ("tools"), Synthesis, Root Builder and EasyLod each on its
   # own, and an instance of an installed Mod Organizer, with a made-up game and mods (Runner.Tests/Live.cs)
   live:
     if: ${{ inputs.live }}
@@ -102,7 +103,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        part: [tools, synthesis, rootbuilder, installed]
+        part: [tools, synthesis, rootbuilder, easylod, installed]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -124,7 +125,8 @@ jobs:
             @('tools', 'PG', 'https://github.com/hakasapl/PGPatcher/releases/download/2.6.0/PGPatcher-2.6.0.zip', '8A9D964DB4B2358ADB4506E51367D71C9AB760AEDE6A37F64AAB20CDBAEA8ED3'),
             @('tools', 'Pandora', 'https://github.com/Monitor221hz/Pandora-Behaviour-Engine-Plus/releases/download/v5.0.0-beta/Pandora_Behaviour_Engine_v5.0.0-beta.zip', '44E295FF246AE1F8F61918828A1114C0A477CCD926CFDD0D5CA10C1AB15B91E3'),
             @('synthesis', 'Synthesis', 'https://github.com/Mutagen-Modding/Synthesis/releases/download/0.37.1/Synthesis.zip', '2560C458659E7C3B0A004A1EB53F02EFF62DF0D289FE931F9D043F58B18CEBEE'),
-            @('rootbuilder', 'RB', 'https://github.com/Kezyma/ModOrganizer-Plugins/releases/download/rootbuilder/rootbuilder.5.1.1.zip', '902F1EDF7CCAE8FA625D4EA50B8FD36A0540CDA121AD584989E4B1ED977046B1'))) {
+            @('rootbuilder', 'RB', 'https://github.com/Kezyma/ModOrganizer-Plugins/releases/download/rootbuilder/rootbuilder.5.1.1.zip', '902F1EDF7CCAE8FA625D4EA50B8FD36A0540CDA121AD584989E4B1ED977046B1'),
+            @('easylod', 'EasyLod', 'https://github.com/YoucefNabil/lodlite/releases/download/v0.7.2-alpha/EasyLod-lodlite-MO2-Plugin-0.7.2-alpha.zip', '47ED9121CE733E765716EDE7E682501B14D3DEE3F396DFFAA30FCC8A5FEE5FB4'))) {
             $part, $name, $from, $hash = $tool
             if ($part -notin 'all', '${{ matrix.part }}') { continue }
             curl.exe -sSLf --retry 3 -o "$name.archive" $from
@@ -140,6 +142,8 @@ jobs:
             dotnet run --project src/Runner.Tests -c Release --no-build -- -livesynthesis "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\Synthesis"
           } elseif ('${{ matrix.part }}' -eq 'installed') {
             dotnet run --project src/Runner.Tests -c Release --no-build -- -liveinstalled "$live\MO2" "$live\Tool Runner\Tool Runner.exe"
+          } elseif ('${{ matrix.part }}' -eq 'easylod') {
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -liveeasylod "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\EasyLod"
           } elseif ('${{ matrix.part }}' -eq 'rootbuilder') {
             dotnet run --project src/Runner.Tests -c Release --no-build -- -liverootbuilder "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\RB"
           } else {
