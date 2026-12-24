@@ -342,7 +342,7 @@ public sealed class GrassStep : IStep
 					a_ctx.Cancel.ThrowIfCancellationRequested();
 					// (how many starts are too many is one setting, max_restarts, judged after each start that crashed)
 					++launches;
-					var have = Files.CountFiles(ow);
+					var have = a_ctx.Mo2.CountWritten("Grass");
 					a_ctx.Activity(Key, $"the game builds the grass cache - start {launches} ({have} files so far)");
 					InGame.NoGameRunning(a_ctx);
 					var sw = Stopwatch.StartNew();
@@ -354,7 +354,7 @@ public sealed class GrassStep : IStep
 					var still = Stopwatch.StartNew();
 					while (!g.HasExited) {
 						a_ctx.Cancel.ThrowIfCancellationRequested();
-						var n = Files.CountFiles(ow);
+						var n = a_ctx.Mo2.CountWritten("Grass");
 						if (n != lastN) {
 							lastN = n;
 							still.Restart();
@@ -387,9 +387,9 @@ public sealed class GrassStep : IStep
 					if (File.Exists(flag)) {
 						if (launches == 1 && sw.Elapsed < TimeSpan.FromMinutes(a_s.Int("first_start_min", 5))) {
 							throw new StepFailedException($"the first start crashed after {sw.Elapsed.TotalMinutes:0.0} minutes - a broken setup, not a normal grass-cache crash" +
-								InGame.CrashNote(InGame.LogFolders(a_ctx.Setup, a_ctx.Mo2), a_ctx.Mo2.OverwriteDir, a_ctx.GameLaunched ?? a_ctx.Journal.Started));
+								InGame.CrashNote(InGame.LogFolders(a_ctx.Setup, a_ctx.Mo2), [.. a_ctx.Mo2.ToolWrites("")], a_ctx.GameLaunched ?? a_ctx.Journal.Started));
 						}
-						idle = Files.CountFiles(ow) <= have ? idle + 1 : 0;
+						idle = a_ctx.Mo2.CountWritten("Grass") <= have ? idle + 1 : 0;
 						if (launches - 1 >= a_s.Int("max_restarts", 15)) {
 							throw new StepFailedException($"the game crashed {launches} times - more than is normal");
 						}
@@ -404,7 +404,7 @@ public sealed class GrassStep : IStep
 				StepKit.PutFilesBack(a_ctx, flag);
 				InGame.CloseGame(a_ctx);
 			}
-			var total = Files.CountFiles(ow);
+			var total = a_ctx.Mo2.CountWritten("Grass");
 			if (total < a_s.Int("min_files", 100)) {
 				throw new StepFailedException($"the grass cache looks empty ({total} files)");
 			}
@@ -958,7 +958,7 @@ public sealed class ShaderStep : IStep
 		if (a_ctx.BlockedBy is { } box) {
 			throw new StepFailedException(box);
 		}
-		var reports = InGame.CrashReports(InGame.LogFolders(a_ctx.Setup, a_ctx.Mo2), a_ctx.Mo2.OverwriteDir, a_ctx.GameLaunched ?? a_ctx.Journal.Started);
+		var reports = InGame.CrashReports(InGame.LogFolders(a_ctx.Setup, a_ctx.Mo2), [.. a_ctx.Mo2.ToolWrites("")], a_ctx.GameLaunched ?? a_ctx.Journal.Started);
 		var what = reports.Count > 0
 			? $"the game CRASHED while it compiled the {a_c.ShaderMod} shaders (start {a_start}, {a_files} shader(s) written so far) - its crash report: {string.Join(" and ", reports)}"
 			: $"the game closed while it compiled the {a_c.ShaderMod} shaders (start {a_start}, {a_files} shader(s) written so far) - no crash report was written (a crash logger such as Crash Logger SSE names the cause of the next one)";
@@ -1026,7 +1026,7 @@ public sealed class ShaderStep : IStep
 					var launched = DateTime.Now;
 					a_ctx.GameLaunched = launched;
 					// shaders already in the cache came from an earlier start of this step: only new ones show THIS start works
-					var atLaunch = Files.CountFiles(owCache);
+					var atLaunch = a_ctx.Mo2.CountWritten("ShaderCache");
 					GameStart.Prepare(a_ctx);
 					g = Mo2Control.Open(a_ctx.Control.LaunchGame(InGame.Launcher(a_s), InGame.FreshGamePid(), a_ctx.Cancel), "the game");
 					a_ctx.Activity("shaders", $"{c.ShaderMod}: the game compiles the shader cache at its main menu");
@@ -1058,7 +1058,7 @@ public sealed class ShaderStep : IStep
 							said.Take(grown.Added);
 							text = said.TextWith(grown.Unfinished);
 						}
-						var n = Files.CountFiles(owCache);
+						var n = a_ctx.Mo2.CountWritten("ShaderCache");
 						// the shader mod must show it runs within a few minutes (it stands down beside a DLL it refuses).
 						// Shaders arriving in the cache ARE that sign: a log can be elsewhere (SKSE's log folder moved) or late - a
 						// player's run failed here with 101 shaders already written
@@ -1147,7 +1147,7 @@ public sealed class ShaderStep : IStep
 					if (a_ctx.BlockedBy == null && FasterArchives.Offered(logs, launched, a_ctx.Control.Started)) {
 						FasterArchives.Wait(a_ctx, "shaders", a_s, ++offers, launched);
 					} else {
-						GameEnded(a_ctx, a_s, c, ++restarts, Files.CountFiles(owCache));
+						GameEnded(a_ctx, a_s, c, ++restarts, a_ctx.Mo2.CountWritten("ShaderCache"));
 					}
 					total.Start();
 					a_ctx.Pause(TimeSpan.FromSeconds(5));
@@ -1162,7 +1162,7 @@ public sealed class ShaderStep : IStep
 				g?.Dispose();
 			}
 			InGame.CloseGame(a_ctx);
-			count = Files.CountFiles(owCache);
+			count = a_ctx.Mo2.CountWritten("ShaderCache");
 			if (readWhole != null && count == 0) {
 				// nothing to build: the cache the shader mod reads is whole. Its place is named; this step's output stays empty (an
 				// empty output is taken out of the mod list at the end of the run) and is never stamped as built

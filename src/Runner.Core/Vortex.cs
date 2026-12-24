@@ -666,6 +666,16 @@ public sealed partial class Vortex
 	static Dictionary<string, (long Length, DateTime At)> Stand(string a_data) =>
 		Files.Under(a_data).ToDictionary(f => Path.GetRelativePath(a_data, f.FullName), f => (f.Length, f.LastWriteTimeUtc), StringComparer.OrdinalIgnoreCase);
 
+	// What the start at work has written into a folder of Data so far, before it is collected. A folder that is joined to the overwrite
+	// has none: its files stand there at once
+	public IEnumerable<FileInfo> Written(string a_folder)
+	{
+		var data = DataOf(Read());
+		var dir = Path.Combine(data, a_folder);
+		return _before is not { } before || Joined(data, a_folder) || !Directory.Exists(dir) ? [] :
+			Files.Under(dir).Where(f => !IsVortexs(f.Name) && !(before.TryGetValue(Path.GetRelativePath(data, f.FullName), out var was) && was == (f.Length, f.LastWriteTimeUtc)));
+	}
+
 	// before a tool or the game starts: Data as it stands
 	public void Look()
 	{

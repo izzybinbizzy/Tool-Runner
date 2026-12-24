@@ -8450,6 +8450,32 @@ public static partial class Program
 	}
 
 	// the folder a shader mod writes its cache into is watched in the overwrite while the game runs, also across a second start
+	// a mod of the player's that holds a cache keeps the folder in Data from being joined: what the game adds beside it still counts
+	static void T_VortexCountsACacheBesideAModsOwn()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		Directory.CreateDirectory(Path.Combine(f.Mods, "His Cache", "ShaderCache"));
+		File.WriteAllText(Path.Combine(f.Mods, "His Cache", "ShaderCache", "old.bin"), "1");
+		v.Mods.Add(("His Cache", true));
+		v.Write();
+		var mo2 = Mo2Instance.Load(v.Exe, v.DataDir);
+		var (vortex, there) = (mo2.Vortex!, Path.Combine(v.GameData, "ShaderCache"));
+		vortex.Pull("Test");
+		vortex.Push("Test", RunLog.Null, CancellationToken.None);
+		vortex.Look();
+		Equal(0, mo2.CountWritten("ShaderCache"), "a mod's own file is none of the game's");
+		File.WriteAllText(Path.Combine(there, "new.bin"), "2");
+		var report = Path.Combine(v.GameData, "NetScriptFramework", "Crash", "Crash_2026_12_24_01-02-03.txt");
+		Directory.CreateDirectory(Path.GetDirectoryName(report)!);
+		File.WriteAllText(report, "it crashed");
+		Equal(1, mo2.CountWritten("ShaderCache"), "one the game wrote, while it runs");
+		Check(InGame.CrashNote([], [.. mo2.ToolWrites("")], DateTime.Now.AddMinutes(-1)).Contains(report, StringComparison.Ordinal), "a crash report the game has just left in Data is named");
+		vortex.Collect();
+		Equal(1, mo2.CountWritten("ShaderCache"), "and after it");
+		Equal("old.bin", string.Join(" ", Files.Under(there).Select(x => x.Name)), "the mod's own stays in Data");
+	}
+
 	static void T_VortexJoinsTheCacheFolderForAStart()
 	{
 		using var f = new FakeMo2();
@@ -14150,7 +14176,7 @@ public static partial class Program
 		var since = DateTime.Now.AddMinutes(-1);
 		var crash = Path.Combine(real, "crash-2026-11-10-12-03-27.log");
 		File.WriteAllText(crash, "x");
-		Check(InGame.CrashNote(folders, f.Overwrite, since).Contains(crash, StringComparison.Ordinal), "and a crash log written there is named");
+		Check(InGame.CrashNote(folders, [f.Overwrite], since).Contains(crash, StringComparison.Ordinal), "and a crash log written there is named");
 		setup.Root["skseLogs"] = Path.Combine(f.Root, "Named");
 		Check(InGame.LogFolders(setup, mo2).SequenceEqual([Path.Combine(f.Root, "Named")]), "a folder the setup names is the only one read");
 	}

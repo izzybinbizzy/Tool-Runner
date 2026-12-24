@@ -48,6 +48,10 @@ public sealed partial class Mo2Instance
 	public IEnumerable<string> ToolWrites(string a_rel) =>
 		Vortex == null ? [Path.Combine(OverwriteDir, a_rel)] : [Path.Combine(OverwriteDir, a_rel), Path.Combine(GameDir, "Data", a_rel)];
 
+	// how many files the game has put into a folder of Data since the step began (a mod of the player's that holds that folder too keeps
+	// Vortex's from standing in the overwrite at once)
+	public int CountWritten(string a_folder) => Files.CountFiles(Path.Combine(OverwriteDir, a_folder)) + (Vortex?.Written(a_folder).Count() ?? 0);
+
 	Mo2Instance(string a_exe, string a_ini, Dictionary<string, Dictionary<string, string>> a_sections)
 	{
 		Exe = a_exe;

@@ -158,19 +158,20 @@ public static partial class InGame
 	// overwrite), so the failure points at the cause instead of only saying the game went
 	public static StepFailedException GameClosed(RunContext a_ctx, string a_while) =>
 		// a game the run's watch ended under a box nobody could answer is named by that box, never as a close of its own
-		new(a_ctx.BlockedBy ?? $"the game closed {a_while}" + CrashNote(LogFolders(a_ctx.Setup, a_ctx.Mo2), a_ctx.Mo2.OverwriteDir, a_ctx.GameLaunched ?? a_ctx.Journal.Started) + LastBox(a_ctx));
+		new(a_ctx.BlockedBy ?? $"the game closed {a_while}" + CrashNote(LogFolders(a_ctx.Setup, a_ctx.Mo2), [.. a_ctx.Mo2.ToolWrites("")], a_ctx.GameLaunched ?? a_ctx.Journal.Started) + LastBox(a_ctx));
 
 	// what the game itself said in a box just before it went (a plugin that failed to load, a version it refuses)
 	public static string LastBox(RunContext a_ctx) =>
 		a_ctx.Boxes?.GameSaidWithin(TimeSpan.FromMinutes(2)) is { } said ? " - the last box it showed: " + said : "";
 
-	public static string CrashNote(string a_skseLogs, string a_overwrite, DateTime a_since) => CrashNote([a_skseLogs], a_overwrite, a_since);
+	public static string CrashNote(string a_skseLogs, string a_overwrite, DateTime a_since) => CrashNote([a_skseLogs], [a_overwrite], a_since);
 
-	public static string CrashNote(IReadOnlyList<string> a_logFolders, string a_overwrite, DateTime a_since) =>
-		CrashReports(a_logFolders, a_overwrite, a_since) is { Count: > 0 } logs ? $" - it crashed; its crash report: {string.Join(" and ", logs)}" :
+	// a_written: where the game writes the files of its Data folder (the overwrite; with Vortex, Data itself too)
+	public static string CrashNote(IReadOnlyList<string> a_logFolders, IReadOnlyList<string> a_written, DateTime a_since) =>
+		CrashReports(a_logFolders, a_written, a_since) is { Count: > 0 } logs ? $" - it crashed; its crash report: {string.Join(" and ", logs)}" :
 			" - no crash report was written (a crash logger such as Crash Logger SSE names the cause of the next one)";
 
-	public static string? CrashLog(string a_skseLogs, string a_overwrite, DateTime a_since) => CrashReports([a_skseLogs], a_overwrite, a_since).FirstOrDefault();
+	public static string? CrashLog(string a_skseLogs, string a_overwrite, DateTime a_since) => CrashReports([a_skseLogs], [a_overwrite], a_since).FirstOrDefault();
 
 	// A crash logger's own report file, by its name (a dump or a helper's log beside it is not the report a player reads). A
 	// report carries its time in its name ("crash-2026-11-07-23-07-14.log"); the logger's own plugin log ("CrashLogger.log",
@@ -181,7 +182,7 @@ public static partial class InGame
 	private static partial Regex CrashReportName();
 
 	// every crash report written since a_since, newest first - one per crash logger that wrote one
-	public static List<string> CrashReports(IReadOnlyList<string> a_logFolders, string a_overwrite, DateTime a_since)
+	public static List<string> CrashReports(IReadOnlyList<string> a_logFolders, IReadOnlyList<string> a_written, DateTime a_since)
 	{
 		var found = new List<FileInfo>();
 		var since = a_since.ToUniversalTime();
@@ -198,8 +199,10 @@ public static partial class InGame
 			Look(logs, "crash*.log", SearchOption.AllDirectories);
 			Look(logs, "SkyrimDiag_Crash_*_SkyrimDiagReport.txt", SearchOption.AllDirectories);
 		}
-		Look(Path.Combine(a_overwrite, "NetScriptFramework", "Crash"), "Crash*.txt", SearchOption.TopDirectoryOnly);
-		Look(Path.Combine(a_overwrite, "SKSE", "Plugins"), "SkyrimDiag_Crash_*_SkyrimDiagReport.txt", SearchOption.AllDirectories);
+		foreach (var data in a_written) {
+			Look(Path.Combine(data, "NetScriptFramework", "Crash"), "Crash*.txt", SearchOption.TopDirectoryOnly);
+			Look(Path.Combine(data, "SKSE", "Plugins"), "SkyrimDiag_Crash_*_SkyrimDiagReport.txt", SearchOption.AllDirectories);
+		}
 		return found.OrderByDescending(f => f.LastWriteTimeUtc).Select(f => f.FullName).Distinct(StringComparer.OrdinalIgnoreCase)
 			.GroupBy(f => Path.GetFileName(f).StartsWith("SkyrimDiag", StringComparison.OrdinalIgnoreCase) ? "t" : Path.GetExtension(f).ToLowerInvariant()).Select(g => g.First()).ToList();
 	}
@@ -220,6 +223,9 @@ public static partial class InGame
 
 	// a compile runs: a "remaining=N" line (N > 0) in the last 5 minutes, or Open Shaders' "started" with no "completed" after it,
 	// or a shader landed in overwrite\ShaderCache in the last 2 minutes (the signal that survives a log's rename or re-stamp)
+	static bool CompilingNow(RunContext a_ctx, IReadOnlyList<string> a_logFolders, DateTime a_since) => Compiling(a_logFolders, a_ctx.Mo2.OverwriteDir, a_since) ||
+		a_ctx.Mo2.Vortex?.Written("ShaderCache").Any(f => DateTime.UtcNow - f.LastWriteTimeUtc < TimeSpan.FromSeconds(120)) == true;
+
 	public static bool Compiling(string a_logFolder, string a_overwrite, DateTime a_since) => Compiling([a_logFolder], a_overwrite, a_since);
 
 	public static bool Compiling(IReadOnlyList<string> a_logFolders, string a_overwrite, DateTime a_since)
@@ -1172,7 +1178,7 @@ public static partial class InGame
 			}
 			a_ctx.Pause(TimeSpan.FromSeconds(3));
 			// a compile that started under the load is never cut off - the load clock waits while one runs
-			if (t.Elapsed > limit - TimeSpan.FromMinutes(1) && Compiling(LogFolders(a_ctx.Setup, a_ctx.Mo2), a_ctx.Mo2.OverwriteDir, started)) {
+			if (t.Elapsed > limit - TimeSpan.FromMinutes(1) && CompilingNow(a_ctx, LogFolders(a_ctx.Setup, a_ctx.Mo2), started)) {
 				a_ctx.Log.Detail("shaders still compiling under the load - waiting for them");
 				// counted as a compile at this start too (the final save reports a stale cache)
 				compiled = true;
@@ -1312,7 +1318,7 @@ public static partial class InGame
 				a_ctx.Pause(TimeSpan.FromSeconds(5));
 				continue;
 			}
-			var compiling = Compiling(logs, a_ctx.Mo2.OverwriteDir, a_since);
+			var compiling = CompilingNow(a_ctx, logs, a_since);
 			if (!seen && !compiling && BootPassOverIn(logs, a_since)) {
 				passOverSince ??= sw.Elapsed;
 				if (sw.Elapsed - passOverSince >= TimeSpan.FromSeconds(30)) {
@@ -1412,6 +1418,8 @@ public static partial class InGame
 	{
 		using var g = Game(a_ctx);
 		if (g == null) {
+			// (it ended by itself: what it wrote is collected all the same)
+			a_ctx.Control.ToolEnded();
 			return;
 		}
 		// through the process in hand (this run's very game, found by its number and start time): never by its number alone
