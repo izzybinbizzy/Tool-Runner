@@ -58,10 +58,11 @@ jobs:
   # Linux: the starter against made-up homes, the download for Linux built and started under Wine; on request every offline test there too
   linux:
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     env:
       EnableWindowsTargeting: true
       WINEDEBUG: -all
-      WINEDLLOVERRIDES: winemenubuilder.exe=d;mscoree=;mshtml=
+      WINEDLLOVERRIDES: winemenubuilder.exe=d;mshtml=
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -83,7 +84,8 @@ jobs:
         run: |
           export WINEPREFIX="$RUNNER_TEMP/prefix" DISPLAY=:9
           Xvfb :9 -screen 0 1920x1200x24 &
-          wine wineboot -i
+          # (mscoree off here alone, against Wine's question about Mono: an unpacked .NET program does not start without it)
+          WINEDLLOVERRIDES="$WINEDLLOVERRIDES;mscoree=" wine wineboot -i
           TOOL_RUNNER_PREFIX="$WINEPREFIX" TOOL_RUNNER_WINE="$(command -v wine)" bash publish/tool-runner.sh catalog --json > catalog.json
           python3 -c "import json; print(len(json.load(open('catalog.json', encoding='utf-8-sig'))), 'entries')"
       - name: Offline tests under Wine
