@@ -838,6 +838,20 @@ public sealed class SynthesisStep : IStep
 		return a_now - a_since.Value >= TimeSpan.FromSeconds(30);
 	}
 
+	// Synthesis builds its patchers with Microsoft's .NET SDK. With none, its window shows a page for that alone, there for a
+	// moment too while it still asks which one is installed, so only one that stays counts. One that is too old passes that page
+	// (it takes any from 5 on), and the build of a patcher made for a newer .NET fails (its 0.37 builds for .NET 11): that is
+	// told on the patcher, from 0.36 as ".NET SDK Out of Date", else in the compiler's own words. What is missing, or null
+	public static string? NoSdk(string a_window)
+	{
+		const string Says = "Synthesis finds no .NET SDK it can build its patchers with";
+		if (Regex.IsMatch(a_window, @"\.NET SDK Out of Date|current \.NET SDK does not support targeting")) {
+			var target = Regex.Match(a_window, @"(?:Targeted: |does not support targeting )\.NET(?: Core)?\s+(?<v>\d+(?:\.\d+)*)");
+			return Says + (target.Success ? $" (one of them is made for .NET {target.Groups["v"].Value}, newer than the SDK on this PC)" : " (the one on this PC is too old)");
+		}
+		return Regex.IsMatch(a_window, "Desired SDK not found|Install DotNet SDK") ? Says : null;
+	}
+
 	static void Build(RunContext a_ctx, StepSettings a_s, string a_image, string a_exe)
 	{
 		StepKit.CloseTool(a_ctx, a_image);
@@ -858,8 +872,13 @@ public sealed class SynthesisStep : IStep
 					return;
 				}
 				var preparing = txt.Contains("Preparing", StringComparison.Ordinal);
-				var blocked = !preparing && Regex.IsMatch(txt, "Blocking Error", RegexOptions.IgnoreCase);
-				if (StillBlocked(ref blockedSince, blocked, DateTime.UtcNow) || (!preparing && Regex.IsMatch(txt, "failed", RegexOptions.IgnoreCase))) {
+				var noSdk = NoSdk(txt);
+				var blocked = noSdk != null || (!preparing && Regex.IsMatch(txt, "Blocking Error", RegexOptions.IgnoreCase));
+				var stays = StillBlocked(ref blockedSince, blocked, DateTime.UtcNow);
+				if (stays && noSdk != null) {
+					throw new StepFailedException(noSdk);
+				}
+				if (stays || (!preparing && Regex.IsMatch(txt, "failed", RegexOptions.IgnoreCase))) {
 					throw new StepFailedException("Synthesis could not build its patchers: " + (txt.Length > 300 ? txt[^300..] : txt));
 				}
 				a_ctx.Pause(TimeSpan.FromSeconds(3));

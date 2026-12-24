@@ -1756,4 +1756,20 @@ public static partial class Program
 		Check(why?.Contains(@"D:\Игры\Skyrim", StringComparison.Ordinal) == true && RunnerErrors.Find(why)?.Code == "TR-331", "the game's folder: " + why);
 		Equal(null, StepKit.HelperFails(odd, @"D:\Инструменты\t.exe", @"D:\Инструменты", "D:\\Игры"), "a tool outside the mods needs no helper");
 	}
+
+	// Synthesis's page for a missing .NET SDK is told as what it is (its words, 0.36 and 0.37)
+	static void T_SynthesisWithoutAnSdkSaysSo()
+	{
+		const string None = "Synthesis Install DotNet SDK While the app can open with the DotNet Runtime, it also needs the SDK to be able to function. Download SDK Troubleshoot FAQ";
+		var none = SynthesisStep.NoSdk(None);
+		Equal("Synthesis finds no .NET SDK it can build its patchers with", none, "none there");
+		Equal("TR-439", RunnerErrors.Find(none!)?.Code, "with its own advice");
+		const string Old = "Synthesis finds no .NET SDK it can build its patchers with (one of them is made for .NET 11.0, newer than the SDK on this PC)";
+		Equal(Old, SynthesisStep.NoSdk("My Patcher .NET SDK Out of Date Targeted: .NET 11.0 Download Installed SDKs: 10.0.100"), "too old a one, on its own page");
+		const string Compiler = "error NETSDK1045: The current .NET SDK does not support targeting .NET 11.0.  Either target .NET 10.0 or lower, or use a version of the .NET SDK that supports .NET 11.0.";
+		Equal(Old, SynthesisStep.NoSdk("My Patcher failed " + Compiler), "and in the compiler's words");
+		Equal("TR-439", RunnerErrors.Find("Synthesis: its patcher \"My Patcher\" failed: " + Compiler + " - it wrote no plugin")?.Code, "in its log at the run too");
+		Check(SynthesisStep.NoSdk("Blocking Error DotNet SDK: Desired SDK not found") != null, "the line at the foot of its window");
+		Check(SynthesisStep.NoSdk("Synthesis Building complete") == null && SynthesisStep.NoSdk("Blocking Error No enabled groups to run") == null, "anything else is not it");
+	}
 }
