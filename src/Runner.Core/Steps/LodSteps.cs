@@ -491,7 +491,7 @@ public static class Cli
 	public static (int Code, string Text) Run(RunContext a_ctx, string a_step, string a_exe, IEnumerable<string> a_args, TimeSpan a_deadline, string a_outFile)
 	{
 		var psi = new ProcessStartInfo(a_exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
-			RedirectStandardInput = true, WorkingDirectory = Path.GetDirectoryName(a_exe)! };
+			RedirectStandardInput = true, WorkingDirectory = Path.GetDirectoryName(a_exe)!, StandardOutputEncoding = System.Text.Encoding.Latin1, StandardErrorEncoding = System.Text.Encoding.Latin1 };
 		foreach (var a in a_args) {
 			psi.ArgumentList.Add(a);
 		}
@@ -514,21 +514,24 @@ public static class Cli
 		var outEnd = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		var errEnd = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		// the output arrives on other threads: kept here, shown by the run's own thread (the run record is not thread-safe)
-		void Add(string? a_line, TaskCompletionSource a_end)
+		void Add(string? a_bytes, TaskCompletionSource a_end)
 		{
-			if (a_line == null) {
+			if (a_bytes == null) {
 				a_end.TrySetResult();
 				return;
 			}
+			// (each line as the bytes it came in, a letter to a byte, then read as any tool's file is: by itself .NET takes them for the
+			// console's code page, and a run started in a console showed a path with an "ö" in it as one nobody has)
+			var line = Files.DecodeText(System.Text.Encoding.Latin1.GetBytes(a_bytes));
 			lock (tail) {
-				tail.Enqueue(a_line);
+				tail.Enqueue(line);
 				if (tail.Count > TailLines) {
 					tail.Dequeue();
 				}
-				latest = a_line;
+				latest = line;
 				try {
 					if (!closed) {
-						kept?.WriteLine(a_line);
+						kept?.WriteLine(line);
 					}
 				} catch (Exception e) when (e is IOException or ObjectDisposedException) {
 					// a disk that stopped taking it: the lines held here are what is left
@@ -930,7 +933,7 @@ public sealed class EasyLodStep : IStep
 
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
-		if (a_s.Str("exe") is not { Length: > 0 } exe || !File.Exists(exe)) yield return new Issue(Key, true, "EasyLod's program (lodlite_cli.exe) is not found (set it in Settings > Steps: Program)");
+		if (EasyLod.Program(a_c.Mo2, a_s.Str("exe")) == null) yield return new Issue(Key, true, "EasyLod's program (lodlite_cli.exe) is not found (set it in Settings > Steps: Program)");
 		if (a_s.OutputMod is not { } mod) {
 			yield return new Issue(Key, true, "no output mod is set");
 			yield break;
@@ -962,7 +965,8 @@ public sealed class EasyLodStep : IStep
 				a_ctx.Activity(Key, "copying the old output, so only what changed is built again");
 				Files.CopyTree(park.To, dir, a_ctx.Cancel);
 			}
-			var (code, text) = Cli.Run(a_ctx, Key, a_s.Req("exe"), args, a_s.Deadline(120), printed);
+			var exe = EasyLod.Program(a_ctx.Mo2, a_s.Str("exe")) ?? throw new StepFailedException("EasyLod's program (lodlite_cli.exe) is not found (set it in Settings > Steps: Program)");
+			var (code, text) = Cli.Run(a_ctx, Key, exe, args, a_s.Deadline(120), printed);
 			// (all it printed is in that file; the last lines alone where it could not be kept)
 			went = EasyLod.Read(File.Exists(printed) ? Files.ReadSharedText(printed).Split('\n').Select(l => l.TrimEnd('\r')) : text.Split(Environment.NewLine));
 			if (code != 0) {

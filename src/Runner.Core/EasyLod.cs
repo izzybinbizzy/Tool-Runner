@@ -19,6 +19,10 @@ public static class EasyLod
 	// its program, which comes inside its Mod Organizer plugin (null: it is not installed)
 	public static string? Program(Mo2Instance a_mo2) => Path.Combine(Folder(a_mo2), ProgramFile) is var exe && File.Exists(exe) ? exe : null;
 
+	// The program a step starts: the setup's, or where that one is gone the one in this Mod Organizer's plugin, which is the same (Mod
+	// Organizer was moved, its drive got another letter, the setup came from another PC). Null: there is neither
+	public static string? Program(Mo2Instance a_mo2, string? a_set) => a_set is { Length: > 0 } && File.Exists(a_set) ? a_set : Program(a_mo2);
+
 	// its plugin is there and not switched off in Mod Organizer: it looks at the LOD before every start of the game
 	public static bool Watches(Mo2Instance a_mo2) => File.Exists(Path.Combine(Folder(a_mo2), "__init__.py")) && a_mo2.PluginOn(Plugin);
 

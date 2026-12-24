@@ -231,7 +231,8 @@ public static partial class Files
 
 	public static void Copy(string a_src, string a_dst, bool a_overwrite = false) => Retry(() => Over(a_dst, a_overwrite, () => File.Copy(a_src, a_dst, a_overwrite)));
 
-	// all a folder holds copied into another, each file with its time (a link in it is passed over: what it points at is not the folder's)
+	// All a folder holds copied into another, for a tool to work on: each file with its time, and open to be written over whatever
+	// mark the one it is a copy of has (a link in it is passed over: what it points at is not the folder's)
 	public static void CopyTree(string a_from, string a_to, CancellationToken a_ct)
 	{
 		Directory.CreateDirectory(a_to);
@@ -243,7 +244,11 @@ public static partial class Files
 			if (e is DirectoryInfo) {
 				CopyTree(e.FullName, Path.Combine(a_to, e.Name), a_ct);
 			} else {
-				Copy(e.FullName, Path.Combine(a_to, e.Name));
+				var to = Path.Combine(a_to, e.Name);
+				Copy(e.FullName, to);
+				if (e.Attributes.HasFlag(FileAttributes.ReadOnly)) {
+					File.SetAttributes(to, e.Attributes & ~FileAttributes.ReadOnly);
+				}
 			}
 		}
 	}

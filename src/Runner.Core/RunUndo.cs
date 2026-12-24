@@ -65,6 +65,8 @@ public static class RunUndo
 					// a zip keeps a time to two seconds: the exact one rides in the entry's comment, so an undo brings the file back
 					// with the time it had (a compare after an undo read two mods as a second or two newer)
 					entry.Comment = File.GetLastWriteTimeUtc(file).Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+					// (and so do the marks Windows keeps with a file: one the player had locked came back open to any tool)
+					entry.ExternalAttributes = (int)(File.GetAttributes(file) & Marks);
 					using var from = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, block.Length, FileOptions.SequentialScan);
 					using var to = entry.Open();
 					int n;
@@ -136,6 +138,8 @@ public static class RunUndo
 		}
 	}
 
+	const FileAttributes Marks = FileAttributes.ReadOnly | FileAttributes.Hidden;
+
 	// the zip back into its folder, for an undo; nothing outside that folder is ever written
 	public static void Unpack(string a_backup)
 	{
@@ -144,15 +148,27 @@ public static class RunUndo
 			return;
 		}
 		var into = Path.Combine(a_backup, OutputsFolder);
+		// (one cut off part way left files there already, some of them marked: they are written over)
+		if (Directory.Exists(into)) {
+			foreach (var f in Files.Under(into).Where(f => (f.Attributes & Marks) != 0)) {
+				f.Attributes &= ~Marks;
+			}
+		}
 		ZipFile.ExtractToDirectory(zip, into, true);
 		// each file's exact time, where its entry carries one (a zip packed before it carries none: its two-second time stays)
 		using (var z = ZipFile.OpenRead(zip)) {
 			var root = Path.GetFullPath(into).TrimEnd('\\') + "\\";
 			foreach (var e in z.Entries.Where(e => !e.FullName.EndsWith('/'))) {
+				var file = Path.GetFullPath(Path.Combine(into, e.FullName));
+				if (!file.StartsWith(root, StringComparison.OrdinalIgnoreCase) || !File.Exists(file)) {
+					continue;
+				}
 				if (long.TryParse(e.Comment, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var ticks) &&
-				    ticks >= DateTime.MinValue.Ticks && ticks <= DateTime.MaxValue.Ticks &&
-				    Path.GetFullPath(Path.Combine(into, e.FullName)) is var file && file.StartsWith(root, StringComparison.OrdinalIgnoreCase) && File.Exists(file)) {
+				    ticks >= DateTime.MinValue.Ticks && ticks <= DateTime.MaxValue.Ticks) {
 					File.SetLastWriteTimeUtc(file, new DateTime(ticks, DateTimeKind.Utc));
+				}
+				if (((FileAttributes)e.ExternalAttributes & Marks) is var marks && marks != 0) {
+					File.SetAttributes(file, File.GetAttributes(file) | marks);
 				}
 			}
 		}

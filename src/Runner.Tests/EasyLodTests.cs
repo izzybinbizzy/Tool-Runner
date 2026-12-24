@@ -27,6 +27,17 @@ public static partial class Program
 		Directory.CreateDirectory(own);
 		File.AppendAllText(Path.Combine(own, "output"), "");
 		File.WriteAllText(Path.Combine(own, "told.txt"), string.Join("|", a_args));
+		if (After("--sleep") is { Length: > 0 } ms) {
+			File.WriteAllText(Path.Combine(outDir, "half made.bto"), "half");
+			Thread.Sleep(int.Parse(ms, System.Globalization.CultureInfo.InvariantCulture));
+		}
+		if (After("--says") is { Length: > 0 } how) {
+			// (as the real one says what it met: most of it in UTF-8, a path Windows' own functions gave it in the PC's code page)
+			using var err = Console.OpenStandardError();
+			var said = "error: cannot open D:\\Mödding\\Broken.bsa";
+			err.Write([.. how == "utf8" ? System.Text.Encoding.UTF8.GetBytes(said) : System.Text.Encoding.Latin1.GetBytes(said), (byte)'\n']);
+			return 2;
+		}
 		if (After("--fail") is { Length: > 0 } why) {
 			File.WriteAllText(Path.Combine(outDir, "half made.bto"), "half");
 			Console.Error.WriteLine("error: " + why);
@@ -171,6 +182,99 @@ public static partial class Program
 		Check(File.Exists(Chunk(outDir, "Tamriel")) && !File.Exists(Path.Combine(outDir, "someone's.nif")) && File.Exists(Path.Combine(clean.Journal.Parked.Single().To, "someone's.nif")), "it starts in an empty mod, the old files in the backup");
 	}
 
+	// a whole run of the step alone, whatever goes wrong in it: the old output is back file for file, and an undo brings it back too
+	static void T_EasyLodsOldOutputComesBackWhole()
+	{
+		using var f = new FakeMo2();
+		AddEasyLod(f);
+		var standIn = Path.Combine(AppContext.BaseDirectory, Path.GetFileNameWithoutExtension(typeof(Program).Assembly.Location) + ".exe");
+		var mod = EasyLod.UsualOutput;
+		var outDir = Path.Combine(f.Mods, mod);
+		void Settings(params string[] a_extra) => f.WriteSetup(("easylod", new JsonObject { ["exe"] = standIn, ["output_mod"] = mod, ["min_files"] = 3,
+			["extra_args"] = new JsonArray([.. a_extra.Select(a => (JsonNode)JsonValue.Create(a)!)]) }));
+		RunOutcome Go(params string[] a_extra)
+		{
+			Settings(a_extra);
+			return Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		}
+		SortedDictionary<string, string> Whole() => new(new DirectoryInfo(outDir).EnumerateFiles("*", SearchOption.AllDirectories)
+			.ToDictionary(x => Path.GetRelativePath(outDir, x.FullName), x => $"{File.ReadAllText(x.FullName)} {x.LastWriteTimeUtc:O} {x.IsReadOnly}"), StringComparer.Ordinal);
+		void Same(SortedDictionary<string, string> a_was, string a_when)
+		{
+			var now = Whole();
+			var off = a_was.Keys.Union(now.Keys).Where(k => a_was.GetValueOrDefault(k) != now.GetValueOrDefault(k)).Take(5).Select(k => $"{k}: {a_was.GetValueOrDefault(k)} -> {now.GetValueOrDefault(k)}");
+			Equal("", string.Join("; ", off), a_when);
+		}
+		var first = Go();
+		Check(first.State == RunState.Finished && ProfileOf(f).IsOn(mod), "a run into a mod that was not there: " + first.Verdict);
+
+		// what a player's folder can hold: read-only files (its own marker among them), an empty file, a deep and a long name
+		File.SetAttributes(Path.Combine(outDir, "lodlite", "output"), FileAttributes.ReadOnly);
+		var deep = Path.Combine([outDir, "textures", .. Enumerable.Repeat("a folder with a long name of its own", 7)]);
+		Directory.CreateDirectory(deep);
+		File.WriteAllText(Path.Combine(deep, "Größe – ж.dds"), "far down");
+		File.WriteAllText(Path.Combine(outDir, "empty.bin"), "");
+		for (var n = 0; n < 600; ++n) {
+			File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(outDir, "textures", "terrain", (n / 50).ToString(System.Globalization.CultureInfo.InvariantCulture))).FullName, n + ".dds"), "tile " + n);
+		}
+		var was = Whole();
+		Check(deep.Length > 260, "(a path longer than Windows' old limit)");
+
+		var failed = Go("--fail", "cannot read archive Broken.bsa");
+		Check(failed.State == RunState.Failed && failed.Verdict.Contains("Broken.bsa", StringComparison.Ordinal), "it failed: " + failed.Verdict);
+		Same(was, "after a failure");
+		Check(ProfileOf(f).IsOn(mod), "and on as before");
+
+		// a Stop while the old output is copied, and one while the program works
+		foreach (var (when, extra) in new[] { ("copied", Array.Empty<string>()), ("built on", ["--sleep", "20000"]) }) {
+			using var over = new CancellationTokenSource();
+			var stopper = Task.Run(() => {
+				var before = Directory.Exists(Runner.RunsDir(f.Data)) ? Directory.GetDirectories(Runner.RunsDir(f.Data)).Length : 0;
+				while (!over.IsCancellationRequested) {
+					if (Directory.GetDirectories(Runner.RunsDir(f.Data)) is var runs && runs.Length > before && Directory.Exists(outDir) &&
+					    (when == "copied" ? Directory.Exists(Path.Combine(outDir, "textures")) : File.Exists(Path.Combine(outDir, "half made.bto")))) {
+						Commands.Send(runs.Order(StringComparer.Ordinal).Last(), "stop");
+						return;
+					}
+					Thread.Sleep(2);
+				}
+			});
+			var stopped = Go(extra);
+			over.Cancel();
+			stopper.Wait();
+			// (a small copy can be over, and the program with it, before the Stop is heard)
+			Check(stopped.State == RunState.Stopped || when == "copied" && stopped.State == RunState.Finished, $"stopped while it is {when}: {stopped.State} {stopped.Verdict}");
+			if (stopped.State == RunState.Stopped) {
+				Same(was, "after a Stop while it is " + when);
+			} else {
+				Check(Runner.Undo(Journal.Load(stopped.Folder!)).State != RunState.Failed, "(undone)");
+				Same(was, "after an undo");
+			}
+			Check(!Directory.GetDirectories(f.Mods).Any(d => Path.GetFileName(d).Contains("going back", StringComparison.Ordinal)), "no folder of the put-back's own left");
+		}
+
+		// a run that finishes over read-only files, then undone
+		var again = Go();
+		Check(again.State == RunState.Finished, "a read-only file in the old output stops nothing: " + again.Verdict);
+		Check(File.Exists(Path.Combine(deep, "Größe – ж.dds")) && File.Exists(Path.Combine(outDir, "empty.bin")), "all of it is there to go on from");
+		var undone = Runner.Undo(Journal.Load(again.Folder!));
+		Check(undone.State != RunState.Failed, "undone: " + undone.Verdict);
+		Same(was, "after an undo");
+
+		// the mod's folder taken away by hand, its line still in the list
+		foreach (var x in new DirectoryInfo(outDir).EnumerateFiles("*", SearchOption.AllDirectories)) {
+			x.IsReadOnly = false;
+		}
+		Directory.Delete(outDir, true);
+		var fresh = Go();
+		Check(fresh.State == RunState.Finished && File.Exists(Path.Combine(outDir, "lodlite", "output")), "a mod whose folder is gone is built from nothing: " + fresh.Verdict);
+
+		foreach (var how in new[] { "utf8", "own code page" }) {
+			var said = Go("--says", how);
+			Check(said.Verdict.Contains(@"D:\Mödding\Broken.bsa", StringComparison.Ordinal), $"what it says in {how} is read as it is meant: {said.Verdict}");
+		}
+	}
+
 	static void T_EasyLodsFailuresAreSaid()
 	{
 		using var f = new FakeMo2();
@@ -223,6 +327,16 @@ public static partial class Program
 		Equal(0, Said(Into(EasyLod.UsualOutput)).Count, "nothing to say once it is");
 		Equal("TR-337,TR-337", Codes(Said(Into(EasyLod.UsualOutput), "dyndolod", "anvillod")), "never beside a tool that makes the same LOD");
 		Check(Said(Into(EasyLod.UsualOutput), "xlodgen", "texgen") is var two && Codes(two) == "" && two.Any(i => i.Text.Contains("xLODGen and TexGen", StringComparison.Ordinal)), "a tool whose work it covers is told of");
+
+		// a program that is no longer where the setup has it (Mod Organizer moved, its drive has another letter, a setup from another PC):
+		// the one in this Mod Organizer's plugin is the same program
+		foreach (var stale in new[] { @"X:\old place\plugins\lodlite\lodlite_cli.exe", "", null }) {
+			var o = new JsonObject { ["output_mod"] = EasyLod.UsualOutput };
+			if (stale != null) {
+				o["exe"] = stale;
+			}
+			Equal("", Codes(Said(o)), "the plugin's own program stands in for " + (stale ?? "none"));
+		}
 
 		// the plugin's own settings, and the plugin switched off
 		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
