@@ -224,7 +224,33 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// this setup's Mod Organizer (its exe); one whose path cannot be read (started as administrator) is counted apart
 	public List<int> Pids() => Mo2Processes(false);
 
-	public List<int> Unreadable() => Mo2Processes(true);
+	List<int> Unreadable() => Mo2Processes(true);
+
+	public List<int> StaysUnreadable() => StaysUnreadable(Unreadable, Unread, TimeSpan.FromSeconds(3));
+
+	// (what was found to stay unreadable, so the next look does not wait for it again)
+	static readonly HashSet<int> Unread = [];
+
+	// A program that is just starting, or ending, does not tell where it is either: only one that stays so is told as one Windows
+	// will not let this program read
+	public static List<int> StaysUnreadable(Func<List<int>> a_look, HashSet<int> a_known, TimeSpan a_for)
+	{
+		var now = a_look();
+		lock (a_known) {
+			a_known.IntersectWith(now);
+			if (now.All(a_known.Contains)) {
+				return now;
+			}
+		}
+		for (var sw = Stopwatch.StartNew(); now.Count > 0 && sw.Elapsed < a_for;) {
+			Thread.Sleep(100);
+			now = [.. a_look().Intersect(now)];
+		}
+		lock (a_known) {
+			a_known.UnionWith(now);
+		}
+		return now;
+	}
 
 	List<int> Mo2Processes(bool a_unreadable)
 	{
@@ -1159,7 +1185,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 					break;
 				}
 			}
-			if (Unreadable().Count > 0) {
+			if (StaysUnreadable().Count > 0) {
 				throw new Mo2BusyException("a Mod Organizer runs that this program cannot read (started as administrator?) - close it yourself, then start again");
 			}
 		}

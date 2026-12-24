@@ -1733,6 +1733,19 @@ public static partial class Program
 		Equal(null, AcmosStep.AcmosRoads(Path.Combine(f.Root, "none.ini")), "no file, no choice");
 	}
 
+	// Windows tells where a program is only a moment after it began: no Mod Organizer the player opened just now was started as administrator
+	static void T_AModOrganizerThatIsJustStartingIsReadable()
+	{
+		var (looks, known) = (0, new HashSet<int>());
+		Equal(0, Mo2Control.StaysUnreadable(() => ++looks < 4 ? [7] : [], known, TimeSpan.FromSeconds(3)).Count, "one that reads a moment later");
+		Equal(7, Mo2Control.StaysUnreadable(() => [7], known, TimeSpan.FromMilliseconds(300)).Single(), "one that stays unreadable");
+		var clock = Stopwatch.StartNew();
+		Equal(7, Mo2Control.StaysUnreadable(() => [7], known, TimeSpan.FromSeconds(9)).Single(), "is told at once the next time");
+		Check(clock.Elapsed < TimeSpan.FromSeconds(3), "with no wait: " + clock.Elapsed);
+		looks = 0;
+		Equal(0, Mo2Control.StaysUnreadable(() => [100 + ++looks], known, TimeSpan.FromSeconds(1)).Count, "nor one that ends while others begin");
+	}
+
 	// the player's own Mod Organizer, open at Start with "keep it open" on, is the run's from then on - never waited for
 	static void T_AModOrganizerHeldAtStartIsTheRuns()
 	{
@@ -1770,7 +1783,8 @@ public static partial class Program
 			Check(c.HeldOpen && clock.Elapsed < TimeSpan.FromSeconds(15), "the next close goes by it too, with nothing asked: " + clock.Elapsed);
 			using var later = Open();
 			try {
-				Check(c.TheirMo2().SequenceEqual([later.Id]), "one the player opens later is theirs");
+				// (Windows tells where a program is only a moment after it began)
+				Soon(() => c.TheirMo2().SequenceEqual([later.Id]) ? "" : null, "one the player opens later is theirs");
 			} finally {
 				later.Kill();
 				later.WaitForExit();

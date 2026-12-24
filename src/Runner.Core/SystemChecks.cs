@@ -144,7 +144,7 @@ public static partial class SystemChecks
 
 	// a Mod Organizer that runs but whose program path this process cannot read (started as administrator, or by another user):
 	// the runner can neither tell it from its own nor close it, so it stops the run like one of its own run as administrator
-	public static Func<Mo2Instance, bool> Mo2Unreadable { get; set; } = a_mo2 => new Mo2Control(a_mo2, "", RunLog.Null).Unreadable().Count > 0;
+	public static Func<Mo2Instance, bool> Mo2Unreadable { get; set; } = a_mo2 => new Mo2Control(a_mo2, "", RunLog.Null).StaysUnreadable().Count > 0;
 
 	public const string UnreadableText = "a Mod Organizer runs that the runner cannot read";
 
