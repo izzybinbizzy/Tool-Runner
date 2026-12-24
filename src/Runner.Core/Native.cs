@@ -438,12 +438,16 @@ public static partial class Procs
 		}
 	}
 
+	// a time as Windows keeps it; null for a number that is none (a process on its way out can carry one, and the run in hand must
+	// not end on it)
+	public static DateTime? Stamp(long a_time) => a_time > 0 && a_time <= DateTime.MaxValue.ToFileTimeUtc() ? DateTime.FromFileTimeUtc(a_time) : null;
+
 	// a process held open with its start time read through the hold (null: gone, ended, or closed to this user)
 	static (DateTime Started, IDisposable Hold)? Hold(int a_pid)
 	{
 		var h = new Microsoft.Win32.SafeHandles.SafeProcessHandle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, false, (uint)a_pid), true);
-		if (!h.IsInvalid && WaitForSingleObject(h.DangerousGetHandle(), 0) != 0 && GetProcessTimes(h.DangerousGetHandle(), out var created, out _, out _, out _)) {
-			return (DateTime.FromFileTimeUtc(created), h);
+		if (!h.IsInvalid && WaitForSingleObject(h.DangerousGetHandle(), 0) != 0 && GetProcessTimes(h.DangerousGetHandle(), out var created, out _, out _, out _) && Stamp(created) is { } at) {
+			return (at, h);
 		}
 		h.Dispose();
 		return null;
@@ -538,7 +542,7 @@ public static partial class Procs
 			using var p = Process.GetProcessById(a_root);
 			// (the handle is taken here and kept by the object: what follows speaks of this one process, whatever becomes of its number)
 			// (its start read off that handle, in UTC as StartTime reads it)
-			if (p.HasExited || !GetProcessTimes(p.SafeHandle.DangerousGetHandle(), out var created, out _, out _, out _) || DateTime.FromFileTimeUtc(created) != a_startedUtc) {
+			if (p.HasExited || !GetProcessTimes(p.SafeHandle.DangerousGetHandle(), out var created, out _, out _, out _) || Stamp(created) != a_startedUtc) {
 				return false;
 			}
 			p.Kill(a_tree);
@@ -566,7 +570,7 @@ public static partial class Procs
 		}
 		try {
 			// (a process that ended stays openable while anyone holds a handle to it: its handle is signalled)
-			return WaitForSingleObject(h, 0) != 0 && GetProcessTimes(h, out var created, out _, out _, out _) ? DateTime.FromFileTimeUtc(created) : null;
+			return WaitForSingleObject(h, 0) != 0 && GetProcessTimes(h, out var created, out _, out _, out _) ? Stamp(created) : null;
 		} finally {
 			CloseHandle(h);
 		}
@@ -584,7 +588,7 @@ public static partial class Procs
 	public static IDisposable? Pin(int a_pid, DateTime a_startedUtc)
 	{
 		var pin = new Microsoft.Win32.SafeHandles.SafeProcessHandle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, false, (uint)a_pid), true);
-		if (!pin.IsInvalid && GetProcessTimes(pin.DangerousGetHandle(), out var created, out _, out _, out _) && DateTime.FromFileTimeUtc(created) == a_startedUtc) {
+		if (!pin.IsInvalid && GetProcessTimes(pin.DangerousGetHandle(), out var created, out _, out _, out _) && Stamp(created) == a_startedUtc) {
 			return pin;
 		}
 		pin.Dispose();
