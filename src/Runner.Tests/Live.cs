@@ -387,7 +387,7 @@ public static partial class Program
 			File.AppendAllText(Path.Combine(profile, "plugins.txt"), "*TinyWorld.esm\r\n");
 			var order = Path.Combine(profile, "loadorder.txt");
 			File.WriteAllText(order, File.ReadAllText(order).Replace("Base.esp", "TinyWorld.esm\r\nBase.esp", StringComparison.Ordinal));
-			File.AppendAllText(Path.Combine(instance, "ModOrganizer.ini"), "\r\n[Plugins]\r\nlodlite\\executables=cmd.exe;LiveTool.exe\r\n");
+			File.AppendAllText(Path.Combine(instance, "ModOrganizer.ini"), "\r\n[Plugins]\r\nlodlite\\executables=\"cmd.exe;LiveTool.exe\"\r\n");
 			var tool = setup["steps"]![0]!.DeepClone();
 			const string mod = EasyLod.UsualOutput;
 			void Write(string a_name, params JsonNode[] a_steps)
@@ -408,9 +408,11 @@ public static partial class Program
 			}
 			string Run(string a_name, string a_what)
 			{
-				Check(Ask($"run --setup \"{a_name}\"", 15) is { Exit: 0 }, a_what);
+				var (exit, said) = Ask($"run --setup \"{a_name}\"", 15);
+				Check(exit == 0, a_what);
 				Check(Process.GetProcessesByName("ModOrganizer").Length == 0 && Process.GetProcessesByName("lodlite_cli").Length == 0, a_what + ": everything closed");
-				return File.ReadAllText(Path.Combine(LastLog(), "log.txt"));
+				// (the notes are in what it prints at its end, not in the log)
+				return said;
 			}
 			var built = Path.Combine(mo2Dir, "mods", mod, "meshes", "terrain", "tinyworld", "TinyWorld.4.0.0.btr");
 			var first = Run("Live LOD", "EasyLod, and a tool after it");

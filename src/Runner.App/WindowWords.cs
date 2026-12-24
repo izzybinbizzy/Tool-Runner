@@ -191,7 +191,7 @@ public static class WindowWords
 						return $"the language file {name} does not read ({problem}): the window stays in English";
 					}
 					Use(words);
-					return $"the added language file {name} does not read ({problem}): the window uses the shipped {name} without it";
+					return $"the added language file {name} does not read ({problem}): the window uses the shipped {name}";
 				}
 				foreach (var (k, v) in own.Where(p => !string.IsNullOrWhiteSpace(p.Value))) {
 					words[k] = v;
@@ -204,7 +204,7 @@ public static class WindowWords
 				return $"the language file {name} could not be read ({e.Message}): the window stays in English";
 			}
 			Use(words);
-			return $"your language file {name} could not be read ({e.Message}): the window uses the shipped {name} without it";
+			return $"the language file {name} could not be read ({e.Message}): the window uses the shipped {name}";
 		}
 		Use(words);
 		return "";

@@ -1311,6 +1311,37 @@ public static partial class Program
 		}
 	}
 
+	// The run died and its tool went on alone, writing: the put-back ends the tool it has on record, and what that one wrote after the
+	// run's last sign of life is its work all the same - left in overwrite, it won over the outputs just put back
+	static void T_ACutOffToolThatWentOnTakesItsFilesWithIt()
+	{
+		using var f = new FakeMo2();
+		var ow = f.Overwrite;
+		using var tool = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "PING.EXE"), "-n 120 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
+		using var end = new StandIn(tool);
+		var began = Procs.StartTime(tool.Id) ?? throw new InvalidOperationException("the stand-in's start time could not be read");
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+			OverwriteRecord.Write(ctx.Journal.Folder, "landscapefixer", began.AddSeconds(-1), ow, Runner.OverwriteFiles(ctx));
+			ctx.Journal.AddProgram(tool.Id, began, "PING.EXE");
+			ctx.Journal.Pid = 999999;
+			ctx.Journal.Save();
+			throw new CrashForTest();
+		}));
+		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+		try {
+			RunUntilCrash(f);
+		} catch (CrashForTest) {
+		}
+		var j = Journal.Interrupted(Runner.RunsDir(f.Data))!;
+		File.SetLastWriteTimeUtc(Path.Combine(j.Folder, OverwriteRecord.FileName), began);
+		var late = Path.Combine(ow, "late.esp");
+		File.WriteAllText(late, "written on alone");
+		File.SetLastWriteTimeUtc(late, began.AddMinutes(3));
+		Equal(RunState.Restored, Runner.Restore(j).State, "put back");
+		Check(tool.WaitForExit(10_000), "the tool on record is ended");
+		Check(!File.Exists(late) && File.Exists(Path.Combine(j.BackupDir, "unfinished", "overwrite", "late.esp")), "and its late file is in the run's backup: " + string.Join(" | ", j.Notes));
+	}
+
 	// the program's folder moved to another place by hand: its runs are still its setups' runs, a setup's backups are made where
 	// the folder stands, and what lies outside it is left alone
 	static void T_AMovedProgramFolderKeepsItsHistory()

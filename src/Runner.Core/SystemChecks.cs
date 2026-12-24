@@ -61,7 +61,7 @@ public static partial class SystemChecks
 		if (a_mo2.NeverOpened) {
 			yield return new Issue("", true, "Mod Organizer has not been opened with this instance yet and asks its first questions when it is - open it once, answer them, close it");
 		} else if (a_exe >= new Version(2, 5) && !a_hidden && (!Version.TryParse(a_mo2.LastOpenedWith, out var last) || last < new Version(2, 5))) {
-			yield return new Issue("", true, "Mod Organizer has not been opened with this instance since its update to 2.5 or newer and asks about your categories when it is - open it once, answer that, close it");
+			yield return new Issue("", true, "Mod Organizer has not been opened with this instance since its update to 2.5 or newer and asks about the categories when it is - open it once, answer that, close it");
 		}
 	}
 

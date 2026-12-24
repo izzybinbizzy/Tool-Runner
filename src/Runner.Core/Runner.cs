@@ -408,7 +408,7 @@ public static class Runner
 		var afterRan = false;
 		try {
 			if (Native.KeepAwake(true) is { } sleeps) {
-				log.Warn($"automatic sleep could not be held off for the run ({sleeps}) - switch it off in your desktop's power settings, or the PC may go to sleep in the middle of the run");
+				log.Warn($"automatic sleep could not be held off for the run ({sleeps}) - switch it off in the desktop's power settings, or the PC may go to sleep in the middle of the run");
 			}
 			commands.Start();
 			boxes.Start();
@@ -785,6 +785,7 @@ public static class Runner
 	}
 
 	const string MoreInTheLog = " - the run's detailed log has more";
+
 	public static string Plain(Exception a_e) => a_e switch {
 		OperationCanceledException => "stopped on request",
 		IOException when (a_e.HResult & 0xFFFF) is 112 or 39 => "the disk is full: " + a_e.Message,
@@ -1955,8 +1956,10 @@ public static class Runner
 	// record (started after the run was cut off) is never ended: Mod Organizer's close waits for it as for the player's own
 	// Faster Archives' repacker is never ended either, as at a Stop (FasterArchives.AtStop): a repack cut off leaves the game's
 	// archives half written. Nor is the game: it may be writing a save. Mod Organizer's close waits for both (WhyNotClosable)
-	public static void EndCutOffPrograms(Journal a_j, RunLog a_log)
+	// -> those it ended, each with when it began
+	public static Dictionary<int, DateTime> EndCutOffPrograms(Journal a_j, RunLog a_log)
 	{
+		var ended = new Dictionary<int, DateTime>();
 		foreach (var p in a_j.Programs) {
 			if (Procs.StartTime(p.Pid) != p.StartedUtc) {
 				continue;
@@ -1980,8 +1983,10 @@ public static class Runner
 				a_log.Warn($"  a program ({p.Pid}) the run that did not finish had started is left running: Windows would not say which it is, and neither the game nor Faster Archives' repacker is ever cut off");
 			} else if (Procs.KillOnly(p.Pid, p.StartedUtc)) {
 				a_log.Say($"  ended {(image == "" ? "a program" : image)} ({p.Pid}): the run that did not finish had started it");
+				ended[p.Pid] = p.StartedUtc;
 			}
 		}
+		return ended;
 	}
 
 	// how long after a start Windows had not answered a put-back still waits: by then that start has come or never will
@@ -2056,7 +2061,7 @@ public static class Runner
 		List<string> notBack;
 		List<string> filesNotBack;
 		try {
-			EndCutOffPrograms(a_j, log);
+			var ended = EndCutOffPrograms(a_j, log);
 			control.Close();
 			control.WaitForOrphans(a_j.Started.ToUniversalTime(), CancellationToken.None);
 			notBack = PutBackParked(ctx, null);
@@ -2066,7 +2071,7 @@ public static class Runner
 			if (OverwriteRecord.Read(a_j.Folder) is { } was && a_j.Step(was.Record.Step)?.State != StepState.Done) {
 				ctx.GameLaunched = a_j.GameStarted;
 				MoveNewOverwrite(ctx, was.Record.Files.ToDictionary(f => Path.GetFullPath(Path.Combine(mo2.OverwriteDir, f.Key)), f => f.Value, StringComparer.OrdinalIgnoreCase), was.Record.Began,
-					OverwriteRecord.ToolSeen(was, control.Met, Procs.StartTime) ? null : was.LastAlive + BoxWatch.Every + TimeSpan.FromSeconds(2));
+					OverwriteRecord.ToolSeen(was, ended.Concat(control.Met).DistinctBy(p => p.Key).ToDictionary(p => p.Key, p => p.Value), Procs.StartTime) ? null : was.LastAlive + BoxWatch.Every + TimeSpan.FromSeconds(2));
 				OverwriteRecord.Remove(a_j.Folder);
 			}
 		} catch (Exception e) {
@@ -2103,7 +2108,7 @@ public static class Runner
 		a_j.UnansweredStartAt = null;
 		a_j.Verdict = "put back after an interrupted run - the profile is as it was, with the outputs that finished on" + LostNote(a_j);
 		if (a_j.CommandsOwed.Count > 0) {
-			var owed = $"this setup's command(s) before the run had run, and the one(s) after it had not when the run was cut off: {string.Join(" | ", a_j.CommandsOwed)} - run them yourself if they give back what the first took";
+			var owed = $"this setup's command(s) before the run had run, and the one(s) after it had not when the run was cut off: {string.Join(" | ", a_j.CommandsOwed)} - to be run by hand where they give back what the first took";
 			a_j.Notes.Add(owed);
 			a_j.Verdict += ". " + char.ToUpperInvariant(owed[0]) + owed[1..];
 			a_j.CommandsOwed = [];

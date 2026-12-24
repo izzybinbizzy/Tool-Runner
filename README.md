@@ -4,7 +4,7 @@
 
 Runs the generators of a Mod Organizer 2 setup for Skyrim Special Edition / Anniversary Edition in the right order, unattended, then puts the profile back as it was.
 
-Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLODGen with ACMOS roads, the grass cache, TreeLODGen, TexGen, DynDOLOD or AnvilLOD, Pandora or Nemesis, and a final save at the end.
+Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLODGen with ACMOS roads, the grass cache, TreeLODGen, TexGen, DynDOLOD or AnvilLOD, EasyLod in the place of all of these LOD tools, Pandora or Nemesis, and a final save at the end.
 
 - **Download:** the Nexus page (the zip holds the program, its fonts, its readme, its changelog and the licence).
 - **The full guide:** [the wiki](https://github.com/izzybinbizzy/Tool-Runner/wiki).
@@ -47,6 +47,7 @@ Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLO
 | `texgen` | TexGen | Billboards and LOD textures. |
 | `dyndolod` | DynDOLOD | Object, tree and grass LOD. |
 | `anvillod` | AnvilLOD | Object, tree and grass LOD in place of DynDOLOD. |
+| `easylod` | EasyLod | Object, tree and terrain LOD in place of xLODGen, TexGen and DynDOLOD. It goes on from its last build, so only what changed is built again. A new setup finds it by its Mod Organizer plugin (`plugins\lodlite`), and builds into the mod that plugin looks after. |
 | `pandora` | Pandora Behaviour Engine+ | Behaviour files for animation mods. |
 | `nemesis` | Nemesis | Behaviour files for animation mods, in Pandora's place (one of the two). A behaviour file another mod holds is kept and put back, so only the output mod changes. |
 | `playsave` | Final save | The clean save loaded with every new output on, the player taken back to the saved spot, saved. Off in a new setup. |
@@ -142,6 +143,7 @@ The tools it runs belong to their authors. Tool Runner only starts the installed
 - ACMOS Road Generator - DoubleYou
 - Faster NGIO Grass Cache - hanotak
 - AnvilLOD - Julio005
+- EasyLod (lodlite) - Mentally0Unstable (GPL-3.0)
 - Synthesis - Noggog and the Mutagen team
 - Pandora Behaviour Engine Plus - the Pandora team
 - Nemesis Unlimited Behavior Engine - ShikyoKira and its contributors (GPL-3.0)

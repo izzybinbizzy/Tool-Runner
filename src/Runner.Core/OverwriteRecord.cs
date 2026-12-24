@@ -4,7 +4,7 @@ namespace ToolRunner;
 
 // What Mod Organizer's overwrite held when the step in hand began, kept beside the run's record while that step works. A step
 // that fails or is stopped has what it left in overwrite moved to the run's backup, where it cannot win over the output that is
-// put back. A run cut off in the middle (a crash, a power cut) left it there: "Put my profile back" switched the old outputs on
+// put back. A run cut off in the middle (a crash, a power cut) left it there: "Put the profile back" switched the old outputs on
 // again under a tool's half-written files, with nothing said. With this it can tell the step's files from the player's.
 //
 // The file's own time says when the run was last alive (Beat): what was written to overwrite after that is not known to be the
@@ -48,7 +48,7 @@ public sealed class OverwriteRecord
 	static readonly TimeSpan LateStart = TimeSpan.FromSeconds(15);
 
 	// Was the cut-off step's own tool still at work when the put-back closed Mod Organizer? a_met: the programs seen under Mod
-	// Organizer then, with when each began. One that began while the step was in hand is its tool, gone on alone after the run
+	// Organizer then and those the put-back ended first, with when each began. One that began while the step was in hand is its tool, gone on alone after the run
 	// died - and once it is over, all that is new in overwrite is known to be its work, whenever it was written. Nothing is known when
 	// one has not ended (it may still write), or when another program was begun there later: that one is the player's
 	public static bool ToolSeen((OverwriteRecord Record, DateTime LastAlive) a_was, IReadOnlyDictionary<int, DateTime> a_met, Func<int, DateTime?> a_startOf)

@@ -2184,7 +2184,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				Uia.Press(Uia.Button(box.Element, "OK") ?? box.Buttons[^1]);
 				throw new StepFailedException("Mod Organizer cannot start the program: " + said);
 			} else if (_leftAlone.Add(box.Text)) {
-				_log.Warn($"Mod Organizer asks before it starts the program, and only you can answer: {Trim(box.Text)}");
+				_log.Warn($"Mod Organizer asks before it starts the program, and only the player can answer: {Trim(box.Text)}");
 				_log.Simple("Note: Mod Organizer asks something before it starts the program - answer it and the run goes on", Level.Warn);
 			}
 		}

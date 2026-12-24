@@ -546,7 +546,7 @@ public static class StepKit
 			}
 		}
 		if (Ours() is { Count: > 0 } stays) {
-			a_log.Warn($"{a_image} could not be closed (process {string.Join(", ", stays)}) - close it yourself: Mod Organizer stays open as long as it runs");
+			a_log.Warn($"{a_image} could not be closed (process {string.Join(", ", stays)}) - close it by hand: Mod Organizer stays open as long as it runs");
 			return;
 		}
 		a_log.Detail($"{a_image} closed");

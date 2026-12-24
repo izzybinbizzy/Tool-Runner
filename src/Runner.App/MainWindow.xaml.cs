@@ -1555,7 +1555,7 @@ public partial class MainWindow : Window
 		if (Engine.Interrupted() == null) {
 			return false;
 		}
-		_vm.Say("The run ended without putting your profile back, so the window stays open: press \"Put my profile back\" at the top.", "bad");
+		_vm.Say("The run ended without putting the profile back, so the window stays open: press \"Put the profile back\" at the top.", "bad");
 		return true;
 	}
 
