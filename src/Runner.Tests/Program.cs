@@ -41,6 +41,9 @@ public static partial class Program
 		if (Path.GetFileName(Environment.ProcessPath)!.StartsWith("Pandora Behaviour Engine", StringComparison.Ordinal)) {
 			return FakePandora();
 		}
+		if (Path.GetFileName(Environment.ProcessPath) == "Nemesis Unlimited Behavior Engine.exe") {
+			return FakeNemesis();
+		}
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "LivePatcher") {
 			return LivePatcher(a_args);
 		}
@@ -10257,10 +10260,9 @@ public static partial class Program
 		Check(!Preflight.Run(both, mo2, ["nemesis"]).Any(i => i.Text.Contains("both switched on", StringComparison.Ordinal)), "one of them is not");
 		Equal("TR-326", RunnerErrors.Find("Nemesis has no patches ticked - set it up once ")?.Code, "none ticked comes with what to do");
 
-		// the codes: the ticked ones in the window's order, a ticked one the order lacks last, the unticked left out
-		Equal("fnis tkuc pcea", string.Join(" ", ToolRunner.Steps.NemesisStep.Codes("pcea\r\ntkuc\nfnis\n\n", "fnis\nscar\ntkuc\npcea\n")), "in the window's order");
-		Equal("tkuc pcea", string.Join(" ", ToolRunner.Steps.NemesisStep.Codes("pcea\ntkuc\n", "tkuc\n")), "a ticked code the order list lacks comes last");
-		Equal("", string.Join(" ", ToolRunner.Steps.NemesisStep.Codes(null, "fnis\n")), "nothing ticked: nothing to build");
+		// the ticked patches, as the real Nemesis saves them: by the whole text of their rows, spaces and all
+		Equal(RealPicks, string.Join("\n", ToolRunner.Steps.NemesisStep.Ticked(RealPicks.Replace("\n", "\r\n", StringComparison.Ordinal) + "\r\n\r\n")), "each ticked row, whole");
+		Equal(0, ToolRunner.Steps.NemesisStep.Ticked(null).Count + ToolRunner.Steps.NemesisStep.Ticked("\n").Count, "nothing ticked: nothing to build");
 
 		// what it wrote: new files and changed ones, never the ones it left alone
 		var ow = Path.Combine(f.Root, "ow test");
@@ -10346,7 +10348,15 @@ public static partial class Program
 		// none ticked is said by the check, before a run parks anything
 		var issues = new ToolRunner.Steps.NemesisStep().Check(new CheckContext { Setup = both, Mo2 = mo2, Profile = new Profile(mo2, "Test", () => false) }, new StepSettings(nem.Settings)).ToList();
 		Check(issues.Any(i => i.Blocking && i.Text == ToolRunner.Steps.NemesisStep.NoneTicked), "the check says no patches are ticked: " + string.Join(" | ", issues.Select(i => i.Text)));
+		var picks = Path.Combine(f.Overwrite, "Nemesis_Engine", "cache", "mod settings");
+		Directory.CreateDirectory(Path.GetDirectoryName(picks)!);
+		File.WriteAllText(picks, RealPicks + "\n");
+		issues = new ToolRunner.Steps.NemesisStep().Check(new CheckContext { Setup = both, Mo2 = mo2, Profile = new Profile(mo2, "Test", () => false) }, new StepSettings(nem.Settings)).ToList();
+		Check(!issues.Any(i => i.Text == ToolRunner.Steps.NemesisStep.NoneTicked), "and with the file the real Nemesis writes it does not");
 	}
+
+	// what Nemesis v0.84 keeps for two ticked rows (its "cache\mod settings")
+	const string RealPicks = "Ultimate Combat / TK Dodge (https://www.nexusmods.com/skyrim/mods/36006)\nThe Ultimate Dodge Mod (https://www.nexusmods.com/skyrim/mods/12345)";
 
 	// over the log the wheel scrolls the cards on until the pointer has rested there - unless the cards cannot move that way; and a
 	// rewrite of Mod Organizer's ini is news only when its Executables list changed

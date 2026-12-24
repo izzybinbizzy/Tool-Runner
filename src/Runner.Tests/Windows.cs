@@ -409,6 +409,106 @@ public static partial class Program
 
 	// Pandora as a run starts it: it builds into the folder its settings beside it name, and closes
 	static int FakePandora()
+	// Nemesis as its window shows it to UI Automation: its class, its three buttons by the names its author gave them, none of them to be
+	// pressed while it works, and its Warning Check only after a build that went well. Its command line does what the real
+	// one's does: nothing, without an end. "stand-in.txt": what this one shall do
+	sealed class NemesisEngine : Window
+	{
+		sealed class Peer(Window a_of) : System.Windows.Automation.Peers.WindowAutomationPeer(a_of)
+		{
+			protected override string GetClassNameCore() => nameof(NemesisEngine);
+		}
+
+		protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+	}
+
+	static int FakeNemesis()
+	{
+		FreeConsole();
+		var here = AppContext.BaseDirectory;
+		var what = File.ReadAllLines(Path.Combine(here, "stand-in.txt"));
+		void Did(string a_what) => File.AppendAllText(Path.Combine(here, "did.txt"), a_what + "\n");
+		if (Environment.GetCommandLineArgs().Contains("-generate")) {
+			Thread.Sleep(TimeSpan.FromMinutes(1));
+			return 0;
+		}
+		var overwrite = what.First(l => l.StartsWith("overwrite ", StringComparison.Ordinal))[10..];
+		// (where Mod Organizer has the real one write them)
+		var logs = Path.Combine(overwrite, "Nemesis_Engine");
+		var ui = new Thread(() => {
+			static Button Named(string a_id, string a_text, bool a_on)
+			{
+				var b = new Button { Content = a_text, IsEnabled = a_on, Margin = new Thickness(4), Padding = new Thickness(8) };
+				System.Windows.Automation.AutomationProperties.SetAutomationId(b, "NemesisMainGUIClass." + a_id);
+				return b;
+			}
+			// (words of no language the step knows: it goes by the buttons' own names)
+			var (check, update, launch) = (Named("buttonCheck", "Prüfen", false), Named("buttonUpdate", "Erneuern", true), Named("buttonLaunch", "Los", true));
+			var window = new NemesisEngine { Title = "Nemesis Unlimited Behavior Engine", Width = 400, Height = 300, ShowActivated = false, Left = 40, Top = 40,
+				Content = new StackPanel { Children = { launch, check, update } } };
+			void Work(string a_did, string a_log, Func<bool> a_job)
+			{
+				Did(a_did);
+				(check.IsEnabled, update.IsEnabled, launch.IsEnabled) = (false, false, false);
+				_ = Task.Run(() => {
+					File.WriteAllText(Path.Combine(logs, a_log), "[24-12-2026 08:09:36] Nemesis Behavior Version: v0.84\n");
+					Thread.Sleep(2500);
+					var well = a_job();
+					window.Dispatcher.Invoke(() => (check.IsEnabled, update.IsEnabled, launch.IsEnabled) = (well && a_did == "launch", true, true));
+				});
+			}
+			update.Click += (_, _) => Work("update", "UpdateLog.txt", () => true);
+			launch.Click += (_, _) => Work("launch", "PatchLog.txt", () => {
+				if (what.Contains("fails")) {
+					File.AppendAllText(Path.Combine(logs, "PatchLog.txt"), "[24-12-2026 08:09:37] ERROR(1027): Unable to open file\n");
+				}
+				if (what.Any(l => l.StartsWith("fails", StringComparison.Ordinal))) {
+					return false;
+				}
+				var mesh = Path.Combine(overwrite, "meshes", "actors", "character", "behaviors", "0_master.hkx");
+				Directory.CreateDirectory(Path.GetDirectoryName(mesh)!);
+				File.WriteAllText(mesh, "built");
+				return true;
+			});
+			new Application().Run(window);
+		});
+		ui.SetApartmentState(ApartmentState.STA);
+		ui.Start();
+		ui.Join();
+		return 0;
+	}
+
+	// The whole step against that window: Update Engine, then Launch, each waited for to its end, and what it built filed. Driven by its
+	// command line, as it was, the real Nemesis never built anything
+	static void T_NemesisIsWorkedThroughItsWindow()
+	{
+		using var stage = new ToolStage("Nemesis Unlimited Behavior Engine.exe");
+		(string? Failed, string Did, bool Built) Step(params string[] a_what)
+		{
+			using var f = new FakeMo2();
+			stage.Listed(f, "Nemesis", "");
+			File.WriteAllLines(Path.Combine(stage.Folder, "stand-in.txt"), [.. a_what, "overwrite " + f.Overwrite]);
+			File.WriteAllText(Path.Combine(stage.Folder, "did.txt"), "");
+			var picks = Path.Combine(f.Overwrite, "Nemesis_Engine", "cache", "mod settings");
+			Directory.CreateDirectory(Path.GetDirectoryName(picks)!);
+			File.WriteAllText(picks, RealPicks + "\n");
+			Directory.CreateDirectory(Path.Combine(f.Mods, "Nemesis Output"));
+			Ticked(f, "Nemesis Output");
+			f.WriteSetup(("nemesis", new JsonObject { ["executable"] = "Nemesis", ["output_mod"] = "Nemesis Output", ["deadline_min"] = 2 }));
+			var failed = stage.Run(f, new NemesisStep());
+			return (failed, File.ReadAllText(Path.Combine(stage.Folder, "did.txt")).Trim().Replace('\n', ','),
+				File.Exists(Path.Combine(f.Mods, "Nemesis Output", "meshes", "actors", "character", "behaviors", "0_master.hkx")));
+		}
+		var good = Step();
+		Equal<string?>(null, good.Failed, "the whole step");
+		Equal("update,launch", good.Did, "its two buttons, each once and in this order");
+		Check(good.Built, "and what it built is in the output mod");
+		var bad = Step("fails");
+		Check(bad.Failed?.Contains("ERROR(1027)", StringComparison.Ordinal) == true && !bad.Built, "its own error is told: " + bad.Failed);
+		var mute = Step("fails without a word");
+		Check(mute.Failed?.Contains("ended without building", StringComparison.Ordinal) == true, "a build that failed is never taken for done: " + mute.Failed);
+	}
+
 	{
 		var output = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Settings.json")))!["games"]!["SkyrimSE"]!["outputPath"]!.ToString();
 		var mesh = Path.Combine(output, "meshes", "actors", "character", "behaviors", "0_master.hkx");

@@ -1248,16 +1248,16 @@ public sealed class NemesisStep : IStep
 		if (a_s.Str("executable") is not { Length: > 0 } title) {
 			yield break;
 		}
-		List<string>? codes = null;
+		List<string>? ticked = null;
 		string? unread = null;
 		try {
-			codes = Picked(a_c.Setup, a_c.Mo2, a_c.Profile, StepKit.ToolMod(a_c.Mo2, a_c.Profile, title), a_s.List("enable_during"), a_s.List("disable_during"));
+			ticked = Picked(a_c.Setup, a_c.Mo2, a_c.Profile, StepKit.ToolMod(a_c.Mo2, a_c.Profile, title), a_s.List("enable_during"), a_s.List("disable_during"));
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			unread = e.Message;
 		}
 		if (unread != null) {
 			yield return new Issue(Key, false, $"the patches ticked in Nemesis's window could not be read ({unread}) - the run reads them again when it starts");
-		} else if (codes is { Count: 0 }) {
+		} else if (ticked is { Count: 0 }) {
 			yield return new Issue(Key, true, NoneTicked);
 		}
 	}
@@ -1267,25 +1267,17 @@ public sealed class NemesisStep : IStep
 	// profile before they are switched)
 	public static List<string> Picked(Setup a_setup, Mo2Instance a_mo2, Profile a_profile, string? a_own, IReadOnlyCollection<string>? a_on = null, IReadOnlyCollection<string>? a_off = null)
 	{
-		string? Cache(string a_name)
-		{
-			var file = NewestPicks(a_setup, EngineFile(a_mo2, a_profile, a_own, Path.Combine("cache", a_name), a_on, a_off), a_name);
-			return file == null ? null : Files.ReadSharedText(file);
-		}
-		return Codes(Cache("mod settings"), Cache("order list"));
+		var file = NewestPicks(a_setup, EngineFile(a_mo2, a_profile, a_own, Path.Combine("cache", PicksFile), a_on, a_off), PicksFile);
+		return Ticked(file == null ? null : Files.ReadSharedText(file));
 	}
 
-	// The patches ticked in its window (cache\mod settings, one code a line), in the window's order (cache\order list). Nemesis
-	// puts each code it is given in front of the ones before, as its window does with the ticked rows from the top down: the
-	// codes in this order build what a Launch in the window builds. A ticked code the order list lacks comes last
-	public static List<string> Codes(string? a_ticked, string? a_order)
-	{
-		static List<string> Lines(string? a_text) => a_text == null ? [] : [.. a_text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !l.Contains(' '))];
-		var ticked = Lines(a_ticked);
-		var outList = Lines(a_order).Where(c => ticked.Contains(c, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-		outList.AddRange(ticked.Where(c => !outList.Contains(c, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase));
-		return outList;
-	}
+	const string PicksFile = "mod settings";
+
+	// The patches ticked in its window, one a line and each as its list shows it: the patch's name with its page behind it ("The
+	// Ultimate Dodge Mod (https://www.nexusmods.com/skyrim/mods/12345)" - seen with the real one). Taken for the patches' short
+	// codes, every one of them was dropped for its spaces, and the step said nothing was ticked
+	public static List<string> Ticked(string? a_text) =>
+		[.. (a_text ?? "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
 
 	// a file of Nemesis's own folder as its program sees it: Mod Organizer's overwrite first, then the ticked mods by their place,
 	// then its own mod (off in the profile, switched on for the run)
@@ -1434,6 +1426,83 @@ public sealed class NemesisStep : IStep
 		return Files.ReadSharedText(a_log).Split('\n').Select(l => l.Trim()).FirstOrDefault(l => Regex.IsMatch(l, @"\bERROR\(\d+\)"));
 	}
 
+	// Nemesis is worked through its window, as a player does it. It has a command line for the same two jobs, and the second of them
+	// never ends and never builds: "-generate" asks a part of the program for work by a name that part no longer has (v0.84, the last
+	// one out: read in its source, found in the shipped program, and run - no log, no file, no end). Its buttons are known by
+	// the names its author gave them, which no language changes
+	public const string UpdateButton = "buttonUpdate", LaunchButton = "buttonLaunch", CheckButton = "buttonCheck";
+
+	const string WindowClass = "NemesisEngine";
+
+	static System.Windows.Automation.AutomationElement? MainWindow(string a_image) =>
+		Native.TopWindowsOf(StepKit.PidsOf(a_image)()).Select(Uia.FromHandle).FirstOrDefault(w => w != null && Uia.ClassName(w) == WindowClass);
+
+	// (its buttons stand in the window itself: its list, with a row for every patch, is not gone through for them)
+	static System.Windows.Automation.AutomationElement? Button(string a_image, string a_name) =>
+		MainWindow(a_image) is { } w ? Uia.Children(w, System.Windows.Automation.ControlType.Button).FirstOrDefault(b => Uia.AutomationId(b).EndsWith("." + a_name, StringComparison.Ordinal)) : null;
+
+	// how long a press may take to show, and how often it is made
+	public static TimeSpan PressShows { get; set; } = TimeSpan.FromSeconds(10);
+	const int PressTries = 3;
+
+	// One of its two jobs: its button pressed, and waited for to the end. While Nemesis works none of its buttons can be pressed;
+	// Update Engine can be again after either job, however it ended
+	static void Press(RunContext a_ctx, System.Diagnostics.Process a_proc, string a_image, string a_button, string a_doing, Func<string?> a_log, TimeSpan a_deadline, AwakeClock a_clock)
+	{
+		var (presses, working) = (0, false);
+		string? said = null;
+		var pressedAt = DateTime.MinValue;
+		a_ctx.Activity("nemesis", a_doing);
+		Waits.Tool(a_ctx, "nemesis", a_proc, a_deadline, () => {
+			said = Boxes(a_ctx, a_image) ?? said;
+			if (a_proc.HasExited) {
+				throw new StepFailedException($"Nemesis closed before it was done ({a_doing.Replace("Nemesis is ", "", StringComparison.Ordinal)}){StepKit.EndedWith(a_proc)}" +
+					(said != null ? $" - it had said: {said}" : ""));
+			}
+			if (Button(a_image, UpdateButton) is not { } update) {
+				return Waits.Poll.Wait;
+			}
+			var idle = Uia.Enabled(update);
+			// (a job can be over between two looks: its log, begun anew, shows that it was done)
+			working |= presses > 0 && (!idle || a_log() is { } log && File.GetLastWriteTimeUtc(log) >= pressedAt);
+			if (working) {
+				return idle ? Waits.Poll.Done : Waits.Poll.Wait;
+			}
+			if (DateTime.UtcNow - pressedAt < PressShows || Button(a_image, a_button) is not { } button) {
+				return Waits.Poll.Wait;
+			}
+			if (!Uia.Enabled(button)) {
+				throw new StepFailedException($"Nemesis lets its \"{Uia.Name(button)}\" button not be pressed - start it yourself once, press Update Engine and then Launch, and see what it says");
+			}
+			if (presses == PressTries) {
+				throw new StepFailedException($"Nemesis did nothing when its \"{Uia.Name(button)}\" button was pressed");
+			}
+			++presses;
+			pressedAt = DateTime.UtcNow;
+			a_ctx.Log.Detail($"Nemesis: \"{Uia.Name(button)}\" pressed");
+			Uia.Press(button);
+			return Waits.Poll.Wait;
+		}, a_clock: a_clock);
+	}
+
+	// Its messages: an error ends the step, and so does the word that it could not read which patches are ticked (it would build none
+	// of them); anything else is acknowledged, and handed back. ("CRITITAL" is how it spells it)
+	static string? Boxes(RunContext a_ctx, string a_image)
+	{
+		string? said = null;
+		foreach (var box in Uia.Boxes(StepKit.PidsOf(a_image)())) {
+			said = box.Text;
+			a_ctx.Log.Detail("Nemesis says: " + box.Text);
+			if (Regex.IsMatch(box.Title + " " + box.Text, @"error|critical|critital|exception|already running|read mod cache|failed to generate", RegexOptions.IgnoreCase)) {
+				throw new StepFailedException("Nemesis: " + box.Text);
+			}
+			if ((Uia.Button(box.Element, "OK", "Close") ?? (box.Buttons is [var only] ? only : null)) is { } b) {
+				Uia.Press(b);
+			}
+		}
+		return said;
+	}
+
 	public void Run(RunContext a_ctx, StepSettings a_s)
 	{
 		var image = StepKit.Image(a_ctx.Mo2, a_s, "Nemesis", "Nemesis Unlimited Behavior Engine.exe");
@@ -1468,44 +1537,30 @@ public sealed class NemesisStep : IStep
 				if (loose.Count > 0) {
 					a_ctx.Log.Detail($"Nemesis: {loose.Count} of its files stand loose in ticked mods - kept, and put back after it");
 				}
-				var codes = Picked(a_ctx.Setup, a_ctx.Mo2, a_ctx.Profile, own);
-				if (codes.Count == 0) {
+				var ticked = Picked(a_ctx.Setup, a_ctx.Mo2, a_ctx.Profile, own);
+				if (ticked.Count == 0) {
 					throw new StepFailedException(NoneTicked);
 				}
-				a_ctx.Log.Detail($"Nemesis: the patches ticked in its window, in its order: {string.Join(" ", codes)}");
-				foreach (var (args, what, log) in new[] { ("-update", "Nemesis is updating its engine", "UpdateLog.txt"), ("-generate " + string.Join(" ", codes), "Nemesis is building behaviour files", "PatchLog.txt") }) {
-					var started = DateTime.UtcNow;
-					try {
-						using var proc = a_ctx.Control.RunToItsEnd(title, image, args, a_ctx.Cancel);
-						a_ctx.Activity(Key, what);
-						Waits.Tool(a_ctx, Key, proc, deadline, () => {
-							foreach (var box in Uia.Boxes(StepKit.PidsOf(image)())) {
-								a_ctx.Log.Detail("Nemesis says: " + box.Text);
-								if (Regex.IsMatch(box.Text, @"error|critical|critital|exception|failed", RegexOptions.IgnoreCase)) {
-									throw new StepFailedException("Nemesis: " + box.Text);
-								}
-								if (Uia.Button(box.Element, "OK", "Close") is { } b) {
-									Uia.Press(b);
-								}
-							}
-							return proc.HasExited ? Waits.Poll.Done : Waits.Poll.Wait;
-						});
-						// its own end code (read in its source: each start ends with 0, or 1 on an error): its logs name the error, and
-						// a stage that ended with 1 and no error line is still no finished stage
-						var code = proc.ExitCode;
-						if (code != 0) {
-							foreach (var name in new[] { "CriticalLog.txt", log }) {
-								if (ErrorIn(EngineFile(a_ctx.Mo2, a_ctx.Profile, own, name), started) is { } err) {
-									throw new StepFailedException("Nemesis logged errors: " + err);
-								}
-							}
-							throw new StepFailedException($"Nemesis ended with the code {Procs.CodeWords(code)} ({what.Replace("Nemesis is ", "")}) and wrote no error line - start it yourself once to see what it says");
-						}
-					} finally {
-						StepKit.CloseTool(a_ctx, image);
+				a_ctx.Log.Detail($"Nemesis: the patches ticked in its window: {string.Join(" | ", ticked)}");
+				string? LogFile(string a_name) => EngineFile(a_ctx.Mo2, a_ctx.Profile, own, a_name);
+				try {
+					using var proc = a_ctx.Control.RunExecutable(title, image, null, a_ctx.Cancel);
+					var clock = AwakeClock.StartNew();
+					Press(a_ctx, proc, image, UpdateButton, "Nemesis is updating its engine", () => LogFile("UpdateLog.txt"), deadline, clock);
+					Errors("UpdateLog.txt");
+					Press(a_ctx, proc, image, LaunchButton, "Nemesis is building behaviour files", () => LogFile("PatchLog.txt"), deadline, clock);
+					Errors("PatchLog.txt");
+					// (its Warning Check can be pressed from the end of a build that went well, and not before - whatever its language)
+					if (Button(image, CheckButton) is not { } check || !Uia.Enabled(check)) {
+						throw new StepFailedException("Nemesis ended without building its behaviour files, and wrote no error line - start it yourself once and press Launch to see what it says");
 					}
-					foreach (var name in new[] { "CriticalLog.txt", log }) {
-						if (ErrorIn(EngineFile(a_ctx.Mo2, a_ctx.Profile, own, name), started) is { } err) {
+				} finally {
+					StepKit.CloseTool(a_ctx, image);
+				}
+				void Errors(string a_log)
+				{
+					foreach (var name in new[] { "CriticalLog.txt", a_log }) {
+						if (ErrorIn(LogFile(name), t0) is { } err) {
 							throw new StepFailedException("Nemesis logged errors: " + err);
 						}
 					}
@@ -1527,6 +1582,14 @@ public sealed class NemesisStep : IStep
 				var to = Path.Combine(dst, Path.GetRelativePath(ow, f));
 				Directory.CreateDirectory(Path.GetDirectoryName(to)!);
 				Files.Move(f, to, true);
+			}
+			// (the folders they stood in, empty now: Mod Organizer shows them as something left in overwrite)
+			foreach (var dir in OutputFolders.Select(d => Path.Combine(ow, d)).Where(Directory.Exists)) {
+				foreach (var sub in Directory.EnumerateDirectories(dir, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length).Append(dir)) {
+					if (!Directory.EnumerateFileSystemEntries(sub).Any()) {
+						Files.DeleteDir(sub);
+					}
+				}
 			}
 			// what it wrote over a mod's file is its output too: copied into the output mod, and the mod gets its own file back below
 			foreach (var (file, rel) in loose.Where(l => overLoose.Contains(l.File))) {

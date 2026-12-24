@@ -997,9 +997,14 @@ public static partial class Program
 		Equal("last", XLodGenStep.ErrorOf("Error: first\r\nError: last"), "the last of several");
 	}
 
-		// Nemesis's patches: in its window's order, each once, a ticked one its order list lacks last, one no longer ticked not at all
-		Equal("b|a|new", string.Join("|", NemesisStep.Codes("a\nnew\r\nb\nA\n", "b\ngone\na\nb\n")), "the ticked patches in the window's order");
-		Equal("a", string.Join("|", NemesisStep.Codes("a\n", null)), "no order list: as ticked");
+	// the folder a tool of a mod starts in, as Mod Organizer names it to Windows: in the game's Data, without the mod's own name
+	static void T_AToolInAModStartsWhereTheGameSeesIt()
+	{
+		Equal(@"C:\Game\Data\Nemesis_Engine", Mo2Control.StartFolderIn(@"C:\MO2\mods", @"C:\Game\Data", @"C:\MO2\mods\Nemesis\Nemesis_Engine"), "a tool in a mod");
+		Equal(@"C:\Game\Data\tools\x", Mo2Control.StartFolderIn(@"C:\MO2\mods", @"C:\Game\Data", "C:/MO2/MODS/A mod/tools/x"), "however its folder is written");
+		Equal<string?>(null, Mo2Control.StartFolderIn(@"C:\MO2\mods", @"C:\Game\Data", @"C:\MO2\mods\Nemesis"), "the mod's own folder is Data itself, which is there");
+		Equal<string?>(null, Mo2Control.StartFolderIn(@"C:\MO2\mods", @"C:\Game\Data", @"C:\Tools\DynDOLOD"), "a tool of its own place");
+		Equal<string?>(null, Mo2Control.StartFolderIn(@"C:\MO2\mods", @"C:\Game\Data", ""), "none named");
 	}
 
 	// a run whose program is gone is shown as cut off: its record says "running" for good, and the window counted on
