@@ -21,6 +21,7 @@ home=${HOME:-$(getent passwd "$(id -u)" | cut -d: -f6)}
 remembered="${XDG_CONFIG_HOME:-$home/.config}/tool-runner/prefix"
 menu="${XDG_DATA_HOME:-$home/.local/share}/applications/tool-runner.desktop"
 skyrim=489830
+proc=${TOOL_RUNNER_PROC:-/proc} # (another place than Linux's own: the tests)
 
 say() { printf '%s\n' "$*" >&2; }
 
@@ -42,6 +43,7 @@ real() { readlink -f -- "$1" 2>/dev/null || printf '%s\n' "$1"; }
 # ---- what there is. Each find is one line: kind <tab> folder <tab> what runs it <tab> what to call it
 # kind "proton": the folder is Steam's compatdata one, its prefix is pfx in it, run by a Proton folder
 # kind "wine": the folder is the prefix itself, run by a wine program
+# either with "@<app>" after it where a Flatpak app has it: then only that app can run it (into_app)
 
 steam_roots() {
 	local at
@@ -151,25 +153,30 @@ from_plain_wine() {
 }
 
 # the Mod Organizer that is open right now says it best: its own surroundings name its prefix and what runs it
-one_of() { tr '\0' '\n' <"/proc/$1/environ" 2>/dev/null | sed -n "s/^$2=//p" | head -n 1; }
+one_of() { tr '\0' '\n' 2>/dev/null <"$proc/$1/environ" | sed -n "s/^$2=//p" | head -n 1; }
+
+# the Flatpak app a running program is in (nothing: in none)
+app_of() { sed -n '/^\[Application\]/,/^\[/s/^name=//p' "$proc/$1/root/.flatpak-info" 2>/dev/null | head -n 1; }
 
 from_running() {
-	local at pid exe data prefix
-	for at in /proc/[0-9]*; do
+	local at pid exe data prefix app
+	for at in "$proc"/[0-9]*; do
 		pid=${at##*/}
 		[ -O "$at" ] || continue
-		case $(tr '\0' '\n' <"$at/cmdline" 2>/dev/null | head -n 1) in *[\\/]ModOrganizer.exe | ModOrganizer.exe) ;; *) continue ;; esac
+		case $(tr '\0' '\n' 2>/dev/null <"$at/cmdline" | head -n 1) in *[\\/]ModOrganizer.exe | ModOrganizer.exe) ;; *) continue ;; esac
 		exe=$(readlink "$at/exe" 2>/dev/null) || continue
+		app=$(app_of "$pid")
 		data=$(one_of "$pid" STEAM_COMPAT_DATA_PATH)
 		prefix=$(one_of "$pid" WINEPREFIX)
 		if [ -n "$data" ] && [ -d "$data/pfx" ]; then
 			case $exe in */files/bin/* | */dist/bin/*) exe=${exe%/*/bin/*} ;; *) exe=$(proton_of "$data") ;; esac
 			[ -x "$exe/proton" ] || exe=$(proton_of "$data") || continue
-			printf 'proton\t%s\t%s\tthe Mod Organizer that is open now\n' "$data" "$exe"
+			printf 'proton%s\t%s\t%s\tthe Mod Organizer that is open now\n' "${app:+@$app}" "$data" "$exe"
 		elif [ -d "${prefix:=$home/.wine}" ]; then
 			exe=${exe%/*}/wine
-			[ -x "$exe" ] || exe=$(command -v wine) || continue
-			printf 'wine\t%s\t%s\tthe Mod Organizer that is open now\n' "$prefix" "$exe"
+			# (an app's own Wine is a file only that app has)
+			[ -x "$exe" ] || [ -n "$app" ] || exe=$(command -v wine) || continue
+			printf 'wine%s\t%s\t%s\tthe Mod Organizer that is open now\n' "${app:+@$app}" "$prefix" "$exe"
 		fi
 	done
 }
@@ -194,11 +201,62 @@ from_named() {
 
 all_finds() { { from_running; from_steam; from_heroic; from_lutris; from_bottles; from_plain_wine; } | awk -F '\t' '!seen[$2]++'; }
 
+# A Flatpak app has a /tmp of its own, and there Wine keeps the socket all programs of one prefix meet at (every start of the
+# same app shares it, since Flatpak 1.12). Started from out here, Tool Runner would sit in the same prefix with a second Wine server:
+# the two would not see each other, and write over each other's registry. So it is started by way of the app itself.
+# The app a find belongs to: by where its runner or its prefix is, or by the only Steam that knows the drive it is on
+in_app() { # folder, runner
+	local apps at root app="" out=""
+	apps=$(real "$home/.var/app")
+	for at in "$2" "$1"; do
+		at=$(real "$at")
+		case $at in "$apps"/*) at=${at#"$apps"/}; printf '%s\n' "${at%%/*}"; return ;; esac
+	done
+	while IFS= read -r root; do
+		while IFS= read -r at; do
+			case $(real "$1")/ in "$(real "$at")"/*) ;; *) continue ;; esac
+			case $root in "$apps"/*) app=${root#"$apps"/} ;; *) out=yes ;; esac
+		done < <(printf '%s\n' "$root"; sed -n 's/^[[:space:]]*"path"[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' "$root/steamapps/libraryfolders.vdf" 2>/dev/null)
+	done < <(steam_roots)
+	[ -n "$out" ] || printf '%s\n' "${app%%/*}"
+}
+
+# is that prefix in use inside such an app right now, by a Mod Organizer or by Wine's server?
+busy_in_app() { # folder
+	local at pid
+	for at in "$proc"/[0-9]*; do
+		pid=${at##*/}
+		[ -O "$at" ] && [ -n "$(app_of "$pid")$(one_of "$pid" SNAP_NAME)" ] || continue
+		case $(tr '\0' '\n' 2>/dev/null <"$at/cmdline" | head -n 1) in *wineserver* | *[\\/]ModOrganizer.exe) ;; *) continue ;; esac
+		case $(real "$(one_of "$pid" WINEPREFIX)") in "$(real "$1")" | "$(real "$1/pfx")") return 0 ;; esac
+		[ "$(one_of "$pid" STEAM_COMPAT_DATA_PATH)" = "$1" ] && return 0
+	done
+	return 1
+}
+
+# Is this very program at work in another prefix? What keeps two runs apart is Wine's, and good inside one prefix alone: from a second
+# one a run that is going looks like one that was cut off, and its profile would be put back under it
+elsewhere() { # folder -> the other one
+	local at pid its
+	for at in "$proc"/[0-9]*; do
+		pid=${at##*/}
+		[ -O "$at" ] && [ "$pid" != $$ ] || continue
+		tr '\0\\' '\n/' 2>/dev/null <"$at/cmdline" | sed 's/^[A-Za-z]:\//\//' | head -n 3 | grep -qxF -- "$program" || continue
+		its=$(one_of "$pid" STEAM_COMPAT_DATA_PATH)
+		its=${its:-$(one_of "$pid" WINEPREFIX)}
+		its=$(real "${its:-$home/.wine}")
+		[ "${its%/pfx}" = "$(real "$1")" ] || { printf '%s\n' "$its"; return; }
+	done
+}
+
 # still there, and still run by something that is there?
 holds() {
 	local kind at by _
 	IFS=$'\t' read -r kind at by _ <<<"$1"
 	case $kind in
+		wine@*) wine_made "$at" && return ;;
+	esac
+	case ${kind%%@*} in
 		proton) [ -d "$at/pfx" ] && [ -x "$by/proton" ] ;;
 		wine) wine_made "$at" && [ -x "$by" ] ;;
 		*) return 1 ;;
@@ -272,9 +330,11 @@ runtime_for() {
 # inside Steam's runtime nothing that could ask it is in reach. The program finds the file named in TOOL_RUNNER_AWAKE and
 # freshens it for as long as a run goes on; sleep is held off while it is fresh, so a run that dies lets go of it too
 awake_on() {
-	local by file look=${TOOL_RUNNER_AWAKE_LOOK:-10}
+	local by file look_at look=${TOOL_RUNNER_AWAKE_LOOK:-10}
 	by=$(command -v systemd-inhibit || command -v elogind-inhibit) || return 0
 	file="${XDG_CACHE_HOME:-$home/.cache}/tool-runner/awake $$"
+	# (one whose keeper was killed is left behind)
+	for look_at in "${file%/*}"/awake\ *; do [ ! -e "$look_at" ] || kill -0 "${look_at##* }" 2>/dev/null || rm -f -- "$look_at"; done
 	mkdir -p "${file%/*}" 2>/dev/null && : >"$file" 2>/dev/null && touch -d 2000-01-01 "$file" || return 0
 	(
 		trap '' HUP
@@ -328,7 +388,29 @@ esac
 [ -f "$program" ] || { tell "Tool Runner.exe is not beside this script ($here)."; exit 1; }
 [ "$(id -u)" -ne 0 ] || say "(started as root: Mod Organizer and its tools would write files only root can change)"
 IFS=$'\t' read -r kind at by _ <<<"$use"
+app=${kind#"${kind%%@*}"} kind=${kind%%@*}
+app=${app#@}
+app=${app:-$(in_app "$at" "$by")}
+if busy_in_app "$at"; then
+	tell "Mod Organizer, or a program it started, is open inside ${app:-the Steam snap}. Tool Runner cannot meet it there: close it, wait a few seconds, and start Tool Runner again. It opens and closes Mod Organizer itself."
+	exit 1
+fi
+other=$(elsewhere "$at")
+[ -z "$other" ] || { tell "Tool Runner is open already, in another prefix: $other. Close it there first (a run goes on after its window is closed)."; exit 1; }
 awake_on
+
+if [ -n "$app" ]; then
+	command -v flatpak >/dev/null 2>&1 || { tell "This prefix belongs to the Flatpak app $app, but there is no flatpak command to start it with."; exit 1; }
+	# (what it needs of this home and does not see by itself: this folder, the one its keeper watches, and the prefix)
+	run=(flatpak run "--filesystem=$here" "--filesystem=$at")
+	[ -n "${TOOL_RUNNER_AWAKE:-}" ] && run+=("--filesystem=${TOOL_RUNNER_AWAKE%/*}" "--env=TOOL_RUNNER_AWAKE=$TOOL_RUNNER_AWAKE")
+	if [ "$kind" = wine ]; then
+		exec "${run[@]}" "--env=WINEPREFIX=$at" "--command=$by" "$app" "$program" "$@"
+	fi
+	# (no runtime of Steam's around it: the app is one already)
+	exec "${run[@]}" "--env=STEAM_COMPAT_DATA_PATH=$at" "--env=STEAM_COMPAT_CLIENT_INSTALL_PATH=$(steam_roots | grep -F "/.var/app/$app/" | head -n 1)" \
+		"--env=SteamAppId=$skyrim" "--env=SteamGameId=$skyrim" "--env=PROTON_USE_XALIA=0" "--command=$by/proton" "$app" run "$program" "$@"
+fi
 
 if [ "$kind" = wine ]; then
 	export WINEPREFIX=$at

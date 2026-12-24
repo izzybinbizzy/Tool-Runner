@@ -30,7 +30,9 @@ for t in bash sh sed awk grep find head cut tr wc readlink dirname cat mkdir rm 
 	printf '#!/bin/sh\nexec "%s" "$@"\n' "$(type -P $t)" >"$tools/$t"
 	chmod +x "$tools/$t"
 done
-start() { env -i PATH="$tools${W:+:$W}" HOME="$H" LANG=C.UTF-8 ${E:+"${E[@]}"} bash "$P/tool-runner.sh" "$@" 2>"$work/err"; [ -z "${SHOW:-}" ] || cat "$work/err" >&2; }
+# (nor a Mod Organizer that is open here while this runs: each test names the programs it has open)
+mkdir -p "$work/no proc"
+start() { env -i PATH="$tools${W:+:$W}" HOME="$H" LANG=C.UTF-8 "TOOL_RUNNER_PROC=$work/no proc" ${E:+"${E[@]}"} bash "$P/tool-runner.sh" "$@" 2>"$work/err"; [ -z "${SHOW:-}" ] || cat "$work/err" >&2; }
 W="" E=()
 
 # (an rm that is a guard in front of the real one looks for that along the path)
@@ -53,7 +55,7 @@ rm -rf "$H/.config"
 out=$(start --version </dev/null); check "two and nobody to ask: nothing is started" "" "$out"
 check "and it says what to do" 1 "$(grep -c -- --choose "$work/err")"
 # (asked in a terminal)
-out=$(TERM=dumb script -qec "env -i PATH='$tools' HOME='$H' LANG=C.UTF-8 bash '$P/tool-runner.sh' status" /dev/null <<<"2" | tr -d '\r' | grep 'proton|' || true)
+out=$(TERM=dumb script -qec "env -i PATH='$tools' HOME='$H' LANG=C.UTF-8 TOOL_RUNNER_PROC='$work/no proc' bash '$P/tool-runner.sh' status" /dev/null <<<"2" | tr -d '\r' | grep 'proton|' || true)
 check "asked, the second one picked" "$work/drive two/steamapps/compatdata/3123456789" "$(sed 's/.*|data=\([^|]*\)|.*/\1/' <<<"$out")"
 check "and remembered" "$work/drive two/steamapps/compatdata/3123456789" "$(start status | sed 's/.*|data=\([^|]*\)|.*/\1/')"
 rm -rf "$work/drive two/steamapps/compatdata/3123456789"
@@ -80,7 +82,31 @@ stand_in "$H/.local/share/lutris/runners/wine/wine-ge-8-26-x86_64/bin/wine"
 check "Lutris" "$H/.local/share/lutris/runners/wine/wine-ge-8-26-x86_64/bin/wine $H/Games/skyrim" "$(start | sed 's/|.*|prefix=\([^|]*\)|.*/ \1/')"
 new_home bottles; B="$H/.var/app/com.usebottles.bottles/data/bottles"; prefix "$B/bottles/Modding" yes; printf 'Name: Modding\nRunner: soda-9.0-1\n' >"$B/bottles/Modding/bottle.yml"
 stand_in "$B/runners/soda-9.0-1/bin/wine"
-check "Bottles" "$B/runners/soda-9.0-1/bin/wine $B/bottles/Modding" "$(start | sed 's/|.*|prefix=\([^|]*\)|.*/ \1/')"
+mkdir -p "$work/flat"; cat >"$work/flat/flatpak" <<'S'
+#!/bin/sh
+for a; do printf '[%s]' "$a"; done; echo
+S
+chmod +x "$work/flat/flatpak"
+check "Bottles is a Flatpak app, and none can start it: said" "" "$(start)"
+W="$work/flat"
+check "by way of the app, with its own runner" "[run][--filesystem=$P][--filesystem=$B/bottles/Modding][--env=WINEPREFIX=$B/bottles/Modding][--command=$B/runners/soda-9.0-1/bin/wine][com.usebottles.bottles][$P/Tool Runner.exe][run][--setup][My setup]" "$(start run --setup "My setup")"; W=""
+
+# ---- Steam as a Flatpak app: its own home, and a drive only it knows
+new_home flat; W="$work/flat"; F="$H/.var/app/com.valvesoftware.Steam/.local/share/Steam"; mkdir -p "$F/steamapps/compatdata" "$work/drive three/steamapps/compatdata"
+stand_in "$F/compatibilitytools.d/GE-Proton9-20/proton"; stand_in "$work/drive three/steamapps/common/Proton 9/proton"
+printf '\t\t"path"\t\t"%s"\n\t\t"path"\t\t"%s"\n' "$F" "$work/drive three" >"$F/steamapps/libraryfolders.vdf"
+compat "$F/steamapps/compatdata/489830" "$F/compatibilitytools.d/GE-Proton9-20"
+G="[run][--filesystem=$P][--filesystem=%s][--env=STEAM_COMPAT_DATA_PATH=%s][--env=STEAM_COMPAT_CLIENT_INSTALL_PATH=$F][--env=SteamAppId=489830][--env=SteamGameId=489830][--env=PROTON_USE_XALIA=0][--command=%s/proton][com.valvesoftware.Steam][run][$P/Tool Runner.exe][status]"
+D="$F/steamapps/compatdata/489830"; check "its own prefix, by way of the app" "$(printf "$G" "$D" "$D" "$F/compatibilitytools.d/GE-Proton9-20")" "$(start status)"
+rm -rf "$D" "$H/.config"; D="$work/drive three/steamapps/compatdata/489830"; compat "$D" "$work/drive three/steamapps/common/Proton 9"
+check "one on a drive only that Steam knows" "$(printf "$G" "$D" "$D" "$work/drive three/steamapps/common/Proton 9")" "$(start status)"
+mkdir -p "$H/.local/share/Steam/steamapps"; printf '\t\t"path"\t\t"%s"\n' "$work/drive three" >"$H/.local/share/Steam/steamapps/libraryfolders.vdf"
+check "a drive the Steam outside knows too: from outside" "$work/drive three/steamapps/common/Proton 9/proton" "$(start status | cut -d '|' -f 1)"
+rm -rf "$H/.local/share/Steam" "$H/.config"
+# (its Mod Organizer open in there: never a second Wine server beside it)
+mkdir -p "$work/proc/77/root"; printf 'Z:\\MO2\\ModOrganizer.exe\0' >"$work/proc/77/cmdline"; printf 'STEAM_COMPAT_DATA_PATH=%s\0WINEPREFIX=%s/pfx/\0' "$D" "$D" >"$work/proc/77/environ"
+printf '[Application]\nname=com.valvesoftware.Steam\n[Instance]\nname=no\n' >"$work/proc/77/root/.flatpak-info"; ln -s "$work/drive three/steamapps/common/Proton 9/files/bin/wine64-preloader" "$work/proc/77/exe"
+E=("TOOL_RUNNER_PROC=$work/proc"); check "open inside the app: nothing is started" "" "$(start status)"; check "and it says what to do" 1 "$(grep -c "close it" "$work/err")"; E=(); W=""
 new_home heroic; mkdir -p "$H/.config/heroic/GamesConfig"; stand_in "$H/.config/heroic/tools/proton/GE-Proton9-20/proton"
 compat "$H/Games/Heroic/Prefixes/Skyrim" "$H/.config/heroic/tools/proton/GE-Proton9-20" yes
 printf '{\n  "1711230643": {\n    "winePrefix": "%s",\n    "wineVersion": {\n      "bin": "%s",\n      "name": "GE-Proton9-20",\n      "type": "proton"\n    }\n  },\n  "version": "v0"\n}\n' \
@@ -90,8 +116,8 @@ check "Heroic" "$H/.config/heroic/tools/proton/GE-Proton9-20/proton $H/Games/Her
 # ---- the one that is open now, whatever else there is; and one the player names
 prefix "$work/open prefix" yes; mkdir -p "$work/runner/bin"; stand_in "$work/runner/bin/wine"; cp "$(command -v sleep)" "$work/runner/bin/wine64-preloader"
 env -i WINEPREFIX="$work/open prefix" bash -c 'exec -a "Z:\\home\\x\\MO2\\ModOrganizer.exe" "$0" 60' "$work/runner/bin/wine64-preloader" &
-open=$!; sleep 0.5
-check "the open one before all" "$work/runner/bin/wine $work/open prefix" "$(start | sed 's/|.*|prefix=\([^|]*\)|.*/ \1/')"
+open=$!; sleep 0.5; mkdir -p "$work/proc1"; ln -s "/proc/$open" "$work/proc1/$open"; E=("TOOL_RUNNER_PROC=$work/proc1")
+check "the open one before all" "$work/runner/bin/wine $work/open prefix" "$(start | sed 's/|.*|prefix=\([^|]*\)|.*/ \1/')"; E=()
 kill $open; wait $open 2>/dev/null
 E=("TOOL_RUNNER_PREFIX=$work/open prefix" "TOOL_RUNNER_WINE=$work/runner/bin/wine"); check "one named" "$work/open prefix" "$(start | sed 's/.*|prefix=\([^|]*\)|.*/\1/')"
 E=("TOOL_RUNNER_PREFIX=$H/Games/Heroic/Prefixes/Skyrim/pfx"); check "a Proton one named by its pfx" "$H/Games/Heroic/Prefixes/Skyrim" "$(start | sed 's/.*|data=\([^|]*\)|.*/\1/')"
@@ -117,10 +143,22 @@ sleep 1.5; [ -e "$work/held" ] && echo early >>"$work/held"
 touch "\$TOOL_RUNNER_AWAKE"; sleep 2.5
 touch -d 2000-01-01 "\$TOOL_RUNNER_AWAKE"; sleep 2.5
 S
-E=("TOOL_RUNNER_PREFIX=$work/open prefix" "TOOL_RUNNER_WINE=$work/runner/bin/wine" TOOL_RUNNER_AWAKE_LOOK=0.5); W="$work/inhibit"; start run; sleep 1.5
+E=("TOOL_RUNNER_PREFIX=$work/open prefix" "TOOL_RUNNER_WINE=$work/runner/bin/wine" TOOL_RUNNER_AWAKE_LOOK=0.5); W="$work/inhibit"; mkdir -p "$H/.cache/tool-runner"; : >"$H/.cache/tool-runner/awake 999999999"; start run; sleep 1.5
+check "one left behind is cleared away" no "$([ -e "$H/.cache/tool-runner/awake 999999999" ] && echo yes || echo no)"
 check "held while the run said so, let go after it" "--what=idle:sleep ended" "$(paste -sd ' ' "$work/held" 2>/dev/null)"
 check "and its file is gone with it" no "$([ -e "$(cat "$work/awake file")" ] && echo yes || echo no)"
 W=""; start run; check "nothing there to hold it with: the program is not told of any" "" "$(cat "$work/awake file")"; E=()
+
+# ---- the same program open in another prefix: a run there would look cut off from here
+prefix "$work/second prefix" yes; mkdir -p "$work/proc2/78"; ln -s "$work/runner/bin/wine" "$work/proc2/78/exe"
+printf 'Z:%s\\Tool Runner.exe\0run\0' "${P//\//\\}" >"$work/proc2/78/cmdline"; printf 'WINEPREFIX=%s\0' "$work/open prefix" >"$work/proc2/78/environ"
+E=("TOOL_RUNNER_PROC=$work/proc2" "TOOL_RUNNER_WINE=$work/runner/bin/wine"); stand_in "$work/runner/bin/wine"
+E+=("TOOL_RUNNER_PREFIX=$work/second prefix"); check "in another prefix: not started" "" "$(start)"; check "and said" 1 "$(grep -c "open prefix" "$work/err")"
+# (a program that ends while it is looked at says nothing of itself)
+mkdir -p "$work/proc2/79"; printf 'Z:%s\\Tool Runner.exe\0' "${P//\//\\}" >"$work/proc2/79/cmdline"; rm "$work/proc2/78/environ"; prefix "$H/.wine" yes
+E=("TOOL_RUNNER_PROC=$work/proc2" "TOOL_RUNNER_WINE=$work/runner/bin/wine" "TOOL_RUNNER_PREFIX=$H/.wine"); start >/dev/null; check "nothing is said of one that has gone" "" "$(grep -v root "$work/err")"
+printf 'WINEPREFIX=%s\0' "$work/open prefix" >"$work/proc2/78/environ"; rm -r "$work/proc2/79"; E=("TOOL_RUNNER_PROC=$work/proc2" "TOOL_RUNNER_WINE=$work/runner/bin/wine")
+E+=("TOOL_RUNNER_PREFIX=$work/open prefix"); check "in the same one: that one's own affair" "$work/open prefix" "$(start | sed 's/.*|prefix=\([^|]*\)|.*/\1/')"; E=()
 
 # ---- the menu
 start --menu; entry="$H/.local/share/applications/tool-runner.desktop"

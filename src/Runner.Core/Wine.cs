@@ -163,7 +163,8 @@ public static partial class Wine
 	// a_home: another home folder than the player's (the offline tests)
 	public static bool? SteamUp(string? a_home = null)
 	{
-		const string look = "h=${1:-$HOME}; said=unknown; for f in \"$h/.steam/steam.pid\" \"$h/.var/app/com.valvesoftware.Steam/.steam/steam.pid\" " +
+		// (inside a Flatpak app the programs of its other starts, Steam among them, are out of sight: not known)
+		const string look = "h=${1:-$HOME}; said=unknown; [ -e /.flatpak-info ] || for f in \"$h/.steam/steam.pid\" \"$h/.var/app/com.valvesoftware.Steam/.steam/steam.pid\" " +
 			"\"$h/snap/steam/common/.steam/steam.pid\"; do if [ -f \"$f\" ] && [ $said != up ]; then said=down; " +
 			"p=/proc/$(cat \"$f\"); if [ \"$(cat \"$p/comm\" 2>/dev/null)\" = steam ] && readlink \"$p/exe\" >/dev/null 2>&1; then said=up; fi; fi; done; echo $said";
 		try {
