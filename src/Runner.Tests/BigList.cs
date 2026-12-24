@@ -183,7 +183,10 @@ public static partial class Program
 			File.WriteAllText(Path.Combine(b.ProfileDir, f), text);
 		}
 
-		// whole runs: every step that makes an output, by a stand-in that writes a plugin and some files
+		// (kept with every step, for a look at it in the window)
+		File.Copy(b.SetupFile, Path.Combine(b.Root, "Big, every step.json"), true);
+
+		// whole runs, of EasyLod's step with its stand-in
 		var own = Path.Combine(AppContext.BaseDirectory, Path.GetFileNameWithoutExtension(typeof(Program).Assembly.Location) + ".exe");
 		foreach (var s in (JsonArray)made.Root["steps"]!) {
 			var set = (JsonObject)s!["settings"]!;

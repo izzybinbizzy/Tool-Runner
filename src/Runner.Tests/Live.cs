@@ -12,6 +12,7 @@ namespace ToolRunner.Tests;
 //   Runner.Tests.exe -livesynthesis <folder with ModOrganizer.exe> <Tool Runner.exe> <folder with Synthesis.exe>
 //   Runner.Tests.exe -liveinstalled <folder with ModOrganizer.exe> <Tool Runner.exe>
 //   Runner.Tests.exe -liverootbuilder <folder with ModOrganizer.exe> <Tool Runner.exe> <folder with the unpacked Root Builder>
+//   Runner.Tests.exe -livebig <folder with ModOrganizer.exe> <Tool Runner.exe>
 //   Runner.Tests.exe -liveeasylod <folder with ModOrganizer.exe> <Tool Runner.exe> <folder with EasyLod's unpacked Mod Organizer plugin>
 // The two tools it runs are inside a mod, started by Mod Organizer in its virtual folder: Windows' own command line under
 // another name, and this test program (a .NET program crashes as it starts there, with this Mod Organizer and .NET 9 and newer,
@@ -59,7 +60,7 @@ public static partial class Program
 	const string LiveRockHeight = "H4sIAAAAAAAC/+3LwQmAMBAEwLUCU4KlKKQD2/GRzqMgQsCPPz9z7HC3j6t1X44kc0nW3DIlw/o8y2Ub7qQ/uUt5/7TWOgAAAAAAAAAAAAAAAAAAAPCvE20hwQyAQAAA";
 	const string LiveSettings = "H4sIAAAAAAAC/51VbW/aMBD+K1E+Tqxq6cumfsuAAmtCopC9takqkxyJhxNHttPBqv733QUCrBIS4kuenJ97zvb5fH61K6ZYoe3bVztjBRCmXNm39sNtHOeygDiuNag4ZnXKTRwXsquAiTgeknfHNqsKRedvHTsTcsZExUySg6I4ChImklowAzNZlylOMmdCA/oWMi1YybK1I8bkpTasTOC4uT2/a1OQLtJCSg1zLkCqlMIZVUO7rC5OJWtT1eb4fXkrKxhaG1XHrkSd8VKwMkPtoMwE1zkO/+XVbjeV1GZv3ynXbCagUrAexK0aUByd29XN+VLrNh0dO2dczYX8U7D9oK28iYmKAnQueJYbTmvZuckEtG7GXm0mMAxOKFMQmH5MCSUCZ3q0nV40xoU7nucTTMYNhN4GnAYisr4EUZ/A9+8Reo43JXC9iMCfEPR9P0QY/AxchDu3se6+hROEYeiQYOQ8UJRRPyDBuO96BEGPLMftjciaDEl3P/hFnPvdJbk7HhLnOc1avPG0RzCNSBeE/leEaS+kaafukHTTyCEucprQUTgYIPwYOIH91FknBM8MC+ARzZmQyWJj2h/iOMEiVkzH8QfUoJ2uylQKmW4Hdv/P+Pu8/Tvb8AVTC1BNAAyfwgulfnuwUFIhpDCr8XJk2e7gWsoolsB7qqiF4SbHckzbgqmw7gz8F9vA0tQKsGbo8mIlvLCSC8FmmrUbnC5WihfWRyta++rzM2QpZe+Ji0NE9xBxeYi4OkRcHyJuDhGfDhGfN0Sg5G9IjNUTTHGzspyxb42YmFshaCtgyQLS4z334h8vOj9JdXGSqnuS6vIk1dVJquuTVDfvVU9YzTpn2M73OmAii0rAsu2l25uBzxdW/XLb+PFbzdSuQa4D4UUr9Vyq9UvXioxMitYTXWtOJPX6Gp8m7PdQ0guXA72Ltl5pvIL229s/xWKPRDQHAAA=";
 
-	static int Live(string a_mo2, string a_program, string? a_pgPatcher = null, string? a_pandora = null, string? a_synthesis = null, string? a_rootBuilder = null, bool a_installed = false, string? a_easyLod = null)
+	static int Live(string a_mo2, string a_program, string? a_pgPatcher = null, string? a_pandora = null, string? a_synthesis = null, string? a_rootBuilder = null, bool a_installed = false, string? a_easyLod = null, int a_big = 0)
 	{
 		// Mod Organizer's program; its instance (settings, logs) and the folder of that one's mods, profiles and overwrite. All one
 		// place for a portable Mod Organizer. An installed one keeps the instance in the user's app data, and here its mods on a
@@ -612,11 +613,85 @@ public static partial class Program
 			Equal(settled, Lists(), "the lists after an undo");
 			Check(!Directory.Exists(Path.Combine(home, "mods")) && !Directory.Exists(Path.Combine(home, "profiles")) && !File.Exists(Path.Combine(home, "ModOrganizer.ini")), "nothing made beside the program, as if it were portable");
 		}
+		// A modlist of thousands in the real Mod Organizer, with the names players give (separators, other alphabets, brackets and signs):
+		// what a run of two tools takes there, and that the lists are the player's after it, after a Stop and after an undo
+		void Thousands()
+		{
+			var clock = Stopwatch.StartNew();
+			var any = new Random(4788);
+			string[] first = ["Skyrim", "Whiterun", "Embers", "Lux", "JK's", "Nordic", "Better", "Realistic", "[NoDelete]", "Größere", "Морфал", "魔法", "Rally's", "(-Onur-)", "Çelik", "4K", "3BA"];
+			string[] second = ["Dragons", "Overhaul", "Patch", "Textures", "Hub", "Interiors", "& Clutter", "Resources", "SE - Main", "UI", "鎧", "Клятвы", "50% Less", "Voices", "x Lux Patch", "Retexture"];
+			var (mods, on, off) = (new List<string>(), new List<string>(), new List<string>());
+			for (var n = 0; n < a_big; ++n) {
+				var separator = n % 30 == 0;
+				var name = separator ? $"##-= {first[any.Next(first.Length)]} {n} =-_separator" : $"{first[any.Next(first.Length)]} {second[any.Next(second.Length)]} {n}" + (n % 97 == 0 ? new string('x', 90) : "");
+				var dir = Path.Combine(mo2Dir, "mods", name);
+				Directory.CreateDirectory(dir);
+				File.WriteAllText(Path.Combine(dir, "meta.ini"), "[General]\r\nmodid=" + n + "\r\nversion=1.0\r\n");
+				var ticked = !separator && n % 9 != 0;
+				mods.Add((ticked ? "+" : "-") + name);
+				if (separator) {
+					continue;
+				}
+				for (var file = any.Next(1, 30); file > 0; --file) {
+					var at = Path.Combine(dir, file % 3 == 0 ? "meshes" : "textures", "set " + (n % 50));
+					Directory.CreateDirectory(at);
+					File.WriteAllBytes(Path.Combine(at, $"{n} {file}.{(file % 3 == 0 ? "nif" : "dds")}"), [1, 2, 3]);
+				}
+				if (n % 3 != 0) {
+					var plugin = $"Mod {n} {second[n % 4]}.esp";
+					BigPlugin(Path.Combine(dir, plugin), false, true, on.Count > 5 && n % 2 == 0 ? ["Skyrim.esm", on[any.Next(on.Count)]] : ["Skyrim.esm"]);
+					(ticked ? on : off).Add(plugin);
+				}
+			}
+			var list = Path.Combine(profile, "modlist.txt");
+			File.WriteAllText(list, File.ReadAllText(list) + string.Join("\r\n", mods) + "\r\n");
+			File.AppendAllText(Path.Combine(profile, "plugins.txt"), string.Join("\r\n", on.Select(x => "*" + x)) + "\r\n");
+			File.AppendAllText(Path.Combine(profile, "loadorder.txt"), string.Join("\r\n", on) + "\r\n");
+			Console.WriteLine($"{mods.Count} mods and {on.Count} plugins made in {clock.Elapsed.TotalSeconds:0} s");
+			(int Exit, string Out) Took(string a_line, Action<Process>? a_meanwhile = null)
+			{
+				clock.Restart();
+				var r = Ask(a_line, 25, a_meanwhile);
+				Console.WriteLine($"TOOK {clock.Elapsed.TotalSeconds:0} s: {a_line}");
+				return r;
+			}
+			Check(Took("check --setup Live").Exit == 0, "ready");
+			Check(Took("run --setup Live").Exit == 0, "a run");
+			Whole("a run");
+			string Players() => string.Join("\n", Lists().Split('\n').Where(l => !l.Contains("Out One", StringComparison.Ordinal) && !l.Contains("Out Two", StringComparison.Ordinal) && l is not ("*One.esp" or "*Two.esp")));
+			var settled = Players();
+			Equal(mods.Count, settled.Split('\n').Count(l => mods.Contains(l)), "every mod stands in the list as it was made, ticked or not");
+			Check(on.All(x => settled.Contains("*" + x, StringComparison.Ordinal)), "and every plugin is ticked");
+			Check(Took("run --setup Live").Exit == 0, "a second run");
+			Whole("a second run");
+			Equal(settled, Players(), "nothing of the player's has moved");
+			var before = Lists();
+			var stopped = Took("run --setup Live", p => {
+				Soon(() => Process.GetProcessesByName("LiveTool") is { Length: > 0 } ? "" : null, "the tool at work", 300);
+				Commands.Send(LastLog(), "stop");
+			});
+			Equal(2, stopped.Exit, "stopped");
+			Equal(before, Lists(), "all as it was after a Stop");
+			Check(Took("undo --setup Live").Exit == 0, "undone");
+			Equal(settled, Players(), "and nothing of the player's moved by it");
+			Check(Took("dryrun --setup Live").Exit == 0, "a dry run");
+			Mo2MenuEntry.Add(Mo2Instance.Load(exePath, instance), a_program);
+			Save(true);
+			Check(Took("run --setup Live").Exit == 0, "a run that keeps Mod Organizer open");
+			Equal(settled, Players(), "nor by one that keeps it open");
+			Check(!new[] { "ModOrganizer", "LiveTool", "LiveNetTool" }.Any(x => Process.GetProcessesByName(x).Length > 0), "nothing left open");
+		}
 		try {
 			Save(false);
 			if (a_installed) {
 				Installed();
 				Console.WriteLine("\n=== LIVE, INSTALLED: ALL AS IT SHOULD BE ===");
+				return 0;
+			}
+			if (a_big > 0) {
+				Thousands();
+				Console.WriteLine("\n=== LIVE, THOUSANDS OF MODS: ALL AS IT SHOULD BE ===");
 				return 0;
 			}
 			if (a_easyLod != null) {

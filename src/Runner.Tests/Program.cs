@@ -46,6 +46,9 @@ public static partial class Program
 		if (a_args.Length > 2 && a_args[0] == "-liveinstalled") {
 			return Live(a_args[1], a_args[2], a_installed: true);
 		}
+		if (a_args.Length > 2 && a_args[0] == "-livebig") {
+			return Live(a_args[1], a_args[2], a_big: 3500);
+		}
 		if (a_args.Length > 3 && a_args[0] == "-liveeasylod") {
 			return Live(a_args[1], a_args[2], a_easyLod: a_args[3]);
 		}
