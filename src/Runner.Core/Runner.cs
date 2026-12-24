@@ -407,6 +407,7 @@ public static class Runner
 		var finished = false;
 		var afterRan = false;
 		try {
+			Native.Ahead(true);
 			if (Native.KeepAwake(true) is { } sleeps) {
 				log.Warn($"automatic sleep could not be held off for the run ({sleeps}) - switch it off in the desktop's power settings, or the PC may go to sleep in the middle of the run");
 			}
@@ -690,6 +691,7 @@ public static class Runner
 				commands.Dispose();
 				boxes.Dispose();
 				Native.KeepAwake(false);
+				Native.Ahead(false);
 				// the run is over: it no longer has an owner (a run that still needs its profile put back is then offered at once)
 				journal.Pid = 0;
 				journal.FinishingUp = false;
