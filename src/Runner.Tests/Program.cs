@@ -4726,6 +4726,24 @@ public static partial class Program
 		Check(Why((false, true, false), (true, false, false)).Contains("Show hidden steps", StringComparison.Ordinal), "a hidden one goes first");
 	}
 
+	static void T_ATimeThatIsNoneIsNoTime()
+	{
+		Equal<DateTime?>(null, Procs.Stamp(-1), "a number below any time");
+		Equal<DateTime?>(null, Procs.Stamp(long.MaxValue), "one above");
+		Equal<DateTime?>(new DateTime(2026, 12, 24, 0, 0, 0, DateTimeKind.Utc), Procs.Stamp(new DateTime(2026, 12, 24, 0, 0, 0, DateTimeKind.Utc).ToFileTimeUtc()), "a time");
+	}
+
+	// a fault of the program itself: the run says so in words, and its log holds where it came from, as the words promise
+	static void T_AnUnexpectedErrorIsWholeInTheLog()
+	{
+		using var f = new FakeMo2();
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => _ = Array.Empty<int>().First()));
+		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Check(r.Verdict.Contains("the run's detailed log has more", StringComparison.Ordinal), "said: " + r.Verdict);
+		Equal(1, File.ReadAllText(Path.Combine(r.Folder!, "log.txt")).Split(nameof(T_AnUnexpectedErrorIsWholeInTheLog)).Length - 1, "the log names where it came from, once");
+	}
+
 	static void T_StopNowIsSafe()
 	{
 		using var f = new FakeMo2();
@@ -5802,9 +5820,9 @@ public static partial class Program
 		Equal("the file is in use", Runner.Plain(new IOException("the file is in use")), "Windows' words about a file");
 		const int diskFull = unchecked((int)0x80070070), held = unchecked((int)0x80070020);
 		Equal("the disk is full: Kein Platz", Runner.Plain(new IOException("Kein Platz", diskFull)), "a full disk is named whatever language Windows speaks");
-		Equal("TR-438", RunnerErrors.Find(Runner.PlainStep(new IOException("Kein Platz", diskFull)))?.Code, "and comes with what to do");
-		Equal("In Gebrauch - close what holds it", Runner.PlainStep(new IOException("In Gebrauch", held)), "a file held in a step");
-		Equal("TR-427", RunnerErrors.Find(Runner.PlainStep(new IOException("In Gebrauch", held)))?.Code, "with what to do about it");
+		Equal("TR-438", RunnerErrors.Find(Runner.PlainStep(new IOException("Kein Platz", diskFull), RunLog.Null))?.Code, "and comes with what to do");
+		Equal("In Gebrauch - close what holds it", Runner.PlainStep(new IOException("In Gebrauch", held), RunLog.Null), "a file held in a step");
+		Equal("TR-427", RunnerErrors.Find(Runner.PlainStep(new IOException("In Gebrauch", held), RunLog.Null))?.Code, "with what to do about it");
 		Equal("access denied", Runner.Plain(new UnauthorizedAccessException("access denied")), "and about a folder it may not write");
 		using var f = new FakeMo2();
 		var setup = f.WriteSetup(("landscapefixer", []));
