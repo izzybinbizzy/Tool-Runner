@@ -1576,4 +1576,22 @@ public static partial class Program
 		Check(!Companion.Ask(Mo2Instance.Load(f.Exe, f.Instance), "Test", "ping", TimeSpan.FromMilliseconds(200), default), "(nobody answers)");
 		Check(!File.Exists(old) && File.Exists(fresh) && File.Exists(theirs) && Directory.GetFiles(folder).Length == 2, string.Join(", ", Directory.GetFiles(folder).Select(Path.GetFileName)));
 	}
+
+	// a tool inside a mod, opened through Mod Organizer, saves its first settings file in the overwrite: found there too
+	static void T_SettingsAModsToolSavedFirstAreInTheOverwrite()
+	{
+		using var f = new FakeMo2();
+		f.Mod("ACMOS");
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		var exe = Path.Combine(f.Mods, "ACMOS", "ACMOS", "ACMOS Road Generator.exe");
+		List<string> Known() => ToolSettings.KnownFiles(mo2, new StepSettings([]), exe, "acmos");
+		Equal(0, Known().Count, "none saved yet");
+		var saved = Path.Combine(f.Overwrite, "ACMOS", "config.ini");
+		Directory.CreateDirectory(Path.GetDirectoryName(saved)!);
+		File.WriteAllText(saved, "[Options]\r\nroads = Main Roads Only\r\n");
+		Equal(saved, string.Join("|", Known()), "the one it saved");
+		var shown = StepKit.Shown(mo2, ProfileOf(f), Path.Combine(Path.GetDirectoryName(exe)!, "config.ini"));
+		Equal("Main Roads Only", AcmosStep.AcmosRoads(shown), "the roads the player picked");
+		Equal(null, AcmosStep.AcmosRoads(Path.Combine(f.Root, "none.ini")), "no file, no choice");
+	}
 }

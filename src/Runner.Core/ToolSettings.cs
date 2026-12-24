@@ -349,6 +349,9 @@ public static partial class ToolSettings
 			list.Add(Path.Combine(FasterNgioSettingsDir, "settings.ini"));
 		}
 		list.AddRange(SavedElsewhere(a_mo2, a_step, a_exe));
+		// what a tool inside a mod saves anew lands in the overwrite, under its path in that mod
+		list.AddRange(list.Where(f => Files.IsUnder(f, a_mo2.ModsDir)).Select(f => Path.GetRelativePath(a_mo2.ModsDir, f).Split(Path.DirectorySeparatorChar, 2))
+			.Where(p => p.Length == 2).Select(p => Path.Combine(a_mo2.OverwriteDir, p[1])).ToList());
 		return [.. list.Distinct(StringComparer.OrdinalIgnoreCase).Where(File.Exists)];
 	}
 

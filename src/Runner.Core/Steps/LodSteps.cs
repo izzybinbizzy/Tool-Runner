@@ -306,7 +306,8 @@ public sealed class AcmosStep : IStep
 		}
 		var roadsOut = reads + " roads";
 		StepKit.ParkDir(a_ctx, roadsOut, "ACMOS roads");
-		var roads = a_s.Str("roads") ?? AcmosRoads(toolDir) ?? "Paths Only";
+		var roads = a_s.Str("roads") ?? AcmosRoads(StepKit.Shown(a_ctx.Mo2, a_ctx.Profile, Path.Combine(toolDir, "config.ini"))) ?? "Paths Only";
+		a_ctx.Log.Detail($"ACMOS: the roads it paints: {roads}");
 		if (QuoteIn(roads, lod, roadsOut) is { } quoted) {
 			throw new StepFailedException("ACMOS: " + quoted);
 		}
@@ -391,14 +392,14 @@ public sealed class AcmosStep : IStep
 		return HasLod(mod) ? mod : null;
 	}
 
-	// the road set the player last picked in ACMOS (its config.ini "roads = ...")
-	static string? AcmosRoads(string a_toolDir)
+	// the road set the player last picked in ACMOS (its config.ini "roads = ..."). The run starts it outside Mod Organizer, but
+	// the player picks them in its window opened through it: a config.ini made there first stands in the overwrite
+	public static string? AcmosRoads(string a_ini)
 	{
-		var ini = Path.Combine(a_toolDir, "config.ini");
-		if (!File.Exists(ini)) {
+		if (!File.Exists(a_ini)) {
 			return null;
 		}
-		var line = Files.ReadSharedText(ini).Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("roads", StringComparison.OrdinalIgnoreCase) && l.Contains('='));
+		var line = Files.ReadSharedText(a_ini).Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("roads", StringComparison.OrdinalIgnoreCase) && l.Contains('='));
 		return line?.Split('=', 2)[1].Trim() is { Length: > 0 } v ? v : null;
 	}
 }
