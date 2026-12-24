@@ -8330,7 +8330,10 @@ public static class Program
 			Env("ELECTRON_USERDATA", data);
 			Env("ELECTRON_APPDATA", roaming);
 			// the user's own folders are never reached: Windows itself answers a program started like this with the test's
-			using (var p = Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -Command [Console]::OutputEncoding=[Text.Encoding]::UTF8;[Environment]::GetFolderPath('MyDocuments')") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8 })!) {
+			// (arguments of the test's own: Wine has no PowerShell to ask, and shows Vortex only without its window)
+			var more = Environment.GetEnvironmentVariable("ToolRunnerRealVortexArgs") ?? "";
+			if (more == "") {
+				using var p = Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -Command [Console]::OutputEncoding=[Text.Encoding]::UTF8;[Environment]::GetFolderPath('MyDocuments')") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8 })!;
 				Equal(Path.Combine(user, "Documents"), p.StandardOutput.ReadToEnd().Trim(), "the documents folder of a program started here");
 			}
 
@@ -8361,6 +8364,11 @@ public static class Program
 					("profiles", Of(("p1", Of(("id", "p1"), ("gameId", "skyrimse"), ("name", "Test"), ("lastActivated", 1),
 						("modState", Of([.. mods.Select(m => (m, (JsonNode?)Of(("enabled", true), ("enabledTime", 1))))])))))),
 					("mods", Of(("skyrimse", Of([.. mods.Select(m => (m, (JsonNode?)Of(("id", m), ("state", "installed"), ("type", ""), ("installationPath", m), ("attributes", Of(("name", m))))))]))))))).ToJsonString());
+			// a mod of the player's with the files the outputs will hold too, behind them in Vortex's own list
+			foreach (var name in new[] { "Output A", "Made Here" }) {
+				Directory.CreateDirectory(Path.Combine(f.Mods, "Replaced", "textures"));
+				File.WriteAllText(Path.Combine(f.Mods, "Replaced", "textures", name + ".dds"), "the mod's own");
+			}
 			Process Start(string a_args)
 			{
 				var p = desk.Start(Mo2Control.Quote(exe) + " " + a_args, Path.GetDirectoryName(exe)!);
@@ -8369,7 +8377,7 @@ public static class Program
 			}
 			Vortex.Extension.Add(data, null);
 			var state = Path.Combine(data, "tool runner", "state.json");
-			using var vortex = Start("--merge " + Mo2Control.Quote(had));
+			using var vortex = Start(more + " --merge " + Mo2Control.Quote(had));
 			for (var sw = Stopwatch.StartNew(); !File.Exists(state); Thread.Sleep(250)) {
 				Check(!vortex.HasExited && sw.Elapsed < TimeSpan.FromMinutes(3), $"Vortex wrote its state ({(vortex.HasExited ? "it ended with " + vortex.ExitCode : "still open")}); its windows: " +
 					string.Join(" | ", desk.Windows().Where(Native.IsWindowVisible).Select(Native.WindowText)));
@@ -8393,6 +8401,8 @@ public static class Program
 				a_ctx.Control.Start(a_ctx.Cancel);
 				FakeMo2.Plugin(Path.Combine(f.Game, "Data", a_plugin), false);
 				Directory.CreateDirectory(Path.Combine(f.Game, "Data", "textures"));
+				// (as the tools write: a new file in the place of the one there)
+				File.Delete(Path.Combine(f.Game, "Data", "textures", a_mod + ".dds"));
 				File.WriteAllText(Path.Combine(f.Game, "Data", "textures", a_mod + ".dds"), a_mod);
 				a_ctx.Control.ToolEnded();
 				var ow = a_ctx.Mo2.OverwriteDir;
@@ -8415,12 +8425,15 @@ public static class Program
 			foreach (var p in new[] { "MasterMod.esm", "BaseMod.esp", "Old.esp", "OutA.esp", "OutB.esp", "NeedsB.esp", "Made.esp" }) {
 				Check(ticks.Contains("*" + p, StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(f.Game, "Data", p)), p + " is on, in its place: " + ticks.ReplaceLineEndings(" "));
 			}
-			Equal("Made Here", File.ReadAllText(Path.Combine(f.Game, "Data", "textures", "Made Here.dds")), "the output stands in the game folder");
+			foreach (var name in new[] { "Output A", "Made Here" }) {
+				Equal(name, File.ReadAllText(Path.Combine(f.Game, "Data", "textures", name + ".dds")), "the output wins over the mod it was built from");
+			}
 			var undone = Runner.Undo(Journal.Load(r.Folder!));
 			Check(Journal.Load(r.Folder!).Undone, "undone: " + undone.Verdict);
 			now = mo2.Vortex.Read();
 			Check(!now.Mods.Exists(m => m is { Folder: "Made Here", On: true }) && now.Mods.Count(m => m.On) == 6, "Vortex holds what it held: " + string.Join(" ", now.Mods.Select(m => m.Folder + (m.On ? "+" : "-"))));
 			Check(!File.Exists(Path.Combine(f.Game, "Data", "Made.esp")) && File.Exists(Path.Combine(f.Game, "Data", "OutA.esp")), "and so does the game folder");
+			Equal("the mod's own", File.ReadAllText(Path.Combine(f.Game, "Data", "textures", "Made Here.dds")), "the mod's own file is back");
 			Check(desk.Leak == null, "it showed on the player's screen: " + desk.Leak);
 		} catch (Exception) {
 			foreach (var log in Directory.GetFiles(data, "vortex*.log")) {
