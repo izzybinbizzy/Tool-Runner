@@ -196,6 +196,29 @@ public static partial class Wine
 		}
 	}
 
+	// ---- the trash
+
+	// A file or folder into Linux's trash, where the player's file manager shows it and can put it back (the desktops' common rules for it:
+	// the trash of the home folder, or on another disk that disk's own). Null: it is there; else why not, and it stands where it
+	// stood. Never by way of Wine's Recycle Bin: what that cannot take, asked without its own questions, Wine deletes for good
+	// (its source, shlfileop.c, says so - and so it does with everything on another disk than the home folder)
+	public static string? Trash(string a_path)
+	{
+		const string put = "p=$1; top=$(stat -c %m -- \"$p\"); home=${XDG_DATA_HOME:-$HOME/.local/share}; mkdir -p \"$home\"; " +
+			"if [ \"$(stat -c %d -- \"$(dirname -- \"$p\")\")\" = \"$(stat -c %d -- \"$home\")\" ]; then t=$home/Trash; w=$p; else t=$top/.Trash-$(id -u); w=${p#\"$top\"}; w=${w#/}; fi; " +
+			"(umask 077; mkdir -p \"$t/files\" \"$t/info\") || { echo \"this disk has no trash, and none can be made on it\"; false; } && { " +
+			"b=$(basename -- \"$p\"); n=$b; i=2; while ! (set -C; : >\"$t/info/$n.trashinfo\") 2>/dev/null || [ -e \"$t/files/$n\" ]; do n=\"$b $i\"; i=$((i + 1)); [ $i -lt 10000 ] || break; done; " +
+			"e=$(printf %s \"$w\" | od -An -v -tx1 | tr -d ' \\n' | sed 's/../%&/g; s/%2f/\\//g'); " +
+			"printf '[Trash Info]\\nPath=%s\\nDeletionDate=%s\\n' \"$e\" \"$(date +%Y-%m-%dT%H:%M:%S)\" >\"$t/info/$n.trashinfo\" && " +
+			"if mv -T -- \"$p\" \"$t/files/$n\"; then true; else rm -f -- \"$t/info/$n.trashinfo\"; false; fi; }";
+		try {
+			Sh(put, a_path);
+			return null;
+		} catch (IOException e) {
+			return e.Message;
+		}
+	}
+
 	// ---- a notification
 
 	// Linux's own: Wine's icon for one opens a small window of its own on a desktop without a place for it, and shows nothing at all where

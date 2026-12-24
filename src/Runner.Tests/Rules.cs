@@ -1102,6 +1102,38 @@ public static partial class Program
 		}
 	}
 
+	// What is removed on Linux is in its trash, whole and with the way back on record - on another disk too, where Wine's own
+	// Recycle Bin deletes it for good
+	static void T_NothingIsErasedOnLinux()
+	{
+		if (!OnWine()) {
+			return;
+		}
+		var name = "Tool Runner Data ü % " + Guid.NewGuid().ToString("N")[..8];
+		var home = Path.Combine(Path.GetTempPath(), "Tool Runner tests");
+		// (/dev/shm: a disk of its own on every Linux)
+		foreach (var place in new[] { home, @"Z:\dev\shm" }) {
+			var there = Path.Combine(place, name);
+			Directory.CreateDirectory(Path.Combine(there, "Setups"));
+			File.WriteAllText(Path.Combine(there, "Setups", "Main.json"), "mine");
+			var unix = Wine.UnixPath(there)!;
+			Equal(0, DataRemoval.Carry(new DataRemoval.Plan([there], [], null)).Count, "removed from " + place);
+			Check(!Directory.Exists(there), "gone from its place");
+			// where it went, and what stands on record about it
+			var info = FindTrashed(name);
+			Check(info != "", "in the trash: " + place);
+			var kept = Wine.Sh("f=$(find \"${XDG_DATA_HOME:-$HOME/.local/share}/Trash/files\" \"/dev/shm/.Trash-$(id -u)/files\" -maxdepth 1 -name '*" + name[^8..] + "' 2>/dev/null | head -n 1); cat \"$f/Setups/Main.json\"; rm -rf \"$f\"");
+			Equal("mine", kept, "whole");
+			var record = Uri.UnescapeDataString(info.Split('\n').First(l => l.StartsWith("Path=", StringComparison.Ordinal))[5..]);
+			Check(unix == record || unix.EndsWith("/" + record, StringComparison.Ordinal), $"with its way back: {record} for {unix}");
+		}
+		Check(Wine.Trash(@"Z:\proc\version") != null && File.Exists(@"Z:\proc\version"), "what cannot go stays, and is said");
+	}
+
+	// (its record is read and taken away)
+	static string FindTrashed(string a_name) =>
+		Wine.Sh("f=$(find \"${XDG_DATA_HOME:-$HOME/.local/share}/Trash/info\" \"/dev/shm/.Trash-$(id -u)/info\" -name '*" + a_name[^8..] + ".trashinfo' 2>/dev/null | head -n 1); [ -n \"$f\" ] && cat \"$f\" && rm -f \"$f\"; true");
+
 	// Linux's sleep is held off for as long as a run goes: by the starter's keeper where there is one, else by one of its own
 	static void T_LinuxIsKeptAwake()
 	{
