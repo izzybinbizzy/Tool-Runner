@@ -12993,7 +12993,7 @@ public static partial class Program
 				    def addPath(self, p): self.paths.append(p)
 				for name in ("PyQt6", "PyQt6.QtCore", "PyQt6.QtGui", "PyQt6.QtWidgets"):
 				    m = types.ModuleType(name)
-				    m.QCoreApplication = m.QTimer = m.QIcon = m.QMessageBox = Any
+				    m.QCoreApplication = m.QTimer = m.QIcon = m.QMessageBox = m.QFileInfo = m.QFileIconProvider = Any
 				    m.QFileSystemWatcher = Watcher
 				    sys.modules[name] = m
 				mobase = types.ModuleType("mobase")

@@ -24,6 +24,10 @@ class Watcher:
     def addPath(self, path): self._dirs.append(path); return True
 
 
+# what a message box said
+said = []
+
+
 def stand_in():
     """The modules the add-on imports, as far as it uses them."""
     def module(name, **what):
@@ -33,9 +37,11 @@ def stand_in():
     module("mobase", IPluginTool=object, VersionInfo=lambda *v: v, PluginSetting=lambda *a: a,
            ModState=types.SimpleNamespace(ACTIVE=2), PluginState=types.SimpleNamespace(ACTIVE=2))
     module("PyQt6")
-    module("PyQt6.QtCore", QCoreApplication=types.SimpleNamespace(translate=lambda _c, text: text), QFileSystemWatcher=Watcher,
+    module("PyQt6.QtCore", QCoreApplication=types.SimpleNamespace(translate=lambda _c, text: text, applicationFilePath=lambda: "MO2.exe"),
+           QFileInfo=lambda p: p, QFileSystemWatcher=Watcher,
            QTimer=types.SimpleNamespace(singleShot=lambda _ms, _fn: None))
-    module("PyQt6.QtWidgets", QMessageBox=types.SimpleNamespace(warning=lambda *_a: None))
+    module("PyQt6.QtWidgets", QMessageBox=types.SimpleNamespace(warning=lambda *a: said.append(a[2])),
+           QFileIconProvider=lambda: types.SimpleNamespace(icon=lambda info: ("icon of", info)))
     module("PyQt6.QtGui", QIcon=lambda *a: a)
 
 
@@ -118,6 +124,59 @@ class Companion(Case):
         self.ask("ping", "2", base=str(self.top / "Another MO2"))
         self.entry._look()
         self.assertEqual({"ask 1.txt", "ask 2.txt"}, {p.name for p in self.folder.iterdir()})
+
+    def test_a_profile_is_a_folder_whatever_its_letters_case(self):
+        # (os.path.normcase as Windows has it, wherever this runs)
+        import ntpath
+        self.addCleanup(setattr, companion.os.path, "normcase", companion.os.path.normcase)
+        companion.os.path.normcase = ntpath.normcase
+        self.ask("ping", profile="mINE")
+        self.entry._look()
+        self.assertEqual("ok", self.answer())
+        self.ask("ping", "2", profile="Mine 2")
+        self.entry._look()
+        self.assertIsNone(self.answer("2"))
+
+    def test_the_menu_shows_the_programs_own_icon(self):
+        self.assertEqual(("icon of", companion.PROGRAM), self.entry.icon())
+
+    def test_a_program_windows_will_not_start_is_said(self):
+        there = self.write("Tool Runner.exe", "")
+        self.addCleanup(setattr, companion, "PROGRAM", companion.PROGRAM)
+        companion.PROGRAM = str(there)
+        tries = []
+
+        def refused(args, **kw):
+            tries.append((args, kw.get("creationflags")))
+            raise OSError(5, "Access is denied")
+        self.addCleanup(setattr, companion, "subprocess", companion.subprocess)
+        companion.subprocess = types.SimpleNamespace(Popen=refused, CREATE_NO_WINDOW=0x08000000)
+        said.clear()
+        self.entry.display()
+        self.assertEqual([0x09000000, 0x08000000], [t[1] for t in tries], "once out of the job, once inside it")
+        self.assertEqual(["Windows could not start the program: Access is denied"], said)
+        self.assertEqual([str(there), "--for-profile", "Mine", "--mo2", "MO2.exe", "--base", self.mo2.basePath()], tries[0][0])
+        companion.PROGRAM = str(self.top / "gone.exe")
+        self.entry.display()
+        self.assertEqual(2, len(tries), "one that is gone is not tried")
+        self.assertIn("moved or removed", said[-1])
+
+    def test_nothing_a_question_holds_ends_the_plugin(self):
+        import random
+        rnd = random.Random(7)
+        words = ["ping", "refresh", "refresh keep", "set 1 Preset", "set 0 ", "set 2 x", "set 1 ..\\..", "", "\0", "ä日本", "set 1 " + "x" * 9000, "refresh keep now"]
+        for i in range(400):
+            parts = [rnd.choice(words), rnd.choice([str(self.top / "MO2"), "", "\0", "x"]), rnd.choice(["Mine", "", "Mine\n", "\0"])]
+            raw = "\n".join(parts).encode("utf-8")
+            if rnd.random() < .3:
+                raw = bytes(rnd.randrange(256) if rnd.random() < .1 else b for b in raw)
+            (self.folder / f"ask {i}.txt").write_bytes(raw)
+            self.entry._look()
+            while self.mo2.refreshed:
+                self.mo2.refreshed.pop()()
+        self.ask("ping", "last")
+        self.entry._look()
+        self.assertEqual("ok", self.answer("last"))
 
     def test_a_mod_is_switched_and_said_as_it_stands(self):
         self.ask("set 0 Preset")

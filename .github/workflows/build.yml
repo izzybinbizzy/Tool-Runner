@@ -155,6 +155,10 @@ jobs:
             dotnet run --project src/Runner.Tests -c Release --no-build -- -livesynthesis "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\Synthesis"
           } elseif ('${{ matrix.part }}' -eq 'installed') {
             dotnet run --project src/Runner.Tests -c Release --no-build -- -liveinstalled "$live\MO2" "$live\Tool Runner\Tool Runner.exe"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            # and its companion with the Qt that Mod Organizer brings
+            python -m pip install --quiet PyQt6==6.7.1 PyQt6-Qt6==6.7.3
+            python -B src/AddOn.Tests/test_with_qt.py "$live\Tool Runner\Tool Runner.exe"
           } elseif ('${{ matrix.part }}' -eq 'thousands') {
             dotnet run --project src/Runner.Tests -c Release --no-build -- -livebig "$live\MO2" "$live\Tool Runner\Tool Runner.exe"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }

@@ -23,13 +23,13 @@ import time
 import mobase
 
 try:
-    from PyQt6.QtCore import QCoreApplication, QFileSystemWatcher, QTimer
+    from PyQt6.QtCore import QCoreApplication, QFileInfo, QFileSystemWatcher, QTimer
     from PyQt6.QtGui import QIcon
-    from PyQt6.QtWidgets import QMessageBox
+    from PyQt6.QtWidgets import QFileIconProvider, QMessageBox
 except ImportError:
-    from PyQt5.QtCore import QCoreApplication, QFileSystemWatcher, QTimer
+    from PyQt5.QtCore import QCoreApplication, QFileInfo, QFileSystemWatcher, QTimer
     from PyQt5.QtGui import QIcon
-    from PyQt5.QtWidgets import QMessageBox
+    from PyQt5.QtWidgets import QFileIconProvider, QMessageBox
 
 PROGRAM = r"@PROGRAM@"
 NAME = "Tool Runner"
@@ -177,7 +177,8 @@ class Entry(mobase.IPluginTool):
 
     def _mine(self, base, profile):
         here = os.path.normcase(os.path.normpath(self._org.basePath()))
-        return here == os.path.normcase(os.path.normpath(base)) and profile == self._org.profileName()
+        # (a profile is a folder: Windows tells no "default" from a "Default")
+        return here == os.path.normcase(os.path.normpath(base)) and os.path.normcase(profile) == os.path.normcase(self._org.profileName())
 
     def _finished(self, a_id, a_keep, a_before, a_kept):
         if not a_keep:
@@ -294,7 +295,11 @@ class Entry(mobase.IPluginTool):
         return []
 
     def icon(self):
-        return QIcon(PROGRAM)
+        # the program's own icon as Windows shows it (Qt reads no picture out of an .exe itself: the menu had an empty place there)
+        try:
+            return QFileIconProvider().icon(QFileInfo(PROGRAM))
+        except Exception:
+            return QIcon()
 
     def tr(self, text):
         return QCoreApplication.translate("ToolRunner", text)
@@ -308,7 +313,11 @@ class Entry(mobase.IPluginTool):
             subprocess.Popen(args, cwd=os.path.dirname(PROGRAM), close_fds=True, creationflags=subprocess.CREATE_NO_WINDOW | BREAKAWAY)
         except OSError:
             # a job that allows no breakaway
-            subprocess.Popen(args, cwd=os.path.dirname(PROGRAM), close_fds=True, creationflags=subprocess.CREATE_NO_WINDOW)
+            try:
+                subprocess.Popen(args, cwd=os.path.dirname(PROGRAM), close_fds=True, creationflags=subprocess.CREATE_NO_WINDOW)
+            except OSError as e:
+                # (blocked by an antivirus program, or damaged: said, not left to Mod Organizer as an error of its own)
+                QMessageBox.warning(None, NAME, self.tr("Windows could not start the program:") + f" {e.strerror or e}")
 
 
 def createPlugin():
