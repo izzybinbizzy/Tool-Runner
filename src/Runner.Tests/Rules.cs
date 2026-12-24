@@ -2064,4 +2064,33 @@ public static partial class Program
 		Equal(" - its log ends with: [error] no graphics card found", StepKit.LastLine(log, DateTime.UtcNow.AddHours(-1)), "its last line");
 		Equal("", StepKit.LastLine(log, DateTime.UtcNow.AddHours(1)), "an earlier run's says nothing of this one");
 	}
+
+	// a Mod Organizer that goes while it is starting is started again, three times at the most - never waited for
+	static void T_AModOrganizerThatGoesAsItStartsIsStartedAgain() => FastReady(() => {
+		using var f = new FakeMo2();
+		var grace = Mo2Control.GoneGrace;
+		Mo2Control.GoneGrace = TimeSpan.FromMilliseconds(400);
+		Mo2Control.ReadyLimit = TimeSpan.FromSeconds(30);
+		try {
+			var (starts, looks, dies) = (0, 0, 1);
+			Mo2Control Make() => new(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
+				LeftoverProbe = () => [], Launch = (_, _) => { ++starts; looks = 0; return 1; },
+				// (each start is there for its first looks; one that dies is gone after them)
+				RunningProbe = () => starts > 0 && (starts > dies || ++looks < 6),
+				ReadyProbe = () => new(starts > dies, true, TimeSpan.Zero, null),
+			};
+			var clock = Stopwatch.StartNew();
+			Make().Start(default);
+			Check(starts == 2 && clock.Elapsed < TimeSpan.FromSeconds(15), $"started again at once ({starts} starts, {clock.Elapsed.TotalSeconds:0.0} s)");
+			(starts, dies) = (0, 99);
+			try {
+				Make().Start(default);
+				Check(false, "one that never stays is given up");
+			} catch (StepFailedException e) {
+				Check(starts == 3 && e.Message.Contains("closed 3 times while it was starting", StringComparison.Ordinal) && RunnerErrors.Find(e.Message)?.Code == "TR-403", $"after three starts ({starts}): " + e.Message);
+			}
+		} finally {
+			Mo2Control.GoneGrace = grace;
+		}
+	});
 }

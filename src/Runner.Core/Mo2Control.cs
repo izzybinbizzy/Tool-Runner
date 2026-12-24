@@ -627,30 +627,39 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		if (!HeldOpen && !AllowCloseTheirs && (RunningProbe == null || TheirsProbe != null) && Running) {
 			WaitForTheirs(a_ct);
 		}
-		if (!Running) {
-			WaitForLeftovers(a_ct);
-			// a Stop already asked for never starts Mod Organizer (it would only have to be closed again for the put-back)
-			a_ct.ThrowIfCancellationRequested();
-			HoldInstance();
-			BeforeStart?.Invoke();
-			_log.Detail($"starting Mod Organizer (profile {ProfileName})");
-			var askedAt = Asking();
-			_mo2LaunchedAt = Environment.TickCount64;
-			try {
-				_lastStarted = Launch($"{Quote(Mo2.Exe)}{Instance} -p {Told(ProfileName)}", Path.GetDirectoryName(Mo2.Exe)!);
-			} catch (StartUnansweredException e) {
-				// Mod Organizer may come up all the same: the start's own answer is waited for before Mod Organizer counts as
-				// closed (LateStartsSettled)
-				Asked(e.Answer, askedAt);
-				throw;
-			} catch {
+		for (var attempt = 1;; ++attempt) {
+			if (!Running) {
+				WaitForLeftovers(a_ct);
+				// a Stop already asked for never starts Mod Organizer (it would only have to be closed again for the put-back)
+				a_ct.ThrowIfCancellationRequested();
+				HoldInstance();
+				BeforeStart?.Invoke();
+				_log.Detail($"starting Mod Organizer (profile {ProfileName})");
+				var askedAt = Asking();
+				_mo2LaunchedAt = Environment.TickCount64;
+				try {
+					_lastStarted = Launch($"{Quote(Mo2.Exe)}{Instance} -p {Told(ProfileName)}", Path.GetDirectoryName(Mo2.Exe)!);
+				} catch (StartUnansweredException e) {
+					// Mod Organizer may come up all the same: the start's own answer is waited for before Mod Organizer counts as
+					// closed (LateStartsSettled)
+					Asked(e.Answer, askedAt);
+					throw;
+				} catch {
+					Asked(null, askedAt);
+					throw;
+				}
 				Asked(null, askedAt);
-				throw;
+				_ownMo2.Add(_lastStarted.Value);
 			}
-			Asked(null, askedAt);
-			_ownMo2.Add(_lastStarted.Value);
+			if (WaitReady(true, a_ct)) {
+				break;
+			}
+			// (it is not there any more: its window would be waited for in vain, five minutes each time, and the run then ended)
+			if (attempt == 3) {
+				throw new StepFailedException($"Mod Organizer closed {attempt} times while it was starting - its own log (logs\\mo_interface.log) may say why");
+			}
+			_log.Warn("Mod Organizer closed while it was starting (it crashed, or was closed by hand) - starting it again");
 		}
-		WaitReady(a_ct);
 		AnswerLinkQuestion();
 		// whatever it was that kept it from opening the one it was asked for: nothing is run in another
 		if (ReadyProbe == null && RunningProbe == null && ShowsAnotherInstance(Mo2)) {
@@ -880,13 +889,25 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	// MO2's "secondary process" box is ours to answer (it only says the request was lost - the caller asks again);
 	// any other box of MO2's keeps it from being ready and is named when the wait gives up
-	public void WaitReady(CancellationToken a_ct)
+	public void WaitReady(CancellationToken a_ct) => WaitReady(false, a_ct);
+
+	// a_orGone: false as soon as the Mod Organizer that was there has been gone for a while (GoneGrace)
+	bool WaitReady(bool a_orGone, CancellationToken a_ct)
 	{
+		var (seen, goneAt) = (false, (long?)null);
 		var sw = Stopwatch.StartNew();
 		TimeSpan? quietSince = null, lastAt = null;
 		var lastCpu = TimeSpan.Zero;
 		while (true) {
 			a_ct.ThrowIfCancellationRequested();
+			if (a_orGone) {
+				var running = IsRunning();
+				seen |= running;
+				goneAt = running ? null : goneAt ?? Environment.TickCount64;
+				if (seen && goneAt is { } since && Environment.TickCount64 - since >= GoneGrace.TotalMilliseconds) {
+					return false;
+				}
+			}
 			var s = (ReadyProbe ?? ReadNow)();
 			var now = sw.Elapsed;
 			var already = s.Box != null && Mo2Words.AlreadyOpen(s.Box);
@@ -917,7 +938,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				quietSince ??= now;
 				if (now - quietSince >= ReadyQuiet) {
 					_readyAt = Environment.TickCount64;
-					return;
+					return true;
 				}
 			} else {
 				quietSince = null;
