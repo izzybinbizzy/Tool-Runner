@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       live:
-        description: Also run the program against the real Mod Organizer (downloads it, about 10 minutes more)
+        description: Also run the finished program against the real Mod Organizer, PGPatcher and Pandora (downloads them)
         type: boolean
         default: false
 
@@ -51,7 +51,7 @@ jobs:
           $exe = Get-Item "publish/Tool Runner.exe"
           "### Tool Runner.exe: $([math]::Round($exe.Length / 1KB)) KB" >> $env:GITHUB_STEP_SUMMARY
 
-  # On request: the finished program against the real Mod Organizer 2.5.2, with a made-up game and mods (Runner.Tests/Live.cs)
+  # On request: the finished program against the real Mod Organizer, PGPatcher and Pandora, with a made-up game and mods (Runner.Tests/Live.cs)
   live:
     if: ${{ inputs.live }}
     strategy:
@@ -69,13 +69,24 @@ jobs:
         run: |
           dotnet build "src/Tool Runner.slnx" -c Release -nologo
           dotnet publish src/Runner.App -c Release -nologo -o publish
-      - name: The real Mod Organizer
+      # each by the version and the content this test was written with
+      - name: Mod Organizer, PGPatcher and Pandora
         shell: pwsh
         run: |
-          curl.exe -sSLf --retry 3 -o mo2.7z https://github.com/ModOrganizer2/modorganizer/releases/download/v2.5.2/Mod.Organizer-2.5.2.7z
-          if ((Get-FileHash mo2.7z).Hash -ne 'E6376EFD87FD5DDD95AEE959405E8F067AFA526EA6C2C0C5AA03C5108BF4A815') { throw 'not the Mod Organizer this test knows' }
           $live = Join-Path (Split-Path $env:GITHUB_WORKSPACE) live
-          7z x mo2.7z "-o$live\MO2" -y | Select-Object -Last 3
+          foreach ($tool in @(
+            @('MO2', 'https://github.com/ModOrganizer2/modorganizer/releases/download/v2.5.2/Mod.Organizer-2.5.2.7z', 'E6376EFD87FD5DDD95AEE959405E8F067AFA526EA6C2C0C5AA03C5108BF4A815'),
+            @('PG', 'https://github.com/hakasapl/PGPatcher/releases/download/2.6.0/PGPatcher-2.6.0.zip', '8A9D964DB4B2358ADB4506E51367D71C9AB760AEDE6A37F64AAB20CDBAEA8ED3'),
+            @('Pandora', 'https://github.com/Monitor221hz/Pandora-Behaviour-Engine-Plus/releases/download/v5.0.0-beta/Pandora_Behaviour_Engine_v5.0.0-beta.zip', '44E295FF246AE1F8F61918828A1114C0A477CCD926CFDD0D5CA10C1AB15B91E3'))) {
+            $name, $from, $hash = $tool
+            curl.exe -sSLf --retry 3 -o "$name.archive" $from
+            if ((Get-FileHash "$name.archive").Hash -ne $hash) { throw "not the $name this test knows" }
+            7z x "$name.archive" "-o$live\$name" -y | Select-Object -Last 1
+          }
           Copy-Item publish "$live\Tool Runner" -Recurse
-          dotnet run --project src/Runner.Tests -c Release --no-build -- -live "$live\MO2" "$live\Tool Runner\Tool Runner.exe"
+      - name: The finished program against them
+        shell: pwsh
+        run: |
+          $live = Join-Path (Split-Path $env:GITHUB_WORKSPACE) live
+          dotnet run --project src/Runner.Tests -c Release --no-build -- -live "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\PG\PGPatcher" "$live\Pandora"
           exit $LASTEXITCODE

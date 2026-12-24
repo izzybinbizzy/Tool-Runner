@@ -27,7 +27,7 @@ public static partial class Program
 			return FakeSynthesis();
 		}
 		if (a_args.Length > 2 && a_args[0] == "-live") {
-			return Live(a_args[1], a_args[2]);
+			return Live(a_args[1], a_args[2], a_args.ElementAtOrDefault(3), a_args.ElementAtOrDefault(4));
 		}
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "LiveNetTool") {
 			return LiveTool(a_args);

@@ -7,7 +7,7 @@ namespace ToolRunner.Tests;
 
 // The program itself against the real Mod Organizer, on a Windows that has neither the game nor any mod: a game folder and a
 // portable instance are made up around an unpacked Mod Organizer, and the finished program is run from its command line.
-//   Runner.Tests.exe -live <folder with ModOrganizer.exe> <Tool Runner.exe>
+//   Runner.Tests.exe -live <folder with ModOrganizer.exe> <Tool Runner.exe> [<folder with PGPatcher.exe> <folder with Pandora's program>]
 // The two tools it runs are inside a mod, started by Mod Organizer in its virtual folder: Windows' own command line under
 // another name, and this test program (a .NET program crashes as it starts there, with this Mod Organizer and .NET 9 and newer,
 // unless it is built with CETCompat off as this one is). Each writes down what it sees in Data and makes a plugin there.
@@ -24,7 +24,23 @@ public static partial class Program
 		return 0;
 	}
 
-	static int Live(string a_mo2, string a_program)
+	static byte[] Unpacked(string a_packed)
+	{
+		using var from = new System.IO.Compression.GZipStream(new MemoryStream(Convert.FromBase64String(a_packed)), System.IO.Compression.CompressionMode.Decompress);
+		using var to = new MemoryStream();
+		from.CopyTo(to);
+		return to.ToArray();
+	}
+
+	// A square of four points with a parallax height map, made by hand: something for PGPatcher to patch. Its settings as its own
+	// window saves them (2.6.0), with another game, instance and output in them than this run's
+	const string LiveRock = "H4sIAAAAAAAC/3NPzE1NKqrMV3DLzElVcMsvyk0s0VEISy0qzszPUzAy0DPSM9Az52JnYBJh5GFgYGAB4hQgZgRDFgYuINsp2C0xJdUvPyUVwgspygzOSCxIlQDzfDLTM0oy89KBQimpRQFF+QWpRSWVQmA5iFhIakVJaVFqcGoJyFwmBmaGEKDsF6hNAUDMBMRsUNuD8pOz2aC0lQEDEvgPBHwM6KDBnjC/wR6klxHsLwhgpJKZIG9CMRBYOIHEmKDmsrOkMjBsAPmYhaGGATuorwcqrK+vB5rnhCJhgy6HJG/DYIOQA7sHWS+SHCM4ZEEhjhyGMJqR2aGJsQHTX8xYwoMZJRwWOMHUwvCsmTPtgBIOnEBCGIhLIHFeHFMSUwSMSL2UlGJRTOH4PJAEAx4AiycAENl6WMgCAAA=";
+	const string LiveRockDds = "H4sIAAAAAAAC/+3LsQmAQBAEwLUCLeFLUbADM4uwAiMbf4VHEEzMTObY4W6Dm+el7En6IRnTpEse6/OUy/S4k3qnleH9s25HBQAAAAAAAAAAAAAAAAAAAP51AtzoX4CAQAAA";
+	const string LiveRockNormal = "H4sIAAAAAAAC/+3LwQmAMBAEwLUCU0JKUbAD2/GRzqMQBMGPPz9z7HC3j9u2vR5J5pIsGTIlj/V56mV93Em/M0p5//TWOgAAAAAAAAAAAAAAAAAAAPCvE/9r2GGAQAAA";
+	const string LiveRockHeight = "H4sIAAAAAAAC/+3LwQmAMBAEwLUCU4KlKKQD2/GRzqMgQsCPPz9z7HC3j6t1X44kc0nW3DIlw/o8y2Ub7qQ/uUt5/7TWOgAAAAAAAAAAAAAAAAAAAPCvE20hwQyAQAAA";
+	const string LiveSettings = "H4sIAAAAAAAC/51VbW/aMBD+K1E+Tqxq6cumfsuAAmtCopC9takqkxyJhxNHttPBqv733QUCrBIS4kuenJ97zvb5fH61K6ZYoe3bVztjBRCmXNm39sNtHOeygDiuNag4ZnXKTRwXsquAiTgeknfHNqsKRedvHTsTcsZExUySg6I4ChImklowAzNZlylOMmdCA/oWMi1YybK1I8bkpTasTOC4uT2/a1OQLtJCSg1zLkCqlMIZVUO7rC5OJWtT1eb4fXkrKxhaG1XHrkSd8VKwMkPtoMwE1zkO/+XVbjeV1GZv3ynXbCagUrAexK0aUByd29XN+VLrNh0dO2dczYX8U7D9oK28iYmKAnQueJYbTmvZuckEtG7GXm0mMAxOKFMQmH5MCSUCZ3q0nV40xoU7nucTTMYNhN4GnAYisr4EUZ/A9+8Reo43JXC9iMCfEPR9P0QY/AxchDu3se6+hROEYeiQYOQ8UJRRPyDBuO96BEGPLMftjciaDEl3P/hFnPvdJbk7HhLnOc1avPG0RzCNSBeE/leEaS+kaafukHTTyCEucprQUTgYIPwYOIH91FknBM8MC+ARzZmQyWJj2h/iOMEiVkzH8QfUoJ2uylQKmW4Hdv/P+Pu8/Tvb8AVTC1BNAAyfwgulfnuwUFIhpDCr8XJk2e7gWsoolsB7qqiF4SbHckzbgqmw7gz8F9vA0tQKsGbo8mIlvLCSC8FmmrUbnC5WihfWRyta++rzM2QpZe+Ji0NE9xBxeYi4OkRcHyJuDhGfDhGfN0Sg5G9IjNUTTHGzspyxb42YmFshaCtgyQLS4z334h8vOj9JdXGSqnuS6vIk1dVJquuTVDfvVU9YzTpn2M73OmAii0rAsu2l25uBzxdW/XLb+PFbzdSuQa4D4UUr9Vyq9UvXioxMitYTXWtOJPX6Gp8m7PdQ0guXA72Ltl5pvIL229s/xWKPRDQHAAA=";
+
+	static int Live(string a_mo2, string a_program, string? a_pgPatcher = null, string? a_pandora = null)
 	{
 		var mo2Dir = Path.GetFullPath(a_mo2);
 		var root = Path.GetDirectoryName(mo2Dir)!;
@@ -141,6 +157,39 @@ public static partial class Program
 			Check(lists.Contains("*One.esp", StringComparison.Ordinal) && lists.Contains("*Two.esp", StringComparison.Ordinal), a_when + ": the plugins on: " + lists);
 			Check(Process.GetProcessesByName("ModOrganizer").Length == 0, a_when + ": Mod Organizer closed");
 		}
+		// PGPatcher and Pandora themselves, in folders of their own
+		void RealTools()
+		{
+			var rock = Path.Combine(mo2Dir, "mods", "Base Mod");
+			Directory.CreateDirectory(Path.Combine(rock, "meshes", "t"));
+			Directory.CreateDirectory(Path.Combine(rock, "textures", "t"));
+			File.WriteAllBytes(Path.Combine(rock, "meshes", "t", "rock.nif"), Unpacked(LiveRock));
+			File.WriteAllBytes(Path.Combine(rock, "textures", "t", "rock.dds"), Unpacked(LiveRockDds));
+			File.WriteAllBytes(Path.Combine(rock, "textures", "t", "rock_n.dds"), Unpacked(LiveRockNormal));
+			File.WriteAllBytes(Path.Combine(rock, "textures", "t", "rock_p.dds"), Unpacked(LiveRockHeight));
+			var pg = Path.Combine(Path.GetFullPath(a_pgPatcher!), "PGPatcher.exe");
+			var pandora = Directory.GetFiles(Path.GetFullPath(a_pandora!), "Pandora Behaviour Engine*.exe").Single();
+			var iniFile = Path.Combine(mo2Dir, "ModOrganizer.ini");
+			File.WriteAllText(iniFile, ToolFinder.WithExecutable(ToolFinder.WithExecutable(File.ReadAllText(iniFile), "PGPatcher", pg, ""), "Pandora", pandora, ""));
+			setup["name"] = "Live tools";
+			setup["steps"] = new JsonArray(
+				new JsonObject { ["step"] = "pgpatcher", ["on"] = true, ["settings"] = new JsonObject { ["executable"] = "PGPatcher", ["args"] = "--autostart --consider-allmeshes", ["output_mod"] = "PG Patch - Live", ["deadline_min"] = 6 } },
+				new JsonObject { ["step"] = "pandora", ["on"] = true, ["settings"] = new JsonObject { ["executable"] = "Pandora", ["args"] = "--auto_run --auto_close", ["output_dir"] = Path.Combine(root, "Scratch", "Pandora"),
+					["output_mod"] = "Pandora Output - Live", ["deadline_min"] = 6 } });
+			setup["keepMo2Open"] = false;
+			File.WriteAllText(Path.Combine(setups, "Live tools.json"), setup.ToJsonString(new() { WriteIndented = true }));
+			Check(Ask("check --setup \"Live tools\"") is { Exit: 1 } no && no.Out.Contains("never set up", StringComparison.Ordinal), "a PGPatcher that was never set up is refused");
+			var settings = Path.Combine(Path.GetDirectoryName(pg)!, "cfg", "settings.json");
+			Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
+			File.WriteAllBytes(settings, Unpacked(LiveSettings));
+			var ran = Ask("run --setup \"Live tools\"", 20);
+			Console.WriteLine(string.Join("\n", File.ReadAllLines(Path.Combine(LastLog(), "log.txt")).Where(l => l.Contains("a box is open", StringComparison.Ordinal) || l.Contains("could not look", StringComparison.Ordinal))));
+			Check(ran.Exit == 0, "PGPatcher and Pandora");
+			Check(File.Exists(Out("PG Patch - Live", @"meshes\t\rock.nif")), "PGPatcher's mesh in its mod");
+			Check(Directory.GetFiles(Path.Combine(mo2Dir, "mods", "Pandora Output - Live"), "*", SearchOption.AllDirectories).Length > 1, "Pandora's files in its mod");
+			Check(File.ReadAllBytes(settings).AsSpan().SequenceEqual(Unpacked(LiveSettings)), "PGPatcher's settings as they were");
+			Check(Process.GetProcessesByName("PGPatcher").Length == 0 && Process.GetProcessesByName("ModOrganizer").Length == 0, "everything closed");
+		}
 		try {
 			Save(false);
 			Check(Ask("check --setup Live").Exit == 0, "ready");
@@ -194,6 +243,9 @@ public static partial class Program
 			}
 			Check(Ask("undo --setup Live").Exit == 0, "the last run undone");
 			Equal(settled, Lists(), "the lists after an undo");
+			if (a_pgPatcher != null && a_pandora != null) {
+				RealTools();
+			}
 			Console.WriteLine("\n=== LIVE: ALL AS IT SHOULD BE ===");
 			return 0;
 		} catch (Exception e) when (e is InvalidOperationException or IOException) {
