@@ -58,9 +58,10 @@ public static partial class Program
 		return 0;
 	}
 
-	// A worldspace of 8 x 8 cells with land and nothing else, and its LOD settings: enough for the real EasyLod to build terrain LOD
-	// from. a_height raises the land, so there is something to build again
-	static void TinyWorld(string a_dir, float a_height)
+	// A small worldspace with land and nothing else, and its LOD settings: enough for the real EasyLod to build terrain LOD from.
+	// a_height raises the land, so there is something to build again; a_half: how many cells it reaches to each side (4, or a
+	// multiple of 8 for one that takes longer to build)
+	static void TinyWorld(string a_dir, float a_height, int a_half = 4)
 	{
 		static byte[] Join(params byte[][] a_parts) => [.. a_parts.SelectMany(p => p)];
 		static byte[] Tag(string a_t) => System.Text.Encoding.ASCII.GetBytes(a_t);
@@ -89,16 +90,18 @@ public static partial class Program
 					Record("LAND", land, 0, Field("DATA", BitConverter.GetBytes(1)), Field("VHGT", BitConverter.GetBytes(a_height), heights)))));
 		}
 		var blocks = new List<byte[]>();
-		foreach (var (y, x) in new[] { (-1, -1), (-1, 0), (0, -1), (0, 0) }) {
-			var cells = Enumerable.Range(0, 16).Select(i => Cell((x < 0 ? -4 : 0) + i % 4, (y < 0 ? -4 : 0) + i / 4)).ToArray();
-			blocks.Add(Group(Place(y, x), 4, Group(Place(y, x), 5, cells)));
+		// (blocks of 32 x 32 cells, each of sub-blocks of 8 x 8)
+		var all = Enumerable.Range(-a_half, 2 * a_half).SelectMany(y => Enumerable.Range(-a_half, 2 * a_half).Select(x => (X: x, Y: y))).ToList();
+		foreach (var block in all.GroupBy(c => (Y: c.Y >> 5, X: c.X >> 5)).OrderBy(b => b.Key)) {
+			blocks.Add(Group(Place(block.Key.Y, block.Key.X), 4, [.. block.GroupBy(c => (Y: c.Y >> 3, X: c.X >> 3)).OrderBy(s => s.Key)
+				.Select(s => Group(Place(s.Key.Y, s.Key.X), 5, [.. s.Select(c => Cell(c.X, c.Y))]))]));
 		}
 		var body = Group(Tag("WRLD"), 0, Record("WRLD", world, 0, Field("EDID", Tag("TinyWorld\0")), Field("DATA", [0]), Field("DNAM", BitConverter.GetBytes(-2048f), BitConverter.GetBytes(-14000f))),
 			Group(BitConverter.GetBytes(world), 1, [.. blocks]));
 		Directory.CreateDirectory(Path.Combine(a_dir, "lodsettings"));
 		File.WriteAllBytes(Path.Combine(a_dir, "TinyWorld.esm"),
 			Join(Record("TES4", 0, 1, Field("HEDR", BitConverter.GetBytes(1.7f), BitConverter.GetBytes(200), BitConverter.GetBytes(0x900)), Field("CNAM", Tag("tests\0"))), body));
-		File.WriteAllBytes(Path.Combine(a_dir, "lodsettings", "TinyWorld.lod"), Join(Place(-4, -4), BitConverter.GetBytes(8), BitConverter.GetBytes(4), BitConverter.GetBytes(32)));
+		File.WriteAllBytes(Path.Combine(a_dir, "lodsettings", "TinyWorld.lod"), Join(Place(-a_half, -a_half), BitConverter.GetBytes(2 * a_half), BitConverter.GetBytes(4), BitConverter.GetBytes(32)));
 	}
 
 	const string EasyLodPlugin = "def version(self):\n    return mobase.VersionInfo(0, 7, 2, mobase.ReleaseType.ALPHA)\n";
@@ -280,6 +283,7 @@ public static partial class Program
 		}
 		Equal("OK", EasyLod.Answer("lodlite preflight", "- Runtime SKSE plugin ..."), "what it only tells is acknowledged");
 		Equal("Yes", EasyLod.Answer("lodlite", "The LOD update failed (exit 2).\n\nerror: x\n\nStart the game anyway?"), "the game the run starts goes on");
+		Equal("No", EasyLod.Answer("lodlite", "The LOD update failed (exit 1).\n\nStart the game anyway?", true), "but none after a Stop");
 		Equal<string?>(null, EasyLod.Answer("Mod Organizer", "Start the game anyway?"), "no other box is answered by it");
 	}
 }

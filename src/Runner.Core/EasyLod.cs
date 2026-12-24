@@ -8,7 +8,7 @@ namespace ToolRunner;
 public static class EasyLod
 {
 	const string Plugin = "lodlite";
-	const string ProgramFile = "lodlite_cli.exe";
+	public const string ProgramFile = "lodlite_cli.exe";
 
 	// the mod its plugin builds into unless its settings name another, and the setting's name
 	public const string UsualOutput = "lodlite - Output";
@@ -83,7 +83,8 @@ public static class EasyLod
 	const string AsksTitle = "lodlite", TellsTitle = "lodlite preflight";
 
 	// The button to press on a box of its plugin's (null: the box is not one of them). It asks one thing, whether the game is to start
-	// although its LOD could not be brought up to date: yes, a game the run starts is there for something else. The rest it only tells
-	public static string? Answer(string a_title, string a_text) =>
-		a_title == TellsTitle ? "OK" : a_title != AsksTitle ? null : a_text.Contains("Start the game anyway?", StringComparison.Ordinal) ? "Yes" : "OK";
+	// although its LOD could not be brought up to date: yes, a game the run starts is there for something else - but not after a Stop
+	// (a_calledOff). The rest it only tells
+	public static string? Answer(string a_title, string a_text, bool a_calledOff = false) =>
+		a_title == TellsTitle ? "OK" : a_title != AsksTitle ? null : a_text.Contains("Start the game anyway?", StringComparison.Ordinal) ? a_calledOff ? "No" : "Yes" : "OK";
 }

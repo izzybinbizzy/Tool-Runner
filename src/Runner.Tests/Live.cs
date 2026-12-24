@@ -429,6 +429,24 @@ public static partial class Program
 			Console.WriteLine("its window was " + (held.Contains(EasyLod.Busy, StringComparison.Ordinal) ? "seen" : "not seen (it shows after three seconds of work)"));
 			Check(Run("Live LOD", "EasyLod after its plugin").Contains("nothing had changed", StringComparison.Ordinal), "and the step goes on from what the plugin built");
 			Looked();
+			// a Stop while the plugin builds (a bigger world, so there is time for it): its builder ends, the tool never starts
+			TinyWorld(Path.Combine(mo2Dir, "mods", "Base Mod"), 0, 64);
+			var seen = Path.Combine(mo2Dir, "mods", one, "seen by One.esp.txt");
+			var before = File.GetLastWriteTimeUtc(seen);
+			var clock = new Stopwatch();
+			var stopped = Ask("run --setup \"Live plugin\"", 8, p => {
+				Soon(() => Process.GetProcessesByName("lodlite_cli") is { Length: > 0 } && Native.TopWindowsOf([.. Process.GetProcessesByName("ModOrganizer").Select(m => m.Id)]).Any(h => Native.WindowText(h) == EasyLod.Working) ? "" : null, "the plugin at work, its window there", 240);
+				Thread.Sleep(1500);
+				clock.Start();
+				using var stop = Process.Start(new ProcessStartInfo(a_program, "stop") { UseShellExecute = false, CreateNoWindow = true })!;
+				stop.WaitForExit();
+				p.WaitForExit(180_000);
+				clock.Stop();
+			});
+			Console.WriteLine($"stopped after {clock.Elapsed.TotalSeconds:0} s");
+			Check(stopped.Exit == 2 && clock.Elapsed < TimeSpan.FromSeconds(90), "a Stop while the plugin holds the start back");
+			Check(File.Exists(seen) && File.GetLastWriteTimeUtc(seen) == before, "the tool it held back never started");
+			Check(!new[] { "ModOrganizer", "lodlite_cli", "LiveTool" }.Any(x => Process.GetProcessesByName(x).Length > 0), "nothing left open");
 		}
 		// Synthesis itself, with a pipeline of two groups. No game is known to this Windows, as on a PC whose modlist runs a copy of
 		// the game of its own: Synthesis finds none by itself, neither as it builds outside Mod Organizer nor as it runs inside

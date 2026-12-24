@@ -2100,6 +2100,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 					if (a_freshPid() is var came && came > 0) {
 						Ours(came);
 					}
+					if (easyLod is { IsRunning: true }) {
+						NowDoing?.Invoke("");
+						CallOffEasyLod();
+					}
 					a_ct.ThrowIfCancellationRequested();
 				}
 				if (a_freshPid() is var pid && pid != 0) {
@@ -2156,6 +2160,29 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	public Func<bool>? EasyLodProbe { get; set; }
 
 	bool EasyLodWorks() => EasyLodProbe?.Invoke() ?? (RunningProbe == null && EasyLod.Watches(Mo2) && Native.TopWindowsOf(Pids()).Any(h => Native.WindowText(h) == EasyLod.Working));
+
+	// A Stop while EasyLod's plugin holds the start back. Its own way out, "Skip", starts the game all the same, and it would come up
+	// after the Stop: so its builder is ended, and the plugin's question whether to start the game anyway is answered No. What was
+	// built so far stays, and its next look goes on from there (its source: _build)
+	void CallOffEasyLod()
+	{
+		if (RunningProbe != null) {
+			return;
+		}
+		var mo2 = Pids().ToHashSet();
+		foreach (var (pid, _) in Procs.Of(EasyLod.ProgramFile).Where(p => mo2.Contains(p.Parent))) {
+			if (Procs.StartTime(pid) is { } began && Procs.KillOnly(pid, began)) {
+				_log.Detail("EasyLod's look called off: Stop was pressed");
+			}
+		}
+		for (var sw = Stopwatch.StartNew(); sw.Elapsed < TimeSpan.FromSeconds(20); Thread.Sleep(200)) {
+			foreach (var box in Uia.Boxes(Pids())) {
+				if (EasyLod.Answer(box.Title, box.Text, true) is { } way && Uia.Button(box.Element, way) is { } button && Uia.Press(button) && way == "No") {
+					return;
+				}
+			}
+		}
+	}
 
 	// how long it is given at the most: a first build of a big modlist on a slow PC
 	public static TimeSpan EasyLodWait { get; set; } = TimeSpan.FromHours(2);
