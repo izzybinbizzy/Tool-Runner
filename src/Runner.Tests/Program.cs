@@ -20,6 +20,9 @@ public static partial class Program
 		if (a_args.Length > 0 && a_args[0] == "-autorun") {
 			return FakeAcmos(a_args);
 		}
+		if (a_args.Contains("--autostart") && Environment.GetEnvironmentVariable("ToolRunnerFakeLauncher") is { } launcher) {
+			return FakeLauncher(a_args, launcher);
+		}
 		if (a_args.Length > 0 && (a_args[0] is "generate" or "--mo2" || a_args.Contains("--output"))) {
 			return FakeLodTool(a_args);
 		}
@@ -8653,6 +8656,66 @@ public static partial class Program
 		Equal(RunState.Finished, r.State, r.Verdict + " | " + string.Join(" ", File.ReadLines(Path.Combine(r.Folder!, "log.txt")).Where(l => l.Contains("| ", StringComparison.Ordinal))));
 		Equal("6 plugins", File.ReadAllText(Path.Combine(f.Mods, "Made Here", "Grass", "Tamriel x7y1.cgid")), "built from the plugins the game has on, into the output mod");
 		Check(File.Exists(Path.Combine(v.GameData, "Grass", "Tamriel x7y1.cgid")), "and deployed");
+	}
+
+	// Landscape Fixer's kind, told to work alone: its code and its output's folder come first in the setting, its log lies beside its settings
+	static int FakeLauncher(string[] a_args, string a_told)
+	{
+		var (code, folder) = (int.Parse(a_told[..1], System.Globalization.CultureInfo.InvariantCulture), a_told[1..]);
+		Thread.Sleep(2500);
+		if (code == 0) {
+			var into = JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "settings.json")))!["OutputLocation"]!.ToString();
+			File.WriteAllText(Path.Combine(into, "mesh.nif"), "made");
+			File.WriteAllText(Path.Combine(into, "LandscapeFixer.esp"), "made");
+		}
+		File.WriteAllText(Path.Combine(folder, "autostart.log"), $"2026-12-24T10:00:00 exit code {code}\r\n{(code == 0 ? "Done" : "No game folder")}\r\n\r\n{string.Join(' ', a_args)}");
+		return code;
+	}
+
+	// its settings and its log are the test's own files: the real one's stand in this PC's app data
+	sealed class PaperLauncher(string a_folder) : LauncherStep
+	{
+		public override string Key => "landscapefixer";
+		protected override string TitleRx => "^Landscape Fixer";
+		protected override string[] StartNames => ["Generate"];
+		protected override string? OutputPlugin => "LandscapeFixer.esp";
+		protected override string? WorksAlone(string? a_exe) => "--autostart";
+		protected override string? OwnLog => Path.Combine(a_folder, "autostart.log");
+		protected override string SettingsFile(RunContext a_ctx) => Path.Combine(a_folder, "settings.json");
+	}
+
+	// one that can do its run by itself (Landscape Fixer 2.0.4 and newer) is asked to, and judged by its exit code and its log
+	static void T_ALauncherThatWorksAloneIsLeftTo()
+	{
+		foreach (var (version, alone) in new[] { ("2.0.3.0", false), ("2.0.4.0", true), ("2.0.7.0", true), ("", false), (null, false) }) {
+			Equal(alone, LandscapeFixerStep.KnowsAutostart(version), "version " + version);
+		}
+		foreach (var code in new[] { 0, 1, 2 }) {
+			using var f = new FakeMo2();
+			using var v = new FakeVortex(f);
+			v.SetupFor(("landscapefixer", new JsonObject { ["executable"] = "The tool", ["output_mod"] = "Made Here", ["min_files"] = 2, ["deadline_min"] = 1 }));
+			var ctx = StepContext(f, "landscapefixer");
+			Environment.SetEnvironmentVariable("ToolRunnerFakeLauncher", code + f.Root);
+			try {
+				string? failed = null;
+				try {
+					new PaperLauncher(f.Root).Run(ctx, new StepSettings(ctx.Setup.StepSettings("landscapefixer")!));
+				} catch (StepFailedException e) {
+					failed = e.Message;
+				}
+				if (code == 0) {
+					Check(failed == null, failed ?? "");
+					Check(File.Exists(Path.Combine(f.Mods, "Made Here", "LandscapeFixer.esp")), "its output");
+				} else {
+					Check(failed != null && failed.Contains(code == 2 ? "did not start its run" : "stopped on an error", StringComparison.Ordinal) && failed.Contains("No game folder", StringComparison.Ordinal), "its code and its words: " + failed);
+					Equal("TR-417", RunnerErrors.Find(failed!)?.Code, "and what to do about it is known");
+				}
+				Check(File.ReadAllText(Path.Combine(ctx.Journal.Folder, "Landscape Fixer output.txt")).Contains("--autostart", StringComparison.Ordinal), "what it said is kept with the run");
+			} finally {
+				Environment.SetEnvironmentVariable("ToolRunnerFakeLauncher", null);
+				ctx.Log.Dispose();
+			}
+		}
 	}
 
 	// a mod of the player's that holds a cache keeps the folder in Data from being joined: what the game adds beside it still counts
