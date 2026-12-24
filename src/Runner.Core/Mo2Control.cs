@@ -637,6 +637,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				_log.Detail($"starting Mod Organizer (profile {ProfileName})");
 				var askedAt = Asking();
 				_mo2LaunchedAt = Environment.TickCount64;
+				_seenReady = false;
 				try {
 					_lastStarted = Launch($"{Quote(Mo2.Exe)}{Instance} -p {Told(ProfileName)}", Path.GetDirectoryName(Mo2.Exe)!);
 				} catch (StartUnansweredException e) {
@@ -727,6 +728,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				// the seconds one started at once gets (OwnStarting), and nothing is written under it meanwhile
 				_lastStarted = pid;
 				_mo2LaunchedAt = Environment.TickCount64;
+				_seenReady = false;
 			}
 			_lateStarts.Remove(late);
 			UnansweredChanged?.Invoke(UnansweredSince);
@@ -878,6 +880,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// when the last wait found it ready (Windows' tick clock)
 	long? _readyAt;
 
+	// the one that is open was seen ready since it was started
+	bool _seenReady;
+
 	// It was found ready a moment ago and nothing was asked of it since: one more look is enough, not the whole quiet time
 	// again. Start waits for it, and the request that follows waited once more - three seconds of every step and game start
 	bool StillReady()
@@ -938,6 +943,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				quietSince ??= now;
 				if (now - quietSince >= ReadyQuiet) {
 					_readyAt = Environment.TickCount64;
+					_seenReady = true;
 					return true;
 				}
 			} else {
@@ -1098,6 +1104,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		WaitForRootBuilder(a_ct);
 		AnswerLinkQuestion();
+		WaitOutItsStart(a_ct);
 		_log.Detail("closing Mod Organizer");
 		_boxesBeforeClose = [.. Uia.Boxes(Pids()).Select(b => b.Text)];
 		var sw = Stopwatch.StartNew();
@@ -1148,6 +1155,45 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		_log.Detail($"Mod Organizer closed after {sw.Elapsed.TotalSeconds:0} s");
 		a_ct.WaitHandle.WaitOne(800);
+	}
+
+	// how long a Mod Organizer that is still starting is given before it is closed all the same
+	public static TimeSpan ComingUp { get; set; } = TimeSpan.FromMinutes(1);
+
+	// the Mod Organizer that is open began to run (UTC, null: not known) - the offline tests give their own
+	public Func<DateTime?>? BeganProbe { get; set; }
+
+	// Mod Organizer's window is there before Mod Organizer can be closed: a close that reaches it while it is still being shown
+	// is noted and its exit lost (its source, 2.5.2: ExitModOrganizer calls exit() before exec() has begun), and it stays on for
+	// good. Met by a put-back pressed right after a crash, and by a Stop, in the first seconds of a start. One that was seen
+	// ready, or began a while ago, is closed at once
+	public void WaitOutItsStart(CancellationToken a_ct)
+	{
+		if (_seenReady || (RunningProbe != null && ReadyProbe == null)) {
+			return;
+		}
+		bool Young() => (BeganProbe != null ? BeganProbe() : Pids().Select(Procs.StartTime).Max()) is { } began && DateTime.UtcNow - began < ComingUp;
+		if (!Young()) {
+			return;
+		}
+		_log.Detail("Mod Organizer is still starting - it is closed once it has");
+		var (last, at) = ((TimeSpan?)null, Stopwatch.StartNew());
+		TimeSpan? quietSince = null;
+		while (IsRunning() && Young()) {
+			var s = (ReadyProbe ?? ReadNow)();
+			var now = at.Elapsed;
+			// (a box of its own: it is past its start or held in it, and the close answers what it can)
+			if (s.Box != null) {
+				return;
+			}
+			var quiet = s is { Window: true, Responsive: true } && last is { } before && (s.Cpu - before).TotalMilliseconds <= QuietShare * Poll.TotalMilliseconds;
+			last = s.Cpu;
+			quietSince = quiet ? quietSince ?? now : null;
+			if (quietSince is { } since && now - since >= ReadyQuiet) {
+				return;
+			}
+			Waits.Pause(Poll, a_ct);
+		}
 	}
 
 	// It can take half an hour, so the simple log and the window say what it is on - the run looked stuck on nothing. What is

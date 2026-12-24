@@ -2093,4 +2093,23 @@ public static partial class Program
 			Mo2Control.GoneGrace = grace;
 		}
 	});
+
+	// a Mod Organizer that is still starting is not closed before it can be; one that is ready, old or shows a box is at once
+	static void T_AStartingModOrganizerIsClosedOnceItHasStarted() => FastReady(() => {
+		using var f = new FakeMo2();
+		int Looks(DateTime? a_began, string? a_box, int a_busyLooks)
+		{
+			var looks = 0;
+			var c = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
+				RunningProbe = () => true, BeganProbe = () => a_began,
+				ReadyProbe = () => { ++looks; return new(true, true, TimeSpan.FromSeconds(Math.Min(looks, a_busyLooks) * 10), a_box); },
+			};
+			c.WaitOutItsStart(default);
+			return looks;
+		}
+		Check(Looks(DateTime.UtcNow, null, 5) is >= 6 and < 60, "still loading: closed after it was quiet");
+		Equal(0, Looks(DateTime.UtcNow.AddMinutes(-5), null, 5), "one that began long ago: at once");
+		Equal(0, Looks(null, null, 5), "not known: at once");
+		Equal(1, Looks(DateTime.UtcNow, "a box", 5), "one with a box: the close answers it");
+	});
 }

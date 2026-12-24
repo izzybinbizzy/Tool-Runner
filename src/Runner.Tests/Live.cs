@@ -204,6 +204,49 @@ public static partial class Program
 			Save(false);
 		}
 
+		// Mod Organizer closed at many moments of its own start: first by a bare message (told, not judged: what Mod Organizer
+		// makes of it), then by the program's own close, which has to see it gone every time
+		void ClosedAsItStarts()
+		{
+			var file = Mo2Instance.Load(exePath, mo2Dir);
+			Process Open(int a_after, out nint a_window)
+			{
+				foreach (var h in Process.GetProcessesByName("nxmhandler")) {
+					h.Kill();
+				}
+				var p = Process.Start(new ProcessStartInfo(exePath, "-p Live") { UseShellExecute = false, WorkingDirectory = mo2Dir })!;
+				nint found = 0;
+				for (var sw = Stopwatch.StartNew(); found == 0 && sw.Elapsed < TimeSpan.FromSeconds(60);) {
+					Thread.Sleep(3);
+					found = Native.TopWindowsOf([p.Id]).FirstOrDefault(h => Native.WindowText(h).Contains("Mod Organizer v2", StringComparison.Ordinal));
+				}
+				Thread.Sleep(a_after);
+				a_window = found;
+				return p;
+			}
+			foreach (var after in new[] { 0, 40, 100, 200, 350, 600, 1000, 1800 }) {
+				using var p = Open(after, out var w);
+				Native.PostMessage(w, Native.WM_CLOSE, 0, 0);
+				var gone = p.WaitForExit(12_000);
+				var said = gone ? "gone" : "still there, its windows: " + string.Join(" | ", Native.TopWindowsOf([p.Id]).Select(Native.WindowText));
+				if (!gone) {
+					Native.PostMessage(w, Native.WM_CLOSE, 0, 0);
+					said += p.WaitForExit(8000) ? "; gone after a second close" : "; still there after a second close, its windows: " + string.Join(" | ", Native.TopWindowsOf([p.Id]).Select(Native.WindowText));
+				}
+				Console.WriteLine($"a bare close {after} ms after its window came: {said}");
+				if (!p.HasExited) {
+					Procs.End(p);
+				}
+			}
+			foreach (var after in new[] { 0, 40, 100, 200, 350, 600, 1000, 1800 }) {
+				using var p = Open(after, out _);
+				var sw = Stopwatch.StartNew();
+				new Mo2Control(file, "Live", RunLog.Null) { AllowCloseTheirs = true }.Close(TimeSpan.FromSeconds(70));
+				Check(p.WaitForExit(2000), $"closed {after} ms after its window came");
+				Console.WriteLine($"the program's close {after} ms after its window came: gone after {sw.Elapsed.TotalSeconds:0.0} s");
+			}
+		}
+
 		// PGPatcher and Pandora themselves, in folders of their own
 		void RealTools()
 		{
@@ -240,6 +283,7 @@ public static partial class Program
 		try {
 			Save(false);
 			Check(Ask("check --setup Live").Exit == 0, "ready");
+			ClosedAsItStarts();
 			Check(Ask("run --setup Live").Exit == 0, "a run");
 			Whole("a run");
 			// once more, over its own outputs
@@ -303,7 +347,7 @@ public static partial class Program
 			}
 			var more = new[] { a_pgPatcher, a_pandora }.OfType<string>().Where(Directory.Exists).SelectMany(d => Directory.GetFiles(d, "*.log", SearchOption.AllDirectories));
 			foreach (var log in new[] { Path.Combine(LastLog(), "log.txt"), Path.Combine(mo2Dir, "logs", "mo_interface.log") }.Concat(more).Where(File.Exists)) {
-				Console.WriteLine($"\n--- {log}\n" + string.Join("\n", File.ReadAllLines(log).TakeLast(120)));
+				Console.WriteLine($"\n--- {log}\n" + string.Join("\n", Files.ReadSharedText(log).Split('\n').TakeLast(120)));
 			}
 			return 1;
 		}
