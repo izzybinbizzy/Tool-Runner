@@ -666,6 +666,25 @@ public sealed partial class Vortex
 	static Dictionary<string, (long Length, DateTime At)> Stand(string a_data) =>
 		Files.Under(a_data).ToDictionary(f => Path.GetRelativePath(a_data, f.FullName), f => (f.Length, f.LastWriteTimeUtc), StringComparer.OrdinalIgnoreCase);
 
+	// a file of Data as a program finds it there: the mod's own copy where Vortex deployed one that is still the same, else the file in
+	// Data - a tool the player started by hand leaves its files there, in no mod (null: there is none)
+	public string? Seen(string a_rel)
+	{
+		var s = Read();
+		var there = Path.Combine(DataOf(s), a_rel);
+		return !File.Exists(there) ? null : Deployed(s).TryGetValue(a_rel, out var own) && File.Exists(own) && SameFile(own, there) ? own : there;
+	}
+
+	// the files of Data's a_folders (and the plugins a_files) that no mod holds, each with its path in Data
+	public List<(string File, string Rel)> Loose(IEnumerable<string> a_folders, params string[] a_files)
+	{
+		var s = Read();
+		var (data, deployed) = (DataOf(s), Deployed(s));
+		return [.. a_folders.Select(f => Path.Combine(data, f)).Where(Directory.Exists).SelectMany(Files.Under).Select(f => f.FullName)
+			.Concat(a_files.Select(f => Path.Combine(data, f)).Where(File.Exists))
+			.Select(f => (f, Path.GetRelativePath(data, f))).Where(f => !IsVortexs(Path.GetFileName(f.f)) && !deployed.ContainsKey(f.Item2))];
+	}
+
 	// the plugin list the game reads, which Vortex keeps
 	public string PluginsTxt => Read().PluginsTxt;
 

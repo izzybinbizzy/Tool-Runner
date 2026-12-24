@@ -26,6 +26,9 @@ public static partial class Program
 		if (a_args.Length > 0 && a_args[0] is "--world" or "--data") {
 			return FakeFasterNgio(a_args);
 		}
+		if (a_args.Length > 0 && a_args[0] is "-update" or "-generate" && Environment.GetEnvironmentVariable("ToolRunnerFakeNemesis") is { } nemesisData) {
+			return FakeNemesis(a_args, nemesisData);
+		}
 		if (a_args is ["--live-vortex", var vortex, var program, .. var more]) {
 			return LiveVortex(vortex, program, string.Join(" ", more));
 		}
@@ -7770,8 +7773,14 @@ public static partial class Program
 			foreach (var (rel, id) in now) {
 				var there = Path.Combine(GameData, rel);
 				Directory.CreateDirectory(Path.GetDirectoryName(there)!);
-				File.Delete(there);
+				// (a file of nobody's in the way is set aside, and comes back when the mod's goes: LinkingDeployment.ts, BACKUP_TAG)
+				if (File.Exists(there)) {
+					File.Move(there, there + ".vortex_backup");
+				}
 				Link(there, Path.Combine(_f.Mods, id, rel));
+			}
+			foreach (var aside in last.Select(l => l.Item1).Where(r => !now.ContainsKey(r) && File.Exists(Path.Combine(GameData, r + ".vortex_backup")))) {
+				File.Move(Path.Combine(GameData, aside + ".vortex_backup"), Path.Combine(GameData, aside));
 			}
 			foreach (var gone in Plugins.Where(p => !File.Exists(Path.Combine(GameData, p.Name))).ToList()) {
 				Plugins.Remove(gone);
@@ -8470,6 +8479,49 @@ public static partial class Program
 		}
 		Console.WriteLine("done");
 		return 0;
+	}
+
+	// Nemesis as its two starts work: its log beside its program, its files into Data, written over where they stand
+	static int FakeNemesis(string[] a_args, string a_data)
+	{
+		File.WriteAllText(Path.Combine(a_data, "Nemesis_Engine", a_args[0] == "-update" ? "UpdateLog.txt" : "PatchLog.txt"), "done " + string.Join(" ", a_args));
+		if (a_args[0] == "-generate") {
+			foreach (var n in new[] { "0_master.hkx", "1hm_behavior.hkx" }) {
+				var f = Path.Combine(a_data, "meshes", "actors", "character", "behaviors", n);
+				Directory.CreateDirectory(Path.GetDirectoryName(f)!);
+				File.WriteAllText(f, "new " + string.Join(" ", a_args[1..]));
+			}
+		}
+		return 0;
+	}
+
+	// a player who has used Nemesis on Vortex has its files in Data, in no mod: its ticked patches are read there, its new files
+	// all go into the output mod, and the old ones come back with the undo
+	static void T_NemesisFindsWhatItLeftInDataOnVortex()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		var (engine, behaviors) = (Path.Combine(v.GameData, "Nemesis_Engine"), Path.Combine(v.GameData, "meshes", "actors", "character", "behaviors"));
+		foreach (var (file, text) in new[] { (Path.Combine(engine, "cache", "mod settings"), "tkuc\r\nzcbe\r\n"), (Path.Combine(engine, "cache", "order list"), "zcbe\r\ntkuc\r\n"),
+			         (Path.Combine(engine, "PatchLog.txt"), "an older run"), (Path.Combine(behaviors, "0_master.hkx"), "old") }) {
+			Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+			File.WriteAllText(file, text);
+			File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-3));
+		}
+		Environment.SetEnvironmentVariable("ToolRunnerFakeNemesis", v.GameData);
+		try {
+			v.SetupFor(("nemesis", new JsonObject { ["output_mod"] = "Made Here", ["executable"] = "The tool", ["image"] = Path.GetFileName(v.Tool) }));
+			var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+			Equal(RunState.Finished, r.State, r.Verdict);
+			var made = Path.Combine(f.Mods, "Made Here", "meshes", "actors", "character", "behaviors");
+			Equal("0_master.hkx new zcbe tkuc, 1hm_behavior.hkx new zcbe tkuc", string.Join(", ", Files.Under(made).Select(x => x.Name + " " + File.ReadAllText(x.FullName)).Order(StringComparer.Ordinal)),
+				"both files, with the patches in the window's order");
+			Equal("new zcbe tkuc", File.ReadAllText(Path.Combine(behaviors, "0_master.hkx")), "the game reads the new one");
+			Check(Runner.Undo(Journal.Load(r.Folder!)) is var undone && Journal.Load(r.Folder!).Undone, "undone: " + undone.Verdict);
+			Equal("0_master.hkx old", string.Join(", ", Files.Under(behaviors).Select(x => x.Name + " " + File.ReadAllText(x.FullName))), "what stood in Data before is there again");
+		} finally {
+			Environment.SetEnvironmentVariable("ToolRunnerFakeNemesis", null);
+		}
 	}
 
 	static void T_FasterNgioIsToldTheGameOnVortex()

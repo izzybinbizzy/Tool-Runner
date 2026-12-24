@@ -1039,7 +1039,8 @@ public sealed class NemesisStep : IStep
 		if (a_ownMod != null && !mods.Contains(a_ownMod, StringComparer.OrdinalIgnoreCase)) {
 			mods.Add(a_ownMod);
 		}
-		return new[] { Path.Combine(a_mo2.OverwriteDir, rel) }.Concat(mods.Select(m => Path.Combine(a_mo2.ModDir(m), rel))).FirstOrDefault(File.Exists);
+		// (with Vortex, one Nemesis left in Data itself when the player ran it by hand)
+		return new[] { Path.Combine(a_mo2.OverwriteDir, rel), a_mo2.Vortex?.Seen(rel) }.OfType<string>().Concat(mods.Select(m => Path.Combine(a_mo2.ModDir(m), rel))).FirstOrDefault(File.Exists);
 	}
 
 	// the newer of a cache file as Nemesis has it now and the copy Set up the tools kept with the setup (null: neither)
@@ -1263,13 +1264,15 @@ public sealed class NemesisStep : IStep
 				// its files loose in the mods it sees - its own mod too, switched on for the run: kept first, so what it writes over
 				// them is taken out of those mods again. Only its old output is not read (moved away above)
 				loose = LooseInMods(a_ctx.Mo2, a_ctx.Profile, [mod]);
+				// (with Vortex, those of a Nemesis the player ran by hand stand in Data in no mod: written over there, they are output too)
+				loose.AddRange((a_ctx.Mo2.Vortex?.Loose(OutputFolders, PceaPlugin) ?? []).Where(f => IsItsFile(f.Rel)));
 				foreach (var (file, _) in loose) {
 					StepKit.KeepFile(a_ctx, file);
 				}
 				looseBefore = Stamps(loose.Select(l => l.File));
 				bytesBefore = Contents(loose.Select(l => l.File));
 				if (loose.Count > 0) {
-					a_ctx.Log.Detail($"Nemesis: {loose.Count} of its files stand loose in ticked mods - kept, and put back after it");
+					a_ctx.Log.Detail($"Nemesis: {loose.Count} of its files stand loose in ticked mods{(a_ctx.Mo2.Vortex != null ? " or in the game's Data folder" : "")} - kept, and put back after it");
 				}
 				var codes = Picked(a_ctx.Setup, a_ctx.Mo2, a_ctx.Profile, own);
 				if (codes.Count == 0) {
@@ -1305,7 +1308,7 @@ public sealed class NemesisStep : IStep
 				Files.Copy(file, to, true);
 			}
 			if (overLoose.Count > 0) {
-				a_ctx.Log.Detail($"Nemesis wrote over {overLoose.Count} file(s) of ticked mods: those are in {mod} now, and each mod has its file back");
+				a_ctx.Log.Detail($"Nemesis wrote over {overLoose.Count} file(s) of ticked mods{(a_ctx.Mo2.Vortex != null ? " or of the game's Data folder" : "")}: those are in {mod} now, and each file is back as it was");
 			}
 			a_ctx.Log.Detail($"{mod} now holds the {written.Count + overLoose.Count} file(s) Nemesis made");
 			a_ctx.Note($"Nemesis: {written.Count + overLoose.Count} file(s) built");
