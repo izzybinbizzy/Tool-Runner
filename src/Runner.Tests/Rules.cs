@@ -2112,4 +2112,55 @@ public static partial class Program
 		Equal(0, Looks(null, null, 5), "not known: at once");
 		Equal(1, Looks(DateTime.UtcNow, "a box", 5), "one with a box: the close answers it");
 	});
+
+	// the log can be moved sideways as far as its widest line goes, not at all while its lines fit
+	static void T_TheLogIsAsWideAsItsLines()
+	{
+		Exception? failed = null;
+		var t = new Thread(() => {
+			try {
+				var box = new ToolRunner.App.LogView { FontFamily = new("Courier New"), FontSize = 12 };
+				double Beyond()
+				{
+					box.Measure(new(500, 300));
+					box.Arrange(new(0, 0, 500, 300));
+					box.UpdateLayout();
+					return box.ExtentWidth - box.ViewportWidth;
+				}
+				double RowsTall()
+				{
+					Beyond();
+					return box.Document.Blocks.LastBlock.ContentEnd.GetCharacterRect(System.Windows.Documents.LogicalDirection.Backward).Top - box.Document.Blocks.LastBlock.ContentStart.GetCharacterRect(System.Windows.Documents.LogicalDirection.Forward).Top;
+				}
+				Check(Beyond() <= 0, $"empty: nothing beside it ({Beyond()})");
+				box.AppendLines("21:00:00  short\n");
+				Check(Beyond() <= 0, $"a line that fits ({Beyond()})");
+				foreach (var line in new[] { new string('W', 200), "21:00:01  " + new string('\u65E5', 120), new string('x', 400) }) {
+					box.Clear();
+					Check(Beyond() <= 0, "cleared");
+					box.AppendLines("a\n" + line + "\n");
+					var beyond = Beyond();
+					var end = box.Document.Blocks.LastBlock.ContentEnd.GetCharacterRect(System.Windows.Documents.LogicalDirection.Backward).Right;
+					Check(RowsTall() < 2, $"one row for a line of {line.Length}");
+					Check(beyond > 300 && end - 500 < beyond && beyond < end - 500 + 80, $"as far as the line goes: {beyond:0} beyond the box, the line ends at {end:0}");
+				}
+				box.FontSize = 24;
+				Check(RowsTall() < 2, "one row in a larger font");
+				box.Wrap = true;
+				Check(Beyond() <= 0 && RowsTall() > 100, "wrapped: nothing beside it, more rows");
+				box.Wrap = false;
+				Check(RowsTall() < 2, "and back");
+				box.AppendLines(new string('x', 160_000) + "\n");
+				Check(Beyond() is > 7000 and < 8000, "a line without end goes on in the next row");
+			} catch (Exception e) {
+				failed = e;
+			}
+		});
+		t.SetApartmentState(ApartmentState.STA);
+		t.Start();
+		t.Join();
+		if (failed != null) {
+			throw failed;
+		}
+	}
 }

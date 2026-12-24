@@ -35,13 +35,51 @@ public sealed class LogView : RichTextBox
 	// where the last search found its words (-1: nowhere yet): the next search goes on after it
 	public int FoundAt { get; private set; } = -1;
 
-	// lines run past the edge unless wrapped (a page as wide as the longest line would be measured every time one is added)
+	// lines run past the edge unless wrapped. The page is as wide as the box, or as the widest line where that is wider: with a
+	// fixed width it could be moved sideways, into nothing, with no line in it at all
 	public bool Wrap
 	{
 		get;
 		set {
 			field = value;
-			Document.PageWidth = value ? double.NaN : 4000;
+			Document.MinPageWidth = value ? 0 : _widest;
+		}
+	}
+
+	// how wide the page has to be for the lines so far, and the longest line looked at (measured is only one longer than it: a
+	// new width lays the whole page out again)
+	double _widest;
+	int _longest;
+
+	// (a line longer than this goes on in the next row)
+	const double WidestPage = 8000;
+
+	void Widen(string a_line)
+	{
+		// (a letter outside the plain ones may be as wide as three of them)
+		var cells = a_line.Sum(c => c < 0x80 ? 1 : 3);
+		if (cells <= _longest || _widest >= WidestPage) {
+			return;
+		}
+		_longest = cells;
+		var text = new FormattedText(a_line.Length > 4000 ? a_line[..4000] : a_line, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(FontFamily, FontStyle, FontWeight, FontStretch),
+			FontSize, Brushes.Black, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+		// (some room beyond the text: its own margin, and the caret)
+		_widest = Math.Clamp(Math.Ceiling(text.WidthIncludingTrailingWhitespace) + 3 * FontSize, _widest, WidestPage);
+		if (!Wrap) {
+			Document.MinPageWidth = _widest;
+		}
+	}
+
+	// another font, or size: measured anew
+	protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs a_e)
+	{
+		base.OnPropertyChanged(a_e);
+		if (_lines is { Count: > 0 } && (a_e.Property == FontFamilyProperty || a_e.Property == FontSizeProperty || a_e.Property == FontWeightProperty)) {
+			(_widest, _longest) = (0, 0);
+			foreach (var line in _all.ToString().Split('\n')) {
+				Widen(line);
+			}
 		}
 	}
 
@@ -50,6 +88,8 @@ public sealed class LogView : RichTextBox
 		_all.Clear();
 		_lines.Clear();
 		Document.Blocks.Clear();
+		(_widest, _longest) = (0, 0);
+		Document.MinPageWidth = 0;
 		FoundAt = -1;
 	}
 
@@ -68,6 +108,7 @@ public sealed class LogView : RichTextBox
 			_lines.Add((_all.Length, p));
 			Document.Blocks.Add(p);
 			_all.Append(line).Append('\n');
+			Widen(line);
 		}
 	}
 

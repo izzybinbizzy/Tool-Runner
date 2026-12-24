@@ -1962,7 +1962,7 @@ public sealed partial class MainViewModel : Observable
 				left += s.On ? Usual(s) : 0;
 			}
 		}
-		NowTitle = cur >= 0 ? Steps[cur].Name : "Getting ready";
+		NowTitle = cur >= 0 ? Steps[cur].Name : WindowWords.Word("Getting ready");
 		Waiting = a_waiting ? "Load your newest save, wait until you can move, then press Done here." : "";
 		NowActivity = a_waiting || cur < 0 ? "" : current == "xlodgen" ? "generating terrain LOD" : "painting roads into the terrain LOD";
 		ProgressKnown = !a_waiting && cur >= 0;
@@ -2022,7 +2022,7 @@ public sealed partial class MainViewModel : Observable
 		j.Verdict = a_failed ? "stopped at DynDOLOD: DynDOLOD's window said: Out of memory - the profile is back as it was, with this run's finished outputs on"
 			: RunSummary.Finished(j.Steps.Count, at - start);
 		IsRunning = false;
-		NowTitle = a_failed ? "Stopped by a problem" : "Finished";
+		NowTitle = WindowWords.Word(a_failed ? "Stopped by a problem" : "Finished");
 		NowActivity = "";
 		Waiting = "";
 		StepOf = "";
