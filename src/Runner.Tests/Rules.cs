@@ -1464,7 +1464,7 @@ public static partial class Program
 		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output New" }));
 		var ml = Path.Combine(f.ProfileDir, "modlist.txt");
 		string List() => string.Join(" ", File.ReadAllLines(ml).Skip(1));
-		Equal(RunState.Finished, Runner.Run(new RunRequest(f.SetupFile, f.Data)).State, "the first run");
+		Finishes(new RunRequest(f.SetupFile, f.Data), "the first run");
 		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 		f.Mod("Alpha");
 		f.Mod("Zeta", ("Zeta1.esp", false, []), ("Zeta2.esp", false, []));

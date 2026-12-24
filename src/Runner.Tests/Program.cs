@@ -136,6 +136,14 @@ public static partial class Program
 		}
 	}
 
+	// a run that finishes; one that does not says why
+	static RunOutcome Finishes(RunRequest a_run, string a_what)
+	{
+		var r = Runner.Run(a_run);
+		Check(r.State == RunState.Finished, $"{a_what}: it is {r.State}: {r.Verdict}");
+		return r;
+	}
+
 	static void Throws<TE>(Action a_act, string a_what) where TE : Exception
 	{
 		try {
@@ -3245,7 +3253,7 @@ public static partial class Program
 		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }), ("synthesis", new JsonObject()));
 		var before = f.Text("loadorder.txt");
 		var oldBytes = File.ReadAllBytes(Path.Combine(f.Mods, "Output A", "OutA.esp"));
-		Equal(RunState.Finished, Runner.Run(new RunRequest(f.SetupFile, f.Data)).State, "the run finished");
+		Finishes(new RunRequest(f.SetupFile, f.Data), "the run finished");
 		var j = Journal.All(Runner.RunsDir(f.Data)).First();
 		Check(File.Exists(Path.Combine(j.BackupDir, RunUndo.OutputsZip)) && !Directory.Exists(Path.Combine(j.BackupDir, RunUndo.OutputsFolder)), "packed: the zip there, the folder gone");
 		Check(File.Exists(Path.Combine(f.Mods, "Output A", "new.txt")), "(the new output in its mod)");
@@ -3337,7 +3345,7 @@ public static partial class Program
 		setup.Root["keepBackups"] = 1;
 		setup.Root["zipBackups"] = false;
 		setup.Save(f.SetupFile);
-		Equal(RunState.Finished, Runner.Run(new RunRequest(f.SetupFile, f.Data)).State, "the run that built");
+		Finishes(new RunRequest(f.SetupFile, f.Data), "the run that built");
 		var first = Journal.All(Runner.RunsDir(f.Data)).First();
 		Check(Directory.Exists(Path.Combine(first.BackupDir, RunUndo.OutputsFolder)) && !File.Exists(Path.Combine(first.BackupDir, RunUndo.OutputsZip)), "a pack switched off: the folder stays");
 		built = false;
@@ -3345,7 +3353,7 @@ public static partial class Program
 		noOutput.Root["keepBackups"] = 1;
 		noOutput.Save(f.SetupFile);
 		Thread.Sleep(1100);
-		Equal(RunState.Finished, Runner.Run(new RunRequest(f.SetupFile, f.Data)).State, "a run that built nothing");
+		Finishes(new RunRequest(f.SetupFile, f.Data), "a run that built nothing");
 		Check(Directory.Exists(first.BackupDir), "the backup an undo needs is not pushed out by it");
 
 		using var g = new FakeMo2();
@@ -3359,7 +3367,7 @@ public static partial class Program
 			ctx.Journal.Save();
 		}));
 		g.WriteSetup(("landscapefixer", new JsonObject()));
-		Equal(RunState.Finished, Runner.Run(new RunRequest(g.SetupFile, g.Data)).State, "a step that changed a file in place");
+		Finishes(new RunRequest(g.SetupFile, g.Data), "a step that changed a file in place");
 		var r = Runner.Undo(Journal.All(Runner.RunsDir(g.Data)).First());
 		Equal(RunState.Restored, r.State, "undone: " + r.Verdict);
 		Equal("plain", File.ReadAllText(inMod), "that file is back");
@@ -3375,7 +3383,7 @@ public static partial class Program
 		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp")));
 		StepRegistry.Replace(new FakeStep("synthesis", (ctx, s) => WriteOutput(ctx, "synthesis", "Output B", "OutB.esp")));
 		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }), ("synthesis", new JsonObject { ["output_mod"] = "Output B" }));
-		Equal(RunState.Finished, Runner.Run(new RunRequest(f.SetupFile, f.Data)).State, "the run finished");
+		Finishes(new RunRequest(f.SetupFile, f.Data), "the run finished");
 		var j = Journal.All(Runner.RunsDir(f.Data)).First();
 		var undone = Path.Combine(j.BackupDir, "undone");
 		// an undo walks from the last step back: B goes first, then A's new output is held open
@@ -3403,7 +3411,7 @@ public static partial class Program
 		using var f = new FakeMo2();
 		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp")));
 		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
-		Equal(RunState.Finished, Runner.Run(new RunRequest(f.SetupFile, f.Data)).State, "the run finished");
+		Finishes(new RunRequest(f.SetupFile, f.Data), "the run finished");
 		var j = Journal.All(Runner.RunsDir(f.Data)).First();
 		var list = Path.Combine(f.ProfileDir, "modlist.txt");
 		File.WriteAllText(list, File.ReadAllText(list).Replace("+Base Mod", "-Base Mod", StringComparison.Ordinal));
@@ -3420,7 +3428,7 @@ public static partial class Program
 		using var g = new FakeMo2();
 		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp")));
 		g.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
-		Equal(RunState.Finished, Runner.Run(new RunRequest(g.SetupFile, g.Data)).State, "another run finished");
+		Finishes(new RunRequest(g.SetupFile, g.Data), "another run finished");
 		var run = Journal.All(Runner.RunsDir(g.Data)).First();
 		File.WriteAllText(Path.Combine(run.BackupDir, RunUndo.OutputsZip), "not a zip");
 		Equal(RunState.Failed, Runner.Undo(Journal.Load(run.Folder)).State, "the zip does not read");
@@ -3464,7 +3472,7 @@ public static partial class Program
 		string States(FakeMo2 a_m) => string.Join(", ", ProfileOf(a_m).States().OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase).Select(p => p.Value + p.Key));
 		var statesBefore = States(f);
 		Check(!ProfileOf(f).IsOn("Output A"), "(the output starts off)");
-		Equal(RunState.Finished, Runner.Run(new RunRequest(f.SetupFile, f.Data)).State, "the run finished");
+		Finishes(new RunRequest(f.SetupFile, f.Data), "the run finished");
 		Check(ProfileOf(f).IsOn("Output A"), "the run switched its output on");
 		var j = Journal.All(Runner.RunsDir(f.Data)).First();
 		Check(Files.SamePath(j.Mo2Exe, f.Exe), "the run's record names the Mod Organizer it worked in");
@@ -3527,7 +3535,7 @@ public static partial class Program
 			ctx.Journal.Save();
 		}));
 		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }), ("synthesis", new JsonObject()));
-		Equal(RunState.Finished, Runner.Run(new RunRequest(f.SetupFile, f.Data)).State, "the run finished");
+		Finishes(new RunRequest(f.SetupFile, f.Data), "the run finished");
 		var j = Journal.All(Runner.RunsDir(f.Data)).First();
 		var list = Path.Combine(f.ProfileDir, "modlist.txt");
 		File.WriteAllText(list, File.ReadAllText(list).Replace("+Base Mod", "-Base Mod", StringComparison.Ordinal));
@@ -3576,7 +3584,7 @@ public static partial class Program
 			WriteOutput(ctx, "synthesis", "Output B", "OutB.esp");
 		}));
 		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }), ("synthesis", new JsonObject()));
-		Equal(RunState.Finished, Runner.Run(new RunRequest(f.SetupFile, f.Data)).State, "the run finished");
+		Finishes(new RunRequest(f.SetupFile, f.Data), "the run finished");
 		Equal("the second step's", File.ReadAllText(Path.Combine(modA, "was there.esp")), "after the run the file is the last step's");
 		var j = Journal.All(Runner.RunsDir(f.Data)).First();
 		var r = Runner.Undo(Journal.Load(j.Folder));
@@ -3611,7 +3619,7 @@ public static partial class Program
 			InPlace(ctx, "Output A", "new.txt", "the second step's");
 		}));
 		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }), ("synthesis", new JsonObject()));
-		Equal(RunState.Finished, Runner.Run(new RunRequest(f.SetupFile, f.Data)).State, "the run finished");
+		Finishes(new RunRequest(f.SetupFile, f.Data), "the run finished");
 		Equal("the second step's", File.ReadAllText(Path.Combine(modA, "was there.esp")), "after the run the file is the second step's");
 		var j = Journal.All(Runner.RunsDir(f.Data)).First();
 		Check(j.Parked.Any(p => p.Seq > 0) && j.Kept.All(k => k.Seq > j.Parked.Max(p => p.Seq)), "the record keeps the order: the mod was replaced before the files were written");
@@ -9725,7 +9733,7 @@ public static partial class Program
 		var setup = f.WriteSetup(("landscapefixer", []));
 		File.WriteAllText(ToolSettings.SwitchRecord(setup), "Replaced");
 		Check(ProfileOf(f).IsOn("Replaced"), "(left on)");
-		Equal(RunState.Finished, Runner.Run(new RunRequest(f.SetupFile, f.Data)).State, "the run finished");
+		Finishes(new RunRequest(f.SetupFile, f.Data), "the run finished");
 		Check(!ProfileOf(f).IsOn("Replaced"), "off again, and it stays off after the put-back");
 		Check(!File.Exists(ToolSettings.SwitchRecord(setup)), "the record is gone");
 		Check(ProfileOf(f).IsOn("Base Mod"), "nothing else moved");
@@ -10513,7 +10521,7 @@ public static partial class Program
 			}
 		}));
 		var setup = f.WriteSetup(("landscapefixer", new JsonObject()));
-		Equal(RunState.Finished, Runner.Run(new RunRequest(f.SetupFile, f.Data)).State, "off: the run finished");
+		Finishes(new RunRequest(f.SetupFile, f.Data), "off: the run finished");
 		Check(seen == Prefs + TweaksBefore + CustomBefore, "off: nothing changes");
 		foreach (var on in new[] { "LocalSettings=true", "LocalSettings = true", "  localsettings=TRUE " }) {
 			Check(QuietGame.IsLocalSettings(on), "the setting however it is spaced: " + on);
@@ -10524,7 +10532,7 @@ public static partial class Program
 		Check(QuietGame.IsGog(f.Game), "one with it is, whatever its folder");
 		setup.Root["quietGame"] = true;
 		setup.Save(f.SetupFile);
-		Equal(RunState.Finished, Runner.Run(new RunRequest(f.SetupFile, f.Data)).State, "on: the run finished");
+		Finishes(new RunRequest(f.SetupFile, f.Data), "on: the run finished");
 		Check(seen.Contains("iSize W=960", StringComparison.Ordinal) && seen.Contains("Fullscreen=false", StringComparison.Ordinal), "on: the step sees the small window");
 		Check(seen.Contains("Borderless=false\r\nResolution=960x540", StringComparison.Ordinal), "the player's own _Custom file, which wins over the mod's, is set too: " + seen);
 		Equal(Prefs, File.ReadAllText(prefs), "and the game's settings go back");
@@ -10637,7 +10645,7 @@ public static partial class Program
 			ctx.SetAfter("Output A");
 		}));
 		f.WriteSetup(("synthesis", new JsonObject { ["output_mod"] = "Output A" }));
-		Equal(RunState.Finished, Runner.Run(new RunRequest(f.SetupFile, f.Data)).State, "the run finished");
+		Finishes(new RunRequest(f.SetupFile, f.Data), "the run finished");
 		Check(File.Exists(Path.Combine(f.Mods, "Output A", "MyPatch.esp")) && File.Exists(Path.Combine(f.Mods, "Output A", "Docs", "log.txt")), "each file at its own place in its mod");
 		Check(!File.Exists(Path.Combine(f.Mods, "Output A", "OutA.esp")), "the old output left it");
 		Check(!File.Exists(Path.Combine(f.Overwrite, "MyPatch.esp")), "nothing of it stays in overwrite");
@@ -12897,7 +12905,7 @@ public static partial class Program
 		}));
 		f.WriteSetup(("synthesis", new JsonObject()));
 		try {
-			Equal(RunState.Finished, Runner.Run(new RunRequest(f.SetupFile, f.Data)).State, "the run finished");
+			Finishes(new RunRequest(f.SetupFile, f.Data), "the run finished");
 			Check(stays, "the link stays where it is, emptied");
 			Equal(1, inBackup, "its old content is in the backup");
 		} finally {
