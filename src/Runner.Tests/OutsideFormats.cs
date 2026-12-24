@@ -158,6 +158,27 @@ public static partial class Program
 	}
 
 	// the player's user folder in the way a JSON file writes a letter outside plain English, and a two-letter name in it
+	// On Linux the player's name stands in every path, and Windows' own name for them is another one
+	static void T_ThePlayersLinuxNameIsMasked()
+	{
+		var was = BugReport.LinuxHomes;
+		try {
+			BugReport.LinuxHomes = ["/home/samira", "/var/home/samira"];
+			var names = BugReport.Names();
+			Check(names.Contains(("samira", "<you>")), "the name itself");
+			Equal(@"<your user folder>\MO2, ""<your user folder>\\MO2"", <your user folder>/MO2, <your user folder>/x, <your user folder>/y, Z:\run\media\<you>\Games, C:\Games/home/samiras",
+				BugReport.Mask(@"Z:\home\samira\MO2, ""Z:\\home\\samira\\MO2"", Z:/home/samira/MO2, /home/samira/x, /var/home/samira/y, Z:\run\media\samira\Games, C:\Games/home/samiras", names), "every way it is written");
+			BugReport.LinuxHomes = ["/root"];
+			Equal(@"mods/Root Builder, <your user folder>/x", BugReport.Mask("mods/Root Builder, /root/x", BugReport.Names().Where(n => n.Name != "root").ToList()), "a folder that is an ordinary word");
+		} finally {
+			BugReport.LinuxHomes = was;
+		}
+		if (OnWine()) {
+			Check(Wine.Homes().Count > 0 && Wine.About().Contains("Wine ", StringComparison.Ordinal) && BugReport.About("1.0", null).Contains("Linux: ", StringComparison.Ordinal), "asked of the real Linux: " +
+				string.Join(" | ", Wine.Homes()) + " - " + Wine.About());
+		}
+	}
+
 	static void T_AShortUserFolderIsMaskedInJsonToo()
 	{
 		var real = BugReport.UserFolder;

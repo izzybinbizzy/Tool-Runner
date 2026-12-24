@@ -174,6 +174,28 @@ public static partial class Wine
 		}
 	}
 
+	// the player's home folder by its Linux name, and where that really is when it is a link (none: not told)
+	public static IReadOnlyList<string> Homes()
+	{
+		try {
+			return [.. Sh("echo \"$HOME\"; readlink -f -- \"$HOME\"").Split('\n').Select(h => h.Trim().TrimEnd('/')).Where(h => h.StartsWith('/') && h.Length > 1).Distinct(StringComparer.Ordinal)];
+		} catch (IOException) {
+			return [];
+		}
+	}
+
+	// which Linux this is, for a bug report: its name, its kernel, and the Wine or Proton the program runs under
+	public static string About()
+	{
+		var by = Environment.GetEnvironmentVariable("STEAM_COMPAT_DATA_PATH") is { Length: > 0 } ? "Proton's Wine " : "Wine ";
+		try {
+			return Sh("sed -n 's/^PRETTY_NAME=//p' /run/host/etc/os-release /etc/os-release 2>/dev/null | head -n 1 | tr -d '\"'; uname -r; [ -e /.flatpak-info ] && echo 'inside a Flatpak app'; true").Replace("\n", ", ", StringComparison.Ordinal) +
+				", " + by + Version;
+		} catch (IOException) {
+			return by + Version;
+		}
+	}
+
 	// ---- a notification
 
 	// Linux's own: Wine's icon for one opens a small window of its own on a desktop without a place for it, and shows nothing at all where

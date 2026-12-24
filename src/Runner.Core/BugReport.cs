@@ -31,22 +31,32 @@ public static class BugReport
 		Add(Environment.MachineName, "<this PC>");
 		Add(Path.GetFileName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), "<you>");
 		Add(Environment.UserName, "<you>");
+		// (root's is an ordinary word)
+		foreach (var home in LinuxHomes.Where(h => h != "/root")) {
+			Add(home[(home.LastIndexOf('/') + 1)..], "<you>");
+		}
 		return outList.OrderByDescending(o => o.Item1.Length).ToList();
 	}
 
 	// the player's own user folder, however short its name ("C:\Users\Li" too) - masked before the names
 	public static string UserFolder { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
+	// ... and on Linux the one that is really theirs ("/home/sam"): under Proton Windows' own is called "steamuser", and every path of
+	// the player's went into the report with their name in it. As it is named, and where it really is ("/var/home/sam")
+	public static IReadOnlyList<string> LinuxHomes { get; set; } = Wine.Here ? Wine.Homes() : [];
+
+	static IEnumerable<string> UserFolders() => new[] { UserFolder, Files.ShortPath(UserFolder) }.OfType<string>()
+		.Concat(LinuxHomes.SelectMany(h => new[] { "Z:" + h.Replace('/', '\\'), h })).Where(f => f.Length > 3);
+
 	// every whole-word use of each name (any letter case) replaced by its mask - as written, and as a JSON file writes it (a run
 	// record escapes letters such as "é" as \u00E9); the user folder itself first, in any of the ways a path is written: as it
 	// is, as a JSON file writes it, with "/", and by the short name Windows keeps beside a long one (C:\Users\SOMEON~1)
 	public static string Mask(string a_text, IEnumerable<(string Name, string Mask)> a_names)
 	{
-		if (UserFolder.Length > 3) {
-			foreach (var form in new[] { UserFolder, Files.ShortPath(UserFolder) }.OfType<string>().SelectMany(p => new[] {
-				         p, p.Replace(@"\", @"\\"), System.Text.Json.JsonEncodedText.Encode(p).ToString(), p.Replace('\\', '/') }).Distinct()) {
-				a_text = Regex.Replace(a_text, Regex.Escape(form) + @"(?![\p{L}\p{N}])", "<your user folder>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-			}
+		foreach (var form in UserFolders().SelectMany(p => new[] {
+			         p, p.Replace(@"\", @"\\"), System.Text.Json.JsonEncodedText.Encode(p).ToString(), p.Replace('\\', '/') }).Distinct().OrderByDescending(f => f.Length)) {
+			// (a Linux path begins with its "/": the same letters further along in another path are not it)
+			a_text = Regex.Replace(a_text, (form[0] == '/' ? @"(?<![\p{L}\p{N}])" : "") + Regex.Escape(form) + @"(?![\p{L}\p{N}])", "<your user folder>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 		}
 		foreach (var (name, mask) in a_names) {
 			foreach (var form in new[] { name, System.Text.Json.JsonEncodedText.Encode(name).ToString() }.Distinct()) {
@@ -101,6 +111,9 @@ public static class BugReport
 			$".NET: {RuntimeInformation.FrameworkDescription}",
 			"Run as administrator: " + (Environment.IsPrivilegedProcess ? "yes" : "no"),
 		};
+		if (Wine.Here) {
+			lines.Insert(1, "Linux: " + Wine.About());
+		}
 		if (a_setup != null) {
 			// the setup file as it is now (a run keeps no copy of it): said so, since it may have been changed after the run
 			lines.Add($"Setup: {a_setup.Name} (profile {a_setup.Profile}) - as it is now; it may have been changed since the run");
