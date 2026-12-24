@@ -260,8 +260,9 @@ public static class Duplicates
 			    Directory.EnumerateFiles(Path.Combine(a_modDir, "grass"), "*.cgid").FirstOrDefault() is { } cgid) {
 				return Path.GetRelativePath(a_modDir, cgid);
 			}
-			if (a_step == "xlodgen" && Directory.Exists(Path.Combine(a_modDir, "meshes", "terrain")) &&
-			    Directory.EnumerateFiles(Path.Combine(a_modDir, "meshes", "terrain"), "*.btr", SearchOption.AllDirectories).FirstOrDefault() is { } btr) {
+			// (of Skyrim's own world: a mod that adds a land of its own brings that one's, and is no output to untick)
+			if (a_step == "xlodgen" && Directory.Exists(Path.Combine(a_modDir, "meshes", "terrain", "Tamriel")) &&
+			    Directory.EnumerateFiles(Path.Combine(a_modDir, "meshes", "terrain", "Tamriel"), "*.btr", SearchOption.AllDirectories).FirstOrDefault() is { } btr) {
 				return Path.GetRelativePath(a_modDir, btr);
 			}
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
@@ -275,6 +276,8 @@ public static class Duplicates
 	public static HashSet<string> Off(Setup a_setup, IReadOnlyDictionary<string, char> a_states, IReadOnlyList<Setup.StepEntry>? a_todo = null) =>
 		Runner.OutputsToTurnOff(a_setup, a_states, a_todo).Select(o => o.Mod).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+	const int OneByOne = 3;
+
 	public static IEnumerable<Issue> Check(Setup a_setup, Mo2Instance a_mo2, IReadOnlyDictionary<string, char> a_states, string a_step, IReadOnlySet<string>? a_off = null)
 	{
 		var s = new StepSettings(a_setup.StepSettings(a_step) ?? []);
@@ -282,14 +285,24 @@ public static class Duplicates
 			yield break;
 		}
 		var off = a_off ?? Off(a_setup, a_states);
+		var rivals = new List<(string Mod, string File)>();
 		foreach (var (mod, flag) in a_states) {
 			if (flag != '+' || off.Contains(mod) || string.Equals(mod, own, StringComparison.OrdinalIgnoreCase)) {
 				continue;
 			}
 			if (Holds(a_mo2.ModDir(mod), a_step) is { } file) {
-				yield return new Issue(a_step, false, $"\"{mod}\" also holds {file}, which {StepCatalog.Name(a_step)} makes - with both ticked, the one LOWER in Mod Organizer's " +
-					$"left pane (higher priority) wins wherever their files overlap, so the two can mix or hide the new output. Untick it, or add it to the step's \"Mods it replaces\" so every run keeps it off");
+				rivals.Add((mod, file));
 			}
+		}
+		const string wins = "with both ticked, the one LOWER in Mod Organizer's left pane (higher priority) wins wherever their files overlap, so the two can mix or hide the new output";
+		// (a few are named one by one. A long modlist can have dozens, and a line for each hid every other finding)
+		if (rivals.Count > OneByOne) {
+			yield return new Issue(a_step, false, $"{rivals.Count} mods also hold files {StepCatalog.Name(a_step)} makes, like {rivals[0].File}: {string.Join(", ", rivals.Take(8).Select(r => $"\"{r.Mod}\""))}" +
+				$"{(rivals.Count > 8 ? $" and {rivals.Count - 8} more" : "")} - {wins}. Untick those that are old outputs, or add them to the step's \"Mods it replaces\" so every run keeps them off");
+			yield break;
+		}
+		foreach (var (mod, file) in rivals) {
+			yield return new Issue(a_step, false, $"\"{mod}\" also holds {file}, which {StepCatalog.Name(a_step)} makes - {wins}. Untick it, or add it to the step's \"Mods it replaces\" so every run keeps it off");
 		}
 	}
 }

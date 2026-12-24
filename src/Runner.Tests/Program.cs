@@ -17,6 +17,11 @@ public static partial class Program
 
 	public static int Main(string[] a_args)
 	{
+		// The regional settings of another player's Windows ("tr-TR": an "i" whose capital is another letter; "ar-SA", "th-TH": another
+		// calendar; "de-DE": a comma in numbers), for the tests and every program they start: ToolRunnerCulture names them
+		if (Environment.GetEnvironmentVariable("ToolRunnerCulture") is { Length: > 0 } culture) {
+			System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+		}
 		if (a_args.Length > 0 && a_args[0] == "-autorun") {
 			return FakeAcmos(a_args);
 		}
@@ -55,6 +60,9 @@ public static partial class Program
 		}
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "LivePatcher") {
 			return LivePatcher(a_args);
+		}
+		if (a_args is ["-big", var lists, var bigRoot, var bigFiles]) {
+			return Big(lists, bigRoot, int.Parse(bigFiles, System.Globalization.CultureInfo.InvariantCulture));
 		}
 		if (a_args.Length > 1 && a_args[0] == "-setup") {
 			return MakeSetup(a_args[1]);
@@ -17315,6 +17323,23 @@ public static partial class Program
 		var replaced = f.WriteSetup(("dyndolod", new JsonObject { ["output_mod"] = "DynDOLOD Output", ["replaces"] = new JsonArray("Old DynDOLOD") }));
 		Equal(0, Duplicates.Check(replaced, mo2, states, "dyndolod").Count(), "a replaced mod is not named");
 		Equal<string?>(null, Duplicates.Holds(Path.Combine(f.Mods, "Old DynDOLOD"), "pandora"), "a step with no own file is never guessed");
+		// terrain LOD: a mod that adds a land of its own brings that land's, and is never told to be unticked
+		void Terrain(string a_mod, string a_world)
+		{
+			f.Mod(a_mod);
+			File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(f.Mods, a_mod, "meshes", "terrain", a_world)).FullName, a_world + ".4.0.0.btr"), "x");
+			File.WriteAllText(Path.Combine(f.ProfileDir, "modlist.txt"), "+" + a_mod + "\r\n" + f.Text("modlist.txt"));
+		}
+		var terrain = f.WriteSetup(("xlodgen", new JsonObject { ["output_mod"] = "xLODGen Output" }));
+		Terrain("A New Land", "BSHeartland");
+		Equal(0, Duplicates.Check(terrain, mo2, ProfileOf(f).States(), "xlodgen").Count(), "a land of its own is no rival");
+		Terrain("Old Terrain LOD", "tamriel");
+		Check(Duplicates.Check(terrain, mo2, ProfileOf(f).States(), "xlodgen").Single().Text.StartsWith("\"Old Terrain LOD\" also holds", StringComparison.Ordinal), "Skyrim's own is");
+		for (var n = 1; n <= 11; ++n) {
+			Terrain("Terrain " + n, "Tamriel");
+		}
+		var many = Duplicates.Check(terrain, mo2, ProfileOf(f).States(), "xlodgen").Single().Text;
+		Check(many.StartsWith("12 mods also hold", StringComparison.Ordinal) && many.Contains("and 4 more", StringComparison.Ordinal), "a dozen of them are one finding: " + many);
 	}
 
 	// the window knows a run is alive by its engine's process name: after a rename it knew only the old names, so every real run

@@ -15,7 +15,7 @@ public static partial class Program
 	{
 		string After(string a_name, string a_else = "") => Array.IndexOf(a_args, a_name) is >= 0 and var i ? a_args[i + 1] : a_else;
 		var outDir = After("--out");
-		if (!Files.IsUnder(outDir, Path.Combine(Path.GetTempPath(), "Tool Runner tests"))) {
+		if (!Files.IsUnder(outDir, Environment.GetEnvironmentVariable("ToolRunnerBig") ?? Path.Combine(Path.GetTempPath(), "Tool Runner tests"))) {
 			Console.WriteLine("not one of the tests' own folders: " + outDir);
 			return 3;
 		}

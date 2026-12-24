@@ -1340,7 +1340,9 @@ public static class Runner
 
 	// a_ct: what may end the wait for Mod Organizer to close - a step's Stop; nothing at the put-back, which a Stop has often
 	// just asked for and must still tick what was built
-	static void ApplyAfter(RunContext a_ctx, CancellationToken a_ct)
+	// a_only: the plugins the setup's places are given to (null: every one it names). A run that failed before it built any of them
+	// moved the player's own plugins past them, under a verdict that said the profile is as it was
+	static void ApplyAfter(RunContext a_ctx, CancellationToken a_ct, HashSet<string>? a_only = null)
 	{
 		// What was asked is taken off the list before anything can fail (the read of the mod list just below can): a name
 		// left on it was switched on by the put-back's own pass, past its checks - an output whose files were still in the
@@ -1350,7 +1352,8 @@ public static class Runner
 		a_ctx.PendingEnable.Clear();
 		var st = a_ctx.Profile.States();
 		var en = asked.Where(m => st.TryGetValue(m, out var f) && f != '+').ToList();
-		if (en.Count > 0 || a_ctx.Setup.Placement.Count > 0) {
+		var places = a_ctx.Setup.Placement.Where(r => a_only == null || a_only.Contains(r.Plugin)).ToList();
+		if (en.Count > 0 || places.Count > 0) {
 			a_ctx.Control.Close(null, a_ct);
 		}
 		if (en.Count > 0) {
@@ -1358,8 +1361,8 @@ public static class Runner
 			a_ctx.Profile.SetMods(en, [], a_ctx.Log);
 			a_ctx.Profile.ActivatePlugins(en, a_ctx.Setup.PlaceAfter);
 		}
-		if (a_ctx.Setup.Placement.Count > 0) {
-			var moved = a_ctx.Profile.PlacePlugins(a_ctx.Setup.Placement);
+		if (places.Count > 0) {
+			var moved = a_ctx.Profile.PlacePlugins(places);
 			a_ctx.Log.Detail("plugin placement: " + (moved.Count > 0 ? "updated " + string.Join(", ", moved) : "already where they go"));
 		}
 	}
@@ -1495,7 +1498,7 @@ public static class Runner
 			Keep();
 		}
 		try {
-			PutBack(a_ctx, a_snap);
+			PutBack(a_ctx, a_snap, a_state == RunState.Finished);
 		} catch (Exception e) {
 			j.State = RunState.Failed;
 			j.NeedsRestore = true;
@@ -1678,7 +1681,8 @@ public static class Runner
 
 	static bool Same(Dictionary<string, char> a_was, KeyValuePair<string, char> a_now) => a_was.TryGetValue(a_now.Key, out var c) && c == a_now.Value;
 
-	public static void PutBack(RunContext a_ctx, Dictionary<string, byte[]>? a_snap)
+	// a_finished: the run came to its end. One that did not leaves every plugin it built nothing of where the player has it
+	public static void PutBack(RunContext a_ctx, Dictionary<string, byte[]>? a_snap, bool a_finished = false)
 	{
 		// the run is over: Mod Organizer closes as after any run
 		a_ctx.Control.CompanionOn = false;
@@ -1852,7 +1856,7 @@ public static class Runner
 			a_ctx.Profile.ActivatePlugins(tick, a_ctx.Setup.PlaceAfter);
 		}
 		// (the setup's own plugin places; a Stop is often why this put-back runs: it never ends the wait for Mod Organizer here)
-		ApplyAfter(a_ctx, CancellationToken.None);
+		ApplyAfter(a_ctx, CancellationToken.None, a_finished ? null : on.SelectMany(m => Plugins.InMod(a_ctx.Mo2.ModDir(m))).ToHashSet(StringComparer.OrdinalIgnoreCase));
 	}
 
 	// A mod that stood in the mods folder with no line in the mod list got one from the run before its first step (EnsureMod,

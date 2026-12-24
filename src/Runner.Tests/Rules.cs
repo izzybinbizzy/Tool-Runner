@@ -2393,6 +2393,31 @@ public static partial class Program
 		}
 	});
 
+	// the setup's places for the tools' plugins are for a run that finished: one that failed leaves the lists as they were, byte for byte
+	static void T_AFailedRunMovesNoPlugin()
+	{
+		using var f = new FakeMo2();
+		var fails = true;
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+			if (fails) {
+				throw new StepFailedException("it failed");
+			}
+			WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp");
+		}));
+		var setup = f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+		setup.Root["placement"] = new JsonArray(new JsonArray("OutB.esp", "last_master"), new JsonArray("OutA.esp", "end"));
+		setup.Save();
+		var (plugins, order) = (f.Text("plugins.txt"), f.Text("loadorder.txt"));
+		var failed = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Check(failed.State == RunState.Failed && failed.Verdict.Contains("the profile is back as it was", StringComparison.Ordinal), failed.Verdict);
+		Equal(plugins, f.Text("plugins.txt"), "the ticks and their order");
+		Equal(order, f.Text("loadorder.txt"), "and the load order");
+		fails = false;
+		var done = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		var now = f.Text("plugins.txt").Split("\r\n").Where(l => l.StartsWith('*')).ToList();
+		Check(done.State == RunState.Finished && now.IndexOf("*OutB.esp") == now.IndexOf("*MasterMod.esm") + 1 && now[^1] == "*OutA.esp", "one that finished puts each in its place: " + string.Join(" ", now));
+	}
+
 	// a tool Mod Organizer starts a moment after the Stop is the run's all the same: ended, never left to hold Mod Organizer open
 	static void T_AToolThatComesAfterAStopIsEnded() => FastReady(() => {
 		using var f = new FakeMo2();
