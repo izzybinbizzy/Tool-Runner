@@ -918,3 +918,72 @@ public sealed class AnvilLodStep : IStep
 		a_ctx.PendingRetire.AddRange(a_s.List("replaces"));
 	}
 }
+
+// EasyLod in place of the other LOD tools: its program reads the profile off the disk and builds into its mod, going on from the build
+// that is there - only what changed is built again. So the old output is kept whole in the backup and a copy of it is what it works on
+public sealed class EasyLodStep : IStep
+{
+	public string Key => "easylod";
+
+	// the LOD tools whose work it makes too: its files win over theirs
+	public static readonly IReadOnlyList<string> Doubles = ["xlodgen", "acmos", "treelodgen", "texgen"];
+
+	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
+	{
+		if (a_s.Str("exe") is not { Length: > 0 } exe || !File.Exists(exe)) yield return new Issue(Key, true, "EasyLod's program (lodlite_cli.exe) is not found (set it in Settings > Steps: Program)");
+		if (a_s.OutputMod is not { } mod) {
+			yield return new Issue(Key, true, "no output mod is set");
+			yield break;
+		}
+		var watches = EasyLod.Watches(a_c.Mo2);
+		if (watches && EasyLod.Output(a_c.Mo2) is var its && !its.Equals(mod, StringComparison.OrdinalIgnoreCase)) {
+			yield return new Issue(Key, true, $"EasyLod's plugin in Mod Organizer builds into the mod \"{its}\", and this step into \"{mod}\" - all of it would be built a second time at the next start of the game");
+		}
+		if (watches && a_s.List("extra_args").Count > 0) {
+			yield return new Issue(Key, false, "EasyLod's plugin in Mod Organizer starts it without this step's extra arguments, and may build again at the next start of the game");
+		}
+		if (!a_c.States.Where(m => m.Value == '+').Select(m => a_c.Mo2.ModDir(m.Key)).Append(a_c.Mo2.OverwriteDir).Append(Path.Combine(a_c.Mo2.GameDir, "Data"))
+			    .Any(d => File.Exists(Path.Combine(d, "SKSE", "Plugins", "lodlite.dll")))) {
+			yield return new Issue(Key, false, "EasyLod's mod for the game (SKSE\\Plugins\\lodlite.dll) is not ticked in this profile - landmarks in the middle distance, cities and moving LOD do not show without it");
+		}
+	}
+
+	public void Run(RunContext a_ctx, StepSettings a_s)
+	{
+		var mod = a_s.OutputMod ?? throw new StepFailedException("no output mod is set");
+		var dir = a_ctx.Mo2.ModDir(mod);
+		var printed = Path.Combine(a_ctx.Journal.Folder, "EasyLod output.txt");
+		var args = EasyLod.Arguments(a_ctx.Mo2, a_ctx.Profile, dir);
+		args.AddRange(a_s.List("extra_args"));
+		EasyLod.Outcome went;
+		using (new Toggle(a_ctx, a_s.List("enable_during"), [.. a_s.List("replaces"), .. a_s.List("disable_during")], "EasyLod", a_ctx.Cancel)) {
+			StepKit.ParkMod(a_ctx, Key, mod);
+			if (a_ctx.Journal.Parked.LastOrDefault(p => p.Step == Key && p.Mod.Equals(mod, StringComparison.OrdinalIgnoreCase)) is { } park && EasyLod.IsItsOutput(park.To)) {
+				a_ctx.Activity(Key, "copying the old output, so only what changed is built again");
+				Files.CopyTree(park.To, dir, a_ctx.Cancel);
+			}
+			var (code, text) = Cli.Run(a_ctx, Key, a_s.Req("exe"), args, a_s.Deadline(120), printed);
+			// (all it printed is in that file; the last lines alone where it could not be kept)
+			went = EasyLod.Read(File.Exists(printed) ? Files.ReadSharedText(printed).Split('\n').Select(l => l.TrimEnd('\r')) : text.Split(Environment.NewLine));
+			if (code != 0) {
+				throw new StepFailedException(went.Error != null ? $"EasyLod reported an error: {went.Error}" : $"EasyLod ended with exit code {Procs.CodeWords(code)}");
+			}
+		}
+		if (went.Worlds == null) {
+			throw new StepFailedException("EasyLod ended without its last line - it did not finish");
+		}
+		if (went.Worlds == 0) {
+			throw new StepFailedException("EasyLod found no world to build LOD for in this profile");
+		}
+		var n = Files.CountFiles(dir);
+		if (n < a_s.Int("min_files", 50)) {
+			throw new StepFailedException($"{mod} came out with {n} file(s)");
+		}
+		if (went.Failed > 0) {
+			a_ctx.Log.Warn($"EasyLod could not make {went.Failed} texture(s) or tree picture(s) - its output, kept with this run, names them");
+		}
+		a_ctx.Note(went.Built == 0 ? $"EasyLod: nothing had changed in its {went.Worlds} world(s)" : $"EasyLod: {went.Built} of {went.Worlds} world(s) built");
+		a_ctx.SetAfter(mod);
+		a_ctx.PendingRetire.AddRange(a_s.List("replaces"));
+	}
+}

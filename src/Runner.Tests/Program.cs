@@ -23,6 +23,9 @@ public static partial class Program
 		if (a_args.Length > 0 && a_args[0] is "generate" or "--mo2") {
 			return FakeLodTool(a_args);
 		}
+		if (a_args.Length > 1 && a_args[0] == "world") {
+			return FakeEasyLod(a_args);
+		}
 		if (a_args.Length > 1 && a_args[0] == "-window") {
 			return StandInWindow(a_args[1]);
 		}
@@ -7537,7 +7540,7 @@ public static partial class Program
 		Check(Told().StartsWith("generate|--mo2|" + f.Instance, StringComparison.OrdinalIgnoreCase) && Told().Contains("|--profile|Test|--dyndolod|" + Path.Combine(f.Root, "DynDOLOD") + "|--preset|high|", StringComparison.Ordinal),
 			"AnvilLOD is told the instance, the profile, the rules and its own usual preset: " + Told());
 		Check(!Told().Contains("--skse-dll", StringComparison.Ordinal), "which of its SKSE plugins goes in is AnvilLOD's to read off the game");
-		Check(anvil.PendingEnable.Contains("LOD Output") && anvil.Journal.Retire.Contains("Replaced"), "its output goes on, the one it replaces stays off");
+		Check(anvil.PendingEnable.Contains("LOD Output") && anvil.PendingRetire.Contains("Replaced"), "its output goes on, the one it replaces stays off");
 		Ran(new AnvilLodStep(), Settings(("skse_dll", "17"), ("preset", "low"), ("extra_args", new JsonArray("--candles"))));
 		Check(Told().Contains("|--preset|low|", StringComparison.Ordinal) && Told().Contains("|--skse-dll|17|--candles", StringComparison.Ordinal), "what the player set goes along, the extra arguments last: " + Told());
 		Check(Thrown<StepFailedException>(() => Ran(new AnvilLodStep(), Settings(("min_files", 50))), "too few files").Message.Contains("came out with", StringComparison.Ordinal), "fewer files than the step wants is a failure");
@@ -12339,7 +12342,7 @@ public static partial class Program
 			exit = 0;
 
 			var odd = Talk("", "not json", "[1]", "{\"id\":1,\"method\":5}", "{\"id\":2}", new string('x', 2_000_000), "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"}");
-			Equal("-32700,-32600,-32602,-32601,-32700,", string.Join(",", odd.Select(r => r?["error"]?["code"]?.ToJsonString() ?? "")), "each line gets its own answer, and the last one is still served");
+			Equal("-32700,-32600,-32602,-32601,-32700,", string.Join(",", odd.Select(r => (r is JsonArray all ? all.Single() : r)?["error"]?["code"]?.ToJsonString() ?? "")), "each line gets its own answer, and the last one is still served");
 			using var gone = new GoneReader();
 			Equal(0, ToolRunner.App.Mcp.Serve(new StringReader("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"}"), gone, dir, Fake), "an app that closed before its answer is no error");
 		} finally {
@@ -12378,7 +12381,7 @@ public static partial class Program
 			var hello = Ask("initialize", new JsonObject { ["protocolVersion"] = "2025-06-18" });
 			Equal("2025-06-18", hello?["result"]?["protocolVersion"]?.GetValue<string>(), "it speaks the version the app asked for");
 			Equal("2025-03-26", Ask("initialize", new JsonObject { ["protocolVersion"] = "2025-03-26" })?["result"]?["protocolVersion"]?.GetValue<string>(), "an older version it knows");
-			Equal("2025-06-18", Ask("initialize", new JsonObject { ["protocolVersion"] = "2099-01-01" })?["result"]?["protocolVersion"]?.GetValue<string>(), "a version it does not know: its own newest, never a claim to speak the other");
+			Equal("2025-11-25", Ask("initialize", new JsonObject { ["protocolVersion"] = "2099-01-01" })?["result"]?["protocolVersion"]?.GetValue<string>(), "a version it does not know: its own newest, never a claim to speak the other");
 			Equal("tool-runner", hello?["result"]?["serverInfo"]?["name"]?.GetValue<string>(), "and names itself");
 			Check(ToolRunner.App.Mcp.Answer(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = "notifications/initialized" }, dir, Fake) == null, "a notice gets no answer");
 			var tools = Ask("tools/list")?["result"]?["tools"]?.AsArray().Select(t => t?["name"]?.GetValue<string>()).ToList() ?? [];
@@ -17146,7 +17149,9 @@ public static partial class Program
 			File.WriteAllText(bare, """{ "schema": 2, "name": "Bare", "mo2": { "exe": "", "profile": "" }, "steps": [] }""");
 			(exit, text) = Ask("check", "--setup", bare, "--json");
 			var none = JsonNode.Parse(text)!;
-			Check(exit == 1 && none["error"]!.ToString().Contains("is not set", StringComparison.Ordinal) && none["code"]!.ToString() == "TR-111" && none["todo"]!.ToString() != "", $"no Mod Organizer named (exit {exit}): {text}");
+			var first = none["issues"]?.AsArray().FirstOrDefault();
+			Check(exit == 1 && !none["ready"]!.GetValue<bool>() && first?["text"]?.ToString().Contains("is not set", StringComparison.Ordinal) == true && first["code"]?.ToString() == "TR-111" && first["todo"]?.ToString() is { Length: > 0 },
+				$"no Mod Organizer named (exit {exit}): {text}");
 			(exit, text) = Ask("check", "--setup", bare);
 			Check(exit == 1 && text.Contains("What to do: ", StringComparison.Ordinal) && text.Contains("[TR-111]", StringComparison.Ordinal), $"the same in words (exit {exit}): {text}");
 		} finally {

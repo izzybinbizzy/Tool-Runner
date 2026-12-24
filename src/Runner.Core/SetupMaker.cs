@@ -134,6 +134,26 @@ public static class SetupMaker
 			// there, DynDOLOD's step is the one switched on
 			Add("anvillod", false, o);
 		}
+		// EasyLod is no entry of Mod Organizer's list: its program comes inside its Mod Organizer plugin, and it builds into the one mod
+		// that plugin looks after. It makes the LOD all the others make: with one of those on the PC its step stays off until it is picked
+		if (EasyLod.Program(mo2) is { } easy) {
+			var its = EasyLod.Output(mo2);
+			var others = new JsonArray();
+			foreach (var (there, output) in new[] { (dyn, "DynDOLOD Output"), (tex, "TexGen Output"), (anvil, "AnvilLOD Output"), (ByBinary(mo2, "xLODGenx64.exe", "xLODGen.exe"), "xLODGen Output"),
+				         (ByBinary(mo2, "TreeLODGen.exe"), "TreeLODGen Output") }) {
+				if (there != null) others.Add(Out(output));
+			}
+			foreach (var step in steps.OfType<JsonObject>().Where(s => Setup.Str(s, "step") is "dyndolod" or "anvillod")) {
+				var set = (JsonObject)step["settings"]!;
+				set["replaces"] = new JsonArray([.. (set["replaces"] as JsonArray ?? []).Select(r => r!.DeepClone()), JsonValue.Create(its)]);
+			}
+			var o = new JsonObject { ["exe"] = easy, ["output_mod"] = its, ["deadline_min"] = 120 };
+			if (others.Count > 0) o["replaces"] = others;
+			Add("easylod", others.Count == 0, o);
+			// (off with the other LOD before the first tool, whoever builds it: left on, its plugin would build it for half a load order
+			// at every start of the game during the run)
+			lodOff.Add(its);
+		}
 		// Pandora and Nemesis make the same behaviour files: a profile runs one of the two. With both on the PC Pandora's step is the
 		// one switched on, and each keeps the other's output off for good once it is the one that runs
 		var pan = ByBinary(mo2, "Pandora Behaviour Engine+.exe", "Pandora Behaviour Engine.exe");

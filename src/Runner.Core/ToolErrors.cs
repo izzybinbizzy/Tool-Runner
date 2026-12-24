@@ -4,7 +4,7 @@ namespace ToolRunner;
 // documentation:
 // sheson's tools (TexGen, DynDOLOD, xLODGen, TreeLODGen) list their exceptions at dyndolod.info/Messages/Exceptions and their
 // memory advice in dyndolod.info/FAQ ("High memory usage / Out of memory"); Synthesis keeps its questions in its GitHub
-// Discussions. Only what a page names is here; anything else keeps the tool's own words.
+// Discussions; EasyLod's are read in its source. Only what a page names is here; anything else keeps the tool's own words.
 public static class ToolErrors
 {
 	public sealed record Explanation(string What, string Todo, string? Help);
@@ -12,6 +12,7 @@ public static class ToolErrors
 	sealed record Known(string[] Steps, string[] Any, Explanation Says);
 
 	const string Exceptions = "https://dyndolod.info/Messages/Exceptions";
+	const string EasyLodPage = "https://github.com/YoucefNabil/lodlite";
 	static readonly string[] Sheson = ["texgen", "dyndolod", "xlodgen", "treelodgen"];
 
 	static readonly Known[] Table = [
@@ -36,6 +37,13 @@ public static class ToolErrors
 		new(["synthesis"], ["Blocking Error"], new("A patcher in Synthesis could not run.",
 			"Open Synthesis, read that patcher's error, then update it or switch it off, and run the step again.",
 			"https://github.com/Mutagen-Modding/Synthesis/discussions")),
+		// (read in its source: Gpu.cpp and LodOutput.cpp)
+		new(["easylod"], ["D3D11CreateDevice failed"], new("EasyLod draws its trees and packs its textures on the graphics card, and Windows gave it none it can use.",
+			"Update the graphics card's driver, restart the PC and run again from this step. EasyLod needs a card with DirectX 11.",
+			EasyLodPage)),
+		new(["easylod"], ["holds other files and no lodlite output"], new("EasyLod builds only into an empty mod or one it built into before, and the step's output mod is another one.",
+			"Open Settings > Steps > EasyLod and name a mod of its own as the output mod (\"lodlite - Output\" is the one its plugin uses).",
+			EasyLodPage)),
 		new([], ["missing master", "requires master", "masters missing", "missing masters"], new("A plugin needs a master plugin that is not loaded.",
 			"Install and tick the missing master in Mod Organizer, or untick the plugin that needs it, then run the step again.",
 			null)),

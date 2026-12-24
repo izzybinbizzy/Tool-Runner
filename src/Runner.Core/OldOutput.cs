@@ -55,6 +55,8 @@ public static class OldOutput
 			"Where a mod added, moved or removed buildings, trees or objects since then, the distance shows things that are not there up close, misses things that are, or leaves LOD standing in front of the real object. DynDOLOD's plugins also name the plugins they were built from: with one of those gone the game does not start (looked for before every run)."),
 		["anvillod"] = new("the object, tree and grass LOD, built from the load order as it was then",
 			"Where a mod added, moved or removed buildings, trees or objects since then, the distance no longer matches what stands there up close."),
+		["easylod"] = new("the object, tree and terrain LOD, built from the load order as it was then",
+			"Where a mod changed the land or added, moved or removed buildings, trees or objects since then, the distance no longer matches what stands there up close. EasyLod's own plugin in Mod Organizer brings it up to date at the next start of the game, unless it is switched off there."),
 		["pandora"] = new("the behaviour files for the animation mods as they were then",
 			"Animations of a mod added or updated since then do not play (the character stands stiff or uses the default move), and a mod removed since leaves the old files calling for animations that are gone."),
 		["nemesis"] = new("the behaviour files for the animation mods as they were then",

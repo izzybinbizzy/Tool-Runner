@@ -81,6 +81,16 @@ public static class Preflight
 		if (a_steps.Contains("dyndolod") && a_steps.Contains("anvillod")) {
 			outList.Add(new Issue("", true, "DynDOLOD and AnvilLOD are both switched on - each makes the LOD the other makes: untick one of the two"));
 		}
+		// EasyLod makes the LOD either of them makes, and the terrain LOD and LOD textures too, and its files win over every other mod's
+		if (a_steps.Contains("easylod") && a_steps.Contains("dyndolod")) {
+			outList.Add(new Issue("", true, "EasyLod and DynDOLOD are both switched on - each makes the LOD the other makes: untick one of the two"));
+		}
+		if (a_steps.Contains("easylod") && a_steps.Contains("anvillod")) {
+			outList.Add(new Issue("", true, "EasyLod and AnvilLOD are both switched on - each makes the LOD the other makes: untick one of the two"));
+		}
+		if (a_steps.Contains("easylod") && ToolRunner.Steps.EasyLodStep.Doubles.Where(a_steps.Contains).Select(StepCatalog.Name).ToList() is { Count: > 0 } doubles) {
+			outList.Add(new Issue("easylod", false, $"EasyLod makes its own terrain LOD, tree LOD and LOD textures, and its files win - the work of {string.Join(" and ", doubles)} would not show in the game"));
+		}
 		// Pandora and Nemesis make the same behaviour files: the second would throw the first one's away. One set to use its old
 		// output counts too: that output is switched on at its place in the run, and Nemesis would read it as the game's own files.
 		// A run of only the shader caches or the Final save switches no outputs, so two old outputs are not met there
@@ -233,6 +243,7 @@ public static class Duplicates
 		["dyndolod"] = ["DynDOLOD.esm", "DynDOLOD.esp", "Occlusion.esp"],
 		["texgen"] = [@"textures\DynDOLOD\LOD\TexGen_SSE.ini"],
 		["treelodgen"] = ["TreeLODGen_report.csv"],
+		["easylod"] = [@"lodlite\output", @"lodlite\worlds"],
 		["pgpatcher"] = ["PGPatcher.esp", "PG_1.esp"],
 		["synthesis"] = ["Synthesis.esp"],
 		["landscapefixer"] = ["LandscapeFixer.esp"],

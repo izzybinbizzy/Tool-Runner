@@ -78,15 +78,15 @@ public static class QuietGame
 	// GOG's own library ships in its copy of the game, wherever that was installed
 	public static bool IsGog(string a_gameDir) => File.Exists(Path.Combine(a_gameDir, "Galaxy64.dll"));
 
-	// the profile's own settings file when it keeps them, else My Games'
-	static string PrefsPath(Profile a_profile)
+	// where the game's settings files are: the profile's own folder when it keeps them, else My Games
+	public static string IniFolder(Profile a_profile)
 	{
 		var settings = Path.Combine(a_profile.Dir, "settings.ini");
-		if (File.Exists(settings) && Files.ReadSharedText(settings).Split('\n').Any(IsLocalSettings)) {
-			return Path.Combine(a_profile.Dir, "skyrimprefs.ini");
-		}
-		return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "My Games", IsGog(a_profile.Mo2.GameDir) ? "Skyrim Special Edition GOG" : "Skyrim Special Edition", "SkyrimPrefs.ini");
+		return File.Exists(settings) && Files.ReadSharedText(settings).Split('\n').Any(IsLocalSettings) ? a_profile.Dir :
+			Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "My Games", IsGog(a_profile.Mo2.GameDir) ? "Skyrim Special Edition GOG" : "Skyrim Special Edition");
 	}
+
+	static string PrefsPath(Profile a_profile) => Path.Combine(IniFolder(a_profile), "SkyrimPrefs.ini");
 
 	// the files a step changed are read back to what they were by PutBack; a game start that finds them changed already leaves them
 	public static void Apply(RunContext a_ctx)

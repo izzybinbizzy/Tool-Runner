@@ -29,6 +29,12 @@ public sealed partial class Mo2Instance
 	// Root Builder installed in this Mod Organizer and not switched off: it copies the ticked mods' Root folders into the game
 	// folder itself when Mod Organizer starts the game (a launcher in a Root folder is found that way)
 	public bool RootBuilderOn { get; }
+	// a plugin of Mod Organizer's is not switched off, nor its Python plugin loader (every plugin asked about here is a Python one)
+	public bool PluginOn(string a_plugin) => !Off(a_plugin) && !Off("Python Proxy");
+	// one setting of a plugin, as Mod Organizer keeps it (null: it stands as the plugin made it)
+	public string? PluginSetting(string a_plugin, string a_key) => _sections.TryGetValue("Plugins", out var s) ? s.GetValueOrDefault(a_plugin + "\\" + a_key) : null;
+	bool Off(string a_plugin) => _sections.TryGetValue("PluginPersistance", out var s) && s.GetValueOrDefault(a_plugin + @"\enabled") is { } v && v.Equals("false", StringComparison.OrdinalIgnoreCase);
+	readonly Dictionary<string, Dictionary<string, string>> _sections;
 	// the parts of Root Builder that put files into the game folder, by the names Mod Organizer's plugin list keeps them under
 	static readonly string[] RootBuilderParts = ["RootBuilder", "RootBuilder Autobuild", "RootBuilder Build Tool"];
 	public IReadOnlyList<Mo2Executable> Executables { get; }
@@ -42,6 +48,7 @@ public sealed partial class Mo2Instance
 	{
 		Exe = a_exe;
 		IniPath = a_ini;
+		_sections = a_sections;
 		string Get(string a_section, string a_key) =>
 			a_sections.TryGetValue(a_section, out var s) && s.TryGetValue(a_key, out var v) ? v : "";
 		var iniDir = Path.GetDirectoryName(a_ini)!;
@@ -67,11 +74,9 @@ public sealed partial class Mo2Instance
 		// A plugin switched off in Mod Organizer's plugin list is kept in [PluginPersistance] under its name (ReadQtIni undoes the
 		// %20); its own settings in [Plugins]. Root Builder counts while any part of it that puts files in (its manager, Autobuild,
 		// the Build tool) is not switched off, nor Mod Organizer's Python plugin loader it runs in
-		bool Off(string a_section, string a_key) => Get(a_section, a_key).Equals("false", StringComparison.OrdinalIgnoreCase);
 		var plugins = Path.Combine(Path.GetDirectoryName(a_exe)!, "plugins");
-		RootBuilderOn = (Directory.Exists(Path.Combine(plugins, "rootbuilder")) || File.Exists(Path.Combine(plugins, "rootbuilder.py"))) && !Off("Plugins", @"RootBuilder\enabled") &&
-			!Off("PluginPersistance", @"Python Proxy\enabled") &&
-			RootBuilderParts.Any(p => !Off("PluginPersistance", p + @"\enabled"));
+		RootBuilderOn = (Directory.Exists(Path.Combine(plugins, "rootbuilder")) || File.Exists(Path.Combine(plugins, "rootbuilder.py"))) &&
+			!Get("Plugins", @"RootBuilder\enabled").Equals("false", StringComparison.OrdinalIgnoreCase) && RootBuilderParts.Any(PluginOn);
 		var exes = new List<Mo2Executable>();
 		if (a_sections.TryGetValue("customExecutables", out var ce)) {
 			_ = int.TryParse(ce.GetValueOrDefault("size"), out var n);

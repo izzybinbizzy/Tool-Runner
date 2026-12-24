@@ -1249,6 +1249,19 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		a_blind || a_repack == null ? "Windows would not list the running programs, so a game, a repack or a program started by hand may run under Mod Organizer" :
 		null;
 
+	// Mod Organizer stays open. The one the player had open, held in place of being closed at Start, is the run's own from here on:
+	// still counted as theirs, the next look stopped the run and asked them to close it - and it always is open for who starts this
+	// program from its Tools menu, where the companion this option needs has its entry
+	void Hold()
+	{
+		HeldOpen = true;
+		if (AllowCloseTheirs) {
+			foreach (var p in Pids().Where(p => !_ownMo2.SameProcess(p)).ToList()) {
+				_ownMo2.Add(p);
+			}
+		}
+	}
+
 	public void Close(TimeSpan? a_timeout = null, CancellationToken a_ct = default)
 	{
 		LateStartsSettled(a_ct);
@@ -1287,15 +1300,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			// moment later, and the run's switches were undone
 			if (HeldOpen) {
 				ReadBackIn(a_ct, true);
-				HeldOpen = true;
-				// The one the player had open, held in place of being closed at Start: the run's own from here on. Still counted as
-				// theirs, the next look stopped the run and asked them to close it - and it always is open for who starts this
-				// program from its Tools menu, where the companion this option needs has its entry
-				if (AllowCloseTheirs) {
-					foreach (var p in Pids().Where(p => !_ownMo2.SameProcess(p)).ToList()) {
-						_ownMo2.Add(p);
-					}
-				}
+				Hold();
 				return;
 			}
 			var why = "does not answer";
@@ -1303,7 +1308,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			if (Companion.Ask(Mo2, ProfileName, "ping", CompanionPing, a_ct)) {
 				// (one from before "refresh keep" did nothing: the run has written nothing yet, so Mod Organizer closes and saves its own)
 				if (ReadBackIn(a_ct, true, true)) {
-					HeldOpen = true;
+					Hold();
 					return;
 				}
 				why = "is from an earlier version";
@@ -2086,6 +2091,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			var lost = false;
 			gone = false;
 			long? goneAt = null;
+			Stopwatch? easyLod = null;
 			using var fine = a_look == null ? null : new Native.FineClock();
 			while (waited.Elapsed < a_limit && !lost && !gone) {
 				if (a_ct.IsCancellationRequested) {
@@ -2102,6 +2108,22 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				a_look?.Invoke();
 				if (ReadyProbe == null) {
 					AnswerBeforeATool(a_name);
+				}
+				// EasyLod's plugin holds the start back while it brings its LOD up to date - ten minutes for a first build, and longer:
+				// that is no start that failed, and the limit counts from its end
+				if (EasyLodWorks()) {
+					if (easyLod == null) {
+						_log.Say(EasyLod.Busy);
+						NowDoing?.Invoke(EasyLod.Busy);
+						easyLod = Stopwatch.StartNew();
+					}
+					if (easyLod.Elapsed < EasyLodWait) {
+						waited.Restart();
+					}
+				} else if (easyLod is { IsRunning: true }) {
+					easyLod.Stop();
+					_log.Detail($"EasyLod's look took {easyLod.Elapsed.TotalSeconds:0} s");
+					NowDoing?.Invoke("");
 				}
 				lost = (ReadyProbe ?? ReadNow)().Box is { } said && Mo2Words.RequestLost(said);
 				// Mod Organizer itself is no more (it crashed, or was closed by hand) and the tool did not come: nothing will start it.
@@ -2130,12 +2152,26 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		return null;
 	}
 
+	// EasyLod's plugin at work before the game starts: its window with the bar is there (the offline tests give their own answer)
+	public Func<bool>? EasyLodProbe { get; set; }
+
+	bool EasyLodWorks() => EasyLodProbe?.Invoke() ?? (RunningProbe == null && EasyLod.Watches(Mo2) && Native.TopWindowsOf(Pids()).Any(h => Native.WindowText(h) == EasyLod.Working));
+
+	// how long it is given at the most: a first build of a big modlist on a slow PC
+	public static TimeSpan EasyLodWait { get; set; } = TimeSpan.FromHours(2);
+
 	// What Mod Organizer asks between a request and the start of its program. About Steam: it goes on without - no tool needs it,
 	// and a game's start has seen to Steam itself (EnsureSteam). It cannot start the program: no use waiting for that one. The
 	// rest is the player's to decide, and said at once
 	void AnswerBeforeATool(string a_name)
 	{
-		foreach (var box in Uia.Boxes(Pids()).Where(b => b.Mo2Question)) {
+		foreach (var box in Uia.Boxes(Pids())) {
+			if (!box.Mo2Question) {
+				if (EasyLod.Answer(box.Title, box.Text) is { } way && Uia.Button(box.Element, way, "OK") is { } button && Uia.Press(button)) {
+					_log.Warn($"EasyLod's plugin in Mod Organizer says: {Trim(box.Text)} - {way}");
+				}
+				continue;
+			}
 			var answers = box.Answers;
 			var names = answers.Select(Uia.Name).ToList();
 			if (Mo2Words.AsksAboutSteam(box.Asked, names)) {

@@ -369,7 +369,7 @@ public static class Cli
 			Console.WriteLine($"{(i.Blocking ? "BLOCKS" : "note  ")}  {(i.Step == "" ? "" : StepCatalog.Name(i.Step) + ": ")}{i.Text}");
 			// what stops a run comes with what to do about it
 			if (i.Blocking && Explain.For(i.Step, i.Text) is { } why) {
-				Console.WriteLine($"        what to do: {why.Todo}{(why.Code == null ? "" : $" [{why.Code}]")}");
+				Console.WriteLine($"        What to do: {why.Todo}{(why.Code == null ? "" : $" [{why.Code}]")}");
 			}
 		}
 		Console.WriteLine(ready ? "READY" : "NOT READY");
@@ -438,7 +438,7 @@ public static class Cli
 	static int Lod(string[] a_args)
 	{
 		var setup = Named(() => Setup.Load(SetupArg(a_args)));
-		var step = Opt(a_args, "--step") ?? throw new ArgumentException("--step <step> is needed (grass, texgen, dyndolod, treelodgen, xlodgen, anvillod)");
+		var step = Opt(a_args, "--step") ?? throw new ArgumentException("--step <step> is needed (grass, texgen, dyndolod, treelodgen, xlodgen, anvillod, easylod)");
 		if (!LodGuide.Applies(step)) {
 			throw new ArgumentException($"\"{step}\" is not a LOD step");
 		}

@@ -231,6 +231,23 @@ public static partial class Files
 
 	public static void Copy(string a_src, string a_dst, bool a_overwrite = false) => Retry(() => Over(a_dst, a_overwrite, () => File.Copy(a_src, a_dst, a_overwrite)));
 
+	// all a folder holds copied into another, each file with its time (a link in it is passed over: what it points at is not the folder's)
+	public static void CopyTree(string a_from, string a_to, CancellationToken a_ct)
+	{
+		Directory.CreateDirectory(a_to);
+		foreach (var e in new DirectoryInfo(a_from).EnumerateFileSystemInfos()) {
+			a_ct.ThrowIfCancellationRequested();
+			if (e.Attributes.HasFlag(FileAttributes.ReparsePoint)) {
+				continue;
+			}
+			if (e is DirectoryInfo) {
+				CopyTree(e.FullName, Path.Combine(a_to, e.Name), a_ct);
+			} else {
+				Copy(e.FullName, Path.Combine(a_to, e.Name));
+			}
+		}
+	}
+
 	// a file marked read-only that is to be replaced is ours to replace: Windows refuses until the mark is off
 	static void Over(string a_dst, bool a_overwrite, Action a_put)
 	{
