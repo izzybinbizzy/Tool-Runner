@@ -14,8 +14,11 @@ public static class Uia
 	// - only the COM errors that mean "that window / element is gone"; any other provider failure is a real fault and is reported.
 	// One that does not answer in time (UI Automation waits up to 20 s) says as little as one that is gone: a tool at full load
 	// draws nothing and answers nothing for a while, and is asked again at the next look. Taken for a fault, it ended the step
-	public static bool Gone(Exception a_e) => a_e is ElementNotAvailableException or TimeoutException ||
+	public static bool Gone(Exception a_e) => a_e is ElementNotAvailableException || TimedOut(a_e) ||
 		a_e is System.Runtime.InteropServices.COMException c && GoneCodes.Contains(unchecked((uint)c.HResult));
+
+	// no answer in time: UIA_E_TIMEOUT, as UI Automation hands it on (seen), or as .NET words the same
+	public static bool TimedOut(Exception a_e) => a_e is TimeoutException || a_e.HResult == unchecked((int)0x80131505);
 
 	// E_UNEXPECTED (seen), UIA_E_ELEMENTNOTAVAILABLE, RPC_E_DISCONNECTED, RPC_S_SERVER_UNAVAILABLE, RPC_S_CALL_FAILED
 	static readonly HashSet<uint> GoneCodes = [0x8000FFFF, 0x80040201, 0x80010108, 0x800706BA, 0x800706BE];
@@ -261,7 +264,7 @@ public static class Uia
 			if (a_e.TryGetCurrentPattern(InvokePattern.Pattern, out var p)) {
 				try {
 					((InvokePattern)p).Invoke();
-				} catch (TimeoutException) {
+				} catch (Exception late) when (TimedOut(late)) {
 					// pressed: what it started (a question of its own, the work itself) keeps it from answering
 				}
 				return true;
