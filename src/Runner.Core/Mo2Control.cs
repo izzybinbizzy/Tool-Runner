@@ -1046,6 +1046,61 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 	}
 
+	// The programs that work on in Mod Organizer's virtual folder with no Mod Organizer above them any more, begun since a_since:
+	// what a run that was cut off had started, when Mod Organizer went with it. One under a Mod Organizer that is open is not
+	// among them (the caller has closed this setup's: any other belongs to another install)
+	public static Func<DateTime, List<(int Pid, string Image)>>? OrphanProbe { get; set; }
+
+	List<(int Pid, string Image)> Orphans(DateTime a_since)
+	{
+		var up = new Dictionary<int, int>();
+		foreach (var (pid, parent) in Procs.Snapshot()) {
+			up[pid] = parent;
+		}
+		bool UnderMo2(int a_pid)
+		{
+			for (int at = a_pid, hops = 0; hops < 16 && up.TryGetValue(at, out var p) && p != 0 && p != at && Procs.StartTime(p) <= Procs.StartTime(at); at = p, ++hops) {
+				if (Procs.Image(p).Equals("ModOrganizer.exe", StringComparison.OrdinalIgnoreCase)) {
+					return true;
+				}
+			}
+			return false;
+		}
+		var found = new List<(int, string)>();
+		foreach (var pid in up.Keys.Where(p => p != Environment.ProcessId)) {
+			if (Procs.StartTime(pid) is not { } began || began < a_since || Procs.Image(pid) is not { Length: > 0 } image || image.Equals("ModOrganizer.exe", StringComparison.OrdinalIgnoreCase) ||
+			    s_idlers.Contains(image, StringComparer.OrdinalIgnoreCase) || !Hooked(pid) || UnderMo2(pid)) {
+				continue;
+			}
+			_met[pid] = began;
+			found.Add((pid, image));
+		}
+		return found;
+	}
+
+	// A put-back after a run whose program and Mod Organizer are both gone: a tool that still works would write on into the
+	// outputs that were just put back - new files among the old ones, and nobody told. Waited for like one under Mod Organizer
+	public void WaitForOrphans(DateTime a_since, CancellationToken a_ct)
+	{
+		var look = OrphanProbe ?? (RunningProbe == null ? Orphans : static _ => []);
+		var waited = Stopwatch.StartNew();
+		var told = "";
+		while (look(a_since) is { Count: > 0 } left) {
+			a_ct.ThrowIfCancellationRequested();
+			var names = string.Join(", ", left.Select(l => l.Image).Distinct());
+			if (waited.Elapsed > BusyWait) {
+				throw new Mo2BusyException($"{names}, started by the run that was cut off, still works after {BusyWait.TotalMinutes:0} minutes - let it finish or close it, then put the profile back again");
+			}
+			if (names != told) {
+				var said = $"{names}, started by the run that was cut off, still works - the profile is put back when it has ended (close it if you do not need it; up to {BusyWait.TotalMinutes:0} minutes)";
+				_log.Warn(said);
+				_log.Simple(said, Level.Warn);
+				told = names;
+			}
+			Waits.Pause(Poll, a_ct);
+		}
+	}
+
 	const string GameRuns = "the game is running", TheirsRuns = "a program you started runs under Mod Organizer";
 
 	// Mod Organizer closed before Root Builder's clear would leave its files in the game folder. Only a build made for a program

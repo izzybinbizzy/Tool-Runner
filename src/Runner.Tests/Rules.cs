@@ -1772,4 +1772,44 @@ public static partial class Program
 		Check(SynthesisStep.NoSdk("Blocking Error DotNet SDK: Desired SDK not found") != null, "the line at the foot of its window");
 		Check(SynthesisStep.NoSdk("Synthesis Building complete") == null && SynthesisStep.NoSdk("Blocking Error No enabled groups to run") == null, "anything else is not it");
 	}
+
+	// a tool that works on after its run and Mod Organizer are both gone: the put-back waits for it, or puts nothing back
+	static void T_APutBackWaitsForTheToolLeftBehind()
+	{
+		using var f = new FakeMo2();
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+			StepKit.ParkMod(ctx, "landscapefixer", "Output A");
+			ctx.Journal.Pid = 999999;
+			ctx.Journal.Save();
+			throw new CrashForTest();
+		}));
+		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+		try {
+			RunUntilCrash(f);
+		} catch (CrashForTest) {
+		}
+		var j = Journal.Interrupted(Runner.RunsDir(f.Data))!;
+		var old = Path.Combine(f.Mods, "Output A", "OutA.esp");
+		var (wasWait, wasPoll, looks, since) = (Mo2Control.BusyWait, Mo2Control.Poll, 0, DateTime.MaxValue);
+		try {
+			(Mo2Control.BusyWait, Mo2Control.Poll) = (TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(20));
+			Mo2Control.OrphanProbe = _ => [(4242, "PGPatcher.exe")];
+			var not = Runner.Restore(j);
+			Check(not.State == RunState.Failed && not.Verdict.Contains("PGPatcher.exe", StringComparison.Ordinal) && RunnerErrors.Find(not.Verdict)?.Code == "TR-401", "it never ends: " + not.Verdict);
+			Check(!File.Exists(old), "nothing is put back under it");
+			Check(Journal.Interrupted(Runner.RunsDir(f.Data)) != null, "and the put-back stays on offer");
+			Mo2Control.BusyWait = wasWait;
+			Mo2Control.OrphanProbe = at => {
+				since = at;
+				Check(!File.Exists(old), "not put back yet");
+				return ++looks < 4 ? [(4242, "PGPatcher.exe")] : [];
+			};
+			var r = Runner.Restore(Journal.Interrupted(Runner.RunsDir(f.Data))!);
+			Check(r.State == RunState.Restored && looks == 4 && File.Exists(old), $"put back once it had ended ({looks} looks): {r.Verdict}");
+			Equal(j.Started.ToUniversalTime(), since, "only what began with this run is looked for");
+			Check(File.ReadAllText(Path.Combine(j.Folder, RunLog.SimpleName)).Contains("PGPatcher.exe, started by the run that was cut off, still works", StringComparison.Ordinal), "and it is said");
+		} finally {
+			(Mo2Control.BusyWait, Mo2Control.Poll, Mo2Control.OrphanProbe) = (wasWait, wasPoll, null);
+		}
+	}
 }

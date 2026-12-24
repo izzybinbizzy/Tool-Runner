@@ -1970,6 +1970,7 @@ public static class Runner
 		List<string> filesNotBack;
 		try {
 			control.Close();
+			control.WaitForOrphans(a_j.Started.ToUniversalTime(), CancellationToken.None);
 			notBack = PutBackParked(ctx, null);
 			filesNotBack = StepKit.PutFilesBack(ctx);
 			PutBack(ctx, a_j.LoadSnapshot());
