@@ -86,7 +86,7 @@ function programOf() {
 
 async function deploy(api) {
   // (Vortex names a running tool by its file name in small letters; Tool Runner itself never ends while it waits here)
-  if (running(api).includes(path.basename(programOf() || 'Tool Runner.exe').toLowerCase())) {
+  if (running(api).includes(path.win32.basename(programOf() || 'Tool Runner.exe').toLowerCase())) {
     return 'not deployed: Tool Runner was started from Vortex\'s dashboard, and Vortex deploys nothing while a tool of its dashboard runs - '
       + 'close Tool Runner, open it with its own button in Vortex or from its folder, then run again from this step';
   }
