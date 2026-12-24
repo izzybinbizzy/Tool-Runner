@@ -1480,4 +1480,31 @@ public static partial class Program
 		Equal(before, List(), "every mod where the player has it");
 		Equal(plugs, Plugs(), "and its plugins, each with its tick");
 	}
+
+	// a wait for what holds Mod Organizer open is said where the player looks, and asked of them only when it is theirs to end
+	static void T_AWaitBeforeClosingIsSaidToThePlayer()
+	{
+		using var f = new FakeMo2();
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		var was = Mo2Control.BusyWait;
+		Mo2Control.BusyWait = TimeSpan.FromSeconds(1);
+		try {
+			foreach (var (theirs, repack, asked) in new[] { (true, false, true), (false, true, false) }) {
+				var folder = Path.Combine(f.Root, "log " + theirs);
+				var (asks, doing) = (new List<string>(), new List<string>());
+				using (var log = new RunLog(folder)) {
+					var c = new Mo2Control(mo2, "Test", log) { RunningProbe = () => true, ForeignProbe = () => theirs ? [(4242, "SSEEdit.exe")] : [], RepackProbe = () => repack ? [4243] : [],
+						WaitingForPlayer = asks.Add, NowDoing = doing.Add };
+					Throws<Mo2BusyException>(() => c.Close(), "never closed under it");
+				}
+				var simple = File.ReadAllText(Path.Combine(folder, RunLog.SimpleName));
+				Check(simple.Contains(theirs ? "SSEEdit.exe" : "Faster Archives", StringComparison.Ordinal) && simple.Contains("waiting for it to end", StringComparison.Ordinal), "the simple log: " + simple);
+				var (shown, other) = asked ? (asks, doing) : (doing, asks);
+				Check(shown.Count == 2 && shown[0].Contains(theirs ? "close it when you are done" : "waiting for it to end", StringComparison.Ordinal) && shown[1] == "" && other.Count == 0,
+					"shown while it lasts, and no longer: " + string.Join(" | ", shown) + " / " + string.Join(" | ", other));
+			}
+		} finally {
+			Mo2Control.BusyWait = was;
+		}
+	}
 }

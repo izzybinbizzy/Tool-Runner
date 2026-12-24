@@ -859,9 +859,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// the words for what holds Mod Organizer open (null: nothing does)
 	public static string? WhyBusy(IReadOnlyList<string> a_downloads, IReadOnlyList<string> a_game, IReadOnlyList<string> a_theirs, IReadOnlyList<int>? a_repack, bool a_blind) =>
 		a_downloads.Count > 0 ? "Mod Organizer is downloading (" + string.Join(", ", a_downloads.Take(3)) + ")" :
-		a_game.Count > 0 ? "the game is running (" + string.Join(", ", a_game) + ")" :
+		a_game.Count > 0 ? GameRuns + " (" + string.Join(", ", a_game) + ")" :
 		a_repack is { Count: > 0 } ? "Faster Archives' own program is still open (it repacks the game's archives, or waits for a choice in its window)" :
-		a_theirs.Count > 0 ? "a program you started runs under Mod Organizer (" + string.Join(", ", a_theirs.Distinct()) + ")" :
+		a_theirs.Count > 0 ? TheirsRuns + " (" + string.Join(", ", a_theirs.Distinct()) + ")" :
 		a_blind || a_repack == null ? "Windows would not list the running programs, so a game, a repack or a program of yours may run under Mod Organizer" :
 		null;
 
@@ -890,22 +890,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				return;
 			}
 		}
-		var waited = Stopwatch.StartNew();
-		var told = false;
-		while (true) {
-			a_ct.ThrowIfCancellationRequested();
-			if (WhyNotClosable(a_ct) is not { } why) {
-				break;
-			}
-			if (waited.Elapsed > BusyWait) {
-				throw new Mo2BusyException($"{why} for {BusyWait.TotalMinutes:0} minutes - Mod Organizer is never closed under it");
-			}
-			if (!told) {
-				_log.Warn($"{why} - waiting for it to end before closing Mod Organizer (up to {BusyWait.TotalMinutes:0} minutes)");
-				told = true;
-			}
-			Waits.Pause(TimeSpan.FromSeconds(5), a_ct);
-		}
+		WaitUntilClosable(a_ct);
 		// the player may be working in the run's own Mod Organizer (one per instance - a second start lands in this one): while it
 		// is in front and touched in the last PlayerQuiet, the close waits for the player to stop (never shuts a window under them)
 		if (RunningProbe == null) {
@@ -959,6 +944,41 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		_log.Detail($"Mod Organizer closed after {sw.Elapsed.TotalSeconds:0} s");
 		a_ct.WaitHandle.WaitOne(800);
 	}
+
+	// It can take half an hour, so the simple log and the window say what it is on - the run looked stuck on nothing. What is
+	// the player's to end (their program, the game) is asked of them; a download or a repack ends by itself
+	void WaitUntilClosable(CancellationToken a_ct)
+	{
+		var waited = Stopwatch.StartNew();
+		string? told = null;
+		Action<string>? shownBy = null;
+		try {
+			while (true) {
+				a_ct.ThrowIfCancellationRequested();
+				if (WhyNotClosable(a_ct) is not { } why) {
+					break;
+				}
+				if (waited.Elapsed > BusyWait) {
+					throw new Mo2BusyException($"{why} for {BusyWait.TotalMinutes:0} minutes - Mod Organizer is never closed under it");
+				}
+				if (why != told) {
+					var said = $"{why} - waiting for it to end before closing Mod Organizer (up to {BusyWait.TotalMinutes:0} minutes)";
+					_log.Warn(said);
+					_log.Simple("Note: " + said, Level.Warn);
+					shownBy?.Invoke("");
+					var theirs = why.StartsWith(GameRuns, StringComparison.Ordinal) || why.StartsWith(TheirsRuns, StringComparison.Ordinal);
+					shownBy = theirs ? WaitingForPlayer : NowDoing;
+					shownBy?.Invoke(theirs ? $"{why} - close it when you are done and the run goes on by itself" : said);
+					told = why;
+				}
+				Waits.Pause(TimeSpan.FromSeconds(5), a_ct);
+			}
+		} finally {
+			shownBy?.Invoke("");
+		}
+	}
+
+	const string GameRuns = "the game is running", TheirsRuns = "a program you started runs under Mod Organizer";
 
 	// Mod Organizer closed before Root Builder's clear would leave its files in the game folder. Only a build made for a program
 	// started since the last close is waited for: Root Builder clears its own build when that program ends, and a build mark older
