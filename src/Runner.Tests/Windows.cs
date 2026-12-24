@@ -55,11 +55,11 @@ public static partial class Program
 				System.Windows.Forms.Application.EnableVisualStyles();
 				var list = new TickList { Dock = System.Windows.Forms.DockStyle.Fill };
 				for (var i = 0; i < 40; ++i) {
-					list.Items.Add("World" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), i % 3 == 0);
+					list.Add("World" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), i % 3 == 0);
 				}
 				using var form = new System.Windows.Forms.Form { Text = "Worlds", Width = 300, Height = 260, Controls = { list } };
 				System.Windows.Forms.Application.Run(form);
-				Console.WriteLine(string.Join(",", list.CheckedItems.Cast<string>()));
+				Console.WriteLine(string.Join(",", list.Ticked));
 				return 0;
 			}
 			default:
@@ -84,14 +84,44 @@ public static partial class Program
 		return MessageBoxW(0, a_text, a_title, 3);
 	}
 
-	// a tick list that takes a Space as Delphi's does (TCheckListBox.KeyPress): the selected row's tick changes at once. WinForms'
-	// own takes the first one as a selection
-	sealed class TickList : System.Windows.Forms.CheckedListBox
+	// A tick list as Delphi's is (TCheckListBox): Windows' plain list box, whose rows tell UI Automation no tick, with a box drawn
+	// in this Windows' own look one point from the start of each row, and a Space that changes the selected row's tick at once
+	sealed class TickList : System.Windows.Forms.ListBox
 	{
+		readonly HashSet<int> _on = [];
+
+		public TickList()
+		{
+			DrawMode = System.Windows.Forms.DrawMode.OwnerDrawFixed;
+			ItemHeight = 15;
+		}
+
+		public IEnumerable<string> Ticked => Items.Cast<string>().Where((_, i) => _on.Contains(i));
+
+		public void Add(string a_row, bool a_on)
+		{
+			if (a_on) {
+				_on.Add(Items.Count);
+			}
+			Items.Add(a_row);
+		}
+
+		protected override void OnDrawItem(System.Windows.Forms.DrawItemEventArgs e)
+		{
+			using var back = new System.Drawing.SolidBrush(BackColor);
+			e.Graphics.FillRectangle(back, e.Bounds);
+			System.Windows.Forms.CheckBoxRenderer.DrawCheckBox(e.Graphics, new System.Drawing.Point(e.Bounds.Left + 1, e.Bounds.Top + 1),
+				_on.Contains(e.Index) ? System.Windows.Forms.VisualStyles.CheckBoxState.CheckedNormal : System.Windows.Forms.VisualStyles.CheckBoxState.UncheckedNormal);
+			System.Windows.Forms.TextRenderer.DrawText(e.Graphics, (string)Items[e.Index], Font, new System.Drawing.Point(e.Bounds.Left + 17, e.Bounds.Top), ForeColor);
+		}
+
 		protected override void OnKeyPress(System.Windows.Forms.KeyPressEventArgs e)
 		{
 			if (e.KeyChar == ' ' && SelectedIndex is >= 0 and var at) {
-				SetItemChecked(at, !GetItemChecked(at));
+				if (!_on.Remove(at)) {
+					_on.Add(at);
+				}
+				Invalidate();
 				e.Handled = true;
 			}
 		}
@@ -510,18 +540,18 @@ public static partial class Program
 				var options = new System.Windows.Forms.Form { Text = a_name == "DynDOLOD" ? "DynDOLOD Expert" : a_name == "TexGen" ? "TexGen Options" : "LODGen Options", Width = 420, Height = 360 };
 				var levels = new TickList { Left = 10, Top = 10, Width = 80, Height = 100 };
 				foreach (var level in new[] { "4", "8", "16", "32" }) {
-					levels.Items.Add(level, true);
+					levels.Add(level, true);
 				}
 				var worlds = new TickList { Left = 110, Top = 10, Width = 250, Height = 100 };
 				foreach (var (world, on) in new[] { ("Tamriel [WRLD:0000003C]", true), ("DLC2SolstheimWorld [WRLD:04000800]", false), ("MarkarthWorld [WRLD:00016BB4]", true), ("Sovngarde [WRLD:0002EE41]", false),
 					("SkuldafnWorld [WRLD:000278DD]", true), ("Blackreach [WRLD:0001EE62]", false), ("AlftandWorld [WRLD:0004F838]", true), ("DeepwoodRedoubtWorld [WRLD:000C5A27]", false), ("WindhelmWorld [WRLD:0001691D]", true) }) {
-					worlds.Items.Add(world, on);
+					worlds.Add(world, on);
 				}
 				var go = new System.Windows.Forms.Button { Text = a_name == "xLODGen" ? "Generate" : "Start", Left = 10, Top = 200 };
 				var gone = new TaskCompletionSource();
 				go.Click += (_, _) => {
-					Asked("worlds " + string.Join(",", worlds.CheckedItems.Cast<string>().Select(w => w.Split(' ')[0])));
-					Asked("levels " + levels.CheckedItems.Count);
+					Asked("worlds " + string.Join(",", worlds.Ticked.Select(w => w.Split(' ')[0])));
+					Asked("levels " + levels.Ticked.Count());
 					options.Close();
 					gone.TrySetResult();
 				};
