@@ -187,5 +187,21 @@ test('three thousand rules are in place before the answer', async () => {
   assert.strictEqual(v.rulesOf('Output').length, 3000);
 });
 
+test('deployed is said once the plugins are sorted, which Vortex does after it', async () => {
+  const v = vortex(async (a_v, callback) => {
+    a_v.busy('mods', 'deployment', true);
+    await a_v.didDeploy();
+    a_v.busy('mods', 'deployment', false);
+    callback(null);
+    setTimeout(() => a_v.busy('plugins', 'sorting', true), 400);
+    setTimeout(() => { sorted = true; a_v.busy('plugins', 'sorting', false); }, 2500);
+  });
+  let sorted = false;
+  v.state.settings.plugins.autoSort = true;
+  v.state.loadOrder = { 'a.esp': { name: 'a.esp', enabled: true, loadOrder: 0 } };
+  assert.strictEqual(await v.ask('deploy'), 'deployed');
+  assert.ok(sorted);
+});
+
 // (the extension looks at its folder for as long as Vortex runs)
 test.after(() => setTimeout(() => process.exit(process.exitCode ?? 0), 100));

@@ -5,7 +5,7 @@
 // question, "done <id>.txt" gets its answer.
 //   mod 1 <id> / mod 0 <id>          a mod switched in the active profile               "ok"
 //   plugin 1 <file> / plugin 0 <file>  a plugin switched                                "ok"
-//   deploy                           the active profile deployed                        "deployed" and what it could not place, else the reason
+//   deploy                           the active profile deployed, its plugins sorted    "deployed" and what it could not place, else the reason
 //   add <folder>                     an output mod made for that folder of the staging folder   "added <id>"
 //   rules [{"mod":"<id>","over":["<id>", ...]}, ...]   each of these mods wins over those with the same files   "ok"
 // Its button among Vortex's own opens the program named in "program.txt" there. Nothing goes on the network.
@@ -75,6 +75,51 @@ const ENDED_WAIT = 30000;
 let ended = [];
 let deployed = 0;
 
+const busyWith = (api, part) => util.getSafe(api.getState(), ['session', 'base', 'activity', part], []);
+const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+// Vortex calls a deploy done and sorts the plugins after it, once nothing else of its own works on the mods; its plugin list is written
+// a moment later still. Whoever reads that list before then reads it while it turns
+const SORT_BEGINS = 15000, SORT_WAIT = 300000, LIST_RESTS = 1000;
+let sorts = 0;
+
+async function sorted(api, before) {
+  // (no order in its state: the profile leaves the plugins alone, and nothing is sorted)
+  if (!util.getSafe(api.getState(), ['settings', 'plugins', 'autoSort'], false) || Object.keys(api.getState().loadOrder || {}).length === 0) {
+    return;
+  }
+  const until = Date.now() + SORT_WAIT;
+  let begins = Date.now() + SORT_BEGINS;
+  while (sorts === before && Date.now() < Math.min(begins, until)) {
+    await sleep(50);
+    if (busyWith(api, 'mods').length > 0 || busyWith(api, 'plugins').length > 0) {
+      begins = Date.now() + SORT_BEGINS;
+    }
+  }
+}
+
+// the plugin list as it stands once nothing writes it any more
+async function listRests(api) {
+  const found = util.getSafe(api.getState(), ['settings', 'gameMode', 'discovered', GAME], {});
+  const file = pluginsTxt(found.store);
+  const at = () => {
+    try {
+      return fs.statSync(file).mtimeMs;
+    } catch (err) {
+      return 0;
+    }
+  };
+  const until = Date.now() + 10 * LIST_RESTS;
+  for (let was = at(), since = Date.now(); Date.now() - since < LIST_RESTS && Date.now() < until;) {
+    await sleep(50);
+    const now = at();
+    if (now !== was) {
+      was = now;
+      since = Date.now();
+    }
+  }
+}
+
 const running = (api) => Object.keys(util.getSafe(api.getState(), ['session', 'base', 'toolsRunning'], {}));
 
 // the program this extension's button opens ('' before one was named)
@@ -104,6 +149,7 @@ async function deploy(api) {
     return `not deployed: Vortex still takes ${left.join(', ')} for running`;
   }
   const before = deployed;
+  const sortsBefore = sorts;
   // (as a deploy pressed by hand: Vortex's own question before an automatic one is not asked)
   const err = await new Promise((resolve) => api.events.emit('deploy-mods', resolve, undefined, undefined, { manual: true, failOnError: true }));
   if (err) {
@@ -112,6 +158,8 @@ async function deploy(api) {
   if (deployed === before) {
     return 'not deployed: Vortex did not finish it, its own notice says why';
   }
+  await sorted(api, sortsBefore);
+  await listRests(api);
   // (files it could not place one by one stop no deploy: Vortex keeps them on a list, an earlier one has no such list)
   const missed = util.getSafe(api.getState(), ['session', 'mods', 'deploymentFailures', GAME], []);
   const from = [...new Set(missed.map((f) => f.source).filter((s) => s))];
@@ -281,6 +329,13 @@ function init(context) {
       const waiting = ended;
       ended = [];
       waiting.forEach((resolve) => resolve());
+    });
+    // (a sort says that it begins and ends among what Vortex is busy with; one that failed ends as well, and tells the player itself)
+    api.onStateChange(['session', 'base', 'activity'], (was, now) => {
+      const sorting = (at) => util.getSafe(at, ['plugins'], []).includes('sorting');
+      if (sorting(was) && !sorting(now)) {
+        sorts += 1;
+      }
     });
     keep().catch(() => undefined);
 
