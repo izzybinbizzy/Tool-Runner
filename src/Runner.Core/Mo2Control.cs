@@ -743,10 +743,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	public static TimeSpan ReadyLimit { get; set; } = TimeSpan.FromMinutes(5);
 	public static TimeSpan Poll { get; set; } = TimeSpan.FromMilliseconds(500);
 	const double QuietShare = 0.16;
-	const string SecondaryBox = "secondary process";
 	// a second ModOrganizer.exe started in the same second as another (an nxm link, the player's click): its own box, OK ends it.
 	// Answered only within a minute of a start this run sent - a box of a copy the player started is left to the player
-	const string AlreadyBox = "already running";
 	// (Windows' tick clock: it only runs forward, whatever the PC's clock is set to meanwhile)
 	long? _mo2LaunchedAt;
 
@@ -797,14 +795,14 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			a_ct.ThrowIfCancellationRequested();
 			var s = (ReadyProbe ?? ReadNow)();
 			var now = sw.Elapsed;
-			var answer = s.Box != null && (s.Box.Contains(SecondaryBox, StringComparison.OrdinalIgnoreCase) ||
-				s.Box.Contains(AlreadyBox, StringComparison.OrdinalIgnoreCase) && WeJustLaunched());
+			var already = s.Box != null && Mo2Words.AlreadyOpen(s.Box);
+			var answer = s.Box != null && (Mo2Words.RequestLost(s.Box) || already && WeJustLaunched());
 			if (answer && now > ReadyLimit) {
 				throw new StepFailedException($"Mod Organizer was not ready after {ReadyLimit.TotalMinutes:0.#} minutes - its box stays open after OK: " + Trim(s.Box!));
 			}
-			if (answer && s.Box!.Contains(AlreadyBox, StringComparison.OrdinalIgnoreCase)) {
+			if (answer && already) {
 				_log.Detail("a second copy of Mod Organizer, started at the same moment, said one is already running - answered OK (it ends)");
-				PressBox(s.Box);
+				PressBox(s.Box!);
 				quietSince = null;
 				a_ct.WaitHandle.WaitOne(Poll);
 				continue;
@@ -1700,7 +1698,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 					return pid;
 				}
 				a_look?.Invoke();
-				lost = (ReadyProbe ?? ReadNow)().Box?.Contains(SecondaryBox, StringComparison.OrdinalIgnoreCase) == true;
+				lost = (ReadyProbe ?? ReadNow)().Box is { } said && Mo2Words.RequestLost(said);
 				// Mod Organizer itself is no more (it crashed, or was closed by hand) and the tool did not come: nothing will start it.
 				// The run waited out its whole limit for it, minutes each time, and then named the tool's entry as the likely fault
 				goneAt = IsRunning() ? null : goneAt ?? Environment.TickCount64;

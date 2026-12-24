@@ -1849,4 +1849,44 @@ public static partial class Program
 		}
 		Check(Mo2Control.ShowsAnotherInstance(mo2), "nobody does: it shows another");
 	}
+
+	// Mod Organizer's words for a request that was lost, in every language it has (its 2.5.2 translation files, whole)
+	static void T_Mo2sLostRequestIsKnownInEveryLanguage()
+	{
+		foreach (var (language, words) in new (string, string[])[] {
+			("en", ["failed to receive data from secondary process: Unknown error", "An instance of Mod Organizer is already running", "failed to communicate with running process: x", "failed to connect to running process: x"]),
+			("de", ["Fehlgeschlagen Dateien von sekundärem Prozess Zeitüberschreitung zu erhalten", "Mod Organizer läuft bereits", "Fehlgeschlagen mit laufendem Prozess zu kommunizieren Zeitüberschreitung", "Fehlgeschlagen zum laufenden Prozess zu verbinden: Zeitüberschreitung"]),
+			("es", ["no pudo recibir datos del proceso secundario: Zeitüberschreitung", "Ya se está ejecutando una instancia de Mod Organizer", "no se pudo comunicar con el proceso en ejecución: Zeitüberschreitung", "no se pudo conectar al proceso en ejecución: Zeitüberschreitung"]),
+			("fr", ["impossible de recevoir des données depuis processus secondaire : Zeitüberschreitung", "Une instance de Mod Organizer est déjà en cours d'utilisation", "impossible de communiquer avec le processus en cours : Zeitüberschreitung", "impossible de se connecter au processus en cours : Zeitüberschreitung"]),
+			("it", ["impossibile ricevere dati dal processo secondario: Zeitüberschreitung", "E' già in esecuzione una istanza di Mod Organizer", "Impossibile comunicare con il processo in esecuzione: Zeitüberschreitung", "Impossibile connettersi con il processo in esecuzione: Zeitüberschreitung"]),
+			("ja", ["派生プロセスからのデータの受信に失敗しました: Zeitüberschreitung", "Mod Organizer 2のインスタンスはすでに実行されています", "実行中のプロセスとのやりとりに失敗しました: Zeitüberschreitung", "実行中のプロセスへの接続に失敗しました: Zeitüberschreitung"]),
+			("ko", ["2차 객체(프로세스)에서 데이터 받기에 실패했습니다: Zeitüberschreitung", "모드 오거나이저가 이미 실행중입니다.", "실행중인 객체(프로세스) 소통에 실패했습니다: Zeitüberschreitung", "실행중인 객체(프로세스) 연결에 실패했습니다: Zeitüberschreitung"]),
+			("nl_NL", ["Kan geen data krijgen van secundair proces: Zeitüberschreitung", "Een instantie van Mod Organizer is al actief", "Kan niet communiceren met lopend proces:Zeitüberschreitung", "kan niet verbinden met lopend process: Zeitüberschreitung"]),
+			("pl_PL", ["nieudane otrzymanie danych od dodatkowego procesu: Zeitüberschreitung", "Instancja programu Mod Organizer jest już uruchomiona", "nieudana komunikacja z aktywnym procesem: Zeitüberschreitung", "nieudane połączenie z aktywnym procesem: Zeitüberschreitung"]),
+			("pt_BR", ["falha ao receber data de processo secundário: Zeitüberschreitung", "Uma instância do Mod Organizer já está aberta", "falha ao comunicar com processo aberto: Zeitüberschreitung", "falha ao conectar ao processo aberto: Zeitüberschreitung"]),
+			("ru", ["не удалось получить данные вторичного процесса: Zeitüberschreitung", "Другой экземпляр Mod Organizer уже запущен", "не удалось связаться с запущенным процессом: Zeitüberschreitung", "не удалось подключиться к запущенному процессу: Zeitüberschreitung"]),
+			("tr", ["ikincil işlemden veri alma başarısız: Zeitüberschreitung", "Bir Mod Organizer oturumu zaten çalışıyor", "çalışan işlemle iletişime geçme başarısız: Zeitüberschreitung", "çalışan işleme bağlanma başarısız: Zeitüberschreitung"]),
+			("uk", ["не вдалося отримати дані від вторинного процесу: Zeitüberschreitung", "Екземпляр або Mod Organizer вже запускається", "не вдалося зв’язати зі запущеним процесом: Zeitüberschreitung", "не вдалося під’єднати до запущеного процесу: Zeitüberschreitung"]),
+			("zh_CN", ["无法获取次要进程中的数据：Zeitüberschreitung", "Mod Organizer 已有一个实例在运行", "无法与正在运行中的进程通信：Zeitüberschreitung", "无法连接正在运行中的进程：Zeitüberschreitung"]),
+			("zh_TW", ["無法接收次要程序的資料：Zeitüberschreitung", "有其他 Mod Organizer 環境正在執行中", "無法與執行中的程序通訊：Zeitüberschreitung", "無法與執行中的程序連接：Zeitüberschreitung"]),
+		}) {
+			Check(Mo2Words.RequestLost(words[0]) && Mo2Words.RequestLost(words[2]) && Mo2Words.RequestLost(words[3]), language + ": the request is lost");
+			Check(!Mo2Words.RequestLost(words[1]) && Mo2Words.AlreadyOpen(words[1]), language + ": one is open already");
+			Check(!words.Where((_, i) => i != 1).Any(Mo2Words.AlreadyOpen), language + ": and neither is taken for the other");
+		}
+		Check(!Mo2Words.RequestLost("There are downloads in progress, do you really want to quit?") && !Mo2Words.AlreadyOpen("Programs are still running. Unlock?"), "another box is neither");
+		// and it is acted on: answered OK, then the request is made again
+		FastReady(() => {
+			using var f = new FakeMo2();
+			var (asked, pressed) = (0, 0);
+			string? box = null;
+			var c = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
+				RunningProbe = () => true, ReadyProbe = () => new(true, true, TimeSpan.Zero, box),
+				PressBoxProbe = _ => { ++pressed; box = null; },
+				Launch = (_, _) => { box = ++asked == 1 ? "не удалось получить данные вторичного процесса: x" : null; return 1; },
+			};
+			Equal(4242, c.LaunchTool("ModOrganizer.exe run -e Tool", () => asked == 2 ? 4242 : 0, TimeSpan.FromSeconds(20), default), "the tool comes at the second request");
+			Equal(1, pressed, "the box answered once");
+		});
+	}
 }
