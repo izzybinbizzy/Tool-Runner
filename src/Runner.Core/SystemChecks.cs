@@ -92,7 +92,8 @@ public static partial class SystemChecks
 	const long SteamPaused = 0x200;
 	const long SteamWorking = 0x100 | 0x800 | 0x1000 | 0x10000 | 0x20000 | 0x40000 | 0x80000 | 0x100000 | 0x200000 | 0x400000 | 0x800000;
 
-	public static Func<bool> SteamRunning { get; set; } = () => Procs.Running("steam.exe");
+	// (Linux: its own Steam is asked for; the steam.exe Proton puts up is there whether Steam is or not)
+	public static Func<bool> SteamRunning { get; set; } = () => (Wine.Here ? Wine.SteamUp() : null) ?? Procs.Running("steam.exe");
 
 	public static IEnumerable<Issue> SteamUpdate(string a_gameDir, bool a_steamRunning)
 	{
@@ -148,8 +149,11 @@ public static partial class SystemChecks
 
 	public const string UnreadableText = "a Mod Organizer runs that the runner cannot read";
 
-	// Windows' "Run this program as an administrator" box, for this user or every user
+	// Windows' "Run this program as an administrator" box, for this user or every user (it changes nothing under Wine)
 	public static Func<string, bool> AdminFlagged { get; set; } = a_exe => {
+		if (Wine.Here) {
+			return false;
+		}
 		const string key = @"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers";
 		foreach (var root in new[] { Registry.CurrentUser, Registry.LocalMachine }) {
 			using var k = root.OpenSubKey(key);
@@ -300,7 +304,10 @@ public static partial class SystemChecks
 	// Windows' controlled folder access. Every folder the run reads or writes is looked at; one cause is told once.
 	public static Func<string> Documents { get; set; } = () => Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
 
-	public static Func<List<string>> ProgramFolders { get; set; } = () =>
+	public static Func<List<string>> ProgramFolders { get; set; } = GuardedFolders;
+
+	// (Linux: nothing guards the folder of that name)
+	public static List<string> GuardedFolders() => Wine.Here ? [] :
 		new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 }.Select(Environment.GetFolderPath).Where(d => d != "").Distinct().ToList();
 
 	// the folders cloud apps keep in step with the internet: OneDrive's own variables, Dropbox's folder as its info.json names it,
@@ -370,6 +377,8 @@ public static partial class SystemChecks
 	// is a volume named by its id (\\?\Volume{...}\)
 	public static Func<string, bool> IsNetwork { get; set; } = IsNetworkPath;
 
+	public static Func<IReadOnlyList<string>, List<string>> LinuxFileSystems { get; set; } = Wine.FileSystems;
+
 	public static bool IsNetworkPath(string a_dir)
 	{
 		if (a_dir.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase) || a_dir.StartsWith(@"\\.\UNC\", StringComparison.OrdinalIgnoreCase)) {
@@ -409,6 +418,10 @@ public static partial class SystemChecks
 			}
 		}
 		var net = places.Where(p => Safe($"whether {p.Dir} is on a network drive", () => IsNetwork(p.Dir), false)).Select(p => p.Dir).ToHashSet(StringComparer.OrdinalIgnoreCase);
+		if (Wine.Here) {
+			net.UnionWith(Safe("which folders are on a network drive", () => LinuxFileSystems([.. places.Select(p => p.Dir)]).Select((fs, i) => (Fs: fs, places[i].Dir)).Where(f => Wine.IsNetworkFs(f.Fs))
+				.Select(f => f.Dir).ToList(), []));
+		}
 		return new TroubleInput(places, Safe("where Documents is", Documents, ""), Safe("where Program Files is", ProgramFolders, []),
 			Safe("the cloud folders", CloudFolders, []), Safe("Windows' controlled folder access", ControlledFolderAccess, false), net.Contains);
 	}

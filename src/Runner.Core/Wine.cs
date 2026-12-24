@@ -173,6 +173,19 @@ public static partial class Wine
 		}
 	}
 
+	// The file system each of these folders stands on, by Linux's own names ("ext4", "btrfs", "nfs4", "fuse.sshfs"); "" where it was not told
+	public static List<string> FileSystems(IReadOnlyList<string> a_folders)
+	{
+		var there = a_folders.Where(Directory.Exists).ToList();
+		var said = there.Count == 0 ? [] : Sh("for p in \"$@\"; do t=$(df --output=fstype -- \"$p\" 2>/dev/null | tail -n 1); echo \"${t:-unknown}\"; done", [.. there]).Split('\n');
+		return [.. a_folders.Select(f => there.IndexOf(f) is >= 0 and var at && at < said.Length && said[at].Trim() is { Length: > 0 } fs && fs != "unknown" ? fs : "")];
+	}
+
+	// ... one that is on another computer or a cloud service. (To Wine every drive is a local one)
+	public static bool IsNetworkFs(string a_name) => s_onNetwork.Any(n => a_name.StartsWith(n, StringComparison.OrdinalIgnoreCase));
+
+	static readonly string[] s_onNetwork = ["nfs", "cifs", "smb", "9p", "ceph", "afs", "davfs", "glusterfs", "fuse.sshfs", "fuse.rclone", "fuse.gvfsd", "fuse.glusterfs", "fuse.davfs", "fuse.smbnetfs", "fuse.google"];
+
 	// Where a folder really is on this Linux, as a path on the drive that shows all of it: links followed, and drive letters too, which
 	// are links to folders there. Null: it could not be told
 	public static string? RealPath(string a_path)

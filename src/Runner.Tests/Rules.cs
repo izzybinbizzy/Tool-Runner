@@ -1049,6 +1049,37 @@ public static partial class Program
 		Check(!Directory.Exists(dir), "let go of, it goes");
 	}
 
+	// The PC checks on Linux: what stands on another computer is told, and nothing is said of guards only Windows has
+	static void T_ThePcChecksKnowLinux()
+	{
+		foreach (var fs in new[] { "nfs4", "cifs", "smb3", "fuse.sshfs", "fuse.rclone", "9p" }) {
+			Check(Wine.IsNetworkFs(fs), fs + " is on a network");
+		}
+		foreach (var fs in new[] { "ext4", "btrfs", "xfs", "ntfs3", "fuseblk", "fuse.mergerfs", "overlay", "zfs", "tmpfs", "" }) {
+			Check(!Wine.IsNetworkFs(fs), fs + " is not");
+		}
+		var (here, systems) = (Wine.Here, SystemChecks.LinuxFileSystems);
+		var root = Path.Combine(Path.GetTempPath(), "tool runner net " + Guid.NewGuid().ToString("N"));
+		var (near, far) = (Path.Combine(root, "near"), Path.Combine(root, "far"));
+		Directory.CreateDirectory(near);
+		Directory.CreateDirectory(far);
+		try {
+			if (here) {
+				var real = Wine.FileSystems([near, Path.Combine(root, "gone"), far]);
+				Check(real.Count == 3 && real[0] != "" && real[1] == "" && real[2] == real[0], "asked of the real Linux: " + string.Join(" | ", real));
+				Equal(0, SystemChecks.GuardedFolders().Count, "no Program Files that is guarded");
+			}
+			Wine.Here = true;
+			SystemChecks.LinuxFileSystems = dirs => [.. dirs.Select(d => d.EndsWith("far", StringComparison.Ordinal) ? "nfs4" : "ext4")];
+			var notes = new List<Issue>();
+			var input = SystemChecks.ReadTrouble([("the mods", near), ("an output", far)], notes);
+			Check(input.IsNetwork(far) && !input.IsNetwork(near) && notes.Count == 0, "the one on the network: " + string.Join(" | ", notes.Select(n => n.Text)));
+		} finally {
+			(Wine.Here, SystemChecks.LinuxFileSystems) = (here, systems);
+			Directory.Delete(root, true);
+		}
+	}
+
 	// Linux's own Steam, told by the number it keeps in its folder: open, closed since, and none there
 	static void T_LinuxsOwnSteamIsSeen()
 	{
