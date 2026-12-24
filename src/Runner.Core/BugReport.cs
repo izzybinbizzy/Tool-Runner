@@ -59,8 +59,11 @@ public static class BugReport
 			a_text = Regex.Replace(a_text, (form[0] == '/' ? @"(?<![\p{L}\p{N}])" : "") + Regex.Escape(form) + @"(?![\p{L}\p{N}])", "<user folder>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 		}
 		foreach (var (name, mask) in a_names) {
+			// (a player called "Tool" or "Runner": this program's own name says nothing of them, and has to stay readable)
+			var ours = Brand.Name.Contains(name, StringComparison.OrdinalIgnoreCase) ? Regex.Escape(Brand.Name) + @"(?![\p{L}\p{N}])|" : "";
 			foreach (var form in new[] { name, System.Text.Json.JsonEncodedText.Encode(name).ToString() }.Distinct()) {
-				a_text = Regex.Replace(a_text, @"(?<![\p{L}\p{N}])" + Regex.Escape(form) + @"(?![\p{L}\p{N}])", mask, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+				a_text = Regex.Replace(a_text, @"(?<![\p{L}\p{N}])(?:" + ours + "(?<theirs>" + Regex.Escape(form) + @")(?![\p{L}\p{N}]))", m => m.Groups["theirs"].Success ? mask : m.Value,
+					RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 			}
 		}
 		return a_text;

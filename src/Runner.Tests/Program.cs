@@ -1108,6 +1108,30 @@ public static partial class Program
 		Check(!Preflight.Run(Setup.Load(f.SetupFile), mo2, ["landscapefixer"]).Any(i => i.Text.StartsWith("Faster Archives is ticked", StringComparison.Ordinal)), "nothing left: not said");
 	}
 
+	// A folder nobody can list until this is let go. (Linux's own rights under Wine: it refuses to set Windows' for a user who is not
+	// root, and minds none that it took)
+	static Undo Unlisted(DirectoryInfo a_dir)
+	{
+		if (OnWine()) {
+			Wine.Sh("chmod 000 -- \"$1\"", a_dir.FullName);
+			return new(() => Wine.Sh("chmod 755 -- \"$1\"", a_dir.FullName));
+		}
+		var me = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+		var deny = new System.Security.AccessControl.FileSystemAccessRule(me, System.Security.AccessControl.FileSystemRights.ListDirectory, System.Security.AccessControl.AccessControlType.Deny);
+		var acl = System.IO.FileSystemAclExtensions.GetAccessControl(a_dir);
+		acl.AddAccessRule(deny);
+		System.IO.FileSystemAclExtensions.SetAccessControl(a_dir, acl);
+		return new(() => {
+			acl.RemoveAccessRule(deny);
+			System.IO.FileSystemAclExtensions.SetAccessControl(a_dir, acl);
+		});
+	}
+
+	sealed class Undo(Action a_undo) : IDisposable
+	{
+		public void Dispose() => a_undo();
+	}
+
 	// A stand-in program of a test, ended when the test lets go of it - also when a check fails first. One left running keeps
 	// the PC busy and holds open whatever it inherited from the tests (a script that read the tests' output through a pipe
 	// waited an hour on one)
@@ -10420,6 +10444,7 @@ public static partial class Program
 	{
 		var names = new List<(string, string)> { ("Sam-PC", "<this PC>"), ("Sam", "<player>") };
 		Equal(@"C:\Users\<player>\Documents on <this PC>; Samland stays", BugReport.Mask(@"C:\Users\sam\Documents on SAM-PC; Samland stays", names), "whole names, any case");
+		Equal("Tool Runner 1.0 of <player>, Tool <player>s", BugReport.Mask("Tool Runner 1.0 of runner, Tool runners", [("Runner", "<player>"), ("runners", "<player>s")]), "the program's own name stays readable");
 		var realFolder = BugReport.UserFolder;
 		try {
 			// a short user name is never in the names list, but its user folder is masked in every way a path is written
@@ -10454,7 +10479,8 @@ public static partial class Program
 			using var r = new StreamReader(e.Open());
 			var text = r.ReadToEnd();
 			if (me.Length >= 3) {
-				Check(!System.Text.RegularExpressions.Regex.IsMatch(text, @"(?<![\p{L}\p{N}])" + System.Text.RegularExpressions.Regex.Escape(me) + @"(?![\p{L}\p{N}])",
+				// (a user called "runner", as GitHub's Linux has: the program's own name is no name of theirs)
+				Check(!System.Text.RegularExpressions.Regex.IsMatch(text.Replace(Brand.Name, "", StringComparison.OrdinalIgnoreCase), @"(?<![\p{L}\p{N}])" + System.Text.RegularExpressions.Regex.Escape(me) + @"(?![\p{L}\p{N}])",
 					System.Text.RegularExpressions.RegexOptions.IgnoreCase), $"{e.FullName} never names the Windows user");
 			}
 			if (e.FullName == "run/log.txt") {
@@ -12644,16 +12670,8 @@ public static partial class Program
 		Check(AddOns.OutputTaken(mo2, setup, changedNow) == null, "one already in the setup writes where the setup says, so that mod is no clash");
 		// a folder of that name that will not list is taken too, and asking never throws
 		var lockedOut = new DirectoryInfo(Path.Combine(f.Mods, "My Patcher Output - Test"));
-		var me = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
-		var deny = new System.Security.AccessControl.FileSystemAccessRule(me, System.Security.AccessControl.FileSystemRights.ListDirectory, System.Security.AccessControl.AccessControlType.Deny);
-		var acl = System.IO.FileSystemAclExtensions.GetAccessControl(lockedOut);
-		acl.AddAccessRule(deny);
-		System.IO.FileSystemAclExtensions.SetAccessControl(lockedOut, acl);
-		try {
+		using (Unlisted(lockedOut)) {
 			Equal("My Patcher Output - Test", AddOns.OutputTaken(mo2, other, changedNow), "a folder that does not list is named as taken");
-		} finally {
-			acl.RemoveAccessRule(deny);
-			System.IO.FileSystemAclExtensions.SetAccessControl(lockedOut, acl);
 		}
 		// its two places cannot both hold
 		Check(AddOns.AddToSetup(other.Root, changedNow with { After = "synthesis", Before = "pgpatcher" }, "Test") == null, "both can hold");
@@ -16516,12 +16534,7 @@ public static partial class Program
 		// (closed on every way out, so the scratch folder goes; closed again early below to read it, which does no harm)
 		using var ctxLog = ctx.Log;
 		var locked = new DirectoryInfo(Path.Combine(f.Mods, "Locked Mod"));
-		var me = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
-		var deny = new System.Security.AccessControl.FileSystemAccessRule(me, System.Security.AccessControl.FileSystemRights.ListDirectory, System.Security.AccessControl.AccessControlType.Deny);
-		var acl = System.IO.FileSystemAclExtensions.GetAccessControl(locked);
-		acl.AddAccessRule(deny);
-		System.IO.FileSystemAclExtensions.SetAccessControl(locked, acl);
-		try {
+		using (Unlisted(locked)) {
 			if (Plugins.TryInMod(locked.FullName, out _)) {
 				Console.WriteLine("      (the folder still reads here: skipped)");
 				return;
@@ -16534,9 +16547,6 @@ public static partial class Program
 			Check(ctx.MarksLeft.Contains("Locked Mod"), "and the put-back stays on offer, naming the mod: " + string.Join(", ", ctx.MarksLeft));
 			ctx.Log.Dispose();
 			Check(File.ReadAllText(Path.Combine(ctx.Journal.Folder, "log.txt")).Contains("Locked Mod could not be read", StringComparison.Ordinal), "and the log names the mod");
-		} finally {
-			acl.RemoveAccessRule(deny);
-			System.IO.FileSystemAclExtensions.SetAccessControl(locked, acl);
 		}
 	}
 
@@ -17412,20 +17422,12 @@ public static partial class Program
 		// an add-on folder that will not list is that folder's row: the add-ons of every other folder are still found
 		var locked = new DirectoryInfo(Path.Combine(mod, AddOns.FolderInMod));
 		locked.Create();
-		var me = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
-		var deny = new System.Security.AccessControl.FileSystemAccessRule(me, System.Security.AccessControl.FileSystemRights.ListDirectory, System.Security.AccessControl.AccessControlType.Deny);
-		var acl = System.IO.FileSystemAclExtensions.GetAccessControl(locked);
-		acl.AddAccessRule(deny);
-		System.IO.FileSystemAclExtensions.SetAccessControl(locked, acl);
-		try {
+		using (Unlisted(locked)) {
 			var withLocked = AddOns.Find(mo2, ProfileOf(f));
-			// (Wine lists a folder for its owner whatever its rights say)
+			// (on Linux nothing is closed to root)
 			Check(OnWine() && withLocked.Count == 1 || withLocked.Count == 2 && withLocked.Any(x => x.AddOn?.Name == "My Patcher") &&
 			      withLocked.Any(x => Files.SamePath(x.File, locked.FullName) && x.Problems.Single().StartsWith("its add-on folder could not be read", StringComparison.Ordinal)),
 				"one folder that does not list is named, the rest still found: " + string.Join("; ", withLocked.Select(x => x.File + " " + string.Join(",", x.Problems))));
-		} finally {
-			acl.RemoveAccessRule(deny);
-			System.IO.FileSystemAclExtensions.SetAccessControl(locked, acl);
 		}
 		locked.Delete();
 		Check(AddOns.IsFolderInMod("Skyrim Utility Patcher") && AddOns.IsFolderInMod(AddOns.FolderInMod) && !AddOns.IsFolderInMod("tools"), "and its folder is known by either name");
