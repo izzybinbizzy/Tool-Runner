@@ -35,6 +35,15 @@ public sealed partial class Mo2Instance
 	// the setup's mod manager is Vortex: this instance is the folder kept level with it (Vortex.cs). Null for Mod Organizer
 	public Vortex? Vortex { get; private init; }
 
+	// this instance for the runs of a_setup: Vortex is told which mods are its outputs, and in which order they win
+	public Mo2Instance Making(Setup a_setup)
+	{
+		if (Vortex is { } vortex) {
+			vortex.Outputs = a_setup.Outputs;
+		}
+		return this;
+	}
+
 	// where a tool that is still open may have written a file of the game's Data folder: the overwrite, with Vortex Data itself
 	public IEnumerable<string> ToolWrites(string a_rel) =>
 		Vortex == null ? [Path.Combine(OverwriteDir, a_rel)] : [Path.Combine(OverwriteDir, a_rel), Path.Combine(GameDir, "Data", a_rel)];

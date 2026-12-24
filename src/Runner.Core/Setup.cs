@@ -92,6 +92,10 @@ public sealed class Setup
 
 	public bool LeftOutForNewGame(string a_key) => NewGame && SaveSteps.Contains(a_key);
 
+	// every output mod of the setup, in the order of its steps: a later one is built from the earlier ones, and its files win
+	public IReadOnlyList<string> Outputs => [.. Steps.SelectMany(s => ((s.Settings["caches"] as JsonArray)?.OfType<JsonObject>().Select(c => Str(c, "output_mod")) ?? [])
+		.Append(new StepSettings(s.Settings).OutputMod)).OfType<string>().Where(m => m != "").Distinct(StringComparer.OrdinalIgnoreCase)];
+
 	// a step that is on, is not left out, and is set to use the output it made before: its tool does not run (OldOutput)
 	public bool UsesOld(StepEntry a_s) => a_s.On && a_s.UseOld && !LeftOutForNewGame(a_s.Key) && OldOutput.CanKeep(a_s.Key, new StepSettings(a_s.Settings));
 

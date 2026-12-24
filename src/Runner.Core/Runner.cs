@@ -182,7 +182,7 @@ public static class Runner
 		}
 		Mo2Instance mo2;
 		try {
-			mo2 = c.Mo2 = Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance);
+			mo2 = c.Mo2 = Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance).Making(setup);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException) {
 			// (ArgumentException: a folder in Mod Organizer's settings file that is no path Windows takes)
 			return c.No(e.Message);
@@ -1921,14 +1921,14 @@ public static class Runner
 	static Mo2Instance Mo2Of(Journal a_j, Setup a_setup)
 	{
 		if (a_j.Mo2Exe == "") {
-			return Mo2Instance.Load(a_setup.Mo2Exe, a_setup.Mo2Instance);
+			return Mo2Instance.Load(a_setup.Mo2Exe, a_setup.Mo2Instance).Making(a_setup);
 		}
 		var instance = string.IsNullOrWhiteSpace(a_j.Mo2Instance) ? null : a_j.Mo2Instance;
 		if (!File.Exists(a_j.Mo2Exe) || instance != null && !File.Exists(Path.Combine(instance, Vortex.MarkOf(a_j.Mo2Exe)))) {
 			throw new IOException($"the Mod Organizer this run worked in is no longer where its record says ({a_j.Mo2Exe}{(instance != null ? ", instance " + instance : "")}) - " +
 				"put it back there to put the run's profile back; another Mod Organizer's profile is never written in its place");
 		}
-		return Mo2Instance.Load(a_j.Mo2Exe, a_j.Mo2Instance);
+		return Mo2Instance.Load(a_j.Mo2Exe, a_j.Mo2Instance).Making(a_setup);
 	}
 
 	// What the cut-off run had started, and what its looks found running under that, still going: each ended alone, as the very

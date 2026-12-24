@@ -7,6 +7,7 @@
 //   plugin 1 <file> / plugin 0 <file>  a plugin switched                                "ok"
 //   deploy                           the active profile deployed                        "deployed" and what it could not place, else the reason
 //   add <folder>                     an output mod made for that folder of the staging folder   "added <id>"
+//   rules [{"mod":"<id>","over":["<id>", ...]}, ...]   each of these mods wins over those with the same files   "ok"
 // Its button among Vortex's own opens the program named in "program.txt" there. Nothing goes on the network.
 
 const fs = require('fs');
@@ -58,6 +59,7 @@ async function stateOf(api) {
     mods: ids.map((id) => ({
       id,
       folder: mods[id].installationPath || '',
+      type: mods[id].type || '',
       name: util.renderModName(mods[id]),
       on: !!util.getSafe(profile, ['modState', id, 'enabled'], false),
     })),
@@ -116,6 +118,76 @@ async function deploy(api) {
   return missed.length === 0 ? 'deployed' : `deployed but for ${missed.length} file(s) of ${from.slice(0, 3).join(', ')}${from.length > 3 ? ', ...' : ''}`;
 }
 
+// Which of two mods with the same file wins is a rule in Vortex, and without one it refuses to start the game. These stand on the output
+// mods alone and carry this mark; the player's own stay, and win over them
+const OURS = 'Tool Runner';
+
+async function setRules(api, wanted) {
+  const mods = (api.getState().persistent.mods || {})[GAME] || {};
+  const known = Object.keys(mods);
+  const ours = (rule) => rule.comment === OURS;
+  // what stands before what: by the player's rules, then by these too
+  const before = new Map(known.map((id) => [id, new Set()]));
+  for (const id of known) {
+    for (const rule of (mods[id].rules || []).filter((r) => !ours(r) && !r.ignored && ['before', 'after'].includes(r.type))) {
+      const other = util.findModByRef(rule.reference, mods);
+      if (other && other.id !== id && before.has(other.id)) {
+        before.get(rule.type === 'after' ? id : other.id).add(rule.type === 'after' ? other.id : id);
+      }
+    }
+  }
+  const comesAfter = (id, other) => {
+    const seen = new Set([id]);
+    for (const at of seen) {
+      if (before.get(at).has(other)) {
+        return true;
+      }
+      before.get(at).forEach((next) => seen.add(next));
+    }
+    return false;
+  };
+  let rules = [];
+  for (const { mod, over } of wanted.filter((w) => before.has(w.mod))) {
+    for (const id of over.filter((o) => o !== mod && before.has(o))) {
+      if (before.get(mod).has(id) || before.get(id).has(mod)) {
+        continue;
+      }
+      const type = comesAfter(id, mod) ? 'before' : 'after';
+      before.get(type === 'after' ? mod : id).add(type === 'after' ? id : mod);
+      rules.push({ mod, rule: { type, reference: { id, idHint: id }, comment: OURS } });
+    }
+  }
+  const put = () => {
+    const batch = [];
+    const same = (a, b) => a.type === b.type && a.reference.id === b.reference.id;
+    for (const { mod } of wanted.filter((w) => before.has(w.mod))) {
+      const has = (api.getState().persistent.mods[GAME][mod].rules || []).filter(ours);
+      const wants = rules.filter((r) => r.mod === mod).map((r) => r.rule);
+      has.filter((h) => !wants.some((w) => same(h, w))).forEach((rule) => batch.push(actions.removeModRule(GAME, mod, rule)));
+      wants.filter((w) => !has.some((h) => same(h, w))).forEach((rule) => batch.push(actions.addModRule(GAME, mod, rule)));
+    }
+    // (sent in parts Vortex takes at once: a longer list it sends on later, and the deploy after this would not see all of it)
+    while (batch.length > 0) {
+      util.batchDispatch(api.store, batch.splice(0, 200));
+    }
+  };
+  put();
+  // (rules of Vortex's own mod database count for its order too: those of ours that close a circle with one go again)
+  try {
+    const now = api.getState().persistent.mods[GAME];
+    const on = selectors.activeProfile(api.getState()).modState || {};
+    await util.sortMods(GAME, Object.keys(now).filter((id) => (on[id] || {}).enabled).map((id) => now[id]), api);
+  } catch (err) {
+    const circles = err.cycles || [];
+    const kept = rules.filter((r) => !circles.some((c) => c.includes(r.mod) && c.includes(r.rule.reference.id)));
+    if (kept.length < rules.length) {
+      rules = kept;
+      put();
+    }
+  }
+  return 'ok';
+}
+
 async function answer(api, question) {
   const state = api.getState();
   const profile = selectors.activeProfile(state);
@@ -125,6 +197,9 @@ async function answer(api, question) {
   const [what, ...rest] = question.trim().split(' ');
   if (what === 'deploy') {
     return deploy(api);
+  }
+  if (what === 'rules') {
+    return setRules(api, JSON.parse(rest.join(' ')));
   }
   if (what === 'add') {
     const name = rest.join(' ');

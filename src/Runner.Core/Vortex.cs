@@ -15,18 +15,22 @@ public sealed partial class Vortex
 {
 	public const string Program = "Vortex.exe";
 
-	public sealed record Installed(string Id, string Folder, string Name, bool On);
+	// (Type: the kind of mod Vortex takes it for, "" for one whose files go into Data)
+	public sealed record Installed(string Id, string Folder, string Name, bool On, string? Type = null);
 	public sealed record Tool(string Name, string Path, string Args);
 	public sealed record State(string Game, string GameDir, string Profile, string Staging, string Downloads, int Downloading, string PluginsTxt, List<Installed> Mods, List<Tool> Tools);
 
 	// how each mod and plugin stood in Vortex when the folder was last level with it
 	sealed record Level(Dictionary<string, bool> Mods, Dictionary<string, bool> Plugins);
 
-	static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+	static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
 	readonly string _data;
 
 	Vortex(string a_data) => _data = a_data;
+
+	// the output mods of the setup in use, in the order of its steps
+	public IReadOnlyList<string> Outputs { get; set; } = [];
 
 	public static bool Is(string a_exe) => Path.GetFileName(a_exe).Equals(Program, StringComparison.OrdinalIgnoreCase);
 
@@ -350,6 +354,7 @@ public sealed partial class Vortex
 			Asked($"mod {(on ? 1 : 0)} {ids[name].Id}", "ok", AnswerWait, a_ct);
 			++switched;
 		}
+		SayWhoWins(s, wanted.Where(m => m.On && ids.ContainsKey(m.Name)).ToDictionary(m => m.Name, m => ids[m.Name].Id, StringComparer.OrdinalIgnoreCase), a_log, a_ct);
 		Settle(s, a_log);
 		// always deployed: an output a tool wrote into its mod reaches the game folder only this way
 		var sw = Stopwatch.StartNew();
@@ -376,6 +381,68 @@ public sealed partial class Vortex
 			throw new StepFailedException($"Vortex did not switch {off.Count} plugin(s) ({string.Join(", ", off.Take(3).Select(p => p.Name))}) - open its Plugins page, then run again from this step");
 		}
 		SaveLevel(s, wanted.Where(m => ids.ContainsKey(m.Name)), now.Select(p => (p.Key, p.Value)));
+	}
+
+	// ---- who wins: Vortex has no order of mods. Of two that share a file a rule says which one's is deployed; without one the winner is
+	// left to chance, and Vortex refuses to start the game (its "Unresolved Conflict")
+
+	// a folder's files and folders by name, down to the last: what an output holds
+	sealed class Tree
+	{
+		public HashSet<string> Files { get; } = new(StringComparer.OrdinalIgnoreCase);
+		public Dictionary<string, Tree> Dirs { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+		public static Tree Of(DirectoryInfo a_dir)
+		{
+			var tree = new Tree();
+			foreach (var e in a_dir.EnumerateFileSystemInfos()) {
+				if (e is DirectoryInfo d) {
+					tree.Dirs[e.Name] = Of(d);
+				} else if (!e.Name.Equals("meta.ini", StringComparison.OrdinalIgnoreCase)) {
+					// (that one Vortex never deploys)
+					tree.Files.Add(e.Name);
+				}
+			}
+			return tree;
+		}
+
+		// a_dir holds one of these files at the same place (only folders both have are read)
+		public bool Shares(DirectoryInfo a_dir)
+		{
+			var deeper = new List<(Tree Tree, DirectoryInfo Dir)>();
+			foreach (var e in a_dir.EnumerateFileSystemInfos()) {
+				if (e is not DirectoryInfo d) {
+					if (Files.Contains(e.Name)) {
+						return true;
+					}
+				} else if (Dirs.TryGetValue(e.Name, out var mine)) {
+					deeper.Add((mine, d));
+				}
+			}
+			return deeper.Any(x => x.Tree.Shares(x.Dir));
+		}
+	}
+
+	sealed record Wins(string Mod, List<string> Over);
+
+	// Each output that is on wins over every mod it shares a file with, but for the outputs of later steps, which were built from it.
+	// Worked out from what is there each time: another build has other files, an undo brings the old ones back
+	void SayWhoWins(State a_s, Dictionary<string, string> a_on, RunLog a_log, CancellationToken a_ct)
+	{
+		var elsewhere = a_s.Mods.Where(m => m.Folder != "" && !string.IsNullOrEmpty(m.Type)).Select(m => m.Folder).ToHashSet(StringComparer.OrdinalIgnoreCase);
+		var there = a_on.Keys.Where(m => !elsewhere.Contains(m) && Directory.Exists(Path.Combine(a_s.Staging, m))).ToList();
+		var outs = Outputs.Where(o => there.Contains(o, StringComparer.OrdinalIgnoreCase)).ToList();
+		var wins = new List<Wins>();
+		for (var i = 0; i < outs.Count; ++i) {
+			var tree = Tree.Of(new DirectoryInfo(Path.Combine(a_s.Staging, outs[i])));
+			var notOver = outs.Skip(i).ToHashSet(StringComparer.OrdinalIgnoreCase);
+			wins.Add(new(a_on[outs[i]], [.. there.Where(m => !notOver.Contains(m)).AsParallel().AsOrdered()
+				.Where(m => tree.Shares(new DirectoryInfo(Path.Combine(a_s.Staging, m)))).Select(m => a_on[m])]));
+		}
+		if (wins.Count > 0) {
+			Asked("rules " + JsonSerializer.Serialize(wins, Json), "ok", AnswerWait, a_ct);
+			a_log.Detail($"Vortex: {wins.Count} output(s) win over {wins.Sum(w => w.Over.Count)} mod(s) with the same files");
+		}
 	}
 
 	// ---- questions to the extension

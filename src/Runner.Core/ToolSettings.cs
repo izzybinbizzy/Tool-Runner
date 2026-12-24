@@ -406,7 +406,7 @@ public static partial class ToolSettings
 	static (Mo2Instance? Mo2, Profile? Profile) Read(Setup a_setup)
 	{
 		try {
-			var mo2 = Mo2Instance.Load(a_setup.Mo2Exe, a_setup.Mo2Instance);
+			var mo2 = Mo2Instance.Load(a_setup.Mo2Exe, a_setup.Mo2Instance).Making(a_setup);
 			var profile = new Profile(mo2, a_setup.Profile, () => true);
 			profile.States();
 			return (mo2, profile);
@@ -784,7 +784,7 @@ public static partial class ToolSettings
 	// stays open for the tool (KeepsOpen) holds nothing up.
 	public static string? WhyNotNow(Setup a_setup, string a_step, CancellationToken a_ct = default)
 	{
-		var mo2 = Mo2Instance.Load(a_setup.Mo2Exe, a_setup.Mo2Instance);
+		var mo2 = Mo2Instance.Load(a_setup.Mo2Exe, a_setup.Mo2Instance).Making(a_setup);
 		var control = new Mo2Control(mo2, a_setup.Profile, RunLog.Null) { AllowCloseTheirs = true };
 		if (!control.Running) {
 			return null;
@@ -821,7 +821,7 @@ public static partial class ToolSettings
 	{
 		using var hold = Runner.HoldIfFree() ?? throw new StepFailedException("a run is going - learn a tool's settings when it is done");
 		var s = new StepSettings(a_setup.StepSettings(a_step) ?? throw new StepFailedException("this setup has no such step"));
-		var mo2 = Mo2Instance.Load(a_setup.Mo2Exe, a_setup.Mo2Instance);
+		var mo2 = Mo2Instance.Load(a_setup.Mo2Exe, a_setup.Mo2Instance).Making(a_setup);
 		var window = WindowOf(mo2, s) ?? throw new StepFailedException("this step's tool has no window to set it up in - its settings are on the step's settings page");
 		var (title, exe, image) = (window.Title, window.Exe, window.Image);
 		var tool = ToolName(a_step, s);

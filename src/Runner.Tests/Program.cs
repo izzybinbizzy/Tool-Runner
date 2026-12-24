@@ -7640,6 +7640,13 @@ public static class Program
 			case "deploy":
 				Deploy();
 				return "deployed";
+			case "rules":
+				foreach (var o in JsonNode.Parse(a_q[6..])!.AsArray()) {
+					var mod = (string)o!["mod"]!;
+					Rules.RemoveAll(r => r.Ours && r.Mod == mod);
+					Rules.AddRange(o["over"]!.AsArray().Select(x => (mod, (string)x!, true)).Where(r => !Rules.Any(p => !p.Ours && (p.Mod, p.Over) == (r.Item2, r.mod))));
+				}
+				return "ok";
 			case "add":
 				Mods.Add((a_q[4..], false));
 				return "added " + a_q[4..];
@@ -7667,6 +7674,42 @@ public static class Program
 
 		string Manifest => Path.Combine(GameData, "vortex.deployment.json");
 
+		// "Mod after Over", the player's and Tool Runner's
+		public readonly List<(string Mod, string Over, bool Ours)> Rules = [];
+
+		// The order it deploys in (mod_management/util/sort.ts): the mods as its database lists them - by their names, once it was started
+		// anew - and each behind the ones a rule puts before it
+		List<string> InOrder()
+		{
+			var on = Mods.Where(m => m.On && Directory.Exists(Path.Combine(_f.Mods, m.Id))).Select(m => m.Id).ToList();
+			if (Restarted) {
+				on.Sort(StringComparer.Ordinal);
+			}
+			var order = new List<string>();
+			void Visit(string a_id)
+			{
+				if (!order.Contains(a_id)) {
+					foreach (var r in Rules.Where(r => r.Mod == a_id && on.Contains(r.Over))) {
+						Visit(r.Over);
+					}
+					order.Add(a_id);
+				}
+			}
+			on.ForEach(Visit);
+			return order;
+		}
+
+		public bool Restarted;
+
+		// the pairs it refuses to start the game for (mod-dependency-manager/src/unsolvedConflictsCheck.ts): a file in both, no rule on it
+		public List<string> Unresolved()
+		{
+			var held = InOrder().ToDictionary(m => m, m => Files.Under(Path.Combine(_f.Mods, m)).Where(f => f.Name != "meta.ini")
+				.Select(f => Path.GetRelativePath(Path.Combine(_f.Mods, m), f.FullName)).ToHashSet(StringComparer.OrdinalIgnoreCase));
+			return [.. from a in held.Keys from b in held.Keys where string.CompareOrdinal(a, b) < 0 && held[a].Overlaps(held[b]) &&
+				!Rules.Any(r => (r.Mod, r.Over) == (a, b) || (r.Mod, r.Over) == (b, a)) select a + " / " + b];
+		}
+
 		// its deploy: what changed outside it since the last one is a question first, then the old links go and the ticked mods' files
 		// are linked, the later mod's over the earlier's
 		void Deploy()
@@ -7680,7 +7723,7 @@ public static class Program
 			}
 			last.ForEach(l => File.Delete(Path.Combine(GameData, l.Item1)));
 			var now = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-			foreach (var (id, _) in Mods.Where(m => m.On && Directory.Exists(Path.Combine(_f.Mods, m.Id)))) {
+			foreach (var id in InOrder()) {
 				foreach (var f in Files.Under(Path.Combine(_f.Mods, id)).Where(f => f.Name != "meta.ini")) {
 					now[Path.GetRelativePath(Path.Combine(_f.Mods, id), f.FullName)] = id;
 				}
@@ -7733,6 +7776,49 @@ public static class Program
 			File.Delete(Tool);
 			Vortex.OpenProbe = _open;
 		}
+	}
+
+	// Each output wins over the mods it shares a file with and over the outputs of earlier steps, whatever order Vortex lists them in; a
+	// rule of the player's stays, a mod without such a file gets none, and Vortex has no conflict left to refuse a start for
+	static void T_AnOutputWinsInVortex()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		void Mesh(string a_mod, string a_rel)
+		{
+			Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(f.Mods, a_mod, a_rel))!);
+			File.WriteAllText(Path.Combine(f.Mods, a_mod, a_rel), a_mod);
+		}
+		foreach (var m in new[] { "Zebra meshes", "Zebra sounds", "The player's last word" }) {
+			v.Mods.Add((m, true));
+		}
+		Mesh("Zebra meshes", @"meshes\rocks\a.nif");
+		Mesh("Zebra meshes", @"meshes\rocks\b.nif");
+		Mesh("Zebra sounds", @"sound\a.wav");
+		Mesh("The player's last word", @"Meshes\Rocks\C.nif");
+		Mesh("Output A", @"meshes\rocks\a.nif");
+		Mesh("Output A", @"meshes\rocks\c.nif");
+		Mesh("Output B", @"meshes\rocks\a.nif");
+		Mesh("Output B", @"meshes\rocks\b.nif");
+		v.Rules.Add(("The player's last word", "Output A", false));
+		v.Restarted = true;
+		v.Write();
+		// (the step of B is the earlier one)
+		var setup = v.SetupFor(("xlodgen", new JsonObject { ["output_mod"] = "Output B" }), ("pgpatcher", new JsonObject { ["output_mod"] = "Output A" }));
+		var mo2 = Mo2Instance.Load(v.Exe, v.DataDir).Making(setup);
+		Check(v.Unresolved().Count > 0, "without a rule Vortex would refuse to start the game");
+		mo2.Vortex!.Push("Test", RunLog.Null, CancellationToken.None);
+		string Now(string a_file) => File.ReadAllText(Path.Combine(v.GameData, "meshes", "rocks", a_file));
+		Equal("Output A|Output B|The player's last word", $"{Now("a.nif")}|{Now("b.nif")}|{Now("c.nif")}", "the later step's file, the output's over the mod's, the player's rule");
+		Equal("", string.Join(", ", v.Unresolved()), "nothing left to ask");
+		Equal("Output A>Output B, Output A>Zebra meshes, Output B>Zebra meshes", string.Join(", ", v.Rules.Where(r => r.Ours).Select(r => r.Mod + ">" + r.Over).Order(StringComparer.Ordinal)),
+			"a rule for each mod that shares a file, no other");
+		// the next build holds another file: its rules go with it
+		File.Delete(Path.Combine(f.Mods, "Output B", "meshes", "rocks", "a.nif"));
+		File.Delete(Path.Combine(f.Mods, "Output B", "meshes", "rocks", "b.nif"));
+		Mesh("Output B", @"sound\a.wav");
+		Mo2Instance.Load(v.Exe, v.DataDir).Making(setup).Vortex!.Push("Test", RunLog.Null, CancellationToken.None);
+		Equal("Output A>Zebra meshes, Output B>Zebra sounds", string.Join(", ", v.Rules.Where(r => r.Ours).Select(r => r.Mod + ">" + r.Over).Order(StringComparer.Ordinal)), "another build, other rules");
 	}
 
 	// Vortex's mods, plugins and tools read as an instance's; what the player switched there comes in, what a run switched stays

@@ -14,8 +14,8 @@ const EXTENSION = path.join(__dirname, '..', 'Runner.Core', 'AddOn', 'vortex', '
 function vortex(a_deploy) {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'tool runner vortex '));
   const state = {
-    session: { base: { toolsRunning: {} } },
-    settings: { gameMode: { discovered: { skyrimse: { path: data } } } },
+    session: { base: { toolsRunning: {}, activity: { mods: [], plugins: [] } } },
+    settings: { gameMode: { discovered: { skyrimse: { path: data } } }, plugins: { autoSort: false } },
     persistent: { mods: { skyrimse: {} }, downloads: { files: {} } },
   };
   const changes = [];
@@ -26,6 +26,14 @@ function vortex(a_deploy) {
       state.session.base.toolsRunning = a_tools;
       changes.filter((c) => c.at.join('.') === 'session.base.toolsRunning').forEach((c) => c.run());
     },
+    // one part of Vortex begins or ends to work on something (its session.base.activity)
+    busy(a_part, a_what, a_on) {
+      const was = state.session.base.activity;
+      const now = { ...was, [a_part]: [...was[a_part].filter((w) => w !== a_what), ...(a_on ? [a_what] : [])] };
+      state.session.base.activity = now;
+      changes.filter((c) => c.at.join('.') === 'session.base.activity').forEach((c) => c.run(was, now));
+    },
+    rulesOf: (a_id) => (state.persistent.mods.skyrimse[a_id].rules || []).map((r) => `${r.type} ${r.reference.id}${r.comment === 'Tool Runner' ? '' : ' (his)'}`).sort(),
     didDeploy: () => Promise.all(asyncs.filter((a) => a.name === 'did-deploy').map((a) => a.run('profile', {}))),
   };
   const events = new EventEmitter();
@@ -34,22 +42,53 @@ function vortex(a_deploy) {
     a_deploy(v, callback, options);
   });
   const api = {
+    store: { dispatch: (a_action) => a_action() },
     events, getState: () => state, sendNotification: () => undefined,
     onStateChange: (at, run) => changes.push({ at, run }), onAsync: (name, run) => asyncs.push({ name, run }),
   };
   const util = {
     getVortexPath: () => data,
     getSafe: (from, at, none) => at.reduce((o, k) => (o === undefined || o === null ? undefined : o[k]), from) ?? none,
-    sortMods: async (game, mods) => mods,
+    findModByRef: (a_ref, a_mods) => Object.values(a_mods).find((m) => m.id === a_ref.id),
+    batchDispatch: (a_store, a_actions) => {
+      assert.ok(a_actions.length <= 1000, 'a longer list Vortex sends on later (util.ts, batchDispatch)');
+      a_actions.forEach((a) => a_store.dispatch(a));
+    },
+    // (mod_management/util/sort.ts: a circle is an error that names the mods in it; v.hidden: rules of Vortex's own mod database)
+    sortMods: async (game, mods) => {
+      const before = new Map(mods.map((m) => [m.id, new Set((v.hidden || []).filter((h) => h[1] === m.id).map((h) => h[0]))]));
+      mods.forEach((m) => (m.rules || []).filter((r) => before.has(r.reference.id))
+        .forEach((r) => (r.type === 'after' ? before.get(m.id).add(r.reference.id) : before.get(r.reference.id).add(m.id))));
+      const left = new Map(mods.map((m) => [m.id, m]));
+      const order = [];
+      for (;;) {
+        const next = [...left.keys()].find((id) => ![...before.get(id)].some((b) => left.has(b)));
+        if (next === undefined) {
+          break;
+        }
+        order.push(left.get(next));
+        left.delete(next);
+      }
+      if (left.size > 0) {
+        throw Object.assign(new Error('Rules contain cycles'), { cycles: [[...left.keys()]] });
+      }
+      v.order = order.map((m) => m.id);
+      return order;
+    },
     renderModName: (mod) => mod.id,
     Debouncer: class { schedule() {} },
   };
   const selectors = {
-    activeProfile: () => ({ id: 'profile', name: 'Test' }), activeGameId: () => 'skyrimse',
+    activeProfile: () => ({ id: 'profile', name: 'Test', modState: Object.fromEntries(Object.keys(state.persistent.mods.skyrimse).map((id) => [id, { enabled: true }])) }), activeGameId: () => 'skyrimse',
     installPathForGame: () => data, downloadPathForGame: () => data,
   };
+  const rulesNow = (a_mod, a_rules) => { state.persistent.mods.skyrimse = { ...state.persistent.mods.skyrimse, [a_mod]: { ...state.persistent.mods.skyrimse[a_mod], rules: a_rules } }; };
+  const actions = {
+    addModRule: (game, mod, rule) => () => rulesNow(mod, [...(state.persistent.mods.skyrimse[mod].rules || []), rule]),
+    removeModRule: (game, mod, rule) => () => rulesNow(mod, state.persistent.mods.skyrimse[mod].rules.filter((r) => r !== rule)),
+  };
   const load = Module._load;
-  Module._load = (name, ...rest) => (name === 'vortex-api' ? { actions: {}, selectors, util } : load(name, ...rest));
+  Module._load = (name, ...rest) => (name === 'vortex-api' ? { actions, selectors, util } : load(name, ...rest));
   delete require.cache[EXTENSION];
   require(EXTENSION).default({ registerAction: () => undefined, once: (run) => run(), api });
   Module._load = load;
@@ -105,6 +144,47 @@ test('files Vortex could not place are named', async () => {
 test('a deploy that failed is told with its reason, which Vortex gives only when asked for it', async () => {
   const v = vortex((a_v, callback, options) => callback(options.failOnError ? new Error('the file is locked') : null));
   assert.strictEqual(await v.ask('deploy'), 'not deployed: the file is locked');
+});
+
+const modsOf = (v, a_mods) => { v.state.persistent.mods.skyrimse = Object.fromEntries(a_mods.map(([id, rules]) => [id, { id, state: 'installed', installationPath: id, rules }])); };
+const wins = (v, a_wins) => v.ask('rules ' + JSON.stringify(Object.entries(a_wins).map(([mod, over]) => ({ mod, over }))));
+
+test('an output wins by rules of its own, sent again with another build', async () => {
+  const v = vortex(goesThrough);
+  modsOf(v, [['A output'], ['B output'], ['Meshes'], ['Textures'], ['Gone since']]);
+  assert.strictEqual(await wins(v, { 'A output': ['Meshes', 'Gone since'], 'B output': ['A output', 'Meshes', 'never heard of'] }), 'ok');
+  assert.deepStrictEqual(v.rulesOf('A output'), ['after Gone since', 'after Meshes']);
+  assert.deepStrictEqual(v.rulesOf('B output'), ['after A output', 'after Meshes']);
+  assert.deepStrictEqual(v.rulesOf('Meshes'), []);
+  assert.strictEqual(await wins(v, { 'A output': ['Meshes', 'Textures'], 'B output': [] }), 'ok');
+  assert.deepStrictEqual(v.rulesOf('A output'), ['after Meshes', 'after Textures']);
+  assert.deepStrictEqual(v.rulesOf('B output'), []);
+});
+
+test("the player's rules stay and win, straight or over another mod", async () => {
+  const v = vortex(goesThrough);
+  const his = (type, id) => ({ type, reference: { id } });
+  modsOf(v, [['Output'], ['Last word', [his('after', 'Output')]], ['After the last word', [his('after', 'Last word')]], ['Under it'], ['Told already']]);
+  v.state.persistent.mods.skyrimse.Output.rules = [his('after', 'Told already')];
+  await wins(v, { Output: ['Last word', 'After the last word', 'Under it', 'Told already'] });
+  assert.deepStrictEqual(v.rulesOf('Output'), ['after Told already (his)', 'after Under it', 'before After the last word']);
+  assert.deepStrictEqual(v.order.filter((m) => m !== 'Told already' && m !== 'Under it'), ['Output', 'Last word', 'After the last word']);
+});
+
+test("a rule that closes a circle with one of Vortex's own database goes again", async () => {
+  const v = vortex(goesThrough);
+  modsOf(v, [['Output'], ['Meshes'], ['Textures']]);
+  v.hidden = [['Output', 'Meshes']];
+  assert.strictEqual(await wins(v, { Output: ['Meshes', 'Textures'] }), 'ok');
+  assert.deepStrictEqual(v.rulesOf('Output'), ['after Textures']);
+});
+
+test('three thousand rules are in place before the answer', async () => {
+  const v = vortex(goesThrough);
+  const many = Array.from({ length: 3000 }, (_, i) => 'Mod ' + i);
+  modsOf(v, [['Output'], ...many.map((m) => [m])]);
+  assert.strictEqual(await wins(v, { Output: many }), 'ok');
+  assert.strictEqual(v.rulesOf('Output').length, 3000);
 });
 
 // (the extension looks at its folder for as long as Vortex runs)
