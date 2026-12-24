@@ -19,7 +19,12 @@ permissions:
 
 jobs:
   windows:
-    runs-on: windows-2022
+    # the two looks the program runs under and reads off its tools' windows: 2022 draws them as Windows 10 does, 2025 as Windows 11
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
     steps:
       # each action by the commit of its release, so a moved tag cannot change what runs here (Dependabot keeps them current)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
