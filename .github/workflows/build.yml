@@ -14,6 +14,10 @@ on:
         description: Also run the finished program against the real Mod Organizer, PGPatcher and Pandora (downloads them)
         type: boolean
         default: false
+      pictures:
+        description: Print pictures of the window into the log, as text (base64), to look at it on both looks of Windows
+        type: boolean
+        default: false
 
 concurrency:
   group: build-${{ github.ref }}
@@ -90,3 +94,51 @@ jobs:
           $live = Join-Path (Split-Path $env:GITHUB_WORKSPACE) live
           dotnet run --project src/Runner.Tests -c Release --no-build -- -live "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\PG\PGPatcher" "$live\Pandora"
           exit $LASTEXITCODE
+
+  # On request: the window as each Windows draws it, printed as text (one picture is the lines "PIC <name> <base64>" put together)
+  pictures:
+    if: ${{ inputs.pictures }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: dotnet publish src/Runner.App -c Release -nologo -o publish
+      - name: Draw
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          $to = Join-Path (Split-Path $env:GITHUB_WORKSPACE) pictures
+          $exe = Join-Path $env:GITHUB_WORKSPACE 'publish\Tool Runner.exe'
+          $drawn = Start-Process $exe -ArgumentList '--snapshot', "`"$to`"" -Wait -PassThru
+          "drawing ended with $($drawn.ExitCode)"
+          Get-ChildItem $to -Filter *.txt | ForEach-Object { $_.Name; Get-Content $_.FullName }
+          # and the real thing, on the real desktop
+          $window = Start-Process $exe -PassThru
+          Start-Sleep 15
+          $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $screen = New-Object System.Drawing.Bitmap $size.Width, $size.Height
+          [System.Drawing.Graphics]::FromImage($screen).CopyFromScreen(0, 0, 0, 0, $size.Size)
+          $screen.Save((Join-Path $to '0 desktop.png'))
+          Stop-Process $window
+          $jpeg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+          $how = New-Object System.Drawing.Imaging.EncoderParameters 1
+          $how.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 72L
+          foreach ($file in Get-ChildItem $to -Filter *.png | Where-Object Name -match '^(0|1|2|3 settings|3d|4 |5 |5b|6b|7 |9 |9b|9f)') {
+            $picture = [System.Drawing.Image]::FromFile($file.FullName)
+            $scale = [Math]::Min(1, 1100 / $picture.Width)
+            $small = New-Object System.Drawing.Bitmap $picture, ([int]($picture.Width * $scale)), ([int]($picture.Height * $scale))
+            $bytes = New-Object System.IO.MemoryStream
+            $small.Save($bytes, $jpeg, $how)
+            $text = [Convert]::ToBase64String($bytes.ToArray())
+            for ($at = 0; $at -lt $text.Length; $at += 8000) {
+              "PIC $($file.BaseName -replace ' ', '_') " + $text.Substring($at, [Math]::Min(8000, $text.Length - $at))
+            }
+          }
