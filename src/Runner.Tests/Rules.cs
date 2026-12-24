@@ -1507,4 +1507,55 @@ public static partial class Program
 			Mo2Control.BusyWait = was;
 		}
 	}
+
+	// PGPatcher's settings are the ones Mod Organizer shows it: the overwrite's, else the highest ticked mod's
+	static void T_PgPatchersSettingsAreTheOnesItReads()
+	{
+		using var f = new FakeMo2();
+		f.Mod("PGPatcher");
+		f.Mod("PG settings");
+		f.Mod("PG settings off");
+		var list = Path.Combine(f.ProfileDir, "modlist.txt");
+		File.WriteAllText(list, File.ReadAllText(list).Replace("+Base Mod", "-PG settings off\r\n+PG settings\r\n-PGPatcher\r\n+Base Mod", StringComparison.Ordinal));
+		var exe = Path.Combine(f.Mods, "PGPatcher", "PGPatcher", "PGPatcher.exe");
+		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
+		File.WriteAllText(ini, File.ReadAllText(ini).Replace("size=1\r\n", $"size=2\r\n2\\title=PGPatcher\r\n2\\binary={exe.Replace('\\', '/')}\r\n2\\arguments=\r\n", StringComparison.Ordinal));
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		var s = new StepSettings(new JsonObject { ["executable"] = "PGPatcher" });
+		string Live() => PgPatcherStep.LiveSettings(mo2, ProfileOf(f), s);
+		string In(params string[] a_place) => Path.Combine([.. a_place, "PGPatcher", "cfg", "settings.json"]);
+		string Save(string a_file)
+		{
+			Directory.CreateDirectory(Path.GetDirectoryName(a_file)!);
+			File.WriteAllText(a_file, "{}");
+			return a_file;
+		}
+		var own = In(f.Mods, "PGPatcher");
+		Equal(own, Live(), "none saved yet: its place in its own mod");
+		Save(In(f.Mods, "PG settings off"));
+		Equal(own, Live(), "one in a mod that is off is not shown to it");
+		Save(own);
+		Equal(own, Live(), "its own mod's, though that mod is off until its run");
+		Equal(Save(In(f.Mods, "PG settings")), Live(), "a ticked mod above it wins");
+		Equal(Save(In(f.Overwrite)), Live(), "and the overwrite over all");
+		s = new StepSettings(new JsonObject { ["executable"] = "PGPatcher", ["live_settings"] = @"D:\mine.json" });
+		Equal(@"D:\mine.json", Live(), "one the setup names is that one");
+	}
+
+	// when a run of PGPatcher is over, by its own log and its last box, in every language it comes in (its real words)
+	static void T_PgPatcherIsOverWhenItsLogSaysSo()
+	{
+		var began = new DateTime(2026, 12, 24, 0, 24, 21, DateTimeKind.Local).ToUniversalTime();
+		const string start = "[2026-12-24 00:24:24.689] [info] The data folder is listed\n[2026-12-24 00:24:26.123] [info] Texture Patcher Starting...\r\n";
+		const string done = "[2026-12-24 00:24:28.161] [info] PGPatcher took 3 seconds to complete (does not include time in user interface)\r\n";
+		Check(!PgPatcherStep.LogSaysDone(start, began), "at work");
+		Check(PgPatcherStep.LogSaysDone(start + done, began), "over");
+		Check(!PgPatcherStep.LogSaysDone(start + done, began.AddMinutes(5)), "an earlier run's line says nothing of this one");
+		Check(!PgPatcherStep.LogSaysDone("", began) && !PgPatcherStep.LogSaysDone("[no time] PGPatcher took 3 seconds to complete", began), "no such line");
+		Equal(("1", "0"), PgPatcherStep.Counts("PGPatcher has completed generating output. Processing Time: 3 seconds Output Location: D:\\MO2\\mods\\PG (2) Show Warnings (1) Show Errors (0) (7)"), "English");
+		Equal(("12", "3"), PgPatcherStep.Counts("PGPatcher a terminé de générer la sortie. Emplacement de sortie : D:\\PG (2) Afficher les avertissements (12) Afficher les erreurs (3)"), "French");
+		Equal(("4", "0"), PgPatcherStep.Counts("PGPatcher 输出生成已完成。 显示警告（4） 显示错误（0）"), "Chinese, in its wide brackets");
+		Equal(("?", "?"), PgPatcherStep.Counts("PGPatcher (1)"), "no counts there");
+		Equal("TR-438", RunnerErrors.Find("PGPatcher finished and found nothing to patch - it wrote no file")?.Code, "nothing to patch has its own answer");
+	}
 }

@@ -226,6 +226,8 @@ public static class RunnerErrors
 			"Name a save of that character on the step's page in Settings > Steps (or leave it empty for the newest one), or pick the other character in Settings > Game steps > Character to load."),
 		E("TR-427", "close what holds it|close what holds the profile's files|make the folder readable|could not all go into", "A file or folder the step must read or change is held by another program, or may not be read.",
 			"Close what holds it (an editor, a sync or backup tool, a virus scan still going) or give the folder its access back, then run again from this step."),
+		E("TR-438", "found nothing to patch", "PGPatcher went through your whole load order and found nothing it could patch with its settings.",
+			"Open PGPatcher from Tools and look at the patchers ticked there. When your mods hold no parallax, complex material or PBR textures, untick the PGPatcher step."),
 		E("TR-437", "belongs to another user of this PC", "FasterNGIO is started through a small command file, and the folder it stands in was made by another user of this PC, who could change what runs.",
 			"Remove the folder the message names (an administrator can), then run again from this step: it is made anew as yours."),
 		E("TR-428", "wrapper needs a folder path without spaces", "FasterNGIO is started through a small command file, and this PC's ProgramData folder has a blank in its path, which that route cannot take.",

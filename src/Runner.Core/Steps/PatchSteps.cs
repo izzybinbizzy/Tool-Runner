@@ -266,7 +266,7 @@ public sealed class LandscapeFixerStep : LauncherStep
 }
 
 // PGPatcher --autostart. A setup may keep several settings sets (ENB / PBR / Vanilla) beside its file and pick one; the live
-// settings file goes back as it was after the run. Done = a new PGPatcher.esp and the output quiet for a minute (it idles).
+// settings file goes back as it was after the run. Done = its own log, its last box or a new PGPatcher.esp says so, with new files in its output.
 public sealed class PgPatcherStep : IStep
 {
 	public string Key => "pgpatcher";
@@ -285,9 +285,24 @@ public sealed class PgPatcherStep : IStep
 	public const string PgLiteModeOverruled = "PGPatcher's settings have its PGLite mode on, and PGLite is not ticked in this profile: this run makes PGPatcher's full output. " +
 		"Tick PGLite to use its mode, or switch on \"Stop when PGLite's tick and PGLite Mode disagree\" (Settings > Steps > PGPatcher) to be stopped instead";
 
-	// PGPatcher reads <its exe folder>\cfg\settings.json (as MO2 shows it)
-	static string LiveSettings(Mo2Instance a_mo2, StepSettings a_s) =>
-		a_s.Str("live_settings") ??
+	// PGPatcher reads <its exe folder>\cfg\settings.json as Mod Organizer shows it. It comes with no such file: the first one it
+	// saves goes to the overwrite, and a player who makes a mod of that has it there. Looked for in its own mod alone, it was
+	// not found, and PGPatcher built into whatever folder the player had set in it
+	public static string LiveSettings(Mo2Instance a_mo2, Profile a_profile, StepSettings a_s) =>
+		a_s.Str("live_settings") ?? (BesideProgram(a_mo2, a_s) is { Length: > 0 } file ? StepKit.Shown(a_mo2, a_profile, file) : "");
+
+	// PGPatcher's own log says when a run of it is over ("PGPatcher took 412 seconds to complete"), in English whatever language
+	// its window is in: its box says it in the player's (it comes in five), and "has completed generating output" is only one
+	public static bool LogSaysDone(string a_log, DateTime a_sinceUtc) => Regex.Matches(a_log, @"^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)[^\]]*\].*PGPatcher took \d+ seconds to complete", RegexOptions.Multiline)
+		.Any(m => DateTime.TryParseExact(m.Groups[1].Value, "yyyy-MM-dd HH:mm:ss", InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var at) &&
+			at >= a_sinceUtc.AddSeconds(-1));
+
+	// the counts on its last box, "(1)" and "(0)": warnings, then errors, in every language it has (Chinese has wide brackets)
+	public static (string Warnings, string Errors) Counts(string a_box) =>
+		Regex.Match(a_box, @"Show Warnings \((\d+)\).*?Show Errors \((\d+)\)", RegexOptions.Singleline) is { Success: true } m ? (m.Groups[1].Value, m.Groups[2].Value) :
+		Regex.Matches(a_box, @"[(\uFF08](\d+)[)\uFF09]") is { Count: >= 2 } n ? (n[^2].Groups[1].Value, n[^1].Groups[1].Value) : ("?", "?");
+
+	static string BesideProgram(Mo2Instance a_mo2, StepSettings a_s) =>
 		(a_s.Str("pgpatcher_mod") is { } mod ? Path.Combine(a_mo2.ModDir(mod), "PGPatcher", "cfg", "settings.json") : null) ??
 		(a_mo2.Executable(a_s.Str("executable") ?? "")?.Binary is { Length: > 0 } bin ? Path.Combine(Path.GetDirectoryName(bin)!, "cfg", "settings.json") : "");
 
@@ -313,7 +328,7 @@ public sealed class PgPatcherStep : IStep
 		var mod = a_s.OutputMod!;
 		var image = a_s.Str("image") ?? "PGPatcher.exe";
 		var t0 = DateTime.UtcNow;
-		var live = LiveSettings(a_ctx.Mo2, a_s);
+		var live = LiveSettings(a_ctx.Mo2, a_ctx.Profile, a_s);
 		var set = SettingsSet(a_ctx.Setup, a_s);
 		// its output pointed at the output mod for the run: a stored settings set (ENB / PBR ...) or PGPatcher's own file
 		var source = set ?? (File.Exists(live) ? live : null);
@@ -366,7 +381,26 @@ public sealed class PgPatcherStep : IStep
 			using (new Toggle(a_ctx, StepKit.ToolMods(a_ctx, a_s), [mod, .. a_s.List("disable_during")], "PGPatcher", a_ctx.Cancel)) {
 				try {
 					using var proc = a_ctx.Control.RunExecutable(a_s.Req("executable"), image, a_s.Str("args") ?? "--autostart", a_ctx.Cancel);
+					// PGPatcher.esp is written last, and only when the patches need new texture sets: a run that changed meshes alone,
+					// or records that go into PG_1.esp, has none (its source: PGMutagen's Finalize). So what says that it is over is
+					// that plugin, its own log or its last box - and that it worked, any new file in its output
 					var esp = Path.Combine(a_ctx.Mo2.ModDir(mod), "PGPatcher.esp");
+					bool Plugin() => File.Exists(esp) && File.GetLastWriteTimeUtc(esp) > t0;
+					var log = BesideProgram(a_ctx.Mo2, a_s) is { Length: > 0 } beside ? Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(beside))!, "log", "PGPatcher.log") : "";
+					var over = false;
+					bool Over()
+					{
+						if (over || log == "") {
+							return over;
+						}
+						try {
+							var shown = StepKit.Shown(a_ctx.Mo2, a_ctx.Profile, log);
+							return over = File.Exists(shown) && File.GetLastWriteTimeUtc(shown) > t0 && LogSaysDone(Files.ReadSharedText(shown), t0);
+						} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+							return false;
+						}
+					}
+					bool Made() => Files.NewestWrite(a_ctx.Mo2.ModDir(mod)) > t0;
 					a_ctx.Activity(Key, "PGPatcher is patching");
 					Waits.Tool(a_ctx, Key, proc, a_s.Deadline(60), () => {
 						foreach (var box in Uia.Boxes(StepKit.PidsOf(image)())) {
@@ -376,28 +410,30 @@ public sealed class PgPatcherStep : IStep
 							if (Regex.IsMatch(box.Text, "must be disabled prior to running")) {
 								throw new StepFailedException("PGPatcher refused to run: " + box.Text);
 							}
-							if (Regex.IsMatch(box.Text, "has completed generating output")) {
-								var m = Regex.Match(box.Text, @"Show Warnings \((\d+)\).*?Show Errors \((\d+)\)", RegexOptions.Singleline);
-								a_ctx.Note($"PGPatcher: {(m.Success ? m.Groups[1].Value : "?")} warning(s), {(m.Success ? m.Groups[2].Value : "?")} error(s)");
+							var last = Regex.IsMatch(box.Text, "has completed generating output");
+							if (last || (Over() && box.Text.Contains("PGPatcher", StringComparison.Ordinal) && Counts(box.Text).Errors != "?")) {
+								over = true;
+								var (warnings, errors) = Counts(box.Text);
+								a_ctx.Note($"PGPatcher: {warnings} warning(s), {errors} error(s)");
 							} else if (Regex.IsMatch(box.Text.Split("collapsiblePane")[0], "error|failed|exception", RegexOptions.IgnoreCase)) {
 								throw new StepFailedException("PGPatcher: " + box.Text);
 							}
 							// a notice gets OK; a question it does not know (Yes / No) stops the step with its text
-							if (Uia.Button(box.Element, "No") != null && !Regex.IsMatch(box.Text, "has completed generating output")) {
+							if (Uia.Button(box.Element, "No") != null && !last) {
 								throw new StepFailedException("PGPatcher asks a question this step does not answer: " + box.Text.Split("collapsiblePane")[0].Trim());
 							}
 							if (Uia.Button(box.Element, "OK", "Close") is { } ok) {
 								Uia.Press(ok);
 							}
 						}
-						var written = File.Exists(esp) && File.GetLastWriteTimeUtc(esp) > t0;
 						// (closed: nothing more is written, so its output is judged as it stands - never after minutes of waiting for more)
 						if (proc.HasExited && StepKit.StartedRunning(a_ctx.Control, image).Count == 0) {
-							return written ? Waits.Poll.Done : throw new StepFailedException("PGPatcher closed before it finished");
+							return Plugin() || (Over() && Made()) ? Waits.Poll.Done :
+								throw new StepFailedException(Over() ? "PGPatcher finished and found nothing to patch - it wrote no file" : "PGPatcher closed before it finished");
 						}
-						return written && DateTime.UtcNow - Files.NewestWrite(a_ctx.Mo2.ModDir(mod)) > TimeSpan.FromSeconds(60) ? Waits.Poll.Done : Waits.Poll.Wait;
-					}, a_onIdle: () => File.Exists(esp) && File.GetLastWriteTimeUtc(esp) > t0);
-					a_ctx.Log.Detail("PGPatcher finished (a new PGPatcher.esp, and it closed or its output was quiet for a minute)");
+						return (Plugin() || (Over() && Made())) && DateTime.UtcNow - Files.NewestWrite(a_ctx.Mo2.ModDir(mod)) > TimeSpan.FromSeconds(60) ? Waits.Poll.Done : Waits.Poll.Wait;
+					}, a_onIdle: () => Plugin() || (Over() && Made()));
+					a_ctx.Log.Detail($"PGPatcher finished ({(Plugin() ? "a new PGPatcher.esp" : "its output is made; it needed no PGPatcher.esp")}, and it closed or its output was quiet for a minute)");
 				} finally {
 					StepKit.CloseTool(a_ctx, image);
 				}
@@ -407,9 +443,8 @@ public sealed class PgPatcherStep : IStep
 				StepKit.PutFilesBack(a_ctx, live);
 			}
 		}
-		var outEsp = Path.Combine(a_ctx.Mo2.ModDir(mod), "PGPatcher.esp");
-		if (!File.Exists(outEsp) || File.GetLastWriteTimeUtc(outEsp) < t0) {
-			throw new StepFailedException($"PGPatcher did not write a new PGPatcher.esp into {mod}");
+		if (Files.NewestWrite(a_ctx.Mo2.ModDir(mod)) < t0) {
+			throw new StepFailedException($"PGPatcher did not write its output into {mod}");
 		}
 		a_ctx.SetAfter(mod);
 	}

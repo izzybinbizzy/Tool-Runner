@@ -75,6 +75,23 @@ public static class StepKit
 	public static Toggle? ToolModOn(RunContext a_ctx, StepSettings a_s) =>
 		ToolMods(a_ctx, a_s) is { Count: > 0 } mods ? new Toggle(a_ctx, mods, [], a_s.Req("executable") + "'s own mod", a_ctx.Cancel) : null;
 
+	// Which file a tool installed as a mod reads for a file beside its program: Mod Organizer shows the tool the overwrite's
+	// first, then that of the highest ticked mod that holds one (the tool's own mod counts as ticked: it is on while the tool
+	// runs). a_file: its place in the tool's own mod - handed back as it is when no mod holds it, or none stands over it
+	public static string Shown(Mo2Instance a_mo2, Profile a_profile, string a_file)
+	{
+		if (!Files.IsUnder(a_file, a_mo2.ModsDir) || Path.GetRelativePath(a_mo2.ModsDir, a_file).Split(Path.DirectorySeparatorChar, 2) is not [var own, var inside]) {
+			return a_file;
+		}
+		var over = Path.Combine(a_mo2.OverwriteDir, inside);
+		if (File.Exists(over)) {
+			return over;
+		}
+		var states = a_profile.States();
+		return a_profile.ModOrder().Where(m => states.GetValueOrDefault(m) == '+' || m.Equals(own, StringComparison.OrdinalIgnoreCase))
+			.Select(m => Path.Combine(a_mo2.ModDir(m), inside)).FirstOrDefault(File.Exists) ?? a_file;
+	}
+
 	// a tool mod that holds a plugin, or cannot be read, is never switched on by the program (a folder that cannot be listed is no
 	// proof that it holds none)
 	public static void NoPluginIn(Mo2Instance a_mo2, string a_mod, string a_tool)
