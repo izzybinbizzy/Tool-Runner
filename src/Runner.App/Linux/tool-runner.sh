@@ -326,6 +326,23 @@ runtime_for() {
 	return 1
 }
 
+# Wine reads and writes file names in the letters of this Linux's own settings. With none, or with ones that are not installed (a
+# start by a script, a service or a remote shell), only plain English letters are left: a folder with an accent in its name is
+# not there for it, and none can be made. The letters alone are set then; the language stays what it was
+letters_on() {
+	command -v locale >/dev/null 2>&1 || return 0
+	case $(locale charmap 2>/dev/null) in ANSI_X3.4-1968 | "") ;; *) return 0 ;; esac
+	local have
+	have=$(locale -a 2>/dev/null | grep -iE '\.utf-?8$' | grep -m 1 -iE '^(C|en_US)\.' || locale -a 2>/dev/null | grep -m 1 -iE '\.utf-?8$') || return 0
+	if [ -n "${LC_ALL:-}" ]; then
+		export LANG=$LC_ALL
+		unset LC_ALL
+	fi
+	export LC_CTYPE=$have
+	app_letters=("--env=LC_CTYPE=$have")
+}
+app_letters=()
+
 # Wine lets a PC go to sleep whatever a program in it asks for, and a run takes hours. So Linux itself is asked, from out here:
 # inside Steam's runtime nothing that could ask it is in reach. The program finds the file named in TOOL_RUNNER_AWAKE and
 # freshens it for as long as a run goes on; sleep is held off while it is fresh, so a run that dies lets go of it too
@@ -398,11 +415,12 @@ fi
 other=$(elsewhere "$at")
 [ -z "$other" ] || { tell "Tool Runner is open already, in another prefix: $other. Close it there first (a run goes on after its window is closed)."; exit 1; }
 awake_on
+letters_on
 
 if [ -n "$app" ]; then
 	command -v flatpak >/dev/null 2>&1 || { tell "This prefix belongs to the Flatpak app $app, but there is no flatpak command to start it with."; exit 1; }
 	# (what it needs of this home and does not see by itself: this folder, the one its keeper watches, and the prefix)
-	run=(flatpak run "--filesystem=$here" "--filesystem=$at")
+	run=(flatpak run "--filesystem=$here" "--filesystem=$at" ${app_letters[@]+"${app_letters[@]}"})
 	[ -n "${TOOL_RUNNER_AWAKE:-}" ] && run+=("--filesystem=${TOOL_RUNNER_AWAKE%/*}" "--env=TOOL_RUNNER_AWAKE=$TOOL_RUNNER_AWAKE")
 	if [ "$kind" = wine ]; then
 		exec "${run[@]}" "--env=WINEPREFIX=$at" "--command=$by" "$app" "$program" "$@"

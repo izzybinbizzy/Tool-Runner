@@ -26,7 +26,7 @@ new_home() { # a home of its own, with the program put into a folder with a blan
 }
 # (nothing of this PC's own: an empty path for wine, zenity and kdialog, only what the script itself uses)
 tools="$work/bin"; mkdir -p "$tools"
-for t in bash sh sed awk grep find head cut tr wc readlink dirname cat mkdir rm id paste getent env sleep touch; do
+for t in bash sh sed awk grep find head cut tr wc readlink dirname cat mkdir rm id paste getent env sleep touch locale; do
 	printf '#!/bin/sh\nexec "%s" "$@"\n' "$(type -P $t)" >"$tools/$t"
 	chmod +x "$tools/$t"
 done
@@ -159,6 +159,17 @@ mkdir -p "$work/proc2/79"; printf 'Z:%s\\Tool Runner.exe\0' "${P//\//\\}" >"$wor
 E=("TOOL_RUNNER_PROC=$work/proc2" "TOOL_RUNNER_WINE=$work/runner/bin/wine" "TOOL_RUNNER_PREFIX=$H/.wine"); start >/dev/null; check "nothing is said of one that has gone" "" "$(grep -v root "$work/err")"
 printf 'WINEPREFIX=%s\0' "$work/open prefix" >"$work/proc2/78/environ"; rm -r "$work/proc2/79"; E=("TOOL_RUNNER_PROC=$work/proc2" "TOOL_RUNNER_WINE=$work/runner/bin/wine")
 E+=("TOOL_RUNNER_PREFIX=$work/open prefix"); check "in the same one: that one's own affair" "$work/open prefix" "$(start | sed 's/.*|prefix=\([^|]*\)|.*/\1/')"; E=()
+
+# ---- the letters Wine reads file names in: with a plain or a missing locale, a folder with an accent was not there for it
+printf '#!/bin/sh\nprintf "%%s|%%s|%%s|" "${LC_ALL:-}" "${LC_CTYPE:-}" "${LANG:-}"; locale charmap 2>/dev/null\n' >"$work/runner/bin/wine"
+at=("TOOL_RUNNER_PREFIX=$work/open prefix" "TOOL_RUNNER_WINE=$work/runner/bin/wine")
+E=("${at[@]}" LANG=C.UTF-8); check "letters that are there stay" "||C.UTF-8|UTF-8" "$(start)"
+for no in LANG= LANG=C LANG=xx_XX.UTF-8 "LC_ALL=C LANG=" LC_ALL=xx_XX.UTF-8; do
+	read -ra more <<<"$no"; E=("${at[@]}" "${more[@]}"); got=$(start)
+	check "no letters ($no): given" UTF-8 "${got##*|}"
+done
+check "and the language stays what it was" xx_XX.UTF-8 "$(cut -d'|' -f3 <<<"$got")"; E=()
+stand_in "$work/runner/bin/wine"
 
 # ---- the menu
 start --menu; entry="$H/.local/share/applications/tool-runner.desktop"
