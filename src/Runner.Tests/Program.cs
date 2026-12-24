@@ -14490,7 +14490,7 @@ public static partial class Program
 			Directory.CreateDirectory(Path.Combine(scratch, Brand.Name + " Data"));
 			(int Exit, string Out) Ask(params string[] a_args)
 			{
-				var psi = new ProcessStartInfo(Path.Combine(scratch, Brand.Name + ".exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, WorkingDirectory = scratch };
+				var psi = new ProcessStartInfo(Path.Combine(scratch, Brand.Name + ".exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = new System.Text.UTF8Encoding(false), WorkingDirectory = scratch };
 				foreach (var a in a_args) {
 					psi.ArgumentList.Add(a);
 				}
@@ -14513,6 +14513,9 @@ public static partial class Program
 			(exit, text) = Ask("dryrun", "--setup", Path.Combine(scratch, "no such setup.json"), "--json");
 			var refused = JsonNode.Parse(text)!;
 			Check(exit == 1 && !refused["wouldStart"]!.GetValue<bool>() && refused["refusals"]![0]!["code"]!.ToString() == "TR-102", $"a dry run of a setup that is not there (exit {exit}): {text}");
+			// and in words every letter arrives, whatever the PC's code page holds
+			(exit, text) = Ask("dryrun", "--setup", Path.Combine(scratch, "Игры – 日本 Müller.json"));
+			Check(exit == 1 && text.Contains("Игры – 日本 Müller", StringComparison.Ordinal), $"a name in other letters (exit {exit}): {text}");
 			(exit, text) = Ask("preview", "--json");
 			Check(exit == 3 && JsonNode.Parse(text)!["error"]!.ToString().Contains("--setup", StringComparison.Ordinal), $"a command with an argument missing (exit {exit}): {text}");
 		} finally {

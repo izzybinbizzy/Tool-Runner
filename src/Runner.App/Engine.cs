@@ -226,8 +226,10 @@ public static partial class ConsoleAttach
 		} else {
 			// (started with no console to join - a script, a scheduled task: what it reads from the error stream stays apart
 			// from what it reads from the output)
-			Console.SetOut(new ReaderGone(Console.Out));
-			Console.SetError(new ReaderGone(Console.Error));
+			// (in UTF-8 here too: left alone, a letter the PC's code page does not hold went out as "?")
+			var utf8 = new System.Text.UTF8Encoding(false);
+			Console.SetOut(new ReaderGone(Console.IsOutputRedirected ? new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true } : Console.Out));
+			Console.SetError(new ReaderGone(Console.IsErrorRedirected ? new StreamWriter(Console.OpenStandardError(), utf8) { AutoFlush = true } : Console.Error));
 		}
 #pragma warning restore CA2000
 	}
