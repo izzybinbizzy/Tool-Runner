@@ -842,7 +842,7 @@ public static partial class InGame
 	}
 
 	// a step that only helps (the horse check, the marker removal, DynDOLOD back on): any DevBench failure is a warning, a real
-	// Stop is not (a DevBench timeout is a TaskCanceledException too, which the run would otherwise read as a Stop)
+	// Stop is not (DevBench.Call never gives .NET's own "cancelled" for an answer that did not come in time)
 	static bool Helps(RunContext a_ctx, Exception a_e) => !a_ctx.Cancel.IsCancellationRequested &&
 		a_e is StepFailedException or HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or InvalidOperationException or FormatException;
 
@@ -1313,6 +1313,8 @@ public static partial class InGame
 				if (s1 > 0 && new FileInfo(a_path).Length == s1) {
 					return true;
 				}
+			} else if (!GameUp(a_ctx)) {
+				throw GameClosed(a_ctx, "while it was saving");
 			} else if (sw.Elapsed > SaveWait) {
 				return false;
 			}
@@ -1323,10 +1325,21 @@ public static partial class InGame
 		}
 	}
 
+	// the game asked to save. Its answer can be late (a big save holds the game up) or lost with the game: the file on disk
+	// and the game itself say how it went, never the answer
+	static void AskToSave(RunContext a_ctx, string a_name)
+	{
+		try {
+			a_ctx.DevBench.Call("game", new { action = "save", name = a_name });
+		} catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException) {
+			a_ctx.Log.Detail($"no answer to the save ({e.Message}) - looking for the save itself");
+		}
+	}
+
 	public static void SaveAndQuit(RunContext a_ctx, string a_name)
 	{
 		var t0 = DateTime.UtcNow.AddSeconds(-2);
-		a_ctx.DevBench.Call("game", new { action = "save", name = a_name });
+		AskToSave(a_ctx, a_name);
 		var path = Path.Combine(SavesDir(a_ctx.Profile), a_name + ".ess");
 		if (!WaitForSave(a_ctx, path, t0)) {
 			if (Setup.Bool(a_ctx.Setup.Root, "forceSave") != true) {
@@ -1334,7 +1347,7 @@ public static partial class InGame
 			}
 			a_ctx.Log.Warn($"the save \"{a_name}\" was not made - trying once more with the game's saving switched back on (\"Force the save\")");
 			a_ctx.DevBench.Papyrus("Game", "SetInChargen", false, false, false);
-			a_ctx.DevBench.Call("game", new { action = "save", name = a_name });
+			AskToSave(a_ctx, a_name);
 			if (!WaitForSave(a_ctx, path, t0)) {
 				throw new StepFailedException(SaveNotMade(a_name, true));
 			}
@@ -1348,6 +1361,9 @@ public static partial class InGame
 				if (new FileInfo(cosave).Length == c1) {
 					break;
 				}
+			} else if (!GameUp(a_ctx)) {
+				// only this run closes the game, further down: gone here, it went down with the save half made
+				throw GameClosed(a_ctx, $"before SKSE's half of the save \"{a_name}\" was written");
 			} else {
 				a_ctx.Pause(TimeSpan.FromSeconds(1));
 			}
@@ -1405,6 +1421,23 @@ public static partial class InGame
 		a_ctx.Log.Detail($"your save: \"{save}\"");
 		return save;
 	}
+
+	// What a step says of a call into the game that failed: a game that has gone is said as gone, with its crash report; one that
+	// is there and does not answer as hung. Null: the failure is another one, and says itself
+	public static StepFailedException? LostGame(RunContext a_ctx, Exception a_e)
+	{
+		if (a_e is not (HttpRequestException or System.Text.Json.JsonException)) {
+			return null;
+		}
+		// (its port goes first, the process a moment later)
+		var sw = Stopwatch.StartNew();
+		while (GameUp(a_ctx) && sw.Elapsed < LostGameWait && !a_ctx.Cancel.IsCancellationRequested) {
+			Thread.Sleep(500);
+		}
+		return GameUp(a_ctx) ? new StepFailedException($"the game stopped answering, so it was closed: {a_e.Message}") : GameClosed(a_ctx, "while the run worked in it");
+	}
+
+	public static TimeSpan LostGameWait { get; set; } = TimeSpan.FromSeconds(10);
 
 	static bool Auto(RunContext a_ctx) => DevBench.InProfile(a_ctx.Profile);
 
@@ -1469,8 +1502,12 @@ public static partial class InGame
 			a_ctx.Log.Detail(dyn ? $"DynDOLOD off and still off in {cell}" : $"in {cell}");
 			SaveAndQuit(a_ctx, SaveOff);
 			a_ctx.CleanSaveName = SaveOff;
-		} catch {
+		} catch (Exception e) {
+			var lost = LostGame(a_ctx, e);
 			CloseGame(a_ctx);
+			if (lost != null) {
+				throw lost;
+			}
 			throw;
 		}
 	}
@@ -1493,8 +1530,12 @@ public static partial class InGame
 			Settle(a_ctx, "cleansave", a_s.Int("wait_s", 60), "letting the clean save settle for a minute");
 			SaveAndQuit(a_ctx, SaveClean);
 			a_ctx.CleanSaveName = SaveClean;
-		} catch {
+		} catch (Exception e) {
+			var lost = LostGame(a_ctx, e);
 			CloseGame(a_ctx);
+			if (lost != null) {
+				throw lost;
+			}
 			throw;
 		}
 		a_ctx.Log.Detail($"clean save made: \"{SaveClean}\"");
@@ -1663,8 +1704,12 @@ public static partial class InGame
 				}
 			}
 			SaveAndQuit(a_ctx, SaveReady);
-		} catch {
+		} catch (Exception e) {
+			var lost = LostGame(a_ctx, e);
 			CloseGame(a_ctx);
+			if (lost != null) {
+				throw lost;
+			}
 			throw;
 		}
 	}

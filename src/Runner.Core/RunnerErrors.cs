@@ -215,12 +215,15 @@ public static class RunnerErrors
 		// ---- a step that failed: the game, the tool's window, the tool's own words
 		E("TR-417", "ended with exit code|ended with the code|wrote no new report", "A tool that works without a window ended with an error.",
 			"Everything it printed is kept with the run: History > Open folder (the tool's \"output.txt\"), or the run's detailed log. Its last lines say what it could not do; put that right, then run again from this step."),
-		E("TR-418", "did not answer within|never accepted the load|did not finish loading|were still compiling after|kept changing for",
-			"The game took longer than the step allows to start, to load a save or to finish writing one.",
+		E("TR-418", "did not answer within|the game stopped answering|never accepted the load|did not finish loading|were still compiling after|kept changing for",
+			"The game took longer than the step allows to start, to load a save or to finish writing one, or it stopped answering.",
 			"Start the game by hand through Mod Organizer and load that save: a box, a crash or a very long load shows there. A game that is only slow gets more time on the step's page in Settings > Steps (the game start limit and the waits). Then run again from this step."),
 		E("TR-419", "the first start crashed|the game crashed|restart(s) this step allows|built no new grass file|stood down at start|gave no sign of running|nobody answered for|the step stops here",
 			"The game crashed more often than the step allows, or the mod that does the step's work never started.",
 			"Start the game by hand through Mod Organizer with the same mods ticked. A crash leaves a crash log beside the SKSE logs (crash-*.log) that names its cause; a grass cache needs NGIO and its grass mods set up as their Mod Pages say, a shader cache needs the shader mod ticked and loading. Then run again from this step."),
+		E("TR-441", "the game closed ",
+			"The game went down while the run worked in it: a crash, or it closed by itself. The step was not finished; your own saves are untouched.",
+			"Open the crash report the message names: its first lines name the cause, most often one mod. With no report named, put a crash logger (Crash Logger SSE) into the profile and run again. A crash that comes back when you start the game by hand and load the same save is the setup's own, and has to be solved there first. Then run again from this step."),
 		E("TR-420", "has no save of|no new save was made|\" was not made", "There is no save for the step to load, or the game did not write the save it was asked for.",
 			"With no save yet: tick \"New game\" beside START (the two save steps are then left out), or make a save in the game first. A save that was not written is usually blocked by a mod: switch on Settings > Advanced > \"Force the save\", then run again from this step."),
 		E("TR-421", "no DynDOLOD-off save|DynDOLOD did not switch off|DynDOLOD switched itself back on", "DynDOLOD could not be switched off in the game for the clean save, or this run has no save made with it off.",
@@ -286,7 +289,7 @@ public static class RunnerErrors
 	static readonly string[] ToolSaid = [
 		" reported an error: ", " logged errors: ", " asks a question this step does not answer: ", " refused to run: ",
 		" still wants a build inside Mod Organizer: ", " shows a box this step does not answer: ", "Its window shows: ",
-		" its box stays open after OK: ", " shows a Windows box this step does not answer: ", " shows a box this run does not know - ",
+		" its box stays open after OK: ", " shows a Windows box this step does not answer: ", " shows a box this run does not know - ", " - the last box it showed: ",
 	];
 
 	// the entry a refusal or failure text falls under (any letter case), or null when it is none of the runner's own

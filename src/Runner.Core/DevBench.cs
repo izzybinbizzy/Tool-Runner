@@ -11,7 +11,18 @@ public sealed class DevBench(string a_baseUrl = "http://127.0.0.1:8920/api/tool/
 	// (never through a proxy: it is on this PC, and one named in the environment would be asked for "127.0.0.1" of its own)
 	static readonly HttpClient Http = new(new SocketsHttpHandler { UseProxy = false });
 
+	// An answer that does not come in time is a failed call (HttpRequestException, as a refused connection is), never .NET's own
+	// "cancelled": a run reads that one as the player's Stop, and said "stopped on request" of a game that had hung
 	public JsonObject Call(string a_tool, object a_args, int a_timeoutSeconds = 15)
+	{
+		try {
+			return Ask(a_tool, a_args, a_timeoutSeconds);
+		} catch (OperationCanceledException e) {
+			throw new HttpRequestException($"DevBench did not answer \"{a_tool}\" within {a_timeoutSeconds} second(s)", e);
+		}
+	}
+
+	JsonObject Ask(string a_tool, object a_args, int a_timeoutSeconds)
 	{
 		using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(a_timeoutSeconds));
 		// (with its length said, and in one piece: left to itself, .NET sends JSON in chunks of no known size, which not every

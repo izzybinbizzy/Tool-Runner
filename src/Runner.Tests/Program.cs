@@ -167,14 +167,14 @@ public static partial class Program
 		return r;
 	}
 
-	static void Throws<TE>(Action a_act, string a_what) where TE : Exception
+	static TE Throws<TE>(Action a_act, string a_what) where TE : Exception
 	{
 		try {
 			a_act();
-		} catch (TE) {
-			return;
+		} catch (TE e) {
+			return e;
 		}
-		throw new InvalidOperationException(a_what + ": did not throw " + typeof(TE).Name);
+		throw new InvalidOperationException($"{a_what}: no {typeof(TE).Name}");
 	}
 
 	[System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
@@ -10086,6 +10086,98 @@ public static partial class Program
 		Check(InGame.SaveWait <= TimeSpan.FromMinutes(5), "a blocked save is said, never waited on for long");
 	}
 
+	// a game that goes down under a save is said as gone, at once: it was waited on for three minutes and then blamed on a mod
+	// that blocks saving. And a DevBench that does not answer in time is never read as the player's Stop
+	static void T_AGameThatGoesDownUnderASaveIsSaid()
+	{
+		using var f = new FakeMo2();
+		f.WriteSetup(("cleansave", []));
+		var exe = Path.Combine(f.Root, InGame.GameImage);
+		File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), exe);
+		Process StartGame() => Process.Start(new ProcessStartInfo(exe, "-n 120 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
+
+		using var http = new SmallServer();
+		Action onSave = () => { };
+		_ = http.Serve((_, body) => {
+			if (body.Contains("\"save\"", StringComparison.Ordinal)) {
+				onSave();
+			}
+			return "{\"result\":{}}";
+		});
+		var ctx = StepContext(f, "cleansave", new DevBench($"http://127.0.0.1:{http.Port}/api/tool/"));
+		using var log = ctx.Log;
+		File.WriteAllText(Path.Combine(ctx.Profile.Dir, "settings.ini"), "[General]\r\nLocalSaves=true\r\n");
+		var saves = Path.Combine(ctx.Profile.Dir, "saves");
+		Directory.CreateDirectory(saves);
+
+		using (var game = StartGame()) {
+			using var end = new StandIn(game);
+			ctx.Control.Started.Add(game.Id);
+			onSave = game.Kill;
+			var sw = Stopwatch.StartNew();
+			var e = Throws<StepFailedException>(() => InGame.SaveAndQuit(ctx, "A save"), "the game went down as it saved");
+			Check(e.Message.StartsWith("the game closed while it was saving", StringComparison.Ordinal), "said as a game that closed: " + e.Message);
+			Check(sw.Elapsed < TimeSpan.FromSeconds(60), $"at once, not after the save's whole wait: {sw.Elapsed.TotalSeconds:0} s");
+		}
+
+		// the save on disk, the game gone before SKSE's half of it was written: no whole save either
+		using (var game = StartGame()) {
+			using var end = new StandIn(game);
+			ctx.Control.Started.Add(game.Id);
+			onSave = () => {
+				File.WriteAllText(Path.Combine(saves, "Half a save.ess"), "a save");
+				game.Kill();
+			};
+			var e = Throws<StepFailedException>(() => InGame.SaveAndQuit(ctx, "Half a save"), "the game went down before SKSE's half of the save");
+			Check(e.Message.Contains("the game closed", StringComparison.Ordinal) && e.Message.Contains("SKSE", StringComparison.Ordinal), "said: " + e.Message);
+		}
+
+		// both halves written, the answer slow to come: a save like any other
+		using (var game = StartGame()) {
+			using var end = new StandIn(game);
+			ctx.Control.Started.Add(game.Id);
+			onSave = () => {
+				File.WriteAllText(Path.Combine(saves, "A slow save.ess"), "a save");
+				File.WriteAllText(Path.Combine(saves, "A slow save.skse"), "its other half");
+				Thread.Sleep(17000);
+			};
+			InGame.SaveAndQuit(ctx, "A slow save");
+			Check(game.WaitForExit(5000), "saved, and the game closed");
+		}
+		onSave = () => { };
+
+		// a call that failed, by what the game does: gone is a game that closed, still there one that hangs
+		var refused = new System.Net.Http.HttpRequestException("no answer");
+		Check(InGame.LostGame(ctx, refused)?.Message.StartsWith("the game closed while the run worked in it", StringComparison.Ordinal) == true, "gone");
+		Check(InGame.LostGame(ctx, new StepFailedException("another failure")) == null, "another failure says itself");
+		using (var game = StartGame()) {
+			using var end = new StandIn(game);
+			ctx.Control.Started.Add(game.Id);
+			InGame.LostGameWait = TimeSpan.FromSeconds(1);
+			try {
+				Check(InGame.LostGame(ctx, refused)?.Message.StartsWith("the game stopped answering", StringComparison.Ordinal) == true, "still there");
+			} finally {
+				InGame.LostGameWait = TimeSpan.FromSeconds(10);
+			}
+		}
+
+		Equal("TR-418", RunnerErrors.Find("the game stopped answering, so it was closed: no answer")?.Code, "a game that hangs has its code");
+		var gone = RunnerErrors.Find("the game closed while it was saving - no crash report was written");
+		Equal("TR-441", gone?.Code, "a game that closed has its code");
+		Equal("TR-441", RunnerErrors.Find("the game closed while it was starting - the last box it showed: could not start, ended with exit code 2")?.Code, "what the game's box said chooses nothing");
+
+		// a server that takes the call and never answers it: no answer in time is a failure of the call, never a Stop
+		var mute = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+		mute.Start();
+		try {
+			var silent = new DevBench($"http://127.0.0.1:{((System.Net.IPEndPoint)mute.LocalEndpoint).Port}/api/tool/");
+			var e = Throws<System.Net.Http.HttpRequestException>(() => silent.Call("inspect", new { kind = "state" }, 1), "no answer in time");
+			Check(e.Message.Contains("1 second", StringComparison.Ordinal) && !Runner.Plain(e).Contains("stopped on request", StringComparison.Ordinal), "said as what it is: " + Runner.Plain(e));
+		} finally {
+			mute.Stop();
+		}
+	}
+
 	// the old timed runs' tasks are looked for once per data folder (Windows' task list took 35 s at every start); only a clean pass
 	// leaves the marker
 	static void T_OldTimedRunsAreLookedForOnce()
@@ -14272,7 +14364,7 @@ public static partial class Program
 			at[m.Index] = m.Index + m.Length;
 		}
 		// a local or field of the type, or a helper that gives one with =>
-		foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(a_src, @"\bStepFailedException\??\s+\w+\s*(?:=|\([^()]*\)\s*=>)\s*(new)\(")) {
+		foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(a_src, @"\bStepFailedException\??\s+\w+\s*(?:=|\([^()]*\)\s*=>)\s*(?://[^\n]*\n\s*)*(new)\(")) {
 			at[m.Groups[1].Index] = m.Index + m.Length;
 		}
 		// a helper with a body: each "return new(" up to its closing bracket
@@ -14316,12 +14408,15 @@ public static partial class Program
 		// (the scan itself, on a made-up file: each way a failure is made is found, a target-typed new() in a helper included)
 		var fixture = StepFailureTexts("""
 			static StepFailedException Lost() => new("the fixture's helper found no usable input");
+			static StepFailedException Away() =>
+				// (a comment between the two)
+				new("the fixture's helper with a comment");
 			static StepFailedException Gone() { return new("the fixture's other helper found nothing"); }
 			void A() { StepFailedException e = new("the fixture's local found nothing either"); throw e; }
 			void B() => throw new StepFailedException("the fixture's plain one");
 			// new StepFailedException("a comment is no failure")
 			""");
-		Equal("the fixture's helper found no usable input | the fixture's other helper found nothing | the fixture's local found nothing either | the fixture's plain one",
+		Equal("the fixture's helper found no usable input | the fixture's helper with a comment | the fixture's other helper found nothing | the fixture's local found nothing either | the fixture's plain one",
 			string.Join(" | ", fixture), "every form of a step's failure is found, a comment's is not");
 		foreach (var file in Directory.EnumerateFiles(core, "*.cs", SearchOption.AllDirectories).Where(p => !p.Contains(@"\obj\", StringComparison.Ordinal) && !p.Contains(@"\bin\", StringComparison.Ordinal))) {
 			foreach (var text in StepFailureTexts(File.ReadAllText(file))) {
