@@ -224,6 +224,43 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		return outList;
 	}
 
+	// How long a program of someone else's that has no window is waited for. Nobody can be asked to close one, and some never
+	// end by themselves for a long while (a compiler's helper)
+	public static TimeSpan WindowlessWait { get; set; } = TimeSpan.FromMinutes(5);
+
+	// left behind by a build and idle: nothing is lost with them
+	static readonly string[] s_idlers = ["VBCSCompiler.exe", "MSBuild.exe", "conhost.exe"];
+
+	readonly Dictionary<int, long> _windowless = [];
+
+	// The programs of someone else's that Mod Organizer must not be closed under: each one with a window, and each one without
+	// that works in its virtual folder (a console patcher). It asks nothing about them: a close it is sent while a program runs
+	// under it and its lock is up takes its window away that very moment (its source, 2.5.2: MainWindow::closeEvent), and only
+	// a helper of its own stays with the program until that is over
+	List<(int Pid, string Image)> ForeignAtWork()
+	{
+		return ForeignChildren(false).Where(p => {
+			if (Native.TopWindowsOf([p.Pid]).Count > 0) {
+				return true;
+			}
+			if (s_idlers.Contains(p.Image, StringComparer.OrdinalIgnoreCase) || !Hooked(p.Pid)) {
+				return false;
+			}
+			var since = _windowless.TryGetValue(p.Pid, out var at) ? at : _windowless[p.Pid] = Environment.TickCount64;
+			return Environment.TickCount64 - since < WindowlessWait.TotalMilliseconds;
+		}).ToList();
+	}
+
+	static bool Hooked(int a_pid)
+	{
+		try {
+			using var p = Process.GetProcessById(a_pid);
+			return InVfs(p);
+		} catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) {
+			return false;
+		}
+	}
+
 	// every program seen under Mod Organizer that this control did not start, and when it began (UTC): a put-back after a crash
 	// tells the cut-off step's own tool by it (OverwriteRecord.ToolSeen)
 	readonly Dictionary<int, DateTime> _met = [];
@@ -848,7 +885,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		if (ForeignProbe != null) {
 			theirs = ForeignProbe();
 		} else {
-			theirs = ForeignChildren(true);
+			theirs = ForeignAtWork();
 			blind |= ForeignBlind;
 		}
 		var repack = (RepackProbe ?? Repackers)();
@@ -916,11 +953,22 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		var sw = Stopwatch.StartNew();
 		var limit = a_timeout ?? TimeSpan.FromMinutes(5);
 		var lastPost = TimeSpan.FromSeconds(-30);
+		var heldTold = false;
 		// a Stop ends this wait too (the tools box's Stop reaches it while Mod Organizer stays open); a close made without one -
 		// the put-back's - waits as before
 		while (IsRunning() && sw.Elapsed < limit) {
 			a_ct.ThrowIfCancellationRequested();
-			if (sw.Elapsed - lastPost > TimeSpan.FromSeconds(20)) {
+			// (never while a program of someone else's has begun under it since: the time it takes is none of Mod Organizer's)
+			if (RunningProbe == null && ForeignAtWork() is { Count: > 0 } atWork) {
+				if (!heldTold) {
+					_log.Warn($"{string.Join(", ", atWork.Select(t => t.Image).Distinct())} runs under Mod Organizer - waiting for it to end before closing it");
+					heldTold = true;
+				}
+				if (sw.Elapsed > BusyWait) {
+					throw new Mo2BusyException($"{TheirsRuns} ({string.Join(", ", atWork.Select(t => t.Image).Distinct())}) for {BusyWait.TotalMinutes:0} minutes - Mod Organizer is never closed under it");
+				}
+				limit += TimeSpan.FromMilliseconds(700);
+			} else if (sw.Elapsed - lastPost > TimeSpan.FromSeconds(20)) {
 				// (still loading, it has no window yet: asked the moment it has one, not twenty seconds later)
 				var h = MainWindow();
 				if (h != 0) {
@@ -938,8 +986,11 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			// said with its cause: the box it shows that this run does not answer (the player's own work in it) holds it open
 			var limitSaid = limit.TotalMinutes >= 1 ? $"{limit.TotalMinutes:0.#} minutes" : $"{limit.TotalSeconds:0} seconds";
 			var open = RunningProbe == null ? Uia.Boxes(Pids()).Select(b => b.Text).FirstOrDefault(_leftAlone.Contains) : null;
+			var under = RunningProbe == null ? ForeignChildren(false).Select(t => t.Image).Distinct().ToList() : [];
 			throw new StepFailedException($"Mod Organizer did not close within {limitSaid} - " +
-				(open != null ? "it shows a box only you can answer: " + Trim(open) : "it shows no box this program knows; close it yourself, then start again"));
+				(open != null ? "it shows a box only you can answer: " + Trim(open) :
+					under.Count > 0 ? $"{string.Join(", ", under)} still runs under it; let it finish or close it, then start again" :
+					"it shows no box this program knows; close it yourself, then start again"));
 		}
 		_log.Detail($"Mod Organizer closed after {sw.Elapsed.TotalSeconds:0} s");
 		a_ct.WaitHandle.WaitOne(800);
