@@ -409,6 +409,47 @@ public static partial class Files
 
 	[LibraryImport("kernel32.dll", SetLastError = true)]
 	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool GetFileInformationByHandleEx(nint a_handle, int a_class, byte[] a_out, int a_size);
+
+	[LibraryImport("kernel32.dll", SetLastError = true)]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool GetFileInformationByHandle(nint a_handle, byte[] a_out);
+
+	// Which file stands behind each name of a folder: its disk and its number there, both 0 where the file system tells none. Two names
+	// with one number are one file (a hard link). From the folder's own list: no file is opened, which costs seconds for a hundred
+	// thousand of them where opening each costs minutes. Empty: there is no such folder
+	public static Dictionary<string, (uint Disk, long Number)> Numbers(string a_dir)
+	{
+		const uint ReadData = 1, ShareAll = 7, OpenExisting = 3, BackupSemantics = 0x02000000;
+		const int FileIdBothDirectoryInfo = 10, Number = 96, Name = 104, NameLength = 60;
+		var found = new Dictionary<string, (uint, long)>(StringComparer.OrdinalIgnoreCase);
+		var h = CreateFile(Path.GetFullPath(a_dir), ReadData, ShareAll, 0, OpenExisting, BackupSemantics, 0);
+		if (h == -1) {
+			return found;
+		}
+		try {
+			var own = new byte[52];
+			var disk = GetFileInformationByHandle(h, own) ? BinaryPrimitives.ReadUInt32LittleEndian(own.AsSpan(28)) : 0;
+			var list = new byte[64 * 1024];
+			while (GetFileInformationByHandleEx(h, FileIdBothDirectoryInfo, list, list.Length)) {
+				for (var at = 0; ;) {
+					var e = list.AsSpan(at);
+					found[System.Text.Encoding.Unicode.GetString(e.Slice(Name, BinaryPrimitives.ReadInt32LittleEndian(e[NameLength..])))] = (disk, BinaryPrimitives.ReadInt64LittleEndian(e[Number..]));
+					var next = BinaryPrimitives.ReadInt32LittleEndian(e);
+					if (next == 0) {
+						break;
+					}
+					at += next;
+				}
+			}
+		} finally {
+			CloseHandle(h);
+		}
+		return found;
+	}
+
+	[LibraryImport("kernel32.dll", SetLastError = true)]
+	[return: MarshalAs(UnmanagedType.Bool)]
 	private static partial bool DeviceIoControl(nint a_handle, uint a_code, byte[] a_in, int a_inSize, nint a_out, int a_outSize, out int a_returned, nint a_overlapped);
 
 	// A junction a_link that leads to the folder a_to, by Windows' own call: a command line would read a "%NAME%" in either path as a

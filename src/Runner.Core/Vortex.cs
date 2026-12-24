@@ -262,10 +262,15 @@ public sealed partial class Vortex
 
 	// ---- Vortex asks the player about each deployed file whose copy in the mod or in Data changed outside it
 
-	static List<(string Rel, string Own, string InData, bool OwnThere, bool DataThere)> Unlevel(State a_s)
+	static List<(string Rel, string Own, string InData, bool OwnThere, bool DataThere)> Unlevel(State a_s, List<(string Rel, string Own, DateTime? At)>? a_record = null)
 	{
 		var data = DataOf(a_s);
-		return [.. Deployed(a_s).AsParallel().Select(d => (Rel: d.Key, Own: d.Value, InData: Path.Combine(data, d.Key)))
+		var deployed = ByPlace(a_record ?? Record(a_s));
+		// (nearly every file is level: told by the folders' lists, and only what they do not settle is opened)
+		var lists = new System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<Dictionary<string, (uint Disk, long Number)>>>(StringComparer.OrdinalIgnoreCase);
+		(uint Disk, long Number) Of(string a_file) => lists.GetOrAdd(Path.GetDirectoryName(a_file)!, d => new(() => Files.Numbers(d))).Value.GetValueOrDefault(Path.GetFileName(a_file));
+		return [.. deployed.AsParallel().Select(d => (Rel: d.Key, Own: d.Value, InData: Path.Combine(data, d.Key)))
+			.Where(d => Of(d.Own) is var own && (own.Number == 0 || own != Of(d.InData)))
 			.Select(d => (d.Rel, d.Own, d.InData, OwnThere: File.Exists(d.Own), DataThere: File.Exists(d.InData)))
 			.Where(d => d.OwnThere != d.DataThere || (d.OwnThere && !SameFile(d.Own, d.InData)))];
 	}
@@ -277,12 +282,17 @@ public sealed partial class Vortex
 			return;
 		}
 		var before = (JsonSerializer.Deserialize<List<string>>(Files.ReadShared(ChangedFile)) ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
+		var record = Record(a_s);
+		var changed = Unlevel(a_s, record).Where(f => !before.Contains(f.Rel)).ToList();
+		if (changed.Count == 0) {
+			return;
+		}
 		var times = new Dictionary<string, DateTime?>(StringComparer.OrdinalIgnoreCase);
-		foreach (var (rel, _, at) in Record(a_s)) {
+		foreach (var (rel, _, at) in record) {
 			times[rel] = at;
 		}
 		var deploy = File.GetLastWriteTimeUtc(Path.Combine(DataOf(a_s), "vortex.deployment.json"));
-		foreach (var f in Unlevel(a_s).Where(f => !before.Contains(f.Rel))) {
+		foreach (var f in changed) {
 			// (another file than the one deployed may be the player's own, and stands nowhere else)
 			if (f.DataThere && Replaced(f.InData, times.GetValueOrDefault(f.Rel), deploy)) {
 				var kept = Files.FreeFile(Path.Combine(Folder, "set aside", f.Rel));
@@ -540,7 +550,7 @@ public sealed partial class Vortex
 			// (a watched folder stays here for a start: it is joined to Data whole)
 			var stay = !a_over ? [] : Watched.Where(w => !Holds(Path.Combine(data, w.Name))).Select(w => Path.Combine(Overwrite, w.Name)).ToList();
 			var give = Files.Under(Overwrite).Where(f => !stay.Any(d => Files.IsUnder(f.FullName, d))).ToList();
-			if (a_over) {
+			if (a_over && give.Count > 0) {
 				// (only a mod's own copy is given way to: a file no mod holds, or one changed since its deploy, stands nowhere else)
 				var deployed = Deployed(s);
 				give.RemoveAll(f => Path.GetRelativePath(Overwrite, f.FullName) is var rel && Path.Combine(data, rel) is var there && File.Exists(there) &&
@@ -685,10 +695,12 @@ public sealed partial class Vortex
 	}
 
 	// each file of Data that Vortex deployed, with the mod's copy it came from
-	static Dictionary<string, string> Deployed(State a_s)
+	static Dictionary<string, string> Deployed(State a_s) => ByPlace(Record(a_s));
+
+	static Dictionary<string, string> ByPlace(List<(string Rel, string Own, DateTime? At)> a_record)
 	{
 		var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-		foreach (var (rel, own, _) in Record(a_s)) {
+		foreach (var (rel, own, _) in a_record) {
 			found[rel] = own;
 		}
 		return found;

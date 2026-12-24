@@ -8298,6 +8298,67 @@ public static class Program
 		Check(Files.IsLink(there) && File.Exists(Path.Combine(there, "a.cgid")), "and after it, with what it holds");
 	}
 
+	// What Vortex costs a start on a big setup: ToolRunnerBigVortex = a folder with "game" and "mods", deployed (skipped when unset).
+	// Vortex's own deploy is not in it; its answers come at once
+	static void T_ABigVortexSetupIsQuick()
+	{
+		if (Environment.GetEnvironmentVariable("ToolRunnerBigVortex") is not { Length: > 0 } big) {
+			Console.WriteLine("      (skipped: ToolRunnerBigVortex not set)");
+			return;
+		}
+		using var f = new FakeMo2();
+		var data = Path.Combine(f.Root, "Vortex data");
+		var folder = Path.Combine(data, "tool runner");
+		Directory.CreateDirectory(folder);
+		var exe = Path.Combine(f.Root, "Vortex.exe");
+		File.WriteAllText(exe, "");
+		var plugins = Path.Combine(f.Root, "plugins.txt");
+		File.WriteAllText(plugins, "");
+		var mods = Directory.GetDirectories(Path.Combine(big, "mods")).Select(m => Path.GetFileName(m)!).Order(StringComparer.Ordinal).ToList();
+		File.WriteAllText(Path.Combine(folder, "state.json"), new JsonObject {
+			["game"] = "skyrimse", ["gameDir"] = Path.Combine(big, "game"), ["profile"] = "Test", ["staging"] = Path.Combine(big, "mods"), ["downloads"] = f.Root, ["pluginsTxt"] = plugins,
+			["mods"] = new JsonArray([.. mods.Select(m => (JsonNode)new JsonObject { ["id"] = m, ["folder"] = m, ["name"] = m, ["on"] = true })]), ["tools"] = new JsonArray(),
+		}.ToJsonString());
+		var end = false;
+		var answers = new Thread(() => {
+			for (; !Volatile.Read(ref end); Thread.Sleep(5)) {
+				foreach (var ask in Directory.GetFiles(folder, "ask *.txt")) {
+					try {
+						var said = File.ReadAllText(ask).StartsWith("deploy", StringComparison.Ordinal) ? "deployed" : "ok";
+						File.Delete(ask);
+						Files.WriteAtomic(Path.Combine(folder, "done" + Path.GetFileName(ask)[3..]), said);
+					} catch (IOException) {
+					}
+				}
+			}
+		}) { IsBackground = true };
+		answers.Start();
+		try {
+			T Took<T>(string a_what, Func<T> a_do)
+			{
+				var (sw, held) = (Stopwatch.StartNew(), GC.GetTotalAllocatedBytes());
+				var got = a_do();
+				Console.WriteLine($"      {a_what}: {sw.Elapsed.TotalSeconds:0.0} s, {(GC.GetTotalAllocatedBytes() - held) / 1048576} MB");
+				return got;
+			}
+			var setup = f.WriteSetup(("pgpatcher", new JsonObject { ["output_mod"] = mods[^1] }), ("xlodgen", new JsonObject { ["output_mod"] = mods[^2] }));
+			var v = Took("opened", () => Mo2Instance.Load(exe, data).Making(setup).Vortex!);
+			Took("the first look (Pull)", () => { v.Pull("Test"); return 0; });
+			for (var i = 0; i < 2; ++i) {
+				Took("before a start: Push", () => { v.Push("Test", RunLog.Null, CancellationToken.None); return 0; });
+				Took("before a start: Look", () => { v.Look(); return 0; });
+				var made = Path.Combine(big, "game", "Data", "textures", "made by the tool.dds");
+				File.WriteAllText(made, "x");
+				Equal(1, Took("after it: Collect", v.Collect), "the one new file");
+				File.Delete(Path.Combine(v.Overwrite, "textures", "made by the tool.dds"));
+			}
+			v.Ended();
+		} finally {
+			Volatile.Write(ref end, true);
+			answers.Join();
+		}
+	}
+
 	// the real Vortex on a made-up game, in a data folder and a Windows user folder of the test's own, on a desktop nobody sees:
 	// ToolRunnerRealVortex = its Vortex.exe (skipped when unset). A state file sets it up (--merge), its extension answers a whole
 	// run and the undo
