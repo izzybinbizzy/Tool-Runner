@@ -607,6 +607,14 @@ public sealed partial class Vortex
 	// the empty file Vortex keeps in a folder it made
 	const string Placeholder = "__folder_managed_by_vortex";
 
+	// Vortex's own files in Data: its records, that mark, and a file of the game's or the player's it set aside for a mod's and puts back
+	// when that mod goes. One of them can come while a tool runs, when the player deploys meanwhile
+	static bool IsVortexs(string a_name) => a_name.StartsWith("vortex.deployment", StringComparison.OrdinalIgnoreCase) || a_name.Equals(Placeholder, StringComparison.OrdinalIgnoreCase) ||
+		a_name.EndsWith(".vortex_backup", StringComparison.OrdinalIgnoreCase);
+
+	// the deployed files the last tool wrote into where they stand: Data and the mod hold one file, so the mod's own is changed
+	public IReadOnlyList<string> WrittenInto { get; private set; } = [];
+
 	static bool Holds(string a_dir) => Directory.Exists(a_dir) && Files.Under(a_dir).Any(f => !f.Name.Equals(Placeholder, StringComparison.OrdinalIgnoreCase));
 
 	static string DataOf(State a_s) => Path.Combine(a_s.GameDir, "Data");
@@ -689,15 +697,19 @@ public sealed partial class Vortex
 		Unjoin(data);
 		var deployed = Deployed(s);
 		var moved = 0;
+		var into = new List<string>();
 		var from = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 		foreach (var f in Files.Under(data).ToList()) {
 			var rel = Path.GetRelativePath(data, f.FullName);
 			var known = before.TryGetValue(rel, out var was);
-			if (f.Name.StartsWith("vortex.deployment", StringComparison.OrdinalIgnoreCase) || (known && !_given.Contains(rel) && was == (f.Length, f.LastWriteTimeUtc))) {
+			if (IsVortexs(f.Name) || (known && !_given.Contains(rel) && was == (f.Length, f.LastWriteTimeUtc))) {
 				continue;
 			}
 			if (deployed.TryGetValue(rel, out var own)) {
 				if (!File.Exists(own) || SameFile(own, f.FullName)) {
+					if (known && was != (f.Length, f.LastWriteTimeUtc)) {
+						into.Add(rel);
+					}
 					continue;
 				}
 			} else if (known && !_given.Contains(rel)) {
@@ -713,6 +725,7 @@ public sealed partial class Vortex
 			from.Add(Path.GetDirectoryName(f.FullName)!);
 			++moved;
 		}
+		WrittenInto = into;
 		_before = null;
 		_given.Clear();
 		// the folders it made go with their files, deepest first and only while empty

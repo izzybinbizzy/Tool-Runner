@@ -8002,6 +8002,28 @@ public static class Program
 	// a step that fails with Vortex, a deploy Vortex refuses, and a question of its own that waits: the run ends with its words, all put back
 	// SKSE and its like: Vortex deploys them beside the game's program, their files under Data included, and keeps a record of its own there.
 	// Such a file is that mod's like any other
+	// the player deploys while a tool runs: what Vortex itself puts into Data then is no work of the tool's. A tool that writes into a
+	// deployed file changes the mod's own, which is said
+	static void T_VortexsOwnFilesInDataAreLeftAlone()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		var vortex = Mo2Instance.Load(v.Exe, v.DataDir).Vortex!;
+		vortex.Look();
+		Equal(0, vortex.Collect() + vortex.WrittenInto.Count, "a tool that did nothing");
+		vortex.Look();
+		var made = Path.Combine(v.GameData, "meshes", "new");
+		Directory.CreateDirectory(made);
+		File.WriteAllText(Path.Combine(made, "__folder_managed_by_vortex"), "");
+		File.WriteAllText(Path.Combine(v.GameData, "game.ini.vortex_backup"), "the player's");
+		File.WriteAllText(Path.Combine(made, "a.nif"), "the tool's");
+		File.AppendAllText(Path.Combine(v.GameData, "BaseMod.esp"), "more");
+		Equal(1, vortex.Collect(), "only the tool's file");
+		Equal("the player's", File.ReadAllText(Path.Combine(v.GameData, "game.ini.vortex_backup")), "the file Vortex set aside is there for it to put back");
+		Check(File.Exists(Path.Combine(made, "__folder_managed_by_vortex")), "and its mark in the folder it made");
+		Equal("BaseMod.esp", string.Join(", ", vortex.WrittenInto), "the mod's file the tool wrote into");
+	}
+
 	static void T_AToolThatIsAModStartsFromData()
 	{
 		using var f = new FakeMo2();
