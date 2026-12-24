@@ -149,8 +149,54 @@ public static partial class Native
 	// how long since the player last touched the keyboard or mouse (any program) - TimeSpan.MaxValue when Windows cannot say
 	public static TimeSpan SinceLastInput()
 	{
+		if (Wine.Here) {
+			WatchInput();
+			return TimeSpan.FromMilliseconds(Environment.TickCount64 - Volatile.Read(ref s_touchedAt));
+		}
 		var li = new LastInput { Size = (uint)Marshal.SizeOf<LastInput>() };
 		return GetLastInputInfo(ref li) ? TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - li.Time)) : TimeSpan.MaxValue;
+	}
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool GetCursorPos(out POINT a_at);
+
+	[LibraryImport("user32.dll")]
+	private static partial short GetAsyncKeyState(int a_key);
+
+	static long s_touchedAt = Environment.TickCount64;
+	static int s_watched;
+
+	// The same question under Wine, which answers it wrongly: a window that comes or goes under a mouse lying still counts there as
+	// the mouse having moved. Each tool that closed over Mod Organizer's window looked like the player at work in it, and the run
+	// waited three quarters of a minute every time (seen). So once a second it is looked whether the mouse stands elsewhere, or
+	// any key or mouse button went down since. Told to begin when Mod Organizer is started: the first answer has a past then
+	public static void WatchInput()
+	{
+		if (!Wine.Here || Interlocked.Exchange(ref s_watched, 1) == 1) {
+			return;
+		}
+		static bool Pressed()
+		{
+			var any = false;
+			for (var key = 1; key < 255; ++key) {
+				// (each asked: the asking is what takes the mark of a press away)
+				any |= GetAsyncKeyState(key) != 0;
+			}
+			return any;
+		}
+		_ = Pressed();
+		GetCursorPos(out var was);
+		new Thread(() => {
+			while (true) {
+				Thread.Sleep(1000);
+				var pressed = Pressed();
+				if (pressed || GetCursorPos(out var at) && (at.X != was.X || at.Y != was.Y)) {
+					Volatile.Write(ref s_touchedAt, Environment.TickCount64);
+					GetCursorPos(out was);
+				}
+			}
+		}) { IsBackground = true, Name = "the player's mouse and keys under Wine" }.Start();
 	}
 
 	// Waits as short as they are asked for, while this is held. Windows' own clock ticks sixty-four times a second: a wait of ten
@@ -188,6 +234,89 @@ public static partial class Native
 	[LibraryImport("user32.dll", EntryPoint = "PostMessageW")]
 	[return: MarshalAs(UnmanagedType.Bool)]
 	public static partial bool PostMessage(nint a_hwnd, uint a_msg, nint a_w, nint a_l);
+
+	const uint WM_MOUSEMOVE = 0x0200, WM_LBUTTONDOWN = 0x0201, WM_LBUTTONUP = 0x0202;
+	const int MK_LBUTTON = 1;
+
+	[StructLayout(LayoutKind.Sequential)]
+	struct POINT
+	{
+		public int X, Y;
+	}
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool ScreenToClient(nint a_hwnd, ref POINT a_at);
+
+	const string WpfClass = "HwndWrapper[";
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool SetCursorPos(int a_x, int a_y);
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool AttachThreadInput(uint a_ours, uint a_theirs, [MarshalAs(UnmanagedType.Bool)] bool a_on);
+
+	[LibraryImport("kernel32.dll")]
+	private static partial uint GetCurrentThreadId();
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool GetKeyboardState([Out] byte[] a_keys);
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool SetKeyboardState(byte[] a_keys);
+
+	// A WPF window (Synthesis) does not go by the messages alone: it looks itself where the mouse stands and whether its button is
+	// down, and a click that was only posted does nothing. Both are made so for the few thousandths of a second the messages take -
+	// the button down for that window alone - and put back. (Tried under Wine 9: without either of the two it is no click.) The
+	// window neither has to be in front nor comes there
+	static bool ClickWpf(nint a_hwnd, int a_x, int a_y, nint a_where)
+	{
+		const int VK_LBUTTON = 1;
+		const byte Down = 0x80;
+		var (ours, theirs) = (GetCurrentThreadId(), GetWindowThreadProcessId(a_hwnd, out _));
+		if (theirs == 0 || !AttachThreadInput(ours, theirs, true)) {
+			return false;
+		}
+		bool Tell(uint a_msg, nint a_w) => SendMessageTimeout(a_hwnd, a_msg, a_w, a_where, SMTO_ABORTIFHUNG, 2000, out _) != 0;
+		var stood = GetCursorPos(out var was);
+		var keys = new byte[256];
+		try {
+			_ = SetCursorPos(a_x, a_y);
+			_ = GetKeyboardState(keys);
+			_ = Tell(WM_MOUSEMOVE, 0);
+			keys[VK_LBUTTON] |= Down;
+			var down = SetKeyboardState(keys) && Tell(WM_LBUTTONDOWN, MK_LBUTTON);
+			keys[VK_LBUTTON] = 0;
+			_ = SetKeyboardState(keys);
+			// (what the button starts may take longer than the answer is waited for: pressed all the same)
+			_ = Tell(WM_LBUTTONUP, 0);
+			return down;
+		} finally {
+			if (stood) {
+				_ = SetCursorPos(was.X, was.Y);
+			}
+			_ = AttachThreadInput(ours, theirs, false);
+		}
+	}
+
+	// What a click at this place of the screen tells the window, posted to it: the mouse itself stays where it is. False: the
+	// window is gone
+	public static bool PostClick(nint a_hwnd, int a_x, int a_y)
+	{
+		var at = new POINT { X = a_x, Y = a_y };
+		if (!ScreenToClient(a_hwnd, ref at)) {
+			return false;
+		}
+		var where = (nint)((at.Y << 16) | (at.X & 0xFFFF));
+		if (ClassName(a_hwnd).StartsWith(WpfClass, StringComparison.Ordinal)) {
+			return ClickWpf(a_hwnd, a_x, a_y, where);
+		}
+		return PostMessage(a_hwnd, WM_MOUSEMOVE, 0, where) && PostMessage(a_hwnd, WM_LBUTTONDOWN, MK_LBUTTON, where) && PostMessage(a_hwnd, WM_LBUTTONUP, 0, where);
+	}
 
 	[StructLayout(LayoutKind.Sequential)]
 	public struct RECT
@@ -276,6 +405,13 @@ public static partial class Native
 			: (0, "");
 	}
 
+	// the whole text of an edit control ("": none, or no answer in time)
+	public static string FullText(nint a_hwnd)
+	{
+		var buf = Array.Empty<char>();
+		return ControlTail(a_hwnd, int.MaxValue, ref buf).Tail;
+	}
+
 	// A tool that packs its ANSI bytes two to a character counts BYTES in its answer, so half the buffer stays empty; the text
 	// ends at the first empty character, or those empties outvote the packed half and it is never unpacked (in a real run
 	// xLODGen's "LOD generation done." went unseen and the finished tool was called idle)
@@ -334,6 +470,57 @@ public static partial class Native
 			return true;
 		}, 0);
 		return outList;
+	}
+
+	[LibraryImport("user32.dll", EntryPoint = "GetAncestor")]
+	private static partial nint GetAncestor(nint a_hwnd, uint a_which);
+
+	// the window a control stands in (0: it is a top window)
+	public static nint ParentOf(nint a_hwnd) => GetAncestor(a_hwnd, 1) is var up && up != 0 && GetAncestor(up, 1) != 0 ? up : 0;
+
+	// the visible top windows that this one owns, or that one of those owns
+	public static List<nint> OwnedBy(nint a_hwnd)
+	{
+		if (GetWindowThreadProcessId(a_hwnd, out var pid) == 0) {
+			return [];
+		}
+		bool Its(nint a_h)
+		{
+			for (var (at, hops) = (GetWindow(a_h, 4), 0); at != 0 && hops < 8; at = GetWindow(at, 4), ++hops) {
+				if (at == a_hwnd) {
+					return true;
+				}
+			}
+			return false;
+		}
+		return [.. TopWindowsOf([(int)pid]).Where(h => h != a_hwnd && Its(h))];
+	}
+
+	[LibraryImport("user32.dll", EntryPoint = "GetWindowLongW")]
+	private static partial int GetWindowLong(nint a_hwnd, int a_which);
+
+	// a button to press, among the things of Windows' button class (tick boxes, choices, the frame of a group)
+	public static bool IsPushButton(nint a_hwnd) => (GetWindowLong(a_hwnd, -16) & 0xF) is 0 or 1 or 0xB or 0xC or 0xD or 0xE or 0xF;
+
+	// the rows of a list box, asked of it
+	public static List<string> ListRows(nint a_list)
+	{
+		const uint LB_GETTEXT = 0x0189, LB_GETTEXTLEN = 0x018A;
+		var rows = new List<string>();
+		if (!TrySend(a_list, LB_GETCOUNT, 0, 0, out var count)) {
+			return rows;
+		}
+		for (nint i = 0; i < count; ++i) {
+			if (!TrySend(a_list, LB_GETTEXTLEN, i, 0, out var length) || length < 0) {
+				return rows;
+			}
+			var text = new char[length + 2];
+			if (SendMessageTimeoutBuf(a_list, LB_GETTEXT, i, text, SMTO_ABORTIFHUNG | SMTO_BLOCK, SendLimitMs, out var got) == 0 || got < 0) {
+				return rows;
+			}
+			rows.Add(new string(text, 0, (int)Math.Min(got, length)));
+		}
+		return rows;
 	}
 
 	public static List<nint> ChildWindows(nint a_parent)

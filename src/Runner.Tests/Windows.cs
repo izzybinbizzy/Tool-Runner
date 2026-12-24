@@ -40,15 +40,6 @@ public static partial class Program
 
 	static bool OnWine() => GetProcAddress(NativeLibrary.Load("ntdll.dll"), "wine_get_version") != 0;
 
-	static bool NoUiAutomation()
-	{
-		if (OnWine()) {
-			Console.WriteLine("      (Wine has no UI Automation: not looked at here)");
-			return true;
-		}
-		return false;
-	}
-
 	// what a copy started with -window shows; its exit code is the button that was pressed
 	static int StandInWindow(string a_kind)
 	{
@@ -156,9 +147,6 @@ public static partial class Program
 	// Windows' own boxes: read whole, their buttons told apart, the right one pressed
 	static void T_RealBoxesAreReadAndAnswered()
 	{
-		if (NoUiAutomation()) {
-			return;
-		}
 		(Process P, Uia.Box Box) Shown(string a_kind, Func<Uia.Box, bool>? a_when = null)
 		{
 			var p = ShowWindow(a_kind);
@@ -409,6 +397,18 @@ public static partial class Program
 
 	// Pandora as a run starts it: it builds into the folder its settings beside it name, and closes
 	static int FakePandora()
+	{
+		var output = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Settings.json")))!["games"]!["SkyrimSE"]!["outputPath"]!.ToString();
+		var mesh = Path.Combine(output, "meshes", "actors", "character", "behaviors", "0_master.hkx");
+		Directory.CreateDirectory(Path.GetDirectoryName(mesh)!);
+		foreach (var made in new[] { mesh, Path.Combine(output, "meshes", "animationdatasinglefile.txt"), Path.Combine(output, "meshes", "animationsetdatasinglefile.txt") }) {
+			File.WriteAllText(made, "built");
+		}
+		File.WriteAllText(Path.Combine(output, "Engine.log"), "INFO : done\r\n");
+		Thread.Sleep(1500);
+		return 0;
+	}
+
 	// Nemesis as its window shows it to UI Automation: its class, its three buttons by the names its author gave them, none of them to be
 	// pressed while it works, and its Warning Check only after a build that went well. Its command line does what the real
 	// one's does: nothing, without an end. "stand-in.txt": what this one shall do
@@ -509,18 +509,6 @@ public static partial class Program
 		Check(mute.Failed?.Contains("ended without building", StringComparison.Ordinal) == true, "a build that failed is never taken for done: " + mute.Failed);
 	}
 
-	{
-		var output = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Settings.json")))!["games"]!["SkyrimSE"]!["outputPath"]!.ToString();
-		var mesh = Path.Combine(output, "meshes", "actors", "character", "behaviors", "0_master.hkx");
-		Directory.CreateDirectory(Path.GetDirectoryName(mesh)!);
-		foreach (var made in new[] { mesh, Path.Combine(output, "meshes", "animationdatasinglefile.txt"), Path.Combine(output, "meshes", "animationsetdatasinglefile.txt") }) {
-			File.WriteAllText(made, "built");
-		}
-		File.WriteAllText(Path.Combine(output, "Engine.log"), "INFO : done\r\n");
-		Thread.Sleep(1500);
-		return 0;
-	}
-
 	// A tool whose entry in Mod Organizer names its program under another of its names (Pandora's without the plus, the 32-bit
 	// DynDOLOD) is waited for under that one. A new setup takes both names, and the step then waited for a program that never came
 	static void T_AToolIsWaitedForUnderItsEntrysName()
@@ -564,9 +552,6 @@ public static partial class Program
 	// The whole step against that window: built outside Mod Organizer, run inside it, every group's plugin made and filed
 	static void T_SynthesisIsBuiltRunAndEveryGroupMade()
 	{
-		if (NoUiAutomation()) {
-			return;
-		}
 		using var stage = new ToolStage("Synthesis.exe");
 		(string? Failed, string Made, string Starts) Step(params string[] a_what)
 		{
@@ -636,10 +621,6 @@ public static partial class Program
 	// white - is read row by row, scrolled, and set to the rows asked for
 	static void T_ARealTickListIsReadAndSet()
 	{
-		if (OnWine()) {
-			Console.WriteLine("      (Wine draws no window into a picture: not looked at here)");
-			return;
-		}
 		using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { "-window", "ticks" }, UseShellExecute = false, RedirectStandardOutput = true })!;
 		try {
 			var list = nint.Parse(Soon(() => Native.TopWindowsOf([p.Id]).SelectMany(Native.ChildWindows).Where(h => Native.ClassName(h).Contains("LISTBOX", StringComparison.OrdinalIgnoreCase))
@@ -655,9 +636,10 @@ public static partial class Program
 			// (this thread as the program's own are: it knows each screen's scale, the list's program does not)
 			var was = SetThreadDpiAwarenessContext(PerMonitor);
 			var now = CheckList.Ticks(list, names.Count);
-			Check(AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(), PerMonitor), "the thread sees the screen as before");
+			// (Wine tells no two of these apart, and stretches no window)
+			Check(OnWine() || AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(), PerMonitor), "the thread sees the screen as before");
 			using (new Native.OwnPoints(list)) {
-				Check(!AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(), PerMonitor), "and as the list's program does while it looks at it");
+				Check(OnWine() || !AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(), PerMonitor), "and as the list's program does while it looks at it");
 			}
 			SetThreadDpiAwarenessContext(was);
 			Equal(string.Join(",", names.Where((_, i) => i % 3 == 0)), string.Join(",", names.Where((_, i) => now[i])), "the ticks as they are drawn");
@@ -823,9 +805,6 @@ public static partial class Program
 	// output filed
 	static void T_TheLodToolsAreDrivenThroughTheirWindows()
 	{
-		if (NoUiAutomation()) {
-			return;
-		}
 		var quiet = DynDolodStep.SaveQuiet;
 		DynDolodStep.SaveQuiet = TimeSpan.FromSeconds(2);
 		try {
@@ -907,9 +886,6 @@ public static partial class Program
 	// started, seen to work and seen to end - its window as it is, and minimized by the player
 	static void T_ALauncherIsStartedAndItsEndSeen()
 	{
-		if (NoUiAutomation()) {
-			return;
-		}
 		foreach (var small in new[] { false, true }) {
 			using var stage = new ToolStage("LandscapeFixer.exe");
 			using var f = new FakeMo2();
@@ -930,9 +906,6 @@ public static partial class Program
 	// never in the player's
 	static void T_TheLinkHelpersQuestionIsAnsweredNo()
 	{
-		if (NoUiAutomation()) {
-			return;
-		}
 		foreach (var ours in new[] { true, false }) {
 			using var f = new FakeMo2();
 			foreach (var file in Directory.GetFiles(AppContext.BaseDirectory)) {

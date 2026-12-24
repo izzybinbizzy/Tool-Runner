@@ -83,7 +83,7 @@ public static class CheckList
 		if (hwnd == 0) {
 			throw new StepFailedException("the worldspace list has no window handle");
 		}
-		return Set(a_ctx, hwnd, Uia.All(a_listElement, ControlType.ListItem).Select(Uia.Name).ToList(), a_want);
+		return Set(a_ctx, hwnd, Uia.Rows(a_listElement), a_want);
 	}
 
 	public static int Set(RunContext a_ctx, nint hwnd, List<string> names, Func<string, bool> a_want)

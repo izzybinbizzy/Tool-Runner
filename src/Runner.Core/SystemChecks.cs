@@ -139,7 +139,8 @@ public static partial class SystemChecks
 	}
 
 	// ---- administrator on one side only
-	public static Func<bool> SelfAdmin { get; set; } = () => Environment.IsPrivilegedProcess;
+	// (under Wine every program counts as one, and it means nothing there)
+	public static Func<bool> SelfAdmin { get; set; } = () => !Wine.Here && Environment.IsPrivilegedProcess;
 
 	// a Mod Organizer that runs but whose program path this process cannot read (started as administrator, or by another user):
 	// the runner can neither tell it from its own nor close it, so it stops the run like one of its own run as administrator

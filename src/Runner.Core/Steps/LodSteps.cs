@@ -183,7 +183,7 @@ public sealed class XLodGenStep : IStep
 		while (sw.Elapsed < a_timeout) {
 			a_ctx.Cancel.ThrowIfCancellationRequested();
 			var lists = Uia.All(a_opts, ControlType.List);
-			var names = lists.Select(l => (IReadOnlyList<string>)Uia.All(l, ControlType.ListItem).Select(Uia.Name).ToList()).ToList();
+			var names = lists.Select(l => (IReadOnlyList<string>)Uia.Rows(l)).ToList();
 			if (PickWorldspaces(names) is { } i) {
 				a_ctx.Log.Detail($"the worldspace list: {names[i].Count} worldspace(s) offered ({lists.Count} list(s) in xLODGen's options)");
 				return lists[i];
@@ -819,7 +819,7 @@ public sealed class DynDolodStep : DynDolodFamily
 		AutomationElement? list = null;
 		for (var sw = Stopwatch.StartNew(); list == null && sw.Elapsed < TimeSpan.FromSeconds(30);) {
 			var lists = Uia.All(a_opts, ControlType.List);
-			list = XLodGenStep.PickWorldspaces(lists.Select(l => (IReadOnlyList<string>)Uia.All(l, ControlType.ListItem).Select(Uia.Name).ToList()).ToList()) is { } i ? lists[i] : null;
+			list = XLodGenStep.PickWorldspaces(lists.Select(l => (IReadOnlyList<string>)Uia.Rows(l)).ToList()) is { } i ? lists[i] : null;
 			if (list == null) {
 				a_ctx.Pause(TimeSpan.FromSeconds(1));
 			}

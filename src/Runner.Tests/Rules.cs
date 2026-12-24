@@ -2233,6 +2233,10 @@ public static partial class Program
 	// about it before it has a window; one that dies on a plugin each time names it
 	static void T_AStartCutOffAmongThePluginsAsksNothing() => FastReady(() => {
 		using var f = new FakeMo2();
+		// (what runs the add-ons in Python keeps such a mark too, in the instance's settings - the rest of them stays as it is)
+		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
+		var had = File.ReadAllText(ini) + "\r\n[PluginPersistance]\r\nPython%20Proxy\\tryInit=";
+		File.WriteAllText(ini, had + "true\r\nBasic%20Diagnosis%20Plugin\\tryInit=true\r\n");
 		var note = Path.Combine(f.Instance, "plugin_loadcheck.tmp");
 		File.WriteAllText(note, "basic_games\ninstaller_omod\n");
 		var there = false;
@@ -2241,6 +2245,7 @@ public static partial class Program
 			RunningProbe = () => there, ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
 		}.Start(default);
 		Check(there, "started");
+		Equal(had + "false\r\nBasic%20Diagnosis%20Plugin\\tryInit=true\r\n", File.ReadAllText(ini), "the mark about Python is gone, and nothing else");
 		var grace = Mo2Control.GoneGrace;
 		Mo2Control.GoneGrace = TimeSpan.FromMilliseconds(300);
 		try {
@@ -2249,10 +2254,6 @@ public static partial class Program
 				LeftoverProbe = () => [], Launch = (_, _) => { ++starts; looks = 0; File.WriteAllText(note, "basic_games\nbad one\n"); return 1; },
 				RunningProbe = () => starts > 0 && ++looks < 5, ReadyProbe = () => new(false, true, TimeSpan.Zero, null),
 			}.Start(default);
-		// (what runs the add-ons in Python keeps such a mark too, in the instance's settings - the rest of them stays as it is)
-		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
-		var had = File.ReadAllText(ini) + "\r\n[PluginPersistance]\r\nPython%20Proxy\\tryInit=";
-		File.WriteAllText(ini, had + "true\r\nBasic%20Diagnosis%20Plugin\\tryInit=true\r\n");
 			Check(false, "given up");
 		} catch (StepFailedException e) {
 			Check(e.Message.Contains("its plugin \"bad one\"", StringComparison.Ordinal), "names the plugin: " + e.Message);
@@ -2261,7 +2262,6 @@ public static partial class Program
 			Mo2Control.GoneGrace = grace;
 		}
 	});
-		Equal(had + "false\r\nBasic%20Diagnosis%20Plugin\\tryInit=true\r\n", File.ReadAllText(ini), "the mark about Python is gone, and nothing else");
 
 	// an instance whose next start asks questions is told before a run, and only that one
 	static void T_AnInstanceWithFirstQuestionsIsToldBefore()

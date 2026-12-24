@@ -43,6 +43,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// numbers; 0 is hidden)
 	public static int StartDetached(string a_commandLine, string a_cwd, int a_show)
 	{
+		if (Wine.Here) {
+			return Wine.Start(a_commandLine, a_cwd, a_show);
+		}
 		var pid = 0;
 		Exception? failed = null;
 		// the asker's end and the caller's giving up, told apart under one lock: a start that comes back after the caller has
@@ -661,6 +664,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	public void Start(CancellationToken a_ct)
 	{
+		Native.WatchInput();
 		if (HeldOpen) {
 			if (IsRunning()) {
 				ReadBackIn(a_ct);
@@ -730,10 +734,6 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 	}
 
-	void ForgetCutOffStart()
-	{
-		if (CutOffAt() is not { } plugin) {
-			return;
 	// What runs its add-ons written in Python keeps such a mark of its own, in the instance's settings, while it starts Python (its
 	// source: ProxyPython::init). The next start asks whether to try again, with "No" chosen - and that No switches every Python add-on
 	// off for good. Seen under Wine, where Python takes seconds to start and a cut is likely to fall there; Windows is the same
@@ -753,9 +753,13 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 	}
 
+	void ForgetCutOffStart()
+	{
+		ForgetCutOffPython();
+		if (CutOffAt() is not { } plugin) {
+			return;
 		}
 		try {
-		ForgetCutOffPython();
 			File.Delete(CutOffNote);
 			_log.Detail($"Mod Organizer ended while it loaded its plugins the last time (at \"{plugin}\") and would ask about it now - it loads them all, as always");
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
@@ -854,6 +858,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	public void ReleaseOwned()
 	{
 		FreeInstance();
+		RemoveStartFolders();
 		Started.Release();
 		_ownMo2.Release();
 	}
@@ -1542,9 +1547,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			}
 		}
 		var main = MainWindow();
-		if (main != 0 && Uia.FromHandle(main) is { } e) {
+		if (main != 0) {
 			// by its class and its button's object name in any language (MO2's ProblemsDialog, closeButton)
-			foreach (var w in Uia.All(e, System.Windows.Automation.ControlType.Window).Where(w => Uia.Name(w) == "Notifications" || Uia.ClassName(w) == "ProblemsDialog")) {
+			foreach (var w in Uia.InFrontOf(main, Pids()).Where(w => Uia.Name(w) == "Notifications" || Uia.ClassName(w) == "ProblemsDialog")) {
 				if ((Uia.Button(w, "Close") ?? Uia.RealButtons(w).FirstOrDefault(b => Uia.AutomationId(b).EndsWith("closeButton", StringComparison.Ordinal))) is { } c) {
 					_log.Detail("Mod Organizer's notifications box closed");
 					Uia.Press(c);
@@ -1554,6 +1559,53 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	}
 
 	static string Trim(string a_s) => a_s.Length > 200 ? a_s[..200] + " ..." : a_s;
+
+	// Mod Organizer starts a tool that lies in a mod where the game sees it: in Data, which only its virtual folder shows there (its
+	// source, 2.5.2: adjustForVirtualized). Wine opens the folder a program starts in before that program is under the virtual one,
+	// finds none, and starts it in Windows' own folder (seen with Nemesis, which then found none of its files; Linux guides
+	// have players make such folders by hand). So the folder is made for real, empty, and goes again with the run.
+	// a_folder: the folder the tool is set to start in
+	readonly List<string> _startFolders = [];
+
+	public static string? StartFolderIn(string a_mods, string a_data, string? a_folder)
+	{
+		if (string.IsNullOrWhiteSpace(a_folder) || !Files.IsUnder(a_folder, a_mods)) {
+			return null;
+		}
+		var parts = Path.GetRelativePath(a_mods, a_folder).Split('\\', StringSplitOptions.RemoveEmptyEntries);
+		return parts.Length > 1 ? Path.Combine([a_data, .. parts[1..]]) : null;
+	}
+
+	void MakeStartFolder(string? a_folder)
+	{
+		if (!Wine.Here || StartFolderIn(Mo2.ModsDir, Path.Combine(Mo2.GameDir, "Data"), a_folder) is not { } real) {
+			return;
+		}
+		try {
+			var missing = new Stack<string>();
+			for (var at = real; !Directory.Exists(at); at = Path.GetDirectoryName(at)!) {
+				missing.Push(at);
+			}
+			while (missing.TryPop(out var dir)) {
+				Directory.CreateDirectory(dir);
+				_startFolders.Add(dir);
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			_log.Warn($"the folder the tool starts in could not be made in the game's Data ({e.Message}) - it may not find its own files");
+		}
+	}
+
+	// (deepest first; one that holds anything by now is not this program's to take away)
+	void RemoveStartFolders()
+	{
+		foreach (var dir in _startFolders.AsEnumerable().Reverse()) {
+			try {
+				Directory.Delete(dir);
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			}
+		}
+		_startFolders.Clear();
+	}
 
 	// run one of MO2's executables through the running instance; returns the tool's process once it exists
 	public Process RunExecutable(string a_title, string a_image, string? a_args, CancellationToken a_ct, TimeSpan? a_startTimeout = null)
@@ -1591,6 +1643,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			throw new StepFailedException($"{a_image} is already running (process {string.Join(", ", old)}) - close it first");
 		}
 		_log.Detail($"running {a_title} through Mod Organizer{(string.IsNullOrEmpty(a_args) ? "" : " with " + a_args)}");
+		MakeStartFolder(a_byPath ? Path.GetDirectoryName(a_title) : Mo2.Executable(a_title) is { } entry ?
+			string.IsNullOrWhiteSpace(entry.WorkingDirectory) ? Path.GetDirectoryName(entry.Binary) : entry.WorkingDirectory : null);
 		var cmd = $"{Quote(Mo2.Exe)}{Instance} -p {Told(ProfileName)} run {(a_byPath ? "" : "-e ")}{Told(a_title)}" + (string.IsNullOrEmpty(a_args) ? "" : $" -a {Told(a_args)}");
 		var logAt = LogLength();
 		var asked = DateTime.Now;
