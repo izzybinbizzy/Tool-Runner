@@ -56,14 +56,14 @@ jobs:
           "### Tool Runner.exe: $([math]::Round($exe.Length / 1KB)) KB" >> $env:GITHUB_STEP_SUMMARY
 
   # On request: the finished program against the real Mod Organizer, PGPatcher and Pandora ("tools"), Synthesis and Root Builder each on its
-  # own, with a made-up game and mods (Runner.Tests/Live.cs)
+  # own, and an instance of an installed Mod Organizer, with a made-up game and mods (Runner.Tests/Live.cs)
   live:
     if: ${{ inputs.live }}
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        part: [tools, synthesis, rootbuilder]
+        part: [tools, synthesis, rootbuilder, installed]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -99,6 +99,8 @@ jobs:
           $live = Join-Path (Split-Path $env:GITHUB_WORKSPACE) live
           if ('${{ matrix.part }}' -eq 'synthesis') {
             dotnet run --project src/Runner.Tests -c Release --no-build -- -livesynthesis "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\Synthesis"
+          } elseif ('${{ matrix.part }}' -eq 'installed') {
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -liveinstalled "$live\MO2" "$live\Tool Runner\Tool Runner.exe"
           } elseif ('${{ matrix.part }}' -eq 'rootbuilder') {
             dotnet run --project src/Runner.Tests -c Release --no-build -- -liverootbuilder "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\RB"
           } else {
