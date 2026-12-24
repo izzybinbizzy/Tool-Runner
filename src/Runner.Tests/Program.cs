@@ -7927,6 +7927,25 @@ public static partial class Program
 		Equal("Vortex open", ToolRunner.App.WindowWords.Word("Mod Organizer open", true), "a text of no sentence of its own has the name put in");
 	}
 
+	// the engine's own messages: what is not true of Vortex is said another way, and each still finds its advice
+	static void T_VortexMessagesKeepTheirAdvice()
+	{
+		foreach (var (mo2, vortex) in new[] {
+			("Mod Organizer has no executable called \"xLODGen\" (Executables list)", "Vortex's dashboard has no tool called \"xLODGen\""),
+			("Faster Archives' window is left open - choose Cancel in it, or let it finish; Mod Organizer closes once that window has", "Faster Archives' window is left open - choose Cancel in it, or let it finish; the run goes on once that window has closed"),
+			("Synthesis still wants a build inside Mod Organizer: 1 error", "Synthesis still wants a build: 1 error"),
+		}) {
+			Equal(vortex, Vortex.Words(mo2), "said of Vortex");
+		}
+		foreach (var part in RunnerErrors.All.SelectMany(e => e.Any)) {
+			var said = Vortex.Words(part);
+			Equal(RunnerErrors.Find(part)?.Code, RunnerErrors.Find(said)?.Code, $"the advice for \"{said}\"");
+		}
+		foreach (var text in RunnerErrors.All.SelectMany(e => new[] { e.What, e.Todo }).Select(Vortex.Words)) {
+			Check(!new[] { "Vortex's Executables", "gears button", "left pane", "last row of the mod list", "F5 in Vortex", "Vortex's overwrite" }.Any(w => text.Contains(w, StringComparison.Ordinal)), text);
+		}
+	}
+
 	static void T_VortexWordsLeavePathsAlone()
 	{
 		Equal("close Vortex first (Vortex's list, Vortex.exe)", Vortex.Words("close Mod Organizer first (MO2's list, ModOrganizer.exe)"), "the words");

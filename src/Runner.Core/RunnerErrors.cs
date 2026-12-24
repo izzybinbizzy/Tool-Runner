@@ -260,8 +260,6 @@ public static class RunnerErrors
 			"Press Add to Vortex in New setup, restart Vortex, open it on Skyrim Special Edition and pick the profile the message names. Then press Check (F5)."),
 		E("TR-446", "Vortex refused|Vortex gave no answer for|Vortex was closed while the run|Vortex did not switch", "Vortex did not carry out what the run asked of it (a mod or plugin switched, a deploy). It may show a question of its own that waits for an answer, or its deploy stopped on a file another program holds.",
 			"Look at Vortex: answer its question or its notice, deploy once by hand, then run again from this step."),
-		E("TR-447", "could not be joined to Vortex's mods", "Some tools look for the mods inside one folder. Tool Runner makes a link there to Vortex's mod staging folder, and Windows did not make it: the staging folder is on a network drive, or a real folder already has that name.",
-			"Move or remove the folder the message names if it is a real one, keep Vortex's mod staging folder on a drive of this PC (the Mods tab of Vortex's settings), then run again from this step."),
 		E("TR-438", "the disk is full", "A disk ran out of room while the program or a tool wrote to it.",
 			"Make room on the disk the message names, then go on where it stopped: run again from this step, or press the same button once more."),
 		E("TR-433", "no Generate button|worldspace list|worldspace ticks|no Start button|its last question has no|no usable|did not appear|closed before|closed when|window closed|did not start working when|did not start its patchers",
@@ -283,7 +281,7 @@ public static class RunnerErrors
 
 		// ---- what a tool itself said (last of all: any closer entry above goes first, and so does the tool's own documented
 		// meaning - Explain.For)
-		E(ToolsOwnWords, "reported an error|asks a question this step does not answer|refused to run|could not build its patchers|logged errors|showed a box this step does not know|still wants a build inside Mod Organizer|" +
+		E(ToolsOwnWords, "reported an error|asks a question this step does not answer|refused to run|could not build its patchers|logged errors|showed a box this step does not know|still wants a build|" +
 			"stopped while it was loading|ACMOS did not finish|ACMOS: |PGPatcher: |Pandora: |Nemesis: |Synthesis: |TexGen: |DynDOLOD: ", "The tool itself reported a problem, or asked something the step cannot answer.",
 			"The message holds the tool's words. Run the tool once by hand through Mod Organizer to see it in full, and look it up on the tool's Mod Page (right-click the step). " +
 			"A question it asks every time: answer it once in the tool's window (Tools, on the left of the window), then run again from this step."),
@@ -293,7 +291,7 @@ public static class RunnerErrors
 	// exit code"), so only the runner's words up to the first of them choose the entry
 	static readonly string[] ToolSaid = [
 		" reported an error: ", " logged errors: ", " asks a question this step does not answer: ", " refused to run: ",
-		" still wants a build inside Mod Organizer: ", " shows a box this step does not answer: ", "Its window shows: ",
+		" still wants a build inside Mod Organizer: ", " still wants a build: ", " shows a box this step does not answer: ", "Its window shows: ",
 		" its box stays open after OK: ", " shows a Windows box this step does not answer: ", " shows a box this run does not know - ",
 	];
 
@@ -309,7 +307,7 @@ public static class RunnerErrors
 		}
 		Entry? Said(string a_words) => All.FirstOrDefault(e => e.Any.Any(a => a_words.Contains(a, StringComparison.OrdinalIgnoreCase)));
 		// (a message in a Vortex player's words is found by the words it was written in)
-		return Said(ours) ?? Said(ours.Replace("Vortex", "Mod Organizer", StringComparison.Ordinal));
+		return Said(ours) ?? Said(Vortex.AsWritten(ours)) ?? Said(ours.Replace("Vortex", "Mod Organizer", StringComparison.Ordinal)) ?? Said(ours.Replace("Vortex", "MO2", StringComparison.Ordinal));
 	}
 }
 

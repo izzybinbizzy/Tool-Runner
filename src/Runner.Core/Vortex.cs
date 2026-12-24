@@ -52,7 +52,37 @@ public sealed partial class Vortex
 
 	// a message of this program about the mod manager, for a player whose mod manager is Vortex
 	// (a folder or file of that name in a path stays as it is)
-	public static string Words(string a_text) => a_text.Contains("ModOrganizer.exe", StringComparison.Ordinal) || a_text.Contains("Mod Organizer", StringComparison.Ordinal) || a_text.Contains("MO2", StringComparison.Ordinal)
+	// what is not true of Vortex with its name alone put in (the window's own sentences: WindowWords.OnVortex)
+	static readonly (string Mo2, string Said)[] Sentences = [
+		("Mod Organizer has no executable called", "Vortex's dashboard has no tool called"),
+		("\" (Executables list)", "\""),
+		("no Mod Organizer executable is set for this step", "no tool of Vortex's dashboard is set for this step"),
+		("Mod Organizer's executable \"", "Vortex's tool \""),
+		("in Mod Organizer (the gears button > Executables)", "on Vortex's dashboard"),
+		("Mod Organizer's Executables entries", "the tools on Vortex's dashboard"),
+		("Mod Organizer's program and its instance folder", "Vortex's program and its data folder"),
+		("Press F5 in Mod Organizer so it lists that mod again (or put the mod back in its mods folder)", "Restart Vortex so it lists that mod again (or install the mod again)"),
+		("Open Mod Organizer and let it find the game again (it asks at its start when the folder is gone), close it, then", "Open Vortex and let it find the game again on its Games page, then"),
+		("Mod Organizer cannot start cleanly beside it", "a second one cannot start cleanly beside it"),
+		("Mod Organizer closes once that window has", "the run goes on once that window has closed"),
+		("so that Mod Organizer can close", "so that the run can go on"),
+		("administrator - Mod Organizer, every tool", "administrator - every tool"),
+		("building its patchers outside Mod Organizer first", "building its patchers first"),
+		("wants a build inside Mod Organizer", "wants a build"),
+		("the one LOWER in Mod Organizer's left pane (higher priority) wins wherever their files overlap, so the two can mix or hide the new output. Untick it",
+			"the new output wins wherever their files overlap unless a rule in Vortex says otherwise, and what only the other one holds stays in the game, so the two can mix. Switch it off"),
+		("In Mod Organizer, open the overwrite folder (the last row of the mod list) and create a mod from it, or delete the behaviour files in it", "Open that folder and move the behaviour files out of it, or delete them"),
+		("in Mod Organizer, move them out of overwrite into a separate mod (or delete them)", "move them out of that folder (or delete them)"),
+		("Mod Organizer's overwrite folder", "Tool Runner's overwrite folder (tool runner\\overwrite in Vortex's data folder)"),
+	];
+
+	public static string Words(string a_text) => Named(!a_text.Contains("Mod Organizer", StringComparison.Ordinal) ? a_text :
+		Sentences.Aggregate(a_text, (t, s) => t.Replace(s.Mo2, s.Said, StringComparison.Ordinal)));
+
+	// ... and back, for what is looked up by the words it was written in
+	public static string AsWritten(string a_text) => Sentences.Aggregate(a_text, (t, s) => t.Replace(s.Said, s.Mo2, StringComparison.Ordinal)).Replace("Vortex", "Mod Organizer", StringComparison.Ordinal);
+
+	static string Named(string a_text) => a_text.Contains("ModOrganizer.exe", StringComparison.Ordinal) || a_text.Contains("Mod Organizer", StringComparison.Ordinal) || a_text.Contains("MO2", StringComparison.Ordinal)
 		? InText().Replace(a_text, m => m.Value != "ModOrganizer.exe" ? "Vortex" : a_text.Contains(Program, StringComparison.Ordinal) ? m.Value : Program)
 			.Replace("Vortex's Executables list", "Vortex's dashboard", StringComparison.Ordinal) : a_text;
 
