@@ -906,7 +906,7 @@ public static partial class Procs
 	// the same without its ".exe" (null when gone) - the name a program is known by
 	public static string? Name(int a_pid) => Image(a_pid) is { Length: > 0 } image ? Bare(image).ToString() : null;
 
-	const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000, SYNCHRONIZE = 0x00100000;
+	const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000, PROCESS_VM_READ = 0x0010, SYNCHRONIZE = 0x00100000;
 
 	[LibraryImport("kernel32.dll", SetLastError = true)]
 	private static partial nint OpenProcess(uint a_access, [MarshalAs(UnmanagedType.Bool)] bool a_inherit, uint a_pid);
@@ -956,12 +956,46 @@ public static partial class Procs
 			var room = new byte[16 + 2 * 32768];
 			fixed (byte* at = room) {
 				return NtQueryInformationProcess(h, ProcessCommandLineInformation, at, (uint)room.Length, out _) == 0 ?
-					new string(*(char**)(at + 8), 0, *(ushort*)at / 2) : null;
+					new string(*(char**)(at + 8), 0, *(ushort*)at / 2) :
+					Wine.Here ? CommandLineInside(a_pid) : null;
 			}
 		} finally {
 			CloseHandle(h);
 		}
 	}
+
+	// Wine has no answer to that question (seen in Wine 9): there it is read where the program itself finds it, by the way every
+	// 64-bit Windows keeps - the process block, its start parameters, the command line in them. Never done on Windows, where no
+	// program's memory is anyone's to read
+	static unsafe string? CommandLineInside(int a_pid)
+	{
+		const int ProcessBasicInformation = 0, BlockAt = 8, ParametersAt = 0x20, CommandLineAt = 0x70;
+		var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, false, (uint)a_pid);
+		if (h == 0) {
+			return null;
+		}
+		try {
+			var basic = stackalloc byte[48];
+			if (NtQueryInformationProcess(h, ProcessBasicInformation, basic, 48, out _) != 0 || *(nint*)(basic + BlockAt) is var block && block == 0) {
+				return null;
+			}
+			nint parameters;
+			var text = stackalloc byte[16];
+			if (!ReadProcessMemory(h, block + ParametersAt, &parameters, 8, out _) || parameters == 0 || !ReadProcessMemory(h, parameters + CommandLineAt, text, 16, out _)) {
+				return null;
+			}
+			var line = new char[*(ushort*)text / 2];
+			fixed (char* to = line) {
+				return line.Length == 0 || ReadProcessMemory(h, *(nint*)(text + 8), to, (nuint)(line.Length * 2), out _) ? new string(line) : null;
+			}
+		} finally {
+			CloseHandle(h);
+		}
+	}
+
+	[LibraryImport("kernel32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static unsafe partial bool ReadProcessMemory(nint a_process, nint a_from, void* a_to, nuint a_size, out nuint a_read);
 
 	[LibraryImport("ntdll.dll")]
 	private static unsafe partial int NtQueryInformationProcess(nint a_process, int a_class, void* a_out, uint a_size, out uint a_needed);
