@@ -12453,6 +12453,14 @@ public static partial class Program
 			Equal($"check --setup {Path.Combine(dir, "Allowed.json")} --json", ran[^1].Args, "through the program's own command, with its JSON");
 			Call("dry_run", new JsonObject { ["setup"] = "Allowed", ["from"] = "texgen" });
 			Equal($"dryrun --setup {Path.Combine(dir, "Allowed.json")} --from texgen --json", ran[^1].Args, "a step to begin at goes with it");
+			Call("dry_run", new JsonObject { ["setup"] = "Allowed", ["only"] = "DynDOLOD" });
+			Equal($"dryrun --setup {Path.Combine(dir, "Allowed.json")} --only dyndolod --json", ran[^1].Args, "a step by the name the window shows, as its description promises");
+			foreach (var t in Ask("tools/list")?["result"]?["tools"]?.AsArray() ?? []) {
+				var changes = t?["name"]?.GetValue<string>() is "start_run" or "retry" or "stop";
+				Check(t?["annotations"]?["readOnlyHint"]?.GetValue<bool>() == !changes && t?["annotations"]?["destructiveHint"]?.GetValue<bool>() == changes, "what only looks and what changes something is told: " + t?["name"]);
+			}
+			Equal(-32600, ToolRunner.App.Mcp.Answer(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 5 }, dir, Fake)?["error"]?["code"]?.GetValue<int>(), "a message with no method");
+			Check(ToolRunner.App.Mcp.StartAnswerWait + TimeSpan.FromSeconds(10) < TimeSpan.FromSeconds(60), "an answer comes before the usual client gives the request up");
 			var ranBefore = ran.Count;
 			var noStep = Call("dry_run", new JsonObject { ["setup"] = "Allowed", ["only"] = "pgpatcher" });
 			Check(Failed(noStep) && Text(noStep).Contains("no step", StringComparison.Ordinal) && ran.Count == ranBefore, "a step the setup does not have runs nothing, said in words: " + Text(noStep));
@@ -16276,6 +16284,9 @@ public static partial class Program
 		Equal("--setup is given twice", Not("run", "--setup", "a.json", "--setup", "b.json"), "one setup per run");
 		Equal<string?>(null, Not("run", "--setup", @"D:\My Setups\x.json", "--only", "addon:My Tool", "--json"), "what the window itself starts a run with");
 		Equal<string?>(null, Not("run", "--setup", "x.json", "--from", "texgen", "--until", "dyndolod"), "a run from one step to another");
+		foreach (var other in new[] { "--from", "--until" }) {
+			Equal("--only runs one step: it does not go with --from or --until", Not("run", "--setup", "x.json", other, "texgen", "--only", "dyndolod"), "one step, and a stretch of them");
+		}
 		Equal<string?>(null, Not("tools", "--mo2", "ModOrganizer.exe", "--instance", "D:\\MO2", "--add", "--json"), "every option of a command at once");
 		Equal<string?>(null, Not("status"), "a command alone");
 		Equal<string?>(null, Not("addon-check", "my addon.json"), "the one command that takes a word of its own");
@@ -16824,6 +16835,9 @@ public static partial class Program
 		// the nearer entry wins where two share words
 		Equal("TR-407", RunnerErrors.Find("Steam did not start within 3 minutes - start it, then start the run again")?.Code, "Steam's own, not the tool start's");
 		Equal("TR-406", RunnerErrors.Find("DynDOLOD did not start within 3 minutes")?.Code, "a tool that did not come up");
+		Equal("TR-406", RunnerErrors.Find(Mo2Control.NotStarted("\"D:\\Tools\\Synthesis.exe\"") + " (code 9)")?.Code, "a tool Windows does not start");
+		Equal("TR-451", RunnerErrors.Find(Mo2Control.NotStarted("\"D:\\MO2\\ModOrganizer.exe\" -p Test moshortcut://:TexGen") + $" ({Mo2Control.StartCode(8)})")?.Code, "Mod Organizer itself: never \"start it through Mod Organizer\"");
+		Equal("TR-452", RunnerErrors.Find(Mo2Control.NotStarted("\"D:\\MO2\\ModOrganizer.exe\"") + " (its management service did not answer within 2 minutes)")?.Code, "Windows' own service, never the program it was to start");
 		Equal("TR-116", RunnerErrors.Find("could not start: prepare.cmd")?.Code, "a setup's own command");
 		Equal("TR-111", RunnerErrors.Find("Mod Organizer's program is not set")?.Code, "the setup's folder, not a step's setting");
 		Equal("TR-410", RunnerErrors.Find("the step's setting \"executable\" is not set")?.Code, "a step's setting");

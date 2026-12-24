@@ -98,15 +98,16 @@ Tested under Wine 9 with the offline tests and with stand-ins for the tools. The
 `--setup <file>` takes a setup by its name (`--setup "My Setup"`) or by its file.
 
 ```
-"Tool Runner.exe" run --setup <file> [--only <step> | --from <step> | --until <step>]
+"Tool Runner.exe" run --setup <file> [--only <step> | [--from <step>] [--until <step>]]
 "Tool Runner.exe" retry --setup <file>
 "Tool Runner.exe" check --setup <file>
-"Tool Runner.exe" preview --setup <file> [--only <step> | --from <step> | --until <step>]
-"Tool Runner.exe" dryrun --setup <file> [--only <step> | --from <step> | --until <step>]
+"Tool Runner.exe" preview --setup <file> [--only <step> | [--from <step>] [--until <step>]]
+"Tool Runner.exe" dryrun --setup <file> [--only <step> | [--from <step>] [--until <step>]]
 "Tool Runner.exe" status [--setup <file>]
 "Tool Runner.exe" restore [--setup <file>] [--late-start-settled]
 "Tool Runner.exe" undo --setup <file>
 "Tool Runner.exe" stop | stop-after
+"Tool Runner.exe" help | version
 ```
 
 `--json` after `run`, `retry`, `check`, `preview`, `dryrun`, `status`, `catalog`, `changes` or `tools` prints one JSON object for a script to read. `--late-start-settled` after `restore` says that a Mod Organizer start Windows never answered has settled (the window asks this too). The wiki lists every command.

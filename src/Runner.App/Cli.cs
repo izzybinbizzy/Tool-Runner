@@ -98,6 +98,10 @@ public static class Cli
 				return $"\"{a}\" is not expected there - what an option names goes right after the option, and a name or a path with a blank in it goes in quotes";
 			}
 		}
+		// (the one step alone was run, and the other option passed over without a word)
+		if (given.Contains("--only") && (given.Contains("--from") || given.Contains("--until"))) {
+			return "--only runs one step: it does not go with --from or --until";
+		}
 		return null;
 	}
 
@@ -167,7 +171,8 @@ public static class Cli
 				"tools" => ToolsCmd(a_args),
 				"addon-check" => AddOnCheckCmd(a_args),
 				"share" => ShareCmd(a_args),
-				"--help" or "-h" or "/?" => Help(),
+				"--help" or "-h" or "/?" or "help" => Help(),
+				"--version" or "version" => Version(),
 				_ => Unknown(a_args),
 			};
 		} catch (ArgumentException e) {
@@ -219,7 +224,17 @@ public static class Cli
 	static int Help()
 	{
 		Console.WriteLine("Tool Runner - run | retry | check | preview | dryrun | status | catalog | lod | restore | undo | stop | stop-after | changes | import | bugreport | share | tools | addon-check | mcp");
-		Console.WriteLine("  --json after run, retry, check, preview, dryrun, status, catalog, changes or tools prints one JSON object (see the readme)");
+		foreach (var (command, takes) in Takes.Where(t => t.Value.Named.Length + t.Value.Switches.Length + t.Value.Words > 0)) {
+			var options = takes.Named.Select(n => $"{n} <{n[2..] switch { "only" or "from" or "until" or "step" => "step", "setup" => "name or file", "run" or "instance" => "folder", "name" => "name", _ => "file" }}>");
+			Console.WriteLine($"  {command} {string.Join(" ", (takes.Words > 0 ? options.Append("<file>") : options).Concat(takes.Switches))}");
+		}
+		Console.WriteLine("  --json prints one JSON object. What each command does and the exit codes: https://github.com/izzybinbizzy/Tool-Runner/wiki");
+		return 0;
+	}
+
+	static int Version()
+	{
+		Console.WriteLine($"{Brand.Name} {MainWindow.AppVersion}");
 		return 0;
 	}
 
@@ -410,6 +425,11 @@ public static class Cli
 	static int StatusCmd(string[] a_args)
 	{
 		var s = RunStatus.Take(AppPaths.Data, Opt(a_args, "--setup") is { } f ? SetupNamed(f, AppPaths.Setups) : null);
+		// (a setup that is gone and still has its runs is answered; a slip in its name read as "no run yet")
+		if (Opt(a_args, "--setup") is { } typed && s is { Run: null, Interrupted: null, Last: null } && !File.Exists(SetupNamed(typed, AppPaths.Setups))) {
+			SetupArg(a_args);
+			throw new ArgumentException($"there is no setup file {typed}");
+		}
 		var exit = s.Run != null ? 5 : s.Interrupted != null ? 1 : 0;
 		if (Json(a_args)) {
 			return Print(Reports.Status(s, MainWindow.AppVersion), exit);

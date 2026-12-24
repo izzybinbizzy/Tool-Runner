@@ -19,6 +19,20 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	// (a WMI start cannot reach a hidden desktop: its WinstationDesktop setting was ignored and the window opened on the player's
 	// screen - measured; a hidden start goes through HiddenDesktop.Start, which watches for exactly that)
+	// what Windows' management service answers for a start that was none (Win32_Process.Create), in words
+	public static string StartCode(uint a_code) => a_code switch {
+		2 => "access denied - an antivirus program or Windows' own protection may have stopped it",
+		3 => "this Windows user may not start it",
+		8 => "Windows gives no reason - the program's file may be damaged, or be blocked",
+		9 => "the program or its folder is not there",
+		21 => "Windows refused how it was asked",
+		_ => $"code {a_code}",
+	};
+
+	// (Mod Organizer is said by its name: what to do about it is not what helps with a tool)
+	public static string NotStarted(string a_commandLine) =>
+		a_commandLine.Contains(@"\ModOrganizer.exe", StringComparison.OrdinalIgnoreCase) ? "Windows could not start Mod Organizer: " + a_commandLine : "Windows could not start " + a_commandLine;
+
 	public static int StartDetached(string a_commandLine, string a_cwd) => StartDetached(a_commandLine, a_cwd, ShowNoActivate);
 
 	// Windows' SW_SHOWNOACTIVATE: the window shows, but never takes the front from what the player is doing
@@ -85,7 +99,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				var answer = Keep(Ask(process, "ExecMethod_", "Create", asked));
 				var rc = Convert.ToUInt32(Ask(Property(answer, "ReturnValue"), "Value"), InvariantCulture);
 				if (rc != 0) {
-					throw new InvalidOperationException($"code {rc}");
+					throw new InvalidOperationException(StartCode(rc));
 				}
 				var started = Convert.ToInt32(Ask(Property(answer, "ProcessId"), "Value"), InvariantCulture);
 				if (started == 0) {
@@ -127,14 +141,14 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				abandoned = !finished && pid == 0;
 			}
 			if (abandoned) {
-				throw new StartUnansweredException($"Windows could not start {a_commandLine} (its management service did not answer within {StartAnswer.TotalMinutes:0} minutes)", late.Task);
+				throw new StartUnansweredException(NotStarted(a_commandLine) + $" (its management service did not answer within {StartAnswer.TotalMinutes:0} minutes)", late.Task);
 			}
 		}
 		if (pid != 0) {
 			return pid;
 		}
 		if (failed != null) {
-			throw new InvalidOperationException($"Windows could not start {a_commandLine} ({failed.Message})", failed);
+			throw new InvalidOperationException($"{NotStarted(a_commandLine)} ({failed.Message})", failed);
 		}
 		return pid;
 	}

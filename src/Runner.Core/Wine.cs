@@ -63,7 +63,7 @@ public static partial class Wine
 		// (CreateProcessW may write into the command line: a writable, zero-ended buffer)
 		if (!CreateProcessW(null, (a_commandLine + "\0").ToCharArray(), 0, 0, false, CREATE_NEW_CONSOLE | CREATE_UNICODE_ENVIRONMENT, 0, a_cwd, ref si, out var pi)) {
 			var code = Marshal.GetLastWin32Error();
-			throw new InvalidOperationException($"Windows could not start {a_commandLine} (code {code}: {new Win32Exception(code).Message})");
+			throw new InvalidOperationException($"{Mo2Control.NotStarted(a_commandLine)} (code {code}: {new Win32Exception(code).Message.Replace("%1", "it", StringComparison.Ordinal)})");
 		}
 		CloseHandle(pi.hThread);
 		CloseHandle(pi.hProcess);

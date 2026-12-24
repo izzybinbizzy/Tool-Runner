@@ -18,17 +18,17 @@ public static class Mcp
 	// same in each). An app that asks for another one is answered with the newest, and decides
 	public static readonly IReadOnlyList<string> Protocols = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
-	sealed record Tool(string Name, string About, string Command, bool NeedsSetup, bool Steps = false, bool Starts = false);
+	sealed record Tool(string Name, string About, string Command, bool NeedsSetup, bool Steps = false, bool Starts = false, bool Changes = false);
 
 	static readonly Tool[] Tools = [
 		new("list_setups", "The setups of this Tool Runner, and whether each allows an AI assistant.", "", false),
 		new("check", "The checks a run starts with, for one setup: what would stop it, and what to do about it.", "check", true),
 		new("dry_run", "Everything a run of the setup would meet and do, with nothing started and nothing written.", "dryrun", true, Steps: true),
 		new("preview", "What a run of the setup would do, step by step, and how long it usually takes.", "preview", true, Steps: true),
-		new("start_run", "Starts a run of the setup and returns at once; the run goes on by itself. Follow it with status.", "run", true, Steps: true, Starts: true),
-		new("retry", "Starts the setup's last run again from the step that did not finish, and returns at once.", "retry", true, Starts: true),
+		new("start_run", "Starts a run of the setup and returns at once; the run goes on by itself. Follow it with status.", "run", true, Steps: true, Starts: true, Changes: true),
+		new("retry", "Starts the setup's last run again from the step that did not finish, and returns at once.", "retry", true, Starts: true, Changes: true),
 		new("status", "What is going right now - the run of any setup, its step - and how the last run ended.", "status", false),
-		new("stop", "Asks the running run to stop; everything it changed is put back.", "stop", false),
+		new("stop", "Asks the running run to stop; everything it changed is put back.", "stop", false, Changes: true),
 		new("changes", "What changed in Mod Organizer, newest first.", "changes", true),
 		new("catalog", "Every refusal and failure of the program: its code, what it means and what to do.", "catalog", false),
 	];
@@ -99,7 +99,9 @@ public static class Mcp
 	static JsonObject Request(JsonNode a_id, JsonObject a_msg, string a_setups, Func<string[], bool, (string Output, int Exit)> a_run)
 	{
 		var id = a_id;
-		var method = a_msg["method"]?.GetValue<string>() ?? "";
+		if (a_msg["method"]?.GetValue<string>() is not { } method) {
+			return Error(id, -32600, "the message names no method");
+		}
 		switch (method) {
 			case "initialize":
 				return Result(id, new JsonObject {
@@ -140,7 +142,9 @@ public static class Mcp
 			}
 		}
 		return new JsonObject { ["name"] = a_tool.Name, ["description"] = a_tool.About,
-			["inputSchema"] = new JsonObject { ["type"] = "object", ["properties"] = props, ["required"] = required } };
+			["inputSchema"] = new JsonObject { ["type"] = "object", ["properties"] = props, ["required"] = required },
+			// (what an app asks the player about before it calls one: a look goes through, a run or a stop is asked for)
+			["annotations"] = new JsonObject { ["readOnlyHint"] = !a_tool.Changes, ["destructiveHint"] = a_tool.Changes, ["openWorldHint"] = false } };
 	}
 
 	// the setups, by name: a setup is a JSON file of the Setups folder
@@ -204,10 +208,12 @@ public static class Mcp
 				if (a_args[k]?.GetValue<string>() is { Length: > 0 } v) {
 					// (only a step of that setup goes on to the command line: anything else is answered here, in words)
 					keys ??= StepKeys(file);
-					if (!keys.Contains(v, StringComparer.Ordinal)) {
-						return ($"The setup \"{name}\" has no step \"{v}\" - preview names its steps.", true);
+					// (by its key or by the name the window shows, as the command line takes it; the key goes on)
+					var key = keys.FirstOrDefault(x => x.Equals(v, StringComparison.OrdinalIgnoreCase)) ?? keys.FirstOrDefault(x => StepCatalog.Name(x).Equals(v, StringComparison.OrdinalIgnoreCase));
+					if (key == null) {
+						return ($"The setup \"{name}\" has no step \"{v}\" - its steps: {string.Join(", ", keys)}.", true);
 					}
-					cmd.AddRange(["--" + k, v]);
+					cmd.AddRange(["--" + k, key]);
 				}
 			}
 		}
@@ -246,8 +252,10 @@ public static class Mcp
 		return RunStatus.Take(data).Run is { } run ? (run.SetupName, run.SetupFile, run.Folder) : null;
 	}
 
-	// how long a started run's checks may take before the answer says they are still going
-	public static readonly TimeSpan StartAnswerWait = TimeSpan.FromMinutes(2);
+	// How long a started run's checks may take before the answer says they are still going. Under a minute with the ten seconds the
+	// wait after a late start has at least: the usual client gives a request up after 60 seconds, and an assistant that heard nothing
+	// would start the run once more
+	public static readonly TimeSpan StartAnswerWait = TimeSpan.FromSeconds(45);
 
 	static (string Output, int Exit) StartAnswer(int a_pid, DateTime a_since, TimeSpan a_wait)
 	{
@@ -259,7 +267,7 @@ public static class Mcp
 		}
 		using (started) {
 			var until = Environment.TickCount64 + (long)a_wait.TotalMilliseconds;
-			// (asked twice a second for up to two minutes: a record is parsed again only when its file changed)
+			// (asked twice a second: a record is parsed again only when its file changed)
 			var runs = new JournalCache(AppPaths.Runs);
 			while (true) {
 				if (runs.Read().FirstOrDefault(j => j.Live && j.OwnerAlive) is { } run && run.Pid == a_pid) {
