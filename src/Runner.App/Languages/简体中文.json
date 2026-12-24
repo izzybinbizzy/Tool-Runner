@@ -1,5 +1,5 @@
 {
-  " + {0} step(s) never timed": " + {0} 个从未计时的步骤",
+  " + steps never timed: {0}": " + {0} 个从未计时的步骤",
   " - in this setup": " - 已在此方案中",
   " - no Nexus page recorded": " - 未记录 Nexus 页面",
   " It is in Mod Organizer.": " 它已在 Mod Organizer 中。",
@@ -403,7 +403,7 @@
   "Press Check (F5). Every tool and setting is looked at, and whatever would stop a run is named with what to do about it.": "点击“检查”（F5）。会查看每个工具和每项设置，任何会阻止运行的问题都会连同处理方法一起列出。",
   "Press Dry run to see what a run would switch off, what it would build and the room it needs on disk. Nothing is started and nothing is changed.": "点击“试运行”，查看一次运行会关闭什么、会生成什么，以及它在磁盘上需要的空间。不会启动任何内容，也不会更改任何内容。",
   "Press New setup and pick your Mod Organizer and the profile you play. Its steps are found from Mod Organizer's Executables list, and Find my tools names any tool that is missing.": "点击“新方案”，选择你的 Mod Organizer 和你游玩的配置文件。它的步骤会从 Mod Organizer 的可执行程序列表中找出，而“查找我的工具”会指出缺少的工具。",
-  "Press START to run the {0} step(s) that will run{1}. Press Check (F5) first to see that every tool is found.": "点击“开始”运行将要执行的 {0} 个步骤{1}。请先点击“检查”（F5），确认每个工具都能找到。",
+  "Steps to run: {0}{1}. Press Check (F5) first to see that every tool is found, then START.": "要执行的步骤：{0}{1}。请先点击“检查”（F5），确认每个工具都能找到，然后点击“开始”。",
   "Press START. Before a setup's first run it lists your tools, each to set up once (Tools, at the top, any time later). Then leave the PC to it: the tools run in order, each output is switched on as it is built, and your profile is put back when the run ends - after a Stop or a failure too.": "按开始。在配置第一次运行之前，会列出你的工具，每个只需设置一次（之后随时可通过顶部的“工具”）。然后把电脑交给它：工具按顺序运行，每个输出一生成就启用，运行结束时你的配置文件会恢复——停止或失败后也会。",
   "Profile": "配置文件",
   "Program": "程序",

@@ -1,5 +1,5 @@
 {
-  " + {0} step(s) never timed": " + {0} étape(s) jamais chronométrée(s)",
+  " + steps never timed: {0}": " + étapes jamais chronométrées : {0}",
   " - in this setup": " - dans cette configuration",
   " - no Nexus page recorded": " - aucune page Nexus enregistrée",
   " It is in Mod Organizer.": " Il est dans Mod Organizer.",
@@ -403,7 +403,7 @@
   "Press Check (F5). Every tool and setting is looked at, and whatever would stop a run is named with what to do about it.": "Appuyez sur Vérifier (F5). Chaque outil et chaque réglage est examiné, et tout ce qui arrêterait un traitement est nommé, avec ce qu'il faut faire.",
   "Press Dry run to see what a run would switch off, what it would build and the room it needs on disk. Nothing is started and nothing is changed.": "Appuyez sur Essai à blanc pour voir ce qu'un traitement désactiverait, ce qu'il construirait et la place qu'il lui faut sur le disque. Rien n'est lancé et rien n'est modifié.",
   "Press New setup and pick your Mod Organizer and the profile you play. Its steps are found from Mod Organizer's Executables list, and Find my tools names any tool that is missing.": "Appuyez sur Nouvelle configuration et choisissez votre Mod Organizer et le profil avec lequel vous jouez. Ses étapes sont trouvées dans la liste des exécutables de Mod Organizer, et « Trouver mes outils » nomme tout outil manquant.",
-  "Press START to run the {0} step(s) that will run{1}. Press Check (F5) first to see that every tool is found.": "Appuyez sur DÉMARRER pour lancer les {0} étape(s) qui s'exécuteront{1}. Appuyez d'abord sur Vérifier (F5) pour voir que chaque outil est trouvé.",
+  "Steps to run: {0}{1}. Press Check (F5) first to see that every tool is found, then START.": "Étapes à exécuter : {0}{1}. Appuyez d'abord sur Vérifier (F5) pour voir que chaque outil est trouvé, puis sur DÉMARRER.",
   "Press START. Before a setup's first run it lists your tools, each to set up once (Tools, at the top, any time later). Then leave the PC to it: the tools run in order, each output is switched on as it is built, and your profile is put back when the run ends - after a Stop or a failure too.": "Appuyez sur DÉMARRER. Avant le premier traitement d'une configuration, elle liste vos outils, chacun à configurer une fois (plus tard à tout moment via Outils, en haut). Laissez ensuite le PC faire : les outils s'exécutent dans l'ordre, chaque sortie est activée dès qu'elle est construite, et votre profil est remis en place à la fin du traitement – après un arrêt ou un échec aussi.",
   "Profile": "Profil",
   "Program": "Programme",

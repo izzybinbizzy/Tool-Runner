@@ -1,5 +1,5 @@
 {
-  " + {0} step(s) never timed": " + {0} etapa(s) nunca cronometrada(s)",
+  " + steps never timed: {0}": " + etapas nunca cronometradas: {0}",
   " - in this setup": " - nesta predefinição",
   " - no Nexus page recorded": " - nenhuma página do Nexus registrada",
   " It is in Mod Organizer.": " Ele está no Mod Organizer.",
@@ -403,7 +403,7 @@
   "Press Check (F5). Every tool and setting is looked at, and whatever would stop a run is named with what to do about it.": "Pressione Verificar (F5). Cada ferramenta e cada configuração é examinada, e o que impediria uma execução é apontado junto com o que fazer a respeito.",
   "Press Dry run to see what a run would switch off, what it would build and the room it needs on disk. Nothing is started and nothing is changed.": "Pressione Execução de teste para ver o que uma execução desativaria, o que ela geraria e o espaço de que precisa no disco. Nada é iniciado e nada é alterado.",
   "Press New setup and pick your Mod Organizer and the profile you play. Its steps are found from Mod Organizer's Executables list, and Find my tools names any tool that is missing.": "Pressione Nova predefinição e escolha o seu Mod Organizer e o perfil com que você joga. As etapas dela são obtidas da lista de executáveis do Mod Organizer, e \"Encontrar minhas ferramentas\" aponta qualquer ferramenta que esteja faltando.",
-  "Press START to run the {0} step(s) that will run{1}. Press Check (F5) first to see that every tool is found.": "Pressione INICIAR para executar a(s) {0} etapa(s) que serão executadas{1}. Pressione Verificar (F5) antes para ver se todas as ferramentas são encontradas.",
+  "Steps to run: {0}{1}. Press Check (F5) first to see that every tool is found, then START.": "Etapas a executar: {0}{1}. Pressione Verificar (F5) antes para ver se todas as ferramentas são encontradas e depois INICIAR.",
   "Press START. Before a setup's first run it lists your tools, each to set up once (Tools, at the top, any time later). Then leave the PC to it: the tools run in order, each output is switched on as it is built, and your profile is put back when the run ends - after a Stop or a failure too.": "Clique em INICIAR. Antes da primeira execução de uma configuração, ela lista suas ferramentas, cada uma para configurar uma vez (depois, a qualquer momento, em Ferramentas, no topo). Depois deixe o PC trabalhar: as ferramentas rodam em ordem, cada saída é ativada assim que é criada e seu perfil é restaurado quando a execução termina - também após uma parada ou falha.",
   "Profile": "Perfil",
   "Program": "Programa",

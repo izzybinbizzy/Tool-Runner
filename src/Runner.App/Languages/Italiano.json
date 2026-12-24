@@ -1,5 +1,5 @@
 {
-  " + {0} step(s) never timed": " + {0} passo/i mai cronometrato/i",
+  " + steps never timed: {0}": " + passi mai cronometrati: {0}",
   " - in this setup": " - in questa configurazione",
   " - no Nexus page recorded": " - nessuna pagina Nexus registrata",
   " It is in Mod Organizer.": " È in Mod Organizer.",
@@ -403,7 +403,7 @@
   "Press Check (F5). Every tool and setting is looked at, and whatever would stop a run is named with what to do about it.": "Premi Controlla (F5). Ogni strumento e ogni impostazione viene esaminato, e tutto ciò che fermerebbe un'esecuzione viene indicato insieme a cosa fare.",
   "Press Dry run to see what a run would switch off, what it would build and the room it needs on disk. Nothing is started and nothing is changed.": "Premi Prova a vuoto per vedere cosa un'esecuzione disattiverebbe, cosa creerebbe e lo spazio che le serve sul disco. Non viene avviato nulla e non viene cambiato nulla.",
   "Press New setup and pick your Mod Organizer and the profile you play. Its steps are found from Mod Organizer's Executables list, and Find my tools names any tool that is missing.": "Premi Nuova configurazione e scegli il tuo Mod Organizer e il profilo con cui giochi. I suoi passi vengono ricavati dall'elenco degli eseguibili di Mod Organizer, e «Trova i miei strumenti» indica ogni strumento mancante.",
-  "Press START to run the {0} step(s) that will run{1}. Press Check (F5) first to see that every tool is found.": "Premi AVVIA per eseguire i {0} passo/i che verranno eseguiti{1}. Premi prima Controlla (F5) per vedere che ogni strumento venga trovato.",
+  "Steps to run: {0}{1}. Press Check (F5) first to see that every tool is found, then START.": "Passi da eseguire: {0}{1}. Premi prima Controlla (F5) per vedere che ogni strumento venga trovato, poi AVVIA.",
   "Press START. Before a setup's first run it lists your tools, each to set up once (Tools, at the top, any time later). Then leave the PC to it: the tools run in order, each output is switched on as it is built, and your profile is put back when the run ends - after a Stop or a failure too.": "Premi AVVIA. Prima della prima esecuzione di una configurazione elenca i tuoi strumenti, ciascuno da configurare una volta (in seguito in qualsiasi momento da Strumenti, in alto). Poi lascia fare al PC: gli strumenti girano in ordine, ogni output viene attivato appena creato e il tuo profilo viene ripristinato a fine esecuzione - anche dopo uno stop o un errore.",
   "Profile": "Profilo",
   "Program": "Programma",

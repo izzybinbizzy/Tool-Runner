@@ -1,5 +1,5 @@
 {
-  " + {0} step(s) never timed": " + {0} krok(ów) bez zmierzonego czasu",
+  " + steps never timed: {0}": " + kroki bez zmierzonego czasu: {0}",
   " - in this setup": " - w tym zestawie",
   " - no Nexus page recorded": " - brak zapisanej strony na Nexusie",
   " It is in Mod Organizer.": " Jest w Mod Organizerze.",
@@ -403,7 +403,7 @@
   "Press Check (F5). Every tool and setting is looked at, and whatever would stop a run is named with what to do about it.": "Naciśnij Sprawdź (F5). Każde narzędzie i każde ustawienie zostanie przejrzane, a wszystko, co zatrzymałoby przebieg, zostanie nazwane razem z tym, co z tym zrobić.",
   "Press Dry run to see what a run would switch off, what it would build and the room it needs on disk. Nothing is started and nothing is changed.": "Naciśnij Przebieg próbny, aby zobaczyć, co przebieg by wyłączył, co by zbudował i ile miejsca potrzebuje na dysku. Nic nie jest uruchamiane i nic nie jest zmieniane.",
   "Press New setup and pick your Mod Organizer and the profile you play. Its steps are found from Mod Organizer's Executables list, and Find my tools names any tool that is missing.": "Naciśnij Nowy zestaw i wybierz swojego Mod Organizera oraz profil, na którym grasz. Jego kroki są ustalane z listy plików wykonywalnych Mod Organizera, a „Znajdź moje narzędzia” nazwie każde brakujące narzędzie.",
-  "Press START to run the {0} step(s) that will run{1}. Press Check (F5) first to see that every tool is found.": "Naciśnij START, aby uruchomić kroki, które zostaną wykonane: {0}{1}. Najpierw naciśnij Sprawdź (F5), aby zobaczyć, że każde narzędzie zostało znalezione.",
+  "Steps to run: {0}{1}. Press Check (F5) first to see that every tool is found, then START.": "Kroki do uruchomienia: {0}{1}. Najpierw naciśnij Sprawdź (F5), aby zobaczyć, że każde narzędzie zostało znalezione, a potem START.",
   "Press START. Before a setup's first run it lists your tools, each to set up once (Tools, at the top, any time later). Then leave the PC to it: the tools run in order, each output is switched on as it is built, and your profile is put back when the run ends - after a Stop or a failure too.": "Naciśnij START. Przed pierwszym przebiegiem konfiguracji wyświetla twoje narzędzia, każde do jednorazowego skonfigurowania (później w każdej chwili przez Narzędzia u góry). Potem zostaw to komputerowi: narzędzia działają po kolei, każde wyjście jest włączane, gdy zostanie zbudowane, a twój profil jest przywracany na końcu przebiegu – także po zatrzymaniu lub błędzie.",
   "Profile": "Profil",
   "Program": "Program",

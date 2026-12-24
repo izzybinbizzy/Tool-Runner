@@ -1,5 +1,5 @@
 {
-  " + {0} step(s) never timed": " + {0} Schritt(e) ohne gemessene Zeit",
+  " + steps never timed: {0}": " + Schritte ohne gemessene Zeit: {0}",
   " - in this setup": " - in diesem Setup",
   " - no Nexus page recorded": " - keine Nexus-Seite vermerkt",
   " It is in Mod Organizer.": " Es ist in Mod Organizer.",
@@ -403,7 +403,7 @@
   "Press Check (F5). Every tool and setting is looked at, and whatever would stop a run is named with what to do about it.": "Drücke Prüfen (F5). Jedes Tool und jede Einstellung wird angesehen, und was einen Lauf stoppen würde, wird genannt - mit dem, was dagegen zu tun ist.",
   "Press Dry run to see what a run would switch off, what it would build and the room it needs on disk. Nothing is started and nothing is changed.": "Drücke Probelauf, um zu sehen, was ein Lauf ausschalten würde, was er erstellen würde und wie viel Platz er auf der Festplatte braucht. Nichts wird gestartet und nichts geändert.",
   "Press New setup and pick your Mod Organizer and the profile you play. Its steps are found from Mod Organizer's Executables list, and Find my tools names any tool that is missing.": "Drücke Neues Setup und wähle deinen Mod Organizer und das Profil, das du spielst. Seine Schritte werden aus der Liste der ausführbaren Dateien von Mod Organizer ermittelt, und „Meine Tools suchen“ nennt jedes Tool, das fehlt.",
-  "Press START to run the {0} step(s) that will run{1}. Press Check (F5) first to see that every tool is found.": "Drücke START, um die {0} Schritt(e) auszuführen, die laufen werden{1}. Drücke zuerst Prüfen (F5), um zu sehen, dass jedes Tool gefunden wird.",
+  "Steps to run: {0}{1}. Press Check (F5) first to see that every tool is found, then START.": "Auszuführende Schritte: {0}{1}. Drücke zuerst Prüfen (F5), um zu sehen, dass jedes Tool gefunden wird, dann START.",
   "Press START. Before a setup's first run it lists your tools, each to set up once (Tools, at the top, any time later). Then leave the PC to it: the tools run in order, each output is switched on as it is built, and your profile is put back when the run ends - after a Stop or a failure too.": "Drücke START. Vor dem ersten Lauf eines Setups listet es deine Tools auf, jedes einmal einzurichten (später jederzeit über Tools oben). Dann überlass den PC sich selbst: Die Tools laufen der Reihe nach, jede Ausgabe wird eingeschaltet, sobald sie gebaut ist, und dein Profil wird am Ende des Laufs zurückgesetzt – auch nach einem Stopp oder Fehler.",
   "Profile": "Profil",
   "Program": "Programm",

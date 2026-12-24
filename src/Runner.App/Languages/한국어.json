@@ -1,5 +1,5 @@
 {
-  " + {0} step(s) never timed": " + 시간을 잰 적 없는 단계 {0}개",
+  " + steps never timed: {0}": " + 시간을 잰 적 없는 단계 {0}개",
   " - in this setup": " - 이 구성에 있음",
   " - no Nexus page recorded": " - 기록된 Nexus 페이지 없음",
   " It is in Mod Organizer.": " Mod Organizer에 들어 있습니다.",
@@ -403,7 +403,7 @@
   "Press Check (F5). Every tool and setting is looked at, and whatever would stop a run is named with what to do about it.": "확인 (F5)을 누르세요. 모든 도구와 설정을 살펴보고, 실행을 막을 만한 것이 있으면 어떻게 해야 하는지와 함께 알려 줍니다.",
   "Press Dry run to see what a run would switch off, what it would build and the room it needs on disk. Nothing is started and nothing is changed.": "시험 실행을 눌러 실행이 무엇을 끄고 무엇을 만들며 디스크에 얼마나 공간이 필요한지 확인하세요. 아무것도 시작되지 않고 아무것도 바뀌지 않습니다.",
   "Press New setup and pick your Mod Organizer and the profile you play. Its steps are found from Mod Organizer's Executables list, and Find my tools names any tool that is missing.": "새 구성을 누르고 Mod Organizer와 플레이하는 프로필을 고르세요. 단계는 Mod Organizer의 실행 파일 목록에서 찾으며, \"내 도구 찾기\"가 빠진 도구를 알려 줍니다.",
-  "Press START to run the {0} step(s) that will run{1}. Press Check (F5) first to see that every tool is found.": "시작을 누르면 실행될 {0}개 단계를 실행합니다{1}. 먼저 확인(F5)을 눌러 모든 도구를 찾는지 확인하세요.",
+  "Steps to run: {0}{1}. Press Check (F5) first to see that every tool is found, then START.": "실행할 단계: {0}{1}. 먼저 확인(F5)을 눌러 모든 도구를 찾는지 확인한 다음 시작을 누르세요.",
   "Press START. Before a setup's first run it lists your tools, each to set up once (Tools, at the top, any time later). Then leave the PC to it: the tools run in order, each output is switched on as it is built, and your profile is put back when the run ends - after a Stop or a failure too.": "시작을 누르세요. 설정의 첫 실행 전에 도구 목록이 나오고, 각 도구를 한 번씩 설정합니다(나중에 언제든 위쪽 도구에서). 그다음은 PC에 맡기세요. 도구가 순서대로 실행되고, 각 출력은 만들어지는 즉시 켜지며, 실행이 끝나면 프로필이 원래대로 돌아갑니다. 중지나 실패 후에도 마찬가지입니다.",
   "Profile": "프로필",
   "Program": "프로그램",

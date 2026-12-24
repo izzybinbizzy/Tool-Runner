@@ -1,5 +1,5 @@
 {
-  " + {0} step(s) never timed": " + шагов без замеренного времени: {0}",
+  " + steps never timed: {0}": " + шагов без замеренного времени: {0}",
   " - in this setup": " - в этом наборе",
   " - no Nexus page recorded": " - страница на Nexus не записана",
   " It is in Mod Organizer.": " Оно установлено в Mod Organizer.",
@@ -403,7 +403,7 @@
   "Press Check (F5). Every tool and setting is looked at, and whatever would stop a run is named with what to do about it.": "Нажмите «Проверить» (F5). Просматривается каждый инструмент и каждая настройка, и всё, что остановило бы прогон, называется вместе с тем, что с этим делать.",
   "Press Dry run to see what a run would switch off, what it would build and the room it needs on disk. Nothing is started and nothing is changed.": "Нажмите «Пробный прогон», чтобы увидеть, что прогон отключил бы, что собрал бы и сколько места ему нужно на диске. Ничего не запускается и ничего не меняется.",
   "Press New setup and pick your Mod Organizer and the profile you play. Its steps are found from Mod Organizer's Executables list, and Find my tools names any tool that is missing.": "Нажмите «Новый набор» и выберите ваш Mod Organizer и профиль, на котором вы играете. Его шаги определяются по списку исполняемых файлов Mod Organizer, а «Найти мои инструменты» назовёт каждый отсутствующий инструмент.",
-  "Press START to run the {0} step(s) that will run{1}. Press Check (F5) first to see that every tool is found.": "Нажмите СТАРТ, чтобы запустить шаги, которые будут выполнены: {0}{1}. Сначала нажмите «Проверить» (F5), чтобы убедиться, что каждый инструмент найден.",
+  "Steps to run: {0}{1}. Press Check (F5) first to see that every tool is found, then START.": "Шаги к выполнению: {0}{1}. Сначала нажмите «Проверить» (F5), чтобы убедиться, что каждый инструмент найден, затем СТАРТ.",
   "Press START. Before a setup's first run it lists your tools, each to set up once (Tools, at the top, any time later). Then leave the PC to it: the tools run in order, each output is switched on as it is built, and your profile is put back when the run ends - after a Stop or a failure too.": "Нажмите СТАРТ. Перед первым запуском набора он перечисляет ваши инструменты, каждый нужно настроить один раз (позже в любой момент через «Инструменты» вверху). Затем оставьте ПК: инструменты работают по порядку, каждый результат включается сразу после сборки, а ваш профиль восстанавливается в конце запуска — и после остановки или сбоя тоже.",
   "Profile": "Профиль",
   "Program": "Программа",

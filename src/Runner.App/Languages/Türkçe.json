@@ -1,5 +1,5 @@
 {
-  " + {0} step(s) never timed": " + süresi hiç ölçülmemiş {0} adım",
+  " + steps never timed: {0}": " + süresi hiç ölçülmemiş adım: {0}",
   " - in this setup": " - bu kurulumda",
   " - no Nexus page recorded": " - kayıtlı Nexus sayfası yok",
   " It is in Mod Organizer.": " Mod Organizer'da yüklü.",
@@ -403,7 +403,7 @@
   "Press Check (F5). Every tool and setting is looked at, and whatever would stop a run is named with what to do about it.": "Denetle'ye (F5) basın. Her araca ve her ayara bakılır; bir çalıştırmayı durduracak ne varsa, ne yapılacağıyla birlikte belirtilir.",
   "Press Dry run to see what a run would switch off, what it would build and the room it needs on disk. Nothing is started and nothing is changed.": "Bir çalıştırmanın neleri kapatacağını, neleri oluşturacağını ve diskte ne kadar yere gerek duyduğunu görmek için Deneme çalıştırması'na basın. Hiçbir şey başlatılmaz ve hiçbir şey değiştirilmez.",
   "Press New setup and pick your Mod Organizer and the profile you play. Its steps are found from Mod Organizer's Executables list, and Find my tools names any tool that is missing.": "Yeni kurulum'a basın ve Mod Organizer'ınızı ve oynadığınız profili seçin. Adımları Mod Organizer'ın Çalıştırılabilirler listesinden bulunur ve \"Araçlarımı bul\" eksik olan her aracı belirtir.",
-  "Press START to run the {0} step(s) that will run{1}. Press Check (F5) first to see that every tool is found.": "Çalışacak {0} adımı çalıştırmak için BAŞLAT'a basın{1}. Her aracın bulunduğunu görmek için önce Denetle'ye (F5) basın.",
+  "Steps to run: {0}{1}. Press Check (F5) first to see that every tool is found, then START.": "Çalıştırılacak adımlar: {0}{1}. Her aracın bulunduğunu görmek için önce Denetle'ye (F5), sonra BAŞLAT'a basın.",
   "Press START. Before a setup's first run it lists your tools, each to set up once (Tools, at the top, any time later). Then leave the PC to it: the tools run in order, each output is switched on as it is built, and your profile is put back when the run ends - after a Stop or a failure too.": "BAŞLAT'a basın. Bir kurulumun ilk çalıştırmasından önce araçlarınızı listeler; her biri bir kez kurulur (daha sonra istediğiniz zaman üstteki Araçlar'dan). Sonra bilgisayarı ona bırakın: araçlar sırayla çalışır, her çıktı oluşturulduğunda açılır ve çalıştırma bittiğinde profiliniz geri getirilir - durdurma veya hatadan sonra da.",
   "Profile": "Profil",
   "Program": "Program",

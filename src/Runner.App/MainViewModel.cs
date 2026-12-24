@@ -820,7 +820,7 @@ public sealed partial class MainViewModel : Observable
 	{
 		var total = Steps.Where(s => s.Runs).Select(s => _usual.TryGetValue(s.Key, out var t) ? t : TimeSpan.Zero).Aggregate(TimeSpan.Zero, (a, b) => a + b);
 		var unknown = Steps.Count(s => s.Runs && !_usual.ContainsKey(s.Key));
-		EstimateText = total == TimeSpan.Zero ? "" : WindowWords.Format("about {0}", Long(total)) + (unknown > 0 ? WindowWords.Format(" + {0} step(s) never timed", unknown) : "");
+		EstimateText = total == TimeSpan.Zero ? "" : WindowWords.Format("about {0}", Long(total)) + (unknown > 0 ? WindowWords.Format(" + steps never timed: {0}", unknown) : "");
 	}
 
 	// A time for the eye. It is rounded to whole minutes before the hour is split off (59.6 minutes is an hour, never "60m"),
@@ -866,7 +866,7 @@ public sealed partial class MainViewModel : Observable
 		var about = EstimateText == "" ? "" : ", " + EstimateText;
 		NowActivity = SelectedSetup == null ? WindowWords.Word("Make a setup first (New setup).") :
 			on == 0 ? WindowWords.Word("No step is switched on: tick the ones to run.") :
-			WindowWords.F($"Press START to run the {on} step(s) that will run{about}. Press Check (F5) first to see that every tool is found.");
+			WindowWords.F($"Steps to run: {on}{about}. Press Check (F5) first to see that every tool is found, then START.");
 	}
 
 	public void Say(string a_text, string a_kind = "")

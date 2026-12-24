@@ -1,5 +1,5 @@
 {
-  " + {0} step(s) never timed": " + кроків без виміряного часу: {0}",
+  " + steps never timed: {0}": " + кроків без виміряного часу: {0}",
   " - in this setup": " - у цьому наборі",
   " - no Nexus page recorded": " - сторінку на Nexus не записано",
   " It is in Mod Organizer.": " Його встановлено в Mod Organizer.",
@@ -403,7 +403,7 @@
   "Press Check (F5). Every tool and setting is looked at, and whatever would stop a run is named with what to do about it.": "Натисніть «Перевірити» (F5). Переглядається кожен інструмент і кожне налаштування, і все, що зупинило б запуск, називається разом із тим, що з цим робити.",
   "Press Dry run to see what a run would switch off, what it would build and the room it needs on disk. Nothing is started and nothing is changed.": "Натисніть «Пробний запуск», щоб побачити, що запуск вимкнув би, що зібрав би і скільки місця йому потрібно на диску. Нічого не запускається й нічого не змінюється.",
   "Press New setup and pick your Mod Organizer and the profile you play. Its steps are found from Mod Organizer's Executables list, and Find my tools names any tool that is missing.": "Натисніть «Новий набір» і виберіть ваш Mod Organizer та профіль, на якому ви граєте. Його кроки визначаються зі списку виконуваних файлів Mod Organizer, а «Знайти мої інструменти» назве кожен відсутній інструмент.",
-  "Press START to run the {0} step(s) that will run{1}. Press Check (F5) first to see that every tool is found.": "Натисніть СТАРТ, щоб запустити кроки, які буде виконано: {0}{1}. Спершу натисніть «Перевірити» (F5), щоб переконатися, що кожен інструмент знайдено.",
+  "Steps to run: {0}{1}. Press Check (F5) first to see that every tool is found, then START.": "Кроки до виконання: {0}{1}. Спершу натисніть «Перевірити» (F5), щоб переконатися, що кожен інструмент знайдено, потім СТАРТ.",
   "Press START. Before a setup's first run it lists your tools, each to set up once (Tools, at the top, any time later). Then leave the PC to it: the tools run in order, each output is switched on as it is built, and your profile is put back when the run ends - after a Stop or a failure too.": "Натисніть СТАРТ. Перед першим запуском набору він перелічує ваші інструменти, кожен потрібно налаштувати один раз (пізніше будь-коли через «Інструменти» вгорі). Потім залиште ПК: інструменти працюють по черзі, кожен результат вмикається одразу після збирання, а ваш профіль відновлюється наприкінці запуску — і після зупинки чи збою теж.",
   "Profile": "Профіль",
   "Program": "Програма",
