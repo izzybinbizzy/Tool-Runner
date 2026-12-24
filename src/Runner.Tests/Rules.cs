@@ -1049,6 +1049,27 @@ public static partial class Program
 		Check(!Directory.Exists(dir), "let go of, it goes");
 	}
 
+	// Linux's own Steam, told by the number it keeps in its folder: open, closed since, and none there
+	static void T_LinuxsOwnSteamIsSeen()
+	{
+		if (Wine.Version == null) {
+			Console.WriteLine("      (Linux alone)");
+			return;
+		}
+		var home = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "Tool Runner tests", "a player's home " + Guid.NewGuid().ToString("N")[..8])).FullName;
+		try {
+			Equal<bool?>(null, Wine.SteamUp(home), "no Steam in this home: not known");
+			Directory.CreateDirectory(Path.Combine(home, ".steam"));
+			// (a program called steam that waits a moment)
+			Wine.Sh("cp \"$(command -v sleep)\" \"$1/steam\"; \"$1/steam\" 60 >/dev/null 2>&1 & echo $! >\"$1/.steam/steam.pid\"", home);
+			Equal<bool?>(true, Wine.SteamUp(home), "it is open");
+			Wine.Sh("kill \"$(cat \"$1/.steam/steam.pid\")\"; sleep 0.3", home);
+			Equal<bool?>(false, Wine.SteamUp(home), "it was closed");
+		} finally {
+			Directory.Delete(home, true);
+		}
+	}
+
 	// A link on Linux is only ever itself: deleted, it goes alone, deleted with the folder it is in it takes nothing behind it with it,
 	// and moved it still points where it did. (Wine, asked for each of these, does it to what the link points at)
 	static void T_ALinuxLinkIsNeverWhatItPointsAt()

@@ -2116,6 +2116,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		return string.IsNullOrEmpty(p) ? null : Path.GetFullPath(p.Replace('/', '\\'));
 	}
 
+	// the last look saw Proton's stand-in for Steam and no Windows Steam: from in here no Steam can be started
+	static bool s_protonAlone;
+
 	// a Steam of another Windows account on this PC does not serve this user's game
 	static bool SteamInMySession()
 	{
@@ -2123,16 +2126,20 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		using (var self = Process.GetCurrentProcess()) {
 			session = self.SessionId;
 		}
-		var found = false;
+		var (found, standIn) = (false, false);
 		foreach (var p in Procs.ByImage("steam.exe")) {
 			using (p) {
 				try {
-					found |= p.SessionId == session;
+					var here = p.SessionId == session;
+					// (Proton's own, in the system's folder: it says nothing of Steam itself)
+					var proton = Wine.Here && Procs.ExePath(p) is { } exe && Files.IsUnder(exe, Environment.SystemDirectory);
+					(found, standIn) = (found || (here && !proton), standIn || (here && proton));
 				} catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) {
 				}
 			}
 		}
-		return found;
+		s_protonAlone = standIn && !found;
+		return found || (Wine.Here && (Wine.SteamUp() ?? standIn));
 	}
 
 	public void EnsureSteam(CancellationToken a_ct) => EnsureSteam(Mo2.GameDir, a_ct);
@@ -2147,7 +2154,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			return;
 		}
 		var exe = (SteamExeProbe ?? SteamExe)();
-		if (exe == null || (SteamExeProbe == null && !File.Exists(exe))) {
+		if (exe == null || (SteamExeProbe == null && (s_protonAlone || !File.Exists(exe)))) {
 			throw new StepFailedException("Steam is not running and its program could not be found - start Steam, then start the run again");
 		}
 		_log.Detail("Steam is not running - starting it (Mod Organizer waits for it before the game starts)");

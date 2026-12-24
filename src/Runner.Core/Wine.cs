@@ -157,6 +157,22 @@ public static partial class Wine
 		}
 	}
 
+	// Is Linux's own Steam open? Under Proton a program called steam.exe stands in for it inside, there whether Steam is or not, and a game
+	// that asks for Steam then ends with a box of its own. Steam keeps its number in a file of its folder (null: no such file is found);
+	// a program that has ended and waits to be cleared away has its name still, but no file it runs from.
+	// a_home: another home folder than the player's (the offline tests)
+	public static bool? SteamUp(string? a_home = null)
+	{
+		const string look = "h=${1:-$HOME}; said=unknown; for f in \"$h/.steam/steam.pid\" \"$h/.var/app/com.valvesoftware.Steam/.steam/steam.pid\" " +
+			"\"$h/snap/steam/common/.steam/steam.pid\"; do if [ -f \"$f\" ] && [ $said != up ]; then said=down; " +
+			"p=/proc/$(cat \"$f\"); if [ \"$(cat \"$p/comm\" 2>/dev/null)\" = steam ] && readlink \"$p/exe\" >/dev/null 2>&1; then said=up; fi; fi; done; echo $said";
+		try {
+			return Sh(look, a_home == null ? [] : [a_home]) switch { "up" => true, "down" => false, _ => null };
+		} catch (IOException) {
+			return null;
+		}
+	}
+
 	// Where a folder really is on this Linux, as a path on the drive that shows all of it: links followed, and drive letters too, which
 	// are links to folders there. Null: it could not be told
 	public static string? RealPath(string a_path)
