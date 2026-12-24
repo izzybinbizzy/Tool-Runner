@@ -243,6 +243,9 @@ public sealed class AddOnStep(string a_key) : IStep
 		if (a_c.States.TryGetValue(Path.GetFileName(modDir), out var state) && state != '+') {
 			yield return new Issue(Key, true, $"the mod that holds it, {Path.GetFileName(modDir)}, is switched off in this profile");
 		}
+		if (StepKit.HelperFails(a_c.Mo2, addOn.ProgramPath, Path.GetDirectoryName(addOn.ProgramPath), addOn.Arguments) is { } helper) {
+			yield return new Issue(Key, true, helper);
+		}
 		if (a_s.OutputMod == null) {
 			yield return new Issue(Key, true, "no output mod is set");
 		}

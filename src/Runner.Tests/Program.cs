@@ -10520,9 +10520,13 @@ public static partial class Program
 		var check = new CheckContext { Setup = setup, Mo2 = mo2, Profile = ProfileOf(f), States = ProfileOf(f).States() };
 		var settings = new StepSettings(setup.Steps[2].Settings);
 		var step = new AddOnStep(addOn.Key);
-		Equal(0, step.Check(check, settings).Count(i => i.Blocking), "allowed: nothing blocks");
+		// (the test's own folder has letters Mod Organizer's helper cannot read: that one refusal is right here, and no other)
+		var helper = StepKit.HelperFails(mo2, addOn.ProgramPath, Path.GetDirectoryName(addOn.ProgramPath), addOn.Arguments);
+		Equal(mo2.GameDir.Any(c => c > '\u00FF'), helper != null, "refused for its letters only when the game's folder has them");
+		List<Issue> Blocking() => [.. step.Check(check, settings).Where(i => i.Blocking && i.Text != helper)];
+		Equal(0, Blocking().Count, "allowed: nothing else blocks");
 		File.AppendAllText(file, " ");
-		Check(step.Check(check, settings).Single(i => i.Blocking).Text.Contains("changed since", StringComparison.Ordinal), "a file changed since is asked about again");
+		Check(Blocking().Single().Text.Contains("changed since", StringComparison.Ordinal), "a file changed since is asked about again");
 		Check(AddOns.InSetup(setup, addOn) && AddOns.Allowed(setup, addOn), "the old copy was allowed");
 		var changedNow = AddOns.Find(mo2, ProfileOf(f)).Single().AddOn!;
 		Check(AddOns.InSetup(setup, changedNow) && !AddOns.Allowed(setup, changedNow), "so Settings offers it again");
@@ -10544,10 +10548,10 @@ public static partial class Program
 		AddOns.AddToSetup(setup.Root, changedNow, "Test");
 		Check(AddOns.Allowed(setup, changedNow), "and allowing it again takes the new file");
 		settings = new StepSettings(setup.Steps.Single(s => s.Key == addOn.Key).Settings);
-		Equal(0, step.Check(check, settings).Count(i => i.Blocking), "nothing blocks then");
+		Equal(0, Blocking().Count, "nothing blocks then");
 		File.AppendAllText(file, " ");
 		setup.Root[AddOns.NoAskSetting] = true;
-		Equal(0, step.Check(check, settings).Count(i => i.Blocking), "unless the player switched the question off");
+		Equal(0, Blocking().Count, "unless the player switched the question off");
 	}
 
 	// what the tool wrote goes into its own output mod; a tool that wrote nothing, or not what it promised, failed and its old output comes back

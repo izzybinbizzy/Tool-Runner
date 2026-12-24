@@ -526,7 +526,7 @@ public static class StepKit
 	public static Func<IReadOnlyCollection<int>> PidsOf(string a_image) => () => Procs.Pids(a_image);
 
 	// the Executables entry exists and points at a file that exists
-	public static IEnumerable<Issue> CheckExecutable(CheckContext a_c, string a_step, string? a_title)
+	public static IEnumerable<Issue> CheckExecutable(CheckContext a_c, string a_step, string? a_title, string? a_args = null)
 	{
 		if (string.IsNullOrEmpty(a_title)) {
 			yield return new Issue(a_step, true, "no Mod Organizer executable is set for this step");
@@ -537,7 +537,36 @@ public static class StepKit
 			yield return new Issue(a_step, true, $"Mod Organizer has no executable called \"{a_title}\" (Executables list)");
 		} else if (!File.Exists(e.Binary)) {
 			yield return new Issue(a_step, true, $"Mod Organizer's executable \"{a_title}\" points at {e.Binary}, which does not exist");
+		} else if (HelperFails(a_c.Mo2, e.Binary, e.WorkingDirectory, a_args ?? e.Arguments) is { } why) {
+			yield return new Issue(a_step, true, why);
 		}
+	}
+
+	// Mod Organizer starts a program that is inside a mod, or whose working folder is, through a second copy of itself, told
+	// where the game's Data folder shows it ("launch", its source from 2.4.0 to today). That copy gives up on any word of its
+	// command line with a letter past U+00FF, for the player as for a run: the tool never starts, and the copy stays - a Mod
+	// Organizer that is not closed, so that not even the profile could be put back. Null: it is not used, or can read it all
+	public static string? HelperFails(Mo2Instance a_mo2, string a_program, string? a_cwd, string? a_args)
+	{
+		static bool Odd(string a_text) => a_text.Any(c => c > '\u00FF');
+		string? Inside(string? a_path) => string.IsNullOrWhiteSpace(a_path) || !Files.IsUnder(a_path, a_mo2.ModsDir) ? null :
+			Path.GetRelativePath(a_mo2.ModsDir, a_path).Split(Path.DirectorySeparatorChar, 2) is [_, var inside] ? inside : "";
+		var (program, cwd) = (Inside(a_program), Inside(a_cwd));
+		if (program == null && cwd == null) {
+			return null;
+		}
+		var name = Path.GetFileName(a_program);
+		string Says(string a_what, string a_todo) => $"Mod Organizer cannot start {name} from inside a mod: {a_what} has letters its own helper for that does not read (it is the same by hand) - {a_todo}";
+		const string Move = "unpack the tool into a folder of its own outside Mod Organizer's mods, and point its entry in Mod Organizer there";
+		if (Odd(a_mo2.GameDir)) {
+			return Says($"the game's folder ({a_mo2.GameDir})", Move);
+		}
+		if (new[] { program ?? a_program, cwd ?? a_cwd ?? "" }.FirstOrDefault(Odd) is { } path) {
+			return Says($"the folder it is in ({path})", "give that folder a name in plain letters, or " + Move);
+		}
+		// (what begins with a dash is an option, and is handed on as it is)
+		var word = System.Text.RegularExpressions.Regex.Matches(a_args ?? "", @"(?:[^\s""]|""[^""]*"")+").Select(m => m.Value.Trim('"')).FirstOrDefault(w => !w.StartsWith('-') && Odd(w));
+		return word == null ? null : Says($"what it is started with ({word})", Move);
 	}
 
 	public static IEnumerable<Issue> CheckModsExist(CheckContext a_c, string a_step, IEnumerable<string> a_mods, bool a_blocking = false)

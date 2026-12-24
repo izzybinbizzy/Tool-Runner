@@ -1718,4 +1718,29 @@ public static partial class Program
 		FastReady(() => c.Start(default));
 		Check(said.Count == 1 && said[0].EndsWith(" -p " + Mo2Control.Told("Профиль"), StringComparison.Ordinal) && said[0].Contains(f.Exe, StringComparison.Ordinal), "its own path, which Windows reads, stays as it is: " + said[0]);
 	}
+
+	// what Mod Organizer's helper for programs inside a mod cannot read is refused before a run, not found out in it
+	static void T_AToolMo2CannotStartIsRefused()
+	{
+		using var f = new FakeMo2();
+		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
+		var was = File.ReadAllText(ini);
+		Mo2Instance With(string a_game)
+		{
+			File.WriteAllText(ini, was.Replace(f.Game.Replace("\\", "\\\\", StringComparison.Ordinal), a_game.Replace("\\", "\\\\", StringComparison.Ordinal), StringComparison.Ordinal));
+			return Mo2Instance.Load(f.Exe, f.Instance);
+		}
+		string In(params string[] a_parts) => Path.Combine([f.Mods, .. a_parts]);
+		var plain = With(@"D:\Games\Müller\Skyrim");
+		Equal(@"D:\Games\Müller\Skyrim", plain.GameDir, "(the game's folder)");
+		Equal(null, StepKit.HelperFails(plain, In("Tool", "Tool", "t.exe"), In("Tool", "Tool"), "-o:\"D:\\Игры\\x\" \"D:\\Müller\\y\" --go"), "letters it reads, and options, which it hands on");
+		Equal(null, StepKit.HelperFails(plain, In("Мод", "Tool", "t.exe"), null, null), "the mod's own name is no part of what it is told");
+		Check(StepKit.HelperFails(plain, In("Tool", "Инструмент", "t.exe"), null, null)?.Contains("Инструмент", StringComparison.Ordinal) == true, "a folder inside the mod is");
+		Check(StepKit.HelperFails(plain, In("Tool", "t.exe"), null, "go \"D:\\日本 x\" -a")?.Contains("日本 x", StringComparison.Ordinal) == true, "so is a word of its arguments");
+		Check(StepKit.HelperFails(plain, @"D:\Tools\t.exe", In("Tool", "Дата"), null) != null, "and a working folder in a mod is enough");
+		var odd = With(@"D:\Игры\Skyrim");
+		var why = StepKit.HelperFails(odd, In("Tool", "t.exe"), null, null);
+		Check(why?.Contains(@"D:\Игры\Skyrim", StringComparison.Ordinal) == true && RunnerErrors.Find(why)?.Code == "TR-331", "the game's folder: " + why);
+		Equal(null, StepKit.HelperFails(odd, @"D:\Инструменты\t.exe", @"D:\Инструменты", "D:\\Игры"), "a tool outside the mods needs no helper");
+	}
 }

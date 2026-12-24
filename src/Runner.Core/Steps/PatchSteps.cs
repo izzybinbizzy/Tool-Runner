@@ -93,7 +93,7 @@ public abstract class LauncherStep : IStep
 
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
-		foreach (var i in StepKit.CheckExecutable(a_c, Key, a_s.Str("executable"))) yield return i;
+		foreach (var i in StepKit.CheckExecutable(a_c, Key, a_s.Str("executable"), a_s.Str("args"))) yield return i;
 		if (a_s.OutputMod == null) yield return new Issue(Key, true, "no output mod is set");
 		// its own write folder is emptied before the run: never the mod the tool itself is installed in
 		if (a_s.Str("tool_writes") is { Length: > 0 } tw && Directory.Exists(a_c.Mo2.ModDir(tw)) &&
@@ -308,7 +308,7 @@ public sealed class PgPatcherStep : IStep
 
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
-		foreach (var i in StepKit.CheckExecutable(a_c, Key, a_s.Str("executable"))) yield return i;
+		foreach (var i in StepKit.CheckExecutable(a_c, Key, a_s.Str("executable"), a_s.Str("args"))) yield return i;
 		if (a_s.OutputMod == null) yield return new Issue(Key, true, "no output mod is set");
 		var set = SettingsSet(a_c.Setup, a_s);
 		if (set != null && !File.Exists(set)) {
