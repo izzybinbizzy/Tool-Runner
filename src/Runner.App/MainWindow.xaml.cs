@@ -493,6 +493,20 @@ public partial class MainWindow : Window
 		var sound = s?.AlertSound ?? true;
 		// Windows keeps 63 characters of a notification's title: the program's name goes only where the title still fits
 		var title = (Brand.Name + " - " + a_title).Length <= 63 ? Brand.Name + " - " + a_title : a_title;
+		if (Wine.Here) {
+			// (the picture is the menu's; asked of Linux off this thread, which waits for its answer)
+			var picture = Path.Combine(AppContext.BaseDirectory, "tool-runner.png");
+			if (toast) {
+				_ = Task.Run(() => Wine.Notify(title, a_text, picture));
+			}
+			if (sound) {
+				SystemSounds.Asterisk.Play();
+			}
+			if (s?.AlertFlash == true && !IsActive) {
+				Native.Flash(new WindowInteropHelper(this).Handle, true);
+			}
+			return;
+		}
 		var shown = toast && _tray != null && _tray.Notify(title, a_text.Length > 250 ? a_text[..250] + " ..." : a_text, sound);
 		if (!shown && sound) {
 			SystemSounds.Asterisk.Play();
@@ -1740,7 +1754,7 @@ public partial class MainWindow : Window
 	{
 		base.OnSourceInitialized(a_e);
 		var helper = new WindowInteropHelper(this);
-		_tray = new Tray(helper.Handle);
+		_tray = Wine.Here ? null : new Tray(helper.Handle);
 		// a process that ends without closing the window (a crash, Windows logging off) takes its icon with it
 		AppDomain.CurrentDomain.ProcessExit += (_, _) => _tray?.Dispose();
 		HwndSource.FromHwnd(helper.Handle)?.AddHook((nint _, int a_msg, nint _, nint _, ref bool _) => {

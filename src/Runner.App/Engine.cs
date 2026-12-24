@@ -9,6 +9,12 @@ public static class AppPaths
 {
 	public static string Exe => Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, Brand.Name + ".exe");
 
+	// what another program (an AI app) is to start for this one: on Linux the starter beside it, by the name Linux knows it by
+	public static string StartedBy => StarterIn(AppContext.BaseDirectory);
+
+	public static string StarterIn(string a_folder) =>
+		Wine.Here && Path.Combine(a_folder, ProgramUpdate.LinuxStarter) is var starter && File.Exists(starter) && Wine.UnixPath(starter) is { } unix ? unix : Exe;
+
 	public static string Data { get; } = Settled(Resolve());
 
 	// (its records and setups pointed at where it stands now, before anything reads them)

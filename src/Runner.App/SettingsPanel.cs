@@ -1142,7 +1142,7 @@ public static class SettingsPanel
 		var aiCopy = new Button { Content = "Copy the AI app's settings", Style = (Style)a_w.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
 		aiCopy.Click += (_, _) => {
 			try {
-				Clipboard.SetText(Mcp.ClientConfig(AppPaths.Exe));
+				Clipboard.SetText(Mcp.ClientConfig(AppPaths.StartedBy));
 				aiNote.Text = WindowWords.Word("Copied: paste it into the AI app's MCP settings, then start the app again.");
 			} catch (System.Runtime.InteropServices.ExternalException e) {
 				a_vm.Say("The settings could not be copied: " + e.Message, "bad");

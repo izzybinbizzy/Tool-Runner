@@ -173,6 +173,34 @@ public static partial class Wine
 		}
 	}
 
+	// ---- a notification
+
+	// Linux's own: Wine's icon for one opens a small window of its own on a desktop without a place for it, and shows nothing at all where
+	// Proton has put it away. False: this Linux has nothing here to show it with. a_icon: a picture for it. a_with: another
+	// program than Linux's own (the offline tests)
+	public static bool Notify(string a_title, string a_text, string? a_icon = null, string? a_with = null)
+	{
+		// (the words go by way of a file: nothing in them is read by the shell. The desktop reads marks in the text, so they are written out)
+		static string Marks(string a) => a.Replace("&", "&amp;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal).Replace(">", "&gt;", StringComparison.Ordinal);
+		var words = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "tool runner says " + Guid.NewGuid().ToString("N"));
+		var none = System.IO.Path.GetTempPath();
+		try {
+			File.WriteAllText(words, a_title.ReplaceLineEndings(" ") + "\n" + Marks(a_text.ReplaceLineEndings("\n")));
+			Sh("title=$(head -n 1 \"$1\"); text=$(tail -n +2 \"$1\"); icon=; [ -f \"$2\" ] && icon=$2; if [ -f \"$3\" ]; then by=$3; else by=$(command -v notify-send); fi; " +
+				"if [ -n \"$by\" ]; then \"$by\" -a 'Tool Runner' -i \"$icon\" -- \"$title\" \"$text\"; elif command -v gdbus >/dev/null 2>&1; then " +
+				"gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify " +
+				"'Tool Runner' 0 \"$icon\" \"$title\" \"$text\" '[]' '{}' 15000; else false; fi", words, a_icon != null && File.Exists(a_icon) ? a_icon : none, a_with ?? none);
+			return true;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return false;
+		} finally {
+			try {
+				File.Delete(words);
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			}
+		}
+	}
+
 	// ---- the PC kept awake
 
 	// the file the starter's own keeper watches (tool-runner.sh, awake_on), by its Linux name

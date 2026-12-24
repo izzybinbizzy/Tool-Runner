@@ -1076,6 +1076,32 @@ public static partial class Program
 		}
 	}
 
+	// A notification goes to Linux's own service, its words whole and none of them read by a shell on the way; and what an AI app is
+	// told to start is what Linux can start
+	static void T_LinuxIsToldInItsOwnWay()
+	{
+		if (!OnWine()) {
+			return;
+		}
+		var dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "Tool Runner tests", "notify " + Guid.NewGuid().ToString("N")[..8])).FullName;
+		try {
+			var by = Path.Combine(dir, "notify");
+			File.WriteAllText(by, "#!/bin/sh\nfor a; do echo \"[$a]\"; done >\"$0.said\"\n");
+			Wine.Sh("chmod +x \"$1\"", by);
+			Check(Wine.Notify("Tool Runner - \"done\" $(id) `id`", "3 < 4 & it's $HOME\r\nzwei: ü 日本", null, by), "shown");
+			Equal("[-a]|[Tool Runner]|[-i]|[]|[--]|[Tool Runner - \"done\" $(id) `id`]|[3 &lt; 4 &amp; it's $HOME|zwei: ü 日本]", File.ReadAllText(by + ".said").Trim().Replace('\n', '|'), "word for word");
+			File.WriteAllText(by, "#!/bin/sh\nexit 1\n");
+			Check(!Wine.Notify("a", "b", null, by), "one that could not be shown is said");
+
+			Equal(ToolRunner.App.AppPaths.Exe, ToolRunner.App.AppPaths.StarterIn(dir), "no starter there: the program itself");
+			File.WriteAllText(Path.Combine(dir, ProgramUpdate.LinuxStarter), "");
+			var start = ToolRunner.App.AppPaths.StarterIn(dir);
+			Check(start.StartsWith('/') && start.EndsWith("/" + ProgramUpdate.LinuxStarter, StringComparison.Ordinal), "the starter, by its Linux name: " + start);
+		} finally {
+			Directory.Delete(dir, true);
+		}
+	}
+
 	// Linux's sleep is held off for as long as a run goes: by the starter's keeper where there is one, else by one of its own
 	static void T_LinuxIsKeptAwake()
 	{

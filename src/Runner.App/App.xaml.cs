@@ -92,7 +92,7 @@ public partial class App : Application
 			var noWindow = MainWindow is not { IsLoaded: true };
 			try {
 				if (MainWindow is { IsLoaded: true } owner && Ask.Show(owner, "Something went wrong", text, "Open the data folder", "Close")) {
-					System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(AppPaths.Data) { UseShellExecute = true })?.Dispose();
+					_ = MainViewModel.OpenFolder(AppPaths.Data);
 				} else if (noWindow) {
 					MessageBox.Show(text, Brand.Name, MessageBoxButton.OK, MessageBoxImage.Warning);
 				}
