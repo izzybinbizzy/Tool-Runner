@@ -27,6 +27,17 @@ public static partial class Program
 	[DllImport("kernel32.dll")]
 	static extern bool FreeConsole();
 
+	const nint PerMonitor = -4;
+
+	[DllImport("user32.dll")]
+	static extern nint SetThreadDpiAwarenessContext(nint a_context);
+
+	[DllImport("user32.dll")]
+	static extern nint GetThreadDpiAwarenessContext();
+
+	[DllImport("user32.dll")]
+	static extern bool AreDpiAwarenessContextsEqual(nint a_one, nint a_other);
+
 	static bool OnWine() => GetProcAddress(NativeLibrary.Load("ntdll.dll"), "wine_get_version") != 0;
 
 	static bool NoUiAutomation()
@@ -465,7 +476,14 @@ public static partial class Program
 			for (var y = 0; y < 34 && y < pic.Height; ++y) {
 				Console.WriteLine("      " + string.Concat(Enumerable.Range(0, 18).Select(x => pic.At(x, y) is var (r, g, b) && Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) > 60 ? '*' : (r + g + b) / 3 < 100 ? '#' : (r + g + b) / 3 < 200 ? '+' : '.')));
 			}
+			// (this thread as the program's own are: it knows each screen's scale, the list's program does not)
+			var was = SetThreadDpiAwarenessContext(PerMonitor);
 			var now = CheckList.Ticks(list, names.Count);
+			Check(AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(), PerMonitor), "the thread sees the screen as before");
+			using (new Native.OwnPoints(list)) {
+				Check(!AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(), PerMonitor), "and as the list's program does while it looks at it");
+			}
+			SetThreadDpiAwarenessContext(was);
 			Equal(string.Join(",", names.Where((_, i) => i % 3 == 0)), string.Join(",", names.Where((_, i) => now[i])), "the ticks as they are drawn");
 			using var f = new FakeMo2();
 			f.WriteSetup(("xlodgen", []));

@@ -9,6 +9,7 @@ public static class CheckList
 {
 	public static bool[] Ticks(nint a_list, int a_count, CancellationToken a_ct = default)
 	{
+		using var points = new Native.OwnPoints(a_list);
 		var outArr = new bool[a_count];
 		var pic = Draw(a_list);
 		for (int i = 0; i < a_count; ++i) {

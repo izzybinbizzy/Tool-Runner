@@ -47,6 +47,30 @@ public static partial class Native
 	public static bool Unminimize(nint a_hwnd) => a_hwnd != 0 && IsIconic(a_hwnd) && ShowWindowAsync(a_hwnd, 4);
 
 	[LibraryImport("user32.dll")]
+	private static partial nint GetWindowDpiAwarenessContext(nint a_hwnd);
+
+	[LibraryImport("user32.dll")]
+	private static partial nint SetThreadDpiAwarenessContext(nint a_context);
+
+	// A window measured and drawn in its own points for as long as this is held. A tool that does not know the scale of the screen
+	// it is on (two screens of different scales) is stretched by Windows: asked from this program, which does know it, the
+	// window's size and picture are in the screen's points, and what the tool itself answers (where a row of its list is) in
+	// its own. Held on the thread that made it, and let go there
+	public readonly ref struct OwnPoints : IDisposable
+	{
+		readonly nint _was;
+
+		public OwnPoints(nint a_hwnd) => _was = GetWindowDpiAwarenessContext(a_hwnd) is not 0 and var its ? SetThreadDpiAwarenessContext(its) : 0;
+
+		public void Dispose()
+		{
+			if (_was != 0) {
+				_ = SetThreadDpiAwarenessContext(_was);
+			}
+		}
+	}
+
+	[LibraryImport("user32.dll")]
 	private static partial nint GetWindow(nint a_hwnd, uint a_cmd);
 
 	// a window another window owns (GW_OWNER): a dialog or box of any toolkit - Delphi, WPF, WinForms - never a tool's main window
