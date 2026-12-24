@@ -1049,6 +1049,33 @@ public static partial class Program
 		Check(!Directory.Exists(dir), "let go of, it goes");
 	}
 
+	// An update of the Linux copy leaves a starter Linux can start, and one it was before it was put in place
+	static void T_TheLinuxStarterCanBeStartedAfterAnUpdate()
+	{
+		if (!OnWine()) {
+			return;
+		}
+		var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "Tool Runner tests", "update " + Guid.NewGuid().ToString("N")[..8])).FullName;
+		try {
+			var program = Directory.CreateDirectory(Path.Combine(root, "Program ü")).FullName;
+			var starter = Path.Combine(program, ProgramUpdate.LinuxStarter);
+			File.WriteAllText(Path.Combine(program, ProgramUpdate.ProgramFile), "the old program");
+			File.WriteAllText(starter, "#!/bin/sh\necho old\n");
+			var zip = Path.Combine(root, "new.zip");
+			using (var z = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create)) {
+				foreach (var (name, text) in new[] { (ProgramUpdate.ProgramFile, "the new program"), (ProgramUpdate.LinuxStarter, "#!/bin/sh\necho new\n") }) {
+					using var w = new StreamWriter(z.CreateEntry(name).Open());
+					w.Write(text);
+				}
+			}
+			ProgramUpdate.Install(zip, program, Path.Combine(root, "Data"));
+			Equal("new", Wine.Sh("\"$1\"", starter), "started by Linux itself");
+			Equal("the new program", File.ReadAllText(Path.Combine(program, ProgramUpdate.ProgramFile)), "beside the new program");
+		} finally {
+			Directory.Delete(root, true);
+		}
+	}
+
 	// Linux's sleep is held off for as long as a run goes: by the starter's keeper where there is one, else by one of its own
 	static void T_LinuxIsKeptAwake()
 	{

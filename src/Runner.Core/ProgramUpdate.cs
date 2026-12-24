@@ -360,6 +360,11 @@ public static class ProgramUpdate
 					if (!SameBytes(inZip, onDisk)) {
 						throw new IOException($"{e.Name} did not read back as it was written");
 					}
+					// (a file written from a zip under Wine is no program to Linux. Made one before anything is put in place: a starter
+					// that could not be started again is no update)
+					if (Wine.Here && place.Equals(LinuxStarter, StringComparison.OrdinalIgnoreCase)) {
+						Wine.Sh("chmod +x -- \"$1\"", fresh);
+					}
 				}
 			}
 			// On record before the first file is touched: a power cut from here on leaves files set aside and files only written,
@@ -400,10 +405,6 @@ public static class ProgramUpdate
 				}
 			}
 			throw;
-		}
-		// (a file written from a zip under Wine is no program to Linux, and the starter could not be started any more)
-		if (Wine.Here && Path.Combine(a_programDir, LinuxStarter) is var starter && System.IO.File.Exists(starter)) {
-			Wine.Sh("chmod +x -- \"$1\"", starter);
 		}
 		return Path.Combine(a_programDir, ProgramFile);
 	}
