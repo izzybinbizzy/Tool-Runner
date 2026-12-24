@@ -812,7 +812,7 @@ public static partial class Procs
 			using var p = Process.GetProcessById(a_root);
 			// (the handle is taken here and kept by the object: what follows speaks of this one process, whatever becomes of its number)
 			// (its start read off that handle, in UTC as StartTime reads it)
-			if (p.HasExited || !GetProcessTimes(p.SafeHandle.DangerousGetHandle(), out var created, out _, out _, out _) || DateTime.FromFileTimeUtc(created) != a_startedUtc) {
+			if (p.HasExited || !GetProcessTimes(p.SafeHandle.DangerousGetHandle(), out var created, out _, out _, out _) || Stamp(created) != a_startedUtc) {
 				return false;
 			}
 			if (a_tree) {
@@ -848,7 +848,7 @@ public static partial class Procs
 		}
 		try {
 			// (a process that ended stays openable while anyone holds a handle to it: its handle is signalled)
-			return WaitForSingleObject(h, 0) != 0 && GetProcessTimes(h, out var created, out _, out _, out _) ? DateTime.FromFileTimeUtc(created) : null;
+			return WaitForSingleObject(h, 0) != 0 && GetProcessTimes(h, out var created, out _, out _, out _) ? Stamp(created) : null;
 		} finally {
 			CloseHandle(h);
 		}
