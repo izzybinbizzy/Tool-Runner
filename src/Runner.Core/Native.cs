@@ -578,29 +578,6 @@ public static partial class Native
 		return Wine.Here ? Wine.KeepAwake(a_on) : null;
 	}
 
-	static ProcessPriorityClass? s_before;
-
-	// The run a step ahead of the tools it watches. It needs next to no time of the PC, but at once: beside a tool that keeps every core
-	// busy (EasyLod's builder, some of its threads above the usual) a thread of the run was woken up to six seconds late, and a
-	// Stop took half a minute; a step ahead, one thousandth of a second (measured on four cores). What the run starts is not
-	// ahead with it: Windows hands on only a lower place than the usual, never a higher one.
-	// (A run somebody started at another place than the usual stays there)
-	public static void Ahead(bool a_on)
-	{
-		try {
-			using var me = Process.GetCurrentProcess();
-			if (a_on && me.PriorityClass == ProcessPriorityClass.Normal) {
-				s_before = me.PriorityClass;
-				me.PriorityClass = ProcessPriorityClass.AboveNormal;
-			} else if (!a_on && s_before is { } was) {
-				s_before = null;
-				me.PriorityClass = was;
-			}
-		} catch (Exception e) when (e is Win32Exception or InvalidOperationException or PlatformNotSupportedException) {
-			// (a run goes as well without it, only slower to answer)
-		}
-	}
-
 	public static void Flash(nint a_hwnd, bool a_on)
 	{
 		var fi = new FLASHWINFO { Size = (uint)Marshal.SizeOf<FLASHWINFO>(), Hwnd = a_hwnd, Flags = a_on ? 3u | 0x0Cu : 0u, Count = 0, Timeout = 0 };

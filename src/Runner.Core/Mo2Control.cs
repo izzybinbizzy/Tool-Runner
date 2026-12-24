@@ -2218,8 +2218,13 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 						refused ??= way == "No" ? sw.Elapsed : null;
 					}
 				} else if (refused != null && !box.Mo2Question && box.Buttons.Count == 1) {
-					// (Mod Organizer says next that the program did not start. Left open, that box swallowed the close that follows)
+					// (Mod Organizer says next that the program did not start. Still open, that box swallowed the close that follows, and
+					// the next one is sent twenty seconds later: so it is seen gone first)
+					var open = Native.TopWindowsOf(Pids()).Count;
 					Uia.Press(box.Buttons[0]);
+					for (var i = 0; i < 20 && Native.TopWindowsOf(Pids()).Count >= open; ++i) {
+						Thread.Sleep(100);
+					}
 					return;
 				}
 			}

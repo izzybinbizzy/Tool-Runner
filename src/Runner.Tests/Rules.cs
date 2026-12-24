@@ -2393,29 +2393,6 @@ public static partial class Program
 		}
 	});
 
-	// the run is a step ahead of its tools while it goes, they are not, and it is back at its place after
-	static void T_ARunIsAStepAheadOfItsTools()
-	{
-		static ProcessPriorityClass Place()
-		{
-			using var me = Process.GetCurrentProcess();
-			return me.PriorityClass;
-		}
-		var was = Place();
-		Native.Ahead(true);
-		try {
-			Equal(ProcessPriorityClass.AboveNormal, Place(), "ahead");
-			using var tool = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "PING.EXE"), "-n 30 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
-			using var end = new StandIn(tool);
-			Equal(ProcessPriorityClass.Normal, tool.PriorityClass, "what it starts is not");
-		} finally {
-			Native.Ahead(false);
-		}
-		Equal(was, Place(), "and back");
-		Native.Ahead(false);
-		Equal(was, Place(), "once is enough");
-	}
-
 	// a tool Mod Organizer starts a moment after the Stop is the run's all the same: ended, never left to hold Mod Organizer open
 	static void T_AToolThatComesAfterAStopIsEnded() => FastReady(() => {
 		using var f = new FakeMo2();
