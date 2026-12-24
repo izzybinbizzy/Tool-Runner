@@ -1644,4 +1644,78 @@ public static partial class Program
 			open.WaitForExit();
 		}
 	}
+
+	// Windows' own step from a wide letter to a narrow one, as Mod Organizer's C++ library does it (msvcp140.dll)
+	[System.Runtime.InteropServices.DllImport("msvcp140.dll", EntryPoint = "_Wcrtomb", CharSet = System.Runtime.InteropServices.CharSet.Unicode, CallingConvention = System.Runtime.InteropServices.CallingConvention.Cdecl)]
+	static extern int NarrowLetter(byte[] a_to, char a_letter, ref long a_state, byte[] a_how);
+
+	// a profile, a tool or a folder with letters outside plain English reaches Mod Organizer whole (seen with its 2.5.2)
+	static void T_Mo2IsToldNamesItCanRead()
+	{
+		// as Mod Organizer reads an argument: each letter narrowed, the bytes then read as UTF-8. Null: it gives up
+		static string? Read(string a_argument)
+		{
+			var bytes = new List<byte>();
+			// (its _Cvtvec for the "C" locale: no code page, one byte a letter, "is the C locale", no lead bytes)
+			var how = new byte[64];
+			how[4] = how[8] = 1;
+			foreach (var c in a_argument) {
+				var to = new byte[8];
+				long state = 0;
+				var n = NarrowLetter(to, c, ref state, how);
+				if (n < 1) {
+					return null;
+				}
+				bytes.AddRange(to[..n]);
+			}
+			return System.Text.Encoding.UTF8.GetString([.. bytes]);
+		}
+		static string Bare(string a_quoted) => a_quoted.Trim('"');
+		string[] names = ["Müller", "Профиль Р", "日本", "a – b €", "çà et là", "Łódź"];
+		try {
+			Equal("Test", Read("Test"), "a plain name");
+		} catch (DllNotFoundException) {
+			Console.WriteLine("      (no msvcp140.dll here: what Mod Organizer makes of it is not looked at)");
+			names = [];
+		}
+		foreach (var n in names) {
+			Check(Read(n) != n, "handed over as it is, it does not arrive: " + n);
+			Equal(n, Read(Bare(Mo2Control.Told(n))), "told so that it does");
+		}
+		Equal("Test", Mo2Control.Told("Test"), "a plain name is as before");
+		Equal("\"My Profile\"", Mo2Control.Told("My Profile"), "with a blank in it too");
+		Equal("\"M\u00C3\u00BCller\"", Mo2Control.Told("Müller"), "always between quotes, whatever its letters look like by then");
+
+		using var f = new FakeMo2();
+		// Windows' own service, which starts Mod Organizer, hands the line on letter for letter (cmd writes it back as UTF-16)
+		var back = Path.Combine(f.Root, "told.txt");
+		var told = Bare(Mo2Control.Told("Профиль Müller – 日"));
+		var asked = true;
+		try {
+			_ = Mo2Control.StartDetached($"{Mo2Control.Quote(Path.Combine(Environment.SystemDirectory, "cmd.exe"))} /d /u /c echo {told}> {Mo2Control.Quote(back)}", f.Root);
+		} catch (Exception e) when (e is InvalidOperationException or StepFailedException) {
+			Console.WriteLine($"      (that service does not start a program here: {e.Message.Split('(')[0].Trim()} ...)");
+			asked = false;
+		}
+		string Written()
+		{
+			try {
+				return File.Exists(back) ? File.ReadAllText(back, System.Text.Encoding.Unicode).TrimEnd('\r', '\n', ' ') : "";
+			} catch (IOException) {
+				return "";
+			}
+		}
+		for (var w = Stopwatch.StartNew(); asked && Written() == "" && w.Elapsed < TimeSpan.FromSeconds(15);) {
+			Thread.Sleep(100);
+		}
+		Check(!asked || Written() == told, "handed on whole: " + string.Join(" ", Written().Select(l => ((int)l).ToString("X4"))));
+		var said = new List<string>();
+		Directory.Move(f.ProfileDir, Path.Combine(Path.GetDirectoryName(f.ProfileDir)!, "Профиль"));
+		var c = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Профиль", RunLog.Null) { RunningProbe = () => said.Count > 0, ReadyProbe = () => new(true, true, TimeSpan.Zero, null), Launch = (cmd, _) => {
+			said.Add(cmd);
+			return 1;
+		} };
+		FastReady(() => c.Start(default));
+		Check(said.Count == 1 && said[0].EndsWith(" -p " + Mo2Control.Told("Профиль"), StringComparison.Ordinal) && said[0].Contains(f.Exe, StringComparison.Ordinal), "its own path, which Windows reads, stays as it is: " + said[0]);
+	}
 }

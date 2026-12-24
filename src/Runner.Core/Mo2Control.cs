@@ -137,13 +137,22 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	}
 
 	// a global instance named on every command line (else MO2 opens the instance it used last)
-	string Instance => Mo2.GlobalName is { } n ? " -i " + Quote(n) : "";
+	string Instance => Mo2.GlobalName is { } n ? " -i " + Told(n) : "";
 
 	// one argument for a Windows command line (the CommandLineToArgvW rules): backslashes before a quote and at the end doubled,
 	// so "D:\LOD\" does not swallow the next argument
-	public static string Quote(string a)
+	public static string Quote(string a) => Quote(a, false);
+
+	// One argument for Mod Organizer's own command line. It takes the line apart into 8-bit texts, a letter to a byte, and then
+	// reads those as UTF-8 (its source, 2.4.0 to today: boost's program_options in the "C" locale, then QString::fromStdString).
+	// Handed over as it is, an "ü" came out as a mark for "unreadable" and any letter past U+00FF, a dash included, made it drop
+	// the whole request with no word: a profile, an instance or a folder with such a name could not be used at all. Handed
+	// over as the bytes of its UTF-8, each as a letter of its own, it is put together again there whole
+	public static string Told(string a) => a.All(char.IsAscii) ? Quote(a) : Quote(System.Text.Encoding.Latin1.GetString(System.Text.Encoding.UTF8.GetBytes(a)), true);
+
+	static string Quote(string a, bool a_always)
 	{
-		if (a.Length > 0 && a.IndexOfAny([' ', '\t', '"']) < 0) {
+		if (!a_always && a.Length > 0 && a.IndexOfAny([' ', '\t', '"']) < 0) {
 			return a;
 		}
 		var sb = new System.Text.StringBuilder("\"");
@@ -521,7 +530,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			var askedAt = Asking();
 			_mo2LaunchedAt = Environment.TickCount64;
 			try {
-				_lastStarted = Launch($"{Quote(Mo2.Exe)}{Instance} -p {Quote(ProfileName)}", Path.GetDirectoryName(Mo2.Exe)!);
+				_lastStarted = Launch($"{Quote(Mo2.Exe)}{Instance} -p {Told(ProfileName)}", Path.GetDirectoryName(Mo2.Exe)!);
 			} catch (StartUnansweredException e) {
 				// Mod Organizer may come up all the same: the start's own answer is waited for before Mod Organizer counts as
 				// closed (LateStartsSettled)
@@ -1254,7 +1263,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			throw new StepFailedException($"{a_image} is already running (process {string.Join(", ", old)}) - close it first");
 		}
 		_log.Detail($"running {a_title} through Mod Organizer{(string.IsNullOrEmpty(a_args) ? "" : " with " + a_args)}");
-		var cmd = $"{Quote(Mo2.Exe)}{Instance} -p {Quote(ProfileName)} run {(a_byPath ? "" : "-e ")}{Quote(a_title)}" + (string.IsNullOrEmpty(a_args) ? "" : $" -a {Quote(a_args)}");
+		var cmd = $"{Quote(Mo2.Exe)}{Instance} -p {Told(ProfileName)} run {(a_byPath ? "" : "-e ")}{Told(a_title)}" + (string.IsNullOrEmpty(a_args) ? "" : $" -a {Told(a_args)}");
 		var logAt = LogLength();
 		var asked = DateTime.Now;
 		// what Mod Organizer starts while the tool is awaited - every process whose parent is one of its own, as it appears (a tool
@@ -1647,7 +1656,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		Start(a_ct);
 		_log.Detail($"starting the game through Mod Organizer ({a_title})");
 		var startLimit = StartLimit(TimeSpan.FromMinutes(5));
-		var pid = LaunchTool($"{Quote(Mo2.Exe)}{Instance} -p {Quote(ProfileName)} run -e {Quote(a_title)}", a_gamePid, startLimit, a_ct) ??
+		var pid = LaunchTool($"{Quote(Mo2.Exe)}{Instance} -p {Told(ProfileName)} run -e {Told(a_title)}", a_gamePid, startLimit, a_ct) ??
 			throw new StepFailedException($"the game did not start within {startLimit.TotalMinutes:0} minutes - is MO2's executable \"{a_title}\" right?");
 		// the run's own game: the only one it may close (a game the player starts is never touched)
 		Started.Add(pid);
@@ -1725,7 +1734,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	{
 		Start(a_ct);
 		var old = Procs.Pids(a_image).ToHashSet();
-		var cmd = $"{Quote(Mo2.Exe)}{Instance} -p {Quote(ProfileName)} run {Quote(a_program)} -a {Quote(a_args)}";
+		var cmd = $"{Quote(Mo2.Exe)}{Instance} -p {Told(ProfileName)} run {Told(a_program)} -a {Told(a_args)}";
 		var pid = LaunchTool(cmd, () => FreshPid(a_image, old), TimeSpan.FromMinutes(1), a_ct);
 		if (pid is { } p) {
 			Ours(p);
