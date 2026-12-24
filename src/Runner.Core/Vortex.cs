@@ -189,18 +189,6 @@ public sealed partial class Vortex
 		}
 	}
 
-	// a tool that is told one folder and looks for "mods" and "profiles" inside it finds the staging folder as this one's "mods"
-	public void JoinMods()
-	{
-		var (mods, staging) = (Path.Combine(Folder, "mods"), Read().Staging);
-		if (Directory.Exists(mods) && Files.IsLink(mods)) {
-			Directory.Delete(mods);
-		}
-		if (!Files.Junction(mods, staging)) {
-			throw new StepFailedException($"the folder {mods} could not be joined to Vortex's mods in {staging}");
-		}
-	}
-
 	// ---- the lists, level with Vortex
 
 	Level ReadLevel(State a_s)

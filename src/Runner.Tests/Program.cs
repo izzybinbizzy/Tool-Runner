@@ -20,7 +20,7 @@ public static partial class Program
 		if (a_args.Length > 0 && a_args[0] == "-autorun") {
 			return FakeAcmos(a_args);
 		}
-		if (a_args.Length > 0 && a_args[0] is "generate" or "--mo2") {
+		if (a_args.Length > 0 && (a_args[0] is "generate" or "--mo2" || a_args.Contains("--output"))) {
 			return FakeLodTool(a_args);
 		}
 		if (a_args.Length > 0 && a_args[0] is "--world" or "--data") {
@@ -8380,7 +8380,7 @@ public static partial class Program
 		} finally {
 			Environment.SetEnvironmentVariable("ToolRunnerTestWord", null);
 		}
-		// TreeLODGen: one folder that holds mods and profiles; the mods of the step deployed before it starts
+		// TreeLODGen and AnvilLOD: told the game's Data folder and plugin list, the mods of the step deployed there before they start
 		f.Mod("LOD Output");
 		v.Mods.Add(("LOD Output", false));
 		v.Write();
@@ -8393,8 +8393,11 @@ public static partial class Program
 			}
 			new TreeLodGenStep().Run(ctx, new StepSettings(settings));
 			var told = File.ReadAllText(Path.Combine(f.Mods, "LOD Output", "told.txt")).Split('|');
-			Check(File.Exists(Path.Combine(told[1], "mods", "Base Mod", "BaseMod.esp")) && File.Exists(Path.Combine(told[1], "profiles", "Test", "modlist.txt")), "its one folder holds both: " + told[1]);
+			Equal($"--plugins|{v.PluginsTxt}|--data|{v.GameData}|--output", string.Join("|", told[..5]), "TreeLODGen is told");
 			Check(v.Asked.Contains("deploy"), "the game folder was deployed for it");
+			new AnvilLodStep().Run(ctx, new StepSettings(new JsonObject { ["exe"] = v.Tool, ["output_mod"] = "LOD Output", ["dyndolod"] = f.Root, ["min_files"] = 1 }));
+			told = File.ReadAllText(Path.Combine(f.Mods, "LOD Output", "told.txt")).Split('|');
+			Equal($"generate|--data|{v.GameData}|--plugins|{v.PluginsTxt}|--dyndolod", string.Join("|", told[..6]), "AnvilLOD is told");
 			// a program behind a command file, done before it was seen
 			var keep = Mo2Control.QuickToolSettle;
 			Mo2Control.QuickToolSettle = TimeSpan.FromSeconds(1);

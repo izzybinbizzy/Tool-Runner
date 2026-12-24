@@ -443,7 +443,7 @@ public sealed class TreeLodGenStep : IStep
 			yield return new Issue(Key, true, "DynDOLOD's preset does not use Ultra tree LOD, so it would ignore TreeLODGen's models");
 		}
 		// (it is told one folder and looks for "mods" and "profiles" inside it)
-		// (with Vortex the run joins the two there)
+		// (with Vortex it is told the game's Data folder instead)
 		if (a_c.Mo2.Vortex == null && (!Files.SamePath(a_c.Mo2.ModsDir, Path.Combine(a_c.Mo2.BaseDir, "mods")) || !Files.SamePath(a_c.Mo2.ProfilesDir, Path.Combine(a_c.Mo2.BaseDir, "profiles")))) {
 			yield return new Issue(Key, true, $"TreeLODGen cannot read a Mod Organizer that keeps its mods and profiles apart (mods in {a_c.Mo2.ModsDir}, profiles in {a_c.Mo2.ProfilesDir})");
 		}
@@ -452,9 +452,9 @@ public sealed class TreeLodGenStep : IStep
 	public void Run(RunContext a_ctx, StepSettings a_s)
 	{
 		var mod = a_s.OutputMod ?? throw new StepFailedException("no output mod is set");
-		a_ctx.Mo2.Vortex?.JoinMods();
-		var args = new List<string> { "--mo2", a_ctx.Mo2.BaseDir, "--profile", a_ctx.Profile.Name, "--data", Path.Combine(a_ctx.Mo2.GameDir, "Data"),
-			"--output", a_ctx.Mo2.ModDir(mod), "--no-pause" };
+		// (with Vortex the way its author names for it: the Data folder, with everything deployed, and the game's own plugin list)
+		List<string> args = a_ctx.Mo2.Vortex is { } vortex ? ["--plugins", vortex.PluginsTxt] : ["--mo2", a_ctx.Mo2.BaseDir, "--profile", a_ctx.Profile.Name];
+		args.AddRange(["--data", Path.Combine(a_ctx.Mo2.GameDir, "Data"), "--output", a_ctx.Mo2.ModDir(mod), "--no-pause"]);
 		if (a_s.Str("dyndolod") is { Length: > 0 } dyn) {
 			args.AddRange(["--dyndolod", dyn]);
 		}
@@ -885,9 +885,12 @@ public sealed class AnvilLodStep : IStep
 	public void Run(RunContext a_ctx, StepSettings a_s)
 	{
 		var mod = a_s.OutputMod!;
-		var args = new List<string> { "generate", "--mo2", a_ctx.Mo2.IniDir, "--mo2-mods", a_ctx.Mo2.ModsDir, "--mo2-profiles", a_ctx.Mo2.ProfilesDir,
-			"--mo2-overwrite", a_ctx.Mo2.OverwriteDir, "--mo2-game", a_ctx.Mo2.GameDir, "--profile", a_ctx.Profile.Name, "--dyndolod", a_s.Req("dyndolod"),
-			"--preset", a_s.Str("preset") ?? "high", "--output", a_ctx.Mo2.ModDir(mod), "--report", Path.Combine(a_ctx.Journal.Folder, "AnvilLOD report.json") };
+		// (with Vortex it reads the game folder with everything deployed, as its window does with "Vortex" picked)
+		List<string> args = ["generate", .. a_ctx.Mo2.Vortex is { } vortex ? ["--data", Path.Combine(a_ctx.Mo2.GameDir, "Data"), "--plugins", vortex.PluginsTxt] :
+			(string[])["--mo2", a_ctx.Mo2.IniDir, "--mo2-mods", a_ctx.Mo2.ModsDir, "--mo2-profiles", a_ctx.Mo2.ProfilesDir,
+				"--mo2-overwrite", a_ctx.Mo2.OverwriteDir, "--mo2-game", a_ctx.Mo2.GameDir, "--profile", a_ctx.Profile.Name],
+			"--dyndolod", a_s.Req("dyndolod"), "--preset", a_s.Str("preset") ?? "high", "--output", a_ctx.Mo2.ModDir(mod),
+			"--report", Path.Combine(a_ctx.Journal.Folder, "AnvilLOD report.json")];
 		// left out, AnvilLOD reads the game's version itself and puts in the plugin made for it
 		if (a_s.Str("skse_dll") is { Length: > 0 } dll) {
 			args.AddRange(["--skse-dll", dll]);
