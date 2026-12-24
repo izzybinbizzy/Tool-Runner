@@ -85,6 +85,8 @@ Mod Organizer and its tools run on Linux under Proton or Wine, in a folder of th
 
 `TOOL_RUNNER_PREFIX` and `TOOL_RUNNER_WINE` name the prefix and the Proton or Wine by hand.
 
+It needs the Mod Organizer for Windows. A Mod Organizer made for Linux itself (Fluorine Manager) keeps its own window and folders outside the prefix, and is not supported.
+
 Tested under Wine 9 with the offline tests and with stand-ins for the tools. The tools and the game through Proton are not tested yet.
 
 ## Command line
