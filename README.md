@@ -89,6 +89,8 @@ Mod Organizer and its tools run on Linux under Proton or Wine, in a folder of th
 
 Where Steam, Bottles, Lutris or Heroic is a Flatpak app, it is started by way of that app (Flatpak 1.12 or newer), with Mod Organizer closed. It needs the Mod Organizer for Windows. A Mod Organizer made for Linux itself (Fluorine Manager) keeps its own window and folders outside the prefix, and is not supported.
 
+With plain Wine the prefix needs a font named Arial (`winetricks corefonts` puts one in; Proton brings one): without it the window closes at the first letter no other font has.
+
 Tested under Wine 9 with the offline tests and with stand-ins for the tools. The tools and the game through Proton are not tested yet.
 
 ## Command line

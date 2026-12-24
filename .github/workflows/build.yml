@@ -76,8 +76,20 @@ jobs:
       - name: Wine
         run: |
           sudo apt-get update -q
-          # (with fonts: a letter no font has ends a program that draws with .NET's windows at once)
-          sudo apt-get install -qy --no-install-recommends wine wine64 xvfb fonts-wine fonts-liberation fonts-wqy-microhei fonts-nanum
+          # (with fonts, one named Arial among them: .NET's windows draw a letter no other font has in that one, and end the program at
+          # once where there is none. Proton brings one, plain Wine does not)
+          sudo apt-get install -qy --no-install-recommends wine wine64 xvfb fonts-wine fonts-liberation fonts-wqy-microhei fonts-nanum python3-fonttools
+          mkdir -p ~/.fonts
+          python3 - <<'PY'
+          import os
+          from fontTools.ttLib import TTFont
+          for style in ("Regular", "Bold"):
+              font = TTFont(f"/usr/share/fonts/truetype/liberation/LiberationSans-{style}.ttf")
+              for name in font["name"].names:
+                  if name.nameID in (1, 4, 6, 16):
+                      name.string = "Arial" if name.nameID in (1, 16) or style == "Regular" else "Arial Bold"
+              font.save(os.path.expanduser(f"~/.fonts/arial-{style}.ttf"))
+          PY
           wine --version
       - name: The download starts there
         run: |
