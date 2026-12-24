@@ -185,7 +185,7 @@ public static class RunnerErrors
 			"Close that program (the message names it), then run again from this step."),
 		E("TR-407", "Steam is not running and its program could not be found|Steam did not start within", "A Steam copy of the game needs Steam running first.",
 			"Start Steam, wait until it is signed in, then run again from this step."),
-		E("TR-406", "did not start within|started and ended at once|ended as soon as it started|could not start |did not start FasterNGIO", "The tool or the game did not come up.",
+		E("TR-406", "did not start within|Mod Organizer cannot start the program|started and ended at once|ended as soon as it started|could not start |did not start FasterNGIO", "The tool or the game did not come up.",
 			"Start it once by hand through Mod Organizer to see what it says (a missing requirement, a wrong path, an update box), fix that, then run again from this step."),
 		E("TR-408", "minute limit|sat idle for|closed before it finished|closed before its run was over|wrote nothing for|did not finish building within", "The tool ran longer than its limit, sat without working, or closed without finishing.",
 			"Open the run's detailed log for the tool's last lines. A tool that only needs more time: raise its limit (Settings > Steps > Give up after; Synthesis building its patchers: Patcher build limit). One that asked a question nobody answered: answer it once in the tool's window (Tools, at the top of the window), then run again from this step."),

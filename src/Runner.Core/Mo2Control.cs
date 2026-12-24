@@ -680,10 +680,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				a_ct.ThrowIfCancellationRequested();
 				HoldInstance();
 				BeforeStart?.Invoke();
+				ForgetCutOffStart();
 				_log.Detail($"starting Mod Organizer (profile {ProfileName})");
 				var askedAt = Asking();
 				_mo2LaunchedAt = Environment.TickCount64;
-				_seenReady = false;
 				try {
 					_lastStarted = Launch($"{Quote(Mo2.Exe)}{Instance} -p {Told(ProfileName)}", Path.GetDirectoryName(Mo2.Exe)!);
 				} catch (StartUnansweredException e) {
@@ -703,7 +703,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			}
 			// (it is not there any more: its window would be waited for in vain, five minutes each time, and the run then ended)
 			if (attempt == 3) {
-				throw new StepFailedException($"Mod Organizer closed {attempt} times while it was starting - its own log (logs\\mo_interface.log) may say why");
+				throw new StepFailedException($"Mod Organizer closed {attempt} times while it was starting - " + (CutOffAt() is { } plugin ?
+					$"each time as it loaded its plugin \"{plugin}\": start it by hand and let it skip that one, or take the plugin out" : "its own log (logs\\mo_interface.log) may say why"));
 			}
 			_log.Warn("Mod Organizer closed while it was starting (it crashed, or was closed by hand) - starting it again");
 		}
@@ -711,6 +712,34 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		// whatever it was that kept it from opening the one it was asked for: nothing is run in another
 		if (ReadyProbe == null && RunningProbe == null && ShowsAnotherInstance(Mo2)) {
 			throw new StepFailedException($"Mod Organizer opened another of its instances, not the one of this setup ({Path.GetDirectoryName(Mo2.IniPath)})");
+		}
+	}
+
+	// Mod Organizer notes each plugin before it loads it, and takes the note away once all are loaded (its source, 2.5.2:
+	// PluginContainer::loadPlugins). One that ended meanwhile - a crash, a PC switched off, a run cut off as it started it - leaves
+	// the note, and the next start asks about it before it has any window: skip that plugin, blacklist it, or load it. An
+	// unattended start stood there for good. Without the note it loads them all, as that last answer would
+	string CutOffNote => Path.Combine(Path.GetDirectoryName(Mo2.IniPath)!, "plugin_loadcheck.tmp");
+
+	string? CutOffAt()
+	{
+		try {
+			return File.Exists(CutOffNote) ? File.ReadAllLines(CutOffNote).Select(l => l.Trim()).LastOrDefault(l => l != "") : null;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return null;
+		}
+	}
+
+	void ForgetCutOffStart()
+	{
+		if (CutOffAt() is not { } plugin) {
+			return;
+		}
+		try {
+			File.Delete(CutOffNote);
+			_log.Detail($"Mod Organizer ended while it loaded its plugins the last time (at \"{plugin}\") and would ask about it now - it loads them all, as always");
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			_log.Warn($"Mod Organizer will ask about its plugin \"{plugin}\", which it did not finish loading the last time: its note could not be taken away ({e.Message})");
 		}
 	}
 
@@ -774,7 +803,6 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				// the seconds one started at once gets (OwnStarting), and nothing is written under it meanwhile
 				_lastStarted = pid;
 				_mo2LaunchedAt = Environment.TickCount64;
-				_seenReady = false;
 			}
 			_lateStarts.Remove(late);
 			UnansweredChanged?.Invoke(UnansweredSince);
@@ -926,9 +954,6 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// when the last wait found it ready (Windows' tick clock)
 	long? _readyAt;
 
-	// the one that is open was seen ready since it was started
-	bool _seenReady;
-
 	// It was found ready a moment ago and nothing was asked of it since: one more look is enough, not the whole quiet time
 	// again. Start waits for it, and the request that follows waited once more - three seconds of every step and game start
 	bool StillReady()
@@ -983,13 +1008,13 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			var busy = lastAt is not { } t || (s.Cpu - lastCpu).TotalMilliseconds > QuietShare * Math.Max(1, (now - t).TotalMilliseconds);
 			lastCpu = s.Cpu;
 			lastAt = now;
-			var why = !s.Window ? "its window is not open" : !s.Responsive ? "it does not answer" : s.Box != null ? "it shows a box: " + Trim(s.Box) :
+			// (its box first: a question it asks before it has its window is what the player has to know of)
+			var why = s.Box != null ? "it shows a box: " + Trim(s.Box) : !s.Window ? "its window is not open" : !s.Responsive ? "it does not answer" :
 				busy ? "it is still loading" : null;
 			if (why == null) {
 				quietSince ??= now;
 				if (now - quietSince >= ReadyQuiet) {
 					_readyAt = Environment.TickCount64;
-					_seenReady = true;
 					return true;
 				}
 			} else {
@@ -1150,7 +1175,6 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		WaitForRootBuilder(a_ct);
 		AnswerLinkQuestion();
-		WaitOutItsStart(a_ct);
 		_log.Detail("closing Mod Organizer");
 		_boxesBeforeClose = [.. Uia.Boxes(Pids()).Select(b => b.Text)];
 		var sw = Stopwatch.StartNew();
@@ -1223,44 +1247,13 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		a_ct.WaitHandle.WaitOne(800);
 	}
 
-	// how long a Mod Organizer that is still starting is given before it is closed all the same
+	// for so long a Mod Organizer without a window is taken for one that is still starting
 	public static TimeSpan ComingUp { get; set; } = TimeSpan.FromMinutes(1);
 
 	// the Mod Organizer that is open began to run (UTC, null: not known) - the offline tests give their own
 	public Func<DateTime?>? BeganProbe { get; set; }
 
-	// One that is still coming up is left to finish that first: a put-back pressed right after a crash, or a Stop, can meet it in
-	// the first seconds of its start. One such close was once not taken (on Windows Server 2022, one in some fifty; why was never
-	// seen), and Mod Organizer stayed. One that was seen ready, or began a while ago, is closed at once
 	bool Young() => (BeganProbe != null ? BeganProbe() : Pids().Select(Procs.StartTime).Max()) is { } began && DateTime.UtcNow - began < ComingUp;
-
-	public void WaitOutItsStart(CancellationToken a_ct)
-	{
-		if (_seenReady || (RunningProbe != null && ReadyProbe == null)) {
-			return;
-		}
-		if (!Young()) {
-			return;
-		}
-		_log.Detail("Mod Organizer is still starting - it is closed once it has");
-		var (last, at) = ((TimeSpan?)null, Stopwatch.StartNew());
-		TimeSpan? quietSince = null;
-		while (IsRunning() && Young()) {
-			var s = (ReadyProbe ?? ReadNow)();
-			var now = at.Elapsed;
-			// (a box of its own: it is past its start or held in it, and the close answers what it can)
-			if (s.Box != null) {
-				return;
-			}
-			var quiet = s is { Window: true, Responsive: true } && last is { } before && (s.Cpu - before).TotalMilliseconds <= QuietShare * Poll.TotalMilliseconds;
-			last = s.Cpu;
-			quietSince = quiet ? quietSince ?? now : null;
-			if (quietSince is { } since && now - since >= ReadyQuiet) {
-				return;
-			}
-			Waits.Pause(Poll, a_ct);
-		}
-	}
 
 	// It can take half an hour, so the simple log and the window say what it is on - the run looked stuck on nothing. What is
 	// the player's to end (their program, the game) is asked of them; a download or a repack ends by itself
@@ -1479,6 +1472,13 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				if (_leftAlone.Add(box.Text)) {
 					_log.Warn($"Mod Organizer shows a box this run does not answer - left for you: {Trim(box.Text)}");
 				}
+				continue;
+			}
+			// A question of its own making, left open: about a program it was asked to start (its last answer calls that off), or
+			// about a plugin, before it has its window (the last one loads it). None is about closing, and it closes after each
+			if (box.Mo2Question && box.Answers is { Count: > 0 } answers) {
+				_log.Detail($"Mod Organizer has a question open: {Trim(box.Text)} - {Uia.Name(answers[^1])}");
+				Uia.Press(answers[^1]);
 				continue;
 			}
 			// what the box asks cannot be read in another language, but the state it would ask about can
@@ -1926,6 +1926,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 					return pid;
 				}
 				a_look?.Invoke();
+				if (ReadyProbe == null) {
+					AnswerBeforeATool();
+				}
 				lost = (ReadyProbe ?? ReadNow)().Box is { } said && Mo2Words.RequestLost(said);
 				// Mod Organizer itself is no more (it crashed, or was closed by hand) and the tool did not come: nothing will start it.
 				// The run waited out its whole limit for it, minutes each time, and then named the tool's entry as the likely fault
@@ -1951,6 +1954,29 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			_log.Warn("Mod Organizer lost the request (a second copy of it started while it was busy) - asking again once it is ready");
 		}
 		return null;
+	}
+
+	// What Mod Organizer asks between a request and the start of its program. About Steam: it goes on without - no tool needs it,
+	// and a game's start has seen to Steam itself (EnsureSteam). It cannot start the program: no use waiting for that one. The
+	// rest is the player's to decide, and said at once
+	void AnswerBeforeATool()
+	{
+		foreach (var box in Uia.Boxes(Pids()).Where(b => b.Mo2Question)) {
+			var answers = box.Answers;
+			var names = answers.Select(Uia.Name).ToList();
+			if (Mo2Words.AsksAboutSteam(box.Asked, names)) {
+				if (Uia.Press(answers[1])) {
+					_log.Detail($"Mod Organizer asks about Steam before it starts the program - {names[1]}");
+				}
+			} else if (answers.Count == 0 && box.Buttons.Count > 0) {
+				var said = Trim(box.Text);
+				Uia.Press(Uia.Button(box.Element, "OK") ?? box.Buttons[^1]);
+				throw new StepFailedException("Mod Organizer cannot start the program: " + said);
+			} else if (_leftAlone.Add(box.Text)) {
+				_log.Warn($"Mod Organizer asks before it starts the program, and only you can answer: {Trim(box.Text)}");
+				_log.Simple("Note: Mod Organizer asks something before it starts the program - answer it and the run goes on", Level.Warn);
+			}
+		}
 	}
 
 	// the game through MO2's executable (SKSE); returns the game's process id once it exists

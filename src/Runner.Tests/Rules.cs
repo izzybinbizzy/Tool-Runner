@@ -2094,25 +2094,6 @@ public static partial class Program
 		}
 	});
 
-	// a Mod Organizer that is still starting is not closed before it can be; one that is ready, old or shows a box is at once
-	static void T_AStartingModOrganizerIsClosedOnceItHasStarted() => FastReady(() => {
-		using var f = new FakeMo2();
-		int Looks(DateTime? a_began, string? a_box, int a_busyLooks)
-		{
-			var looks = 0;
-			var c = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
-				RunningProbe = () => true, BeganProbe = () => a_began,
-				ReadyProbe = () => { ++looks; return new(true, true, TimeSpan.FromSeconds(Math.Min(looks, a_busyLooks) * 10), a_box); },
-			};
-			c.WaitOutItsStart(default);
-			return looks;
-		}
-		Check(Looks(DateTime.UtcNow, null, 5) is >= 6 and < 60, "still loading: closed after it was quiet");
-		Equal(0, Looks(DateTime.UtcNow.AddMinutes(-5), null, 5), "one that began long ago: at once");
-		Equal(0, Looks(null, null, 5), "not known: at once");
-		Equal(1, Looks(DateTime.UtcNow, "a box", 5), "one with a box: the close answers it");
-	});
-
 	// the log can be moved sideways as far as its widest line goes, not at all while its lines fit
 	static void T_TheLogIsAsWideAsItsLines()
 	{
@@ -2197,4 +2178,51 @@ public static partial class Program
 			Mo2Control.LeftoverGrace = grace;
 		}
 	}
+
+	// Mod Organizer's question about Steam is known in each of its languages by the name, its other questions never taken for it
+	static void T_Mo2sQuestionAboutSteamIsKnown()
+	{
+		foreach (var (asked, answers) in new[] {
+			("This program requires Steam", new[] { "Start Steam", "Continue without starting Steam", "Cancel" }),
+			("Steam is running as administrator", ["Restart Mod Organizer as administrator", "Continue", "Cancel"]),
+			("이 프로그램은 스팀을 필요로 합니다.", ["스팀 실행", "스팀을 실행하지 않고 계속", "취소"]),
+			("这个程序需要 Steam", ["启动 Steam", "在 Steam 未开启状态下继续启动", "取消"]),
+			("", ["Steam starten", "Fahren Sie fort, ohne Steam zu starten", "Abbrechen"]),
+		}) {
+			Check(Mo2Words.AsksAboutSteam(asked, answers), asked + " / " + answers[0]);
+		}
+		Check(!Mo2Words.AsksAboutSteam("The program TexGenx64.exe is blacklisted", ["Continue", "Change the blacklist", "Cancel"]), "the blacklist");
+		Check(!Mo2Words.AsksAboutSteam("Cannot start TexGenx64.exe", ["Restart Mod Organizer as administrator", "Cancel"]), "a program that wants an administrator");
+		Check(!Mo2Words.AsksAboutSteam("Cannot start Steam", ["Continue without starting Steam", "Cancel"]), "Steam that cannot be started");
+		Check(!Mo2Words.AsksAboutSteam("Mod Organizer failed to load the plugin 'Steam helper' last time it was started.", ["Skip this plugin", "Blacklist this plugin"]), "two answers");
+	}
+
+	// the note of a start that ended while Mod Organizer loaded its plugins is taken away before the next one, which would ask
+	// about it before it has a window; one that dies on a plugin each time names it
+	static void T_AStartCutOffAmongThePluginsAsksNothing() => FastReady(() => {
+		using var f = new FakeMo2();
+		var note = Path.Combine(f.Instance, "plugin_loadcheck.tmp");
+		File.WriteAllText(note, "basic_games\ninstaller_omod\n");
+		var there = false;
+		new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
+			LeftoverProbe = () => [], Launch = (_, _) => { Check(!File.Exists(note), "gone before the start"); there = true; return 1; },
+			RunningProbe = () => there, ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
+		}.Start(default);
+		Check(there, "started");
+		var grace = Mo2Control.GoneGrace;
+		Mo2Control.GoneGrace = TimeSpan.FromMilliseconds(300);
+		try {
+			var (starts, looks) = (0, 0);
+			new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
+				LeftoverProbe = () => [], Launch = (_, _) => { ++starts; looks = 0; File.WriteAllText(note, "basic_games\nbad one\n"); return 1; },
+				RunningProbe = () => starts > 0 && ++looks < 5, ReadyProbe = () => new(false, true, TimeSpan.Zero, null),
+			}.Start(default);
+			Check(false, "given up");
+		} catch (StepFailedException e) {
+			Check(e.Message.Contains("its plugin \"bad one\"", StringComparison.Ordinal), "names the plugin: " + e.Message);
+			Check(File.Exists(note), "and the note stays for the player's own start");
+		} finally {
+			Mo2Control.GoneGrace = grace;
+		}
+	});
 }

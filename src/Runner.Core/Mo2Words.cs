@@ -31,6 +31,14 @@ public static class Mo2Words
 		"已有一个实例在运行", "環境正在執行中",
 	];
 
+	// Before it starts any program, Mod Organizer asks about Steam when the game's folder has Steam's file and Steam is closed
+	// ("Launch Steam": start it, go on without, cancel), or runs as administrator ("restart as administrator, go on, cancel"). Its
+	// name is the same in all languages but one. The second answer goes on in both
+	public static bool AsksAboutSteam(string a_asked, IReadOnlyList<string> a_answers) =>
+		a_answers.Count == 3 && (Steam(a_asked) || (Steam(a_answers[0]) && Steam(a_answers[1])));
+
+	static bool Steam(string a_text) => a_text.Contains("Steam", StringComparison.OrdinalIgnoreCase) || a_text.Contains("스팀", StringComparison.Ordinal);
+
 	public static bool RequestLost(string a_box) => s_lost.Any(w => a_box.Contains(w, StringComparison.OrdinalIgnoreCase));
 
 	public static bool AlreadyOpen(string a_box) => s_already.Any(w => a_box.Contains(w, StringComparison.OrdinalIgnoreCase));

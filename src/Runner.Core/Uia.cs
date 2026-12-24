@@ -6,7 +6,22 @@ namespace ToolRunner;
 // element names (and WM_GETTEXT for edit controls, which UIA cuts short).
 public static class Uia
 {
-	public sealed record Box(AutomationElement Element, nint Hwnd, string Title, string Text, IReadOnlyList<AutomationElement> Buttons);
+	// Answers: those of a question of Mod Organizer's own making, in their order (IsMo2Question); empty for every other box
+	public sealed record Box(AutomationElement Element, nint Hwnd, string Title, string Text, IReadOnlyList<AutomationElement> Buttons)
+	{
+		public bool Mo2Question { get; init; }
+
+		public IReadOnlyList<AutomationElement> Answers => Mo2Question ? All(Element, ControlType.Button).Where(b => ClassName(b) == "QCommandLinkButton").ToList() : [];
+
+		// the question itself, in its large letters (the text beside it explains)
+		public string Asked => All(Element, ControlType.Text).FirstOrDefault(t => AutomationId(t).EndsWith(".main", StringComparison.Ordinal)) is { } main ? Name(main) : "";
+	}
+
+	// Mod Organizer asks and tells most things in a window of its own making, no message box by any class: "Launch Steam",
+	// "Elevation required", "Cannot launch program", a plugin that failed the last time (its source, uibase 2.5.2: TaskDialog).
+	// Known by the name its form carries in every language. Not seen as a box, each of them held a run for its whole limit, and
+	// the run then named something else
+	static bool IsMo2Question(AutomationElement a_e) => ClassName(a_e) == "QDialog" && AutomationId(a_e).EndsWith("TaskDialog", StringComparison.Ordinal);
 
 	// an element that went away while it was read: UI Automation says so with ElementNotAvailableException, or - while a
 	// window is being destroyed - with a raw COM error (xLODGen's options window closing after Generate threw E_UNEXPECTED
@@ -341,6 +356,10 @@ public static class Uia
 			}
 			var e = FromHandle(h);
 			if (e == null) {
+				continue;
+			}
+			if (cls.StartsWith("Qt", StringComparison.Ordinal) && IsMo2Question(e)) {
+				outList.Add(new Box(e, h, Name(e), TextOf(e, 800), RealButtons(e)) { Mo2Question = true });
 				continue;
 			}
 			var candidates = new List<AutomationElement>();

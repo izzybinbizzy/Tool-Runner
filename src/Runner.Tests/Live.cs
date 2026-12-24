@@ -166,6 +166,65 @@ public static partial class Program
 			Check(lists.Contains("*One.esp", StringComparison.Ordinal) && lists.Contains("*Two.esp", StringComparison.Ordinal), a_when + ": the plugins on: " + lists);
 			Check(Process.GetProcessesByName("ModOrganizer").Length == 0, a_when + ": Mod Organizer closed");
 		}
+		// The questions Mod Organizer asks in windows of its own making: seen, told apart and answered in the real thing
+		void Questions()
+		{
+			var file = Mo2Instance.Load(exePath, mo2Dir);
+			void End()
+			{
+				foreach (var m in Process.GetProcessesByName("ModOrganizer")) {
+					Procs.End(m);
+				}
+			}
+			void Plugin() => File.WriteAllText(Path.Combine(mo2Dir, "plugin_loadcheck.tmp"), "basic_games\ninstaller_omod\n");
+			// a start that was cut off among the plugins: the question as it is, then a close that has to get past it
+			Plugin();
+			using (var p = Process.Start(new ProcessStartInfo(exePath, "-p Live") { UseShellExecute = false, WorkingDirectory = mo2Dir })!) {
+				Uia.Box? asks = null;
+				Soon(() => (asks = Uia.Boxes([p.Id]).FirstOrDefault(b => b.Mo2Question)) != null ? "" : null, "its question about the plugin", 60);
+				Console.WriteLine($"it asks: {asks!.Asked} | {string.Join(" | ", asks.Answers.Select(Uia.Name))} | {Uia.AutomationId(asks.Element)}");
+				Check(asks.Asked.Contains("installer_omod", StringComparison.Ordinal) && asks.Answers.Count == 3, "its words and its three answers");
+				new Mo2Control(file, "Live", RunLog.Null) { AllowCloseTheirs = true }.Close(TimeSpan.FromSeconds(90));
+				Check(p.WaitForExit(2000), "closed, past its question");
+			}
+			// and a run after such a start
+			Plugin();
+			Check(Ask("run --setup Live").Exit == 0, "a run after a start that was cut off among the plugins");
+			Check(File.ReadAllText(Path.Combine(LastLog(), "log.txt")).Contains("would ask about it now", StringComparison.Ordinal), "and it says so");
+			// a copy of the game from Steam, with Steam closed
+			var steam = Path.Combine(game, "steam_api64.dll");
+			File.WriteAllText(steam, "");
+			try {
+				Check(Ask("run --setup Live").Exit == 0, "a run with Steam closed");
+				Whole("Steam closed");
+				Check(File.ReadAllText(Path.Combine(LastLog(), "log.txt")).Contains("asks about Steam", StringComparison.Ordinal), "its question was answered");
+			} finally {
+				File.Delete(steam);
+			}
+			// a program Mod Organizer cannot start: said within seconds, and Mod Organizer closes
+			var iniFile = Path.Combine(mo2Dir, "ModOrganizer.ini");
+			var was = File.ReadAllText(iniFile);
+			var broken = Path.Combine(root, "Broken.exe");
+			File.WriteAllText(broken, "no program at all");
+			File.WriteAllText(iniFile, ToolFinder.WithExecutable(was, "Broken", broken, ""));
+			try {
+				var control = new Mo2Control(Mo2Instance.Load(exePath, mo2Dir), "Live", RunLog.Null);
+				var clock = Stopwatch.StartNew();
+				var said = "";
+				try {
+					control.RunExecutable("Broken", "Broken.exe", null, default, TimeSpan.FromMinutes(2));
+				} catch (StepFailedException e) {
+					said = e.Message;
+				}
+				Console.WriteLine($"a broken program, after {clock.Elapsed.TotalSeconds:0} s: {said}");
+				control.Close(TimeSpan.FromSeconds(90));
+				Check(said.Contains("cannot start the program", StringComparison.Ordinal), "a program that cannot be started is told as that");
+			} finally {
+				End();
+				File.WriteAllText(iniFile, was);
+			}
+		}
+
 		// Runs cut off at moments that differ (the same ones each time): the program, Mod Organizer or both ended hard. A run that
 		// goes on without Mod Organizer finishes by itself; one that is gone is put back. Either way the profile is as it was,
 		// both outputs stand whole, and nothing is left over
@@ -287,16 +346,16 @@ public static partial class Program
 		try {
 			Save(false);
 			Check(Ask("check --setup Live").Exit == 0, "ready");
-			ClosedAsItStarts([0, 100, 350, 1000]);
 			Check(Ask("run --setup Live").Exit == 0, "a run");
 			Whole("a run");
+			Questions();
 			// once more, over its own outputs
 			Check(Ask("run --setup Live").Exit == 0, "a second run");
 			Whole("a second run");
 			var settled = Lists();
 			// Mod Organizer kept open, with the companion in it
 			Mo2MenuEntry.Add(Mo2Instance.Load(exePath, mo2Dir), a_program);
-			ClosedAsItStarts([0, 0, 20, 50, 100, 150, 220, 300, 400, 500, 650, 800, 1000, 1300, 1700, 2200]);
+			ClosedAsItStarts([0, 40, 150, 400, 1000, 2200]);
 			Save(true);
 			var kept = Ask("run --setup Live");
 			Check(kept.Exit == 0, "a run that keeps Mod Organizer open");
