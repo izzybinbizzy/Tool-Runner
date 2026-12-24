@@ -2197,6 +2197,22 @@ public static partial class Program
 		Check(!Mo2Words.AsksAboutSteam("Mod Organizer failed to load the plugin 'Steam helper' last time it was started.", ["Skip this plugin", "Blacklist this plugin"]), "two answers");
 	}
 
+	// Mod Organizer takes the spaces out of Windows' message about a failed start: it is told as Windows words it, and only that very
+	// message. (Its text here is the one its window showed on real Windows)
+	static void T_AMessageMo2TookTheSpacesOutOfIsReadable()
+	{
+		const string windows = "This version of %1 is not compatible with the version of Windows you're running. Check your computer's system information and then contact the software publisher.";
+		const string shown = "Cannot launch program | Cannot start Broken.exe | Thisversionof%1isnotcompatiblewiththeversionofWindowsyou'rerunning." +
+			"Checkyourcomputer'ssysteminformationandthencontactthesoftwarepublisher. (0xd8) | OK";
+		string Read(string a_said, string a_message = windows) => Mo2Words.Readable(a_said, "Broken.exe", n => { Equal(0xd8, n, "the number"); return a_message; });
+		Equal("Cannot launch program | Cannot start Broken.exe | This version of Broken.exe is not compatible with the version of Windows you're running. " +
+			"Check your computer's system information and then contact the software publisher. (0xd8) | OK", Read(shown), "whole, with the program's name");
+		Equal(shown, Read(shown, "Something else entirely."), "a number that means another message changes nothing");
+		Equal("The file 'C:\\x (0x1)\\y.exe' does not exist.", Mo2Words.Readable("The file 'C:\\x (0x1)\\y.exe' does not exist.", "y.exe", _ => "Incorrect function."), "a message of Mod Organizer's own");
+		var here = new System.ComponentModel.Win32Exception(5).Message;
+		Equal(here + " (0x5)", Mo2Words.Readable(string.Concat(here.Where(c => c != ' ')) + " (0x5)", "x.exe"), "by this Windows' own words");
+	}
+
 	// the note of a start that ended while Mod Organizer loaded its plugins is taken away before the next one, which would ask
 	// about it before it has a window; one that dies on a plugin each time names it
 	static void T_AStartCutOffAmongThePluginsAsksNothing() => FastReady(() => {

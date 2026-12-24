@@ -219,6 +219,7 @@ public static partial class Program
 				Console.WriteLine($"a broken program, after {clock.Elapsed.TotalSeconds:0} s: {said}");
 				control.Close(TimeSpan.FromSeconds(90));
 				Check(said.Contains("cannot start the program", StringComparison.Ordinal), "a program that cannot be started is told as that");
+				Check(!said.Contains("System", StringComparison.Ordinal) && said.Contains("Broken.exe is not compatible with", StringComparison.Ordinal), "in words that can be read");
 			} finally {
 				End();
 				File.WriteAllText(iniFile, was);

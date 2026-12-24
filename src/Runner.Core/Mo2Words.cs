@@ -39,6 +39,18 @@ public static class Mo2Words
 
 	static bool Steam(string a_text) => a_text.Contains("Steam", StringComparison.OrdinalIgnoreCase) || a_text.Contains("스팀", StringComparison.Ordinal);
 
+	// Mod Organizer takes every space out of what Windows says of a failed start (its uibase 2.5.2: trimWString, meant for the
+	// ends alone), so its own window reads "Thisversionof%1isnotcompatible... (0xd8)". The number tells which message it is: put
+	// in as Windows words it, the program's name in its place - and only where it is that very message, letter for letter
+	// a_windowsSays: Windows' message for a number (the offline tests answer for it)
+	public static string Readable(string a_said, string a_program, Func<int, string>? a_windowsSays = null) =>
+		System.Text.RegularExpressions.Regex.Replace(a_said, @"(\S+) \(0x([0-9a-fA-F]{1,8})\)", m => {
+			var message = (a_windowsSays ?? (n => new System.ComponentModel.Win32Exception(n).Message))(unchecked((int)Convert.ToUInt32(m.Groups[2].Value, 16)));
+			return string.Concat(message.Where(c => !char.IsWhiteSpace(c))) == m.Groups[1].Value
+				? $"{string.Join(' ', message.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Replace("%1", a_program, StringComparison.Ordinal)} (0x{m.Groups[2].Value})"
+				: m.Value;
+		});
+
 	public static bool RequestLost(string a_box) => s_lost.Any(w => a_box.Contains(w, StringComparison.OrdinalIgnoreCase));
 
 	public static bool AlreadyOpen(string a_box) => s_already.Any(w => a_box.Contains(w, StringComparison.OrdinalIgnoreCase));

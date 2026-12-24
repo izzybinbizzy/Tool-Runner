@@ -1654,7 +1654,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		var startLimit = StartLimit(a_startTimeout ?? TimeSpan.FromMinutes(3));
 		Process? tool = null;
 		try {
-			var pid = LaunchTool(cmd, Watch, startLimit, a_ct, Look) ?? throw new StepFailedException(
+			var pid = LaunchTool(cmd, Watch, startLimit, a_ct, Look, a_image) ?? throw new StepFailedException(
 				$"{a_image} did not start within {startLimit.TotalMinutes:0} minutes - is MO2's executable \"{a_title}\" right?" +
 				(untraced.Count > 0 ? $" (a new {a_image} did start - process {string.Join(", ", untraced)} - but not through Mod Organizer: it is left alone)" : "") +
 				WhatMo2Said(a_title, a_image, logAt) + KeepEvidence(a_title, logAt, asked, started));
@@ -1879,7 +1879,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	public static TimeSpan GoneGrace { get; set; } = TimeSpan.FromSeconds(8);
 
 	// a_look: a quick look for the tool between two whole ones; true ends the pause
-	public int? LaunchTool(string a_cmd, Func<int> a_freshPid, TimeSpan a_limit, CancellationToken a_ct, Func<bool>? a_look = null)
+	// a_name: the program's file, as a message about it names it
+	public int? LaunchTool(string a_cmd, Func<int> a_freshPid, TimeSpan a_limit, CancellationToken a_ct, Func<bool>? a_look = null, string a_name = "the program")
 	{
 		var gone = false;
 		for (var attempt = 0; attempt < 3; ++attempt) {
@@ -1927,7 +1928,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				}
 				a_look?.Invoke();
 				if (ReadyProbe == null) {
-					AnswerBeforeATool();
+					AnswerBeforeATool(a_name);
 				}
 				lost = (ReadyProbe ?? ReadNow)().Box is { } said && Mo2Words.RequestLost(said);
 				// Mod Organizer itself is no more (it crashed, or was closed by hand) and the tool did not come: nothing will start it.
@@ -1959,7 +1960,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// What Mod Organizer asks between a request and the start of its program. About Steam: it goes on without - no tool needs it,
 	// and a game's start has seen to Steam itself (EnsureSteam). It cannot start the program: no use waiting for that one. The
 	// rest is the player's to decide, and said at once
-	void AnswerBeforeATool()
+	void AnswerBeforeATool(string a_name)
 	{
 		foreach (var box in Uia.Boxes(Pids()).Where(b => b.Mo2Question)) {
 			var answers = box.Answers;
@@ -1969,7 +1970,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 					_log.Detail($"Mod Organizer asks about Steam before it starts the program - {names[1]}");
 				}
 			} else if (answers.Count == 0 && box.Buttons.Count > 0) {
-				var said = Trim(box.Text);
+				var said = Mo2Words.Readable(box.Text, a_name);
+				said = said.Length > 500 ? said[..500] + " ..." : said;
 				Uia.Press(Uia.Button(box.Element, "OK") ?? box.Buttons[^1]);
 				throw new StepFailedException("Mod Organizer cannot start the program: " + said);
 			} else if (_leftAlone.Add(box.Text)) {
@@ -2065,7 +2067,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		Start(a_ct);
 		var old = Procs.Pids(a_image).ToHashSet();
 		var cmd = $"{Quote(Mo2.Exe)}{Instance} -p {Told(ProfileName)} run {Told(a_program)} -a {Told(a_args)}";
-		var pid = LaunchTool(cmd, () => FreshPid(a_image, old), TimeSpan.FromMinutes(1), a_ct);
+		var pid = LaunchTool(cmd, () => FreshPid(a_image, old), TimeSpan.FromMinutes(1), a_ct, null, a_image);
 		if (pid is { } p) {
 			Ours(p);
 		}

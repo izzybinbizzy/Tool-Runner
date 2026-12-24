@@ -95,10 +95,11 @@ public static class Uia
 		}
 	}
 
-	public static List<AutomationElement> Children(AutomationElement a_root)
+	public static List<AutomationElement> Children(AutomationElement a_root, ControlType? a_type = null)
 	{
 		try {
-			return a_root.FindAll(TreeScope.Children, Condition.TrueCondition).Cast<AutomationElement>().ToList();
+			var cond = a_type == null ? Condition.TrueCondition : new PropertyCondition(AutomationElement.ControlTypeProperty, a_type);
+			return a_root.FindAll(TreeScope.Children, cond).Cast<AutomationElement>().ToList();
 		} catch (Exception gone) when (Gone(gone)) {
 			return [];
 		}
@@ -299,11 +300,14 @@ public static class Uia
 		return false;
 	}
 
+	// the names in a window, its title among them, without what Windows itself puts into every title bar ("System Menu Bar",
+	// "System", "Close", in this Windows' language): no word of the program's
 	public static string TextOf(AutomationElement a_root, int a_max = 2000)
 	{
 		var parts = new List<string>();
+		var frame = Children(a_root, ControlType.TitleBar).SelectMany(b => All(b)).ToHashSet();
 		foreach (var e in All(a_root)) {
-			var n = Name(e);
+			var n = frame.Contains(e) ? "" : Name(e);
 			if (n != "") {
 				parts.Add(n);
 			}

@@ -172,7 +172,7 @@ public static partial class Program
 		var (question, box) = Shown("question");
 		using (question) {
 			Equal("Some Tool", box.Title, "its title");
-			Check(box.Text.Contains("Save the changes to Skyrim.ini?", StringComparison.Ordinal), "its words: " + box.Text);
+			Equal("No | Save the changes to Skyrim.ini? | Some Tool | Yes", string.Join(" | ", box.Text.Split(" | ").Order(StringComparer.Ordinal)), "its words, and none of the title bar's own");
 			Equal("Yes,No", string.Join(",", Uia.BoxNames(box.Buttons)), "its buttons, the title bar's Close not among them");
 			Check(Uia.NoByPlace(box.Buttons) is { } last && Uia.StandardName(Uia.AutomationId(last)) == "No", "No stands last");
 			Check(Uia.Button(box.Element, "OK", "Close") == null, "nothing to acknowledge in a question");
