@@ -35,6 +35,9 @@ public static partial class Program
 		if (a_args.Length > 3 && a_args[0] == "-liverootbuilder") {
 			return Live(a_args[1], a_args[2], a_rootBuilder: a_args[3]);
 		}
+		if (Path.GetFileName(Environment.ProcessPath)!.StartsWith("Pandora Behaviour Engine", StringComparison.Ordinal)) {
+			return FakePandora();
+		}
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "LivePatcher") {
 			return LivePatcher(a_args);
 		}

@@ -23,7 +23,7 @@ public sealed class XLodGenStep : IStep
 	public void Run(RunContext a_ctx, StepSettings a_s)
 	{
 		var outDir = a_s.Req("output_dir");
-		var image = a_s.Str("image") ?? "xLODGenx64.exe";
+		var image = StepKit.Image(a_ctx.Mo2, a_s, "xLODGen", "xLODGenx64.exe");
 		StepKit.ParkDir(a_ctx, outDir, "xLODGen output");
 		var deadline = a_s.Deadline(120);
 		// one limit for the whole step: the wait for its options and the generation after it share it
@@ -610,7 +610,7 @@ public abstract class DynDolodFamily : IStep
 	public virtual void Run(RunContext a_ctx, StepSettings a_s)
 	{
 		var outDir = a_s.Req("output_dir");
-		var image = a_s.Str("image") ?? (Tool + "x64.exe");
+		var image = StepKit.Image(a_ctx.Mo2, a_s, Tool, Tool + "x64.exe");
 		StepKit.ParkDir(a_ctx, outDir, Tool + " output");
 		var began = DateTime.UtcNow;
 		using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], [.. ExtraOff(a_s), .. a_s.List("disable_during")], Tool, a_ctx.Cancel)) {

@@ -352,7 +352,7 @@ public sealed class PgPatcherStep : IStep
 	public void Run(RunContext a_ctx, StepSettings a_s)
 	{
 		var mod = a_s.OutputMod!;
-		var image = a_s.Str("image") ?? "PGPatcher.exe";
+		var image = StepKit.Image(a_ctx.Mo2, a_s, "PGPatcher", "PGPatcher.exe");
 		var t0 = DateTime.UtcNow;
 		var live = LiveSettings(a_ctx.Mo2, a_ctx.Profile, a_s);
 		var set = SettingsSet(a_ctx.Setup, a_s);
@@ -515,7 +515,7 @@ public sealed class SynthesisStep : IStep
 	public void Run(RunContext a_ctx, StepSettings a_s)
 	{
 		var mod = a_s.OutputMod!;
-		var image = a_s.Str("image") ?? "Synthesis.exe";
+		var image = StepKit.Image(a_ctx.Mo2, a_s, "Synthesis", "Synthesis.exe");
 		var exePath = a_s.Str("exe_path") ?? a_ctx.Mo2.Executable(a_s.Req("executable"))?.Binary ?? throw new StepFailedException("Synthesis's program is not found");
 		var t0 = DateTime.UtcNow;
 		var (ow, modDir) = (a_ctx.Mo2.OverwriteDir, a_ctx.Mo2.ModDir(mod));
@@ -1101,7 +1101,7 @@ public sealed class PandoraStep : IStep
 	public void Run(RunContext a_ctx, StepSettings a_s)
 	{
 		var outDir = a_s.Req("output_dir");
-		var image = a_s.Str("image") ?? "Pandora Behaviour Engine+.exe";
+		var image = StepKit.Image(a_ctx.Mo2, a_s, "Pandora", "Pandora Behaviour Engine+.exe");
 		var mod = a_s.OutputMod!;
 		var settings = SettingsFile(a_ctx.Mo2, a_ctx.Mo2.Executable(a_s.Req("executable"))?.Binary);
 		var before = File.Exists(settings) ? Files.ReadShared(settings) : null;
@@ -1418,7 +1418,7 @@ public sealed class NemesisStep : IStep
 
 	public void Run(RunContext a_ctx, StepSettings a_s)
 	{
-		var image = a_s.Str("image") ?? "Nemesis Unlimited Behavior Engine.exe";
+		var image = StepKit.Image(a_ctx.Mo2, a_s, "Nemesis", "Nemesis Unlimited Behavior Engine.exe");
 		var title = a_s.Req("executable");
 		var mod = a_s.OutputMod!;
 		var own = StepKit.ToolMod(a_ctx.Mo2, a_ctx.Profile, title);

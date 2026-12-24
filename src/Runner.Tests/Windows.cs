@@ -366,7 +366,8 @@ public static partial class Program
 				}
 				var at = cmd.IndexOf(" -a ", StringComparison.Ordinal);
 				var args = at < 0 ? "" : cmd[(at + 4)..].Trim('"').Replace("\\\"", "\"", StringComparison.Ordinal);
-				mo2!.StandardInput.WriteLine($"start \"\" \"{Exe}\" {args}");
+				// (Wine's "start" is a program of its own, which is gone before the tool's parent is asked for)
+				mo2!.StandardInput.WriteLine($"{(OnWine() ? "" : "start \"\" ")}\"{Exe}\" {args}");
 				return mo2.Id;
 			};
 			try {
@@ -402,6 +403,54 @@ public static partial class Program
 					Thread.Sleep(250);
 				}
 			}
+		}
+	}
+
+	// Pandora as a run starts it: it builds into the folder its settings beside it name, and closes
+	static int FakePandora()
+	{
+		var output = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Settings.json")))!["games"]!["SkyrimSE"]!["outputPath"]!.ToString();
+		var mesh = Path.Combine(output, "meshes", "actors", "character", "behaviors", "0_master.hkx");
+		Directory.CreateDirectory(Path.GetDirectoryName(mesh)!);
+		foreach (var made in new[] { mesh, Path.Combine(output, "meshes", "animationdatasinglefile.txt"), Path.Combine(output, "meshes", "animationsetdatasinglefile.txt") }) {
+			File.WriteAllText(made, "built");
+		}
+		File.WriteAllText(Path.Combine(output, "Engine.log"), "INFO : done\r\n");
+		Thread.Sleep(1500);
+		return 0;
+	}
+
+	// A tool whose entry in Mod Organizer names its program under another of its names (Pandora's without the plus, the 32-bit
+	// DynDOLOD) is waited for under that one. A new setup takes both names, and the step then waited for a program that never came
+	static void T_AToolIsWaitedForUnderItsEntrysName()
+	{
+		using (var stage = new ToolStage("Pandora Behaviour Engine.exe")) {
+			using var f = new FakeMo2();
+			stage.Listed(f, "Pandora", "");
+			Directory.CreateDirectory(Path.Combine(f.Mods, "Pandora Output"));
+			Ticked(f, "Pandora Output");
+			f.WriteSetup(("pandora", new JsonObject { ["executable"] = "Pandora", ["output_mod"] = "Pandora Output", ["output_dir"] = Path.Combine(f.Root, "Scratch", "Pandora") }));
+			Equal<string?>(null, stage.Run(f, new PandoraStep()), "the whole step");
+			Check(File.Exists(Path.Combine(f.Mods, "Pandora Output", "meshes", "actors", "character", "behaviors", "0_master.hkx")), "and its output is filed");
+		}
+		using var g = new FakeMo2();
+		var ini = Path.Combine(g.Instance, "ModOrganizer.ini");
+		var was = File.ReadAllText(ini);
+		string Named(string a_file, string a_tool, string a_usual, string? a_own = null)
+		{
+			File.WriteAllText(ini, ToolFinder.WithExecutable(was, "The tool", Path.Combine(g.Root, "Tools", a_file), ""));
+			return StepKit.Image(Mo2Instance.Load(g.Exe, g.Instance), new StepSettings(new JsonObject { ["executable"] = "The tool", ["image"] = a_own }), a_tool, a_usual);
+		}
+		// every name a new setup takes a tool by
+		foreach (var (step, tool, usual) in new[] { ("xlodgen", "xLODGen", "xLODGenx64.exe"), ("texgen", "TexGen", "TexGenx64.exe"), ("dyndolod", "DynDOLOD", "DynDOLODx64.exe"), ("pgpatcher", "PGPatcher", "PGPatcher.exe"),
+			("synthesis", "Synthesis", "Synthesis.exe"), ("pandora", "Pandora", "Pandora Behaviour Engine+.exe"), ("nemesis", "Nemesis", "Nemesis Unlimited Behavior Engine.exe") }) {
+			var names = ToolFinder.Tools.Single(t => t.Step == step).Binaries;
+			Check(names.Contains(usual), $"{usual} is one of them");
+			foreach (var name in names) {
+				Equal(name, Named(name, tool, usual), "an entry with " + name);
+			}
+			Equal(usual, Named("start it.bat", tool, usual), "an entry that names a script");
+			Equal("Mine.exe", Named(usual, tool, usual, "Mine.exe"), "the setup's own word");
 		}
 	}
 

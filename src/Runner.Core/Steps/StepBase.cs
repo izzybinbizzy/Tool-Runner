@@ -472,6 +472,13 @@ public static class StepKit
 	}
 
 	// a tool left open keeps MO2 locked: its windows asked to close, then the process tree ended (by PID)
+	// The name a tool's process runs under: the setup's own word for it, else the program its entry in Mod Organizer names, where
+	// that is this tool under one of its names (DynDOLOD's 32-bit program, Pandora's without the plus, one renamed with its
+	// version), else its usual one - an entry can also name a script or a launcher that starts the tool
+	public static string Image(Mo2Instance a_mo2, StepSettings a_s, string a_tool, string a_usual) => a_s.Str("image") ??
+		(a_mo2.Executable(a_s.Str("executable") ?? "")?.Binary is { Length: > 0 } binary && Path.GetFileName(binary) is var name &&
+		 name.StartsWith(a_tool, StringComparison.OrdinalIgnoreCase) && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name : a_usual);
+
 	public static void CloseTool(RunContext a_ctx, string? a_image) => CloseTool(a_ctx.Control, a_image, a_ctx.Log);
 
 	// the processes of this image that this run started, and the children of them (a packed program runs its window in a child
