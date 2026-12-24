@@ -751,4 +751,63 @@ public static partial class Program
 			Equal("LandscapeFixer.esp,mesh.nif", string.Join(",", Directory.GetFiles(Path.Combine(f.Mods, "Landscape Output")).Select(Path.GetFileName).Where(n => n != "meta.ini").Order(StringComparer.Ordinal)), "its output, and no old one");
 		}
 	}
+
+	// Mod Organizer's helper asks at its start whether to take over the download links: answered No in one the run started,
+	// never in the player's
+	static void T_TheLinkHelpersQuestionIsAnsweredNo()
+	{
+		if (NoUiAutomation()) {
+			return;
+		}
+		foreach (var ours in new[] { true, false }) {
+			using var f = new FakeMo2();
+			foreach (var file in Directory.GetFiles(AppContext.BaseDirectory)) {
+				File.Copy(file, Path.Combine(f.Instance, Path.GetFileName(file)));
+			}
+			File.Copy(Environment.ProcessPath!, Path.Combine(f.Instance, "nxmhandler.exe"));
+			File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), f.Exe, true);
+			var answer = Path.Combine(f.Instance, "answer.txt");
+			Process? mo2 = null;
+			Process Open() => mo2 = Process.Start(new ProcessStartInfo(f.Exe) { Arguments = "/d /q /k", WorkingDirectory = f.Instance, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true })!;
+			using var over = new CancellationTokenSource();
+			try {
+				var c = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
+					ReadyProbe = () => new(true, true, TimeSpan.Zero, null), AllowCloseTheirs = true, Launch = (cmd, folder) => Open().Id,
+				};
+				if (ours) {
+					c.Start(over.Token);
+				} else {
+					Open();
+				}
+				mo2!.StandardInput.WriteLine("nxmhandler.exe");
+				Soon(() => Uia.Boxes(Procs.Pids("nxmhandler.exe")).FirstOrDefault(b => b.Buttons.Count > 1), "its question");
+				// (the stand-in has no window of its own to close: the close is ended once the question is dealt with)
+				var close = Task.Run(() => {
+					try {
+						c.Close(TimeSpan.FromSeconds(20), over.Token);
+					} catch (Exception e) when (e is OperationCanceledException or StepFailedException) {
+					}
+				});
+				for (var sw = Stopwatch.StartNew(); !File.Exists(answer) && sw.Elapsed < TimeSpan.FromSeconds(ours ? 30 : 10);) {
+					Thread.Sleep(100);
+				}
+				Thread.Sleep(300);
+				over.Cancel();
+				close.Wait(TimeSpan.FromSeconds(10));
+				Equal(ours ? "7" : "", File.Exists(answer) ? File.ReadAllText(answer) : "", ours ? "No, in the run's own" : "left alone in the player's");
+			} finally {
+				foreach (var p in Process.GetProcessesByName("nxmhandler")) {
+					using (p) {
+						p.Kill();
+						p.WaitForExit(5000);
+					}
+				}
+				if (mo2 is { HasExited: false }) {
+					mo2.Kill();
+					mo2.WaitForExit(5000);
+				}
+				mo2?.Dispose();
+			}
+		}
+	}
 }

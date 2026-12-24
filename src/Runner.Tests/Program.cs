@@ -26,6 +26,11 @@ public static partial class Program
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "Synthesis") {
 			return FakeSynthesis();
 		}
+		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "nxmhandler") {
+			File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "answer.txt"), MessageBoxW(0, "A nxm handler from a different Mod Organizer installation has been registered. Do you want to replace it?", "Change Handler?", 4)
+				.ToString(System.Globalization.CultureInfo.InvariantCulture));
+			return 0;
+		}
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "LandscapeFixer") {
 			return FakeLauncher();
 		}
