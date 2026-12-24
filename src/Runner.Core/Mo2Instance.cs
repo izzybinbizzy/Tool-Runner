@@ -48,6 +48,11 @@ public sealed partial class Mo2Instance
 	public IEnumerable<string> ToolWrites(string a_rel) =>
 		Vortex == null ? [Path.Combine(OverwriteDir, a_rel)] : [Path.Combine(OverwriteDir, a_rel), Path.Combine(GameDir, "Data", a_rel)];
 
+	// Where a tool's own file under Data stands, which it makes and finds again: in the overwrite. With Vortex, one from the tool's
+	// starts by hand stands in Data itself, in no mod, and that is the one it goes on reading and writing
+	public string Kept(string a_rel) => Path.Combine(OverwriteDir, a_rel) is var over && Vortex is { } vortex && !File.Exists(over) && vortex.Seen(a_rel) is { } seen &&
+		!Files.IsUnder(seen, ModsDir) ? seen : over;
+
 	// how many files the game has put into a folder of Data since the step began (a mod of the player's that holds that folder too keeps
 	// Vortex's from standing in the overwrite at once)
 	public int CountWritten(string a_folder) => Files.CountFiles(Path.Combine(OverwriteDir, a_folder)) + (Vortex?.Written(a_folder).Count() ?? 0);

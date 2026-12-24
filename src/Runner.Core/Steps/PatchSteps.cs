@@ -331,7 +331,7 @@ public sealed class PgPatcherStep : IStep
 		}
 		var inMod = full[mods.Length..];
 		var cut = inMod.IndexOf('\\');
-		return cut < 0 ? "" : Path.Combine(a_mo2.OverwriteDir, inMod[(cut + 1)..]);
+		return cut < 0 ? "" : a_mo2.Kept(inMod[(cut + 1)..]);
 	}
 
 	// settings kept with the setup (Set up the tools) for that very file: the run puts them in place before PGPatcher starts
@@ -823,7 +823,7 @@ public sealed class PandoraStep : IStep
 	{
 		var dir = a_mo2.Vortex != null && a_mo2.Executable(a_title)?.Binary is { Length: > 0 } exe ? Path.GetDirectoryName(Path.GetFullPath(exe))! : null;
 		return dir == null ? Path.Combine(a_mo2.OverwriteDir, "Settings.json") : !Files.IsUnder(dir, a_mo2.ModsDir) ? Path.Combine(dir, "Settings.json") :
-			Path.Combine([a_mo2.OverwriteDir, .. Path.GetRelativePath(a_mo2.ModsDir, dir).Split('\\').Skip(1), "Settings.json"]);
+			a_mo2.Kept(Path.Combine([.. Path.GetRelativePath(a_mo2.ModsDir, dir).Split('\\').Skip(1), "Settings.json"]));
 	}
 
 	public static string Picks(string a_dir) => Path.Combine(a_dir, "Pandora_Engine", "ActiveMods.json");
@@ -844,7 +844,7 @@ public sealed class PandoraStep : IStep
 				saved.Add((stored, kept.Written ?? learned.At.ToUniversalTime()));
 			}
 		}
-		foreach (var f in new[] { Picks(a_ctx.Mo2.ModDir(a_mod)), Picks(a_ctx.Mo2.OverwriteDir) }) {
+		foreach (var f in new[] { Picks(a_ctx.Mo2.ModDir(a_mod)), a_ctx.Mo2.Kept(Picks("")) }) {
 			// one the run already changed (the kept set put in place before the step) counts as it stood before the run: its copy in
 			// the run's backup, which keeps its time - none when there was none. The file there now is the kept set again, stamped
 			// now, and would win over a newer list saved before the run

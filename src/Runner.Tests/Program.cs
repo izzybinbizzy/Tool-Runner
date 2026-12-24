@@ -8063,6 +8063,16 @@ public static partial class Program
 		}
 		Equal($"\"{there}\" -a in {Path.GetDirectoryName(there)}", Started(), "and started where Vortex deployed it");
 		Equal(Path.Combine(mo2.OverwriteDir, "Nemesis_Engine", "Settings.json"), PandoraStep.SettingsOf(mo2, "The tool"), "what is beside it there comes from the overwrite folder");
+		// ... but a tool the player ran by hand left it in Data, in no mod: that is the one it reads
+		var (byHand, cfg) = (Path.Combine(v.GameData, "Nemesis_Engine", "Settings.json"), Path.Combine(v.GameData, "Nemesis_Engine", "cfg", "settings.json"));
+		Directory.CreateDirectory(Path.GetDirectoryName(cfg)!);
+		File.WriteAllText(byHand, "{}");
+		File.WriteAllText(cfg, "{}");
+		Equal(byHand, PandoraStep.SettingsOf(mo2, "The tool"), "one the player's own start left there");
+		Equal(cfg, PgPatcherStep.EffectiveSettings(mo2, new StepSettings(new JsonObject { ["executable"] = "The tool" })), "PGPatcher's too");
+		File.WriteAllText(Path.Combine(f.Mods, "Base Mod", "Nemesis_Engine", "in the mod.json"), "{}");
+		mo2.Vortex!.Push("Test", RunLog.Null, CancellationToken.None);
+		Equal(Path.Combine(mo2.OverwriteDir, "Nemesis_Engine", "in the mod.json"), mo2.Kept(@"Nemesis_Engine\in the mod.json"), "never a mod's own file");
 		// one that is no mod stays where it is
 		var tools = Path.Combine(f.Root, "Tools", "Pandora.exe");
 		Directory.CreateDirectory(Path.GetDirectoryName(tools)!);
