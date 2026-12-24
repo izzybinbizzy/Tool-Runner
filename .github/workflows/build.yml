@@ -55,6 +55,45 @@ jobs:
           $exe = Get-Item "publish/Tool Runner.exe"
           "### Tool Runner.exe: $([math]::Round($exe.Length / 1KB)) KB" >> $env:GITHUB_STEP_SUMMARY
 
+  # Linux: the starter against made-up homes, the download for Linux built and started under Wine; on request every offline test there too
+  linux:
+    runs-on: ubuntu-24.04
+    env:
+      EnableWindowsTargeting: true
+      WINEDEBUG: -all
+      WINEDLLOVERRIDES: winemenubuilder.exe=d;mscoree=;mshtml=
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Starter
+        run: bash src/Linux.Tests/test_starter.sh
+      - name: Download for Linux
+        run: |
+          dotnet publish src/Runner.App -c Release -nologo -p:ForLinux=true -o publish
+          test -x publish/tool-runner.sh
+          echo "### Tool Runner.exe for Linux: $(($(stat -c %s 'publish/Tool Runner.exe') / 1024)) KB" >> "$GITHUB_STEP_SUMMARY"
+      - name: Wine
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends wine wine64 xvfb
+          wine --version
+      - name: The download starts there
+        run: |
+          export WINEPREFIX="$RUNNER_TEMP/prefix" DISPLAY=:9
+          Xvfb :9 -screen 0 1920x1200x24 &
+          wine wineboot -i
+          TOOL_RUNNER_PREFIX="$WINEPREFIX" TOOL_RUNNER_WINE="$(command -v wine)" bash publish/tool-runner.sh catalog --json > catalog.json
+          python3 -c "import json; print(len(json.load(open('catalog.json', encoding='utf-8-sig'))), 'entries')"
+      - name: Offline tests under Wine
+        if: inputs.live
+        run: |
+          export WINEPREFIX="$RUNNER_TEMP/prefix"
+          dotnet publish src/Runner.Tests -c Release -nologo -r win-x64 --self-contained true -p:PublishSingleFile=false -o tests
+          cd tests
+          xvfb-run -a -s "-screen 0 1920x1200x24" wine Runner.Tests.exe
+
   # On request: the finished program against the real Mod Organizer, PGPatcher and Pandora ("tools"), Synthesis and Root Builder each on its
   # own, and an instance of an installed Mod Organizer, with a made-up game and mods (Runner.Tests/Live.cs)
   live:
