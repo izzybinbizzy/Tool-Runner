@@ -60,9 +60,10 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	public Dictionary<string, char> States()
 	{
 		var st = new Dictionary<string, char>(StringComparer.OrdinalIgnoreCase);
+		// (a mod listed twice, by a hand that edited the list: the first line counts, as Mod Organizer reads it)
 		foreach (var ln in ReadLines(ModList).Lines) {
 			if (ln.Length > 1 && ln[0] is '+' or '-' or '*') {
-				st[ln[1..]] = ln[0];
+				st.TryAdd(ln[1..], ln[0]);
 			}
 		}
 		return st;
@@ -81,7 +82,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		if (a_snap.TryGetValue("modlist.txt", out var b)) {
 			foreach (var ln in Files.DecodeText(b).Replace("\r\n", "\n").Split('\n')) {
 				if (ln.Length > 1 && ln[0] is '+' or '-' or '*') {
-					st[ln[1..]] = ln[0];
+					st.TryAdd(ln[1..], ln[0]);
 				}
 			}
 		}
@@ -383,7 +384,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 			seen.Add(name);
 			var want = en.Contains(name) ? '+' : '-';
 			if (ln[0] != want) {
-				changed[name] = ln[0];
+				changed.TryAdd(name, ln[0]);
 				lines[i] = want + name;
 			}
 		}

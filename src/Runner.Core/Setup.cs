@@ -250,6 +250,10 @@ public sealed class Setup
 		foreach (var (where, name) in ModNames().Where(m => !PlainName(m.Name)).DistinctBy(m => m.Name).Take(5)) {
 			p.Add($"{where} is not a mod's name (one plain folder name: no \\ / : and no \"..\", and none Windows keeps for a device, like CON or NUL): {name}");
 		}
+		foreach (var (where, name) in ModNames().Where(m => FilledKeys.Any(k => m.Where.EndsWith($"\"{k}\"", StringComparison.Ordinal)) && NeverAMod(m.Name)).DistinctBy(m => m.Name).Take(5)) {
+			p.Add($"{where} is not a mod's name to Mod Organizer: a folder whose name ends in \"backup\" (with a number after it or not) is a backup copy to it, one that ends in \"_separator\" a separator, " +
+				$"and one called \"overwrite\" is taken already. What is built there would never reach the game - rename the mod in Mod Organizer and give its new name here: {name}");
+		}
 		// its own name names the run's folder and its backup: with a folder part in it those landed outside the program's data
 		if (Str(Root, "name") is { } own && !PlainName(own)) {
 			p.Add($"the setup's name is not a plain name (one folder name: no \\ / : * ? \" < > | and no \"..\", and none Windows keeps for a device, like CON or NUL): {own}");
@@ -267,6 +271,14 @@ public sealed class Setup
 	// the settings whose value the engine takes as a mod's name (or, "settings", as a file's own name in a fixed folder)
 	static readonly string[] NameKeys = ["output_mod", "then_move_to_mod", "tool_writes", "pgpatcher_mod", "shader_mod", "settings_mod", "settings",
 		"replaces", "enable_during", "disable_during"];
+
+	// ... those of them a run builds into
+	static readonly string[] FilledKeys = ["output_mod", "then_move_to_mod", "tool_writes", "pgpatcher_mod"];
+
+	// A folder Mod Organizer reads as something else than a mod, by its name alone (its source, 2.5.2: ModInfo::isBackupName and
+	// isSeparatorName, letter case and all): it gets no line in the mod list, and one written there is taken out again
+	public static bool NeverAMod(string a_name) => System.Text.RegularExpressions.Regex.IsMatch(a_name, @"(backup[0-9]*|_separator)\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant) ||
+		a_name.Equals("overwrite", StringComparison.OrdinalIgnoreCase);
 
 	// every such value in the setup (a cache list's too), with where it stands
 	public IEnumerable<(string Where, string Name)> ModNames()

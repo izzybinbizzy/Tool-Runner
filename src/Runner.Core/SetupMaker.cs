@@ -31,8 +31,14 @@ public static class SetupMaker
 		return null;
 	}
 
-	public static string OutputName(string a_pattern, string a_output, string a_profile) =>
-		a_pattern.Replace("{output}", a_output, StringComparison.OrdinalIgnoreCase).Replace("{profile}", a_profile, StringComparison.OrdinalIgnoreCase);
+	// (a profile called "Main backup" gave names Mod Organizer reads as backup copies: a word after it makes them mods)
+	public static string OutputName(string a_pattern, string a_output, string a_profile)
+	{
+		var name = a_pattern.Replace("{output}", a_output, StringComparison.OrdinalIgnoreCase).Replace("{profile}", a_profile, StringComparison.OrdinalIgnoreCase);
+		return Setup.NeverAMod(name) ? name + IsAMod : name;
+	}
+
+	public const string IsAMod = " output";
 
 	public static Setup Make(string a_mo2Exe, string? a_instance, string a_profile, string a_name, string a_dataDir, string a_pattern = "{output} - {profile}")
 	{

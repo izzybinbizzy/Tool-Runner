@@ -175,7 +175,9 @@ public static partial class SetupShare
 		}
 		var before = pattern[..at].Replace("{profile}", old, StringComparison.OrdinalIgnoreCase);
 		var after = pattern[(at + "{output}".Length)..].Replace("{profile}", old, StringComparison.OrdinalIgnoreCase);
-		string? Named(string a_name) =>
+		// (a name that would have ended in "backup" was given a word after it: SetupMaker.OutputName)
+		string? Named(string a_name) => NamedBare(a_name.EndsWith(SetupMaker.IsAMod, StringComparison.Ordinal) && Setup.NeverAMod(a_name[..^SetupMaker.IsAMod.Length]) ? a_name[..^SetupMaker.IsAMod.Length] : a_name);
+		string? NamedBare(string a_name) =>
 			a_name.Length > before.Length + after.Length && a_name.StartsWith(before, StringComparison.OrdinalIgnoreCase) && a_name.EndsWith(after, StringComparison.OrdinalIgnoreCase)
 				? SetupMaker.OutputName(pattern, a_name[before.Length..^after.Length], a_profile) : null;
 		int In(JsonArray a_list)

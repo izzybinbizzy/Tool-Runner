@@ -46,7 +46,7 @@ public static class RunnerErrors
 			"select one of them and press \"Build it again\" under the steps: a step set to use its old output does not run."),
 		E("TR-113", "a step is listed twice|is no longer supported - Landscape Fixer replaced it", "The setup's step list holds a step twice, or one that Landscape Fixer replaced.",
 			"Make a new setup for the profile (New setup), or take the named step out of the setup file. SnowFixer and AutoBlend were replaced by Landscape Fixer."),
-		E("TR-114", "is not a mod's name", "A setting that must be a mod's name holds a path or a character Windows does not allow in a folder name.",
+		E("TR-114", "is not a mod's name", "A setting that must be a mod's name holds a path, a character Windows does not allow in a folder name, or a name Mod Organizer never reads as a mod (one that ends in \"backup\" or \"_separator\").",
 			"Open Settings and give the step a plain mod name there (one folder name, no \\ / : or \"..\"). A setup file from someone else is brought in with New setup > Import a setup file (or the import command), which checks this."),
 		E("TR-115", "the run's log could not be opened|the run's folder could not be written", "The run's own folder could not be written (the disk is full, or the data folder lost its access).",
 			"Free some room on the disk the program's data folder is on, or move the program to a folder with write access, then start again."),

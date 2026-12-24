@@ -1134,6 +1134,29 @@ public static partial class Program
 	static string FindTrashed(string a_name) =>
 		Wine.Sh("f=$(find \"${XDG_DATA_HOME:-$HOME/.local/share}/Trash/info\" \"/dev/shm/.Trash-$(id -u)/info\" -name '*" + a_name[^8..] + ".trashinfo' 2>/dev/null | head -n 1); [ -n \"$f\" ] && cat \"$f\" && rm -f \"$f\"; true");
 
+	// A folder whose name ends in "backup" is a backup copy to Mod Organizer, never a mod: no output is named so, and one that is
+	// is refused before a run builds into it
+	static void T_AnOutputIsNeverNamedLikeABackup()
+	{
+		foreach (var no in new[] { "DynDOLOD Output - Main backup", "x backup12", "backup", "LOD_separator", "Overwrite" }) {
+			Check(Setup.NeverAMod(no), no);
+		}
+		foreach (var mod in new[] { "Backup", "My Backup", "backup of LOD", "backup 2 x", "DynDOLOD Output - Main", "a separator" }) {
+			Check(!Setup.NeverAMod(mod), mod + " is a mod");
+		}
+		const string pattern = "{output} - {profile}";
+		Equal("TexGen Output - Main backup output", SetupMaker.OutputName(pattern, "TexGen Output", "Main backup"), "a profile called so");
+		Equal("TexGen Output - Main", SetupMaker.OutputName(pattern, "TexGen Output", "Main"), "any other as before");
+		using var f = new FakeMo2();
+		var setup = f.WriteSetup(("texgen", new JsonObject { ["output_mod"] = "TexGen Output - Main backup", ["disable_during"] = new JsonArray("Old_separator") }));
+		var said = setup.Problems().Where(p => p.Contains("Mod Organizer", StringComparison.Ordinal)).ToList();
+		Check(said.Count == 1 && said[0].EndsWith("TexGen Output - Main backup", StringComparison.Ordinal) && RunnerErrors.Find(said[0])?.Code == "TR-114", "refused, and only the one it builds into: " + string.Join(" | ", said));
+		// (listed twice, by hand: Mod Organizer goes by the first line)
+		var list = Path.Combine(f.ProfileDir, "modlist.txt");
+		File.WriteAllText(list, "+Twice\r\n-Twice\r\n" + File.ReadAllText(list));
+		Equal('+', ProfileOf(f).States()["Twice"], "the first line of two");
+	}
+
 	// Linux's sleep is held off for as long as a run goes: by the starter's keeper where there is one, else by one of its own
 	static void T_LinuxIsKeptAwake()
 	{
