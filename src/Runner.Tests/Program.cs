@@ -38,6 +38,7 @@ public static partial class Program
 		// a real run of the program on this PC holds the real run lock
 		Runner.LockScope = " tests " + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
 		Mo2Control.GameProbe = () => [];
+		Mo2Control.CurrentInstance = () => "";
 		// nor this PC's own state: its Mod Organizer, an update waiting, its battery, how it was started
 		SystemChecks.SelfAdmin = () => false;
 		SystemChecks.Mo2Unreadable = _ => false;

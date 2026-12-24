@@ -1889,4 +1889,70 @@ public static partial class Program
 			Equal(1, pressed, "the box answered once");
 		});
 	}
+
+	// a portable Mod Organizer is held to its own instance for a run when another is the current one of this PC
+	static void T_APortableMo2OpensItsOwnInstance() => FastReady(() => {
+		using var f = new FakeMo2();
+		var was = Mo2Control.CurrentInstance;
+		var file = Path.Combine(f.Instance, "portable.txt");
+		try {
+			var (running, there) = (false, false);
+			Mo2Control Make() => new(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
+				RunningProbe = () => running, LeftoverProbe = () => [], ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
+				Launch = (_, _) => { there = File.Exists(file); return 1; },
+			};
+			Mo2Control.CurrentInstance = () => "";
+			var c = Make();
+			c.Start(default);
+			Check(!there, "it opens its own: nothing is written");
+			Mo2Control.CurrentInstance = () => "Fallout 4";
+			c = Make();
+			c.Start(default);
+			Check(there && File.Exists(file), "held to its own, from before it starts");
+			c.ReleaseOwned();
+			Check(!File.Exists(file), "gone with the run");
+			// one a cut-off run left behind goes with the next that ends, or with its put-back
+			c = Make();
+			c.Start(default);
+			Mo2Control.CurrentInstance = () => "";
+			Make().FreeInstance();
+			Check(!File.Exists(file), "one left behind is known for ours");
+			File.WriteAllText(file, "");
+			Mo2Control.CurrentInstance = () => "Fallout 4";
+			c = Make();
+			c.Start(default);
+			c.ReleaseOwned();
+			Check(there && File.Exists(file) && File.ReadAllText(file) == "", "the player's own stays");
+		} finally {
+			Mo2Control.CurrentInstance = was;
+		}
+	});
+
+	// Mod Organizer's helper for download links is its own, never a program of the player's that a close waits for
+	static void T_TheLinkHelperIsNoProgramOfThePlayers()
+	{
+		using var f = new FakeMo2();
+		var cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+		File.Copy(cmd, f.Exe, true);
+		var helper = Path.Combine(f.Instance, "nxmhandler.exe");
+		var elsewhere = Path.Combine(f.Root, "nxmhandler.exe");
+		File.Copy(cmd, helper);
+		File.Copy(cmd, elsewhere);
+		Directory.SetCurrentDirectory(f.Root);
+		using var mo2 = Process.Start(new ProcessStartInfo(f.Exe) { Arguments = "/d /q /k", WorkingDirectory = f.Root, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true })!;
+		try {
+			var c = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null);
+			mo2.StandardInput.WriteLine("MO2\\nxmhandler.exe /d /q /k");
+			Soon(() => Procs.Of("nxmhandler.exe").Any() ? "" : null, "the helper");
+			Equal("", string.Join(",", c.ForeignChildren(false).Select(p => p.Image).Where(i => i != "conhost.exe")), "its own helper");
+			// (the helper reads on where the first one stopped, so this one runs under it)
+			mo2.StandardInput.WriteLine("nxmhandler.exe /d /q /k");
+			Soon(() => Procs.Of("nxmhandler.exe").Count() == 2 ? "" : null, "another of that name");
+			Equal("nxmhandler.exe", string.Join(",", c.ForeignChildren(false).Select(p => p.Image).Where(i => i != "conhost.exe")), "one of another folder is not");
+		} finally {
+			Directory.SetCurrentDirectory(AppContext.BaseDirectory);
+			mo2.Kill(true);
+			mo2.WaitForExit();
+		}
+	}
 }

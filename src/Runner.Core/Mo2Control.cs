@@ -139,6 +139,51 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// a global instance named on every command line (else MO2 opens the instance it used last)
 	string Instance => Mo2.GlobalName is { } n ? " -i " + Told(n) : "";
 
+	// The instance Mod Organizer opens when nobody names one: one entry of this Windows user for every copy of it on the PC
+	// ("" = the portable one beside the program, where there is one). The offline tests answer for it
+	public static Func<string> CurrentInstance { get; set; } = () => Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Mod Organizer Team\Mod Organizer", "CurrentInstance", null) as string ?? "";
+
+	// its own lock, beside its program: with this file there it opens the portable instance and no other
+	string PortableLock => Path.Combine(Path.GetDirectoryName(Mo2.Exe)!, "portable.txt");
+	const string OurLock = "Made by Tool Runner for the length of a run, so that Mod Organizer opens this portable instance. It goes with the run; if it is still here and no run is going, delete it.";
+
+	bool LockIsOurs()
+	{
+		try {
+			return File.Exists(PortableLock) && Files.ReadSharedText(PortableLock) == OurLock;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return false;
+		}
+	}
+
+	// A portable instance cannot be named on Mod Organizer's command line. With another one entered as the current (the player
+	// uses a global instance too, in this copy or another), a start opened that one, and the tools ran on its lists. So its lock
+	// is there while the run has Mod Organizer to start. The player's own is left as it is
+	void HoldInstance()
+	{
+		var portable = Mo2.GlobalName == null && Files.SamePath(Path.GetDirectoryName(Mo2.IniPath)!, Path.GetDirectoryName(Mo2.Exe)!);
+		if (!portable) {
+			FreeInstance();
+			return;
+		}
+		if (CurrentInstance() is not { Length: > 0 } other || File.Exists(PortableLock)) {
+			return;
+		}
+		try {
+			Files.WriteAtomic(PortableLock, OurLock);
+			_log.Detail($"Mod Organizer would open its instance \"{other}\" - held to the portable one of this setup for the run ({Path.GetFileName(PortableLock)} beside it)");
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			throw new StepFailedException($"Mod Organizer would open its instance \"{other}\", not the portable one of this setup, and it could not be told otherwise ({e.Message})");
+		}
+	}
+
+	public void FreeInstance()
+	{
+		if (LockIsOurs()) {
+			Files.TryDelete(PortableLock);
+		}
+	}
+
 	// one argument for a Windows command line (the CommandLineToArgvW rules): backslashes before a quote and at the end doubled,
 	// so "D:\LOD\" does not swallow the next argument
 	public static string Quote(string a) => Quote(a, false);
@@ -233,7 +278,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				continue;
 			}
 			var image = Procs.Image(pid);
-			if (image == "" || image.Equals("ModOrganizer.exe", StringComparison.OrdinalIgnoreCase) || IsThisProgram(image)) {
+			if (image == "" || image.Equals("ModOrganizer.exe", StringComparison.OrdinalIgnoreCase) || IsThisProgram(image) || IsLinkHelper(pid, image)) {
 				continue;
 			}
 			if (Procs.StartTime(pid) is { } began) {
@@ -245,6 +290,44 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			outList.Add((pid, image));
 		}
 		return outList;
+	}
+
+	const string LinkHelper = "nxmhandler.exe";
+
+	// Mod Organizer's own helper for download links, beside its program. It starts it each time it starts itself, and where
+	// another Mod Organizer has the links the helper asks, every time, whether to take them over (its source: "Change Handler?").
+	// Taken for a program of the player's, it held the first close for half an hour, and then ended the run
+	bool IsLinkHelper(int a_pid, string a_image)
+	{
+		if (!a_image.Equals(LinkHelper, StringComparison.OrdinalIgnoreCase)) {
+			return false;
+		}
+		try {
+			using var p = Process.GetProcessById(a_pid);
+			return Procs.ExePath(p) is { } exe && Files.SamePath(Path.GetDirectoryName(exe)!, Path.GetDirectoryName(Mo2.Exe)!);
+		} catch (Exception e) when (e is ArgumentException or InvalidOperationException) {
+			return false;
+		}
+	}
+
+	// That question, asked by a Mod Organizer this run started, is answered No: everything stays as it is, and it is asked again
+	// at the next start as always. Left open, one more stood there after each of the run's starts. Its No by its own word alone:
+	// beside it stands "No, don't ask again", which would be a choice of the player's
+	void AnswerLinkQuestion()
+	{
+		if (RunningProbe != null) {
+			return;
+		}
+		var own = _ownMo2.Live().ToHashSet();
+		foreach (var (pid, parent) in Procs.Of(LinkHelper)) {
+			if (own.Contains(parent) && IsLinkHelper(pid, LinkHelper)) {
+				foreach (var box in Uia.Boxes([pid])) {
+					if (Uia.Button(box.Element, "No") is { } no && Uia.Press(no)) {
+						_log.Detail("Mod Organizer's helper asks about download links - answered No, nothing is changed: " + Trim(box.Text));
+					}
+				}
+			}
+		}
 	}
 
 	// How long a program of someone else's that has no window is waited for. Nobody can be asked to close one, and some never
@@ -545,6 +628,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			WaitForLeftovers(a_ct);
 			// a Stop already asked for never starts Mod Organizer (it would only have to be closed again for the put-back)
 			a_ct.ThrowIfCancellationRequested();
+			HoldInstance();
 			_log.Detail($"starting Mod Organizer (profile {ProfileName})");
 			var askedAt = Asking();
 			_mo2LaunchedAt = Environment.TickCount64;
@@ -563,6 +647,11 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			_ownMo2.Add(_lastStarted.Value);
 		}
 		WaitReady(a_ct);
+		AnswerLinkQuestion();
+		// whatever it was that kept it from opening the one it was asked for: nothing is run in another
+		if (ReadyProbe == null && RunningProbe == null && ShowsAnotherInstance(Mo2)) {
+			throw new StepFailedException($"Mod Organizer opened another of its instances, not the one of this setup ({Path.GetDirectoryName(Mo2.IniPath)})");
+		}
 	}
 
 	// starts the service did not answer in time, whose answer is still to come (Mod Organizer's own, or one handed on to it),
@@ -655,6 +744,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// started. What is on record stays on record. Called last, after the final look at whose a process is
 	public void ReleaseOwned()
 	{
+		FreeInstance();
 		Started.Release();
 		_ownMo2.Release();
 	}
@@ -982,6 +1072,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			ReadBackIn(a_ct);
 		}
 		WaitForRootBuilder(a_ct);
+		AnswerLinkQuestion();
 		_log.Detail("closing Mod Organizer");
 		_boxesBeforeClose = [.. Uia.Boxes(Pids()).Select(b => b.Text)];
 		var sw = Stopwatch.StartNew();

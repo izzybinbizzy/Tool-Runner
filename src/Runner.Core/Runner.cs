@@ -1986,6 +1986,7 @@ public static class Runner
 			log.Simple("The profile could not be put back: " + Plain(e), Level.Error);
 			return new RunOutcome(RunState.Failed, "could not put the profile back: " + Plain(e), a_j.Folder);
 		}
+		control.FreeInstance();
 		if (data != null) {
 			NoteChanges(mo2, data, "putting back " + RunWho(a_j), log);
 		}
