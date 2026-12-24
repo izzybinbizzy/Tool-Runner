@@ -56,7 +56,7 @@ public sealed partial class Vortex
 		? InText().Replace(a_text, m => m.Value != "ModOrganizer.exe" ? "Vortex" : a_text.Contains(Program, StringComparison.Ordinal) ? m.Value : Program)
 			.Replace("Vortex's Executables list", "Vortex's dashboard", StringComparison.Ordinal) : a_text;
 
-	[System.Text.RegularExpressions.GeneratedRegex(@"(?<![\\/\w])(Mod Organizer|MO2|ModOrganizer\.exe)(?![\\/\w]|\.\w| 2\\)")]
+	[System.Text.RegularExpressions.GeneratedRegex(@"(?<![\\/\w])(Mod Organizer(?: 2(?![\\\w.]))?|MO2|ModOrganizer\.exe)(?![\\/\w]|\.\w| 2\\)")]
 	private static partial System.Text.RegularExpressions.Regex InText();
 
 	// the setup in use is Vortex's: this program's own texts, its explanations and its messages speak of Vortex
@@ -665,6 +665,9 @@ public sealed partial class Vortex
 
 	static Dictionary<string, (long Length, DateTime At)> Stand(string a_data) =>
 		Files.Under(a_data).ToDictionary(f => Path.GetRelativePath(a_data, f.FullName), f => (f.Length, f.LastWriteTimeUtc), StringComparer.OrdinalIgnoreCase);
+
+	// the plugin list the game reads, which Vortex keeps
+	public string PluginsTxt => Read().PluginsTxt;
 
 	// What the start at work has written into a folder of Data so far, before it is collected. A folder that is joined to the overwrite
 	// has none: its files stand there at once

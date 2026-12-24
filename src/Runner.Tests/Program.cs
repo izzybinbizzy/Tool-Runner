@@ -23,6 +23,9 @@ public static partial class Program
 		if (a_args.Length > 0 && a_args[0] is "generate" or "--mo2") {
 			return FakeLodTool(a_args);
 		}
+		if (a_args.Length > 0 && a_args[0] is "--world" or "--data") {
+			return FakeFasterNgio(a_args);
+		}
 		if (a_args is ["--live-vortex", var vortex, var program, .. var more]) {
 			return LiveVortex(vortex, program, string.Join(" ", more));
 		}
@@ -196,9 +199,9 @@ public static partial class Program
 		// every test runs under a folder with a space, an apostrophe, accents and a non-Latin letter in it - a player's paths can hold any
 		public const string OddFolder = "Pläyer's Mödding – ü ж";
 
-		public FakeMo2(string a_nl = "\r\n", string a_deeper = "")
+		public FakeMo2(string a_nl = "\r\n", string a_deeper = "", string a_folder = OddFolder)
 		{
-			Top = Path.Combine(Path.GetTempPath(), "Tool Runner tests", OddFolder + " " + Guid.NewGuid().ToString("N")[..8]);
+			Top = Path.Combine(Path.GetTempPath(), "Tool Runner tests", a_folder + " " + Guid.NewGuid().ToString("N")[..8]);
 			Root = Path.Combine(Top, a_deeper);
 			Directory.CreateDirectory(Path.Combine(Game, "Data"));
 			Directory.CreateDirectory(ProfileDir);
@@ -7900,6 +7903,7 @@ public static partial class Program
 	{
 		Equal("close Vortex first (Vortex's list, Vortex.exe)", Vortex.Words("close Mod Organizer first (MO2's list, ModOrganizer.exe)"), "the words");
 		Equal("the program (ModOrganizer.exe or Vortex.exe)", Vortex.Words("the program (ModOrganizer.exe or Vortex.exe)"), "one that names both");
+		Equal("(or run it from Vortex) or Vortex, whichever", Vortex.Words("(or run it from Mod Organizer 2) or Mod Organizer 2, whichever"), "its full name");
 		Equal("it is not in Vortex's dashboard", Vortex.Words("it is not in Mod Organizer's Executables list"), "where Vortex keeps its tools");
 		foreach (var path in new[] { @"C:\Games\MO2\mods\A", @"C:\Mod Organizer 2\ModOrganizer.exe", @"D:\Mod Organizer\x.txt", "D:/MO2/x", "SOMO2 MO2x" }) {
 			Equal(path, Vortex.Words(path), "a path");
@@ -8450,6 +8454,36 @@ public static partial class Program
 	}
 
 	// the folder a shader mod writes its cache into is watched in the overwrite while the game runs, also across a second start
+	// FasterNGIO as its command line works (apps/FasterNGIO/CommandLine.cpp): the later of two options counts, and with no Mod Organizer
+	// around it the game and the output folder must be named
+	static int FakeFasterNgio(string[] a_args)
+	{
+		string? Of(string a_name) => Array.LastIndexOf(a_args, a_name) is >= 0 and var i ? a_args[i + 1] : null;
+		if (Of("--data") is not { } data || Of("--out") is not { } to) {
+			Console.Error.WriteLine((Of("--data") == null ? "--data" : "--out") + " is required (or run FasterNGIO from Mod Organizer 2)");
+			return 1;
+		}
+		var on = File.ReadLines(Of("--plugins") ?? throw new InvalidOperationException("no plugin list")).Count(l => l.StartsWith('*') && File.Exists(Path.Combine(data, l[1..])));
+		Directory.CreateDirectory(to);
+		for (var i = 0; i < 120; ++i) {
+			File.WriteAllText(Path.Combine(to, $"Tamriel x{i}y1.cgid"), $"{on} plugins");
+		}
+		Console.WriteLine("done");
+		return 0;
+	}
+
+	static void T_FasterNgioIsToldTheGameOnVortex()
+	{
+		// (a folder of plain letters: Wine's command line reads no others from a command file. T_TheGrassWrapperReadsAnyPathAndItsOwnLastLine has them)
+		using var f = new FakeMo2(a_folder: "A player's game & mods");
+		using var v = new FakeVortex(f);
+		v.SetupFor(("grass", new JsonObject { ["output_mod"] = "Made Here", ["fasterngio_exe"] = v.Tool }));
+		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Equal(RunState.Finished, r.State, r.Verdict + " | " + string.Join(" ", File.ReadLines(Path.Combine(r.Folder!, "log.txt")).Where(l => l.Contains("| ", StringComparison.Ordinal))));
+		Equal("6 plugins", File.ReadAllText(Path.Combine(f.Mods, "Made Here", "Grass", "Tamriel x7y1.cgid")), "built from the plugins the game has on, into the output mod");
+		Check(File.Exists(Path.Combine(v.GameData, "Grass", "Tamriel x7y1.cgid")), "and deployed");
+	}
+
 	// a mod of the player's that holds a cache keeps the folder in Data from being joined: what the game adds beside it still counts
 	static void T_VortexCountsACacheBesideAModsOwn()
 	{

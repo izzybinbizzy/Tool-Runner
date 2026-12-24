@@ -190,6 +190,11 @@ public sealed class GrassStep : IStep
 		return string.Join(" ", learned.Append(own).Where(a => a.Trim() != ""));
 	}
 
+	// Mod Organizer tells FasterNGIO the game, its plugin list and where to write; started without one it has to be told (its
+	// CommandLine.cpp ends with "--data is required"). First in the line, so the same option typed on the step counts in its place
+	static string Places(Mo2Instance a_mo2) => a_mo2.Vortex is not { } vortex ? "" :
+		$"--data \"{Path.Combine(a_mo2.GameDir, "Data")}\" --plugins \"{vortex.PluginsTxt}\" --out \"{Path.Combine(a_mo2.OverwriteDir, "Grass")}\" ";
+
 	// the learned settings.ini of FasterNGIO's window for this setup, as text (null: not set up)
 	static string? LearnedIni(RunContext a_ctx, string a_step)
 	{
@@ -276,7 +281,7 @@ public sealed class GrassStep : IStep
 			throw new StepFailedException(refused);
 		}
 		var learnedIni = LearnedIni(a_ctx, Key);
-		var args = Args(learnedIni, a_s.Str("fasterngio_args")).Replace("%", "%%", StringComparison.Ordinal);
+		var args = (Places(a_ctx.Mo2) + Args(learnedIni, a_s.Str("fasterngio_args"))).Replace("%", "%%", StringComparison.Ordinal);
 		if (learnedIni != null) {
 			a_ctx.Log.Detail("FasterNGIO runs with the settings set up in its window: " + args);
 		}
