@@ -26,7 +26,7 @@ new_home() { # a home of its own, with the program put into a folder with a blan
 }
 # (nothing of this PC's own: an empty path for wine, zenity and kdialog, only what the script itself uses)
 tools="$work/bin"; mkdir -p "$tools"
-for t in bash sh sed awk grep find head cut tr wc readlink dirname cat mkdir rm id paste getent env; do
+for t in bash sh sed awk grep find head cut tr wc readlink dirname cat mkdir rm id paste getent env sleep touch; do
 	printf '#!/bin/sh\nexec "%s" "$@"\n' "$(type -P $t)" >"$tools/$t"
 	chmod +x "$tools/$t"
 done
@@ -99,6 +99,28 @@ E=("TOOL_RUNNER_PREFIX=$work/none"); check "one that is none" "" "$(start)"
 # (Wine writes a new prefix's registry files late: until then its Windows folder says what it is)
 mkdir -p "$work/new prefix/drive_c/windows"
 E=("TOOL_RUNNER_PREFIX=$work/new prefix" "TOOL_RUNNER_WINE=$work/runner/bin/wine"); check "one made a moment ago" "$work/new prefix" "$(start | sed 's/.*|prefix=\([^|]*\)|.*/\1/')"; E=()
+
+# ---- a run holds off Linux's sleep, for as long as it says it goes on and never longer
+mkdir -p "$work/inhibit"; cat >"$work/inhibit/systemd-inhibit" <<S
+#!/bin/sh
+echo "\$1" >>"$work/held"
+while [ "\${1#--}" != "\$1" ]; do shift; done
+"\$@"
+echo ended >>"$work/held"
+S
+chmod +x "$work/inhibit/systemd-inhibit"
+cat >"$work/runner/bin/wine" <<S
+#!/bin/sh
+echo "\${TOOL_RUNNER_AWAKE:-}" >"$work/awake file"
+[ -n "\${TOOL_RUNNER_AWAKE:-}" ] || exit 0
+sleep 1.5; [ -e "$work/held" ] && echo early >>"$work/held"
+touch "\$TOOL_RUNNER_AWAKE"; sleep 2.5
+touch -d 2000-01-01 "\$TOOL_RUNNER_AWAKE"; sleep 2.5
+S
+E=("TOOL_RUNNER_PREFIX=$work/open prefix" "TOOL_RUNNER_WINE=$work/runner/bin/wine" TOOL_RUNNER_AWAKE_LOOK=0.5); W="$work/inhibit"; start run; sleep 1.5
+check "held while the run said so, let go after it" "--what=idle:sleep ended" "$(paste -sd ' ' "$work/held" 2>/dev/null)"
+check "and its file is gone with it" no "$([ -e "$(cat "$work/awake file")" ] && echo yes || echo no)"
+W=""; start run; check "nothing there to hold it with: the program is not told of any" "" "$(cat "$work/awake file")"; E=()
 
 # ---- the menu
 start --menu; entry="$H/.local/share/applications/tool-runner.desktop"

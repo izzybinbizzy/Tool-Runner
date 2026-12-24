@@ -268,6 +268,28 @@ runtime_for() {
 	return 1
 }
 
+# Wine lets a PC go to sleep whatever a program in it asks for, and a run takes hours. So Linux itself is asked, from out here:
+# inside Steam's runtime nothing that could ask it is in reach. The program finds the file named in TOOL_RUNNER_AWAKE and
+# freshens it for as long as a run goes on; sleep is held off while it is fresh, so a run that dies lets go of it too
+awake_on() {
+	local by file look=${TOOL_RUNNER_AWAKE_LOOK:-10}
+	by=$(command -v systemd-inhibit || command -v elogind-inhibit) || return 0
+	file="${XDG_CACHE_HOME:-$home/.cache}/tool-runner/awake $$"
+	mkdir -p "${file%/*}" 2>/dev/null && : >"$file" 2>/dev/null && touch -d 2000-01-01 "$file" || return 0
+	(
+		trap '' HUP
+		trap 'rm -f -- "$file"' EXIT
+		fresh='[ -n "$(find "$0" -mmin -3 2>/dev/null)" ]'
+		# (the program takes this script's own number over; a run it left going outlives it)
+		while kill -0 $$ 2>/dev/null || sh -c "$fresh" "$file"; do
+			sh -c "$fresh" "$file" && "$by" --what=idle:sleep --who="Tool Runner" --why="A run is going" --mode=block \
+				sh -c "while $fresh; do sleep $look; done" "$file"
+			sleep "$look"
+		done
+	) </dev/null >/dev/null 2>&1 &
+	export TOOL_RUNNER_AWAKE=$file
+}
+
 menu_on() {
 	mkdir -p "${menu%/*}"
 	# (in a desktop file a % stands for something, and inside its quotes these four have to be marked)
@@ -306,6 +328,7 @@ esac
 [ -f "$program" ] || { tell "Tool Runner.exe is not beside this script ($here)."; exit 1; }
 [ "$(id -u)" -ne 0 ] || say "(started as root: Mod Organizer and its tools would write files only root can change)"
 IFS=$'\t' read -r kind at by _ <<<"$use"
+awake_on
 
 if [ "$kind" = wine ]; then
 	export WINEPREFIX=$at

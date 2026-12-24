@@ -394,7 +394,9 @@ public static class Runner
 		var finished = false;
 		var afterRan = false;
 		try {
-			Native.KeepAwake(true);
+			if (Native.KeepAwake(true) is { } sleeps) {
+				log.Warn($"automatic sleep could not be held off for the run ({sleeps}) - switch it off in your desktop's power settings, or the PC may go to sleep in the middle of the run");
+			}
 			commands.Start();
 			boxes.Start();
 			// what changed outside the runner is looked at before the setup's own before-run commands can change anything (Mod

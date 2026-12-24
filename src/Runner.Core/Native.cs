@@ -534,8 +534,12 @@ public static partial class Native
 	}
 
 	// keep the PC from sleeping while a run goes (the screen may still turn off and lock - nothing here needs it on)
-	public static void KeepAwake(bool a_on) =>
+	// (null: done; else why it could not be, on Linux)
+	public static string? KeepAwake(bool a_on)
+	{
 		_ = SetThreadExecutionState(a_on ? ES_CONTINUOUS | ES_SYSTEM_REQUIRED : ES_CONTINUOUS);
+		return Wine.Here ? Wine.KeepAwake(a_on) : null;
+	}
 
 	public static void Flash(nint a_hwnd, bool a_on)
 	{

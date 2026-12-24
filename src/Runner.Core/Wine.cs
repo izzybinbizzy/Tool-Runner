@@ -173,6 +173,72 @@ public static partial class Wine
 		}
 	}
 
+	// ---- the PC kept awake
+
+	// the file the starter's own keeper watches (tool-runner.sh, awake_on), by its Linux name
+	public const string AwakeFile = "TOOL_RUNNER_AWAKE";
+
+	static readonly DateTime s_longAgo = new(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+	static readonly Lock s_awakeGate = new();
+	static Timer? s_awake;
+	static (string File, bool Ours) s_awakeAt;
+
+	// Wine takes a program's wish to keep the PC awake and does nothing with it (its source: "stub, harmless"), and a Linux that goes to
+	// sleep by itself did so in the middle of a run. Linux's own service is asked instead: it holds sleep off for as long as a small
+	// program runs, and that one runs while a file is freshened here every half minute. Started by tool-runner.sh, the file and its
+	// keeper are there already; else the keeper is started from here. Null: held off (or let go); else why not, in words.
+	// a_with: another program that holds sleep off than Linux's own (the offline tests)
+	public static string? KeepAwake(bool a_on, string? a_with = null)
+	{
+		lock (s_awakeGate) {
+			if (s_awake != null) {
+				s_awake.Dispose();
+				s_awake = null;
+				try {
+					if (s_awakeAt.Ours) {
+						File.Delete(s_awakeAt.File);
+					} else if (File.Exists(s_awakeAt.File)) {
+						File.SetLastWriteTimeUtc(s_awakeAt.File, s_longAgo);
+					}
+				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+					// (it grows old by itself, and sleep is let go of within three minutes)
+				}
+			}
+			if (!a_on) {
+				return null;
+			}
+			try {
+				var kept = Environment.GetEnvironmentVariable(AwakeFile) is { Length: > 0 } unix ? "Z:" + unix.Replace('/', '\\') : null;
+				if (kept != null && File.Exists(kept)) {
+					File.SetLastWriteTimeUtc(kept, DateTime.UtcNow);
+					s_awakeAt = (kept, false);
+				} else {
+					var own = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "tool runner awake " + Guid.NewGuid().ToString("N"));
+					File.WriteAllText(own, "");
+					s_awakeAt = (own, true);
+					const string hold = "fresh='[ -n \"$(find \"$0\" -mmin -3 2>/dev/null)\" ]'; if by=${2:-$(command -v systemd-inhibit || command -v elogind-inhibit)}; [ -n \"$by\" ]; then " +
+						"(trap '' HUP; exec \"$by\" --what=idle:sleep --who='Tool Runner' --why='A run is going' --mode=block sh -c \"while $fresh; do sleep 2; done\" \"$1\") </dev/null >/dev/null 2>&1 & " +
+						"p=$!; sleep 0.5; if kill -0 $p 2>/dev/null; then echo held; else echo refused; fi; else echo none; fi";
+					var said = Sh(hold, a_with == null ? [own] : [own, a_with]);
+					if (said != "held") {
+						File.Delete(own);
+						return said == "none" ? "this Linux has no systemd-inhibit or elogind-inhibit" : "this Linux refused it";
+					}
+				}
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				return e.Message;
+			}
+			var file = s_awakeAt.File;
+			s_awake = new Timer(_ => {
+				try {
+					File.SetLastWriteTimeUtc(file, DateTime.UtcNow);
+				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				}
+			}, null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+			return null;
+		}
+	}
+
 	// The file system each of these folders stands on, by Linux's own names ("ext4", "btrfs", "nfs4", "fuse.sshfs"); "" where it was not told
 	public static List<string> FileSystems(IReadOnlyList<string> a_folders)
 	{

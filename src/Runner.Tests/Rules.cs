@@ -1049,6 +1049,49 @@ public static partial class Program
 		Check(!Directory.Exists(dir), "let go of, it goes");
 	}
 
+	// Linux's sleep is held off for as long as a run goes: by the starter's keeper where there is one, else by one of its own
+	static void T_LinuxIsKeptAwake()
+	{
+		if (!OnWine()) {
+			return;
+		}
+		var dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "Tool Runner tests", "awake " + Guid.NewGuid().ToString("N")[..8])).FullName;
+		var was = Environment.GetEnvironmentVariable(Wine.AwakeFile);
+		try {
+			// the starter's keeper: its file is freshened, and old again at the end
+			var kept = Path.Combine(dir, "awake 1");
+			File.WriteAllText(kept, "");
+			File.SetLastWriteTimeUtc(kept, new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+			Environment.SetEnvironmentVariable(Wine.AwakeFile, Wine.UnixPath(kept));
+			Equal(null, Wine.KeepAwake(true), "the keeper is told");
+			Check(DateTime.UtcNow - File.GetLastWriteTimeUtc(kept) < TimeSpan.FromMinutes(1), "its file is fresh");
+			Equal(null, Wine.KeepAwake(false), "and told that the run is over");
+			Check(File.Exists(kept) && File.GetLastWriteTimeUtc(kept).Year == 2000, "its file is old again, and still its own");
+
+			// none (or one that has gone): a program of Linux's own is started, and ends with the run
+			Environment.SetEnvironmentVariable(Wine.AwakeFile, Wine.UnixPath(dir) + "/gone");
+			var by = Path.Combine(dir, "inhibit");
+			File.WriteAllText(by, "#!/bin/sh\necho \"$1 $4\" >\"$0.said\"\nshift 4\n\"$@\"\necho ended >>\"$0.said\"\n");
+			Wine.Sh("chmod +x \"$1\"", by);
+			Equal(null, Wine.KeepAwake(true, by), "held off");
+			Equal("--what=idle:sleep --mode=block", File.ReadAllText(by + ".said").Trim(), "for as long as it runs");
+			Equal(null, Wine.KeepAwake(false), "let go");
+			var sw = Stopwatch.StartNew();
+			while (!File.ReadAllText(by + ".said").Contains("ended", StringComparison.Ordinal) && sw.Elapsed < TimeSpan.FromSeconds(15)) {
+				Thread.Sleep(200);
+			}
+			Check(File.ReadAllText(by + ".said").Contains("ended", StringComparison.Ordinal), "and it has ended");
+
+			// one that refuses is said
+			File.WriteAllText(by, "#!/bin/sh\nexit 1\n");
+			Check(Wine.KeepAwake(true, by)?.Contains("refused", StringComparison.Ordinal) == true, "a refusal is said");
+			Wine.KeepAwake(false);
+		} finally {
+			Environment.SetEnvironmentVariable(Wine.AwakeFile, was);
+			Directory.Delete(dir, true);
+		}
+	}
+
 	// The PC checks on Linux: what stands on another computer is told, and nothing is said of guards only Windows has
 	static void T_ThePcChecksKnowLinux()
 	{
