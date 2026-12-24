@@ -11,8 +11,10 @@ public static class Uia
 	// an element that went away while it was read: UI Automation says so with ElementNotAvailableException, or - while a
 	// window is being destroyed - with a raw COM error (xLODGen's options window closing after Generate threw E_UNEXPECTED
 	// in a real run, and the step failed on it)
-	// - only the COM errors that mean "that window / element is gone"; any other provider failure is a real fault and is reported
-	public static bool Gone(Exception a_e) => a_e is ElementNotAvailableException ||
+	// - only the COM errors that mean "that window / element is gone"; any other provider failure is a real fault and is reported.
+	// One that does not answer in time (UI Automation waits up to 20 s) says as little as one that is gone: a tool at full load
+	// draws nothing and answers nothing for a while, and is asked again at the next look. Taken for a fault, it ended the step
+	public static bool Gone(Exception a_e) => a_e is ElementNotAvailableException or TimeoutException ||
 		a_e is System.Runtime.InteropServices.COMException c && GoneCodes.Contains(unchecked((uint)c.HResult));
 
 	// E_UNEXPECTED (seen), UIA_E_ELEMENTNOTAVAILABLE, RPC_E_DISCONNECTED, RPC_S_SERVER_UNAVAILABLE, RPC_S_CALL_FAILED
@@ -257,7 +259,11 @@ public static class Uia
 		}
 		try {
 			if (a_e.TryGetCurrentPattern(InvokePattern.Pattern, out var p)) {
-				((InvokePattern)p).Invoke();
+				try {
+					((InvokePattern)p).Invoke();
+				} catch (TimeoutException) {
+					// pressed: what it started (a question of its own, the work itself) keeps it from answering
+				}
 				return true;
 			}
 		} catch (Exception gone) when (Gone(gone)) {

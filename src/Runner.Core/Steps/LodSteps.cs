@@ -807,11 +807,22 @@ public sealed class DynDolodStep : DynDolodFamily
 	protected override void DriveOptions(RunContext a_ctx, AutomationElement a_opts, StepSettings a_s)
 	{
 		// the worldspace list by its rows, never the window's first list (xLODGen's first one was its LOD levels)
-		var lists = Uia.All(a_opts, ControlType.List);
-		var pick = XLodGenStep.PickWorldspaces(lists.Select(l => (IReadOnlyList<string>)Uia.All(l, ControlType.ListItem).Select(Uia.Name).ToList()).ToList());
-		var list = pick is { } i ? lists[i] : null;
-		if (list != null) {
-			var want = a_s.List("worldspaces");
+		AutomationElement? list = null;
+		for (var sw = Stopwatch.StartNew(); list == null && sw.Elapsed < TimeSpan.FromSeconds(30);) {
+			var lists = Uia.All(a_opts, ControlType.List);
+			list = XLodGenStep.PickWorldspaces(lists.Select(l => (IReadOnlyList<string>)Uia.All(l, ControlType.ListItem).Select(Uia.Name).ToList()).ToList()) is { } i ? lists[i] : null;
+			if (list == null) {
+				a_ctx.Pause(TimeSpan.FromSeconds(1));
+			}
+		}
+		var want = a_s.List("worldspaces");
+		if (list == null) {
+			// (gone on with, it built the worldspaces its preset ticks, and nobody was told that the setup's were not looked at)
+			if (want.Count > 0) {
+				throw new StepFailedException("DynDOLOD's options show no worldspace list within 30 s, and this setup names the worldspaces to build");
+			}
+			a_ctx.Log.Warn("DynDOLOD's options show no worldspace list - the worldspaces its preset ticks are built");
+		} else {
 			CheckList.Set(a_ctx, list, n => want.Count == 0 || want.Contains("all", StringComparer.OrdinalIgnoreCase) || want.Contains(n.Split(' ')[0], StringComparer.OrdinalIgnoreCase));
 		}
 		base.DriveOptions(a_ctx, a_opts, a_s);

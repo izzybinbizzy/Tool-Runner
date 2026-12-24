@@ -649,7 +649,9 @@ public static partial class Program
 				Ticked(f, "LOD Output");
 				f.WriteSetup((step.Key, new JsonObject { ["executable"] = name, ["output_mod"] = "LOD Output", ["output_dir"] = output, ["min_files"] = 1, ["deadline_min"] = 3,
 					["worldspaces"] = new JsonArray("Tamriel", "DLC2SolstheimWorld", "WindhelmWorld") }));
+				var took = Stopwatch.StartNew();
 				var failed = stage.Run(f, step);
+				Console.WriteLine($"      {name}{(small ? ", minimized" : "")}: {failed ?? "done"} in {took.Elapsed.TotalSeconds:0} s");
 				var says = Path.Combine(stage.Folder, "asked.txt");
 				Check(failed == null, $"{name}{(small ? ", minimized" : "")}: {failed} (asked: {(File.Exists(says) ? File.ReadAllText(says).Replace('\n', '|') : "nothing")})");
 				Equal(asked, string.Join("|", File.ReadAllLines(says)), name + ": what was asked of it");

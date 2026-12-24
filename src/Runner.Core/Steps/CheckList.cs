@@ -88,9 +88,11 @@ public static class CheckList
 	public static int Set(RunContext a_ctx, nint hwnd, List<string> names, Func<string, bool> a_want)
 	{
 		var count = (int)Ask(hwnd, Native.LB_GETCOUNT, 0);
-		if (count != names.Count) {
-			names = names.Take(count).ToList();
+		// (fewer names than rows: the list did not answer whole. Gone on with, the rows not named kept whatever tick they had)
+		if (count > names.Count) {
+			throw new StepFailedException($"could not read the worldspace list ({names.Count} of its {count} rows were named)");
 		}
+		names = names.Take(count).ToList();
 		var now = Ticks(hwnd, names.Count, a_ctx.Cancel);
 		var changed = 0;
 		for (int i = 0; i < names.Count; ++i) {
