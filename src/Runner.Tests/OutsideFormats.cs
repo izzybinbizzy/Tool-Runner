@@ -165,11 +165,11 @@ public static partial class Program
 		try {
 			BugReport.LinuxHomes = ["/home/samira", "/var/home/samira"];
 			var names = BugReport.Names();
-			Check(names.Contains(("samira", "<you>")), "the name itself");
-			Equal(@"<your user folder>\MO2, ""<your user folder>\\MO2"", <your user folder>/MO2, <your user folder>/x, <your user folder>/y, Z:\run\media\<you>\Games, C:\Games/home/samiras",
+			Check(names.Contains(("samira", "<player>")), "the name itself");
+			Equal(@"<user folder>\MO2, ""<user folder>\\MO2"", <user folder>/MO2, <user folder>/x, <user folder>/y, Z:\run\media\<player>\Games, C:\Games/home/samiras",
 				BugReport.Mask(@"Z:\home\samira\MO2, ""Z:\\home\\samira\\MO2"", Z:/home/samira/MO2, /home/samira/x, /var/home/samira/y, Z:\run\media\samira\Games, C:\Games/home/samiras", names), "every way it is written");
 			BugReport.LinuxHomes = ["/root"];
-			Equal(@"mods/Root Builder, <your user folder>/x", BugReport.Mask("mods/Root Builder, /root/x", BugReport.Names().Where(n => n.Name != "root").ToList()), "a folder that is an ordinary word");
+			Equal(@"mods/Root Builder, <user folder>/x", BugReport.Mask("mods/Root Builder, /root/x", BugReport.Names().Where(n => n.Name != "root").ToList()), "a folder that is an ordinary word");
 		} finally {
 			BugReport.LinuxHomes = was;
 		}
@@ -184,8 +184,8 @@ public static partial class Program
 		var real = BugReport.UserFolder;
 		try {
 			BugReport.UserFolder = @"C:\Users\Jö";
-			Equal(@"""<your user folder>\\x""", BugReport.Mask(@"""C:\\Users\\J\u00F6\\x""", []), "as a run record writes it");
-			Equal(@"""<your user folder>\\x""", BugReport.Mask(@"""C:\\Users\\J\u00f6\\x""", []), "in small letters");
+			Equal(@"""<user folder>\\x""", BugReport.Mask(@"""C:\\Users\\J\u00F6\\x""", []), "as a run record writes it");
+			Equal(@"""<user folder>\\x""", BugReport.Mask(@"""C:\\Users\\J\u00f6\\x""", []), "in small letters");
 		} finally {
 			BugReport.UserFolder = real;
 		}

@@ -167,8 +167,10 @@ public static partial class Program
 		var colored = System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(app, "MainWindow.xaml")), @"\{Binding (\w+), Converter=\{StaticResource (?:KindBrush|StateBrush)\}").Select(m => m.Groups[1].Value).Distinct().ToList();
 		Check(colored.Count >= 8, "the colored values were found: " + string.Join(", ", colored));
 		var repaint = string.Concat(System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(app, "MainViewModel.cs")).Replace("\r", "", StringComparison.Ordinal), @"public void Repaint\(\)\n\t\{.*?\n\t\}", System.Text.RegularExpressions.RegexOptions.Singleline).Select(m => m.Value));
-		// (the guide's marks and titles: its whole list is drawn again)
-		string[] inGuide = repaint.Contains("GetDefaultView(Guide).Refresh()", StringComparison.Ordinal) ? ["Kind", "TitleKind"] : [];
+		// (a row's right side is said again by a function of its own)
+		repaint += System.Text.RegularExpressions.Regex.Match(File.ReadAllText(Path.Combine(app, "MainViewModel.cs")).Replace("\r", "", StringComparison.Ordinal), @"void RowChanged\(\)\n\t\{.*?\n\t\}", System.Text.RegularExpressions.RegexOptions.Singleline).Value;
+		// (the guide's marks and titles, and the plan's: both whole lists are drawn again)
+		string[] inGuide = repaint.Contains("Guide = [.. Guide]", StringComparison.Ordinal) && repaint.Contains("Plan = [.. Plan]", StringComparison.Ordinal) ? ["Kind", "TitleKind"] : [];
 		var left = colored.Where(c => !repaint.Contains($"nameof({c})", StringComparison.Ordinal) && !inGuide.Contains(c)).ToList();
 		Check(left.Count == 0, "a new look leaves these in the old one's color: " + string.Join(", ", left));
 	}

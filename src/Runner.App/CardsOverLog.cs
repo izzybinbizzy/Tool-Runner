@@ -9,6 +9,7 @@ namespace ToolRunner.App;
 public sealed class CardsOverLog : Panel
 {
 	const double TabLeast = 130;
+
 	UIElement? At(int a_place) => a_place < InternalChildren.Count ? InternalChildren[a_place] : null;
 
 	// the most the card may take of what the tabs' line leaves

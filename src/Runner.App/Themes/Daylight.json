@@ -89,6 +89,7 @@
   },
   "shape": {
     "CardCorner": 14,
+    "StepCorner": 9,
     "ButtonCorner": 12,
     "CheckBoxCorner": 5,
     "GuidedBoxCorner": 12,
