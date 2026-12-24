@@ -1951,8 +1951,8 @@ public static partial class Program
 			Equal("nxmhandler.exe", string.Join(",", c.ForeignChildren(false).Select(p => p.Image).Where(i => i != "conhost.exe")), "one of another folder is not");
 		} finally {
 			Directory.SetCurrentDirectory(AppContext.BaseDirectory);
-			mo2.Kill(true);
-			mo2.WaitForExit();
+			Procs.KillTree(mo2.Id);
+			mo2.WaitForExit(10_000);
 		}
 	}
 
