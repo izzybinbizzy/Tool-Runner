@@ -53,6 +53,15 @@ public static partial class Program
 		foreach (var exe in new[] { "SkyrimSE.exe", "SkyrimSELauncher.exe", "skse64_loader.exe" }) {
 			File.Copy(Environment.ProcessPath!, Path.Combine(game, exe), true);
 		}
+		// what a PC has once the game was started: its folders with its own settings and load order
+		var appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Skyrim Special Edition");
+		var myGames = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "My Games", "Skyrim Special Edition");
+		foreach (var (dir, file, text) in new[] { (appData, "plugins.txt", "# \r\n"), (myGames, "Skyrim.ini", "[General]\r\nsLanguage=ENGLISH\r\n"), (myGames, "SkyrimPrefs.ini", "[Launcher]\r\n") }) {
+			Directory.CreateDirectory(dir);
+			if (!File.Exists(Path.Combine(dir, file))) {
+				File.WriteAllText(Path.Combine(dir, file), text);
+			}
+		}
 		static string Slashes(string a_path) => a_path.Replace('\\', '/');
 		File.WriteAllText(Path.Combine(mo2Dir, "ModOrganizer.ini"), $"""
 			[General]

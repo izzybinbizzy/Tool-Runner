@@ -273,6 +273,10 @@ public sealed class PgPatcherStep : IStep
 {
 	public string Key => "pgpatcher";
 
+	// It ended with 0 and began no log. Its log begins once its settings have passed its own check; one they do not pass ends it
+	// there, with the reason on a console nobody sees (its source: mainRunner)
+	public const string Invalid = "PGPatcher found its settings or the game not valid and closed at once (it wrote no log)";
+
 	static string? SettingsSet(Setup a_setup, StepSettings a_s) =>
 		a_s.Str("settings") is { Length: > 0 } set ? Path.Combine(Path.GetDirectoryName(a_setup.File) ?? "", "pgpatcher settings", set + ".json") : null;
 
@@ -450,9 +454,12 @@ public sealed class PgPatcherStep : IStep
 						}
 						// (closed: nothing more is written, so its output is judged as it stands - never after minutes of waiting for more)
 						if (proc.HasExited && StepKit.StartedRunning(a_ctx.Control, image).Count == 0) {
-							return Plugin() || (Over() && Made()) ? Waits.Poll.Done :
-								throw new StepFailedException(Over() ? "PGPatcher finished and found nothing to patch - it wrote no file" :
-									"PGPatcher closed before it finished" + StepKit.EndedWith(proc) + StepKit.LastLine(log == "" ? "" : StepKit.Shown(a_ctx.Mo2, a_ctx.Profile, log), t0));
+							if (Plugin() || (Over() && Made())) {
+								return Waits.Poll.Done;
+							}
+							var (how, last) = (StepKit.EndedWith(proc), StepKit.LastLine(log == "" ? "" : StepKit.Shown(a_ctx.Mo2, a_ctx.Profile, log), t0));
+							throw new StepFailedException(Over() ? "PGPatcher finished and found nothing to patch - it wrote no file" : log != "" && how == "" && last == "" ? Invalid :
+								"PGPatcher closed before it finished" + how + last);
 						}
 						return (Plugin() || (Over() && Made())) && DateTime.UtcNow - Files.NewestWrite(a_ctx.Mo2.ModDir(mod)) > TimeSpan.FromSeconds(60) ? Waits.Poll.Done : Waits.Poll.Wait;
 					}, a_onIdle: () => Plugin() || (Over() && Made()));
