@@ -7586,6 +7586,29 @@ public static partial class Program
 		Equal("playsave", string.Join(",", Runner.Plan(setup, req.Only, req.From, req.Until).Select(s => s.Key)), "the plan of a run again holds only the steps left");
 	}
 
+	// The template a player's own theme starts from says that it holds the default look: value for value the default theme's, and
+	// what that one leaves out is the window's own
+	static void T_TheThemeTemplateHoldsTheDefaultLook()
+	{
+		static string? Of(System.Text.Json.Nodes.JsonNode? a_n) => (a_n is System.Text.Json.Nodes.JsonObject o ? o["value"] : a_n)?.ToString();
+		var template = System.Text.Json.Nodes.JsonNode.Parse(ToolRunner.App.Theme.TemplateText())!;
+		var look = System.Text.Json.Nodes.JsonNode.Parse(ToolRunner.App.Theme.ShippedText(ToolRunner.App.Theme.Default))!;
+		var seen = 0;
+		foreach (var group in new[] { "colors", "windowsAccent", "shape" }) {
+			foreach (var (key, value) in look[group]!.AsObject()) {
+				Equal(Of(value), Of(template[group]![key]), $"{group}: {key}");
+				++seen;
+			}
+			foreach (var (key, _) in template[group]!.AsObject().Where(k => k.Key != "where")) {
+				Check(look[group]![key] != null, $"{group}: {key} is the default theme's too");
+			}
+		}
+		Check(seen >= 25, "every one of them looked at");
+		static string Stops(System.Text.Json.Nodes.JsonNode a_t) =>
+			string.Join(" ", a_t["gradients"]!["PrimaryAndProgress"]!["stops"]!.AsArray().Select(s => s!["color"] + "@" + s["at"]));
+		Equal(Stops(look), Stops(template), "the gradient");
+	}
+
 	// the template's rules for a theme, held for every theme the program ships (more themes, each one checked):
 	// text and its quieter kind readable on every panel, the outlined and the primary button's text readable, the three states
 	// readable and apart, borders visible
@@ -8887,6 +8910,8 @@ public static partial class Program
 				ProgramUpdate.ReleaseProbe = _ => Task.FromResult<JsonObject?>(a_answer);
 				return ProgramUpdate.Latest(CancellationToken.None).GetAwaiter().GetResult();
 			}
+			var otherLetters = $"https://github.com/{ProgramUpdate.GitHubRepo.ToLowerInvariant()}/releases/download/v1.1/Tool.Runner.1.1.zip";
+			Equal(otherLetters, Latest(Answer(good, a_url: otherLetters)).Url, "the program's own repository, its name in other letters: one place to GitHub");
 			string Download(ProgramUpdate.Release a_r) => ProgramUpdate.Download(a_r, data, null, CancellationToken.None).GetAwaiter().GetResult();
 			bool NothingLeft() => !Directory.Exists(ProgramUpdate.UpdatesDir(data)) || !Directory.EnumerateFileSystemEntries(ProgramUpdate.UpdatesDir(data)).Any();
 

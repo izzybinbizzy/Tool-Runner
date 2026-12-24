@@ -208,7 +208,7 @@ public static class ProgramUpdate
 		if (!Setup.PlainName(listed)) {
 			throw new InvalidOperationException($"the release's download is named \"{listed}\", which is no plain file name - take it from its page");
 		}
-		if (!url.StartsWith($"https://github.com/{GitHubRepo}/releases/download/", StringComparison.Ordinal)) {
+		if (!url.StartsWith($"https://github.com/{GitHubRepo}/releases/download/", StringComparison.OrdinalIgnoreCase)) {
 			throw new InvalidOperationException("the release's download does not come from the program's own repository - not taken");
 		}
 		var size = asset["size"] is JsonValue sv && sv.TryGetValue<long>(out var n) ? n : 0;
