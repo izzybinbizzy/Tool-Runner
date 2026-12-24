@@ -936,6 +936,14 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		if (CompanionOn && RunningProbe == null) {
 			if (HeldOpen || Companion.Ask(Mo2, ProfileName, "ping", CompanionPing, a_ct)) {
 				HeldOpen = true;
+				// The one the player had open, held in place of being closed at Start: the run's own from here on. Still counted as
+				// theirs, the next look stopped the run and asked them to close it - and it always is open for who starts this
+				// program from its Tools menu, where the companion this option needs has its entry
+				if (AllowCloseTheirs) {
+					foreach (var p in Pids().Where(p => !_ownMo2.SameProcess(p)).ToList()) {
+						_ownMo2.Add(p);
+					}
+				}
 				// what comes next must not build on the last tool's Root files
 				WaitForRootBuilder(a_ct);
 				return;

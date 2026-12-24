@@ -1594,4 +1594,54 @@ public static partial class Program
 		Equal("Main Roads Only", AcmosStep.AcmosRoads(shown), "the roads the player picked");
 		Equal(null, AcmosStep.AcmosRoads(Path.Combine(f.Root, "none.ini")), "no file, no choice");
 	}
+
+	// the player's own Mod Organizer, open at Start with "keep it open" on, is the run's from then on - never waited for
+	static void T_AModOrganizerHeldAtStartIsTheRuns()
+	{
+		using var f = new FakeMo2();
+		File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), f.Exe, true);
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		var folder = Path.Combine(f.Instance, "plugins", "data", "ToolRunner");
+		Directory.CreateDirectory(folder);
+		Process Open() => Process.Start(new ProcessStartInfo(f.Exe) { Arguments = "/d /q /k", UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true })!;
+		using var open = Open();
+		using var over = new CancellationTokenSource();
+		var companion = new Thread(() => {
+			while (!over.IsCancellationRequested) {
+				foreach (var ask in Directory.GetFiles(folder, "ask *.txt")) {
+					try {
+						File.Delete(ask);
+						File.WriteAllText(ask.Replace("ask ", "done ", StringComparison.Ordinal), "ok");
+					} catch (IOException) {
+					}
+				}
+				Thread.Sleep(50);
+			}
+		});
+		companion.Start();
+		try {
+			var c = new Mo2Control(mo2, "Test", RunLog.Null) { CompanionOn = true };
+			Check(c.TheirMo2().Contains(open.Id), "the player's");
+			c.AllowCloseTheirs = true;
+			c.Close();
+			c.AllowCloseTheirs = false;
+			Check(c.HeldOpen && !open.HasExited, "held open, as the option says");
+			Equal(0, c.TheirMo2().Count, "and the run's own now");
+			var clock = Stopwatch.StartNew();
+			c.Close(null, new CancellationTokenSource(TimeSpan.FromSeconds(20)).Token);
+			Check(c.HeldOpen && clock.Elapsed < TimeSpan.FromSeconds(15), "the next close goes by it too, with nothing asked: " + clock.Elapsed);
+			using var later = Open();
+			try {
+				Check(c.TheirMo2().SequenceEqual([later.Id]), "one the player opens later is theirs");
+			} finally {
+				later.Kill();
+				later.WaitForExit();
+			}
+		} finally {
+			over.Cancel();
+			companion.Join();
+			open.Kill();
+			open.WaitForExit();
+		}
+	}
 }
