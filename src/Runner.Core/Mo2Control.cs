@@ -734,8 +734,28 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	{
 		if (CutOffAt() is not { } plugin) {
 			return;
+	// What runs its add-ons written in Python keeps such a mark of its own, in the instance's settings, while it starts Python (its
+	// source: ProxyPython::init). The next start asks whether to try again, with "No" chosen - and that No switches every Python add-on
+	// off for good. Seen under Wine, where Python takes seconds to start and a cut is likely to fall there; Windows is the same
+	// Without the mark Python is started as always
+	static readonly System.Text.RegularExpressions.Regex s_pythonMark = new(@"(?m)^(Python%20Proxy\\tryInit=)true(?=\r?$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+	void ForgetCutOffPython()
+	{
+		try {
+			var text = Files.ReadSharedText(Mo2.IniPath);
+			if (s_pythonMark.IsMatch(text)) {
+				Files.WriteAtomic(Mo2.IniPath, s_pythonMark.Replace(text, "$1false"));
+				_log.Detail("Mod Organizer ended while it started Python the last time and would ask about it now - it starts it, as always");
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			_log.Warn($"Mod Organizer may ask about its Python add-ons, which it did not finish starting the last time: its settings could not be looked at or written ({e.Message})");
+		}
+	}
+
 		}
 		try {
+		ForgetCutOffPython();
 			File.Delete(CutOffNote);
 			_log.Detail($"Mod Organizer ended while it loaded its plugins the last time (at \"{plugin}\") and would ask about it now - it loads them all, as always");
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {

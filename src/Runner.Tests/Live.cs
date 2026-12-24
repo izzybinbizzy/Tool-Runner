@@ -212,10 +212,16 @@ public static partial class Program
 				new Mo2Control(file, "Live", RunLog.Null) { AllowCloseTheirs = true }.Close(TimeSpan.FromSeconds(90));
 				Check(p.WaitForExit(2000), "closed, past its question");
 			}
-			// and a run after such a start
+			// and a run after such a start, and after one that was cut off while it started Python
 			Plugin();
+			var settings = Path.Combine(instance, "ModOrganizer.ini");
+			const string python = @"Python%20Proxy\tryInit=";
+			var had = File.ReadAllText(settings);
+			Check(had.Contains(python, StringComparison.Ordinal), "Mod Organizer keeps the mark about Python where this test looks for it");
+			File.WriteAllText(settings, had.Replace(python + "false", python + "true", StringComparison.Ordinal));
 			Check(Ask("run --setup Live").Exit == 0, "a run after a start that was cut off among the plugins");
-			Check(File.ReadAllText(Path.Combine(LastLog(), "log.txt")).Contains("would ask about it now", StringComparison.Ordinal), "and it says so");
+			var told = File.ReadAllText(Path.Combine(LastLog(), "log.txt"));
+			Check(told.Contains("it loads them all, as always", StringComparison.Ordinal) && told.Contains("while it started Python", StringComparison.Ordinal), "and it says so");
 			// a copy of the game from Steam, with Steam closed
 			var steam = Path.Combine(game, "steam_api64.dll");
 			File.WriteAllText(steam, "");
