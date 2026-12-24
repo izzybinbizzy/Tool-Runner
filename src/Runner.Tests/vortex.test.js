@@ -112,6 +112,8 @@ function vortex(a_deploy) {
   };
   const actions = {
     addModRule: (game, mod, rule) => () => rulesNow(mod, [...(state.persistent.mods.skyrimse[mod].rules || []), rule]),
+    forgetMod: () => () => undefined,
+    removeMod: (game, mod) => () => { const { [mod]: gone, ...left } = state.persistent.mods.skyrimse; state.persistent.mods.skyrimse = left; },
     removeModRule: (game, mod, rule) => () => rulesNow(mod, state.persistent.mods.skyrimse[mod].rules.filter((r) => r !== rule)),
   };
   const load = Module._load;
@@ -261,6 +263,18 @@ test('a question of its own and its progress are told while it works', async () 
   clearInterval(look);
   assert.deepStrictEqual(heard, ['works Deploying 10', 'works Deploying 20', 'asks External Changes']);
   assert.deepStrictEqual(fs.readdirSync(folder).filter((n) => n.startsWith('wait')), []);
+});
+
+test('an output whose folder is gone leaves the list, no other mod does', async () => {
+  const v = vortex(goesThrough);
+  const by = (id, author) => [id, { id, state: 'installed', installationPath: id, attributes: { name: id, author } }];
+  v.state.persistent.mods.skyrimse = Object.fromEntries([by('Gone', 'Tool Runner'), by('There', 'Tool Runner'), by('His', 'somebody')]);
+  fs.mkdirSync(path.join(v.data, 'There'));
+  assert.strictEqual(await v.ask('drop Gone'), 'ok');
+  assert.strictEqual(await v.ask('drop There'), 'not taken out');
+  assert.strictEqual(await v.ask('drop His'), 'not taken out');
+  assert.strictEqual(await v.ask('drop never there'), 'not taken out');
+  assert.deepStrictEqual(Object.keys(v.state.persistent.mods.skyrimse), ['There', 'His']);
 });
 
 test('a plugin rule of ours stands where LOOT has no word, and goes when it is not wanted', async () => {

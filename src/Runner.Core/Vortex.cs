@@ -378,7 +378,7 @@ public sealed partial class Vortex
 			a_log.Detail($"Vortex: the output mod {m.Name} added");
 		}
 		// (one Vortex had when both were level and the list has lost - an undo took its line out - is off)
-		var gone = ReadLevel(s).Mods.Keys.Where(n => ids.ContainsKey(n) && !wanted.Any(w => w.Name.Equals(n, StringComparison.OrdinalIgnoreCase))).Select(n => (Name: n, On: false));
+		var gone = ReadLevel(s).Mods.Keys.Where(n => ids.ContainsKey(n) && !wanted.Any(w => w.Name.Equals(n, StringComparison.OrdinalIgnoreCase))).Select(n => (Name: n, On: false)).ToList();
 		var switched = 0;
 		foreach (var (name, on) in wanted.Concat(gone).Where(m => ids.TryGetValue(m.Name, out var v) && v.On != m.On)) {
 			Asked($"mod {(on ? 1 : 0)} {ids[name].Id}", "ok", AnswerWait, a_ct);
@@ -392,6 +392,13 @@ public sealed partial class Vortex
 			a_log.Warn($"Vortex deployed {missed} - its notice says why; until it can place them, the game folder lacks them or holds an older copy");
 		}
 		a_log.Detail($"Vortex: {switched} mod(s) switched, deployed in {sw.Elapsed.TotalSeconds:0} s");
+		// an output mod the undo took away again: out of Vortex's list too, now that its files are out of the game folder
+		foreach (var (name, _) in gone.Where(g => !Directory.Exists(Path.Combine(s.Staging, g.Name)))) {
+			if (Asked("drop " + ids[name].Id, "", AnswerWait, a_ct) == "ok") {
+				a_log.Detail($"Vortex: {name} taken out of its list");
+				ids.Remove(name);
+			}
+		}
 		OrderPlugins(s, a_ct);
 		var ticks = Lines(Path.Combine(dir, "plugins.txt"), '*');
 		var real = Lines(s.PluginsTxt, '*').DistinctBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(p => p.Name, p => p.On, StringComparer.OrdinalIgnoreCase);

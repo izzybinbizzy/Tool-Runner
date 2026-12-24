@@ -8,6 +8,7 @@
 //   plugin 1 <file> / plugin 0 <file>  a plugin switched                                "ok"
 //   deploy                           the active profile deployed, its plugins sorted    "deployed" and what it could not place, else the reason
 //   add <folder>                     an output mod made for that folder of the staging folder   "added <id>"
+//   drop <id>                        an output mod whose folder is gone taken out of Vortex's list   "ok"
 //   rules [{"mod":"<id>","over":["<id>", ...]}, ...]   each of these mods wins over those with the same files   "ok"
 //   order [{"plugin":"<file>","after":"<file>"}, ...]   these load in that order, the plugins sorted again   "ok"
 // Its button among Vortex's own opens the program named in "program.txt" there. Nothing goes on the network.
@@ -330,6 +331,18 @@ async function answer(api, question) {
   }
   const on = rest[0] === '1';
   const id = rest.slice(1).join(' ');
+  if (what === 'drop') {
+    // (left there, Vortex asks at its next start about mods that were "changed on disk". Never a mod of the player's, never one that is there)
+    const gone = rest.join(' ');
+    const mod = ((state.persistent.mods || {})[GAME] || {})[gone];
+    if (!mod || (mod.attributes || {}).author !== OURS || fs.existsSync(path.join(selectors.installPathForGame(state, GAME), mod.installationPath))) {
+      return 'not taken out';
+    }
+    Object.keys(state.persistent.profiles || {}).filter((p) => util.getSafe(state, ['persistent', 'profiles', p, 'modState', gone], undefined) !== undefined)
+      .forEach((p) => api.store.dispatch(actions.forgetMod(p, gone)));
+    api.store.dispatch(actions.removeMod(GAME, gone));
+    return 'ok';
+  }
   if (what === 'mod' && id) {
     if (!((state.persistent.mods || {})[GAME] || {})[id]) {
       return 'no such mod';

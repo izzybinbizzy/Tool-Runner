@@ -7654,6 +7654,12 @@ public static class Program
 					Rules.AddRange(o["over"]!.AsArray().Select(x => (mod, (string)x!, true)).Where(r => !Rules.Any(p => !p.Ours && (p.Mod, p.Over) == (r.Item2, r.mod))));
 				}
 				return "ok";
+			case "drop":
+				if (!Made.Contains(a_q[5..]) || Directory.Exists(Path.Combine(_f.Mods, a_q[5..]))) {
+					return "not taken out";
+				}
+				Mods.RemoveAll(m => m.Id == a_q[5..]);
+				return "ok";
 			case "order":
 				Orders.Clear();
 				foreach (var o in JsonNode.Parse(a_q[6..])!.AsArray()) {
@@ -7668,6 +7674,7 @@ public static class Program
 				return "ok";
 			case "add":
 				Mods.Add((a_q[4..], false));
+				Made.Add(a_q[4..]);
 				return "added " + a_q[4..];
 			case "mod":
 				Mods[Mods.FindIndex(m => m.Id == w[2])] = (w[2], w[1] == "1");
@@ -7721,7 +7728,11 @@ public static class Program
 		public bool Restarted;
 		// a question of its own stands open: it deploys only once that is answered ("")
 		public volatile string Question = "";
-		public readonly List<string> Orders = [];
+		public readonly List<string> Orders = [], Made = [];
+
+		// the mods it asks about at its next start, "Mods changed on disk" (mod_management/util/refreshMods.ts)
+		public List<string> ChangedOnDisk() => [.. Mods.Select(m => m.Id).Where(m => !Directory.Exists(Path.Combine(_f.Mods, m))),
+			.. Directory.GetDirectories(_f.Mods).Select(d => Path.GetFileName(d)!).Where(d => !Mods.Any(m => m.Id.Equals(d, StringComparison.OrdinalIgnoreCase)))];
 
 		// the pairs it refuses to start the game for (mod-dependency-manager/src/unsolvedConflictsCheck.ts): a file in both, no rule on it
 		public List<string> Unresolved()
@@ -7982,7 +7993,8 @@ public static class Program
 		// undone: Vortex holds what it held
 		Check(Runner.Undo(Journal.Load(r.Folder!)) is var undone && Journal.Load(r.Folder!).Undone, "undone: " + undone.Verdict);
 		Equal(before, string.Join(" ", v.Mods.Where(m => m.On && m.Id != "Made Here").Select(m => m.Id)), "the mods on");
-		Check(!v.Mods.Contains(("Made Here", true)), "the mod the run made is off");
+		Equal("", string.Join(", ", v.ChangedOnDisk()), "Vortex has nothing to ask about its mods at its next start");
+		Check(!v.Mods.Exists(m => m.Id == "Made Here"), "the mod the run made is out of its list");
 		Equal("BaseMod.esp MasterMod.esm NeedsB.esp Old.esp OutA.esp OutB.esp", string.Join(" ", v.Plugins.Where(p => p.On).Select(p => p.Name).Order(StringComparer.Ordinal)), "the plugins on");
 		Equal(0, v.Boxes.Count, "and never asked: " + string.Join(" ", v.Boxes));
 	}
