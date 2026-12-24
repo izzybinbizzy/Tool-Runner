@@ -16,7 +16,7 @@ public sealed partial class Vortex
 	public const string Program = "Vortex.exe";
 
 	// (Type: the kind of mod Vortex takes it for, "" for one whose files go into Data)
-	public sealed record Installed(string Id, string Folder, string Name, bool On, string? Type = null);
+	public sealed record Installed(string Id, string Folder, string Name, bool On, string? Type = null, bool Made = false);
 	public sealed record Tool(string Name, string Path, string Args);
 	public sealed record State(string Game, string GameDir, string Profile, string Staging, string Downloads, int Downloading, string PluginsTxt, List<Installed> Mods, List<Tool> Tools, int Speaks = 0);
 
@@ -233,6 +233,9 @@ public sealed partial class Vortex
 
 	string Dir(State a_s) => Path.Combine(Profiles, ProfileFolder(a_s.Profile));
 
+	// the output mods Tool Runner made and took away again, their folder with them, which Vortex still holds
+	static IEnumerable<Installed> TakenOut(State a_s) => a_s.Mods.Where(m => m.Made && m.Folder != "" && !Directory.Exists(Path.Combine(a_s.Staging, m.Folder)));
+
 	void Pull(State a_s)
 	{
 		var dir = Dir(a_s);
@@ -241,8 +244,11 @@ public sealed partial class Vortex
 		var (modlist, plugins) = (Path.Combine(dir, "modlist.txt"), Path.Combine(dir, "plugins.txt"));
 		var (mods, real) = (InVortex(a_s), Lines(a_s.PluginsTxt, '*'));
 		// (the mod Vortex deploys last wins, and stands first in this list; one it does not hold yet stands before them all)
+		// (an output the run took away again - its folder and its line - stays out though Vortex still holds it: Push takes it out there)
+		var listed = Lines(modlist, '+').Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+		var takenOut = TakenOut(a_s).Select(m => m.Folder).Where(m => !listed.Contains(m)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		var last = mods.Select((m, i) => (m.Name, i)).ToDictionary(m => m.Name, m => m.i, StringComparer.OrdinalIgnoreCase);
-		var nowMods = Merge(Lines(modlist, '+'), mods, level.Mods).OrderByDescending(m => last.GetValueOrDefault(m.Name, int.MaxValue));
+		var nowMods = Merge(Lines(modlist, '+'), [.. mods.Where(m => !takenOut.Contains(m.Name))], level.Mods).OrderByDescending(m => last.GetValueOrDefault(m.Name, int.MaxValue));
 		Put(modlist, string.Concat(nowMods.Select(m => (m.On ? '+' : '-') + m.Name + "\r\n")), Files.Utf8);
 		// the plugins stand in Vortex's order, with the ticks a run set and Vortex does not hold yet
 		var merged = Merge(Lines(plugins, '*'), real, level.Plugins);
@@ -393,9 +399,10 @@ public sealed partial class Vortex
 		}
 		a_log.Detail($"Vortex: {switched} mod(s) switched, deployed in {sw.Elapsed.TotalSeconds:0} s");
 		// an output mod the undo took away again: out of Vortex's list too, now that its files are out of the game folder
-		foreach (var (name, _) in gone.Where(g => !Directory.Exists(Path.Combine(s.Staging, g.Name)))) {
-			if (Asked("drop " + ids[name].Id, "", AnswerWait, a_ct) == "ok") {
-				a_log.Detail($"Vortex: {name} taken out of its list");
+		foreach (var name in TakenOut(s).Select(m => m.Folder).Where(n => ids.ContainsKey(n) && !wanted.Any(w => w.Name.Equals(n, StringComparison.OrdinalIgnoreCase)))) {
+			var said = Asked("drop " + ids[name].Id, "", AnswerWait, a_ct);
+			a_log.Detail(said == "ok" ? $"Vortex: {name} taken out of its list" : $"Vortex: {name} stays in its list, switched off ({said})");
+			if (said == "ok") {
 				ids.Remove(name);
 			}
 		}
@@ -612,6 +619,9 @@ public sealed partial class Vortex
 	static bool IsVortexs(string a_name) => a_name.StartsWith("vortex.deployment", StringComparison.OrdinalIgnoreCase) || a_name.Equals(Placeholder, StringComparison.OrdinalIgnoreCase) ||
 		a_name.EndsWith(".vortex_backup", StringComparison.OrdinalIgnoreCase);
 
+	// set for a put-back: where the files of a tool that was cut off go. In the overwrite they would end up as loose files in Data
+	public string? CutOffInto { get; set; }
+
 	// the deployed files the last tool wrote into where they stand: Data and the mod hold one file, so the mod's own is changed
 	public IReadOnlyList<string> WrittenInto { get; private set; } = [];
 
@@ -686,6 +696,8 @@ public sealed partial class Vortex
 	// and the mod's own file is put back in its place
 	public int Collect()
 	{
+		// (known from the disk alone: the start it was for was cut off, and what is new in Data is half a tool's work)
+		var aside = _before == null ? CutOffInto : null;
 		if (_before == null) {
 			LoadBefore();
 		}
@@ -716,7 +728,7 @@ public sealed partial class Vortex
 				// a file of the game's or the player's that no mod holds: written where it stands under either manager
 				continue;
 			}
-			var to = Path.Combine(Overwrite, rel);
+			var to = aside == null || _given.Contains(rel) ? Path.Combine(Overwrite, rel) : Files.FreeFile(Path.Combine(aside, rel));
 			Directory.CreateDirectory(Path.GetDirectoryName(to)!);
 			Files.Move(f.FullName, to, true);
 			if (own != null) {

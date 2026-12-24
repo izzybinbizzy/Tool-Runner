@@ -68,6 +68,7 @@ async function stateOf(api) {
       type: mods[id].type || '',
       name: util.renderModName(mods[id]),
       on: !!util.getSafe(profile, ['modState', id, 'enabled'], false),
+      made: (mods[id].attributes || {}).author === OURS,
     })),
     tools: Object.values(found.tools || {}).filter((t) => t && t.path).map((t) => ({
       name: t.name || path.basename(t.path, '.exe'), path: t.path, args: (t.parameters || []).join(' '),
@@ -191,7 +192,7 @@ function atNow(api) {
   const [box] = util.getSafe(session, ['notifications', 'dialogs'], []);
   const stands = work === lastWork;
   lastWork = work;
-  return box && stands ? 'asks ' + (box.title || 'a question') : work;
+  return box && stands && busyWith(api, 'mods').includes('deployment') ? 'asks ' + (box.title || 'a question') : work;
 }
 
 async function deploy(api) {

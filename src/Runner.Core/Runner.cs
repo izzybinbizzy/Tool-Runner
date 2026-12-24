@@ -1735,7 +1735,11 @@ public static class Runner
 		}
 		// an output left empty (its step failed, was stopped, or never ran) never stays in the mod list - one the run made:
 		// a folder that was there before the run stays where it is, empty or not, and only loses its new line (below)
-		foreach (var a in a_ctx.Journal.Added.Where(a => !WasThere(a_ctx.Journal, a)).ToList()) {
+		// (and one an earlier put-back of this run took out already, before it had to stop: the lists of before the run hold its line)
+		var emptied = Path.Combine(a_ctx.BackupFolder, "empty outputs");
+		var takenOut = !Directory.Exists(emptied) ? [] : Directory.GetDirectories(emptied).Select(d => Path.GetFileName(d)!)
+			.Where(a => !a_ctx.Journal.Added.Contains(a, StringComparer.OrdinalIgnoreCase) && !Directory.Exists(a_ctx.Mo2.ModDir(a))).ToList();
+		foreach (var a in a_ctx.Journal.Added.Where(a => !WasThere(a_ctx.Journal, a)).Concat(takenOut).ToList()) {
 			try {
 				if (a_ctx.Profile.TakeOutEmptyOutput(a, a_ctx.BackupFolder, a_ctx.Log)) {
 					a_ctx.Journal.Added.Remove(a);
@@ -2006,6 +2010,9 @@ public static class Runner
 			Cancel = CancellationToken.None, BackupFolder = a_j.BackupDir,
 		};
 		log.Say("RESTORE: putting the profile back after the run that did not finish");
+		if (mo2.Vortex is { } vortex) {
+			vortex.CutOffInto = Path.Combine(a_j.BackupDir, "unfinished", "overwrite");
+		}
 		if (noSetup != null) {
 			log.Warn($"this run's setup does not read ({noSetup}) - the profile is put back all the same, without the setup's plugin places");
 		}

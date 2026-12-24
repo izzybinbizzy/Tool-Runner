@@ -10,7 +10,7 @@ namespace ToolRunner.Tests;
 // The offline tests: every edge case proven against a fake Mod Organizer setup in a scratch folder (no real MO2, no game,
 // nothing of the PC's own touched). Exit 0 = every test passed.
 //   Runner.Tests.exe [<filter>]
-public static class Program
+public static partial class Program
 {
 	static int s_pass, s_fail;
 	static readonly List<string> Failures = [];
@@ -22,6 +22,9 @@ public static class Program
 		}
 		if (a_args.Length > 0 && a_args[0] is "generate" or "--mo2") {
 			return FakeLodTool(a_args);
+		}
+		if (a_args is ["--live-vortex", var vortex, var program, .. var more]) {
+			return LiveVortex(vortex, program, string.Join(" ", more));
 		}
 		var filter = a_args.Length > 0 ? a_args[0] : "";
 		// a game that runs on this PC is not this test's business
@@ -7693,7 +7696,7 @@ public static class Program
 			File.WriteAllLines(PluginsTxt, ["# made by Vortex", .. Plugins.Select(p => (p.On ? "*" : "") + p.Name)]);
 			Files.WriteAtomic(Path.Combine(Folder, "state.json"), new JsonObject {
 				["speaks"] = Vortex.Speaks, ["game"] = "skyrimse", ["gameDir"] = _f.Game, ["profile"] = Active, ["staging"] = _f.Mods, ["downloads"] = Path.Combine(_f.Root, "Downloads"), ["downloading"] = 0, ["pluginsTxt"] = PluginsTxt,
-				["mods"] = new JsonArray([.. Mods.Select(m => (JsonNode)new JsonObject { ["id"] = m.Id, ["folder"] = m.Id, ["name"] = m.Id, ["on"] = m.On })]),
+				["mods"] = new JsonArray([.. Mods.Select(m => (JsonNode)new JsonObject { ["id"] = m.Id, ["folder"] = m.Id, ["name"] = m.Id, ["on"] = m.On, ["made"] = Made.Contains(m.Id) })]),
 				["tools"] = new JsonArray(new JsonObject { ["name"] = "The tool", ["path"] = ToolAt ?? Tool, ["args"] = ToolArgs }),
 			}.ToJsonString());
 		}
@@ -8156,6 +8159,30 @@ public static class Program
 		Check(!Directory.GetFiles(v.Folder, "ask *.txt").Any(), "a question nobody answered is taken back");
 	}
 
+	// Vortex refuses during the put-back too: the next one still takes the output nothing was built into out of both lists
+	static void T_ASecondPutBackTakesTheEmptyOutputOut()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		_ = v.SetupFor(("landscapefixer", new JsonObject { ["output_mod"] = "Made Here" }));
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+			StepKit.EnsureOutput(ctx, "Made Here");
+			ctx.Control.Start(ctx.Cancel);
+			lock (v.Asked) {
+				v.Refuses = "deploy";
+			}
+			throw new StepFailedException("nothing came of it");
+		}));
+		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Check(Journal.Load(r.Folder!).NeedsRestore, "(the first put-back could not end: " + r.Verdict + ")");
+		lock (v.Asked) {
+			v.Refuses = "";
+		}
+		Equal(RunState.Restored, Runner.Restore(Journal.Load(r.Folder!)).State, "the second one does");
+		Check(!v.List("modlist.txt").Contains("Made Here", StringComparison.Ordinal), "out of the mod list: " + v.List("modlist.txt"));
+		Equal("", string.Join(", ", v.ChangedOnDisk()), "and out of Vortex's");
+	}
+
 	// each profile of Vortex's keeps its own record of how both stood, and a run of one never reaches into another
 	static void T_VortexProfilesAreKeptApart()
 	{
@@ -8237,6 +8264,46 @@ public static class Program
 		Check(!File.Exists(Path.Combine(v.GameData, "half made.nif")) && File.Exists(Path.Combine(vortex.Overwrite, "half made.nif")), "and what the tool wrote is collected");
 		vortex.Push("Test", RunLog.Null, CancellationToken.None);
 		Equal(0, v.Boxes.Count, "nothing for Vortex to ask");
+	}
+
+	// the PC goes down while a tool writes into Data: put back, neither its half-made files nor its new output stay in the game
+	static void T_ACutOffRunLeavesNothingInVortex()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		File.WriteAllText(Path.Combine(v.GameData, "mine.txt"), "mine");
+		var built = Path.Combine(f.Mods, "Built Before");
+		Directory.CreateDirectory(built);
+		v.Mods.Add(("Built Before", false));
+		v.Write();
+		var (before, inData) = (v.OnNow, InData(v));
+		v.SetupFor(("landscapefixer", new JsonObject { ["output_mod"] = "Made Here" }));
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+			StepKit.EnsureOutput(ctx, "Made Here");
+			using (var p = ctx.Control.RunExecutable("The tool", Path.GetFileName(v.Tool), $"generate --output \"{Path.Combine(v.GameData, "textures", "cut")}\"", ctx.Cancel)) {
+				p.WaitForExit();
+			}
+			File.WriteAllText(Path.Combine(v.GameData, "half made.nif"), "x");
+			// (an output the run had finished: the put-back switches it on, and takes Vortex's list anew for it)
+			FakeMo2.Plugin(Path.Combine(built, "Before.esp"), false);
+			ctx.Journal.Built.Add("Built Before");
+			ctx.Journal.Pid = 999999;
+			ctx.Journal.Save();
+			throw new CrashForTest();
+		}));
+		try {
+			RunUntilCrash(f);
+		} catch (CrashForTest) {
+		}
+		var j = Journal.Interrupted(Runner.RunsDir(f.Data))!;
+		Check(v.Mods.Exists(m => m.Id == "Made Here"), "(Vortex holds the new output)");
+		Equal(RunState.Restored, Runner.Restore(j).State, "put back");
+		Equal(inData.Replace(" MasterMod", " Before.esp MasterMod"), InData(v), "the game's Data folder is as it was");
+		Equal("half made.nif", string.Join(" ", Files.Under(Path.Combine(j.BackupDir, "unfinished", "overwrite")).Select(x => x.Name).Where(n => n == "half made.nif")), "what was half made is in the backup");
+		Equal(before + " Built Before", v.OnNow, "the mods on");
+		Check(!v.Mods.Exists(m => m.Id == "Made Here"), "the output nothing was built into is out of Vortex's list");
+		Equal("", string.Join(", ", v.ChangedOnDisk()), "Vortex has nothing to ask about its mods at its next start");
+		static string InData(FakeVortex a_v) => string.Join(" ", Files.Under(a_v.GameData).Select(x => Path.GetRelativePath(a_v.GameData, x.FullName)).Order(StringComparer.Ordinal));
 	}
 
 	// the overwrite wins over a mod's file for a start, never over one the player put into Data

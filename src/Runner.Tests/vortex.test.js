@@ -253,6 +253,8 @@ test('a question of its own and its progress are told while it works', async () 
   // a box that hinders nothing, then one that does
   v.state.session.notifications = { dialogs: [{ title: 'Some news' }] };
   at('Deploying', 20);
+  await after(4000);
+  v.busy('mods', 'deployment', true);
   await after(2000);
   v.state.session.mods = { changes: [{ filePath: 'a.nif' }] };
   await after(2000);
@@ -261,7 +263,7 @@ test('a question of its own and its progress are told while it works', async () 
   done();
   assert.strictEqual(await answer, 'deployed');
   clearInterval(look);
-  assert.deepStrictEqual(heard, ['works Deploying 10', 'works Deploying 20', 'asks External Changes']);
+  assert.deepStrictEqual(heard, ['works Deploying 10', 'works Deploying 20', 'asks Some news', 'asks External Changes']);
   assert.deepStrictEqual(fs.readdirSync(folder).filter((n) => n.startsWith('wait')), []);
 });
 
