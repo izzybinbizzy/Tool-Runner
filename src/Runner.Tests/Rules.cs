@@ -1425,4 +1425,24 @@ public static partial class Program
 		Equal(ticked, PandoraStep.NewestPicks(PandoraStep.SavedPicks(ctx, "Output A", own)), "found there");
 		Equal(null, PandoraStep.NewestPicks(PandoraStep.SavedPicks(ctx, "Output A", "not a whole path")), "a path that is none is passed over");
 	}
+
+	// a file written into the overwrite for one step goes with the folders made for it, and with nothing else
+	static void T_AStepsFileLeavesNoEmptyFoldersInTheOverwrite()
+	{
+		using var f = new FakeMo2();
+		f.WriteSetup(("pandora", new JsonObject()));
+		string In(params string[] a_parts) => Path.Combine([f.Overwrite, .. a_parts]);
+		Directory.CreateDirectory(In("Tools", "Theirs"));
+		File.WriteAllText(In("Tools", "Theirs", "a.txt"), "mine");
+		var beside = Path.Combine(f.Root, "Tool", "Sub", "Settings.json");
+		var ctx = StepContext(f, "pandora");
+		foreach (var file in new[] { In("Tools", "Pandora", "Deep", "Settings.json"), In("Settings.json"), beside }) {
+			StepKit.KeepFile(ctx, file);
+			Files.WriteAtomic(file, "{}");
+			Equal(0, StepKit.PutFilesBack(ctx, file).Count, "taken away again");
+			Check(!File.Exists(file), "gone: " + file);
+		}
+		Check(!Directory.Exists(In("Tools", "Pandora")) && File.Exists(In("Tools", "Theirs", "a.txt")) && Directory.Exists(f.Overwrite), "its folders went, the player's and the overwrite itself stay");
+		Check(Directory.Exists(Path.GetDirectoryName(beside)), "a folder outside the overwrite is a tool's own");
+	}
 }

@@ -241,6 +241,7 @@ public static class StepKit
 						KeepWhatStands(a_ctx, k, null);
 						Files.Delete(k.Path);
 					}
+					ClearEmptyAbove(k.Path, a_ctx.Mo2.OverwriteDir);
 				} else if (!BackupThere(k.Backup)) {
 					// On a drive that is not there its old copy may come back with the drive: not put back, and asked again (as an
 					// old output is). In a backup that is there it was cleared away: nothing can bring it back, and counting it as
@@ -266,6 +267,25 @@ public static class StepKit
 		// the files are back: a record the disk will not take right now is never what stops the put-back that follows
 		a_ctx.Journal.TrySave();
 		return failed;
+	}
+
+	// The folders a file written for a step stood in, inside a_root, where nothing else is in them: left in Mod Organizer's
+	// overwrite, empty as they are, they have it say there is something in there
+	static void ClearEmptyAbove(string a_file, string a_root)
+	{
+		try {
+			for (var d = Path.GetDirectoryName(Path.GetFullPath(a_file)); d != null && Files.IsUnder(d, a_root) && !Files.SamePath(d, a_root); d = Path.GetDirectoryName(d)) {
+				if (!Directory.Exists(d)) {
+					continue;
+				}
+				if (Files.IsLink(d) || Directory.EnumerateFileSystemEntries(d).Any()) {
+					return;
+				}
+				Directory.Delete(d);
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// (an empty folder in use only takes a name)
+		}
 	}
 
 	// A file a tool may rewrite IN PLACE inside its output mod (Mod Organizer lets a program write over a file that already stands
