@@ -20,6 +20,12 @@ public static partial class Program
 		if (a_args.Length > 0 && a_args[0] == "-autorun") {
 			return FakeAcmos(a_args);
 		}
+		if (a_args.Length > 1 && a_args[0] == "-window") {
+			return StandInWindow(a_args[1]);
+		}
+		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "Synthesis") {
+			return FakeSynthesis();
+		}
 		var filter = a_args.Length > 0 ? a_args[0] : "";
 		// a game that runs on this PC is not this test's business
 		Preflight.GameCheck = () => [];

@@ -481,6 +481,25 @@ public sealed class SynthesisStep : IStep
 	{
 		foreach (var i in StepKit.CheckExecutable(a_c, Key, a_s.Str("executable"))) yield return i;
 		if (a_s.OutputMod == null) yield return new Issue(Key, true, "no output mod is set");
+		if (AsksFirst(a_c.Mo2, a_c.Profile, a_s)) yield return new Issue(Key, true, Asks);
+	}
+
+	const string Asks = "Synthesis asks once, at its first start inside Mod Organizer, whether to use its MO2 mode, and has no answer yet";
+
+	// From 0.36 its first start inside Mod Organizer shows a page of its own ("Detected Mod Organizer 2") in place of its Run
+	// button, until the player has answered it. Its settings, kept in the folder it is started in, say whether they have; an
+	// older version's say nothing of it
+	public static bool AsksFirst(Mo2Instance a_mo2, Profile a_profile, StepSettings a_s)
+	{
+		if (a_mo2.Executable(a_s.Str("executable") ?? "") is not { Binary.Length: > 0 } e) {
+			return false;
+		}
+		var file = StepKit.Shown(a_mo2, a_profile, Path.Combine(string.IsNullOrWhiteSpace(e.WorkingDirectory) ? Path.GetDirectoryName(e.Binary)! : e.WorkingDirectory, "GuiSettings.json"));
+		try {
+			return File.Exists(file) && JsonNode.Parse(Files.ReadSharedText(file), documentOptions: JsonRead.Plain) is JsonObject gui && Setup.Bool(gui, "HasSeenMo2Prompt") == false;
+		} catch (Exception x) when (x is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) {
+			return false;
+		}
 	}
 
 	public void Run(RunContext a_ctx, StepSettings a_s)
@@ -720,15 +739,22 @@ public sealed class SynthesisStep : IStep
 
 	public const string GoRx = @"^GoButton|\bRun\b|RunPatchers";
 
-	// its Run button: an enabled one on screen (it has two "GoButton"s - the first one pressed nothing and the window
-	// sat on its main screen), pressed, and the run proven started by its window changing; else the other one, else the step fails
-	// naming what the window shows - never a window left open doing nothing
+	// The buttons that run the whole pipeline. Every group in its list has a "GoButton" of its own, which runs that group alone
+	// (its source: GroupVm.RunPatchersCommand), and they come before the one below the list, which runs them all. Pressed first,
+	// a group's button built that one group, and the step was done with the plugins of the others never made
+	static List<System.Windows.Automation.AutomationElement> GoButtons(System.Windows.Automation.AutomationElement a_w)
+	{
+		var all = Uia.All(a_w, System.Windows.Automation.ControlType.Button).Where(b => Regex.IsMatch(Uia.AutomationId(b) + " " + Uia.Name(b), GoRx, RegexOptions.IgnoreCase)).ToList();
+		return [.. all.Where(b => !Uia.Inside(b, System.Windows.Automation.ControlType.ListItem))];
+	}
+
+	// its Run button: an enabled one on screen, pressed, and the run proven started by its window changing; else another one, else
+	// the step fails naming what the window shows - never a window left open doing nothing
 	static void Press(RunContext a_ctx, Func<System.Windows.Automation.AutomationElement> a_w, System.Diagnostics.Process a_proc)
 	{
 		var idle = TimeSpan.FromMinutes(Math.Max(1, a_ctx.Setup.IdleMinutes));
 		var sw = System.Diagnostics.Stopwatch.StartNew();
-		List<System.Windows.Automation.AutomationElement> Buttons() => Uia.All(a_w(), System.Windows.Automation.ControlType.Button)
-			.Where(b => Regex.IsMatch(Uia.AutomationId(b) + " " + Uia.Name(b), GoRx, RegexOptions.IgnoreCase) && Uia.Usable(b)).ToList();
+		List<System.Windows.Automation.AutomationElement> Buttons() => [.. GoButtons(a_w()).Where(Uia.Usable)];
 		// a window that went away reads as "no buttons, new text" - so a closed Synthesis is caught first, never taken for a start
 		void StillOpen(string a_when)
 		{
@@ -744,6 +770,9 @@ public sealed class SynthesisStep : IStep
 			StillOpen("before its Run button showed");
 			// the whole window is searched; only the message is cut short
 			var txt = Uia.TextOf(a_w(), int.MaxValue);
+			if (txt.Contains("Detected Mod Organizer 2", StringComparison.Ordinal)) {
+				throw new StepFailedException(Asks);
+			}
 			if (StillBlocked(ref blockedSince, Regex.IsMatch(txt, "Build required|Blocking Error"), DateTime.UtcNow)) {
 				throw new StepFailedException("Synthesis still wants a build inside Mod Organizer: " + Short(txt));
 			}
@@ -864,9 +893,12 @@ public sealed class SynthesisStep : IStep
 		try {
 			// the build copy shows the same loading-time blocking error as the run: it counts only once it stays 30 s; a "failed" at once
 			DateTime? blockedSince = null;
+			var ready = 0;
 			while (sw.Elapsed < TimeSpan.FromMinutes(a_s.Int("build_min", 15))) {
 				a_ctx.Cancel.ThrowIfCancellationRequested();
-				var txt = last = Uia.TextOf(Window(a_ctx, a_image, TimeSpan.FromMinutes(5)));
+				var window = Window(a_ctx, a_image, TimeSpan.FromMinutes(5));
+				// (the whole window: what it says of its build stands below the list of patchers, however long that is)
+				var txt = last = Uia.TextOf(window, int.MaxValue);
 				if (txt.Contains("Building complete", StringComparison.Ordinal)) {
 					a_ctx.Log.Detail("Synthesis: building complete");
 					return;
@@ -878,8 +910,16 @@ public sealed class SynthesisStep : IStep
 				if (stays && noSdk != null) {
 					throw new StepFailedException(noSdk);
 				}
-				if (stays || (!preparing && Regex.IsMatch(txt, "failed", RegexOptions.IgnoreCase))) {
+				if (stays || (!preparing && Regex.IsMatch(txt.Length > 2000 ? txt[..2000] : txt, "failed", RegexOptions.IgnoreCase))) {
 					throw new StepFailedException("Synthesis could not build its patchers: " + (txt.Length > 300 ? txt[^300..] : txt));
+				}
+				// Only a Synthesis in its MO2 mode says "Building complete" (0.36.3 and newer, and the mode can be off). Else its
+				// Run button tells: it can be pressed once every patcher is built. Three looks running: while its settings load,
+				// it can for a moment
+				ready = !preparing && !blocked && GoButtons(window).Where(b => Uia.AutomationId(b) == "GoButton").ToList() is { Count: > 0 } go && go.TrueForAll(Uia.Usable) ? ready + 1 : 0;
+				if (ready == 3) {
+					a_ctx.Log.Detail("Synthesis: its patchers are built (its Run button is ready)");
+					return;
 				}
 				a_ctx.Pause(TimeSpan.FromSeconds(3));
 			}

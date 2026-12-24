@@ -94,6 +94,20 @@ public static class Uia
 		}
 	}
 
+	// is it (or does it sit) inside a control of this type
+	public static bool Inside(AutomationElement a_e, ControlType a_type)
+	{
+		try {
+			for (var up = TreeWalker.ControlViewWalker.GetParent(a_e); up != null; up = TreeWalker.ControlViewWalker.GetParent(up)) {
+				if (up.Current.ControlType == a_type) {
+					return true;
+				}
+			}
+		} catch (Exception gone) when (Gone(gone)) {
+		}
+		return false;
+	}
+
 	// a real button with one of these names (never the title bar's Close / Minimize - pressing a progress box's title-bar Close
 	// every 5 s closed the box under its tool)
 	public static AutomationElement? Button(AutomationElement a_root, params string[] a_names)
