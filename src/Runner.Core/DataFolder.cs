@@ -511,7 +511,7 @@ public static class DataFolder
 	// not name it: where the folder is cannot then be known
 	// Windows' own name for a folder that is there (Files.FinalPath); the offline tests give a network answer through it, since
 	// no share of this PC can be counted on to open
-	public static Func<string, string?> FinalPathOf { get; set; } = Files.FinalPath;
+	public static Func<string, string?> FinalPathOf { get; set; } = Wine.Here ? Wine.RealPath : Files.FinalPath;
 
 	static string? Physical(string a_path)
 	{

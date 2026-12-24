@@ -95,7 +95,7 @@ public sealed class GrassStep : IStep
 				: null;
 
 	public static string WrapperText(string a_exe, string a_args, string a_outFile) =>
-		$"@echo off\r\nchcp 65001 >nul\r\necho started %DATE% %TIME% > \"{a_outFile}\"\r\n\"{a_exe.Replace("%", "%%", StringComparison.Ordinal)}\" {a_args} >> \"{a_outFile}\" 2>&1\r\n" +
+		$"@echo off\r\nchcp 65001 >nul\r\necho started %DATE% %TIME% > \"{a_outFile}\"\r\n\"{Files.ForCommandFile(a_exe).Replace("%", "%%", StringComparison.Ordinal)}\" {a_args} >> \"{a_outFile}\" 2>&1\r\n" +
 		$"set TRCODE=%ERRORLEVEL%\r\necho.>> \"{a_outFile}\"\r\necho exit code %TRCODE% >> \"{a_outFile}\"\r\n";
 
 	// What FasterNGIO's window was set to (its settings.ini, learned in "Set up your tools"), as its command line takes it: the

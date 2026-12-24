@@ -987,6 +987,75 @@ public static partial class Program
 		OverwriteRecord.Remove(Path.Combine(f.Root, "no such run"));
 	}
 
+	// How much a program works is read of that program: beside this one, which works hard, one that waits has done nothing, and one
+	// that works has done its share. (Under Wine, asked as on Windows, each showed this process's own time)
+	static void T_ProcessorTimeIsTheOtherProgramsOwn()
+	{
+		var cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+		using var waits = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "PING.EXE"), "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+		using var works = Process.Start(new ProcessStartInfo(cmd, "/d /c for /l %i in (1,1,200000000) do @rem") { UseShellExecute = false, CreateNoWindow = true })!;
+		try {
+			Thread.Sleep(1000);
+			var (idle, busy) = (Procs.CpuOrNull(waits.Id)!.Value, Procs.CpuOrNull(works.Id)!.Value);
+			for (var sw = Stopwatch.StartNew(); sw.Elapsed < TimeSpan.FromSeconds(3); ) {
+			}
+			var (idled, worked) = (Procs.Cpu(waits.Id) - idle, Procs.Cpu(works.Id) - busy);
+			Check(idled < TimeSpan.FromSeconds(0.5), $"the one that waits did nothing ({idled.TotalSeconds:0.00} s)");
+			Check(worked > TimeSpan.FromSeconds(0.5), $"the one that works did ({worked.TotalSeconds:0.00} s)");
+			Check(Procs.TreeCpu(works.Id) >= worked, "and so it is for a program with all it started");
+		} finally {
+			waits.Kill();
+			works.Kill();
+		}
+	}
+
+	// A link on Linux is only ever itself: deleted, it goes alone, deleted with the folder it is in it takes nothing behind it with it,
+	// and moved it still points where it did. (Wine, asked for each of these, does it to what the link points at)
+	static void T_ALinuxLinkIsNeverWhatItPointsAt()
+	{
+		if (!OnWine()) {
+			return;
+		}
+		using var f = new FakeMo2();
+		var disk = Path.Combine(f.Root, "Other disk ü 'x' $y");
+		Directory.CreateDirectory(Path.Combine(disk, "Big output", "meshes"));
+		var file = Path.Combine(disk, "Big output", "meshes", "a.nif");
+		File.WriteAllText(file, "kept");
+		void Whole(string a_when) => Check(File.Exists(file) && File.ReadAllText(file) == "kept", a_when + ": what the link points at is whole");
+		var mod = Path.Combine(f.Mods, "Has links");
+		LinuxLink(Path.Combine(mod, "meshes"), Path.Combine(disk, "Big output", "meshes"));
+		LinuxLink(Path.Combine(mod, "one.nif"), file);
+		File.WriteAllText(Path.Combine(mod, "own.txt"), "own");
+		File.SetAttributes(Path.Combine(mod, "own.txt"), FileAttributes.ReadOnly);
+		// a file that is a link: moved, then deleted
+		Files.Move(Path.Combine(mod, "one.nif"), Path.Combine(f.Root, "moved.nif"));
+		Whole("the linked file moved");
+		Check(!File.Exists(Path.Combine(mod, "one.nif")) && File.ReadAllText(Path.Combine(f.Root, "moved.nif")) == "kept", "it is at its new place, and there only");
+		Files.Delete(Path.Combine(f.Root, "moved.nif"));
+		Whole("the linked file deleted");
+		Check(!File.Exists(Path.Combine(f.Root, "moved.nif")), "it is gone");
+		// a folder with a link in it, moved and deleted
+		var park = Path.Combine(f.Root, "Park", "Has links");
+		Files.MoveDirectory(mod, park);
+		Whole("its folder moved");
+		Check(!Directory.Exists(mod) && File.Exists(Path.Combine(park, "meshes", "a.nif")), "the link went with it");
+		Files.DeleteDir(park);
+		Whole("its folder deleted");
+		Check(!Directory.Exists(park), "the folder is gone, a read-only file with it");
+		// an output mod that is itself a link: out of the way and back
+		var output = Path.Combine(f.Mods, "Linked output");
+		LinuxLink(output, Path.Combine(disk, "Big output"));
+		Files.MoveDirectory(output, park);
+		Whole("a linked mod moved");
+		Check(!Directory.Exists(output) && File.Exists(Path.Combine(park, "meshes", "a.nif")), "it is out of the way");
+		Files.MoveDirectory(park, output);
+		Whole("and back");
+		Check(Files.IsLink(output) && File.Exists(Path.Combine(output, "meshes", "a.nif")), "still a link, still to that place");
+		Files.DeleteDir(output);
+		Whole("a linked mod deleted");
+		Check(!Directory.Exists(output), "the link is gone");
+	}
+
 	// a tool's error is told from its own line on (this log is the real DynDOLOD's, without its resources)
 	static void T_AToolsErrorIsToldFromItsLineOn()
 	{

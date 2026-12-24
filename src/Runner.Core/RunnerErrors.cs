@@ -155,6 +155,8 @@ public static class RunnerErrors
 			"Untick the Pandora step or the Nemesis step in the list, then start again."),
 		E("TR-326", "Nemesis has no patches ticked", "Nemesis builds only the patches ticked in its own window, and none are ticked - it was never set up, or its choices were cleared.",
 			"Press Tools at the top of the window and Set it up on Nemesis's row: tick the patches in use, press Update Engine, then Launch, and let it finish. Then start again."),
+		E("TR-335", "Nemesis lets its |Nemesis did nothing when its |Nemesis ended without building its behaviour files|Nemesis closed before it was done", "The run works Nemesis through its own window: it presses Update Engine, then Launch, and waits for each to end. One of the two could not be pressed, did nothing, or Nemesis closed or ended without a build and gave no reason.",
+			"Start Nemesis once through Mod Organizer, press Update Engine and then Launch, and read what its window says. When it finishes there, run again from this step."),
 		E("TR-327", "xLODGen's output is set to stay in its folder, and ACMOS", "ACMOS paints the roads into xLODGen's terrain LOD and then moves it into a mod, so it would undo the setting that keeps xLODGen's output in its folder.",
 			"Switch the ACMOS step off, or open Settings > Steps > xLODGen and switch \"Move the output into its mod after\" on, then start again."),
 		E("TR-328", "Nemesis may write over a file in it that could not be kept first", "Before Nemesis starts, every behaviour file the ticked mods hold is kept, so the mod can be put back as it was. A folder of the named mod could not be read, so a file in it could not be kept, and Nemesis did not start.",

@@ -123,6 +123,18 @@ public static class SetupFiles
 		return true;
 	}
 
+	// a setup's file moved to another name, also to the same name in other letters. (Wine finds the file under the new name already,
+	// as it looks for names in any letters, and leaves it as it was: there it goes by way of another name)
+	static void MoveFile(string a_from, string a_to)
+	{
+		if (Wine.Here && Files.SamePath(a_from, a_to)) {
+			var between = a_from + ".renaming";
+			File.Move(a_from, between);
+			a_from = between;
+		}
+		File.Move(a_from, a_to);
+	}
+
 	// a folder moved to another name, also to the same name in other letters (Windows moves a folder onto itself only by way of
 	// another name)
 	static void MoveFolder(string a_from, string a_to)
@@ -262,7 +274,7 @@ public static class SetupFiles
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 		}
 		using var noted = new Noted(a_runsDir);
-		File.Move(a_file, to);
+		MoveFile(a_file, to);
 		// its learned settings go with it and its own name inside follows, or the file and the folder go back to their old names:
 		// the setup never stands half renamed (a name inside that did not write left both moved)
 		// where its learned settings stood when the rename began: looked up once (a second lookup could move an older set
@@ -291,7 +303,7 @@ public static class SetupFiles
 				} else if (!string.Equals(learned, origin, StringComparison.Ordinal) && Directory.Exists(learned) && !Directory.Exists(origin)) {
 					Directory.Move(learned, origin);
 				}
-				File.Move(to, a_file);
+				MoveFile(to, a_file);
 			} catch (Exception b) when (b is IOException or UnauthorizedAccessException) {
 				stuck = b;
 			}
@@ -352,7 +364,7 @@ public static class SetupFiles
 				if (folderMoved && Directory.Exists(learnedTo) && !Directory.Exists(origin)) {
 					MoveFolder(learnedTo, origin);
 				}
-				File.Move(to, a_file);
+				MoveFile(to, a_file);
 				wentBack = true;
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) {
 				// the setup could not go back: the rename stands, its learned settings and its own name with it, and the records

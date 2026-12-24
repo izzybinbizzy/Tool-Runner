@@ -630,20 +630,22 @@ public static class Theme
 	// 4,000 pixels a side stays 64 MB in memory for as long as its theme is in use. The file is let go once it is read
 	public static BitmapSource IconFrom(string a_path)
 	{
+		// (read whole first: Wine's picture reader keeps the file open for as long as it likes)
+		var bytes = File.ReadAllBytes(a_path);
 		int wide, high;
-		using (var file = File.OpenRead(a_path)) {
+		using (var file = new MemoryStream(bytes, false)) {
 			var first = BitmapDecoder.Create(file, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
 			(wide, high) = (first.PixelWidth, first.PixelHeight);
 		}
 		if (Math.Max(wide, high) <= IconMost) {
-			var whole = BitmapFrame.Create(new Uri(a_path), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+			var whole = BitmapFrame.Create(new MemoryStream(bytes, false), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
 			whole.Freeze();
 			return whole;
 		}
 		var small = new BitmapImage();
 		small.BeginInit();
 		small.CacheOption = BitmapCacheOption.OnLoad;
-		small.UriSource = new Uri(a_path);
+		small.StreamSource = new MemoryStream(bytes, false);
 		if (wide >= high) {
 			small.DecodePixelWidth = IconMost;
 		} else {

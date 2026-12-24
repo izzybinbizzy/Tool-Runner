@@ -187,7 +187,33 @@ public static partial class Files
 	// a text's bytes for a file, with the mark its encoding writes (UTF-16 and UTF-8-with-mark files keep theirs)
 	public static byte[] EncodeText(string a_text, Encoding a_encoding) => [.. a_encoding.GetPreamble(), .. a_encoding.GetBytes(a_text)];
 
-	public static void Move(string a_src, string a_dst, bool a_overwrite = false) => Retry(() => Over(a_dst, a_overwrite, () => File.Move(a_src, a_dst, a_overwrite)));
+	public static void Move(string a_src, string a_dst, bool a_overwrite = false) => Retry(() => Over(a_dst, a_overwrite, () => {
+		if (IsFileLink(a_src) && (a_overwrite || !File.Exists(a_dst))) {
+			LinkMoved(a_src, a_dst);
+			return;
+		}
+		File.Move(a_src, a_dst, a_overwrite);
+	}));
+
+	// ---- links under Wine
+	// Wine takes a link for what it points at, whatever is asked (Wine 9 to 11.23): a folder deleted with a link in it took the
+	// folder behind the link with it, a deleted link the file behind it, and a moved one moved that away. Linux players keep big
+	// outputs on other disks that way. So whatever could meet a link is done there by Linux itself, which never goes through one
+
+	// a file that is a link to another (told under Wine alone, which shows it as a plain one: the file it opens is another)
+	static bool IsFileLink(string a_file)
+	{
+		if (!Wine.Here || Path.GetDirectoryName(Path.GetFullPath(a_file)) is not { } dir || FinalPath(a_file) is not { } there || FinalPath(dir) is not { } folder) {
+			return false;
+		}
+		return !there.Equals(Path.Combine(folder, Path.GetFileName(a_file)), StringComparison.OrdinalIgnoreCase);
+	}
+
+	// a link put at another place, still pointing where it did (a link can be written as seen from where it stands)
+	static void LinkMoved(string a_link, string a_to)
+	{
+		Wine.Sh("to=$(readlink -f -- \"$1\") && ln -sfT -- \"$to\" \"$2\" && rm -- \"$1\"", a_link, a_to);
+	}
 
 	public static void Copy(string a_src, string a_dst, bool a_overwrite = false) => Retry(() => Over(a_dst, a_overwrite, () => File.Copy(a_src, a_dst, a_overwrite)));
 
@@ -203,6 +229,10 @@ public static partial class Files
 	}
 	// a file that is not there is deleted already; one marked read-only is ours to delete all the same
 	public static void Delete(string a_path) => Retry(() => {
+		if (IsFileLink(a_path)) {
+			Wine.Sh("rm -f -- \"$1\"", a_path);
+			return;
+		}
 		try {
 			File.Delete(a_path);
 		} catch (UnauthorizedAccessException) when (File.Exists(a_path) && File.GetAttributes(a_path).HasFlag(FileAttributes.ReadOnly)) {
@@ -225,6 +255,11 @@ public static partial class Files
 	// RemoveDirectoryInternal), a file as an UnauthorizedAccessException: both are looked at
 	public static void DeleteDir(string a_dir) => Retry(() => {
 		if (!Directory.Exists(a_dir)) {
+			return;
+		}
+		if (Wine.Here) {
+			// (a link itself, or a folder with links in it: only the links go)
+			Wine.Sh("rm -rf -- \"$1\"", a_dir);
 			return;
 		}
 		// a folder that is itself a link goes as the link: what it points at is never touched
@@ -439,6 +474,14 @@ public static partial class Files
 		return n > 0 && n < room.Length && new string(room, 0, (int)n) is var s && !s.Equals(a_path, StringComparison.OrdinalIgnoreCase) ? s : null;
 	}
 
+	// A program's path as a command file can hold it. Windows' command processor is told to read the file as UTF-8; Wine's reads it
+	// in the old code page whatever it is told, and finds no program behind a letter that one lacks. The short names of the
+	// folders are plain there. (The program's own name stays where it is plain: it is known by it once it runs)
+	public static string ForCommandFile(string a_exe) =>
+		!Wine.Here || a_exe.All(char.IsAscii) ? a_exe :
+		Path.GetFileName(a_exe).All(char.IsAscii) && Path.GetDirectoryName(a_exe) is { } dir && ShortPath(dir) is { } plain ? Path.Combine(plain, Path.GetFileName(a_exe)) :
+		ShortPath(a_exe) ?? a_exe;
+
 	// a folder that is a link to another folder (a junction, a symbolic link)
 	public static bool IsLink(string a_dir) => new DirectoryInfo(a_dir).Attributes.HasFlag(FileAttributes.ReparsePoint);
 
@@ -449,6 +492,10 @@ public static partial class Files
 	{
 		if (Directory.Exists(a_target) || File.Exists(a_target)) {
 			throw new IOException($"{a_link} is a link to another folder and {a_target} is there already - not moved; move or remove the link yourself");
+		}
+		if (Wine.Here) {
+			LinkMoved(a_link, a_target);
+			return;
 		}
 		try {
 			Retry(() => Directory.Move(a_link, a_target), true);
@@ -479,6 +526,11 @@ public static partial class Files
 				return;
 			} catch (IOException e) when ((e.HResult & 0xFFFF) == NotSameDevice && Directory.Exists(a_src) && !Directory.Exists(a_dst)) {
 			}
+		}
+		if (Wine.Here && !Directory.Exists(a_dst)) {
+			// (to another disk, the links in it as they are)
+			Wine.Sh("mv -- \"$1\" \"$2\"", a_src, a_dst);
+			return;
 		}
 		MoveContents(a_src, a_dst);
 		DeleteDir(a_src);

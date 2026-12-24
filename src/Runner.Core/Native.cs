@@ -711,21 +711,14 @@ public static partial class Procs
 		return null;
 	}
 
-	public static TimeSpan Cpu(int a_pid)
-	{
-		try {
-			using var p = Process.GetProcessById(a_pid);
-			return p.TotalProcessorTime;
-		} catch (ArgumentException) {
-		} catch (InvalidOperationException) {
-		} catch (Win32Exception) {
-		}
-		return TimeSpan.Zero;
-	}
+	public static TimeSpan Cpu(int a_pid) => CpuOrNull(a_pid) ?? TimeSpan.Zero;
 
 	// the same, with "not readable" told apart from "none used" (null: the process is gone or may not be read)
 	public static TimeSpan? CpuOrNull(int a_pid)
 	{
+		if (Wine.Here) {
+			return Wine.CpuOf(a_pid);
+		}
 		try {
 			using var p = Process.GetProcessById(a_pid);
 			return p.TotalProcessorTime;
@@ -738,17 +731,7 @@ public static partial class Procs
 
 	public static TimeSpan TreeCpu(int a_root)
 	{
-		var total = TimeSpan.Zero;
-		foreach (var pid in Tree(a_root)) {
-			try {
-				using var p = Process.GetProcessById(pid);
-				total += p.TotalProcessorTime;
-			} catch (ArgumentException) {
-			} catch (InvalidOperationException) {
-			} catch (Win32Exception) {
-			}
-		}
-		return total;
+		return Tree(a_root).Aggregate(TimeSpan.Zero, (t, pid) => t + Cpu(pid));
 	}
 
 	// each CHILD process's CPU (the root left out: a tool's window drawing itself is not work) - read per process, so a child

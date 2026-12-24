@@ -6,7 +6,7 @@ namespace ToolRunner;
 // Linux: the program, Mod Organizer and the tools run there under Wine, or under Proton, which is Valve's Wine for Steam. Most of
 // Windows is there, some of it is missing or does nothing, and this says which side the program is on. Everything that is done
 // another way on Linux asks Here, so each such place is found by looking for it.
-public static class Wine
+public static partial class Wine
 {
 	[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
 	delegate nint GetVersion();
@@ -68,5 +68,113 @@ public static class Wine
 		CloseHandle(pi.hThread);
 		CloseHandle(pi.hProcess);
 		return pi.dwProcessId;
+	}
+
+	[LibraryImport("ntdll.dll")]
+	private static partial int NtQuerySystemInformation(int a_what, [Out] byte[] a_into, int a_room, out int a_length);
+
+	static readonly Lock s_cpuGate = new();
+	static Dictionary<int, TimeSpan> s_cpu = [];
+	static long s_cpuAt = long.MinValue / 2;
+
+	// The processor time a program has used (null: it is not there). Asked for another program's the way Windows is, Wine gives the
+	// asker its OWN (its source says so: "user/kernel times only work for current process"; 9.0 to 11.23): every tool looked as busy
+	// as this program was, one that worked for an hour sat "idle" and one that hung did not. Its list of all processes has each
+	// one's own, read from the Linux kernel. The list is good for a tenth of a second: a tool's whole tree is asked for one by one
+	public static TimeSpan? CpuOf(int a_pid)
+	{
+		const int SystemProcessInformation = 5, TooSmall = unchecked((int)0xC0000004);
+		const int UserTime = 40, KernelTime = 48, ProcessId = 80;
+		lock (s_cpuGate) {
+			if (Environment.TickCount64 - s_cpuAt > 100) {
+				var list = new byte[256 * 1024];
+				int status;
+				while ((status = NtQuerySystemInformation(SystemProcessInformation, list, list.Length, out var length)) == TooSmall) {
+					list = new byte[Math.Max(length + 64 * 1024, list.Length * 2)];
+				}
+				var times = new Dictionary<int, TimeSpan>();
+				for (var at = 0; status >= 0; ) {
+					times[(int)BitConverter.ToInt64(list, at + ProcessId)] = TimeSpan.FromTicks(BitConverter.ToInt64(list, at + UserTime) + BitConverter.ToInt64(list, at + KernelTime));
+					var next = BitConverter.ToInt32(list, at);
+					if (next == 0) {
+						break;
+					}
+					at += next;
+				}
+				(s_cpu, s_cpuAt) = (times, Environment.TickCount64);
+			}
+			return s_cpu.TryGetValue(a_pid, out var used) ? used : null;
+		}
+	}
+
+	[UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+	delegate nint UnixFileName(string a_path);
+
+	// what Linux calls a file or folder of this path (null: there is no such place). A name that ends in a link is the link's own
+	public static string? UnixPath(string a_path)
+	{
+		if (!NativeLibrary.TryLoad("kernel32.dll", out var kernel) || !NativeLibrary.TryGetExport(kernel, "wine_get_unix_file_name", out var at)) {
+			return null;
+		}
+		return Marshal.PtrToStringUTF8(Marshal.GetDelegateForFunctionPointer<UnixFileName>(at)(System.IO.Path.GetFullPath(a_path)));
+	}
+
+	// A short piece of work done by Linux itself, waited for; one that fails is told with its own words. a_paths: "$1", "$2" ... in it,
+	// by their Windows names. (Through its shell, which every Linux has at this place; where the shell finds its tools is its own to
+	// know.) Wine lets a Linux program go the moment it has started it: nothing of it can be waited for, and it hands on no
+	// exit code. So the shell writes how it went into a file, whole under another name first, and that file is waited for
+	// (what it wrote is handed back)
+	public static string Sh(string a_script, params string[] a_paths)
+	{
+		var said = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "tool runner sh " + Guid.NewGuid().ToString("N"));
+		File.WriteAllText(said, "");
+		try {
+			var psi = new System.Diagnostics.ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory, "start.exe")) {
+				UseShellExecute = false, CreateNoWindow = true,
+				ArgumentList = { "/unix", "/bin/sh", "-c", "into=$1; shift; { " + a_script + "; } >\"$into.part\" 2>&1; echo \"ended $?\" >>\"$into.part\"; mv -f -- \"$into.part\" \"$into\"", "sh" },
+			};
+			foreach (var path in a_paths.Prepend(said)) {
+				psi.ArgumentList.Add(UnixPath(path) ?? throw new IOException("Linux knows no such place: " + path));
+			}
+			using (var p = System.Diagnostics.Process.Start(psi) ?? throw new IOException("Linux's shell did not start")) {
+				p.WaitForExit();
+			}
+			// (work without an end in sight is a big folder that goes to another disk. A shell that never came writes nothing at all)
+			var sw = System.Diagnostics.Stopwatch.StartNew();
+			string answer;
+			while ((answer = Answer(said)) == "") {
+				if (sw.Elapsed > TimeSpan.FromSeconds(30) && !File.Exists(said + ".part")) {
+					throw new IOException("Linux's shell gave no answer");
+				}
+				Thread.Sleep(sw.Elapsed < TimeSpan.FromSeconds(1) ? 5 : 100);
+			}
+			if (!answer.EndsWith("ended 0", StringComparison.Ordinal)) {
+				throw new IOException("Linux could not do it: " + answer);
+			}
+			return answer[..^"ended 0".Length].Trim();
+		} finally {
+			File.Delete(said);
+		}
+	}
+
+	// Where a folder really is on this Linux, as a path on the drive that shows all of it: links followed, and drive letters too, which
+	// are links to folders there. Null: it could not be told
+	public static string? RealPath(string a_path)
+	{
+		try {
+			return Sh("readlink -f -- \"$1\"", a_path) is { Length: > 0 } real ? "Z:" + real.Replace('/', '\\') : null;
+		} catch (IOException) {
+			return null;
+		}
+	}
+
+	static string Answer(string a_file)
+	{
+		try {
+			return File.ReadAllText(a_file).Trim();
+		} catch (IOException) {
+			// (in the moment it is put in place)
+			return "";
+		}
 	}
 }

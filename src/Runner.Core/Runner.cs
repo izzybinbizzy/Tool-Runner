@@ -1073,7 +1073,7 @@ public static class Runner
 				foreach (var f in Files.Under(d.FullName).Where(f => f.IsReadOnly)) {
 					f.IsReadOnly = false;
 				}
-				d.Delete(true);
+				Files.DeleteDir(d.FullName);
 				removed.Add(j.Folder);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 				a_log.Warn($"an old run record could not be removed ({e.Message}): {j.Folder}");
@@ -1138,7 +1138,7 @@ public static class Runner
 				foreach (var f in Files.Under(d.FullName).Where(f => f.IsReadOnly)) {
 					f.IsReadOnly = false;
 				}
-				d.Delete(true);
+				Files.DeleteDir(d.FullName);
 				removed.Add(d.FullName);
 				a_log.Detail("an old run's backup removed (only the last " + a_keep + " are kept): " + d.Name);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {

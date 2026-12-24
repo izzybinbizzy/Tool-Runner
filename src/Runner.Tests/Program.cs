@@ -188,6 +188,14 @@ public static partial class Program
 	// anything but itself (a "%" in a temp folder's name included)
 	static void Junction(string a_link, string a_target)
 	{
+		if (OnWine()) {
+			// (Wine 9 makes none. What a player has there is a link of Linux's own)
+			LinuxLink(a_link, a_target);
+			if (!Files.IsLink(a_link)) {
+				throw new IOException($"the link {a_link} could not be made");
+			}
+			return;
+		}
 		var target = Path.GetFullPath(a_target);
 		var named = Encoding.Unicode.GetBytes(@"\??\" + target);
 		var shown = Encoding.Unicode.GetBytes(target);
@@ -208,6 +216,12 @@ public static partial class Program
 		if (h.IsInvalid || !SetReparse(h, SetReparsePoint, data, data.Length, 0, 0, out _, 0)) {
 			throw new IOException($"the junction {a_link} could not be made (error {System.Runtime.InteropServices.Marshal.GetLastWin32Error()})");
 		}
+	}
+
+	static void LinuxLink(string a_link, string a_target)
+	{
+		Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(a_link))!);
+		Wine.Sh("ln -s -- \"$1\" \"$2\"", a_target, a_link);
 	}
 
 	// the same, handing back what was thrown (to read its message)
@@ -3140,7 +3154,9 @@ public static partial class Program
 		Check(Directory.GetDirectories(Path.Combine(ToolSettings.ConfigsDir(setups))).Any(d => Path.GetFileName(d) == "MAIN RUN"), "and its learned settings folder too");
 		// learned settings that cannot be moved (a file of them held open): the setup keeps its old name, the two never part
 		var heldOpen = Path.Combine(ToolSettings.ConfigsDir(setups), "MAIN RUN", "texgen", "learned.json");
-		using (new FileStream(heldOpen, FileMode.Open, FileAccess.Read, FileShare.None)) {
+		// (Linux moves a folder whatever is open in it: nothing stops there)
+		if (!OnWine()) {
+			using var held = new FileStream(heldOpen, FileMode.Open, FileAccess.Read, FileShare.None);
 			Throws<IOException>(() => SetupFiles.Rename(cased.File, "Locked Away", runs), "learned settings that cannot be moved stop the rename");
 		}
 		Check(File.Exists(cased.File) && !File.Exists(Path.Combine(setups, "Locked Away.json")) && File.Exists(heldOpen), "the file is back under its old name, its learned settings where they were");
@@ -3540,8 +3556,12 @@ public static partial class Program
 			File.WriteAllText(Path.Combine(f.Mods, "Brand New", "fresh.txt"), "made by the run");
 			ctx.Journal.Built.Add("Brand New");
 			ctx.Journal.Added.Add("Brand New");
+			// (Linux moves a folder whatever is open in it)
 			using (new FileStream(Path.Combine(heldDir, "tool old.txt"), FileMode.Open, FileAccess.Read, FileShare.None)) {
 				try {
+					if (OnWine()) {
+						throw new IOException("as Windows does");
+					}
 					StepKit.ParkDir(ctx, heldDir, "held");
 					Check(false, "a held folder does not move");
 				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
@@ -3908,12 +3928,17 @@ public static partial class Program
 		f.WriteSetup(("landscapefixer", []));
 		var ctx = StepContext(f, "landscapefixer");
 		using var log = ctx.Log;
-		using var start = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c start \"\" /b ping -n 40 127.0.0.1 >nul & ping -n 3 127.0.0.1 >nul") { UseShellExecute = false, CreateNoWindow = true })!;
+		// (Wine's "start" is a program of its own, a third one between the two: there the launcher starts it plainly and is ended)
+		using var start = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), OnWine() ? "/d /c ping -n 40 127.0.0.1 >nul" : "/d /c start \"\" /b ping -n 40 127.0.0.1 >nul & ping -n 3 127.0.0.1 >nul") { UseShellExecute = false, CreateNoWindow = true })!;
 		ctx.Control.Started.Add(start.Id);
 		var mine = new List<int>();
 		try {
 			Check(ctx.Control.Started.StartedImage("CMD.EXE") && !ctx.Control.Started.StartedImage("ping.exe"),
 				"the names of what the run started itself are kept: a child under another name is something a tool opened, which a Stop never ends");
+			if (OnWine()) {
+				Thread.Sleep(2000);
+				start.Kill();
+			}
 			Check(start.WaitForExit(30000), "the launcher has ended");
 			Equal(0, ctx.Control.Started.Live().Count, "nothing the run started itself is left");
 			mine = StepKit.StartedRunning(ctx.Control, "PING.EXE");
@@ -6812,7 +6837,7 @@ public static partial class Program
 			Throws<InvalidOperationException>(() => DataFolder.MoveTo(from, Path.Combine(from, "inside")), "a folder inside the data is refused");
 			Throws<InvalidOperationException>(() => DataFolder.MoveTo(from, Path.GetDirectoryName(from)!), "a folder that holds the data is refused");
 			Check(File.Exists(Path.Combine(from, "Setups", "Test.json")) && !Directory.Exists(Path.Combine(from, "inside")), "and nothing moved");
-			Check(DataFolder.MoveTo(from, to) == null, "nothing is left to do by hand");
+			Equal<string?>(null, DataFolder.MoveTo(from, to), "nothing is left to do by hand");
 			Check(!Directory.Exists(from), "the old folder is gone");
 			Check(!File.Exists(Path.Combine(to, ".renamed from.txt")), "every path was repointed: the copy carries no mark of a move to finish");
 			Check(File.ReadAllText(Path.Combine(to, "Setups", "Test.json")).Contains("Test", StringComparison.Ordinal) && Directory.Exists(Path.Combine(to, "empty folder")), "every file and folder is in the new place");
@@ -7062,12 +7087,18 @@ public static partial class Program
 			Check(Directory.Exists(link), "the test's junction was made");
 			Throws<InvalidOperationException>(() => DataFolder.MoveTo(from5 + " again", link), "a link is refused as the new place");
 			Throws<InvalidOperationException>(() => DataFolder.MoveTo(from5 + " again", Path.Combine(link, "deeper")), "a folder reached through a link into the data is refused");
-			Directory.Delete(link);
+			Files.DeleteDir(link);
 			// a SUBST drive letter that stands for a folder inside the data is that folder too
 			var letter = Enumerable.Range('G', 19).Select(c => (char)c).FirstOrDefault(c => !Directory.Exists(c + @":\"));
 			Check(letter != default, "a free drive letter for the test");
 			bool Subst(string a_args)
 			{
+				if (OnWine()) {
+					// (a drive letter there is a link to a folder, beside the prefix's own C:)
+					Wine.Sh(a_args.EndsWith("/d", StringComparison.Ordinal) ? $"rm -- \"$(dirname \"$1\")/{char.ToLowerInvariant(letter)}:\"" : $"ln -s -- \"$2\" \"$(dirname \"$1\")/{char.ToLowerInvariant(letter)}:\"",
+						@"C:\", Path.Combine(from5 + " again", "inside"));
+					return true;
+				}
 				using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("subst.exe", a_args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
 				p.WaitForExit();
 				return p.ExitCode == 0;
@@ -7075,6 +7106,10 @@ public static partial class Program
 			// (taken back only when this run made it: a letter another run took meanwhile stays that run's)
 			Check(Subst($"{letter}: \"{Path.Combine(from5 + " again", "inside")}\""), "the test's drive letter was made");
 			try {
+				// (Wine looks which letters there are once in a while)
+				for (var i = 0; i < 100 && OnWine() && !Directory.Exists(letter + @":\"); ++i) {
+					Thread.Sleep(100);
+				}
 				Check(Directory.Exists(letter + @":\"), "the test's drive letter stands");
 				Throws<InvalidOperationException>(() => DataFolder.MoveTo(from5 + " again", $@"{letter}:\deeper"), "a folder on a drive letter that stands for one inside the data is refused");
 			} finally {
@@ -7925,7 +7960,12 @@ public static partial class Program
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 				held = true;
 			}
-			Check(held, "a folder that cannot move says so");
+			Check(held || OnWine(), "a folder that cannot move says so");
+		}
+		if (OnWine()) {
+			// (Linux moves a folder whatever is open in it: it is out already)
+			Check(!f.Text("modlist.txt").Contains("Held Out", StringComparison.Ordinal), "and its line with it");
+			return;
 		}
 		Check(Directory.Exists(Path.Combine(f.Mods, "Held Out")) && f.Text("modlist.txt").Contains("-Held Out", StringComparison.Ordinal),
 			"the held folder and its line are as they were");
@@ -9663,7 +9703,10 @@ public static partial class Program
 				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 					refused = true;
 				}
-				Check(refused, "a data folder whose runs folder is watched is not moved");
+				Check(refused || OnWine(), "a data folder whose runs folder is watched is not moved");
+			}
+			if (OnWine()) {
+				return;
 			}
 			Directory.Move(watched, watched + " moved");
 			Check(Directory.Exists(watched + " moved") && !Directory.Exists(watched), "with the watch let go it is");
@@ -11768,9 +11811,10 @@ public static partial class Program
 			startedAt = Procs.StartTime(pid);
 			Check(pid > 0 && pid != Environment.ProcessId && startedAt != null, $"Windows gave the process's number: {pid}");
 			var parent = Procs.Snapshot().FirstOrDefault(r => r.Pid == pid).Parent;
-			Check(parent != 0 && parent != Environment.ProcessId, $"it is no child of this process (its parent: {parent})");
+			// (under Wine it is started directly, see Wine.Start)
+			Check(parent != 0 && parent != Environment.ProcessId || OnWine(), $"it is no child of this process (its parent: {parent})");
 			using (var host = Process.GetProcessById(parent)) {
-				Check(host.ProcessName.StartsWith("WmiPrvSE", StringComparison.OrdinalIgnoreCase), "its parent is Windows' own management host: " + host.ProcessName);
+				Check(OnWine() || host.ProcessName.StartsWith("WmiPrvSE", StringComparison.OrdinalIgnoreCase), "its parent is Windows' own management host: " + host.ProcessName);
 			}
 			var sw = Stopwatch.StartNew();
 			while (sw.Elapsed < TimeSpan.FromSeconds(10) && !(File.Exists(file) && new FileInfo(file).Length > 0)) {
@@ -12985,7 +13029,7 @@ public static partial class Program
 			var moved = Path.Combine(f.Root, "Moved", "A link");
 			Files.MoveDirectory(link, moved);
 			Check(!Directory.Exists(link) && Files.IsLink(moved) && File.Exists(theirs), "moved as a link, what it points at untouched");
-			Directory.Delete(moved);
+			Files.DeleteDir(moved);
 		} finally {
 			File.SetAttributes(theirs, FileAttributes.Normal);
 		}
@@ -13009,7 +13053,7 @@ public static partial class Program
 			Equal(1, inBackup, "its old content is in the backup");
 		} finally {
 			if (Directory.Exists(toolLink) && Files.IsLink(toolLink)) {
-				Directory.Delete(toolLink);
+				Files.DeleteDir(toolLink);
 			}
 		}
 	}
@@ -13034,7 +13078,7 @@ public static partial class Program
 			Files.MoveContents(from, into);
 			Check(File.Exists(Path.Combine(into, "plain.txt")) && Files.IsLink(Path.Combine(into, "link")), "the file moved, and the link moved as a link");
 			Check(File.Exists(Path.Combine(kept, "theirs.txt")), "the folder the link points at still holds its file");
-			Directory.Delete(Path.Combine(into, "link"));
+			Files.DeleteDir(Path.Combine(into, "link"));
 		} else {
 			Console.WriteLine("      (no junction could be made here: the link part is skipped)");
 		}

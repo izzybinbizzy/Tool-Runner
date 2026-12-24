@@ -275,7 +275,7 @@ public partial class App : Application
 			Picture(past, a_dir, "4 past runs");
 		} finally {
 			try {
-				Directory.Delete(runs, true);
+				Files.DeleteDir(runs);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			}
 		}
