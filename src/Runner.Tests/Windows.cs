@@ -478,10 +478,6 @@ public static partial class Program
 			for (var y = 0; y < 31 && y < pic.Height; ++y) {
 				Console.WriteLine("      " + Look(pic, y));
 			}
-			for (var how = 0u; how < 4; ++how) {
-				var one = Capture.Client(list, how);
-				Console.WriteLine($"      flags {how}: " + (one == null ? "refused" : one.Blank ? "blank" : string.Join(" ", Enumerable.Range(0, 10).Select(k => CheckList.IsTicked(one, 0, k * 15 + 7) ? 1 : 0))));
-			}
 			// (this thread as the program's own are: it knows each screen's scale, the list's program does not)
 			var was = SetThreadDpiAwarenessContext(PerMonitor);
 			var now = CheckList.Ticks(list, names.Count);
