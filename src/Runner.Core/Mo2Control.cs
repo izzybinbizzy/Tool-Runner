@@ -1345,6 +1345,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	const string GameRuns = "the game is running", TheirsRuns = "a program you started runs under Mod Organizer";
 
+	// when Root Builder takes out what is left of a build (its source, 5.1.1: RootBuilderAutobuild.onFinishedRun, and its menu -
+	// nothing at Mod Organizer's start)
+	public const string RootBuilderLater = "it takes them out when the next program started in Mod Organizer closes, or at once with Clear in its own menu (Tools, Root Builder)";
+
 	// Mod Organizer closed before Root Builder's clear would leave its files in the game folder. Only a build made for a program
 	// started since the last close is waited for: Root Builder clears its own build when that program ends, and a build mark older
 	// than that (one the player made by hand, or left from when Root Builder was on) is never cleared by anything this run waits for -
@@ -1360,8 +1364,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			// once: left over from a build the player made, it would cost this wait at every close of the run
 			_rootBuilderStuck = true;
 			_log.Warn(StopAsked.IsCancellationRequested
-				? "Stop: not waiting for Root Builder to take its files out of the game folder - it takes them out at Mod Organizer's next start"
-				: $"Root Builder may still have its files in the game folder after {RootBuilderWait.TotalMinutes:0} minutes - going on all the same; it takes them out at Mod Organizer's next start");
+				? $"Stop: not waiting for Root Builder to take its files out of the game folder - {RootBuilderLater}"
+				: $"Root Builder may still have its files in the game folder after {RootBuilderWait.TotalMinutes:0} minutes - going on all the same; {RootBuilderLater}");
 		}
 		// forgotten only once the wait is over: a wait a Stop or an error cut off waits again at the next close for the build of
 		// that same program start, not for a build made after "now"

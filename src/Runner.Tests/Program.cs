@@ -32,6 +32,9 @@ public static partial class Program
 		if (a_args.Length > 3 && a_args[0] == "-livesynthesis") {
 			return Live(a_args[1], a_args[2], a_synthesis: a_args[3]);
 		}
+		if (a_args.Length > 3 && a_args[0] == "-liverootbuilder") {
+			return Live(a_args[1], a_args[2], a_rootBuilder: a_args[3]);
+		}
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "LivePatcher") {
 			return LivePatcher(a_args);
 		}
@@ -11171,7 +11174,7 @@ public static partial class Program
 			t.Restart();
 			control.Close();
 			Check(t.Elapsed < TimeSpan.FromSeconds(10), $"closed in {t.Elapsed.TotalSeconds:0.0} s, not after Root Builder's wait");
-			Check(Files.ReadSharedText(ctx.Log.TextPath!).Contains("Stop: not waiting for Root Builder", StringComparison.Ordinal), "and it says so");
+			Check(Files.ReadSharedText(ctx.Log.TextPath!) is var told && told.Contains("Stop: not waiting for Root Builder", StringComparison.Ordinal) && told.Contains("when the next program started in Mod Organizer closes", StringComparison.Ordinal), "and it says so, and when they go: " + told);
 
 			// a Stop already asked for: no switch is written and nothing starts
 			var before = f.Text("modlist.txt");

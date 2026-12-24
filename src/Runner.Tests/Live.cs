@@ -10,6 +10,7 @@ namespace ToolRunner.Tests;
 // portable instance are made up around an unpacked Mod Organizer, and the finished program is run from its command line.
 //   Runner.Tests.exe -live <folder with ModOrganizer.exe> <Tool Runner.exe> [<folder with PGPatcher.exe> <folder with Pandora's program>]
 //   Runner.Tests.exe -livesynthesis <folder with ModOrganizer.exe> <Tool Runner.exe> <folder with Synthesis.exe>
+//   Runner.Tests.exe -liverootbuilder <folder with ModOrganizer.exe> <Tool Runner.exe> <folder with the unpacked Root Builder>
 // The two tools it runs are inside a mod, started by Mod Organizer in its virtual folder: Windows' own command line under
 // another name, and this test program (a .NET program crashes as it starts there, with this Mod Organizer and .NET 9 and newer,
 // unless it is built with CETCompat off as this one is). Each writes down what it sees in Data and makes a plugin there.
@@ -56,7 +57,7 @@ public static partial class Program
 	const string LiveRockHeight = "H4sIAAAAAAAC/+3LwQmAMBAEwLUCU4KlKKQD2/GRzqMgQsCPPz9z7HC3j6t1X44kc0nW3DIlw/o8y2Ub7qQ/uUt5/7TWOgAAAAAAAAAAAAAAAAAAAPCvE20hwQyAQAAA";
 	const string LiveSettings = "H4sIAAAAAAAC/51VbW/aMBD+K1E+Tqxq6cumfsuAAmtCopC9takqkxyJhxNHttPBqv733QUCrBIS4kuenJ97zvb5fH61K6ZYoe3bVztjBRCmXNm39sNtHOeygDiuNag4ZnXKTRwXsquAiTgeknfHNqsKRedvHTsTcsZExUySg6I4ChImklowAzNZlylOMmdCA/oWMi1YybK1I8bkpTasTOC4uT2/a1OQLtJCSg1zLkCqlMIZVUO7rC5OJWtT1eb4fXkrKxhaG1XHrkSd8VKwMkPtoMwE1zkO/+XVbjeV1GZv3ynXbCagUrAexK0aUByd29XN+VLrNh0dO2dczYX8U7D9oK28iYmKAnQueJYbTmvZuckEtG7GXm0mMAxOKFMQmH5MCSUCZ3q0nV40xoU7nucTTMYNhN4GnAYisr4EUZ/A9+8Reo43JXC9iMCfEPR9P0QY/AxchDu3se6+hROEYeiQYOQ8UJRRPyDBuO96BEGPLMftjciaDEl3P/hFnPvdJbk7HhLnOc1avPG0RzCNSBeE/leEaS+kaafukHTTyCEucprQUTgYIPwYOIH91FknBM8MC+ARzZmQyWJj2h/iOMEiVkzH8QfUoJ2uylQKmW4Hdv/P+Pu8/Tvb8AVTC1BNAAyfwgulfnuwUFIhpDCr8XJk2e7gWsoolsB7qqiF4SbHckzbgqmw7gz8F9vA0tQKsGbo8mIlvLCSC8FmmrUbnC5WihfWRyta++rzM2QpZe+Ji0NE9xBxeYi4OkRcHyJuDhGfDhGfN0Sg5G9IjNUTTHGzspyxb42YmFshaCtgyQLS4z334h8vOj9JdXGSqnuS6vIk1dVJquuTVDfvVU9YzTpn2M73OmAii0rAsu2l25uBzxdW/XLb+PFbzdSuQa4D4UUr9Vyq9UvXioxMitYTXWtOJPX6Gp8m7PdQ0guXA72Ltl5pvIL229s/xWKPRDQHAAA=";
 
-	static int Live(string a_mo2, string a_program, string? a_pgPatcher = null, string? a_pandora = null, string? a_synthesis = null)
+	static int Live(string a_mo2, string a_program, string? a_pgPatcher = null, string? a_pandora = null, string? a_synthesis = null, string? a_rootBuilder = null)
 	{
 		var mo2Dir = Path.GetFullPath(a_mo2);
 		var root = Path.GetDirectoryName(mo2Dir)!;
@@ -422,8 +423,72 @@ public static partial class Program
 				Check(!File.ReadAllText(pipeline).Contains(game.Replace("\\", "\\\\", StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase), $"run {n}: the game folder is out of its settings again");
 			}
 		}
+		// Root Builder itself in that Mod Organizer, with the program's add-on for it: a mod's Root folder is in the game folder while a
+		// tool runs and out of it after, and a new file the tool leaves there becomes the profile's own
+		void RealRootBuilder()
+		{
+			static void CopyTree(string a_from, string a_to)
+			{
+				foreach (var file in Directory.GetFiles(a_from, "*", SearchOption.AllDirectories)) {
+					var to = Path.Combine(a_to, Path.GetRelativePath(a_from, file));
+					Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+					File.Copy(file, to, true);
+				}
+			}
+			CopyTree(Path.Combine(Path.GetFullPath(a_rootBuilder!), "rootbuilder"), Path.Combine(mo2Dir, "plugins", "rootbuilder"));
+			var there = Mo2Instance.Load(exePath, mo2Dir);
+			Check(there.RootBuilderBuilds, "Root Builder is seen, its automatic build on as it comes");
+			RootBuilderAddOn.Add(there);
+			Equal(RootBuilderAddOn.State.Current, RootBuilderAddOn.StateOf(there), "the add-on beside it");
+			var root1 = Path.Combine(mo2Dir, "mods", "Base Mod", "Root");
+			Directory.CreateDirectory(root1);
+			File.WriteAllText(Path.Combine(root1, "from the mod.txt"), "from the mod");
+			var (deployed, written) = (Path.Combine(game, "from the mod.txt"), Path.Combine(game, "written by the tool.txt"));
+			var before = Directory.GetFiles(game).Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal).ToList();
+			var file = Path.Combine(addOns, "Root.json");
+			File.WriteAllText(file, new JsonObject { ["schema"] = 1, ["name"] = "Root", ["author"] = "tests", ["program"] = "LiveTool.exe",
+				["arguments"] = $"/d /c dir /b \"{game}\\*.txt\" > \"{data}\\seen in the game folder.txt\" & echo new> \"{written}\" & ping -n 6 127.0.0.1 > nul & copy /b \"{data}\\Base.esp\" \"{data}\\Root.esp\"",
+				["output"] = "Out Root", ["makes"] = "Root.esp" }.ToJsonString());
+			setup["name"] = "Live root";
+			setup["steps"] = new JsonArray();
+			Check(AddOns.AddToSetup(setup, AddOns.Read(file, tools)!, "Live") == null, "its add-on taken into the setup");
+			setup["keepMo2Open"] = false;
+			File.WriteAllText(Path.Combine(setups, "Live root.json"), setup.ToJsonString(new() { WriteIndented = true }));
+			var output = setup["steps"]![0]!["settings"]!["output_mod"]!.ToString();
+			var changes = Path.Combine(mo2Dir, "mods", "Root Changes - Live", "Root", "written by the tool.txt");
+			string Notes() => string.Join("\n", new[] { Path.Combine(mo2Dir, "plugins", "data", "RootBuilderProfiles", "Root Builder Profiles log.txt") }.Where(File.Exists).SelectMany(File.ReadAllLines).TakeLast(14));
+			void Cleared(string a_when)
+			{
+				Console.WriteLine("the add-on's own log:\n" + Notes());
+				Equal(string.Join(", ", before), string.Join(", ", Directory.GetFiles(game).Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal)), a_when + ": the game folder as it was");
+				Check(File.ReadAllText(Path.Combine(mo2Dir, "mods", output, "seen in the game folder.txt")).Contains("from the mod.txt", StringComparison.Ordinal), a_when + ": the mod's Root file was there while the tool ran");
+				Check(File.Exists(changes), a_when + ": what the tool left in the game folder is the profile's own mod's");
+				Check(!there.RootBuilderDeployed(), a_when + ": no build left");
+			}
+			Check(Ask("run --setup \"Live root\"", 10).Exit == 0, "a run with Root Builder");
+			Cleared("a run");
+			// cut off while its files are in the game folder: they are Root Builder's to take out, and it does when the next program closes
+			Ask("run --setup \"Live root\"", 6, p => {
+				Soon(() => Process.GetProcessesByName("LiveTool") is { Length: > 0 } ? "" : null, "the tool at work", 180);
+				Thread.Sleep(1500);
+				p.Kill();
+				foreach (var m in Process.GetProcessesByName("ModOrganizer")) {
+					m.Kill();
+				}
+			});
+			Check(File.Exists(deployed) && there.RootBuilderDeployed(), "(cut off with the build in the game folder)");
+			Check(Ask("restore", 6).Exit == 0, "put back");
+			Console.WriteLine("after the put-back the mod's Root file is " + (File.Exists(deployed) ? "still in the game folder" : "out of the game folder"));
+			Check(Ask("run --setup \"Live root\"", 10).Exit == 0, "a run after the one that was cut off");
+			Cleared("the run after it");
+		}
 		try {
 			Save(false);
+			if (a_rootBuilder != null) {
+				RealRootBuilder();
+				Console.WriteLine("\n=== LIVE, ROOT BUILDER: ALL AS IT SHOULD BE ===");
+				return 0;
+			}
 			if (a_synthesis != null) {
 				RealSynthesis();
 				Console.WriteLine("\n=== LIVE, SYNTHESIS: ALL AS IT SHOULD BE ===");
