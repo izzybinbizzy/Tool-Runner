@@ -2047,4 +2047,21 @@ public static partial class Program
 		Equal("1", Procs.CodeWords(1), "a plain one");
 		Equal("-1", Procs.CodeWords(-1), "one of its own");
 	}
+
+	// a tool that closed too early says how it ended, and the last thing it wrote
+	static void T_AToolsLastWordsAreSaid()
+	{
+		using var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c exit 5") { UseShellExecute = false, CreateNoWindow = true })!;
+		p.WaitForExit();
+		Equal(" (it ended with the code 5)", StepKit.EndedWith(p), "its end code");
+		using var fine = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c exit 0") { UseShellExecute = false, CreateNoWindow = true })!;
+		fine.WaitForExit();
+		Equal("", StepKit.EndedWith(fine), "nothing when it says nothing");
+		using var f = new FakeMo2();
+		var log = Path.Combine(f.Root, "tool.log");
+		Equal("", StepKit.LastLine(log, DateTime.UtcNow.AddHours(-1)), "no log");
+		File.WriteAllText(log, "one\r\n[error] no graphics card found\r\n\r\n");
+		Equal(" - its log ends with: [error] no graphics card found", StepKit.LastLine(log, DateTime.UtcNow.AddHours(-1)), "its last line");
+		Equal("", StepKit.LastLine(log, DateTime.UtcNow.AddHours(1)), "an earlier run's says nothing of this one");
+	}
 }

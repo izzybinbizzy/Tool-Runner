@@ -451,7 +451,8 @@ public sealed class PgPatcherStep : IStep
 						// (closed: nothing more is written, so its output is judged as it stands - never after minutes of waiting for more)
 						if (proc.HasExited && StepKit.StartedRunning(a_ctx.Control, image).Count == 0) {
 							return Plugin() || (Over() && Made()) ? Waits.Poll.Done :
-								throw new StepFailedException(Over() ? "PGPatcher finished and found nothing to patch - it wrote no file" : "PGPatcher closed before it finished");
+								throw new StepFailedException(Over() ? "PGPatcher finished and found nothing to patch - it wrote no file" :
+									"PGPatcher closed before it finished" + StepKit.EndedWith(proc) + StepKit.LastLine(log == "" ? "" : StepKit.Shown(a_ctx.Mo2, a_ctx.Profile, log), t0));
 						}
 						return (Plugin() || (Over() && Made())) && DateTime.UtcNow - Files.NewestWrite(a_ctx.Mo2.ModDir(mod)) > TimeSpan.FromSeconds(60) ? Waits.Poll.Done : Waits.Poll.Wait;
 					}, a_onIdle: () => Plugin() || (Over() && Made()));

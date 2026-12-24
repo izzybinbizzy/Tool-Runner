@@ -61,7 +61,7 @@ public sealed class XLodGenStep : IStep
 						throw new StepFailedException("xLODGen reported an error: " + end.Trim());
 					}
 					if (proc.HasExited) {
-						throw new StepFailedException("xLODGen closed before it finished");
+						throw new StepFailedException("xLODGen closed before it finished" + StepKit.EndedWith(proc));
 					}
 					var m = Regex.Matches(tail, @"\[(\d+)/(\d+)\]").LastOrDefault();
 					if (m != null) {
@@ -659,7 +659,7 @@ public abstract class DynDolodFamily : IStep
 						throw new StepFailedException($"{Tool} reported an error: {txt[^Math.Min(500, txt.Length)..]}");
 					}
 					if (proc.HasExited) {
-						throw new StepFailedException($"{Tool} closed before it finished");
+						throw new StepFailedException($"{Tool} closed before it finished{StepKit.EndedWith(proc)}");
 					}
 					var last = txt.TrimEnd().Split('\n').LastOrDefault()?.Trim() ?? "";
 					if (startedRun && last != "") {

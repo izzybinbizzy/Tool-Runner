@@ -536,6 +536,30 @@ public static class StepKit
 		a_log.Detail($"{a_image} closed");
 	}
 
+	// how a tool that closed too early ended, when its end code says more than "0" (a crash, an error of its own); "" else
+	public static string EndedWith(Process a_proc)
+	{
+		try {
+			return a_proc.HasExited && a_proc.ExitCode is not 0 and var code ? $" (it ended with the code {Procs.CodeWords(code)})" : "";
+		} catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) {
+			return "";
+		}
+	}
+
+	// the last thing a tool wrote into its log since a_sinceUtc, for a message that has to say why; "" when it wrote nothing
+	public static string LastLine(string a_log, DateTime a_sinceUtc)
+	{
+		try {
+			if (a_log == "" || !File.Exists(a_log) || File.GetLastWriteTimeUtc(a_log) < a_sinceUtc) {
+				return "";
+			}
+			var last = Files.ReadSharedText(a_log).TrimEnd().Split('\n')[^1].Trim();
+			return last == "" ? "" : " - its log ends with: " + (last.Length > 300 ? last[..300] + " ..." : last);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return "";
+		}
+	}
+
 	// the offline tests only: how a tool that did not close is ended
 	public static Func<int, DateTime, bool> EndTool { get; set; } = Procs.KillTree;
 

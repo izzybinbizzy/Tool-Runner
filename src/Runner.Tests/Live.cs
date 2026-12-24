@@ -253,7 +253,8 @@ public static partial class Program
 			foreach (var dir in new[] { data, Path.Combine(mo2Dir, "overwrite"), Path.Combine(mo2Dir, "mods", one), Path.Combine(mo2Dir, "mods", two) }.Where(Directory.Exists)) {
 				Console.WriteLine(dir + ": " + string.Join(", ", Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Select(x => Path.GetRelativePath(dir, x))));
 			}
-			foreach (var log in new[] { Path.Combine(LastLog(), "log.txt"), Path.Combine(mo2Dir, "logs", "mo_interface.log") }.Where(File.Exists)) {
+			var more = new[] { a_pgPatcher, a_pandora }.OfType<string>().Where(Directory.Exists).SelectMany(d => Directory.GetFiles(d, "*.log", SearchOption.AllDirectories));
+			foreach (var log in new[] { Path.Combine(LastLog(), "log.txt"), Path.Combine(mo2Dir, "logs", "mo_interface.log") }.Concat(more).Where(File.Exists)) {
 				Console.WriteLine($"\n--- {log}\n" + string.Join("\n", File.ReadAllLines(log).TakeLast(120)));
 			}
 			return 1;
