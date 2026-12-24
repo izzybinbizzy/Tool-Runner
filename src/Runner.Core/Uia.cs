@@ -210,6 +210,27 @@ public static class Uia
 	public static List<AutomationElement> RealButtons(AutomationElement a_root) =>
 		All(a_root, ControlType.Button).Where(b => !InTitleBar(b) && Name(b).Trim() != "").ToList();
 
+	// A tool's window the player has minimized, brought back without taking the front from what they do (Native.Unminimize). For
+	// the moments a step works in it: Windows hides every dialog of a minimized window with it, and nothing in it counts as on
+	// screen. The step found no button, no options and no last question then, for as long as it waited
+	public static void Up(AutomationElement a_window)
+	{
+		try {
+			Native.Unminimize((nint)a_window.Current.NativeWindowHandle);
+		} catch (Exception gone) when (Gone(gone)) {
+		}
+	}
+
+	// can it be pressed, wherever its window is (minimized, behind others)
+	public static bool Enabled(AutomationElement a_e)
+	{
+		try {
+			return a_e.Current.IsEnabled;
+		} catch (Exception gone) when (Gone(gone)) {
+			return false;
+		}
+	}
+
 	// enabled and on screen (a collapsed group's button is neither)
 	public static bool Usable(AutomationElement a_e)
 	{

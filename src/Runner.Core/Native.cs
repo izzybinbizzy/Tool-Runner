@@ -35,6 +35,18 @@ public static partial class Native
 	public static partial bool IsWindowVisible(nint a_hwnd);
 
 	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool IsIconic(nint a_hwnd);
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool ShowWindowAsync(nint a_hwnd, int a_how);
+
+	// A minimized window back at its place, behind whatever the player works in (Windows' SW_SHOWNOACTIVATE). True: it was one.
+	// Asked for, never waited for: a window that hangs holds nothing up here
+	public static bool Unminimize(nint a_hwnd) => a_hwnd != 0 && IsIconic(a_hwnd) && ShowWindowAsync(a_hwnd, 4);
+
+	[LibraryImport("user32.dll")]
 	private static partial nint GetWindow(nint a_hwnd, uint a_cmd);
 
 	// a window another window owns (GW_OWNER): a dialog or box of any toolkit - Delphi, WPF, WinForms - never a tool's main window

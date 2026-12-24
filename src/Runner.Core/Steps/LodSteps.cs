@@ -225,6 +225,7 @@ public sealed class XLodGenStep : IStep
 		var length = 0;
 		while (quiet.Elapsed < a_timeout && (a_most is not { } most || most.Clock.Elapsed < most.Limit)) {
 			a_ctx.Cancel.ThrowIfCancellationRequested();
+			Uia.Up(a_root);
 			var hit = Uia.All(a_root).FirstOrDefault(a_match);
 			if (hit != null) {
 				return hit;
@@ -640,6 +641,7 @@ public abstract class DynDolodFamily : IStep
 						}
 					}
 					if (!startedRun) {
+						Uia.Up(main);
 						var opts = Uia.Children(main).FirstOrDefault(c => Uia.Type(c) == ControlType.Window &&
 							(Regex.IsMatch(Uia.Name(c), "Options|Expert") || Uia.ClassName(c) is "TfrmTexGen" or "TfrmDynDOLODAdvanced" or "TfrmDynDOLOD"));
 						if (opts != null) {
@@ -666,7 +668,7 @@ public abstract class DynDolodFamily : IStep
 					return Waits.Poll.Wait;
 				});
 				a_ctx.Log.Detail($"{Tool} finished");
-				FinalQuestion(a_ctx, image);
+				FinalQuestion(a_ctx, image, main);
 				Saved(a_ctx, outDir, began);
 				StepKit.LetClose(a_ctx, Key, proc, TimeSpan.FromMinutes(3), Tool);
 			} finally {
@@ -687,11 +689,12 @@ public abstract class DynDolodFamily : IStep
 		Uia.Press(b);
 	}
 
-	void FinalQuestion(RunContext a_ctx, string a_image)
+	void FinalQuestion(RunContext a_ctx, string a_image, AutomationElement a_main)
 	{
 		var sw = Stopwatch.StartNew();
 		while (sw.Elapsed < TimeSpan.FromMinutes(2)) {
 			a_ctx.Cancel.ThrowIfCancellationRequested();
+			Uia.Up(a_main);
 			foreach (var box in Uia.Boxes(StepKit.PidsOf(a_image)())) {
 				var names = box.Buttons.Select(Uia.Name).ToList();
 				var hit = Tool == "DynDOLOD" ?

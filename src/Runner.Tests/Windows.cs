@@ -245,6 +245,9 @@ public static partial class Program
 			} else {
 				Main();
 			}
+			if (what.Contains("minimized")) {
+				window.WindowState = WindowState.Minimized;
+			}
 			window.ShowDialog();
 		});
 		ui.SetApartmentState(ApartmentState.STA);
@@ -381,6 +384,9 @@ public static partial class Program
 		var off = Step("no mode", "group First", "group Second");
 		Check(off.Failed == null, "with its MO2 mode off, or before it had one, nothing says \"Building complete\": " + off.Failed);
 		Equal("First.esp,Second.esp", off.Made, "every group then too");
+		var small = Step("mo2 mode", "minimized", "group First", "group Second");
+		Check(small.Failed == null, "its window minimized: " + small.Failed);
+		Equal("First.esp,Second.esp", small.Made, "and every group");
 		var asks = Step("mo2 mode", "asks", "group First");
 		Check(asks.Failed != null && RunnerErrors.Find(asks.Failed)?.Code == "TR-333", "its question at the first start is told as what it is: " + asks.Failed);
 		Equal("Old Group.esp", asks.Made, "and the old output is still there");
@@ -476,6 +482,8 @@ public static partial class Program
 		var here = AppContext.BaseDirectory;
 		var into = a_args.First(a => a.StartsWith("-o:", StringComparison.Ordinal))[3..].Trim('"');
 		void Asked(string a_line) => File.AppendAllText(Path.Combine(here, "asked.txt"), a_line + "\n");
+		// the player minimizes it: with its options open, and again while it works
+		var small = File.Exists(Path.Combine(here, "minimized.txt"));
 		var ui = new Thread(() => {
 			System.Windows.Forms.Application.EnableVisualStyles();
 			using var main = new System.Windows.Forms.Form { Text = a_name == "xLODGen" ? "xLODGen 4.1.5 x64" : a_name + " 3.00 Alpha-200 x64", Width = 600, Height = 400 };
@@ -522,7 +530,13 @@ public static partial class Program
 					options.Controls.AddRange([levels, worlds]);
 				}
 				options.Show(main);
+				if (small) {
+					main.WindowState = System.Windows.Forms.FormWindowState.Minimized;
+				}
 				await gone.Task;
+				if (small) {
+					main.WindowState = System.Windows.Forms.FormWindowState.Minimized;
+				}
 				if (a_name == "TexGen") {
 					Asked("pbr " + MessageBoxW(main.Handle, "PBR textures detected. Continue?", "TexGen", 4));
 				}
@@ -567,6 +581,7 @@ public static partial class Program
 		var quiet = DynDolodStep.SaveQuiet;
 		DynDolodStep.SaveQuiet = TimeSpan.FromSeconds(2);
 		try {
+			foreach (var small in new[] { false, true })
 			foreach (var (name, step, asked, made) in new (string, IStep, string, string)[] {
 				("xLODGen", new XLodGenStep(), "worlds Tamriel,DLC2SolstheimWorld,WindhelmWorld|levels 4", @"textures\made.dds"),
 				("TexGen", new TexGenStep(), "worlds |levels 0|pbr 6|end 2", @"textures\made.dds"),
@@ -574,21 +589,90 @@ public static partial class Program
 			}) {
 				using var stage = new ToolStage(name + "x64.exe");
 				using var f = new FakeMo2();
+				if (small) {
+					File.WriteAllText(Path.Combine(stage.Folder, "minimized.txt"), "");
+				}
 				var output = Path.Combine(stage.Folder, "output of it");
 				stage.Listed(f, name, $"-sse -o:\"{output}\"");
 				f.Mod("LOD Output", ("Old.esp", false, []));
 				Ticked(f, "LOD Output");
-				f.WriteSetup((step.Key, new JsonObject { ["executable"] = name, ["output_mod"] = "LOD Output", ["output_dir"] = output, ["min_files"] = 1,
+				f.WriteSetup((step.Key, new JsonObject { ["executable"] = name, ["output_mod"] = "LOD Output", ["output_dir"] = output, ["min_files"] = 1, ["deadline_min"] = 3,
 					["worldspaces"] = new JsonArray("Tamriel", "DLC2SolstheimWorld", "WindhelmWorld") }));
 				var failed = stage.Run(f, step);
 				var says = Path.Combine(stage.Folder, "asked.txt");
-				Check(failed == null, $"{name}: {failed} (asked: {(File.Exists(says) ? File.ReadAllText(says).Replace('\n', '|') : "nothing")})");
+				Check(failed == null, $"{name}{(small ? ", minimized" : "")}: {failed} (asked: {(File.Exists(says) ? File.ReadAllText(says).Replace('\n', '|') : "nothing")})");
 				Equal(asked, string.Join("|", File.ReadAllLines(says)), name + ": what was asked of it");
 				var mod = Path.Combine(f.Mods, "LOD Output");
 				Equal(made, string.Join("|", Directory.GetFiles(mod, "*", SearchOption.AllDirectories).Select(x => Path.GetRelativePath(mod, x)).Where(x => x != "meta.ini").Order(StringComparer.Ordinal)), name + ": its output, and no old one");
 			}
 		} finally {
 			DynDolodStep.SaveQuiet = quiet;
+		}
+	}
+
+	// ----- a launcher of paper (Landscape Fixer's kind): one button, grey while it works -----
+
+	// its settings are the test's own file: the real one's stand in this PC's app data
+	sealed class PaperLauncher(string a_settings) : LauncherStep
+	{
+		public override string Key => "landscapefixer";
+		protected override string TitleRx => "^Landscape Fixer";
+		protected override string[] StartNames => ["Generate", "Start"];
+		protected override string? OutputPlugin => "LandscapeFixer.esp";
+		protected override string SettingsFile(RunContext a_ctx) => a_settings;
+	}
+
+	static int FakeLauncher()
+	{
+		FreeConsole();
+		var here = AppContext.BaseDirectory;
+		var ui = new Thread(() => {
+			System.Windows.Forms.Application.EnableVisualStyles();
+			using var main = new System.Windows.Forms.Form { Text = "Landscape Fixer 2.0", Width = 500, Height = 300 };
+			var go = new System.Windows.Forms.Button { Text = "Generate", Left = 10, Top = 10 };
+			var small = File.Exists(Path.Combine(here, "minimized.txt"));
+			go.Click += async (_, _) => {
+				go.Enabled = false;
+				if (small) {
+					main.WindowState = System.Windows.Forms.FormWindowState.Minimized;
+				}
+				var into = JsonNode.Parse(File.ReadAllText(Path.Combine(here, "settings.json")))!["OutputLocation"]!.ToString();
+				await Task.Delay(4000);
+				File.WriteAllText(Path.Combine(into, "mesh.nif"), "made");
+				File.WriteAllText(Path.Combine(into, "LandscapeFixer.esp"), "made");
+				go.Enabled = true;
+			};
+			main.Controls.Add(go);
+			if (small) {
+				main.WindowState = System.Windows.Forms.FormWindowState.Minimized;
+			}
+			System.Windows.Forms.Application.Run(main);
+		});
+		ui.SetApartmentState(ApartmentState.STA);
+		ui.Start();
+		ui.Join();
+		return 0;
+	}
+
+	// started, seen to work and seen to end - its window as it is, and minimized by the player
+	static void T_ALauncherIsStartedAndItsEndSeen()
+	{
+		if (NoUiAutomation()) {
+			return;
+		}
+		foreach (var small in new[] { false, true }) {
+			using var stage = new ToolStage("LandscapeFixer.exe");
+			using var f = new FakeMo2();
+			if (small) {
+				File.WriteAllText(Path.Combine(stage.Folder, "minimized.txt"), "");
+			}
+			stage.Listed(f, "Landscape Fixer", "");
+			f.Mod("Landscape Output", ("Old.esp", false, []));
+			Ticked(f, "Landscape Output");
+			f.WriteSetup(("landscapefixer", new JsonObject { ["executable"] = "Landscape Fixer", ["output_mod"] = "Landscape Output", ["min_files"] = 2, ["deadline_min"] = 1 }));
+			var failed = stage.Run(f, new PaperLauncher(Path.Combine(stage.Folder, "settings.json")));
+			Check(failed == null, (small ? "minimized: " : "") + failed);
+			Equal("LandscapeFixer.esp,mesh.nif", string.Join(",", Directory.GetFiles(Path.Combine(f.Mods, "Landscape Output")).Select(Path.GetFileName).Where(n => n != "meta.ini").Order(StringComparer.Ordinal)), "its output, and no old one");
 		}
 	}
 }

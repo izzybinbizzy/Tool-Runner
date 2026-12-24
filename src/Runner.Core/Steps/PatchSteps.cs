@@ -176,6 +176,7 @@ public abstract class LauncherStep : IStep
 				System.Windows.Automation.AutomationElement? go = null;
 				for (var sw = System.Diagnostics.Stopwatch.StartNew(); go == null; a_ctx.Pause(TimeSpan.FromSeconds(1))) {
 					a_ctx.Cancel.ThrowIfCancellationRequested();
+					Uia.Up(w);
 					go = Uia.Button(w, names) is { } b && Uia.Usable(b) ? b : null;
 					if (go == null && (Exited(proc) || sw.Elapsed > TimeSpan.FromMinutes(1))) {
 						throw new StepFailedException($"{name} shows no usable {StartNames[0]} button. Its window shows: {WindowSays(w)}." + OursToFix(name));
@@ -184,7 +185,8 @@ public abstract class LauncherStep : IStep
 				Uia.Press(go);
 				// it started = its button goes grey while it works. Landscape Fixer refuses a run it cannot do (no game, no profile)
 				// only on its status line - never a box - so that line is what the step names
-				for (var sw = System.Diagnostics.Stopwatch.StartNew(); Uia.Usable(go); a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
+				// (enabled is what tells it, not on screen: in a window the player has minimized a finished run never looked done)
+				for (var sw = System.Diagnostics.Stopwatch.StartNew(); Uia.Enabled(go); a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
 					a_ctx.Cancel.ThrowIfCancellationRequested();
 					UnknownBox(name, image);
 					// a run so short its button went grey and back between two looks has still written its output
@@ -203,7 +205,7 @@ public abstract class LauncherStep : IStep
 				// it is named and left for the player (an unknown box is never read as something known)
 				Waits.Tool(a_ctx, Key, proc, a_s.Deadline(60), () => {
 					UnknownBox(name, image);
-					return Exited(proc) || Uia.Usable(go) ? Waits.Poll.Done : Waits.Poll.Wait;
+					return Exited(proc) || Uia.Enabled(go) ? Waits.Poll.Done : Waits.Poll.Wait;
 				});
 				// a run that ended without writing anything stopped on an error, which its own log box holds
 				if (Files.NewestWrite(outDir) <= t0) {
@@ -754,7 +756,12 @@ public sealed class SynthesisStep : IStep
 	{
 		var idle = TimeSpan.FromMinutes(Math.Max(1, a_ctx.Setup.IdleMinutes));
 		var sw = System.Diagnostics.Stopwatch.StartNew();
-		List<System.Windows.Automation.AutomationElement> Buttons() => [.. GoButtons(a_w()).Where(Uia.Usable)];
+		List<System.Windows.Automation.AutomationElement> Buttons()
+		{
+			var w = a_w();
+			Uia.Up(w);
+			return [.. GoButtons(w).Where(Uia.Usable)];
+		}
 		// a window that went away reads as "no buttons, new text" - so a closed Synthesis is caught first, never taken for a start
 		void StillOpen(string a_when)
 		{
@@ -897,6 +904,7 @@ public sealed class SynthesisStep : IStep
 			while (sw.Elapsed < TimeSpan.FromMinutes(a_s.Int("build_min", 15))) {
 				a_ctx.Cancel.ThrowIfCancellationRequested();
 				var window = Window(a_ctx, a_image, TimeSpan.FromMinutes(5));
+				Uia.Up(window);
 				// (the whole window: what it says of its build stands below the list of patchers, however long that is)
 				var txt = last = Uia.TextOf(window, int.MaxValue);
 				if (txt.Contains("Building complete", StringComparison.Ordinal)) {

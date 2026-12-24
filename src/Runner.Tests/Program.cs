@@ -26,6 +26,9 @@ public static partial class Program
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "Synthesis") {
 			return FakeSynthesis();
 		}
+		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "LandscapeFixer") {
+			return FakeLauncher();
+		}
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) is "xLODGenx64" or "TexGenx64" or "DynDOLODx64") {
 			return FakeLodTool(Path.GetFileNameWithoutExtension(Environment.ProcessPath)![..^3], a_args);
 		}

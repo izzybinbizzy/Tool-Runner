@@ -1008,6 +1008,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				// (still loading, it has no window yet: asked the moment it has one, not twenty seconds later)
 				var h = MainWindow();
 				if (h != 0) {
+					// (asked before and still open: a box of its own may hold it, and that is hidden with a window the player minimized)
+					if (lastPost > TimeSpan.Zero) {
+						Native.Unminimize(h);
+					}
 					Native.PostMessage(h, Native.WM_CLOSE, 0, 0);
 					lastPost = sw.Elapsed;
 				}
