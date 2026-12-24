@@ -24,13 +24,15 @@ public static partial class Program
 	[DllImport("kernel32.dll", CharSet = CharSet.Ansi, BestFitMapping = false, ThrowOnUnmappableChar = true)]
 	static extern nint GetProcAddress(nint a_module, string a_name);
 
+	static bool OnWine() => GetProcAddress(NativeLibrary.Load("ntdll.dll"), "wine_get_version") != 0;
+
 	static bool NoUiAutomation()
 	{
-		var wine = GetProcAddress(NativeLibrary.Load("ntdll.dll"), "wine_get_version") != 0;
-		if (wine) {
+		if (OnWine()) {
 			Console.WriteLine("      (Wine has no UI Automation: not looked at here)");
+			return true;
 		}
-		return wine;
+		return false;
 	}
 
 	// what a copy started with -window shows; its exit code is the button that was pressed
@@ -56,6 +58,18 @@ public static partial class Program
 					}
 				}) { IsBackground = true }.Start();
 				return MessageBoxW(0, "TexGen completed successfully.", "TexGen", YesNoCancel);
+			case "ticks": {
+				// every third row ticked at first; what is ticked at its end goes to its output
+				System.Windows.Forms.Application.EnableVisualStyles();
+				var list = new System.Windows.Forms.CheckedListBox { Dock = System.Windows.Forms.DockStyle.Fill };
+				for (var i = 0; i < 40; ++i) {
+					list.Items.Add("World" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), i % 3 == 0);
+				}
+				using var form = new System.Windows.Forms.Form { Text = "Worlds", Width = 300, Height = 260, Controls = { list } };
+				System.Windows.Forms.Application.Run(form);
+				Console.WriteLine(string.Join(",", list.CheckedItems.Cast<string>()));
+				return 0;
+			}
 			default:
 				return 99;
 		}
@@ -334,5 +348,43 @@ public static partial class Program
 		Equal(0, Blocking().Count, "an older version does not ask");
 		File.WriteAllText(gui, "{ broken");
 		Equal(0, Blocking().Count, "a file that does not read says nothing");
+	}
+
+	// A tick list as this Windows draws it - Windows 11 fills a ticked box with a color, Windows 10 draws a dark tick on
+	// white - is read row by row, scrolled, and set to the rows asked for
+	static void T_ARealTickListIsReadAndSet()
+	{
+		if (OnWine()) {
+			Console.WriteLine("      (Wine draws no window into a picture: not looked at here)");
+			return;
+		}
+		using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { "-window", "ticks" }, UseShellExecute = false, RedirectStandardOutput = true })!;
+		try {
+			var list = nint.Parse(Soon(() => Native.TopWindowsOf([p.Id]).SelectMany(Native.ChildWindows).Where(h => Native.ClassName(h).Contains("LISTBOX", StringComparison.OrdinalIgnoreCase))
+				.Select(h => h.ToString(System.Globalization.CultureInfo.InvariantCulture)).FirstOrDefault(), "the list"), System.Globalization.CultureInfo.InvariantCulture);
+			Thread.Sleep(1000);
+			var names = Enumerable.Range(0, 40).Select(i => "World" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList();
+			var pic = Capture.Client(list)!;
+			for (var y = 0; y < 34 && y < pic.Height; ++y) {
+				Console.WriteLine("      " + string.Concat(Enumerable.Range(0, 18).Select(x => pic.At(x, y) is var (r, g, b) && Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) > 60 ? '*' : (r + g + b) / 3 < 100 ? '#' : (r + g + b) / 3 < 200 ? '+' : '.')));
+			}
+			var now = CheckList.Ticks(list, names.Count);
+			Equal(string.Join(",", names.Where((_, i) => i % 3 == 0)), string.Join(",", names.Where((_, i) => now[i])), "the ticks as they are drawn");
+			using var f = new FakeMo2();
+			f.WriteSetup(("xlodgen", []));
+			var ctx = StepContext(f, "xlodgen");
+			bool Want(string a_name) => a_name.EndsWith('5') || a_name == "World0" || a_name == "World39";
+			var changed = CheckList.Set(ctx, list, [.. names], Want);
+			ctx.Log.Dispose();
+			Check(changed > 0, "rows changed");
+			foreach (var h in Native.TopWindowsOf([p.Id])) {
+				Native.PostMessage(h, Native.WM_CLOSE, 0, 0);
+			}
+			Equal(string.Join(",", names.Where(Want)), p.StandardOutput.ReadToEnd().Trim(), "what the list itself says is ticked");
+		} finally {
+			if (!p.WaitForExit(5000)) {
+				p.Kill();
+			}
+		}
 	}
 }

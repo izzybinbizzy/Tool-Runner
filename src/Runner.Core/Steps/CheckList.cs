@@ -10,41 +10,59 @@ public static class CheckList
 	public static bool[] Ticks(nint a_list, int a_count, CancellationToken a_ct = default)
 	{
 		var outArr = new bool[a_count];
-		var pic = Capture.Client(a_list) ?? throw new StepFailedException("could not draw the worldspace list to read its ticks");
+		var pic = Draw(a_list);
 		for (int i = 0; i < a_count; ++i) {
 			var r = ItemRect(a_list, i);
 			if (r.Top < 0 || r.Bottom > pic.Height || r.Height <= 0) {
 				Ask(a_list, Native.LB_SETTOPINDEX, i);
 				Waits.Pause(TimeSpan.FromMilliseconds(150), a_ct);
-				pic = Capture.Client(a_list) ?? throw new StepFailedException("could not draw the worldspace list to read its ticks");
+				pic = Draw(a_list);
 				r = ItemRect(a_list, i);
 			}
 			var cy = (r.Top + r.Bottom) / 2;
 			if (cy < 0 || cy >= pic.Height) {
 				throw new StepFailedException($"could not see row {i} of the worldspace list to read its tick");
 			}
-			outArr[i] = IsTicked(pic, r.Left + 3, Math.Min(pic.Width, r.Left + 15), cy);
+			outArr[i] = IsTicked(pic, r.Left, cy);
 		}
 		Ask(a_list, Native.LB_SETTOPINDEX, 0);
 		return outArr;
 	}
+
+	// the list as it looks now. A picture of one single color shows no list: read on, every row of it was "not ticked"
+	static Picture Draw(nint a_list) => Capture.Client(a_list) is { Blank: false } pic ? pic : throw new StepFailedException("could not draw the worldspace list to read its ticks");
 
 	// one message to the tool's list, with Native's time limit: a tool whose window does not answer fails the step in words
 	// instead of holding it (and its deadline) for as long as the tool hangs
 	static nint Ask(nint a_list, uint a_msg, nint a_w) => Native.TrySend(a_list, a_msg, a_w, 0, out var answer) ? answer :
 		throw new StepFailedException("the tool's worldspace list does not answer - its window is not responding");
 
-	// a ticked box is filled with the accent color; an empty one is grey / white
-	public static bool IsTicked(Picture a_pic, int a_x0, int a_x1, int a_y)
+	// Is the box at the start of a row ticked? a_left: where the row begins, a_y: its middle. How a tick looks is this Windows'
+	// own: Windows 11 fills the box with the accent color, Windows 10 draws a dark tick on white, and an accent can be a grey.
+	// So two things tell one: color across the box, or anything at all drawn inside its frame - an empty box is one plain
+	// surface there, whatever its color. (Told by color alone, every list read as empty on a Windows 10, and the step ended on
+	// ticks it "could not set")
+	public static bool IsTicked(Picture a_pic, int a_left, int a_y)
 	{
 		var colored = 0;
-		for (int x = Math.Max(0, a_x0); x < a_x1; ++x) {
+		for (int x = Math.Max(0, a_left + 3); x < Math.Min(a_pic.Width, a_left + 15); ++x) {
 			var (r, g, b) = a_pic.At(x, a_y);
 			if (Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) > 60) {
 				++colored;
 			}
 		}
-		return colored >= 3;
+		if (colored >= 3) {
+			return true;
+		}
+		// inside the frame of a box 13 points wide and more (it is that wide at 100 % and grows to the right and down)
+		var (least, most) = (255 * 3, 0);
+		for (var y = Math.Max(0, a_y - 3); y <= Math.Min(a_pic.Height - 1, a_y + 3); ++y) {
+			for (var x = Math.Max(0, a_left + 4); x <= Math.Min(a_pic.Width - 1, a_left + 10); ++x) {
+				var (r, g, b) = a_pic.At(x, y);
+				(least, most) = (Math.Min(least, r + g + b), Math.Max(most, r + g + b));
+			}
+		}
+		return most - least > 60 * 3;
 	}
 
 	static Native.RECT ItemRect(nint a_list, int a_i)
@@ -63,7 +81,11 @@ public static class CheckList
 		if (hwnd == 0) {
 			throw new StepFailedException("the worldspace list has no window handle");
 		}
-		var names = Uia.All(a_listElement, ControlType.ListItem).Select(Uia.Name).ToList();
+		return Set(a_ctx, hwnd, Uia.All(a_listElement, ControlType.ListItem).Select(Uia.Name).ToList(), a_want);
+	}
+
+	public static int Set(RunContext a_ctx, nint hwnd, List<string> names, Func<string, bool> a_want)
+	{
 		var count = (int)Ask(hwnd, Native.LB_GETCOUNT, 0);
 		if (count != names.Count) {
 			names = names.Take(count).ToList();

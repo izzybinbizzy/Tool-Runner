@@ -1932,14 +1932,35 @@ public static partial class Program
 		Equal("From bytes", s.Name, "a setup read from its bytes (a BOM in front)");
 	}
 
+	// a tick is told from an empty box in every look Windows gives them
 	static void T_CheckBoxPixels()
 	{
-		var px = new int[20 * 3];
-		for (int x = 3; x < 12; ++x) {
-			px[20 + x] = unchecked((int)0xFF2060E0);
+		// one row of a list, 40 x 15: a box of 13 at its start in its frame, a_inside drawn in it, and the row's words after it
+		static Picture Row(int a_back, int a_frame, int a_box, Func<int, int, int?>? a_inside = null)
+		{
+			var px = new int[40 * 15];
+			for (var y = 0; y < 15; ++y) {
+				for (var x = 0; x < 40; ++x) {
+					var (bx, by) = (x - 1, y - 1);
+					var inBox = bx is >= 0 and < 13 && by is >= 0 and < 13;
+					px[y * 40 + x] = !inBox ? x > 16 && (x + y) % 3 == 0 ? a_frame : a_back : bx is 0 or 12 || by is 0 or 12 ? a_frame : a_inside?.Invoke(bx, by) ?? a_box;
+				}
+			}
+			return new Picture(40, 15, px);
 		}
-		Check(CheckList.IsTicked(new Picture(20, 3, px), 3, 15, 1), "a filled box is ticked");
-		Check(!CheckList.IsTicked(new Picture(20, 3, new int[60]), 3, 15, 1), "a grey box is not");
+		const int White = 0xFFFFFF, Black = 0x000000, Grey = 0x7A7574, Blue = 0x2060E0, Dark = 0x202020, Light = 0xF3F3F3;
+		// a tick mark, two points thick
+		static bool Mark(int x, int y) => (x is >= 3 and <= 5 && y - x is 3 or 4) || (x is >= 5 and <= 10 && x + y is 13 or 14);
+		bool Ticked(Picture a_row) => CheckList.IsTicked(a_row, 0, 7);
+		Check(Ticked(Row(White, Blue, Blue, (x, y) => Mark(x, y) ? White : null)), "Windows 11: filled with the accent color");
+		Check(!Ticked(Row(White, 0x8A8A8A, Light)), "and empty");
+		Check(Ticked(Row(White, 0x333333, White, (x, y) => Mark(x, y) ? 0x333333 : null)), "Windows 10: a dark tick on white");
+		Check(!Ticked(Row(White, 0x333333, White)), "and empty");
+		Check(Ticked(Row(White, Grey, Grey, (x, y) => Mark(x, y) ? White : null)), "a grey accent color");
+		Check(Ticked(Row(Dark, 0xA0A0A0, Dark, (x, y) => Mark(x, y) ? 0xE0E0E0 : null)), "a dark look");
+		Check(!Ticked(Row(Dark, 0xA0A0A0, Dark)), "and empty");
+		Check(Ticked(Row(Black, White, Black, (x, y) => Mark(x, y) ? White : null)) && !Ticked(Row(Black, White, Black)), "high contrast");
+		Check(!Ticked(Row(White, 0x333333, White, (_, y) => 0xF8F8F8 - y * 0x020202)), "a soft shade in an empty box is no tick");
 	}
 
 	// ------------------------------------------------------------------ the whole run, with test steps
