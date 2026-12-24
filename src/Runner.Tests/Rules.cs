@@ -1558,4 +1558,22 @@ public static partial class Program
 		Equal(("?", "?"), PgPatcherStep.Counts("PGPatcher (1)"), "no counts there");
 		Equal("TR-438", RunnerErrors.Find("PGPatcher finished and found nothing to patch - it wrote no file")?.Code, "nothing to patch has its own answer");
 	}
+
+	// an answer nobody came for does not lie in the companion's folder for good; one just given, and the player's files, stay
+	static void T_AnswersNobodyCameForAreCleared()
+	{
+		using var f = new FakeMo2();
+		var folder = Path.Combine(f.Instance, "plugins", "data", "ToolRunner");
+		Directory.CreateDirectory(folder);
+		string Put(string a_name, double a_minutesAgo)
+		{
+			var file = Path.Combine(folder, a_name);
+			File.WriteAllText(file, "ok");
+			File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(-a_minutesAgo));
+			return file;
+		}
+		var (old, fresh, theirs) = (Put("done 1.txt", 60), Put("done 2.txt", 1), Put("my notes.txt", 600));
+		Check(!Companion.Ask(Mo2Instance.Load(f.Exe, f.Instance), "Test", "ping", TimeSpan.FromMilliseconds(200), default), "(nobody answers)");
+		Check(!File.Exists(old) && File.Exists(fresh) && File.Exists(theirs) && Directory.GetFiles(folder).Length == 2, string.Join(", ", Directory.GetFiles(folder).Select(Path.GetFileName)));
+	}
 }

@@ -58,6 +58,7 @@ public static class Companion
 		var id = Guid.NewGuid().ToString("N");
 		var ask = Path.Combine(folder, $"ask {id}.txt");
 		var done = Path.Combine(folder, $"done {id}.txt");
+		ClearOld(folder);
 		Files.WriteAtomic(ask, $"{a_what}\n{a_mo2.BaseDir}\n{a_profile}");
 		try {
 			var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -84,6 +85,21 @@ public static class Companion
 		} finally {
 			Files.TryDelete(ask);
 			Files.TryDelete(done);
+		}
+	}
+
+	// answers nobody came for (their run was cut off, or had given up waiting): no question is that old, so they are nobody's
+	static readonly TimeSpan Forgotten = TimeSpan.FromMinutes(15);
+
+	static void ClearOld(string a_folder)
+	{
+		try {
+			foreach (var f in Directory.Exists(a_folder) ? Directory.GetFiles(a_folder, "done *.txt") : []) {
+				if (DateTime.UtcNow - File.GetLastWriteTimeUtc(f) > Forgotten) {
+					Files.TryDelete(f);
+				}
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 		}
 	}
 
