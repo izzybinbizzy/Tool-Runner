@@ -522,7 +522,7 @@ public sealed class Setup
 				// made under it was the next one tidied away
 				var number = Own().Where(c => c.Stamp == stamp).Select(c => c.Number).DefaultIfEmpty(0).Max() + 1;
 				var made = Path.Combine(a_copies, $"{name} {stamp}{(number == 1 ? "" : " " + number.ToString(InvariantCulture))}.json");
-				System.IO.File.Copy(a_file, made, false);
+				Files.Copy(a_file, made);
 				// The copy just made always stays, and the newest of the others with it: by their time, then by the number of
 				// those made in one second. (With the PC's clock set back, the others all read newer than it - tidied by time
 				// alone, the copy of the version this save replaces was the one that went)

@@ -213,8 +213,63 @@ public static partial class Files
 			LinkMoved(a_src, a_dst);
 			return;
 		}
-		File.Move(a_src, a_dst, a_overwrite);
+		if (MovedInPlace(a_src, a_dst, a_overwrite)) {
+			return;
+		}
+		CopiedOver(a_src, a_dst, a_overwrite);
 	}));
+
+	// What a file is called on another drive for as long as it is not whole there. By itself Windows writes it under its own name from the
+	// first byte: a move cut off in the middle (a crash, a power cut, a full disk) left the stump of a file in the run's backup
+	// and the whole one where it was, and the put-back then laid the stump over the whole one
+	public const string Moving = ".tool runner is moving it";
+
+	[LibraryImport("kernel32.dll", EntryPoint = "MoveFileExW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool MoveFileEx(string a_from, string a_to, uint a_flags);
+
+	// a move that is a rename; false when the other place is on another drive (also one mounted in a folder)
+	static bool MovedInPlace(string a_src, string a_dst, bool a_overwrite)
+	{
+		const uint MOVEFILE_REPLACE_EXISTING = 1;
+		if (MoveFileEx(AnyLength(a_src), AnyLength(a_dst), a_overwrite ? MOVEFILE_REPLACE_EXISTING : 0)) {
+			return true;
+		}
+		if (Marshal.GetLastPInvokeError() == NotSameDevice) {
+			return false;
+		}
+		// (refused for another reason: .NET's own move says which)
+		File.Move(a_src, a_dst, a_overwrite);
+		return true;
+	}
+
+	// a path as Windows takes one of any length
+	static string AnyLength(string a_path) => Path.GetFullPath(a_path) is var full && full.Length < 248 || full.StartsWith(@"\\?\", StringComparison.Ordinal) ? full :
+		full.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + full[2..] : @"\\?\" + full;
+
+	// a move to another drive: whole there under its own name, or not there at all, and the one here deleted only then
+	static void CopiedOver(string a_src, string a_dst, bool a_overwrite)
+	{
+		var part = a_dst + Moving;
+		try {
+			if (!a_overwrite && File.Exists(a_dst)) {
+				throw new IOException($"{a_dst} is there already");
+			}
+			TryDelete(part);
+			CopyWhole(a_src, part, true);
+			File.Move(part, a_dst, a_overwrite);
+		} catch {
+			TryDelete(part);
+			throw;
+		}
+		try {
+			Delete(a_src);
+		} catch {
+			// (held here by another program: not in both places, or the next look could take either for the file)
+			TryDelete(a_dst);
+			throw;
+		}
+	}
 
 	// ---- links under Wine
 	// Wine takes a link for what it points at, whatever is asked (Wine 9 to 11.23): a folder deleted with a link in it took the
@@ -236,7 +291,25 @@ public static partial class Files
 		Wine.Sh("to=$(readlink -f -- \"$1\") && ln -sfT -- \"$to\" \"$2\" && rm -- \"$1\"", a_link, a_to);
 	}
 
-	public static void Copy(string a_src, string a_dst, bool a_overwrite = false) => Retry(() => Over(a_dst, a_overwrite, () => File.Copy(a_src, a_dst, a_overwrite)));
+	public static void Copy(string a_src, string a_dst, bool a_overwrite = false) => Retry(() => Over(a_dst, a_overwrite, () => CopyWhole(a_src, a_dst, a_overwrite)));
+
+	// a copy that is whole or not there: what a full disk leaves of one is taken away again
+	static void CopyWhole(string a_src, string a_dst, bool a_overwrite)
+	{
+		var there = File.Exists(a_dst);
+		try {
+			// (asked before the copy: a log that is still written to may have grown by its end)
+			var want = new FileInfo(a_src).Length;
+			File.Copy(a_src, a_dst, a_overwrite);
+			if (new FileInfo(a_dst).Length is var got && got < want && new FileInfo(a_src).Length >= want) {
+				throw new IOException($"{Path.GetFileName(a_src)} could not be written whole ({got} of {want} bytes) - is the disk full?");
+			}
+		} catch (IOException) when (!there) {
+			TryDelete(a_dst);
+			throw;
+		}
+	}
+
 
 	// All a folder holds copied into another, for a tool to work on: each file with its time, and open to be written over whatever
 	// mark the one it is a copy of has (a link in it is passed over: what it points at is not the folder's)
@@ -465,6 +538,11 @@ public static partial class Files
 		foreach (var entry in Directory.EnumerateFileSystemEntries(a_src)) {
 			var name = Path.GetFileName(entry);
 			if (a_skip?.Invoke(name) == true) {
+				continue;
+			}
+			if (name.EndsWith(Moving, StringComparison.Ordinal)) {
+				// (what a cut-off move to here left half done: the whole file is still where it came from)
+				Delete(entry);
 				continue;
 			}
 			var target = Path.Combine(a_dst, name);

@@ -2452,6 +2452,84 @@ public static partial class Program
 		}
 	}
 
+	// The backups on another drive: every old output is copied there and then deleted here, minutes of it for a big LOD output. A run
+	// ended in the middle of that left the stump of a file in the backup, and the put-back laid it over the whole one
+	static void T_ABackupOnAnotherDriveLosesNothing()
+	{
+		var other = OnWine() ? @"Z:\dev\shm" : DriveInfo.GetDrives().Where(d => d is { DriveType: DriveType.Fixed, IsReady: true, AvailableFreeSpace: > 2L << 30 })
+			.Select(d => d.RootDirectory.FullName).FirstOrDefault(d => !d.Equals(Path.GetPathRoot(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase));
+		if (other == null) {
+			Console.WriteLine("      (this PC has one drive: not looked at)");
+			return;
+		}
+		var backups = Path.Combine(other, "Tool Runner tests " + Guid.NewGuid().ToString("N"));
+		try {
+			FakeMo2 Made()
+			{
+				var made = CutOffSetup();
+				foreach (var mod in new[] { "Output A", "Output B", "Output C" }) {
+					var bytes = new byte[64 << 20];
+					new Random(mod[^1]).NextBytes(bytes);
+					File.WriteAllBytes(Path.Combine(made.Mods, mod, "big.bin"), bytes);
+				}
+				File.SetAttributes(Path.Combine(made.Mods, "Output A", "old 7.txt"), FileAttributes.ReadOnly);
+				var setup = Setup.Load(made.SetupFile);
+				setup.Root["backups"] = backups;
+				setup.Save();
+				return made;
+			}
+			TimeSpan whole;
+			using (var f = Made()) {
+				var order = CutOffOrder(f);
+				s_cutOld = CutOffFiles(f);
+				(whole, _) = CutOff(f, "run", TimeSpan.FromMinutes(3));
+				s_cutNew = CutOffFiles(f);
+				var parked = Journal.All(Runner.RunsDir(f.Data)).Single();
+				Equal(RunState.Restored, Runner.Undo(parked).State, "undone from the other drive");
+				CutOffWhole(f, order, "a run and its undo over two drives", true);
+			}
+			var stumps = 0;
+			for (var n = 1; n <= 12; ++n) {
+				using var f = Made();
+				var order = CutOffOrder(f);
+				Directory.CreateDirectory(backups);
+				if (n <= 6) {
+					CutOff(f, "run", whole * (n / 7.0));
+				} else {
+					// (ended the moment a file is on its way: the first, second and third output's, twice each)
+					using var run = CutOffStart(f, "run");
+					var seen = new HashSet<string>(StringComparer.Ordinal);
+					while (!run.HasExited && seen.Count < (n - 7) % 3 + 1) {
+						foreach (var x in new[] { "Output A", "Output B", "Output C" }.Where(m => Directory.EnumerateDirectories(backups).Any(d => File.Exists(Path.Combine(d, "outputs", m, "big.bin" + Files.Moving))))) {
+							seen.Add(x);
+						}
+					}
+					Procs.KillWhole(run);
+					run.WaitForExit();
+				}
+				stumps += Directory.EnumerateFiles(backups, "*" + Files.Moving, SearchOption.AllDirectories).Count();
+				var j = Journal.All(Runner.RunsDir(f.Data)).FirstOrDefault();
+				if (j?.Unfinished == true) {
+					// (the put-back is ended in the middle too, then pressed again)
+					CutOff(f, "restore", whole * (0.04 * n));
+					j = Journal.Load(j.Folder);
+					if (j.Unfinished) {
+						Equal(RunState.Restored, Runner.Restore(j).State, "put back");
+					}
+				}
+				CutOffWhole(f, order, $"ended at moment {n}", false, j == null ? [] : [.. j.Steps.Where(s => s.State == StepState.Done).Select(s => CutOffMods[s.Key]).Concat(j.Parked.Where(p => p.Replaced).Select(p => p.Mod))]);
+				Check(!Directory.EnumerateFiles(f.Mods, "*" + Files.Moving, SearchOption.AllDirectories).Any(), "no half-moved file left among the mods");
+				Files.DeleteDir(backups);
+			}
+			Console.WriteLine($"      {stumps} time(s) ended in the middle of a file");
+			Check(stumps > 0, "(at least one of them was ended in the middle of a file)");
+		} finally {
+			if (Directory.Exists(backups)) {
+				Files.DeleteDir(backups);
+			}
+		}
+	}
+
 	// the setup's places for the tools' plugins are for a run that finished: one that failed leaves the lists as they were, byte for byte
 	static void T_AFailedRunMovesNoPlugin()
 	{
