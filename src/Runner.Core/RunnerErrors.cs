@@ -253,7 +253,7 @@ public static class RunnerErrors
 		E("TR-502", "nothing was undone|could not be undone whole|the undo stopped half way", "The undo could not finish (a file held by another program, Mod Organizer moved).",
 			"Close what holds the file and undo the run again from History. What already moved is on record, and nothing is lost: its files are in the run's backup."),
 		E("TR-503", "this run was undone already|this run built nothing to undo|only the last run can be undone", "Only the last run that changed a profile can be undone, and only once.",
-			"To go further back, bring an older output back by hand from that run's backup folder (History > Open folder shows it)."),
+			"Undo the later run first (History): with it taken back, this one is the last again and can be undone too, for as long as its backup is kept (\"Backups to keep\" in Settings > Backups). A run that was undone already has nothing left to take back."),
 		E("TR-504", "this run's copy of your mod and plugin lists is gone|this run's backup is gone", "The files an undo needs were removed (old backups are tidied after each run, or the folder was cleared by hand).",
 			"This run can no longer be undone. Raise \"Backups to keep\" in Settings > Backups to keep more of them in future."),
 
