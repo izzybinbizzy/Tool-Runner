@@ -163,6 +163,8 @@ public static partial class Program
 			Save(false);
 			Ask("run --setup Live", 4, p => {
 				Soon(() => Process.GetProcessesByName("LiveTool") is { Length: > 0 } ? "" : null, "the tool at work", 180);
+				// (at work, not at its very start: one whose Mod Organizer goes as it starts never gets into the virtual folder)
+				Thread.Sleep(1500);
 				p.Kill();
 				foreach (var m in Process.GetProcessesByName("ModOrganizer")) {
 					m.Kill();
@@ -170,6 +172,8 @@ public static partial class Program
 			});
 			Check(Lists() != settled, "(the run was cut off with outputs switched off)");
 			Check(Ask("restore").Exit == 0, "put back");
+			Console.WriteLine(string.Join("\n", File.ReadAllLines(Path.Combine(LastLog(), "log.txt")).TakeLast(14)));
+			Check(Directory.GetFiles(Path.Combine(mo2Dir, "overwrite"), "*", SearchOption.AllDirectories).Length == 0, "nothing of the tool that was cut off left in overwrite");
 			Equal(settled, Lists(), "the lists as before the run that was cut off");
 			Check(File.Exists(Out(one, "One.esp")) && File.Exists(Out(two, "Two.esp")), "and the old outputs are there");
 			// another instance entered as the current one of this Windows user
@@ -188,12 +192,15 @@ public static partial class Program
 					}
 				}
 			}
-			Check(Ask("undo").Exit == 0, "the last run undone");
+			Check(Ask("undo --setup Live").Exit == 0, "the last run undone");
 			Equal(settled, Lists(), "the lists after an undo");
 			Console.WriteLine("\n=== LIVE: ALL AS IT SHOULD BE ===");
 			return 0;
-		} catch (InvalidOperationException e) {
+		} catch (Exception e) when (e is InvalidOperationException or IOException) {
 			Console.WriteLine("\n=== LIVE FAILED: " + e.Message + " ===");
+			foreach (var dir in new[] { data, Path.Combine(mo2Dir, "overwrite"), Path.Combine(mo2Dir, "mods", one), Path.Combine(mo2Dir, "mods", two) }.Where(Directory.Exists)) {
+				Console.WriteLine(dir + ": " + string.Join(", ", Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Select(x => Path.GetRelativePath(dir, x))));
+			}
 			foreach (var log in new[] { Path.Combine(LastLog(), "log.txt"), Path.Combine(mo2Dir, "logs", "mo_interface.log") }.Where(File.Exists)) {
 				Console.WriteLine($"\n--- {log}\n" + string.Join("\n", File.ReadAllLines(log).TakeLast(120)));
 			}
