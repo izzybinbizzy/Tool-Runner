@@ -2163,4 +2163,38 @@ public static partial class Program
 			throw failed;
 		}
 	}
+
+	// a Mod Organizer that took its close, shows nothing any more and does nothing is ended; one that still works, or has a
+	// window, never is
+	static void T_AModOrganizerWithNoWindowLeftIsEnded()
+	{
+		using var f = new FakeMo2();
+		var grace = Mo2Control.LeftoverGrace;
+		Mo2Control.LeftoverGrace = TimeSpan.FromSeconds(2);
+		try {
+			(bool Ended, string Said) Close(Func<TimeSpan?> a_noWindow, DateTime? a_began)
+			{
+				var (running, ended) = (true, false);
+				var c = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
+					RunningProbe = () => running, BeganProbe = () => a_began, NoWindowProbe = a_noWindow,
+					EndLeftoverProbe = () => { running = false; ended = true; },
+				};
+				try {
+					c.Close(TimeSpan.FromSeconds(5));
+					return (ended, "");
+				} catch (StepFailedException e) {
+					return (ended, e.Message);
+				}
+			}
+			var old = DateTime.UtcNow.AddMinutes(-10);
+			Equal((true, ""), Close(() => TimeSpan.FromSeconds(5), old), "idle, with no window");
+			Check(!Close(() => null, old).Ended, "it has a window");
+			var clock = Stopwatch.StartNew();
+			var (stays, said) = Close(() => clock.Elapsed, old);
+			Check(!stays && said.Contains("did not close within", StringComparison.Ordinal), "it works on something: " + said);
+			Check(!Close(() => TimeSpan.FromSeconds(5), DateTime.UtcNow).Ended, "still coming up, and not asked yet: it has no window because it is starting");
+		} finally {
+			Mo2Control.LeftoverGrace = grace;
+		}
+	}
 }

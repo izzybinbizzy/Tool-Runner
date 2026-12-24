@@ -206,9 +206,10 @@ public static partial class Program
 
 		// Mod Organizer closed at many moments of its own start: first by a bare message (told, not judged: what Mod Organizer
 		// makes of it), then by the program's own close, which has to see it gone every time
-		void ClosedAsItStarts()
+		void ClosedAsItStarts(int[] a_moments)
 		{
 			var file = Mo2Instance.Load(exePath, mo2Dir);
+			static string Windows(Process a_p) => string.Join(" | ", Native.TopWindowsOf([a_p.Id], false).Select(h => $"{Native.WindowText(h)} ({(Native.IsWindowVisible(h) ? "shown" : "hidden")}{(Native.IsWindowEnabled(h) ? "" : ", disabled")}{(Native.Responds(h) ? "" : ", hangs")})"));
 			Process Open(int a_after, out nint a_window)
 			{
 				foreach (var h in Process.GetProcessesByName("nxmhandler")) {
@@ -224,21 +225,24 @@ public static partial class Program
 				a_window = found;
 				return p;
 			}
-			foreach (var after in new[] { 0, 40, 100, 200, 350, 600, 1000, 1800 }) {
+			foreach (var after in a_moments) {
 				using var p = Open(after, out var w);
 				Native.PostMessage(w, Native.WM_CLOSE, 0, 0);
 				var gone = p.WaitForExit(12_000);
-				var said = gone ? "gone" : "still there, its windows: " + string.Join(" | ", Native.TopWindowsOf([p.Id]).Select(Native.WindowText));
+				var said = gone ? "gone" : "still there, its windows: " + Windows(p);
 				if (!gone) {
+					said += $", {Procs.Cpu(p.Id).TotalSeconds:0.0} s of work";
+					Thread.Sleep(3000);
+					said += $", then {Procs.Cpu(p.Id).TotalSeconds:0.0}; its log ends: " + string.Join(" / ", Files.ReadSharedText(Path.Combine(mo2Dir, "logs", "mo_interface.log")).TrimEnd().Split('\n').TakeLast(8).Select(l => l.Trim()));
 					Native.PostMessage(w, Native.WM_CLOSE, 0, 0);
-					said += p.WaitForExit(8000) ? "; gone after a second close" : "; still there after a second close, its windows: " + string.Join(" | ", Native.TopWindowsOf([p.Id]).Select(Native.WindowText));
+					said += p.WaitForExit(8000) ? "; gone after a second close" : "; still there after a second close, its windows: " + Windows(p);
 				}
 				Console.WriteLine($"a bare close {after} ms after its window came: {said}");
 				if (!p.HasExited) {
 					Procs.End(p);
 				}
 			}
-			foreach (var after in new[] { 0, 40, 100, 200, 350, 600, 1000, 1800 }) {
+			foreach (var after in a_moments) {
 				using var p = Open(after, out _);
 				var sw = Stopwatch.StartNew();
 				new Mo2Control(file, "Live", RunLog.Null) { AllowCloseTheirs = true }.Close(TimeSpan.FromSeconds(70));
@@ -283,7 +287,7 @@ public static partial class Program
 		try {
 			Save(false);
 			Check(Ask("check --setup Live").Exit == 0, "ready");
-			ClosedAsItStarts();
+			ClosedAsItStarts([0, 100, 350, 1000]);
 			Check(Ask("run --setup Live").Exit == 0, "a run");
 			Whole("a run");
 			// once more, over its own outputs
@@ -292,6 +296,7 @@ public static partial class Program
 			var settled = Lists();
 			// Mod Organizer kept open, with the companion in it
 			Mo2MenuEntry.Add(Mo2Instance.Load(exePath, mo2Dir), a_program);
+			ClosedAsItStarts([0, 0, 20, 50, 100, 150, 220, 300, 400, 500, 650, 800, 1000, 1300, 1700, 2200]);
 			Save(true);
 			var kept = Ask("run --setup Live");
 			Check(kept.Exit == 0, "a run that keeps Mod Organizer open");

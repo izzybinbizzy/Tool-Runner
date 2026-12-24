@@ -607,7 +607,53 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	nint MainWindow()
 	{
 		var pids = Pids();
-		return Native.TopWindowsOf(pids).FirstOrDefault(h => Native.WindowText(h).Contains("Mod Organizer v2", StringComparison.Ordinal));
+		return Native.TopWindowsOf(pids).FirstOrDefault(IsMain);
+	}
+
+	static bool IsMain(nint a_window) => Native.WindowText(a_window).Contains("Mod Organizer v2", StringComparison.Ordinal);
+
+	// Mod Organizer with nothing of it on the screen: how much it has worked so far (null: it shows a window, or is not there) -
+	// the offline tests give their own
+	public Func<TimeSpan?>? NoWindowProbe { get; set; }
+
+	TimeSpan? NoWindow()
+	{
+		if (NoWindowProbe != null || RunningProbe != null) {
+			return NoWindowProbe?.Invoke();
+		}
+		var pids = Pids();
+		return pids.Count == 0 || Native.TopWindowsOf(pids).Count > 0 ? null : pids.Aggregate(TimeSpan.Zero, (t, p) => t + Procs.Cpu(p));
+	}
+
+	// how long one that was asked to close and shows nothing any more is given, idle all the while, to end by itself
+	public static TimeSpan LeftoverGrace { get; set; } = TimeSpan.FromSeconds(45);
+
+	public Action? EndLeftoverProbe { get; set; }
+
+	void EndLeftover()
+	{
+		if (EndLeftoverProbe != null) {
+			EndLeftoverProbe();
+			return;
+		}
+		foreach (var p in Pids()) {
+			if (Procs.StartTime(p) is { } began) {
+				Procs.KillOnly(p, began);
+			}
+		}
+	}
+
+	// how the Mod Organizer that does not close stands, for the message
+	string HowItStands()
+	{
+		if (RunningProbe != null) {
+			return "it shows no box this program knows";
+		}
+		var pids = Pids();
+		var main = Native.TopWindowsOf(pids, false).FirstOrDefault(IsMain);
+		return main == 0 ? "it has no window (end ModOrganizer.exe in Windows' Task Manager)" :
+			!Native.IsWindowVisible(main) ? "its window is hidden (end ModOrganizer.exe in Windows' Task Manager)" :
+			!Native.Responds(main) ? "its window does not answer Windows (it hangs, or works on something long)" : "it shows no box this program knows";
 	}
 
 	// what is seen to right before Mod Organizer is started, while it is closed (the run looks after the profile's lists)
@@ -1111,6 +1157,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		var limit = a_timeout ?? TimeSpan.FromMinutes(5);
 		var lastPost = TimeSpan.FromSeconds(-30);
 		var heldTold = false;
+		(TimeSpan Worked, TimeSpan Since)? bare = null;
 		// a Stop ends this wait too (the tools box's Stop reaches it while Mod Organizer stays open); a close made without one -
 		// the put-back's - waits as before
 		while (IsRunning() && sw.Elapsed < limit) {
@@ -1135,7 +1182,26 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 					}
 					Native.PostMessage(h, Native.WM_CLOSE, 0, 0);
 					lastPost = sw.Elapsed;
+				} else if (RunningProbe == null && sw.Elapsed > TimeSpan.FromSeconds(20)) {
+					// (a window it has put away - a newer Mod Organizer can hide in the notification area - takes the close as well)
+					foreach (var away in Native.TopWindowsOf(Pids(), false).Where(IsMain)) {
+						Native.PostMessage(away, Native.WM_CLOSE, 0, 0);
+						lastPost = sw.Elapsed;
+					}
 				}
+			}
+			// It took the close (its lists and settings are saved before its window goes), nothing runs under it, and it neither ends
+			// nor does anything: nobody can close that by hand either, there is no window to close
+			if ((lastPost > TimeSpan.Zero || !Young()) && NoWindow() is { } worked && (RunningProbe != null || ForeignChildren(false).Count == 0)) {
+				if (bare is not { } b || (worked - b.Worked).TotalMilliseconds > 1000) {
+					bare = (worked, sw.Elapsed);
+				} else if (sw.Elapsed - b.Since >= LeftoverGrace) {
+					_log.Warn("Mod Organizer closed its window but did not end - its leftover, which did nothing any more, is ended");
+					EndLeftover();
+					bare = null;
+				}
+			} else {
+				bare = null;
 			}
 			if (MeetAll) {
 				_ = ForeignChildren(false);
@@ -1151,7 +1217,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			throw new StepFailedException($"Mod Organizer did not close within {limitSaid} - " +
 				(open != null ? "it shows a box only you can answer: " + Trim(open) :
 					under.Count > 0 ? $"{string.Join(", ", under)} still runs under it; let it finish or close it, then start again" :
-					"it shows no box this program knows; close it yourself, then start again"));
+					HowItStands() + "; close it yourself, then start again"));
 		}
 		_log.Detail($"Mod Organizer closed after {sw.Elapsed.TotalSeconds:0} s");
 		a_ct.WaitHandle.WaitOne(800);
@@ -1163,16 +1229,16 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// the Mod Organizer that is open began to run (UTC, null: not known) - the offline tests give their own
 	public Func<DateTime?>? BeganProbe { get; set; }
 
-	// Mod Organizer's window is there before Mod Organizer can be closed: a close that reaches it while it is still being shown
-	// is noted and its exit lost (its source, 2.5.2: ExitModOrganizer calls exit() before exec() has begun), and it stays on for
-	// good. Met by a put-back pressed right after a crash, and by a Stop, in the first seconds of a start. One that was seen
-	// ready, or began a while ago, is closed at once
+	// One that is still coming up is left to finish that first: a put-back pressed right after a crash, or a Stop, can meet it in
+	// the first seconds of its start. One such close was once not taken (on Windows Server 2022, one in some fifty; why was never
+	// seen), and Mod Organizer stayed. One that was seen ready, or began a while ago, is closed at once
+	bool Young() => (BeganProbe != null ? BeganProbe() : Pids().Select(Procs.StartTime).Max()) is { } began && DateTime.UtcNow - began < ComingUp;
+
 	public void WaitOutItsStart(CancellationToken a_ct)
 	{
 		if (_seenReady || (RunningProbe != null && ReadyProbe == null)) {
 			return;
 		}
-		bool Young() => (BeganProbe != null ? BeganProbe() : Pids().Select(Procs.StartTime).Max()) is { } began && DateTime.UtcNow - began < ComingUp;
 		if (!Young()) {
 			return;
 		}
