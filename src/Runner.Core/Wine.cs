@@ -168,6 +168,82 @@ public static partial class Wine
 		}
 	}
 
+	// ---- questions without an end
+
+	// how long a question may take, and one asked soon after another that was given up
+	public static TimeSpan AnswerWait { get; set; } = TimeSpan.FromSeconds(20);
+	static readonly TimeSpan s_again = TimeSpan.FromSeconds(2), s_remembered = TimeSpan.FromMinutes(1);
+	static long s_givenUp;
+
+	sealed class Asker
+	{
+		readonly object _gate = new();
+		Action? _what;
+
+		public Asker() => new Thread(() => {
+			t_asks = true;
+			while (true) {
+				Action what;
+				lock (_gate) {
+					while (_what == null) {
+						Monitor.Wait(_gate);
+					}
+					what = _what;
+				}
+				what();
+				lock (_gate) {
+					_what = null;
+					Monitor.PulseAll(_gate);
+				}
+			}
+		}) { IsBackground = true, Name = "asks a window" }.Start();
+
+		public bool Run(Action a_what, TimeSpan a_wait)
+		{
+			var sw = System.Diagnostics.Stopwatch.StartNew();
+			lock (_gate) {
+				_what = a_what;
+				Monitor.PulseAll(_gate);
+				while (_what != null) {
+					if (a_wait - sw.Elapsed is var left && (left <= TimeSpan.Zero || !Monitor.Wait(_gate, left)) && _what != null) {
+						return false;
+					}
+				}
+				return true;
+			}
+		}
+	}
+
+	[ThreadStatic]
+	static bool t_asks;
+	static readonly System.Collections.Concurrent.ConcurrentBag<Asker> s_askers = [];
+
+	// Wine's UI Automation can wait for another program's answer for good (seen: a program busy with its own window while it is asked),
+	// and nothing ends such a call from outside. It is made on a thread of its own, which is left behind when no answer comes: the look
+	// ends like any other that was not answered in time, and a Stop is heard
+	public static T InTime<T>(Func<T> a_ask)
+	{
+		if (t_asks) {
+			return a_ask();
+		}
+		var (got, wrong) = (default(T), default(System.Runtime.ExceptionServices.ExceptionDispatchInfo));
+		var asker = s_askers.TryTake(out var idle) ? idle : new Asker();
+		var last = Interlocked.Read(ref s_givenUp);
+		if (!asker.Run(() => {
+				try {
+					got = a_ask();
+				} catch (Exception e) {
+					wrong = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e);
+				}
+			}, last != 0 && Environment.TickCount64 - last < s_remembered.TotalMilliseconds ? s_again : AnswerWait)) {
+			Interlocked.Exchange(ref s_givenUp, Environment.TickCount64);
+			throw new TimeoutException("the window gave no answer");
+		}
+		s_askers.Add(asker);
+		wrong?.Throw();
+		return got!;
+	}
+
 	static string Answer(string a_file)
 	{
 		try {

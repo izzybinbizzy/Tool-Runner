@@ -38,10 +38,13 @@ public static class Uia
 	// E_UNEXPECTED (seen), UIA_E_ELEMENTNOTAVAILABLE, RPC_E_DISCONNECTED, RPC_S_SERVER_UNAVAILABLE, RPC_S_CALL_FAILED
 	static readonly HashSet<uint> GoneCodes = [0x8000FFFF, 0x80040201, 0x80010108, 0x800706BA, 0x800706BE];
 
+	// Every question to another program's window goes through here. Windows ends one that is not answered after 20 s; Wine never does
+	static T Ask<T>(Func<T> a_ask) => Wine.Here ? Wine.InTime(a_ask) : a_ask();
+
 	public static AutomationElement? FromHandle(nint a_hwnd)
 	{
 		try {
-			return AutomationElement.FromHandle(a_hwnd);
+			return Ask(() => AutomationElement.FromHandle(a_hwnd));
 		} catch (Exception gone) when (Gone(gone)) {
 			return null;
 		} catch (ArgumentException) {
@@ -52,11 +55,11 @@ public static class Uia
 	public static string Name(AutomationElement a_e)
 	{
 		try {
-			if (Wine.Here && (nint)a_e.Current.NativeWindowHandle is var h && ControlOf(h) is { } control) {
+			if (Wine.Here && Ask(() => (nint)a_e.Current.NativeWindowHandle) is var h && ControlOf(h) is { } control) {
 				// (what is typed into a text box is no name of it)
 				return control == ControlType.Edit ? "" : Native.WindowText(h).Replace("&", "", StringComparison.Ordinal);
 			}
-			return a_e.Current.Name ?? "";
+			return Ask(() => a_e.Current.Name) ?? "";
 		} catch (Exception gone) when (Gone(gone)) {
 			return "";
 		}
@@ -65,7 +68,7 @@ public static class Uia
 	public static string ClassName(AutomationElement a_e)
 	{
 		try {
-			return a_e.Current.ClassName ?? "";
+			return Ask(() => a_e.Current.ClassName) ?? "";
 		} catch (Exception gone) when (Gone(gone)) {
 			return "";
 		}
@@ -74,7 +77,7 @@ public static class Uia
 	public static string AutomationId(AutomationElement a_e)
 	{
 		try {
-			return a_e.Current.AutomationId ?? "";
+			return Ask(() => a_e.Current.AutomationId) ?? "";
 		} catch (Exception gone) when (Gone(gone)) {
 			return "";
 		}
@@ -83,10 +86,10 @@ public static class Uia
 	public static ControlType? Type(AutomationElement a_e)
 	{
 		try {
-			if (Wine.Here && ControlOf(a_e.Current.NativeWindowHandle) is { } control) {
+			if (Wine.Here && ControlOf(Ask(() => a_e.Current.NativeWindowHandle)) is { } control) {
 				return control;
 			}
-			return a_e.Current.ControlType;
+			return Ask(() => a_e.Current.ControlType);
 		} catch (Exception gone) when (Gone(gone)) {
 			return null;
 		}
@@ -102,7 +105,7 @@ public static class Uia
 	// The windows opened in front of it are among its parts, as Windows shows them
 	static List<AutomationElement>? Controls(AutomationElement a_root, TreeScope a_scope)
 	{
-		if ((nint)a_root.Current.NativeWindowHandle is var root && (root == 0 || DrawsItsOwn(Native.ClassName(root)))) {
+		if (Ask(() => (nint)a_root.Current.NativeWindowHandle) is var root && (root == 0 || DrawsItsOwn(Native.ClassName(root)))) {
 			return null;
 		}
 		var within = a_scope == TreeScope.Children ? Native.ChildWindows(root).Where(h => Native.ParentOf(h) == root) : Native.ChildWindows(root);
@@ -125,11 +128,14 @@ public static class Uia
 			cls.Contains("Static", StringComparison.OrdinalIgnoreCase) || cls.Contains("Label", StringComparison.OrdinalIgnoreCase) ? ControlType.Text : ControlType.Pane;
 	}
 
+	// the window of an element that must have one (one that is gone is a fault here)
+	public static nint WindowOf(AutomationElement a_e) => Ask(() => (nint)a_e.Current.NativeWindowHandle);
+
 	// 0: it has no window of its own, or is gone
 	static nint HandleOf(AutomationElement a_e)
 	{
 		try {
-			return a_e.Current.NativeWindowHandle;
+			return Ask(() => (nint)a_e.Current.NativeWindowHandle);
 		} catch (Exception gone) when (Gone(gone)) {
 			return 0;
 		}
@@ -146,7 +152,7 @@ public static class Uia
 			return a_type == null ? controls : [.. controls.Where(e => Type(e) == a_type)];
 		}
 		var cond = a_type == null || Wine.Here ? Condition.TrueCondition : new PropertyCondition(AutomationElement.ControlTypeProperty, a_type);
-		var found = a_root.FindAll(a_scope, cond).Cast<AutomationElement>();
+		var found = Ask(() => a_root.FindAll(a_scope, cond)).Cast<AutomationElement>();
 		return [.. a_type != null && Wine.Here ? found.Where(e => Type(e) == a_type) : found];
 	}
 
@@ -186,8 +192,8 @@ public static class Uia
 	public static bool Inside(AutomationElement a_e, ControlType a_type)
 	{
 		try {
-			for (var up = TreeWalker.ControlViewWalker.GetParent(a_e); up != null; up = TreeWalker.ControlViewWalker.GetParent(up)) {
-				if (up.Current.ControlType == a_type) {
+			for (var up = Ask(() => TreeWalker.ControlViewWalker.GetParent(a_e)); up != null; up = Ask(() => TreeWalker.ControlViewWalker.GetParent(up))) {
+				if (Ask(() => up.Current.ControlType) == a_type) {
 					return true;
 				}
 			}
@@ -286,7 +292,7 @@ public static class Uia
 	static AutomationElement? AtEnd(IReadOnlyList<AutomationElement> a_buttons, bool a_first)
 	{
 		try {
-			var order = ReadingOrder([.. a_buttons.Select(b => (b.Current.BoundingRectangle.Left, b.Current.BoundingRectangle.Top))]);
+			var order = ReadingOrder([.. a_buttons.Select(b => Ask(() => (b.Current.BoundingRectangle.Left, b.Current.BoundingRectangle.Top)))]);
 			return order.Count == 0 ? null : a_buttons[a_first ? order[0] : order[^1]];
 		} catch (Exception gone) when (Gone(gone)) {
 			return null;
@@ -304,7 +310,7 @@ public static class Uia
 	public static void Up(AutomationElement a_window)
 	{
 		try {
-			Native.Unminimize((nint)a_window.Current.NativeWindowHandle);
+			Native.Unminimize(WindowOf(a_window));
 		} catch (Exception gone) when (Gone(gone)) {
 		}
 	}
@@ -313,7 +319,7 @@ public static class Uia
 	public static bool Enabled(AutomationElement a_e)
 	{
 		try {
-			return a_e.Current.IsEnabled;
+			return Ask(() => a_e.Current.IsEnabled);
 		} catch (Exception gone) when (Gone(gone)) {
 			return false;
 		}
@@ -323,7 +329,7 @@ public static class Uia
 	public static bool Usable(AutomationElement a_e)
 	{
 		try {
-			return a_e.Current.IsEnabled && !a_e.Current.IsOffscreen;
+			return Ask(() => a_e.Current.IsEnabled && !a_e.Current.IsOffscreen);
 		} catch (Exception gone) when (Gone(gone)) {
 			return false;
 		}
@@ -335,7 +341,7 @@ public static class Uia
 	public static bool Press(AutomationElement a_e)
 	{
 		try {
-			var h = a_e.Current.NativeWindowHandle;
+			var h = Ask(() => a_e.Current.NativeWindowHandle);
 			if (h != 0 && (Native.ClassName(h).Equals("Button", StringComparison.OrdinalIgnoreCase) || Wine.Here && ControlOf(h) == ControlType.Button)) {
 				// (false when its window is gone by now: UI Automation goes on naming a button that is no longer there)
 				return Native.PostMessage(h, Native.BM_CLICK, 0, 0);
@@ -378,18 +384,18 @@ public static class Uia
 	{
 		try {
 			var host = a_e;
-			var hwnd = (nint)host.Current.NativeWindowHandle;
+			var hwnd = HandleOf(host);
 			while (hwnd == 0) {
-				if (TreeWalker.RawViewWalker.GetParent(host) is not { } up) {
+				if (Ask(() => TreeWalker.RawViewWalker.GetParent(host)) is not { } up) {
 					return false;
 				}
 				host = up;
-				hwnd = host.Current.NativeWindowHandle;
+				hwnd = HandleOf(host);
 			}
-			if (!a_e.Current.IsEnabled) {
+			if (!Enabled(a_e)) {
 				return false;
 			}
-			var at = a_e.Current.BoundingRectangle;
+			var at = Ask(() => a_e.Current.BoundingRectangle);
 			return !at.IsEmpty && at.Width > 0 && at.Height > 0 && Native.PostClick(hwnd, (int)(at.X + at.Width / 2), (int)(at.Y + at.Height / 2));
 		} catch (Exception gone) when (Gone(gone)) {
 			return false;
@@ -423,7 +429,7 @@ public static class Uia
 		foreach (var e in All(a_root, ControlType.Edit).Concat(All(a_root, ControlType.Document))) {
 			try {
 				// (under Wine as a property: asking for the pattern ends the program there, see Click)
-				var v = Wine.Here ? ControlOf(e.Current.NativeWindowHandle) == ControlType.Edit ? Native.FullText(e.Current.NativeWindowHandle) : e.GetCurrentPropertyValue(ValuePattern.ValueProperty) as string :
+				var v = Wine.Here ? ControlOf(HandleOf(e)) == ControlType.Edit ? Native.FullText(HandleOf(e)) : Ask(() => e.GetCurrentPropertyValue(ValuePattern.ValueProperty)) as string :
 					e.TryGetCurrentPattern(ValuePattern.Pattern, out var p) ? ((ValuePattern)p).Current.Value : null;
 				if (v is { Length: > 0 }) {
 					outList.Add(v);

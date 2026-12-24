@@ -79,7 +79,7 @@ public static class CheckList
 	// tick exactly the wanted rows; returns how many were toggled; fails when a row would not take its tick
 	public static int Set(RunContext a_ctx, AutomationElement a_listElement, Func<string, bool> a_want)
 	{
-		var hwnd = (nint)a_listElement.Current.NativeWindowHandle;
+		var hwnd = Uia.WindowOf(a_listElement);
 		if (hwnd == 0) {
 			throw new StepFailedException("the worldspace list has no window handle");
 		}

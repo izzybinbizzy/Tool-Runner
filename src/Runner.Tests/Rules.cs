@@ -1009,6 +1009,25 @@ public static partial class Program
 		}
 	}
 
+	// A question to another program's window that is never answered ends in time, the next one after it sooner, and a later one is heard again
+	static void T_AQuestionWithoutAnAnswerEndsInTime()
+	{
+		var wait = Wine.AnswerWait;
+		Wine.AnswerWait = TimeSpan.FromSeconds(3);
+		using var never = new ManualResetEventSlim();
+		try {
+			Equal(7, Wine.InTime(() => Wine.InTime(() => 7)), "an answer comes through, one asked inside another too");
+			Throws<InvalidOperationException>(() => Wine.InTime<int>(() => throw new InvalidOperationException("its own")), "a fault stays the fault it was");
+			var sw = Stopwatch.StartNew();
+			Check(Uia.Gone(Thrown<TimeoutException>(() => Wine.InTime(() => { never.Wait(); return 0; }), "no answer")), "read as a window that says nothing now");
+			Check(sw.Elapsed < TimeSpan.FromSeconds(10), $"it ended: {sw.Elapsed.TotalSeconds:0.0} s");
+			Equal(8, Wine.InTime(() => 8), "the next question is heard");
+		} finally {
+			never.Set();
+			Wine.AnswerWait = wait;
+		}
+	}
+
 	// A file another program still holds stops the delete of its folder, under Wine too, where Linux itself would take it without a word
 	static void T_AHeldFileStopsTheDeleteOfItsFolder()
 	{

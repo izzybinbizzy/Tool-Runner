@@ -38,7 +38,7 @@ public sealed class XLodGenStep : IStep
 				using var proc = a_ctx.Control.RunExecutable(a_s.Req("executable"), image, args, a_ctx.Cancel);
 				var main = StepKit.WaitWindow(a_ctx, image, t => t.Contains("LODGen", StringComparison.Ordinal), TimeSpan.FromMinutes(10), "xLODGen's window");
 				a_ctx.Activity(Key, "xLODGen is reading the load order");
-				var logBox = new LogBox((nint)main.Current.NativeWindowHandle, 4000);
+				var logBox = new LogBox(Uia.WindowOf(main), 4000);
 				var opts = Find(a_ctx, main, e => Uia.Name(e) == "LODGen Options" && Uia.Type(e) == ControlType.Window, TimeSpan.FromMinutes(15), "xLODGen's options",
 					proc, logBox, (clock, deadline));
 				var list = WorldspaceList(a_ctx, opts, TimeSpan.FromSeconds(30));
@@ -70,7 +70,7 @@ public sealed class XLodGenStep : IStep
 					return Waits.Poll.Wait;
 				}, a_every: TimeSpan.FromSeconds(5), a_clock: clock);
 				a_ctx.Log.Detail("xLODGen: LOD generation done");
-				Native.PostMessage((nint)main.Current.NativeWindowHandle, Native.WM_CLOSE, 0, 0);
+				Native.PostMessage(Uia.WindowOf(main), Native.WM_CLOSE, 0, 0);
 				StepKit.LetClose(a_ctx, Key, proc, TimeSpan.FromMinutes(2), "xLODGen");
 			} finally {
 				StepKit.CloseTool(a_ctx, image);
@@ -629,7 +629,7 @@ public abstract class DynDolodFamily : IStep
 				var main = StepKit.WaitWindow(a_ctx, image, t => Regex.IsMatch(t, "^" + Tool + @" \d"), TimeSpan.FromMinutes(5), Tool + "'s window");
 				a_ctx.Activity(Key, Tool + " is reading the load order");
 				var startedRun = false;
-				var logBox = new XLodGenStep.LogBox((nint)main.Current.NativeWindowHandle, 3000);
+				var logBox = new XLodGenStep.LogBox(Uia.WindowOf(main), 3000);
 				Waits.Tool(a_ctx, Key, proc, a_s.Deadline(120), () => {
 					foreach (var box in Uia.Boxes(StepKit.PidsOf(image)())) {
 						if (Regex.IsMatch(box.Text, @"Installation Error|\bError\b") && !box.Text.Contains("PBR textures detected", StringComparison.Ordinal)) {
