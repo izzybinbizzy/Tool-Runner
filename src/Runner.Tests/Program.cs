@@ -6507,6 +6507,7 @@ public static partial class Program
 	static void T_LeakGuardEndsAToolThatShowsOnThePlayersScreen()
 	{
 		var keep = HiddenDesktop.OnPlayersDesktop;
+		var end = HiddenDesktop.End;
 		HiddenDesktop.GuardPoll = TimeSpan.FromMilliseconds(100);
 		try {
 			// Windows' own ping, which opens no window of any kind: HiddenDesktop.Start gives a console program no console at
@@ -6531,7 +6532,19 @@ public static partial class Program
 				Check(p.HasExited, "a tool that showed on the player's screen was not ended");
 				Check(leaky.Leak?.Contains("player's screen", StringComparison.Ordinal) == true, "no reason given: " + leaky.Leak);
 			}
+			// an end that does not take is tried again
+			var tries = 0;
+			HiddenDesktop.End = (pid, at) => {
+				if (++tries > 2) {
+					end(pid, at);
+				}
+			};
+			using (var stubborn = new HiddenDesktop("Tool-Runner-test-c")) {
+				using var p = stubborn.Start(ping, Path.GetTempPath());
+				Check(p.WaitForExit(20_000), $"one that did not end at once was left on the player's screen ({tries} tries)");
+			}
 		} finally {
+			HiddenDesktop.End = end;
 			HiddenDesktop.OnPlayersDesktop = keep;
 			HiddenDesktop.GuardPoll = TimeSpan.FromMilliseconds(500);
 		}

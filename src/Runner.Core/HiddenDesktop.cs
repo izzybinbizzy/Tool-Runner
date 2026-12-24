@@ -87,6 +87,9 @@ public sealed partial class HiddenDesktop : IDisposable
 
 	public static Func<IReadOnlyCollection<int>, List<nint>> OnPlayersDesktop { get; set; } = a_pids => Native.TopWindowsOf(a_pids, true);
 
+	// the offline tests only: how a process of a leaked tool is ended
+	public static Action<int, DateTime> End { get; set; } = (a_pid, a_at) => Procs.KillTree(a_pid, a_at);
+
 	public static TimeSpan GuardPoll { get; set; } = TimeSpan.FromMilliseconds(500);
 
 	readonly CancellationTokenSource _stop = new();
@@ -109,10 +112,11 @@ public sealed partial class HiddenDesktop : IDisposable
 						if (shown.Count > 0) {
 							_leak = "a window of the tool opened on the player's screen (" + string.Join(", ", shown.Select(h => "'" + Native.WindowText(h) + "'")) + ") - the tool was ended";
 							// each by its number AND the start time read through its hold, children first
+							// (and looked for again as long as it is there: an end that did not take left it on the player's screen,
+							// with nobody watching it any more)
 							foreach (var (pid, at, _) in tree.AsEnumerable().Reverse()) {
-								Procs.KillTree(pid, at);
+								End(pid, at);
 							}
-							return;
 						}
 					} finally {
 						foreach (var (_, _, hold) in tree) {
