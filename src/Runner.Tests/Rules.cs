@@ -2422,7 +2422,8 @@ public static partial class Program
 					var beyond = Beyond();
 					var end = box.Document.Blocks.LastBlock.ContentEnd.GetCharacterRect(System.Windows.Documents.LogicalDirection.Backward).Right;
 					Check(RowsTall() < 2, $"one row for a line of {line.Length}");
-					Check(beyond > 300 && end - 500 < beyond && beyond < end - 500 + 420, $"as far as the line goes: {beyond:0} beyond the box, the line ends at {end:0}");
+					// (never short of the line's end; past it by the page's step, and where a letter counts as two by what it is drawn narrower than that)
+					Check(beyond > 300 && end - 500 < beyond && beyond < end * (line.Any(c => c >= '\u1100') ? 2 : 1) - 500 + 420, $"as far as the line goes: {beyond:0} beyond the box, the line ends at {end:0}");
 				}
 				box.FontSize = 24;
 				Check(RowsTall() < 2, "one row in a larger font");

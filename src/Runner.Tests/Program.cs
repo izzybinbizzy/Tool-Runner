@@ -5820,6 +5820,10 @@ public static partial class Program
 	// started itself (its number and start time on record) - never one the run has no record of
 	static void T_AGameEndedOverABoxTakesOnlyWhatTheRunStarted()
 	{
+		if (OnWine()) {
+			// (Wine's "start" is a program of its own that ends: what it started stands under no game there, and the stand-in cannot be made)
+			return;
+		}
 		using var f = new FakeMo2();
 		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
 		using var log = new RunLog(Path.Combine(f.Data, "end game log"));
@@ -7854,7 +7858,7 @@ public static partial class Program
 			f.Mod("Patcher");
 			f.Mod("Patch Output");
 			var program = Path.Combine(f.Mods, "Patcher", "Quick " + Guid.NewGuid().ToString("N")[..8] + ".exe");
-			File.Copy(Path.Combine(Environment.SystemDirectory, "where.exe"), program);
+			File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), program);
 			var made = Path.Combine(f.Overwrite, "MyPatch.esp");
 			void Run(string a_args)
 			{
@@ -7890,19 +7894,19 @@ public static partial class Program
 					ctx.Control.ReleaseOwned();
 				}
 			}
-			var said = Thrown<StepFailedException>(() => Run("no-such-program-" + Guid.NewGuid().ToString("N")), "an error").Message;
+			var said = Thrown<StepFailedException>(() => Run("/d /c exit 1"), "an error").Message;
 			Check(said.Contains("ended with the code 1", StringComparison.Ordinal), "a file written before an error is no output: " + said);
 			Check(!File.Exists(Path.Combine(f.Mods, "Patch Output", "MyPatch.esp")), "and never reaches the output mod");
 			Check(starts == 1 && printed.Contains("exit code 1", StringComparison.Ordinal), $"started once, what it printed kept with the run: {starts}, {printed}");
 			File.Delete(made);
-			Run("cmd.exe");
+			Run("/d /c echo all is well");
 			Check(File.Exists(Path.Combine(f.Mods, "Patch Output", "MyPatch.esp")), "one that ended well is taken");
-			Check(starts == 2 && printed.Contains("cmd.exe", StringComparison.OrdinalIgnoreCase), "and started once too");
+			Check(starts == 2 && printed.Contains("all is well", StringComparison.Ordinal), "and started once too");
 			Equal(0, Directory.GetFiles(AddOnStep.WorkDir).Length, "nothing of either start is left behind");
 			// a Stop before Mod Organizer came to start it: the command file is gone, so a start that comes after starts nothing
 			File.Delete(made);
 			stop = new CancellationTokenSource();
-			Thrown<OperationCanceledException>(() => Run("cmd.exe"), "a Stop while the start was on its way");
+			Thrown<OperationCanceledException>(() => Run("/d /c echo all is well"), "a Stop while the start was on its way");
 			Check(late != "" && !File.Exists(late), "the command file is gone: " + late);
 			using (var p = Process.Start(new ProcessStartInfo("cmd.exe", "/c " + late) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true })!) {
 				p.WaitForExit();
@@ -11742,43 +11746,32 @@ public static partial class Program
 				File.WriteAllText(Path.Combine(f.ProfileDir, "settings.ini"), "[General]\r\nLocalSaves=true\r\n");
 				var saves = Path.Combine(f.ProfileDir, "saves");
 				Directory.CreateDirectory(saves);
-				var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-				probe.Start();
-				var port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
-				probe.Stop();
-				using var http = new System.Net.HttpListener();
-				http.Prefixes.Add($"http://localhost:{port}/");
-				http.Start();
+				using var http = new SmallServer();
 				var asked = new List<string>();
 				var open = false;
-				var serve = Task.Run(() => {
-					while (http.IsListening) {
-						System.Net.HttpListenerContext c;
-						try {
-							c = http.GetContext();
-						} catch (Exception e) when (e is System.Net.HttpListenerException or ObjectDisposedException or InvalidOperationException) {
-							return;
-						}
-						var what = c.Request.Url!.AbsolutePath.Split('/')[^1];
-						lock (asked) {
-							asked.Add(what);
-						}
-						if (what == "papyrus") {
-							open = works;
-						} else if (what == "game" && open) {
-							File.WriteAllText(Path.Combine(saves, "Made.ess"), "a save");
-							File.WriteAllText(Path.Combine(saves, "Made.skse"), "its co-save");
-						}
-						var bytes = Encoding.UTF8.GetBytes("""{"result":{"called":true,"returned":null}}""");
-						c.Response.ContentType = "application/json";
-						c.Response.OutputStream.Write(bytes);
-						c.Response.Close();
+				_ = http.Serve((path, _) => {
+					var what = path.Split('/')[^1];
+					lock (asked) {
+						asked.Add(what);
 					}
+					if (what == "papyrus") {
+						open = works;
+					} else if (what == "game" && open) {
+						File.WriteAllText(Path.Combine(saves, "Made.ess"), "a save");
+						File.WriteAllText(Path.Combine(saves, "Made.skse"), "its co-save");
+					}
+					return """{"result":{"called":true,"returned":null}}""";
 				});
 				var setup = f.WriteSetup(("cleansave", new JsonObject()));
 				setup.Root["forceSave"] = force;
 				setup.Save();
-				var ctx = StepContext(f, "cleansave", new DevBench($"http://localhost:{port}/api/tool/"));
+				var ctx = StepContext(f, "cleansave", new DevBench($"http://127.0.0.1:{http.Port}/api/tool/"));
+				// (the game stands by, as one with its saving blocked does: one that is gone is said as gone)
+				var exe = Path.Combine(f.Root, InGame.GameImage);
+				File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), exe);
+				using var game = Process.Start(new ProcessStartInfo(exe, "-n 120 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
+				using var end = new StandIn(game);
+				ctx.Control.Started.Add(game.Id);
 				try {
 					if (works) {
 						InGame.SaveAndQuit(ctx, "Made");
@@ -11788,8 +11781,6 @@ public static partial class Program
 					}
 				} finally {
 					ctx.Log.Dispose();
-					http.Stop();
-					serve.Wait(TimeSpan.FromSeconds(5));
 				}
 				lock (asked) {
 					Equal(force ? "game,papyrus,game" : "game", string.Join(",", asked), $"asked to force {force}: saving is switched back on only then, and the save asked for once more");
@@ -12916,7 +12907,7 @@ public static partial class Program
 	static void CompanionRefreshGivenUp(string a_entry)
 	{
 		var python = PythonExe();
-		Check(python != null, "the companion's own code is checked in Python: install Python (or name it in ToolRunnerPython) to run this test");
+		Check(python != null || OnWine(), "the companion's own code is checked in Python: install Python (or name it in ToolRunnerPython) to run this test");
 		if (python == null) {
 			return;
 		}
@@ -12925,7 +12916,7 @@ public static partial class Program
 		try {
 			File.WriteAllText(Path.Combine(dir, "menu.py"), a_entry);
 			File.WriteAllText(Path.Combine(dir, "harness.py"), """
-				import json, os, sys, types
+				import json, os, sys, time, types
 				src, base = sys.argv[1], sys.argv[2]
 				class Any:
 				    def __init__(self, *a, **k): pass
@@ -12956,7 +12947,7 @@ public static partial class Program
 				ns = {"__name__": "menu"}
 				exec(compile(open(src, encoding="utf-8").read(), src, "exec"), ns)
 				clock = [1000.0]
-				ns["time"] = types.SimpleNamespace(monotonic=lambda: clock[0])
+				ns["time"] = types.SimpleNamespace(monotonic=lambda: clock[0], time=time.time)
 				class Org:
 				    def __init__(self): self.later, self.refreshes = [], 0
 				    def pluginDataPath(self): return base
@@ -14330,7 +14321,8 @@ public static partial class Program
 	{
 		var exe = Path.Combine(AppContext.BaseDirectory, "Tool Runner.exe");
 		Check(File.Exists(exe), "the program stands beside its tests");
-		var dir = Path.Combine(Path.GetTempPath(), "Tool Runner tests", "answers " + Guid.NewGuid().ToString("N")[..8]);
+		// (Wine's cmd keeps what goes through a "|" in a file in the temporary folder and loses it where that has a space in its path)
+		var dir = Path.Combine(Path.GetTempPath(), OnWine() ? "ToolRunnerTests" : "Tool Runner tests", "answers-" + Guid.NewGuid().ToString("N")[..8]);
 		Directory.CreateDirectory(dir);
 		// The program started here takes the tests' own data folder beside it, never the player's in Windows' app-data folder:
 		// a program that stands in the temporary folder keeps its data there instead, so the temporary folder it is given is
@@ -17427,7 +17419,8 @@ public static partial class Program
 		System.IO.FileSystemAclExtensions.SetAccessControl(locked, acl);
 		try {
 			var withLocked = AddOns.Find(mo2, ProfileOf(f));
-			Check(withLocked.Count == 2 && withLocked.Any(x => x.AddOn?.Name == "My Patcher") &&
+			// (Wine lists a folder for its owner whatever its rights say)
+			Check(OnWine() && withLocked.Count == 1 || withLocked.Count == 2 && withLocked.Any(x => x.AddOn?.Name == "My Patcher") &&
 			      withLocked.Any(x => Files.SamePath(x.File, locked.FullName) && x.Problems.Single().StartsWith("its add-on folder could not be read", StringComparison.Ordinal)),
 				"one folder that does not list is named, the rest still found: " + string.Join("; ", withLocked.Select(x => x.File + " " + string.Join(",", x.Problems))));
 		} finally {
