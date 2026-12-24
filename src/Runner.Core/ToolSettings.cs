@@ -722,7 +722,7 @@ public static partial class ToolSettings
 
 	// Mod Organizer shows this setup's profile (it keeps the one it shows in its ini; one open on another profile would start the
 	// tool in that profile's virtual folder - the companion checks the same itself, by its answer)
-	static bool ShowsThisProfile(Setup a_setup, Mo2Instance a_mo2) => a_mo2.SelectedProfile.Equals(a_setup.Profile, StringComparison.OrdinalIgnoreCase);
+	static bool ShowsThisProfile(Setup a_setup, Mo2Instance a_mo2) => a_mo2.SelectedProfile.Equals(a_setup.Profile, StringComparison.OrdinalIgnoreCase) && !Mo2Control.ShowsAnotherInstance(a_mo2);
 
 	// nothing in the profile has to change to open the tool: it is in no switched-off mod, no earlier tool's output is to be
 	// switched on for it, and no earlier Learn left one on

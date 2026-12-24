@@ -1812,4 +1812,41 @@ public static partial class Program
 			(Mo2Control.BusyWait, Mo2Control.Poll, Mo2Control.OrphanProbe) = (wasWait, wasPoll, null);
 		}
 	}
+
+	// one the player opened between a close and the next start is waited for, never given the run's tool
+	static void T_ATheirsOpenedBeforeAStartIsNotUsed() => FastReady(() => {
+		using var f = new FakeMo2();
+		var (theirs, own, said) = (3, false, new List<string>());
+		Mo2Control Make(bool a_allow) => new(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
+			RunningProbe = () => own || theirs > 0, LeftoverProbe = () => [], ReadyProbe = () => new(true, true, TimeSpan.Zero, null), AllowCloseTheirs = a_allow,
+			TheirsProbe = () => theirs > 0 && theirs-- > 0 ? [4242] : [], WaitingForPlayer = said.Add,
+			Launch = (_, _) => {
+				Equal(0, theirs, "started once theirs was closed");
+				own = true;
+				return 1;
+			},
+		};
+		Make(false).Start(default);
+		Check(own && said.Count == 2 && said[0].Contains("close the Mod Organizer you opened", StringComparison.Ordinal) && said[1] == "", "asked for, then its own: " + string.Join(" | ", said));
+		// a tool the player opens from the tools box goes through the one that is open, as before
+		(theirs, own) = (3, false);
+		Make(true).Start(default);
+		Check(!own, "the open one is used");
+	});
+
+	// a Mod Organizer open on another of its instances does not show this setup's profile
+	static void T_AnOpenMo2OfAnotherInstanceIsToldApart()
+	{
+		using var f = new FakeMo2();
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		Check(!Mo2Control.ShowsAnotherInstance(mo2), "no log: not known");
+		var log = Path.Combine(f.Instance, "logs", "mo_interface.log");
+		Directory.CreateDirectory(Path.GetDirectoryName(log)!);
+		using (var held = new FileStream(log, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) {
+			held.WriteByte(1);
+			held.Flush();
+			Check(!Mo2Control.ShowsAnotherInstance(mo2), "it writes this one's log: it shows this one");
+		}
+		Check(Mo2Control.ShowsAnotherInstance(mo2), "nobody does: it shows another");
+	}
 }

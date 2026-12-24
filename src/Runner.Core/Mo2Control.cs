@@ -192,6 +192,20 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		return outList;
 	}
 
+	// Is the Mod Organizer that is open on another of its instances? Several global instances share one program, so its path does
+	// not tell them apart, nor does its window; but it keeps the log of the instance it shows open for writing, and lets go of
+	// it when it changes to another (its source, 2.5.2: MOApplication::setup). Not known (no log yet): no
+	public static bool ShowsAnotherInstance(Mo2Instance a_mo2)
+	{
+		var log = Path.Combine(Path.GetDirectoryName(a_mo2.IniPath)!, "logs", "mo_interface.log");
+		try {
+			using var free = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.Read);
+			return true;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return false;
+		}
+	}
+
 	// what runs under Mod Organizer that this run did not start (the player's own xEdit, BodySlide, a second tool): MO2 is never
 	// closed under it - MO2 answers "programs are still running" by ending them. a_windowed: only those with a window open
 	public List<(int Pid, string Image)> ForeignChildren(bool a_windowed)
@@ -521,6 +535,11 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			} else {
 				HeldOpen = false;
 			}
+		}
+		// One the player opened since the last close: it shows the profile, and with several instances the instance, they opened it
+		// on, and takes over whatever is asked of it whatever the request names. The tool would run on that one's lists
+		if (!HeldOpen && !AllowCloseTheirs && (RunningProbe == null || TheirsProbe != null) && Running) {
+			WaitForTheirs(a_ct);
 		}
 		if (!Running) {
 			WaitForLeftovers(a_ct);
