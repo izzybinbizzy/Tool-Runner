@@ -75,6 +75,9 @@ proton_of() {
 	return 1
 }
 
+# a folder Wine made its own? (it writes the registry files of a new one late, some time after its Windows folder)
+wine_made() { [ -f "$1/system.reg" ] || [ -d "$1/drive_c/windows" ]; }
+
 # was Mod Organizer ever run in this prefix? (its own entry among the user's settings, or its program somewhere near the top)
 knows_mo2() {
 	grep -qsi 'Mod Organizer Team' "$1/user.reg" && return 0
@@ -184,7 +187,7 @@ from_named() {
 		printf 'proton\t%s\t%s\tTOOL_RUNNER_PREFIX\n' "$at" "$by"
 	else
 		by=${by:-$(command -v wine)}
-		[ -f "$at/system.reg" ] && [ -x "$by" ] || { tell "TOOL_RUNNER_PREFIX names no Wine prefix that can be used: $at"; exit 1; }
+		wine_made "$at" && [ -x "$by" ] || { tell "TOOL_RUNNER_PREFIX names no Wine prefix that can be used: $at"; exit 1; }
 		printf 'wine\t%s\t%s\tTOOL_RUNNER_PREFIX\n' "$at" "$by"
 	fi
 }
@@ -197,7 +200,7 @@ holds() {
 	IFS=$'\t' read -r kind at by _ <<<"$1"
 	case $kind in
 		proton) [ -d "$at/pfx" ] && [ -x "$by/proton" ] ;;
-		wine) [ -f "$at/system.reg" ] && [ -x "$by" ] ;;
+		wine) wine_made "$at" && [ -x "$by" ] ;;
 		*) return 1 ;;
 	esac
 }

@@ -95,7 +95,10 @@ check "the open one before all" "$work/runner/bin/wine $work/open prefix" "$(sta
 kill $open; wait $open 2>/dev/null
 E=("TOOL_RUNNER_PREFIX=$work/open prefix" "TOOL_RUNNER_WINE=$work/runner/bin/wine"); check "one named" "$work/open prefix" "$(start | sed 's/.*|prefix=\([^|]*\)|.*/\1/')"
 E=("TOOL_RUNNER_PREFIX=$H/Games/Heroic/Prefixes/Skyrim/pfx"); check "a Proton one named by its pfx" "$H/Games/Heroic/Prefixes/Skyrim" "$(start | sed 's/.*|data=\([^|]*\)|.*/\1/')"
-E=("TOOL_RUNNER_PREFIX=$work/none"); check "one that is none" "" "$(start)"; E=()
+E=("TOOL_RUNNER_PREFIX=$work/none"); check "one that is none" "" "$(start)"
+# (Wine writes a new prefix's registry files late: until then its Windows folder says what it is)
+mkdir -p "$work/new prefix/drive_c/windows"
+E=("TOOL_RUNNER_PREFIX=$work/new prefix" "TOOL_RUNNER_WINE=$work/runner/bin/wine"); check "one made a moment ago" "$work/new prefix" "$(start | sed 's/.*|prefix=\([^|]*\)|.*/\1/')"; E=()
 
 # ---- the menu
 start --menu; entry="$H/.local/share/applications/tool-runner.desktop"
