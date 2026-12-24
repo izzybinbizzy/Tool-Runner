@@ -6,7 +6,7 @@ Runs the generators of a Mod Organizer 2 setup for Skyrim Special Edition / Anni
 
 Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLODGen with ACMOS roads, the grass cache, TreeLODGen, TexGen, DynDOLOD or AnvilLOD, Pandora or Nemesis, and a final save at the end.
 
-- **Download:** the Nexus page (the zip holds the program, its readme, its changelog and the licence).
+- **Download:** the Nexus page (the zip holds the program, its fonts, its readme, its changelog and the licence).
 - **The full guide:** [the wiki](https://github.com/izzybinbizzy/Tool-Runner/wiki).
 
 ## What it does
@@ -53,10 +53,10 @@ Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLO
 
 ## Requirements
 
-- Windows 10 or 11
+- Windows 10 or 11, or Linux with Mod Organizer running under Proton or Wine ([below](#linux))
 - Skyrim SE / AE (Steam or GOG); not Skyrim VR
 - Mod Organizer 2.5
-- [.NET Desktop Runtime 10](https://dotnet.microsoft.com/download/dotnet/10.0)
+- [.NET Desktop Runtime 10](https://dotnet.microsoft.com/download/dotnet/10.0) (the download for Linux has it inside)
 - SKSE, for the steps that start the game
 - Each tool to run, in Mod Organizer's Executables list
 - Optional: [DevBench](https://www.nexusmods.com/skyrimspecialedition/mods/181326), so the in-game steps run by themselves
@@ -69,7 +69,30 @@ Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLO
 4. **Tools** (on the left): **Set it up** beside each tool, or **Set up each in turn**.
 5. **Check** (F5), **Dry run** (Ctrl+D), then **Start** (Ctrl+Enter).
 
+## Linux
+
+Mod Organizer and its tools run on Linux under Proton or Wine, in a folder of their own (a prefix). Tool Runner works from inside the same one. The download for Linux has a starter that finds it.
+
+1. Unpack the zip for Linux outside the game folder and outside the prefix.
+2. Start `./tool-runner.sh`. It takes the prefix Mod Organizer runs in now, or the one Steam, Heroic, Lutris, Bottles or plain Wine keeps for it. With several it asks once.
+3. Go on with step 3 of the quick start. Folders of Linux stand under the drive `Z:`.
+
+| | |
+|---|---|
+| `./tool-runner.sh --where` | shows what it would start with, and what else it found |
+| `./tool-runner.sh --choose` | asks again which prefix to use |
+| `./tool-runner.sh --menu` | puts it into the desktop's menu (`--menu-off` takes it out) |
+| `./tool-runner.sh run --setup <file>` | any command of the list below |
+
+`TOOL_RUNNER_PREFIX` and `TOOL_RUNNER_WINE` name the prefix and the Proton or Wine by hand.
+
+Where Steam, Bottles, Lutris or Heroic is a Flatpak app, it is started by way of that app (Flatpak 1.12 or newer), with Mod Organizer closed. It needs the Mod Organizer for Windows. A Mod Organizer made for Linux itself (Fluorine Manager) keeps its own window and folders outside the prefix, and is not supported.
+
+Tested under Wine 9 with the offline tests and with stand-ins for the tools. The tools and the game through Proton are not tested yet.
+
 ## Command line
+
+`--setup <file>` takes a setup by its name (`--setup "My Setup"`) or by its file.
 
 ```
 "Tool Runner.exe" run --setup <file> [--only <step> | --from <step> | --until <step>]
@@ -105,8 +128,9 @@ dotnet run --project src/Runner.Tests -c Release
 - `src/Runner.Core` - the engine: setups, the run and its record, the steps, Mod Organizer and the game (no window).
 - `src/Runner.App` - the window and the command line (`Tool Runner.exe`).
 - `src/Runner.Tests` - the offline tests, against a fake Mod Organizer folder in a scratch directory, with no MO2 and no game needed.
+- `src/AddOn.Tests` - the same for the entry it can add to Mod Organizer's Tools menu (`python src/AddOn.Tests/test_plugin.py`, any Python 3.10 or newer).
 
-The release is one framework-dependent, single-file exe: `dotnet publish src/Runner.App -c Release`.
+The release is one framework-dependent, single-file exe and the `Fonts` folder beside it (the fonts Settings offers, each with its licence): `dotnet publish src/Runner.App -c Release`.
 
 ## Credits
 

@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.IO.Enumeration;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace ToolRunner;
 
@@ -47,6 +49,12 @@ public static partial class Files
 			using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough)) {
 				fs.Write(a_bytes);
 				fs.Flush(true);
+			}
+			// never on the word of the write alone: .NET takes one that stored less than it was given for a whole one, and a drive
+			// that ran full can answer so (not Windows' own disks; a network drive, Wine). A run's record cut at 4096 bytes was
+			// swapped in for the whole one, and nothing could be put back from it
+			if (new FileInfo(tmp).Length is var stored && stored != a_bytes.Length) {
+				throw new IOException($"{Path.GetFileName(a_path)} could not be written whole ({stored} of {a_bytes.Length} bytes) - is the disk full?");
 			}
 			Swap(tmp, a_path);
 		} catch {
@@ -193,12 +201,52 @@ public static partial class Files
 	// a text's bytes for a file, with the mark its encoding writes (UTF-16 and UTF-8-with-mark files keep theirs)
 	public static byte[] EncodeText(string a_text, Encoding a_encoding) => [.. a_encoding.GetPreamble(), .. a_encoding.GetBytes(a_text)];
 
-	public static void Move(string a_src, string a_dst, bool a_overwrite = false) => Retry(() => File.Move(a_src, a_dst, a_overwrite));
+	public static void Move(string a_src, string a_dst, bool a_overwrite = false) => Retry(() => Over(a_dst, a_overwrite, () => {
+		if (IsFileLink(a_src) && (a_overwrite || !File.Exists(a_dst))) {
+			LinkMoved(a_src, a_dst);
+			return;
+		}
+		File.Move(a_src, a_dst, a_overwrite);
+	}));
 
-	public static void Copy(string a_src, string a_dst, bool a_overwrite = false) => Retry(() => File.Copy(a_src, a_dst, a_overwrite));
+	// ---- links under Wine
+	// Wine takes a link for what it points at, whatever is asked (Wine 9 to 11.23): a folder deleted with a link in it took the
+	// folder behind the link with it, a deleted link the file behind it, and a moved one moved that away. Linux players keep big
+	// outputs on other disks that way. So whatever could meet a link is done there by Linux itself, which never goes through one
 
+	// a file that is a link to another (told under Wine alone, which shows it as a plain one: the file it opens is another)
+	static bool IsFileLink(string a_file)
+	{
+		if (!Wine.Here || Path.GetDirectoryName(Path.GetFullPath(a_file)) is not { } dir || FinalPath(a_file) is not { } there || FinalPath(dir) is not { } folder) {
+			return false;
+		}
+		return !there.Equals(Path.Combine(folder, Path.GetFileName(a_file)), StringComparison.OrdinalIgnoreCase);
+	}
+
+	// a link put at another place, still pointing where it did (a link can be written as seen from where it stands)
+	static void LinkMoved(string a_link, string a_to)
+	{
+		Wine.Sh("to=$(readlink -f -- \"$1\") && ln -sfT -- \"$to\" \"$2\" && rm -- \"$1\"", a_link, a_to);
+	}
+
+	public static void Copy(string a_src, string a_dst, bool a_overwrite = false) => Retry(() => Over(a_dst, a_overwrite, () => File.Copy(a_src, a_dst, a_overwrite)));
+
+	// a file marked read-only that is to be replaced is ours to replace: Windows refuses until the mark is off
+	static void Over(string a_dst, bool a_overwrite, Action a_put)
+	{
+		try {
+			a_put();
+		} catch (UnauthorizedAccessException) when (a_overwrite && File.Exists(a_dst) && File.GetAttributes(a_dst).HasFlag(FileAttributes.ReadOnly)) {
+			File.SetAttributes(a_dst, FileAttributes.Normal);
+			a_put();
+		}
+	}
 	// a file that is not there is deleted already; one marked read-only is ours to delete all the same
 	public static void Delete(string a_path) => Retry(() => {
+		if (IsFileLink(a_path)) {
+			Wine.Sh("rm -f -- \"$1\"", a_path);
+			return;
+		}
 		try {
 			File.Delete(a_path);
 		} catch (UnauthorizedAccessException) when (File.Exists(a_path) && File.GetAttributes(a_path).HasFlag(FileAttributes.ReadOnly)) {
@@ -216,10 +264,20 @@ public static partial class Files
 		}
 	}
 
-	// a folder and everything in it; read-only files inside (a tool's output often has them) do not stop it
+	// a folder and everything in it; read-only files and folders inside (a tool's output often has them) do not stop it. A
+	// folder Windows refuses to remove comes as an IOException with no number of Windows' own in it (.NET's
+	// RemoveDirectoryInternal), a file as an UnauthorizedAccessException: both are looked at
 	public static void DeleteDir(string a_dir) => Retry(() => {
 		if (!Directory.Exists(a_dir)) {
 			return;
+		}
+		if (Wine.Here) {
+			// Linux takes the links out alone, where Wine would empty what they point at. The rest goes Windows' way below: Linux deletes
+			// a file another program still holds without a word, and a tool that is still at work would not be noticed
+			Wine.Sh("if [ -L \"$1\" ]; then rm -f -- \"$1\"; else find \"$1\" -type l -delete; fi", a_dir);
+			if (!Directory.Exists(a_dir)) {
+				return;
+			}
 		}
 		// a folder that is itself a link goes as the link: what it points at is never touched
 		if (IsLink(a_dir)) {
@@ -233,13 +291,27 @@ public static partial class Files
 				Directory.Delete(link);
 			}
 			Directory.Delete(a_dir, true);
-		} catch (UnauthorizedAccessException) {
-			foreach (var f in Under(a_dir).Where(f => f.IsReadOnly)) {
-				f.IsReadOnly = false;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// (nothing in it is marked read-only: the refusal stands as it was, and Retry says whether it is tried again)
+			if (!MarksOff(a_dir)) {
+				throw;
 			}
 			Directory.Delete(a_dir, true);
 		}
 	});
+
+	// the read-only mark taken off a folder and everything in it (never through a link); false when nothing carried one
+	static bool MarksOff(string a_dir)
+	{
+		var marked = new FileSystemEnumerable<string>(a_dir, (ref FileSystemEntry a_e) => a_e.ToFullPath(), Whole) {
+			ShouldIncludePredicate = (ref FileSystemEntry a_e) => (a_e.Attributes & FileAttributes.ReadOnly) != 0 && (a_e.Attributes & FileAttributes.ReparsePoint) == 0,
+			ShouldRecursePredicate = (ref FileSystemEntry a_e) => (a_e.Attributes & FileAttributes.ReparsePoint) == 0,
+		}.Append(a_dir).Where(p => File.GetAttributes(p).HasFlag(FileAttributes.ReadOnly)).ToList();
+		foreach (var p in marked) {
+			File.SetAttributes(p, File.GetAttributes(p) & ~FileAttributes.ReadOnly);
+		}
+		return marked.Count > 0;
+	}
 
 	static readonly EnumerationOptions Whole = new() { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false };
 
@@ -277,6 +349,47 @@ public static partial class Files
 		return n;
 	}
 
+	// Where the game keeps its own kinds of files: a mod's meshes and textures are most of a big modlist's hundreds of thousands
+	// of files, and no program is ever in there
+	static readonly HashSet<string> s_gameFolders = new(StringComparer.OrdinalIgnoreCase) {
+		"meshes", "textures", "sound", "music", "scripts", "source", "seq", "interface", "strings", "video", "lodsettings", "grass", "shadersfx", "facegen", "materials", "dialogueviews",
+	};
+
+	// The files of these names under a folder, down to so many folders deep, the game's own folders passed over. a_list: the
+	// folder is a list of mods (or of programs), whose own names say nothing: one called "Textures" is looked into
+	public static IEnumerable<string> Named(string a_dir, IEnumerable<string> a_names, int a_deep, bool a_list)
+	{
+		var names = new HashSet<string>(a_names, StringComparer.OrdinalIgnoreCase).GetAlternateLookup<ReadOnlySpan<char>>();
+		var folders = s_gameFolders.GetAlternateLookup<ReadOnlySpan<char>>();
+		return new System.IO.Enumeration.FileSystemEnumerable<string>(a_dir, (ref e) => e.ToFullPath(),
+			new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = a_deep, IgnoreInaccessible = true }) {
+			ShouldIncludePredicate = (ref e) => !e.IsDirectory && names.Contains(e.FileName),
+			ShouldRecursePredicate = (ref e) => a_list && e.Directory.Length == e.RootDirectory.Length || !folders.Contains(e.FileName),
+		};
+	}
+
+	// What a write of this program's left half done beside its file when the power or the process went in the middle of it
+	// (WriteAtomic's own name for it: ".<file>.<process>.<count>.tmp"). Never one this process wrote, which it may be at now: told
+	// by its number and its time, as Windows gives a number out again once its process has ended
+	public static void DropHalfWritten(string a_dir)
+	{
+		if (!Directory.Exists(a_dir)) {
+			return;
+		}
+		foreach (var f in Directory.EnumerateFiles(a_dir).ToList()) {
+			if (HalfWritten().Match(Path.GetFileName(f)) is { Success: true } m &&
+			    (m.Groups[1].Value != Environment.ProcessId.ToString(CultureInfo.InvariantCulture) || File.GetLastWriteTimeUtc(f) < s_began)) {
+				TryDelete(f);
+			}
+		}
+	}
+
+	// (every write of this process comes after this: it is set before the first of them)
+	static readonly DateTime s_began = DateTime.UtcNow.AddSeconds(-1);
+
+	[GeneratedRegex(@"^\..+\.(\d+)\.\d+\.tmp$")]
+	private static partial Regex HalfWritten();
+
 	public static long SizeOf(string a_dir)
 	{
 		if (!Directory.Exists(a_dir)) {
@@ -289,13 +402,15 @@ public static partial class Files
 		return sum;
 	}
 
+	// when a file under a folder was last written (never: DateTime.MinValue). Mod Organizer's own record of a mod is no file of
+	// a tool's: rewritten while a tool runs, it read as that tool's output
 	public static DateTime NewestWrite(string a_dir)
 	{
 		if (!Directory.Exists(a_dir)) {
 			return DateTime.MinValue;
 		}
 		var newest = DateTime.MinValue;
-		foreach (var written in Under<DateTime>(a_dir, (ref FileSystemEntry a_e) => a_e.LastWriteTimeUtc.UtcDateTime)) {
+		foreach (var written in Under<DateTime>(a_dir, (ref FileSystemEntry a_e) => a_e.FileName.Equals("meta.ini", StringComparison.OrdinalIgnoreCase) ? DateTime.MinValue : a_e.LastWriteTimeUtc.UtcDateTime)) {
 			if (written > newest) {
 				newest = written;
 			}
@@ -339,6 +454,51 @@ public static partial class Files
 		}
 	}
 
+	// this user's own number on this PC (the last part of the security id Windows knows the user by)
+	public static string UserNumber
+	{
+		get {
+			using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+			return me.User?.Value.Split('-')[^1] ?? "0";
+		}
+	}
+
+	// a folder that is there and belongs to another user of this PC - neither to this one nor to Windows or its administrators.
+	// One whose owner Windows will not say is taken for another's
+	public static bool IsSomeoneElses(string a_dir)
+	{
+		if (!Directory.Exists(a_dir)) {
+			return false;
+		}
+		try {
+			using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+			return new DirectoryInfo(a_dir).GetAccessControl(System.Security.AccessControl.AccessControlSections.Owner).GetOwner(typeof(System.Security.Principal.SecurityIdentifier)) is not
+				System.Security.Principal.SecurityIdentifier owner || !(owner == me.User || owner.IsWellKnown(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid) ||
+				owner.IsWellKnown(System.Security.Principal.WellKnownSidType.LocalSystemSid));
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException) {
+			return true;
+		}
+	}
+
+	[LibraryImport("kernel32.dll", EntryPoint = "GetShortPathNameW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+	private static partial uint GetShortPathName(string a_long, [Out] char[] a_short, uint a_room);
+
+	// the short name Windows keeps beside a long path ("C:\Users\SOMEON~1"); null when it keeps none, or the path is not there
+	public static string? ShortPath(string a_path)
+	{
+		var room = new char[1024];
+		var n = GetShortPathName(a_path, room, (uint)room.Length);
+		return n > 0 && n < room.Length && new string(room, 0, (int)n) is var s && !s.Equals(a_path, StringComparison.OrdinalIgnoreCase) ? s : null;
+	}
+
+	// A program's path as a command file can hold it. Windows' command processor is told to read the file as UTF-8; Wine's reads it
+	// in the old code page whatever it is told, and finds no program behind a letter that one lacks. The short names of the
+	// folders are plain there. (The program's own name stays where it is plain: it is known by it once it runs)
+	public static string ForCommandFile(string a_exe) =>
+		!Wine.Here || a_exe.All(char.IsAscii) ? a_exe :
+		Path.GetFileName(a_exe).All(char.IsAscii) && Path.GetDirectoryName(a_exe) is { } dir && ShortPath(dir) is { } plain ? Path.Combine(plain, Path.GetFileName(a_exe)) :
+		ShortPath(a_exe) ?? a_exe;
+
 	// a folder that is a link to another folder (a junction, a symbolic link)
 	public static bool IsLink(string a_dir) => new DirectoryInfo(a_dir).Attributes.HasFlag(FileAttributes.ReparsePoint);
 
@@ -349,6 +509,10 @@ public static partial class Files
 	{
 		if (Directory.Exists(a_target) || File.Exists(a_target)) {
 			throw new IOException($"{a_link} is a link to another folder and {a_target} is there already - not moved; move or remove the link by hand");
+		}
+		if (Wine.Here) {
+			LinkMoved(a_link, a_target);
+			return;
 		}
 		try {
 			Retry(() => Directory.Move(a_link, a_target), true);
@@ -379,6 +543,11 @@ public static partial class Files
 				return;
 			} catch (IOException e) when ((e.HResult & 0xFFFF) == NotSameDevice && Directory.Exists(a_src) && !Directory.Exists(a_dst)) {
 			}
+		}
+		if (Wine.Here && !Directory.Exists(a_dst)) {
+			// (to another disk, the links in it as they are)
+			Wine.Sh("mv -- \"$1\" \"$2\"", a_src, a_dst);
+			return;
 		}
 		MoveContents(a_src, a_dst);
 		DeleteDir(a_src);
@@ -521,6 +690,12 @@ public static partial class Files
 		var r = Path.GetFullPath(a_root).TrimEnd('\\') + "\\";
 		return p.StartsWith(r, StringComparison.OrdinalIgnoreCase);
 	}
+
+	// The same file or folder, however each path leads to it (a junction, a link, a SUBST drive letter). Windows names a running
+	// program by the path it was started with: a Mod Organizer opened from its real folder was "another" one to a setup that
+	// reaches it through a link, and every start was refused for it
+	public static bool SamePlace(string a_a, string a_b) =>
+		SamePath(a_a, a_b) || FinalPath(a_a) is { } a && FinalPath(a_b) is { } b && SamePath(a, b);
 
 	public static bool SamePath(string a_a, string a_b) =>
 		!string.IsNullOrWhiteSpace(a_a) && !string.IsNullOrWhiteSpace(a_b) &&

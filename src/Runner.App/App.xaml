@@ -22,7 +22,7 @@
       <Color x:Key="TextColor">#1B2430</Color>
       <Color x:Key="MutedColor">#566373</Color>
       <Color x:Key="GoodColor">#18794A</Color>
-      <Color x:Key="BadColor">#C2362B</Color>
+      <Color x:Key="BadColor">#BE352A</Color>
       <Color x:Key="WarnColor">#8F5A00</Color>
       <Color x:Key="OnAccentColor">#FFFFFF</Color>
       <Color x:Key="HoverFillColor">#DCE8F7</Color>
@@ -181,7 +181,8 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="CheckBox">
-              <StackPanel Orientation="Horizontal" Background="Transparent">
+              <!-- as tall as a pointer needs to hit it without aiming, whatever its text -->
+              <StackPanel Orientation="Horizontal" Background="Transparent" MinHeight="24">
                 <Grid Width="18" Height="18" VerticalAlignment="Center">
                   <Border x:Name="box" CornerRadius="{DynamicResource CheckBoxCorner}" BorderThickness="1.5" BorderBrush="{DynamicResource AccentDim}" Background="{DynamicResource Panel2}"/>
                   <Path x:Name="tick" Data="M 4,9 L 7.5,12.5 L 14,5.5" Stroke="{DynamicResource OnAccent}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"

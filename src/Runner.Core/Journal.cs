@@ -98,6 +98,8 @@ public sealed class KeptFile
 {
 	public string Path { get; set; } = "";
 	public string? Backup { get; set; }
+	// the player had it marked read-only (a settings file locked against its own tool): it goes back so
+	public bool ReadOnly { get; set; }
 	public bool Done { get; set; }
 	// changed in place for good (no park record covers it): an undo puts this file back on its own
 	public bool Settled { get; set; }
@@ -143,6 +145,10 @@ public sealed class Journal
 	// the run switches it back on at the step's place (OldOutput), and Done once it has; a put-back switches the ones that
 	// were carried out on like what the run built, and leaves the others as the profile had them before the run
 	public List<OldUse> UsedOld { get; set; } = [];
+	// The setup's commands after a run, for as long as a command before it has run and they have not: they give back what it
+	// took. A run that was cut off leaves them here, and its put-back names them. (Named, never run by it: one of them may
+	// just as well switch the PC off)
+	public List<string> CommandsOwed { get; set; } = [];
 	public List<string> Retire { get; set; } = [];
 	public List<string> Added { get; set; } = [];
 	// Output mods that stood in the mods folder with no line in the mod list: the run gave each one its line before its
@@ -169,6 +175,8 @@ public sealed class Journal
 	// the run switched mods off before its first tool: its put-back switches them on again, which changes those files once more
 	public bool SwitchedOff { get; set; }
 	public List<string> Notes { get; set; } = [];
+	// when the run last started its game (local time); null: it has not
+	public DateTime? GameStarted { get; set; }
 	// every program the run started or found under one it started (Mod Organizer, the tools, what they started): a run ended
 	// from outside leaves them running, and only this record tells its put-back that they are the run's, not the player's
 	public List<ProgramRecord> Programs { get; set; } = [];
@@ -207,7 +215,29 @@ public sealed class Journal
 	static readonly JsonSerializerOptions Options = new() {
 		WriteIndented = true,
 		Converters = { new JsonStringEnumConverter() },
+		TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver { Modifiers = { NoNulls } },
 	};
+
+	// A record is read by the window at every look it takes: a "null" in it where a word or a list must be (a file mended by
+	// hand, a sync tool's merge) is passed over, and the empty value stands - taken in, it threw at each of those looks, for good
+	static void NoNulls(System.Text.Json.Serialization.Metadata.JsonTypeInfo a_type)
+	{
+		foreach (var p in a_type.Properties.Where(p => p is { Set: not null, IsSetNullable: false } && !p.PropertyType.IsValueType)) {
+			var set = p.Set!;
+			p.Set = (to, value) => {
+				if (value is System.Collections.IList { IsFixedSize: false } list) {
+					for (var i = list.Count - 1; i >= 0; --i) {
+						if (list[i] == null) {
+							list.RemoveAt(i);
+						}
+					}
+				}
+				if (value != null) {
+					set(to, value);
+				}
+			};
+		}
+	}
 
 	readonly Lock _gate = new();
 
@@ -312,6 +342,13 @@ public sealed class Journal
 	public string Doing { get; set; } = "";
 	// the boxes open now that the run does not answer itself (a tool's, Mod Organizer's, one of the game's it does not know), in words
 	public string Box { get; set; } = "";
+
+	// a run whose program is gone (a crash, the PC switched off) with this still on record as at work: nothing works at it any more
+	public bool Gone(StepRecord a_step) => a_step.State == StepState.Running && !(Live && OwnerAlive);
+
+	// the last moment the run itself wrote down: when it ended, or for a run that was cut off the last its steps say
+	[JsonIgnore]
+	public DateTime LastKnown => Ended ?? Steps.Select(s => s.Ended ?? s.Started).Where(t => t != null).Max() ?? Started;
 
 	// what the window and the command line follow as "the run that is going", while its owner lives
 	[JsonIgnore]

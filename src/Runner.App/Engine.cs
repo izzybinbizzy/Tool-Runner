@@ -9,6 +9,15 @@ public static class AppPaths
 {
 	public static string Exe => Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, Brand.Name + ".exe");
 
+	// what another program (an AI app) is to start for this one: on Linux the starter beside it, by the name Linux knows it by
+	public static string StartedBy => StarterIn(AppContext.BaseDirectory);
+
+	// the script that starts the program under Wine, in the download for Linux
+	public const string LinuxStarter = "tool-runner.sh";
+
+	public static string StarterIn(string a_folder) =>
+		Wine.Here && Path.Combine(a_folder, LinuxStarter) is var starter && File.Exists(starter) && Wine.UnixPath(starter) is { } unix ? unix : Exe;
+
 	static readonly (string Data, string? Held) s_found = Find();
 
 	public static string Data => s_found.Data;
@@ -20,7 +29,10 @@ public static class AppPaths
 	static (string, string?) Find()
 	{
 		try {
-			return (Resolve(), null);
+			var data = Resolve();
+			// (its records and setups pointed at where it stands now, before anything reads them)
+			DataFolder.Settle(data);
+			return (data, null);
 		} catch (DataHeldException e) {
 			return ("", e.Message);
 		}
@@ -251,8 +263,10 @@ public static partial class ConsoleAttach
 		} else {
 			// (started with no console to join - a script, a scheduled task: what it reads from the error stream stays apart
 			// from what it reads from the output)
-			Console.SetOut(new ReaderGone(Console.Out));
-			Console.SetError(new ReaderGone(Console.Error));
+			// (in UTF-8 here too: left alone, a letter the PC's code page does not hold went out as "?")
+			var utf8 = new System.Text.UTF8Encoding(false);
+			Console.SetOut(new ReaderGone(Console.IsOutputRedirected ? new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true } : Console.Out));
+			Console.SetError(new ReaderGone(Console.IsErrorRedirected ? new StreamWriter(Console.OpenStandardError(), utf8) { AutoFlush = true } : Console.Error));
 		}
 #pragma warning restore CA2000
 	}

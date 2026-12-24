@@ -778,5 +778,15 @@
   "{0}: not found - {1}": "{0}: не знайдено - {1}",
   "{0}: not valid ({1})": "{0}: неприпустимо ({1})",
   "{0}h {1:00}m": "{0} год {1:00} хв",
-  "{0}m": "{0} хв"
+  "{0}m": "{0} хв",
+  " + steps never timed: {0}": " + кроків без виміряного часу: {0}",
+  "A copy is kept at every save. The damaged file is kept with the copies.": "Копія зберігається під час кожного збереження. Пошкоджений файл зберігається разом із копіями.",
+  "At most once a day, when the window opens, Tool Runner asks its download page which version is newest - nothing else is sent, and nothing is downloaded until you press \"Download and install\".": "Не частіше разу на день, під час відкриття вікна, Tool Runner питає свою сторінку завантаження, яка версія найновіша — більше нічого не надсилається, і нічого не завантажується, доки ви не натиснете «Завантажити й установити».",
+  "Bring back the copy of {0}": "Повернути копію від {0}",
+  "No step is switched on: tick the ones to run.": "Жоден крок не увімкнено: позначте ті, які треба виконати.",
+  "Switch the selected step on or off": "Увімкнути або вимкнути вибраний крок",
+  "No earlier copy of it is kept: make the setup again with New setup.": "Попередньої копії немає: створіть набір знову кнопкою «Новий набір».",
+  "Steps to run: {0}{1}. Press Check (F5) first to see that every tool is found, then START.": "Кроки до виконання: {0}{1}. Спершу натисніть «Перевірити» (F5), щоб переконатися, що кожен інструмент знайдено, потім СТАРТ.",
+  "Did not finish": "Не завершено",
+  "The setup {0} does not read: {1}": "Набір {0} не читається: {1}"
 }

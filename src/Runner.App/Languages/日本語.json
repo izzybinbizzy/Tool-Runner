@@ -778,5 +778,15 @@
   "{0}: not found - {1}": "{0}: 見つかりません - {1}",
   "{0}: not valid ({1})": "{0}: 無効です ({1})",
   "{0}h {1:00}m": "{0}時間{1:00}分",
-  "{0}m": "{0}分"
+  "{0}m": "{0}分",
+  " + steps never timed: {0}": " + 時間を計測していないステップ {0} 個",
+  "A copy is kept at every save. The damaged file is kept with the copies.": "保存のたびにコピーが残ります。破損したファイルもコピーと一緒に残ります。",
+  "At most once a day, when the window opens, Tool Runner asks its download page which version is newest - nothing else is sent, and nothing is downloaded until you press \"Download and install\".": "1 日に 1 回まで、ウィンドウを開いたときに Tool Runner がダウンロード ページに最新バージョンを問い合わせます。ほかには何も送信せず、「ダウンロードしてインストール」を押すまで何もダウンロードしません。",
+  "Bring back the copy of {0}": "{0} のコピーを復元",
+  "No step is switched on: tick the ones to run.": "オンのステップがありません。実行するものにチェックを入れてください。",
+  "Switch the selected step on or off": "選んだステップのオン/オフを切り替え",
+  "No earlier copy of it is kept: make the setup again with New setup.": "以前のコピーは残っていません。「新しい構成」で構成を作り直してください。",
+  "Steps to run: {0}{1}. Press Check (F5) first to see that every tool is found, then START.": "実行するステップ: {0}{1}。先に「確認」(F5) を押して、すべてのツールが見つかることを確かめてから「開始」を押してください。",
+  "Did not finish": "未完了",
+  "The setup {0} does not read: {1}": "構成 {0} を読み込めません: {1}"
 }

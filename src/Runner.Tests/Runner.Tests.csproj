@@ -4,11 +4,20 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- it is run as a tool inside Mod Organizer's virtual folder too (Live.cs), which crashes a program that asks for this -->
+    <CETCompat>false</CETCompat>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <RootNamespace>ToolRunner.Tests</RootNamespace>
   </PropertyGroup>
+
+  <!-- (its tick list alone is used, by its full name: the names it shares with WPF stay WPF's) -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Runner.Core\Runner.Core.csproj" />

@@ -778,5 +778,15 @@
   "{0}: not found - {1}": "{0}: nie znaleziono - {1}",
   "{0}: not valid ({1})": "{0}: nieprawidłowe ({1})",
   "{0}h {1:00}m": "{0}h {1:00}m",
-  "{0}m": "{0}m"
+  "{0}m": "{0}m",
+  " + steps never timed: {0}": " + kroki bez zmierzonego czasu: {0}",
+  "A copy is kept at every save. The damaged file is kept with the copies.": "Przy każdym zapisie zachowywana jest kopia. Uszkodzony plik pozostaje wśród kopii.",
+  "At most once a day, when the window opens, Tool Runner asks its download page which version is newest - nothing else is sent, and nothing is downloaded until you press \"Download and install\".": "Najwyżej raz dziennie, przy otwarciu okna, Tool Runner pyta swoją stronę pobierania, która wersja jest najnowsza – nic więcej nie jest wysyłane i nic nie jest pobierane, dopóki nie naciśniesz „Pobierz i zainstaluj”.",
+  "Bring back the copy of {0}": "Przywróć kopię z {0}",
+  "No step is switched on: tick the ones to run.": "Żaden krok nie jest włączony: zaznacz te, które mają się wykonać.",
+  "Switch the selected step on or off": "Włącz lub wyłącz zaznaczony krok",
+  "No earlier copy of it is kept: make the setup again with New setup.": "Nie ma wcześniejszej kopii: utwórz zestaw ponownie przyciskiem Nowy zestaw.",
+  "Steps to run: {0}{1}. Press Check (F5) first to see that every tool is found, then START.": "Kroki do uruchomienia: {0}{1}. Najpierw naciśnij Sprawdź (F5), aby zobaczyć, że każde narzędzie zostało znalezione, a potem START.",
+  "Did not finish": "Nie ukończono",
+  "The setup {0} does not read: {1}": "Nie można odczytać zestawu {0}: {1}"
 }

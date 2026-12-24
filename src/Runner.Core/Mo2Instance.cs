@@ -33,6 +33,11 @@ public sealed partial class Mo2Instance
 	static readonly string[] RootBuilderParts = ["RootBuilder", "RootBuilder Autobuild", "RootBuilder Build Tool"];
 	public IReadOnlyList<Mo2Executable> Executables { get; }
 
+	// never opened yet (Mod Organizer writes "false" once its first questions are answered; no word of it reads as true to it),
+	// and the version that opened this instance last ("": not said)
+	public bool NeverOpened { get; }
+	public string LastOpenedWith { get; }
+
 	Mo2Instance(string a_exe, string a_ini, Dictionary<string, Dictionary<string, string>> a_sections)
 	{
 		Exe = a_exe;
@@ -57,6 +62,8 @@ public sealed partial class Mo2Instance
 		GameName = Get("General", "gameName");
 		SelectedProfile = Get("General", "selected_profile");
 		Language = Get("Settings", "language");
+		NeverOpened = !Get("General", "first_start").Equals("false", StringComparison.OrdinalIgnoreCase);
+		LastOpenedWith = Get("General", "version");
 		// A plugin switched off in Mod Organizer's plugin list is kept in [PluginPersistance] under its name (ReadQtIni undoes the
 		// %20); its own settings in [Plugins]. Root Builder counts while any part of it that puts files in (its manager, Autobuild,
 		// the Build tool) is not switched off, nor Mod Organizer's Python plugin loader it runs in
@@ -203,17 +210,21 @@ public sealed partial class Mo2Instance
 		return sections;
 	}
 
-	// Qt's escapes undone once, in one pass (a second pass turned an argument's \\server into \server). An @ByteArray holds
-	// bytes - each character written stands for one - and the text in it (the game's folder) is UTF-8
+	// A value as Qt reads it (its QSettings: iniEscapedString and variantToString). The quotes come off first: Qt puts them
+	// round the WHOLE value when it holds a comma, a semicolon or an equals sign, "@ByteArray(" included - looked for inside
+	// it, a game in "D:\Games, Mods" was read as a folder called "@ByteArray(D:". Then the escapes are undone once, in one pass
+	// (a second pass turned an argument's \\server into \server). An @ByteArray holds bytes - each character written stands
+	// for one - and the text in it (the game's folder) is UTF-8; "@Invalid()" is no value, and a text that begins with "@" was
+	// written with a second one before it
 	static string QtValue(string a_v)
 	{
-		var m = ByteArray().Match(a_v);
-		var v = m.Success ? m.Groups[1].Value : a_v;
-		if (v.Length >= 2 && v[0] == '"' && v[^1] == '"') {
-			v = v[1..^1];
+		var v = a_v.Length >= 2 && a_v[0] == '"' && a_v[^1] == '"' ? a_v[1..^1] : a_v;
+		var m = ByteArray().Match(v);
+		if (!m.Success) {
+			return v == "@Invalid()" ? "" : Unescape(v.StartsWith("@@", StringComparison.Ordinal) ? v[1..] : v);
 		}
-		var text = Unescape(v);
-		if (m.Success && text.Any(c => c > 0x7F) && text.All(c => c <= 0xFF)) {
+		var text = Unescape(m.Groups[1].Value);
+		if (text.Any(c => c > 0x7F) && text.All(c => c <= 0xFF)) {
 			try {
 				return new System.Text.UTF8Encoding(false, true).GetString(System.Text.Encoding.Latin1.GetBytes(text));
 			} catch (System.Text.DecoderFallbackException) {

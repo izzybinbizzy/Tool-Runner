@@ -19,24 +19,33 @@ public static class SetupMaker
 				continue;
 			}
 			try {
-				var hit = Directory.EnumerateFiles(d, a_file, new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 3, IgnoreInaccessible = true }).FirstOrDefault();
-				if (hit != null) {
+				if (Files.Named(d, [a_file], 3, false).FirstOrDefault() is { } hit) {
 					return hit;
 				}
-			} catch (IOException) {
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				// a mod that does not list holds nothing it can name
 			}
 		}
 		return null;
 	}
 
-	public static string OutputName(string a_pattern, string a_output, string a_profile) =>
-		a_pattern.Replace("{output}", a_output, StringComparison.OrdinalIgnoreCase).Replace("{profile}", a_profile, StringComparison.OrdinalIgnoreCase);
+	// (a profile called "Main backup" gave names Mod Organizer reads as backup copies: a word after it makes them mods)
+	public static string OutputName(string a_pattern, string a_output, string a_profile)
+	{
+		var name = a_pattern.Replace("{output}", a_output, StringComparison.OrdinalIgnoreCase).Replace("{profile}", a_profile, StringComparison.OrdinalIgnoreCase);
+		return Setup.NeverAMod(name) ? name + IsAMod : name;
+	}
+
+	public const string IsAMod = " output";
 
 	public static Setup Make(string a_mo2Exe, string? a_instance, string a_profile, string a_name, string a_dataDir, string a_pattern = "{output} - {profile}")
 	{
 		var mo2 = Mo2Instance.Load(a_mo2Exe, a_instance);
 		var profile = new Profile(mo2, a_profile, () => false);
 		var states = profile.States();
+		// what is looked for by its name is a mod, never one of the list's separators: with a separator "xLODGen Resources" in the
+		// list, the xLODGen step switched that on, and the mod itself stayed off
+		var mods = states.Keys.Where(k => !Mo2Changes.IsSeparator(k)).ToList();
 		string Out(string a_o) => OutputName(a_pattern, a_o, a_profile);
 		var scratch = Path.Combine(a_dataDir, "Scratch", a_name);
 		var steps = new JsonArray();
@@ -77,7 +86,7 @@ public static class SetupMaker
 		var acmos = ByBinary(mo2, "ACMOS Road Generator.exe");
 		if (ByBinary(mo2, "xLODGenx64.exe", "xLODGen.exe") is { } xl) {
 			var o = new JsonObject { ["executable"] = xl.Title, ["output_dir"] = Path.Combine(scratch, "Terrain LOD"), ["worldspaces"] = new JsonArray("all"), ["deadline_min"] = 120 };
-			var res = states.Keys.FirstOrDefault(k => k.StartsWith("xLODGen Resource", StringComparison.OrdinalIgnoreCase));
+			var res = mods.FirstOrDefault(k => k.StartsWith("xLODGen Resource", StringComparison.OrdinalIgnoreCase));
 			if (res != null) o["enable_during"] = new JsonArray(res);
 			if (acmos == null) o["output_mod"] = Out("xLODGen Output");
 			Add("xlodgen", true, o);
@@ -85,8 +94,9 @@ public static class SetupMaker
 				Add("acmos", true, new JsonObject { ["executable"] = acmos.Title, ["reads"] = Path.Combine(scratch, "Terrain LOD"), ["then_move_to_mod"] = Out("xLODGen Output"), ["deadline_min"] = 60 });
 			}
 		}
-		var ngio = FindInMods(mo2, profile, "FasterNGIO.exe");
-		if (ngio != null || states.Keys.Any(k => k.Contains("Grass Cache", StringComparison.OrdinalIgnoreCase) || k.Contains("NGIO", StringComparison.OrdinalIgnoreCase))) {
+		// (Mod Organizer's own list first: a big modlist is looked through only for a program it does not name)
+		var ngio = ByBinary(mo2, "FasterNGIO.exe") is { } listed && File.Exists(listed.Binary) ? listed.Binary : FindInMods(mo2, profile, "FasterNGIO.exe");
+		if (ngio != null || mods.Exists(k => k.Contains("Grass Cache", StringComparison.OrdinalIgnoreCase) || k.Contains("NGIO", StringComparison.OrdinalIgnoreCase))) {
 			var o = new JsonObject { ["output_mod"] = Out("Grass Cache"), ["deadline_min"] = ngio != null ? 30 : 360, ["launch_executable"] = skse };
 			o["by"] = ngio != null ? "fasterngio" : "game";
 			if (ngio != null) o["fasterngio_exe"] = ngio;

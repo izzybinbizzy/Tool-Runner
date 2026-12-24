@@ -22,12 +22,18 @@ public static class Runner
 
 	public static string RunsDir(string a_dataDir) => Path.Combine(a_dataDir, "Runs");
 
+	// A step as the command line or an AI assistant names it: by its key ("texgen"), or by the name the window shows ("Clean save")
+	static string? KeyOf(Setup a_setup, string? a_named) => a_named == null || a_setup.Steps.Any(s => s.Key == a_named) ? a_named :
+		a_setup.Steps.Select(s => s.Key).FirstOrDefault(k => k.Equals(a_named, StringComparison.OrdinalIgnoreCase)) ??
+		a_setup.Steps.Select(s => s.Key).FirstOrDefault(k => StepCatalog.Name(k).Equals(a_named, StringComparison.OrdinalIgnoreCase)) ?? a_named;
+
 	// the steps a request runs, in the setup's order
 	public static List<Setup.StepEntry> Plan(Setup a_setup, string? a_only, string? a_from, string? a_until)
 	{
 		if (a_setup.Twice is { } twice) {
 			throw new ArgumentException(twice);
 		}
+		(a_only, a_from, a_until) = (KeyOf(a_setup, a_only), KeyOf(a_setup, a_from), KeyOf(a_setup, a_until));
 		var order = a_setup.EnabledSteps;
 		foreach (var k in new[] { a_only, a_from, a_until }.OfType<string>()) {
 			if (order.Any(s => s.Key == k)) {
@@ -254,8 +260,19 @@ public static class Runner
 			Started = DateTime.Now, State = RunState.Running,
 			Steps = todo.Select(s => new StepRecord { Key = s.Key, Name = StepCatalog.Name(s.Key), State = StepState.Pending, Output = new StepSettings(s.Settings).OutputMod }).ToList(),
 		};
-		Directory.CreateDirectory(journal.Folder);
-		journal.Save();
+		try {
+			Directory.CreateDirectory(journal.Folder);
+			journal.Save();
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// a full disk, a data folder that takes no write: refused in words like any other start, never ended by it - and what
+			// was made of the run's folder goes again
+			Files.TryDelete(journal.File);
+			try {
+				Directory.Delete(journal.Folder);
+			} catch (Exception again) when (again is IOException or UnauthorizedAccessException) {
+			}
+			return Refuse("the run's folder could not be written (" + e.Message + ") - is the disk full?");
+		}
 		using var opened = OpenLog(journal.Folder, out var noLog);
 		if (opened == null) {
 			// the record says "running" already: closed again, or once this program has ended the window would offer to put back
@@ -280,6 +297,7 @@ public static class Runner
 			CompanionOn = Setup.Bool(setup.Root, "keepMo2Open") == true && Mo2MenuEntry.Present(mo2),
 		};
 		forThisRun = control;
+		control.BeforeStart = () => profile.Mend(log, a_starting: true);
 		control.StopAsked = cts.Token;
 		// a start of Mod Organizer is in the run's record from before it is asked until Windows answers it - a put-back after a
 		// crash waits for it; one that cannot be recorded is not asked
@@ -296,10 +314,15 @@ public static class Runner
 			journal.Save();
 		};
 		// what the run waits on the player for goes into the record, where the window reads it
-		control.WaitingForPlayer = a_what => {
-			journal.Doing = a_what == "" ? "" : WaitingPrefix + a_what;
+		// (what the run was at is said again once the wait is over)
+		var doing = "";
+		void WaitsFor(string a_what)
+		{
+			(journal.Doing, doing) = a_what == "" ? (doing, "") : (a_what, journal.Doing);
 			journal.TrySave();
-		};
+		}
+		control.WaitingForPlayer = a_what => WaitsFor(a_what == "" ? "" : WaitingPrefix + a_what);
+		control.NowDoing = WaitsFor;
 		// every box of every process the run starts, from its first step to its last (BoxWatch)
 		var family = new RunWindows.Family();
 		var reader = new RunWindows.Reader();
@@ -308,6 +331,7 @@ public static class Runner
 		using var boxes = new BoxWatch(() => {
 				// the same beat keeps the record of what the run's processes started themselves (StartedSet.Sweep)
 				control.Started.Sweep();
+				OverwriteRecord.Beat(journal.Folder);
 				var open = reader.Boxes(family.Now(control.RunProcesses(), control.Started.Contains, control.Started.Owned()));
 				// and the game's own message boxes, which are no windows of Windows': answered or closed at this beat, whatever
 				// the step in hand is doing (a notice once stood on the game's main menu for the five minutes a step spent
@@ -344,7 +368,7 @@ public static class Runner
 		};
 		watched = ctx;
 		log.Say($"Tool Runner - {setup.Name} (profile {setup.Profile}), steps: {string.Join(", ", todo.Select(s => StepCatalog.Name(s.Key)))}");
-		log.Simple($"{setup.Name} started: {todo.Count} step(s) - {string.Join(", ", todo.Select(s => StepCatalog.Name(s.Key)))}");
+		log.Simple($"{setup.Name} started: {RunSummary.Steps(todo.Count)} - {string.Join(", ", todo.Select(s => StepCatalog.Name(s.Key)))}");
 		foreach (var w in check) {
 			// a finding about the run itself has no step to name (the log of a real run began its lines with a bare ": ")
 			var whose = w.Step == "" ? "" : StepCatalog.Name(w.Step) + ": ";
@@ -383,13 +407,19 @@ public static class Runner
 		var finished = false;
 		var afterRan = false;
 		try {
-			Native.KeepAwake(true);
+			if (Native.KeepAwake(true) is { } sleeps) {
+				log.Warn($"automatic sleep could not be held off for the run ({sleeps}) - switch it off in your desktop's power settings, or the PC may go to sleep in the middle of the run");
+			}
 			commands.Start();
 			boxes.Start();
 			// what changed outside the runner is looked at before the setup's own before-run commands can change anything (Mod
 			// Organizer may still be open: its files as saved); what those commands change, and Mod Organizer's last save as it
 			// closes, is the run's (MO2 is closed only after them - one may be the claim that makes closing it safe)
 			NoteChanges(mo2, a_req.DataDir, Mo2Changes.Outside, log);
+			if (setup.BeforeRun.Count > 0 && setup.AfterRun.Count > 0) {
+				journal.CommandsOwed = [.. setup.AfterRun];
+				journal.Save();
+			}
 			foreach (var cmd in setup.BeforeRun) {
 				Hook(ctx, cmd, "before the run", cts.Token);
 			}
@@ -524,7 +554,7 @@ public static class Runner
 					try {
 						control.Close();
 					} catch (Exception e) when (e is not OperationCanceledException) {
-						log.Warn("Mod Organizer could not be closed after the final save failed: " + Plain(e));
+						log.Warn("Mod Organizer could not be closed after the final save failed: " + Plain(e, log));
 					}
 					SaySummary(ctx);
 					log.Simple("Done, except the final save: " + journal.Verdict, Level.Error);
@@ -551,7 +581,7 @@ public static class Runner
 				} catch (OperationCanceledException) {
 					log.Warn($"{a_what}: left out, Stop was pressed");
 				} catch (Exception e) {
-					log.Warn($"{a_what} did not work: {Plain(e)}");
+					log.Warn($"{a_what} did not work: {Plain(e, log)}");
 					journal.Notes.Add($"{a_what} did not work: {Plain(e)}");
 				}
 			}
@@ -569,6 +599,7 @@ public static class Runner
 				++journal.FilesChanged;
 				journal.TrySave();
 				Chore("the command after the run", () => Hook(ctx, cmd, "after the run", CancellationToken.None, cts.Token));
+				journal.CommandsOwed.Remove(cmd);
 			}
 			Chore("the look at Mod Organizer's overwrite", () => ReportOverwrite(ctx));
 			Chore("tidying old backups", () => PruneBackups(ctx));
@@ -589,7 +620,7 @@ public static class Runner
 					log.Simple("Note: " + note, Level.Warn);
 				}
 			});
-			journal.Verdict = $"finished: {todo.Count} step(s) in {total.Elapsed.TotalMinutes.ToString("0", InvariantCulture)} min";
+			journal.Verdict = RunSummary.Finished(todo.Count, total.Elapsed);
 			journal.Ended = DateTime.Now;
 			journal.TrySave();
 			SaySummary(ctx);
@@ -608,7 +639,7 @@ public static class Runner
 			// nothing was switched yet: the run stops with the profile untouched (a Stop pressed this early reads as stopped)
 			var state = commands.Stopped ? RunState.Stopped : RunState.Failed;
 			journal.State = state;
-			var why = commands.Stopped ? "Stop was pressed" : PlainStep(e);
+			var why = commands.Stopped ? "Stop was pressed" : PlainStep(e, log);
 			journal.Verdict = "stopped before anything was changed: " + why;
 			// an output mod made a moment ago is still empty: out of the mod list again (Mod Organizer is closed by now) - and
 			// one that was there already, and only got its line, loses that line again
@@ -641,17 +672,19 @@ public static class Runner
 			return new RunOutcome(state, journal.Verdict, journal.Folder);
 		} catch (Exception e) when (finished) {
 			// after the put-back of a finished run (the final save's own ending, a record the disk refused): the run stays finished
-			log.Warn("after the run had finished: " + Plain(e));
+			log.Warn("after the run had finished: " + Plain(e, log));
 			journal.Notes.Add("after the run had finished: " + Plain(e));
 			if (journal.State == RunState.Finished && journal.Verdict == "") {
-				journal.Verdict = $"finished: {todo.Count} step(s) in {total.Elapsed.TotalMinutes.ToString("0", InvariantCulture)} min";
+				journal.Verdict = RunSummary.Finished(todo.Count, total.Elapsed);
 			}
 			journal.Ended ??= DateTime.Now;
 			journal.TrySave();
 			return new RunOutcome(journal.State, journal.Verdict, journal.Folder);
 		} catch (Exception e) {
-			log.Error("the run stopped: " + PlainStep(e));
-			return Finish(ctx, snap0, commands.Stopped ? RunState.Stopped : RunState.Failed, PlainStep(e));
+			log.Error("the run stopped: " + PlainStep(e, log));
+			// (a Stop is its own reason: with the exception's words for one, "stopped on request", the verdict said neither that
+			// the profile is back nor where to carry on)
+			return commands.Stopped ? Finish(ctx, snap0, RunState.Stopped) : Finish(ctx, snap0, RunState.Failed, PlainStep(e));
 		} finally {
 			try {
 				commands.Dispose();
@@ -672,9 +705,13 @@ public static class Runner
 						try {
 							Hook(ctx, cmd, "after the run", CancellationToken.None);
 						} catch (Exception e) when (e is not OutOfMemoryException) {
-							log.Warn("the command after the run did not work: " + Plain(e));
+							log.Warn("the command after the run did not work: " + Plain(e, log));
 						}
+						journal.CommandsOwed.Remove(cmd);
 					}
+				}
+				if (setup.AfterRun.Count > 0) {
+					journal.TrySave();
 				}
 				NoteChanges(mo2, a_req.DataDir, RunWho(journal), log);
 			} finally {
@@ -734,12 +771,26 @@ public static class Runner
 	// an error in words for the player. The engine's own (a step that failed, Mod Organizer busy) and Windows' own about a file
 	// read as they are (a full disk is named in front of Windows' words, which are in the PC's language); anything else is a fault
 	// of the program, said as one - its type helps a bug report, the log has the rest
+	// a_log: where that rest goes, the lines of the program it came from
+	public static string Plain(Exception a_e, RunLog a_log) => Logged(a_e, Plain(a_e), a_log);
+
+	public static string PlainStep(Exception a_e, RunLog a_log) => Logged(a_e, PlainStep(a_e), a_log);
+
+	static string Logged(Exception a_e, string a_said, RunLog a_log)
+	{
+		if (a_said.EndsWith(MoreInTheLog, StringComparison.Ordinal)) {
+			a_log.Detail(a_e.ToString());
+		}
+		return a_said;
+	}
+
+	const string MoreInTheLog = " - the run's detailed log has more";
 	public static string Plain(Exception a_e) => a_e switch {
 		OperationCanceledException => "stopped on request",
 		IOException when (a_e.HResult & 0xFFFF) is 112 or 39 => "the disk is full: " + a_e.Message,
 		StepFailedException or Mo2BusyException or IOException or UnauthorizedAccessException => a_e.Message,
 		_ when ThrownHere(a_e) => a_e.Message,
-		_ => $"something unexpected went wrong ({a_e.GetType().Name}: {a_e.Message}) - the run's detailed log has more",
+		_ => $"something unexpected went wrong ({a_e.GetType().Name}: {a_e.Message}){MoreInTheLog}",
 	};
 
 	// the same for a step: a file another program holds comes with what to do about it
@@ -772,7 +823,7 @@ public static class Runner
 			a_work();
 		} catch (Exception e) when (r != null) {
 			r.State = e is OperationCanceledException ? StepState.Stopped : StepState.Failed;
-			r.Note = PlainStep(e);
+			r.Note = PlainStep(e, a_ctx.Log);
 			r.Ended = DateTime.Now;
 			r.Activity = "";
 			a_ctx.Journal.TrySave();
@@ -1057,7 +1108,7 @@ public static class Runner
 				foreach (var f in Files.Under(d.FullName).Where(f => f.IsReadOnly)) {
 					f.IsReadOnly = false;
 				}
-				d.Delete(true);
+				Files.DeleteDir(d.FullName);
 				removed.Add(j.Folder);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 				a_log.Warn($"an old run record could not be removed ({e.Message}): {j.Folder}");
@@ -1122,7 +1173,7 @@ public static class Runner
 				foreach (var f in Files.Under(d.FullName).Where(f => f.IsReadOnly)) {
 					f.IsReadOnly = false;
 				}
-				d.Delete(true);
+				Files.DeleteDir(d.FullName);
 				removed.Add(d.FullName);
 				a_log.Detail("an old run's backup removed (only the last " + a_keep + " are kept): " + d.Name);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
@@ -1151,6 +1202,7 @@ public static class Runner
 		try {
 			// inside the try: a folder of overwrite that cannot be listed fails this step like any other fault, with its record closed
 			overwriteBefore = OverwriteFiles(a_ctx);
+			OverwriteRecord.Write(a_ctx.Journal.Folder, a_s.Key, stepBegan, a_ctx.Mo2.OverwriteDir, overwriteBefore);
 			a_ctx.Cancel.ThrowIfCancellationRequested();
 			if (step == null) {
 				throw new StepFailedException("this step is not available in this version");
@@ -1162,7 +1214,7 @@ public static class Runner
 			try {
 				ToolSettings.CheckValues(a_ctx, a_s.Key, ranFrom);
 			} catch (Exception e) when (e is not OperationCanceledException) {
-				a_ctx.Log.Warn("the values the tool ran with could not be compared with the learned ones: " + Plain(e));
+				a_ctx.Log.Warn("the values the tool ran with could not be compared with the learned ones: " + Plain(e, a_ctx.Log));
 			}
 			StepKit.CloseTool(a_ctx, new StepSettings(a_s.Settings).Str("image"));
 			foreach (var live in learned) {
@@ -1177,7 +1229,7 @@ public static class Runner
 		} catch (Exception e) {
 			var stopped = e is OperationCanceledException;
 			r.State = stopped ? StepState.Stopped : StepState.Failed;
-			r.Note = PlainStep(e);
+			r.Note = PlainStep(e, a_ctx.Log);
 			r.Ended = DateTime.Now;
 			r.Activity = "";
 			Crdw.StepEnded(a_ctx, false, Crdw.Writes(a_s.Key));
@@ -1206,39 +1258,44 @@ public static class Runner
 			StepKit.PutFilesBack(a_ctx);
 			a_ctx.QuietFiles.Clear();
 			a_ctx.NotBuiltInto.Clear();
+			a_ctx.PendingRetire.Clear();
 			// overwrite could not even be listed before the step: nothing in it can be told as the step's, so nothing is moved
 			if (overwriteBefore != null) {
 				MoveNewOverwrite(a_ctx, overwriteBefore, stepBegan);
 			}
+			OverwriteRecord.Remove(a_ctx.Journal.Folder);
 			return false;
 		}
 		// the step's output mod is this run's unless the step said it built nothing into it; what it switched on after it (SetAfter)
 		// always is
 		var single = new StepSettings(a_s.Settings).OutputMod is { } om && !a_ctx.NotBuiltInto.Contains(om) ? om : null;
 		a_ctx.NotBuiltInto.Clear();
-		foreach (var m in new[] { single }.OfType<string>().Concat(a_ctx.PendingEnable)) {
-			StepKit.MarkReplaced(a_ctx, m);
-			if (!a_ctx.Journal.Built.Contains(m)) {
-				a_ctx.Journal.Built.Add(m);
-			}
-		}
-		foreach (var p in a_ctx.Journal.Parked.Where(p => p.Step == a_s.Key && !p.PutBack)) {
-			p.Replaced = true;
-		}
+		// All a finished step means - its outputs built, their old ones left in the backup, the mods it takes the place of off, the
+		// step done - goes on record in the ONE write below. In two, a crash between them left a new output that no record called
+		// this run's: never switched on, the old one never back, and the rival it takes the place of off as well.
 		// The step is done from here, and on record as done BEFORE Mod Organizer is closed to tick its output: a Stop (or a
 		// Mod Organizer that is busy) in those seconds ends the run with a step that finished - never one left "running" for
 		// good - and the put-back ticks what it built
-		r.State = StepState.Done;
-		r.Ended = DateTime.Now;
-		r.Activity = "";
-		r.Progress = null;
-		Crdw.StepEnded(a_ctx, true, Crdw.Writes(a_s.Key));
 		// what the run's watch has to say about this step's game (a message it closed that the run does not know)
 		a_ctx.AddWatchNotes();
-		a_ctx.Journal.Save();
+		a_ctx.Journal.SaveWith(() => {
+			var j = a_ctx.Journal;
+			j.Built.AddRange(new[] { single }.OfType<string>().Concat(a_ctx.PendingEnable).Where(m => !j.Built.Contains(m)).Distinct().ToList());
+			foreach (var p in j.Parked.Where(p => !p.PutBack && (p.Step == a_s.Key || p.Mod == single || a_ctx.PendingEnable.Contains(p.Mod)))) {
+				p.Replaced = true;
+			}
+			j.Retire.AddRange(a_ctx.PendingRetire.Where(m => !j.Retire.Contains(m)).Distinct().ToList());
+			r.State = StepState.Done;
+			r.Ended = DateTime.Now;
+			r.Activity = "";
+			r.Progress = null;
+			Crdw.StepEnded(a_ctx, true, Crdw.Writes(a_s.Key));
+		});
+		OverwriteRecord.Remove(a_ctx.Journal.Folder);
+		a_ctx.PendingRetire.Clear();
 		Measure(a_ctx, r);
-		a_ctx.Log.Say($"=== {StepCatalog.Name(a_s.Key)} done in {sw.Elapsed.TotalMinutes:0.0} min ===");
-		a_ctx.Log.Simple($"{StepCatalog.Name(a_s.Key)} finished in {sw.Elapsed.TotalMinutes:0.0} min");
+		a_ctx.Log.Say($"=== {StepCatalog.Name(a_s.Key)} done in {Times.Took(sw.Elapsed)} ===");
+		a_ctx.Log.Simple($"{StepCatalog.Name(a_s.Key)} finished in {Times.Took(sw.Elapsed)}");
 		ApplyAfter(a_ctx, a_ctx.Cancel);
 		// a Mod Organizer kept open reads the lists in now, not only when the next tool starts through it: until then it holds
 		// the old ones, and one click of the player's would have it save those over what this step switched. After the last tool, or
@@ -1312,9 +1369,16 @@ public static class Runner
 		var failed = new List<string>();
 		foreach (var p in a_ctx.Journal.Parked.Where(p => (a_step == null || p.Step == a_step) && (a_only == null || a_only(p)) && !p.Replaced && !p.PutBack && !p.Lost).Reverse()) {
 			try {
+				// A put-back whose beginning the record could not take (a full disk): the folder's own name says it instead, as a
+				// rename needs no room. Without it the next try took what this one had brought back for the step's half-written
+				// output, moved it out again and found nothing left to put back - the mod stood empty, and was said to be as it was
+				var goingBack = p.To + " (going back)";
+				if (Directory.Exists(goingBack)) {
+					p.Returning = true;
+				}
 				// Its copy in the backup is not there. On a drive that is gone it may come back with the drive: not put back, and
 				// asked again. In a backup that is there it was cleared away: nothing can bring it back
-				var gone = !Directory.Exists(p.To);
+				var gone = !Directory.Exists(p.To) && !Directory.Exists(goingBack);
 				if (gone && Path.GetPathRoot(Path.GetFullPath(p.To)) is { Length: > 0 } drive && !Directory.Exists(drive)) {
 					throw new IOException($"the backup's drive {drive} is not there");
 				}
@@ -1356,11 +1420,28 @@ public static class Runner
 					continue;
 				}
 				p.Returning = true;
-				a_ctx.Journal.TrySave();
-				Files.MoveContents(p.To, p.From);
+				if (!a_ctx.Journal.TrySave() && Directory.Exists(p.To) && !Directory.Exists(goingBack)) {
+					try {
+						Files.MoveDirectory(p.To, goingBack);
+					} catch (Exception) {
+						// neither can say it: nothing is moved, and the put-back stays on offer
+						p.Returning = false;
+						throw;
+					}
+				}
+				foreach (var there in new[] { p.To, goingBack }.Where(Directory.Exists)) {
+					Files.MoveContents(there, p.From);
+				}
 				p.PutBack = true;
 				// the move is made: a record the disk refuses right now is not a put-back that failed
-				a_ctx.Journal.TrySave();
+				// (the folder that says so goes only once the record does)
+				if (a_ctx.Journal.TrySave() && Directory.Exists(goingBack) && Files.CountFiles(goingBack) == 0) {
+					try {
+						Files.DeleteDir(goingBack);
+					} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+						// (an empty folder in the backup: it goes with it)
+					}
+				}
 				a_ctx.Log.Detail($"{p.Mod}: its old output put back");
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 				failed.Add(p.Mod);
@@ -1390,6 +1471,7 @@ public static class Runner
 				a_ctx.Log.Warn("the run's record could not be written just now (is the disk full?) - the put-back goes on");
 			}
 		}
+		var next = j.Steps.FirstOrDefault(r => r.State == StepState.Pending);
 		foreach (var r in j.Steps.Where(r => r.State == StepState.Pending)) {
 			r.State = StepState.Skipped;
 		}
@@ -1417,7 +1499,7 @@ public static class Runner
 			j.State = RunState.Failed;
 			j.NeedsRestore = true;
 			j.UnansweredStartAt = a_ctx.Control.UnansweredSince;
-			j.Verdict = $"the profile could NOT be put back ({Plain(e)}) - press \"Put the profile back\" once Mod Organizer can close";
+			j.Verdict = $"the profile could NOT be put back ({Plain(e, a_ctx.Log)}) - press \"Put the profile back\" once Mod Organizer can close";
 			Keep();
 			a_ctx.Log.Error(j.Verdict);
 			a_ctx.Log.Simple("Stopped: " + j.Verdict, Level.Error);
@@ -1448,7 +1530,8 @@ public static class Runner
 		j.State = a_state == RunState.Finished ? RunState.Running : a_state;
 		j.Verdict = a_state switch {
 			RunState.Finished => "",
-			RunState.Stopped => a_why != null ? a_why + except : $"stopped {where} - the profile is back as it was, with this run's finished outputs on{except}; carry on from {failed?.Name}",
+			RunState.Stopped => a_why != null ? a_why + except : $"stopped {where} - the profile is back as it was, with this run's finished outputs on{except}" +
+				((failed ?? next) is { } from ? $"; carry on from {from.Name}" : ""),
 			_ => $"stopped {where}: {note ?? a_why} - the profile is back as it was, with this run's finished outputs on{except}",
 		};
 		if (a_state != RunState.Finished) {
@@ -1592,19 +1675,29 @@ public static class Runner
 		Files.TryDelete(Path.Combine(a_ctx.BackupFolder, TheirsFile));
 	}
 
+	static bool Same(Dictionary<string, char> a_was, KeyValuePair<string, char> a_now) => a_was.TryGetValue(a_now.Key, out var c) && c == a_now.Value;
+
 	public static void PutBack(RunContext a_ctx, Dictionary<string, byte[]>? a_snap)
 	{
 		// the run is over: Mod Organizer closes as after any run
 		a_ctx.Control.CompanionOn = false;
 		a_ctx.Control.Close();
+		// (also after a run cut off before it had saved the lists, which has none to put back)
+		Files.DropHalfWritten(a_ctx.Profile.Dir);
+		a_ctx.Profile.Mend(a_ctx.Log, a_snap);
 		// what the player changed in Mod Organizer while the run went on (a mod ticked, unticked or installed) is kept, never
 		// undone by the put-back - except on the mods this run owns (its outputs and the mods it replaces), which it decides
 		var own = a_ctx.Journal.Added.Concat(a_ctx.Journal.Built).Concat(a_ctx.Journal.BuiltOff).Concat(a_ctx.Journal.Retire).Concat(a_ctx.Journal.ParkedMods)
 			.Concat(a_ctx.Journal.UsedOld.Select(u => u.Mod)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-		var theirs = a_ctx.Profile.ChangedByOthers().Where(p => !own.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
+		// (and not one that stands as it is put back to anyway: a put-back stopped between the mod list and the plugin list - one
+		// of them held open - left every mod the run had switched like that, and each read as switched by the player)
+		var cutOff = KeptTheirs(a_ctx);
+		var was = a_snap == null ? [] : Profile.StatesOf(a_snap);
+		var theirs = a_ctx.Profile.ChangedByOthers().Where(p => !own.Contains(p.Key) && (Kept(p.Key) || !Same(was, p))).ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
+		bool Kept(string a_mod) => cutOff?.Mods.Keys.Contains(a_mod, StringComparer.OrdinalIgnoreCase) == true;
 		// a put-back cut off after its lists went back (the program stopped) left the player's switches out of them: what it had
 		// kept comes back with them - what the player has changed since wins
-		if (KeptTheirs(a_ctx) is { } cutOff) {
+		if (cutOff != null) {
 			foreach (var (mod, state) in cutOff.Mods.Where(p => !own.Contains(p.Key))) {
 				theirs.TryAdd(mod, state);
 			}
@@ -1629,7 +1722,7 @@ public static class Runner
 			foreach (var m in a_ctx.Journal.BuiltOff) {
 				a_ctx.Profile.Added.Add(m);
 			}
-			var before = Profile.StatesOf(a_snap);
+			var before = was;
 			// a mod the player installed during the run keeps its line (its state is set again below)
 			foreach (var m in theirs.Keys.Where(m => !before.ContainsKey(m))) {
 				a_ctx.Profile.Added.Add(m);
@@ -1637,11 +1730,22 @@ public static class Runner
 			// what the player changed, kept in the run's record before the order files go back
 			a_ctx.MarksLeft.Clear();
 			var marks = theirs.Count == 0 ? [] : KeepTheirs(a_ctx, theirs, a_snap).Marks;
+			// (the player's own mods first, while the list still holds their switches: these are kept on record by now, so a cut-off
+			// on either side of the lists' going back reads right - noted after it, the state just put back read as a newer
+			// change of theirs at the next try, and took the kept one's place)
+			a_ctx.Profile.Expect(before.Where(p => theirs.ContainsKey(p.Key)).ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase));
 			a_ctx.Profile.Restore(a_snap);
+			// What the run expects the list to say is the state before it from here on, and the player's own switches laid back
+			// over it are no part of that: an undo weeks later reads the difference as theirs. Left as the run's last switch had
+			// it, a mod that was off for the tools alone read as switched on by the player, and one the player did switch as the
+			// run's own - the undo then took it back, under a message that says it stays
+			a_ctx.Profile.Expect(before);
 			if (theirs.Count > 0) {
 				a_ctx.Log.Warn($"{theirs.Count} mod(s) were changed in Mod Organizer during the run - kept as they are: " +
 					string.Join(", ", theirs.Select(p => (p.Value == '+' ? "on " : "off ") + p.Key)));
+				var expected = a_ctx.Profile.OursNow();
 				ReapplyTheirs(a_ctx, theirs, marks);
+				a_ctx.Profile.OursBack(expected);
 			}
 			if (a_ctx.MarksLeft.Count == 0) {
 				LetGoOfTheirs(a_ctx);
@@ -1649,11 +1753,11 @@ public static class Runner
 		}
 		// an output left empty (its step failed, was stopped, or never ran) never stays in the mod list - one the run made:
 		// a folder that was there before the run stays where it is, empty or not, and only loses its new line (below)
+		// (it stays on record as one the run added: the saved mod list holds its line, and is laid back again by a put-back that
+		// is tried once more and by an undo - struck off the record here, that line then stood for a mod there was no more)
 		foreach (var a in a_ctx.Journal.Added.Where(a => !WasThere(a_ctx.Journal, a)).ToList()) {
 			try {
-				if (a_ctx.Profile.TakeOutEmptyOutput(a, a_ctx.BackupFolder, a_ctx.Log)) {
-					a_ctx.Journal.Added.Remove(a);
-				}
+				a_ctx.Profile.TakeOutEmptyOutput(a, a_ctx.BackupFolder, a_ctx.Log);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 				a_ctx.Log.Warn($"{a}: is empty but could not be taken out ({e.Message})");
 			}
@@ -1883,6 +1987,9 @@ public static class Runner
 	// how long after a start Windows had not answered a put-back still waits: by then that start has come or never will
 	public static TimeSpan UnansweredStartHold { get; set; } = TimeSpan.FromMinutes(15);
 
+	// (the simple log - the window's default view - ended at the step a crash cut off, with nothing of the put-back or the undo)
+	static string Sentence(string a_verdict) => char.ToUpperInvariant(a_verdict[0]) + a_verdict[1..];
+
 	static RunOutcome RestoreLocked(Journal a_j, bool a_lateStartSettled)
 	{
 		// a start Windows had not answered when the run's own put-back stopped could still bring Mod Organizer up over this one:
@@ -1895,8 +2002,12 @@ public static class Runner
 			return new RunOutcome(RunState.Failed, $"Windows never answered a start of Mod Organizer that run asked it for at {never.ToLocalTime():HH:mm}, so it could still come up - " +
 				"has Mod Organizer come up since? The profile is put back only once that is confirmed (the window asks; on the command line: restore --late-start-settled)", a_j.Folder);
 		}
-		// when the cut-off run last wrote its record, read before this put-back writes it again: the time that run died
+		// when the cut-off run last wrote its record or was last seen alive, read before this put-back writes the record again: the
+		// time that run died
 		var lastWritten = File.GetLastWriteTime(a_j.File);
+		if (a_j.State == RunState.Running && OverwriteRecord.Read(a_j.Folder)?.LastAlive.ToLocalTime() is { } alive && alive > lastWritten) {
+			lastWritten = alive;
+		}
 		if (SetupOf(a_j, out var noSetup) is not { } setup) {
 			return new RunOutcome(RunState.Failed, "the setup does not read: " + noSetup, a_j.Folder);
 		}
@@ -1913,12 +2024,15 @@ public static class Runner
 		}
 		RunLog log = opened;
 		// the player pressed Restore: the Mod Organizer the cut-off run left open (or their own) is closed, as Start closes it
-		var control = new Mo2Control(mo2, a_j.Profile, log) { AllowCloseTheirs = true };
+		var control = new Mo2Control(mo2, a_j.Profile, log) { AllowCloseTheirs = true, MeetAll = true };
 		var ctx = new RunContext {
 			Setup = setup, Mo2 = mo2, Profile = new Profile(mo2, a_j.Profile, () => control.Running), Control = control, Log = log, Journal = a_j,
 			Cancel = CancellationToken.None, BackupFolder = a_j.BackupDir,
 		};
 		log.Say("RESTORE: putting the profile back after the run that did not finish");
+		// (in the record before anything else is written to it. It was put at the moment of the put-back: a run that died within a
+		// minute and was put back the next morning read as one of fourteen hours)
+		a_j.Ended ??= lastWritten;
 		if (noSetup != null) {
 			log.Warn($"this run's setup does not read ({noSetup}) - the profile is put back all the same, without the setup's plugin places");
 		}
@@ -1944,13 +2058,23 @@ public static class Runner
 		try {
 			EndCutOffPrograms(a_j, log);
 			control.Close();
+			control.WaitForOrphans(a_j.Started.ToUniversalTime(), CancellationToken.None);
 			notBack = PutBackParked(ctx, null);
 			filesNotBack = StepKit.PutFilesBack(ctx);
 			PutBack(ctx, a_j.LoadSnapshot());
+			// what the step in hand had left in overwrite would win over the outputs just put back
+			if (OverwriteRecord.Read(a_j.Folder) is { } was && a_j.Step(was.Record.Step)?.State != StepState.Done) {
+				ctx.GameLaunched = a_j.GameStarted;
+				MoveNewOverwrite(ctx, was.Record.Files.ToDictionary(f => Path.GetFullPath(Path.Combine(mo2.OverwriteDir, f.Key)), f => f.Value, StringComparer.OrdinalIgnoreCase), was.Record.Began,
+					OverwriteRecord.ToolSeen(was, control.Met, Procs.StartTime) ? null : was.LastAlive + BoxWatch.Every + TimeSpan.FromSeconds(2));
+				OverwriteRecord.Remove(a_j.Folder);
+			}
 		} catch (Exception e) {
-			log.Error("restore failed: " + Plain(e));
+			log.Error("restore failed: " + Plain(e, log));
+			log.Simple("The profile could not be put back: " + Plain(e), Level.Error);
 			return new RunOutcome(RunState.Failed, "could not put the profile back: " + Plain(e), a_j.Folder);
 		}
+		control.FreeInstance();
 		if (data != null) {
 			NoteChanges(mo2, data, "putting back " + RunWho(a_j), log);
 		}
@@ -1962,12 +2086,12 @@ public static class Runner
 				(notBack.Count > 0 || filesNotBack.Count > 0 ? " (kept off / in the backup)" : "") + " - press \"Put the profile back\" again once the files are free";
 			a_j.TrySave();
 			log.Error(a_j.Verdict);
+			log.Simple(Sentence(a_j.Verdict), Level.Error);
 			return new RunOutcome(RunState.Failed, a_j.Verdict, a_j.Folder);
 		}
 		// a step the crash cut off ends when its run record was last written - never left open (an open game step would read as
-		// the runner's game running "until now" and hide every save the player made since). The time was
-		// read at the top: by now this put-back has written the record itself
-		var died = a_j.Ended ?? lastWritten;
+		// the runner's game running "until now" and hide every save the player made since)
+		var died = a_j.Ended.Value;
 		foreach (var r in a_j.Steps.Where(r => r.State is StepState.Running or StepState.Pending)) {
 			if (r.State == StepState.Running) {
 				r.Ended ??= died;
@@ -1977,12 +2101,18 @@ public static class Runner
 		a_j.State = RunState.Restored;
 		a_j.NeedsRestore = false;
 		a_j.UnansweredStartAt = null;
-		a_j.Ended ??= DateTime.Now;
 		a_j.Verdict = "put back after an interrupted run - the profile is as it was, with the outputs that finished on" + LostNote(a_j);
+		if (a_j.CommandsOwed.Count > 0) {
+			var owed = $"this setup's command(s) before the run had run, and the one(s) after it had not when the run was cut off: {string.Join(" | ", a_j.CommandsOwed)} - run them yourself if they give back what the first took";
+			a_j.Notes.Add(owed);
+			a_j.Verdict += ". " + char.ToUpperInvariant(owed[0]) + owed[1..];
+			a_j.CommandsOwed = [];
+		}
 		if (!a_j.TrySave()) {
 			log.Warn("the profile is back, but the run's record could not be written just now (is the disk full?) - it may still offer to put the profile back");
 		}
 		log.Say(a_j.Verdict);
+		log.Simple(Sentence(a_j.Verdict));
 		return new RunOutcome(RunState.Restored, a_j.Verdict, a_j.Folder);
 	}
 
@@ -2042,6 +2172,12 @@ public static class Runner
 				foreach (var m in a_j.Added.Concat(a_j.Built).Concat(a_j.Retire).Concat(a_j.ParkedMods)) {
 					found.Remove(m);
 				}
+				// (one that stands as the undo puts it back is no change to keep: an older version's record read every mod the run
+				// had off for its tools as switched by the player)
+				var was = Profile.StatesOf(a_j.LoadSnapshot());
+				foreach (var p in found.Where(p => Same(was, p)).ToList()) {
+					found.Remove(p.Key);
+				}
 				a_j.UndoMarks = found.Count > 0 ? ctx.Profile.PluginMarks() : [];
 				a_j.UndoTheirs = found;
 			}
@@ -2073,8 +2209,7 @@ public static class Runner
 			var inPlace = RunUndo.FirstStates(a_j.Kept.Where(k => k.Settled), a_j.Parked);
 			foreach (var k in inPlace) {
 				if (k.Backup != null && File.Exists(k.Backup)) {
-					Files.WriteAtomic(k.Path, File.ReadAllBytes(k.Backup));
-					File.SetLastWriteTimeUtc(k.Path, File.GetLastWriteTimeUtc(k.Backup));
+					StepKit.AsKept(k, File.ReadAllBytes(k.Backup));
 					log.Detail($"{Path.GetFileName(k.Path)}: back as it was before this run");
 				} else if (k.Backup == null && File.Exists(k.Path)) {
 					// a file this run made new, straight into a mod that holds other things: only that file goes - set aside in the
@@ -2112,7 +2247,8 @@ public static class Runner
 				throw new IOException(string.Join(", ", MarksLeftWords(ctx.MarksLeft)) + " could not be set again");
 			}
 		} catch (Exception e) {
-			log.Error("undo failed: " + Plain(e));
+			log.Error("undo failed: " + Plain(e, log));
+			log.Simple("The undo stopped: " + Plain(e), Level.Error);
 			var left = a_j.Undoing ? "it stopped half way, and nothing new starts until it is undone again: what moved is on record, its files are in the run's backup" : "nothing was changed";
 			if (a_j.Undoing) {
 				a_j.State = RunState.Failed;
@@ -2134,6 +2270,7 @@ public static class Runner
 			log.Warn("everything is undone, but the run's record could not be written just now (is the disk full?) - it may still read as not undone");
 		}
 		log.Say(a_j.Verdict);
+		log.Simple(Sentence(a_j.Verdict));
 		if (data != null) {
 			NoteChanges(mo2, data, "undoing " + RunWho(a_j), log);
 		}
@@ -2176,12 +2313,13 @@ public static class Runner
 		}
 	}
 
-	// overwrite's files and their times (what a step adds there is told apart from what was there before)
+	// overwrite's files and their times (what a step adds there is told apart from what was there before). The times come with the
+	// folders' own listing: asked for file by file, tens of thousands of grass files there took a question to Windows each
 	public static Dictionary<string, DateTime> OverwriteFiles(RunContext a_ctx)
 	{
-		var d = a_ctx.Mo2.OverwriteDir;
-		return Directory.Exists(d) ? Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories)
-			.ToDictionary(f => f, File.GetLastWriteTimeUtc, StringComparer.OrdinalIgnoreCase) : new(StringComparer.OrdinalIgnoreCase);
+		var d = new DirectoryInfo(a_ctx.Mo2.OverwriteDir);
+		return d.Exists ? d.EnumerateFiles("*", SearchOption.AllDirectories)
+			.ToDictionary(f => f.FullName, f => f.LastWriteTimeUtc, StringComparer.OrdinalIgnoreCase) : new(StringComparer.OrdinalIgnoreCase);
 	}
 
 	// What a step made in overwrite: a file that was there and changed, or one that was not there and was written or created
@@ -2213,7 +2351,8 @@ public static class Runner
 
 	// a failed step's new files in overwrite would win over the output put back: moved into the run's backup ("unfinished\overwrite")
 	// - only what the step made, and a crash report among them is named with where it went
-	static void MoveNewOverwrite(RunContext a_ctx, Dictionary<string, DateTime> a_before, DateTime a_beganUtc)
+	// (a_until: a run that was cut off is known to have been alive until then; what was written later is not known to be its own)
+	static void MoveNewOverwrite(RunContext a_ctx, Dictionary<string, DateTime> a_before, DateTime a_beganUtc, DateTime? a_until = null)
 	{
 		var ow = a_ctx.Mo2.OverwriteDir;
 		List<string> fresh, older;
@@ -2231,6 +2370,14 @@ public static class Runner
 			fresh = fresh.Except(rewritten, StringComparer.OrdinalIgnoreCase).ToList();
 			a_ctx.Log.Detail($"{rewritten.Count} file(s) already in Mod Organizer's overwrite that the game rewrote during the step are left as the game wrote them: " +
 				string.Join(", ", rewritten.Take(4).Select(Path.GetFileName)) + (rewritten.Count > 4 ? " ..." : ""));
+		}
+		if (a_until is { } until) {
+			var later = fresh.Where(f => File.GetLastWriteTimeUtc(f) > until || File.GetCreationTimeUtc(f) > until).ToList();
+			if (later.Count > 0) {
+				fresh = fresh.Except(later, StringComparer.OrdinalIgnoreCase).ToList();
+				a_ctx.Note($"{later.Count} file(s) in Mod Organizer's overwrite were written after the run was cut off ({string.Join(", ", later.Take(4).Select(f => Path.GetRelativePath(ow, f)))}{(later.Count > 4 ? ", ..." : "")}). " +
+					"They are left there and win over every mod: if they are of the tool that was working then, delete them in Mod Organizer");
+			}
 		}
 		var reports = new List<string>();
 		var stayed = new List<string>();
@@ -2299,7 +2446,8 @@ public static class Runner
 		a_ct.ThrowIfCancellationRequested();
 		a_ctx.Log.Detail($"{a_when}: {a_command}");
 		// cmd reads its own quoting, not Windows' argument escaping: /s /c "<the command as written>" (its quotes kept as they are)
-		var psi = new ProcessStartInfo("cmd.exe", "/d /s /c \"" + a_command + "\"") {
+		// (Windows' own, by its whole path: named alone, one standing in the program's own folder would be taken first)
+		var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /s /c \"" + a_command + "\"") {
 			UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
 		};
 		using var p = Process.Start(psi) ?? throw new StepFailedException("could not start: " + a_command);
@@ -2335,7 +2483,7 @@ public static class Runner
 				} catch (OperationCanceledException) {
 					// through the handle this run holds: never by its number alone, which may be somebody else's by now
 					try {
-						p.Kill(true);
+						Procs.KillWhole(p);
 					} catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException) {
 						// it had ended already, or one of the programs under it would not go
 					}

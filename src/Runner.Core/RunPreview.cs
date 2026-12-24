@@ -44,7 +44,7 @@ public sealed class RunPreview
 		foreach (var s in a_todo) {
 			var ss = new StepSettings(s.Settings);
 			p.Steps.Add(new StepLine(s.Key, StepCatalog.Name(s.Key), ss.OutputMod, ss.OutputMod is { } om && !st.ContainsKey(om)));
-			if (s.Key is "shaders" or "cleansave" or "playsave" || (s.Key == "grass" && ss.Str("by") == "game")) {
+			if (s.Key is "shaders" or "cleansave" or "playsave" || (s.Key == "grass" && GrassStep.ByGame(ss))) {
 				p.StartsTheGame.Add(StepCatalog.Name(s.Key));
 			}
 		}
@@ -81,7 +81,7 @@ public sealed class RunPreview
 			l.Add($"  {i + 1}. {s.Name}{made}{(t is { } u ? $" (usually {Minutes(u)})" : "")}");
 		}
 		if (total > TimeSpan.Zero) {
-			l.Add($"About {Minutes(total)} in all{(untimed > 0 ? $", plus {untimed} step(s) never timed yet" : "")}.");
+			l.Add($"{(total.TotalMinutes < 1 ? "Under a minute" : "About " + Minutes(total))} in all{(untimed > 0 ? $", plus {RunSummary.Steps(untimed)} never timed yet" : "")}.");
 		}
 		if (UsesOld.Count > 0) {
 			l.Add("");

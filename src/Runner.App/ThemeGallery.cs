@@ -82,7 +82,8 @@ public static class ThemeGallery
 	{
 		var note = new TextBlock { Text = "Pick a look: it is used at once and kept for the next start.", Style = (Style)a_w.FindResource("MutedText"),
 			TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
-		var cards = new WrapPanel { Margin = new Thickness(-6, 0, 0, 0) };
+		// (4 px in from the panel's edge, which would cut the frame that shows a card has the keyboard)
+		var cards = new WrapPanel { Margin = new Thickness(-2, 0, 0, 0) };
 		var marks = new Dictionary<string, (Border Frame, TextBlock InUse)>(StringComparer.Ordinal);
 		void MarkCurrent()
 		{
@@ -190,9 +191,9 @@ public static class ThemeGallery
 					return;
 				}
 				a_vm.Say($"Made: {System.IO.Path.GetFileName(file)}. Change its values in any text editor, then press Look again here.", "good");
-				System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{file}\"") { UseShellExecute = true })?.Dispose();
+				_ = MainViewModel.ShowFile(file);
 				Fill2();
-			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or System.ComponentModel.Win32Exception) {
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException) {
 				a_vm.Say("The new theme could not be made: " + e.Message, "bad");
 			} finally {
 				copy.IsEnabled = true;
@@ -203,8 +204,10 @@ public static class ThemeGallery
 		open.Click += (_, _) => {
 			try {
 				Theme.EnsureFolder();
-				System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Theme.Folder) { UseShellExecute = true })?.Dispose();
-			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.ComponentModel.Win32Exception) {
+				if (MainViewModel.OpenFolder(Theme.Folder) is { } why) {
+					a_vm.Say("The Themes folder could not be opened: " + why, "bad");
+				}
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) {
 				a_vm.Say("The Themes folder could not be opened: " + e.Message, "bad");
 			}
 		};

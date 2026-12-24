@@ -12,6 +12,8 @@ public sealed class PanelWindow : Window
 	readonly string _key;
 	readonly ContentControl _body = new() { Focusable = false };
 	readonly TextBlock _head;
+	readonly TextBlock _said = new() { TextWrapping = TextWrapping.Wrap };
+	readonly Border _strip = new() { Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 12, 0, 0), Visibility = Visibility.Collapsed };
 
 	public const double Least = 420;
 
@@ -53,6 +55,10 @@ public sealed class PanelWindow : Window
 		var dock = new DockPanel { Margin = new Thickness(20) };
 		DockPanel.SetDock(top, Dock.Top);
 		dock.Children.Add(top);
+		_strip.Child = _said;
+		_strip.SetResourceReference(Border.BackgroundProperty, "Panel2");
+		DockPanel.SetDock(_strip, Dock.Bottom);
+		dock.Children.Add(_strip);
 		dock.Children.Add(_body);
 		var root = new Border { Child = dock };
 		root.SetResourceReference(Border.BackgroundProperty, "Panel");
@@ -71,6 +77,41 @@ public sealed class PanelWindow : Window
 			}
 		};
 	}
+
+	// What the program says while this window is the one in front stands here as well. The main window's line lies behind it: a
+	// button of History that could not do its work answered where nobody looked, and seemed to do nothing
+	// (in front: the last of the program's windows the player was in. A question it asked counts as itself, and a look at
+	// another program changes nothing)
+	public void Hears(MainViewModel a_vm)
+	{
+		Activated += (_, _) => s_front = this;
+		var owner = Owner;
+		owner.Activated += OwnerInFront;
+		void Say()
+		{
+			var here = s_front == this && a_vm.Message != "";
+			_said.Text = here ? a_vm.Message : "";
+			if (here && new KindToBrush().Convert(a_vm.MessageKind, typeof(System.Windows.Media.Brush), null!, System.Globalization.CultureInfo.InvariantCulture) is System.Windows.Media.Brush brush) {
+				_said.Foreground = brush;
+			}
+			_strip.Visibility = here ? Visibility.Visible : Visibility.Collapsed;
+		}
+		a_vm.Said += Say;
+		Closed += (_, _) => {
+			a_vm.Said -= Say;
+			owner.Activated -= OwnerInFront;
+			if (s_front == this) {
+				s_front = null;
+			}
+		};
+	}
+
+	static PanelWindow? s_front;
+
+	static void OwnerInFront(object? a_s, EventArgs a_e) => s_front = null;
+
+	// what stands in that line now (the offline tests read it)
+	public string Heard => _strip.Visibility == Visibility.Visible ? _said.Text : "";
 
 	public FrameworkElement? Body
 	{

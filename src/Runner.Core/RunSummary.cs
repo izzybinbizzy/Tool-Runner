@@ -5,7 +5,11 @@ namespace ToolRunner;
 // in the window, the last lines of the simple log, and what the command line prints after a run.
 public sealed class RunSummary
 {
-	public sealed record Row(string Label, string Text);
+	public sealed record Row(string Label, string Text)
+	{
+		// (what a screen reader says of the row)
+		public override string ToString() => Label == "" ? Text : $"{Label}: {Text}";
+	}
 
 	public string Title { get; private init; } = "";
 	// good, warn or bad: how the window colors the title
@@ -15,13 +19,16 @@ public sealed class RunSummary
 	public static string Span(TimeSpan a_t) => a_t.TotalMinutes < 1 ? "less than a minute" :
 		Times.HoursAndMinutes(a_t);
 
+	public static string Steps(int a_n) => a_n == 1 ? "1 step" : $"{a_n} steps";
+
+	// the verdict of a run that did all it was started for
+	public static string Finished(int a_steps, TimeSpan a_took) => $"finished: {Steps(a_steps)} in {Span(a_took)}";
+
 	static string Names(IEnumerable<StepRecord> a_steps) => string.Join(", ", a_steps.Select(s => s.Name));
 
 	public static RunSummary Of(Journal a_j)
 	{
-		// the last moment the run itself wrote down, for a run that was cut off
-		var ended = a_j.Ended ?? a_j.Steps.Select(s => s.Ended ?? s.Started).Where(t => t != null).Max() ?? a_j.Started;
-		var took = Span(Times.Between(a_j.Started, ended));
+		var took = Span(Times.Between(a_j.Started, a_j.LastKnown));
 		var cutOff = a_j.State == RunState.Running || a_j.NeedsRestore || a_j.Undoing;
 		var s = new RunSummary {
 			Title = cutOff ? "Did not finish" : a_j.State switch {
@@ -59,6 +66,8 @@ public sealed class RunSummary
 				RunState.Finished when a_j.Step("playsave")?.State == StepState.Done => $"Load the save \"{InGame.SaveReady}\" and play.",
 				RunState.Finished => "Nothing left to do: the profile is as it was, with the new outputs on.",
 				RunState.Restored => a_j.Undone ? "The outputs and lists are as they were before this run." : "The profile is as it was, with the outputs that finished on.",
+				// (the player's own Stop: there is nothing to fix)
+				RunState.Stopped when from != null && failed.Count == 0 => $"Press \"Run again from {from}\" to carry on: the steps that finished are not run again.",
 				_ when from != null => $"Fix what stopped it, then press \"Run again from {from}\": the steps that finished are not run again.",
 				_ => "The profile is back as it was.",
 			};
@@ -142,7 +151,7 @@ public static class RunStatus
 		var l = new List<string>();
 		if (a_s.Run is { } r) {
 			var n = r.Steps.Count(x => x.State is StepState.Done or StepState.Skipped);
-			l.Add($"{a_s.State}: {r.SetupName}, started {r.Started.ToString("MMM d HH:mm", InvariantCulture)} ({RunSummary.Span(Times.Between(r.Started, DateTime.Now))} ago), {n} of {r.Steps.Count} step(s) done");
+			l.Add($"{a_s.State}: {r.SetupName}, started {r.Started.ToString("MMM d HH:mm", InvariantCulture)} ({RunSummary.Span(Times.Between(r.Started, DateTime.Now))} ago), {n} of {RunSummary.Steps(r.Steps.Count)} done");
 			if (a_s.Step is { } step) {
 				l.Add($"  now: {step.Name}{(step.Progress is { } p ? $" {p * 100:0} %" : "")}{(a_s.Waiting == "" && step.Activity != "" ? " - " + step.Activity : "")}");
 			} else if (r.Doing != "" && a_s.Waiting == "") {

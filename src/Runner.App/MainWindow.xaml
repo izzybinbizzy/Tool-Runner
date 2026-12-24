@@ -48,7 +48,7 @@
           <TextBlock Text="Setup" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"
                      Visibility="{Binding Roomy, Converter={StaticResource Vis}}"/>
           <ComboBox x:Name="SetupBox" ItemsSource="{Binding Setups}" SelectedItem="{Binding SelectedSetup}" DisplayMemberPath="Name" MinWidth="120" MaxWidth="240"
-                    AutomationProperties.Name="Setup" IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}"
+                    AutomationProperties.Name="Setup" IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}" Margin="0,0,10,0"
                     ToolTip="The setup shown. Right-click to copy or rename it">
             <ComboBox.ContextMenu>
               <ContextMenu>
@@ -57,7 +57,7 @@
               </ContextMenu>
             </ComboBox.ContextMenu>
           </ComboBox>
-          <TextBlock Text="Profile" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="14,0,8,0"
+          <TextBlock Text="Profile" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="4,0,8,0"
                      Visibility="{Binding Roomy, Converter={StaticResource Vis}}"/>
           <ComboBox x:Name="ProfileBox" ItemsSource="{Binding Profiles}" SelectedItem="{Binding ShownProfile}" MinWidth="110" MaxWidth="200"
                     AutomationProperties.Name="MO2 profile" IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}" SelectionChanged="Profile_Changed"
@@ -131,7 +131,7 @@
           <TextBlock Text="STEPS" Style="{StaticResource H2}" Margin="0"/>
         </DockPanel>
         <DockPanel DockPanel.Dock="Bottom" Margin="4,8,4,0">
-          <Button x:Name="UseOldButton" KeyboardNavigation.TabIndex="1" DockPanel.Dock="Right" Content="{Binding UseOldLabel}" Style="{StaticResource Ghost}" Click="UseOld_Click" Margin="10,0,0,0" VerticalAlignment="Center" IsEnabled="{Binding Steps.Count, Converter={StaticResource AnyOf}}"
+          <Button x:Name="UseOldButton" KeyboardNavigation.TabIndex="1" DockPanel.Dock="Right" Content="{Binding UseOldLabel}" Style="{StaticResource Ghost}" Click="UseOld_Click" Margin="10,0,0,0" VerticalAlignment="Center" IsEnabled="{Binding CanUseOld}" ToolTipService.ShowOnDisabled="True"
                   ToolTip="The selected step is not run and the output its tool made before stays in the game. A box says first exactly what that means for this tool. Pressed again, the step is built anew."/>
           <TextBlock Text="Drag a step to move it. Double-click for its settings, right-click for more." Style="{StaticResource MutedText}" VerticalAlignment="Center" TextWrapping="Wrap"/>
         </DockPanel>
@@ -152,7 +152,7 @@
               <MenuItem Header="Run _from this step" Click="RunFrom_Click"/>
               <MenuItem Header="Run un_til this step" Click="RunUntil_Click"/>
               <Separator/>
-              <MenuItem Header="{Binding UseOldLabel}" Click="UseOld_Click"/>
+              <MenuItem Header="{Binding UseOldLabel}" Click="UseOld_Click" IsEnabled="{Binding CanUseOld}"/>
               <MenuItem Header="{Binding HideLabel}" Click="Hide_Click"/>
               <MenuItem Header="D_elete this step" Click="Delete_Click" IsEnabled="{Binding CanDelete}" InputGestureText="Del"/>
               <MenuItem Header="{Binding ShowHiddenLabel}" IsCheckable="True" IsChecked="{Binding ShowHiddenSteps}"/>

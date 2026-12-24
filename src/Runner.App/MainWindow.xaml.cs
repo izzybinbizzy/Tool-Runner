@@ -201,6 +201,7 @@ public partial class MainWindow : Window
 		("Ctrl+N", "New setup"),
 		("Ctrl+F", "Find in the settings (in Settings)"),
 		("Alt+Up, Alt+Down", "Move the selected step"),
+		("Space", "Switch the selected step on or off"),
 	];
 
 	public void SayFooter()
@@ -491,6 +492,20 @@ public partial class MainWindow : Window
 		var sound = s?.AlertSound ?? true;
 		// Windows keeps 63 characters of a notification's title: the program's name goes only where the title still fits
 		var title = (Brand.Name + " - " + a_title).Length <= 63 ? Brand.Name + " - " + a_title : a_title;
+		if (Wine.Here) {
+			// (the picture is the menu's; asked of Linux off this thread, which waits for its answer)
+			var picture = Path.Combine(AppContext.BaseDirectory, "tool-runner.png");
+			if (toast) {
+				_ = Task.Run(() => Wine.Notify(title, a_text, picture));
+			}
+			if (sound) {
+				SystemSounds.Asterisk.Play();
+			}
+			if (s?.AlertFlash == true && !IsActive) {
+				Native.Flash(new WindowInteropHelper(this).Handle, true);
+			}
+			return;
+		}
 		var shown = toast && _tray != null && _tray.Notify(title, a_text.Length > 250 ? a_text[..250] + " ..." : a_text, sound);
 		if (!shown && sound) {
 			SystemSounds.Asterisk.Play();
@@ -622,14 +637,15 @@ public partial class MainWindow : Window
 	void Up_Click(object a_s, RoutedEventArgs a_e) => Move(RowOf(a_s), -1);
 	void Down_Click(object a_s, RoutedEventArgs a_e) => Move(RowOf(a_s), +1);
 
-	// (heard before the list itself: a list takes Space for its own picking, and the step's switch never moved)
+	// (heard before the list itself: it keeps Space on a step for its own choosing, and the key did nothing on a step that was
+	// clicked. A step's tick box with the keyboard on it takes its Space itself)
 	async void StepList_KeyDown(object a_s, KeyEventArgs a_e)
 	{
 		if (Keyboard.Modifiers == ModifierKeys.Alt && a_e.SystemKey is Key.Up or Key.Down) {
 			// (marked as handled before the save is waited for: the key goes no further meanwhile)
 			a_e.Handled = true;
 			Move(_vm.SelectedStep, a_e.SystemKey == Key.Up ? -1 : +1);
-		} else if (a_e.Key == Key.Space && a_e.OriginalSource is ListBoxItem { DataContext: StepRow row } && !_vm.IsRunning) {
+		} else if (a_e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None && a_e.OriginalSource is ListBoxItem { DataContext: StepRow row } && !_vm.IsRunning) {
 			a_e.Handled = true;
 			// (a key held down comes again and again: one press moves the switch once)
 			if (a_e.IsRepeat) {
@@ -697,7 +713,11 @@ public partial class MainWindow : Window
 			return;
 		}
 		await _vm.MoveTo(a_row, a_to);
-		StepList.Focus();
+		// the keyboard goes with the step (on the list as a whole a screen reader names no step), whose row is drawn anew
+		StepList.UpdateLayout();
+		if (StepList.ItemContainerGenerator.ContainerFromItem(a_row) is not ListBoxItem moved || !moved.Focus()) {
+			StepList.Focus();
+		}
 	}
 
 	// ---------------------------------------------------------------- a step dragged to another place
@@ -920,6 +940,7 @@ public partial class MainWindow : Window
 			return open;
 		}
 		var w = new PanelWindow(this, "log", "LOG", 960, 640);
+		w.Hears(_vm);
 		var box = new LogView();
 		box.AppendLines(LogBox.Text);
 		box.SetResourceReference(FontFamilyProperty, "MonoFont");
@@ -1048,6 +1069,8 @@ public partial class MainWindow : Window
 			w.Close();
 		}
 		_logWindow?.Close();
+		// (now, as the panels: closed by the main window's own end, its size came too late for the last write)
+		_compact?.Close();
 	}
 
 	// a window the player asked for is brought forward (never for the off-screen pictures: nothing of theirs comes to the front)
@@ -1125,6 +1148,7 @@ public partial class MainWindow : Window
 		if (w == null) {
 			var (width, height) = group switch { "settings" => (900.0, 720.0), "themes" => (780.0, 700.0), _ => (780.0, 680.0) };
 			w = new PanelWindow(this, group, "", width, height);
+			w.Hears(_vm);
 			_panels[group] = w;
 			w.PreviewKeyDown += OnKeys;
 			w.Closing += (_, e) => {
@@ -1214,7 +1238,9 @@ public partial class MainWindow : Window
 				    WindowWords.Word("The Windows user name and the PC's name are masked. Nothing was sent anywhere.") + "\n\n" +
 				    WindowWords.Word("To report the bug: open an issue on the program's GitHub page, say what happened and what was expected, and attach this zip."),
 				    "Show the zip and open the issue page", "Close")) {
-					System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{zip}\"") { UseShellExecute = true })?.Dispose();
+					if (MainViewModel.ShowFile(zip) is { } notShown) {
+						_vm.Say($"The bug report is made, and its folder did not open ({notShown}): {zip}", "warn");
+					}
 					if (MainViewModel.OpenPage(BugReport.Issues) is { } why) {
 						_vm.Say("The issue page did not open: " + why, "bad");
 					}
@@ -1493,6 +1519,9 @@ public partial class MainWindow : Window
 	// the window goes once the run has stopped and put the profile back; a run that does not stop in 10 minutes keeps the window
 	async Task CloseWhenStopped(Journal? a_run)
 	{
+		// (asked for by a close that is still being refused: Windows closes no window from inside that, so a run already over by
+		// now left it open for good)
+		await Task.Yield();
 		// (counted on a clock that only runs forward: the PC's own may be set, or change for the summer, while this waits)
 		var waited = System.Diagnostics.Stopwatch.StartNew();
 		// a run that appears meanwhile is stopped too: the one a start was still checking for
@@ -1512,8 +1541,22 @@ public partial class MainWindow : Window
 			_vm.Say("The run did not stop in 10 minutes, so the window stays open. Press Stop now again.", "bad");
 			return;
 		}
+		if (NotPutBack()) {
+			return;
+		}
 		_closeNow = true;
 		Close();
+	}
+
+	// A run that ended without putting the profile back (it crashed, or a file was held): the window was to close once that was
+	// done, so it stays, with the button that does it in sight. Closed again, it goes
+	bool NotPutBack()
+	{
+		if (Engine.Interrupted() == null) {
+			return false;
+		}
+		_vm.Say("The run ended without putting your profile back, so the window stays open: press \"Put my profile back\" at the top.", "bad");
+		return true;
 	}
 
 	// what the window remembers is being written as it closes / is written, and the window goes
@@ -1566,6 +1609,7 @@ public partial class MainWindow : Window
 			// a run never goes on unseen behind a closed window (it would close Mod Organizer a minute after the window went), not
 			// even one still starting: closing stops it - the tool closed, the profile put back - or the window stays open
 			var run = Engine.Active();
+			var ended = false;
 			if (_stopping) {
 				_vm.Say("Still stopping the run - the window closes once the profile is back.", "warn");
 			} else if (Ask.Show(this, run == null ? "A run is starting" : "A run is going",
@@ -1573,7 +1617,10 @@ public partial class MainWindow : Window
 					? "Closing the window stops the run as soon as it starts (nothing has been changed yet). The window closes once that is done."
 					: "Closing the window stops the run: the tool it is running is closed and the profile put back, as with Stop now. The window closes once that is done.",
 				"Stop the run and close", "Keep the window open")) {
-				if (run != null && MainViewModel.TrySend(run.Folder, "stop") is { } why) {
+				if (!StillGoing()) {
+					// it ended by itself while the question stood there: there is nothing to stop, and the window goes
+					ended = !NotPutBack();
+				} else if (run != null && MainViewModel.TrySend(run.Folder, "stop") is { } why) {
 					_vm.Say("The run did not get the stop: " + why + " - the window stays open; close it again to try once more.", "bad");
 				} else {
 					_vm.Say("Stopping the run - the window closes once the profile is back.", "warn");
@@ -1581,7 +1628,7 @@ public partial class MainWindow : Window
 					_ = CloseWhenStopped(run);
 				}
 			}
-			a_e.Cancel = true;
+			a_e.Cancel = !ended;
 		}
 		// it really closes: its panel windows go with it without a question of their own, and its size is kept
 		if (!a_e.Cancel) {
@@ -1608,7 +1655,7 @@ public partial class MainWindow : Window
 	{
 		base.OnSourceInitialized(a_e);
 		var helper = new WindowInteropHelper(this);
-		_tray = new Tray(helper.Handle);
+		_tray = Wine.Here ? null : new Tray(helper.Handle);
 		// a process that ends without closing the window (a crash, Windows logging off) takes its icon with it
 		AppDomain.CurrentDomain.ProcessExit += (_, _) => _tray?.Dispose();
 		HwndSource.FromHwnd(helper.Handle)?.AddHook((nint _, int a_msg, nint _, nint _, ref bool _) => {
@@ -1644,7 +1691,7 @@ public partial class MainWindow : Window
 }
 
 // a themed yes / no window (never a plain system box)
-public static class Ask
+public static partial class Ask
 {
 	public static bool Show(Window a_owner, string a_title, string a_text, string a_yes, string a_no)
 	{
@@ -1718,6 +1765,47 @@ public static class Ask
 	// a notice with one button (Enter and Esc both close it)
 	public static void Tell(Window a_owner, string a_title, string a_text, string a_ok) => Make(a_owner, a_title, a_text, a_ok, null, _ => { }).ShowDialog();
 
+	// The text of a box. A line of a list ("  - ...", "  12. ...") that is longer than the box goes on under its own words, not
+	// under its mark: at the box's edge, a line broken before a dash read as one more entry
+	public static FrameworkElement Body(string a_text)
+	{
+		// (of two runs: the window's words are put into its language whole, and a piece of a text that is not - a step's name
+		// alone in its line - never by itself)
+		static TextBlock Text(string a_t) => new() { TextWrapping = TextWrapping.Wrap, Inlines = { new System.Windows.Documents.Run(a_t), new System.Windows.Documents.Run() } };
+		var lines = a_text.Split('\n');
+		if (!lines.Any(l => ListLine().IsMatch(l))) {
+			return new TextBlock { Text = a_text, TextWrapping = TextWrapping.Wrap };
+		}
+		var all = new StackPanel();
+		var plain = new List<string>();
+		void Flush()
+		{
+			if (plain.Count > 0) {
+				all.Children.Add(Text(string.Join("\n", plain)));
+				plain.Clear();
+			}
+		}
+		foreach (var line in lines) {
+			if (ListLine().Match(line) is not { Success: true } m) {
+				plain.Add(line);
+				continue;
+			}
+			Flush();
+			var row = new DockPanel();
+			var mark = Text(m.Groups[1].Value);
+			DockPanel.SetDock(mark, Dock.Left);
+			row.Children.Add(mark);
+			row.Children.Add(Text(line[m.Length..]));
+			all.Children.Add(row);
+		}
+		Flush();
+		return all;
+	}
+
+	// blanks at the start, then a dash or a number, if there is one
+	[System.Text.RegularExpressions.GeneratedRegex(@"^( +(?:- |\d+\. )?|- |\d+\. )(?=\S)")]
+	private static partial System.Text.RegularExpressions.Regex ListLine();
+
 	// the box itself (the off-screen pictures draw it without waiting on it)
 	public static Window Make(Window a_owner, string a_title, string a_text, string a_yes, string? a_no, Action<bool> a_done)
 	{
@@ -1753,7 +1841,7 @@ public static class Ask
 		body.Children.Add(buttons);
 		// a long text (a run's preview) scrolls inside the box instead of growing past the screen
 		var scroll = new ScrollViewer { MaxHeight = 460, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = true,
-			Content = new TextBlock { Text = a_text, TextWrapping = TextWrapping.Wrap }.Live(TextBlock.FontFamilyProperty, a_text.Contains(Path.DirectorySeparatorChar) ? "PlainFont" : "UiFont") };
+			Content = Body(a_text) };
 		System.Windows.Automation.AutomationProperties.SetName(scroll, a_title);
 		body.Children.Add(scroll);
 		w.Content = new Border { Background = Brushes2.Get("Panel"), Child = body };

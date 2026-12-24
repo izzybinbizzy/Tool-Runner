@@ -172,6 +172,48 @@ public static class DataFolder
 		}
 	}
 
+	// Where the data folder stood when the program last started from it
+	public const string PlaceMark = ".stands in.txt";
+
+	// A data folder that stands somewhere else than it did: the player moved the program's folder (it is no installed program, and
+	// a refusal may tell them to), or gave its drive another letter. Its records and setups name each other by full path, so
+	// every run was gone from History, none could be undone, and the backups went on being made in the folder that was left. What
+	// they name inside the old folder is pointed at this one - a file held now is tried again at the next start, for the mark
+	// goes in last. A folder copied, with the old one still there, holds copies of the records: they are its own from here on
+	public static void Settle(string a_data)
+	{
+		try {
+			if (!HasData(a_data)) {
+				return;
+			}
+			var now = Path.TrimEndingDirectorySeparator(Path.GetFullPath(a_data));
+			var mark = Path.Combine(now, PlaceMark);
+			var marked = File.Exists(mark) ? File.ReadAllText(mark).Trim() : null;
+			var was = marked is { Length: > 0 } ? marked : StoodIn(now);
+			var here = was == null || !Path.IsPathFullyQualified(was) || Files.SamePath(was, now);
+			if (!here && !Repoint(now, was!, true)) {
+				return;
+			}
+			if (marked == null || !here) {
+				Files.WriteAtomic(mark, now);
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) {
+			// (never what keeps the program from starting: looked at again at the next start)
+		}
+	}
+
+	// where a folder from before the mark stood, read off its newest run: that run's setup was in the Setups folder of a data
+	// folder of the program's name, and stands in this one's. Null: no run says so
+	static string? StoodIn(string a_now)
+	{
+		if (Journal.All(Runner.RunsDir(a_now)).FirstOrDefault() is not { SetupFile.Length: > 0 } last || Path.GetDirectoryName(last.SetupFile) is not { } setups ||
+		    !Path.GetFileName(setups).Equals("Setups", StringComparison.OrdinalIgnoreCase) || Path.GetDirectoryName(setups) is not { } data ||
+		    !Brand.AllNames.Any(n => Path.GetFileName(data).Equals(n, StringComparison.OrdinalIgnoreCase) || Path.GetFileName(data).Equals(n + " Data", StringComparison.OrdinalIgnoreCase))) {
+			return null;
+		}
+		return File.Exists(Path.Combine(a_now, "Setups", Path.GetFileName(last.SetupFile))) ? data : null;
+	}
+
 	// two files hold the same bytes
 	static bool SameBytes(string a_a, string a_b)
 	{
@@ -500,7 +542,7 @@ public static class DataFolder
 	// not name it: where the folder is cannot then be known
 	// Windows' own name for a folder that is there (Files.FinalPath); the offline tests give a network answer through it, since
 	// no share of this PC can be counted on to open
-	public static Func<string, string?> FinalPathOf { get; set; } = Files.FinalPath;
+	public static Func<string, string?> FinalPathOf { get; set; } = Wine.Here ? Wine.RealPath : Files.FinalPath;
 
 	static string? Physical(string a_path)
 	{

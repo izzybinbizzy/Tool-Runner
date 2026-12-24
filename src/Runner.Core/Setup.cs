@@ -193,24 +193,37 @@ public sealed class Setup
 
 	public static Setup Load(string a_file) => FromText(Files.ReadSharedText(a_file), a_file);
 
+	// The file's text as this setup was read from it, or last written to it (null: neither)
+	public string? OnFile { get; set; }
+
+	// The file holds something else than this setup was read from: another window of the program saved it, or an editor. A whole
+	// setup written over it from memory took that change back out with no word
+	public bool ChangedOutside()
+	{
+		try {
+			return OnFile != null && System.IO.File.Exists(File) && Files.ReadSharedText(File) != OnFile;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// (not to be read this moment: the write itself says what is wrong)
+			return false;
+		}
+	}
+
+	public const string ChangedOutsideText = "this setup's file was changed outside this window (by a run, in another window of the program, or in an editor) - it has been read again; make the change once more";
+
 	// a setup file's text as its object, read as Load reads it (comments and a last comma allowed); null when it holds no object
 	public static JsonObject? RootOf(string a_text) => JsonNode.Parse(a_text, documentOptions: ReadOptions) as JsonObject;
 
 	// ... and written as Save writes it
 	public static string TextOf(JsonNode a_root) => a_root.ToJsonString(WriteOptions);
 
-	// the setup as these bytes say (the preview reads the file once and shows exactly what then runs)
-	public static Setup Parse(byte[] a_bytes, string a_file)
-	{
-		using var r = new StreamReader(new MemoryStream(a_bytes), System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-		return FromText(r.ReadToEnd(), a_file);
-	}
+	// the setup as these bytes say, read as Load reads them (the preview reads the file once and shows exactly what then runs)
+	public static Setup Parse(byte[] a_bytes, string a_file) => FromText(Files.DecodeText(a_bytes), a_file);
 
 	static Setup FromText(string a_text, string a_file)
 	{
 		var node = JsonNode.Parse(a_text, documentOptions: ReadOptions) as JsonObject ??
 		           throw new InvalidDataException("not a setup file (no JSON object): " + a_file);
-		return new Setup { File = a_file, Root = node };
+		return new Setup { File = a_file, Root = node, OnFile = a_text };
 	}
 
 	public static Setup FromJson(JsonObject a_root, string a_file = "") => new() { Root = a_root, File = a_file };
@@ -227,8 +240,9 @@ public sealed class Setup
 		if (Profile == "") p.Add("the MO2 profile is not set");
 		if (BackupDir == "") p.Add("the backup folder is not set");
 		// whole local paths only: a relative one would follow whatever folder the run was started from
-		// a hidden step never runs: what it names is judged when it is shown again
-		foreach (var (what, dir) in Folders([.. Steps.Where(s => !s.Hidden).Select(s => s.Key)])) {
+		// (and the folder ACMOS reads: what it holds is moved into a mod); a hidden step never runs: what it names is judged when it
+		// is shown again
+		foreach (var (what, dir) in Folders([.. Steps.Where(s => !s.Hidden).Select(s => s.Key)]).Concat(Steps.Where(s => !s.Hidden).Select(s => ($"the folder {s.Key} reads", Str(s.Settings, "reads") ?? "")))) {
 			if (dir != "" && (!Path.IsPathFullyQualified(dir) || dir.StartsWith(@"\\", StringComparison.Ordinal))) {
 				p.Add($"{what} must be a whole path on this PC (starting with its drive, like D:\\...): {dir}");
 			}
@@ -251,6 +265,10 @@ public sealed class Setup
 		foreach (var (where, name) in ModNames(false).Where(m => !PlainName(m.Name)).DistinctBy(m => m.Name).Take(5)) {
 			p.Add($"{where} is not a mod's name (one plain folder name: no \\ / : and no \"..\", and none Windows keeps for a device, like CON or NUL): {name}");
 		}
+		foreach (var (where, name) in ModNames().Where(m => FilledKeys.Any(k => m.Where.EndsWith($"\"{k}\"", StringComparison.Ordinal)) && NeverAMod(m.Name)).DistinctBy(m => m.Name).Take(5)) {
+			p.Add($"{where} is not a mod's name to Mod Organizer: a folder whose name ends in \"backup\" (with a number after it or not) is a backup copy to it, one that ends in \"_separator\" a separator, " +
+				$"and one called \"overwrite\" is taken already. What is built there would never reach the game - rename the mod in Mod Organizer and give its new name here: {name}");
+		}
 		// its own name names the run's folder and its backup: with a folder part in it those landed outside the program's data
 		if (Str(Root, "name") is { } own && !PlainName(own)) {
 			p.Add($"the setup's name is not a plain name (one folder name: no \\ / : * ? \" < > | and no \"..\", and none Windows keeps for a device, like CON or NUL): {own}");
@@ -268,6 +286,14 @@ public sealed class Setup
 	// the settings whose value the engine takes as a mod's name (or, "settings", as a file's own name in a fixed folder)
 	static readonly string[] NameKeys = ["output_mod", "then_move_to_mod", "tool_writes", "pgpatcher_mod", "shader_mod", "settings_mod", "settings",
 		"replaces", "enable_during", "disable_during"];
+
+	// ... those of them a run builds into
+	static readonly string[] FilledKeys = ["output_mod", "then_move_to_mod", "tool_writes", "pgpatcher_mod"];
+
+	// A folder Mod Organizer reads as something else than a mod, by its name alone (its source, 2.5.2: ModInfo::isBackupName and
+	// isSeparatorName, letter case and all): it gets no line in the mod list, and one written there is taken out again
+	public static bool NeverAMod(string a_name) => System.Text.RegularExpressions.Regex.IsMatch(a_name, @"(backup[0-9]*|_separator)\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant) ||
+		a_name.Equals("overwrite", StringComparison.OrdinalIgnoreCase);
 
 	// every such value in the setup (a cache list's too), with where it stands (a_hiddenToo: the hidden steps' too)
 	public IEnumerable<(string Where, string Name)> ModNames(bool a_hiddenToo = true)
@@ -340,7 +366,20 @@ public sealed class Setup
 		}
 		lines.AddRange(BeforeRun.Select(c => "a command before each run: " + c));
 		lines.AddRange(AfterRun.Select(c => "a command after each run: " + c));
+		if (Bool(Root, AddOns.NoAskSetting) == true) {
+			lines.Add("every add-on step, also after its mod changed it, without asking first");
+		}
+		if (Bool(Root, AiSetting) == true) {
+			lines.Add("what an AI assistant connected to this program asks of it");
+		}
 		foreach (var s in Steps) {
+			if (s.Key.StartsWith(AddOns.KeyPrefix, StringComparison.Ordinal)) {
+				// (the program is the mod's, named by its add-on file: what the setup says is that this very file was allowed. One
+				// nobody has allowed starts nothing)
+				if (Str(s.Settings, "sha") is { Length: > 0 } sha) {
+					lines.Add($"{StepCatalog.Name(s.Key)} (an add-on): the program its mod brings, allowed as {sha[..Math.Min(12, sha.Length)]}");
+				}
+			}
 			foreach (var (key, value) in s.Settings) {
 				// ("image" is the name the tool's process runs under, which the step waits for: it starts nothing)
 				if (key != "image" && value is JsonValue v && v.TryGetValue<string>(out var text) && text.Trim() != "" && NamesProgram(key, text)) {
@@ -355,9 +394,10 @@ public sealed class Setup
 		return lines;
 	}
 
-	// a mark of what the setup starts: the same for as long as none of it changes, whatever else in the setup does
+	// A mark of what the setup starts: the same for as long as none of it changes, whatever else in the setup does - its steps
+	// put in another order included (a step dragged in the window had the box come back at the next START)
 	public string StartsMark() =>
-		Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join("\n", Starts()))));
+		Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join("\n", Starts().Order(StringComparer.Ordinal)))));
 
 	// the player's leave for an AI assistant to drive the setup (Runner.App's Mcp): never brought in with a setup from elsewhere
 	public const string AiSetting = "aiControl";
@@ -401,7 +441,9 @@ public sealed class Setup
 	public void Save(string? a_file = null)
 	{
 		File = a_file ?? File;
-		Files.WriteAtomic(File, Text());
+		var text = Text();
+		Files.WriteAtomic(File, text);
+		OnFile = text;
 	}
 
 	// the setup as its file holds it
@@ -409,6 +451,51 @@ public sealed class Setup
 	{
 		Root["schema"] = Schema;
 		return Root.ToJsonString(WriteOptions);
+	}
+
+	// this setup's own copies: its name, the time, and for the later ones of one second a number
+	static System.Text.RegularExpressions.Regex CopyOf(string a_file) => new("^" + System.Text.RegularExpressions.Regex.Escape(Path.GetFileNameWithoutExtension(a_file)) +
+		@" (\d{4}-\d\d-\d\d \d\d-\d\d-\d\d)(?: (\d{1,9}))?\.json$");
+
+	// the copies of a renamed setup take its new name, so they are still found as its own (one that will not, or whose name is
+	// taken, stays under the old one: it is only a copy)
+	public static void RenameCopies(string a_from, string a_to, string a_copies)
+	{
+		try {
+			if (!Directory.Exists(a_copies)) {
+				return;
+			}
+			var (own, was, now) = (CopyOf(a_from), Path.GetFileNameWithoutExtension(a_from), Path.GetFileNameWithoutExtension(a_to));
+			foreach (var f in Directory.GetFiles(a_copies, "*.json").Where(f => own.IsMatch(Path.GetFileName(f)))) {
+				try {
+					System.IO.File.Move(f, Path.Combine(a_copies, now + Path.GetFileName(f)[was.Length..]), false);
+				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				}
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+		}
+	}
+
+	// The newest copy of a setup that reads as one, with the time it was made; null when there is none. For a setup file that was
+	// damaged (edited by hand, cut off by another program): writing its text back is a save like any other, which keeps the
+	// damaged file among the copies
+	public static (string Text, DateTime At)? NewestCopyThatReads(string a_file, string a_copies)
+	{
+		if (!Directory.Exists(a_copies)) {
+			return null;
+		}
+		var own = CopyOf(a_file);
+		foreach (var (path, match) in Directory.GetFiles(a_copies, "*.json").Select(f => (f, own.Match(Path.GetFileName(f)))).Where(c => c.Item2.Success)
+			         .OrderByDescending(c => c.Item2.Groups[1].Value, StringComparer.Ordinal).ThenByDescending(c => c.Item2.Groups[2].Success ? int.Parse(c.Item2.Groups[2].Value, InvariantCulture) : 1)) {
+			try {
+				if (Load(path).Steps.Count > 0) {
+					return (Files.ReadSharedText(path), DateTime.ParseExact(match.Groups[1].Value, "yyyy-MM-dd HH-mm-ss", InvariantCulture));
+				}
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException or InvalidOperationException or FormatException) {
+				// (the damaged file itself may be the newest: the one before it)
+			}
+		}
+		return null;
 	}
 
 	// how many copies of a setup's earlier files are kept beside the data (the newest ones)
@@ -425,8 +512,7 @@ public sealed class Setup
 			if (System.IO.File.Exists(a_file)) {
 				var name = Path.GetFileNameWithoutExtension(a_file);
 				var stamp = (a_now ?? DateTime.Now).ToString("yyyy-MM-dd HH-mm-ss", InvariantCulture);
-				// this setup's own copies: its name, the time, and for the later ones of one second a number
-				var own = new System.Text.RegularExpressions.Regex("^" + System.Text.RegularExpressions.Regex.Escape(name) + @" (\d{4}-\d\d-\d\d \d\d-\d\d-\d\d)(?: (\d{1,9}))?\.json$");
+				var own = CopyOf(a_file);
 				List<(FileInfo File, string Stamp, int Number)> Own() => [.. new DirectoryInfo(a_copies).GetFiles("*.json").Select(f => (File: f, Is: own.Match(f.Name))).Where(c => c.Is.Success)
 					.Select(c => (c.File, c.Is.Groups[1].Value, c.Is.Groups[2].Success ? int.Parse(c.Is.Groups[2].Value, InvariantCulture) : 1))];
 				// A copy is never written over: two saves within one second each keep the file as it stood before them (the
@@ -441,7 +527,8 @@ public sealed class Setup
 				// those made in one second. (With the PC's clock set back, the others all read newer than it - tidied by time
 				// alone, the copy of the version this save replaces was the one that went)
 				foreach (var old in Own().Where(c => !Files.SamePath(c.File.FullName, made)).OrderByDescending(c => c.Stamp, StringComparer.Ordinal).ThenByDescending(c => c.Number).Skip(CopiesKept - 1)) {
-					old.File.Delete();
+					// (one that will not go stays for the next save: an old copy never stops the setup itself from being saved)
+					Files.TryDelete(old.File.FullName);
 				}
 			}
 			Files.WriteAtomic(a_file, a_text);

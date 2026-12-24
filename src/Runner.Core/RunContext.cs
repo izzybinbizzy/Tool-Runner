@@ -93,6 +93,9 @@ public sealed class RunContext
 			lock (_fromWatch) {
 				_boxesAnswered.Clear();
 			}
+			// (on record too: after a crash, what the game rewrote of the player's in overwrite is told from what a tool made)
+			Journal.GameStarted = value;
+			Journal.TrySave();
 		}
 	}
 	public Dictionary<string, string> CleanSaveExtraOff { get; set; } = [];
@@ -131,6 +134,11 @@ public sealed class RunContext
 
 	public void SetAfter(params string[] a_mods) => PendingEnable.AddRange(a_mods);
 
+	// The mods the step's output takes the place of for good. They go on record as kept off only with that output, once the
+	// step is done: on record before it, a fault after the tool's work (its settings file held, the tool that would not close)
+	// took the new output out again and left the old rival off too - the player had neither
+	public List<string> PendingRetire { get; } = [];
+
 	// The step's output mod that the step in hand finished WITHOUT building into it (a tool's output left in its own folder, a
 	// shader cache that was current): never on record as this run's, and left as the profile had it - recorded as built, the
 	// put-back switched it on and an undo took the player's older output for the run's
@@ -138,15 +146,28 @@ public sealed class RunContext
 
 	// one output of a step that makes several is complete: on record as built at once, so it stays - and is switched on at the
 	// put-back - even when a later part of the same step fails or is stopped (a step's failure used to lose its finished part)
-	public void Finished(string a_mod)
+	// (a_with: what else goes on record with it, in the same write)
+	public void Finished(string a_mod, Action? a_with = null)
 	{
-		// "built" and "its old output stays in the backup" go on record in ONE write (MarkReplaced saves): in two, a crash
-		// between them left a finished output that no record called this run's - never switched on, its old one never back
-		if (!Journal.Built.Contains(a_mod, StringComparer.OrdinalIgnoreCase)) {
-			Journal.Built.Add(a_mod);
-		}
-		Steps.StepKit.MarkReplaced(this, a_mod);
+		// "built" and "its old output stays in the backup" go on record in ONE write: in two, a crash between them left a
+		// finished output that no record called this run's - never switched on, its old one never back
+		Journal.SaveWith(() => {
+			if (!Journal.Built.Contains(a_mod, StringComparer.OrdinalIgnoreCase)) {
+				Journal.Built.Add(a_mod);
+			}
+			Replaced(a_mod);
+			a_with?.Invoke();
+		});
 		SetAfter(a_mod);
+	}
+
+	// a mod's new output is complete: its parked old output stays in the backup and is never put back (written by the caller,
+	// with whatever else goes on record with it)
+	public void Replaced(string a_mod)
+	{
+		foreach (var p in Journal.Parked.Where(p => p.Mod == a_mod && !p.PutBack)) {
+			p.Replaced = true;
+		}
 	}
 
 	// a step's own wait (a tool settling, a pause between two tries): a Stop ends it at once - never Thread.Sleep in a step
@@ -162,7 +183,8 @@ public sealed class RunContext
 			s.Progress = a_progress;
 			if (DateTime.UtcNow - _lastActivitySave > TimeSpan.FromSeconds(1) || a_text.StartsWith("WAITING", StringComparison.Ordinal)) {
 				_lastActivitySave = DateTime.UtcNow;
-				Journal.Save();
+				// (only what the window shows: a record the disk will not take this moment never fails the step that says it)
+				Journal.TrySave();
 			}
 		}
 	}
@@ -248,6 +270,7 @@ public sealed class Toggle : IDisposable
 		_label = a_label;
 		// a Stop already asked for: nothing is switched and nothing started
 		a_ct.ThrowIfCancellationRequested();
+		a_ctx.Profile.Mend(a_ctx.Log);
 		var st = a_ctx.Profile.States();
 		// (each list gone through once, whatever the caller handed in: one that is worked out as it is read was worked out
 		// three times)
@@ -335,6 +358,7 @@ public sealed class Toggle : IDisposable
 			_ctx.Log.Error($"could not close Mod Organizer to put the mods back after {_label}: {e.Message}");
 			throw;
 		}
+		_ctx.Profile.Mend(_ctx.Log, _snap);
 		// what the player changed in Mod Organizer while the step's switches were on: read before the order
 		// files go back, laid back over them after, and still counted as the player's (the expectation goes back to before the
 		// step), so the run's final put-back sees and keeps it too

@@ -50,9 +50,11 @@ public sealed class GrassStep : IStep
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
 		if (a_s.OutputMod == null) yield return new Issue(Key, true, "no output mod is set");
-		if ((a_s.Str("by") ?? "fasterngio") == "fasterngio") {
+		if (!ByGame(a_s) && !ByFasterNgio(a_s)) {
+			yield return new Issue(Key, true, $"\"by\" is \"{a_s.Str("by")}\" - it is \"fasterngio\" or \"game\"");
+		} else if (ByFasterNgio(a_s)) {
 			if (a_s.Str("fasterngio_exe") is not { Length: > 0 } exe || !File.Exists(exe)) {
-				yield return new Issue(Key, true, "FasterNGIO's program is not found (set \"fasterngio_exe\")");
+				yield return new Issue(Key, true, "FasterNGIO's program is not found (set it in Settings > Steps: FasterNGIO's program)");
 			} else if (WrapperRefuses(exe, a_s.Str("fasterngio_args")) is { } refused) {
 				yield return new Issue(Key, true, refused);
 			}
@@ -92,12 +94,22 @@ public sealed class GrassStep : IStep
 		return notes;
 	}
 
+	// which of the two makes the cache, read in one place (any letter case). A word that is neither is no choice: taken for the
+	// game, "FasterNGIO" started a game that builds for hours, and the preview had not said so
+	public static bool ByFasterNgio(StepSettings a_s) => By(a_s) == "fasterngio";
+
+	public static bool ByGame(StepSettings a_s) => By(a_s) == "game";
+
+	static string By(StepSettings a_s) => (a_s.Str("by") ?? "fasterngio").Trim().ToLowerInvariant();
+
 	public void Run(RunContext a_ctx, StepSettings a_s)
 	{
-		if ((a_s.Str("by") ?? "fasterngio") == "fasterngio") {
+		if (ByFasterNgio(a_s)) {
 			FasterNgio(a_ctx, a_s);
+		} else if (ByGame(a_s)) {
+			InTheGame(a_ctx, a_s);
 		} else {
-			ByGame(a_ctx, a_s);
+			throw new StepFailedException($"\"by\" is \"{a_s.Str("by")}\" - it is \"fasterngio\" or \"game\"");
 		}
 	}
 
@@ -114,14 +126,14 @@ public sealed class GrassStep : IStep
 		a_exe.IndexOfAny(['&', '|', '<', '>', '^', '"', '\r', '\n']) >= 0
 			? "FasterNGIO's program path holds a character that the command line it runs through would read as a command (& | < > ^ \" or a line break) - move FasterNGIO to a folder whose path has none"
 			: (a_args ?? "").IndexOfAny(['&', '|', '<', '>', '^', '\r', '\n']) >= 0
-				? "FasterNGIO's arguments hold a character that the command line it runs through would read as a command (& | < > ^ or a line break) - take it out of the step's \"fasterngio_args\""
+				? "FasterNGIO's arguments hold a character that the command line it runs through would read as a command (& | < > ^ or a line break) - take it out of FasterNGIO's arguments (Settings > Advanced)"
 				: null;
 
 	// a_dir: the folder the program is started in (null: the one the command file runs in); a_codeFile: a file that gets the end code
 	// alone, once the program has ended (what it prints itself can end on any line)
 	public static string WrapperText(string a_exe, string a_args, string a_outFile, string? a_dir = null, string? a_codeFile = null) =>
-		$"@echo off\r\nchcp 65001 >nul\r\n" + (a_dir == null ? "" : $"cd /d \"{a_dir.Replace("%", "%%", StringComparison.Ordinal)}\"\r\n") +
-		$"echo started %DATE% %TIME% > \"{a_outFile}\"\r\n\"{a_exe.Replace("%", "%%", StringComparison.Ordinal)}\" {a_args} >> \"{a_outFile}\" 2>&1\r\n" +
+		$"@echo off\r\nchcp 65001 >nul\r\n" + (a_dir == null ? "" : $"cd /d \"{Files.ForCommandFile(a_dir).Replace("%", "%%", StringComparison.Ordinal)}\"\r\n") +
+		$"echo started %DATE% %TIME% > \"{a_outFile}\"\r\n\"{Files.ForCommandFile(a_exe).Replace("%", "%%", StringComparison.Ordinal)}\" {a_args} >> \"{a_outFile}\" 2>&1\r\n" +
 		$"set TRCODE=%ERRORLEVEL%\r\necho.>> \"{a_outFile}\"\r\necho exit code %TRCODE% >> \"{a_outFile}\"\r\n" +
 		(a_codeFile == null ? "" : $">\"{a_codeFile}\" echo %TRCODE%\r\n");
 
@@ -206,6 +218,21 @@ public sealed class GrassStep : IStep
 	public static string? WrapperExit(string a_output) =>
 		Regex.Match(a_output, @"^exit code (-?\d+)\s*\z", RegexOptions.Multiline) is { Success: true } m ? m.Groups[1].Value : null;
 
+	// The folder of the small command file Mod Organizer starts FasterNGIO through. No space and no quote in its path: Mod
+	// Organizer passes it through cmd /c (the user's temp folder holds the user name, which often has a space - ProgramData does
+	// not). And this user's own: what is started from it is never another user's to change
+	public static string WrapperFolder()
+	{
+		var root = Brand.WorkRoot;
+		var work = Path.Combine(root, "fasterngio");
+		if (work.IndexOfAny([' ', '"', '&', '^']) >= 0) {
+			throw new StepFailedException("FasterNGIO's wrapper needs a folder path without spaces - this PC's ProgramData has one: " + work);
+		}
+		Directory.CreateDirectory(work);
+		return !Files.IsSomeoneElses(root) && !Files.IsSomeoneElses(work) ? work :
+			throw new StepFailedException($"the folder FasterNGIO is started from ({work}) belongs to another user of this PC, who could change what runs - remove that folder, then run again");
+	}
+
 	// how much of the wrapper's output a look reads: its last lines, the wrapper's own last line among them
 	const int OutputEnd = 64 * 1024;
 
@@ -262,13 +289,7 @@ public sealed class GrassStep : IStep
 		if (Directory.Exists(ow) && Directory.EnumerateFileSystemEntries(ow).Any()) {
 			StepKit.ParkDir(a_ctx, ow, "overwrite grass (before)", Key);
 		}
-		// no space and no quote in the wrapper's path: MO2 passes it through cmd /c (the user's temp folder holds the user name,
-		// which often has a space - ProgramData does not)
-		var work = Path.Combine(Brand.WorkRoot, "fasterngio");
-		if (work.IndexOfAny([' ', '"', '&', '^']) >= 0) {
-			throw new StepFailedException("FasterNGIO's wrapper needs a folder path without spaces - this PC's ProgramData has one: " + work);
-		}
-		Directory.CreateDirectory(work);
+		var work = WrapperFolder();
 		var outFile = Path.Combine(work, "output.txt");
 		Files.TryDelete(outFile);
 		var cmd = Path.Combine(work, "run.cmd");
@@ -302,7 +323,7 @@ public sealed class GrassStep : IStep
 			}
 			var code = WrapperExit(body);
 			if (code != "0") {
-				throw new StepFailedException($"FasterNGIO ended with exit code {code}");
+				throw new StepFailedException($"FasterNGIO ended with exit code {(int.TryParse(code, out var number) ? Procs.CodeWords(number) : code)}");
 			}
 			var n = Files.CountFiles(ow);
 			a_ctx.Log.Detail($"FasterNGIO done in {sw.Elapsed.TotalSeconds:0} s: {n} grass file(s)");
@@ -320,7 +341,7 @@ public sealed class GrassStep : IStep
 	// by starting again. The limits: a first start that dies within 5 minutes is a broken setup; after that short
 	// crashes are normal, but more than 15 restarts, or 3 in a row that add no grass file, stop the step - and so does the
 	// step's own time limit (the time Faster Archives' window stands open is not counted).
-	void ByGame(RunContext a_ctx, StepSettings a_s)
+	void InTheGame(RunContext a_ctx, StepSettings a_s)
 	{
 		var mod = a_s.OutputMod!;
 		var off = a_ctx.Profile.Dependents([mod]).Keys.Concat(a_s.List("disable_during")).Append(mod).ToList();
@@ -738,7 +759,7 @@ public sealed class ShaderStep : IStep
 			if (a_buildForOff) {
 				builds.Add(new Build(c, [.. ModsOf([c]), .. a_enable], [.. ModsOf(have.Where(o => o != c)), .. outputs, .. a_disable], [], false));
 			} else {
-				notes.Add($"({c.ShaderMod} is switched off in this profile - its cache is not built; a setup that wants it too sets \"build_for_off\")");
+				notes.Add($"({c.ShaderMod} is switched off in this profile - its cache is not built; to have it too, switch on \"Also build the cache of a shader mod that is switched off\" in Settings > Steps)");
 			}
 		}
 		return (builds, notes);
@@ -782,10 +803,14 @@ public sealed class ShaderStep : IStep
 			}
 			if (b.Runs) {
 				Keep(a_ctx, all, c, st);
-			} else if (!a_ctx.Journal.BuiltOff.Contains(c.OutputMod, StringComparer.OrdinalIgnoreCase)) {
+			} else {
 				// built for a shader mod switched off in the profile: kept, its line in the mod list too, and left off
-				a_ctx.Journal.BuiltOff.Add(c.OutputMod);
-				a_ctx.Journal.Save();
+				a_ctx.Journal.SaveWith(() => {
+					if (!a_ctx.Journal.BuiltOff.Contains(c.OutputMod, StringComparer.OrdinalIgnoreCase)) {
+						a_ctx.Journal.BuiltOff.Add(c.OutputMod);
+					}
+					a_ctx.Replaced(c.OutputMod);
+				});
 			}
 			++built;
 		}
@@ -805,20 +830,21 @@ public sealed class ShaderStep : IStep
 	// one cache's files for the other's shader mod, and it throws the cache away
 	public static void Keep(RunContext a_ctx, List<Cache> a_all, Cache a_c, Dictionary<string, char> a_states)
 	{
-		// the cache that stood in overwrite before the run is replaced with it: brought back by a later failure in this step, it
-		// would win over the new cache's mod and the game would read the old one
-		foreach (var p in a_ctx.Journal.Parked.Where(p => p.Step == "shaders" && p.IsFolder && !p.PutBack)) {
-			p.Replaced = true;
-		}
-		a_ctx.Finished(a_c.OutputMod);
 		var others = a_all.Where(o => o != a_c && !o.OutputMod.Equals(a_c.OutputMod, StringComparison.OrdinalIgnoreCase) && a_states.TryGetValue(o.OutputMod, out var f) && f == '+')
 			.Select(o => o.OutputMod).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+		// (all of it on record in one write with the new cache itself: Finished)
+		a_ctx.Finished(a_c.OutputMod, () => {
+			// the cache that stood in overwrite before the run is replaced with it: brought back by a later failure in this step, it
+			// would win over the new cache's mod and the game would read the old one
+			foreach (var p in a_ctx.Journal.Parked.Where(p => p.Step == "shaders" && p.IsFolder && !p.PutBack)) {
+				p.Replaced = true;
+			}
+			a_ctx.Journal.Retire.AddRange(others.Where(m => !a_ctx.Journal.Retire.Contains(m, StringComparer.OrdinalIgnoreCase)));
+		});
 		if (others.Count == 0) {
 			return;
 		}
 		a_ctx.Log.Detail($"kept off from here: {string.Join(", ", others)} - the cache of a shader mod this profile does not run would be read in place of {a_c.OutputMod}");
-		a_ctx.Journal.Retire.AddRange(others.Where(m => !a_ctx.Journal.Retire.Contains(m, StringComparer.OrdinalIgnoreCase)));
-		a_ctx.Journal.Save();
 		a_ctx.Control.Close(null, a_ctx.Cancel);
 		a_ctx.Profile.SetMods([], others, a_ctx.Log);
 	}
@@ -911,8 +937,13 @@ public sealed class ShaderStep : IStep
 	// next time
 	public static (string Result, bool Verified)? Done(Look a_l, int a_minFiles, TimeSpan a_quiet, TimeSpan a_idle)
 	{
-		if (a_l.LogText.Split('\n').LastOrDefault(l => l.Contains("Shader compilation completed", StringComparison.Ordinal)) is { } done) {
-			return (done.Trim(), true);
+		// (a "started" after the last "completed" is the next batch: Open Shaders ends one and begins again when more is asked of it)
+		var began = a_l.LogText.LastIndexOf("Shader compilation started", StringComparison.Ordinal);
+		var ended = a_l.LogText.LastIndexOf("Shader compilation completed", StringComparison.Ordinal);
+		if (ended > began) {
+			var from = a_l.LogText.LastIndexOf('\n', ended) + 1;
+			var to = a_l.LogText.IndexOf('\n', ended);
+			return (a_l.LogText[from..(to < 0 ? a_l.LogText.Length : to)].Trim(), true);
 		}
 		var enough = a_l.Files >= a_minFiles;
 		// (a last count above 0 says nothing about now: Bottled Shaders writes that line only for a slow shader - InGame.RemainingIn)
@@ -923,7 +954,7 @@ public sealed class ShaderStep : IStep
 			return null;
 		}
 		// Open Shaders opens a compile with "started" and always closes it with "completed": while it is open, only its own line ends it
-		var open = a_l.LogText.LastIndexOf("Shader compilation started", StringComparison.Ordinal) >= 0;
+		var open = began >= 0;
 		// NewThisStart: a start that only loads (a restart with the earlier start's shaders already in the cache) is quiet too -
 		// only shaders THIS start compiled show its compile ran and ended
 		if (!open && a_l.NewThisStart > 0 && a_l.Cores is { } now && a_l.PeakCores >= BusyCores && a_l.SinceNewFile >= a_idle && a_l.LowFor >= a_idle) {
@@ -933,6 +964,31 @@ public sealed class ShaderStep : IStep
 			return ($"compile finished by quiet: no new shader and no shader log line for {a_quiet.TotalMinutes:0} minutes ({a_l.Files} files)", false);
 		}
 		return null;
+	}
+
+	// A compile's end has to last (the step's "settle_s"): the first batch of shaders can be over seconds before the shader mod
+	// queues the next, and a game closed in between left a cache with a part of them
+	public sealed class LastingEnd(TimeSpan a_for)
+	{
+		TimeSpan _since;
+
+		// the end as it was last seen, while nothing has taken it back (null: none)
+		public (string Result, bool Verified)? Seen { get; private set; }
+
+		// one look's verdict, and when (on a clock that only runs forward): the end once it has lasted; a_again: work began again
+		public (string Result, bool Verified)? Take((string Result, bool Verified)? a_end, TimeSpan a_now, out bool a_again)
+		{
+			a_again = a_end == null && Seen != null;
+			if (a_end == null) {
+				Seen = null;
+				return null;
+			}
+			if (Seen == null) {
+				_since = a_now;
+			}
+			Seen = a_end;
+			return a_now - _since >= a_for ? a_end : null;
+		}
 	}
 
 	// The game ended before the compile did (a crash was logged as "the game stopped ... start 2" and the
@@ -1030,6 +1086,7 @@ public sealed class ShaderStep : IStep
 					// the shader mod runs and whether a compile is open
 					var grown = new GrowingText { KeepAll = false };
 					var said = new LogDigest();
+					var lasting = new LastingEnd(TimeSpan.FromSeconds(Math.Max(0, a_s.Int("settle_s", 30))));
 					while (!g.HasExited) {
 						a_ctx.Cancel.ThrowIfCancellationRequested();
 						// (looked up again at every look: a mapped log folder may only be made during this start)
@@ -1112,9 +1169,13 @@ public sealed class ShaderStep : IStep
 						} else {
 							passOver = null;
 						}
-						if (Done(new Look(text, n, n - atLaunch, lastChange.Elapsed, sinceLog, cores, peak, low?.Elapsed ?? TimeSpan.Zero, sane), minFiles, quiet, idle) is { } end) {
+						var looksDone = Done(new Look(text, n, n - atLaunch, lastChange.Elapsed, sinceLog, cores, peak, low?.Elapsed ?? TimeSpan.Zero, sane), minFiles, quiet, idle);
+						if (lasting.Take(looksDone, sw.Elapsed, out var again) is { } end) {
 							(result, verified) = end;
 							break;
+						}
+						if (again) {
+							a_ctx.Log.Detail("the compile went on after it had looked finished - waiting for its real end");
 						}
 						if (total.Elapsed > a_s.Deadline(180)) {
 							Procs.End(g);
@@ -1122,6 +1183,10 @@ public sealed class ShaderStep : IStep
 						}
 						// a Stop ends the wait at once (the game is ended by the stop itself)
 						a_ctx.Cancel.WaitHandle.WaitOne(5000);
+					}
+					// (a game that went down after the compile's end took nothing with it)
+					if (result == null && !a_ctx.Cancel.IsCancellationRequested && lasting.Seen is { } seen) {
+						(result, verified) = seen;
 					}
 					if (result != null) {
 						break;
@@ -1140,8 +1205,8 @@ public sealed class ShaderStep : IStep
 					a_ctx.Pause(TimeSpan.FromSeconds(5));
 				}
 				a_ctx.Log.Detail(result);
-				// (a Stop in this pause leaves through the catch below, which closes the game before Mod Organizer is asked to close)
-				a_ctx.Pause(TimeSpan.FromSeconds(a_s.Int("settle_s", 30)));
+				// (a Stop leaves through the catch below, which closes the game before Mod Organizer is asked to close)
+				a_ctx.Cancel.ThrowIfCancellationRequested();
 			} catch {
 				InGame.CloseGame(a_ctx);
 				throw;
@@ -1170,7 +1235,6 @@ public sealed class ShaderStep : IStep
 			StepKit.ParkMod(a_ctx, "shaders", c.OutputMod);
 			Files.MoveContents(owCache, Path.Combine(a_ctx.Mo2.ModDir(c.OutputMod), "ShaderCache"));
 			Files.DeleteDir(owCache);
-			StepKit.MarkReplaced(a_ctx, c.OutputMod);
 		}
 		// stamped against the profile as it is put back, the state the next freshness check reads - never the compile's own switches
 		// the cache is built and kept by now: a stamp that cannot be written only means it is built again next time

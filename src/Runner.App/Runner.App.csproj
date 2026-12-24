@@ -33,8 +33,21 @@
     <TieredPGO>false</TieredPGO>
   </PropertyGroup>
 
+  <!-- the download for Linux (dotnet publish -p:ForLinux=true): with .NET inside, which a Wine or Proton prefix does not have, and the
+       starter that finds Mod Organizer's prefix -->
+  <PropertyGroup Condition="'$(ForLinux)' == 'true'">
+    <SelfContained>true</SelfContained>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ForLinux)' == 'true'">
+    <None Include="Linux\tool-runner.sh" Link="tool-runner.sh" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Include="Logo.png" Link="tool-runner.png" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
   <ItemGroup>
     <Resource Include="Logo.png" />
+    <Resource Include="Linux\Symbols.ttf" />
     <!-- the fonts on offer in Settings (open font licence, each licence beside its font): files beside the program, never inside it -->
     <None Include="Fonts\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <EmbeddedResource Include="Theme template.json" LogicalName="ThemeTemplate.json" />

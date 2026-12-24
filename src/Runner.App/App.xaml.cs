@@ -45,15 +45,25 @@ public partial class App : Application
 	public static void LogCrash(Exception a_e)
 	{
 		try {
-			Files.AppendCapped(Path.Combine(AppPaths.Data, "crash.txt"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {a_e}\r\n\r\n", CrashNotesMost);
+			Files.AppendCapped(Path.Combine(AppPaths.Data, "crash.txt"), $"{DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", InvariantCulture)}  {a_e}\r\n\r\n", CrashNotesMost);
 		} catch (IOException) {
 		} catch (UnauthorizedAccessException) {
+		}
+	}
+
+	// The arrows of the theme's lists and menus are letters of an icon font Windows brings along. Linux has none, and showed an empty box
+	// in their place: there the program's own drawing of them is used
+	public static void Symbols(ResourceDictionary a_into, bool a_linux)
+	{
+		if (a_linux) {
+			a_into["SymbolThemeFontFamily"] = new System.Windows.Media.FontFamily(new Uri("pack://application:,,,/Tool Runner;component/Linux/"), "./#Tool Runner Symbols");
 		}
 	}
 
 	protected override void OnStartup(StartupEventArgs a_e)
 	{
 		base.OnStartup(a_e);
+		Symbols(Resources, Wine.Here);
 		// with no window of its own (the off-screen pictures; a command never comes this far - Program.Main) an error ends the
 		// program with exit code 1: a box there would sit on the player's screen with nothing behind it, and the program would
 		// wait on it forever
@@ -84,7 +94,7 @@ public partial class App : Application
 			var noWindow = MainWindow is not { IsLoaded: true };
 			try {
 				if (MainWindow is { IsLoaded: true } owner && Ask.Show(owner, "Something went wrong", text, "Open the data folder", "Close")) {
-					System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(AppPaths.Data) { UseShellExecute = true })?.Dispose();
+					_ = MainViewModel.OpenFolder(AppPaths.Data);
 				} else if (noWindow) {
 					MessageBox.Show(text, Brand.Name, MessageBoxButton.OK, MessageBoxImage.Warning);
 				}
@@ -136,6 +146,8 @@ public partial class App : Application
 		EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler(PanelLoaded));
 		var languageProblem = WindowWords.LoadPicked();
 		WindowWords.OnEveryWindow();
+		A11y.KeepTheKeyboard();
+		OnScreen.KeepEveryBox();
 		var w = new MainWindow();
 		if (Theme.Icon is { } icon) {
 			w.Icon = icon;
@@ -318,7 +330,7 @@ public partial class App : Application
 			Picture(past, a_dir, "4 past runs");
 		} finally {
 			try {
-				Directory.Delete(runs, true);
+				Files.DeleteDir(runs);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			}
 		}

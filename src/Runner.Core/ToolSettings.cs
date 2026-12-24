@@ -154,7 +154,7 @@ public static partial class ToolSettings
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			try {
 				if (Directory.Exists(staging)) {
-					Directory.Delete(staging, true);
+					Files.DeleteDir(staging);
 				}
 			} catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) {
 				// a part copy left under its own name is never read as a set
@@ -163,7 +163,7 @@ public static partial class ToolSettings
 		}
 		try {
 			// the old set goes only once the whole copy stands under the new name; one that cannot go yet is never read again
-			Directory.Delete(old, true);
+			Files.DeleteDir(old);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			// left beside the new set, it only takes room
 		}
@@ -224,7 +224,7 @@ public static partial class ToolSettings
 	public static bool CanLearn(StepSettings a_s) => a_s.Str("executable") != null || IsFasterNgio(a_s);
 
 	// the grass step building its cache with FasterNGIO (its default way) and naming the program
-	public static bool IsFasterNgio(StepSettings a_s) => a_s.Str("executable") == null && (a_s.Str("by") ?? "fasterngio") == "fasterngio" && a_s.Str("fasterngio_exe") is { Length: > 0 };
+	public static bool IsFasterNgio(StepSettings a_s) => a_s.Str("executable") == null && Steps.GrassStep.ByFasterNgio(a_s) && a_s.Str("fasterngio_exe") is { Length: > 0 };
 
 	// where FasterNGIO keeps what its window was set to (its source: Platform::UserSettings::DefaultPath, "settings.ini" there)
 	public static string FasterNgioSettingsDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FasterNGIO");
@@ -271,9 +271,7 @@ public static partial class ToolSettings
 	// its twin in the overwrite folder when that stands, as the run reads it): learned, checked and put back there like the files
 	// of its program's folder, whatever program its entry starts
 	static List<string> NamedByTheStep(Mo2Instance a_mo2, StepSettings a_s, string a_step) =>
-		a_step == "pgpatcher" && (a_s.Str("live_settings") ?? a_s.Str("pgpatcher_mod")) != null && Steps.PgPatcherStep.LiveSettings(a_mo2, a_s) is { Length: > 0 } live
-			? [.. new[] { live, Steps.PgPatcherStep.EffectiveSettings(a_mo2, a_s) }.Distinct(StringComparer.OrdinalIgnoreCase)]
-			: [];
+		a_step == "pgpatcher" && (a_s.Str("live_settings") ?? a_s.Str("pgpatcher_mod")) != null ? Steps.PgPatcherStep.SettingsPlaces(a_mo2, a_s) : [];
 
 	// The settings file a tool writes outside its program's folder, by the tool's own source and logs: Landscape Fixer keeps one
 	// per Mod Organizer instance in its app-data folder; xLODGen, an xEdit program, keeps its LOD options in xEdit's
@@ -378,6 +376,9 @@ public static partial class ToolSettings
 		}
 		list.AddRange(SavedElsewhere(a_mo2, a_step, a_exe));
 		list.AddRange(NamedByTheStep(a_mo2, a_s, a_step));
+		// what a tool inside a mod saves anew lands in the overwrite, under its path in that mod
+		list.AddRange(list.Where(f => Files.IsUnder(f, a_mo2.ModsDir)).Select(f => Path.GetRelativePath(a_mo2.ModsDir, f).Split(Path.DirectorySeparatorChar, 2))
+			.Where(p => p.Length == 2).Select(p => Path.Combine(a_mo2.OverwriteDir, p[1])).ToList());
 		return [.. list.Distinct(StringComparer.OrdinalIgnoreCase).Where(File.Exists)];
 	}
 
@@ -752,7 +753,7 @@ public static partial class ToolSettings
 
 	// Mod Organizer shows this setup's profile (it keeps the one it shows in its ini; one open on another profile would start the
 	// tool in that profile's virtual folder - the companion checks the same itself, by its answer)
-	static bool ShowsThisProfile(Setup a_setup, Mo2Instance a_mo2) => a_mo2.SelectedProfile.Equals(a_setup.Profile, StringComparison.OrdinalIgnoreCase);
+	static bool ShowsThisProfile(Setup a_setup, Mo2Instance a_mo2) => a_mo2.SelectedProfile.Equals(a_setup.Profile, StringComparison.OrdinalIgnoreCase) && !Mo2Control.ShowsAnotherInstance(a_mo2);
 
 	// nothing in the profile has to change to open the tool: it is in no switched-off mod, no earlier tool's output is to be
 	// switched on for it, and no earlier Learn left one on
@@ -783,13 +784,8 @@ public static partial class ToolSettings
 		if (Steps.GrassStep.WrapperRefuses(a_w.Exe, null) is { } refused) {
 			throw new StepFailedException(refused);
 		}
-		var work = Path.Combine(Brand.WorkRoot, "fasterngio");
-		if (work.IndexOfAny([' ', '"', '&', '^']) >= 0) {
-			throw new StepFailedException("FasterNGIO's wrapper needs a folder path without spaces - this PC's ProgramData has one: " + work);
-		}
-		Directory.CreateDirectory(work);
-		var cmd = Path.Combine(work, "window.cmd");
-		Files.WriteAtomic(cmd, $"@chcp 65001 >nul\r\n@start \"FasterNGIO\" \"{a_w.Exe.Replace("%", "%%", StringComparison.Ordinal)}\" --gui\r\n", new System.Text.UTF8Encoding(false));
+		var cmd = Path.Combine(Steps.GrassStep.WrapperFolder(), "window.cmd");
+		Files.WriteAtomic(cmd, $"@chcp 65001 >nul\r\n@start \"FasterNGIO\" \"{Files.ForCommandFile(a_w.Exe).Replace("%", "%%", StringComparison.Ordinal)}\" --gui\r\n", new System.Text.UTF8Encoding(false));
 		return a_control.RunInside(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c " + cmd, a_w.Image, a_ct)
 			?? throw new StepFailedException("Mod Organizer did not start FasterNGIO's window within a minute - look at Mod Organizer for a box it shows, then try again");
 	}
@@ -853,7 +849,7 @@ public static partial class ToolSettings
 					if (profile.IsOn(a_mod) == a_on) {
 						return true;
 					}
-				} catch (IOException) {
+				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 					// (Mod Organizer writing it this moment)
 				}
 				a_token.WaitHandle.WaitOne(200);
@@ -952,7 +948,14 @@ public static partial class ToolSettings
 			if (toWrite.Count > 0) {
 				profile.SetMods(toWrite, [], a_log);
 			}
-			using var proc = title != null ? control.RunExecutable(title, image, null, a_ct, TimeSpan.FromMinutes(5)) : Mo2Control.Open(OpenFasterNgio(control, window, a_ct), image);
+			System.Diagnostics.Process Opened()
+			{
+				if (title != null) {
+					return control.RunExecutable(title, image, null, a_ct, TimeSpan.FromMinutes(5));
+				}
+				return Mo2Control.Open(OpenFasterNgio(control, window, a_ct), image);
+			}
+			using var proc = Opened();
 			started = true;
 			a_log.Say($"{tool} is open - set it up, save, and close it");
 			a_opened?.Invoke();

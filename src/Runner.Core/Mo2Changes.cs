@@ -39,7 +39,7 @@ public static class Mo2Changes
 		return Path.Combine(a_dataDir, "MO2 Changes", $"{name} {hash}");
 	}
 
-	static bool IsSeparator(string a_name) => a_name.EndsWith("_separator", StringComparison.OrdinalIgnoreCase);
+	public static bool IsSeparator(string a_name) => a_name.EndsWith("_separator", StringComparison.OrdinalIgnoreCase);
 
 	public static string Where(string a_section) => a_section == "" ? "no section" : a_section;
 

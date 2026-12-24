@@ -10,7 +10,8 @@ first, and is answered when that is over; "refresh keep" keeps Mod Organizer's t
 Mod Organizer itself - "unrestored <names>" naming the ticks Mod Organizer would not take back, "unkept" when the ticks could not be
 read or kept (then nothing is read in), or "unread <copy>" when they could not be read after it (the copy stays on disk); "set 1 <mod>" /
 "set 0 <mod>" switches that mod on or off in Mod Organizer itself (nothing written under it) and answers how the mod stands now and how
-it stood before ("set 1 was 0").
+it stood before ("set 1 was 0"). A question nobody waits for
+any more (its run was cut off) is taken away unanswered: a mod switched by it, at a later start of Mod Organizer, would be switched for nobody.
 """
 
 import hashlib
@@ -40,6 +41,8 @@ BREAKAWAY = 0x01000000
 LOOK_EVERY_MS = 2000
 # a refresh Mod Organizer never finished is given up after this long, and the next question is heard again
 REFRESH_LIMIT_S = 180
+# a run waits three minutes for an answer at the most, and takes its question back then
+ASK_LIVES_S = 600
 
 
 class Entry(mobase.IPluginTool):
@@ -176,6 +179,35 @@ class Entry(mobase.IPluginTool):
         here = os.path.normcase(os.path.normpath(self._org.basePath()))
         return here == os.path.normcase(os.path.normpath(base)) and profile == self._org.profileName()
 
+    def _finished(self, a_id, a_keep, a_before, a_kept):
+        if not a_keep:
+            self._answer(a_id)
+            return
+        after = self._states()
+        if after is None:
+            self._answer(a_id, "unread " + os.path.basename(a_kept))
+            return
+        # (a mod or plugin gone from the lists - its folder deleted meanwhile - is no tick lost)
+        lost = sorted(k for k, v in a_before.items() if k in after and after[k] != v)
+        if not lost:
+            # the files on disk held all Mod Organizer held: this copy goes, and with it every older copy
+            # of this instance and profile whose ticks were put back (those files hold them by now)
+            self._drop_kept(a_kept, after)
+            self._answer(a_id, "kept")
+            return
+        # a tick the read-in took out is put back in Mod Organizer itself, which saves it on its own a moment
+        # later; the copy is marked put back and stays until a later read-in finds every tick on disk. Ticks
+        # that did not take are named apart (only those), so the run never tells the player one is back
+        still = self._put_back(a_before, lost)
+        if not still:
+            try:
+                os.replace(a_kept, a_kept[:-len(".json")] + " back.json")
+            except OSError:
+                pass
+            self._answer(a_id, "lost " + self._names(lost))
+        else:
+            self._answer(a_id, "unrestored " + self._names(still))
+
     def _look(self):
         self._watched()
         if self._refreshing is not None and time.monotonic() - self._refreshing < REFRESH_LIMIT_S:
@@ -195,7 +227,10 @@ class Entry(mobase.IPluginTool):
                 # another Mod Organizer's question stays for that one to answer
                 if not self._mine(base, profile):
                     continue
+                stale = time.time() - os.path.getmtime(path) > ASK_LIVES_S
                 os.remove(path)
+                if stale:
+                    continue
                 if what in ("refresh", "refresh keep"):
                     self._refreshing = time.monotonic()
                     self._asked = ask_id
@@ -219,33 +254,11 @@ class Entry(mobase.IPluginTool):
                             return
                         self._refreshing = None
                         self._asked = None
-                        if not a_keep:
-                            self._answer(a_id)
-                            return
-                        after = self._states()
-                        if after is None:
-                            self._answer(a_id, "unread " + os.path.basename(a_kept))
-                            return
-                        # (a mod or plugin gone from the lists - its folder deleted meanwhile - is no tick lost)
-                        lost = sorted(k for k, v in a_before.items() if k in after and after[k] != v)
-                        if not lost:
-                            # the files on disk held all Mod Organizer held: this copy goes, and with it every older copy
-                            # of this instance and profile whose ticks were put back (those files hold them by now)
-                            self._drop_kept(a_kept, after)
-                            self._answer(a_id, "kept")
-                            return
-                        # a tick the read-in took out is put back in Mod Organizer itself, which saves it on its own a moment
-                        # later; the copy is marked put back and stays until a later read-in finds every tick on disk. Ticks
-                        # that did not take are named apart (only those), so the run never tells the player one is back
-                        still = self._put_back(a_before, lost)
-                        if not still:
-                            try:
-                                os.replace(a_kept, a_kept[:-len(".json")] + " back.json")
-                            except OSError:
-                                pass
-                            self._answer(a_id, "lost " + self._names(lost))
-                        else:
-                            self._answer(a_id, "unrestored " + self._names(still))
+                        try:
+                            self._finished(a_id, a_keep, a_before, a_kept)
+                        except OSError:
+                            # (no answer: the run waits out its time and says so)
+                            pass
 
                     self._org.onNextRefresh(finished, False)
                     self._org.refresh(False)
@@ -255,7 +268,8 @@ class Entry(mobase.IPluginTool):
                     continue
                 self._answer(ask_id)
             except Exception:
-                # whatever Mod Organizer refused: this question goes unanswered (the run says so), the next one is heard
+                # whatever Mod Organizer refused: this question goes unanswered (the run says so), the next one is heard - an error
+                # that left this method would end Mod Organizer's timer, or Mod Organizer
                 self._refreshing = None
 
     def name(self):

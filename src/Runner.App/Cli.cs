@@ -141,6 +141,14 @@ public static class Cli
 			return 3;
 		}
 		try {
+			// (a setup named here may be the one a cut-off rename left without its tools' settings)
+			if (a_args[0] is "run" or "retry" or "check" or "preview" or "dryrun" or "restore" or "undo" or "changes" or "tools" or "lod") {
+				SetupFiles.FinishRename(AppPaths.Runs);
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// (the command goes on: it says itself what it finds missing)
+		}
+		try {
 			return a_args[0] switch {
 				"run" => Run(a_args),
 				"retry" => RetryCmd(a_args),
@@ -165,6 +173,10 @@ public static class Cli
 		} catch (ArgumentException e) {
 			// what was typed is wrong: an option left out, a file it names that is not there or is no setup (Named)
 			Said(a_args, e.Message);
+			// (the window that started a run whose setup is gone by now reads the reason here)
+			if (a_args[0] == "run") {
+				WriteRefusal(e.Message);
+			}
 			return 3;
 		} catch (Exception e) when (Refused(e)) {
 			Said(a_args, e.Message);
@@ -214,8 +226,7 @@ public static class Cli
 	// a copy of the setup another player can import - paths of this PC and its commands taken out
 	static int ShareCmd(string[] a_args)
 	{
-		var file = Opt(a_args, "--setup") ?? throw new ArgumentException("--setup <file> is needed");
-		var setup = Named(() => Setup.Load(Path.GetFullPath(file)));
+		var setup = Named(() => Setup.Load(SetupArg(a_args)));
 		var (outFile, removed) = SetupShare.Write(setup, Opt(a_args, "--out") is { } o ? Path.GetFullPath(o) : Path.Combine(AppPaths.Data, "Shared setups"), MainWindow.AppVersion);
 		Console.WriteLine($"shared copy: {outFile}");
 		foreach (var r in removed) {
@@ -227,7 +238,7 @@ public static class Cli
 	// the newest run of the setup (or of any setup), zipped with its logs for a bug report; prints where the zip is
 	static int BugReportCmd(string[] a_args)
 	{
-		var setup = Opt(a_args, "--setup") is { } s ? Path.GetFullPath(s) : null;
+		var setup = Opt(a_args, "--setup") is { } s ? SetupNamed(s, AppPaths.Setups) : null;
 		var run = Journal.All(AppPaths.Runs).FirstOrDefault(j => setup == null || string.Equals(j.SetupFile, setup, StringComparison.OrdinalIgnoreCase));
 		var zip = BugReport.Make(AppPaths.Data, run, Path.Combine(AppPaths.Data, "Bug reports"), MainWindow.AppVersion);
 		Console.WriteLine($"bug report: {zip}");
@@ -235,8 +246,31 @@ public static class Cli
 		return 0;
 	}
 
-	static string SetupArg(string[] a_args) =>
-		Opt(a_args, "--setup") is { } s ? Path.GetFullPath(s) : throw new ArgumentException("--setup <setup file> is needed");
+	static string SetupArg(string[] a_args)
+	{
+		var typed = Opt(a_args, "--setup") ?? throw new ArgumentException("--setup <setup> is needed: a setup's name, or its file");
+		var file = SetupNamed(typed, AppPaths.Setups);
+		// (a file that is not there is each command's own to answer: a dry run's answer to a script names it as a refusal)
+		if (File.Exists(file) || !Setup.PlainName(typed)) {
+			return file;
+		}
+		// a name that is not there is said with those that are, never as a file that does not read
+		var there = Mcp.Setups(AppPaths.Setups).Select(s => s.Name).ToList();
+		throw new ArgumentException($"there is no setup \"{typed}\" - " +
+			(there.Count == 0 ? $"none is in {AppPaths.Setups}" : $"the setups are: {string.Join(", ", there)}; one that stands elsewhere is named by its file"));
+	}
+
+	// A setup as it was typed: a file, or the name the window shows, with or without ".json" - then the one in a_setups. What
+	// names neither comes back as the file it would be (a run's record still names a setup that is gone)
+	public static string SetupNamed(string a_typed, string a_setups)
+	{
+		var file = Path.GetFullPath(a_typed);
+		if (File.Exists(file) || !Setup.PlainName(a_typed)) {
+			return file;
+		}
+		var own = Path.GetFullPath(Path.Combine(a_setups, a_typed + ".json"));
+		return File.Exists(own) ? own : Path.Combine(a_setups, a_typed) is var with && File.Exists(with) ? Path.GetFullPath(with) : file;
+	}
 
 	// what the command line names, read: a file that is not there or is no setup is what was typed (exit 3), never a fault found
 	// while the command works (exit 1)
@@ -264,7 +298,7 @@ public static class Cli
 			return 1;
 		}
 		if (Retry.Request(last, AppPaths.Data) is not { } req) {
-			Said(a_args, last.Unfinished ? "its last run did not finish - put the profile back first (restore)" : "its last run finished - nothing to run again");
+			Said(a_args, last.Live && last.OwnerAlive ? "another run is going - wait for it, or stop it in the window" : last.Unfinished ? "its last run did not finish - put the profile back first (restore)" : "its last run finished - nothing to run again");
 			return 1;
 		}
 		if (!Json(a_args)) {
@@ -326,8 +360,7 @@ public static class Cli
 	static int Check(string[] a_args)
 	{
 		var setup = Named(() => Setup.Load(SetupArg(a_args)));
-		var mo2 = Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance);
-		var issues = Preflight.Whole(setup, mo2);
+		var issues = Preflight.Whole(setup);
 		var ready = !issues.Any(i => i.Blocking);
 		if (Json(a_args)) {
 			return Print(Reports.Check(setup, issues), ready ? 0 : 1);
@@ -376,7 +409,7 @@ public static class Cli
 	// what is going right now: exit 0 = nothing, 5 = a run is going, 1 = a run was cut off and its profile is not back
 	static int StatusCmd(string[] a_args)
 	{
-		var s = RunStatus.Take(AppPaths.Data, Opt(a_args, "--setup") is { } f ? Path.GetFullPath(f) : null);
+		var s = RunStatus.Take(AppPaths.Data, Opt(a_args, "--setup") is { } f ? SetupNamed(f, AppPaths.Setups) : null);
 		var exit = s.Run != null ? 5 : s.Interrupted != null ? 1 : 0;
 		if (Json(a_args)) {
 			return Print(Reports.Status(s, MainWindow.AppVersion), exit);
@@ -508,7 +541,7 @@ public static class Cli
 
 	static int RestoreCmd(string[] a_args)
 	{
-		var setup = Opt(a_args, "--setup") is { } s ? Path.GetFullPath(s) : null;
+		var setup = Opt(a_args, "--setup") is { } s ? SetupNamed(s, AppPaths.Setups) : null;
 		var j = Journal.All(AppPaths.Runs).FirstOrDefault(j => j.Unfinished && !j.OwnerAlive && (setup == null || string.Equals(j.SetupFile, setup, StringComparison.OrdinalIgnoreCase)));
 		if (j == null) {
 			Console.WriteLine("nothing to put back: no run was interrupted");

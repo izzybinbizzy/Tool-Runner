@@ -9,6 +9,15 @@ on:
   pull_request:
     paths-ignore: ["**/*.md"]
   workflow_dispatch:
+    inputs:
+      live:
+        description: Also run the finished program against the real Mod Organizer, PGPatcher, Pandora, Synthesis and Root Builder (downloads them)
+        type: boolean
+        default: false
+      pictures:
+        description: Print pictures of the window into the log, as text (base64), to look at it on both looks of Windows
+        type: boolean
+        default: false
 
 concurrency:
   group: build-${{ github.ref }}
@@ -19,7 +28,12 @@ permissions:
 
 jobs:
   windows:
-    runs-on: windows-2022
+    # the two looks the program runs under and reads off its tools' windows: 2022 draws them as Windows 10 does, 2025 as Windows 11
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
     steps:
       # each action by the commit of its release, so a moved tag cannot change what runs here (Dependabot keeps them current)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -30,9 +44,154 @@ jobs:
         run: dotnet build "src/Tool Runner.slnx" -c Release -nologo
       - name: Offline tests
         run: dotnet run --project src/Runner.Tests -c Release --no-build
+      - name: Companion tests
+        run: python -B src/AddOn.Tests/test_plugin.py
       - name: Single-file exe
         shell: pwsh
         run: |
           dotnet publish src/Runner.App -c Release -nologo -o publish
           $exe = Get-Item "publish/Tool Runner.exe"
           "### Tool Runner.exe: $([math]::Round($exe.Length / 1KB)) KB" >> $env:GITHUB_STEP_SUMMARY
+
+  # Linux: the starter against made-up homes, the download for Linux built and started under Wine; on request every offline test there too
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      EnableWindowsTargeting: true
+      WINEDEBUG: -all
+      WINEDLLOVERRIDES: winemenubuilder.exe=d;mshtml=
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Starter
+        run: bash src/Linux.Tests/test_starter.sh
+      - name: Download for Linux
+        run: |
+          dotnet publish src/Runner.App -c Release -nologo -p:ForLinux=true -o publish
+          test -x publish/tool-runner.sh
+          echo "### Tool Runner.exe for Linux: $(($(stat -c %s 'publish/Tool Runner.exe') / 1024)) KB" >> "$GITHUB_STEP_SUMMARY"
+      - name: Wine
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends wine wine64 xvfb
+          wine --version
+      - name: The download starts there
+        run: |
+          export WINEPREFIX="$RUNNER_TEMP/prefix" DISPLAY=:9
+          Xvfb :9 -screen 0 1920x1200x24 &
+          # (mscoree off here alone, against Wine's question about Mono: an unpacked .NET program does not start without it)
+          WINEDLLOVERRIDES="$WINEDLLOVERRIDES;mscoree=" wine wineboot -i
+          TOOL_RUNNER_PREFIX="$WINEPREFIX" TOOL_RUNNER_WINE="$(command -v wine)" bash publish/tool-runner.sh catalog --json > catalog.json
+          python3 -c "import json; print(len(json.load(open('catalog.json', encoding='utf-8-sig'))), 'entries')"
+      - name: Offline tests under Wine
+        if: inputs.live
+        run: |
+          export WINEPREFIX="$RUNNER_TEMP/prefix"
+          dotnet publish src/Runner.Tests -c Release -nologo -r win-x64 --self-contained true -p:PublishSingleFile=false -o tests
+          cd tests
+          xvfb-run -a -s "-screen 0 1920x1200x24" wine Runner.Tests.exe
+
+  # On request: the finished program against the real Mod Organizer, PGPatcher and Pandora ("tools"), Synthesis and Root Builder each on its
+  # own, and an instance of an installed Mod Organizer, with a made-up game and mods (Runner.Tests/Live.cs)
+  live:
+    if: ${{ inputs.live }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        part: [tools, synthesis, rootbuilder, installed]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: |
+          dotnet build "src/Tool Runner.slnx" -c Release -nologo
+          dotnet publish src/Runner.App -c Release -nologo -o publish
+      # each by the version and the content this test was written with
+      - name: The real programs
+        shell: pwsh
+        run: |
+          $live = Join-Path (Split-Path $env:GITHUB_WORKSPACE) live
+          foreach ($tool in @(
+            @('all', 'MO2', 'https://github.com/ModOrganizer2/modorganizer/releases/download/v2.5.2/Mod.Organizer-2.5.2.7z', 'E6376EFD87FD5DDD95AEE959405E8F067AFA526EA6C2C0C5AA03C5108BF4A815'),
+            @('tools', 'PG', 'https://github.com/hakasapl/PGPatcher/releases/download/2.6.0/PGPatcher-2.6.0.zip', '8A9D964DB4B2358ADB4506E51367D71C9AB760AEDE6A37F64AAB20CDBAEA8ED3'),
+            @('tools', 'Pandora', 'https://github.com/Monitor221hz/Pandora-Behaviour-Engine-Plus/releases/download/v5.0.0-beta/Pandora_Behaviour_Engine_v5.0.0-beta.zip', '44E295FF246AE1F8F61918828A1114C0A477CCD926CFDD0D5CA10C1AB15B91E3'),
+            @('synthesis', 'Synthesis', 'https://github.com/Mutagen-Modding/Synthesis/releases/download/0.37.1/Synthesis.zip', '2560C458659E7C3B0A004A1EB53F02EFF62DF0D289FE931F9D043F58B18CEBEE'),
+            @('rootbuilder', 'RB', 'https://github.com/Kezyma/ModOrganizer-Plugins/releases/download/rootbuilder/rootbuilder.5.1.1.zip', '902F1EDF7CCAE8FA625D4EA50B8FD36A0540CDA121AD584989E4B1ED977046B1'))) {
+            $part, $name, $from, $hash = $tool
+            if ($part -notin 'all', '${{ matrix.part }}') { continue }
+            curl.exe -sSLf --retry 3 -o "$name.archive" $from
+            if ((Get-FileHash "$name.archive").Hash -ne $hash) { throw "not the $name this test knows" }
+            7z x "$name.archive" "-o$live\$name" -y | Select-Object -Last 1
+          }
+          Copy-Item publish "$live\Tool Runner" -Recurse
+      - name: The finished program against them
+        shell: pwsh
+        run: |
+          $live = Join-Path (Split-Path $env:GITHUB_WORKSPACE) live
+          if ('${{ matrix.part }}' -eq 'synthesis') {
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -livesynthesis "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\Synthesis"
+          } elseif ('${{ matrix.part }}' -eq 'installed') {
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -liveinstalled "$live\MO2" "$live\Tool Runner\Tool Runner.exe"
+          } elseif ('${{ matrix.part }}' -eq 'rootbuilder') {
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -liverootbuilder "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\RB"
+          } else {
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -live "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\PG\PGPatcher" "$live\Pandora"
+          }
+          exit $LASTEXITCODE
+
+  # On request: the window as each Windows draws it, printed as text (one picture is the lines "PIC <name> <base64>" put together)
+  pictures:
+    if: ${{ inputs.pictures }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: dotnet publish src/Runner.App -c Release -nologo -o publish
+      - name: Draw
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          $to = Join-Path (Split-Path $env:GITHUB_WORKSPACE) pictures
+          $exe = Join-Path $env:GITHUB_WORKSPACE 'publish\Tool Runner.exe'
+          dotnet run --project src/Runner.Tests -c Release -- -setup (Join-Path $env:GITHUB_WORKSPACE 'publish\Tool Runner Data')
+          $drawn = Start-Process $exe -ArgumentList '--snapshot', "`"$to`"" -Wait -PassThru
+          "drawing ended with $($drawn.ExitCode)"
+          Get-ChildItem $to -Filter *.txt | ForEach-Object { $_.Name; Get-Content $_.FullName }
+          # and the real thing, on the real desktop
+          $window = Start-Process $exe -PassThru
+          Start-Sleep 15
+          $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $screen = New-Object System.Drawing.Bitmap $size.Width, $size.Height
+          [System.Drawing.Graphics]::FromImage($screen).CopyFromScreen(0, 0, 0, 0, $size.Size)
+          $screen.Save((Join-Path $to '0 desktop.png'))
+          Stop-Process $window
+          $jpeg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+          $how = New-Object System.Drawing.Imaging.EncoderParameters 1
+          $how.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 72L
+          foreach ($file in Get-ChildItem $to -Filter *.png | Where-Object Name -match '^(0|1|2|3 settings|3d|4 |5 |5b|6b|7 |9 |9b|9f)') {
+            $picture = [System.Drawing.Image]::FromFile($file.FullName)
+            $scale = [Math]::Min(1, 1100 / $picture.Width)
+            $small = New-Object System.Drawing.Bitmap $picture, ([int]($picture.Width * $scale)), ([int]($picture.Height * $scale))
+            $bytes = New-Object System.IO.MemoryStream
+            $small.Save($bytes, $jpeg, $how)
+            $text = [Convert]::ToBase64String($bytes.ToArray())
+            for ($at = 0; $at -lt $text.Length; $at += 8000) {
+              "PIC $($file.BaseName -replace ' ', '_') " + $text.Substring($at, [Math]::Min(8000, $text.Length - $at))
+            }
+          }

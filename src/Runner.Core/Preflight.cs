@@ -55,6 +55,19 @@ public static class Preflight
 	public static List<Issue> Whole(Setup a_setup, Mo2Instance a_mo2) =>
 		[.. a_setup.Problems().Select(p => new Issue("", true, p)), .. Run(a_setup, a_mo2, [.. a_setup.EnabledSteps.Select(s => s.Key)])];
 
+	// The check by itself (the window's Check, the command line's): what is wrong with the setup comes first, as at a start. Left
+	// out, a setup with no step switched on, or one step listed twice, was "Ready" - and START refused it
+	public static List<Issue> Whole(Setup a_setup)
+	{
+		var found = a_setup.Problems().Select(p => new Issue("", true, p)).ToList();
+		try {
+			found.AddRange(Run(a_setup, Mo2Instance.Load(a_setup.Mo2Exe, a_setup.Mo2Instance), a_setup.EnabledSteps.Select(s => s.Key).ToList()));
+		} catch (Exception e) when (found.Count > 0 && e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or InvalidOperationException) {
+			// (a setup that names no Mod Organizer has nothing to look at: what is wrong with it is said)
+		}
+		return found;
+	}
+
 	public static List<Issue> Run(Setup a_setup, Mo2Instance a_mo2, IReadOnlyList<string> a_steps)
 	{
 		var outList = new List<Issue>();
@@ -211,8 +224,8 @@ public static class Preflight
 }
 
 // a second, older output of the same tool still ticked (an earlier manual run, another tool's output under
-// another name). A new output goes to the bottom of Mod Organizer's left pane, so an old copy higher up WINS and hides the fresh
-// build without a word - each is named before the run. Only files nothing but that tool writes count (measured on a 1,200-mod
+// another name). The lower one in Mod Organizer's left pane wins: an old copy below the output hides the fresh build, and one above
+// it still gives the game every file the fresh build no longer has - each is named before the run. Only files nothing but that tool writes count (measured on a 1,200-mod
 // testing setup: Pandora's and Nemesis's engine folders are also in 50 ordinary animation mods, so they are not used)
 public static class Duplicates
 {

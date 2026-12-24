@@ -47,11 +47,18 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 			throw new FileNotFoundException(string.IsNullOrWhiteSpace(Name) ? "the MO2 profile is not set" : $"Mod Organizer has no profile \"{Name}\"", a_path, e);
 		}
 		var text = Files.DecodeText(raw, out var how);
+		var (lines, nl) = Split(text);
+		return (lines, nl, how);
+	}
+
+	// a text's lines, and the line ending it is written back with
+	static (List<string> Lines, string Nl) Split(string a_text)
+	{
 		// A list with both kinds of line ending (one edited by hand) is still read line by line - split by one kind alone, two
 		// mods came back as one line - and is written back in the kind most of its lines have. Mod Organizer writes one kind
-		var windows = text.AsSpan().Count("\r\n");
-		var plain = text.AsSpan().Count('\n') - windows;
-		return (text.Replace("\r\n", "\n").Split('\n').ToList(), windows > 0 && windows >= plain ? "\r\n" : "\n", how);
+		var windows = a_text.AsSpan().Count("\r\n");
+		var plain = a_text.AsSpan().Count('\n') - windows;
+		return (a_text.Replace("\r\n", "\n").Split('\n').ToList(), windows > 0 && windows >= plain ? "\r\n" : "\n");
 	}
 
 	static void WriteLines(string a_path, List<string> a_lines, string a_nl, Encoding a_how) => Files.WriteAtomic(a_path, Files.EncodeText(string.Join(a_nl, a_lines), a_how));
@@ -60,9 +67,10 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	public Dictionary<string, char> States()
 	{
 		var st = new Dictionary<string, char>(StringComparer.OrdinalIgnoreCase);
+		// (a mod listed twice, by a hand that edited the list: the first line counts, as Mod Organizer reads it)
 		foreach (var ln in ReadLines(ModList).Lines) {
 			if (ln.Length > 1 && ln[0] is '+' or '-' or '*') {
-				st[ln[1..]] = ln[0];
+				st.TryAdd(ln[1..], ln[0]);
 			}
 		}
 		return st;
@@ -93,7 +101,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		if (a_snap.TryGetValue("modlist.txt", out var b)) {
 			foreach (var ln in Files.DecodeText(b).Replace("\r\n", "\n").Split('\n')) {
 				if (ln.Length > 1 && ln[0] is '+' or '-' or '*') {
-					st[ln[1..]] = ln[0];
+					st.TryAdd(ln[1..], ln[0]);
 				}
 			}
 		}
@@ -304,6 +312,16 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	// put-back read as the player's
 	public Dictionary<string, char>? OursNow() => _ours == null ? null : new(_ours, StringComparer.OrdinalIgnoreCase);
 
+	// the lists are back as they were: each mod they name is expected as they say, any other as it was expected before
+	public void Expect(IReadOnlyDictionary<string, char> a_states)
+	{
+		var now = OursNow();
+		foreach (var (m, c) in a_states) {
+			now?[m] = c;
+		}
+		OursBack(now);
+	}
+
 	// A switch kept on record because its expectation did not save is a switch this step has now taken back: its record says the
 	// state put back, so a crash before the expectation saves reads the list as the step left it - never the undone switch as
 	// standing, and the put-back as the player's change. Once the expectation is saved, nothing on record is needed
@@ -385,7 +403,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 			seen.Add(name);
 			var want = en.Contains(name) ? '+' : '-';
 			if (ln[0] != want) {
-				changed[name] = ln[0];
+				changed.TryAdd(name, ln[0]);
 				lines[i] = want + name;
 			}
 		}
@@ -549,9 +567,12 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	{
 		var d = Mo2.ModDir(a_mod);
 		var to = Path.Combine(a_parkIn, "empty outputs", a_mod);
-		var empty = IsEmptyOutput(d);
-		// an earlier take-out cut off after its folder moved and before its line went: only the line is left to take out
-		var lineLeft = !Directory.Exists(d) && File.Exists(Path.Combine(to, "meta.ini"));
+		// (cut off between its folder and the first file in it, there is nothing in it at all)
+		Files.DropHalfWritten(d);
+		var empty = IsEmptyOutput(d) || (Directory.Exists(d) && !Directory.EnumerateFileSystemEntries(d).Any());
+		// Its folder is out already, only a line is left: an earlier take-out cut off between the two, or a saved mod list (which
+		// holds the line, read after the run had made it) laid back since. Not while the mods folder itself is away (its drive)
+		var lineLeft = !Directory.Exists(d) && (File.Exists(Path.Combine(to, "meta.ini")) || Directory.Exists(Mo2.ModsDir));
 		if (!empty && !lineLeft) {
 			return false;
 		}
@@ -569,11 +590,40 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		Added.Remove(a_mod);
 		_ours?.Remove(a_mod);
 		SaveOurs();
+		if (n == 0 && !empty) {
+			return false;
+		}
 		a_log?.Detail($"{a_mod}: nothing was built into it - taken out of the mod list (its empty folder is in the run's backup)");
 		return true;
 	}
 
 	// ---- the order files, byte for byte ----
+	// The lists a profile cannot be without, as they stood whole when Mod Organizer was last started
+	static readonly string[] s_needed = ["modlist.txt", "plugins.txt", "loadorder.txt"];
+	readonly Dictionary<string, byte[]> _whole = new(StringComparer.OrdinalIgnoreCase);
+
+	// Mod Organizer takes a list away and puts the new one in its place (its SafeWriteFile): ended between the two - a crash, a
+	// kill - it leaves none. Started again without its mod list it makes a new one with every mod off, and a put-back that
+	// reads the list had nothing to read: it failed at every try, with the list of before the run lying in its record. One
+	// that is gone is laid back as it was at the last start, or as a_else has it. a_starting: Mod Organizer starts next, so
+	// what stands there now is kept for the next time
+	public void Mend(RunLog a_log, IReadOnlyDictionary<string, byte[]>? a_else = null, bool a_starting = false)
+	{
+		if (!Directory.Exists(Dir) || a_mo2Running()) {
+			return;
+		}
+		foreach (var f in s_needed) {
+			var p = Path.Combine(Dir, f);
+			if (!File.Exists(p) && (_whole.TryGetValue(f, out var was) || a_else?.TryGetValue(f, out was) == true)) {
+				Files.WriteAtomic(p, was!);
+				a_log.Warn($"{f} was gone (Mod Organizer ended while it was writing it) - the one from before is back");
+			}
+			if (a_starting && File.Exists(p)) {
+				_whole[f] = Files.ReadShared(p);
+			}
+		}
+	}
+
 	public Dictionary<string, byte[]> Snapshot()
 	{
 		var snap = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
@@ -595,10 +645,18 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 				Files.TryDelete(Path.Combine(Dir, f));
 			}
 		}
+		Files.DropHalfWritten(Dir);
+		var newMods = a_snap.TryGetValue("modlist.txt", out var savedList) ? Newcomers(savedList) : [];
+		var newPlugins = newMods.SelectMany(m => Plugins.InMod(Mo2.ModDir(m))).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		foreach (var (f, data) in a_snap) {
 			var bytes = data;
-			if (f.Equals("modlist.txt", StringComparison.OrdinalIgnoreCase) && Added.Count > 0) {
-				bytes = KeepAdded(data, States(), Added);
+			if (f.Equals("modlist.txt", StringComparison.OrdinalIgnoreCase)) {
+				var keep = Added.Concat(newMods).ToList();
+				if (keep.Count > 0) {
+					bytes = KeepAdded(data, States(), keep, ReadLines(ModList).Lines);
+				}
+			} else if (newPlugins.Count > 0 && f.ToLowerInvariant() is "plugins.txt" or "loadorder.txt") {
+				bytes = KeepPlugins(f, data, newPlugins);
 			}
 			var p = Path.Combine(Dir, f);
 			if (!File.Exists(p) || !Files.ReadShared(p).AsSpan().SequenceEqual(bytes)) {
@@ -607,27 +665,84 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		}
 	}
 
-	// a saved modlist with a line for every name in a_added it lacks (its state now; '-' when unknown), first in the file
-	// (written back the way the saved file was: its mark, its code page)
-	public static byte[] KeepAdded(byte[] a_modlist, IReadOnlyDictionary<string, char> a_states, IEnumerable<string> a_added)
+	// The mods in the list now that a saved one does not hold and this tool did not list: installed by the player since, ticked
+	// or not. They keep their lines when the saved list is laid back - without one, Mod Organizer lists a mod anew above all
+	List<string> Newcomers(byte[] a_modlist)
 	{
-		var text = Files.DecodeText(a_modlist, out var how);
-		var nl = text.Contains("\r\n") ? "\r\n" : "\n";
-		var lines = text.Split(nl).ToList();
+		if (_ours == null || !Exists) {
+			return [];
+		}
+		var saved = StatesOf(new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase) { ["modlist.txt"] = a_modlist });
+		return [.. States().Where(s => s.Value is '+' or '-' && !saved.ContainsKey(s.Key) && !_ours.ContainsKey(s.Key) && Directory.Exists(Mo2.ModDir(s.Key))).Select(s => s.Key)];
+	}
+
+	// a saved modlist with a line for every name in a_added it lacks (its state now; '-' when unknown)
+	// (written back the way the saved file was: its mark, its code page)
+	// a_now: the lines of the list as it stands. A mod's place in it says which mods it wins over, so each one keeps its place:
+	// directly above the mod it stands above now. All put first in the file, as they were, a texture mod the player had
+	// installed since the run stood over every patch and output after an undo. One the list does not hold goes first
+	public static byte[] KeepAdded(byte[] a_modlist, IReadOnlyDictionary<string, char> a_states, IEnumerable<string> a_added, IReadOnlyList<string>? a_now = null)
+	{
+		var (lines, nl) = Split(Files.DecodeText(a_modlist, out var how));
 		var have = lines.Where(l => l.Length > 1 && l[0] is '+' or '-' or '*').Select(l => l[1..]).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		var at = lines.FindIndex(l => l.Length > 1 && l[0] is '+' or '-' or '*');
 		if (at < 0) {
 			at = lines.Count;
 		}
-		foreach (var name in a_added.Where(a => !have.Contains(a)).OrderDescending(StringComparer.Ordinal)) {
-			var flag = a_states.TryGetValue(name, out var c) && c is '+' or '-' ? c : '-';
-			lines.Insert(at, flag + name);
-		}
+		static string? NameOf(string a_line) => a_line.Length > 1 && a_line[0] is '+' or '-' or '*' ? a_line[1..] : null;
+		KeepPlaces(lines, a_now ?? [], a_added.Where(a => !have.Contains(a)).OrderDescending(StringComparer.Ordinal), NameOf,
+			name => (a_states.TryGetValue(name, out var c) && c is '+' or '-' ? c : '-') + name, at);
 		return Files.EncodeText(string.Join(nl, lines), how);
 	}
 
+	// a saved plugin list with the lines, as they are now, of these plugins of mods installed since, each where it stands now
+	// (all put at the end, as they were, they loaded after DynDOLOD's own plugin and whatever else belongs last)
+	byte[] KeepPlugins(string a_file, byte[] a_saved, HashSet<string> a_plugins)
+	{
+		var path = Path.Combine(Dir, a_file);
+		if (!File.Exists(path)) {
+			return a_saved;
+		}
+		var (lines, nl, how) = DecodePluginFile(a_file, a_saved);
+		var now = ReadPluginFile(path).Lines;
+		static string? NameOf(string a_line) => PluginLine(a_line)?.Name;
+		var have = lines.Select(NameOf).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+		var since = now.Where(l => NameOf(l) is { Length: > 0 } n && a_plugins.Contains(n) && !have.Contains(n)).DistinctBy(l => NameOf(l), StringComparer.OrdinalIgnoreCase)
+			.ToDictionary(l => NameOf(l)!, l => l, StringComparer.OrdinalIgnoreCase);
+		if (since.Count == 0) {
+			return a_saved;
+		}
+		KeepPlaces(lines, now, since.Keys, NameOf, n => since[n], lines.Count);
+		return Files.EncodeText(string.Join(nl, lines) + nl, how);
+	}
+
+	// A line for each of a_names put into a_lines where it stands in a_now: directly above the nearest one below it there that
+	// a_lines holds too, else below the nearest above it. One a_now does not hold goes to a_else
+	static void KeepPlaces(List<string> a_lines, IReadOnlyList<string> a_now, IEnumerable<string> a_names, Func<string, string?> a_nameOf, Func<string, string> a_line, int a_else)
+	{
+		var now = a_now.Select(a_nameOf).OfType<string>().ToList();
+		var have = a_lines.Select(a_nameOf).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+		int At(string a_name) => a_lines.FindIndex(l => a_name.Equals(a_nameOf(l), StringComparison.OrdinalIgnoreCase));
+		int Place(int a_i)
+		{
+			if (a_i < 0) {
+				return a_else;
+			}
+			if (now.Skip(a_i + 1).FirstOrDefault(have.Contains) is { } below) {
+				return At(below);
+			}
+			return now.Take(a_i).LastOrDefault(have.Contains) is { } above ? At(above) + 1 : a_else;
+		}
+		// (from the bottom up: several beside each other keep their order, each finding the one below it in place)
+		foreach (var (name, i) in a_names.Distinct(StringComparer.OrdinalIgnoreCase).Select(n => (n, At: now.FindIndex(x => x.Equals(n, StringComparison.OrdinalIgnoreCase)))).OrderByDescending(n => n.At).ToList()) {
+			a_lines.Insert(Place(i), a_line(name));
+			have.Add(name);
+		}
+	}
+
 	// ---- plugins ----
-	// where each plugin file lives: the game's Data folder, then every ticked mod (later in the left pane wins)
+	// where each plugin file lives: the game's Data folder, then every ticked mod (later in the left pane wins), then Mod
+	// Organizer's overwrite, which wins over them all
 	public Dictionary<string, string> PluginPaths()
 	{
 		var idx = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -646,6 +761,9 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 					idx[p] = Path.Combine(dir, p);
 				}
 			}
+		}
+		foreach (var p in Plugins.InMod(Mo2.OverwriteDir)) {
+			idx[p] = Path.Combine(Mo2.OverwriteDir, p);
 		}
 		return idx;
 	}
@@ -750,7 +868,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 							last = i;
 						}
 					}
-					pos = last + 1;
+					pos = last >= 0 ? last + 1 : FirstPlace(lines);
 				} else if (rule.Where.StartsWith("after:", StringComparison.OrdinalIgnoreCase)) {
 					var a = rule.Where[6..].ToLowerInvariant();
 					var j = lines.FindIndex(l => Bare(l) == a);
@@ -766,6 +884,15 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 			}
 		}
 		return moved;
+	}
+
+	// Where the first plugin of a list stands, below its opening comment: a master's place when the list names no other one.
+	// (plugins.txt leaves the game's own masters out: with none of the player's there, a new master went to its very end, below
+	// every plugin that may need it, while loadorder.txt, which names them all, had it below the masters)
+	static int FirstPlace(List<string> a_lines)
+	{
+		var first = a_lines.FindIndex(l => !l.StartsWith('#'));
+		return first >= 0 ? first : a_lines.Count;
 	}
 
 	// tick the plugins of these (just switched on) mods; a plugin the files do not list yet gets a place in BOTH files
@@ -814,7 +941,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 							last = k;
 						}
 					}
-					pos = last >= 0 ? last + 1 : lines.Count;
+					pos = last >= 0 ? last + 1 : FirstPlace(lines);
 				} else {
 					pos = lines.Count;
 				}
@@ -886,7 +1013,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		}
 	}
 
-	// the plugin files ticked mods other than a_except provide, and the game's own Data folder (lower case)
+	// the plugin files ticked mods other than a_except provide, the game's own Data folder and Mod Organizer's overwrite
 	HashSet<string> ProvidedElsewhere(IEnumerable<string> a_except)
 	{
 		var except = new HashSet<string>(a_except, StringComparer.OrdinalIgnoreCase);
@@ -898,6 +1025,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		if (Directory.Exists(data)) {
 			provided.UnionWith(Plugins.InMod(data));
 		}
+		provided.UnionWith(Plugins.InMod(Mo2.OverwriteDir));
 		return provided;
 	}
 

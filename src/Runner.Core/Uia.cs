@@ -6,22 +6,45 @@ namespace ToolRunner;
 // element names (and WM_GETTEXT for edit controls, which UIA cuts short).
 public static class Uia
 {
-	public sealed record Box(AutomationElement Element, nint Hwnd, string Title, string Text, IReadOnlyList<AutomationElement> Buttons);
+	// Answers: those of a question of Mod Organizer's own making, in their order (IsMo2Question); empty for every other box
+	public sealed record Box(AutomationElement Element, nint Hwnd, string Title, string Text, IReadOnlyList<AutomationElement> Buttons)
+	{
+		public bool Mo2Question { get; init; }
+
+		public IReadOnlyList<AutomationElement> Answers => Mo2Question ? All(Element, ControlType.Button).Where(b => ClassName(b) == "QCommandLinkButton").ToList() : [];
+
+		// the question itself, in its large letters (the text beside it explains)
+		public string Asked => All(Element, ControlType.Text).FirstOrDefault(t => AutomationId(t).EndsWith(".main", StringComparison.Ordinal)) is { } main ? Name(main) : "";
+	}
+
+	// Mod Organizer asks and tells most things in a window of its own making, no message box by any class: "Launch Steam",
+	// "Elevation required", "Cannot launch program", a plugin that failed the last time (its source, uibase 2.5.2: TaskDialog).
+	// Known by the name its form carries in every language. Not seen as a box, each of them held a run for its whole limit, and
+	// the run then named something else
+	static bool IsMo2Question(AutomationElement a_e) => ClassName(a_e) == "QDialog" && AutomationId(a_e).EndsWith("TaskDialog", StringComparison.Ordinal);
 
 	// an element that went away while it was read: UI Automation says so with ElementNotAvailableException, or - while a
 	// window is being destroyed - with a raw COM error (xLODGen's options window closing after Generate threw E_UNEXPECTED
 	// in a real run, and the step failed on it)
-	// - only the COM errors that mean "that window / element is gone"; any other provider failure is a real fault and is reported
-	public static bool Gone(Exception a_e) => a_e is ElementNotAvailableException ||
+	// - only the COM errors that mean "that window / element is gone"; any other provider failure is a real fault and is reported.
+	// One that does not answer in time (UI Automation waits up to 20 s) says as little as one that is gone: a tool at full load
+	// draws nothing and answers nothing for a while, and is asked again at the next look. Taken for a fault, it ended the step
+	public static bool Gone(Exception a_e) => a_e is ElementNotAvailableException || TimedOut(a_e) ||
 		a_e is System.Runtime.InteropServices.COMException c && GoneCodes.Contains(unchecked((uint)c.HResult));
+
+	// no answer in time: UIA_E_TIMEOUT, as UI Automation hands it on (seen), or as .NET words the same
+	public static bool TimedOut(Exception a_e) => a_e is TimeoutException || a_e.HResult == unchecked((int)0x80131505);
 
 	// E_UNEXPECTED (seen), UIA_E_ELEMENTNOTAVAILABLE, RPC_E_DISCONNECTED, RPC_S_SERVER_UNAVAILABLE, RPC_S_CALL_FAILED
 	static readonly HashSet<uint> GoneCodes = [0x8000FFFF, 0x80040201, 0x80010108, 0x800706BA, 0x800706BE];
 
+	// Every question to another program's window goes through here. Windows ends one that is not answered after 20 s; Wine never does
+	static T Ask<T>(Func<T> a_ask) => Wine.Here ? Wine.InTime(a_ask) : a_ask();
+
 	public static AutomationElement? FromHandle(nint a_hwnd)
 	{
 		try {
-			return AutomationElement.FromHandle(a_hwnd);
+			return Ask(() => AutomationElement.FromHandle(a_hwnd));
 		} catch (Exception gone) when (Gone(gone)) {
 			return null;
 		} catch (ArgumentException) {
@@ -32,7 +55,11 @@ public static class Uia
 	public static string Name(AutomationElement a_e)
 	{
 		try {
-			return a_e.Current.Name ?? "";
+			if (Wine.Here && Ask(() => (nint)a_e.Current.NativeWindowHandle) is var h && ControlOf(h) is { } control) {
+				// (what is typed into a text box is no name of it)
+				return control == ControlType.Edit ? "" : Native.WindowText(h).Replace("&", "", StringComparison.Ordinal);
+			}
+			return Ask(() => a_e.Current.Name) ?? "";
 		} catch (Exception gone) when (Gone(gone)) {
 			return "";
 		}
@@ -41,7 +68,7 @@ public static class Uia
 	public static string ClassName(AutomationElement a_e)
 	{
 		try {
-			return a_e.Current.ClassName ?? "";
+			return Ask(() => a_e.Current.ClassName) ?? "";
 		} catch (Exception gone) when (Gone(gone)) {
 			return "";
 		}
@@ -50,7 +77,7 @@ public static class Uia
 	public static string AutomationId(AutomationElement a_e)
 	{
 		try {
-			return a_e.Current.AutomationId ?? "";
+			return Ask(() => a_e.Current.AutomationId) ?? "";
 		} catch (Exception gone) when (Gone(gone)) {
 			return "";
 		}
@@ -59,26 +86,89 @@ public static class Uia
 	public static ControlType? Type(AutomationElement a_e)
 	{
 		try {
-			return a_e.Current.ControlType;
+			if (Wine.Here && ControlOf(Ask(() => a_e.Current.NativeWindowHandle)) is { } control) {
+				return control;
+			}
+			return Ask(() => a_e.Current.ControlType);
 		} catch (Exception gone) when (Gone(gone)) {
 			return null;
 		}
 	}
 
+	// Windows that draw their parts themselves and tell UI Automation of them (Qt's, WPF's, Avalonia's)
+	static bool DrawsItsOwn(string a_class) => a_class.StartsWith("Qt", StringComparison.Ordinal) || a_class.StartsWith("HwndWrapper[", StringComparison.Ordinal) ||
+		a_class.StartsWith("Avalonia", StringComparison.Ordinal);
+
+	// Under Wine, a window made of Windows' own controls (Delphi's xLODGen, TexGen and DynDOLOD, message boxes) is read by those: each
+	// control is a window with a class and a text of its own. Wine's UI Automation takes minutes over such a tree or never comes
+	// back from it (seen with TexGen's), and knows none of Delphi's controls for what they are. Null: no such window
+	// The windows opened in front of it are among its parts, as Windows shows them
+	static List<AutomationElement>? Controls(AutomationElement a_root, TreeScope a_scope)
+	{
+		if (Ask(() => (nint)a_root.Current.NativeWindowHandle) is var root && (root == 0 || DrawsItsOwn(Native.ClassName(root)))) {
+			return null;
+		}
+		var within = a_scope == TreeScope.Children ? Native.ChildWindows(root).Where(h => Native.ParentOf(h) == root) : Native.ChildWindows(root);
+		var front = Native.OwnedBy(root);
+		return [.. within.Where(Native.IsWindowVisible).Concat(a_scope == TreeScope.Children ? front : front.SelectMany(f => Native.ChildWindows(f).Where(Native.IsWindowVisible).Prepend(f)))
+			.Select(FromHandle).OfType<AutomationElement>()];
+	}
+
+	// what such a control is, by its window class (null: not one of these). "TButton" is Delphi's, "Button" Windows' own - which can
+	// also be a tick box or the frame of a group
+	static ControlType? ControlOf(nint a_hwnd)
+	{
+		if (a_hwnd == 0 || Native.ClassName(a_hwnd) is not { Length: > 0 } cls || DrawsItsOwn(cls)) {
+			return null;
+		}
+		return Native.ParentOf(a_hwnd) == 0 ? ControlType.Window :
+			cls.EndsWith("BitBtn", StringComparison.OrdinalIgnoreCase) || cls.Contains("Button", StringComparison.OrdinalIgnoreCase) && Native.IsPushButton(a_hwnd) ? ControlType.Button :
+			cls.Contains("ListBox", StringComparison.OrdinalIgnoreCase) ? ControlType.List :
+			cls.Contains("Edit", StringComparison.OrdinalIgnoreCase) || cls.Contains("Memo", StringComparison.OrdinalIgnoreCase) ? ControlType.Edit :
+			cls.Contains("Static", StringComparison.OrdinalIgnoreCase) || cls.Contains("Label", StringComparison.OrdinalIgnoreCase) ? ControlType.Text : ControlType.Pane;
+	}
+
+	// the window of an element that must have one (one that is gone is a fault here)
+	public static nint WindowOf(AutomationElement a_e) => Ask(() => (nint)a_e.Current.NativeWindowHandle);
+
+	// 0: it has no window of its own, or is gone
+	static nint HandleOf(AutomationElement a_e)
+	{
+		try {
+			return Ask(() => (nint)a_e.Current.NativeWindowHandle);
+		} catch (Exception gone) when (Gone(gone)) {
+			return 0;
+		}
+	}
+
+	// the texts of a list's rows. Under Wine asked of the list itself: it has no parts there
+	public static List<string> Rows(AutomationElement a_list) =>
+		Wine.Here && ControlOf(HandleOf(a_list)) == ControlType.List ? Native.ListRows(HandleOf(a_list)) : [.. All(a_list, ControlType.ListItem).Select(Name)];
+
+	// (Wine compares no control type and refuses the whole search, so there the ones asked for are picked out here)
+	static List<AutomationElement> Find(AutomationElement a_root, TreeScope a_scope, ControlType? a_type)
+	{
+		if (Wine.Here && Controls(a_root, a_scope) is { } controls) {
+			return a_type == null ? controls : [.. controls.Where(e => Type(e) == a_type)];
+		}
+		var cond = a_type == null || Wine.Here ? Condition.TrueCondition : new PropertyCondition(AutomationElement.ControlTypeProperty, a_type);
+		var found = Ask(() => a_root.FindAll(a_scope, cond)).Cast<AutomationElement>();
+		return [.. a_type != null && Wine.Here ? found.Where(e => Type(e) == a_type) : found];
+	}
+
 	public static List<AutomationElement> All(AutomationElement a_root, ControlType? a_type = null)
 	{
 		try {
-			var cond = a_type == null ? Condition.TrueCondition : new PropertyCondition(AutomationElement.ControlTypeProperty, a_type);
-			return a_root.FindAll(TreeScope.Descendants, cond).Cast<AutomationElement>().ToList();
+			return Find(a_root, TreeScope.Descendants, a_type);
 		} catch (Exception gone) when (Gone(gone)) {
 			return [];
 		}
 	}
 
-	public static List<AutomationElement> Children(AutomationElement a_root)
+	public static List<AutomationElement> Children(AutomationElement a_root, ControlType? a_type = null)
 	{
 		try {
-			return a_root.FindAll(TreeScope.Children, Condition.TrueCondition).Cast<AutomationElement>().ToList();
+			return Find(a_root, TreeScope.Children, a_type);
 		} catch (Exception gone) when (Gone(gone)) {
 			return [];
 		}
@@ -86,12 +176,30 @@ public static class Uia
 
 	static bool InTitleBar(AutomationElement a_e)
 	{
+		// (Wine shows none of a title bar's parts)
+		if (Wine.Here) {
+			return false;
+		}
 		try {
 			var parent = TreeWalker.ControlViewWalker.GetParent(a_e);
 			return parent != null && Type(parent) == ControlType.TitleBar;
 		} catch (Exception gone) when (Gone(gone)) {
 			return false;
 		}
+	}
+
+	// is it (or does it sit) inside a control of this type
+	public static bool Inside(AutomationElement a_e, ControlType a_type)
+	{
+		try {
+			for (var up = Ask(() => TreeWalker.ControlViewWalker.GetParent(a_e)); up != null; up = Ask(() => TreeWalker.ControlViewWalker.GetParent(up))) {
+				if (Ask(() => up.Current.ControlType) == a_type) {
+					return true;
+				}
+			}
+		} catch (Exception gone) when (Gone(gone)) {
+		}
+		return false;
 	}
 
 	// a real button with one of these names (never the title bar's Close / Minimize - pressing a progress box's title-bar Close
@@ -186,7 +294,7 @@ public static class Uia
 	static AutomationElement? AtEnd(IReadOnlyList<AutomationElement> a_buttons, bool a_first)
 	{
 		try {
-			var order = ReadingOrder([.. a_buttons.Select(b => (b.Current.BoundingRectangle.Left, b.Current.BoundingRectangle.Top))]);
+			var order = ReadingOrder([.. a_buttons.Select(b => Ask(() => (b.Current.BoundingRectangle.Left, b.Current.BoundingRectangle.Top)))]);
 			return order.Count == 0 ? null : a_buttons[a_first ? order[0] : order[^1]];
 		} catch (Exception gone) when (Gone(gone)) {
 			return null;
@@ -198,32 +306,61 @@ public static class Uia
 	public static List<AutomationElement> RealButtons(AutomationElement a_root) =>
 		All(a_root, ControlType.Button).Where(b => !InTitleBar(b) && Name(b).Trim() != "").ToList();
 
+	// A tool's window the player has minimized, brought back without taking the front from what they do (Native.Unminimize). For
+	// the moments a step works in it: Windows hides every dialog of a minimized window with it, and nothing in it counts as on
+	// screen. The step found no button, no options and no last question then, for as long as it waited
+	public static void Up(AutomationElement a_window)
+	{
+		try {
+			Native.Unminimize(WindowOf(a_window));
+		} catch (Exception gone) when (Gone(gone)) {
+		}
+	}
+
+	// can it be pressed, wherever its window is (minimized, behind others)
+	public static bool Enabled(AutomationElement a_e)
+	{
+		try {
+			return Ask(() => a_e.Current.IsEnabled);
+		} catch (Exception gone) when (Gone(gone)) {
+			return false;
+		}
+	}
+
 	// enabled and on screen (a collapsed group's button is neither)
 	public static bool Usable(AutomationElement a_e)
 	{
 		try {
-			return a_e.Current.IsEnabled && !a_e.Current.IsOffscreen;
+			return Ask(() => a_e.Current.IsEnabled && !a_e.Current.IsOffscreen);
 		} catch (Exception gone) when (Gone(gone)) {
 			return false;
 		}
 	}
 
 	// a Win32 button gets a posted click message (Invoke can wait inside a click handler that runs a modal loop, and is refused
-	// on a hidden desktop - measured); any other button Invoke, else the message. Never the real mouse.
+	// on a hidden desktop - measured); any other button Invoke, else the message. Never the real mouse. False: there was nothing to
+	// press any more
 	public static bool Press(AutomationElement a_e)
 	{
 		try {
-			var h = a_e.Current.NativeWindowHandle;
-			if (h != 0 && Native.ClassName(h).Equals("Button", StringComparison.OrdinalIgnoreCase)) {
-				Native.PostMessage(h, Native.BM_CLICK, 0, 0);
-				return true;
+			var h = Ask(() => a_e.Current.NativeWindowHandle);
+			if (h != 0 && (Native.ClassName(h).Equals("Button", StringComparison.OrdinalIgnoreCase) || Wine.Here && ControlOf(h) == ControlType.Button)) {
+				// (false when its window is gone by now: UI Automation goes on naming a button that is no longer there)
+				return Native.PostMessage(h, Native.BM_CLICK, 0, 0);
 			}
 		} catch (Exception gone) when (Gone(gone)) {
 			return false;
 		}
+		if (Wine.Here) {
+			return Click(a_e);
+		}
 		try {
 			if (a_e.TryGetCurrentPattern(InvokePattern.Pattern, out var p)) {
-				((InvokePattern)p).Invoke();
+				try {
+					((InvokePattern)p).Invoke();
+				} catch (Exception late) when (TimedOut(late)) {
+					// pressed: what it started (a question of its own, the work itself) keeps it from answering
+				}
 				return true;
 			}
 		} catch (Exception gone) when (Gone(gone)) {
@@ -233,19 +370,52 @@ public static class Uia
 		try {
 			var h = a_e.Current.NativeWindowHandle;
 			if (h != 0) {
-				Native.PostMessage(h, Native.BM_CLICK, 0, 0);
-				return true;
+				// (false when its window is gone by now: UI Automation goes on naming a button that is no longer there)
+				return Native.PostMessage(h, Native.BM_CLICK, 0, 0);
 			}
 		} catch (Exception gone) when (Gone(gone)) {
 		}
 		return false;
 	}
 
+	// The same under Wine. It reads other programs' windows (names, places, what is enabled), but the part of UI Automation that
+	// acts on them is not written there: asking for a pattern ends the program that asks (Wine 9 to 11.23, read in its source and
+	// seen). So a button without a window of its own (Qt's, WPF's, Avalonia's) gets the messages a click on its middle makes, posted
+	// to the window that draws it: no mouse moves and nothing takes the front here either
+	static bool Click(AutomationElement a_e)
+	{
+		try {
+			var host = a_e;
+			var hwnd = HandleOf(host);
+			while (hwnd == 0) {
+				if (Ask(() => TreeWalker.RawViewWalker.GetParent(host)) is not { } up) {
+					return false;
+				}
+				host = up;
+				hwnd = HandleOf(host);
+			}
+			if (!Enabled(a_e)) {
+				return false;
+			}
+			var at = Ask(() => a_e.Current.BoundingRectangle);
+			return !at.IsEmpty && at.Width > 0 && at.Height > 0 && Native.PostClick(hwnd, (int)(at.X + at.Width / 2), (int)(at.Y + at.Height / 2));
+		} catch (Exception gone) when (Gone(gone)) {
+			return false;
+		}
+	}
+
+	// the names in a window, its title among them, without what Windows itself puts into every title bar ("System Menu Bar",
+	// "System", "Close", in this Windows' language): no word of the program's
 	public static string TextOf(AutomationElement a_root, int a_max = 2000)
 	{
 		var parts = new List<string>();
+		// (Wine shows no title bar among a window's parts)
+		if (Wine.Here && HandleOf(a_root) is var h and not 0 && Native.WindowText(h) is { Length: > 0 } title) {
+			parts.Add(title);
+		}
+		var frame = Children(a_root, ControlType.TitleBar).SelectMany(b => All(b)).ToHashSet();
 		foreach (var e in All(a_root)) {
-			var n = Name(e);
+			var n = frame.Contains(e) ? "" : Name(e);
 			if (n != "") {
 				parts.Add(n);
 			}
@@ -260,7 +430,10 @@ public static class Uia
 		var outList = new List<string>();
 		foreach (var e in All(a_root, ControlType.Edit).Concat(All(a_root, ControlType.Document))) {
 			try {
-				if (e.TryGetCurrentPattern(ValuePattern.Pattern, out var p) && ((ValuePattern)p).Current.Value is { Length: > 0 } v) {
+				// (under Wine as a property: asking for the pattern ends the program there, see Click)
+				var v = Wine.Here ? ControlOf(HandleOf(e)) == ControlType.Edit ? Native.FullText(HandleOf(e)) : Ask(() => e.GetCurrentPropertyValue(ValuePattern.ValueProperty)) as string :
+					e.TryGetCurrentPattern(ValuePattern.Pattern, out var p) ? ((ValuePattern)p).Current.Value : null;
+				if (v is { Length: > 0 }) {
 					outList.Add(v);
 				}
 			} catch (Exception gone) when (Gone(gone) || gone is InvalidOperationException) {
@@ -300,12 +473,21 @@ public static class Uia
 			if (e == null) {
 				continue;
 			}
+			if (cls.StartsWith("Qt", StringComparison.Ordinal) && IsMo2Question(e)) {
+				outList.Add(new Box(e, h, Name(e), TextOf(e, 800), RealButtons(e)) { Mo2Question = true });
+				continue;
+			}
 			var candidates = new List<AutomationElement>();
 			// a Qt message box that is its own top window carries a Qt window class - its UI Automation class names it
 			if (BoxClass(cls) || ClassName(e) == "QMessageBox") {
 				candidates.Add(e);
 			}
-			candidates.AddRange(Children(e).Where(c => Type(c) == ControlType.Window && ClassName(c) is "#32770" or "QMessageBox"));
+			// (under Wine a window's tree ends at the window itself: a box in front of it is one of the top windows, looked at in its
+			// own turn. And each look into a tree costs the program looked at a while of work there - Mod Organizer never came to
+			// rest under them, and the run waited for it to)
+			if (!Wine.Here) {
+				candidates.AddRange(Children(e).Where(c => Type(c) == ControlType.Window && ClassName(c) is "#32770" or "QMessageBox"));
+			}
 			foreach (var c in candidates) {
 				outList.Add(new Box(c, h, Name(c), TextOf(c, 800), RealButtons(c)));
 			}
@@ -313,12 +495,22 @@ public static class Uia
 		return outList;
 	}
 
+	// The windows a program has open in front of its main one. Windows' UI Automation shows them in the main window's tree; Wine's
+	// does not, and there that tree (every row and column of a mod list) can take minutes to read
+	public static List<AutomationElement> InFrontOf(nint a_main, IReadOnlyCollection<int> a_pids) =>
+		Wine.Here ? [.. Native.TopWindowsOf(a_pids).Where(h => h != a_main).Select(FromHandle).OfType<AutomationElement>()] :
+		FromHandle(a_main) is { } e ? All(e, ControlType.Window) : [];
+
 	public static AutomationElement? WaitWindow(Func<IReadOnlyCollection<int>> a_pids, Func<string, bool> a_title, TimeSpan a_timeout,
-		CancellationToken a_ct)
+		CancellationToken a_ct, Func<bool>? a_gone = null)
 	{
+		// a_gone: has the program whose window it is ended? Then nothing more is waited for
 		var waited = System.Diagnostics.Stopwatch.StartNew();
 		while (waited.Elapsed < a_timeout) {
 			a_ct.ThrowIfCancellationRequested();
+			if (a_gone?.Invoke() == true) {
+				return null;
+			}
 			foreach (var h in Native.TopWindowsOf(a_pids())) {
 				if (a_title(Native.WindowText(h)) && FromHandle(h) is { } e) {
 					return e;

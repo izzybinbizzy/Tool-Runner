@@ -41,9 +41,17 @@ public static class GameStart
 	// one setting of a mod's own file changed for this step's game starts; the file goes back when the step ends (StepKit.KeepFile)
 	public static bool Change(RunContext a_ctx, string a_file, string a_section, string a_key, string a_value, string a_why)
 	{
+		// (read before it is kept: one another program has locked whole is left alone and said, as one that cannot be written is)
+		string text;
+		System.Text.Encoding how;
+		try {
+			text = Files.DecodeText(Files.ReadShared(a_file), out how);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			a_ctx.Log.Warn($"{Path.GetFileName(a_file)} could not be changed for this game start ({e.Message})");
+			return false;
+		}
 		StepKit.KeepFile(a_ctx, a_file);
 		try {
-			var text = Files.DecodeText(Files.ReadShared(a_file), out var how);
 			Files.WriteAtomic(a_file, Files.EncodeText(QuietGame.Set(text, a_section, a_key, a_value), how));
 			a_ctx.Log.Detail(a_why);
 			return true;

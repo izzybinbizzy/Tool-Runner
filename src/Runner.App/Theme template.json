@@ -7,7 +7,7 @@
     "Colors are #RRGGBB, or #AARRGGBB where AA is opacity (00 see-through ... FF solid). Fonts are Windows font names, a fallback after a comma.",
     "Each \"where\" line says where on screen the value shows, so a theme can be judged without running the program.",
     "Rules a theme must keep: Text and Muted readable on Bg, Panel and Panel2 (contrast 4.5 : 1 or more); Good, Warn and Bad told apart",
-    "without color alone being the only cue (each also has a glyph); Accent readable on Panel2 (outlined buttons); the primary button's",
+    "without color alone being the only cue (each also has a glyph); AccentLight readable on Panel2 and HoverFill (outlined buttons), Accent on Panel (setting labels); the primary button's",
     "text readable on its gradient. The window layout (where things sit) is not part of a theme - only how they look."
   ],
   "name": {
@@ -72,7 +72,7 @@
       "where": "stopped runs, notes from the pre-check, 'a newer version is out'"
     },
     "Bad": {
-      "value": "#C2362B",
+      "value": "#BE352A",
       "where": "failed steps, refusals, errors, the Stop now button's text, the interrupted-run banner's edge"
     },
     "OnAccent": {
