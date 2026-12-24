@@ -202,7 +202,8 @@ public static partial class Program
 	const string InsideMo2 = "TOOL_RUNNER_TEST_INSIDE_MO2";
 
 	// It reads what it is from "stand-in.txt" beside it: "mo2 mode" or "no mode", "asks" (its question at the first start inside
-	// Mod Organizer), and "group <name>" for each group. "overwrite <folder>": where a plugin it makes lands
+	// Mod Organizer), "no game" (it finds none by itself, and blocks its groups while its settings name no data folder or it minds
+	// missing plugins, as 0.37.1 does), and "group <name>" for each group. "overwrite <folder>": where a plugin it makes lands
 	static int FakeSynthesis()
 	{
 		// (a console of its own, titled with this program's path, is no window of Synthesis's)
@@ -214,6 +215,13 @@ public static partial class Program
 		var groups = what.Where(l => l.StartsWith("group ", StringComparison.Ordinal)).Select(l => l[6..]).ToList();
 		var overwrite = what.First(l => l.StartsWith("overwrite ", StringComparison.Ordinal))[10..];
 		File.AppendAllText(Path.Combine(here, "starts.txt"), (inside ? "inside" : "outside") + "\n");
+		var its = Path.Combine(here, "PipelineSettings.json");
+		var profile = File.Exists(its) ? JsonNode.Parse(File.ReadAllText(its))!["Profiles"]![0]! : null;
+		if (profile != null) {
+			File.AppendAllText(Path.Combine(here, "settings seen.txt"), $"{(inside ? "inside" : "outside")}: {(profile["DataPathOverride"] == null ? "no game" : "the game")}, missing plugins {((bool?)profile["IgnoreMissingMods"] == true ? "passed over" : "minded")}\n");
+		}
+		string? blocked = !what.Contains("no game") ? null : profile?["DataPathOverride"] == null ? "DataFolder: Could not automatically locate Data folder.  Run game once to properly register things." :
+			!inside && (bool?)profile["IgnoreMissingMods"] != true ? "Load order had missing mods: Gone.esp" : null;
 		var ui = new Thread(() => {
 			var window = new Window { Title = "Synthesis", Width = 700, Height = 500, ShowActivated = false, Left = 40, Top = 40 };
 			static Button Named(string a_id, object? a_content = null)
@@ -277,7 +285,11 @@ public static partial class Program
 				};
 				built.Start();
 			}
-			if (inside && what.Contains("asks")) {
+			if (blocked != null) {
+				Directory.CreateDirectory(Path.Combine(here, "logs"));
+				File.WriteAllText(Path.Combine(here, "logs", "blocked.log"), $"2026-12-24 06:48:22.013 +00:00 [WRN] [T2] Encountered blocking overall error: \"{groups[0]}\" has a blocking error: (Fail, {blocked}), Halting: True\r\n");
+				window.Content = new StackPanel { Children = { new TextBlock { Text = "GroupVm" }, new TextBlock { Text = "Blocking Error" } } };
+			} else if (inside && what.Contains("asks")) {
 				var page = new StackPanel();
 				page.Children.Add(new TextBlock { Text = "Detected Mod Organizer 2" });
 				page.Children.Add(new CheckBox { Name = "EnableMo2ModeBox", Content = "Enable MO2 mode", IsChecked = true });
@@ -428,6 +440,18 @@ public static partial class Program
 		var small = Step("mo2 mode", "minimized", "group First", "group Second");
 		Check(small.Failed == null, "its window minimized: " + small.Failed);
 		Equal("First.esp,Second.esp", small.Made, "and every group");
+		// a PC that has no game on record, and a plugin list outside Mod Organizer that names one its Data does not hold
+		var settings = Path.Combine(stage.Folder, "PipelineSettings.json");
+		File.WriteAllText(settings, """{ "Version": 2, "Profiles": [ { "ID": "one", "DataPathOverride": null, "IgnoreMissingMods": false } ] }""");
+		var none = Step("no mode", "no game", "group First", "group Second");
+		Check(none.Failed == null, "built and run where Synthesis finds no game by itself: " + none.Failed);
+		Equal("First.esp,Second.esp", none.Made, "every group there too");
+		Equal("outside: the game, missing plugins passed over|inside: the game, missing plugins minded", File.ReadAllText(Path.Combine(stage.Folder, "settings seen.txt")).Trim().Replace("\n", "|", StringComparison.Ordinal),
+			"what the build alone needs is not the run's");
+		// (with no settings to give the game in: told in Synthesis's own words)
+		File.Delete(settings);
+		var told = Step("no mode", "no game", "group First");
+		Check(told.Failed?.Contains("its group \"First\" is blocked - DataFolder: Could not automatically locate", StringComparison.Ordinal) == true, "a build that is blocked says why: " + told.Failed);
 		var asks = Step("mo2 mode", "asks", "group First");
 		Check(asks.Failed != null && RunnerErrors.Find(asks.Failed)?.Code == "TR-333", "its question at the first start is told as what it is: " + asks.Failed);
 		Equal("Old Group.esp", asks.Made, "and the old output is still there");

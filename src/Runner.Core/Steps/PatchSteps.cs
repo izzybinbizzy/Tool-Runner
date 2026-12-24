@@ -526,7 +526,7 @@ public sealed class SynthesisStep : IStep
 		foreach (var file in kept) {
 			StepKit.KeepFile(a_ctx, file);
 		}
-		Build(a_ctx, a_s, image, exePath);
+		var asSet = Build(a_ctx, a_s, image, exePath);
 		var before = Runner.OverwriteFiles(a_ctx);
 		var tRun = DateTime.UtcNow;
 		using (new Toggle(a_ctx, StepKit.ToolMods(a_ctx, a_s), a_s.List("disable_during"), "Synthesis", a_ctx.Cancel)) {
@@ -534,7 +534,7 @@ public sealed class SynthesisStep : IStep
 				// (its logs folder is made where it is started in: Mod Organizer's entry may name another folder than the program's)
 				var logs = new[] { Path.GetDirectoryName(exePath), a_ctx.Mo2.Executable(a_s.Req("executable"))?.WorkingDirectory }.Where(d => !string.IsNullOrWhiteSpace(d)).Select(d => Path.Combine(d!, "logs")).ToList();
 				string? runLog = null;
-				UseMo2Game(a_ctx, exePath);
+				UseMo2Game(a_ctx, exePath, asSet);
 				using var proc = a_ctx.Control.RunExecutable(a_s.Req("executable"), image, null, a_ctx.Cancel);
 				// the first look waits for its window to come; a later one only briefly (a gone window is caught by Press's exit check,
 				// never waited on for minutes)
@@ -817,21 +817,86 @@ public sealed class SynthesisStep : IStep
 		throw new StepFailedException("Synthesis did not start its patchers when Run was pressed. Its window shows: " + Short(Uia.TextOf(a_w(), int.MaxValue)));
 	}
 
+	static string Pipeline(string a_exe) => Path.Combine(Path.GetDirectoryName(a_exe)!, "PipelineSettings.json");
+
 	// Synthesis finds the game through Steam; with a game copy of Mod Organizer's own that is a folder MO2 does not map, every plugin
 	// "could not be found". The file goes back after the step; a data folder the player set is left alone
-	static void UseMo2Game(RunContext a_ctx, string a_exe)
+	// a_asSet: the settings as the player has them (null: there are none); what the build alone needed goes back to theirs
+	static void UseMo2Game(RunContext a_ctx, string a_exe, string? a_asSet)
 	{
-		var file = Path.Combine(Path.GetDirectoryName(a_exe)!, "PipelineSettings.json");
+		var file = Pipeline(a_exe);
 		if (!File.Exists(file)) {
 			return;
 		}
-		var text = File.ReadAllText(file);
-		var set = WithDataFolder(text, Path.Combine(a_ctx.Mo2.GameDir, "Data"));
+		var text = Files.ReadSharedText(file);
+		var set = WithDataFolder(a_asSet == null ? text : AfterBuild(text, a_asSet), Path.Combine(a_ctx.Mo2.GameDir, "Data"));
 		if (set != text) {
 			StepKit.KeepFile(a_ctx, file);
 			Files.WriteAtomic(file, set);
 			a_ctx.Log.Detail("Synthesis: pointed at the game Mod Organizer runs for this step");
 		}
+	}
+
+	// The settings for the copy that builds outside Mod Organizer. It blocks every group, and builds nothing for a run, when it
+	// finds no game (seen with 0.37.1: a PC whose modlist runs a game copy of its own has none on record in Windows), and when
+	// the plugin list outside Mod Organizer names a plugin the game's own Data does not hold (its source: ProfileVm's global
+	// error). Neither is anything to a build: it is given Mod Organizer's game, and passes over missing plugins
+	public static string ForBuild(string a_settings, string a_data) => EachProfile(WithDataFolder(a_settings, a_data), (p, _) => {
+		if (Setup.Bool(p, Ignore) == true) {
+			return false;
+		}
+		p[Ignore] = true;
+		return true;
+	});
+
+	const string Ignore = "IgnoreMissingMods";
+
+	// ... and that switch as the player has it again, for the run (the building copy saved its settings as it closed)
+	public static string AfterBuild(string a_now, string a_asSet)
+	{
+		var theirs = Profiles(a_asSet).ToList();
+		return EachProfile(a_now, (p, i) => {
+			var id = Setup.Str(p, "ID");
+			var was = (id is { Length: > 0 } ? theirs.Find(t => Setup.Str(t, "ID") == id) : null) ?? theirs.ElementAtOrDefault(i);
+			var (now, then) = (Setup.Bool(p, Ignore) == true, was != null && Setup.Bool(was, Ignore) == true);
+			if (now == then) {
+				return false;
+			}
+			p[Ignore] = then;
+			return true;
+		});
+	}
+
+	static IEnumerable<JsonObject> Profiles(string a_settings)
+	{
+		try {
+			return ((JsonNode.Parse(a_settings, documentOptions: JsonRead.Plain) as JsonObject)?["Profiles"] as JsonArray ?? []).OfType<JsonObject>();
+		} catch (System.Text.Json.JsonException) {
+			return [];
+		}
+	}
+
+	// the settings with each profile changed (a_change: true = it did); a file that does not read, or needs no change, as it is
+	static string EachProfile(string a_settings, Func<JsonObject, int, bool> a_change)
+	{
+		var profiles = Profiles(a_settings).ToList();
+		var changed = profiles.Select((p, i) => a_change(p, i)).ToList().Contains(true);
+		return changed ? profiles[0].Root.ToJsonString(JsonWrite.Indented) : a_settings;
+	}
+
+	// Why Synthesis would run nothing, by its log (its window says "Blocking Error" alone, among the names of its parts): the last
+	// reason it gave, unless it took it back; null: none
+	public static string? Blocked(string a_log)
+	{
+		string? why = null;
+		foreach (var line in a_log.Split('\n')) {
+			if (line.Contains("] No global error", StringComparison.Ordinal)) {
+				why = null;
+			} else if (Regex.Match(line, @"\] Encountered blocking overall error: (?<m>.+)") is { Success: true } m) {
+				why = Regex.Replace(m.Groups["m"].Value.Trim(), @"^(?<who>"".*?"") has a blocking error: \(Fail, (?<why>.*)\), Halting: \w+$", "its group ${who} is blocked - ${why}");
+			}
+		}
+		return why;
 	}
 
 	// every profile whose data folder is unset (null or left out) gets the game MO2 runs; one the player set is kept
@@ -896,9 +961,18 @@ public sealed class SynthesisStep : IStep
 		return Regex.IsMatch(a_window, "Desired SDK not found|Install DotNet SDK") ? Says : null;
 	}
 
-	static void Build(RunContext a_ctx, StepSettings a_s, string a_image, string a_exe)
+	// returns the pipeline's settings as the player has them (null: there are none)
+	static string? Build(RunContext a_ctx, StepSettings a_s, string a_image, string a_exe)
 	{
+		// (closed first: a Synthesis the player left open saves its settings as it goes)
 		StepKit.CloseTool(a_ctx, a_image);
+		var file = Pipeline(a_exe);
+		var asSet = File.Exists(file) ? Files.ReadSharedText(file) : null;
+		if (asSet != null && ForBuild(asSet, Path.Combine(a_ctx.Mo2.GameDir, "Data")) is var set && set != asSet) {
+			StepKit.KeepFile(a_ctx, file);
+			Files.WriteAtomic(file, set);
+		}
+		var began = DateTime.UtcNow;
 		a_ctx.Log.Detail("Synthesis: building its patchers outside Mod Organizer first");
 		a_ctx.Activity("synthesis", "building Synthesis's patchers");
 		// the build copy is the run's own: closed by its PID after the build (else the run inside MO2 finds Synthesis running)
@@ -917,7 +991,7 @@ public sealed class SynthesisStep : IStep
 				var txt = last = Uia.TextOf(window, int.MaxValue);
 				if (txt.Contains("Building complete", StringComparison.Ordinal)) {
 					a_ctx.Log.Detail("Synthesis: building complete");
-					return;
+					return asSet;
 				}
 				var preparing = txt.Contains("Preparing", StringComparison.Ordinal);
 				var noSdk = NoSdk(txt);
@@ -927,7 +1001,8 @@ public sealed class SynthesisStep : IStep
 					throw new StepFailedException(noSdk);
 				}
 				if (stays || (!preparing && Regex.IsMatch(txt.Length > 2000 ? txt[..2000] : txt, "failed", RegexOptions.IgnoreCase))) {
-					throw new StepFailedException("Synthesis could not build its patchers: " + (txt.Length > 300 ? txt[^300..] : txt));
+					var log = RunLog([Path.Combine(Path.GetDirectoryName(a_exe)!, "logs")], began);
+					throw new StepFailedException("Synthesis could not build its patchers: " + ((log == null ? null : Blocked(Files.ReadSharedText(log))) ?? (txt.Length > 300 ? txt[^300..] : txt)));
 				}
 				// Only a Synthesis in its MO2 mode says "Building complete" (0.36.3 and newer, and the mode can be off). Else its
 				// Run button tells: it can be pressed once every patcher is built. Three looks running: while its settings load,
@@ -935,7 +1010,7 @@ public sealed class SynthesisStep : IStep
 				ready = !preparing && !blocked && GoButtons(window).Where(b => Uia.AutomationId(b) == "GoButton").ToList() is { Count: > 0 } go && go.TrueForAll(Uia.Usable) ? ready + 1 : 0;
 				if (ready == 3) {
 					a_ctx.Log.Detail("Synthesis: its patchers are built (its Run button is ready)");
-					return;
+					return asSet;
 				}
 				a_ctx.Pause(TimeSpan.FromSeconds(3));
 			}

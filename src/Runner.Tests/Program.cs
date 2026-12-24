@@ -8470,6 +8470,41 @@ public static partial class Program
 		Equal(SynthesisStep.WithDataFolder(text, "G:\\Game\\Data"), done, "a second pass changes nothing");
 	}
 
+	// The copy of Synthesis that builds outside Mod Organizer gets the game Mod Organizer runs and passes over plugins that are
+	// missing there; the run gets the player's own switch again, whatever the building copy saved, and in whatever order
+	static void T_SynthesisBuildsWhereNoGameIsKnown()
+	{
+		const string theirs = """
+			{ "Version": 2, "Profiles": [
+			  { "ID": "a", "DataPathOverride": null, "IgnoreMissingMods": false },
+			  { "ID": "b", "DataPathOverride": "E:\\Theirs\\Data", "IgnoreMissingMods": true },
+			  { "ID": "c" } ] }
+			""";
+		static string Seen(string a_text) => string.Join(" ", JsonNode.Parse(a_text)!["Profiles"]!.AsArray().OrderBy(p => p!["ID"]!.ToString(), StringComparer.Ordinal)
+			.Select(p => $"{p!["ID"]}:{p["DataPathOverride"]?.ToString()[..1] ?? "-"}{((bool?)p["IgnoreMissingMods"] == true ? "+" : "-")}"));
+		var build = SynthesisStep.ForBuild(theirs, "G:\\Game\\Data");
+		Equal("a:G+ b:E+ c:G+", Seen(build), "for the build");
+		var saved = JsonNode.Parse(build)!;
+		var first = saved["Profiles"]![0]!;
+		saved["Profiles"]!.AsArray().RemoveAt(0);
+		saved["Profiles"]!.AsArray().Add(first);
+		Equal("a:G- b:E+ c:G-", Seen(SynthesisStep.AfterBuild(saved.ToJsonString(), theirs)), "and for the run after it");
+		Equal(theirs, SynthesisStep.AfterBuild(theirs, theirs), "nothing to put back: the file as it is");
+		Equal("{ broken", SynthesisStep.ForBuild("{ broken", "G:\\Game\\Data"), "settings that do not read are left alone");
+	}
+
+	// why Synthesis is blocked, off its log (these lines are 0.37.1's own)
+	static void T_ABlockedSynthesisSaysWhy()
+	{
+		const string at = "2026-12-24 06:48:21.309 +00:00 ";
+		const string noGroups = at + "[WRN] [T2] Encountered blocking overall error: There are no enabled groups to run.\r\n";
+		const string noGame = at + "[WRN] [T2] Encountered blocking overall error: \"Synthesis\" has a blocking error: (Fail, DataFolder: Could not automatically locate Data folder.  Run game once to properly register things.), Halting: True\r\n";
+		Equal<string?>(null, SynthesisStep.Blocked(at + "[INF] [T2] Loaded settings\r\n"), "not blocked");
+		Equal("There are no enabled groups to run.", SynthesisStep.Blocked(noGroups), "no group on");
+		Equal("its group \"Synthesis\" is blocked - DataFolder: Could not automatically locate Data folder.  Run game once to properly register things.", SynthesisStep.Blocked(noGroups + noGame), "the last reason, without its wrapping");
+		Equal<string?>(null, SynthesisStep.Blocked(noGroups + at + "[INF] [T2] No global error\r\n"), "one it took back while it loaded");
+	}
+
 	// a translation file of another shape (a list, a plain value, "run" not an object) is passed over, never stopping the step
 	static void T_LandscapeFixerSkipsOddTranslationFiles()
 	{

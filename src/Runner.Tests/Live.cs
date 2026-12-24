@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text.Json.Nodes;
 using ToolRunner;
+using ToolRunner.Steps;
 
 namespace ToolRunner.Tests;
 
@@ -388,6 +389,22 @@ public static partial class Program
 			File.WriteAllText(Path.Combine(setups, "Live Synthesis.json"), setup.ToJsonString(new() { WriteIndented = true }));
 			Settings(false);
 			Check(Ask("check --setup \"Live Synthesis\"") is { Exit: 1 } no && no.Out.Contains("asks once", StringComparison.Ordinal), "a Synthesis that has its first question left is refused");
+			// a plugin on the list outside Mod Organizer that the game's own Data does not hold, as an older way of modding leaves one:
+			// what Synthesis itself makes of that, and of a PC without a game (told, not judged)
+			File.WriteAllText(Path.Combine(appData, "plugins.txt"), "*Gone.esp\r\n");
+			foreach (var given in new[] { false, true }) {
+				Settings(true);
+				if (given) {
+					File.WriteAllText(pipeline, SynthesisStep.WithDataFolder(File.ReadAllText(pipeline), data));
+				}
+				using var alone = Process.Start(new ProcessStartInfo(Path.Combine(home, "Synthesis.exe")) { UseShellExecute = false, WorkingDirectory = home })!;
+				alone.WaitForExit(40_000);
+				var words = Uia.WaitWindow(() => [alone.Id], t => t.Contains("Synthesis", StringComparison.Ordinal), TimeSpan.FromSeconds(5), default) is { } shown ? Uia.TextOf(shown, 600) : "";
+				Procs.End(alone);
+				alone.WaitForExit(10_000);
+				var log = new DirectoryInfo(Path.Combine(home, "logs")).GetFiles("*.log").Where(x => x.Name != "Current.log").OrderBy(x => x.CreationTimeUtc).Last();
+				Console.WriteLine($"Synthesis by itself, {(given ? "the game given" : "no game known")}: blocked by: {SynthesisStep.Blocked(Files.ReadSharedText(log.FullName)) ?? "nothing"}; its window: {words}");
+			}
 			Settings(true);
 			for (var n = 1; n <= 2; ++n) {
 				var ran = Ask("run --setup \"Live Synthesis\"", 20);
