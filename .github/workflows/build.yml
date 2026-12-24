@@ -157,6 +157,9 @@ jobs:
             dotnet run --project src/Runner.Tests -c Release --no-build -- -liveinstalled "$live\MO2" "$live\Tool Runner\Tool Runner.exe"
           } elseif ('${{ matrix.part }}' -eq 'thousands') {
             dotnet run --project src/Runner.Tests -c Release --no-build -- -livebig "$live\MO2" "$live\Tool Runner\Tool Runner.exe"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            # and five minutes of damaged files, other ones each time (the seed is told)
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -fuzz 300
           } elseif ('${{ matrix.part }}' -eq 'easylod') {
             dotnet run --project src/Runner.Tests -c Release --no-build -- -liveeasylod "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\EasyLod"
           } elseif ('${{ matrix.part }}' -eq 'rootbuilder') {

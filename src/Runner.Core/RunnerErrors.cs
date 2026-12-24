@@ -62,6 +62,9 @@ public static class RunnerErrors
 			"Open Settings and give the setup a plain name, or bring a setup file from someone else in with New setup > Import a setup file (or the import command), which gives it one."),
 		E("TR-121", "is already on record under this very time", "A run of this setup is on record with the very second this one began. The PC's clock was set back, or it is the hour a daylight-saving change repeats.",
 			"Start again in a moment: the run's folder is named by its start time, and an earlier run's record is never written over."),
+		E("TR-122", "is damaged: ", "A power cut, a crash or a full disk left one of Mod Organizer's own files without what was in it. Nothing was started and the file is as it was found.",
+			"Close Mod Organizer and bring the file back from a copy before anything else: from Mod Organizer's own backups (the Restore Backup button above its mod list and its plugin list), or from the newest folder of this program's backups " +
+			"(Settings > Backups says where), which holds the profile's lists as they were before that run. With no copy, open Mod Organizer, tick the mods and sort the plugins again."),
 
 		// ---- the check before a run: the PC, Mod Organizer, the game
 		E("TR-201", "Mod Organizer has no profile", "The profile this setup was made for is no longer in Mod Organizer (renamed or deleted).",

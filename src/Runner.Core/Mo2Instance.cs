@@ -172,7 +172,27 @@ public sealed partial class Mo2Instance
 		if (ini == null) {
 			throw new FileNotFoundException("No ModOrganizer.ini beside Mod Organizer or in the instance folder - pick the instance folder in the setup");
 		}
-		return new Mo2Instance(Path.GetFullPath(a_mo2Exe), ini, ReadQtIni(Files.ReadSharedText(ini)));
+		var bytes = Files.ReadShared(ini);
+		if (Files.Damage(bytes) is { } how) {
+			throw new IOException(DamagedText(ini, how));
+		}
+		return new Mo2Instance(Path.GetFullPath(a_mo2Exe), ini, ReadQtIni(Files.DecodeText(bytes)));
+	}
+
+	// (read as it stands, a mod list of zeros is one without mods, and hours of LOD were built for that)
+	public static string DamagedText(string a_file, string a_how) => $"{Path.GetFileName(a_file)} is damaged: {a_how}, as a power cut leaves a file ({a_file})";
+
+	// the lists of a profile that are damaged, in words: nothing is built from them, and nothing written into them. (archives.txt and
+	// the others may well be empty: Mod Organizer puts its own line at the top of these three)
+	static readonly string[] s_lists = ["modlist.txt", "plugins.txt", "loadorder.txt"];
+
+	public IEnumerable<string> DamagedLists(string a_profile)
+	{
+		foreach (var file in s_lists.Select(n => Path.Combine(ProfileDir(a_profile), n)).Where(File.Exists)) {
+			if (Files.Damage(Files.ReadShared(file)) is { } how) {
+				yield return DamagedText(file, how);
+			}
+		}
 	}
 
 	// the global instances MO2 keeps under %LOCALAPPDATA%\ModOrganizer (for the setup's instance picker)

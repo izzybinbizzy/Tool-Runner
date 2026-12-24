@@ -122,6 +122,10 @@ public static class Preflight
 			outList.Add(new Issue("", true, $"Mod Organizer has no profile \"{a_setup.Profile}\""));
 			return outList;
 		}
+		if (a_mo2.DamagedLists(a_setup.Profile).ToList() is { Count: > 0 } damaged) {
+			outList.AddRange(damaged.Select(d => new Issue("", true, d)));
+			return outList;
+		}
 		if (InsideMo2()) {
 			outList.Add(new Issue("", true, "Tool Runner was started from inside Mod Organizer - start it by itself (it closes and opens Mod Organizer itself)"));
 		}

@@ -614,12 +614,14 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		}
 		foreach (var f in s_needed) {
 			var p = Path.Combine(Dir, f);
-			if (!File.Exists(p) && (_whole.TryGetValue(f, out var was) || a_else?.TryGetValue(f, out was) == true)) {
+			// (one that is there and holds zeros is as good as gone: what a power cut leaves of it)
+			var there = File.Exists(p) ? Files.ReadShared(p) : null;
+			var damage = there == null ? null : Files.Damage(there);
+			if ((there == null || damage != null) && (_whole.TryGetValue(f, out var was) || a_else?.TryGetValue(f, out was) == true) && Files.Damage(was!) == null) {
 				Files.WriteAtomic(p, was!);
-				a_log.Warn($"{f} was gone (Mod Organizer ended while it was writing it) - the one from before is back");
-			}
-			if (a_starting && File.Exists(p)) {
-				_whole[f] = Files.ReadShared(p);
+				a_log.Warn(damage == null ? $"{f} was gone (Mod Organizer ended while it was writing it) - the one from before is back" : $"{f} was damaged ({damage}) - the one from before is back");
+			} else if (a_starting && there != null && damage == null) {
+				_whole[f] = there;
 			}
 		}
 	}

@@ -64,6 +64,9 @@ public static partial class Program
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "LivePatcher") {
 			return LivePatcher(a_args);
 		}
+		if (a_args.Length > 1 && a_args[0] == "-fuzz") {
+			return Fuzz(double.Parse(a_args[1], System.Globalization.CultureInfo.InvariantCulture), a_args.Length > 2 ? int.Parse(a_args[2], System.Globalization.CultureInfo.InvariantCulture) : Environment.TickCount);
+		}
 		if (a_args is ["-big", var lists, var bigRoot, var bigFiles]) {
 			return Big(lists, bigRoot, int.Parse(bigFiles, System.Globalization.CultureInfo.InvariantCulture));
 		}

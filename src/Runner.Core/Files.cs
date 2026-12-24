@@ -100,6 +100,13 @@ public static partial class Files
 		return got == buf.Length ? buf : buf[..got];
 	}
 
+	// What a power cut or a full disk left of a text file: as long as it was and holding zeros, whole or from some point on, or nothing at
+	// all. Null: it is not damaged that way. (UTF-16 has zeros of its own, and its mark says so)
+	public static string? Damage(byte[] a_bytes) =>
+		a_bytes.Length == 0 ? "it is empty" :
+		a_bytes is [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..] || !a_bytes.AsSpan().Contains((byte)0) ? null :
+		a_bytes.AsSpan().ContainsAnyExcept((byte)0) ? "a part of it holds nothing but zeros" : "it holds nothing but zeros";
+
 	public static string ReadSharedText(string a_path) => DecodeText(ReadShared(a_path));
 
 	// The end of a text file another program is writing: its last a_most bytes, from the first whole line in them. For a look

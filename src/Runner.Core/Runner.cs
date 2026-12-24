@@ -2111,6 +2111,12 @@ public static class Runner
 		a_j.NeedsRestore = false;
 		a_j.UnansweredStartAt = null;
 		a_j.Verdict = "put back after an interrupted run - the profile is as it was, with the outputs that finished on" + LostNote(a_j);
+		// (cut off before the lists were saved, there is no copy of them to put back)
+		foreach (var damaged in mo2.DamagedLists(a_j.Profile)) {
+			a_j.Notes.Add(damaged);
+			a_j.Verdict += ". But " + damaged;
+			log.Warn(damaged);
+		}
 		if (a_j.CommandsOwed.Count > 0) {
 			var owed = $"this setup's command(s) before the run had run, and the one(s) after it had not when the run was cut off: {string.Join(" | ", a_j.CommandsOwed)} - to be run by hand where they give back what the first took";
 			a_j.Notes.Add(owed);

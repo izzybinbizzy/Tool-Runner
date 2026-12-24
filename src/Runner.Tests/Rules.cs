@@ -2393,6 +2393,65 @@ public static partial class Program
 		}
 	});
 
+	// A power cut leaves files as long as they were with nothing but zeros in them, or cut off. Of Mod Organizer's own: no run
+	// starts over one, and what is wrong is said
+	static void T_AFileThePowerCutEmptiedStopsAStart()
+	{
+		foreach (var name in new[] { "ModOrganizer.ini", "modlist.txt", "plugins.txt", "loadorder.txt" }) {
+			foreach (var how in new[] { "zeros", "half zeros", "empty" }) {
+				using var f = new FakeMo2();
+				StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp")));
+				f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+				var file = Path.Combine(name == "ModOrganizer.ini" ? f.Instance : f.ProfileDir, name);
+				var whole = File.ReadAllBytes(file);
+				var left = how == "empty" ? [] : new byte[whole.Length];
+				if (how == "half zeros") {
+					whole.AsSpan(0, whole.Length / 2).CopyTo(left);
+				}
+				File.WriteAllBytes(file, left);
+				var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+				Console.WriteLine($"      {name}, {how}: {r.State}: {r.Verdict}");
+				Check(r.State != RunState.Finished && File.ReadAllBytes(file).AsSpan().SequenceEqual(left), $"{name}, {how}: refused, and the file left as it is: {r.Verdict}");
+				Check(r.Verdict.Contains(name, StringComparison.Ordinal) && RunnerErrors.Find(r.Verdict) != null, $"{name}, {how}: said, with what to do: {r.Verdict}");
+			}
+		}
+	}
+
+	// The same cut in the middle of a run, with Mod Organizer's lists among what it damaged: the put-back has them from before the run
+	static void T_APutBackMendsListsThePowerCutEmptied()
+	{
+		foreach (var part in new[] { 0.35, 0.6, 0.8 }) {
+			using var f = CutOffSetup();
+			var order = CutOffOrder(f);
+			s_cutOld = CutOffFiles(f);
+			var (whole, _) = CutOff(f, "run", TimeSpan.FromMinutes(2));
+			s_cutNew = CutOffFiles(f);
+			Runner.Undo(Journal.All(Runner.RunsDir(f.Data)).Single());
+			CutOff(f, "run", whole * part);
+			var j = Journal.All(Runner.RunsDir(f.Data)).First();
+			if (!j.Unfinished) {
+				Console.WriteLine("      (over before it was cut off)");
+				continue;
+			}
+			foreach (var name in new[] { "modlist.txt", "plugins.txt", "loadorder.txt" }) {
+				var file = Path.Combine(f.ProfileDir, name);
+				File.WriteAllBytes(file, new byte[new FileInfo(file).Length]);
+			}
+			Check(!Runner.CheckStart(new RunRequest(f.SetupFile, f.Data)).Starts, "nothing new starts over it");
+			var back = Runner.Restore(j);
+			Equal(RunState.Restored, back.State, back.Verdict);
+			if (j.LoadSnapshot().Count == 0) {
+				Check(back.Verdict.Contains("modlist.txt is damaged", StringComparison.Ordinal), "cut off before the lists were saved: said, never called as it was: " + back.Verdict);
+				Check(!Runner.CheckStart(new RunRequest(f.SetupFile, f.Data)).Starts, "and nothing starts on them");
+				continue;
+			}
+			CutOffWhole(f, order, "after a put-back over damaged lists", false, null);
+			foreach (var name in new[] { "modlist.txt", "plugins.txt", "loadorder.txt" }) {
+				Equal(null, Files.Damage(File.ReadAllBytes(Path.Combine(f.ProfileDir, name))), name + " is whole");
+			}
+		}
+	}
+
 	// the setup's places for the tools' plugins are for a run that finished: one that failed leaves the lists as they were, byte for byte
 	static void T_AFailedRunMovesNoPlugin()
 	{
