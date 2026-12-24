@@ -7828,6 +7828,15 @@ public static partial class Program
 				var ours = app.Resources.MergedDictionaries.Last(d => d.Source?.OriginalString.EndsWith("/AccentLight.xaml", StringComparison.Ordinal) == true);
 				Check(ReferenceEquals(app.Resources["TextControlElevationBorderFocusedBrush"], ours["TextControlElevationBorderFocusedBrush"]),
 					"the text box's focus line is the program's own brush, not the Fluent theme's");
+				// the theme draws its arrows, ticks and crosses with an icon font of Windows': each of them is in the program's own for Linux
+				// (PresentationFramework.Fluent 10.0: every letter its templates take from that font)
+				var linux = new System.Windows.ResourceDictionary();
+				ToolRunner.App.App.Symbols(linux, false);
+				Equal(0, linux.Count, "on Windows its own font stays");
+				ToolRunner.App.App.Symbols(linux, true);
+				Check(((System.Windows.Media.FontFamily)linux["SymbolThemeFontFamily"]).GetTypefaces().First().TryGetGlyphTypeface(out var symbols), "the font for Linux is read out of the program");
+				const string used = "\uE70D\uE70E\uE72A\uE72B\uE73E\uE76B\uE76C\uE787\uE894\uE915\uE9AE\uEDD9\uEDDA\uEDDB\uEDDC\uF08E\uF090\uF169";
+				Equal("", string.Join(" ", used.Where(c => !symbols.CharacterToGlyphMap.ContainsKey(c)).Select(c => ((int)c).ToString("X4", System.Globalization.CultureInfo.InvariantCulture))), "symbols without a drawing");
 				// the default look is App.xaml's own values, and they are its theme file's: the gallery's picture of the default and a
 				// theme started from it show what the window shows
 				var daylight = System.Text.Json.Nodes.JsonNode.Parse(ToolRunner.App.Theme.ShippedText(ToolRunner.App.Theme.Default))!;

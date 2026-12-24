@@ -47,6 +47,7 @@
 
   <ItemGroup>
     <Resource Include="Logo.png" />
+    <Resource Include="Linux\Symbols.ttf" />
     <!-- the fonts on offer in Settings (open font licence, each licence beside its font): files beside the program, never inside it -->
     <None Include="Fonts\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <EmbeddedResource Include="Theme template.json" LogicalName="ThemeTemplate.json" />

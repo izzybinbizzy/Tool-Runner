@@ -49,9 +49,19 @@ public partial class App : Application
 		}
 	}
 
+	// The arrows of the theme's lists and menus are letters of an icon font Windows brings along. Linux has none, and showed an empty box
+	// in their place: there the program's own drawing of them is used
+	public static void Symbols(ResourceDictionary a_into, bool a_linux)
+	{
+		if (a_linux) {
+			a_into["SymbolThemeFontFamily"] = new System.Windows.Media.FontFamily(new Uri("pack://application:,,,/Tool Runner;component/Linux/"), "./#Tool Runner Symbols");
+		}
+	}
+
 	protected override void OnStartup(StartupEventArgs a_e)
 	{
 		base.OnStartup(a_e);
+		Symbols(Resources, Wine.Here);
 		// with no window of its own (the off-screen pictures; a command never comes this far - Program.Main) an error ends the
 		// program with exit code 1: a box there would sit on the player's screen with nothing behind it, and the program would
 		// wait on it forever
