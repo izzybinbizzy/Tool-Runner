@@ -210,7 +210,7 @@ public static partial class Program
 
 	const string InsideMo2 = "TOOL_RUNNER_TEST_INSIDE_MO2";
 
-	// It reads what it is from "stand-in.txt" beside it: "mo2 mode" or "no mode", "asks" (its question at the first start inside
+	// It reads what it is from "stand-in.txt" beside it: "mo2 mode" or "no mode", "busy" (inside Mod Organizer it does not answer for most of a minute), "asks" (its question at the first start inside
 	// Mod Organizer), "no game" (it finds none by itself, and blocks its groups while its settings name no data folder or it minds
 	// missing plugins, as 0.37.1 does), and "group <name>" for each group. "overwrite <folder>": where a plugin it makes lands
 	static int FakeSynthesis()
@@ -307,6 +307,14 @@ public static partial class Program
 				window.Content = page;
 			} else {
 				Main();
+			}
+			if (inside && what.Contains("busy")) {
+				var busy = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+				busy.Tick += (_, _) => {
+					busy.Stop();
+					Thread.Sleep(TimeSpan.FromSeconds(50));
+				};
+				busy.Start();
 			}
 			if (what.Contains("minimized")) {
 				window.WindowState = WindowState.Minimized;
@@ -596,6 +604,9 @@ public static partial class Program
 		var small = Step("mo2 mode", "minimized", "group First", "group Second");
 		Check(small.Failed == null, "its window minimized: " + small.Failed);
 		Equal("First.esp,Second.esp", small.Made, "and every group");
+		// too busy with itself to answer, for longer than half a minute: its window is there, and is waited for
+		var busy = Step("mo2 mode", "busy", "group First");
+		Check(busy.Failed == null && busy.Made == "First.esp", "a window that does not answer for a while: " + busy.Failed);
 		// a PC that has no game on record, and a plugin list outside Mod Organizer that names one its Data does not hold
 		var settings = Path.Combine(stage.Folder, "PipelineSettings.json");
 		File.WriteAllText(settings, """{ "Version": 2, "Profiles": [ { "ID": "one", "DataPathOverride": null, "IgnoreMissingMods": false } ] }""");

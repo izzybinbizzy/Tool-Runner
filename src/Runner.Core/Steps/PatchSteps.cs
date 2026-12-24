@@ -536,14 +536,18 @@ public sealed class SynthesisStep : IStep
 				string? runLog = null;
 				UseMo2Game(a_ctx, exePath, asSet);
 				using var proc = a_ctx.Control.RunExecutable(a_s.Req("executable"), image, null, a_ctx.Cancel);
-				// the first look waits for its window to come; a later one only briefly (a gone window is caught by Press's exit check,
-				// never waited on for minutes)
+				// the first look waits for its window to come. A later one waits as long as that window's program is there: it can be too
+				// busy with itself to answer (given up after half a minute, a step failed on a window that was in plain sight)
 				var found = false;
 				System.Windows.Automation.AutomationElement Win()
 				{
-					var w = Window(a_ctx, image, found ? TimeSpan.FromSeconds(30) : TimeSpan.FromMinutes(10));
-					found = true;
-					return w;
+					if (!found) {
+						var first = Window(a_ctx, image, TimeSpan.FromMinutes(10));
+						found = true;
+						return first;
+					}
+					return Uia.WaitWindow(StepKit.PidsOf(image), IsWindow, TimeSpan.FromMinutes(Math.Max(5, a_ctx.Setup.IdleMinutes)), a_ctx.Cancel, () => Exited(proc)) ??
+						throw new StepFailedException(Exited(proc) ? "Synthesis's window closed before its patchers ran" : "Synthesis's window stopped answering");
 				}
 				Press(a_ctx, Win, proc);
 				a_ctx.Activity(Key, "Synthesis is running its patchers");
@@ -942,7 +946,9 @@ public sealed class SynthesisStep : IStep
 
 	// found again each time: the window seen first can be its start-up window, gone a moment later, and a gone window reads as empty
 	static System.Windows.Automation.AutomationElement Window(RunContext a_ctx, string a_image, TimeSpan a_wait) =>
-		StepKit.WaitWindow(a_ctx, a_image, t => t.Contains("Synthesis", StringComparison.Ordinal), a_wait, "Synthesis's window");
+		StepKit.WaitWindow(a_ctx, a_image, IsWindow, a_wait, "Synthesis's window");
+
+	static bool IsWindow(string a_title) => a_title.Contains("Synthesis", StringComparison.Ordinal);
 
 	static bool Exited(System.Diagnostics.Process a_p)
 	{

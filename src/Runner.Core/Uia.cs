@@ -500,11 +500,15 @@ public static class Uia
 		FromHandle(a_main) is { } e ? All(e, ControlType.Window) : [];
 
 	public static AutomationElement? WaitWindow(Func<IReadOnlyCollection<int>> a_pids, Func<string, bool> a_title, TimeSpan a_timeout,
-		CancellationToken a_ct)
+		CancellationToken a_ct, Func<bool>? a_gone = null)
 	{
+		// a_gone: has the program whose window it is ended? Then nothing more is waited for
 		var waited = System.Diagnostics.Stopwatch.StartNew();
 		while (waited.Elapsed < a_timeout) {
 			a_ct.ThrowIfCancellationRequested();
+			if (a_gone?.Invoke() == true) {
+				return null;
+			}
 			foreach (var h in Native.TopWindowsOf(a_pids())) {
 				if (a_title(Native.WindowText(h)) && FromHandle(h) is { } e) {
 					return e;
