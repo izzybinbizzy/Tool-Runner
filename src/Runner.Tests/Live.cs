@@ -426,7 +426,7 @@ public static partial class Program
 			TinyWorld(Path.Combine(mo2Dir, "mods", "Base Mod"), 300);
 			var held = Run("Live plugin", "a tool the plugin holds back");
 			Check(Looked().Contains("--- TinyWorld", StringComparison.Ordinal) && !File.ReadAllBytes(built).AsSpan().SequenceEqual(was), "the plugin built it again");
-			Console.WriteLine("its window was " + (held.Contains(EasyLod.Busy, StringComparison.Ordinal) ? "seen" : "not seen (it shows after three seconds of work)"));
+			Console.WriteLine("it was " + (held.Contains(EasyLod.Busy, StringComparison.Ordinal) ? "seen at work" : "over before it was looked for (so small a world takes it a third of a second)"));
 			Check(Run("Live LOD", "EasyLod after its plugin").Contains("nothing had changed", StringComparison.Ordinal), "and the step goes on from what the plugin built");
 			Looked();
 			// a Stop while the plugin builds (a bigger world, so there is time for it): its builder ends, the tool never starts
@@ -435,8 +435,8 @@ public static partial class Program
 			var before = File.GetLastWriteTimeUtc(seen);
 			var clock = new Stopwatch();
 			var stopped = Ask("run --setup \"Live plugin\"", 8, p => {
-				Soon(() => Process.GetProcessesByName("lodlite_cli") is { Length: > 0 } && Native.TopWindowsOf([.. Process.GetProcessesByName("ModOrganizer").Select(m => m.Id)]).Any(h => Native.WindowText(h) == EasyLod.Working) ? "" : null, "the plugin at work, its window there", 240);
-				Thread.Sleep(1500);
+				Soon(() => Process.GetProcessesByName("lodlite_cli") is { Length: > 0 } ? "" : null, "the plugin at work", 240);
+				Thread.Sleep(3000);
 				clock.Start();
 				using var stop = Process.Start(new ProcessStartInfo(a_program, "stop") { UseShellExecute = false, CreateNoWindow = true })!;
 				stop.WaitForExit();
@@ -444,6 +444,7 @@ public static partial class Program
 				clock.Stop();
 			});
 			Console.WriteLine($"stopped after {clock.Elapsed.TotalSeconds:0} s");
+			Check(stopped.Out.Contains(EasyLod.Busy, StringComparison.Ordinal), "the plugin was seen at work");
 			Check(stopped.Exit == 2 && clock.Elapsed < TimeSpan.FromSeconds(90), "a Stop while the plugin holds the start back");
 			Check(File.Exists(seen) && File.GetLastWriteTimeUtc(seen) == before, "the tool it held back never started");
 			Check(!new[] { "ModOrganizer", "lodlite_cli", "LiveTool" }.Any(x => Process.GetProcessesByName(x).Length > 0), "nothing left open");

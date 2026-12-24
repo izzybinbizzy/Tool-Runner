@@ -77,8 +77,7 @@ public static class EasyLod
 	}
 
 	// ---- its plugin's windows, between a request and the start of the game (their titles are English whatever Mod Organizer speaks)
-	public const string Working = "lodlite: updating distant LOD";
-	// what the log and the window say while it works
+	// what the log and this program's window say while it works
 	public const string Busy = "EasyLod is bringing its LOD up to date in Mod Organizer - the game starts when it is done";
 	const string AsksTitle = "lodlite", TellsTitle = "lodlite preflight";
 
