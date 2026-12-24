@@ -267,7 +267,7 @@ ask() { # the finds -> the one picked
 	local lines=() line n picked
 	while IFS= read -r line; do lines+=("$line"); done <<<"$1"
 	if [ -t 0 ] && [ -t 2 ]; then
-		say "Tool Runner has to run where your Mod Organizer runs. Which one is it?"
+		say "Tool Runner has to run where Mod Organizer runs. Which one is it?"
 		for n in "${!lines[@]}"; do say "  $((n + 1))  ${lines[n]##*$'\t'}  -  $(cut -f 2 <<<"${lines[n]}")"; done
 		while read -r -p "Number: " picked >&2; do
 			[[ $picked =~ ^[0-9]+$ ]] && [ "$picked" -ge 1 ] && [ "$picked" -le "${#lines[@]}" ] && { printf '%s\n' "${lines[picked - 1]}"; return 0; }
@@ -277,10 +277,10 @@ ask() { # the finds -> the one picked
 	local rows=()
 	for n in "${!lines[@]}"; do rows+=("$((n + 1))" "${lines[n]##*$'\t'}  -  $(cut -f 2 <<<"${lines[n]}")"); done
 	if command -v zenity >/dev/null 2>&1; then
-		picked=$(zenity --list --title="Tool Runner" --width=800 --height=320 --text="Tool Runner has to run where your Mod Organizer runs. Which one is it?" \
+		picked=$(zenity --list --title="Tool Runner" --width=800 --height=320 --text="Tool Runner has to run where Mod Organizer runs. Which one is it?" \
 			--column="" --column="Found" --hide-column=1 --print-column=1 "${rows[@]}" 2>/dev/null) || return 1
 	elif command -v kdialog >/dev/null 2>&1; then
-		picked=$(kdialog --title "Tool Runner" --menu "Tool Runner has to run where your Mod Organizer runs. Which one is it?" "${rows[@]}" 2>/dev/null) || return 1
+		picked=$(kdialog --title "Tool Runner" --menu "Tool Runner has to run where Mod Organizer runs. Which one is it?" "${rows[@]}" 2>/dev/null) || return 1
 	else
 		tell "Several Mod Organizer setups were found. Open a terminal and run: \"$here/tool-runner.sh\" --choose"
 		return 1
@@ -301,7 +301,7 @@ pick() { # -> the find to use
 	fi
 	found=$(all_finds)
 	if [ -z "$found" ]; then
-		tell "No Wine or Proton prefix with Mod Organizer in it was found. Open Mod Organizer the way you always do, leave it open, and start Tool Runner again - or name the prefix in TOOL_RUNNER_PREFIX."
+		tell "No Wine or Proton prefix with Mod Organizer in it was found. Open Mod Organizer the usual way, leave it open, and start Tool Runner again - or name the prefix in TOOL_RUNNER_PREFIX."
 		return 1
 	fi
 	if [ "$(wc -l <<<"$found")" -gt 1 ]; then
