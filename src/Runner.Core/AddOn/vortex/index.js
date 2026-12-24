@@ -2,7 +2,8 @@
 //
 // It keeps "state.json" in the "tool runner" folder of Vortex's data folder: the active game and profile, its mods, its tools and
 // where they are, written again whenever one of them changes. And it answers Tool Runner there: "ask <id>.txt" holds one
-// question, "done <id>.txt" gets its answer.
+// question, "done <id>.txt" gets its answer; until then "wait <id>.txt" says every two seconds what Vortex is at: "asks <title>" while a
+// question of its own is open, else "works <how far>".
 //   mod 1 <id> / mod 0 <id>          a mod switched in the active profile               "ok"
 //   plugin 1 <file> / plugin 0 <file>  a plugin switched                                "ok"
 //   deploy                           the active profile deployed, its plugins sorted    "deployed" and what it could not place, else the reason
@@ -170,6 +171,23 @@ async function setOrder(api, wanted) {
     writeWhole(file, JSON.stringify(keep));
   }
   return 'ok';
+}
+
+// what Vortex is at: a question of its own waits for the player, or how far its work is
+// (a box that is open while the work goes on is no question it waits for)
+let lastWork = '';
+
+function atNow(api) {
+  const session = api.getState().session;
+  if (util.getSafe(session, ['mods', 'changes'], []).length > 0) {
+    return 'asks External Changes';
+  }
+  const { text, percent } = util.getSafe(session, ['base', 'progress', 'mods', 'deployment'], {});
+  const work = `works ${text || ''} ${percent || 0}`;
+  const [box] = util.getSafe(session, ['notifications', 'dialogs'], []);
+  const stands = work === lastWork;
+  lastWork = work;
+  return box && stands ? 'asks ' + (box.title || 'a question') : work;
 }
 
 async function deploy(api) {
@@ -391,11 +409,22 @@ function init(context) {
         try {
           const question = fs.readFileSync(path.join(folder, n), 'utf8');
           fs.unlinkSync(path.join(folder, n));
+          const waits = path.join(folder, n.replace(/^ask /, 'wait '));
+          const life = setInterval(() => {
+            try {
+              writeWhole(waits, atNow(api));
+            } catch (err) {
+              // (held for a moment: the next one tells)
+            }
+          }, 2000);
           let said;
           try {
             said = await answer(api, question);
           } catch (err) {
             said = 'failed: ' + err.message;
+          } finally {
+            clearInterval(life);
+            fs.rmSync(waits, { force: true });
           }
           // (the lists first: whoever hears the answer reads them next)
           await keep();

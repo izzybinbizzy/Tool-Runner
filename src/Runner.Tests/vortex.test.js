@@ -230,6 +230,39 @@ test('deployed is said once the plugins are sorted, which Vortex does after it',
   assert.ok(sorted);
 });
 
+test('a question of its own and its progress are told while it works', async () => {
+  let done;
+  const v = vortex(async (a_v, callback) => { await a_v.didDeploy(); done = () => callback(null); });
+  const folder = path.join(v.data, 'tool runner');
+  const heard = [];
+  const look = setInterval(() => {
+    fs.readdirSync(folder).filter((n) => /^wait \w+\.txt$/.test(n)).forEach((n) => {
+      const said = fs.readFileSync(path.join(folder, n), 'utf8');
+      if (said !== heard[heard.length - 1]) {
+        heard.push(said);
+      }
+    });
+  }, 20);
+  const answer = v.ask('deploy');
+  const at = (text, percent) => { v.state.session.base.progress = { mods: { deployment: { text, percent } } }; };
+  const after = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+  at('Deploying', 10);
+  await after(2500);
+  // a box that hinders nothing, then one that does
+  v.state.session.notifications = { dialogs: [{ title: 'Some news' }] };
+  at('Deploying', 20);
+  await after(2000);
+  v.state.session.mods = { changes: [{ filePath: 'a.nif' }] };
+  await after(2000);
+  v.state.session.mods = {};
+  v.state.session.notifications = {};
+  done();
+  assert.strictEqual(await answer, 'deployed');
+  clearInterval(look);
+  assert.deepStrictEqual(heard, ['works Deploying 10', 'works Deploying 20', 'asks External Changes']);
+  assert.deepStrictEqual(fs.readdirSync(folder).filter((n) => n.startsWith('wait')), []);
+});
+
 test('a plugin rule of ours stands where LOOT has no word, and goes when it is not wanted', async () => {
   const v = vortex(goesThrough);
   v.state.settings.plugins.autoSort = true;

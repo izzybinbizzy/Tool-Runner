@@ -7617,6 +7617,13 @@ public static class Program
 							var q = File.ReadAllText(ask);
 							File.Delete(ask);
 							string said;
+							if (q == "deploy" && Question != "") {
+								var waits = Path.Combine(Folder, "wait" + Path.GetFileName(ask)[3..]);
+								Files.WriteAtomic(waits, "asks " + Question);
+								for (var sw = Stopwatch.StartNew(); Question != "" && !_end; Thread.Sleep(20)) {
+								}
+								File.Delete(waits);
+							}
 							lock (Asked) {
 								Asked.Add(q);
 								said = Refuses != "" && q.StartsWith(Refuses, StringComparison.Ordinal) ? "not done: a test says so" : Answer(q);
@@ -7712,6 +7719,8 @@ public static class Program
 		}
 
 		public bool Restarted;
+		// a question of its own stands open: it deploys only once that is answered ("")
+		public volatile string Question = "";
 		public readonly List<string> Orders = [];
 
 		// the pairs it refuses to start the game for (mod-dependency-manager/src/unsolvedConflictsCheck.ts): a file in both, no rule on it
@@ -7974,6 +7983,38 @@ public static class Program
 	}
 
 	// a step that fails with Vortex, a deploy Vortex refuses, and a question of its own that waits: the run ends with its words, all put back
+	static void T_VortexsOwnQuestionIsWaitedFor()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		var mo2 = Mo2Instance.Load(v.Exe, v.DataDir);
+		var told = new List<string>();
+		mo2.Vortex!.WaitsForPlayer = told.Add;
+		var (deploy, closed, open) = (Vortex.DeployWait, Vortex.ClosedWait, Vortex.OpenProbe);
+		(Vortex.DeployWait, Vortex.ClosedWait) = (TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(100));
+		try {
+			v.Question = "External Changes";
+			using (new Timer(_ => v.Question = "", null, 5000, Timeout.Infinite)) {
+				mo2.Vortex.Push("Test", RunLog.Null, CancellationToken.None);
+			}
+			Check(told.Count == 2 && told[0].Contains("\"External Changes\"", StringComparison.Ordinal) && told[1] == "", "the player is told what Vortex asks, and when it is over: " + string.Join(" | ", told));
+			// Stop ends the wait
+			v.Question = "External Changes";
+			using (var stop = new CancellationTokenSource(2500)) {
+				Throws<OperationCanceledException>(() => mo2.Vortex.Push("Test", RunLog.Null, stop.Token), "Stop while Vortex asks");
+			}
+			// closed in the middle of it: said at once, not after the whole wait
+			Vortex.DeployWait = TimeSpan.FromMinutes(5);
+			Vortex.OpenProbe = () => false;
+			var sw = Stopwatch.StartNew();
+			var why = Thrown<StepFailedException>(() => mo2.Vortex.Push("Test", RunLog.Null, CancellationToken.None), "Vortex closed").Message;
+			Check(sw.Elapsed < TimeSpan.FromSeconds(20) && why.Contains("Vortex was closed", StringComparison.Ordinal) && RunnerErrors.Find(why)?.Code == "TR-446", $"{sw.Elapsed.TotalSeconds:0} s: {why}");
+		} finally {
+			v.Question = "";
+			(Vortex.DeployWait, Vortex.ClosedWait, Vortex.OpenProbe) = (deploy, closed, open);
+		}
+	}
+
 	static void T_VortexRefusingStopsTheStep()
 	{
 		using var f = new FakeMo2();

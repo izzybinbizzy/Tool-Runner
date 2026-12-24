@@ -529,6 +529,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	{
 		if (Mo2.Vortex is { } vortex) {
 			ToolEnded();
+			vortex.WaitsForPlayer = Waiting;
 			vortex.Push(ProfileName, _log, a_ct);
 			vortex.Look();
 			return;
@@ -1198,6 +1199,14 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 	}
 
+	void Waiting(string a_what)
+	{
+		if (a_what != "") {
+			_log.Warn(a_what);
+		}
+		WaitingForPlayer?.Invoke(a_what);
+	}
+
 	// the run's lists are final: with Vortex they are handed back to it and deployed, and what no output took goes back into Data
 	public void HandBack()
 	{
@@ -1206,6 +1215,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		ToolEnded();
 		vortex.GiveBack();
+		vortex.WaitsForPlayer = Waiting;
 		try {
 			vortex.Push(ProfileName, _log, CancellationToken.None);
 			vortex.Ended();

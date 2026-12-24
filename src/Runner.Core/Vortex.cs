@@ -341,7 +341,7 @@ public sealed partial class Vortex
 	public void Ended()
 	{
 		Files.TryDelete(ChangedFile);
-		foreach (var late in Directory.GetFiles(Folder, "done *.txt")) {
+		foreach (var late in Directory.GetFiles(Folder, "done *.txt").Concat(Directory.GetFiles(Folder, "wait *.txt"))) {
 			Files.TryDelete(late);
 		}
 	}
@@ -494,11 +494,21 @@ public sealed partial class Vortex
 	public static TimeSpan DeployWait { get; set; } = TimeSpan.FromMinutes(15);
 	public static TimeSpan PluginsWait { get; set; } = TimeSpan.FromSeconds(30);
 
-	// the answer without a_begins in front; any other answer, or none in time, ends the step with its words
+	// told what Vortex asks the player while the run waits for it ("" = nothing any more)
+	public Action<string>? WaitsForPlayer { get; set; }
+
+	// how long Vortex may be gone from the list of programs before a wait for it ends (its update starts it anew)
+	public static TimeSpan ClosedWait { get; set; } = TimeSpan.FromSeconds(10);
+
+	// the answer without a_begins in front; any other answer, or none in time, ends the step with its words. The time counts from Vortex's
+	// last sign: a big deploy may take as long as it needs while it moves on, and a question of Vortex's own is told to the player
 	string Asked(string a_what, string a_begins, TimeSpan a_wait, CancellationToken a_ct)
 	{
 		var id = Guid.NewGuid().ToString("N")[..12];
-		var (ask, done) = (Path.Combine(Folder, $"ask {id}.txt"), Path.Combine(Folder, $"done {id}.txt"));
+		var (ask, done, waits) = (Path.Combine(Folder, $"ask {id}.txt"), Path.Combine(Folder, $"done {id}.txt"), Path.Combine(Folder, $"wait {id}.txt"));
+		var (at, asks) = ("", "");
+		var open = Stopwatch.StartNew();
+		var look = Stopwatch.StartNew();
 		Files.WriteAtomic(ask, a_what);
 		try {
 			for (var sw = Stopwatch.StartNew(); sw.Elapsed < a_wait;) {
@@ -508,15 +518,50 @@ public sealed partial class Vortex
 					return said.StartsWith(a_begins, StringComparison.Ordinal) ? said[a_begins.Length..].Trim() :
 						throw new StepFailedException($"Vortex refused \"{a_what}\": {said}");
 				}
+				if (look.Elapsed > TimeSpan.FromSeconds(1)) {
+					look.Restart();
+					if (Sign(waits) is { Length: > 0 } now && now != at) {
+						at = now;
+						sw.Restart();
+						var said = now.StartsWith("asks ", StringComparison.Ordinal) ? now[5..] : "";
+						if (said != asks) {
+							asks = said;
+							WaitsForPlayer?.Invoke(said == "" ? "" : $"Vortex asks something (\"{said}\") - answer it there, the run goes on after it");
+						}
+					}
+					if (asks != "") {
+						// (nothing else goes on in Vortex until it is answered, a put-back neither)
+						sw.Restart();
+					}
+					if (OpenProbe()) {
+						open.Restart();
+					} else if (open.Elapsed > ClosedWait) {
+						throw new StepFailedException($"Vortex was closed while the run waited for it (\"{a_what}\") - open it on Skyrim Special Edition, then run again from this step");
+					}
+				}
 				if (a_ct.WaitHandle.WaitOne(200)) {
 					a_ct.ThrowIfCancellationRequested();
 				}
 			}
 		} finally {
 			Files.TryDelete(ask);
+			Files.TryDelete(waits);
+			if (asks != "") {
+				WaitsForPlayer?.Invoke("");
+			}
 		}
 		throw new StepFailedException($"Vortex gave no answer for {(a_wait.TotalMinutes >= 1 ? $"{a_wait.TotalMinutes:0} minutes" : $"{a_wait.TotalSeconds:0} seconds")} (\"{a_what}\") - " +
-			"is it open, with Tool Runner's extension on and no question of its own waiting?");
+			(asks != "" ? $"it asks something (\"{asks}\"): answer it there" : "is it open, with Tool Runner's extension on?"));
+	}
+
+	static string Sign(string a_file)
+	{
+		try {
+			return File.Exists(a_file) ? Files.ReadSharedText(a_file).Trim() : "";
+		} catch (IOException) {
+			// (written this moment)
+			return "";
+		}
 	}
 
 	// ---- what a tool writes into the game's Data folder
