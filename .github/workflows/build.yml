@@ -117,6 +117,7 @@ jobs:
           Add-Type -AssemblyName System.Drawing, System.Windows.Forms
           $to = Join-Path (Split-Path $env:GITHUB_WORKSPACE) pictures
           $exe = Join-Path $env:GITHUB_WORKSPACE 'publish\Tool Runner.exe'
+          dotnet run --project src/Runner.Tests -c Release -- -setup (Join-Path $env:GITHUB_WORKSPACE 'publish\Tool Runner Data')
           $drawn = Start-Process $exe -ArgumentList '--snapshot', "`"$to`"" -Wait -PassThru
           "drawing ended with $($drawn.ExitCode)"
           Get-ChildItem $to -Filter *.txt | ForEach-Object { $_.Name; Get-Content $_.FullName }

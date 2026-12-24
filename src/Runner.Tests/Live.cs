@@ -352,4 +352,27 @@ public static partial class Program
 			return 1;
 		}
 	}
+
+	// A setup with every tool in the program's data folder, for the pictures of its window: "-setup <data folder>". The Mod
+	// Organizer behind it is a made-up one, and stays where it is
+	static int MakeSetup(string a_data)
+	{
+#pragma warning disable CA2000 // left there on purpose: the pictures are drawn after this has ended
+		var f = new FakeMo2();
+#pragma warning restore CA2000
+		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
+		var text = File.ReadAllText(ini);
+		foreach (var tool in new[] { "Synthesis.exe", "PGPatcher.exe", "xLODGenx64.exe", "TexGenx64.exe", "DynDOLODx64.exe", "Pandora Behaviour Engine+.exe" }) {
+			var file = Path.Combine(f.Root, "Tools", tool);
+			Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+			File.WriteAllText(file, "");
+			text = ToolFinder.WithExecutable(text, Path.GetFileNameWithoutExtension(tool).Replace("x64", "", StringComparison.Ordinal), file, "");
+		}
+		File.WriteAllText(ini, text);
+		Directory.CreateDirectory(Path.Combine(a_data, "Setups"));
+		var made = SetupMaker.Make(f.Exe, f.Instance, "Test", "My setup", a_data);
+		File.WriteAllText(Path.Combine(a_data, "Setups", "My setup.json"), made.Root.ToJsonString(new() { WriteIndented = true }));
+		Console.WriteLine("steps: " + string.Join(", ", made.Steps.Select(s => s.Key)));
+		return 0;
+	}
 }
