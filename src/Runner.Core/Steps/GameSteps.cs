@@ -268,7 +268,7 @@ public sealed class GrassStep : IStep
 			}
 			var code = WrapperExit(body);
 			if (code != "0") {
-				throw new StepFailedException($"FasterNGIO ended with exit code {code}");
+				throw new StepFailedException($"FasterNGIO ended with exit code {(int.TryParse(code, out var number) ? Procs.CodeWords(number) : code)}");
 			}
 			var n = Files.CountFiles(ow);
 			a_ctx.Log.Detail($"FasterNGIO done in {sw.Elapsed.TotalSeconds:0} s: {n} grass file(s)");

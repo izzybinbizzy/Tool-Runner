@@ -2038,4 +2038,13 @@ public static partial class Program
 			ctx.Log.Dispose();
 		}
 	}
+
+	// an end code says more than a number when Windows gave it
+	static void T_ACrashIsCalledOne()
+	{
+		Equal("-1073741819 (0xC0000005: it crashed)", Procs.CodeWords(-1073741819), "an access violation");
+		Equal("-532462766 (0xE0434352: an error in it that it did not catch)", Procs.CodeWords(-532462766), "a .NET program's");
+		Equal("1", Procs.CodeWords(1), "a plain one");
+		Equal("-1", Procs.CodeWords(-1), "one of its own");
+	}
 }

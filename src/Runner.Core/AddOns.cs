@@ -287,7 +287,7 @@ public sealed class AddOnStep(string a_key) : IStep
 				using var now = proc;
 				Waits.Tool(a_ctx, Key, now, a_s.Deadline(addOn.Minutes), () => now.HasExited ? Waits.Poll.Done : Waits.Poll.Wait, a_clock: clock);
 				if (now.HasExited && now.ExitCode != 0) {
-					throw new StepFailedException($"{addOn.Name} ended with the code {now.ExitCode}");
+					throw new StepFailedException($"{addOn.Name} ended with the code {Procs.CodeWords(now.ExitCode)}");
 				}
 				proc = StillWorking(a_ctx, addOn);
 			}

@@ -586,6 +586,14 @@ public static partial class Procs
 		}
 	}
 
+	// A program's end code for the player. Windows ends one that crashed with a code of its own ("-1073741819"), which says
+	// nothing to anybody; written as Windows' own number it can at least be looked up
+	public static string CodeWords(int a_code) => (uint)a_code switch {
+		>= 0xC0000000 and < 0xD0000000 => $"{a_code} (0x{a_code:X8}: it crashed)",
+		0xE0434352 => $"{a_code} (0x{a_code:X8}: an error in it that it did not catch)",
+		_ => a_code.ToString(InvariantCulture),
+	};
+
 	public static void KillTree(int a_root)
 	{
 		try {

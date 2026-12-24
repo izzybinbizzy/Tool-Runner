@@ -436,7 +436,7 @@ public sealed class TreeLodGenStep : IStep
 			StepKit.ParkMod(a_ctx, Key, mod);
 			var (code, text) = Cli.Run(a_ctx, Key, a_s.Req("exe"), args, a_s.Deadline(60), Path.Combine(a_ctx.Journal.Folder, "TreeLODGen output.txt"));
 			if (code != 0 || !text.Contains("Done in", StringComparison.Ordinal)) {
-				throw new StepFailedException($"TreeLODGen ended with exit code {code} and no \"Done\" line");
+				throw new StepFailedException($"TreeLODGen ended with exit code {Procs.CodeWords(code)} and no \"Done\" line");
 			}
 		}
 		var report = Path.Combine(a_ctx.Mo2.ModDir(mod), "TreeLODGen_report.csv");
@@ -858,7 +858,7 @@ public sealed class AnvilLodStep : IStep
 			StepKit.ParkMod(a_ctx, Key, mod);
 			var (code, _) = Cli.Run(a_ctx, Key, a_s.Req("exe"), args, a_s.Deadline(60), Path.Combine(a_ctx.Journal.Folder, "AnvilLOD output.txt"));
 			if (code != 0) {
-				throw new StepFailedException($"AnvilLOD ended with exit code {code}");
+				throw new StepFailedException($"AnvilLOD ended with exit code {Procs.CodeWords(code)}");
 			}
 		}
 		var n = Files.CountFiles(a_ctx.Mo2.ModDir(mod));

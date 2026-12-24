@@ -29,7 +29,7 @@ public static partial class Program
 		if (a_args.Length > 2 && a_args[0] == "-live") {
 			return Live(a_args[1], a_args[2]);
 		}
-		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "LiveTool") {
+		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "LiveNetTool") {
 			return LiveTool(a_args);
 		}
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "nxmhandler") {

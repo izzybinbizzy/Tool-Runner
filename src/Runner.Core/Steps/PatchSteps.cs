@@ -1398,7 +1398,7 @@ public sealed class NemesisStep : IStep
 									throw new StepFailedException("Nemesis logged errors: " + err);
 								}
 							}
-							throw new StepFailedException($"Nemesis ended with the code {code} ({what.Replace("Nemesis is ", "")}) and wrote no error line - start it yourself once to see what it says");
+							throw new StepFailedException($"Nemesis ended with the code {Procs.CodeWords(code)} ({what.Replace("Nemesis is ", "")}) and wrote no error line - start it yourself once to see what it says");
 						}
 					} finally {
 						StepKit.CloseTool(a_ctx, image);

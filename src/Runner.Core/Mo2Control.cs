@@ -1556,7 +1556,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			code = a_p?.ExitCode ?? 0;
 		} catch (InvalidOperationException) {
 		}
-		return new($"{a_what} started and ended at once - start it yourself once to see what it says" + (code == 0 ? "" : $" (it ended with the code {code})"));
+		return new($"{a_what} started and ended at once - start it yourself once to see what it says" + (code == 0 ? "" : $" (it ended with the code {Procs.CodeWords(code)})"));
 	}
 
 	// A process just seen starting, held for the step. One that ended in the moment between (a missing DLL, a console tool that

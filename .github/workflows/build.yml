@@ -50,10 +50,26 @@ jobs:
           dotnet publish src/Runner.App -c Release -nologo -o publish
           $exe = Get-Item "publish/Tool Runner.exe"
           "### Tool Runner.exe: $([math]::Round($exe.Length / 1KB)) KB" >> $env:GITHUB_STEP_SUMMARY
-      # the finished program against the real Mod Organizer 2.5.2, with a made-up game and mods (Runner.Tests/Live.cs)
-      - name: Live, with the real Mod Organizer
-        if: ${{ inputs.live }}
-        timeout-minutes: 40
+
+  # On request: the finished program against the real Mod Organizer 2.5.2, with a made-up game and mods (Runner.Tests/Live.cs)
+  live:
+    if: ${{ inputs.live }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: |
+          dotnet build "src/Tool Runner.slnx" -c Release -nologo
+          dotnet publish src/Runner.App -c Release -nologo -o publish
+      - name: The real Mod Organizer
         shell: pwsh
         run: |
           curl.exe -sSLf --retry 3 -o mo2.7z https://github.com/ModOrganizer2/modorganizer/releases/download/v2.5.2/Mod.Organizer-2.5.2.7z
