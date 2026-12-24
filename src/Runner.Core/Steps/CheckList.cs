@@ -94,10 +94,13 @@ public static class CheckList
 			throw new StepFailedException($"could not read the worldspace list ({names.Count} of its {count} rows were named)");
 		}
 		names = names.Take(count).ToList();
-		var now = Ticks(hwnd, names.Count, a_ctx.Cancel);
 		var changed = 0;
-		for (int i = 0; i < names.Count; ++i) {
-			if (now[i] != a_want(names[i])) {
+		List<int> wrong() => Ticks(hwnd, names.Count, a_ctx.Cancel) is var t ? [.. Enumerable.Range(0, names.Count).Where(i => t[i] != a_want(names[i]))] : [];
+		var bad = wrong();
+		// On a busy PC the picture of the list is behind the list: a row read too early is ticked the wrong way round, and one just
+		// ticked still looks as it did. So the list gets time to look right, and only one that stays wrong is set once more
+		for (var round = 0; bad.Count > 0 && round < 3; ++round) {
+			foreach (var i in bad) {
 				Ask(hwnd, Native.LB_SETCURSEL, i);
 				Ask(hwnd, Native.WM_KEYDOWN, Native.VK_SPACE);
 				Ask(hwnd, Native.WM_CHAR, Native.VK_SPACE);
@@ -105,14 +108,19 @@ public static class CheckList
 				++changed;
 				a_ctx.Pause(TimeSpan.FromMilliseconds(80));
 			}
+			var sw = System.Diagnostics.Stopwatch.StartNew();
+			do {
+				a_ctx.Pause(TimeSpan.FromMilliseconds(400));
+				bad = wrong();
+			} while (bad.Count > 0 && sw.Elapsed < Settles);
 		}
-		a_ctx.Pause(TimeSpan.FromMilliseconds(400));
-		var after = Ticks(hwnd, names.Count, a_ctx.Cancel);
-		var bad = names.Where((n, i) => after[i] != a_want(n)).Take(5).ToList();
 		a_ctx.Log.Detail($"worldspaces: {names.Count(a_want)} of {names.Count} ticked, {changed} changed");
 		if (bad.Count > 0) {
-			throw new StepFailedException("could not set the worldspace ticks: " + string.Join(", ", bad));
+			throw new StepFailedException("could not set the worldspace ticks: " + string.Join(", ", bad.Take(5).Select(i => names[i])));
 		}
 		return changed;
 	}
+
+	// how long a list that was just ticked may look as it did before
+	static readonly TimeSpan Settles = TimeSpan.FromSeconds(8);
 }

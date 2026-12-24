@@ -52,10 +52,10 @@ public static partial class Program
 			case "own words":
 				// TexGen's last question: buttons of its own under the ids of Yes, No and Cancel
 				return OwnWords("TexGen completed successfully.", "TexGen", "Check log", "Restart", "Zip and Exit");
-			case "ticks": {
+			case "ticks" or "late ticks": {
 				// every third row ticked at first; what is ticked at its end goes to its output
 				System.Windows.Forms.Application.EnableVisualStyles();
-				var list = new TickList { Dock = System.Windows.Forms.DockStyle.Fill };
+				var list = new TickList(a_kind == "late ticks") { Dock = System.Windows.Forms.DockStyle.Fill };
 				for (var i = 0; i < 40; ++i) {
 					list.Add("World" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), i % 3 == 0);
 				}
@@ -92,11 +92,17 @@ public static partial class Program
 	{
 		readonly HashSet<int> _on = [];
 
-		public TickList()
+		public TickList(bool a_late = false)
 		{
+			_late = a_late;
 			DrawMode = System.Windows.Forms.DrawMode.OwnerDrawFixed;
 			ItemHeight = 15;
 		}
+
+		// a busy PC: the list shows a tick two seconds after it was set, and the third press of all is lost
+		readonly bool _late;
+		HashSet<int> _shown = [];
+		int _presses;
 
 		public IEnumerable<string> Ticked => Items.Cast<string>().Where((_, i) => _on.Contains(i));
 
@@ -104,6 +110,7 @@ public static partial class Program
 		{
 			if (a_on) {
 				_on.Add(Items.Count);
+				_shown.Add(Items.Count);
 			}
 			Items.Add(a_row);
 		}
@@ -113,13 +120,27 @@ public static partial class Program
 			using var back = new System.Drawing.SolidBrush(BackColor);
 			e.Graphics.FillRectangle(back, e.Bounds);
 			System.Windows.Forms.CheckBoxRenderer.DrawCheckBox(e.Graphics, new System.Drawing.Point(e.Bounds.Left + 1, e.Bounds.Top + 1),
-				_on.Contains(e.Index) ? System.Windows.Forms.VisualStyles.CheckBoxState.CheckedNormal : System.Windows.Forms.VisualStyles.CheckBoxState.UncheckedNormal);
+				(_late ? _shown : _on).Contains(e.Index) ? System.Windows.Forms.VisualStyles.CheckBoxState.CheckedNormal : System.Windows.Forms.VisualStyles.CheckBoxState.UncheckedNormal);
 			System.Windows.Forms.TextRenderer.DrawText(e.Graphics, (string)Items[e.Index], Font, new System.Drawing.Point(e.Bounds.Left + 17, e.Bounds.Top), ForeColor);
 		}
 
 		protected override void OnKeyPress(System.Windows.Forms.KeyPressEventArgs e)
 		{
 			if (e.KeyChar == ' ' && SelectedIndex is >= 0 and var at) {
+				e.Handled = true;
+				if (_late) {
+					if (++_presses == 3) {
+						return;
+					}
+					var t = new System.Windows.Forms.Timer { Interval = 2000, Enabled = true };
+					t.Tick += (_, _) => {
+						t.Dispose();
+						if (!_shown.Remove(at)) {
+							_shown.Add(at);
+						}
+						Invalidate();
+					};
+				}
 				if (!_on.Remove(at)) {
 					_on.Add(at);
 				}
@@ -615,6 +636,32 @@ public static partial class Program
 		Equal(0, Blocking().Count, "an older version does not ask");
 		File.WriteAllText(gui, "{ broken");
 		Equal(0, Blocking().Count, "a file that does not read says nothing");
+	}
+
+	// a list whose picture is behind it, and which loses a press, ends with the rows asked for all the same
+	static void T_ATickListThatShowsItsTicksLateIsSet()
+	{
+		using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { "-window", "late ticks" }, UseShellExecute = false, RedirectStandardOutput = true })!;
+		try {
+			var list = nint.Parse(Soon(() => Native.TopWindowsOf([p.Id]).SelectMany(Native.ChildWindows).Where(h => Native.ClassName(h).Contains("LISTBOX", StringComparison.OrdinalIgnoreCase))
+				.Select(h => h.ToString(System.Globalization.CultureInfo.InvariantCulture)).FirstOrDefault(), "the list"), System.Globalization.CultureInfo.InvariantCulture);
+			Thread.Sleep(1000);
+			var names = Enumerable.Range(0, 40).Select(i => "World" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList();
+			using var f = new FakeMo2();
+			f.WriteSetup(("xlodgen", []));
+			var ctx = StepContext(f, "xlodgen");
+			static bool Want(string a_name) => a_name is "World0" or "World5" or "World39";
+			CheckList.Set(ctx, list, [.. names], Want);
+			ctx.Log.Dispose();
+			foreach (var h in Native.TopWindowsOf([p.Id])) {
+				Native.PostMessage(h, Native.WM_CLOSE, 0, 0);
+			}
+			Equal(string.Join(",", names.Where(Want)), p.StandardOutput.ReadToEnd().Trim(), "what the list itself says is ticked");
+		} finally {
+			if (!p.WaitForExit(5000)) {
+				p.Kill();
+			}
+		}
 	}
 
 	// A tick list as this Windows draws it - Windows 11 fills a ticked box with a color, Windows 10 draws a dark tick on
