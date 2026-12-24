@@ -413,6 +413,7 @@ public static partial class Program
 					Console.WriteLine(Path.GetFileName(file) + ": " + string.Join(" / ", File.ReadAllLines(file)));
 				}
 				Check(ran.Exit == 0, $"Synthesis, run {n}");
+				Check(!ran.Out.Contains("names an error", StringComparison.Ordinal), $"run {n}: and no error told of it");
 				Check(File.Exists(Out("Synthesis Output - Live", "Synthesis.esp")) && File.Exists(Out("Synthesis Output - Live", "Second.esp")), $"run {n}: the plugin of each group in its mod");
 				var seen = File.ReadAllText(Path.Combine(patcher, "ran for Second.esp.txt"));
 				Check(seen.Contains("Base.esp", StringComparison.Ordinal) && !seen.Contains("Off.esp", StringComparison.Ordinal), $"run {n}: its patchers saw the ticked mods, not the one that is off");

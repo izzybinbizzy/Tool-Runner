@@ -8,7 +8,7 @@ public static class ToolProof
 {
 	// the versions of the last real runs (PGPatcher and Pandora: the live test, Runner.Tests/Live.cs)
 	public static readonly IReadOnlyDictionary<string, string> ProvenWith = new Dictionary<string, string>(StringComparer.Ordinal) {
-		["synthesis"] = "0.36.6",
+		["synthesis"] = "0.37.1",
 		["landscapefixer"] = "2.0.1",
 		["pgpatcher"] = "2.6.0",
 		["xlodgen"] = "4.1.5",

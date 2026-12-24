@@ -5892,6 +5892,13 @@ public static partial class Program
 		var why = SynthesisStep.Failure(head + "2026-10-27 16:04:45.911 -04:00 [INF] [T2] Finished patcher run\n");
 		Check(why != null && why.Contains("\"Example Patcher\"", StringComparison.Ordinal) && why.Contains("compression", StringComparison.Ordinal), "patcher and reason named: " + why);
 		Equal<string?>(null, SynthesisStep.Failure("[INF] [T2] Starting Patcher A Run\n[INF] [T2] Finished patcher run\n"), "a clean run is no failure");
+		// an error of its start-up is none of the run's (0.37.1's own words): not told of a run that went well, never in the place
+		// of the one that ended it - and all there is to tell of a run that started nothing
+		const string startUp = "2026-12-24 07:36:55.640 +00:00 [ERR] [T2] Could not locate data folder: Could not automatically locate Data folder.  Run game once to properly register things.\n";
+		const string end = "2026-12-24 07:37:11.911 +00:00 [INF] [T2] Finished patcher run\n";
+		Equal<string?>(null, SynthesisStep.Failure(startUp + "[INF] [T9] ================= Starting Group Run: Synthesis =================\n[INF] [T9] ================= Starting Patcher A Run =================\n" + end), "a run that went well after it");
+		Check(SynthesisStep.Failure(startUp + head + end) is { } real && real.Contains("compression", StringComparison.Ordinal), "the run's own error");
+		Check(SynthesisStep.Failure(startUp + end) is { } early && early.Contains("Could not locate data folder", StringComparison.Ordinal), "a run that started nothing");
 	}
 
 	// Synthesis's log is judged by what each look added to it, as its whole text would be: it grows to megabytes in a long
@@ -10741,12 +10748,12 @@ public static partial class Program
 	// a tool newer than this release was proven with is a note, never a stop
 	static void T_AToolNewerThanItWasProvenWithIsANote()
 	{
-		Equal<ToolRunner.Steps.Issue?>(null, ToolProof.Newer("synthesis", "0.36.6.0"), "the version it was proven with");
+		Equal<ToolRunner.Steps.Issue?>(null, ToolProof.Newer("synthesis", "0.37.1.0"), "the version it was proven with");
 		Equal<ToolRunner.Steps.Issue?>(null, ToolProof.Newer("synthesis", "0.30"), "an older one is no news");
 		Equal<ToolRunner.Steps.Issue?>(null, ToolProof.Newer("synthesis", ""), "one that cannot be read says nothing");
 		Equal<ToolRunner.Steps.Issue?>(null, ToolProof.Newer("playsave", "9"), "a step with no tool");
-		var newer = ToolProof.Newer("synthesis", "0.37.0");
-		Check(newer is { Blocking: false } && newer.Text.Contains("0.37.0", StringComparison.Ordinal) && newer.Text.Contains("0.36.6", StringComparison.Ordinal), "a newer one is said, and only said");
+		var newer = ToolProof.Newer("synthesis", "0.38.0");
+		Check(newer is { Blocking: false } && newer.Text.Contains("0.38.0", StringComparison.Ordinal) && newer.Text.Contains("0.37.1", StringComparison.Ordinal), "a newer one is said, and only said");
 		foreach (var k in ToolProof.ProvenWith.Keys) {
 			Check(StepCatalog.Known(k), k + " is a step");
 		}

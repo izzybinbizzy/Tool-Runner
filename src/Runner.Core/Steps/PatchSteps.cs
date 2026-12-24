@@ -682,7 +682,8 @@ public sealed class SynthesisStep : IStep
 	// whole log at every look - megabytes of it, every two seconds, in a long run
 	public sealed class LogDigest
 	{
-		bool _finished;
+		// _running: a group or a patcher has started. An error from before that is none of the run's
+		bool _finished, _running;
 		// the patcher that last started, the first error, and the patcher that had started when it came
 		string? _patcher, _error, _failed;
 		// the groups started, in their order (a new list at each: a copy taken for an unfinished line never adds to this one's)
@@ -692,7 +693,7 @@ public sealed class SynthesisStep : IStep
 
 		public IReadOnlyList<string> Groups => _groups;
 
-		public void Restart() => (_finished, _patcher, _error, _failed, _groups) = (false, null, null, null, []);
+		public void Restart() => (_finished, _running, _patcher, _error, _failed, _groups) = (false, false, null, null, null, []);
 
 		// lines the log gained
 		public void Take(string a_added)
@@ -705,6 +706,11 @@ public sealed class SynthesisStep : IStep
 		void Line(string a_line)
 		{
 			_finished |= a_line.Contains("Finished patcher run", StringComparison.Ordinal);
+			// (while it loads its settings, Synthesis logs as an error that it found no game, before it has read which one it was given -
+			// seen with 0.37.1. Kept, it stood in for what really went wrong in the run, and was told of runs that went well)
+			if (!_running && (a_line.Contains("= Starting Group Run: ", StringComparison.Ordinal) || a_line.Contains("Starting Patcher ", StringComparison.Ordinal))) {
+				(_running, _error, _failed) = (true, null, null);
+			}
 			if (a_line.Contains("= Starting Group Run: ", StringComparison.Ordinal) && Regex.Match(a_line, @"= Starting Group Run: (?<g>.+?) =+\s*$") is { Success: true } group) {
 				_groups = [.. _groups, group.Groups["g"].Value];
 			}
