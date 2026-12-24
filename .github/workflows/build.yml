@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       live:
-        description: Also run the finished program against the real Mod Organizer, PGPatcher and Pandora (downloads them)
+        description: Also run the finished program against the real Mod Organizer, PGPatcher, Pandora and Synthesis (downloads them)
         type: boolean
         default: false
       pictures:
@@ -55,13 +55,15 @@ jobs:
           $exe = Get-Item "publish/Tool Runner.exe"
           "### Tool Runner.exe: $([math]::Round($exe.Length / 1KB)) KB" >> $env:GITHUB_STEP_SUMMARY
 
-  # On request: the finished program against the real Mod Organizer, PGPatcher and Pandora, with a made-up game and mods (Runner.Tests/Live.cs)
+  # On request: the finished program against the real Mod Organizer, PGPatcher and Pandora ("tools"), and Synthesis on its own,
+  # with a made-up game and mods (Runner.Tests/Live.cs)
   live:
     if: ${{ inputs.live }}
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
+        part: [tools, synthesis]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -74,15 +76,17 @@ jobs:
           dotnet build "src/Tool Runner.slnx" -c Release -nologo
           dotnet publish src/Runner.App -c Release -nologo -o publish
       # each by the version and the content this test was written with
-      - name: Mod Organizer, PGPatcher and Pandora
+      - name: The real programs
         shell: pwsh
         run: |
           $live = Join-Path (Split-Path $env:GITHUB_WORKSPACE) live
           foreach ($tool in @(
             @('MO2', 'https://github.com/ModOrganizer2/modorganizer/releases/download/v2.5.2/Mod.Organizer-2.5.2.7z', 'E6376EFD87FD5DDD95AEE959405E8F067AFA526EA6C2C0C5AA03C5108BF4A815'),
             @('PG', 'https://github.com/hakasapl/PGPatcher/releases/download/2.6.0/PGPatcher-2.6.0.zip', '8A9D964DB4B2358ADB4506E51367D71C9AB760AEDE6A37F64AAB20CDBAEA8ED3'),
-            @('Pandora', 'https://github.com/Monitor221hz/Pandora-Behaviour-Engine-Plus/releases/download/v5.0.0-beta/Pandora_Behaviour_Engine_v5.0.0-beta.zip', '44E295FF246AE1F8F61918828A1114C0A477CCD926CFDD0D5CA10C1AB15B91E3'))) {
+            @('Pandora', 'https://github.com/Monitor221hz/Pandora-Behaviour-Engine-Plus/releases/download/v5.0.0-beta/Pandora_Behaviour_Engine_v5.0.0-beta.zip', '44E295FF246AE1F8F61918828A1114C0A477CCD926CFDD0D5CA10C1AB15B91E3'),
+            @('Synthesis', 'https://github.com/Mutagen-Modding/Synthesis/releases/download/0.37.1/Synthesis.zip', '2560C458659E7C3B0A004A1EB53F02EFF62DF0D289FE931F9D043F58B18CEBEE'))) {
             $name, $from, $hash = $tool
+            if ($name -ne 'MO2' -and ($name -eq 'Synthesis') -ne ('${{ matrix.part }}' -eq 'synthesis')) { continue }
             curl.exe -sSLf --retry 3 -o "$name.archive" $from
             if ((Get-FileHash "$name.archive").Hash -ne $hash) { throw "not the $name this test knows" }
             7z x "$name.archive" "-o$live\$name" -y | Select-Object -Last 1
@@ -92,7 +96,11 @@ jobs:
         shell: pwsh
         run: |
           $live = Join-Path (Split-Path $env:GITHUB_WORKSPACE) live
-          dotnet run --project src/Runner.Tests -c Release --no-build -- -live "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\PG\PGPatcher" "$live\Pandora"
+          if ('${{ matrix.part }}' -eq 'synthesis') {
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -livesynthesis "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\Synthesis"
+          } else {
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -live "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\PG\PGPatcher" "$live\Pandora"
+          }
           exit $LASTEXITCODE
 
   # On request: the window as each Windows draws it, printed as text (one picture is the lines "PIC <name> <base64>" put together)

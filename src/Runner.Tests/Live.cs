@@ -8,6 +8,7 @@ namespace ToolRunner.Tests;
 // The program itself against the real Mod Organizer, on a Windows that has neither the game nor any mod: a game folder and a
 // portable instance are made up around an unpacked Mod Organizer, and the finished program is run from its command line.
 //   Runner.Tests.exe -live <folder with ModOrganizer.exe> <Tool Runner.exe> [<folder with PGPatcher.exe> <folder with Pandora's program>]
+//   Runner.Tests.exe -livesynthesis <folder with ModOrganizer.exe> <Tool Runner.exe> <folder with Synthesis.exe>
 // The two tools it runs are inside a mod, started by Mod Organizer in its virtual folder: Windows' own command line under
 // another name, and this test program (a .NET program crashes as it starts there, with this Mod Organizer and .NET 9 and newer,
 // unless it is built with CETCompat off as this one is). Each writes down what it sees in Data and makes a plugin there.
@@ -21,6 +22,20 @@ public static partial class Program
 		Thread.Sleep(3000);
 		File.WriteAllText(Path.Combine(data, "seen by " + a_args[1] + ".txt"), seen);
 		FakeMo2.Plugin(Path.Combine(data, a_args[1]), false, "Skyrim.esm");
+		return 0;
+	}
+
+	// A patcher as Synthesis starts one that is a program of its own ("run-patcher --SourcePath ... --OutputPath ..."): it hands on
+	// the plugin it was given, and writes down what it was asked and which plugins it sees in Data
+	static int LivePatcher(string[] a_args)
+	{
+		string After(string a_name) => Array.FindIndex(a_args, a => a.Equals("--" + a_name, StringComparison.OrdinalIgnoreCase)) is >= 0 and var at ? a_args[at + 1] : "";
+		var to = After("OutputPath");
+		File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "ran for " + After("ModKey") + ".txt"),
+			[string.Join(" ", a_args), .. Directory.GetFiles(After("DataFolderPath"), "*.es?").Select(f => Path.GetFileName(f)!).Order(StringComparer.OrdinalIgnoreCase)]);
+		Thread.Sleep(2000);
+		Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+		File.Copy(After("SourcePath"), to, true);
 		return 0;
 	}
 
@@ -40,7 +55,7 @@ public static partial class Program
 	const string LiveRockHeight = "H4sIAAAAAAAC/+3LwQmAMBAEwLUCU4KlKKQD2/GRzqMgQsCPPz9z7HC3j6t1X44kc0nW3DIlw/o8y2Ub7qQ/uUt5/7TWOgAAAAAAAAAAAAAAAAAAAPCvE20hwQyAQAAA";
 	const string LiveSettings = "H4sIAAAAAAAC/51VbW/aMBD+K1E+Tqxq6cumfsuAAmtCopC9takqkxyJhxNHttPBqv733QUCrBIS4kuenJ97zvb5fH61K6ZYoe3bVztjBRCmXNm39sNtHOeygDiuNag4ZnXKTRwXsquAiTgeknfHNqsKRedvHTsTcsZExUySg6I4ChImklowAzNZlylOMmdCA/oWMi1YybK1I8bkpTasTOC4uT2/a1OQLtJCSg1zLkCqlMIZVUO7rC5OJWtT1eb4fXkrKxhaG1XHrkSd8VKwMkPtoMwE1zkO/+XVbjeV1GZv3ynXbCagUrAexK0aUByd29XN+VLrNh0dO2dczYX8U7D9oK28iYmKAnQueJYbTmvZuckEtG7GXm0mMAxOKFMQmH5MCSUCZ3q0nV40xoU7nucTTMYNhN4GnAYisr4EUZ/A9+8Reo43JXC9iMCfEPR9P0QY/AxchDu3se6+hROEYeiQYOQ8UJRRPyDBuO96BEGPLMftjciaDEl3P/hFnPvdJbk7HhLnOc1avPG0RzCNSBeE/leEaS+kaafukHTTyCEucprQUTgYIPwYOIH91FknBM8MC+ARzZmQyWJj2h/iOMEiVkzH8QfUoJ2uylQKmW4Hdv/P+Pu8/Tvb8AVTC1BNAAyfwgulfnuwUFIhpDCr8XJk2e7gWsoolsB7qqiF4SbHckzbgqmw7gz8F9vA0tQKsGbo8mIlvLCSC8FmmrUbnC5WihfWRyta++rzM2QpZe+Ji0NE9xBxeYi4OkRcHyJuDhGfDhGfN0Sg5G9IjNUTTHGzspyxb42YmFshaCtgyQLS4z334h8vOj9JdXGSqnuS6vIk1dVJquuTVDfvVU9YzTpn2M73OmAii0rAsu2l25uBzxdW/XLb+PFbzdSuQa4D4UUr9Vyq9UvXioxMitYTXWtOJPX6Gp8m7PdQ0guXA72Ltl5pvIL229s/xWKPRDQHAAA=";
 
-	static int Live(string a_mo2, string a_program, string? a_pgPatcher = null, string? a_pandora = null)
+	static int Live(string a_mo2, string a_program, string? a_pgPatcher = null, string? a_pandora = null, string? a_synthesis = null)
 	{
 		var mo2Dir = Path.GetFullPath(a_mo2);
 		var root = Path.GetDirectoryName(mo2Dir)!;
@@ -344,8 +359,59 @@ public static partial class Program
 			Check(File.ReadAllBytes(settings).AsSpan().SequenceEqual(Unpacked(LiveSettings)), "PGPatcher's settings as they were");
 			Check(Process.GetProcessesByName("PGPatcher").Length == 0 && Process.GetProcessesByName("ModOrganizer").Length == 0, "everything closed");
 		}
+		// Synthesis itself, with a pipeline of two groups. No game is known to this Windows, as on a PC whose modlist runs a copy of
+		// the game of its own: Synthesis finds none by itself, neither as it builds outside Mod Organizer nor as it runs inside
+		void RealSynthesis()
+		{
+			var home = Path.GetFullPath(a_synthesis!);
+			var patcher = Path.Combine(root, "Live patcher");
+			Directory.CreateDirectory(patcher);
+			foreach (var file in Directory.GetFiles(AppContext.BaseDirectory)) {
+				File.Copy(file, Path.Combine(patcher, Path.GetFileName(file)), true);
+			}
+			File.Copy(Environment.ProcessPath!, Path.Combine(patcher, "LivePatcher.exe"), true);
+			static JsonObject Group(string a_name, string a_patcher) => new() { ["On"] = true, ["Name"] = a_name, ["Expanded"] = true, ["BlacklistedMods"] = new JsonArray(),
+				["Patchers"] = new JsonArray(new JsonObject { ["$type"] = "Synthesis.Bethesda.Execution.Settings.CliPatcherSettings, Synthesis.Bethesda.Execution", ["PathToExecutable"] = a_patcher, ["On"] = true, ["Nickname"] = "Live patcher" }) };
+			var pipeline = Path.Combine(home, "PipelineSettings.json");
+			var gui = Path.Combine(home, "GuiSettings.json");
+			void Settings(bool a_answered)
+			{
+				File.WriteAllText(pipeline, new JsonObject { ["Version"] = 2, ["Profiles"] = new JsonArray(new JsonObject { ["Nickname"] = "Live", ["ID"] = "live", ["TargetRelease"] = "SkyrimSE",
+					["Groups"] = new JsonArray(Group("Synthesis", Path.Combine(patcher, "LivePatcher.exe")), Group("Second", Path.Combine(patcher, "LivePatcher.exe"))) }) }.ToJsonString(new() { WriteIndented = true }));
+				File.WriteAllText(gui, new JsonObject { ["Version"] = 2, ["SelectedProfile"] = "live", ["HasSeenMo2Prompt"] = a_answered }.ToJsonString());
+			}
+			var iniFile = Path.Combine(mo2Dir, "ModOrganizer.ini");
+			File.WriteAllText(iniFile, ToolFinder.WithExecutable(File.ReadAllText(iniFile), "Synthesis", Path.Combine(home, "Synthesis.exe"), ""));
+			setup["name"] = "Live Synthesis";
+			setup["steps"] = new JsonArray(new JsonObject { ["step"] = "synthesis", ["on"] = true, ["settings"] = new JsonObject { ["executable"] = "Synthesis", ["output_mod"] = "Synthesis Output - Live", ["build_min"] = 4, ["deadline_min"] = 8 } });
+			setup["keepMo2Open"] = false;
+			File.WriteAllText(Path.Combine(setups, "Live Synthesis.json"), setup.ToJsonString(new() { WriteIndented = true }));
+			Settings(false);
+			Check(Ask("check --setup \"Live Synthesis\"") is { Exit: 1 } no && no.Out.Contains("asks once", StringComparison.Ordinal), "a Synthesis that has its first question left is refused");
+			Settings(true);
+			for (var n = 1; n <= 2; ++n) {
+				var ran = Ask("run --setup \"Live Synthesis\"", 20);
+				foreach (var file in Directory.GetFiles(patcher, "ran for *.txt")) {
+					Console.WriteLine(Path.GetFileName(file) + ": " + string.Join(" / ", File.ReadAllLines(file)));
+				}
+				Check(ran.Exit == 0, $"Synthesis, run {n}");
+				Check(File.Exists(Out("Synthesis Output - Live", "Synthesis.esp")) && File.Exists(Out("Synthesis Output - Live", "Second.esp")), $"run {n}: the plugin of each group in its mod");
+				var seen = File.ReadAllText(Path.Combine(patcher, "ran for Second.esp.txt"));
+				Check(seen.Contains("Base.esp", StringComparison.Ordinal) && !seen.Contains("Off.esp", StringComparison.Ordinal), $"run {n}: its patchers saw the ticked mods, not the one that is off");
+				var lists = Lists();
+				Check(lists.Contains("*Synthesis.esp", StringComparison.Ordinal) && lists.Contains("*Second.esp", StringComparison.Ordinal), $"run {n}: both on: " + lists);
+				Equal(0, Directory.GetFiles(Path.Combine(mo2Dir, "overwrite"), "*", SearchOption.AllDirectories).Length, $"run {n}: files left in overwrite");
+				Check(!new[] { "Synthesis", "LivePatcher", "ModOrganizer" }.Any(x => Process.GetProcessesByName(x).Length > 0), $"run {n}: everything closed");
+				Check(!File.ReadAllText(pipeline).Contains(game.Replace("\\", "\\\\", StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase), $"run {n}: the game folder is out of its settings again");
+			}
+		}
 		try {
 			Save(false);
+			if (a_synthesis != null) {
+				RealSynthesis();
+				Console.WriteLine("\n=== LIVE, SYNTHESIS: ALL AS IT SHOULD BE ===");
+				return 0;
+			}
 			Check(Ask("check --setup Live").Exit == 0, "ready");
 			Check(Ask("run --setup Live").Exit == 0, "a run");
 			Whole("a run");
@@ -410,7 +476,7 @@ public static partial class Program
 			foreach (var dir in new[] { data, Path.Combine(mo2Dir, "overwrite"), Path.Combine(mo2Dir, "mods", one), Path.Combine(mo2Dir, "mods", two) }.Where(Directory.Exists)) {
 				Console.WriteLine(dir + ": " + string.Join(", ", Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Select(x => Path.GetRelativePath(dir, x))));
 			}
-			var more = new[] { a_pgPatcher, a_pandora }.OfType<string>().Where(Directory.Exists).SelectMany(d => Directory.GetFiles(d, "*.log", SearchOption.AllDirectories));
+			var more = new[] { a_pgPatcher, a_pandora, a_synthesis }.OfType<string>().Where(Directory.Exists).SelectMany(d => Directory.GetFiles(d, "*.log", SearchOption.AllDirectories));
 			foreach (var log in new[] { Path.Combine(LastLog(), "log.txt"), Path.Combine(mo2Dir, "logs", "mo_interface.log") }.Concat(more).Where(File.Exists)) {
 				Console.WriteLine($"\n--- {log}\n" + string.Join("\n", Files.ReadSharedText(log).Split('\n').TakeLast(120)));
 			}
