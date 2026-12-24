@@ -2249,4 +2249,39 @@ public static partial class Program
 		Equal("", Asks("first_start=false\r\n", "version=2.4.4\r\n", a_hidden: true), "not to be shown again");
 		Equal("", Asks("first_start=true\r\n", "version=2.4.4\r\n", a_open: true), "open right now: it has asked");
 	}
+
+	// the right column: the log keeps three lines while it is shown, the cards take what they need of the rest
+	static void T_TheLogKeepsItsLinesUnderTheCards()
+	{
+		Exception? failed = null;
+		var t = new Thread(() => {
+			try {
+				string Heights(double a_cards, double a_room, bool a_log = true)
+				{
+					var column = new ToolRunner.App.CardsOverLog();
+					var parts = new[] { new System.Windows.Controls.Border { Child = new System.Windows.Controls.Border { Height = a_cards } }, new() { Height = 30 }, new() }
+						.Select((b, i) => i == 0 ? new System.Windows.Controls.ScrollViewer { Content = b, VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto } : (System.Windows.FrameworkElement)b).ToList();
+					parts.ForEach(p => column.Children.Add(p));
+					parts[2].Visibility = a_log ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+					column.Measure(new(400, a_room));
+					column.Arrange(new(0, 0, 400, a_room));
+					column.UpdateLayout();
+					return string.Join(" ", parts.Select(p => p.ActualHeight.ToString("0", System.Globalization.CultureInfo.InvariantCulture)));
+				}
+				Equal("200 30 370", Heights(200, 600), "room for all");
+				Equal("516 30 54", Heights(900, 600), "cards that would take it all");
+				Equal("516 30 54", Heights(540, 600), "and those that would leave a strip");
+				Equal("570 30 0", Heights(900, 600, false), "hidden: the cards have it");
+				Equal("75 30 25", Heights(900, 130), "hardly any room: a quarter");
+			} catch (Exception e) {
+				failed = e;
+			}
+		});
+		t.SetApartmentState(ApartmentState.STA);
+		t.Start();
+		t.Join();
+		if (failed != null) {
+			throw failed;
+		}
+	}
 }

@@ -10,6 +10,12 @@ namespace ToolRunner.App;
 // and so pushed the heading - or, with the log hidden, the run's own card with Start and Stop - out of the window.
 public sealed class CardsOverLog : Panel
 {
+	// what the log keeps while it is shown (three lines), the cards scrolling for it: left with less, an empty strip a few points
+	// high stood under its heading in a small window. Never more than a quarter of the room
+	public const double LogLeast = 54;
+
+	static double ForLog(UIElement? a_log, double a_rest) => a_log is { Visibility: Visibility.Visible } ? Math.Min(LogLeast, a_rest / 4) : 0;
+
 	UIElement? At(int a_place) => a_place < InternalChildren.Count ? InternalChildren[a_place] : null;
 
 	protected override Size MeasureOverride(Size a_room)
@@ -18,7 +24,7 @@ public sealed class CardsOverLog : Panel
 		head?.Measure(new Size(a_room.Width, double.PositiveInfinity));
 		var headHigh = head?.DesiredSize.Height ?? 0;
 		var rest = Math.Max(0, a_room.Height - headHigh);
-		cards?.Measure(new Size(a_room.Width, rest));
+		cards?.Measure(new Size(a_room.Width, rest - ForLog(log, rest)));
 		var cardsHigh = cards?.DesiredSize.Height ?? 0;
 		log?.Measure(new Size(a_room.Width, Math.Max(0, rest - cardsHigh)));
 		var wide = Math.Max(cards?.DesiredSize.Width ?? 0, Math.Max(head?.DesiredSize.Width ?? 0, log?.DesiredSize.Width ?? 0));
@@ -32,7 +38,7 @@ public sealed class CardsOverLog : Panel
 		var headHigh = Math.Min(head?.DesiredSize.Height ?? 0, a_size.Height);
 		var rest = a_size.Height - headHigh;
 		// the log hidden: all the room that is left is the cards' (the run's card grows into it)
-		var cardsHigh = log is { Visibility: Visibility.Visible } ? Math.Min(cards?.DesiredSize.Height ?? 0, rest) : rest;
+		var cardsHigh = log is { Visibility: Visibility.Visible } ? Math.Min(cards?.DesiredSize.Height ?? 0, rest - ForLog(log, rest)) : rest;
 		cards?.Arrange(new Rect(0, 0, a_size.Width, cardsHigh));
 		head?.Arrange(new Rect(0, cardsHigh, a_size.Width, headHigh));
 		log?.Arrange(new Rect(0, cardsHigh + headHigh, a_size.Width, rest - cardsHigh));
