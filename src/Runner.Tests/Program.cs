@@ -7587,6 +7587,7 @@ public static partial class Program
 		readonly Func<bool> _open = Vortex.OpenProbe;
 		volatile bool _end;
 		public readonly List<(string Id, bool On)> Mods = [];
+		public string Game = "skyrimse";
 		public readonly List<(string Name, bool On)> Plugins = [];
 		public readonly List<string> Asked = [], Boxes = [];
 		public string Method = "hardlink_activator";
@@ -7700,6 +7701,11 @@ public static partial class Program
 		public void Write()
 		{
 			File.WriteAllLines(PluginsTxt, ["# made by Vortex", .. Plugins.Select(p => (p.On ? "*" : "") + p.Name)]);
+			// (another game managed: its name is all the extension tells)
+			if (Game != "skyrimse") {
+				Files.WriteAtomic(Path.Combine(Folder, "state.json"), new JsonObject { ["game"] = Game }.ToJsonString());
+				return;
+			}
 			Files.WriteAtomic(Path.Combine(Folder, "state.json"), new JsonObject {
 				["speaks"] = Vortex.Speaks, ["game"] = "skyrimse", ["gameDir"] = _f.Game, ["profile"] = Active, ["staging"] = _f.Mods, ["downloads"] = Path.Combine(_f.Root, "Downloads"), ["downloading"] = 0, ["pluginsTxt"] = PluginsTxt,
 				["mods"] = new JsonArray([.. Mods.Select(m => (JsonNode)new JsonObject { ["id"] = m.Id, ["folder"] = m.Id, ["name"] = m.Id, ["on"] = m.On, ["made"] = Made.Contains(m.Id) })]),
@@ -8242,6 +8248,34 @@ public static partial class Program
 		Equal(RunState.Restored, Runner.Restore(Journal.Load(r.Folder!)).State, "the second one does");
 		Check(!v.List("modlist.txt").Contains("Made Here", StringComparison.Ordinal), "out of the mod list: " + v.List("modlist.txt"));
 		Equal("", string.Join(", ", v.ChangedOnDisk()), "and out of Vortex's");
+	}
+
+	// the player picks another game or profile in Vortex while a tool works: the run ends in words, the put-back stays on offer and works
+	// once Vortex is back on it
+	static void T_TheRunsProfileLeftMeanwhileIsSaid()
+	{
+		foreach (var game in new[] { true, false }) {
+			using var f = new FakeMo2();
+			using var v = new FakeVortex(f);
+			_ = v.SetupFor(("landscapefixer", new JsonObject { ["output_mod"] = "Made Here" }));
+			var before = v.OnNow;
+			StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+				StepKit.EnsureOutput(ctx, "Made Here");
+				ctx.Control.Start(ctx.Cancel);
+				(v.Game, v.Active) = game ? ("fallout4", v.Active) : (v.Game, "Another");
+				v.Write();
+				StepKit.CloseTool(ctx, "no such tool.exe");
+				ctx.Control.Start(ctx.Cancel);
+			}));
+			var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+			var j = Journal.Load(r.Folder!);
+			Check(r.State == RunState.Failed && j.NeedsRestore && r.Verdict.Contains("Vortex", StringComparison.Ordinal) && Explain.For("", r.Verdict) != null, $"{game}: said, with advice, and still on offer: {r.State} {j.NeedsRestore} {r.Verdict}");
+			(v.Game, v.Active) = ("skyrimse", "Test");
+			v.Write();
+			Equal(RunState.Restored, Runner.Restore(Journal.Load(r.Folder!)).State, "put back once Vortex is on it again");
+			Equal(before, v.OnNow, "as it was");
+			Equal("", string.Join(", ", v.ChangedOnDisk()), "and nothing left over");
+		}
 	}
 
 	// each profile of Vortex's keeps its own record of how both stood, and a run of one never reaches into another
