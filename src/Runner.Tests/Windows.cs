@@ -473,6 +473,9 @@ public static partial class Program
 			Thread.Sleep(1000);
 			var names = Enumerable.Range(0, 40).Select(i => "World" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList();
 			var pic = Capture.Client(list)!;
+			// (the list painting itself, what is left where Windows has no finished picture of it: the same ticks)
+			var painted = Capture.Client(list, false);
+			Check(painted is { Blank: false } && Enumerable.Range(0, 10).All(i => CheckList.IsTicked(painted, 0, i * 15 + 7) == (i % 3 == 0)), "the ticks as the list paints them itself");
 			for (var y = 0; y < 34 && y < pic.Height; ++y) {
 				Console.WriteLine("      " + string.Concat(Enumerable.Range(0, 18).Select(x => pic.At(x, y) is var (r, g, b) && Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) > 60 ? '*' : (r + g + b) / 3 < 100 ? '#' : (r + g + b) / 3 < 200 ? '+' : '.')));
 			}
