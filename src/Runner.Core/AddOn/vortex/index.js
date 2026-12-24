@@ -17,6 +17,8 @@ const path = require('path');
 const { actions, selectors, util } = require('vortex-api');
 
 const GAME = 'skyrimse';
+// goes up with every change of the questions: Tool Runner tells by it whether Vortex runs this file or an older one
+const SPEAKS = 2;
 
 function folderOf() {
   return path.join(util.getVortexPath('userData'), 'tool runner');
@@ -51,6 +53,7 @@ async function stateOf(api) {
     // the order they are listed in stays
   }
   return {
+    speaks: SPEAKS,
     game: GAME,
     gameDir: found.path || '',
     profile: profile.name,

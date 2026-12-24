@@ -18,7 +18,10 @@ public sealed partial class Vortex
 	// (Type: the kind of mod Vortex takes it for, "" for one whose files go into Data)
 	public sealed record Installed(string Id, string Folder, string Name, bool On, string? Type = null);
 	public sealed record Tool(string Name, string Path, string Args);
-	public sealed record State(string Game, string GameDir, string Profile, string Staging, string Downloads, int Downloading, string PluginsTxt, List<Installed> Mods, List<Tool> Tools);
+	public sealed record State(string Game, string GameDir, string Profile, string Staging, string Downloads, int Downloading, string PluginsTxt, List<Installed> Mods, List<Tool> Tools, int Speaks = 0);
+
+	// which questions the extension answers; its own number for them stands in what it writes (AddOn\vortex\index.js, SPEAKS)
+	public const int Speaks = 2;
 
 	// how each mod and plugin stood in Vortex when the folder was last level with it
 	sealed record Level(Dictionary<string, bool> Mods, Dictionary<string, bool> Plugins);
@@ -72,7 +75,9 @@ public sealed partial class Vortex
 	{
 		var s = Read();
 		if (!Extension.IsCurrent(_data)) {
-			yield return new("", !Extension.Present(_data), "Tool Runner's extension in Vortex is missing or from another version - add it again (New setup, Add to Vortex), then restart Vortex");
+			yield return new("", true, "Tool Runner's extension in Vortex is missing or from another version - add it again (New setup, Add to Vortex), then restart Vortex");
+		} else if (s.Speaks != Speaks) {
+			yield return new("", true, "Vortex still runs Tool Runner's extension as it was before - restart Vortex");
 		}
 		if (!OpenProbe()) {
 			yield return new("", true, "Vortex is not open - open it on Skyrim Special Edition: a run switches mods and deploys through it");
@@ -723,9 +728,11 @@ public sealed partial class Vortex
 	}
 
 	// Vortex's own record of its last deploy (null: none was made)
-	static JsonDocument? Manifest(State a_s)
+	static JsonDocument? Manifest(State a_s) => Manifest(Path.Combine(DataOf(a_s), "vortex.deployment.json"));
+
+	static JsonDocument? Manifest(string a_file)
 	{
-		var f = Path.Combine(DataOf(a_s), "vortex.deployment.json");
+		var f = a_file;
 		try {
 			return File.Exists(f) ? JsonDocument.Parse(Files.ReadShared(f)) : null;
 		} catch (JsonException e) {
@@ -755,7 +762,19 @@ public sealed partial class Vortex
 	static List<(string Rel, string Own, DateTime? At)> Record(State a_s)
 	{
 		var found = new List<(string Rel, string Own, DateTime? At)>();
-		using var doc = Manifest(a_s);
+		// (a mod whose files belong beside the game's program - SKSE, ENB - has a record of its own there, its files under Data included)
+		foreach (var other in Directory.Exists(a_s.GameDir) ? Directory.GetFiles(a_s.GameDir).Where(n => Path.GetFileName(n) is var name &&
+			         name.StartsWith("vortex.deployment.", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) : []) {
+			found.AddRange(Record(a_s, Manifest(other)).Where(r => r.Rel.StartsWith(@"Data\", StringComparison.OrdinalIgnoreCase)).Select(r => r with { Rel = r.Rel[5..] }));
+		}
+		found.AddRange(Record(a_s, Manifest(a_s)));
+		return found;
+	}
+
+	static List<(string Rel, string Own, DateTime? At)> Record(State a_s, JsonDocument? a_doc)
+	{
+		var found = new List<(string Rel, string Own, DateTime? At)>();
+		using var doc = a_doc;
 		if (doc == null) {
 			return found;
 		}

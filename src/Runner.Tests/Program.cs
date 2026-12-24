@@ -7685,7 +7685,7 @@ public static class Program
 		{
 			File.WriteAllLines(PluginsTxt, ["# made by Vortex", .. Plugins.Select(p => (p.On ? "*" : "") + p.Name)]);
 			Files.WriteAtomic(Path.Combine(Folder, "state.json"), new JsonObject {
-				["game"] = "skyrimse", ["gameDir"] = _f.Game, ["profile"] = Active, ["staging"] = _f.Mods, ["downloads"] = Path.Combine(_f.Root, "Downloads"), ["downloading"] = 0, ["pluginsTxt"] = PluginsTxt,
+				["speaks"] = Vortex.Speaks, ["game"] = "skyrimse", ["gameDir"] = _f.Game, ["profile"] = Active, ["staging"] = _f.Mods, ["downloads"] = Path.Combine(_f.Root, "Downloads"), ["downloading"] = 0, ["pluginsTxt"] = PluginsTxt,
 				["mods"] = new JsonArray([.. Mods.Select(m => (JsonNode)new JsonObject { ["id"] = m.Id, ["folder"] = m.Id, ["name"] = m.Id, ["on"] = m.On })]),
 				["tools"] = new JsonArray(new JsonObject { ["name"] = "The tool", ["path"] = ToolAt ?? Tool, ["args"] = ToolArgs }),
 			}.ToJsonString());
@@ -7754,8 +7754,7 @@ public static class Program
 				var there = Path.Combine(GameData, rel);
 				Directory.CreateDirectory(Path.GetDirectoryName(there)!);
 				File.Delete(there);
-				using var p = Process.Start(new ProcessStartInfo("cmd.exe", $"/d /c mklink /H \"{there}\" \"{Path.Combine(_f.Mods, id, rel)}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
-				p.WaitForExit();
+				Link(there, Path.Combine(_f.Mods, id, rel));
 			}
 			foreach (var gone in Plugins.Where(p => !File.Exists(Path.Combine(GameData, p.Name))).ToList()) {
 				Plugins.Remove(gone);
@@ -7766,6 +7765,12 @@ public static class Program
 			File.WriteAllText(Manifest, new JsonObject { ["version"] = 1, ["deploymentMethod"] = Method,
 				["files"] = new JsonArray([.. now.Select(n => (JsonNode)new JsonObject { ["relPath"] = n.Key, ["source"] = n.Value, ["target"] = "",
 					["time"] = new DateTimeOffset(File.GetLastWriteTimeUtc(Path.Combine(GameData, n.Key))).ToUnixTimeMilliseconds() })]) }.ToJsonString());
+		}
+
+		public void Link(string a_there, string a_own)
+		{
+			using var p = Process.Start(new ProcessStartInfo("cmd.exe", $"/d /c mklink /H \"{a_there}\" \"{a_own}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+			p.WaitForExit();
 		}
 
 		// one file under two names: what is written through one is read through the other
@@ -7983,6 +7988,32 @@ public static class Program
 	}
 
 	// a step that fails with Vortex, a deploy Vortex refuses, and a question of its own that waits: the run ends with its words, all put back
+	// SKSE and its like: Vortex deploys them beside the game's program, their files under Data included, and keeps a record of its own there.
+	// Such a file is that mod's like any other
+	static void T_AFileOfSkseInDataIsItsMods()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		var own = Path.Combine(f.Mods, "Base Mod", "Data", "Scripts", "Actor.pex");
+		var there = Path.Combine(v.GameData, "Scripts", "Actor.pex");
+		foreach (var p in new[] { own, there }) {
+			Directory.CreateDirectory(Path.GetDirectoryName(p)!);
+		}
+		File.WriteAllText(own, "SKSE's");
+		v.Link(there, own);
+		File.WriteAllText(Path.Combine(f.Game, "vortex.deployment.dinput.json"), new JsonObject { ["files"] = new JsonArray(
+			new JsonObject { ["relPath"] = @"Data\Scripts\Actor.pex", ["source"] = "Base Mod", ["target"] = "", ["time"] = new DateTimeOffset(File.GetLastWriteTimeUtc(own)).ToUnixTimeMilliseconds() },
+			new JsonObject { ["relPath"] = "skse64_loader.exe", ["source"] = "Base Mod", ["target"] = "" }) }.ToJsonString());
+		var vortex = Mo2Instance.Load(v.Exe, v.DataDir).Vortex!;
+		Equal(own, vortex.Winning(@"Scripts\Actor.pex"), "whose it is");
+		Equal(null, vortex.Winning("skse64_loader.exe"), "what stands beside the game is none of Data's");
+		vortex.Look();
+		File.Delete(there);
+		File.WriteAllText(there, "a tool's");
+		Equal(1, vortex.Collect(), "a tool that replaces it: the new one is collected");
+		Equal("SKSE's|SKSE's|a tool's", File.ReadAllText(there) + "|" + File.ReadAllText(own) + "|" + File.ReadAllText(Path.Combine(vortex.Overwrite, "Scripts", "Actor.pex")), "and SKSE's own is back in its place");
+	}
+
 	static void T_VortexsOwnQuestionIsWaitedFor()
 	{
 		using var f = new FakeMo2();
