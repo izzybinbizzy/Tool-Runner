@@ -817,6 +817,15 @@ public sealed class PandoraStep : IStep
 	// Pandora keeps the patches it is set to (each on or off, their order) in this file of the folder it builds into, and saves it
 	// once a build has finished (its source: OutputPaths, ModSettingsService.LoadAsync, LaunchElementViewModel). With no such
 	// file there it takes every patch in name order
+	// Pandora reads its settings beside the program it was started as (its ApplicationPaths). As a mod that is Data, which gets the overwrite
+	// folder's files; with Vortex, one that stands outside the mods is started where it stands
+	public static string SettingsOf(Mo2Instance a_mo2, string a_title)
+	{
+		var dir = a_mo2.Vortex != null && a_mo2.Executable(a_title)?.Binary is { Length: > 0 } exe ? Path.GetDirectoryName(Path.GetFullPath(exe))! : null;
+		return dir == null ? Path.Combine(a_mo2.OverwriteDir, "Settings.json") : !Files.IsUnder(dir, a_mo2.ModsDir) ? Path.Combine(dir, "Settings.json") :
+			Path.Combine([a_mo2.OverwriteDir, .. Path.GetRelativePath(a_mo2.ModsDir, dir).Split('\\').Skip(1), "Settings.json"]);
+	}
+
 	public static string Picks(string a_dir) => Path.Combine(a_dir, "Pandora_Engine", "ActiveMods.json");
 
 	// A run points Pandora at the step's folder, emptied first, so the patches the player set were never there: the newest of
@@ -861,13 +870,14 @@ public sealed class PandoraStep : IStep
 			a_ctx.Log.Detail($"Pandora: the patches it was set to, from {picksFrom}");
 		}
 		var t0 = DateTime.UtcNow;
-		var settings = Path.Combine(a_ctx.Mo2.OverwriteDir, "Settings.json");
+		var settings = SettingsOf(a_ctx.Mo2, a_s.Req("executable"));
 		var before = File.Exists(settings) ? Files.ReadShared(settings) : null;
 		JsonObject conf;
 		try {
 			conf = before == null ? [] : JsonNode.Parse(Files.DecodeText(before), documentOptions: JsonRead.Plain) as JsonObject ?? [];
 		} catch (JsonException) {
-			throw new StepFailedException("Pandora's Settings.json in Mod Organizer's overwrite folder does not read - fix or move it first");
+			throw new StepFailedException(a_ctx.Mo2.Vortex != null ? $"Pandora's settings file does not read ({settings}) - fix or move it first" :
+				"Pandora's Settings.json in Mod Organizer's overwrite folder does not read - fix or move it first");
 		}
 		var games = conf["games"] as JsonObject ?? (JsonObject)(conf["games"] = new JsonObject());
 		var game = games["SkyrimSE"] as JsonObject ?? (JsonObject)(games["SkyrimSE"] = new JsonObject());
@@ -876,6 +886,7 @@ public sealed class PandoraStep : IStep
 		var stray = Path.Combine(a_ctx.Mo2.OverwriteDir, "Engine.log");
 		StepKit.KeepFile(a_ctx, settings);
 		try {
+			Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
 			Files.WriteAtomic(settings, conf.ToJsonString(JsonWrite.Indented));
 			using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], a_s.List("disable_during"), "Pandora", a_ctx.Cancel)) {
 				try {

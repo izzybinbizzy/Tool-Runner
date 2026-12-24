@@ -148,6 +148,21 @@ public sealed partial class Vortex
 		return (v, v.Ini);
 	}
 
+	// A tool installed as a mod stands twice: in its mod, where its settings are looked for, and in Data, where Vortex deployed it. It is
+	// listed by its mod and started from Data, as Mod Organizer shows it to itself: some tools find the game's folder, their settings and
+	// their output by the place they were started from (Nemesis, Pandora)
+	static string OfItsMod(State a_s, string a_file) => Files.IsUnder(a_file, DataOf(a_s)) ? Deployed(a_s).GetValueOrDefault(Path.GetRelativePath(DataOf(a_s), a_file), a_file) : a_file;
+
+	public string Started(string a_file)
+	{
+		var s = Read();
+		if (!Files.IsUnder(a_file, s.Staging) || Path.GetRelativePath(s.Staging, a_file).Split('\\', 2) is not [_, var rel]) {
+			return a_file;
+		}
+		var there = Path.Combine(DataOf(s), rel);
+		return File.Exists(there) && Deployed(s).TryGetValue(rel, out var own) && Files.SamePath(own, a_file) ? there : a_file;
+	}
+
 	void WriteIni(State a_s)
 	{
 		static string P(string a_path) => a_path.Replace('\\', '/');
@@ -161,7 +176,7 @@ public sealed partial class Vortex
 		var have = listed.Where(kv => kv.Key.EndsWith(@"\binary", StringComparison.Ordinal)).Select(kv => kv.Value).ToList();
 		var titles = listed.Where(kv => kv.Key.EndsWith(@"\title", StringComparison.Ordinal)).DistinctBy(kv => kv.Value, StringComparer.OrdinalIgnoreCase)
 			.ToDictionary(kv => kv.Value, kv => kv.Key[..^@"\title".Length], StringComparer.OrdinalIgnoreCase);
-		foreach (var t in a_s.Tools.Prepend(new Tool("SKSE", Path.Combine(a_s.GameDir, "skse64_loader.exe"), ""))
+		foreach (var t in a_s.Tools.Select(t => t with { Path = OfItsMod(a_s, t.Path) }).Prepend(new Tool("SKSE", Path.Combine(a_s.GameDir, "skse64_loader.exe"), ""))
 			         .Where(t => File.Exists(t.Path) && !have.Any(h => Files.SamePath(h, t.Path)))) {
 			// (a tool moved to a new folder keeps its name on Vortex's dashboard, and its entry here takes the new place)
 			text = titles.TryGetValue(t.Name, out var at1) ? ToolFinder.WithPath(text, at1, t.Path) : ToolFinder.WithExecutable(text, t.Name, t.Path, t.Args);

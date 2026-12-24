@@ -1167,7 +1167,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		a_ct.ThrowIfCancellationRequested();
 		var args = string.IsNullOrEmpty(a_args) ? entry.Arguments : a_args;
-		var pid = Launch(Quote(entry.Binary) + (args == "" ? "" : " " + args), entry.WorkingDirectory == "" ? Path.GetDirectoryName(entry.Binary)! : entry.WorkingDirectory);
+		var program = Mo2.Vortex!.Started(entry.Binary);
+		var own = Path.GetDirectoryName(entry.Binary)!;
+		var pid = Launch(Quote(program) + (args == "" ? "" : " " + args), entry.WorkingDirectory == "" || Files.SamePath(entry.WorkingDirectory, own) ? Path.GetDirectoryName(program)! : entry.WorkingDirectory);
 		Ours(pid);
 		var starter = pid;
 		if (!Path.GetFileName(entry.Binary).Equals(a_image, StringComparison.OrdinalIgnoreCase)) {
