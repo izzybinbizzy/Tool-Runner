@@ -100,6 +100,19 @@ public static partial class Files
 		return got == buf.Length ? buf : buf[..got];
 	}
 
+	// ... one a run stands on (the setup, the mod and plugin lists, the run's record, what it keeps of the player's files): another
+	// program that has it to itself for a moment is waited for, as for a write. (Not for a tool's log: the look at that comes again anyway)
+	public static byte[] ReadPatiently(string a_path)
+	{
+		for (var i = 0; ; ++i) {
+			try {
+				return ReadShared(a_path);
+			} catch (IOException e) when (i < Again.Length && (e.HResult & 0xFFFF) is 32 or 33) {
+				Thread.Sleep(Again[i]);
+			}
+		}
+	}
+
 	// What a power cut or a full disk left of a text file: as long as it was and holding zeros, whole or from some point on, or nothing at
 	// all. Null: it is not damaged that way. (UTF-16 has zeros of its own, and its mark says so)
 	public static string? Damage(byte[] a_bytes) =>
@@ -208,16 +221,24 @@ public static partial class Files
 	// a text's bytes for a file, with the mark its encoding writes (UTF-16 and UTF-8-with-mark files keep theirs)
 	public static byte[] EncodeText(string a_text, Encoding a_encoding) => [.. a_encoding.GetPreamble(), .. a_encoding.GetBytes(a_text)];
 
-	public static void Move(string a_src, string a_dst, bool a_overwrite = false) => Retry(() => Over(a_dst, a_overwrite, () => {
-		if (IsFileLink(a_src) && (a_overwrite || !File.Exists(a_dst))) {
-			LinkMoved(a_src, a_dst);
-			return;
+	public static void Move(string a_src, string a_dst, bool a_overwrite = false)
+	{
+		bool Named(Exception a_e) => a_e.Message.Contains(Path.GetFileName(a_src), StringComparison.OrdinalIgnoreCase) || a_e.Message.Contains(Path.GetFileName(a_dst), StringComparison.OrdinalIgnoreCase);
+		try {
+			Retry(() => Over(a_dst, a_overwrite, () => {
+				if (IsFileLink(a_src) && (a_overwrite || !File.Exists(a_dst))) {
+					LinkMoved(a_src, a_dst);
+				} else if (!MovedInPlace(a_src, a_dst, a_overwrite)) {
+					CopiedOver(a_src, a_dst, a_overwrite);
+				}
+			}));
+		} catch (IOException e) when (e.GetType() == typeof(IOException) && !Named(e)) {
+			// (.NET's error of a refused rename names no file: "close what holds it" helped nobody)
+			throw new IOException($"{e.Message} ({a_src})", e.HResult);
+		} catch (UnauthorizedAccessException e) when (!Named(e)) {
+			throw new UnauthorizedAccessException($"{e.Message} ({a_src})", e);
 		}
-		if (MovedInPlace(a_src, a_dst, a_overwrite)) {
-			return;
-		}
-		CopiedOver(a_src, a_dst, a_overwrite);
-	}));
+	}
 
 	// What a file is called on another drive for as long as it is not whole there. By itself Windows writes it under its own name from the
 	// first byte: a move cut off in the middle (a crash, a power cut, a full disk) left the stump of a file in the run's backup

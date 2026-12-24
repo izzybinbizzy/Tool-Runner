@@ -172,7 +172,7 @@ public sealed partial class Mo2Instance
 		if (ini == null) {
 			throw new FileNotFoundException("No ModOrganizer.ini beside Mod Organizer or in the instance folder - pick the instance folder in the setup");
 		}
-		var bytes = Files.ReadShared(ini);
+		var bytes = Files.ReadPatiently(ini);
 		if (Files.Damage(bytes) is { } how) {
 			throw new IOException(DamagedText(ini, how));
 		}
@@ -189,7 +189,7 @@ public sealed partial class Mo2Instance
 	public IEnumerable<string> DamagedLists(string a_profile)
 	{
 		foreach (var file in s_lists.Select(n => Path.Combine(ProfileDir(a_profile), n)).Where(File.Exists)) {
-			if (Files.Damage(Files.ReadShared(file)) is { } how) {
+			if (Files.Damage(Files.ReadPatiently(file)) is { } how) {
 				yield return DamagedText(file, how);
 			}
 		}

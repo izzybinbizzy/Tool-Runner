@@ -2395,6 +2395,65 @@ public static partial class Program
 
 	// A power cut leaves files as long as they were with nothing but zeros in them, or cut off. Of Mod Organizer's own: no run
 	// starts over one, and what is wrong is said
+	static void T_AFileThatWillNotMoveIsNamed()
+	{
+		using var f = new FakeMo2();
+		var (from, to) = (Path.Combine(f.Root, "held one.txt"), Path.Combine(f.Root, "there.txt"));
+		File.WriteAllText(from, "x");
+		using (new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.None)) {
+			try {
+				Files.Move(from, to);
+				Check(false, "a file held by another moved");
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				Check(e.Message.Contains("held one.txt", StringComparison.Ordinal), "it says which: " + e.Message);
+			}
+		}
+		Check(File.ReadAllText(from) == "x" && !File.Exists(to), "and the file is where it was");
+	}
+
+	// an antivirus program or a cloud drive's sync has a file to itself for a moment, just as the run reads it: waited for, as a write is
+	static void T_AFileReadWhileAnotherHasItToItselfIsWaitedFor()
+	{
+		foreach (var name in new[] { "setup", "ModOrganizer.ini", "modlist.txt", "plugins.txt", "loadorder.txt" }) {
+			using var f = new FakeMo2();
+			StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp")));
+			f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+			var file = name == "setup" ? f.SetupFile : Path.Combine(name == "ModOrganizer.ini" ? f.Instance : f.ProfileDir, name);
+			var hold = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+			var gone = Task.Run(() => {
+				Thread.Sleep(700);
+				hold.Dispose();
+			});
+			var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+			gone.Wait();
+			Check(r.State == RunState.Finished, $"{name}: {r.Verdict}");
+		}
+	}
+
+	// (found with -fuzz on real Windows: each place that opened such a path ended with an ArgumentException nobody caught)
+	static void T_ASetupWithANullCharacterIsNoSetup()
+	{
+		foreach (var where in new[] { "profile", "backups", "deeper", "name of a value" }) {
+			using var f = new FakeMo2();
+			f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = where == "deeper" ? "Output\0A" : "Output A" }));
+			var root = JsonNode.Parse(File.ReadAllText(f.SetupFile))!.AsObject();
+			if (where == "profile") {
+				root["mo2"]!["profile"] = "\0Test";
+			} else if (where == "backups") {
+				root["backups"] = "C:\\Back\0ups";
+			} else if (where == "name of a value") {
+				root["a\0b"] = 1;
+			}
+			File.WriteAllText(f.SetupFile, root.ToJsonString());
+			var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+			Check(r.State == RunState.Failed && r.Verdict.Contains("null character", StringComparison.Ordinal), $"{where}: refused with a word: {r.Verdict}");
+		}
+		// a folder that is only called so is a folder like any other
+		using var g = new FakeMo2();
+		g.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "x\\u0000" }));
+		Check(Setup.Load(g.SetupFile).EnabledSteps.Count == 1, "a backslash and u0000 is no null character");
+	}
+
 	static void T_AFileThePowerCutEmptiedStopsAStart()
 	{
 		foreach (var name in new[] { "ModOrganizer.ini", "modlist.txt", "plugins.txt", "loadorder.txt" }) {

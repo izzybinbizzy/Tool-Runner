@@ -13,7 +13,9 @@ namespace ToolRunner.Tests;
 // is told once, with the smallest input found for it. (Not one of the offline tests: they hold the faults it found)
 public static partial class Program
 {
-	static bool HasWords(Exception a_e) => a_e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or StepFailedException or Mo2BusyException or KeyNotFoundException { Message: ['n', 'o', 't', ' ', 'i', 'n', ..] };
+	static bool HasWords(Exception a_e) => a_e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or StepFailedException or Mo2BusyException
+		// (Profile's own two refusals, not a dictionary's)
+		or KeyNotFoundException && (a_e is not KeyNotFoundException || a_e.Message.StartsWith("not in the mod list", StringComparison.Ordinal) || a_e.Message.Contains("fixed entries", StringComparison.Ordinal));
 
 	static int Fuzz(double a_seconds, int a_seed)
 	{

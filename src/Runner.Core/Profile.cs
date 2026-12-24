@@ -41,7 +41,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	{
 		byte[] raw;
 		try {
-			raw = Files.ReadShared(a_path);
+			raw = Files.ReadPatiently(a_path);
 		} catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) {
 			// (said as what it is: the profile was renamed or deleted, or the setup names none)
 			throw new FileNotFoundException(string.IsNullOrWhiteSpace(Name) ? "the MO2 profile is not set" : $"Mod Organizer has no profile \"{Name}\"", a_path, e);
@@ -205,7 +205,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		}
 		Dictionary<string, char>? read;
 		try {
-			read = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, char>>(Files.ReadShared(OursFile));
+			read = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, char>>(Files.ReadPatiently(OursFile));
 		} catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) {
 			return false;
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) {
@@ -256,7 +256,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		// opened, never first asked whether it is there: a look that cannot see the file answers "not there" as an absent one does
 		SwitchRecord? rec;
 		try {
-			rec = System.Text.Json.JsonSerializer.Deserialize<SwitchRecord>(Files.ReadShared(file));
+			rec = System.Text.Json.JsonSerializer.Deserialize<SwitchRecord>(Files.ReadPatiently(file));
 		} catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) {
 			return;
 		}
@@ -268,7 +268,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		};
 		if (rec.Mods.Count > 0) {
 			var said = rec.Mods.All(p => _ours.TryGetValue(p.Key, out var o) && o == p.Value.To);
-			var print = ListPrint(Files.ReadShared(ModList));
+			var print = ListPrint(Files.ReadPatiently(ModList));
 			var written = said || (print == rec.After && File.GetLastWriteTimeUtc(ModList) <= rec.At + s_ownWrite);
 			foreach (var (m, s) in rec.Mods) {
 				if (written || s.Written) {
@@ -432,7 +432,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 					}
 				}
 				_switch.At = DateTime.UtcNow;
-				_switch.Before = ListPrint(Files.ReadShared(ModList));
+				_switch.Before = ListPrint(Files.ReadPatiently(ModList));
 				_switch.After = ListPrint(after);
 				// an earlier switch whose expectation did not save stays on record (marked written) beside this one
 				var earlier = _switch.Mods.Where(p => p.Value.Written && !changed.ContainsKey(p.Key)).ToList();
@@ -615,7 +615,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		foreach (var f in s_needed) {
 			var p = Path.Combine(Dir, f);
 			// (one that is there and holds zeros is as good as gone: what a power cut leaves of it)
-			var there = File.Exists(p) ? Files.ReadShared(p) : null;
+			var there = File.Exists(p) ? Files.ReadPatiently(p) : null;
 			var damage = there == null ? null : Files.Damage(there);
 			if ((there == null || damage != null) && (_whole.TryGetValue(f, out var was) || a_else?.TryGetValue(f, out was) == true) && Files.Damage(was!) == null) {
 				Files.WriteAtomic(p, was!);
@@ -632,7 +632,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		foreach (var f in OrderFiles) {
 			var p = Path.Combine(Dir, f);
 			if (File.Exists(p)) {
-				snap[f] = Files.ReadShared(p);
+				snap[f] = Files.ReadPatiently(p);
 			}
 		}
 		return snap;
@@ -661,7 +661,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 				bytes = KeepPlugins(f, data, newPlugins);
 			}
 			var p = Path.Combine(Dir, f);
-			if (!File.Exists(p) || !Files.ReadShared(p).AsSpan().SequenceEqual(bytes)) {
+			if (!File.Exists(p) || !Files.ReadPatiently(p).AsSpan().SequenceEqual(bytes)) {
 				Files.WriteAtomic(p, bytes);
 			}
 		}
@@ -778,7 +778,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	// writes loadorder.txt as UTF-8). Read and written as UTF-8, a plugin name with an accent in plugins.txt came back as a line
 	// that names no file: Mod Organizer dropped it and listed the real plugin as new - unticked, at the end of the load order -
 	// after a run that said it had put everything back. A file that carries a mark of its own is read by that mark.
-	static (List<string> Lines, string Nl, Encoding How) ReadPluginFile(string a_path) => DecodePluginFile(Path.GetFileName(a_path), Files.ReadShared(a_path));
+	static (List<string> Lines, string Nl, Encoding How) ReadPluginFile(string a_path) => DecodePluginFile(Path.GetFileName(a_path), Files.ReadPatiently(a_path));
 
 	// One reading of a plugin list's bytes, the file's own or a snapshot's: a plugins.txt with no mark is in the PC's own code
 	// page (as Mod Organizer writes it), any other by its mark or as UTF-8

@@ -219,7 +219,7 @@ public static class StepKit
 		if (!File.Exists(a_k.Path)) {
 			return;
 		}
-		var now = Files.ReadShared(a_k.Path);
+		var now = Files.ReadPatiently(a_k.Path);
 		if (a_old != null && now.AsSpan().SequenceEqual(a_old)) {
 			return;
 		}
@@ -235,7 +235,7 @@ public static class StepKit
 	{
 		// One that still stands as it was is not written again. A file that could not be changed because a program holds it can not
 		// be written now either: a step that would have gone on without the change failed on "could not be put back"
-		if (!File.Exists(a_k.Path) || !Files.ReadShared(a_k.Path).AsSpan().SequenceEqual(a_old)) {
+		if (!File.Exists(a_k.Path) || !Files.ReadPatiently(a_k.Path).AsSpan().SequenceEqual(a_old)) {
 			Files.WriteAtomic(a_k.Path, a_old);
 		}
 		var time = File.GetLastWriteTimeUtc(a_k.Backup!);
@@ -270,7 +270,7 @@ public static class StepKit
 					a_ctx.Log.Warn($"{k.Path} is left as it is: its old copy is no longer in the backup ({k.Backup})");
 					continue;
 				} else {
-					var old = File.ReadAllBytes(k.Backup);
+					var old = Files.ReadPatiently(k.Backup);
 					KeepWhatStands(a_ctx, k, old);
 					AsKept(k, old);
 				}

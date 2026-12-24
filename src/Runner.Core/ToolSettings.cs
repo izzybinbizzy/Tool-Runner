@@ -1119,7 +1119,7 @@ public static partial class ToolSettings
 		foreach (var f in l.Files) {
 			StepKit.KeepFile(a_ctx, f.Live);
 			Directory.CreateDirectory(Path.GetDirectoryName(f.Live)!);
-			Files.WriteAtomic(f.Live, File.ReadAllBytes(Path.Combine(dir, f.Stored)));
+			Files.WriteAtomic(f.Live, Files.ReadPatiently(Path.Combine(dir, f.Stored)));
 		}
 		a_ctx.Log.Detail($"{l.Tool}: its learned settings in place ({l.Files.Count} file(s), learned {l.At.ToLocalTime().ToString("MMM d HH:mm", InvariantCulture)})");
 		return l.Files.Select(f => f.Live).ToList();

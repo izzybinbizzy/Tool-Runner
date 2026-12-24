@@ -154,7 +154,7 @@ public static class RunUndo
 				f.Attributes &= ~Marks;
 			}
 		}
-		ZipFile.ExtractToDirectory(zip, into, true);
+		Files.Retry(() => ZipFile.ExtractToDirectory(zip, into, true));
 		// each file's exact time, where its entry carries one (a zip packed before it carries none: its two-second time stays)
 		using (var z = ZipFile.OpenRead(zip)) {
 			var root = Path.GetFullPath(into).TrimEnd('\\') + "\\";

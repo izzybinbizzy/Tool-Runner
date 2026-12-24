@@ -64,6 +64,9 @@ public static partial class Program
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "LivePatcher") {
 			return LivePatcher(a_args);
 		}
+		if (a_args is ["-chaos", var times, var longest]) {
+			return Chaos(int.Parse(times, System.Globalization.CultureInfo.InvariantCulture), int.Parse(longest, System.Globalization.CultureInfo.InvariantCulture));
+		}
 		if (a_args is ["-full", var disk, var small, var least, var most, var by]) {
 			return (disk == "undo" ? UndoOnAFullDisk : disk == "settings" ? SettingsOnAFullDisk : disk == "backups" ? BackupsOnAFullDisk : disk == "unplug" ? DriveUnplugged : (Func<string, int, int, int, int>)DiskFull)(small, int.Parse(least, System.Globalization.CultureInfo.InvariantCulture), int.Parse(most, System.Globalization.CultureInfo.InvariantCulture), int.Parse(by, System.Globalization.CultureInfo.InvariantCulture));
 		}
@@ -115,7 +118,13 @@ public static partial class Program
 		DiskForecast.Real = DiskForecast.Real with { Free = _ => 1L << 50 };
 		SystemChecks.SteamRunning = () => false;
 		if (a_args is [CutOffWord, var what, var setupFile, var dataDir]) {
-			return CutOffChild(what, setupFile, dataDir);
+			// (an error out of it is told and ends it: left to Windows, or to Wine's debugger, the dead process stays and is waited for)
+			try {
+				return CutOffChild(what, setupFile, dataDir);
+			} catch (Exception e) {
+				Console.WriteLine("THREW " + e);
+				return 4;
+			}
 		}
 		// nor this PC's own data: the tests' data folder stands beside them before anything asks for one, so an app-data
 		// folder this PC chose for every copy of the program is never taken for theirs

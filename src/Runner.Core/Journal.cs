@@ -281,7 +281,7 @@ public sealed class Journal
 
 	public static Journal Load(string a_folder)
 	{
-		var j = JsonSerializer.Deserialize<Journal>(Files.ReadShared(Path.Combine(a_folder, "journal.json")), Options) ??
+		var j = JsonSerializer.Deserialize<Journal>(Files.ReadPatiently(Path.Combine(a_folder, "journal.json")), Options) ??
 		        throw new InvalidDataException("empty run record in " + a_folder);
 		j.Folder = a_folder;
 		return j;
@@ -302,7 +302,7 @@ public sealed class Journal
 		var d = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
 		if (Directory.Exists(SnapshotDir)) {
 			foreach (var f in Directory.GetFiles(SnapshotDir)) {
-				d[Path.GetFileName(f)] = System.IO.File.ReadAllBytes(f);
+				d[Path.GetFileName(f)] = Files.ReadPatiently(f);
 			}
 		}
 		return d;

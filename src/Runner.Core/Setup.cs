@@ -191,7 +191,7 @@ public sealed class Setup
 
 	public static bool IsStore(string a_file) => StoreNames.Contains(Path.GetFileName(a_file), StringComparer.OrdinalIgnoreCase);
 
-	public static Setup Load(string a_file) => FromText(Files.ReadSharedText(a_file), a_file);
+	public static Setup Load(string a_file) => FromText(Files.DecodeText(Files.ReadPatiently(a_file)), a_file);
 
 	// The file's text as this setup was read from it, or last written to it (null: neither)
 	public string? OnFile { get; set; }
@@ -223,8 +223,19 @@ public sealed class Setup
 	{
 		var node = JsonNode.Parse(a_text, documentOptions: ReadOptions) as JsonObject ??
 		           throw new InvalidDataException("not a setup file (no JSON object): " + a_file);
+		// (no path, name or command of Windows' can hold one: each place that opened such a path ended with an error of its own)
+		if (HoldsNull(node)) {
+			throw new InvalidDataException("not a setup file (a text in it holds a null character, as damage leaves one): " + a_file);
+		}
 		return new Setup { File = a_file, Root = node, OnFile = a_text };
 	}
+
+	static bool HoldsNull(JsonNode? a_node) => a_node switch {
+		JsonObject o => o.Any(p => p.Key.Contains('\0', StringComparison.Ordinal) || HoldsNull(p.Value)),
+		JsonArray a => a.Any(HoldsNull),
+		JsonValue v => v.TryGetValue<string>(out var text) && text.Contains('\0', StringComparison.Ordinal),
+		_ => false,
+	};
 
 	public static Setup FromJson(JsonObject a_root, string a_file = "") => new() { Root = a_root, File = a_file };
 

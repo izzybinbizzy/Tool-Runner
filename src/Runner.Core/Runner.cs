@@ -1662,7 +1662,7 @@ public static class Runner
 		// opened, never first asked whether it is there: a look that cannot see the file (no access, a disk error) answers
 		// "not there" just as an absent one does. Only a file or folder that is truly not there is none
 		try {
-			inFile = System.Text.Json.JsonSerializer.Deserialize<TheirsKept>(Files.ReadSharedText(file)) ?? throw new System.Text.Json.JsonException("it holds nothing");
+			inFile = System.Text.Json.JsonSerializer.Deserialize<TheirsKept>(Files.DecodeText(Files.ReadPatiently(file))) ?? throw new System.Text.Json.JsonException("it holds nothing");
 		} catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) {
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) {
 			throw new IOException($"the file that keeps what was changed in Mod Organizer during the run ({file}) could not be read ({e.Message}) - " +
@@ -2224,7 +2224,7 @@ public static class Runner
 			var inPlace = RunUndo.FirstStates(a_j.Kept.Where(k => k.Settled), a_j.Parked);
 			foreach (var k in inPlace) {
 				if (k.Backup != null && File.Exists(k.Backup)) {
-					StepKit.AsKept(k, File.ReadAllBytes(k.Backup));
+					StepKit.AsKept(k, Files.ReadPatiently(k.Backup));
 					log.Detail($"{Path.GetFileName(k.Path)}: back as it was before this run");
 				} else if (k.Backup == null && File.Exists(k.Path)) {
 					// a file this run made new, straight into a mod that holds other things: only that file goes - set aside in the

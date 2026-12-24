@@ -226,6 +226,72 @@ public static partial class Program
 		return Told(said, wrong);
 	}
 
+	// What an antivirus program, a cloud drive's sync and an indexer do to every file that was just written: open it for a moment, with
+	// nobody else let in. "-chaos <times> <the longest hold, in thousandths>": runs, undos and put-backs while four of them are at it
+	static int Chaos(int a_times, int a_longest)
+	{
+		var (wrong, said) = (0, new SortedDictionary<string, int>(StringComparer.Ordinal));
+		Runner.LockScope = " chaos " + Environment.ProcessId;
+		using (var f = CutOffSetup()) {
+			s_cutOld = CutOffFiles(f);
+			Equal(RunState.Finished, Apart(f, "run").Outcome.State, "undisturbed");
+			s_cutNew = CutOffFiles(f);
+		}
+		for (var n = 0; n < a_times; ++n) {
+			var f = CutOffSetup();
+			var order = CutOffOrder(f);
+			using var over = new CancellationTokenSource();
+			long held = 0;
+			var grabs = Enumerable.Range(0, 4).Select(k => Task.Run(() => {
+				var any = new Random(n * 10 + k);
+				while (!over.IsCancellationRequested) {
+					try {
+						string[] where = [f.ProfileDir, f.Mods, f.Data, f.Backups];
+						var files = where.Where(Directory.Exists).SelectMany(d => Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories)).ToList();
+						// (what was written last is looked at first, as those programs do)
+						var file = files.OrderByDescending(x => File.GetLastWriteTimeUtc(x)).Skip(any.Next(Math.Min(files.Count, 12))).First();
+						using var hold = new FileStream(file, FileMode.Open, FileAccess.Read, any.Next(3) == 0 ? FileShare.Read : FileShare.None);
+						Interlocked.Increment(ref held);
+						Thread.Sleep(any.Next(1, a_longest));
+					} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) {
+					}
+				}
+			})).ToArray();
+			try {
+				var (r, printed) = Apart(f, "run");
+				var words = r.State + (r.State == RunState.Finished ? "" : ": " + System.Text.RegularExpressions.Regex.Replace(r.Verdict, "'[^']*'|[A-Z]:.*", "...") is var v && v.Length > 150 ? v[..150] : r.State + ": " + r.Verdict.Split(':')[0]);
+				Equal("", printed, "the run comes to its own end");
+				var last = Journal.All(Runner.RunsDir(f.Data)).FirstOrDefault();
+				if (last?.Unfinished == true) {
+					var (back, _) = Apart(f, "restore");
+					words += "; put back meanwhile: " + back.State;
+				} else if (last?.State == RunState.Finished && n % 2 == 0) {
+					var (back, _) = Apart(f, "undo");
+					words += "; undone meanwhile: " + back.State;
+				}
+				over.Cancel();
+				Task.WaitAll(grabs);
+				if ((last = Journal.All(Runner.RunsDir(f.Data)).FirstOrDefault())?.Unfinished == true || last is { Undoing: true }) {
+					var (back, _) = Apart(f, last.Undoing ? "undo" : "restore");
+					words += "; then: " + back.State;
+					Check(back.State == RunState.Restored, "put right once it is quiet: " + back.Verdict);
+				}
+				last = Journal.All(Runner.RunsDir(f.Data)).FirstOrDefault();
+				CutOffWhole(f, order, "chaos " + n, last?.Undone == true, last == null ? [] : last.State == RunState.Finished ? null : [.. last.Steps.Where(x => x.State == StepState.Done).Select(x => CutOffMods[x.Key]).Concat(last.Parked.Where(p => p.Replaced).Select(p => p.Mod))]);
+				said[words] = said.GetValueOrDefault(words) + 1;
+			} catch (InvalidOperationException e) {
+				++wrong;
+				Console.WriteLine($"  WRONG at {n}: {e.Message}");
+			} finally {
+				over.Cancel();
+				Task.WaitAll(grabs);
+				f.Dispose();
+			}
+			said["(files held)"] = said.GetValueOrDefault("(files held)") + (int)held;
+		}
+		return Told(said, wrong);
+	}
+
 	static int Told(SortedDictionary<string, int> a_said, int a_wrong)
 	{
 		foreach (var (words, times) in a_said) {
