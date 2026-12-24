@@ -4434,6 +4434,17 @@ public static partial class Program
 		Check(File.Exists(Path.Combine(f.Mods, "Output A", "new.txt")), "the running step finished");
 	}
 
+	// a fault of the program itself: the run says so in words, and its log holds where it came from, as the words promise
+	static void T_AnUnexpectedErrorIsWholeInTheLog()
+	{
+		using var f = new FakeMo2();
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => _ = Array.Empty<int>().First()));
+		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Check(r.Verdict.Contains("the run's detailed log has more", StringComparison.Ordinal), "said: " + r.Verdict);
+		Equal(1, File.ReadAllText(Path.Combine(r.Folder!, "log.txt")).Split(nameof(T_AnUnexpectedErrorIsWholeInTheLog)).Length - 1, "the log names where it came from, once");
+	}
+
 	static void T_StopNowIsSafe()
 	{
 		using var f = new FakeMo2();

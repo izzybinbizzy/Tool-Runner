@@ -539,7 +539,7 @@ public static class Runner
 					try {
 						control.Close();
 					} catch (Exception e) when (e is not OperationCanceledException) {
-						log.Warn("Mod Organizer could not be closed after the final save failed: " + Plain(e));
+						log.Warn("Mod Organizer could not be closed after the final save failed: " + Plain(e, log));
 					}
 					SaySummary(ctx);
 					log.Simple("Done, except the final save: " + journal.Verdict, Level.Error);
@@ -566,7 +566,7 @@ public static class Runner
 				} catch (OperationCanceledException) {
 					log.Warn($"{a_what}: left out, Stop was pressed");
 				} catch (Exception e) {
-					log.Warn($"{a_what} did not work: {Plain(e)}");
+					log.Warn($"{a_what} did not work: {Plain(e, log)}");
 					journal.Notes.Add($"{a_what} did not work: {Plain(e)}");
 				}
 			}
@@ -624,7 +624,7 @@ public static class Runner
 			// nothing was switched yet: the run stops with the profile untouched (a Stop pressed this early reads as stopped)
 			var state = commands.Stopped ? RunState.Stopped : RunState.Failed;
 			journal.State = state;
-			var why = commands.Stopped ? "Stop was pressed" : Plain(e);
+			var why = commands.Stopped ? "Stop was pressed" : Plain(e, log);
 			journal.Verdict = "stopped before anything was changed: " + why;
 			// an output mod made a moment ago is still empty: out of the mod list again (Mod Organizer is closed by now) - and
 			// one that was there already, and only got its line, loses that line again
@@ -657,7 +657,7 @@ public static class Runner
 			return new RunOutcome(state, journal.Verdict, journal.Folder);
 		} catch (Exception e) when (finished) {
 			// after the put-back of a finished run (the final save's own ending, a record the disk refused): the run stays finished
-			log.Warn("after the run had finished: " + Plain(e));
+			log.Warn("after the run had finished: " + Plain(e, log));
 			journal.Notes.Add("after the run had finished: " + Plain(e));
 			if (journal.State == RunState.Finished && journal.Verdict == "") {
 				journal.Verdict = RunSummary.Finished(todo.Count, total.Elapsed);
@@ -666,7 +666,7 @@ public static class Runner
 			journal.TrySave();
 			return new RunOutcome(journal.State, journal.Verdict, journal.Folder);
 		} catch (Exception e) {
-			log.Error("the run stopped: " + Plain(e));
+			log.Error("the run stopped: " + Plain(e, log));
 			// (a Stop is its own reason: with the exception's words for one, "stopped on request", the verdict said neither that
 			// the profile is back nor where to carry on)
 			return commands.Stopped ? Finish(ctx, snap0, RunState.Stopped) : Finish(ctx, snap0, RunState.Failed, Plain(e));
@@ -690,7 +690,7 @@ public static class Runner
 						try {
 							Hook(ctx, cmd, "after the run", CancellationToken.None);
 						} catch (Exception e) when (e is not OutOfMemoryException) {
-							log.Warn("the command after the run did not work: " + Plain(e));
+							log.Warn("the command after the run did not work: " + Plain(e, log));
 						}
 						journal.CommandsOwed.Remove(cmd);
 					}
@@ -755,11 +755,23 @@ public static class Runner
 
 	// an error in words for the player. The engine's own (a step that failed, Mod Organizer busy) and Windows' own about a file
 	// read as they are; anything else is a fault of the program, said as one - its type helps a bug report, the log has the rest
+	// a_log: where that rest goes, the lines of the program it came from
+	public static string Plain(Exception a_e, RunLog a_log)
+	{
+		var said = Plain(a_e);
+		if (said.EndsWith(MoreInTheLog, StringComparison.Ordinal)) {
+			a_log.Detail(a_e.ToString());
+		}
+		return said;
+	}
+
+	const string MoreInTheLog = " - the run's detailed log has more";
+
 	public static string Plain(Exception a_e) => a_e switch {
 		OperationCanceledException => "stopped on request",
 		StepFailedException or Mo2BusyException or IOException or UnauthorizedAccessException => a_e.Message,
 		_ when ThrownHere(a_e) => a_e.Message,
-		_ => $"something unexpected went wrong ({a_e.GetType().Name}: {a_e.Message}) - the run's detailed log has more",
+		_ => $"something unexpected went wrong ({a_e.GetType().Name}: {a_e.Message}){MoreInTheLog}",
 	};
 
 	// thrown by the engine's own code, so worded by it for the player ("Windows could not start ...", "not in the mod list: ...");
@@ -788,7 +800,7 @@ public static class Runner
 			a_work();
 		} catch (Exception e) when (r != null) {
 			r.State = e is OperationCanceledException ? StepState.Stopped : StepState.Failed;
-			r.Note = Plain(e);
+			r.Note = Plain(e, a_ctx.Log);
 			r.Ended = DateTime.Now;
 			r.Activity = "";
 			a_ctx.Journal.TrySave();
@@ -1179,7 +1191,7 @@ public static class Runner
 			try {
 				ToolSettings.CheckValues(a_ctx, a_s.Key, ranFrom);
 			} catch (Exception e) when (e is not OperationCanceledException) {
-				a_ctx.Log.Warn("the values the tool ran with could not be compared with the learned ones: " + Plain(e));
+				a_ctx.Log.Warn("the values the tool ran with could not be compared with the learned ones: " + Plain(e, a_ctx.Log));
 			}
 			StepKit.CloseTool(a_ctx, new StepSettings(a_s.Settings).Str("image"));
 			foreach (var live in learned) {
@@ -1194,7 +1206,7 @@ public static class Runner
 		} catch (Exception e) {
 			var stopped = e is OperationCanceledException;
 			r.State = stopped ? StepState.Stopped : StepState.Failed;
-			r.Note = Plain(e);
+			r.Note = Plain(e, a_ctx.Log);
 			r.Ended = DateTime.Now;
 			r.Activity = "";
 			Crdw.StepEnded(a_ctx, false, Crdw.Writes(a_s.Key));
@@ -1455,7 +1467,7 @@ public static class Runner
 			j.State = RunState.Failed;
 			j.NeedsRestore = true;
 			j.UnansweredStartAt = a_ctx.Control.UnansweredSince;
-			j.Verdict = $"the profile could NOT be put back ({Plain(e)}) - press \"Put my profile back\" once Mod Organizer can close";
+			j.Verdict = $"the profile could NOT be put back ({Plain(e, a_ctx.Log)}) - press \"Put my profile back\" once Mod Organizer can close";
 			Keep();
 			a_ctx.Log.Error(j.Verdict);
 			a_ctx.Log.Simple("Stopped: " + j.Verdict, Level.Error);
@@ -1984,7 +1996,7 @@ public static class Runner
 				OverwriteRecord.Remove(a_j.Folder);
 			}
 		} catch (Exception e) {
-			log.Error("restore failed: " + Plain(e));
+			log.Error("restore failed: " + Plain(e, log));
 			log.Simple("The profile could not be put back: " + Plain(e), Level.Error);
 			return new RunOutcome(RunState.Failed, "could not put the profile back: " + Plain(e), a_j.Folder);
 		}
@@ -2161,7 +2173,7 @@ public static class Runner
 				throw new IOException(string.Join(", ", MarksLeftWords(ctx.MarksLeft)) + " could not be set again");
 			}
 		} catch (Exception e) {
-			log.Error("undo failed: " + Plain(e));
+			log.Error("undo failed: " + Plain(e, log));
 			log.Simple("The undo stopped: " + Plain(e), Level.Error);
 			var left = a_j.Undoing ? "it stopped half way, and nothing new starts until it is undone again: what moved is on record, its files are in the run's backup" : "nothing was changed";
 			if (a_j.Undoing) {
