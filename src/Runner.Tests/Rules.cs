@@ -985,6 +985,17 @@ public static partial class Program
 		}
 		OverwriteRecord.Beat(Path.Combine(f.Root, "no such run"));
 		OverwriteRecord.Remove(Path.Combine(f.Root, "no such run"));
+	}
+
+	// a tool's error is told from its own line on (this log is the real DynDOLOD's, without its resources)
+	static void T_AToolsErrorIsToldFromItsLineOn()
+	{
+		const string log = "Program: Z:\\DynDOLOD\\DynDOLODx64.exe, Version: 3.0.0.222, Date: 2026-11-25 11:19:25\r\nExternal: Z:\\DynDOLOD\\Edit Scripts\\Texconvx64.exe, Version: 1.0.0.0\r\n" +
+			"Error: DynDOLOD Resources SE version information not found. Verify correct installation.\r\n";
+		Equal("DynDOLOD Resources SE version information not found. Verify correct installation.", XLodGenStep.ErrorOf(log), "the error, without what stands before it");
+		Equal("no such line", XLodGenStep.ErrorOf("no such line\r\n"), "a log without one, whole");
+		Equal("last", XLodGenStep.ErrorOf("Error: first\r\nError: last"), "the last of several");
+	}
 
 		// Nemesis's patches: in its window's order, each once, a ticked one its order list lacks last, one no longer ticked not at all
 		Equal("b|a|new", string.Join("|", NemesisStep.Codes("a\nnew\r\nb\nA\n", "b\ngone\na\nb\n")), "the ticked patches in the window's order");

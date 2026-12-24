@@ -58,7 +58,7 @@ public sealed class XLodGenStep : IStep
 					}
 					var end = tail.Length > 600 ? tail[^600..] : tail;
 					if (Regex.IsMatch(end, @"^Error:", RegexOptions.Multiline)) {
-						throw new StepFailedException("xLODGen reported an error: " + end.Trim());
+						throw new StepFailedException("xLODGen reported an error: " + ErrorOf(end));
 					}
 					if (proc.HasExited) {
 						throw new StepFailedException("xLODGen closed before it finished" + StepKit.EndedWith(proc));
@@ -207,6 +207,15 @@ public sealed class XLodGenStep : IStep
 	{
 		var tail = a_log.Length > 2000 ? a_log[^2000..] : a_log;
 		return Regex.Match(tail, @"^.*\bFatal: .*$|^\s*Error: .*$", RegexOptions.Multiline) is { Success: true } m ? m.Value.Trim() : null;
+	}
+
+	// What a tool's log says went wrong: from its last line that begins with "Error:" on, without the paths and versions that stand
+	// before it (cut off by length alone, the message began in the middle of a path)
+	public static string ErrorOf(string a_log)
+	{
+		var at = Regex.Matches(a_log, "^Error:", RegexOptions.Multiline).LastOrDefault()?.Index ?? 0;
+		var said = Regex.Replace(a_log[at..], "^Error: ?", "").Trim();
+		return said.Length > 500 ? said[..500] + " ..." : said;
 	}
 
 	// A window of the tool that comes once it has read the load order. a_proc and a_log: the tool itself and what its log
@@ -656,7 +665,7 @@ public abstract class DynDolodFamily : IStep
 						return Waits.Poll.Done;
 					}
 					if (Regex.IsMatch(txt, @"^Error:", RegexOptions.Multiline)) {
-						throw new StepFailedException($"{Tool} reported an error: {txt[^Math.Min(500, txt.Length)..]}");
+						throw new StepFailedException($"{Tool} reported an error: {XLodGenStep.ErrorOf(txt)}");
 					}
 					if (proc.HasExited) {
 						throw new StepFailedException($"{Tool} closed before it finished{StepKit.EndedWith(proc)}");
