@@ -1,0 +1,326 @@
+#!/usr/bin/env bash
+# Tool Runner on Linux.
+#
+# Mod Organizer and its tools run there under Wine or Proton, each set up in a folder of its own (a "prefix"). Tool Runner can
+# only work with them from inside that same prefix, run by the same Wine or Proton. This finds it, remembers it and starts the
+# program there:
+#
+#   ./tool-runner.sh                    open the window
+#   ./tool-runner.sh run --setup Main   any command of the program's
+#   ./tool-runner.sh --where            what it would start it with, and what else it found
+#   ./tool-runner.sh --choose           ask again which prefix to use
+#   ./tool-runner.sh --menu             put it into the desktop's menu (--menu-off takes it out again)
+#
+# With several it asks once. To name them yourself: TOOL_RUNNER_PREFIX (the prefix, or Steam's compatdata folder that holds
+# it) and TOOL_RUNNER_WINE (a Proton folder, or a wine program). TOOL_RUNNER_NO_RUNTIME=1 leaves Steam's own runtime out.
+set -u
+
+here=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+program="$here/Tool Runner.exe"
+home=${HOME:-$(getent passwd "$(id -u)" | cut -d: -f6)}
+remembered="${XDG_CONFIG_HOME:-$home/.config}/tool-runner/prefix"
+menu="${XDG_DATA_HOME:-$home/.local/share}/applications/tool-runner.desktop"
+skyrim=489830
+
+say() { printf '%s\n' "$*" >&2; }
+
+# a message the player sees without a terminal too
+tell() {
+	say "$*"
+	[ -t 2 ] && return
+	if command -v zenity >/dev/null 2>&1; then
+		zenity --error --title="Tool Runner" --no-markup --text="$*" 2>/dev/null
+	elif command -v kdialog >/dev/null 2>&1; then
+		kdialog --title "Tool Runner" --error "$*" 2>/dev/null
+	elif command -v notify-send >/dev/null 2>&1; then
+		notify-send "Tool Runner" "$*"
+	fi
+}
+
+real() { readlink -f -- "$1" 2>/dev/null || printf '%s\n' "$1"; }
+
+# ---- what there is. Each find is one line: kind <tab> folder <tab> what runs it <tab> what to call it
+# kind "proton": the folder is Steam's compatdata one, its prefix is pfx in it, run by a Proton folder
+# kind "wine": the folder is the prefix itself, run by a wine program
+
+steam_roots() {
+	local at
+	for at in "$home/.steam/root" "$home/.steam/steam" "$home/.local/share/Steam" "$home/.var/app/com.valvesoftware.Steam/.local/share/Steam" \
+		"$home/.var/app/com.valvesoftware.Steam/data/Steam" "$home/snap/steam/common/.local/share/Steam"; do
+		[ -d "$at/steamapps" ] && real "$at"
+	done | awk '!seen[$0]++'
+}
+
+# every folder Steam keeps games in, its other drives too
+steam_libraries() {
+	local root
+	steam_roots | while IFS= read -r root; do
+		printf '%s\n' "$root"
+		sed -n 's/^[[:space:]]*"path"[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' "$root/steamapps/libraryfolders.vdf" 2>/dev/null | sed 's/\\\\/\\/g'
+	done | while IFS= read -r root; do [ -d "$root/steamapps" ] && real "$root"; done | awk '!seen[$0]++'
+}
+
+# the Proton a compatdata folder was last used with: Proton itself notes its folders there
+proton_of() {
+	local line
+	[ -f "$1/config_info" ] || return 1
+	while IFS= read -r line; do
+		case $line in
+			/*/files/*) line=${line%/files/*} ;;
+			/*/dist/*) line=${line%/dist/*} ;;
+			*) continue ;;
+		esac
+		[ -x "$line/proton" ] && { printf '%s\n' "$line"; return 0; }
+	done <"$1/config_info"
+	return 1
+}
+
+# was Mod Organizer ever run in this prefix? (its own entry among the user's settings, or its program somewhere near the top)
+knows_mo2() {
+	grep -qsi 'Mod Organizer Team' "$1/user.reg" && return 0
+	[ -n "$(find "$1/drive_c" -maxdepth 4 -iname ModOrganizer.exe -print -quit 2>/dev/null)" ]
+}
+
+from_steam() {
+	local library data proton name
+	steam_libraries | while IFS= read -r library; do
+		for data in "$library"/steamapps/compatdata/*/; do
+			data=${data%/}
+			[ -f "$data/pfx/user.reg" ] || continue
+			name=${data##*/}
+			[ "$name" = "$skyrim" ] || knows_mo2 "$data/pfx" || continue
+			proton=$(proton_of "$data") || continue
+			[ "$name" = "$skyrim" ] && name="Skyrim Special Edition"
+			printf 'proton\t%s\t%s\tSteam: %s (%s)\n' "$data" "$proton" "$name" "${proton##*/}"
+		done
+	done
+}
+
+# one value of a file with one "name": "value" (or name: value) a line
+value() { sed -n "s/^[[:space:]]*\"\{0,1\}$2\"\{0,1\}[[:space:]]*:[[:space:]]*\"\{0,1\}\([^\",]*\)\"\{0,1\},\{0,1\}[[:space:]]*\$/\1/p" "$1" 2>/dev/null | head -n 1; }
+
+runs() { # folder, runner, name -> a find, by what the runner is
+	if [ "${2##*/}" = proton ] && [ -x "$2" ] && [ -d "$1/pfx" ]; then
+		knows_mo2 "$1/pfx" && printf 'proton\t%s\t%s\t%s\n' "$1" "${2%/proton}" "$3"
+	elif [ -x "$2" ] && [ -f "$1/user.reg" ]; then
+		knows_mo2 "$1" && printf 'wine\t%s\t%s\t%s\n' "$1" "$2" "$3"
+	fi
+}
+
+from_heroic() {
+	local file at
+	for at in "$home/.config/heroic" "$home/.var/app/com.heroicgameslauncher.hgl/config/heroic"; do
+		for file in "$at"/GamesConfig/*.json; do
+			[ -f "$file" ] && runs "$(value "$file" winePrefix)" "$(value "$file" bin)" "Heroic: $(value "$file" winePrefix | sed 's:.*/::')"
+		done
+	done
+}
+
+from_lutris() {
+	local file prefix version at
+	for file in "$home"/.local/share/lutris/games/*.yml "$home"/.config/lutris/games/*.yml "$home"/.var/app/net.lutris.Lutris/data/lutris/games/*.yml; do
+		[ -f "$file" ] || continue
+		prefix=$(value "$file" prefix)
+		version=$(value "$file" version)
+		for at in "$home/.local/share/lutris" "$home/.var/app/net.lutris.Lutris/data/lutris"; do
+			runs "$prefix" "$at/runners/wine/$version/bin/wine" "Lutris: ${prefix##*/}"
+			runs "$prefix" "$at/runners/proton/$version/proton" "Lutris: ${prefix##*/}"
+		done
+	done
+}
+
+from_bottles() {
+	local bottle at
+	for at in "$home/.local/share/bottles" "$home/.var/app/com.usebottles.bottles/data/bottles"; do
+		for bottle in "$at"/bottles/*/; do
+			bottle=${bottle%/}
+			[ -f "$bottle/bottle.yml" ] && runs "$bottle" "$at/runners/$(value "$bottle/bottle.yml" Runner)/bin/wine" "Bottles: ${bottle##*/}"
+		done
+	done
+}
+
+from_plain_wine() {
+	local wine at
+	wine=$(command -v wine) || return
+	for at in "${WINEPREFIX:-}" "$home/.wine"; do
+		[ -n "$at" ] && runs "$at" "$wine" "Wine: $at"
+	done
+}
+
+# the Mod Organizer that is open right now says it best: its own surroundings name its prefix and what runs it
+one_of() { tr '\0' '\n' <"/proc/$1/environ" 2>/dev/null | sed -n "s/^$2=//p" | head -n 1; }
+
+from_running() {
+	local at pid exe data prefix
+	for at in /proc/[0-9]*; do
+		pid=${at##*/}
+		[ -O "$at" ] || continue
+		case $(tr '\0' '\n' <"$at/cmdline" 2>/dev/null | head -n 1) in *[\\/]ModOrganizer.exe | ModOrganizer.exe) ;; *) continue ;; esac
+		exe=$(readlink "$at/exe" 2>/dev/null) || continue
+		data=$(one_of "$pid" STEAM_COMPAT_DATA_PATH)
+		prefix=$(one_of "$pid" WINEPREFIX)
+		if [ -n "$data" ] && [ -d "$data/pfx" ]; then
+			case $exe in */files/bin/* | */dist/bin/*) exe=${exe%/*/bin/*} ;; *) exe=$(proton_of "$data") ;; esac
+			[ -x "$exe/proton" ] || exe=$(proton_of "$data") || continue
+			printf 'proton\t%s\t%s\tthe Mod Organizer that is open now\n' "$data" "$exe"
+		elif [ -d "${prefix:=$home/.wine}" ]; then
+			exe=${exe%/*}/wine
+			[ -x "$exe" ] || exe=$(command -v wine) || continue
+			printf 'wine\t%s\t%s\tthe Mod Organizer that is open now\n' "$prefix" "$exe"
+		fi
+	done
+}
+
+# named by the player
+from_named() {
+	local at=${TOOL_RUNNER_PREFIX:-} by=${TOOL_RUNNER_WINE:-}
+	[ -n "$at" ] || return 0
+	at=$(real "$at")
+	[ -d "$at/pfx" ] || case $at in */pfx) at=${at%/pfx} ;; esac
+	if [ -d "$at/pfx" ]; then
+		by=${by:-$(proton_of "$at")}
+		by=${by%/proton}
+		[ -x "$by/proton" ] || { tell "TOOL_RUNNER_PREFIX is a Proton prefix, but its Proton was not found. Name its folder in TOOL_RUNNER_WINE."; exit 1; }
+		printf 'proton\t%s\t%s\tTOOL_RUNNER_PREFIX\n' "$at" "$by"
+	else
+		by=${by:-$(command -v wine)}
+		[ -f "$at/system.reg" ] && [ -x "$by" ] || { tell "TOOL_RUNNER_PREFIX names no Wine prefix that can be used: $at"; exit 1; }
+		printf 'wine\t%s\t%s\tTOOL_RUNNER_PREFIX\n' "$at" "$by"
+	fi
+}
+
+all_finds() { { from_running; from_steam; from_heroic; from_lutris; from_bottles; from_plain_wine; } | awk -F '\t' '!seen[$2]++'; }
+
+# still there, and still run by something that is there?
+holds() {
+	local kind at by _
+	IFS=$'\t' read -r kind at by _ <<<"$1"
+	case $kind in
+		proton) [ -d "$at/pfx" ] && [ -x "$by/proton" ] ;;
+		wine) [ -f "$at/system.reg" ] && [ -x "$by" ] ;;
+		*) return 1 ;;
+	esac
+}
+
+ask() { # the finds -> the one picked
+	local lines=() line n picked
+	while IFS= read -r line; do lines+=("$line"); done <<<"$1"
+	if [ -t 0 ] && [ -t 2 ]; then
+		say "Tool Runner has to run where your Mod Organizer runs. Which one is it?"
+		for n in "${!lines[@]}"; do say "  $((n + 1))  ${lines[n]##*$'\t'}  -  $(cut -f 2 <<<"${lines[n]}")"; done
+		while read -r -p "Number: " picked >&2; do
+			[[ $picked =~ ^[0-9]+$ ]] && [ "$picked" -ge 1 ] && [ "$picked" -le "${#lines[@]}" ] && { printf '%s\n' "${lines[picked - 1]}"; return 0; }
+		done
+		return 1
+	fi
+	local rows=()
+	for n in "${!lines[@]}"; do rows+=("$((n + 1))" "${lines[n]##*$'\t'}  -  $(cut -f 2 <<<"${lines[n]}")"); done
+	if command -v zenity >/dev/null 2>&1; then
+		picked=$(zenity --list --title="Tool Runner" --width=800 --height=320 --text="Tool Runner has to run where your Mod Organizer runs. Which one is it?" \
+			--column="" --column="Found" --hide-column=1 --print-column=1 "${rows[@]}" 2>/dev/null) || return 1
+	elif command -v kdialog >/dev/null 2>&1; then
+		picked=$(kdialog --title "Tool Runner" --menu "Tool Runner has to run where your Mod Organizer runs. Which one is it?" "${rows[@]}" 2>/dev/null) || return 1
+	else
+		tell "Several Mod Organizer setups were found. Open a terminal and run: \"$here/tool-runner.sh\" --choose"
+		return 1
+	fi
+	[ -n "$picked" ] && printf '%s\n' "${lines[picked - 1]}"
+}
+
+pick() { # -> the find to use
+	local found kept
+	found=$(from_named) || exit 1
+	[ -n "$found" ] && { printf '%s\n' "$found"; return 0; }
+	if [ "${1:-}" != again ]; then
+		# (an open Mod Organizer counts before what is remembered: with another one open the two could not see each other)
+		found=$(from_running)
+		[ -n "$found" ] && { head -n 1 <<<"$found"; return 0; }
+		kept=$(head -n 1 "$remembered" 2>/dev/null)
+		[ -n "$kept" ] && holds "$kept" && { printf '%s\n' "$kept"; return 0; }
+	fi
+	found=$(all_finds)
+	if [ -z "$found" ]; then
+		tell "No Wine or Proton prefix with Mod Organizer in it was found. Open Mod Organizer the way you always do, leave it open, and start Tool Runner again - or name the prefix in TOOL_RUNNER_PREFIX."
+		return 1
+	fi
+	if [ "$(wc -l <<<"$found")" -gt 1 ]; then
+		found=$(ask "$found") || return 1
+		[ -n "$found" ] || return 1
+	fi
+	mkdir -p "${remembered%/*}" && printf '%s\n' "$found" >"$remembered"
+	printf '%s\n' "$found"
+}
+
+# Steam runs a Proton inside a runtime of its own, the one the Proton asks for. The same here where it is installed: a Proton
+# taken out of it can miss libraries this Linux does not have
+runtime_for() {
+	local id library name
+	[ -z "${TOOL_RUNNER_NO_RUNTIME:-}" ] || return 1
+	id=$(sed -n 's/^[[:space:]]*"require_tool_appid"[[:space:]]*"\([0-9]*\)".*/\1/p' "$1/toolmanifest.vdf" 2>/dev/null | head -n 1)
+	[ -n "$id" ] || return 1
+	while IFS= read -r library; do
+		name=$(sed -n 's/^[[:space:]]*"installdir"[[:space:]]*"\(.*\)".*/\1/p' "$library/steamapps/appmanifest_$id.acf" 2>/dev/null | head -n 1)
+		[ -n "$name" ] && [ -x "$library/steamapps/common/$name/_v2-entry-point" ] && { printf '%s\n' "$library/steamapps/common/$name/_v2-entry-point"; return 0; }
+	done < <(steam_libraries)
+	return 1
+}
+
+menu_on() {
+	mkdir -p "${menu%/*}"
+	# (in a desktop file a % stands for something, and inside its quotes these four have to be marked)
+	local quoted
+	quoted=$(printf '%s' "$here/tool-runner.sh" | sed 's/[\\"`$]/\\&/g; s/\\/\\\\/g; s/%/%%/g')
+	cat >"$menu" <<-DESKTOP
+		[Desktop Entry]
+		Type=Application
+		Name=Tool Runner
+		Comment=Runs Mod Organizer's generators in the right order, unattended
+		Exec="$quoted"
+		Icon=$here/tool-runner.png
+		Categories=Game;Utility;
+		StartupWMClass=tool runner.exe
+	DESKTOP
+	command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "${menu%/*}" 2>/dev/null
+	say "Tool Runner is in the menu now."
+}
+
+case ${1:-} in
+	--help | -h) sed -n '2,/^set -u/{/^set -u/d;s/^# \{0,1\}//;p;}' "${BASH_SOURCE[0]}"; exit 0 ;;
+	--menu) menu_on; exit 0 ;;
+	--menu-off) rm -f "$menu"; say "Tool Runner is out of the menu."; exit 0 ;;
+	--where)
+		say "found:"
+		all_finds | while IFS=$'\t' read -r kind at by name; do say "  $name: $at, run by $by"; done
+		IFS=$'\t' read -r kind at by name <<<"$(pick)"
+		[ -n "${at:-}" ] || exit 1
+		printf '%s\n%s\n' "$at" "$by"
+		exit 0
+		;;
+	--choose) shift; use=$(pick again) || exit 1 ;;
+	*) use=$(pick) || exit 1 ;;
+esac
+
+[ -f "$program" ] || { tell "Tool Runner.exe is not beside this script ($here)."; exit 1; }
+[ "$(id -u)" -ne 0 ] || say "(started as root: Mod Organizer and its tools would write files only root can change)"
+IFS=$'\t' read -r kind at by _ <<<"$use"
+
+if [ "$kind" = wine ]; then
+	export WINEPREFIX=$at
+	exec "$by" "$program" "$@"
+fi
+
+export STEAM_COMPAT_DATA_PATH=$at
+export STEAM_COMPAT_CLIENT_INSTALL_PATH=${STEAM_COMPAT_CLIENT_INSTALL_PATH:-$(steam_roots | head -n 1)}
+export SteamAppId=${SteamAppId:-$skyrim} SteamGameId=${SteamGameId:-$skyrim}
+# (Proton's Xalia works windows for a gamepad. It gets in the way of Mod Organizer's own, and every guide has it off)
+export PROTON_USE_XALIA=${PROTON_USE_XALIA:-0}
+if runtime=$(runtime_for "$by"); then
+	# (what lies outside the home folder is only seen in there when it is named)
+	export STEAM_COMPAT_INSTALL_PATH=$here
+	mounts=$by:$(steam_libraries | paste -sd :)
+	export STEAM_COMPAT_MOUNTS="$mounts${STEAM_COMPAT_MOUNTS:+:$STEAM_COMPAT_MOUNTS}"
+	export PRESSURE_VESSEL_FILESYSTEMS_RW="$here${PRESSURE_VESSEL_FILESYSTEMS_RW:+:$PRESSURE_VESSEL_FILESYSTEMS_RW}"
+	exec "$runtime" --verb=run -- "$by/proton" run "$program" "$@"
+fi
+# ("run", never Steam's own "waitforexitandrun": that one waits until everything in the prefix has closed, an open Mod Organizer too)
+exec "$by/proton" run "$program" "$@"
