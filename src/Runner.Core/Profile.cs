@@ -600,10 +600,17 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 			}
 		}
 		Files.DropHalfWritten(Dir);
+		var newMods = a_snap.TryGetValue("modlist.txt", out var savedList) ? Newcomers(savedList) : [];
+		var newPlugins = newMods.SelectMany(m => Plugins.InMod(Mo2.ModDir(m))).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		foreach (var (f, data) in a_snap) {
 			var bytes = data;
-			if (f.Equals("modlist.txt", StringComparison.OrdinalIgnoreCase) && Added.Count > 0) {
-				bytes = KeepAdded(data, States(), Added);
+			if (f.Equals("modlist.txt", StringComparison.OrdinalIgnoreCase)) {
+				var keep = Added.Concat(newMods).ToList();
+				if (keep.Count > 0) {
+					bytes = KeepAdded(data, States(), keep, ReadLines(ModList).Lines);
+				}
+			} else if (newPlugins.Count > 0 && f.ToLowerInvariant() is "plugins.txt" or "loadorder.txt") {
+				bytes = KeepPlugins(f, data, newPlugins);
 			}
 			var p = Path.Combine(Dir, f);
 			if (!File.Exists(p) || !Files.ReadShared(p).AsSpan().SequenceEqual(bytes)) {
@@ -612,9 +619,23 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		}
 	}
 
-	// a saved modlist with a line for every name in a_added it lacks (its state now; '-' when unknown), first in the file
+	// The mods in the list now that a saved one does not hold and this tool did not list: installed by the player since, ticked
+	// or not. They keep their lines when the saved list is laid back - without one, Mod Organizer lists a mod anew above all
+	List<string> Newcomers(byte[] a_modlist)
+	{
+		if (_ours == null || !Exists) {
+			return [];
+		}
+		var saved = StatesOf(new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase) { ["modlist.txt"] = a_modlist });
+		return [.. States().Where(s => s.Value is '+' or '-' && !saved.ContainsKey(s.Key) && !_ours.ContainsKey(s.Key) && Directory.Exists(Mo2.ModDir(s.Key))).Select(s => s.Key)];
+	}
+
+	// a saved modlist with a line for every name in a_added it lacks (its state now; '-' when unknown)
 	// (written back the way the saved file was: its mark, its code page)
-	public static byte[] KeepAdded(byte[] a_modlist, IReadOnlyDictionary<string, char> a_states, IEnumerable<string> a_added)
+	// a_now: the lines of the list as it stands. A mod's place in it says which mods it wins over, so each one keeps its place:
+	// directly above the mod it stands above now. All put first in the file, as they were, a texture mod the player had
+	// installed since the run stood over every patch and output after an undo. One the list does not hold goes first
+	public static byte[] KeepAdded(byte[] a_modlist, IReadOnlyDictionary<string, char> a_states, IEnumerable<string> a_added, IReadOnlyList<string>? a_now = null)
 	{
 		var (lines, nl) = Split(Files.DecodeText(a_modlist, out var how));
 		var have = lines.Where(l => l.Length > 1 && l[0] is '+' or '-' or '*').Select(l => l[1..]).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -622,11 +643,55 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		if (at < 0) {
 			at = lines.Count;
 		}
-		foreach (var name in a_added.Where(a => !have.Contains(a)).OrderDescending(StringComparer.Ordinal)) {
-			var flag = a_states.TryGetValue(name, out var c) && c is '+' or '-' ? c : '-';
-			lines.Insert(at, flag + name);
-		}
+		static string? NameOf(string a_line) => a_line.Length > 1 && a_line[0] is '+' or '-' or '*' ? a_line[1..] : null;
+		KeepPlaces(lines, a_now ?? [], a_added.Where(a => !have.Contains(a)).OrderDescending(StringComparer.Ordinal), NameOf,
+			name => (a_states.TryGetValue(name, out var c) && c is '+' or '-' ? c : '-') + name, at);
 		return Files.EncodeText(string.Join(nl, lines), how);
+	}
+
+	// a saved plugin list with the lines, as they are now, of these plugins of mods installed since, each where it stands now
+	// (all put at the end, as they were, they loaded after DynDOLOD's own plugin and whatever else belongs last)
+	byte[] KeepPlugins(string a_file, byte[] a_saved, HashSet<string> a_plugins)
+	{
+		var path = Path.Combine(Dir, a_file);
+		if (!File.Exists(path)) {
+			return a_saved;
+		}
+		var (lines, nl, how) = DecodePluginFile(a_file, a_saved);
+		var now = ReadPluginFile(path).Lines;
+		static string? NameOf(string a_line) => PluginLine(a_line)?.Name;
+		var have = lines.Select(NameOf).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+		var since = now.Where(l => NameOf(l) is { Length: > 0 } n && a_plugins.Contains(n) && !have.Contains(n)).DistinctBy(l => NameOf(l), StringComparer.OrdinalIgnoreCase)
+			.ToDictionary(l => NameOf(l)!, l => l, StringComparer.OrdinalIgnoreCase);
+		if (since.Count == 0) {
+			return a_saved;
+		}
+		KeepPlaces(lines, now, since.Keys, NameOf, n => since[n], lines.Count);
+		return Files.EncodeText(string.Join(nl, lines) + nl, how);
+	}
+
+	// A line for each of a_names put into a_lines where it stands in a_now: directly above the nearest one below it there that
+	// a_lines holds too, else below the nearest above it. One a_now does not hold goes to a_else
+	static void KeepPlaces(List<string> a_lines, IReadOnlyList<string> a_now, IEnumerable<string> a_names, Func<string, string?> a_nameOf, Func<string, string> a_line, int a_else)
+	{
+		var now = a_now.Select(a_nameOf).OfType<string>().ToList();
+		var have = a_lines.Select(a_nameOf).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+		int At(string a_name) => a_lines.FindIndex(l => a_name.Equals(a_nameOf(l), StringComparison.OrdinalIgnoreCase));
+		int Place(int a_i)
+		{
+			if (a_i < 0) {
+				return a_else;
+			}
+			if (now.Skip(a_i + 1).FirstOrDefault(have.Contains) is { } below) {
+				return At(below);
+			}
+			return now.Take(a_i).LastOrDefault(have.Contains) is { } above ? At(above) + 1 : a_else;
+		}
+		// (from the bottom up: several beside each other keep their order, each finding the one below it in place)
+		foreach (var (name, i) in a_names.Distinct(StringComparer.OrdinalIgnoreCase).Select(n => (n, At: now.FindIndex(x => x.Equals(n, StringComparison.OrdinalIgnoreCase)))).OrderByDescending(n => n.At).ToList()) {
+			a_lines.Insert(Place(i), a_line(name));
+			have.Add(name);
+		}
 	}
 
 	// ---- plugins ----

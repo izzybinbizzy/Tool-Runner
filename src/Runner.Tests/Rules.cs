@@ -1445,4 +1445,39 @@ public static partial class Program
 		Check(!Directory.Exists(In("Tools", "Pandora")) && File.Exists(In("Tools", "Theirs", "a.txt")) && Directory.Exists(f.Overwrite), "its folders went, the player's and the overwrite itself stay");
 		Check(Directory.Exists(Path.GetDirectoryName(beside)), "a folder outside the overwrite is a tool's own");
 	}
+
+	// a mod the player installed since a run stays where they put it: its place says what it wins over
+	static void T_AnUndoKeepsThePlaceOfAModInstalledSince()
+	{
+		static string Kept(string[] a_saved, string[] a_now, params string[] a_added) => System.Text.Encoding.UTF8.GetString(Profile.KeepAdded(System.Text.Encoding.UTF8.GetBytes(string.Join("\n", a_saved)),
+			a_now.Where(l => l[0] is '+' or '-').ToDictionary(l => l[1..], l => l[0], StringComparer.OrdinalIgnoreCase), a_added, a_now)).Replace('\n', ' ');
+		string[] saved = ["#", "+A", "+B", "-Group_separator", "*DLC"];
+		Equal("# +A +New +B -Group_separator *DLC", Kept(saved, ["#", "+A", "+New", "+B", "-Group_separator", "*DLC"], "New"), "between two");
+		Equal("# +A +N2 -N1 +B -Group_separator *DLC", Kept(saved, ["#", "+A", "+N2", "-N1", "+B", "-Group_separator", "*DLC"], "N1", "N2"), "two beside each other, each with its own state");
+		Equal("# +A +New +B -Group_separator *DLC", Kept(saved, ["#", "+New", "+Gone since", "+b", "+A", "-Group_separator", "*DLC"], "New"), "above the nearest one below it that was there, wherever that one stood then");
+		Equal("# +A +B -Group_separator *DLC +New", Kept(saved, ["#", "+A", "+B", "*DLC", "+New"], "New"), "at the very bottom");
+		Equal("# -Unknown +A +B -Group_separator *DLC", Kept(saved, saved, "Unknown"), "one the list does not hold: first, unticked");
+		Equal("# +New", Kept(["#"], ["#", "+New"], "New"), "an empty list");
+
+		using var f = new FakeMo2();
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => WriteOutput(ctx, "landscapefixer", "Output New", "New.esp")));
+		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output New" }));
+		var ml = Path.Combine(f.ProfileDir, "modlist.txt");
+		string List() => string.Join(" ", File.ReadAllLines(ml).Skip(1));
+		Equal(RunState.Finished, Runner.Run(new RunRequest(f.SetupFile, f.Data)).State, "the first run");
+		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		f.Mod("Alpha");
+		f.Mod("Zeta", ("Zeta1.esp", false, []), ("Zeta2.esp", false, []));
+		foreach (var (file, star) in new[] { ("plugins.txt", "*"), ("loadorder.txt", "") }) {
+			var p = Path.Combine(f.ProfileDir, file);
+			File.WriteAllText(p, File.ReadAllText(p).Replace(star + "Old.esp", star + "Zeta1.esp\r\nZeta2.esp\r\n" + star + "Old.esp", StringComparison.Ordinal));
+		}
+		string Plugs() => string.Join(" ", File.ReadAllLines(Path.Combine(f.ProfileDir, "plugins.txt")).Skip(1)) + " / " + string.Join(" ", File.ReadAllLines(Path.Combine(f.ProfileDir, "loadorder.txt")));
+		var plugs = Plugs();
+		File.WriteAllText(ml, File.ReadAllText(ml).Replace("+Output A", "+Zeta\r\n+Output A", StringComparison.Ordinal).Replace("+Base Mod", "+Base Mod\r\n-Alpha", StringComparison.Ordinal));
+		var before = List();
+		Equal(RunState.Restored, Runner.Undo(Journal.Load(r.Folder!)).State, "undone");
+		Equal(before, List(), "every mod where the player has it");
+		Equal(plugs, Plugs(), "and its plugins, each with its tick");
+	}
 }
