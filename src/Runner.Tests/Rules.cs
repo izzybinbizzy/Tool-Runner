@@ -1532,10 +1532,23 @@ public static partial class Program
 		}
 		var own = In(f.Mods, "PGPatcher");
 		Equal(own, Live(), "none saved yet: its place in its own mod");
+		// refused before the run then: started by itself without one, PGPatcher closes at once, with no log and no box
+		Issue? Refused() => new PgPatcherStep().Check(new CheckContext { Setup = f.WriteSetup(("pgpatcher", [])), Mo2 = mo2, Profile = ProfileOf(f), States = ProfileOf(f).States() }, s)
+			.SingleOrDefault(i => i.Text.Contains("never set up", StringComparison.Ordinal));
+		Check(Refused() is { Blocking: true } no && no.Text.Contains(own, StringComparison.Ordinal) && RunnerErrors.Find(no.Text)?.Code == "TR-332", "never set up");
+		var old = Path.Combine(Path.GetDirectoryName(own)!, "user.json");
+		Save(old);
+		Check(Refused() == null, "before 0.9.14 it had another name");
+		File.Delete(old);
 		Save(In(f.Mods, "PG settings off"));
 		Equal(own, Live(), "one in a mod that is off is not shown to it");
+		Check(Refused() != null, "so it still has none");
+		s = new StepSettings(new JsonObject { ["executable"] = "PGPatcher", ["args"] = "--consider-allmeshes" });
+		Check(Refused() == null, "opened with its window, it makes them itself");
+		s = new StepSettings(new JsonObject { ["executable"] = "PGPatcher" });
 		Save(own);
 		Equal(own, Live(), "its own mod's, though that mod is off until its run");
+		Check(Refused() == null, "set up now");
 		Equal(Save(In(f.Mods, "PG settings")), Live(), "a ticked mod above it wins");
 		Equal(Save(In(f.Overwrite)), Live(), "and the overwrite over all");
 		s = new StepSettings(new JsonObject { ["executable"] = "PGPatcher", ["live_settings"] = @"D:\mine.json" });

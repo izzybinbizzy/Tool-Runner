@@ -281,8 +281,26 @@ public sealed class PgPatcherStep : IStep
 	public static bool PgLiteRoute(bool a_pgLiteTicked, JsonObject a_params) =>
 		a_pgLiteTicked && a_params["shaderpatcher"]?["truepbr"] is JsonValue v && v.TryGetValue<bool>(out var pbr) && pbr;
 
+	// PGLite Mode's name in PGPatcher's window from 2.4 on (its settings file still calls it pglitemode)
+	const string PgLiteModeNow = "Only Generate DynDOLOD Files";
+
+	// The settings file a PGPatcher that starts by itself needs and does not have, or null. With none it finds its own defaults
+	// not valid (no game, no output), says so to a console nobody sees, and closes with no log and no box (its source: mainRunner,
+	// 1.0 to 2.6). Before 0.9.14 it kept them in user.json. With other arguments it may open its window, which makes them
+	public static string? NeverSetUp(Mo2Instance a_mo2, Profile a_profile, StepSettings a_s)
+	{
+		if (a_s.Str("args") is { } args && !args.Contains("--autostart", StringComparison.OrdinalIgnoreCase)) {
+			return null;
+		}
+		var live = LiveSettings(a_mo2, a_profile, a_s);
+		if (live == "" || File.Exists(live)) {
+			return null;
+		}
+		return BesideProgram(a_mo2, a_s) is { Length: > 0 } file && File.Exists(StepKit.Shown(a_mo2, a_profile, Path.Combine(Path.GetDirectoryName(file)!, "user.json"))) ? null : live;
+	}
+
 	// PGPatcher's settings ask for its PGLite mode with no PGLite ticked: that output alone would leave the game unpatched
-	public const string PgLiteModeOverruled = "PGPatcher's settings have its PGLite mode on, and PGLite is not ticked in this profile: this run makes PGPatcher's full output. " +
+	public const string PgLiteModeOverruled = $"PGPatcher's settings have its PGLite mode (\"{PgLiteModeNow}\" since PGPatcher 2.4) on, and PGLite is not ticked in this profile: this run makes PGPatcher's full output. " +
 		"Tick PGLite to use its mode, or switch on \"Stop when PGLite's tick and PGLite Mode disagree\" (Settings > Steps > PGPatcher) to be stopped instead";
 
 	// PGPatcher reads <its exe folder>\cfg\settings.json as Mod Organizer shows it. It comes with no such file: the first one it
@@ -313,12 +331,14 @@ public sealed class PgPatcherStep : IStep
 		var set = SettingsSet(a_c.Setup, a_s);
 		if (set != null && !File.Exists(set)) {
 			yield return new Issue(Key, true, "the PGPatcher settings set is missing: " + set);
+		} else if (set == null && NeverSetUp(a_c.Mo2, a_c.Profile, a_s) is { } file) {
+			yield return new Issue(Key, true, $"PGPatcher was never set up: it has no settings yet ({file}), and closes at once when it is started without its window");
 		} else if (set != null && a_s.Bool("pglite_check", false)) {
 			var conf = JsonNode.Parse(Files.ReadSharedText(set), documentOptions: JsonRead.Plain) as JsonObject;
 			var mode = conf?["params"]?["processing"]?["pglitemode"]?.GetValue<bool>() == true;
 			var ticked = Runner.PgLiteTicked(a_c.Profile);
 			if (mode != ticked) {
-				yield return new Issue(Key, true, $"PGLite is {(ticked ? "ticked" : "not ticked")} in this profile but the PGPatcher settings have PGLite Mode {(mode ? "on" : "off")}");
+				yield return new Issue(Key, true, $"PGLite is {(ticked ? "ticked" : "not ticked")} in this profile but the PGPatcher settings have PGLite Mode {(mode ? "on" : "off")} (\"{PgLiteModeNow}\" since PGPatcher 2.4)");
 			}
 		}
 	}
