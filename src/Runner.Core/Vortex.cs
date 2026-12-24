@@ -128,7 +128,7 @@ public sealed partial class Vortex
 			yield return new("", true, $"Vortex has the profile \"{s.Profile}\" active, and this setup is made for \"{a_profile}\" - switch to it in Vortex");
 		}
 		if (Method(s) is "move_activator" or "symlink_activator_elevate") {
-			yield return new("", true, "Vortex deploys by moving files or asks Windows at each deploy - set its deployment method to Hardlink Deployment (Vortex, Settings, Mods) and deploy once");
+			yield return new("", true, "Vortex deploys by moving files or asks Windows at each deploy - set its deployment method to Hardlink Deployment (Vortex, Settings, Mods; it needs the mod staging folder on the drive of the game) and deploy once");
 		}
 		foreach (var (step, name) in Watched.Where(w => a_steps.Contains(w.Step) && Directory.Exists(Path.Combine(DataOf(s), w.Name)) && !Joined(DataOf(s), w.Name))) {
 			var deployed = Deployed(s);

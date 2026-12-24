@@ -240,6 +240,9 @@ async function deploy(api) {
 // mods alone and carry this mark; the player's own stay, and win over them
 const OURS = 'Tool Runner';
 
+// a question still in the folder when Vortex starts is asked by a run that waits for Vortex to come back only this long after it was put
+const OLD_QUESTION = 60000;
+
 async function setRules(api, wanted) {
   const mods = (api.getState().persistent.mods || {})[GAME] || {};
   const known = Object.keys(mods);
@@ -423,6 +426,17 @@ function init(context) {
       }
     });
     keep().catch(() => undefined);
+
+    // what a run left that went down together with Vortex: nobody waits for it, and carried out now it would switch the player's mods
+    for (const n of fs.readdirSync(folder).filter((f) => /^(ask|done|wait) \w+\.txt$/.test(f))) {
+      try {
+        if (Date.now() - fs.statSync(path.join(folder, n)).mtimeMs > OLD_QUESTION) {
+          fs.unlinkSync(path.join(folder, n));
+        }
+      } catch (err) {
+        // (gone meanwhile)
+      }
+    }
 
     const busy = new Set();
     const look = async () => {

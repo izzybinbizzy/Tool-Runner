@@ -11,8 +11,15 @@ const path = require('node:path');
 const EXTENSION = path.join(__dirname, '..', 'Runner.Core', 'AddOn', 'vortex', 'index.js');
 
 // a_deploy(vortex, callback, options): what Vortex does when it is told to deploy
-function vortex(a_deploy) {
+function vortex(a_deploy, a_left = {}) {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'tool runner vortex '));
+  // (what a run left in the folder before Vortex starts, and how many seconds ago)
+  Object.entries(a_left).forEach(([name, [text, ago]]) => {
+    fs.mkdirSync(path.join(data, 'tool runner'), { recursive: true });
+    const file = path.join(data, 'tool runner', name);
+    fs.writeFileSync(file, text);
+    fs.utimesSync(file, Date.now() / 1000 - ago, Date.now() / 1000 - ago);
+  });
   const state = {
     session: { base: { toolsRunning: {}, activity: { mods: [], plugins: [] } } },
     settings: { gameMode: { discovered: { skyrimse: { path: data } } }, plugins: { autoSort: false } },
@@ -300,6 +307,13 @@ test('a plugin rule of ours stands where LOOT has no word, and goes when it is n
 
 // (the extension looks at its folder for as long as Vortex runs)
 test.after(() => setTimeout(() => process.exit(process.exitCode ?? 0), 100));
+
+test('a question left by a run that went down is not carried out at the next start', async () => {
+  const v = vortex(goesThrough, { 'ask old1.txt': ['deploy', 3600], 'done old2.txt': ['ok', 3600], 'ask new1.txt': ['deploy', 5] });
+  await new Promise((resolve) => { setTimeout(resolve, 1500); });
+  assert.strictEqual(v.deploys, 1);
+  assert.deepStrictEqual(fs.readdirSync(path.join(v.data, 'tool runner')).filter((n) => /^(ask|done|wait)/.test(n)), ['done new1.txt']);
+});
 
 test('two profiles of one name are told apart, and which mods are ours is told', async () => {
   const v = vortex(goesThrough);
