@@ -240,7 +240,6 @@ public abstract class LauncherStep : IStep
 		if (toolDir != null && Directory.Exists(toolDir)) {
 			// its files into the output mod; its own folder stays (empty, its meta.ini kept) - nothing in a mod folder is erased
 			Files.MoveContents(toolDir, a_ctx.Mo2.ModDir(mod), n => n.Equals("meta.ini", StringComparison.OrdinalIgnoreCase));
-
 			a_ctx.Log.Detail($"its files moved into {mod}");
 		}
 		var n = Files.CountFiles(a_ctx.Mo2.ModDir(mod));
