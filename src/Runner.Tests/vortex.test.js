@@ -300,3 +300,19 @@ test('a plugin rule of ours stands where LOOT has no word, and goes when it is n
 
 // (the extension looks at its folder for as long as Vortex runs)
 test.after(() => setTimeout(() => process.exit(process.exitCode ?? 0), 100));
+
+test('two profiles of one name are told apart, and which mods are ours is told', async () => {
+  const v = vortex(goesThrough);
+  const by = (id, author) => [id, { id, state: 'installed', installationPath: id, attributes: { name: id, author } }];
+  v.state.persistent.mods.skyrimse = Object.fromEntries([by('Ours', 'Tool Runner'), by('His', 'somebody')]);
+  const told = async () => {
+    await v.ask('deploy');
+    return JSON.parse(fs.readFileSync(path.join(v.data, 'tool runner', 'state.json'), 'utf8'));
+  };
+  v.state.persistent.profiles = { profile: { id: 'profile', gameId: 'skyrimse', name: 'Test' }, other: { id: 'other', gameId: 'fallout4', name: 'Test' } };
+  const alone = await told();
+  assert.strictEqual(alone.profile, 'Test');
+  assert.deepStrictEqual(alone.mods.map((m) => [m.id, m.made]).sort(), [['His', false], ['Ours', true]]);
+  v.state.persistent.profiles.twin = { id: 'twin', gameId: 'skyrimse', name: 'test' };
+  assert.strictEqual((await told()).profile, 'Test (profile)');
+});

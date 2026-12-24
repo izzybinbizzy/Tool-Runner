@@ -38,7 +38,19 @@ public sealed partial class Vortex
 	public static bool Is(string a_exe) => Path.GetFileName(a_exe).Equals(Program, StringComparison.OrdinalIgnoreCase);
 
 	// where Vortex keeps its data unless it was started with --user-data
-	public static string DefaultData => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vortex");
+	// Vortex's own folder, the one of this Windows user or, once it is set to be shared by all of them, the one in ProgramData (its
+	// Application.ts, multiUserPath): the one whose database it wrote last
+	public static string DefaultData => InUse([Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vortex"),
+		Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "vortex")]);
+
+	public static string InUse(IReadOnlyList<string> a_folders) => a_folders.MaxBy(f => {
+		var db = Path.Combine(f, "state.v2");
+		try {
+			return Directory.Exists(db) ? Files.NewestWrite(db) : DateTime.MinValue;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return DateTime.MinValue;
+		}
+	})!;
 
 	// the folder the extension and this program share, and this program's own instance folder in it
 	public string Folder => Path.Combine(_data, "tool runner");
@@ -50,8 +62,6 @@ public sealed partial class Vortex
 	string Ini => Path.Combine(Folder, "ModOrganizer.ini");
 	string BeforeFile => Path.Combine(Folder, "data before the start.json");
 
-	// a message of this program about the mod manager, for a player whose mod manager is Vortex
-	// (a folder or file of that name in a path stays as it is)
 	// what is not true of Vortex with its name alone put in (the window's own sentences: WindowWords.OnVortex)
 	static readonly (string Mo2, string Said)[] Sentences = [
 		("Mod Organizer has no executable called", "Vortex's dashboard has no tool called"),
@@ -76,6 +86,8 @@ public sealed partial class Vortex
 		("Mod Organizer's overwrite folder", "Tool Runner's overwrite folder (tool runner\\overwrite in Vortex's data folder)"),
 	];
 
+	// a message of this program about the mod manager, for a player whose mod manager is Vortex
+	// (a folder or file of that name in a path stays as it is)
 	public static string Words(string a_text) => Named(!a_text.Contains("Mod Organizer", StringComparison.Ordinal) ? a_text :
 		Sentences.Aggregate(a_text, (t, s) => t.Replace(s.Mo2, s.Said, StringComparison.Ordinal)));
 

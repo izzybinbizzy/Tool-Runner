@@ -8267,6 +8267,22 @@ public static partial class Program
 	}
 
 	// Vortex on another game, or its record cut off: a start, a put-back and an undo say so, and none ends in an error of its own
+	// Vortex shared by all users of the PC keeps its data, and its extensions, in ProgramData
+	static void T_TheVortexInUseIsFound()
+	{
+		using var f = new FakeMo2();
+		var (own, shared) = (Path.Combine(f.Root, "own"), Path.Combine(f.Root, "shared"));
+		Equal(own, Vortex.InUse([own, shared]), "neither there: this user's");
+		foreach (var (dir, days) in new[] { (own, 9), (shared, 1) }) {
+			Directory.CreateDirectory(Path.Combine(dir, "state.v2"));
+			File.WriteAllText(Path.Combine(dir, "state.v2", "000005.log"), "x");
+			File.SetLastWriteTimeUtc(Path.Combine(dir, "state.v2", "000005.log"), DateTime.UtcNow.AddDays(-days));
+		}
+		Equal(shared, Vortex.InUse([own, shared]), "the shared one, written last");
+		File.SetLastWriteTimeUtc(Path.Combine(own, "state.v2", "000005.log"), DateTime.UtcNow);
+		Equal(own, Vortex.InUse([own, shared]), "set back to this user's own");
+	}
+
 	static void T_VortexOnAnotherGameIsSaidInWords()
 	{
 		using var f = new FakeMo2();

@@ -35,6 +35,12 @@ function pluginsTxt(store) {
   return path.join(util.getVortexPath('localAppData'), name, 'plugins.txt');
 }
 
+// two profiles of one name are told apart: a run on the one never reaches into the other
+function nameOf(state, profile) {
+  const twin = Object.values(state.persistent.profiles || {}).some((p) => p.id !== profile.id && p.gameId === GAME && (p.name || '').toLowerCase() === (profile.name || '').toLowerCase());
+  return twin ? `${profile.name} (${profile.id})` : profile.name;
+}
+
 // what Tool Runner reads (null while Vortex manages no game yet; another game alone is named)
 async function stateOf(api) {
   const state = api.getState();
@@ -57,7 +63,7 @@ async function stateOf(api) {
     speaks: SPEAKS,
     game: GAME,
     gameDir: found.path || '',
-    profile: profile.name,
+    profile: nameOf(state, profile),
     staging: selectors.installPathForGame(state, GAME),
     downloads: selectors.downloadPathForGame(state, GAME),
     downloading: downloads.filter((d) => d.state === 'started' || d.state === 'finalizing').length,
