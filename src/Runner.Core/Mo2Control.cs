@@ -161,7 +161,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// is there while the run has Mod Organizer to start. The player's own is left as it is
 	void HoldInstance()
 	{
-		var portable = Mo2.GlobalName == null && Files.SamePath(Path.GetDirectoryName(Mo2.IniPath)!, Path.GetDirectoryName(Mo2.Exe)!);
+		var portable = Mo2.GlobalName == null && Files.SamePlace(Path.GetDirectoryName(Mo2.IniPath)!, Path.GetDirectoryName(Mo2.Exe)!);
 		if (!portable) {
 			FreeInstance();
 			return;
@@ -304,7 +304,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		try {
 			using var p = Process.GetProcessById(a_pid);
-			return Procs.ExePath(p) is { } exe && Files.SamePath(Path.GetDirectoryName(exe)!, Path.GetDirectoryName(Mo2.Exe)!);
+			return Procs.ExePath(p) is { } exe && Files.SamePlace(exe, Path.Combine(Path.GetDirectoryName(Mo2.Exe)!, LinkHelper));
 		} catch (Exception e) when (e is ArgumentException or InvalidOperationException) {
 			return false;
 		}
