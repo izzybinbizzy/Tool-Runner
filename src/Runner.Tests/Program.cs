@@ -26,6 +26,9 @@ public static partial class Program
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "Synthesis") {
 			return FakeSynthesis();
 		}
+		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) is "xLODGenx64" or "TexGenx64" or "DynDOLODx64") {
+			return FakeLodTool(Path.GetFileNameWithoutExtension(Environment.ProcessPath)![..^3], a_args);
+		}
 		var filter = a_args.Length > 0 ? a_args[0] : "";
 		// a game that runs on this PC is not this test's business
 		Preflight.GameCheck = () => [];

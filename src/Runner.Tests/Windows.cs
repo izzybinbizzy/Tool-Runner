@@ -24,6 +24,9 @@ public static partial class Program
 	[DllImport("kernel32.dll", CharSet = CharSet.Ansi, BestFitMapping = false, ThrowOnUnmappableChar = true)]
 	static extern nint GetProcAddress(nint a_module, string a_name);
 
+	[DllImport("kernel32.dll")]
+	static extern bool FreeConsole();
+
 	static bool OnWine() => GetProcAddress(NativeLibrary.Load("ntdll.dll"), "wine_get_version") != 0;
 
 	static bool NoUiAutomation()
@@ -38,7 +41,7 @@ public static partial class Program
 	// what a copy started with -window shows; its exit code is the button that was pressed
 	static int StandInWindow(string a_kind)
 	{
-		const uint YesNo = 4, YesNoCancel = 3, Question = 0x20;
+		const uint YesNo = 4, Question = 0x20;
 		switch (a_kind) {
 			case "question":
 				return MessageBoxW(0, "Save the changes to Skyrim.ini?", "Some Tool", YesNo | Question);
@@ -46,22 +49,11 @@ public static partial class Program
 				return MessageBoxW(0, "All done.", "Some Tool", 0);
 			case "own words":
 				// TexGen's last question: buttons of its own under the ids of Yes, No and Cancel
-				new Thread(() => {
-					for (var i = 0; i < 100; ++i) {
-						foreach (var h in Native.TopWindowsOf([Environment.ProcessId]).Where(h => Native.ClassName(h) == "#32770")) {
-							SetDlgItemTextW(h, 6, "Check log");
-							SetDlgItemTextW(h, 7, "Restart");
-							SetDlgItemTextW(h, 2, "Zip and Exit");
-							return;
-						}
-						Thread.Sleep(50);
-					}
-				}) { IsBackground = true }.Start();
-				return MessageBoxW(0, "TexGen completed successfully.", "TexGen", YesNoCancel);
+				return OwnWords("TexGen completed successfully.", "TexGen", "Check log", "Restart", "Zip and Exit");
 			case "ticks": {
 				// every third row ticked at first; what is ticked at its end goes to its output
 				System.Windows.Forms.Application.EnableVisualStyles();
-				var list = new System.Windows.Forms.CheckedListBox { Dock = System.Windows.Forms.DockStyle.Fill };
+				var list = new TickList { Dock = System.Windows.Forms.DockStyle.Fill };
 				for (var i = 0; i < 40; ++i) {
 					list.Items.Add("World" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), i % 3 == 0);
 				}
@@ -72,6 +64,36 @@ public static partial class Program
 			}
 			default:
 				return 99;
+		}
+	}
+
+	// Windows' box with a program's own words on its Yes, No and Cancel (6, 7 and 2)
+	static int OwnWords(string a_text, string a_title, string a_yes, string a_no, string a_cancel)
+	{
+		new Thread(() => {
+			for (var i = 0; i < 100; ++i) {
+				foreach (var h in Native.TopWindowsOf([Environment.ProcessId]).Where(h => Native.ClassName(h) == "#32770")) {
+					SetDlgItemTextW(h, 6, a_yes);
+					SetDlgItemTextW(h, 7, a_no);
+					SetDlgItemTextW(h, 2, a_cancel);
+					return;
+				}
+				Thread.Sleep(50);
+			}
+		}) { IsBackground = true }.Start();
+		return MessageBoxW(0, a_text, a_title, 3);
+	}
+
+	// a tick list that takes a Space as Delphi's does (TCheckListBox.KeyPress): the selected row's tick changes at once. WinForms'
+	// own takes the first one as a selection
+	sealed class TickList : System.Windows.Forms.CheckedListBox
+	{
+		protected override void OnKeyPress(System.Windows.Forms.KeyPressEventArgs e)
+		{
+			if (e.KeyChar == ' ' && SelectedIndex is >= 0 and var at) {
+				SetItemChecked(at, !GetItemChecked(at));
+				e.Handled = true;
+			}
 		}
 	}
 
@@ -142,6 +164,8 @@ public static partial class Program
 	// Mod Organizer), and "group <name>" for each group. "overwrite <folder>": where a plugin it makes lands
 	static int FakeSynthesis()
 	{
+		// (a console of its own, titled with this program's path, is no window of Synthesis's)
+		FreeConsole();
 		var here = AppContext.BaseDirectory;
 		var what = File.ReadAllLines(Path.Combine(here, "stand-in.txt"));
 		var inside = Environment.GetEnvironmentVariable(InsideMo2) == "1";
@@ -229,100 +253,137 @@ public static partial class Program
 		return 0;
 	}
 
-	// The whole step against that window: built outside Mod Organizer, run inside it, every group's plugin made and filed. A
-	// console stands in for Mod Organizer: it starts what it is handed as a child of its own
-	static void T_SynthesisIsBuiltRunAndEveryGroupMade()
+	// A step run whole against a stand-in tool: this test program under the tool's name in a folder of its own, and a console in
+	// Mod Organizer's place that starts what it is handed as a child of its own
+	sealed class ToolStage : IDisposable
 	{
-		if (NoUiAutomation()) {
-			return;
-		}
-		var scratch = Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))!, "Tool Runner test synthesis " + Guid.NewGuid().ToString("N"));
-		var (quiet, limit, poll) = (Mo2Control.ReadyQuiet, Mo2Control.ReadyLimit, Mo2Control.Poll);
-		try {
-			Directory.CreateDirectory(scratch);
+		readonly (TimeSpan Quiet, TimeSpan Limit, TimeSpan Poll) _was = (Mo2Control.ReadyQuiet, Mo2Control.ReadyLimit, Mo2Control.Poll);
+		readonly string _image;
+
+		public string Folder { get; }
+		public string Exe { get; }
+
+		public ToolStage(string a_image)
+		{
+			_image = a_image;
+			Folder = Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))!, "Tool Runner test tool " + Guid.NewGuid().ToString("N"));
+			Directory.CreateDirectory(Folder);
 			foreach (var file in Directory.GetFiles(AppContext.BaseDirectory)) {
-				File.Copy(file, Path.Combine(scratch, Path.GetFileName(file)));
+				File.Copy(file, Path.Combine(Folder, Path.GetFileName(file)));
 			}
-			var exe = Path.Combine(scratch, "Synthesis.exe");
-			File.Copy(Environment.ProcessPath!, exe);
+			Exe = Path.Combine(Folder, a_image);
+			File.Copy(Environment.ProcessPath!, Exe);
 			(Mo2Control.ReadyQuiet, Mo2Control.ReadyLimit, Mo2Control.Poll) = (TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(20), TimeSpan.FromMilliseconds(100));
+		}
 
-			(string? Failed, string Made, string Starts) Step(params string[] a_what)
-			{
-				using var f = new FakeMo2();
-				File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), f.Exe, true);
-				var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
-				File.WriteAllText(ini, File.ReadAllText(ini).Replace("size=1\r\n", $"size=2\r\n2\\title=Synthesis\r\n2\\binary={exe.Replace('\\', '/')}\r\n2\\arguments=\r\n", StringComparison.Ordinal));
-				File.WriteAllLines(Path.Combine(scratch, "stand-in.txt"), [.. a_what, "overwrite " + f.Overwrite]);
-				File.Delete(Path.Combine(scratch, "starts.txt"));
-				f.Mod("Synthesis Output", ("Old Group.esp", false, []));
-				var list = Path.Combine(f.ProfileDir, "modlist.txt");
-				File.WriteAllText(list, File.ReadAllText(list).Replace("+Needs B", "+Synthesis Output\r\n+Needs B", StringComparison.Ordinal));
-				f.WriteSetup(("synthesis", new JsonObject { ["executable"] = "Synthesis", ["output_mod"] = "Synthesis Output", ["build_min"] = 1 }));
-				var ctx = StepContext(f, "synthesis");
-				Process? mo2 = null;
-				ctx.Control.ReadyProbe = () => new(true, true, TimeSpan.Zero, null);
-				ctx.Control.Launch = (cmd, folder) => {
-					if (!cmd.Contains(" run ", StringComparison.Ordinal)) {
-						mo2 = Process.Start(new ProcessStartInfo(f.Exe) { Arguments = "/d /q /k", UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, Environment = { [InsideMo2] = "1" } })!;
-						// (it has no window to close: it goes once the tool it started has come and gone)
-						_ = Task.Run(() => {
-							var came = false;
-							while (!mo2.HasExited) {
-								var there = Procs.Pids("Synthesis.exe").Count > 0;
-								if (came && !there) {
-									mo2.Kill();
-								}
-								came |= there;
-								Thread.Sleep(200);
+		// its entry in Mod Organizer's list
+		public void Listed(FakeMo2 a_f, string a_title, string a_arguments)
+		{
+			File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), a_f.Exe, true);
+			var ini = Path.Combine(a_f.Instance, "ModOrganizer.ini");
+			File.WriteAllText(ini, File.ReadAllText(ini).Replace("size=1\r\n",
+				$"size=2\r\n2\\title={a_title}\r\n2\\binary={Exe.Replace('\\', '/')}\r\n2\\arguments={ToolFinder.QtText(a_arguments)}\r\n", StringComparison.Ordinal));
+		}
+
+		// null: the step went through; else why it failed
+		public string? Run(FakeMo2 a_f, IStep a_step)
+		{
+			var ctx = StepContext(a_f, a_step.Key);
+			Process? mo2 = null;
+			ctx.Control.ReadyProbe = () => new(true, true, TimeSpan.Zero, null);
+			ctx.Control.Launch = (cmd, folder) => {
+				if (!cmd.Contains(" run ", StringComparison.Ordinal)) {
+					var made = mo2 = Process.Start(new ProcessStartInfo(a_f.Exe) { Arguments = "/d /q /k", UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, Environment = { [InsideMo2] = "1" } })!;
+					// (it has no window to close: it goes once the tool it started has come and gone)
+					_ = Task.Run(() => {
+						var came = false;
+						while (!made.HasExited) {
+							var there = Procs.Pids(_image).Count > 0;
+							if (came && !there) {
+								made.Kill();
 							}
-						});
-						return mo2.Id;
-					}
-					mo2!.StandardInput.WriteLine($"start \"\" \"{exe}\"");
-					return mo2.Id;
-				};
-				string? failed = null;
-				try {
-					new SynthesisStep().Run(ctx, new StepSettings(ctx.Setup.StepSettings("synthesis")!));
-				} catch (StepFailedException e) {
-					failed = e.Message;
-				} finally {
-					foreach (var p in Process.GetProcessesByName("Synthesis")) {
-						using (p) {
-							p.Kill();
+							came |= there;
+							Thread.Sleep(200);
 						}
-					}
-					if (mo2 is { HasExited: false }) {
-						mo2.Kill();
-					}
-					mo2?.Dispose();
-					ctx.Log.Dispose();
+					});
+					return made.Id;
 				}
-				var made = string.Join(",", Directory.GetFiles(Path.Combine(f.Mods, "Synthesis Output"), "*.esp").Select(Path.GetFileName).Order(StringComparer.Ordinal));
-				Console.WriteLine("      " + string.Join(", ", a_what) + ": " + (failed ?? "done") + " - " + made);
-				return (failed, made, File.ReadAllText(Path.Combine(scratch, "starts.txt")).Trim().Replace('\n', ','));
+				var at = cmd.IndexOf(" -a ", StringComparison.Ordinal);
+				var args = at < 0 ? "" : cmd[(at + 4)..].Trim('"').Replace("\\\"", "\"", StringComparison.Ordinal);
+				mo2!.StandardInput.WriteLine($"start \"\" \"{Exe}\" {args}");
+				return mo2.Id;
+			};
+			try {
+				a_step.Run(ctx, new StepSettings(ctx.Setup.StepSettings(a_step.Key)!));
+				return null;
+			} catch (StepFailedException e) {
+				return e.Message;
+			} finally {
+				EndAll();
+				if (mo2 is { HasExited: false }) {
+					mo2.Kill();
+				}
+				ctx.Log.Dispose();
 			}
+		}
 
-			var now = Step("mo2 mode", "group First", "group Second");
-			Check(now.Failed == null && now.Starts == "outside,inside", $"built outside, run inside ({now.Starts}): {now.Failed}");
-			Equal("First.esp,Second.esp", now.Made, "every group's plugin, not the first group's alone, and no old one");
-			var off = Step("no mode", "group First", "group Second");
-			Check(off.Failed == null, "with its MO2 mode off, or before it had one, nothing says \"Building complete\": " + off.Failed);
-			Equal("First.esp,Second.esp", off.Made, "every group then too");
-			var asks = Step("mo2 mode", "asks", "group First");
-			Check(asks.Failed != null && RunnerErrors.Find(asks.Failed)?.Code == "TR-333", "its question at the first start is told as what it is: " + asks.Failed);
-			Equal("Old Group.esp", asks.Made, "and the old output is still there");
-		} finally {
-			(Mo2Control.ReadyQuiet, Mo2Control.ReadyLimit, Mo2Control.Poll) = (quiet, limit, poll);
-			for (var i = 0; i < 20 && Directory.Exists(scratch); i++) {
+		void EndAll()
+		{
+			foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(_image))) {
+				using (p) {
+					p.Kill();
+				}
+			}
+		}
+
+		public void Dispose()
+		{
+			(Mo2Control.ReadyQuiet, Mo2Control.ReadyLimit, Mo2Control.Poll) = _was;
+			for (var i = 0; i < 20 && Directory.Exists(Folder); i++) {
 				try {
-					Directory.Delete(scratch, true);
+					Directory.Delete(Folder, true);
 				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 					Thread.Sleep(250);
 				}
 			}
 		}
+	}
+
+	static void Ticked(FakeMo2 a_f, string a_mod)
+	{
+		var list = Path.Combine(a_f.ProfileDir, "modlist.txt");
+		File.WriteAllText(list, File.ReadAllText(list).Replace("+Needs B", $"+{a_mod}\r\n+Needs B", StringComparison.Ordinal));
+	}
+
+	// The whole step against that window: built outside Mod Organizer, run inside it, every group's plugin made and filed
+	static void T_SynthesisIsBuiltRunAndEveryGroupMade()
+	{
+		if (NoUiAutomation()) {
+			return;
+		}
+		using var stage = new ToolStage("Synthesis.exe");
+		(string? Failed, string Made, string Starts) Step(params string[] a_what)
+		{
+			using var f = new FakeMo2();
+			stage.Listed(f, "Synthesis", "");
+			File.WriteAllLines(Path.Combine(stage.Folder, "stand-in.txt"), [.. a_what, "overwrite " + f.Overwrite]);
+			File.Delete(Path.Combine(stage.Folder, "starts.txt"));
+			f.Mod("Synthesis Output", ("Old Group.esp", false, []));
+			Ticked(f, "Synthesis Output");
+			f.WriteSetup(("synthesis", new JsonObject { ["executable"] = "Synthesis", ["output_mod"] = "Synthesis Output", ["build_min"] = 1 }));
+			var failed = stage.Run(f, new SynthesisStep());
+			var made = string.Join(",", Directory.GetFiles(Path.Combine(f.Mods, "Synthesis Output"), "*.esp").Select(Path.GetFileName).Order(StringComparer.Ordinal));
+			return (failed, made, File.ReadAllText(Path.Combine(stage.Folder, "starts.txt")).Trim().Replace('\n', ','));
+		}
+		var now = Step("mo2 mode", "group First", "group Second");
+		Check(now.Failed == null && now.Starts == "outside,inside", $"built outside, run inside ({now.Starts}): {now.Failed}");
+		Equal("First.esp,Second.esp", now.Made, "every group's plugin, not the first group's alone, and no old one");
+		var off = Step("no mode", "group First", "group Second");
+		Check(off.Failed == null, "with its MO2 mode off, or before it had one, nothing says \"Building complete\": " + off.Failed);
+		Equal("First.esp,Second.esp", off.Made, "every group then too");
+		var asks = Step("mo2 mode", "asks", "group First");
+		Check(asks.Failed != null && RunnerErrors.Find(asks.Failed)?.Code == "TR-333", "its question at the first start is told as what it is: " + asks.Failed);
+		Equal("Old Group.esp", asks.Made, "and the old output is still there");
 	}
 
 	// asked before the run: its settings say whether its question has been answered
@@ -385,6 +446,149 @@ public static partial class Program
 			if (!p.WaitForExit(5000)) {
 				p.Kill();
 			}
+		}
+	}
+
+	// ----- xLODGen, TexGen and DynDOLOD of paper: their windows' names, classes and words as the steps know them from real runs -----
+
+	[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+	struct WindowClass
+	{
+		public uint Size, Style;
+		public nint Proc;
+		public int ClassExtra, WindowExtra;
+		public nint Instance, Icon, Cursor, Background, Menu, Name, SmallIcon;
+	}
+
+	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
+	static extern bool GetClassInfoExW(nint a_instance, string a_name, ref WindowClass a_class);
+
+	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
+	static extern ushort RegisterClassExW(ref WindowClass a_class);
+
+	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
+	static extern bool SetWindowTextW(nint a_window, string a_text);
+
+	// It writes one file into its -o: folder, and what was asked of it into "asked.txt" beside itself
+	static int FakeLodTool(string a_name, string[] a_args)
+	{
+		FreeConsole();
+		var here = AppContext.BaseDirectory;
+		var into = a_args.First(a => a.StartsWith("-o:", StringComparison.Ordinal))[3..].Trim('"');
+		void Asked(string a_line) => File.AppendAllText(Path.Combine(here, "asked.txt"), a_line + "\n");
+		var ui = new Thread(() => {
+			System.Windows.Forms.Application.EnableVisualStyles();
+			using var main = new System.Windows.Forms.Form { Text = a_name == "xLODGen" ? "xLODGen 4.1.5 x64" : a_name + " 3.00 Alpha-200 x64", Width = 600, Height = 400 };
+			// Delphi's log box: an edit control under another class name
+			var edit = new WindowClass { Size = (uint)Marshal.SizeOf<WindowClass>() };
+			GetClassInfoExW(0, "EDIT", ref edit);
+			edit.Name = Marshal.StringToHGlobalUni("TMemo");
+			edit.Instance = Marshal.GetHINSTANCE(typeof(Program).Module);
+			RegisterClassExW(ref edit);
+			const uint Child = 0x40000000, Shown = 0x10000000, Lines = 0x0004;
+			var memo = CreateWindowExW(0, "TMemo", "", Child | Shown | Lines, 0, 0, 560, 340, main.Handle, 0, 0, 0);
+			var log = "";
+			void Log(string a_line) => SetWindowTextW(memo, log += a_line + "\r\n");
+			void Made(string a_file)
+			{
+				Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(into, a_file))!);
+				File.WriteAllText(Path.Combine(into, a_file), "made");
+			}
+			async void Loaded()
+			{
+				Log("[00:00] Background Loader: loading");
+				await Task.Delay(2500);
+				Log("[00:02] Background Loader: finished");
+				var options = new System.Windows.Forms.Form { Text = a_name == "DynDOLOD" ? "DynDOLOD Expert" : a_name == "TexGen" ? "TexGen Options" : "LODGen Options", Width = 420, Height = 360 };
+				var levels = new TickList { Left = 10, Top = 10, Width = 80, Height = 100 };
+				foreach (var level in new[] { "4", "8", "16", "32" }) {
+					levels.Items.Add(level, true);
+				}
+				var worlds = new TickList { Left = 110, Top = 10, Width = 250, Height = 100 };
+				foreach (var (world, on) in new[] { ("Tamriel [WRLD:0000003C]", true), ("DLC2SolstheimWorld [WRLD:04000800]", false), ("MarkarthWorld [WRLD:00016BB4]", true), ("Sovngarde [WRLD:0002EE41]", false),
+					("SkuldafnWorld [WRLD:000278DD]", true), ("Blackreach [WRLD:0001EE62]", false), ("AlftandWorld [WRLD:0004F838]", true), ("DeepwoodRedoubtWorld [WRLD:000C5A27]", false), ("WindhelmWorld [WRLD:0001691D]", true) }) {
+					worlds.Items.Add(world, on);
+				}
+				var go = new System.Windows.Forms.Button { Text = a_name == "xLODGen" ? "Generate" : "Start", Left = 10, Top = 200 };
+				var gone = new TaskCompletionSource();
+				go.Click += (_, _) => {
+					Asked("worlds " + string.Join(",", worlds.CheckedItems.Cast<string>().Select(w => w.Split(' ')[0])));
+					Asked("levels " + levels.CheckedItems.Count);
+					options.Close();
+					gone.TrySetResult();
+				};
+				options.Controls.Add(go);
+				if (a_name != "TexGen") {
+					options.Controls.AddRange([levels, worlds]);
+				}
+				options.Show(main);
+				await gone.Task;
+				if (a_name == "TexGen") {
+					Asked("pbr " + MessageBoxW(main.Handle, "PBR textures detected. Continue?", "TexGen", 4));
+				}
+				Log("[00:03] Generating [1/2]");
+				await Task.Delay(1500);
+				Made(@"textures\made.dds");
+				if (a_name == "xLODGen") {
+					Log("[00:05] LOD generation done");
+					return;
+				}
+				if (a_name == "TexGen") {
+					Log("[00:05] TexGen completed successfully");
+					Asked("end " + OwnWords("TexGen completed successfully.", "TexGen", "Zip and Exit", "Restart", "Exit TexGen"));
+				} else {
+					Log("[00:05] Save DynDOLOD plugins, save plugins and zip output");
+					var end = OwnWords("DynDOLOD plugins generated successfully.", "DynDOLOD", "Save and Zip and Exit", "Save and Exit", "Exit");
+					Asked("end " + end);
+					await Task.Delay(1000);
+					if (end == 7) {
+						Made("DynDOLOD.esm");
+						Made("DynDOLOD.esp");
+					}
+				}
+				main.Close();
+			}
+			main.Shown += (_, _) => Loaded();
+			System.Windows.Forms.Application.Run(main);
+		});
+		ui.SetApartmentState(ApartmentState.STA);
+		ui.Start();
+		ui.Join();
+		return 0;
+	}
+
+	// Each LOD step whole against such a window: its options found, the worlds ticked, started, its questions answered, its
+	// output filed
+	static void T_TheLodToolsAreDrivenThroughTheirWindows()
+	{
+		if (NoUiAutomation()) {
+			return;
+		}
+		var quiet = DynDolodStep.SaveQuiet;
+		DynDolodStep.SaveQuiet = TimeSpan.FromSeconds(2);
+		try {
+			foreach (var (name, step, asked, made) in new (string, IStep, string, string)[] {
+				("xLODGen", new XLodGenStep(), "worlds Tamriel,DLC2SolstheimWorld,WindhelmWorld|levels 4", @"textures\made.dds"),
+				("TexGen", new TexGenStep(), "worlds |levels 0|pbr 6|end 2", @"textures\made.dds"),
+				("DynDOLOD", new DynDolodStep(), "worlds Tamriel,DLC2SolstheimWorld,WindhelmWorld|levels 4|end 7", @"DynDOLOD.esm|DynDOLOD.esp|textures\made.dds"),
+			}) {
+				using var stage = new ToolStage(name + "x64.exe");
+				using var f = new FakeMo2();
+				var output = Path.Combine(stage.Folder, "output of it");
+				stage.Listed(f, name, $"-sse -o:\"{output}\"");
+				f.Mod("LOD Output", ("Old.esp", false, []));
+				Ticked(f, "LOD Output");
+				f.WriteSetup((step.Key, new JsonObject { ["executable"] = name, ["output_mod"] = "LOD Output", ["output_dir"] = output, ["min_files"] = 1,
+					["worldspaces"] = new JsonArray("Tamriel", "DLC2SolstheimWorld", "WindhelmWorld") }));
+				var failed = stage.Run(f, step);
+				var says = Path.Combine(stage.Folder, "asked.txt");
+				Check(failed == null, $"{name}: {failed} (asked: {(File.Exists(says) ? File.ReadAllText(says).Replace('\n', '|') : "nothing")})");
+				Equal(asked, string.Join("|", File.ReadAllLines(says)), name + ": what was asked of it");
+				var mod = Path.Combine(f.Mods, "LOD Output");
+				Equal(made, string.Join("|", Directory.GetFiles(mod, "*", SearchOption.AllDirectories).Select(x => Path.GetRelativePath(mod, x)).Where(x => x != "meta.ini").Order(StringComparer.Ordinal)), name + ": its output, and no old one");
+			}
+		} finally {
+			DynDolodStep.SaveQuiet = quiet;
 		}
 	}
 }

@@ -221,14 +221,15 @@ public static class Uia
 	}
 
 	// a Win32 button gets a posted click message (Invoke can wait inside a click handler that runs a modal loop, and is refused
-	// on a hidden desktop - measured); any other button Invoke, else the message. Never the real mouse.
+	// on a hidden desktop - measured); any other button Invoke, else the message. Never the real mouse. False: there was nothing to
+	// press any more
 	public static bool Press(AutomationElement a_e)
 	{
 		try {
 			var h = a_e.Current.NativeWindowHandle;
 			if (h != 0 && Native.ClassName(h).Equals("Button", StringComparison.OrdinalIgnoreCase)) {
-				Native.PostMessage(h, Native.BM_CLICK, 0, 0);
-				return true;
+				// (false when its window is gone by now: UI Automation goes on naming a button that is no longer there)
+				return Native.PostMessage(h, Native.BM_CLICK, 0, 0);
 			}
 		} catch (Exception gone) when (Gone(gone)) {
 			return false;
@@ -245,8 +246,8 @@ public static class Uia
 		try {
 			var h = a_e.Current.NativeWindowHandle;
 			if (h != 0) {
-				Native.PostMessage(h, Native.BM_CLICK, 0, 0);
-				return true;
+				// (false when its window is gone by now: UI Automation goes on naming a button that is no longer there)
+				return Native.PostMessage(h, Native.BM_CLICK, 0, 0);
 			}
 		} catch (Exception gone) when (Gone(gone)) {
 		}
