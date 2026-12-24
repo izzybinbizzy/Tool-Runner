@@ -2092,6 +2092,16 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			gone = false;
 			long? goneAt = null;
 			Stopwatch? easyLod = null;
+			bool EasyLodOver()
+			{
+				if (easyLod is not { IsRunning: true }) {
+					return false;
+				}
+				easyLod.Stop();
+				_log.Detail($"EasyLod's look took {easyLod.Elapsed.TotalSeconds:0} s");
+				NowDoing?.Invoke("");
+				return true;
+			}
 			using var fine = a_look == null ? null : new Native.FineClock();
 			while (waited.Elapsed < a_limit && !lost && !gone) {
 				if (a_ct.IsCancellationRequested) {
@@ -2100,13 +2110,14 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 					if (a_freshPid() is var came && came > 0) {
 						Ours(came);
 					}
-					if (easyLod is { IsRunning: true }) {
-						NowDoing?.Invoke("");
+					if (EasyLodOver()) {
 						CallOffEasyLod();
 					}
 					a_ct.ThrowIfCancellationRequested();
 				}
 				if (a_freshPid() is var pid && pid != 0) {
+					// (it can come within the very look in which EasyLod ended)
+					EasyLodOver();
 					return pid;
 				}
 				a_look?.Invoke();
@@ -2124,10 +2135,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 					if (easyLod.Elapsed < EasyLodWait) {
 						waited.Restart();
 					}
-				} else if (easyLod is { IsRunning: true }) {
-					easyLod.Stop();
-					_log.Detail($"EasyLod's look took {easyLod.Elapsed.TotalSeconds:0} s");
-					NowDoing?.Invoke("");
+				} else {
+					EasyLodOver();
 				}
 				lost = (ReadyProbe ?? ReadNow)().Box is { } said && Mo2Words.RequestLost(said);
 				// Mod Organizer itself is no more (it crashed, or was closed by hand) and the tool did not come: nothing will start it.
@@ -2141,6 +2150,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 					}
 				}
 			}
+			EasyLodOver();
 			if (gone) {
 				if (attempt == 2) {
 					throw new StepFailedException($"Mod Organizer closed {attempt + 1} times before the tool started - its own log (logs\\mo_interface.log) may say why");

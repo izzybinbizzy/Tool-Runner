@@ -270,6 +270,10 @@ public static partial class Program
 			};
 			Equal<int?>(4242, c.LaunchTool("x", () => clock.Elapsed > comesAt ? 4242 : 0, TimeSpan.FromSeconds(1.5), default), "the game came after EasyLod was done, long past its own limit");
 			Equal(EasyLod.Busy + "|", string.Join("|", doing), "shown while it lasts, and no longer");
+			doing.Clear();
+			comesAt = TimeSpan.FromSeconds(1);
+			Equal<int?>(4242, c.LaunchTool("x", () => clock.Elapsed > comesAt ? 4242 : 0, TimeSpan.FromSeconds(1.5), default), "a game that comes in the very look in which EasyLod ended");
+			Equal(EasyLod.Busy + "|", string.Join("|", doing), "no longer shown there either");
 			comesAt = TimeSpan.FromHours(1);
 			var none = Stopwatch.StartNew();
 			Equal<int?>(null, c.LaunchTool("x", () => 0, TimeSpan.FromSeconds(1.5), default), "a game that never comes");
