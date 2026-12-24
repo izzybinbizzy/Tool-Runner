@@ -2393,6 +2393,38 @@ public static partial class Program
 		}
 	});
 
+	// a tool Mod Organizer starts a moment after the Stop is the run's all the same: ended, never left to hold Mod Organizer open
+	static void T_AToolThatComesAfterAStopIsEnded() => FastReady(() => {
+		using var f = new FakeMo2();
+		using var stop = new CancellationTokenSource();
+		Process? tool = null;
+		var clock = Stopwatch.StartNew();
+		var c = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
+			RunningProbe = () => true, ReadyProbe = () => new(true, true, TimeSpan.FromSeconds(9), null), Launch = (_, _) => { clock.Restart(); stop.CancelAfter(300); return Environment.ProcessId; },
+		};
+		int Fresh()
+		{
+			if (tool == null && clock.Elapsed > TimeSpan.FromSeconds(1.5)) {
+				tool = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "PING.EXE"), "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
+			}
+			return tool?.Id ?? 0;
+		}
+		try {
+			Throws<OperationCanceledException>(() => c.LaunchTool("x", Fresh, TimeSpan.FromMinutes(1), stop.Token), "the Stop ends the wait");
+			Check(tool != null && tool.WaitForExit(5000), "the tool that came after it is ended");
+			using var again = new CancellationTokenSource();
+			c.Launch = (_, _) => { clock.Restart(); again.CancelAfter(300); return Environment.ProcessId; };
+			Throws<OperationCanceledException>(() => c.LaunchTool("x", () => 0, TimeSpan.FromMinutes(1), again.Token), "and with none to come");
+			Check(clock.Elapsed < TimeSpan.FromSeconds(8), $"it is soon over: {clock.Elapsed.TotalSeconds:0.0} s");
+		} finally {
+			if (tool is { HasExited: false }) {
+				tool.Kill();
+			}
+			tool?.Dispose();
+			c.Started.Release();
+		}
+	});
+
 	// the log can be moved sideways as far as its widest line goes, not at all while its lines fit
 	static void T_TheLogIsAsWideAsItsLines()
 	{

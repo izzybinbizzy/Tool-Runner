@@ -2064,7 +2064,6 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	{
 		var gone = false;
 		_easyLodSaid.Clear();
-		var easyLodWatches = RunningProbe == null && EasyLod.Watches(Mo2);
 		for (var attempt = 0; attempt < 3; ++attempt) {
 			if (gone) {
 				Start(a_ct);
@@ -2106,15 +2105,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			using var fine = a_look == null ? null : new Native.FineClock();
 			while (waited.Elapsed < a_limit && !lost && !gone) {
 				if (a_ct.IsCancellationRequested) {
-					// a Stop while the start was on its way: a tool Mod Organizer has started meanwhile is the run's all the same -
-					// put on its record, so the Stop ends it and nothing of it holds Mod Organizer (and the put-back) open
-					var came = a_freshPid();
 					EasyLodOver();
-					if (came > 0) {
-						Ours(came);
-					} else if (came == 0) {
-						CallOffEasyLod();
-					}
+					CallOff(a_freshPid);
 					a_ct.ThrowIfCancellationRequested();
 				}
 				if (a_freshPid() is var pid && pid != 0) {
@@ -2124,9 +2116,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				}
 				a_look?.Invoke();
 				// EasyLod's plugin holds the start back while it brings its LOD up to date - ten minutes for a first build, and longer:
-				// that is no start that failed, and the limit counts from its end. Mod Organizer's windows are asked nothing meanwhile:
-				// it does not answer then, and a Stop went unheard until Windows gave up on the question or the build was over (seen:
-				// most of a minute, and the tool started after it)
+				// that is no start that failed, and the limit counts from its end. (There is nothing to answer in Mod Organizer meanwhile)
 				if (EasyLodWorks()) {
 					if (easyLod == null) {
 						_log.Say(EasyLod.Busy);
@@ -2140,11 +2130,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 					continue;
 				}
 				EasyLodOver();
-				var asks = ReadyProbe != null || !easyLodWatches || HasBox();
-				if (ReadyProbe == null && asks) {
+				if (ReadyProbe == null) {
 					AnswerBeforeATool(a_name);
 				}
-				lost = asks && (ReadyProbe != null || !easyLodWatches || HasBox()) && (ReadyProbe ?? ReadNow)().Box is { } said && Mo2Words.RequestLost(said);
+				lost = (ReadyProbe ?? ReadNow)().Box is { } said && Mo2Words.RequestLost(said);
 				// Mod Organizer itself is no more (it crashed, or was closed by hand) and the tool did not come: nothing will start it.
 				// The run waited out its whole limit for it, minutes each time, and then named the tool's entry as the likely fault
 				goneAt = IsRunning() ? null : goneAt ?? Environment.TickCount64;
@@ -2185,46 +2174,45 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		return [.. Procs.Of(EasyLod.ProgramFile).Where(p => mo2.Contains(p.Parent)).Select(p => p.Pid)];
 	}
 
-	// Mod Organizer has a window open beside its main one, told without asking it anything: where EasyLod's plugin may begin at any
-	// moment, only then is it asked what the window says. One of the plugin's that was just answered is closing, and its builder
-	// starts next: no reason to ask
-	bool HasBox() => Native.TopWindowsOf(Pids()).Any(h => !IsMain(h) && !(_easyLodAnswered.TryGetValue(h, out var at) && Environment.TickCount64 - at < 3000));
-
-	readonly Dictionary<nint, long> _easyLodAnswered = [];
-
-	void EasyLodAnswered()
+	// A Stop while a start was on its way. Mod Organizer has the request and may start the tool all the same, a moment from now: waited for
+	// that long, and ended as the run's own. (Not on its record, a tool that came two seconds after the Stop was taken
+	// for one of the player's, and Mod Organizer stayed open for it for up to half an hour)
+	// EasyLod's plugin may hold the start back just then. Its own way out, "Skip", starts the game all the same: so its builder is
+	// ended, and the plugin's question whether to start the game anyway is answered No. What was built so far stays, and its next
+	// look goes on from there (its source: _build)
+	void CallOff(Func<int> a_freshPid)
 	{
-		foreach (var h in Native.TopWindowsOf(Pids()).Where(h => EasyLod.IsItsBox(Native.WindowText(h)))) {
-			_easyLodAnswered[h] = Environment.TickCount64;
-		}
-	}
-
-	// A Stop while EasyLod's plugin holds the start back. Its own way out, "Skip", starts the game all the same, and it would come up
-	// after the Stop: so its builder is ended, and the plugin's question whether to start the game anyway is answered No. What was
-	// built so far stays, and its next look goes on from there (its source: _build). It may only be about to begin - a notice of
-	// the plugin's stands open first - so it is looked for a moment longer
-	void CallOffEasyLod()
-	{
-		if (RunningProbe != null || !EasyLod.Watches(Mo2)) {
-			return;
-		}
-		var seen = false;
+		var watches = RunningProbe == null && EasyLod.Watches(Mo2);
+		var held = false;
 		TimeSpan? refused = null;
-		for (var sw = Stopwatch.StartNew(); sw.Elapsed < (refused ?? TimeSpan.FromSeconds(seen ? 17 : 0)) + TimeSpan.FromSeconds(3); Thread.Sleep(200)) {
+		for (var sw = Stopwatch.StartNew(); ; Thread.Sleep(200)) {
+			if (a_freshPid() is var came && came != 0) {
+				if (came > 0) {
+					Ours(came);
+					// (ended here: the Stop's own look at what the run started is over by now)
+					var image = Procs.Image(came);
+					if (Procs.StartTime(came) is { } at && came != Environment.ProcessId && Procs.KillTree(came, at)) {
+						_log.Warn($"Stop: ended {image} (process {came}), started by this run");
+					}
+				}
+				return;
+			}
+			if (sw.Elapsed > (refused ?? (held ? TimeSpan.FromSeconds(17) : TimeSpan.Zero)) + LateTool) {
+				return;
+			}
+			if (!watches) {
+				continue;
+			}
 			foreach (var pid in EasyLodBuilders()) {
-				seen = true;
+				held = true;
 				if (Procs.StartTime(pid) is { } began && Procs.KillOnly(pid, began)) {
 					_log.Detail("EasyLod's look called off: Stop was pressed");
 				}
 			}
-			if (!HasBox()) {
-				continue;
-			}
 			foreach (var box in Uia.Boxes(Pids())) {
 				if (EasyLod.Answer(box.Title, box.Text, true) is { } way) {
 					if (Uia.Button(box.Element, way) is { } button && Uia.Press(button)) {
-						EasyLodAnswered();
-						seen = true;
+						held = true;
 						refused ??= way == "No" ? sw.Elapsed : null;
 					}
 				} else if (refused != null && !box.Mo2Question && box.Buttons.Count == 1) {
@@ -2235,6 +2223,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			}
 		}
 	}
+
+	// how long after a Stop a tool that was just asked for may still come
+	public static TimeSpan LateTool { get; set; } = TimeSpan.FromSeconds(3);
 
 	readonly HashSet<string> _easyLodSaid = [];
 
@@ -2249,11 +2240,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		foreach (var box in Uia.Boxes(Pids())) {
 			if (!box.Mo2Question) {
 				// (a box just answered can still stand there at the next look: said once)
-				if (EasyLod.Answer(box.Title, box.Text) is { } way && Uia.Button(box.Element, way, "OK") is { } button && Uia.Press(button)) {
-					EasyLodAnswered();
-					if (_easyLodSaid.Add(box.Text)) {
-						_log.Warn($"EasyLod's plugin in Mod Organizer says: {Trim(box.Text)} - {way}");
-					}
+				if (EasyLod.Answer(box.Title, box.Text) is { } way && Uia.Button(box.Element, way, "OK") is { } button && Uia.Press(button) && _easyLodSaid.Add(box.Text)) {
+					_log.Warn($"EasyLod's plugin in Mod Organizer says: {Trim(box.Text)} - {way}");
 				}
 				continue;
 			}

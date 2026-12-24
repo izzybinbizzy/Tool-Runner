@@ -81,8 +81,6 @@ public static class EasyLod
 	public const string Busy = "EasyLod is bringing its LOD up to date in Mod Organizer - the game starts when it is done";
 	const string AsksTitle = "lodlite", TellsTitle = "lodlite preflight";
 
-	public static bool IsItsBox(string a_title) => a_title is AsksTitle or TellsTitle;
-
 	// The button to press on a box of its plugin's (null: the box is not one of them). It asks one thing, whether the game is to start
 	// although its LOD could not be brought up to date: yes, a game the run starts is there for something else - but not after a Stop
 	// (a_calledOff). The rest it only tells

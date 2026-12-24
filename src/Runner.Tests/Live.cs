@@ -165,7 +165,7 @@ public static partial class Program
 			var errors = p.StandardError.ReadToEndAsync();
 			a_meanwhile?.Invoke(p);
 			if (!p.WaitForExit(a_minutes * 60_000)) {
-				p.Kill(true);
+				Procs.KillWhole(p);
 				Console.WriteLine("(still running after " + a_minutes + " minutes)");
 			}
 			var text = reading.Result + errors.Result;
@@ -438,8 +438,9 @@ public static partial class Program
 				Soon(() => Process.GetProcessesByName("lodlite_cli") is { Length: > 0 } ? "" : null, "the plugin at work", 240);
 				Thread.Sleep(3000);
 				clock.Start();
-				using var stop = Process.Start(new ProcessStartInfo(a_program, "stop") { UseShellExecute = false, CreateNoWindow = true })!;
-				stop.WaitForExit();
+				// (as the window sends it. The command is a program of its own: beside a builder that keeps every core busy, its start
+				// alone took most of a minute here)
+				Commands.Send(LastLog(), "stop");
 				p.WaitForExit(180_000);
 				clock.Stop();
 			});

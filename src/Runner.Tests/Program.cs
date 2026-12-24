@@ -1141,7 +1141,7 @@ public static partial class Program
 		{
 			try {
 				if (!a_p.HasExited) {
-					a_p.Kill(true);
+					Procs.KillWhole(a_p);
 					// (an end is asked of Windows, not waited for: its program may still be held when the test's folder goes)
 					a_p.WaitForExit(10_000);
 				}
@@ -7447,7 +7447,7 @@ public static partial class Program
 			ended = !p.WaitForExit(a_after);
 		} finally {
 			if (!p.HasExited) {
-				p.Kill(true);
+				Procs.KillWhole(p);
 			}
 			p.WaitForExit();
 		}
@@ -13106,7 +13106,7 @@ public static partial class Program
 				}
 			} finally {
 				if (!p.HasExited) {
-					p.Kill(true);
+					Procs.KillWhole(p);
 					p.WaitForExit(10_000);
 				}
 			}
@@ -13817,7 +13817,7 @@ public static partial class Program
 						using var p = Process.GetProcessById(pid);
 						_ = p.SafeHandle;
 						if (!p.HasExited && p.ProcessName.Equals(Path.GetFileNameWithoutExtension(leftName), StringComparison.OrdinalIgnoreCase)) {
-							p.Kill(true);
+							Procs.KillWhole(p);
 							p.WaitForExit(10_000);
 						}
 					} catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException) {
@@ -14359,7 +14359,7 @@ public static partial class Program
 				using var p = Process.Start(psi)!;
 				if (!p.WaitForExit(60000)) {
 					// (what it started holds the files it was sent to: ended and waited for, or the folder could not go)
-					p.Kill(true);
+					Procs.KillWhole(p);
 					p.WaitForExit(10000);
 					Check(false, "the command ends");
 				}
