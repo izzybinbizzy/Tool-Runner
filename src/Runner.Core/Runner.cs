@@ -2397,7 +2397,7 @@ public static class Runner
 				} catch (OperationCanceledException) {
 					// through the handle this run holds: never by its number alone, which may be somebody else's by now
 					try {
-						p.Kill(true);
+						Procs.KillWhole(p);
 					} catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException) {
 						// it had ended already, or one of the programs under it would not go
 					}

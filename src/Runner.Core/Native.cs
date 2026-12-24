@@ -572,12 +572,29 @@ public static partial class Procs
 	public static TimeSpan CpuGain(IReadOnlyDictionary<int, TimeSpan> a_before, IReadOnlyDictionary<int, TimeSpan> a_now) =>
 		a_now.Aggregate(TimeSpan.Zero, (sum, kv) => sum + (kv.Value - a_before.GetValueOrDefault(kv.Key) is { Ticks: > 0 } d ? d : TimeSpan.Zero));
 
+	// A process and all it started. .NET ends it first and then goes through every process of the PC for its children by when each
+	// began; one that is just going can answer with a time that is none, and .NET throws on it half way (seen: "Not a valid
+	// Win32 FileTime"), with children left running. Gone through again then
+	public static void KillWhole(Process a_p)
+	{
+		for (var tries = 1;; ++tries) {
+			try {
+				a_p.Kill(true);
+				return;
+			} catch (ArgumentException) when (tries < 5) {
+				Thread.Sleep(50);
+			} catch (ArgumentException) {
+				return;
+			}
+		}
+	}
+
 	// A process this run holds the Process of, ended through that handle with all it started: its number may be another's by
 	// now, the handle is not
 	public static void End(Process a_p)
 	{
 		try {
-			a_p.Kill(true);
+			KillWhole(a_p);
 			a_p.WaitForExit(10000);
 		} catch (InvalidOperationException) {
 		} catch (Win32Exception) {
@@ -598,7 +615,7 @@ public static partial class Procs
 	{
 		try {
 			using var p = Process.GetProcessById(a_root);
-			p.Kill(true);
+			KillWhole(p);
 			p.WaitForExit(10000);
 		} catch (ArgumentException) {
 		} catch (InvalidOperationException) {
@@ -624,7 +641,11 @@ public static partial class Procs
 			if (p.HasExited || p.StartTime.ToUniversalTime() != a_startedUtc) {
 				return false;
 			}
-			p.Kill(a_tree);
+			if (a_tree) {
+				KillWhole(p);
+			} else {
+				p.Kill();
+			}
 			p.WaitForExit(10000);
 			return true;
 		} catch (ArgumentException) {

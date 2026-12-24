@@ -1361,7 +1361,7 @@ public static partial class InGame
 		}
 		// through the process in hand (this run's very game, found by its number and start time): never by its number alone
 		try {
-			g.Kill(true);
+			Procs.KillWhole(g);
 		} catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException) {
 			// it had ended already, or a program under it would not go: the wait below says how it stands
 		}
