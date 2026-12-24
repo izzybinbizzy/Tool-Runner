@@ -1032,6 +1032,23 @@ public static partial class InGame
 		a_ctx.Control.LaunchGame(a_s.Str("launch_executable") ?? "SKSE", FreshGamePid(), a_ctx.Cancel);
 	}
 
+	// A game whose window is behind another one stops still, unless it is told to go on: a player who clicked into another window
+	// held up the load until the step gave up. Told by way of DevBench it is for this game alone, and no file is changed. (An
+	// older DevBench does not know the call; one that finds the game standing still already is asked again at the next look)
+	public static bool GoOnBehind(RunContext a_ctx)
+	{
+		try {
+			a_ctx.DevBench.Call("game", new { action = "setAlwaysActive", enabled = true }, 10);
+			return true;
+		} catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException) {
+			if (!DevBench.RefusedForGood(e)) {
+				return false;
+			}
+			a_ctx.Log.Detail("this DevBench cannot keep the game going behind other windows - leave the game's window in front until its save is made, or update DevBench");
+			return true;
+		}
+	}
+
 	// the game up, any compile waited out, `a_save` loaded, frames moving, god mode on (nothing may kill the player while it waits)
 	// returns whether the shaders compiled at this start
 	public static bool StartAndLoad(RunContext a_ctx, string a_step, StepSettings a_s, string a_save)
@@ -1073,6 +1090,7 @@ public static partial class InGame
 			FasterArchives.Wait(a_ctx, a_step, a_s, ++offers, launched);
 		}
 		a_ctx.Log.Detail($"the game is up after {sw.Elapsed.TotalSeconds:0} s");
+		var goesOn = GoOnBehind(a_ctx);
 		var compiled = WaitCompile(a_ctx, a_step, a_s, started);
 		// A run builds its shader cache once, in its first step, and every later game start uses it.
 		// Shaders compiled at a start that comes after this run's own shader step are a fault to look into - said in the
@@ -1108,6 +1126,7 @@ public static partial class InGame
 		t.Restart();
 		while (t.Elapsed < limit) {
 			a_ctx.Cancel.ThrowIfCancellationRequested();
+			goesOn = goesOn || GoOnBehind(a_ctx);
 			if (!GameUp(a_ctx)) {
 				throw GameClosed(a_ctx, $"while loading \"{a_save}\"");
 			}

@@ -10157,6 +10157,17 @@ public static partial class Program
 		Check(!moved.Answers(), "nothing says where it is");
 		File.WriteAllText(ports, "{\"port\":" + http.Port + "}\n");
 		Check(moved.Answers() && moved.Frame() == 5, "found where it says, and asked there from then on");
+
+		// a game behind another window is told to go on; a DevBench that cannot is not asked again, one that is busy is
+		answer = _ => (200, """{"alwaysActive":true,"windowFocused":false}""");
+		Check(InGame.GoOnBehind(ctx), "told");
+		lock (asked) {
+			Equal("""{"action":"setAlwaysActive","enabled":true}""", asked[^1].ToJsonString(), "as DevBench takes it");
+		}
+		answer = _ => (400, """{"error":"unknown action 'setAlwaysActive'","code":400}""");
+		Check(InGame.GoOnBehind(ctx), "an older one: once");
+		answer = _ => (504, """{"error":"main-thread task did not start within 5000ms","code":504}""");
+		Check(!InGame.GoOnBehind(ctx), "a game that stands still: again later");
 	}
 
 	static int FreePort()
@@ -10831,10 +10842,10 @@ public static partial class Program
 		Equal("0", read["Display"]["bFull Screen"], "windowed");
 		Equal("0", read["Display"]["bBorderless"], "with its border");
 		Equal("960", read["Display"]["iSize W"], "small");
-		Equal("1", read["General"]["bAlwaysActive"], "and running behind other windows");
+		Equal("1", Mo2Instance.ReadQtIni(QuietGame.GameIni("[General]\r\nsLanguage=ENGLISH\r\n"))["General"]["bAlwaysActive"], "and running behind other windows");
 		Equal("0.0000", read["AudioMenu"]["fAudioMasterVolume"], "muted");
 		Equal("keep", read["Display"]["other"], "the rest as it was");
-		Equal(Prefs.Split("\r\n").Length + 1, changed.Split("\r\n").Length, "only the missing line was added");
+		Equal(Prefs.Split("\r\n").Length, changed.Split("\r\n").Length, "no line was added");
 		var tweaks = QuietGame.DisplayTweaks("[Render]\n#    true  - Exclusive fullscreen mode\nFullscreen = true\nBorderless = true\nBorderlessUpscale = false\n#Resolution=1920x1080\nResolutionScale=0.75\n[Other]\nResolution=keep\n");
 		Check(tweaks.Contains("\nFullscreen=false\n", StringComparison.Ordinal) && tweaks.Contains("\nBorderless=false\n", StringComparison.Ordinal), "its windowed mode: " + tweaks);
 		Check(tweaks.Contains("\nBorderlessUpscale = false\n", StringComparison.Ordinal) && tweaks.Contains("#    true  - Exclusive fullscreen mode", StringComparison.Ordinal), "another setting and its comment are left alone");
@@ -10846,6 +10857,10 @@ public static partial class Program
 		using var f = new FakeMo2();
 		var prefs = Path.Combine(f.ProfileDir, "skyrimprefs.ini");
 		File.WriteAllText(prefs, Prefs);
+		// (the game reads this one there, not in SkyrimPrefs.ini)
+		var gameIni = Path.Combine(f.ProfileDir, "Skyrim.ini");
+		const string GameIniBefore = "[General]\r\nsLanguage=ENGLISH\r\n";
+		File.WriteAllText(gameIni, GameIniBefore);
 		File.WriteAllText(Path.Combine(f.ProfileDir, "settings.ini"), "[General]\r\nLocalSettings=true\r\n");
 		var tweakFile = Path.Combine(f.Mods, "Base Mod", "SKSE", "Plugins", "SSEDisplayTweaks.ini");
 		Directory.CreateDirectory(Path.GetDirectoryName(tweakFile)!);
@@ -10856,12 +10871,13 @@ public static partial class Program
 		Directory.CreateDirectory(Path.GetDirectoryName(customFile)!);
 		const string CustomBefore = "[Render]\r\nBorderless = true\r\nResolution = 2560x1440\r\n";
 		File.WriteAllText(customFile, CustomBefore);
-		var seen = "";
+		var (seen, seenIni) = ("", "");
 		var fail = false;
 		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
 			QuietGame.Apply(ctx);
 			QuietGame.Apply(ctx);
 			seen = File.ReadAllText(prefs) + File.ReadAllText(tweakFile) + File.ReadAllText(customFile);
+			seenIni = File.ReadAllText(gameIni);
 			if (fail) {
 				throw new StepFailedException("a failure");
 			}
@@ -10881,6 +10897,8 @@ public static partial class Program
 		Finishes(new RunRequest(f.SetupFile, f.Data), "on: the run finished");
 		Check(seen.Contains("iSize W=960", StringComparison.Ordinal) && seen.Contains("Fullscreen=false", StringComparison.Ordinal), "on: the step sees the small window");
 		Check(seen.Contains("Borderless=false\r\nResolution=960x540", StringComparison.Ordinal), "the player's own _Custom file, which wins over the mod's, is set too: " + seen);
+		Check(seenIni.Contains("bAlwaysActive=1", StringComparison.Ordinal), "and goes on behind other windows, where the game reads it: " + seenIni);
+		Equal(GameIniBefore, File.ReadAllText(gameIni), "which goes back");
 		Equal(Prefs, File.ReadAllText(prefs), "and the game's settings go back");
 		Equal(TweaksBefore, File.ReadAllText(tweakFile), "and the mod's");
 		Equal(CustomBefore, File.ReadAllText(customFile), "and the player's own");

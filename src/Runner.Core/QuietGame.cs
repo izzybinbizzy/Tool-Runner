@@ -15,6 +15,8 @@ public static class QuietGame
 	// over the whole screen
 	static readonly string[] TweaksFiles = ["SSEDisplayTweaks.ini", "SSEDisplayTweaks_Custom.ini"];
 
+	static readonly string[] GameFiles = ["Skyrim.ini", "SkyrimCustom.ini"];
+
 	public static bool On(Setup a_setup) => Setup.Bool(a_setup.Root, SettingName) == true;
 
 	// a_key set in a_section, every other line as it was: an active line first, else one commented out, else a new line under the section
@@ -51,9 +53,11 @@ public static class QuietGame
 		a_ini = Set(a_ini, "Display", "bBorderless", "0");
 		a_ini = Set(a_ini, "Display", "iSize W", Width.ToString(InvariantCulture));
 		a_ini = Set(a_ini, "Display", "iSize H", Height.ToString(InvariantCulture));
-		a_ini = Set(a_ini, "General", "bAlwaysActive", "1");
 		return Set(a_ini, "AudioMenu", "fAudioMasterVolume", "0.0000");
 	}
+
+	// the game goes on in a window behind others: a setting of Skyrim.ini, which the game passes over in SkyrimPrefs.ini
+	public static string GameIni(string a_ini) => Set(a_ini, "General", "bAlwaysActive", "1");
 
 	public static string DisplayTweaks(string a_ini)
 	{
@@ -96,6 +100,8 @@ public static class QuietGame
 			return;
 		}
 		var files = new List<(string Path, Func<string, string> Change)> { (prefs, GamePrefs) };
+		// (SkyrimCustom.ini is read over Skyrim.ini)
+		files.AddRange(GameFiles.Select(n => Path.Combine(Path.GetDirectoryName(prefs)!, n)).Where(File.Exists).Select(f => (f, (Func<string, string>)GameIni)));
 		// overwrite outranks every mod. The game's own Data folder is never written
 		files.AddRange(a_ctx.Profile.States().Where(s => s.Value == '+').Select(s => a_ctx.Mo2.ModDir(s.Key)).Append(a_ctx.Mo2.OverwriteDir)
 			.SelectMany(d => TweaksFiles.Select(n => Path.Combine(d, "SKSE", "Plugins", n))).Where(File.Exists)
