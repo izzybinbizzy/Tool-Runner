@@ -124,7 +124,16 @@ public static partial class Program
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) is "xLODGenx64" or "TexGenx64" or "DynDOLODx64") {
 			return FakeLodTool(Path.GetFileNameWithoutExtension(Environment.ProcessPath)![..^3], a_args);
 		}
-		var filter = a_args.Length > 0 ? a_args[0] : "";
+		// ("-part 2/3": every third test, from the second one on - three machines share the whole of them. Never three at once on one: many stand in for
+		// the same programs)
+		var part = (Of: 1, Mine: 1);
+		if (a_args is ["-part", var share]) {
+			if (share.Split('/') is not [var mine, var of] || !int.TryParse(mine, out part.Mine) || !int.TryParse(of, out part.Of) || part.Mine < 1 || part.Mine > part.Of) {
+				Console.WriteLine("-part wants 1/3, 2/3 or 3/3, not " + share);
+				return 1;
+			}
+		}
+		var filter = a_args.Length > 0 && a_args[0] != "-part" ? a_args[0] : "";
 		// a game that runs on this PC is not this test's business
 		Preflight.GameCheck = () => [];
 		// a real run of the program on this PC holds the real run lock
@@ -172,7 +181,7 @@ public static partial class Program
 		var madeData = !Directory.Exists(testData);
 		Directory.CreateDirectory(testData);
 		try {
-			RunAll(filter);
+			RunAll(filter, part);
 		} finally {
 			// (made by this run: gone with it, a test that failed too; one that was there before stays as it was)
 			if (madeData) {
@@ -193,10 +202,10 @@ public static partial class Program
 		return s_fail == 0 ? 0 : 1;
 	}
 
-	static void RunAll(string filter)
+	static void RunAll(string filter, (int Of, int Mine) a_part)
 	{
 		var tests = typeof(Program).GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
-			.Where(m => m.Name.StartsWith("T_", StringComparison.Ordinal) && m.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)).OrderBy(m => m.MetadataToken);
+			.Where(m => m.Name.StartsWith("T_", StringComparison.Ordinal) && m.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)).OrderBy(m => m.MetadataToken).Where((_, i) => i % a_part.Of == a_part.Mine - 1);
 		foreach (var t in tests) {
 			var sw = Stopwatch.StartNew();
 			// every test begins with the program's own steps: a stand-in an earlier test put in is never this one's

@@ -33,6 +33,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
+        # (a third of the offline tests each: all of them one after another take half an hour)
+        part: [1, 2, 3]
     runs-on: ${{ matrix.os }}
     steps:
       # each action by the commit of its release, so a moved tag cannot change what runs here (Dependabot keeps them current)
@@ -43,10 +45,12 @@ jobs:
       - name: Build
         run: dotnet build "src/Tool Runner.slnx" -c Release -nologo
       - name: Offline tests
-        run: dotnet run --project src/Runner.Tests -c Release --no-build
+        run: dotnet run --project src/Runner.Tests -c Release --no-build -- -part ${{ matrix.part }}/3
       - name: Companion tests
+        if: matrix.part == 1
         run: python -B src/AddOn.Tests/test_plugin.py
       - name: Single-file exe
+        if: matrix.part == 1
         shell: pwsh
         run: |
           dotnet publish src/Runner.App -c Release -nologo -o publish
@@ -55,6 +59,10 @@ jobs:
 
   # Linux: the starter against made-up homes, the download for Linux built and started under Wine; on request every offline test there too
   linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.live && '[1, 2, 3]' || '[1]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -67,6 +75,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - name: Starter
+        if: matrix.part == 1
         run: bash src/Linux.Tests/test_starter.sh
       - name: Download for Linux
         run: |
@@ -93,6 +102,7 @@ jobs:
           PY
           wine --version
       - name: The download starts there
+        # (it makes the prefix the tests run in: every part does)
         run: |
           export WINEPREFIX="$RUNNER_TEMP/prefix" DISPLAY=:9
           Xvfb :9 -screen 0 1920x1200x24 &
@@ -106,15 +116,19 @@ jobs:
           export WINEPREFIX="$RUNNER_TEMP/prefix"
           dotnet publish src/Runner.Tests -c Release -nologo -r win-x64 --self-contained true -p:PublishSingleFile=false -o tests
           cd tests
-          xvfb-run -a -s "-screen 0 1920x1200x24" wine Runner.Tests.exe
-          # and every window looked over, with the fonts a Linux has
+          xvfb-run -a -s "-screen 0 1920x1200x24" wine Runner.Tests.exe -part ${{ matrix.part }}/3
+      - name: Every window looked over there, with the fonts a Linux has
+        if: inputs.live && matrix.part == 2 && !cancelled()
+        run: |
+          export WINEPREFIX="$RUNNER_TEMP/prefix"
+          cd tests
           for look in "" "--language Deutsch --text 1.5" "--language 日本語 --text 1.5"; do
             echo "--- $look"
             xvfb-run -a -s "-screen 0 1920x1200x24" wine Runner.Tests.exe --snapshot 'Z:\tmp\look' $look
           done
       # (with a window manager, as every Linux desktop has one: without, Wine waits two seconds for each window that closes)
       - name: The window walked through under Wine
-        if: inputs.live && !cancelled()
+        if: inputs.live && matrix.part == 3 && !cancelled()
         run: |
           export WINEPREFIX="$RUNNER_TEMP/prefix"
           cp -al tests walk
