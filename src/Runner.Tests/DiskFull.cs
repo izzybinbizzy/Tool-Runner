@@ -292,6 +292,51 @@ public static partial class Program
 		return Told(said, wrong);
 	}
 
+	// What one version leaves, taken up by the other: "-upgrade <an earlier version's Runner.Tests.exe>". A run begun by one and ended on its way is put
+	// back by the other, a finished one is undone by it, and each reads the other's records
+	static int Upgrade(string a_old)
+	{
+		var (wrong, said) = (0, new SortedDictionary<string, int>(StringComparer.Ordinal));
+		Environment.SetEnvironmentVariable("ToolRunnerLockScope", null);
+		(int Exit, string Out) By(FakeMo2 a_f, string a_exe, string a_what, int a_endAfter = 0)
+		{
+			using var p = Process.Start(new ProcessStartInfo(a_exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, ArgumentList = { CutOffWord, a_what, a_f.SetupFile, a_f.Data } })!;
+			var (o, e) = (p.StandardOutput.ReadToEndAsync(), p.StandardError.ReadToEndAsync());
+			if (a_endAfter > 0 && !p.WaitForExit(a_endAfter)) {
+				Procs.KillWhole(p);
+			}
+			p.WaitForExit();
+			return (p.ExitCode, o.Result + e.Result);
+		}
+		var now = Path.Combine(AppContext.BaseDirectory, Path.GetFileNameWithoutExtension(typeof(Program).Assembly.Location) + ".exe");
+		using (var f = CutOffSetup()) {
+			s_cutOld = CutOffFiles(f);
+			Equal(0, By(f, now, "run").Exit, "a run");
+			s_cutNew = CutOffFiles(f);
+		}
+		foreach (var (from, to, way) in new[] { (a_old, now, "old to new"), (now, a_old, "new to old") }) {
+			for (var n = 0; n < 9; ++n) {
+				using var f = CutOffSetup();
+				var order = CutOffOrder(f);
+				try {
+					var end = n == 0 ? 0 : 400 + n * 150;
+					var (exit, text) = By(f, from, "run", end);
+					var j = Journal.All(Runner.RunsDir(f.Data)).FirstOrDefault();
+					var next = j == null ? "run" : j.Unfinished ? "restore" : "undo";
+					var (did, words) = By(f, to, next);
+					said[$"{way}: {(j == null ? "ended before it began" : j.Unfinished ? "ended on its way" : "finished")}, then {next}: {did}"] = said.GetValueOrDefault($"{way}: {(j == null ? "ended before it began" : j.Unfinished ? "ended on its way" : "finished")}, then {next}: {did}") + 1;
+					Check(did == 0, words);
+					CutOffWhole(f, order, $"{way}, {n}", next == "undo");
+					Check(Journal.All(Runner.RunsDir(f.Data)).All(x => !x.Unfinished), "nothing left open");
+				} catch (InvalidOperationException e) {
+					++wrong;
+					Console.WriteLine($"  WRONG, {way}, {n}: {(e.Message.Length > 900 ? e.Message[..900] : e.Message)}");
+				}
+			}
+		}
+		return Told(said, wrong);
+	}
+
 	// Two windows, a script and an AI app at once: "-race <rounds> <programs>" starts that many programs in one moment, each a run, an undo or
 	// a put-back of the same setup, some of them ended on their way. One at a time may touch the profile, every other says so,
 	// and whatever came of it the lists and the outputs are whole

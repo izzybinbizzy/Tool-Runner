@@ -67,6 +67,9 @@ public static partial class Program
 		if (a_args is ["--snapshot", _, ..]) {
 			return LookOver(a_args);
 		}
+		if (a_args is ["-upgrade", var oldTests]) {
+			return Upgrade(oldTests);
+		}
 		if (a_args is ["-race", var rounds, var atOnce]) {
 			return Race(int.Parse(rounds, System.Globalization.CultureInfo.InvariantCulture), int.Parse(atOnce, System.Globalization.CultureInfo.InvariantCulture));
 		}
@@ -7453,9 +7456,9 @@ public static partial class Program
 		}
 	}
 
-	static Process CutOffStart(FakeMo2 a_f, string a_what)
+	static Process CutOffStart(FakeMo2 a_f, string a_what, string? a_by = null)
 	{
-		var exe = Path.Combine(AppContext.BaseDirectory, Path.GetFileNameWithoutExtension(typeof(Program).Assembly.Location) + ".exe");
+		var exe = a_by ?? Path.Combine(AppContext.BaseDirectory, Path.GetFileNameWithoutExtension(typeof(Program).Assembly.Location) + ".exe");
 		var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true };
 		foreach (var a in new[] { CutOffWord, a_what, a_f.SetupFile, a_f.Data }) {
 			psi.ArgumentList.Add(a);
