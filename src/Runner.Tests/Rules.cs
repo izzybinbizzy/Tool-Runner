@@ -2822,7 +2822,7 @@ public static partial class Program
 			Check(!Runner.CheckStart(new RunRequest(f.SetupFile, f.Data)).Starts, "nothing new starts over it");
 			var back = Runner.Restore(j);
 			Equal(RunState.Restored, back.State, back.Verdict);
-			if (j.LoadSnapshot().Count == 0) {
+			if (!j.LoadSnapshot().ContainsKey("modlist.txt")) {
 				Check(back.Verdict.Contains("modlist.txt is damaged", StringComparison.Ordinal), "cut off before the lists were saved: said, never called as it was: " + back.Verdict);
 				Check(!Runner.CheckStart(new RunRequest(f.SetupFile, f.Data)).Starts, "and nothing starts on them");
 				continue;
@@ -2832,6 +2832,44 @@ public static partial class Program
 				Equal(null, Files.Damage(File.ReadAllBytes(Path.Combine(f.ProfileDir, name))), name + " is whole");
 			}
 		}
+	}
+
+	// A run cut off while it saved Mod Organizer's lists, after each of them: a copy without the mod list is no whole one. Nothing of the player's
+	// goes for not being in it, and a list that is damaged as well is named
+	static void T_ACopyOfTheListsCutOffHalfWay()
+	{
+		string[] lists = ["plugins.txt", "loadorder.txt", "modlist.txt"];
+		for (var saved = 0; saved < lists.Length; ++saved) {
+			foreach (var damaged in new[] { false, true }) {
+				using var f = CutOffSetup();
+				var order = CutOffOrder(f);
+				var j = new Journal { SetupFile = f.SetupFile, Profile = "Test", Mo2Exe = f.Exe, Mo2Instance = f.Instance, Started = DateTime.Now, State = RunState.Running, Folder = Path.Combine(Runner.RunsDir(f.Data), "2026-12-25 10-00-00") };
+				Directory.CreateDirectory(j.Folder);
+				var whole = ProfileOf(f).Snapshot();
+				j.SaveSnapshot(whole.Where(s => lists.Take(saved).Contains(s.Key)).ToDictionary());
+				j.Save();
+				if (damaged) {
+					var list = Path.Combine(f.ProfileDir, "modlist.txt");
+					File.WriteAllBytes(list, new byte[new FileInfo(list).Length]);
+				}
+				var back = Runner.Restore(Journal.Load(j.Folder));
+				Equal(RunState.Restored, back.State, $"{saved} saved: {back.Verdict}");
+				Equal(damaged, back.Verdict.Contains("modlist.txt is damaged", StringComparison.Ordinal), $"{saved} saved, the mod list {(damaged ? "damaged" : "whole")}: " + back.Verdict);
+				Check(CutOffOrder(f).Skip(damaged ? 1 : 0).SequenceEqual(order.Skip(damaged ? 1 : 0)), $"{saved} saved: the other lists as they were, none gone");
+			}
+		}
+		// and it is the last one written, in whatever order they are handed over
+		using var g = CutOffSetup();
+		var made = new Journal { Folder = Path.Combine(g.Root, "order") };
+		var at = new List<string>();
+		using (var watch = new FileSystemWatcher(Directory.CreateDirectory(made.SnapshotDir).FullName) { EnableRaisingEvents = true }) {
+			watch.Renamed += (_, e) => { lock (at) { at.Add(e.Name ?? ""); } };
+			made.SaveSnapshot(new Dictionary<string, byte[]> { ["modlist.txt"] = [1], ["plugins.txt"] = [2], ["loadorder.txt"] = [3] });
+			for (var i = 0; i < 100 && at.Count < 3; ++i) {
+				Thread.Sleep(30);
+			}
+		}
+		Check(OnWine() && at.Count == 0 || at.LastOrDefault() == "modlist.txt", "the mod list last: " + string.Join(", ", at));
 	}
 
 	// The backups on another drive: every old output is copied there and then deleted here, minutes of it for a big LOD output. A run

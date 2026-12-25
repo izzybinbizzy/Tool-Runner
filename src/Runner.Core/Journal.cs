@@ -294,7 +294,9 @@ public sealed class Journal
 	public void SaveSnapshot(IReadOnlyDictionary<string, byte[]> a_snap)
 	{
 		Directory.CreateDirectory(SnapshotDir);
-		foreach (var (f, b) in a_snap) {
+		// the mod list last: it stands for a whole copy (Profile.Restore takes away the order files a whole copy does not hold, and from
+		// one that was cut off half way that would have been the player's plugins)
+		foreach (var (f, b) in a_snap.OrderBy(p => p.Key.Equals("modlist.txt", StringComparison.OrdinalIgnoreCase))) {
 			Files.WriteAtomic(Path.Combine(SnapshotDir, f), b);
 		}
 	}
