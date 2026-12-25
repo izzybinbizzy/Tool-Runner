@@ -359,7 +359,7 @@ public static partial class ToolSettings
 				}
 				break;
 			case "synthesis":
-				In(a_exe is { Length: > 0 } ? SynthesisStep.Home(a_mo2, a_s, a_exe) : null, "GuiSettings.json", "PipelineSettings.json");
+				In(dir, "GuiSettings.json", "PipelineSettings.json");
 				break;
 			case "acmos":
 				In(dir, "config.ini");

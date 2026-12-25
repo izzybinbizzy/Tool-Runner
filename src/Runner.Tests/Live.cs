@@ -547,11 +547,9 @@ public static partial class Program
 			Settings(true);
 			for (var n = 1; n <= 3; ++n) {
 				if (n == 3) {
-					// "Start in" of its entry names another folder: that is where it has its settings
+					// "Start in" of its entry names another folder: it goes to its own all the same, and has its settings there
 					var starts = Path.Combine(root, "Synthesis starts here");
 					Directory.CreateDirectory(starts);
-					File.Move(pipeline, pipeline = Path.Combine(starts, "PipelineSettings.json"));
-					File.Move(gui, gui = Path.Combine(starts, "GuiSettings.json"));
 					var ini = File.ReadAllText(iniFile);
 					var its = System.Text.RegularExpressions.Regex.Match(ini, @"(?m)^(\d+)\\title=Synthesis\r?$").Groups[1].Value;
 					Check(its != "", "its entry in Mod Organizer");

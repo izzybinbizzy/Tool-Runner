@@ -588,14 +588,14 @@ public sealed class SynthesisStep : IStep
 	const string Asks = "Synthesis asks once, at its first start inside Mod Organizer, whether to use its MO2 mode, and has no answer yet";
 
 	// From 0.36 its first start inside Mod Organizer shows a page of its own ("Detected Mod Organizer 2") in place of its Run
-	// button, until the player has answered it. Its settings, kept in the folder it is started in, say whether they have; an
-	// older version's say nothing of it
+	// button, until the player has answered it. Its settings say whether they have; an older version's say nothing of it. They are
+	// beside its program, whatever "Start in" its entry has: it goes to its own folder as it starts (its App.xaml.cs, since 0.22)
 	public static bool AsksFirst(Mo2Instance a_mo2, Profile a_profile, StepSettings a_s)
 	{
 		if (a_mo2.Executable(a_s.Str("executable") ?? "") is not { Binary.Length: > 0 } e) {
 			return false;
 		}
-		var file = StepKit.Shown(a_mo2, a_profile, Path.Combine(string.IsNullOrWhiteSpace(e.WorkingDirectory) ? Path.GetDirectoryName(e.Binary)! : e.WorkingDirectory, "GuiSettings.json"));
+		var file = StepKit.Shown(a_mo2, a_profile, Path.Combine(Path.GetDirectoryName(e.Binary)!, "GuiSettings.json"));
 		try {
 			return File.Exists(file) && JsonNode.Parse(Files.ReadSharedText(file), documentOptions: JsonRead.Plain) is JsonObject gui && Setup.Bool(gui, "HasSeenMo2Prompt") == false;
 		} catch (Exception x) when (x is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) {
@@ -608,25 +608,24 @@ public sealed class SynthesisStep : IStep
 		var mod = a_s.OutputMod!;
 		var image = StepKit.Image(a_ctx.Mo2, a_s, "Synthesis", "Synthesis.exe");
 		var exePath = a_s.Str("exe_path") ?? a_ctx.Mo2.Executable(a_s.Req("executable"))?.Binary ?? throw new StepFailedException("Synthesis's program is not found");
-		var home = Home(a_ctx.Mo2, a_s, exePath);
 		var t0 = DateTime.UtcNow;
 		var (ow, modDir) = (a_ctx.Mo2.OverwriteDir, a_ctx.Mo2.ModDir(mod));
 		// a Synthesis Mod Organizer sends straight into the mod rewrites its plugins where they stand, and one of the player's in
 		// overwrite is written over: each is kept first - those that are there, and those its groups will make
-		var kept = Plugins.InMod(modDir).Concat(GroupPlugins(Pipeline(a_ctx, home))).Append("Synthesis.esp").Distinct(StringComparer.OrdinalIgnoreCase).Select(p => Path.Combine(modDir, p))
+		var kept = Plugins.InMod(modDir).Concat(GroupPlugins(exePath)).Append("Synthesis.esp").Distinct(StringComparer.OrdinalIgnoreCase).Select(p => Path.Combine(modDir, p))
 			.Concat(Plugins.InMod(ow).Select(p => Path.Combine(ow, p))).ToList();
 		foreach (var file in kept) {
 			StepKit.KeepFile(a_ctx, file);
 		}
-		var asSet = Build(a_ctx, a_s, image, exePath, home);
+		var asSet = Build(a_ctx, a_s, image, exePath);
 		var before = Runner.OverwriteFiles(a_ctx);
 		var tRun = DateTime.UtcNow;
 		using (new Toggle(a_ctx, StepKit.ToolMods(a_ctx, a_s), a_s.List("disable_during"), "Synthesis", a_ctx.Cancel)) {
 			try {
 				// (its logs folder is made where it is started in: Mod Organizer's entry may name another folder than the program's)
-				var logs = new[] { Path.GetDirectoryName(exePath), home }.Distinct(StringComparer.OrdinalIgnoreCase).Select(d => Path.Combine(d!, "logs")).ToList();
+				var logs = new[] { Path.GetDirectoryName(exePath), a_ctx.Mo2.Executable(a_s.Req("executable"))?.WorkingDirectory }.Where(d => !string.IsNullOrWhiteSpace(d)).Select(d => Path.Combine(d!, "logs")).ToList();
 				string? runLog = null;
-				UseMo2Game(a_ctx, Pipeline(a_ctx, home), asSet);
+				UseMo2Game(a_ctx, exePath, asSet);
 				using var proc = a_ctx.Control.RunExecutable(a_s.Req("executable"), image, null, a_ctx.Cancel);
 				// the first look waits for its window to come. A later one waits as long as that window's program is there: it can be too
 				// busy with itself to answer (given up after half a minute, a step failed on a window that was in plain sight)
@@ -712,10 +711,11 @@ public sealed class SynthesisStep : IStep
 
 	// The plugins the groups of a pipeline make: each is named by its group, as a master file where the profile asks for one
 	// (of every profile, on or off: which one runs is Synthesis's to know). None when its settings do not read
-	static List<string> GroupPlugins(string a_file)
+	static List<string> GroupPlugins(string a_exe)
 	{
+		var file = Path.Combine(Path.GetDirectoryName(a_exe)!, "PipelineSettings.json");
 		try {
-			return File.Exists(a_file) ? GroupPluginsOf(Files.ReadSharedText(a_file)) : [];
+			return File.Exists(file) ? GroupPluginsOf(Files.ReadSharedText(file)) : [];
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			return [];
 		}
@@ -777,6 +777,10 @@ public sealed class SynthesisStep : IStep
 	// whole log at every look - megabytes of it, every two seconds, in a long run
 	public sealed class LogDigest
 	{
+		// It looks for newer library versions beside its run, over the network, and logs as an error when that does not go (once more
+		// after "Purging and trying again"): of no patcher, though it stood there as one's failure, and of no run (seen with 0.37.1)
+		const string VersionLook = "Error querying for latest nuget versions";
+
 		// _running: a group or a patcher has started. An error from before that is none of the run's
 		bool _finished, _running;
 		// the patcher that last started, the first error, and the patcher that had started when it came
@@ -813,7 +817,7 @@ public sealed class SynthesisStep : IStep
 				return;
 			}
 			if (a_line.Contains("[ERR] [T", StringComparison.Ordinal) && Regex.Match(a_line, @"\[ERR\] \[T\d+\] (?<m>.+)") is { Success: true } m &&
-			    m.Groups["m"].Value.Trim() is { Length: > 0 } said && !said.StartsWith("Error while running", StringComparison.Ordinal)) {
+			    m.Groups["m"].Value.Trim() is { Length: > 0 } said && !said.StartsWith("Error while running", StringComparison.Ordinal) && !said.StartsWith(VersionLook, StringComparison.Ordinal)) {
 				(_error, _failed) = (said, _patcher);
 			} else if (a_line.Contains("Starting Patcher ", StringComparison.Ordinal) && Regex.Matches(a_line, @"Starting Patcher (?<p>.+?) Run").LastOrDefault() is { } start) {
 				_patcher = start.Groups["p"].Value;
@@ -918,31 +922,22 @@ public sealed class SynthesisStep : IStep
 		throw new StepFailedException("Synthesis did not start its patchers when Run was pressed. Its window shows: " + Short(Uia.TextOf(a_w(), int.MaxValue)));
 	}
 
-	// Synthesis keeps its settings and its logs in the folder it is started in, wherever its program is (its source:
-	// PipelineSettingsPathProvider): the "Start in" of Mod Organizer's entry. Read and built beside the program, a Synthesis with another
-	// folder there built one set of patchers, or none, and then ran another
-	public static string Home(Mo2Instance a_mo2, StepSettings a_s, string a_exe) =>
-		a_mo2.Executable(a_s.Str("executable") ?? "")?.WorkingDirectory is { } dir && Path.IsPathFullyQualified(dir) && Directory.Exists(dir) ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir)) :
-			Path.GetDirectoryName(Path.GetFullPath(a_exe))!;
-
-	const string PipelineFile = "PipelineSettings.json";
-
-	// that file as the Synthesis inside Mod Organizer sees it (one installed as a mod saves it into the overwrite)
-	static string Pipeline(RunContext a_ctx, string a_home) => StepKit.Shown(a_ctx.Mo2, a_ctx.Profile, Path.Combine(a_home, PipelineFile));
+	static string Pipeline(string a_exe) => Path.Combine(Path.GetDirectoryName(a_exe)!, "PipelineSettings.json");
 
 	// Synthesis finds the game through Steam; with a game copy of Mod Organizer's own that is a folder MO2 does not map, every plugin
 	// "could not be found". The file goes back after the step; a data folder the player set is left alone
 	// a_asSet: the settings as the player has them (null: there are none); what the build alone needed goes back to theirs
-	static void UseMo2Game(RunContext a_ctx, string a_file, string? a_asSet)
+	static void UseMo2Game(RunContext a_ctx, string a_exe, string? a_asSet)
 	{
-		if (!File.Exists(a_file)) {
+		var file = Pipeline(a_exe);
+		if (!File.Exists(file)) {
 			return;
 		}
-		var text = Files.ReadSharedText(a_file);
+		var text = Files.ReadSharedText(file);
 		var set = WithDataFolder(a_asSet == null ? text : AfterBuild(text, a_asSet), Path.Combine(a_ctx.Mo2.GameDir, "Data"));
 		if (set != text) {
-			StepKit.KeepFile(a_ctx, a_file);
-			Files.WriteAtomic(a_file, set);
+			StepKit.KeepFile(a_ctx, file);
+			Files.WriteAtomic(file, set);
 			a_ctx.Log.Detail("Synthesis: pointed at the game Mod Organizer runs for this step");
 		}
 	}
@@ -1086,14 +1081,13 @@ public sealed class SynthesisStep : IStep
 	}
 
 	// returns the pipeline's settings as the player has them (null: there are none)
-	static string? Build(RunContext a_ctx, StepSettings a_s, string a_image, string a_exe, string a_home)
+	static string? Build(RunContext a_ctx, StepSettings a_s, string a_image, string a_exe)
 	{
 		// (closed first: a Synthesis the player left open saves its settings as it goes)
 		StepKit.CloseTool(a_ctx, a_image);
-		// (the copy that builds stands outside Mod Organizer and reads the folder itself: given what the one inside will see)
-		var (file, inside) = (Path.Combine(a_home, PipelineFile), Pipeline(a_ctx, a_home));
-		var asSet = File.Exists(inside) ? Files.ReadSharedText(inside) : null;
-		if (asSet != null && ForBuild(asSet, Path.Combine(a_ctx.Mo2.GameDir, "Data")) is var set && (set != asSet || !Files.SamePath(file, inside))) {
+		var file = Pipeline(a_exe);
+		var asSet = File.Exists(file) ? Files.ReadSharedText(file) : null;
+		if (asSet != null && ForBuild(asSet, Path.Combine(a_ctx.Mo2.GameDir, "Data")) is var set && set != asSet) {
 			StepKit.KeepFile(a_ctx, file);
 			Files.WriteAtomic(file, set);
 		}
@@ -1101,7 +1095,7 @@ public sealed class SynthesisStep : IStep
 		a_ctx.Log.Detail("Synthesis: building its patchers outside Mod Organizer first");
 		a_ctx.Activity("synthesis", "building Synthesis's patchers");
 		// the build copy is the run's own: closed by its PID after the build (else the run inside MO2 finds Synthesis running)
-		a_ctx.Control.Started.Add(Mo2Control.StartDetached(Mo2Control.Quote(a_exe), a_home));
+		a_ctx.Control.Started.Add(Mo2Control.StartDetached(Mo2Control.Quote(a_exe), Path.GetDirectoryName(a_exe)!));
 		var sw = AwakeClock.Begin();
 		var last = "";
 		try {
@@ -1126,7 +1120,7 @@ public sealed class SynthesisStep : IStep
 					throw new StepFailedException(noSdk);
 				}
 				if (stays || (!preparing && Regex.IsMatch(txt.Length > 2000 ? txt[..2000] : txt, "failed", RegexOptions.IgnoreCase))) {
-					var log = RunLog([Path.Combine(a_home, "logs")], began);
+					var log = RunLog([Path.Combine(Path.GetDirectoryName(a_exe)!, "logs")], began);
 					throw new StepFailedException("Synthesis could not build its patchers: " + ((log == null ? null : Blocked(Files.ReadSharedText(log))) ?? (txt.Length > 300 ? txt[^300..] : txt)));
 				}
 				// Only a Synthesis in its MO2 mode says "Building complete" (0.36.3 and newer, and the mode can be off). Else its

@@ -210,6 +210,10 @@ public static partial class Program
 			d.Take(a_text);
 			return d;
 		}
+		// (its look for newer library versions, over the network and beside the run, that did not go: seen in a run where all went well)
+		const string versions = "2026-12-25 10:30:01.120 +00:00 [ERR] [T31] Error querying for latest nuget versions.  Purging and trying again\r\n";
+		Equal(null, Log(Group("Synthesis") + versions + over).Failure, "a look for newer versions that failed is no patcher's failure");
+		Check(Log(Group("Synthesis") + versions + error + over).Failure?.Contains("a record was missing", StringComparison.Ordinal) == true, "and hides none");
 		var now = DateTime.UtcNow;
 		(string, DateTime) Made(string a_name, int a_secondsAgo) => (a_name, now.AddSeconds(-a_secondsAgo));
 		var first = Group("Synthesis");

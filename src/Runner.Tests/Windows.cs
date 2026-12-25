@@ -223,9 +223,8 @@ public static partial class Program
 		var groups = what.Where(l => l.StartsWith("group ", StringComparison.Ordinal)).Select(l => l[6..]).ToList();
 		var overwrite = what.First(l => l.StartsWith("overwrite ", StringComparison.Ordinal))[10..];
 		File.AppendAllText(Path.Combine(here, "starts.txt"), (inside ? "inside" : "outside") + "\n");
-		// (its settings and its logs are in the folder it is started in, as the real one has them)
-		var home = Environment.CurrentDirectory;
-		var its = Path.Combine(home, "PipelineSettings.json");
+		// (its settings and its logs are beside its program: wherever it is started, the real one goes there first)
+		var its = Path.Combine(here, "PipelineSettings.json");
 		var pipeline = File.Exists(its) ? JsonNode.Parse(File.ReadAllText(its)) : null;
 		var profile = pipeline?["Profiles"]![0]!;
 		var mode = what.Contains("mo2 mode") || (bool?)pipeline?["BlockBuildingWithinMo2"] == true;
@@ -246,7 +245,7 @@ public static partial class Program
 				var said = new TextBlock { Text = "Patching" };
 				window.Content = said;
 				_ = Task.Run(() => {
-					var log = Path.Combine(home, "logs", DateTime.Now.ToString("MM-dd-yyyy HH'h'mm'm'ss's'", System.Globalization.CultureInfo.InvariantCulture) + ".log");
+					var log = Path.Combine(here, "logs", DateTime.Now.ToString("MM-dd-yyyy HH'h'mm'm'ss's'", System.Globalization.CultureInfo.InvariantCulture) + ".log");
 					Directory.CreateDirectory(Path.GetDirectoryName(log)!);
 					void Log(string a_line) => File.AppendAllText(log, $"{DateTime.Now:HH:mm:ss} [INF] [T1] {a_line}\r\n");
 					foreach (var g in a_groups) {
@@ -298,8 +297,8 @@ public static partial class Program
 				built.Start();
 			}
 			if (blocked != null) {
-				Directory.CreateDirectory(Path.Combine(home, "logs"));
-				File.WriteAllText(Path.Combine(home, "logs", "blocked.log"), $"2026-12-24 06:48:22.013 +00:00 [WRN] [T2] Encountered blocking overall error: \"{groups[0]}\" has a blocking error: (Fail, {blocked}), Halting: True\r\n");
+				Directory.CreateDirectory(Path.Combine(here, "logs"));
+				File.WriteAllText(Path.Combine(here, "logs", "blocked.log"), $"2026-12-24 06:48:22.013 +00:00 [WRN] [T2] Encountered blocking overall error: \"{groups[0]}\" has a blocking error: (Fail, {blocked}), Halting: True\r\n");
 				window.Content = new StackPanel { Children = { new TextBlock { Text = "GroupVm" }, new TextBlock { Text = "Blocking Error" } } };
 			} else if (inside && what.Contains("asks")) {
 				var page = new StackPanel();
@@ -745,23 +744,18 @@ public static partial class Program
 		Equal("First.esp,Second.esp", none.Made, "every group there too");
 		Equal("outside: the game, missing plugins passed over, MO2 mode|inside: the game, missing plugins minded, no mode", File.ReadAllText(Path.Combine(stage.Folder, "settings seen.txt")).Trim().Replace("\n", "|", StringComparison.Ordinal),
 			"what the build alone needs is not the run's");
-		// "Start in" of its entry names another folder: its settings and logs are there, for the build as for the run. Built beside its
-		// program, where another file stands (or none), it was given other patchers than those that ran
+		// "Start in" of its entry names another folder: nothing changes, its settings and logs are beside its program all the same
 		File.Delete(Path.Combine(stage.Folder, "settings seen.txt"));
 		stage.StartIn = Path.Combine(stage.Folder, "Started here");
 		Directory.CreateDirectory(stage.StartIn);
-		var there = Path.Combine(stage.StartIn, "PipelineSettings.json");
-		File.Move(settings, there);
-		var was = File.ReadAllText(there);
+		var was = File.ReadAllText(settings);
 		var other = Step("no mode", "no game", "group First", "group Second");
 		Check(other.Failed == null, "started in another folder: " + other.Failed);
-		Equal("First.esp,Second.esp", other.Made, "every group from there");
+		Equal("First.esp,Second.esp", other.Made, "every group then too");
 		Equal("outside: the game, missing plugins passed over, MO2 mode|inside: the game, missing plugins minded, no mode", File.ReadAllText(Path.Combine(stage.Folder, "settings seen.txt")).Trim().Replace("\n", "|", StringComparison.Ordinal),
-			"both read the settings in that folder");
-		Equal(was, File.ReadAllText(there), "which are as they were");
-		Check(!Directory.Exists(Path.Combine(stage.Folder, "logs")) || Directory.GetFiles(Path.Combine(stage.StartIn, "logs")).Length > 0, "its logs too");
+			"both read the settings beside it");
+		Equal(was, File.ReadAllText(settings), "which are as they were");
 		stage.StartIn = null;
-		File.Move(there, settings);
 		// (with no settings to give the game in: told in Synthesis's own words)
 		File.Delete(settings);
 		var told = Step("no mode", "no game", "group First");
@@ -780,7 +774,7 @@ public static partial class Program
 		var exe = Path.Combine(dir, "Synthesis.exe");
 		File.WriteAllText(exe, "");
 		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
-		File.WriteAllText(ini, File.ReadAllText(ini).Replace("size=1\r\n", $"size=2\r\n2\\title=Synthesis\r\n2\\binary={exe.Replace('\\', '/')}\r\n2\\arguments=\r\n", StringComparison.Ordinal));
+		File.WriteAllText(ini, File.ReadAllText(ini).Replace("size=1\r\n", $"size=2\r\n2\\title=Synthesis\r\n2\\binary={exe.Replace('\\', '/')}\r\n2\\arguments=\r\n2\\workingDirectory={f.Root.Replace('\\', '/')}\r\n", StringComparison.Ordinal));
 		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
 		var s = new StepSettings(new JsonObject { ["executable"] = "Synthesis", ["output_mod"] = "Output A" });
 		List<Issue> Blocking() => [.. new SynthesisStep().Check(new CheckContext { Setup = f.WriteSetup(("synthesis", [])), Mo2 = mo2, Profile = ProfileOf(f), States = ProfileOf(f).States() }, s).Where(i => i.Blocking)];
