@@ -325,6 +325,7 @@ public static partial class Program
 				JsonObject? said = (tool, Word("kind") + Word("action")) switch {
 					("inspect", "health") => Ok(("frame", (long)(up.Elapsed.TotalMilliseconds / 16)), ("pid", Environment.ProcessId)),
 					("inspect", "state") => Ok(("playerLoaded", loaded)),
+					("inspect", "shadercache") => Shaders(),
 					("inspect", "refs") => Ok(("refs", new JsonArray(new JsonObject { ["formId"] = "0x00000014", ["actor"] = new JsonObject { ["playerTeammate"] = false, ["alive"] = true } },
 						new JsonObject { ["formId"] = "0x000A2C94", ["actor"] = new JsonObject { ["playerTeammate"] = true, ["alive"] = true } }))),
 					("menu", "list") => Ok(("openMenus", new JsonArray(loaded || there == null ? "HUD Menu" : "Loading Menu")), ("messageBoxOpen", boxes.Count > 0)),
@@ -340,6 +341,19 @@ public static partial class Program
 				return said == null ? (400, "{\"error\":\"nothing of that name\"}") : (200, said.ToJsonString());
 			}
 		}
+		// what a shader mod says of its start-up pass: fifty shaders, ten of them in its cache (or all), done within eight seconds (or never)
+		JsonObject? Shaders()
+		{
+			if (!a_act.StartsWith("play, shaders", StringComparison.Ordinal)) {
+				return null;
+			}
+			if (a_act.Contains("gone", StringComparison.Ordinal) && up.Elapsed.TotalSeconds > 6) {
+				Environment.Exit(3);
+			}
+			var cached = a_act.Contains("cached", StringComparison.Ordinal);
+			var done = cached ? 50 : (int)Math.Min(a_act.Contains("never", StringComparison.Ordinal) ? 49 : 50, up.Elapsed.TotalSeconds / 8 * 50);
+			return Ok(("compiling", done < 50), ("totalTasks", 50), ("completedTasks", done), ("diskHitTasks", Math.Min(done, cached ? 50 : 10)));
+		}
 		JsonObject Accept(int a_at)
 		{
 			var (body, buttons) = boxes.Dequeue();
@@ -350,7 +364,7 @@ public static partial class Program
 		JsonObject Load(string a_name)
 		{
 			world = (JsonObject)JsonNode.Parse(File.ReadAllText(Path.Combine(saves, a_name + ".ess")))!;
-			Did($"load {a_name}");
+			Did($"load {a_name}" + (Shaders()?["result"]?["compiling"]?.GetValue<bool>() == true ? " (while shaders compile)" : ""));
 			boxes.Enqueue(("This save relies on content that is no longer present. Some of it may be lost. Continue loading?", ["Yes", "No"]));
 			boxes.Enqueue(("Start the survival mod now? It can be started later in its menu.", ["Start", "Not now"]));
 			there = up.Elapsed + TimeSpan.FromMilliseconds(800);
@@ -634,6 +648,62 @@ public static partial class Program
 			}
 		} finally {
 			(Mo2Control.PlayerQuiet, Mo2Control.LeftoverGrace) = was;
+		}
+	}
+
+	// A game start with a shader mod in it: the save is loaded once the mod says its shaders are ready, what was compiled is told from what came out of
+	// the cache, and a pass that never ends or a game that goes down in it ends the step with that
+	static void T_ASaveWaitsForTheShadersOfTheStart()
+	{
+		using var stage = new ToolStage("SkyrimSE.exe");
+		using var f = new FakeMo2();
+		foreach (var (mod, dll) in new[] { ("DevBench", "devbench.dll"), ("Open Shaders", "OpenShaders.dll") }) {
+			f.Mod(mod);
+			Directory.CreateDirectory(Path.Combine(f.Mods, mod, "SKSE", "Plugins"));
+			File.WriteAllText(Path.Combine(f.Mods, mod, "SKSE", "Plugins", dll), "");
+		}
+		var list = Path.Combine(f.ProfileDir, "modlist.txt");
+		File.WriteAllText(list, File.ReadAllText(list).Replace("+Output A", "+DevBench\r\n+Open Shaders\r\n+Output A", StringComparison.Ordinal));
+		File.WriteAllText(Path.Combine(f.ProfileDir, "settings.ini"), "[General]\r\nLocalSaves=true\r\n");
+		var saves = Path.Combine(f.ProfileDir, "saves");
+		Directory.CreateDirectory(saves);
+		File.WriteAllText(Path.Combine(saves, "Save 1.ess"), new JsonObject { ["place"] = "Riverwood", ["dyndolod"] = true }.ToJsonString());
+		f.WriteSetup(("playsave", new JsonObject()));
+		stage.Listed(f, "SkyrimSE", "");
+		var (portFile, calls) = (Path.Combine(f.Root, "devbench", "runtime.json"), Path.Combine(f.Root, "calls.txt"));
+		File.WriteAllLines(Path.Combine(stage.Folder, "devbench.txt"), [portFile, saves, calls]);
+		foreach (var (act, compiled, words) in new[] {
+			("play, shaders", true, "40 of 50 compiled at this start, the rest taken from its cache"),
+			("play, shaders cached", false, "all 50 taken from its cache, none compiled"),
+			("play, shaders never", false, "still compiling after 1 minutes"),
+			("play, shaders, gone", false, "while its shaders compiled"),
+		}) {
+			GamePlan(stage, f, act);
+			File.WriteAllText(calls, "");
+			Files.TryDelete(portFile);
+			var ctx = StepContext(f, "playsave", new DevBench("http://127.0.0.1:1/api/tool/", portFile));
+			(ctx.Control.ReadyProbe, ctx.Control.Launch) = stage.Hand(f);
+			// (this run made its shader cache already: a compile is one too many)
+			ctx.Journal.Steps.Add(new StepRecord { Key = "shaders", State = StepState.Done });
+			var (got, why) = (false, "");
+			using (ctx.Log) {
+				try {
+					got = InGame.StartAndLoad(ctx, "playsave", new StepSettings(new JsonObject { ["compile_max_min"] = 1 }), "Save 1");
+				} catch (StepFailedException e) {
+					why = e.Message;
+				} finally {
+					stage.EndAll();
+					InGame.CloseGame(ctx);
+				}
+			}
+			var log = LastStepLog(f);
+			var fails = act is "play, shaders never" or "play, shaders, gone";
+			Check((why + log).Contains(words, StringComparison.Ordinal), $"{act}: {why}\n{log}");
+			Equal(fails, why != "", act + ": " + why);
+			Equal(compiled, got, act + ", compiled");
+			Equal(fails ? "" : "load Save 1", File.ReadAllLines(calls).FirstOrDefault() ?? "", act + ", loaded once they are ready");
+			Equal(compiled, ctx.Journal.Notes.Any(n => n.Contains("although this run's shader step had made the cache ready", StringComparison.Ordinal)), act + ", said in the run's notes");
+			Check(GameLetGo(), act + ": the game is closed");
 		}
 	}
 }
