@@ -14,8 +14,8 @@ public static class WindowWords
 {
 	public const string English = "English";
 
-	// The shipped languages stand in the program as one packed file (as plain text they were a third of the program
-	// file). Its list of names is read without unpacking anything, and a language is unpacked only when it is asked for
+	// The shipped languages stand in the program as one packed file (as plain text they would be a third of the program file). Its
+	// list of names is read without unpacking anything, and a language is unpacked only when it is asked for
 	const string ShippedPack = "Languages.zip";
 
 	static System.IO.Compression.ZipArchive? Pack()
@@ -259,8 +259,8 @@ public static class WindowWords
 			if (Free(AutomationProperties.NameProperty) && AutomationProperties.GetName(fe) is { Length: > 0 } name) {
 				Do(name, w => AutomationProperties.SetName(fe, Plain(w)));
 			}
-			// what a screen reader says after the name (the Restore button's, a theme card's): left out, it stayed English
-			// in every language, though its translation stood in the language's file
+			// what a screen reader says after the name (the Restore button's, a theme card's): left out, it would stay English in
+			// every language
 			if (Free(AutomationProperties.HelpTextProperty) && AutomationProperties.GetHelpText(fe) is { Length: > 0 } help) {
 				Do(help, w => AutomationProperties.SetHelpText(fe, Plain(w)));
 			}
@@ -274,9 +274,9 @@ public static class WindowWords
 		}
 	}
 
-	// A text put together from several runs, or from a run a binding fills (the status bar's lights: a colored dot and the
-	// words beside it). Its Text reads as the runs' texts in a row; set, it would throw the runs away - and the light then
-	// stood at the words of the moment for good
+	// A text put together from several runs, or from a run a binding fills (the status bar's lights: a colored dot and the words
+	// beside it). Its Text reads as the runs' texts in a row; set, it would throw the runs away - and the light would then stand at
+	// the words of the moment for good
 	static bool MadeOfRuns(TextBlock a_t)
 	{
 		var runs = LogicalTreeHelper.GetChildren(a_t).OfType<System.Windows.Documents.Inline>().ToList();

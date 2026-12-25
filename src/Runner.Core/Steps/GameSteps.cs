@@ -75,9 +75,10 @@ public sealed class GrassStep : IStep
 
 	const string NgioIni = @"SKSE\Plugins\GrassControl.ini", NgioDll = @"SKSE\Plugins\GrassControl.dll";
 
-	// No Grass In Objects builds a cache in the game only with its cache switched on: with the setting off, or not there (off is what it
-	// takes then), it passes over PrecacheGrass.txt (its source, 1.0.9 to 2.4: Config.cpp, Hooks.cpp). The game stood at its main menu, was
-	// started again for being stuck, and an hour later the step failed. Null: it is on, or not this No Grass In Objects
+	// No Grass In Objects builds a cache in the game only with its cache switched on: with the setting off, or not there (off is
+	// what it takes then), it passes over PrecacheGrass.txt (its source, 1.0.9 to 2.4: Config.cpp, Hooks.cpp). Left alone, the game
+	// stands at its main menu, is started again for being stuck, and the step fails an hour later. Null: it is on, or not this No
+	// Grass In Objects
 	static string? GameBuildsNone(Profile a_profile)
 	{
 		try {
@@ -164,18 +165,18 @@ public sealed class GrassStep : IStep
 	static string OverwriteGrass(RunContext a_ctx) => Path.Combine(a_ctx.Mo2.OverwriteDir, "grass");
 
 	// FasterNGIO's wrapper, written as UTF-8: its second line makes cmd read the rest that way, so a path with an accent or a
-	// non-Latin letter reaches FasterNGIO as it is (written as plain ASCII such a letter became "?", cmd found no program and
-	// the step failed with "exit code 1" and no cause)
-	// The exit code is kept first and a line break written before it: FasterNGIO's last line may end without one (a progress
-	// line), and the wrapper's own line glued to it would never be read as the end
-	// The program and its arguments go into the wrapper's command line as they are: a character there that cmd reads as a
-	// command of its own would run something else than FasterNGIO. Refused, never escaped - a setup file can come from anyone
+	// non-Latin letter reaches FasterNGIO as it is
+	// The exit code is kept first and a line break written before it: FasterNGIO's last line may end without one (a progress line),
+	// and the wrapper's own line glued to it would never be read as the end
+	// The program and its arguments go into the wrapper's command line as they are: a character there that cmd reads as a command
+	// of its own would run something else than FasterNGIO. Refused, never escaped - a setup file can come from anyone
 	public static string? WrapperRefuses(string a_exe, string? a_args) =>
 		a_exe.IndexOfAny(['&', '|', '<', '>', '^', '"', '\r', '\n']) >= 0
 			? "FasterNGIO's program path holds a character that the command line it runs through would read as a command (& | < > ^ \" or a line break) - move FasterNGIO to a folder whose path has none"
 			: (a_args ?? "").IndexOfAny(['&', '|', '<', '>', '^', '\r', '\n']) >= 0
 				? "FasterNGIO's arguments hold a character that the command line it runs through would read as a command (& | < > ^ or a line break) - take it out of FasterNGIO's arguments (Settings > Advanced)"
-				// (one quote too few, and what it prints and its end code went into the argument: the step read as "did not start")
+				// (one quote too few, and what it prints and its end code go into the argument: the step would read as "did not
+				// start")
 				: (a_args ?? "").Count(c => c == '"') % 2 == 1
 					? "FasterNGIO's arguments hold a quote (\") that is not closed - close it, or take it out of FasterNGIO's arguments (Settings > Advanced)"
 					: null;
@@ -265,7 +266,8 @@ public sealed class GrassStep : IStep
 	}
 
 	// the exit code the wrapper wrote as its own LAST line (null: it has not ended). The words "exit code" in a line of
-	// FasterNGIO's own - it reports its child processes - are not the end: read as the end, they closed a FasterNGIO still at work
+	// FasterNGIO's own - it reports its child processes - are not the end: read as the end, they would close a FasterNGIO still at
+	// work
 	public static string? WrapperExit(string a_output) =>
 		Regex.Match(a_output, @"^exit code (-?\d+)\s*\z", RegexOptions.Multiline) is { Success: true } m ? m.Groups[1].Value : null;
 
@@ -586,11 +588,11 @@ public sealed class ShaderStep : IStep
 			var data = File.ReadAllBytes(a_file);
 			sha.TransformBlock(data, 0, data.Length, null, 0);
 		}
-		// A settings file counts by the one part of it that says what is built: the features it switches off at the game's
-		// start (BootKey). Its other values are not part of the cache, and the game rewrites them by itself: in a real run
-		// it changed three preset fields at a start, the file no longer matched, and the next run built the whole
-		// cache again - twenty minutes for nothing, at every run. What the shader mod itself decides to compile again at a
-		// start, the run waits for before it loads a save (InGame.WaitCompile) and says in its notes.
+		// A settings file counts by the one part of it that says what is built: the features it switches off at the game's start
+		// (BootKey). Its other values are not part of the cache, and the game rewrites some of them by itself at a start: counted,
+		// the file would never match and every run build the whole cache again, twenty minutes for nothing. What the shader mod
+		// itself decides to compile again at a start, the run waits for before it loads a save (InGame.WaitCompile) and says in its
+		// notes.
 		void AddSettings(string a_file)
 		{
 			if (!a_bootOnly) {
@@ -756,8 +758,8 @@ public sealed class ShaderStep : IStep
 		try {
 			var o = JsonNode.Parse(Files.ReadSharedText(stamp), documentOptions: JsonRead.Plain) as JsonObject;
 			// The cache must still hold what it held when it was stamped (nearly all of it), judged by its own count. Judged by a
-			// fixed 50 files, a small shader mod's cache that the step had accepted with fewer read as out of date at every run
-			// and was built again each time. A stamp from before the count was kept is held to the old 50
+			// fixed number, a small shader mod's cache that the step has accepted with fewer would read as out of date at every
+			// run. A stamp from before the count was kept is held to the old 50
 			var stamped = o?["files"] is JsonValue fv && fv.TryGetValue<int>(out var count) ? count : 50;
 			var cache = Path.Combine(a_mo2.ModDir(a_c.OutputMod), "ShaderCache");
 			var holds = o?["counts"]?.ToString() == StampCounts ? CountShaders(cache) : Files.CountFiles(cache);
@@ -770,8 +772,8 @@ public sealed class ShaderStep : IStep
 			}
 			// A stamp from before the fingerprint knew which mod wins a shared shader file ("winners"), or from while a settings
 			// file counted with every value in it (no "settings"), is read by the fingerprint it was written with: the cache it
-			// stands for is still that cache, and reading it the new way would have built every such cache again for nothing.
-			// The next build stamps it the new way
+			// stands for is still that cache, and read the new way every such cache would be built again for nothing. The next
+			// build stamps it the new way
 			var winners = o?["winners"] is JsonValue wv && wv.TryGetValue<bool>(out var w) && w;
 			var bootOnly = o?["settings"]?.ToString() == StampSettings;
 			var metaVersion = o?["meta"]?.ToString() == StampMeta;
@@ -783,9 +785,9 @@ public sealed class ShaderStep : IStep
 		}
 	}
 
-	// The shaders in a cache. Community Shaders keeps a store of what it has compiled beside them from 2.1 on (ShaderCache\ContentStore), which
-	// it trims, and which can be cleared or switched off in its menu: counted too, each shader stood there twice, and a cache whose store had
-	// gone was half a cache, and built again (its source: ShaderContentStore.h)
+	// The shaders in a cache. Community Shaders keeps a store of what it has compiled beside them from 2.1 on
+	// (ShaderCache\ContentStore), which it trims, and which can be cleared or switched off in its menu: counted too, each shader
+	// would stand there twice, and a cache whose store has gone be half a cache, and built again (its source: ShaderContentStore.h)
 	public static int CountShaders(string a_cache) => Math.Max(0, Files.CountFiles(a_cache) - Files.CountFiles(Path.Combine(a_cache, "ContentStore")));
 
 	// how a stamp says that its count is of the shaders alone (one without it counted every file)
@@ -946,12 +948,11 @@ public sealed class ShaderStep : IStep
 	// LowFor: how long it has stayed under IdleLine of its peak
 	public sealed record Look(string LogText, int Files, int NewThisStart, TimeSpan SinceNewFile, TimeSpan SinceLogWrite, double? Cores, double PeakCores, TimeSpan LowFor, bool Sane);
 
-	// What the step asks a shader log, kept as the log grows - never the log itself. The step looks every five seconds for
-	// as long as the compile runs (twenty minutes and more), and asked the whole log each time: it was kept as one text that
-	// was made anew at every look that found a new line, and split into its lines again to find the last one that matters -
-	// megabytes made and thrown away at each look. Of every line the log gains, only these are kept: one that says a compile
-	// began or ended, one by which the shader mod shows it runs or that it stood down, and the last count of what is left.
-	// Its Text answers Done, and the step's own two questions, as the whole log did.
+	// What the step asks a shader log, kept as the log grows - never the log itself. The step looks every five seconds for as long
+	// as the compile runs (twenty minutes and more): the whole log kept as one text, made anew at every look that finds a new line
+	// and split into its lines again, is megabytes made and thrown away each time. Of every line the log gains, only these are
+	// kept: one that says a compile began or ended, one by which the shader mod shows it runs or that it stood down, and the last
+	// count of what is left. Its Text answers Done, and the step's own two questions, as the whole log did.
 	public sealed class LogDigest
 	{
 		// (lines that say the same thing over and over are kept once: a "[ShaderTiming]" line comes for every shader)
@@ -1045,7 +1046,7 @@ public sealed class ShaderStep : IStep
 	}
 
 	// A compile's end has to last (the step's "settle_s"): the first batch of shaders can be over seconds before the shader mod
-	// queues the next, and a game closed in between left a cache with a part of them
+	// queues the next, and a game closed in between leaves a cache with a part of them
 	public sealed class LastingEnd(TimeSpan a_for)
 	{
 		TimeSpan _since;
@@ -1069,10 +1070,10 @@ public sealed class ShaderStep : IStep
 		}
 	}
 
-	// The game ended before the compile did (a crash was logged as "the game stopped ... start 2" and the
-	// game simply started again). It is named for what it was, with the crash report the game wrote, and never restarted
-	// silently: the setup's "on_crash" is "ask" (the default: the player presses Done to carry on, or Stop; nobody there for
-	// "crash_wait_min" stops the step), "restart" (carry on at once, for a run nobody watches) or "stop".
+	// The game ended before the compile did.
+	// game simply started again). It is named for what it was, with the crash report the game wrote, and never restarted silently:
+	// the setup's "on_crash" is "ask" (the default: the player presses Done to carry on, or Stop; nobody there for "crash_wait_min"
+	// stops the step), "restart" (carry on at once, for a run nobody watches) or "stop".
 	public static void GameEnded(RunContext a_ctx, StepSettings a_s, Cache a_c, int a_start, int a_files)
 	{
 		// the run's watch ended the game under a box nobody could answer: the step stops with that box, never as a crash
@@ -1183,9 +1184,8 @@ public sealed class ShaderStep : IStep
 							text = said.TextWith(grown.Unfinished);
 						}
 						var n = CountShaders(owCache);
-						// the shader mod must show it runs within a few minutes (it stands down beside a DLL it refuses).
-						// Shaders arriving in the cache ARE that sign: a log can be elsewhere (SKSE's log folder moved) or late - a
-						// player's run failed here with 101 shaders already written
+						// the shader mod must show it runs within a few minutes (it stands down beside a DLL it refuses). Shaders
+						// arriving in the cache ARE that sign: a log can be elsewhere (SKSE's log folder moved) or late
 						if (!sane && sw.Elapsed > TimeSpan.FromSeconds(45)) {
 							var bad = Regex.Match(text, @"^.*(Incompatible DLL|Remove it to use|disabled itself|will not run).*$", RegexOptions.Multiline);
 							if (bad.Success) {

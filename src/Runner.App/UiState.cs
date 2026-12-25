@@ -193,10 +193,10 @@ public static class UiState
 		});
 	}
 
-	// What is kept and not yet in the file goes there now: a moment after a change (Keep), and as the program closes, so the
-	// last change is not lost with the process.
-	// Only what this window changed is put into the file as it stands: the program can be open twice, and the window that
-	// closed last wrote back all it had read at its start - what the other one had kept meanwhile was gone
+	// What is kept and not yet in the file goes there now: a moment after a change (Keep), and as the program closes, so the last
+	// change is not lost with the process.
+	// Only what this window changed is put into the file as it stands: the program can be open twice, and the window that closes
+	// last would write back all it had read at its start, over what the other one has kept meanwhile
 	public static void Save()
 	{
 		lock (Disk) {
@@ -227,8 +227,7 @@ public static class UiState
 				Directory.CreateDirectory(Path.GetDirectoryName(file)!);
 				Files.WriteAtomic(file, text);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-				// not in the file after all: the next write - the next change, or the one as the program closes - takes it
-				// along (left as "written", a disk that was full for a moment lost the window's sizes for good)
+				// not in the file after all: the next write - the next change, or the one as the program closes - takes it along
 				lock (Gate) {
 					s_unsaved = true;
 					s_changed.UnionWith(keys);

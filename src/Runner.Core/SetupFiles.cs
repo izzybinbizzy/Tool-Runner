@@ -67,9 +67,9 @@ public static class SetupFiles
 		if (Directory.Exists(learnedTo)) {
 			throw new ArgumentException($"learned tool settings for \"{a_name.Trim()}\" are there already ({learnedTo}) - pick another name");
 		}
-		// The copy is a setup from its last step on: its learned settings are copied whole under a name of this copy's own and
-		// take their place in one rename, then the setup's file takes its own. The file first, a copy cut off part way (the PC
-		// switched off) stood in the list with no learned settings or a part of them, and ran its tools with that
+		// The copy is a setup from its last step on: its learned settings are copied whole under a name of this copy's own and take
+		// their place in one rename, then the setup's file takes its own. The file first, a copy cut off part way (the PC switched
+		// off) would stand in the list with no learned settings or a part of them, and run its tools with that
 		var configs = Folder(learnedTo);
 		var staging = Path.Combine(configs, $"{Staging}{Guid.NewGuid():N}");
 		var file = Path.Combine(dir, $".{Path.GetFileName(to)}.{Guid.NewGuid():N}.copying");
@@ -169,9 +169,9 @@ public static class SetupFiles
 	static string NoteOf(string a_runsDir) => Path.Combine(a_runsDir, "rename under way.json");
 
 	// A rename that was cut off (the PC switched off, the program ended) is finished: the setup's file had its new name already,
-	// and its learned settings, its own name inside or its run records had not. Left so, its tools ran without the settings
-	// they were set up with, and its runs stood under no setup. Asked at every start; nothing to do is one look at one file.
-	// Never while a run or another rename holds the run lock
+	// and its learned settings, its own name inside or its run records had not. Left so, its tools would run without the settings
+	// they were set up with, and its runs stand under no setup. Asked at every start; nothing to do is one look at one file. Never
+	// while a run or another rename holds the run lock
 	public static void FinishRename(string a_runsDir)
 	{
 		var note = NoteOf(a_runsDir);
@@ -276,9 +276,9 @@ public static class SetupFiles
 		using var noted = new Noted(a_runsDir);
 		MoveFile(a_file, to);
 		// its learned settings go with it and its own name inside follows, or the file and the folder go back to their old names:
-		// the setup never stands half renamed (a name inside that did not write left both moved)
-		// where its learned settings stood when the rename began: looked up once (a second lookup could move an older set
-		// elsewhere meanwhile, and the move and the way back would then name different folders)
+		// the setup never stands half renamed
+		// where its learned settings stood when the rename began: looked up once (a second lookup could move an older set elsewhere
+		// meanwhile, and the move and the way back would then name different folders)
 		var origin = learned;
 		var folderMoved = false;
 		var nameChanged = false;

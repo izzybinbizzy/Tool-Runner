@@ -54,8 +54,8 @@ public static class Mo2Changes
 				continue;
 			}
 			var download = DownloadOf(d.FullName);
-			// (none where there was one: Mod Organizer is in the middle of replacing it, or its file is held. What was known stays, and it is
-			// read again at the next look - taken as "none", the update after it was never noticed)
+			// (none where there was one: Mod Organizer is in the middle of replacing it, or its file is held. What was known stays,
+			// and it is read again at the next look: "none" in its place would hide the update after it)
 			a_look.Installed[d.Name] = download == "" && had.Download != "" ? (0, had.Download) : (stamp, download);
 		}
 	}

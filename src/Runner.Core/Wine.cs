@@ -54,9 +54,9 @@ public static partial class Wine
 	static extern bool CloseHandle(nint a_h);
 
 	// A program started on its own. Windows' management service, which starts it there, cannot be told how to show a window under
-	// Wine and refuses (0x80041002, measured). It is not needed either: what it is asked for on Windows is a process outside a
-	// job that would limit it, and nothing here puts this program into one. None of this program's own files and pipes go along:
-	// a Mod Organizer that held the end of one kept whoever read this program's output waiting
+	// Wine and refuses (0x80041002, measured). It is not needed either: what it is asked for on Windows is a process outside a job
+	// that would limit it, and nothing here puts this program into one. None of this program's own files and pipes go along: a Mod
+	// Organizer that holds the end of one keeps whoever reads this program's output waiting
 	public static int Start(string a_commandLine, string a_cwd, int a_show)
 	{
 		var si = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>(), dwFlags = STARTF_USESHOWWINDOW, wShowWindow = (short)a_show };
@@ -78,8 +78,8 @@ public static partial class Wine
 	static long s_cpuAt = long.MinValue / 2;
 
 	// The processor time a program has used (null: it is not there). Asked for another program's the way Windows is, Wine gives the
-	// asker its OWN (its source says so: "user/kernel times only work for current process"; 9.0 to 11.23): every tool looked as busy
-	// as this program was, one that worked for an hour sat "idle" and one that hung did not. Its list of all processes has each
+	// asker its OWN (its source says so: "user/kernel times only work for current process"; 9.0 to 11.23): every tool would look as
+	// busy as this program is, one that works for an hour sit "idle" and one that hangs not. Its list of all processes has each
 	// one's own, read from the Linux kernel. The list is good for a tenth of a second: a tool's whole tree is asked for one by one
 	public static TimeSpan? CpuOf(int a_pid)
 	{
@@ -257,10 +257,11 @@ public static partial class Wine
 	static Timer? s_awake;
 	static (string File, bool Ours) s_awakeAt;
 
-	// Wine takes a program's wish to keep the PC awake and does nothing with it (its source: "stub, harmless"), and a Linux that goes to
-	// sleep by itself did so in the middle of a run. Linux's own service is asked instead: it holds sleep off for as long as a small
-	// program runs, and that one runs while a file is freshened here every half minute. Started by tool-runner.sh, the file and its
-	// keeper are there already; else the keeper is started from here. Null: held off (or let go); else why not, in words.
+	// Wine takes a program's wish to keep the PC awake and does nothing with it (its source: "stub, harmless"), and a Linux that
+	// goes to sleep by itself does so in the middle of a run. Linux's own service is asked instead: it holds sleep off for as long
+	// as a small program runs, and that one runs while a file is freshened here every half minute. Started by tool-runner.sh, the
+	// file and its keeper are there already; else the keeper is started from here. Null: held off (or let go); else why not, in
+	// words.
 	// a_with: another program that holds sleep off than Linux's own (the offline tests)
 	public static string? KeepAwake(bool a_on, string? a_with = null)
 	{
@@ -453,9 +454,10 @@ public static partial class Wine
 		return give;
 	}
 
-	// A prefix just made has none of Windows' fonts, and the window ended in its first second. Wine has a setting that says which
-	// font stands in for one that is missing, for every program in the prefix (the tools whose windows are WPF's too): the names
-	// above are given there, never one that is there or was given already. a_own: a font of the program's, for a Linux with none
+	// A prefix just made has none of Windows' fonts, and the window would end in its first second. Wine has a setting that says
+	// which font stands in for one that is missing, for every program in the prefix (the tools whose windows are WPF's too): the
+	// names above are given there, never one that is there or was given already. a_own: a font of the program's, for a Linux with
+	// none
 	public static void GiveFonts(string a_own)
 	{
 		if (!Here) {

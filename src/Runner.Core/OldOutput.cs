@@ -150,8 +150,8 @@ public static class OldOutput
 
 	static List<string> Names(IEnumerable<string> a_keys) => a_keys.Distinct(StringComparer.Ordinal).Select(StepCatalog.Name).ToList();
 
-	// A mod folder that holds a file of its own: more than Mod Organizer's meta.ini, and more than folders with nothing in
-	// them (an output whose files were cleared away leaves its folders standing, and was taken for an output)
+	// A mod folder that holds a file of its own: more than Mod Organizer's meta.ini, and more than folders with nothing in them (an
+	// output whose files were cleared away leaves its folders standing)
 	static bool HoldsSomething(string a_dir)
 	{
 		try {

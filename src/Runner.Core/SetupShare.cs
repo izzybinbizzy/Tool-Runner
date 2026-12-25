@@ -100,7 +100,7 @@ public static partial class SetupShare
 		return removed;
 	}
 
-	// what went from a step's settings, by the step's name: "steps[1].settings.preset" told nobody which tool to look at
+	// what went from a step's settings, by the step's name: "steps[1].settings.preset" tells nobody which tool to look at
 	static void NameSteps(JsonObject a_root, List<string> a_removed, int a_from)
 	{
 		var steps = a_root["steps"] as JsonArray;
@@ -262,8 +262,8 @@ public static partial class SetupShare
 			name = $"{given} ({n.ToString(InvariantCulture)})";
 			dst = Path.Combine(a_setups, name + ".json");
 		}
-		// (the program keeps files of its own beside the setups: a setup under one of their names was never listed, and was
-		// written over when a step next finished)
+		// (the program keeps files of its own beside the setups: a setup under one of their names is never listed, and would be
+		// written over when a step next finishes)
 		if (Setup.IsStore(dst)) {
 			return new(null, [$"\"{name}\" is the name of one of Tool Runner's files"], true);
 		}

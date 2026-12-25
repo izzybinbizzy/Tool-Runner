@@ -51,8 +51,8 @@ public partial class App : Application
 		}
 	}
 
-	// The arrows of the theme's lists and menus are letters of an icon font Windows brings along. Linux has none, and showed an empty box
-	// in their place: there the program's own drawing of them is used
+	// The arrows of the theme's lists and menus are letters of an icon font Windows brings along. Linux has none, and shows an
+	// empty box in their place: there the program's own drawing of them is used
 	public static void Symbols(ResourceDictionary a_into, bool a_linux)
 	{
 		if (a_linux) {
@@ -89,7 +89,7 @@ public partial class App : Application
 			e.Handled = true;
 			if (headless) {
 				// said where the command was started too (exit 1 alone reads like a plain refusal); --snapshot / --page never
-				// attached to that console, a command already did (a second attach changes nothing)
+				// attach to that console, a command already has (a second attach changes nothing)
 				ConsoleAttach.ToParent();
 				try {
 					Console.Error.WriteLine("Something went wrong: " + e.Exception.Message + " (written in crash.txt in the data folder)");
@@ -127,9 +127,9 @@ public partial class App : Application
 		LogCrashes();
 		var args = a_e.Args;
 		if (headless) {
-			// The pictures' own window is the first one made, so it is the program's main window, and closing a main window
-			// ends the program with exit code 0 before the Shutdown below can give its own: a drawing that found the layout
-			// broken (or no setup to draw) came back as a success. Here only Shutdown ends the program.
+			// The pictures' own window is the first one made, so it is the program's main window, and closing a main window ends
+			// the program with exit code 0 before the Shutdown below can give its own: a drawing that finds the layout broken (or
+			// no setup to draw) would come back as a success. Here only Shutdown ends the program.
 			ShutdownMode = ShutdownMode.OnExplicitShutdown;
 			// the folder comes first: "--snapshot --states" would draw into a folder called "--states"
 			if (args[1].StartsWith("--", StringComparison.Ordinal)) {
@@ -263,7 +263,7 @@ public partial class App : Application
 		Drawn?.Invoke(a_win, a_name);
 		var root = (FrameworkElement)a_win.Content;
 		var bmp = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-		// (the window's background first: a box whose content draws none came out see-through)
+		// (the window's background first: a box whose content draws none comes out see-through)
 		var ground = new DrawingVisual();
 		using (var dc = ground.RenderOpen()) {
 			dc.DrawRectangle(a_win.Background, null, new Rect(0, 0, root.ActualWidth, root.ActualHeight));
@@ -765,7 +765,7 @@ public partial class App : Application
 			w.DemoUsesOld("dyndolod", false);
 			w.Demo(false);
 			w.SayFooter();
-			// (the status lights' words are asked for again: a light whose state did not change kept its English words)
+			// (the status lights' words are asked for again: a light whose state does not change would keep its English words)
 			(w.DataContext as MainViewModel)?.Repaint();
 			WindowWords.Tree(w);
 			Pump(w, 600);

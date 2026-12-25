@@ -41,8 +41,8 @@ public static class BugReport
 	// the player's own user folder, however short its name ("C:\Users\Li" too) - masked before the names
 	public static string UserFolder { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-	// ... and on Linux the one that is really theirs ("/home/sam"): under Proton Windows' own is called "steamuser", and every path of
-	// the player's went into the report with their name in it. As it is named, and where it really is ("/var/home/sam")
+	// ... and on Linux the one that is really theirs ("/home/sam"): under Proton Windows' own is called "steamuser", and every path
+	// of the player's would go into the report with their name in it. As it is named, and where it really is ("/var/home/sam")
 	public static IReadOnlyList<string> LinuxHomes { get; set; } = Wine.Here ? Wine.Homes() : [];
 
 	static IEnumerable<string> UserFolders() => new[] { UserFolder, Files.ShortPath(UserFolder) }.OfType<string>()

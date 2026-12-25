@@ -10,10 +10,10 @@ public static class Preflight
 	// which game processes run now (the offline tests answer "none": a game may be running on the PC they run on)
 	public static Func<List<string>> GameCheck { get; set; } = () => Mo2Control.GameRunning();
 
-	// Two tools set to write into one mod. Each moves what its output mod holds into the run's backup before it fills it:
-	// the one that ran later put the earlier one's new output away, and the run said both were built. (The terrain LOD and
-	// the roads painted into it are one output, made by two steps.) A pattern for the output names without {output} in it
-	// gives every tool the same mod; so does a name typed twice in Settings
+	// Two tools set to write into one mod. Each moves what its output mod holds into the run's backup before it fills it: the one
+	// that runs later would put the earlier one's new output away, and the run would say both were built. (The terrain LOD and the
+	// roads painted into it are one output, made by two steps.) A pattern for the output names without {output} in it gives every
+	// tool the same mod; so does a name typed twice in Settings
 	public static IEnumerable<Issue> SharedOutputs(Setup a_setup, IReadOnlyCollection<string> a_steps) =>
 		a_setup.EnabledSteps.Where(s => a_steps.Contains(s.Key)).SelectMany(OutputsOf)
 			.GroupBy(x => x.Mod, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1 && !g.All(x => x.Key is "xlodgen" or "acmos"))
@@ -76,8 +76,8 @@ public static class Preflight
 		if (a_setup.NotKnown is { Count: > 0 } notKnown) {
 			outList.Add(new Issue("", false, $"this setup names step(s) this version does not have, left out of the run: {string.Join(", ", notKnown)} - take them out of the setup to stop this note"));
 		}
-		// DynDOLOD and AnvilLOD make the same LOD, and each keeps the other's output off for good: run together, the second
-		// threw the first one's work away - or, each naming the other, both outputs ended switched off
+		// DynDOLOD and AnvilLOD make the same LOD, and each keeps the other's output off for good: run together, the second throws
+		// the first one's work away - or, each naming the other, both outputs end switched off
 		if (a_steps.Contains("dyndolod") && a_steps.Contains("anvillod")) {
 			outList.Add(new Issue("", true, "DynDOLOD and AnvilLOD are both switched on - each makes the LOD the other makes: untick one of the two"));
 		}
@@ -179,9 +179,9 @@ public static class Preflight
 			outList.Add(new Issue("", false, "out of the recommended order: " + w));
 		}
 		var c = new CheckContext { Setup = a_setup, Mo2 = a_mo2, Profile = profile, States = profile.States() };
-		// The steps that are not run because their old output is used: one that cannot be used stops the start. Only for a
-		// run that uses them - one of only the shader caches or the final save switches no output off and none back on
-		// (as the run itself and its preview have it), and was refused over a step it never touches
+		// The steps that are not run because their old output is used: one that cannot be used stops the start. Only for a run that
+		// uses them - one of only the shader caches or the final save switches no output off and none back on (as the run itself
+		// and its preview have it)
 		var selected = a_setup.EnabledSteps.Where(s => a_steps.Contains(s.Key)).ToList();
 		if (selected.Any(s => s.Key is not "shaders" and not "playsave")) {
 			outList.AddRange(OldOutput.Check(a_setup, a_mo2, c.States, selected));
@@ -234,8 +234,9 @@ public static class Preflight
 	public static string? OtherGame(Mo2Instance a_mo2) =>
 		a_mo2.GameName.Trim() is { Length: > 0 } name && !name.Equals("Skyrim Special Edition", StringComparison.OrdinalIgnoreCase) ? name : null;
 
-	// started as one of Mod Organizer's executables: it hooks its virtual folder into those. A window its Tools menu opened is only its child, and runs as any other
-	// (its hook library is asked for by name. A list of everything this program has loaded took over a second at every check with the window
+	// started as one of Mod Organizer's executables: it hooks its virtual folder into those. A window its Tools menu opened is only
+	// its child, and runs as any other (its hook library is asked for by name. A list of everything this program has loaded takes
+	// over a second at every check with the window
 	// open, where Wine makes it)
 	static bool InsideMo2() => Native.HasLoaded("usvfs_x64.dll") || Native.HasLoaded("usvfs_x86.dll");
 }

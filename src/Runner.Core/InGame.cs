@@ -172,9 +172,9 @@ public static partial class InGame
 
 	public static string? CrashLog(string a_skseLogs, string a_overwrite, DateTime a_since) => CrashReports([a_skseLogs], a_overwrite, a_since).FirstOrDefault();
 
-	// A crash logger's own report file, by its name (a dump or a helper's log beside it is not the report a player reads). A
-	// report carries its time in its name ("crash-2026-11-07-23-07-14.log"); the logger's own plugin log ("CrashLogger.log",
-	// written at every start) is none - a run once named it as the crash report of a game that had only closed.
+	// A crash logger's own report file, by its name (a dump or a helper's log beside it is not the report a player reads). A report
+	// carries its time in its name ("crash-2026-11-07-23-07-14.log"); the logger's own plugin log ("CrashLogger.log", written at
+	// every start) is none.
 	public static bool IsCrashReport(string a_fileName) => CrashReportName().IsMatch(a_fileName);
 
 	[GeneratedRegex(@"^(crash[-_ ]?\d.*\.log|Crash_.*\.txt|SkyrimDiag_Crash_.*_SkyrimDiagReport\.txt)$", RegexOptions.IgnoreCase)]
@@ -213,8 +213,7 @@ public static partial class InGame
 		return a_folders.SelectMany(d => names.Select(n => Path.Combine(d, n))).Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
 	}
 
-	// (nine digits at most: a line written over by another, digits run together, read past what a number holds and threw where
-	// the step reads the count)
+	// (nine digits at most: a line written over by another, digits run together, reads past what a number holds)
 	[GeneratedRegex(@"\[(?:\d{4}-\d\d-\d\d[ T])?\d\d:\d\d:\d\d(?:\.\d+)?\].*\[ShaderTiming\].*\bremaining=(\d{1,9})(?!\d)")]
 	private static partial Regex Remaining();
 
@@ -287,8 +286,7 @@ public static partial class InGame
 	}
 
 	// Bottled Shaders queues its disk-cache trim ("[DDC] N entries ...") only once its start-up compile pass is over, so that line
-	// with no "remaining=N" (N > 0) after it means a warm start needs no full compile watch (a warm start sat 300 s at the main menu)
-	// a line stamped with its date before a_since is an earlier session's, never this start's
+	// with no "remaining=N" (N > 0) after it means a warm start needs no full compile watch
 	public static bool BootPassOver(IReadOnlyList<string> a_lines, DateTime? a_since = null)
 	{
 		for (int i = a_lines.Count - 1; i >= 0; --i) {
@@ -646,9 +644,9 @@ public static partial class InGame
 	public static string? LookAtGameBox(RunContext a_ctx, out GameBox? a_left, bool a_fromWatch, int a_timeoutSeconds = 10)
 	{
 		a_left = null;
-		// What the watch's look sends to the game (an answer, a pop-up closed) goes through the watch itself: it begins only
-		// while the run still holds the watch (BoxWatch.Do). A look that was still reading when the run let go - DevBench can
-		// take seconds to answer - sent its answer into a game the run had already left. A step's own look sends as ever.
+		// What the watch's look sends to the game (an answer, a pop-up closed) goes through the watch itself: it begins only while
+		// the run still holds the watch (BoxWatch.Do). A look that is still reading when the run lets go - DevBench can take
+		// seconds to answer - would send its answer into a game the run has already left. A step's own look sends as ever.
 		bool Send(Action a_call)
 		{
 			if (a_fromWatch && a_ctx.Boxes is { } watch) {
@@ -1088,9 +1086,9 @@ public static partial class InGame
 		a_ctx.Control.LaunchGame(Launcher(a_s), FreshGamePid(), a_ctx.Cancel);
 	}
 
-	// A game whose window is behind another one stops still, unless it is told to go on: a player who clicked into another window
-	// held up the load until the step gave up. Told by way of DevBench it is for this game alone, and no file is changed. (An
-	// older DevBench does not know the call; one that finds the game standing still already is asked again at the next look)
+	// A game whose window is behind another one stops still, unless it is told to go on: a player who clicks into another window
+	// would hold up the load until the step gives up. Told by way of DevBench it is for this game alone, and no file is changed.
+	// (An older DevBench does not know the call; one that finds the game standing still already is asked again at the next look)
 	public static bool GoOnBehind(RunContext a_ctx)
 	{
 		try {
@@ -1221,10 +1219,10 @@ public static partial class InGame
 			a_fileName.Contains("OpenShaders", StringComparison.OrdinalIgnoreCase) || a_fileName.Contains("BottledShaders", StringComparison.OrdinalIgnoreCase));
 
 	// Is there a shader mod in this game at all? One of the known plugins in a ticked mod, in overwrite or in the game's own
-	// folder; a cache the setup's own shader step names for a ticked shader mod; or a shader log this very start wrote (the
-	// shader mod writes it as the game starts, before the game answers). With none of them nothing compiles, and the watch is
-	// not sat out: a profile on ENB, or with no shader mod, waited five minutes at the main menu at each of its three game
-	// starts. Anything that cannot be looked at counts as "there is one": the watch then runs as before.
+	// folder; a cache the setup's own shader step names for a ticked shader mod; or a shader log this very start wrote (the shader
+	// mod writes it as the game starts, before the game answers). With none of them nothing compiles, and the watch is not sat out
+	// (a profile on ENB, or with no shader mod). Anything that cannot be looked at counts as "there is one": the watch then runs as
+	// before.
 	public static bool ShaderModHere(RunContext a_ctx, IReadOnlyList<string> a_logFolders, DateTime a_since)
 	{
 		try {
@@ -1244,12 +1242,12 @@ public static partial class InGame
 	}
 
 	// What the shader mod itself says about its start-up pass, where it says anything (Open Shaders does, through DevBench's
-	// "shadercache"): is it compiling, how many shaders it queued, how many of them are done, and how many it took from its
-	// cache on disk (null where it does not say that).
-	// Failed: shaders that would not compile. They count as dealt with, as the shader mod itself counts them: left out, one
-	// broken shader kept every game start of a run waiting its full five minutes
+	// "shadercache"): is it compiling, how many shaders it queued, how many of them are done, and how many it took from its cache
+	// on disk (null where it does not say that).
+	// Failed: shaders that would not compile. They count as dealt with, as the shader mod itself counts them: left out, one broken
+	// shader kept every game start of a run waiting its full five minutes
 	// Beside: the shaders of its features, which Community Shaders compiles beside that queue from 2.1 on and says apart (its
-	// "standalonePending"): "compiling" is false while some are still to come, and a game closed then had them to do again
+	// "standalonePending"): "compiling" is false while some are still to come, and a game closed then has them to do again
 	public sealed record ShaderPass(bool Compiling, long Total, long Done, long? FromCache, long Failed = 0, long Beside = 0)
 	{
 		// its pass ran and is over: nothing is left to wait for
@@ -1306,11 +1304,10 @@ public static partial class InGame
 		_ => $"the shader mod says its shaders are ready ({a_pass.Done} of {a_pass.Total})",
 	};
 
-	// "You can't load a save while shaders are compiling". A compile can begin a minute after the game answers and
-	// write its first line only when a shader finishes, so it is watched for `compile_watch_s` (300) before a load is sent -
-	// unless the shader mod itself says its start-up pass is over: then there is nothing to watch for, and the load is sent
-	// (a start with its cache whole once sat out the full five minutes at the main menu, at every game start of a run).
-	// Returns whether shaders were compiled at this start (taken from the cache is not compiled).
+	// "You can't load a save while shaders are compiling". A compile can begin a minute after the game answers and write its first
+	// line only when a shader finishes, so it is watched for `compile_watch_s` (300) before a load is sent - unless the shader mod
+	// itself says its start-up pass is over: then there is nothing to watch for, and the load is sent. Returns whether shaders were
+	// compiled at this start (taken from the cache is not compiled).
 	public static bool WaitCompile(RunContext a_ctx, string a_step, StepSettings a_s, DateTime a_since)
 	{
 		var logs = LogFolders(a_ctx.Setup, a_ctx.Mo2);
@@ -1494,7 +1491,7 @@ public static partial class InGame
 			// it had ended already, or a program under it would not go: the wait below says how it stands
 		}
 		// Waited for by the process in hand. Listed again, a game that is still going away no longer says when it started and so
-		// reads as not this run's: it was called closed while it ran on for most of a minute (a big load order lets go slowly)
+		// reads as not this run's: it would be called closed while it still runs (a big load order lets go slowly)
 		var sw = AwakeClock.Begin();
 		while (!Gone(g) && sw.Elapsed < TimeSpan.FromSeconds(30)) {
 			Thread.Sleep(500);

@@ -44,8 +44,8 @@ public sealed class Setup
 	public IReadOnlyList<string> ChangesHideProfiles => List(Obj("changes"), "hideProfiles");
 	public IReadOnlyList<string> ChangesHideMods => List(Obj("changes"), "hideModsStartingWith");
 
-	// (a plugin named twice in other letters - a file edited by hand - counts once, the first time: read into one dictionary
-	// that ignores letter case it threw, and it is read after each step, where a run puts the profile back)
+	// (a plugin named twice in other letters - a file edited by hand - counts once, the first time: a dictionary that ignores
+	// letter case throws on it, and it is read after each step, where a run puts the profile back)
 	public IReadOnlyDictionary<string, string> PlaceAfter
 	{
 		get {
@@ -58,8 +58,7 @@ public sealed class Setup
 	}
 
 	public IReadOnlyList<Profile.PlaceRule> Placement =>
-		// (a setup file comes from anywhere: an entry whose two names are not both given is no rule - a null there threw at the
-		// end of the put-back, the one place this is read; the check names such an entry)
+		// (a setup file comes from anywhere: an entry whose two names are not both given is no rule, and the check names it)
 		(Root["placement"] as JsonArray)?.OfType<JsonArray>().Where(IsPlace)
 			.Select(a => new Profile.PlaceRule(a[0]!.ToString(), a[1]!.ToString(), a.Count > 2 && a[2]?.ToString() == "active")).ToList() ?? [];
 
@@ -127,8 +126,8 @@ public sealed class Setup
 		}
 		var on = Bool(step, "on") ?? true;
 		if (!a_pgLiteTicked) {
-			// switched off by this rule and not touched since: its reason is gone, so the step is on again, and said - left off,
-			// a player who took PGLite out would have lost PGPatcher without ever having unticked it
+			// switched off by this rule and not touched since: its reason is gone, so the step is on again, and said - left off, a
+			// player who takes PGLite out would lose PGPatcher without ever having unticked it
 			if (Bool(settings, "pglite_unticked") == true && !on) {
 				settings.Remove("pglite_unticked");
 				step["on"] = true;
@@ -161,12 +160,11 @@ public sealed class Setup
 	public static int? Int(JsonObject a_o, string a_key) =>
 		Num(a_o, a_key) is { } d && d >= int.MinValue && d <= int.MaxValue ? (int)d : null;
 
-	// A number read from a file answers as any kind of number; one put into a setup in memory answers only as the kind it
-	// was made with. Settings keeps a whole number typed there as a long: asked for as an int or a double alone it read as
-	// not set, and until the setup was loaded again the window worked with the default (5 backups kept, where 20 were asked for)
-	// A setup file is also written by hand: a number or a switch in quotes ("90", "false") says what it says without them,
-	// and one name where a list is read is a list of that one. Read as not set, the step ran with its default - a step
-	// switched "false" ran - while Settings showed what the file said
+	// A number read from a file answers as any kind of number; one put into a setup in memory answers only as the kind it was made
+	// with. Settings keeps a whole number typed there as a long: asked for as an int or a double alone it reads as not set, and the
+	// window works with the default until the setup is loaded again A setup file is also written by hand: a number or a switch in
+	// quotes ("90", "false") says what it says without them, and one name where a list is read is a list of that one. Read as not
+	// set, the step runs with its default while Settings shows what the file says
 	// (a number past what a number holds - 1e400 - reads as endless: none)
 	public static double? Num(JsonObject a_o, string a_key) =>
 		a_o[a_key] is JsonValue v && (v.TryGetValue<double>(out var d) ? d : v.TryGetValue<long>(out var l) ? l : v.TryGetValue<int>(out var i) ? i :
@@ -197,7 +195,7 @@ public sealed class Setup
 	public string? OnFile { get; set; }
 
 	// The file holds something else than this setup was read from: another window of the program saved it, or an editor. A whole
-	// setup written over it from memory took that change back out with no word
+	// setup written over it from memory would take that change back out with no word
 	public bool ChangedOutside()
 	{
 		try {
@@ -409,8 +407,8 @@ public sealed class Setup
 		return [.. lines.Select(l => l.Any(Misleads) ? string.Concat(l.Select(c => Misleads(c) ? '\uFFFD' : c)) : l)];
 	}
 
-	// A mark of what the setup starts: the same for as long as none of it changes, whatever else in the setup does - its steps
-	// put in another order included (a step dragged in the window had the box come back at the next START)
+	// A mark of what the setup starts: the same for as long as none of it changes, whatever else in the setup does - its steps put
+	// in another order included
 	public string StartsMark() =>
 		Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join("\n", Starts().Order(StringComparer.Ordinal)))));
 
@@ -530,17 +528,16 @@ public sealed class Setup
 				var own = CopyOf(a_file);
 				List<(FileInfo File, string Stamp, int Number)> Own() => [.. new DirectoryInfo(a_copies).GetFiles("*.json").Select(f => (File: f, Is: own.Match(f.Name))).Where(c => c.Is.Success)
 					.Select(c => (c.File, c.Is.Groups[1].Value, c.Is.Groups[2].Success ? int.Parse(c.Is.Groups[2].Value, InvariantCulture) : 1))];
-				// A copy is never written over: two saves within one second each keep the file as it stood before them (the
-				// later ones carry a number after the time - written over, the first save's copy was lost to the second's).
-				// The number is one above the highest of that second that is still there, never a free one below it: once the
-				// tidy below has taken the oldest of that second away, its name read as the oldest again and the copy just
-				// made under it was the next one tidied away
+				// A copy is never written over: two saves within one second each keep the file as it stood before them (the later
+				// ones carry a number after the time). The number is one above the highest of that second that is still there,
+				// never a free one below it: once the tidy below has taken the oldest of that second away, its name reads as the
+				// oldest again and the copy just made under it would be the next one tidied away
 				var number = Own().Where(c => c.Stamp == stamp).Select(c => c.Number).DefaultIfEmpty(0).Max() + 1;
 				var made = Path.Combine(a_copies, $"{name} {stamp}{(number == 1 ? "" : " " + number.ToString(InvariantCulture))}.json");
 				Files.Copy(a_file, made);
-				// The copy just made always stays, and the newest of the others with it: by their time, then by the number of
-				// those made in one second. (With the PC's clock set back, the others all read newer than it - tidied by time
-				// alone, the copy of the version this save replaces was the one that went)
+				// The copy just made always stays, and the newest of the others with it: by their time, then by the number of those
+				// made in one second. (With the PC's clock set back, the others all read newer than it - tidied by time alone, the
+				// copy of the version this save replaces would be the one that goes)
 				foreach (var old in Own().Where(c => !Files.SamePath(c.File.FullName, made)).OrderByDescending(c => c.Stamp, StringComparer.Ordinal).ThenByDescending(c => c.Number).Skip(CopiesKept - 1)) {
 					// (one that will not go stays for the next save: an old copy never stops the setup itself from being saved)
 					Files.TryDelete(old.File.FullName);

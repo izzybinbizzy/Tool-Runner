@@ -168,9 +168,9 @@ public static partial class Native
 	// This program's own presses of buttons, each with the player's last touch before it (Windows' tick clock)
 	static readonly Queue<(long From, long To, long Before)> s_presses = new();
 
-	// A box that closes under the mouse counts for Windows as the mouse having moved, within a few thousandths of a second (measured: 5
-	// to 20). So this program's own press of one of Mod Organizer's boxes looked like the player at work there, and the run waited
-	// three quarters of a minute for them to stop
+	// A box that closes under the mouse counts for Windows as the mouse having moved, within a few thousandths of a second
+	// (measured: 5 to 20). So this program's own press of one of Mod Organizer's boxes would look like the player at work there,
+	// and be waited out
 	public static void Pressing(Action a_press)
 	{
 		var (from, before) = (Environment.TickCount64, PlayersInput());
@@ -213,9 +213,9 @@ public static partial class Native
 	static int s_watched;
 
 	// The same question under Wine, which answers it wrongly: a window that comes or goes under a mouse lying still counts there as
-	// the mouse having moved. Each tool that closed over Mod Organizer's window looked like the player at work in it, and the run
-	// waited three quarters of a minute every time (seen). So once a second it is looked whether the mouse stands elsewhere, or
-	// any key or mouse button went down since. Told to begin when Mod Organizer is started: the first answer has a past then
+	// the mouse having moved. Each tool that closes over Mod Organizer's window would look like the player at work in it. So once a
+	// second it is looked whether the mouse stands elsewhere, or any key or mouse button went down since. Told to begin when Mod
+	// Organizer is started: the first answer has a past then
 	public static void WatchInput()
 	{
 		if (!Wine.Here || Interlocked.Exchange(ref s_watched, 1) == 1) {
@@ -245,7 +245,7 @@ public static partial class Native
 	}
 
 	// Waits as short as they are asked for, while this is held. Windows' own clock ticks sixty-four times a second: a wait of ten
-	// thousandths took sixteen, one of thirty nearly fifty, and a program over in less was never seen
+	// thousandths takes sixteen, one of thirty nearly fifty, and a program over in less is never seen
 	public sealed class FineClock : IDisposable
 	{
 		readonly bool _on = TimeBeginPeriod(1) == 0;
@@ -277,9 +277,10 @@ public static partial class Native
 	[return: MarshalAs(UnmanagedType.Bool)]
 	private static partial bool SetForegroundWindow(nint a_window);
 
-	// The window of a tool the player just asked for, brought in front of this program's, once: it comes up by way of Mod Organizer, and stood
-	// behind the window its button was pressed in. Only while nothing but this program or Mod Organizer is in front - a player who has turned to
-	// something else is left there. True: done, or not to be done; false: its window is not there yet
+	// The window of a tool the player just asked for, brought in front of this program's, once: it comes up by way of Mod
+	// Organizer, and so behind the window its button was pressed in. Only while nothing but this program or Mod Organizer is in
+	// front - a player who has turned to something else is left there. True: done, or not to be done; false: its window is not
+	// there yet
 	public static bool ShowAsked(IReadOnlyCollection<int> a_tool)
 	{
 		var front = ForegroundPid();
@@ -498,9 +499,9 @@ public static partial class Native
 		return ControlTail(a_hwnd, int.MaxValue, ref buf).Tail;
 	}
 
-	// A tool that packs its ANSI bytes two to a character counts BYTES in its answer, so half the buffer stays empty; the text
-	// ends at the first empty character, or those empties outvote the packed half and it is never unpacked (in a real run
-	// xLODGen's "LOD generation done." went unseen and the finished tool was called idle)
+	// A tool that packs its ANSI bytes two to a character counts BYTES in its answer, so half the buffer stays empty; the text ends
+	// at the first empty character, or those empties outvote the packed half and it is never unpacked (xLODGen's "LOD generation
+	// done." goes unseen then, and the finished tool is called idle)
 	public static string FromBuffer(char[] a_buf, int a_got) => TailOf(a_buf.AsSpan(0, Math.Clamp(a_got, 0, a_buf.Length)), int.MaxValue);
 
 	// the last a_most letters of a text as a tool's window answered it. Whether it is packed is told by the WHOLE of it (its
@@ -638,8 +639,8 @@ public static partial class Native
 public static partial class Procs
 {
 	// Every look by image name is one walk of Windows' own process list (the toolhelp snapshot), the names compared in place.
-	// Process.GetProcessesByName builds an object for every process and thread of the PC on each call - the window asks every
-	// poll and a step every two seconds, and that was most of what an idle window cost.
+	// Process.GetProcessesByName builds an object for every process and thread of the PC on each call - the window asks every poll
+	// and a step every two seconds, and that would be most of what an idle window costs.
 
 	// an image's name without its ".exe" - what the name a caller gives is compared with
 	static ReadOnlySpan<char> Bare(ReadOnlySpan<char> a_image) =>
@@ -741,9 +742,9 @@ public static partial class Procs
 	// only when it started after its parent: Windows keeps a dead parent's PID in its children, and a new process can reuse it
 	public static List<int> Tree(int a_root) => Under(a_root, Snapshot(), Began);
 
-	// a_parents: every process and the number of the one that started it. a_began: when one started, told of one that has ended too: with
-	// no answer for a tool that had just closed, every old process whose own parent, gone long since, had had the same number was the
-	// tool's child. "Set it up" then waited for that one to end, for good
+	// a_parents: every process and the number of the one that started it. a_began: when one started, told of one that has ended
+	// too: with no answer for a tool that has just closed, every old process whose own parent, gone long since, had the same number
+	// would be the tool's child.
 	public static List<int> Under(int a_root, IEnumerable<(int Pid, int Parent)> a_parents, Func<int, DateTime?> a_began)
 	{
 		var parents = a_parents.ToList();
@@ -880,8 +881,8 @@ public static partial class Procs
 	}
 
 	// A process and all it started. .NET ends it first and then goes through every process of the PC for its children by when each
-	// began; one that is just going can answer with a time that is none, and .NET throws on it half way (seen: "Not a valid
-	// Win32 FileTime"), with children left running. Gone through again then
+	// began; one that is just going can answer with a time that is none, and .NET throws on it half way ("Not a valid Win32
+	// FileTime"), with children left running. Gone through again then
 	public static void KillWhole(Process a_p)
 	{
 		for (var tries = 1;; ++tries) {

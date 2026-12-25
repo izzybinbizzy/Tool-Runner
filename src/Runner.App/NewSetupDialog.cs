@@ -264,8 +264,8 @@ public static class NewSetupDialog
 					note.Text = "";
 					return;
 				}
-				// (what was found and is not in the list yet stands first, under the button that adds it: below a dozen tools that are not on this PC
-				// both were out of sight, and the setup was made without them)
+				// (what was found and is not in the list yet stands first, under the button that adds it: below a dozen tools that
+				// are not on this PC both would be out of sight)
 				foreach (var r in rows.OrderBy(r => r.State switch { ToolFinder.Found.NotListed => 0, ToolFinder.Found.Listed => 1, _ => 2 })) {
 					var line = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
 					if (r.State == ToolFinder.Found.Missing) {
@@ -348,8 +348,8 @@ public static class NewSetupDialog
 				return;
 			}
 			var file = Path.Combine(AppPaths.Setups, Safe(name.Text.Trim()) + ".json");
-			// (the program keeps files of its own beside the setups: a setup under one of their names was never listed, and
-			// was written over when a step next finished)
+			// (the program keeps files of its own beside the setups: a setup under one of their names is never listed, and would be
+			// written over when a step next finishes)
 			if (Setup.IsStore(file)) {
 				note.Text = WindowWords.Format("\"{0}\" is the name of one of Tool Runner's files. Give the setup another name.", name.Text.Trim());
 				note.Foreground = Brushes2.Get("Bad");
@@ -364,8 +364,8 @@ public static class NewSetupDialog
 			if (File.Exists(file) && !Ask.Show(w, "Replace that setup?", WindowWords.F($"A setup called {name.Text.Trim()} exists. Replace it?"), "Replace", "Keep it")) {
 				return;
 			}
-			// (each tool's output mod is named by this pattern: without {output} every tool was given one and the same mod, and
-			// each run's later tools moved the earlier ones' new outputs into the backup)
+			// (each tool's output mod is named by this pattern: without {output} every tool is given one and the same mod, and each
+			// run's later tools move the earlier ones' new outputs into the backup)
 			if (pattern.Text.Trim() != "" && !pattern.Text.Contains("{output}", StringComparison.OrdinalIgnoreCase)) {
 				note.Text = WindowWords.Word("The output mod names need {output} in them: without it every tool would write into the same mod.");
 				note.Foreground = Brushes2.Get("Bad");
@@ -480,8 +480,8 @@ public static class NewSetupDialog
 		System.Windows.Automation.AutomationProperties.SetName(fields, "New setup fields");
 		whole.Children.Add(fields);
 		w.Content = new Border { Background = Brushes2.Get("Panel"), Child = whole };
-		// the keyboard on its first field, as the box opens (left alone, it stood on the bare window: a keyboard player had to Tab
-		// before anything could be typed)
+		// the keyboard on its first field, as the box opens (left alone, it stands on the bare window: a keyboard player has to Tab
+		// before anything can be typed)
 		w.Loaded += (_, _) => {
 			// (never for the off-screen pictures: a keyboard focus asks Windows for its own focus, which activates the window)
 			if (!App.Headless) {

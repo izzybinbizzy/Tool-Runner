@@ -14,7 +14,7 @@ public static class A11y
 	public static Action<string, bool>? Heard { get; set; }
 
 	// The order Tab goes through the parts of a panel, as they are read. A dock panel takes what is docked first, and the part that
-	// fills it last: Browse came before the box it fills, a window's foot before its page
+	// fills it last:
 	public static void TabOrder(DependencyObject a_panel, params DependencyObject[] a_parts)
 	{
 		KeyboardNavigation.SetTabNavigation(a_panel, KeyboardNavigationMode.Local);

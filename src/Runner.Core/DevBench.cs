@@ -34,7 +34,7 @@ public sealed class DevBench(string a_baseUrl = DevBench.UsualUrl, string? a_por
 	static readonly HttpClient Http = new(new SocketsHttpHandler { UseProxy = false });
 
 	// An answer that does not come in time is a failed call (HttpRequestException, as a refused connection is), never .NET's own
-	// "cancelled": a run reads that one as the player's Stop, and said "stopped on request" of a game that had hung
+	// "cancelled": a run reads that one as the player's Stop, and would say "stopped on request" of a game that hangs
 	public JsonObject Call(string a_tool, object a_args, int a_timeoutSeconds = 15)
 	{
 		try {

@@ -17,8 +17,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	public string ProfileName { get; } = a_profile;
 	readonly RunLog _log = a_log;
 
-	// (a WMI start cannot reach a hidden desktop: its WinstationDesktop setting was ignored and the window opened on the player's
-	// screen - measured; a hidden start goes through HiddenDesktop.Start, which watches for exactly that)
+	// (a WMI start cannot reach a hidden desktop: it leaves its WinstationDesktop setting out, and the window opens on the player's
+	// screen; a hidden start goes through HiddenDesktop.Start, which watches for exactly that)
 	// what Windows' management service answers for a start that was none (Win32_Process.Create), in words
 	public static string StartCode(uint a_code) => $"code {a_code}" + a_code switch {
 		2 => ": access denied - an antivirus program or Windows' own protection may have stopped it",
@@ -65,9 +65,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		var pid = 0;
 		Exception? failed = null;
-		// the asker's end and the caller's giving up, told apart under one lock: a start that comes back after the caller has
-		// said it failed is ended at once - left running, nobody would have it on record (a Mod Organizer that started that
-		// way was taken for the player's own)
+		// the asker's end and the caller's giving up, told apart under one lock: a start that comes back after the caller has said
+		// it failed is ended at once - left running, it is on nobody's record and passes for the player's own
 		var gate = new Lock();
 		var finished = false;
 		var abandoned = false;
@@ -160,9 +159,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	string Instance => Mo2.GlobalName is { } n ? " " + Option("instance", n) : "";
 
 	// An option and its value as one piece. Mod Organizer reads its line twice (its source: CommandLine::process), the first time
-	// for its own options anywhere in it: with the value a piece of its own, a tool's argument that begins like one of them
-	// ("-p:", "-i", "--logs") was taken for it, and so was an instance's name that begins with a dash. It ended there with a word
-	// to nobody, and the run waited minutes for the tool
+	// for its own options anywhere in it: with the value a piece of its own, a tool's argument that begins like one of them ("-p:",
+	// "-i", "--logs") was taken for it, and so was an instance's name that begins with a dash. It ends there with a word to nobody,
+	// and the run waits minutes for the tool
 	public static string Option(string a_name, string a_value) => Told($"--{a_name}={a_value}");
 
 	// its line to run a_what: the title of an entry of its list, or a program's path
@@ -220,9 +219,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	// One argument for Mod Organizer's own command line. It takes the line apart into 8-bit texts, a letter to a byte, and then
 	// reads those as UTF-8 (its source, 2.4.0 to today: boost's program_options in the "C" locale, then QString::fromStdString).
-	// Handed over as it is, an "ü" came out as a mark for "unreadable" and any letter past U+00FF, a dash included, made it drop
-	// the whole request with no word: a profile, an instance or a folder with such a name could not be used at all. Handed
-	// over as the bytes of its UTF-8, each as a letter of its own, it is put together again there whole
+	// Handed over as it is, an "ü" comes out as a mark for "unreadable", and any letter past U+00FF, a dash included, makes it drop
+	// the whole request with no word: a profile, an instance or a folder of such a name could not be used at all. Handed over as
+	// the bytes of its UTF-8, each as a letter of its own, it is put together again there whole
 	public static string Told(string a) => a.All(char.IsAscii) ? Quote(a) : Quote(System.Text.Encoding.Latin1.GetString(System.Text.Encoding.UTF8.GetBytes(a)), true);
 
 	static string Quote(string a, bool a_always)
@@ -362,9 +361,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	const string LinkHelper = "nxmhandler.exe";
 
-	// Mod Organizer's own helper for download links, beside its program. It starts it each time it starts itself, and where
-	// another Mod Organizer has the links the helper asks, every time, whether to take them over (its source: "Change Handler?").
-	// Taken for a program of the player's, it held the first close for half an hour, and then ended the run
+	// Mod Organizer's own helper for download links, beside its program. It starts it each time it starts itself, and where another
+	// Mod Organizer has the links the helper asks, every time, whether to take them over (its source: "Change Handler?"). Taken for
+	// a program of the player's, it holds the close for half an hour, and then ends the run
 	bool IsLinkHelper(int a_pid, string a_image)
 	{
 		if (!a_image.Equals(LinkHelper, StringComparison.OrdinalIgnoreCase)) {
@@ -378,8 +377,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 	}
 
-	// That question, asked by a Mod Organizer this run started, is answered No: everything stays as it is, and it is asked again
-	// at the next start as always. Left open, one more stood there after each of the run's starts. Its No by its own word alone:
+	// That question, asked by a Mod Organizer this run started, is answered No: everything stays as it is, and it is asked again at
+	// the next start as always. Left open, one more stands there after each of the run's starts. Its No by its own word alone:
 	// beside it stands "No, don't ask again", which would be a choice of the player's
 	void AnswerLinkQuestion()
 	{
@@ -480,7 +479,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	}
 
 	// what was written while it was held is read back in now (nothing when it was not held). a_holdOn: it stays held after it, so
-	// the step that goes on may write again (read in again at its end) - a held Mod Organizer that counted as open refused them
+	// the step that goes on may write again (read in again at its end)
 	public void ReadBackInIfHeld(CancellationToken a_ct, bool a_holdOn = false)
 	{
 		if (!HeldOpen) {
@@ -858,7 +857,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			if (WaitReady(true, a_ct)) {
 				break;
 			}
-			// (it is not there any more: its window would be waited for in vain, five minutes each time, and the run then ended)
+			// (it is not there any more: its window would be waited for in vain, five minutes each time)
 			if (attempt == 3) {
 				throw new StepFailedException($"Mod Organizer closed {attempt} times while it was starting - " + (CutOffAt() is { } plugin ?
 					$"each time as it loaded its plugin \"{plugin}\": start it by hand and let it skip that one, or take the plugin out" : "its own log (logs\\mo_interface.log) may say why"));
@@ -875,7 +874,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// Mod Organizer notes each plugin before it loads it, and takes the note away once all are loaded (its source, 2.5.2:
 	// PluginContainer::loadPlugins). One that ended meanwhile - a crash, a PC switched off, a run cut off as it started it - leaves
 	// the note, and the next start asks about it before it has any window: skip that plugin, blacklist it, or load it. An
-	// unattended start stood there for good. Without the note it loads them all, as that last answer would
+	// unattended start stands there for good. Without the note it loads them all, as that last answer would
 	string CutOffNote => Path.Combine(Path.GetDirectoryName(Mo2.IniPath)!, "plugin_loadcheck.tmp");
 
 	string? CutOffAt()
@@ -987,8 +986,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	}
 
 	// the Mod Organizer this run started last (or a late answer named - seen, never owned): for its first seconds Windows may not
-	// list it by name yet, or not let its path be read - it still counts as running (a put-back that read "closed" in that moment
-	// wrote the order files under it)
+	// list it by name yet, or not let its path be read - it still counts as running, or a put-back would write the order files
+	// under it
 	int? _lastStarted;
 	public static TimeSpan StartingGrace { get; set; } = TimeSpan.FromSeconds(20);
 
@@ -1076,9 +1075,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		return theirs;
 	}
 
-	// Told what the run waits on the player for while it waits for their own Mod Organizer to close, and "" once it goes on:
-	// the run puts it in its record, where the window (another process) reads it and shows its waiting-for-you band. It used
-	// to be a flag here that nothing could read
+	// Told what the run waits on the player for while it waits for their own Mod Organizer to close, and "" once it goes on: the
+	// run puts it in its record, where the window (another process) reads it and shows its waiting-for-you band.
 	public Action<string>? WaitingForPlayer { get; set; }
 
 	void WaitForTheirs(CancellationToken a_ct)
@@ -1232,8 +1230,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 	}
 
-	// closes MO2 by its own window message (re-sent every 20 s), answering its questions; refused while it downloads or the
-	// game runs (MO2 answers "programs are still running" by ending them - a loading game once ended that way)
+	// closes MO2 by its own window message (re-sent every 20 s), answering its questions; refused while it downloads or the game
+	// runs (MO2 answers "programs are still running" by ending them)
 	// a download or a game started while the run goes: MO2 is never closed under it - the run waits for it to end (up to
 	// a_busyWait), then gives up with the reason
 	public static TimeSpan BusyWait { get; set; } = TimeSpan.FromMinutes(30);
@@ -1324,7 +1322,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		null;
 
 	// Mod Organizer stays open. The one the player had open, held in place of being closed at Start, is the run's own from here on:
-	// still counted as theirs, the next look stopped the run and asked them to close it - and it always is open for who starts this
+	// counted as theirs, the next look would stop the run and ask them to close it - and it always is open for who starts this
 	// program from its Tools menu, where the companion this option needs has its entry
 	void Hold()
 	{
@@ -1574,8 +1572,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	public static TimeSpan PlayerQuiet { get; set; } = TimeSpan.FromSeconds(45);
 
 	// a_sinceStart: how long ago the run started that Mod Organizer (null: it did not). It comes to the front by itself, so what
-	// was touched before it was there - START in the runner's own window, above all - says nothing about it: a first step that
-	// took a few seconds was followed by three quarters of a minute of waiting for that click
+	// was touched before it was there - START in the runner's own window, above all - says nothing about it
 	public static bool PlayerUsing(IReadOnlyCollection<int> a_mo2Pids, int a_foregroundPid, TimeSpan a_sinceInput, TimeSpan? a_sinceStart = null) =>
 		a_mo2Pids.Contains(a_foregroundPid) && a_sinceInput < PlayerQuiet && (a_sinceStart is not { } start || a_sinceInput < start);
 
@@ -1753,10 +1750,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	static readonly TimeSpan ComesBack = TimeSpan.FromSeconds(2);
 
 	// The same for a tool that may have done its work before anyone looks: a small patcher is over in a tenth of a second. Looked
-	// for twice a second it was never seen, and the run gave it up after three minutes as "did not start", its work thrown
-	// away. It is held from the moment it is listed, so its exit code can be read after it has ended.
-	// a_made: the tool's own work is there. With it, one that has ended is handed back like any other, and null means that it
-	// came and went between two looks and left its work. Without it, a tool that has ended at once is a failure, said so
+	// for twice a second it is never seen, and its work would be thrown away as that of a tool that "did not start". It is held
+	// from the moment it is listed, so its exit code can be read after it has ended.
+	// a_made: the tool's own work is there. With it, one that has ended is handed back like any other, and null means that it came
+	// and went between two looks and left its work. Without it, a tool that has ended at once is a failure, said so
 	// a_byPath: a_title is the program's own path, for one that is in no Executables list (an add-on's)
 	public Process? RunThrough(string a_title, string a_image, string? a_args, Func<bool>? a_made, TimeSpan? a_startTimeout, bool a_byPath, CancellationToken a_ct, string? a_awaited = null)
 	{
@@ -1837,7 +1834,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			}
 			try {
 				// a child of Mod Organizer, and any new copy of Mod Organizer itself whoever started it (the helper it runs for a
-				// program it cannot start directly lived 3 s and was missed by the parent test alone)
+				// program it cannot start directly lives a few seconds, too short for the parent test alone)
 				var mo2 = Pids().ToHashSet();
 				foreach (var (child, parent) in Procs.Snapshot().Where(p => (mo2.Contains(p.Parent) || mo2.Contains(p.Pid)) && known.Add(p.Pid))) {
 					started.Add($"{DateTime.Now.ToString("HH:mm:ss.f", InvariantCulture)}  {Procs.Image(child)} (process {child}, started by {parent})");
@@ -1951,10 +1948,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		System.Text.RegularExpressions.Regex.Match(a_line, @"inithooks called .*? in process (.+?):\d+ \(") is { Success: true } m && Files.SamePath(m.Groups[1].Value, a_program);
 
 	// A process just seen starting, held for the step. One that ended in the moment between (a missing DLL, a console tool that
-	// prints how to use it and ends) is said in words - it used to reach the player as .NET's own "Process with an Id of 4412 is
-	// not running"
-	// The process held open from here on: Procs.End ends it through this one handle, so a number that changes hands after it
-	// ended never leads to another program
+	// prints how to use it and ends) is said in words, not as .NET's own "Process with an Id of 4412 is not running"
+	// The process held open from here on: Procs.End ends it through this one handle, so a number that changes hands after it ended
+	// never leads to another program
 	public static Process Open(int a_pid, string a_what) => OpenLive(a_pid, a_what, out var why) ?? throw why;
 
 	// the same, null for one that has ended (a_why: what is said of it then)
@@ -2000,11 +1996,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	}
 
 	// a tool Mod Organizer was asked to start never appeared: what Mod Organizer shows (any window beside its main one) and what it
-	// wrote in its log since the request, so the failure says why instead of only that (Landscape Fixer's start went
-	// unanswered, and by the time anyone looked Mod Organizer had rotated its logs away)
-	// a tool that never appeared: everything Mod Organizer did meanwhile, unfiltered, in a file of the run folder - the processes it
-	// started, its whole log since the request, and which processes its virtual folder was put into (the short message keeps only
-	// warnings and errors, which twice left a failed start without a cause)
+	// wrote in its log since the request, so the failure says why - Mod Organizer rotates its logs away
+	// a tool that never appeared: everything Mod Organizer did meanwhile, unfiltered, in a file of the run folder - the processes
+	// it started, its whole log since the request, and which processes its virtual folder was put into (the short message keeps
+	// only warnings and errors, which can leave a failed start without a cause)
 	string KeepEvidence(string a_title, long a_logFrom, DateTime a_asked, List<string> a_started)
 	{
 		if (_log.TextPath is not { } logPath || Path.GetDirectoryName(logPath) is not { } folder) {
@@ -2263,8 +2258,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 					AnswerBeforeATool(a_name);
 				}
 				lost = (ReadyProbe ?? ReadNow)().Box is { } said && Mo2Words.RequestLost(said);
-				// Mod Organizer itself is no more (it crashed, or was closed by hand) and the tool did not come: nothing will start it.
-				// The run waited out its whole limit for it, minutes each time, and then named the tool's entry as the likely fault
+				// Mod Organizer itself is no more (it crashed, or was closed by hand) and the tool did not come: nothing will start
+				// it.
 				goneAt = IsRunning() ? null : goneAt ?? Environment.TickCount64;
 				gone = goneAt is { } since && Environment.TickCount64 - since >= GoneGrace.TotalMilliseconds;
 				if (a_look == null) {
@@ -2306,8 +2301,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			[.. Procs.Of(EasyLod.ProgramFile).Where(p => Procs.Image(p.Parent).Equals("ModOrganizer.exe", StringComparison.OrdinalIgnoreCase) && Procs.PathOf(p.Pid) is { } at && Files.SamePlace(at, program)).Select(p => p.Pid)];
 	}
 
-	// A Stop while a start was on its way. Mod Organizer has the request and may start the tool all the same, a moment from now: waited for
-	// that long, and ended as the run's own. (Not on its record, a tool that came two seconds after the Stop was taken
+	// A Stop while a start was on its way. Mod Organizer has the request and may start the tool all the same, a moment from now:
+	// waited for that long, and ended as the run's own. (Not on its record, a tool that comes seconds after the Stop would pass for
+	// one of the player's, and Mod Organizer stay open for it)
 	// for one of the player's, and Mod Organizer stayed open for it for up to half an hour)
 	// EasyLod's plugin may hold the start back just then. Its own way out, "Skip", starts the game all the same: so its builder is
 	// ended, and the plugin's question whether to start the game anyway is answered No. What was built so far stays, and its next

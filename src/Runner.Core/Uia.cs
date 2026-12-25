@@ -19,16 +19,16 @@ public static class Uia
 
 	// Mod Organizer asks and tells most things in a window of its own making, no message box by any class: "Launch Steam",
 	// "Elevation required", "Cannot launch program", a plugin that failed the last time (its source, uibase 2.5.2: TaskDialog).
-	// Known by the name its form carries in every language. Not seen as a box, each of them held a run for its whole limit, and
-	// the run then named something else
+	// Known by the name its form carries in every language. Not seen as a box, each of them holds a run for its whole limit, and
+	// the run then names something else
 	static bool IsMo2Question(AutomationElement a_e) => ClassName(a_e) == "QDialog" && AutomationId(a_e).EndsWith("TaskDialog", StringComparison.Ordinal);
 
-	// an element that went away while it was read: UI Automation says so with ElementNotAvailableException, or - while a
-	// window is being destroyed - with a raw COM error (xLODGen's options window closing after Generate threw E_UNEXPECTED
-	// in a real run, and the step failed on it)
+	// an element that went away while it was read: UI Automation says so with ElementNotAvailableException, or - while a window is
+	// being destroyed - with a raw COM error (E_UNEXPECTED from xLODGen's options window as it closes after Generate) - only the
+	// COM errors that mean "that window / element is gone"; any other provider failure is a real fault and is reported.
 	// - only the COM errors that mean "that window / element is gone"; any other provider failure is a real fault and is reported.
 	// One that does not answer in time (UI Automation waits up to 20 s) says as little as one that is gone: a tool at full load
-	// draws nothing and answers nothing for a while, and is asked again at the next look. Taken for a fault, it ended the step
+	// draws nothing and answers nothing for a while, and is asked again at the next look. Taken for a fault, it would end the step
 	public static bool Gone(Exception a_e) => a_e is ElementNotAvailableException || TimedOut(a_e) ||
 		a_e is System.Runtime.InteropServices.COMException c && GoneCodes.Contains(unchecked((uint)c.HResult));
 
@@ -233,10 +233,9 @@ public static class Uia
 	}
 
 	// What a standard Windows button is, whatever Windows' language calls it: its control id names it, and its words must be the
-	// ones Windows itself puts on that button, here or in English. A program gives buttons of its own the same ids under words
-	// of its own - TexGen's last question keeps "Restart" and "Zip and Exit" under the ids of No and OK. By the id alone that
-	// box read as a question with a No, and the step stopped on a TexGen that had finished; one of its buttons could as well
-	// have been pressed for a notice's OK.
+	// ones Windows itself puts on that button, here or in English. A program gives buttons of its own the same ids under words of
+	// its own - TexGen's last question keeps "Restart" and "Zip and Exit" under the ids of No and OK. By the id alone that box
+	// reads as a question with a No, and one of its buttons could be pressed for a notice's OK.
 	// a_windowsWord: Windows' own word for a standard button, by its English name (the offline tests answer for it)
 	public static string? StandardName(string a_id, string a_words, Func<string, string>? a_windowsWord = null) =>
 		StandardName(a_id) is { } standard && SaysSo(standard, a_words.Replace("&", "", StringComparison.Ordinal).Trim(), a_windowsWord ?? WindowsWord) ? standard : null;
@@ -309,7 +308,7 @@ public static class Uia
 
 	// A tool's window the player has minimized, brought back without taking the front from what they do (Native.Unminimize). For
 	// the moments a step works in it: Windows hides every dialog of a minimized window with it, and nothing in it counts as on
-	// screen. The step found no button, no options and no last question then, for as long as it waited
+	// screen. The step finds no button, no options and no last question then, for as long as it waits
 	public static void Up(AutomationElement a_window)
 	{
 		try {
@@ -338,10 +337,10 @@ public static class Uia
 		}
 	}
 
-	// a Win32 button, under whatever class name, gets a posted click message. Invoke can wait inside a click handler that runs a modal
-	// loop, is refused on a hidden desktop (measured), and first gives the button the focus: that takes the front from what the
-	// player does, and it failed now and then with "Hot key is already registered" (Windows forces the front with a hot key of its
-	// own). Any other button Invoke, else the message. Never the real mouse. False: there was nothing to press any more
+	// a Win32 button, under whatever class name, gets a posted click message. Invoke can wait inside a click handler that runs a
+	// modal loop, is refused on a hidden desktop, and first gives the button the focus: that takes the front from what the player
+	// does, and it can fail with "Hot key is already registered" (Windows forces the front with a hot key of its own). Any other
+	// button Invoke, else the message. Never the real mouse. False: there was nothing to press any more
 	public static bool Press(AutomationElement a_e)
 	{
 		var pressed = false;
@@ -472,8 +471,8 @@ public static class Uia
 			// Only a window that can be a box, or hold one, becomes a UI Automation element: the message-box classes, and Qt
 			// windows (a Qt box shows inside its window's tree). Every other window is left out, a tool's main window and the
 			// windows it owns alike: .NET's UI Automation client keeps every element it ever made (measured: about
-			// 1 KB a call, growing without end, when every window of a tool was read every two seconds). An owned window used to
-			// be let in here and then never became a box (a box is told by its class below), so each look made its element for
+			// 1 KB a call, growing without end, when every window of a tool was read every two seconds). An owned window is left
+			// out as well: it never becomes a box (a box is told by its class below), so each look would make its element for
 			// nothing - OwnedWindows names those without one
 			if (!(BoxClass(cls) || cls.StartsWith("Qt", StringComparison.Ordinal))) {
 				continue;
@@ -491,9 +490,9 @@ public static class Uia
 			if (BoxClass(cls) || ClassName(e) == "QMessageBox") {
 				candidates.Add(e);
 			}
-			// (under Wine a window's tree ends at the window itself: a box in front of it is one of the top windows, looked at in its
-			// own turn. And each look into a tree costs the program looked at a while of work there - Mod Organizer never came to
-			// rest under them, and the run waited for it to)
+			// (under Wine a window's tree ends at the window itself: a box in front of it is one of the top windows, looked at in
+			// its own turn. And each look into a tree costs the program looked at a while of work there - Mod Organizer would never
+			// come to rest under them)
 			if (!Wine.Here) {
 				candidates.AddRange(Children(e).Where(c => Type(c) == ControlType.Window && ClassName(c) is "#32770" or "QMessageBox"));
 			}

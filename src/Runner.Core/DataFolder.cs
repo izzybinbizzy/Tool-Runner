@@ -68,7 +68,7 @@ public static class DataFolder
 		}
 		try {
 			// one rename or nothing: moved file by file (an old folder that is a junction to another disk), a file held half way
-			// left the setups and the run records split over two folders, and no later start took up the rest
+			// would leave the setups and the run records split over two folders, and no later start take up the rest
 			for (var again = 0; ; ++again) {
 				try {
 					Directory.Move(old, now);
@@ -176,10 +176,10 @@ public static class DataFolder
 	public const string PlaceMark = ".stands in.txt";
 
 	// A data folder that stands somewhere else than it did: the player moved the program's folder (it is no installed program, and
-	// a refusal may tell them to), or gave its drive another letter. Its records and setups name each other by full path, so
-	// every run was gone from History, none could be undone, and the backups went on being made in the folder that was left. What
-	// they name inside the old folder is pointed at this one - a file held now is tried again at the next start, for the mark
-	// goes in last. A folder copied, with the old one still there, holds copies of the records: they are its own from here on
+	// a refusal may tell them to), or gave its drive another letter. Its records and setups name each other by full path: left
+	// alone, every run is gone from History, none can be undone, and the backups go on being made in the folder that was left. What
+	// they name inside the old folder is pointed at this one - a file held now is tried again at the next start, for the mark goes
+	// in last. A folder copied, with the old one still there, holds copies of the records: they are its own from here on
 	public static void Settle(string a_data)
 	{
 		try {

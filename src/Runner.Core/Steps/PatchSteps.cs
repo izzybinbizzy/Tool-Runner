@@ -174,7 +174,7 @@ public abstract class LauncherStep : IStep
 		}
 		var outDir = toolDir ?? a_ctx.Mo2.ModDir(mod);
 		// a folder of its own the tool makes in the mods folder for this run: once its files are in the output mod it is gone again
-		// (left there empty, Mod Organizer listed it as a new mod of nothing - seen after a real run on a full mod list)
+		// (left there empty, Mod Organizer lists it as a new mod of nothing)
 		var madeForThisRun = toolDir != null && !Directory.Exists(toolDir);
 		try {
 			RunAndCollect(a_ctx, a_s, mod, name, image, tw, toolDir, outDir);
@@ -394,8 +394,8 @@ public sealed class PgPatcherStep : IStep
 		"Tick PGLite to use its mode, or switch on \"Stop when PGLite's tick and PGLite Mode disagree\" (Settings > Steps > PGPatcher) to be stopped instead";
 
 	// PGPatcher reads <its exe folder>\cfg\settings.json as Mod Organizer shows it. It comes with no such file: the first one it
-	// saves goes to the overwrite, and a player who makes a mod of that has it there. Looked for in its own mod alone, it was
-	// not found, and PGPatcher built into whatever folder the player had set in it
+	// saves goes to the overwrite, and a player who makes a mod of that has it there. Looked for in its own mod alone, it is not
+	// found, and PGPatcher would build into whatever folder the player has set in it
 	public static string LiveSettings(Mo2Instance a_mo2, Profile a_profile, StepSettings a_s) =>
 		a_s.Str("live_settings") ?? (BesideProgram(a_mo2, a_s) is { Length: > 0 } file ? StepKit.Shown(a_mo2, a_profile, file) : "");
 
@@ -406,8 +406,8 @@ public sealed class PgPatcherStep : IStep
 			at >= a_sinceUtc.AddSeconds(-1));
 
 	// Its settings' output section for a run: into the output mod, as files. With "zip" on, PGPatcher packs all it made into one
-	// PGPatcher_Output.zip and deletes the files (its main.cpp): the mod then held a zip the game never opens, in the place of the output
-	// it had, and the run called it done. True: it was on
+	// PGPatcher_Output.zip and deletes the files (its main.cpp): the mod would then hold a zip the game never opens, in the place
+	// of the output it had. True: it was on
 	public static bool PointAt(JsonObject a_output, string a_modDir)
 	{
 		a_output["dir"] = a_modDir;
@@ -608,7 +608,7 @@ public sealed class PgPatcherStep : IStep
 								Uia.Press(ok);
 							} else if (last) {
 								// (its OK is "Tamam" in Turkish, and has no number of its own: closed as its X closes it. Left
-								// open, every run of a PGPatcher that is not in English sat out a minute more)
+								// open, every run of a PGPatcher that is not in English would sit out a minute more)
 								Native.PostMessage(Uia.WindowOf(box.Element), Native.WM_CLOSE, 0, 0);
 							}
 						}
@@ -698,8 +698,8 @@ public sealed class SynthesisStep : IStep
 				string? runLog = null;
 				UseMo2Game(a_ctx, exePath, asSet);
 				using var proc = a_ctx.Control.RunExecutable(a_s.Req("executable"), image, null, a_ctx.Cancel);
-				// the first look waits for its window to come. A later one waits as long as that window's program is there: it can be too
-				// busy with itself to answer (given up after half a minute, a step failed on a window that was in plain sight)
+				// the first look waits for its window to come. A later one waits as long as that window's program is there: it can
+				// be too busy with itself to answer
 				var found = false;
 				System.Windows.Automation.AutomationElement Win()
 				{
@@ -848,8 +848,8 @@ public sealed class SynthesisStep : IStep
 	// whole log at every look - megabytes of it, every two seconds, in a long run
 	public sealed class LogDigest
 	{
-		// It looks for newer library versions beside its run, over the network, and logs as an error when that does not go (once more
-		// after "Purging and trying again"): of no patcher, though it stood there as one's failure, and of no run (seen with 0.37.1)
+		// It looks for newer library versions beside its run, over the network, and logs as an error when that does not go (once
+		// more after "Purging and trying again"): of no patcher, and of no run
 		const string VersionLook = "Error querying for latest nuget versions";
 
 		// _running: a group or a patcher has started. An error from before that is none of the run's
@@ -876,8 +876,8 @@ public sealed class SynthesisStep : IStep
 		void Line(string a_line)
 		{
 			_finished |= a_line.Contains("Finished patcher run", StringComparison.Ordinal);
-			// (while it loads its settings, Synthesis logs as an error that it found no game, before it has read which one it was given -
-			// seen with 0.37.1. Kept, it stood in for what really went wrong in the run, and was told of runs that went well)
+			// (while it loads its settings, Synthesis logs as an error that it found no game, before it has read which one it was
+			// given. Kept, it would stand in for what really goes wrong in the run, and be told of runs that go well)
 			if (!_running && (a_line.Contains("= Starting Group Run: ", StringComparison.Ordinal) || a_line.Contains("Starting Patcher ", StringComparison.Ordinal))) {
 				(_running, _error, _failed) = (true, null, null);
 			}
@@ -926,8 +926,8 @@ public sealed class SynthesisStep : IStep
 	public const string GoRx = @"^GoButton|\bRun\b|RunPatchers";
 
 	// The buttons that run the whole pipeline. Every group in its list has a "GoButton" of its own, which runs that group alone
-	// (its source: GroupVm.RunPatchersCommand), and they come before the one below the list, which runs them all. Pressed first,
-	// a group's button built that one group, and the step was done with the plugins of the others never made
+	// (its source: GroupVm.RunPatchersCommand), and they come before the one below the list, which runs them all. Pressed first, a
+	// group's button builds that one group, and the step would be done with the plugins of the others never made
 	static List<System.Windows.Automation.AutomationElement> GoButtons(System.Windows.Automation.AutomationElement a_w)
 	{
 		var all = Uia.All(a_w, System.Windows.Automation.ControlType.Button).Where(b => Regex.IsMatch(Uia.AutomationId(b) + " " + Uia.Name(b), GoRx, RegexOptions.IgnoreCase)).ToList();
@@ -1204,7 +1204,7 @@ public sealed class SynthesisStep : IStep
 				}
 				a_ctx.Pause(TimeSpan.FromSeconds(3));
 			}
-			// (seen once in some hundred starts under Wine: its window stood there with nothing in it to be read. What windows it had tells more)
+			// (its window can stand there with nothing in it to be read. What windows it has tells more)
 			a_ctx.Log.Detail("Synthesis's windows then: " + string.Join("; ", Native.TopWindowsOf(StepKit.PidsOf(a_image)(), false)
 				.Select(h => $"\"{Native.WindowText(h)}\" ({Native.ClassName(h)}, {(Native.IsWindowVisible(h) ? "shown" : "hidden")}, {Native.ChildWindows(h).Count} part(s))")));
 			throw new StepFailedException($"Synthesis did not finish building within {a_s.Int("build_min", 15)} minutes. Its window shows: {(last.Length > 300 ? last[^300..] : last)}");
@@ -1268,9 +1268,9 @@ public sealed class PandoraStep : IStep
 	}
 
 	// Where Pandora reads its settings: beside its own program (its source, version 5: ApplicationPaths.ConfigFile). One that is
-	// installed as a mod sees itself in the game's Data folder, where Mod Organizer shows that mod, and what is written there
-	// lies in the overwrite, which wins over every mod. One in a folder of its own, outside the mods, reads the file of that
-	// folder: written into the overwrite all the same, the file was never read, and Pandora sat asking for the game
+	// installed as a mod sees itself in the game's Data folder, where Mod Organizer shows that mod, and what is written there lies
+	// in the overwrite, which wins over every mod. One in a folder of its own, outside the mods, reads the file of that folder:
+	// written into the overwrite all the same, the file is never read, and Pandora sits asking for the game
 	public static string SettingsFile(Mo2Instance a_mo2, string? a_program)
 	{
 		const string name = "Settings.json";
@@ -1448,7 +1448,7 @@ public sealed class NemesisStep : IStep
 
 	// The patches ticked in its window, one a line and each as its list shows it: the patch's name with its page behind it ("The
 	// Ultimate Dodge Mod (https://www.nexusmods.com/skyrim/mods/12345)" - seen with the real one). Taken for the patches' short
-	// codes, every one of them was dropped for its spaces, and the step said nothing was ticked
+	// codes, every one of them would be dropped for its spaces, and the step say nothing is ticked
 	public static List<string> Ticked(string? a_text) =>
 		[.. (a_text ?? "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
 
@@ -1751,9 +1751,10 @@ public sealed class NemesisStep : IStep
 					Errors("UpdateLog.txt");
 					Press(a_ctx, proc, image, LaunchButton, "Nemesis is building behaviour files", () => LogFile("PatchLog.txt"), deadline, clock);
 					Errors("PatchLog.txt");
-					// (its Warning Check can be pressed from the end of a build that went well, and not before - whatever its language)
-					// (it lets its buttons go one by one, and answers nothing for a while on a busy PC: looked at for as long as a press may take to
-					// show. One look that came too early called a build that went well a failed one)
+					// (its Warning Check can be pressed from the end of a build that went well, and not before - whatever its
+					// language)
+					// (it lets its buttons go one by one, and answers nothing for a while on a busy PC: looked at for as long as a
+					// press may take to show. One look that comes too early would call a build that went well a failed one)
 					for (var sw = AwakeClock.Begin(); Button(image, CheckButton) is not { } check || !Uia.Enabled(check); a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
 						if (proc.HasExited || sw.Elapsed > PressShows) {
 							throw new StepFailedException("Nemesis ended without building its behaviour files, and wrote no error line - start it once by hand and press Launch to see what it says");

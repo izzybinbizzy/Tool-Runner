@@ -111,8 +111,8 @@ public static class CommandBox
 		w.Loaded += (_, _) => box.Focus();
 		// What was picked is done once the box has gone (a box it opens is then not stacked over this one) - really gone: Closed
 		// comes before the box's own window is destroyed, and Windows gives the keyboard to the owner as it destroys it, so a
-		// window the command opened right here lost the keyboard to the main window at once (and the main window's control did
-		// not get it back either). Done a moment later, the window it opens is the last to be activated, and keeps the keyboard
+		// window the command opens right here would lose the keyboard to the main window at once (and the main window's control not
+		// get it back either). Done a moment later, the window it opens is the last to be activated, and keeps the keyboard
 		w.Closed += (_, _) => {
 			if (chosen is { } picked) {
 				a_owner.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, picked.Do);

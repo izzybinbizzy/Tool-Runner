@@ -9,12 +9,12 @@ public static class ProgramVersion
 	// the same version, however each is written ("v1.1", "1.1.0.0")
 	// - and never for a value with no version number in it ("unknown", "")
 	// The program's own versions are compared number by number with trailing zeros dropped - never with the tools' rules, which
-	// read a short version as the end of a long one ("0.1.1.0" against "1.1" was taken as the same)
+	// read a short version as the end of a long one ("0.1.1.0" against "1.1" would be the same)
 	public static bool SameVersion(string a_a, string a_b) => Numbers(a_a) is { Count: > 0 } a && a.SequenceEqual(Numbers(a_b));
 
-	// Is a_newest a later version of this program than a_yours? Number by number, a number that is not there counting as 0
-	// (the tools' rule would not do here either: on 1.1.2 it took a new 1.2 for the same version written short). A value
-	// with no number in it is never newer, and nothing is newer than it
+	// Is a_newest a later version of this program than a_yours? Number by number, a number that is not there counting as 0 (the
+	// tools' rule would not do here either: on 1.1.2 it takes a new 1.2 for the same version written short). A value with no number
+	// in it is never newer, and nothing is newer than it
 	public static bool IsNewer(string a_yours, string a_newest)
 	{
 		var yours = Numbers(a_yours);

@@ -74,8 +74,8 @@ public static class Companion
 				a_ct.WaitHandle.WaitOne(100);
 				if (a_ct.IsCancellationRequested) {
 					// A Stop: the question is taken back. One the plugin took already (it removes the question before it acts) is
-					// being acted on: its answer is waited for a moment longer, so what it changed is known and on record - thrown
-					// away, a mod it switched would be left on with nothing to put it back
+					// being acted on: its answer is waited for a moment longer, so what it changes is known and on record, and a
+					// mod it switches is put back
 					if (Withdraw(ask)) {
 						a_ct.ThrowIfCancellationRequested();
 					}

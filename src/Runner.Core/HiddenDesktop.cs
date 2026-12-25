@@ -112,8 +112,8 @@ public sealed partial class HiddenDesktop : IDisposable
 						if (shown.Count > 0) {
 							_leak = "a window of the tool opened on the player's screen (" + string.Join(", ", shown.Select(h => "'" + Native.WindowText(h) + "'")) + ") - the tool was ended";
 							// each by its number AND the start time read through its hold, children first
-							// (and looked for again as long as it is there: an end that did not take left it on the player's screen,
-							// with nobody watching it any more)
+							// (and looked for again as long as it is there: an end that does not take would leave it on the
+							// player's screen, with nobody watching it any more)
 							foreach (var (pid, at, _) in tree.AsEnumerable().Reverse()) {
 								End(pid, at);
 							}

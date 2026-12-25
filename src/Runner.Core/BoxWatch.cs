@@ -1,9 +1,9 @@
 namespace ToolRunner;
 
-// The run's one watch for boxes, from its first step to its last. A game start once sat 80 minutes under a mod's question and
-// the run's log never named it: each step looked only for the signals it knew (a log, a cache) and only where it thought a box
-// could come. So every few seconds, whatever the step in hand does, the windows of every process the run started (Mod
-// Organizer, the game, SKSE's loader, each tool and what they start) are looked at:
+// The run's one watch for boxes, from its first step to its last. A mod's question can hold a game start for good while the run's
+// log never names it, where each step looks only for the signals it knows (a log, a cache) and only where it expects a box. So
+// every few seconds, whatever the step in hand does, the windows of every process the run started (Mod Organizer, the game, SKSE's
+// loader, each tool and what they start) are looked at:
 // - a box is named in the log and in the window the moment it is seen;
 // - one the runner knows is answered (KnownBoxes);
 // - one of the game that nobody here can answer ends that game after Wait, and the step in hand stops with its text (Blocked);
@@ -103,8 +103,8 @@ public sealed class BoxWatch : IDisposable
 					_log.Detail($"the watch for boxes could not look this time ({e.GetType().Name}: {e.Message}) - it looks again");
 				}
 			}
-			// nothing here is ever disposed under a look that is still out (a wait handle was, and the look that came back to it
-			// took the whole program down): the sleep is a wait on the gate, which the run's end pulses
+			// nothing here is ever disposed under a look that is still out (one that comes back to a wait handle that is gone takes
+			// the whole program down): the sleep is a wait on the gate, which the run's end pulses
 			lock (_gate) {
 				if (!Gone) {
 					Monitor.Wait(_gate, Every);

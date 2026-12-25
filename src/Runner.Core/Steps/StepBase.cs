@@ -52,10 +52,10 @@ public static class StepRegistry
 public static class StepKit
 {
 	// a tool whose program lives inside a mod switched off in this profile: Mod Organizer cannot start it from there (it hands the
-	// start to a copy of itself, which ends with -1, and nothing runs - measured on Landscape Fixer), so that mod is
-	// switched on for the tool's run and put back after. One that holds a plugin is never switched on by the run (it would change
-	// the load order): the step stops and names it for the player. The list goes into the step's own switch, which is undone only
-	// after the tool is closed (undone before, Mod Organizer's close waited on the tool still open - seen in a real run)
+	// start to a copy of itself, which ends with -1, and nothing runs - measured on Landscape Fixer), so that mod is switched on
+	// for the tool's run and put back after. One that holds a plugin is never switched on by the run (it would change the load
+	// order): the step stops and names it for the player. The list goes into the step's own switch, which is undone only after the
+	// tool is closed (undone before, Mod Organizer's close waits on the tool still open)
 	public static List<string> ToolMods(RunContext a_ctx, StepSettings a_s)
 	{
 		var title = a_s.Req("executable");
@@ -177,8 +177,8 @@ public static class StepKit
 			return;
 		}
 		string? backup = null;
-		// its number in the run's record names its copy too: it is given once and never again. Named by how many files were
-		// kept so far, a record taken out again (Forget) gave the next file of that name the copy of another - and wrote over it
+		// its number in the run's record names its copy too: it is given once and never again. Named by how many files were kept so
+		// far, a record taken out again (Forget) would give the next file of that name the copy of another - and write over it
 		var seq = a_ctx.Journal.NextSeq();
 		if (File.Exists(a_path)) {
 			var dir = Path.Combine(a_ctx.BackupFolder, "files");
@@ -228,9 +228,9 @@ public static class StepKit
 		a_ctx.Log.Detail($"{Path.GetFileName(a_k.Path)}: the file that stood there is kept in {copy}");
 	}
 
-	// A kept file as it was before the run: what it held, its time (a file in overwrite with a new time reads as the step's
-	// own) and its read-only mark. The mark is off for the moment a write swaps the file in, and a tool may take it off: read
-	// off what stands there now, a run cut off in that moment gave the player back a file that was no longer locked
+	// A kept file as it was before the run: what it held, its time (a file in overwrite with a new time reads as the step's own)
+	// and its read-only mark. The mark is off for the moment a write swaps the file in, and a tool may take it off: read off what
+	// stands there now, a run cut off in that moment would give the player back a file that is no longer locked
 	public static void AsKept(KeptFile a_k, byte[] a_old)
 	{
 		// One that still stands as it was is not written again. A file that could not be changed because a program holds it can not
@@ -328,9 +328,9 @@ public static class StepKit
 		}
 	}
 
-	// Files kept only while a step changed them in place: the change is complete, so they are never put back - with the output
-	// mod on record as built in the SAME write. In two writes, a crash between them left a file replaced in place that no record
-	// called this run's: the put-back passed over the settled file, and an undo found nothing this run had left
+	// Files kept only while a step changed them in place: the change is complete, so they are never put back - with the output mod
+	// on record as built in the SAME write. In two writes, a crash between them would leave a file replaced in place that no record
+	// calls this run's
 	public static void Settled(RunContext a_ctx, string a_builtMod, IReadOnlyCollection<string> a_paths)
 	{
 		if (!a_ctx.Journal.Built.Contains(a_builtMod, StringComparer.OrdinalIgnoreCase)) {
@@ -341,7 +341,7 @@ public static class StepKit
 			k.Settled = true;
 		}
 		// the mod's old output, parked for this step, is replaced in the same write (as Finished does): left open, a failure after
-		// this point put the old output back into a mod still on record as built, and an undo then took that old output out
+		// this point would put the old output back into a mod still on record as built, and an undo then take that old output out
 		foreach (var p in a_ctx.Journal.Parked.Where(p => string.Equals(p.Mod, a_builtMod, StringComparison.OrdinalIgnoreCase) && !p.Replaced && !p.PutBack)) {
 			p.Replaced = true;
 		}
@@ -417,11 +417,10 @@ public static class StepKit
 	}
 
 	// A tool's own output folder emptied (so the tool writes into an empty one); its old content to the backup.
-	// a_comesBackFor: the step whose failure brings the old content back. For a folder the PLAYER uses - the shader cache and
-	// the grass cache in Mod Organizer's overwrite - a step that fails or is stopped puts it back like a mod's old output (the
-	// run used to say "the profile is back as it was" with the working cache left in the backup: every shader compiled again
-	// at the next start, and the old cache went for good when the backups were pruned). A tool's own scratch folder needs no way
-	// back and passes none.
+	// a_comesBackFor: the step whose failure brings the old content back. For a folder the PLAYER uses - the shader cache and the
+	// grass cache in Mod Organizer's overwrite - a step that fails or is stopped puts it back like a mod's old output: left in the
+	// backup, every shader is compiled again at the next start, and the old cache goes for good when the backups are pruned. A
+	// tool's own scratch folder needs no way back and passes none.
 	public static void ParkDir(RunContext a_ctx, string a_path, string a_label, string? a_comesBackFor = null)
 	{
 		if (Directory.Exists(a_path) && Directory.EnumerateFileSystemEntries(a_path).Any()) {
@@ -468,8 +467,8 @@ public static class StepKit
 	}
 
 	// A tool whose work is done (its own "done" line was read, its output is whole) is waited for to close by itself. One that is
-	// slow to close, or sits idle while it lets go, is then closed by the step's own CloseTool: it never turns a finished step
-	// into a failed one (a 24-minute DynDOLOD once read FAILED "passed its 3 minute limit"). A Stop still ends the wait.
+	// slow to close, or sits idle while it lets go, is then closed by the step's own CloseTool: it never turns a finished step into
+	// a failed one. A Stop still ends the wait.
 	public static void LetClose(RunContext a_ctx, string a_step, Process a_proc, TimeSpan a_wait, string a_tool)
 	{
 		try {

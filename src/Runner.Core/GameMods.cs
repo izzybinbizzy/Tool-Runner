@@ -66,12 +66,12 @@ public static class GameStart
 	}
 }
 
-// Faster Archives (Nexus 197523) repacks the game's archives. When it finds some it can repack, it closes the game by itself
-// right at its start and shows its choice in a program of its own (its log: "handed off to ...FasterArchivesTool.exe ...;
-// closing the game until it is done"); under Mod Organizer the player starts the game again afterwards. A run once took that
-// close for a crash. So: it is never a crash; the choice is the player's, made in that window, and the run waits for it and
-// then starts the game again - or, when the setup says "skip", the offer is switched off for the run's own game starts
-// (the mod's own bOfferRepack=0, put back after each step), and it asks again when the player next starts the game.
+// Faster Archives (Nexus 197523) repacks the game's archives. When it finds some it can repack, it closes the game by itself right
+// at its start and shows its choice in a program of its own (its log: "handed off to ...FasterArchivesTool.exe ...; closing the
+// game until it is done"); under Mod Organizer the player starts the game again afterwards. So: it is never a crash; the choice is
+// the player's, made in that window, and the run waits for it and then starts the game again - or, when the setup says "skip", the
+// offer is switched off for the run's own game starts (the mod's own bOfferRepack=0, put back after each step), and it asks again
+// when the player next starts the game.
 public static partial class FasterArchives
 {
 	public const string ToolImage = "FasterArchivesTool.exe";
@@ -468,11 +468,11 @@ public static partial class Crdw
 	// The mod's own file goes back when the step ends (GameStart.Change)
 	public static void Apply(RunContext a_ctx)
 	{
-		// What the player switched in Mod Organizer since the run last looked is looked at HERE too, right before the game
-		// starts: no step's own switching may have ended since to count it (Toggle). A switch counts against the state the
-		// game's list is made from - so one that was made, counted, and taken back before this start is known as taken back
-		// now, and the same switch made again after this start counts again (left at the old count, it read as nothing new
-		// and the game kept a list made without that mod)
+		// What the player switched in Mod Organizer since the run last looked is looked at HERE too, right before the game starts:
+		// no step's own switching may have ended since to count it (Toggle). A switch counts against the state the game's list is
+		// made from - so one that was made, counted, and taken back before this start is known as taken back now, and the same
+		// switch made again after this start counts again (left at the old count, it would read as nothing new and the game keep a
+		// list made without that mod)
 		if (a_ctx.CountTheirs(a_ctx.Profile.ChangedByOthers())) {
 			++a_ctx.Journal.FilesChanged;
 		}

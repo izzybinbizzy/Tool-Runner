@@ -171,7 +171,7 @@ public static partial class Files
 	public static string DecodeText(byte[] a_bytes) => DecodeText(a_bytes, out _);
 
 	// UTF-16 or UTF-8 by its mark; without one UTF-8 when the bytes are valid UTF-8, else the PC's own code page - the game's INIs
-	// and most tools' files are written in it, and read as UTF-8 a path with an accent in one became a path that does not exist.
+	// and most tools' files are written in it, and a path with an accent in one is no path that exists when it is read as UTF-8.
 	// a_encoding is what to write the text back with, mark included, so a file changed and put back keeps its bytes' meaning
 	public static string DecodeText(byte[] a_bytes, out Encoding a_encoding)
 	{
@@ -242,8 +242,9 @@ public static partial class Files
 		}
 	}
 
-	// What a file is called on another drive for as long as it is not whole there. By itself Windows writes it under its own name from the
-	// first byte: a move cut off in the middle (a crash, a power cut, a full disk) left the stump of a file in the run's backup
+	// What a file is called on another drive for as long as it is not whole there. By itself Windows writes it under its own name
+	// from the first byte: a move cut off in the middle (a crash, a power cut, a full disk) leaves the stump of a file in the run's
+	// backup and the whole one where it was, and a put-back would then lay the stump over the whole one
 	// and the whole one where it was, and the put-back then laid the stump over the whole one
 	public const string Moving = ".tool runner is moving it";
 
@@ -299,8 +300,8 @@ public static partial class Files
 	}
 
 	// ---- links under Wine
-	// Wine takes a link for what it points at, whatever is asked (Wine 9 to 11.23): a folder deleted with a link in it took the
-	// folder behind the link with it, a deleted link the file behind it, and a moved one moved that away. Linux players keep big
+	// Wine takes a link for what it points at, whatever is asked (Wine 9 to 11.23): a folder deleted with a link in it takes the
+	// folder behind the link with it, a deleted link the file behind it, and a moved one moves that away. Linux players keep big
 	// outputs on other disks that way. So whatever could meet a link is done there by Linux itself, which never goes through one
 
 	// a file that is a link to another (told under Wine alone, which shows it as a plain one: the file it opens is another)
@@ -545,8 +546,8 @@ public static partial class Files
 		return sum;
 	}
 
-	// when a file under a folder was last written (never: DateTime.MinValue). Mod Organizer's own record of a mod is no file of
-	// a tool's: rewritten while a tool runs, it read as that tool's output
+	// when a file under a folder was last written (never: DateTime.MinValue). Mod Organizer's own record of a mod is no file of a
+	// tool's: rewritten while a tool runs, it would read as that tool's output
 	public static DateTime NewestWrite(string a_dir)
 	{
 		if (!Directory.Exists(a_dir)) {
@@ -840,8 +841,8 @@ public static partial class Files
 	}
 
 	// The same file or folder, however each path leads to it (a junction, a link, a SUBST drive letter). Windows names a running
-	// program by the path it was started with: a Mod Organizer opened from its real folder was "another" one to a setup that
-	// reaches it through a link, and every start was refused for it
+	// program by the path it was started with: a Mod Organizer opened from its real folder would be "another" one to a setup that
+	// reaches it through a link
 	public static bool SamePlace(string a_a, string a_b) =>
 		SamePath(a_a, a_b) || FinalPath(a_a) is { } a && FinalPath(a_b) is { } b && SamePath(a, b);
 

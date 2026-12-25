@@ -2,11 +2,10 @@ using System.Text.Json;
 
 namespace ToolRunner;
 
-// What Mod Organizer's overwrite held when the step in hand began, kept beside the run's record while that step works. A step
-// that fails or is stopped has what it left in overwrite moved to the run's backup, where it cannot win over the output that is
-// put back. A run cut off in the middle (a crash, a power cut) left it there: "Put the profile back" switched the old outputs on
+// What Mod Organizer's overwrite held when the step in hand began, kept beside the run's record while that step works. A step that
+// fails or is stopped has what it left in overwrite moved to the run's backup, where it cannot win over the output that is put
+// back. A run cut off in the middle (a crash, a power cut) leaves it there: "Put the profile back" would switch the old outputs on
 // again under a tool's half-written files, with nothing said. With this it can tell the step's files from the player's.
-//
 // The file's own time says when the run was last alive (Beat): what was written to overwrite after that is not known to be the
 // step's - the tool may have gone on by itself, and the player may have played since - so it is named and left alone.
 public sealed class OverwriteRecord

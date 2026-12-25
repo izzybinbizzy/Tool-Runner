@@ -148,7 +148,7 @@ public static class Engine
 
 	// One start's own answer, by the number of the process that was started (an AI assistant's start, Mcp): what a run or retry
 	// that was refused before it made a record printed, with its exit code. The shared refusal file is written only by some
-	// refusals (retry's own are not), and a start that ended with neither read as "started and ended already"
+	// refusals (retry's own are not), and a start that ended with neither would read as "started and ended already"
 	static string StartResultFile(int a_pid) => Path.Combine(AppPaths.Runs, $"start {a_pid}.txt");
 
 	public static void WriteStartResult(int a_exit, string a_why)
@@ -249,10 +249,10 @@ public static partial class ConsoleAttach
 			foreach (var (which, handle) in kept) {
 				SetStdHandle(which, handle);
 			}
-			// A console shows bytes in its own code page, which holds few letters: UTF-8 written there came out as wrong letters,
+			// A console shows bytes in its own code page, which holds few letters: UTF-8 written there comes out as wrong letters,
 			// and the code page itself has no Cyrillic or Chinese. Text for a console goes as UTF-16 - .NET then hands it to
-			// Windows' wide-character console call, every letter the font has shown and the console's code page left as the
-			// player set it. A file or a pipe - a script - gets UTF-8 without a byte-order mark, as before
+			// Windows' wide-character console call, every letter the font has shown and the console's code page left as the player
+			// set it. A file or a pipe - a script - gets UTF-8 without a byte-order mark, as before
 			if (!Console.IsOutputRedirected || !Console.IsErrorRedirected) {
 				Console.OutputEncoding = System.Text.Encoding.Unicode;
 			}
@@ -261,9 +261,9 @@ public static partial class ConsoleAttach
 			Console.SetOut(To(Console.OpenStandardOutput(), Console.IsOutputRedirected));
 			Console.SetError(Console.IsOutputRedirected || Console.IsErrorRedirected ? To(Console.OpenStandardError(), Console.IsErrorRedirected) : Console.Out);
 		} else {
-			// (started with no console to join - a script, a scheduled task: what it reads from the error stream stays apart
-			// from what it reads from the output)
-			// (in UTF-8 here too: left alone, a letter the PC's code page does not hold went out as "?")
+			// (started with no console to join - a script, a scheduled task: what it reads from the error stream stays apart from
+			// what it reads from the output)
+			// (in UTF-8 here too: left alone, a letter the PC's code page does not hold goes out as "?")
 			var utf8 = new System.Text.UTF8Encoding(false);
 			Console.SetOut(new ReaderGone(Console.IsOutputRedirected ? new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true } : Console.Out));
 			Console.SetError(new ReaderGone(Console.IsErrorRedirected ? new StreamWriter(Console.OpenStandardError(), utf8) { AutoFlush = true } : Console.Error));
@@ -272,8 +272,8 @@ public static partial class ConsoleAttach
 	}
 
 	// What is printed goes to whoever reads it, and a write fails once that reader is gone (a pipe closed early:
-	// "... | select -first 1"). Left to fail, it made a finished run end with exit 1, and from the place that says what went
-	// wrong it ended the program on an error of its own. Nobody is reading any more: what is written from then on is dropped
+	// "... | select -first 1"). Left to fail, it would make a finished run end with exit 1, and end the program on an error of its
+	// own from the place that says what went wrong. Nobody is reading any more: what is written from then on is dropped
 	public sealed class ReaderGone(TextWriter a_to) : TextWriter(InvariantCulture)
 	{
 		bool _gone;

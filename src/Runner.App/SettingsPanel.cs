@@ -118,8 +118,8 @@ public static class SettingsPanel
 
 	public static bool IsFor(Setup? a_setup) => string.Equals(s_openedFor, a_setup?.File, StringComparison.OrdinalIgnoreCase);
 
-	// Why settings opened for one setup are not saved while another is picked (null: they were opened for the picked one).
-	// Saved all the same, they were written over the picked setup's own.
+	// Why settings opened for one setup are not saved while another is picked (null: they were opened for the picked one). Saved
+	// all the same, they would be written over the picked setup's own.
 	public static string? NotThisSetup(string a_openedFor, string a_openedName, Setup? a_picked) =>
 		MainViewModel.StillShown(a_openedFor, a_picked?.File) ? null
 			: a_picked == null ? WindowWords.Format("Not saved: these are the settings of \"{0}\", and no setup is picked in the main window now. Pick \"{0}\" again to save them (what was typed stays here).", a_openedName)
@@ -509,8 +509,8 @@ public static class SettingsPanel
 			if (a_vm.Setup is not { } current || !share.IsEnabled) {
 				return;
 			}
-			// These settings stay open when another setup is picked over what was typed: the button then stood under one
-			// setup's name and wrote a copy of the other. Only the setup these settings were opened for is shared from here
+			// These settings stay open when another setup is picked over what was typed: the button would stand under one setup's
+			// name and write a copy of the other. Only the setup these settings were opened for is shared from here
 			if (!MainViewModel.StillShown(openedFor, current.File)) {
 				a_vm.Say(WindowWords.F($"Not shared: these are the settings of \"{openedName}\", and \"{current.Name}\" is picked in the main window now. Pick the first one again to share it."), "bad");
 				return;
@@ -908,8 +908,8 @@ public static class SettingsPanel
 			}
 			var stepKey = Setup.Str(steps[pick.SelectedIndex], "step") ?? "";
 			// the tool's settings from its OWN window, kept for every run (never a copy of its window here).
-			// Only while the setup picked in the main window is the one these settings were opened for: with another one
-			// picked, the button stood among this setup's steps and opened - and learned for - the other setup's tool
+			// Only while the setup picked in the main window is the one these settings were opened for: with another one picked,
+			// the button would stand among this setup's steps and open - and learn for - the other setup's tool
 			if (ToolSettings.CanLearn(new StepSettings(o)) && a_vm.Setup is { } setupNow && IsFor(setupNow)) {
 				var name = ToolSettings.ToolName(stepKey, new StepSettings(o));
 				var commandLineOnly = ToolSettings.IsFasterNgio(new StepSettings(o));
@@ -1037,8 +1037,8 @@ public static class SettingsPanel
 		};
 		stack.Children.Add(pick);
 		stack.Children.Add(stepHost);
-		// (the step looked at before the settings were drawn again; with none yet the one selected in the main window, else the first one - the
-		// page stood empty under an empty box, saying nothing)
+		// (the step looked at before the settings were drawn again; with none yet the one selected in the main window, else the
+		// first one)
 		foreach (var key in new[] { s_step, a_vm.SelectedStep?.Key }.OfType<string>().Where(_ => pick.SelectedIndex < 0)) {
 			pick.SelectedIndex = steps.FindIndex(s => Setup.Str(s, "step") == key);
 		}
@@ -1216,10 +1216,10 @@ public static class SettingsPanel
 			if (saved && known) {
 				MainViewModel.AllowStarts(trial);
 			}
-			// The settings window was closed while this was being written - or closed and opened again, for this setup or
-			// another: what is on screen now is not the drawing this save was started from. It is left exactly as it is
-			// (drawn again from here, edits made in the new one were gone without a question, and a window the player
-			// had closed came back). The main window's list still follows what was saved
+			// The settings window was closed while this was being written - or closed and opened again, for this setup or another:
+			// what is on screen now is not the drawing this save was started from. It is left exactly as it is (drawn again from
+			// here, edits made in the new one would be gone without a question, and a window the player has closed come back). The
+			// main window's list still follows what was saved
 			if (drawing != s_drawing) {
 				if (NotThisSetup(openedFor, openedName, a_vm.Setup) == null) {
 					a_vm.LoadSteps();
@@ -1343,7 +1343,7 @@ public static class SettingsPanel
 		}
 		// (as wide as its longest page name needs, in any language and text size)
 		ScrollViewer.SetHorizontalScrollBarVisibility(cats, ScrollBarVisibility.Disabled);
-		// (all of them measured, not only those in sight: a longer one further down was cut off once it was scrolled to)
+		// (all of them measured, not only those in sight: a longer one further down would be cut off once it is scrolled to)
 		VirtualizingPanel.SetIsVirtualizing(cats, false);
 		cats.Margin = new Thickness(0, 4, 16, 0);
 		// rows a little lower than the theme's, so all ten pages show without scrolling in the smallest window
@@ -1745,8 +1745,8 @@ public static class SettingsPanel
 		FrameworkElement edit;
 		var cur = a_obj[a_key];
 		var kind = cur?.GetValueKind() ?? a_kind;
-		// A setting with a default of the step's own that is emptied leaves the setup: kept as an empty one it did the same in a run, and its
-		// line no longer said what the default is. (One that stood there empty stays as it stands)
+		// A setting with a default of the step's own that is emptied leaves the setup: kept as an empty one it does the same in a
+		// run, and its line no longer says what the default is. (One that stood there empty stays as it stands)
 		bool Emptied(TextBox a_box) => a_box.Text.Trim() == "" && (cur == null || (a_step != null && cur.ToString() is not ("" or "[]") && Offered(a_step, a_obj).Any(k => k.Key == a_key)));
 		// (a switch not in the setup yet is written as it shows, so what it showed is what it held)
 		var shownAs = Shown(a_obj, a_key, kind is JsonValueKind.True or JsonValueKind.False ? JsonValue.Create(cur?.GetValue<bool>() ?? a_onUnlessSet) : cur, a_label, a_step,

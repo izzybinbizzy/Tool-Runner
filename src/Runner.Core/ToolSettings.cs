@@ -48,8 +48,7 @@ public static partial class ToolSettings
 	private static partial Regex ListVar();
 
 	// The values of the LAST run in that log (a name seen again later wins). Read line by line, never the whole log at once:
-	// DynDOLOD's debug log of a large load order is hundreds of megabytes, and it was read into memory three times over at the
-	// very end of the longest step, for a note
+	// DynDOLOD's debug log of a large load order is hundreds of megabytes: never held in memory whole
 	public static Dictionary<string, string> ReadVars(string a_log)
 	{
 		var outMap = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -130,10 +129,10 @@ public static partial class ToolSettings
 			return now;
 		}
 		// moved whole or not at all: one rename on the same volume; across volumes a whole copy beside it first, which takes the
-		// new name in one rename only once every file is in (a move file by file that stopped half way left a part set under
-		// the new name, and every later look took that part for the whole)
+		// new name in one rename only once every file is in (a move file by file that stops half way leaves a part set under the
+		// new name, and every later look takes that part for the whole)
 		// The copy's folder is this move's alone, by a name made for it: one named after the setup ("<name> (moving in)") is also
-		// the folder of a setup that has that name, and clearing it away took that setup's settings with it
+		// the folder of a setup that has that name, and clearing it away would take that setup's settings with it
 		var staging = Path.Combine(ConfigsDir(setups), $".moving in {Guid.NewGuid():N}");
 		// it writes in the program's data: under the same hold as every save, and never in a data folder that has moved away
 		// meanwhile (a folder made there would bring the old data folder back)
@@ -573,8 +572,8 @@ public static partial class ToolSettings
 		}
 		Files.WriteAtomic(Path.Combine(fresh, "learned.json"), JsonSerializer.SerializeToUtf8Bytes(l, Pretty));
 		// The old set steps aside under another name (one rename), the new one moves in, and only then the old one goes. At no
-		// moment is there no whole set: deleted first, a crash or a file held open half way left none - and the next run ran
-		// the tool with whatever its window was last left at, without a word (Load takes up a set this was cut off on)
+		// moment is there no whole set: deleted first, a crash or a file held open half way would leave none - and the next run
+		// would run the tool with whatever its window was last left at, without a word (Load takes up a set this was cut off on)
 		var old = dir + " old";
 		lock (SetGate) {
 			if (Directory.Exists(old)) {
@@ -770,9 +769,8 @@ public static partial class ToolSettings
 		(a_step == null || EarlierOff(a_setup, a_step, a_mo2, new Profile(a_mo2, a_setup.Profile, () => true)).Count == 0) && !LeftSwitchHere(a_setup, a_mo2);
 
 	// What would make a tool's set-up (Learn) wait before the tool's window opens (null: nothing - it opens at once): this setup's
-	// Mod Organizer is open, has to close for the tool, and cannot be closed under a game, a download, a repack or a program of
-	// the player's (with the game open, the box greyed its window, the tool never came and the box would not close). One that
-	// stays open for the tool (KeepsOpen) holds nothing up.
+	// Mod Organizer is open, has to close for the tool, and cannot be closed under a game, a download, a repack or a program of the
+	// player's. One that stays open for the tool (KeepsOpen) holds nothing up.
 	public static string? WhyNotNow(Setup a_setup, string a_step, CancellationToken a_ct = default)
 	{
 		var mo2 = Mo2Instance.Load(a_setup.Mo2Exe, a_setup.Mo2Instance);
@@ -1024,8 +1022,8 @@ public static partial class ToolSettings
 						a_log.Warn($"the mod \"{names}\" stays on until the next run or the next tool set up here - or untick it in Mod Organizer");
 						a_stillOn?.Invoke(names);
 					} catch (Exception e) when (e is Mo2BusyException or StepFailedException or IOException or UnauthorizedAccessException or InvalidOperationException or KeyNotFoundException) {
-						// (StepFailedException: Mod Organizer would not close - a box of its own nobody answered. Left to
-						// fly, it hid that the mod is still on, and the settings the tool had just saved were not kept)
+						// (StepFailedException: Mod Organizer would not close - a box of its own nobody answered. Left to fly, it
+						// would hide that the mod is still on, and the settings the tool has just saved would not be kept)
 						a_log.Warn($"the mod \"{names}\" could not be switched off again ({e.Message}) - untick it in Mod Organizer");
 						a_stillOn?.Invoke(names);
 					}

@@ -31,7 +31,7 @@ public sealed class XLodGenStep : IStep
 		using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], a_s.List("disable_during"), "xLODGen", a_ctx.Cancel)) {
 			try {
 				// xLODGen writes where its -o: says - and that is in Mod Organizer's entry for it, not here: the step puts its own
-				// output folder into the arguments it starts xLODGen with (a real run wrote into another folder)
+				// output folder into the arguments it starts xLODGen with
 				// the game MO2 runs is named whatever the arguments came from (a setup's own too), unless they name one themselves
 				var args = Arguments(a_s.Str("args"), a_ctx.Mo2.Executable(a_s.Req("executable"))?.Arguments, outDir, a_ctx.Mo2.GameDir);
 				a_ctx.Log.Detail("xLODGen's arguments: " + args);
@@ -112,9 +112,9 @@ public sealed class XLodGenStep : IStep
 		}
 	}
 
-	// what xLODGen is started with: the setup's own arguments in place of Mod Organizer's entry's, and either way the step's
-	// output folder as its -o: (a setup's arguments without one left xLODGen writing where its default says, and the step read an
-	// empty folder) and the game MO2 runs as its -d: unless they name one
+	// what xLODGen is started with: the setup's own arguments in place of Mod Organizer's entry's, and either way the step's output
+	// folder as its -o: (a setup's arguments without one leave xLODGen writing where its default says, and the step reads an empty
+	// folder)
 	public static string Arguments(string? a_setups, string? a_entrys, string a_outDir, string a_gameDir) =>
 		WithData(WithOutput(a_setups ?? a_entrys ?? "", a_outDir), a_gameDir);
 
@@ -125,9 +125,9 @@ public sealed class XLodGenStep : IStep
 		return Words(a_args).FirstOrDefault(w => IsSwitch(w, "o:", true)) is { } m ? a_args[..m.Index] + o + a_args[(m.Index + m.Length)..] : (o + " " + a_args).Trim();
 	}
 
-	// The words of a command line as the tool gets them: blanks part them, quotes hold blanks wherever they stand in a word. A player
-	// may put them round the folder (-o:"C:\My Output") or round the whole word ("-o:C:\My Output"): taken for the first alone, the
-	// second was cut in its middle and xLODGen wrote into a folder nobody had named
+	// The words of a command line as the tool gets them: blanks part them, quotes hold blanks wherever they stand in a word. A
+	// player may put them round the folder (-o:"C:\My Output") or round the whole word ("-o:C:\My Output"): taken for the first
+	// alone, the second would be cut in its middle and xLODGen write into a folder nobody has named
 	static MatchCollection Words(string a_args) => Regex.Matches(a_args, "(?:\"[^\"]*\"?|[^\\s\"])+");
 
 	// whether a word is this switch, with - or / as xEdit's family takes both (a_begins: the word goes on behind it)
@@ -279,7 +279,7 @@ public sealed class XLodGenStep : IStep
 	public static bool Stopped(string a_log) => Regex.IsMatch(a_log, "^Error:", RegexOptions.Multiline);
 
 	// What a tool's log says went wrong: from its last line that begins with "Error:" on, without the paths and versions that stand
-	// before it (cut off by length alone, the message began in the middle of a path)
+	// before it (cut off by length alone, the message can begin in the middle of a path)
 	public static string ErrorOf(string a_log)
 	{
 		var at = Regex.Matches(a_log, "^Error:", RegexOptions.Multiline).LastOrDefault()?.Index ?? 0;
@@ -498,8 +498,8 @@ public sealed class AcmosStep : IStep
 		return kept;
 	}
 
-	// the terrain LOD ACMOS paints: the scratch folder xLODGen wrote, or - when xLODGen has its own output mod and moved it
-	// there already (a real run: "Invalid Path to LOD") - that mod; null when neither holds terrain LOD textures.
+	// the terrain LOD ACMOS paints: the scratch folder xLODGen wrote, or - when xLODGen has its own output mod and moved it there
+	// already - that mod; null when neither holds terrain LOD textures.
 	// No trailing backslash: inside -l:"..." it would escape the closing quote.
 	public static string? LodFolder(string a_reads, string a_modDir)
 	{
@@ -655,8 +655,8 @@ public static class Cli
 				a_end.TrySetResult();
 				return;
 			}
-			// (each line as the bytes it came in, a letter to a byte, then read as any tool's file is: by itself .NET takes them for the
-			// console's code page, and a run started in a console showed a path with an "ö" in it as one nobody has)
+			// (each line as the bytes it came in, a letter to a byte, then read as any tool's file is: by itself .NET takes them
+			// for the console's code page, and a run started in a console would show a path with an "ö" in it as one nobody has)
 			var line = Files.DecodeText(System.Text.Encoding.Latin1.GetBytes(a_bytes));
 			lock (tail) {
 				tail.Enqueue(line);
@@ -995,7 +995,7 @@ public sealed class DynDolodStep : DynDolodFamily
 
 	protected override void DriveOptions(RunContext a_ctx, AutomationElement a_opts, StepSettings a_s)
 	{
-		// the worldspace list by its rows, never the window's first list (xLODGen's first one was its LOD levels)
+		// the worldspace list by its rows, never the window's first list (xLODGen's first one is its LOD levels)
 		AutomationElement? list = null;
 		for (var sw = AwakeClock.Begin(); list == null && sw.Elapsed < TimeSpan.FromSeconds(30);) {
 			Uia.Up(a_opts);
@@ -1048,7 +1048,7 @@ public sealed class AnvilLodStep : IStep
 		using (new Toggle(a_ctx, a_s.List("enable_during"), [.. a_s.List("replaces"), .. a_s.List("disable_during")], "AnvilLOD", a_ctx.Cancel)) {
 			StepKit.ParkMod(a_ctx, Key, mod);
 			var (code, text) = Cli.Run(a_ctx, Key, a_s.Req("exe"), args, a_s.Deadline(60), Path.Combine(a_ctx.Journal.Folder, "AnvilLOD" + BugReport.ToolOutput));
-			// (what it warns of at its end - no grass cache found, its SKSE plugin not put in - stood in that file alone)
+			// (what it warns of at its end - no grass cache found, its SKSE plugin not put in - stands in that file alone)
 			foreach (var said in text.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("WARNING: ", StringComparison.Ordinal)).Distinct().Take(10)) {
 				a_ctx.Log.Warn("AnvilLOD: " + said["WARNING: ".Length..]);
 			}

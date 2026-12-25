@@ -235,8 +235,8 @@ public static class DataRemoval
 		return failed;
 	}
 
-	// to the Recycle Bin (never erased) through Windows' own file operation, as Microsoft.VisualBasic's FileSystem calls it - never a
-	// hand-rolled SHFileOperationW (one once renamed a file instead of recycling it); null = gone, else why not
+	// to the Recycle Bin (never erased) through Windows' own file operation, as Microsoft.VisualBasic's FileSystem calls it - never
+	// a hand-rolled SHFileOperationW; null = gone, else why not
 	static string? Recycle(string a_path)
 	{
 		if (Wine.Here) {

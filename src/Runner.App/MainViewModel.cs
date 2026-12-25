@@ -239,9 +239,9 @@ public sealed partial class MainViewModel : Observable
 	public bool CanRun => CanStart && Steps.Any(s => s.Runs);
 	// no moving bar while the run waits for the player: nothing is working then
 	public bool ShowProgress => IsRunning && Waiting == "";
-	// the bar that moves by itself ("working, its share not known") only while it shows: a hidden one still animates, and that
-	// kept an idle window drawing sixty times a second. Not while the window is minimized or in the tray (nobody sees it), and
-	// not at all when Windows' own "show animations" switch is off
+	// the bar that moves by itself ("working, its share not known") only while it shows: a hidden one still animates, and keeps an
+	// idle window drawing sixty times a second. Not while the window is minimized or in the tray (nobody sees it), and not at all
+	// when Windows' own "show animations" switch is off
 	public bool ProgressBusy => ShowProgress && !ProgressKnown && !WindowAway && Drawing.Motion;
 
 	// the window is minimized or hidden (set by the window itself)
@@ -920,11 +920,11 @@ public sealed partial class MainViewModel : Observable
 		OnPropertyChanged(nameof(NewGame));
 	}
 
-	// why the setup shown is not changed at this moment, in words (null: it may be) - a run uses it, or the change before
-	// this one is still on its way into the setup's file
-	// The run records are read off the window's thread: on a slow runs folder that read held up the click. Whatever comes after
-	// the wait is judged then (a save begun meanwhile included); the caller checks that its setup and row are still the ones shown
-	// (a_not: what is then said not to have happened, "Not changed" in the window's language)
+	// why the setup shown is not changed at this moment, in words (null: it may be) - a run uses it, or the change before this one
+	// is still on its way into the setup's file
+	// The run records are read off the window's thread: on a slow runs folder that read would hold up the click. Whatever comes
+	// after the wait is judged then (a save begun meanwhile included); the caller checks that its setup and row are still the ones
+	// shown (a_not: what is then said not to have happened, "Not changed" in the window's language)
 	async Task<string?> NotNow(string a_not) => await RunUsesSetup() ? InUseText(a_not) : NotYetSaved(a_not);
 
 	public static string InUseText(string a_not) => WindowWords.Format("{0}: a run is using this setup right now.", a_not);
@@ -1233,8 +1233,8 @@ public sealed partial class MainViewModel : Observable
 		_summaryOf = null;
 		StepOf = "";
 		// (an ended run's clock would read as this one's)
-		// (nor anything else of the run shown before: another setup picked, one that has never run stood under the verdict and the
-		// log of the last one's)
+		// (nor anything else of the run shown before: with another setup picked, one that has never run would stand under the
+		// verdict and the log of the last one's)
 		Verdict = Clock = Left = LeftShort = FinishAt = "";
 		RunProgress = 0;
 		TailLog();
@@ -1402,7 +1402,8 @@ public sealed partial class MainViewModel : Observable
 		};
 		if (SelectedSetup != null && string.Equals(_run.SetupFile, SelectedSetup.File, StringComparison.OrdinalIgnoreCase)) {
 			foreach (var row in Steps) {
-				// (nothing an undone run did stands any more: a tick beside a last run that was stopped said two things at once)
+				// (nothing an undone run did stands any more: a tick beside a last run that was stopped would say two things at
+				// once)
 				var rec = _run.Undone ? null : _run.Step(row.Key);
 				// at work when the run was cut off: nothing works at it any more, and nobody knows for how long something did
 				var gone = rec != null && _run.Gone(rec);
@@ -1604,7 +1605,7 @@ public sealed partial class MainViewModel : Observable
 		SelectedSetup == null || Setup == null ? WindowWords.Word("Make or pick a setup first.") : CannotStartAny();
 
 	// what stops any start. A change to a setup that is still on its way into its file stops one
-	// too: the run reads the file, and started in that moment it ran with the steps as they stood before the change
+	// too: the run reads the file, and started in that moment it would run with the steps as they stood before the change
 	string? CannotStartAny() =>
 		Engine.Active() != null ? WindowWords.Word("A run is going already.") :
 		Engine.Interrupted() != null ? WindowWords.Word("The last run did not finish - put the profile back first (the button at the top).") :
@@ -1816,7 +1817,7 @@ public sealed partial class MainViewModel : Observable
 	static string StopNowSaid => WindowWords.Word("Stopping now: the tool is closed and the profile put back.");
 
 	// What a run is at while no step of it works: on its way to the next one - or, with a step stopped or failed or none left to
-	// do, on its way out (the profile is put back, the last chores done). "Getting ready" stood there while a stopped run ended
+	// do, on its way out (the profile is put back, the last chores done).
 	public static string Between(Journal a_run) =>
 		a_run.FinishingUp || a_run.StopAfterStep || a_run.Steps.Any(s => s.State is StepState.Stopped or StepState.Failed) || (a_run.Steps.Count > 0 && a_run.Steps.All(s => s.State != StepState.Pending))
 			? "Finishing up" : "Getting ready";
@@ -2000,9 +2001,8 @@ public sealed partial class MainViewModel : Observable
 		var edits = _setupEdits;
 		try {
 			var found = await Task.Run(() => Preflight.Whole(setup));
-			// another setup was picked while this one was being checked, or this one was changed: the findings are for a setup
-			// that is no longer the one shown, and "checked" is not true of it either (a finding that stops a tool which no
-			// longer runs stood among the findings of the setup as changed)
+			// another setup was picked while this one was being checked, or this one was changed: the findings are for a setup that
+			// is no longer the one shown, and "checked" is not true of it either
 			if (edits != _setupEdits || !StillShown(setup.File, Setup?.File)) {
 				return;
 			}
@@ -2384,7 +2384,7 @@ public sealed partial class MainViewModel : Observable
 		ProgressKnown = !a_waiting && cur >= 0;
 		Progress = current == "xlodgen" ? Math.Min(0.97, now / 17.5) : Math.Min(0.95, now / 1.5);
 		Clock = Took(TimeSpan.FromMinutes(spent));
-		// (in the window's words, as a real run says them: the pictures in another language show what a player sees)
+		// (in the window's words, as a run says them: the pictures in another language show what a player sees)
 		Left = WindowWords.Format("about {0} left", Long(TimeSpan.FromMinutes(left)));
 		LeftShort = Long(TimeSpan.FromMinutes(left));
 		LeftAtLeast = false;

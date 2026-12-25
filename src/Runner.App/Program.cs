@@ -1,7 +1,7 @@
 namespace ToolRunner.App;
 
-// Where the program starts. A command (run, check, stop ...) is carried out before any window machinery exists: a run's engine
-// is this same program started with "run", alive for as long as the run, and as a WPF application it held the whole theme and
+// Where the program starts. A command (run, check, stop ...) is carried out before any window machinery exists: a run's engine is
+// this same program started with "run", alive for as long as the run, and as a WPF application it would hold the whole theme and
 // every window resource in memory for hours without ever showing a window. The window, and the off-screen pictures, start WPF.
 public static class Program
 {

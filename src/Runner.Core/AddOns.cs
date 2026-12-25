@@ -78,8 +78,9 @@ public static class AddOns
 		return Convert.ToHexString(sha.GetHashAndReset());
 	}
 
-	// The other files with code in the program's folder. A .NET program's .exe is a small starter that is the same for every version:
-	// what it does stands in the .dll beside it, and a mod update that changed only that was started without a question
+	// The other files with code in the program's folder. A .NET program's .exe is a small starter that is the same for every
+	// version: what it does stands in the .dll beside it, and a mod update that changed only that would be started without a
+	// question
 	static List<string> CodeBeside(string a_program) =>
 		[.. Files.Under(Path.GetDirectoryName(a_program)!).Select(f => f.FullName).Where(f => Code.Any(e => f.EndsWith(e, StringComparison.OrdinalIgnoreCase)) && !Files.SamePath(f, a_program))
 			.OrderBy(f => f, StringComparer.OrdinalIgnoreCase)];
@@ -140,14 +141,14 @@ public static class AddOns
 		if (o["schema"] is not JsonValue sv || !sv.TryGetValue<int>(out var schema) || schema != Schema) {
 			p.Add($"\"schema\" must be {Schema}");
 		}
-		// (a number or a list where a text belongs would be left out without a word: the tool started without its arguments)
+		// (a number or a list where a text belongs would be left out without a word, and the tool started without its arguments)
 		var noText = TextKeys.Where(k => o[k] != null && Text(o, k) == null).ToList();
 		p.AddRange(noText.Select(k => $"\"{k}\" must be a text in quotes"));
 		foreach (var need in Needed.Where(k => string.IsNullOrEmpty(Text(o, k)) && !noText.Contains(k))) {
 			p.Add($"\"{need}\" is missing");
 		}
-		// (what is shown before it is allowed is one line for each: a line break in the author's name wrote lines of its own above the ones that say
-		// what starts, and a letter that turns the text round makes one ending read as another)
+		// (what is shown before it is allowed is one line for each: a line break in the author's name would write lines of its own
+		// above the ones that say what starts, and a letter that turns the text round makes one ending read as another)
 		p.AddRange(TextKeys.Where(k => Text(o, k) is { } t && t.Any(Setup.Misleads)).Select(k => $"\"{k}\" holds a line break or a letter that does not show"));
 		if (Text(o, "name") is { Length: > 0 } name && (name.Length > LongestName || !GoodFolderName(name))) {
 			p.Add($"\"name\" must be at most {LongestName} letters and make a good folder name");
