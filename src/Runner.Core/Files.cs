@@ -72,7 +72,7 @@ public static partial class Files
 			File.SetAttributes(a_path, File.GetAttributes(a_path) & ~FileAttributes.ReadOnly);
 		}
 		try {
-			Retry(() => File.Move(a_tmp, a_path, true));
+			Naming(a_path, a_tmp, () => Retry(() => File.Move(a_tmp, a_path, true)));
 		} finally {
 			if (readOnly && File.Exists(a_path)) {
 				File.SetAttributes(a_path, File.GetAttributes(a_path) | FileAttributes.ReadOnly);
@@ -221,22 +221,24 @@ public static partial class Files
 	// a text's bytes for a file, with the mark its encoding writes (UTF-16 and UTF-8-with-mark files keep theirs)
 	public static byte[] EncodeText(string a_text, Encoding a_encoding) => [.. a_encoding.GetPreamble(), .. a_encoding.GetBytes(a_text)];
 
-	public static void Move(string a_src, string a_dst, bool a_overwrite = false)
+	public static void Move(string a_src, string a_dst, bool a_overwrite = false) => Naming(a_src, a_dst, () => Retry(() => Over(a_dst, a_overwrite, () => {
+		if (IsFileLink(a_src) && (a_overwrite || !File.Exists(a_dst))) {
+			LinkMoved(a_src, a_dst);
+		} else if (!MovedInPlace(a_src, a_dst, a_overwrite)) {
+			CopiedOver(a_src, a_dst, a_overwrite);
+		}
+	})));
+
+	// .NET's error of a refused rename names no file, and "close what holds it" helped nobody: a_file is put to it
+	static void Naming(string a_file, string a_other, Action a_change)
 	{
-		bool Named(Exception a_e) => a_e.Message.Contains(Path.GetFileName(a_src), StringComparison.OrdinalIgnoreCase) || a_e.Message.Contains(Path.GetFileName(a_dst), StringComparison.OrdinalIgnoreCase);
+		bool Named(Exception a_e) => a_e.Message.Contains(Path.GetFileName(a_file), StringComparison.OrdinalIgnoreCase) || a_e.Message.Contains(Path.GetFileName(a_other), StringComparison.OrdinalIgnoreCase);
 		try {
-			Retry(() => Over(a_dst, a_overwrite, () => {
-				if (IsFileLink(a_src) && (a_overwrite || !File.Exists(a_dst))) {
-					LinkMoved(a_src, a_dst);
-				} else if (!MovedInPlace(a_src, a_dst, a_overwrite)) {
-					CopiedOver(a_src, a_dst, a_overwrite);
-				}
-			}));
+			a_change();
 		} catch (IOException e) when (e.GetType() == typeof(IOException) && !Named(e)) {
-			// (.NET's error of a refused rename names no file: "close what holds it" helped nobody)
-			throw new IOException($"{e.Message} ({a_src})", e.HResult);
+			throw new IOException($"{e.Message} ({a_file})", e.HResult);
 		} catch (UnauthorizedAccessException e) when (!Named(e)) {
-			throw new UnauthorizedAccessException($"{e.Message} ({a_src})", e);
+			throw new UnauthorizedAccessException($"{e.Message} ({a_file})", e);
 		}
 	}
 

@@ -2481,6 +2481,15 @@ public static partial class Program
 			}
 		}
 		Check(File.ReadAllText(from) == "x" && !File.Exists(to), "and the file is where it was");
+		using (new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.None)) {
+			try {
+				Files.WriteAtomic(from, "y");
+				Check(false, "a file held by another was written");
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				Check(e.Message.Contains("held one.txt", StringComparison.Ordinal), "a write says which too: " + e.Message);
+			}
+		}
+		Equal("x", File.ReadAllText(from), "and it holds what it held");
 	}
 
 	// an antivirus program or a cloud drive's sync has a file to itself for a moment, just as the run reads it: waited for, as a write is
