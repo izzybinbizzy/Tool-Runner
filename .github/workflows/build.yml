@@ -15,7 +15,7 @@ on:
         type: boolean
         default: false
       only:
-        description: One part of the live checks alone, for work on it (tools, synthesis, rootbuilder, easylod, acmos, night, installed, thousands or window)
+        description: One part of the live checks alone, for work on it (tools, synthesis, rootbuilder, easylod, acmos, night, installed, thousands, window or video)
         type: string
         default: ""
       pictures:
@@ -24,7 +24,8 @@ on:
         default: false
 
 concurrency:
-  group: build-${{ github.ref }}
+  # (one part asked for alone does not end a full round, nor the other way round)
+  group: build-${{ github.ref }}-${{ inputs.only }}
   cancel-in-progress: true
 
 permissions:
@@ -173,7 +174,7 @@ jobs:
   # own, and an instance of an installed Mod Organizer, with a made-up game and mods (Runner.Tests/Live.cs); "window" is the program's own window
   # walked through (Runner.Tests/Walk.cs)
   live:
-    if: ${{ inputs.live || inputs.only }}
+    if: ${{ inputs.live || (inputs.only && inputs.only != 'video') }}
     strategy:
       fail-fast: false
       matrix:
@@ -331,3 +332,22 @@ jobs:
               "PIC $($file.BaseName -replace ' ', '_') " + $text.Substring($at, [Math]::Min(8000, $text.Length - $at))
             }
           }
+
+  # On request: the pictures the guide's video is cut from, taken on a real Windows desktop (src/Video)
+  video:
+    if: ${{ inputs.only == 'video' }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Record
+        shell: pwsh
+        run: |
+          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg-essentials -y --no-progress | Select-Object -Last 2 }
+          python -B src/Video/trial.py "$env:RUNNER_TEMP\video"
+      - uses: actions/upload-artifact@SHA # TAG
+        if: ${{ !cancelled() }}
+        with:
+          name: video
+          path: ${{ runner.temp }}/video
+          retention-days: 3
