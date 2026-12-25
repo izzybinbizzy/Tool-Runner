@@ -12211,7 +12211,7 @@ public static partial class Program
 		}
 	}
 
-	// Root Builder read off Mod Organizer: installed and not switched off - its own setting, or every part of it that puts files in
+	// Root Builder read off Mod Organizer: installed and not switched off - its own settings, or its main switch
 	// switched off in the plugin list, or Mod Organizer's Python plugins off - counts as on (a launcher in a Root folder is found
 	// through it)
 	static void T_RootBuilderIsReadFromModOrganizer()
@@ -12223,14 +12223,15 @@ public static partial class Program
 		Directory.CreateDirectory(Path.Combine(f.Instance, "plugins", "rootbuilder"));
 		Check(Mo2Instance.Load(f.Exe, f.Instance).RootBuilderOn, "installed and never switched: on (its own default)");
 		foreach (var (off, why) in new[] {
-			("[PluginPersistance]\r\nRootBuilder\\enabled=false\r\nRootBuilder%20Autobuild\\enabled=false\r\nRootBuilder%20Build%20Tool\\enabled=false\r\n", "every part that puts files in switched off in the plugin list"),
+			("[PluginPersistance]\r\nRootBuilder\\enabled=false\r\nRootBuilder%20Autobuild\\enabled=true\r\n", "its main switch off in the plugin list, whatever its parts say"),
+			("[Plugins]\r\nRootBuilder\\autobuild=false\r\n", "its automatic build switched off"),
 			("[Plugins]\r\nRootBuilder\\enabled=false\r\n", "switched off by its own setting"),
 			("[PluginPersistance]\r\nPython%20Proxy\\enabled=false\r\n", "Mod Organizer's Python plugins switched off") }) {
 			File.WriteAllText(ini, plain + off);
 			Check(!Mo2Instance.Load(f.Exe, f.Instance).RootBuilderOn, why + ": not on");
 		}
-		File.WriteAllText(ini, plain + "[PluginPersistance]\r\nRootBuilder\\enabled=false\r\nRootBuilder%20Build%20Tool\\enabled=false\r\n");
-		Check(Mo2Instance.Load(f.Exe, f.Instance).RootBuilderOn, "its Autobuild still on: on");
+		File.WriteAllText(ini, plain + "[PluginPersistance]\r\nRootBuilder%20Autobuild\\enabled=false\r\nRootBuilder%20Build%20Tool\\enabled=false\r\n");
+		Check(Mo2Instance.Load(f.Exe, f.Instance).RootBuilderOn, "a part of it alone switched off: on, as Mod Organizer has it");
 	}
 
 	// AnvilLOD takes DynDOLOD's place: found like any tool, its step made by New setup - switched off where DynDOLOD is there

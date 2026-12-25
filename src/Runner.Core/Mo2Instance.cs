@@ -35,8 +35,6 @@ public sealed partial class Mo2Instance
 	public string? PluginSetting(string a_plugin, string a_key) => _sections.TryGetValue("Plugins", out var s) ? s.GetValueOrDefault(a_plugin + "\\" + a_key) : null;
 	bool Off(string a_plugin) => _sections.TryGetValue("PluginPersistance", out var s) && s.GetValueOrDefault(a_plugin + @"\enabled") is { } v && v.Equals("false", StringComparison.OrdinalIgnoreCase);
 	readonly Dictionary<string, Dictionary<string, string>> _sections;
-	// the parts of Root Builder that put files into the game folder, by the names Mod Organizer's plugin list keeps them under
-	static readonly string[] RootBuilderParts = ["RootBuilder", "RootBuilder Autobuild", "RootBuilder Build Tool"];
 	public IReadOnlyList<Mo2Executable> Executables { get; }
 
 	// never opened yet (Mod Organizer writes "false" once its first questions are answered; no word of it reads as true to it),
@@ -72,11 +70,12 @@ public sealed partial class Mo2Instance
 		NeverOpened = !Get("General", "first_start").Equals("false", StringComparison.OrdinalIgnoreCase);
 		LastOpenedWith = Get("General", "version");
 		// A plugin switched off in Mod Organizer's plugin list is kept in [PluginPersistance] under its name (ReadQtIni undoes the
-		// %20); its own settings in [Plugins]. Root Builder counts while any part of it that puts files in (its manager, Autobuild,
-		// the Build tool) is not switched off, nor Mod Organizer's Python plugin loader it runs in
+		// %20); its own settings in [Plugins]. Root Builder's parts go by its main switch alone (Mod Organizer asks a plugin's master, never
+		// the part), and it puts files in at a start only with its "autobuild" on. Each asked of the real one: Runner.Tests/Live.cs
 		var plugins = Path.Combine(Path.GetDirectoryName(a_exe)!, "plugins");
+		bool Never(string a_setting) => Get("Plugins", @"RootBuilder\" + a_setting) is var v && (v == "0" || v.Equals("false", StringComparison.OrdinalIgnoreCase));
 		RootBuilderOn = (Directory.Exists(Path.Combine(plugins, "rootbuilder")) || File.Exists(Path.Combine(plugins, "rootbuilder.py"))) &&
-			!Get("Plugins", @"RootBuilder\enabled").Equals("false", StringComparison.OrdinalIgnoreCase) && RootBuilderParts.Any(PluginOn);
+			PluginOn("RootBuilder") && !Never("enabled") && !Never("autobuild");
 		var exes = new List<Mo2Executable>();
 		if (a_sections.TryGetValue("customExecutables", out var ce)) {
 			_ = int.TryParse(ce.GetValueOrDefault("size"), out var n);
