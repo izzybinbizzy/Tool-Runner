@@ -56,9 +56,24 @@ public partial class App : Application
 	public static void Symbols(ResourceDictionary a_into, bool a_linux)
 	{
 		if (a_linux) {
-			a_into["SymbolThemeFontFamily"] = new System.Windows.Media.FontFamily(new Uri("pack://application:,,,/Tool Runner;component/Linux/"), "./#Tool Runner Symbols");
+			// (made when it is asked for: the "pack:" of an address is known only once WPF has begun, and a command begins none)
+			var own = new System.Windows.Media.FontFamily(new Uri("pack://application:,,,/Tool Runner;component/Linux/"), "./#Tool Runner Symbols");
+			a_into["SymbolThemeFontFamily"] = own;
+			a_into[Marks.Font] = own;
+			foreach (var key in new[] { "UiFont", "PlainFont", "HeadFont", "MonoFont" }) {
+				if (a_into[key] is System.Windows.Media.FontFamily font) {
+					a_into[key] = Family(font.Source, true);
+				}
+			}
 		}
 	}
+
+	// A font of the window by its names. Where none of them is there, WPF sends each kind of letter to the font Windows has for it: on Linux the
+	// blank that holds "53 min" together, and every Chinese, Japanese and Korean letter, was an empty box. There the fonts a Linux
+	// has stand behind the names
+	public static System.Windows.Media.FontFamily Family(string a_names, bool a_linux) => new(a_linux ? a_names + OnLinux : a_names);
+
+	const string OnLinux = ", Arial, Tahoma, Noto Sans CJK JP, Noto Sans CJK KR, Noto Sans CJK SC, Source Han Sans, WenQuanYi Micro Hei, WenQuanYi Zen Hei, NanumGothic, IPAGothic, TakaoPGothic, DejaVu Sans";
 
 	protected override void OnStartup(StartupEventArgs a_e)
 	{
@@ -222,10 +237,14 @@ public partial class App : Application
 		}
 	}
 
+	// each window as it is drawn, and the picture's name (the tests look over its names, colors and sizes)
+	public static Action<Window, string>? Drawn { get; set; }
+
 	// a window's content drawn into <a_dir>\<a_name>.png (never shown on screen)
 	static void Picture(Window a_win, string a_dir, string a_name)
 	{
 		a_win.UpdateLayout();
+		Drawn?.Invoke(a_win, a_name);
 		var root = (FrameworkElement)a_win.Content;
 		var bmp = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
 		// (the window's background first: a box whose content draws none came out see-through)

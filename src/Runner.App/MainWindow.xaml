@@ -199,7 +199,7 @@
                 </Setter.Value>
               </Setter>
               <Style.Triggers>
-                <DataTrigger Binding="{Binding Hidden}" Value="True"><Setter Property="Opacity" Value="0.5"/></DataTrigger>
+                <DataTrigger Binding="{Binding Hidden}" Value="True"><Setter Property="Opacity" Value="0.7"/></DataTrigger>
               </Style.Triggers>
             </Style>
           </ListBox.ItemContainerStyle>
@@ -242,7 +242,7 @@
                              Visibility="{Binding Note, Converter={StaticResource NotEmpty}}"/>
                 </StackPanel>
                 <TextBlock Grid.Column="3" Text="{Binding Time}" Foreground="{Binding TimeKind, Converter={StaticResource KindBrush}}" FontSize="{DynamicResource SizeSmall}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0,0,0"/>
-                <TextBlock Grid.Column="4" Text="{Binding Mark}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="3,0"
+                <TextBlock Grid.Column="4" local:Marks.Text="{Binding Mark}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="3,0"
                            Foreground="{Binding MarkKind, Converter={StaticResource KindBrush}}"/>
                 <Button Grid.Column="5" Style="{StaticResource More}" VerticalAlignment="Center" AutomationProperties.Name="{Binding MenuName}" IsTabStop="False"/>
                 <Border Grid.ColumnSpan="6" Height="2" VerticalAlignment="Top" Margin="0,-9,0,0" Background="{DynamicResource Accent}" IsHitTestVisible="False"
@@ -394,7 +394,7 @@
               </Style>
             </ListBox.ItemContainerStyle>
             <ListBox.ItemTemplate>
-              <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate>
+              <DataTemplate><TextBlock local:Marks.Text="{Binding}" TextWrapping="Wrap"/></DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
         </Border>
@@ -410,7 +410,7 @@
                       <ColumnDefinition Width="Auto" MinWidth="26" SharedSizeGroup="GuideMark"/>
                       <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding Mark}" FontWeight="SemiBold" Margin="0,0,8,0" Foreground="{Binding Kind, Converter={StaticResource KindBrush}}"/>
+                    <TextBlock local:Marks.Text="{Binding Mark}" FontWeight="SemiBold" Margin="0,0,8,0" Foreground="{Binding Kind, Converter={StaticResource KindBrush}}"/>
                     <StackPanel Grid.Column="1">
                       <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{Binding TitleKind, Converter={StaticResource KindBrush}}"/>
                       <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,2,0,2" Visibility="{Binding Next, Converter={StaticResource Vis}}"/>
@@ -484,16 +484,16 @@
       <DockPanel>
         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,24,0">
           <TextBlock Margin="0,0,18,0" AutomationProperties.Name="{Binding Mo2Text}">
-            <Run Text="●" Foreground="{Binding Mo2Open, Converter={StaticResource StateBrush}, ConverterParameter=warn}"/>
+            <Run Text="●" FontFamily="{DynamicResource MarkFont}" Foreground="{Binding Mo2Open, Converter={StaticResource StateBrush}, ConverterParameter=warn}"/>
             <Run Text="{Binding Mo2Text, Mode=OneWay}" Foreground="{DynamicResource Text}"/>
           </TextBlock>
           <TextBlock Margin="0,0,18,0" AutomationProperties.Name="{Binding GameText}">
-            <Run Text="●" Foreground="{Binding GameRunning, Converter={StaticResource StateBrush}, ConverterParameter=bad}"/>
+            <Run Text="●" FontFamily="{DynamicResource MarkFont}" Foreground="{Binding GameRunning, Converter={StaticResource StateBrush}, ConverterParameter=bad}"/>
             <Run Text="{Binding GameText, Mode=OneWay}" Foreground="{DynamicResource Text}"/>
           </TextBlock>
           <TextBlock AutomationProperties.Name="{Binding CloseText}"
                      ToolTip="A run is stopped cleanly when the window closes; a put-back or an undo is never cut off">
-            <Run Text="●" Foreground="{Binding CloseKind, Converter={StaticResource KindBrush}}"/>
+            <Run Text="●" FontFamily="{DynamicResource MarkFont}" Foreground="{Binding CloseKind, Converter={StaticResource KindBrush}}"/>
             <Run Text="{Binding CloseText, Mode=OneWay}" Foreground="{DynamicResource Text}"/>
           </TextBlock>
         </StackPanel>

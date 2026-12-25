@@ -442,7 +442,7 @@ public static class SettingsPanel
 		StackPanel setupPage = Page("Setup"), runPage = Page("Run"), gamePage = Page("Game steps"), backupPage = Page("Backups"), alertPage = Page("Alerts"),
 			stepPage = Page("Steps"), toolPage = Page("Tools"), programPage = Page("Program"), keysPage = Page("Shortcuts"), advancedPage = Page("Advanced");
 		// (the pages are shown in the window's language and known by their English names)
-		var cats = new ListBox { Width = 168, Margin = new Thickness(0, 0, 16, 0), ItemsSource = pages.Select(p => WindowWords.Word(p.Name)).ToList(), SelectedIndex = s_page < pages.Count ? s_page : 0,
+		var cats = new ListBox { MinWidth = 168, MaxWidth = 300, Margin = new Thickness(0, 0, 16, 0), ItemsSource = pages.Select(p => WindowWords.Word(p.Name)).ToList(), SelectedIndex = s_page < pages.Count ? s_page : 0,
 			VerticalAlignment = VerticalAlignment.Top, BorderThickness = new Thickness(0), Background = System.Windows.Media.Brushes.Transparent };
 		System.Windows.Automation.AutomationProperties.SetName(cats, "Settings pages");
 		s_cats = cats;
@@ -617,7 +617,7 @@ public static class SettingsPanel
 			}
 		};
 		stack.Children.Add(languageNote);
-		var languageRow = new StackPanel { Orientation = Orientation.Horizontal };
+		var languageRow = new ButtonRow(new Thickness(0));
 		languageRow.Children.Add(languages);
 		languageRow.Children.Add(makeLanguage);
 		stack.Children.Add(languageRow);
@@ -1330,7 +1330,8 @@ public static class SettingsPanel
 			top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 			top.Children.Add(open);
 		}
-		cats.Width = 168;
+		// (as wide as its longest page name needs, in any language and text size)
+		ScrollViewer.SetHorizontalScrollBarVisibility(cats, ScrollBarVisibility.Disabled);
 		cats.Margin = new Thickness(0, 4, 16, 0);
 		// rows a little lower than the theme's, so all ten pages show without scrolling in the smallest window
 		var catRow = new Style(typeof(ListBoxItem), Application.Current?.TryFindResource(typeof(ListBoxItem)) as Style);
@@ -1883,7 +1884,11 @@ public static class SettingsPanel
 		}
 		var box = new ComboBox { ItemsSource = words, SelectedIndex = at, VerticalAlignment = VerticalAlignment.Center };
 		var had = a_obj[a_key]?.DeepClone();
-		box.SelectionChanged += (_, _) => Changed();
+		box.ToolTip = words[at];
+		box.SelectionChanged += (_, _) => {
+			box.ToolTip = box.SelectedItem;
+			Changed();
+		};
 		a_apply.Add(() => {
 			// (the line it was drawn with: as the setup holds it, letter by letter)
 			if (box.SelectedIndex == at && had != null) {
@@ -1969,14 +1974,18 @@ public static class SettingsPanel
 			names.Add(current);
 		}
 		var box = new ComboBox { ItemsSource = names.ToList(), SelectedIndex = current == null ? 0 : 1,
-			ToolTip = "The game steps load this character's newest save. Characters are read from the saves in this profile." };
+		};
+		// (what is picked in whole words first: a narrow box cuts a long one off)
+		void SayPicked() => box.ToolTip = box.SelectedItem + "\n" + WindowWords.Word("The game steps load this character's newest save. Characters are read from the saves in this profile.");
 		// (filling the list once the saves are read is no change of the player's)
 		var filling = false;
 		box.SelectionChanged += (_, _) => {
+			SayPicked();
 			if (!filling) {
 				Changed();
 			}
 		};
+		SayPicked();
 		System.Windows.Automation.AutomationProperties.SetName(box, label);
 		a_apply.Add(() => {
 			var picked = box.SelectedIndex > 0 ? box.SelectedItem as string : null;

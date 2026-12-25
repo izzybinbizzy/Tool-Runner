@@ -52,7 +52,7 @@ public static class NewSetupDialog
 
 		void Row(string a_label, FrameworkElement a_edit, FrameworkElement? a_extra = null)
 		{
-			stack.Children.Add(new TextBlock { Text = a_label, Foreground = Brushes2.Get("Accent"), Margin = new Thickness(0, 8, 0, 4) });
+			stack.Children.Add(new TextBlock { Text = a_label, Foreground = Brushes2.Get("Accent"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 4) });
 			var d = new DockPanel();
 			if (a_extra != null) {
 				DockPanel.SetDock(a_extra, Dock.Right);
@@ -457,7 +457,7 @@ public static class NewSetupDialog
 				w.Close();
 			}
 		};
-		var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(22, 18, 22, 22) };
+		var bar = new ButtonRow(new Thickness(22, 18, 22, 22));
 		bar.Children.Add(create);
 		bar.Children.Add(cancel);
 		bar.Children.Add(import);

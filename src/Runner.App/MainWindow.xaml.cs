@@ -1743,7 +1743,7 @@ public static partial class Ask
 				yes.IsEnabled = true;
 			}
 		};
-		var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
+		var buttons = new ButtonRow(new Thickness(0, 18, 0, 0)) { HorizontalAlignment = HorizontalAlignment.Right };
 		buttons.Children.Add(yes);
 		buttons.Children.Add(no);
 		var body = new StackPanel { Margin = new Thickness(22) };
@@ -1827,7 +1827,7 @@ public static partial class Ask
 			w.Close();
 		};
 		no.Click += (_, _) => w.Close();
-		var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
+		var buttons = new ButtonRow(new Thickness(0, 18, 0, 0)) { HorizontalAlignment = HorizontalAlignment.Right };
 		buttons.Children.Add(yes);
 		if (a_no != null) {
 			buttons.Children.Add(no);

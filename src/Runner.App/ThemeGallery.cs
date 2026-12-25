@@ -84,15 +84,17 @@ public static class ThemeGallery
 			TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
 		// (4 px in from the panel's edge, which would cut the frame that shows a card has the keyboard)
 		var cards = new WrapPanel { Margin = new Thickness(-2, 0, 0, 0) };
-		var marks = new Dictionary<string, (Border Frame, TextBlock InUse)>(StringComparer.Ordinal);
+		var marks = new Dictionary<string, (Border Frame, TextBlock InUse, TextBlock Kind)>(StringComparer.Ordinal);
 		void MarkCurrent()
 		{
-			foreach (var (name, (frame, inUse)) in marks) {
+			foreach (var (name, (frame, inUse, kind)) in marks) {
 				var current = name == Theme.Current;
 				frame.SetResourceReference(Border.BorderBrushProperty, current ? "Accent" : "Line");
 				frame.BorderThickness = new Thickness(current ? 2 : 1);
 				frame.Padding = new Thickness(current ? 9 : 10);
 				inUse.Visibility = current ? Visibility.Visible : Visibility.Collapsed;
+				// (one line for both: in some languages the words for "in use" need all of it)
+				kind.Visibility = current ? Visibility.Collapsed : Visibility.Visible;
 			}
 		}
 		async void Use(string a_name)
@@ -115,12 +117,15 @@ public static class ThemeGallery
 			var name = new TextBlock { Text = a_l.Name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 8, 0, 0) };
 			name.SetResourceReference(TextBlock.ForegroundProperty, "Text");
 			var kind = new TextBlock { Text = a_l.Problem ?? WindowWords.Word(a_l.Dark ? "Dark" : "Light") + (a_l.File == null ? "" : "  ·  " + WindowWords.Word("added file")), Style = (Style)a_w.FindResource("MutedText"),
-				TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
+				TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, Margin = new Thickness(0, 0, 8, 0) };
 			var inUse = new TextBlock { Text = WindowWords.Word("In use"), FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Right, Visibility = Visibility.Collapsed };
+			inUse.SetResourceReference(TextBlock.FontSizeProperty, "SizeSmall");
 			inUse.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
-			var foot = new Grid();
-			foot.Children.Add(kind);
+			// ("In use" keeps its room, and what is left of the line is the other's)
+			var foot = new DockPanel();
+			DockPanel.SetDock(inUse, Dock.Right);
 			foot.Children.Add(inUse);
+			foot.Children.Add(kind);
 			var stack = new StackPanel { Width = CardWidth };
 			stack.Children.Add(Picture(a_l));
 			stack.Children.Add(name);
@@ -128,9 +133,9 @@ public static class ThemeGallery
 			var frame = new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(10), Child = stack, BorderThickness = new Thickness(1) };
 			frame.SetResourceReference(Border.BackgroundProperty, "Panel2");
 			frame.SetResourceReference(Border.BorderBrushProperty, "Line");
-			marks[a_l.Name] = (frame, inUse);
+			marks[a_l.Name] = (frame, inUse, kind);
 			// the card is its own picture: a plain button (keyboard, screen reader) with no chrome of its own
-			var b = new Button { Content = frame, Margin = new Thickness(6), Padding = new Thickness(0), Cursor = System.Windows.Input.Cursors.Hand, ToolTip = a_l.About == "" ? null : a_l.About,
+			var b = new Button { Content = frame, Margin = new Thickness(6), Padding = new Thickness(0), Cursor = System.Windows.Input.Cursors.Hand, ToolTip = a_l.About == "" ? a_l.Name : a_l.Name + "\n" + a_l.About,
 				Background = Brushes.Transparent, BorderThickness = new Thickness(0), Template = Bare };
 			System.Windows.Automation.AutomationProperties.SetName(b, WindowWords.Format(a_l.Dark ? "{0} theme, dark" : "{0} theme, light", a_l.Name));
 			System.Windows.Automation.AutomationProperties.SetHelpText(b, a_l.About);

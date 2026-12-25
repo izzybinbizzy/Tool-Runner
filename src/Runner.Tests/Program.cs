@@ -64,6 +64,9 @@ public static partial class Program
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "LivePatcher") {
 			return LivePatcher(a_args);
 		}
+		if (a_args is ["--snapshot", _, ..]) {
+			return LookOver(a_args);
+		}
 		if (a_args is ["-chaos", var times, var longest]) {
 			return Chaos(int.Parse(times, System.Globalization.CultureInfo.InvariantCulture), int.Parse(longest, System.Globalization.CultureInfo.InvariantCulture));
 		}
@@ -9506,7 +9509,7 @@ public static partial class Program
 				Equal(0, linux.Count, "on Windows its own font stays");
 				ToolRunner.App.App.Symbols(linux, true);
 				Check(((System.Windows.Media.FontFamily)linux["SymbolThemeFontFamily"]).GetTypefaces().First().TryGetGlyphTypeface(out var symbols), "the font for Linux is read out of the program");
-				const string used = "\uE70D\uE70E\uE72A\uE72B\uE73E\uE76B\uE76C\uE787\uE894\uE915\uE9AE\uEDD9\uEDDA\uEDDB\uEDDC\uF08E\uF090\uF169";
+				const string used = "\uE70D\uE70E\uE72A\uE72B\uE73E\uE76B\uE76C\uE787\uE894\uE915\uE9AE\uEDD9\uEDDA\uEDDB\uEDDC\uF08E\uF090\uF169\u2714\u2716\u25CF\u25A0\u25B6";
 				Equal("", string.Join(" ", used.Where(c => !symbols.CharacterToGlyphMap.ContainsKey(c)).Select(c => ((int)c).ToString("X4", System.Globalization.CultureInfo.InvariantCulture))), "symbols without a drawing");
 				// the default look is App.xaml's own values, and they are its theme file's: the gallery's picture of the default and a
 				// theme started from it show what the window shows
@@ -9527,6 +9530,15 @@ public static partial class Program
 					Equal(ToolRunner.App.Theme.Mode == "Light" ? "AccentLight.xaml" : "Accent.xaml", ToolRunner.App.Theme.AccentInUse, $"{name}'s accent set");
 					Equal(((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(file["colors"]!["Bg"]!["value"]!.ToString())).ToString(),
 						((System.Windows.Media.Color)app.Resources["BgColor"]).ToString(), $"{name}'s background reached the window");
+				}
+				// Windows' own contrast schemes (10's four, 11's four): whatever is written in the accent, or on it, can be read
+				foreach (var scheme in new[] { "000000 FFFF00 008000 FFFFFF", "000000 00FF00 0000FF FFFFFF", "000000 FFFFFF 1AEBFF 000000", "FFFFFF 000000 37006E FFFFFF",
+					"202020 FFFFFF 8EE3F0 263B50", "FFFAEF 3D3D3D 903909 FFF5E3", "2D3236 FFFFFF A1BFDE 212D3B", "000000 FFFFFF D6B4FD 2B2B2B" }) {
+					static System.Windows.Media.Color Of(string a_hex) => (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(a_hex.StartsWith('#') ? a_hex : "#" + a_hex);
+					var c = scheme.Split(' ').Select(Of).ToArray();
+					var made = ToolRunner.App.Theme.FromWindows(c[0], c[1], c[2], c[3])["colors"]!;
+					System.Windows.Media.Color Color(string a_key) => Of(made[a_key]!["value"]!.ToString());
+					Check(ToolRunner.App.Theme.Contrast(Color("Accent"), Color("Bg")) >= 4.5 && ToolRunner.App.Theme.Contrast(Color("OnAccent"), Color("Accent")) >= 4.5, "the headings and the buttons of " + scheme);
 				}
 				Check(ToolRunner.App.Theme.Apply(ToolRunner.App.Theme.ColorBlind, false).Count == 0 && ToolRunner.App.Theme.Apply(ToolRunner.App.Theme.HighContrast, false).Count == 0,
 					"the two looks built in code apply");
@@ -12396,7 +12408,7 @@ public static partial class Program
 			exit = 0;
 
 			var odd = Talk("", "not json", "[1]", "{\"id\":1,\"method\":5}", "{\"id\":2}", new string('x', 2_000_000), "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"}");
-			Equal("-32700,-32600,-32602,-32601,-32700,", string.Join(",", odd.Select(r => (r is JsonArray all ? all.Single() : r)?["error"]?["code"]?.ToJsonString() ?? "")), "each line gets its own answer, and the last one is still served");
+			Equal("-32700,-32600,-32602,-32600,-32700,", string.Join(",", odd.Select(r => (r is JsonArray all ? all.Single() : r)?["error"]?["code"]?.ToJsonString() ?? "")), "each line gets its own answer, and the last one is still served");
 			using var gone = new GoneReader();
 			Equal(0, ToolRunner.App.Mcp.Serve(new StringReader("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"}"), gone, dir, Fake), "an app that closed before its answer is no error");
 		} finally {

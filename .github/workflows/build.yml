@@ -107,6 +107,11 @@ jobs:
           dotnet publish src/Runner.Tests -c Release -nologo -r win-x64 --self-contained true -p:PublishSingleFile=false -o tests
           cd tests
           xvfb-run -a -s "-screen 0 1920x1200x24" wine Runner.Tests.exe
+          # and every window looked over, with the fonts a Linux has
+          for look in "" "--language Deutsch --text 1.5" "--language 日本語 --text 1.5"; do
+            echo "--- $look"
+            xvfb-run -a -s "-screen 0 1920x1200x24" wine Runner.Tests.exe --snapshot 'Z:\tmp\look' $look
+          done
 
   # On request: the finished program against the real Mod Organizer, PGPatcher and Pandora ("tools"), Synthesis, Root Builder and EasyLod each on its
   # own, and an instance of an installed Mod Organizer, with a made-up game and mods (Runner.Tests/Live.cs)
@@ -159,6 +164,15 @@ jobs:
             # and its companion with the Qt that Mod Organizer brings
             python -m pip install --quiet PyQt6==6.7.1 PyQt6-Qt6==6.7.3
             python -B src/AddOn.Tests/test_with_qt.py "$live\Tool Runner\Tool Runner.exe"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            # and every window looked over: names for a screen reader, contrast, texts cut off
+            $wrong = 0
+            foreach ($look in @(@(), @('--language', 'Deutsch', '--text', '1.5'), @('--language', '日本語', '--text', '1.5'), @('--language', 'Українська', '--text', '1.5'), @('--theme', 'Slate'), @('--theme', 'Midnight'))) {
+              "--- $look"
+              dotnet run --project src/Runner.Tests -c Release --no-build -- --snapshot "$live\look" @look
+              $wrong += $LASTEXITCODE
+            }
+            exit $wrong
           } elseif ('${{ matrix.part }}' -eq 'thousands') {
             dotnet run --project src/Runner.Tests -c Release --no-build -- -livebig "$live\MO2" "$live\Tool Runner\Tool Runner.exe"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }

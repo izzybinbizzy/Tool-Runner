@@ -20,13 +20,13 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// (a WMI start cannot reach a hidden desktop: its WinstationDesktop setting was ignored and the window opened on the player's
 	// screen - measured; a hidden start goes through HiddenDesktop.Start, which watches for exactly that)
 	// what Windows' management service answers for a start that was none (Win32_Process.Create), in words
-	public static string StartCode(uint a_code) => a_code switch {
-		2 => "access denied - an antivirus program or Windows' own protection may have stopped it",
-		3 => "this Windows user may not start it",
-		8 => "Windows gives no reason - the program's file may be damaged, or be blocked",
-		9 => "the program or its folder is not there",
-		21 => "Windows refused how it was asked",
-		_ => $"code {a_code}",
+	public static string StartCode(uint a_code) => $"code {a_code}" + a_code switch {
+		2 => ": access denied - an antivirus program or Windows' own protection may have stopped it",
+		3 => ": this Windows user may not start it",
+		8 => ": Windows gives no reason - the program's file may be damaged, or be blocked",
+		9 => ": the program or its folder is not there",
+		21 => ": Windows refused how it was asked",
+		_ => "",
 	};
 
 	// (Mod Organizer is said by its name: what to do about it is not what helps with a tool)

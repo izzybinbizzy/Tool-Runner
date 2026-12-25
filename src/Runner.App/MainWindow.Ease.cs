@@ -315,7 +315,7 @@ public partial class MainWindow
 			w.Close();
 			Front(this);
 		};
-		var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+		var buttons = new ButtonRow(new Thickness(0));
 		buttons.Children.Add(stop);
 		buttons.Children.Add(main);
 		// (made lower by hand, the window gives up its words before its buttons)

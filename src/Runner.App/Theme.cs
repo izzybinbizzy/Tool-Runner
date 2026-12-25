@@ -63,11 +63,32 @@ public static class Theme
 		if (a_name == ColorBlind) {
 			return new JsonObject { ["colors"] = Tokens(("Good", "#0070AF"), ("Warn", "#7A5C00"), ("Bad", "#AB4B00"), ("BannerBad", "#FBE6D4")) };
 		}
-		var win = Hex(SystemColors.WindowColor);
-		var text = Hex(SystemColors.WindowTextColor);
-		var high = Hex(SystemColors.HighlightColor);
-		var onHigh = Hex(SystemColors.HighlightTextColor);
-		var w = SystemColors.WindowColor;
+		return FromWindows(SystemColors.WindowColor, SystemColors.WindowTextColor, SystemColors.HighlightColor, SystemColors.HighlightTextColor);
+	}
+
+	// how far apart two colors are for the eye, 1 to 21 (WCAG's measure: a text needs 4.5)
+	public static double Contrast(Color a_one, Color a_other)
+	{
+		static double Light(Color a_c)
+		{
+			static double Part(byte a_v) => a_v / 255.0 is var v && v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+			return 0.2126 * Part(a_c.R) + 0.7152 * Part(a_c.G) + 0.0722 * Part(a_c.B);
+		}
+		var (a, b) = (Light(a_one), Light(a_other));
+		return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+	}
+
+	// The look made of Windows' own contrast colors. Windows promises that its highlight can be read under its highlight text, not that
+	// it can be read on the window: in two of Windows 10's schemes it is a blue or a green on black, and every heading was
+	// written in it. There the window's own text color takes its place
+	public static JsonObject FromWindows(Color a_window, Color a_text, Color a_highlight, Color a_onHighlight)
+	{
+		var win = Hex(a_window);
+		var text = Hex(a_text);
+		var reads = Contrast(a_highlight, a_window) >= 4.5;
+		var high = reads ? Hex(a_highlight) : text;
+		var onHigh = reads ? Hex(a_onHighlight) : win;
+		var w = a_window;
 		var dark = 0.2126 * w.R + 0.7152 * w.G + 0.0722 * w.B < 128;
 		return new JsonObject {
 			["windowsMode"] = dark ? "Dark" : "Light",
@@ -584,7 +605,7 @@ public static class Theme
 			foreach (var (name, key) in FontKeys) {
 				if (Value(fonts[name]) is { Length: > 0 } f) {
 					if (PlainFont(f)) {
-						res[key] = new FontFamily(f);
+						res[key] = App.Family(f, Wine.Here);
 					} else {
 						a_problems.Add($"fonts.{name}: \"{f}\" must be a font's name (Segoe UI), not a file, a folder or an address");
 					}
