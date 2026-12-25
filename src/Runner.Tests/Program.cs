@@ -8547,6 +8547,8 @@ public static partial class Program
 		{
 			_end = true;
 			_answers.Join();
+			// (a test that failed half way leaves one running, and every test after it would find its file in use)
+			EndFrom(Path.GetFileName(Tool), AppContext.BaseDirectory);
 			File.Delete(Tool);
 			Vortex.OpenProbe = _open;
 		}
@@ -9476,8 +9478,7 @@ public static partial class Program
 	static void T_ABigVortexSetupIsQuick()
 	{
 		if (Environment.GetEnvironmentVariable("ToolRunnerBigVortex") is not { Length: > 0 } big) {
-			Console.WriteLine("      (skipped: ToolRunnerBigVortex not set)");
-			return;
+			throw new NotNowException("ToolRunnerBigVortex not set");
 		}
 		using var f = new FakeMo2();
 		var data = Path.Combine(f.Root, "Vortex data");
@@ -9538,8 +9539,7 @@ public static partial class Program
 	static void T_ARealVortexCarriesARun()
 	{
 		if (Environment.GetEnvironmentVariable("ToolRunnerRealVortex") is not { Length: > 0 } exe || !File.Exists(exe)) {
-			Console.WriteLine("      (skipped: ToolRunnerRealVortex not set)");
-			return;
+			throw new NotNowException("ToolRunnerRealVortex not set");
 		}
 		using var f = new FakeMo2();
 		var user = Path.Combine(f.Root, "User");
