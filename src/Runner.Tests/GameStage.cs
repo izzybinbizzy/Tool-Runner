@@ -259,6 +259,7 @@ public static partial class Program
 		string All() => string.Join(" | ", said);
 
 		var none = SetUp();
+		Check(said.IndexOf("opened") is >= 0 and var up && up < said.FindIndex(l => l.Contains("is open - set it up", StringComparison.Ordinal)), "known to be open when that is said: " + All());
 		Check(none.Why?.Contains("saved", StringComparison.Ordinal) == true && RunnerErrors.Find(none.Why) != null, "a tool that saved nothing yet is told: " + none.Why);
 		var first = SetUp(default, @"Settings\mine.ini|quality=high");
 		Check(first.Kept?.Files is [var one] && one.Live.EndsWith(@"Settings\mine.ini", StringComparison.OrdinalIgnoreCase), $"what it saved is kept: {first.Why} {All()}");

@@ -965,8 +965,9 @@ public static partial class ToolSettings
 			}
 			using var proc = Opened();
 			started = true;
-			a_log.Say($"{tool} is open - set it up, save, and close it");
+			// (told before it is said: whoever hears the line asks whether the tool is open, and hears nothing more until it is closed)
 			a_opened?.Invoke();
+			a_log.Say($"{tool} is open - set it up, save, and close it");
 			var shown = false;
 			var up = AwakeClock.Begin();
 			while (!proc.HasExited) {

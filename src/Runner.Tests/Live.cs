@@ -441,6 +441,9 @@ public static partial class Program
 			Directory.CreateDirectory(Path.GetDirectoryName(pgSettings)!);
 			if (a_stage) {
 				Stage(home, setups);
+				if (Environment.GetEnvironmentVariable("ToolRunnerStage") == "tools set up") {
+					File.WriteAllBytes(pgSettings, Unpacked(LiveSettings));
+				}
 				return;
 			}
 			File.WriteAllBytes(pgSettings, Unpacked(LiveSettings));

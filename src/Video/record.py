@@ -1,4 +1,4 @@
-# record.py <folder with the program> <where the takes go> [setup]: installs the program on this desktop as a player does, with the real mouse, and records it. What
+# record.py <folder with the program> <where the takes go> [setup | run]: installs the program on this desktop as a player does, with the real mouse, and records it. What
 # was done and when goes into take.json beside the recording: the pointer, the pop-ups and the zooms are drawn from that in the cut, so they move smoothly
 # whatever this PC's own picture rate is. A scene that cannot be done leaves a picture and the names on the screen, and the next one goes on
 import ctypes, json, math, os, random, re, shutil, subprocess, sys, time, traceback, zipfile
@@ -658,10 +658,12 @@ def main():
 	# (the desktop without its icons)
 	view = u.FindWindowExW(u.FindWindowW("Progman", None), None, "SHELLDLL_DefView", None)
 	u.SendMessageW(view, 0x111, 0x7402, 0)
-	if sys.argv[3:] == ["setup"]:
+	if sys.argv[3:] in (["setup"], ["run"]):
 		subprocess.Popen([TOOL_RUNNER], cwd=os.path.dirname(TOOL_RUNNER))
 		p = app()
-		for name, part in (("setup", scene_setup), ("look", scene_look), ("check", scene_check), ("tools", scene_tools), ("run", scene_run), ("problem", scene_problem), ("undo", scene_undo)):
+		parts = (("setup", scene_setup), ("look", scene_look), ("check", scene_check), ("tools", scene_tools), ("run", scene_run), ("problem", scene_problem), ("undo", scene_undo))
+		# ("run": on a PC whose tools are set up already, the later chapters alone)
+		for name, part in parts if sys.argv[3] == "setup" else (parts[0], *parts[4:]):
 			take(name, part, p)
 		return
 	zip_ready()

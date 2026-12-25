@@ -15,7 +15,7 @@ on:
         type: boolean
         default: false
       only:
-        description: One part of the live checks alone, for work on it (tools, synthesis, rootbuilder, easylod, acmos, night, installed, thousands, window, video or video-setup)
+        description: One part of the live checks alone, for work on it (tools, synthesis, rootbuilder, easylod, acmos, night, installed, thousands, window, video, video-setup or video-run)
         type: string
         default: ""
       pictures:
@@ -366,6 +366,7 @@ jobs:
             7z x it.archive "-oC:\Modding\$into" -y | Select-Object -Last 1
           }
           Copy-Item publish "C:\Modding\Tool Runner" -Recurse -Exclude *.pdb
+          if ('${{ inputs.only }}' -eq 'video-run') { $env:ToolRunnerStage = 'tools set up' }
           dotnet run --project src/Runner.Tests -c Release -- -stage C:\Modding\MO2 "C:\Modding\Tool Runner\Tool Runner.exe" C:\Modding\Tools\Synthesis C:\Modding\Tools\PGPatcher C:\Modding\Tools\Pandora C:\Modding\MO2\plugins | Select-Object -Last 3
           Get-ChildItem C:\Modding, C:\Modding\Tools, C:\Modding\MO2\plugins\lodlite | Select-Object -ExpandProperty FullName | Out-String | Write-Host
           python -B src/Video/record.py publish "$env:RUNNER_TEMP\video" ('${{ inputs.only }}' -replace 'video-', '')
