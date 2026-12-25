@@ -563,7 +563,8 @@ public static partial class Program
 		var (began, runs, refusals, kept, broke, halts) = (System.Diagnostics.Stopwatch.StartNew(), 0, 0, 0, 0, 0);
 		var from = int.TryParse(Environment.GetEnvironmentVariable("ToolRunnerSeed"), out var named) ? named : 1;
 		var most = int.TryParse(Environment.GetEnvironmentVariable("ToolRunnerSeeds"), out var many) ? many : 400;
-		for (var seed = from; seed < from + most && (many > 0 || began.Elapsed < TimeSpan.FromSeconds(30)); ++seed) {
+		// (half a minute of them, and on a busy PC as long as enough of them take)
+		for (var seed = from; seed < from + most && (many > 0 || began.Elapsed < TimeSpan.FromSeconds(30) || (runs <= 5 || kept <= 3) && began.Elapsed < TimeSpan.FromMinutes(10)); ++seed) {
 			var r = new Random(seed);
 			using var f = new FakeMo2();
 			// each mod has one plugin; masters are among the ones before it in the load order

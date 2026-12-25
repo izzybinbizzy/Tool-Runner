@@ -177,6 +177,8 @@ public sealed class RunContext
 	// "WAITING FOR YOU" text always at once. Only the run's own thread calls it.
 	public void Activity(string a_step, string a_text, double? a_progress = null)
 	{
+		// (a share of the work: a step's own reckoning never shows more than all of it)
+		a_progress = a_progress is { } p && double.IsFinite(p) ? Math.Clamp(p, 0, 1) : null;
 		var s = Journal.Step(a_step);
 		if (s != null && (s.Activity != a_text || s.Progress != a_progress)) {
 			s.Activity = a_text;

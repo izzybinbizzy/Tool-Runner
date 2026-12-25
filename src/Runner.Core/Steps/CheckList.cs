@@ -101,10 +101,11 @@ public static class CheckList
 		a_want.Contains("all", StringComparer.OrdinalIgnoreCase) ? [] : [.. a_want.Where(w => !a_rows.Any(r => r.Split(' ')[0].Equals(w, StringComparison.OrdinalIgnoreCase)))];
 
 	// The worldspaces a step builds, ticked in the tool's list. A name the list lacks is said; with none of them there nothing
-	// would be ticked, and the tool would be started on no work at all
-	public static void Worldspaces(RunContext a_ctx, string a_tool, AutomationElement a_list, IReadOnlyList<string> a_want)
+	// would be ticked, and the tool would be started on no work at all. Returns how many are ticked
+	public static int Worldspaces(RunContext a_ctx, string a_tool, AutomationElement a_list, IReadOnlyList<string> a_want)
 	{
-		var missing = NotOffered(a_want, Rows(a_ctx, a_list));
+		var rows = Rows(a_ctx, a_list);
+		var missing = NotOffered(a_want, rows);
 		if (missing.Count > 0 && missing.Count == a_want.Count) {
 			throw new StepFailedException($"{a_tool} offers none of the worldspaces this step is set to: {string.Join(", ", missing)}");
 		}
@@ -113,6 +114,7 @@ public static class CheckList
 			a_ctx.Note($"{a_tool}: not built, since it does not offer them: {string.Join(", ", missing)}");
 		}
 		Set(a_ctx, a_list, n => Wants(a_want, n));
+		return rows.Count(r => Wants(a_want, r));
 	}
 
 	// tick exactly the wanted rows; returns how many were toggled; fails when a row would not take its tick
