@@ -443,7 +443,7 @@ public static partial class Program
 		void RealNight()
 		{
 			Rock();
-			TinyWorld(Path.Combine(mo2Dir, "mods", "Base Mod"), 0);
+			TinyWorld(Path.Combine(mo2Dir, "mods", "Base Mod"), 0, a_stage ? 12 : 4);
 			File.AppendAllText(Path.Combine(profile, "plugins.txt"), "*TinyWorld.esm\r\n");
 			var order = Path.Combine(profile, "loadorder.txt");
 			File.WriteAllText(order, File.ReadAllText(order).Replace("Base.esp", "TinyWorld.esm\r\nBase.esp", StringComparison.Ordinal));

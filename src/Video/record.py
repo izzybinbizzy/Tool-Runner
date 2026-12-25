@@ -418,6 +418,19 @@ def words_now(p):
 	return " | ".join(c.Name for c, _ in ua.WalkControl(p, maxDepth=18) if c.ControlTypeName in ("TextControl", "ListItemControl") and c.Name and not c.IsOffscreen)
 
 
+ENDED = r"Finished in|Stopped by a problem|Stopped after"
+
+
+# a run from its start to its end (what stands there of the one before it is not this one's end)
+def ran(t, p, mark, seconds):
+	for _ in range(60):
+		if not re.search(ENDED, words(p) or "Finished in"):
+			break
+		time.sleep(.5)
+	until(lambda: re.search(ENDED, words(p)), seconds, mark, t)
+	return "Finished in" in words(p)
+
+
 # chapter 5
 def scene_look(t, p):
 	t.note("chapter", name="5  A look around")
@@ -517,7 +530,7 @@ def scene_tools(t, p):
 	picture("pgpatcher")
 	names(w, 8)
 	t.click(find("^(cancel|close)$", root=w, good=lambda c: rect(c)[1] > rect(w)[1] + 60))
-	until(lambda: "every run uses those settings" in words(d) or not opened() and "is open" not in words(d) and "opening" not in words(d), 90, "tool closing", t)
+	until(lambda: not opened() and "settings kept" in words(d), 90, "tool closing", t)
 	t.zoom(d, fill=.9)
 	t.rest(.8)
 	t.pop("Done. Every run uses these settings from now on.", find("pgpatcher$", ("TextControl",), d), None, kind="good", dur=3.8, lead=3)
@@ -573,11 +586,12 @@ def scene_run(t, p):
 	t.zoom(p, fill=.97)
 	t.pop("Now it's on its own. Time for a coffee.", None, None, dur=4, lead=4)
 	t.move([rect(p)[0] + 760, rect(p)[1] + 690, 60, 40])
-	until(lambda: re.search(r"Finished in|Stopped by a problem|Stopped after", words(p)), 900, "running", t)
+	good = ran(t, p, "running", 900)
 	t.rest(1)
 	picture("finished")
 	print("the run:", words(p)[:900])
-	t.pop("Done! Every tool ran, and the new files are on in Mod Organizer.", None, None, kind="good", dur=4.4, lead=4)
+	if good:
+		t.pop("Done! Every tool ran, and the new files are on in Mod Organizer.", None, None, kind="good", dur=4.4, lead=4)
 
 
 def above(c):
@@ -595,11 +609,15 @@ def scene_problem(t, p):
 	b = find("^start the run$", root=p, seconds=40)
 	t.rest(.8)
 	t.click(b)
-	alive = lambda: "PGPatcher.exe" in subprocess.run(["tasklist"], capture_output=True, text=True, check=False).stdout
-	until(alive, 400, "until PGPatcher", t)
-	time.sleep(2)
-	subprocess.run(["taskkill", "/f", "/im", "PGPatcher.exe"], check=False)
-	until(lambda: re.search(r"Finished in|Stopped by a problem|Stopped after", words(p)), 400, "stopping", t)
+	# (EasyLod's program, in the first moment it is there)
+	end = lambda: subprocess.run(["taskkill", "/f", "/im", "lodlite_cli.exe"], capture_output=True, check=False).returncode == 0
+	t.note("mark", name="until it is ended")
+	for _ in range(3000):
+		if end():
+			break
+		time.sleep(.1)
+	t.note("mark", name="until it is ended over")
+	until(lambda: re.search(ENDED, words(p)), 200, "stopping", t)
 	t.rest(1)
 	picture("stopped")
 	print("the stop:", words(p)[:900])
@@ -610,9 +628,12 @@ def scene_problem(t, p):
 	b = find("^start the run$", root=p, seconds=40)
 	t.rest(.8)
 	t.click(b)
-	until(lambda: re.search(r"Finished in|Stopped by a problem|Stopped after", words(p)), 900, "running again", t)
+	good = ran(t, p, "running again", 900)
 	t.rest(1)
-	t.pop("And it's done.", None, None, kind="good", dur=2.6, lead=2.6)
+	picture("finished again")
+	print("the run again:", words(p)[:900])
+	if good:
+		t.pop("And it's done.", None, None, kind="good", dur=2.6, lead=2.6)
 
 
 # chapter 10
