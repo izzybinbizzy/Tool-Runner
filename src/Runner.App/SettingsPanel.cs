@@ -1332,6 +1332,8 @@ public static class SettingsPanel
 		}
 		// (as wide as its longest page name needs, in any language and text size)
 		ScrollViewer.SetHorizontalScrollBarVisibility(cats, ScrollBarVisibility.Disabled);
+		// (all of them measured, not only those in sight: a longer one further down was cut off once it was scrolled to)
+		VirtualizingPanel.SetIsVirtualizing(cats, false);
 		cats.Margin = new Thickness(0, 4, 16, 0);
 		// rows a little lower than the theme's, so all ten pages show without scrolling in the smallest window
 		var catRow = new Style(typeof(ListBoxItem), Application.Current?.TryFindResource(typeof(ListBoxItem)) as Style);

@@ -127,7 +127,10 @@ public sealed class GrassStep : IStep
 			? "FasterNGIO's program path holds a character that the command line it runs through would read as a command (& | < > ^ \" or a line break) - move FasterNGIO to a folder whose path has none"
 			: (a_args ?? "").IndexOfAny(['&', '|', '<', '>', '^', '\r', '\n']) >= 0
 				? "FasterNGIO's arguments hold a character that the command line it runs through would read as a command (& | < > ^ or a line break) - take it out of FasterNGIO's arguments (Settings > Advanced)"
-				: null;
+				// (one quote too few, and what it prints and its end code went into the argument: the step read as "did not start")
+				: (a_args ?? "").Count(c => c == '"') % 2 == 1
+					? "FasterNGIO's arguments hold a quote (\") that is not closed - close it, or take it out of FasterNGIO's arguments (Settings > Advanced)"
+					: null;
 
 	// a_dir: the folder the program is started in (null: the one the command file runs in); a_codeFile: a file that gets the end code
 	// alone, once the program has ended (what it prints itself can end on any line)

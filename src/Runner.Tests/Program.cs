@@ -16939,6 +16939,8 @@ public static partial class Program
 		Check(!File.Exists(Path.Combine(owCache, "old.bin")), "never brings the old cache back over the one just built");
 
 		var wrapper = GrassStep.WrapperText(@"C:\x\FasterNGIO.exe", "--world all", @"C:\x\output.txt");
+		var open = GrassStep.WrapperRefuses(@"C:\x\FasterNGIO.exe", "--world \"Tamriel");
+		Check(open != null && RunnerErrors.Find(open) != null && GrassStep.WrapperRefuses(@"C:\x\FasterNGIO.exe", "--world \"Tamriel\"") == null, "a quote left open is refused, a closed one is not: " + open);
 		Check(wrapper.Contains("set TRCODE=%ERRORLEVEL%\r\necho.>>", StringComparison.Ordinal) && wrapper.Contains("echo exit code %TRCODE% >>", StringComparison.Ordinal),
 			"the wrapper writes a line break before its exit line: " + wrapper);
 		Equal("0", GrassStep.WrapperExit("started\r\nGenerating 100%\r\nexit code 0 \r\n"), "which is then read as the end");
