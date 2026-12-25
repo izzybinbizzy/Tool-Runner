@@ -188,6 +188,8 @@ public static class RunnerErrors
 			"Unpack the tool into a folder of its own, outside Mod Organizer's mods and with a plain name, and point its entry in Mod Organizer's Executables list there (New setup > Find the tools adds it). An add-on works once the game's folder has a plain name."),
 		E("TR-329", "holds behaviour files of an earlier Nemesis run", "Mod Organizer's overwrite folder wins over every mod, so behaviour files an earlier Nemesis run left there would be the ones the game reads, not the new build. Nemesis did not start.",
 			"In Mod Organizer, open the overwrite folder (the last row of the mod list) and create a mod from it, or delete the behaviour files in it, then start again."),
+		E("TR-340", "is another mod, downloaded from Nexus", "The output mod of a step is a mod from Nexus with none of the tool's files in it. A run moves what its output mod holds into the backup, so that mod would be gone from the game.",
+			"Give the step an output mod of its own, one that is not there yet, in Settings > Steps > Output mod. When that mod really is the tool's old output under a downloaded mod's name, move its files into a new mod and name that one."),
 		E("TR-324", "have the same output mod", "Two steps are set to write into the same mod. A step moves what its output mod holds into the run's backup before it fills it, so the later one would put the earlier one's new output away.",
 			"Open Settings > Steps and give each of the two a separate output mod (a new setup names them \"<the tool's output> - <profile>\"), then start again."),
 		E("TR-312", "is not in this profile's mod list", "A mod this step names is not in this profile's mod list.",

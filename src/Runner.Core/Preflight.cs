@@ -211,6 +211,9 @@ public static class Preflight
 			outList.AddRange(ToolVersions.Check(a_setup, a_mo2, key, s));
 			rivalsOff ??= Duplicates.Off(a_setup, c.States, selected);
 			outList.AddRange(Duplicates.Check(a_setup, a_mo2, c.States, key, rivalsOff));
+			if (Duplicates.NotAnOutput(a_mo2, key, s) is { } another) {
+				outList.Add(another);
+			}
 			// the settings learned from the tool's own window: a tool updated since may have changed what they mean
 			if (ToolSettings.CanLearn(s) && ToolSettings.Load(a_setup, key) is { } l) {
 				// learned for a tool that has moved since (or a record edited by hand): said here, before the run, not at its step
@@ -270,6 +273,37 @@ public static class Duplicates
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 		}
 		return null;
+	}
+
+	// the tools whose output always holds something nobody else's mod does (PGPatcher's, Synthesis's and the behaviour engines' may not)
+	static readonly string[] Telling = ["dyndolod", "texgen", "treelodgen", "easylod", "landscapefixer", "grass", "xlodgen"];
+
+	// Another mod under the name of a step's output: a run moves all that is in it into its backup, and backups go after a few runs. One that came
+	// from Nexus is refused before anything moves ("DynDOLOD Resources SE" picked for DynDOLOD's output; a setup from elsewhere that names a mod
+	// of the player's), any other is said. An older output of the tool is told by what is in it, and one this program made by its mark
+	public static Issue? NotAnOutput(Mo2Instance a_mo2, string a_step, StepSettings a_s)
+	{
+		if (a_s.OutputMod is not { } mod || !Telling.Contains(a_step) || (a_step == "xlodgen" && !a_s.Bool(XLodGenStep.IntoModSetting, true))) {
+			return null;
+		}
+		var dir = a_mo2.ModDir(mod);
+		try {
+			if (!Directory.Exists(dir) || !Directory.EnumerateFileSystemEntries(dir).Any(e => !Path.GetFileName(e).Equals("meta.ini", StringComparison.OrdinalIgnoreCase)) || Holds(dir, a_step) != null ||
+			    (a_step == "xlodgen" && Directory.Exists(Path.Combine(dir, "meshes", "terrain")))) {
+				return null;
+			}
+			var meta = Path.Combine(dir, "meta.ini");
+			if (File.Exists(meta) && Profile.MadeByUs(Files.ReadSharedText(meta))) {
+				return null;
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// (what cannot be looked at is not judged)
+			return null;
+		}
+		var name = StepCatalog.Name(a_step);
+		return LodGuide.NexusPage(dir) is { } page
+			? new Issue(a_step, true, $"{name}'s output mod \"{mod}\" is another mod, downloaded from Nexus ({page}), and nothing in it was made by {name} - a run would move all of it into the backup")
+			: new Issue(a_step, false, $"{name}'s output mod \"{mod}\" holds files, and none that {name} makes - a run moves all of it into the backup and puts {name}'s output in its place");
 	}
 
 	// the mods the run itself switches off are no rivals: every output of the setup, every mod a step replaces, its LOD outputs -

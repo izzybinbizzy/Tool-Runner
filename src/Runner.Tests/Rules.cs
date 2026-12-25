@@ -2438,6 +2438,33 @@ public static partial class Program
 		}
 	}
 
+	// a step's output named like another mod: one from Nexus is never moved away for it, one of the player's own making is said, and an older output,
+	// this program's own and an empty mod are what they are
+	static void T_AnotherModIsNoOutput()
+	{
+		using var f = new FakeMo2();
+		foreach (var (mod, id, file) in new[] { ("DynDOLOD Resources SE", "52897", @"meshes\tree.nif"), ("My Tweaks", "0", @"textures\a.dds"), ("Old LOD", "52897", "DynDOLOD.esp"), ("Empty", "52897", ""), ("Ours", "0", @"textures\b.dds"),
+			("Terrain", "52897", @"meshes\terrain\Wyrmstooth\a.btr") }) {
+			f.Mod(mod);
+			File.WriteAllText(Path.Combine(f.Mods, mod, "meta.ini"), $"[General]\r\ngameName=SkyrimSE\r\nmodid={id}\r\n{(mod == "Ours" ? "comments=made by Tool Runner\r\n" : "")}");
+			if (file != "") {
+				Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(f.Mods, mod, file))!);
+				File.WriteAllText(Path.Combine(f.Mods, mod, file), "x");
+			}
+		}
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		string Says(string a_step, string a_mod, bool a_into = true) => Duplicates.NotAnOutput(mo2, a_step, new StepSettings(new JsonObject { ["output_mod"] = a_mod, ["into_mod"] = a_into })) is { } i ? (i.Blocking ? "stops" : "said") : "";
+		Equal("stops said  | | | ", $"{Says("dyndolod", "DynDOLOD Resources SE")} {Says("dyndolod", "My Tweaks")} {Says("dyndolod", "Old LOD")} |{Says("dyndolod", "Empty")} |{Says("dyndolod", "Ours")} |{Says("dyndolod", "Not there yet")} ", "DynDOLOD's");
+		Equal("stops||", $"{Says("xlodgen", "DynDOLOD Resources SE")}|{Says("xlodgen", "Terrain")}|{Says("xlodgen", "DynDOLOD Resources SE", false)}", "xLODGen's, terrain LOD of any world, and one that is not moved into it");
+		Equal("", Says("pgpatcher", "DynDOLOD Resources SE") + Says("synthesis", "My Tweaks"), "a tool whose output need not hold anything of its own is not judged");
+		// and a start says it, with its code, before anything is changed
+		f.WriteSetup(("texgen", new JsonObject { ["executable"] = "SKSE", ["output_mod"] = "DynDOLOD Resources SE", ["output_dir"] = f.Root }));
+		var found = Preflight.Whole(Setup.Load(f.SetupFile)).Single(i => i.Blocking && i.Text.Contains("DynDOLOD Resources SE", StringComparison.Ordinal));
+		Equal("TR-340", RunnerErrors.Find(found.Text)?.Code ?? "", found.Text);
+		var run = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Check(run.State != RunState.Finished && File.Exists(Path.Combine(f.Mods, "DynDOLOD Resources SE", @"meshes\tree.nif")), "nothing moved: " + run.Verdict);
+	}
+
 	// a run that passes midnight, and an undo days later in the same log: each line's day can be told
 	static void T_ALogSaysWhenAnotherDayBegins()
 	{
