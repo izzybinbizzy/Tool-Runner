@@ -225,7 +225,7 @@ public static class Cli
 	{
 		Console.WriteLine("Tool Runner - run | retry | check | preview | dryrun | status | catalog | lod | restore | undo | stop | stop-after | changes | import | bugreport | share | tools | addon-check | mcp");
 		foreach (var (command, takes) in Takes.Where(t => t.Value.Named.Length + t.Value.Switches.Length + t.Value.Words > 0)) {
-			var options = takes.Named.Select(n => $"{n} <{n[2..] switch { "only" or "from" or "until" or "step" => "step", "setup" => "name or file", "run" or "instance" => "folder", "name" => "name", _ => "file" }}>");
+			var options = takes.Named.Select(n => $"{n} <{n[2..] switch { "only" or "from" or "until" or "step" => "step", "setup" => "name or file", "run" or "instance" or "out" => "folder", "name" => "name", _ => "file" }}>");
 			Console.WriteLine($"  {command} {string.Join(" ", (takes.Words > 0 ? options.Append("<file>") : options).Concat(takes.Switches))}");
 		}
 		Console.WriteLine("  --json prints one JSON object. What each command does and the exit codes: https://github.com/izzybinbizzy/Tool-Runner/wiki");
