@@ -490,7 +490,6 @@ public static class SettingsPanel
 			} else {
 				ShowPages("");
 			}
-			StepPicked(a_vm);
 			scroller.ScrollToTop();
 			cats.ScrollIntoView(cats.SelectedItem);
 		};
@@ -859,6 +858,7 @@ public static class SettingsPanel
 				return;
 			}
 			shown = pick.SelectedIndex;
+			s_step = shown < 0 ? null : Setup.Str(steps[shown], "step");
 			// a search in force is applied again once the new step's fields are built (else they stay hidden under the old filter)
 			pick.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => {
 				if (find.Text.Trim() is { Length: > 0 } q) {
@@ -1037,10 +1037,11 @@ public static class SettingsPanel
 		};
 		stack.Children.Add(pick);
 		stack.Children.Add(stepHost);
-		if (a_vm.SelectedStep != null) {
-			pick.SelectedIndex = steps.FindIndex(s => Setup.Str(s, "step") == a_vm.SelectedStep.Key);
+		// (the step looked at before the settings were drawn again; with none yet the one selected in the main window, else the first one - the
+		// page stood empty under an empty box, saying nothing)
+		foreach (var key in new[] { s_step, a_vm.SelectedStep?.Key }.OfType<string>().Where(_ => pick.SelectedIndex < 0)) {
+			pick.SelectedIndex = steps.FindIndex(s => Setup.Str(s, "step") == key);
 		}
-		// (none selected in the main window: the first one - the page stood empty under an empty box, saying nothing)
 		if (pick.SelectedIndex < 0 && steps.Count > 0) {
 			pick.SelectedIndex = 0;
 		}
@@ -1246,9 +1247,13 @@ public static class SettingsPanel
 			}
 			a_vm.LoadSteps();
 			errors.Text = "";
+			s_back = (find.Text, scroller.VerticalOffset);
 			a_w.ShowPanel("settings", true);
 		};
-		undo.Click += (_, _) => a_w.ShowPanel("settings", true);
+		undo.Click += (_, _) => {
+			s_back = (find.Text, scroller.VerticalOffset);
+			a_w.ShowPanel("settings", true);
+		};
 		folders.Click += (_, _) => {
 			if (MainViewModel.OpenFolder(AppPaths.Data) is { } why) {
 				a_w.Say("The data folder did not open: " + why);
@@ -1319,7 +1324,13 @@ public static class SettingsPanel
 			host.Children.Add(p);
 		}
 		ShowPages("");
-		StepPicked(a_vm);
+		// (drawn again by its own Save or Undo: where the player was, and with what was searched for)
+		if (s_back is var (sought, down)) {
+			s_back = null;
+			find.Text = sought;
+			// (after the search has gone over the step's fields too)
+			scroller.Loaded += (_, _) => scroller.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => scroller.ScrollToVerticalOffset(down));
+		}
 		// History and Themes open from here (they are not on the main window): beside the search, so the list of pages has the
 		// whole left column and every page shows without scrolling
 		foreach (var (text, panel, keys) in new[] { ("History", "history", "Ctrl+H"), ("Themes", "themes", "Ctrl+T") }) {
@@ -1370,6 +1381,9 @@ public static class SettingsPanel
 	static TextBox? s_find;
 	// the page last looked at (kept while the program runs, so Save and Undo come back to it)
 	static int s_page;
+	// the step last looked at while the window is open, and what a drawing made by Save or Undo goes back to: the word searched for and how far down
+	static string? s_step;
+	static (string Find, double Down)? s_back;
 
 	static ListBox? s_cats;
 	static List<string> s_catNames = [];
@@ -1430,19 +1444,12 @@ public static class SettingsPanel
 		s_errors = null;
 		s_pick = null;
 		s_steps = null;
+		s_step = null;
 	}
 
 	// the drawing's step picker on the Steps page and the steps it lists
 	static ComboBox? s_pick;
 	static List<JsonObject>? s_steps;
-
-	// The Steps page never stands empty: with no step picked on it yet, the one picked in the main window, else the first
-	static void StepPicked(MainViewModel a_vm)
-	{
-		if (s_page == s_catNames.IndexOf("Steps") && s_pick is { SelectedIndex: < 0, Items.Count: > 0 } pick && s_steps is { } steps) {
-			pick.SelectedIndex = Math.Max(0, steps.FindIndex(s => Setup.Str(s, "step") == a_vm.SelectedStep?.Key));
-		}
-	}
 
 	// The Steps page with a_key's settings open (a step double-clicked in the main window). False when this
 	// drawing has no such step, or the step open now has a value that does not read (it stays, to be fixed first)
@@ -1738,6 +1745,9 @@ public static class SettingsPanel
 		FrameworkElement edit;
 		var cur = a_obj[a_key];
 		var kind = cur?.GetValueKind() ?? a_kind;
+		// A setting with a default of the step's own that is emptied leaves the setup: kept as an empty one it did the same in a run, and its
+		// line no longer said what the default is. (One that stood there empty stays as it stands)
+		bool Emptied(TextBox a_box) => a_box.Text.Trim() == "" && (cur == null || (a_step != null && cur.ToString() is not ("" or "[]") && Offered(a_step, a_obj).Any(k => k.Key == a_key)));
 		// (a switch not in the setup yet is written as it shows, so what it showed is what it held)
 		var shownAs = Shown(a_obj, a_key, kind is JsonValueKind.True or JsonValueKind.False ? JsonValue.Create(cur?.GetValue<bool>() ?? a_onUnlessSet) : cur, a_label, a_step,
 			kind is not (JsonValueKind.True or JsonValueKind.False) && !(a_step != null && OneOf.ContainsKey(a_key)));
@@ -1784,7 +1794,7 @@ public static class SettingsPanel
 			a_apply.Add(() => {
 				// (a list the setup did not hold, left empty, is not written into it as an empty one - and one an earlier press
 				// of Save had put in, from what was typed then, comes out again)
-				if (cur == null && t.Text.Trim() == "") {
+				if (Emptied(t)) {
 					a_obj.Remove(a_key);
 					return null;
 				}
@@ -1820,7 +1830,7 @@ public static class SettingsPanel
 				}
 				// (a setting the setup did not hold, left empty, stays out of it - and one an earlier press of Save had put in, from
 				// what was typed then, comes out again)
-				if (t.Text == "" && cur == null) {
+				if (Emptied(t)) {
 					a_obj.Remove(a_key);
 					return null;
 				}

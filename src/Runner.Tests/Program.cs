@@ -76,6 +76,9 @@ public static partial class Program
 		if (a_args is ["--snapshot", _, ..]) {
 			return LookOver(a_args);
 		}
+		if (a_args is ["-walk"]) {
+			return Walk();
+		}
 		if (a_args is ["-upgrade", var oldTests]) {
 			return Upgrade(oldTests);
 		}
