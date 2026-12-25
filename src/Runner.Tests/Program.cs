@@ -61,6 +61,9 @@ public static partial class Program
 		if (Path.GetFileName(Environment.ProcessPath) == "Nemesis Unlimited Behavior Engine.exe") {
 			return FakeNemesis();
 		}
+		if (Path.GetFileName(Environment.ProcessPath) == "FasterNGIO.exe") {
+			return FakeFasterNgio(a_args);
+		}
 		if (Path.GetFileName(Environment.ProcessPath) == "SkyrimSE.exe") {
 			return StandInGame();
 		}

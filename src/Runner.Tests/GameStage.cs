@@ -143,4 +143,65 @@ public static partial class Program
 		Check(!Directory.Exists(Path.Combine(f.Overwrite, "Grass")), "nor a cache in the overwrite");
 		Equal(0, Procs.Pids("SkyrimSE.exe").Count, "the game is closed");
 	}
+
+	// FasterNGIO as a run starts it: a program of the command line, inside the small command file. (Handed "/c <file>" it stands in for the command
+	// processor Mod Organizer starts, and carries the file out)
+	static int FakeFasterNgio(string[] a_args)
+	{
+		if (a_args.Length > 1 && a_args[0] == "/c") {
+			using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c \"" + a_args[1] + "\"") { UseShellExecute = false, CreateNoWindow = true })!;
+			p.WaitForExit();
+			return 0;
+		}
+		var lines = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "ngio.txt"));
+		Console.WriteLine("FasterNGIO " + string.Join(" ", a_args));
+		Console.WriteLine("exit code 7 of a worker of its own");
+		for (var i = 0; i < int.Parse(lines[1], System.Globalization.CultureInfo.InvariantCulture); ++i) {
+			Directory.CreateDirectory(lines[0]);
+			File.WriteAllText(Path.Combine(lines[0], $"Tamriel.{i}.cgid"), "grass");
+			Thread.Sleep(5);
+		}
+		Console.WriteLine("warning: a mesh was passed over");
+		Console.Write("done");
+		return int.Parse(lines[2], System.Globalization.CultureInfo.InvariantCulture);
+	}
+
+	// the grass cache by FasterNGIO, through its command file: what it prints is kept, its own end code is the one that counts, its files go into the
+	// output mod - and a failure or an empty cache leaves the old one
+	static void T_TheGrassCacheIsBuiltByFasterNgio()
+	{
+		using var stage = new ToolStage("FasterNGIO.exe");
+		using var f = new FakeMo2();
+		f.WriteSetup(("grass", new JsonObject { ["output_mod"] = "Output A", ["fasterngio_exe"] = stage.Exe, ["fasterngio_args"] = "--world Tamriel --note \"100% ä\"" }));
+		stage.Listed(f, "FasterNGIO", "");
+		var grass = Path.Combine(f.Overwrite, "grass");
+		Directory.CreateDirectory(grass);
+		File.WriteAllText(Path.Combine(grass, "old.cgid"), "old");
+		// (no blank in its path, as ProgramData has none)
+		var work = Path.Combine(Path.GetPathRoot(AppContext.BaseDirectory)!, OnWine() ? "tmp" : "", "ToolRunnerTests-" + Guid.NewGuid().ToString("N")[..8]);
+		string? Step(int a_files, int a_exit)
+		{
+			File.WriteAllLines(Path.Combine(stage.Folder, "ngio.txt"), [grass, a_files.ToString(System.Globalization.CultureInfo.InvariantCulture), a_exit.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+			Brand.WorkRootForTests = work;
+			try {
+				return stage.Run(f, new GrassStep());
+			} finally {
+				Brand.WorkRootForTests = null;
+				Directory.Delete(work, true);
+			}
+		}
+		var made = Path.Combine(f.Mods, "Output A", "grass");
+		var why = Step(120, 0);
+		var log = LastStepLog(f);
+		Check(why == null, $"built: {why}\n{log}");
+		Equal(120, Directory.GetFiles(made, "*.cgid").Length, "its files, and not the old one that lay in the overwrite");
+		Check(log.Contains("| FasterNGIO --world Tamriel --note 100% ä", StringComparison.Ordinal) || log.Contains("warning: a mesh was passed over", StringComparison.Ordinal), "what it said is in the log: " + log);
+		Check(!Directory.Exists(grass), "nothing left in the overwrite");
+		why = Step(130, 3);
+		Check(why?.Contains("ended with exit code", StringComparison.Ordinal) == true, "its failure is told: " + why);
+		Equal(120, Directory.GetFiles(made, "*.cgid").Length, "and the cache from before stands");
+		why = Step(4, 0);
+		Check(why?.Contains("looks empty (4 files)", StringComparison.Ordinal) == true, "a cache that is none is told: " + why);
+		Equal(120, Directory.GetFiles(made, "*.cgid").Length, "and the cache from before stands");
+	}
 }

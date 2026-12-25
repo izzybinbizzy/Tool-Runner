@@ -25,10 +25,16 @@ public static class Brand
 	public static string WorkRoot
 	{
 		get {
+			if (WorkRootForTests is { } own) {
+				return own;
+			}
 			var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), Compact);
 			return Files.IsSomeoneElses(root) ? root + "-" + Files.UserNumber : root;
 		}
 	}
+
+	// (the offline tests give a folder of their own: a real run's is never touched)
+	public static string? WorkRootForTests { get; set; }
 
 	public static IEnumerable<string> OldWorkRoots => OldCompact.Select(n => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), n));
 
