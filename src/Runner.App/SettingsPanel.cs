@@ -270,7 +270,7 @@ public static class SettingsPanel
 		var open = new Button { Content = "Open the backups folder", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 0, 6) };
 		open.Click += (_, _) => {
 			if (MainViewModel.OpenFolder(setup.BackupDir) is { } why) {
-				a_w.Say("The backups folder did not open: " + why);
+				a_w.Say(WindowWords.Format("The folder did not open: {0}", why));
 			}
 		};
 		static string Gb(long a_b) => a_b >= 1L << 30 ? $"{a_b / (double)(1L << 30):0.0} GB" : $"{a_b / (double)(1L << 20):0} MB";
@@ -304,10 +304,10 @@ public static class SettingsPanel
 					using var hold = Runner.HoldIfFree();
 					return hold == null ? null : Runner.PruneBackupsOf(setup, AppPaths.Runs, null, keep, RunLog.Null);
 				});
-				a_vm.Say(removed == null ? "Not removed: a run or a put-back is going - try again when it is done." : $"{removed.Count} old backup(s) removed.", removed == null ? "bad" : "good");
+				a_vm.Say(removed == null ? WindowWords.Word("Not removed: a run or a put-back is going - try again when it is done.") : WindowWords.F($"{removed.Count} old backup(s) removed."), removed == null ? "bad" : "good");
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 				// a backup folder that went away or locked part way: said, and the button can be pressed again
-				a_vm.Say("The old backups could not all be looked at: " + e.Message, "bad");
+				a_vm.Say(WindowWords.Format("The old backups could not all be looked at: {0}", e.Message), "bad");
 			} finally {
 				tidy.IsEnabled = true;
 			}
@@ -331,7 +331,7 @@ public static class SettingsPanel
 	static void Opened(MainWindow a_w, string a_url)
 	{
 		if (MainViewModel.OpenPage(a_url) is { } why) {
-			a_w.Say("The page did not open: " + why);
+			a_w.Say(WindowWords.Format("The page did not open: {0}", why));
 		}
 	}
 
@@ -384,14 +384,14 @@ public static class SettingsPanel
 				return Setup.WriteKeepingACopy(a_setup.File, copy.Text, copies);
 			}).ConfigureAwait(true);
 			if (why != null) {
-				a_vm.Say("The copy could not be brought back: " + why, "bad");
+				a_vm.Say(WindowWords.Format("The copy could not be brought back: {0}", why), "bad");
 				back.IsEnabled = true;
 				return;
 			}
 			a_vm.LoadSetups(a_setup.File);
 			a_vm.LoadSteps();
 			a_w.ShowPanel("settings", true, true);
-			a_vm.Say($"The setup is the copy of {copy.At.ToString("MMM d HH:mm", InvariantCulture)} again. Look through its settings, then press Check (F5).", "good");
+			a_vm.Say(WindowWords.F($"The setup is the copy of {copy.At.ToString("MMM d HH:mm", System.Globalization.CultureInfo.CurrentCulture)} again. Look through its settings, then press Check (F5)."), "good");
 		};
 		a_stack.Children.Add(back);
 		Line(WindowWords.Word("A copy is kept at every save. The damaged file is kept with the copies."), "MutedText");
@@ -512,13 +512,13 @@ public static class SettingsPanel
 			// These settings stay open when another setup is picked over what was typed: the button then stood under one
 			// setup's name and wrote a copy of the other. Only the setup these settings were opened for is shared from here
 			if (!MainViewModel.StillShown(openedFor, current.File)) {
-				a_vm.Say($"Not shared: these are the settings of \"{openedName}\", and \"{current.Name}\" is picked in the main window now. Pick \"{openedName}\" again to share it.", "bad");
+				a_vm.Say(WindowWords.F($"Not shared: these are the settings of \"{openedName}\", and \"{current.Name}\" is picked in the main window now. Pick the first one again to share it."), "bad");
 				return;
 			}
 			// (it writes into the data folder: never while that folder is being moved, and one at a time - a Settings drawn
 			// again while one writes has a Share button of its own)
 			if (a_vm.MovingData) {
-				a_vm.Say(a_vm.WhyNotWriting("shared")!, "bad");
+				a_vm.Say(a_vm.WhyNotWriting(WindowWords.Word("Not shared"))!, "bad");
 				return;
 			}
 			if (a_vm.SharingSetup) {
@@ -536,10 +536,10 @@ public static class SettingsPanel
 				if (Ask.Show(a_w, "Shared copy made", WindowWords.F($"It is ready: {Path.GetFileName(file)}") + "\n\n" + WindowWords.Word("What the other player sets themselves:") + "\n" +
 				    (gone.Count == 0 ? WindowWords.Word("nothing") : string.Join("\n", gone.Select(g => "- " + g))) + "\n\n" + WindowWords.Word("It is brought in with New setup > Import a setup file."),
 				    "Show the file", "Close") && MainViewModel.ShowFile(file) is { } notShown) {
-					a_vm.Say($"The shared copy is made, and its folder did not open ({notShown}): {file}", "warn");
+					a_vm.Say(WindowWords.F($"It is made, and its folder did not open ({notShown}): {file}"), "warn");
 				}
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException) {
-				a_vm.Say("The shared copy could not be made: " + e.Message, "bad");
+				a_vm.Say(WindowWords.Format("The copy could not be made: {0}", e.Message), "bad");
 			} finally {
 				share.IsEnabled = true;
 				a_vm.SharingSetup = false;
@@ -602,7 +602,7 @@ public static class SettingsPanel
 					WindowWords.Pick(picked);
 					languageNote.Text = WindowWords.Word("It applies the next time this program starts.");
 				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-					a_vm.Say("The language could not be kept: " + e.Message, "bad");
+					a_vm.Say(WindowWords.Format("The language could not be kept: {0}", e.Message), "bad");
 				}
 			}
 		};
@@ -610,9 +610,9 @@ public static class SettingsPanel
 		makeLanguage.Click += (_, _) => {
 			try {
 				var file = WindowWords.WriteTemplate(a_w);
-				a_vm.Say("Made: " + file + (MainViewModel.OpenFolder(WindowWords.Folder) is { } why ? " (its folder did not open: " + why + ")" : ""), "good");
+				a_vm.Say(MainViewModel.OpenFolder(WindowWords.Folder) is { } why ? WindowWords.F($"It is made, and its folder did not open ({why}): {file}") : WindowWords.F($"Made: {file}"), "good");
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) {
-				a_vm.Say("The language file could not be made: " + e.Message, "bad");
+				a_vm.Say(WindowWords.Format("The language file could not be made: {0}", e.Message), "bad");
 			}
 		};
 		stack.Children.Add(languageNote);
@@ -697,7 +697,7 @@ public static class SettingsPanel
 								return;
 							}
 							if (AddOns.OutputTaken(mo2, current, addOn) is { } taken) {
-								a_vm.Say($"{addOn.Name} would write into the mod {taken}, and a run replaces what its output holds. Rename that mod to use this add-on.", "bad");
+								a_vm.Say(WindowWords.F($"{addOn.Name} would write into the mod {taken}, and a run replaces what its output holds. Rename that mod to use this add-on."), "bad");
 								return;
 							}
 							if (Setup.Bool(current.Root, AddOns.NoAskSetting) != true && !Ask.Show(a_w, "Add this add-on?", addOn.Says, "Allow it", "Not now")) {
@@ -705,7 +705,7 @@ public static class SettingsPanel
 							}
 							// the box can stay open while a run starts: a run's plan is what its preview showed
 							if (await a_vm.RunUsesSetup()) {
-								a_vm.Say("A run is using this setup: add it when the run is done.", "warn");
+								a_vm.Say(MainViewModel.InUseText(WindowWords.Word("Not added")), "warn");
 								return;
 							}
 							// (the setup shown may be another one by now: this add-on is this setup's; and a field typed meanwhile, or
@@ -717,13 +717,13 @@ public static class SettingsPanel
 								a_vm.Say("Save or undo the changes first.", "warn");
 								return;
 							}
-							if (a_vm.WhyNotWriting("added") is { } notNow) {
+							if (a_vm.WhyNotWriting(WindowWords.Word("Not added")) is { } notNow) {
 								a_vm.Say(notNow, "warn");
 								return;
 							}
 							if (current.ChangedOutside()) {
 								a_vm.LoadSetups(current.File);
-								a_vm.Say("Not added: " + Setup.ChangedOutsideText + ".", "warn");
+								a_vm.Say(WindowWords.Format("Not added: {0}", Setup.ChangedOutsideText), "warn");
 								return;
 							}
 							// (allowed right here: a setup whose programs were the player's own stays theirs, and is not asked about again)
@@ -740,7 +740,7 @@ public static class SettingsPanel
 								foreach (var (k, v) in before.ToList()) {
 									current.Root[k] = v?.DeepClone();
 								}
-								a_vm.Say("Not added: the setup could not be saved: " + e.Message, "bad");
+								a_vm.Say(WindowWords.Format("Not added: {0}", e.Message), "bad");
 								return;
 							}
 							if (known) {
@@ -763,7 +763,7 @@ public static class SettingsPanel
 				// (built after the window loaded: into its language like the rest of it)
 				WindowWords.Tree(addOnRows);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException) {
-				a_vm.Say("The add-ons could not be looked for: " + e.Message, "bad");
+				a_vm.Say(WindowWords.Format("The add-ons could not be looked for: {0}", e.Message), "bad");
 			} finally {
 				lookAddOns.IsEnabled = true;
 			}
@@ -776,9 +776,9 @@ public static class SettingsPanel
 			try {
 				var parent = Path.GetDirectoryName(d.FileName);
 				var problems = AddOns.Problems(Files.ReadSharedText(d.FileName), AddOns.IsFolderInMod(Path.GetFileName(parent)) ? Path.GetDirectoryName(parent) : null);
-				a_vm.Say(problems.Count == 0 ? "That add-on file is right." : string.Join(" ", problems.Select(p => p + ".")), problems.Count == 0 ? "good" : "bad");
+				a_vm.Say(problems.Count == 0 ? WindowWords.Word("That add-on file is right.") : string.Join(" ", problems.Select(p => p + ".")), problems.Count == 0 ? "good" : "bad");
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-				a_vm.Say("That file could not be read: " + e.Message, "bad");
+				a_vm.Say(WindowWords.Format("That file could not be read: {0}", e.Message), "bad");
 			}
 		};
 		stack.Children.Add(addOnNote);
@@ -808,7 +808,7 @@ public static class SettingsPanel
 					menuNote.Text = WindowWords.Word("Added. It shows the next time Mod Organizer starts.");
 					addMenu.IsEnabled = false;
 				} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) {
-					a_vm.Say("The entry could not be added: " + e.Message, "bad");
+					a_vm.Say(WindowWords.Format("The entry could not be added: {0}", e.Message), "bad");
 				}
 			};
 			_ = Task.Run(() => {
@@ -825,7 +825,7 @@ public static class SettingsPanel
 						System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e);
 					}
 					addMenu.Visibility = Visibility.Collapsed;
-					a_vm.Say("Mod Organizer could not be read for its plugins: " + e.Message, "warn");
+					a_vm.Say(WindowWords.Format("Mod Organizer could not be read: {0}", e.Message), "warn");
 					return;
 				}
 				var (there, current) = t.Result;
@@ -1095,7 +1095,7 @@ public static class SettingsPanel
 				Clipboard.SetText(Mcp.ClientConfig(AppPaths.StartedBy));
 				aiNote.Text = WindowWords.Word("Copied: paste it into the AI app's MCP settings, then start the app again.");
 			} catch (System.Runtime.InteropServices.ExternalException e) {
-				a_vm.Say("The settings could not be copied: " + e.Message, "bad");
+				a_vm.Say(WindowWords.Format("The settings could not be copied: {0}", e.Message), "bad");
 			}
 		};
 		stack.Children.Add(aiCopy);
@@ -1256,7 +1256,7 @@ public static class SettingsPanel
 		};
 		folders.Click += (_, _) => {
 			if (MainViewModel.OpenFolder(AppPaths.Data) is { } why) {
-				a_w.Say("The data folder did not open: " + why);
+				a_w.Say(WindowWords.Format("The folder did not open: {0}", why));
 			}
 		};
 		// a clean removal of everything the program keeps (to the Recycle Bin, never erased)

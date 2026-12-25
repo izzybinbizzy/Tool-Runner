@@ -33,14 +33,14 @@ public partial class MainWindow
 		// that setup's step is not the one double-clicked
 		if (_panels.ContainsKey("settings") && SettingsPanel.HasChanges && !SettingsPanel.IsFor(_vm.Setup)) {
 			ShowPanel("settings");
-			_vm.Say($"Settings shows another setup's changes, not saved yet - save them or undo them, then open {a_row.Name}'s settings again.", "warn");
+			_vm.Say(WindowWords.F($"Settings shows another setup's changes, not saved yet - save them or undo them, then open {a_row.Name}'s settings again."), "warn");
 			return;
 		}
 		ShowPanel("settings");
 		if (_vm.Renaming) {
-			_vm.Say($"The setup is being renamed - open {a_row.Name}'s settings again when that is done.", "warn");
+			_vm.Say(_vm.WhyNotWriting(WindowWords.Word("Not changed"))!, "warn");
 		} else if (!SettingsPanel.ShowStep(a_row.Key)) {
-			_vm.Say($"{a_row.Name}'s settings could not be shown: the step open in Settings has a value to fix first.", "warn");
+			_vm.Say(WindowWords.F($"{a_row.Name}'s settings could not be shown: the step open in Settings has a value to fix first."), "warn");
 		}
 	}
 
@@ -51,20 +51,20 @@ public partial class MainWindow
 		}
 		var mod = setup.Steps.FirstOrDefault(s => s.Key == row.Key) is { } entry ? new StepSettings(entry.Settings).OutputMod : null;
 		if (string.IsNullOrWhiteSpace(mod)) {
-			_vm.Say($"{row.Name} makes no output mod.", "warn");
+			_vm.Say(WindowWords.F($"{row.Name} makes no output mod."), "warn");
 			return;
 		}
 		try {
 			var dir = await Task.Run(() => Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance).ModDir(mod)).ConfigureAwait(true);
 			if (!Directory.Exists(dir)) {
-				_vm.Say($"{row.Name}'s output \"{mod}\" is not there yet - its first run makes it.", "warn");
+				_vm.Say(WindowWords.F($"{row.Name}'s output \"{mod}\" is not there yet - its first run makes it."), "warn");
 				return;
 			}
 			if (MainViewModel.OpenFolder(dir) is { } why) {
-				_vm.Say($"{row.Name}'s output folder did not open: {why}", "warn");
+				_vm.Say(WindowWords.Format("The folder did not open: {0}", why), "warn");
 			}
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException) {
-			_vm.Say("Mod Organizer could not be read: " + e.Message, "bad");
+			_vm.Say(WindowWords.Format("Mod Organizer could not be read: {0}", e.Message), "bad");
 		}
 	}
 
@@ -74,11 +74,11 @@ public partial class MainWindow
 			return;
 		}
 		if (SettingsPanel.HelpPage(row.Key) is not { } help) {
-			_vm.Say($"No page is known for {row.Name}'s tool.", "warn");
+			_vm.Say(WindowWords.F($"No page is known for {row.Name}'s tool."), "warn");
 			return;
 		}
 		if (MainViewModel.OpenPage(help.Url) is { } why) {
-			_vm.Say($"{help.What} did not open: {why}", "bad");
+			_vm.Say(WindowWords.Format("The page did not open: {0}", why), "bad");
 		}
 	}
 
@@ -92,11 +92,11 @@ public partial class MainWindow
 			return;
 		}
 		if (_vm.IsRunning) {
-			_vm.Say("A run is going - copy the setup when it has ended.", "bad");
+			_vm.Say("A run is going - try again when it has ended.", "bad");
 			return;
 		}
 		if (_vm.MovingData) {
-			_vm.Say(_vm.WhyNotWriting("copied")!, "bad");
+			_vm.Say(_vm.WhyNotWriting(WindowWords.Word("Not copied"))!, "bad");
 			return;
 		}
 		// the name offered first is looked for on the disk too (a free "(copy n)"): on a worker, as every check of the name is
@@ -105,7 +105,7 @@ public partial class MainWindow
 		try {
 			offered = await Task.Run(() => SetupFiles.FreeCopyName(item.File));
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) {
-			_vm.Say("The copy could not be made: " + e.Message, "bad");
+			_vm.Say(WindowWords.Format("The copy could not be made: {0}", e.Message), "bad");
 			return;
 		} finally {
 			_copying = false;
@@ -117,7 +117,7 @@ public partial class MainWindow
 		}
 		// (a data move may have begun while the name was typed: the copy never runs beside it)
 		if (_vm.MovingData) {
-			_vm.Say(_vm.WhyNotWriting("copied")!, "bad");
+			_vm.Say(_vm.WhyNotWriting(WindowWords.Word("Not copied"))!, "bad");
 			return;
 		}
 		_copying = true;
@@ -132,9 +132,9 @@ public partial class MainWindow
 				UiState.Set(MainViewModel.StartsAllowedKey(made), allowed);
 			}
 			_vm.LoadSetups(made);
-			_vm.Say($"\"{name.Trim()}\" made: a copy of \"{item.Name}\". It has no runs yet.", "good");
+			_vm.Say(WindowWords.F($"\"{name.Trim()}\" made: a copy of \"{item.Name}\". It has no runs yet."), "good");
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or System.Text.Json.JsonException) {
-			_vm.Say("The copy could not be made: " + e.Message, "bad");
+			_vm.Say(WindowWords.Format("The copy could not be made: {0}", e.Message), "bad");
 		} finally {
 			_copying = false;
 			_vm.CopyingSetup = false;
@@ -149,11 +149,11 @@ public partial class MainWindow
 			return;
 		}
 		if (StillGoing() || _vm.IsRunning) {
-			_vm.Say("A run is going - rename the setup when it has ended.", "bad");
+			_vm.Say("A run is going - try again when it has ended.", "bad");
 			return;
 		}
 		if (_vm.MovingData) {
-			_vm.Say(_vm.WhyNotWriting("renamed")!, "bad");
+			_vm.Say(_vm.WhyNotWriting(WindowWords.Word("Not renamed"))!, "bad");
 			return;
 		}
 		// Settings stands open on the setup's old file: its Save would write there - it closes first, asked about what is typed
@@ -192,11 +192,11 @@ public partial class MainWindow
 				UiState.Set(MainViewModel.StartsAllowedKey(item.File), "");
 			}
 			_vm.LoadSetups(done.File);
-			_vm.Say(done.NotRepointed.Count == 0 ? $"Renamed to \"{name.Trim()}\"." :
-				$"Renamed to \"{name.Trim()}\". {done.NotRepointed.Count} run record(s) could not be written and show under no setup in History.", done.NotRepointed.Count == 0 ? "good" : "warn");
+			_vm.Say(WindowWords.F($"Renamed to \"{name.Trim()}\".") + (done.NotRepointed.Count == 0 ? "" :
+				" " + WindowWords.F($"{done.NotRepointed.Count} run record(s) could not be written and show under no setup in History.")), done.NotRepointed.Count == 0 ? "good" : "warn");
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or InvalidDataException or System.Text.Json.JsonException) {
 			_vm.LoadSetups(File.Exists(item.File) ? item.File : null);
-			_vm.Say("The setup was not renamed: " + e.Message, "bad");
+			_vm.Say(WindowWords.Format("The setup was not renamed: {0}", e.Message), "bad");
 		} finally {
 			_vm.Renaming = false;
 			_renaming = false;

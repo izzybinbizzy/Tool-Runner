@@ -381,7 +381,7 @@ public partial class MainWindow : Window
 			return;
 		}
 		if (!_vm.SelectFor(a_mo2Exe, a_base, a_profile)) {
-			_vm.Say($"No setup for the profile {a_profile} yet: press New setup.", "warn");
+			_vm.Say(WindowWords.F($"No setup for the profile {a_profile} yet: press New setup."), "warn");
 		}
 	}
 
@@ -552,15 +552,15 @@ public partial class MainWindow : Window
 			return;
 		}
 		if (!a_row.On) {
-			_vm.Say($"{a_row.Name} is switched off in this setup - tick it first.", "bad");
+			_vm.Say(WindowWords.F($"{a_row.Name} is switched off in this setup - tick it first."), "bad");
 			return;
 		}
 		if (a_row.LeftOut) {
-			_vm.Say($"{a_row.Name} is left out for a new game - untick \"New game\" to run it.", "bad");
+			_vm.Say(WindowWords.F($"{a_row.Name} is left out for a new game - untick \"New game\" first."), "bad");
 			return;
 		}
 		if (a_row.UsesOld) {
-			_vm.Say($"{a_row.Name} uses its old output in this setup, so it does not run - press \"Build it again\" under the steps first.", "bad");
+			_vm.Say(WindowWords.F($"{a_row.Name} uses its old output in this setup, so it does not run - press \"Build it again\" under the steps first."), "bad");
 			return;
 		}
 		_ = _vm.StartWith(a_how == "only" ? a_row.Key : null, a_how == "from" ? a_row.Key : null, a_how == "until" ? a_row.Key : null);
@@ -580,7 +580,7 @@ public partial class MainWindow : Window
 			return;
 		}
 		if (_vm.IsRunning) {
-			_vm.Say("A run is going - choose this when it has ended.", "bad");
+			_vm.Say("A run is going - try again when it has ended.", "bad");
 			return;
 		}
 		if (row.UsesOld) {
@@ -588,7 +588,7 @@ public partial class MainWindow : Window
 			return;
 		}
 		if (!row.On || row.LeftOut) {
-			_vm.Say(row.LeftOut ? $"{row.Name} is left out for a new game, so there is nothing of it to use." : $"{row.Name} is switched off in this setup - tick it first.", "bad");
+			_vm.Say(row.LeftOut ? WindowWords.F($"{row.Name} is left out for a new game - untick \"New game\" first.") : WindowWords.F($"{row.Name} is switched off in this setup - tick it first."), "bad");
 			return;
 		}
 		_oldAsked = true;
@@ -596,7 +596,7 @@ public partial class MainWindow : Window
 			var (look, whyNot) = await _vm.OldOutputOf(row);
 			// (the look ran away from the window's thread: the setup it was made for may no longer be the one shown)
 			if (!_vm.Steps.Contains(row)) {
-				_vm.Say("Another setup was picked meanwhile - select the step again.", "warn");
+				_vm.Say("Not changed: another setup was picked meanwhile - select the step again.", "warn");
 			} else if (look == null) {
 				Ask.Tell(this, "No old output to use", whyNot ?? "", "OK");
 			} else if (!look.Usable) {
@@ -605,7 +605,7 @@ public partial class MainWindow : Window
 				await _vm.SetUseOld(row, true);
 			}
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException) {
-			_vm.Say("The old output could not be looked at: " + e.Message, "bad");
+			_vm.Say(WindowWords.Format("The old output could not be looked at: {0}", e.Message), "bad");
 		} finally {
 			_oldAsked = false;
 		}
@@ -1268,14 +1268,14 @@ public partial class MainWindow : Window
 				    WindowWords.Word("To report the bug: open an issue on the program's GitHub page, say what happened and what was expected, and attach this zip."),
 				    "Show the zip and open the issue page", "Close")) {
 					if (MainViewModel.ShowFile(zip) is { } notShown) {
-						_vm.Say($"The bug report is made, and its folder did not open ({notShown}): {zip}", "warn");
+						_vm.Say(WindowWords.F($"It is made, and its folder did not open ({notShown}): {zip}"), "warn");
 					}
 					if (MainViewModel.OpenPage(BugReport.Issues) is { } why) {
-						_vm.Say("The issue page did not open: " + why, "bad");
+						_vm.Say(WindowWords.Format("The page did not open: {0}", why), "bad");
 					}
 				}
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or System.ComponentModel.Win32Exception) {
-				_vm.Say("The bug report could not be made: " + e.Message, "bad");
+				_vm.Say(WindowWords.Format("The bug report could not be made: {0}", e.Message), "bad");
 			} finally {
 				report.IsEnabled = true;
 			}
@@ -1296,11 +1296,11 @@ public partial class MainWindow : Window
 				try {
 					// it reads every run record: off the window's thread
 					if (await Task.Run(() => RunUndo.WhyNot(Journal.Load(row.Folder), Engine.Runs())).ConfigureAwait(true) is { } why) {
-						_vm.Say("It cannot be undone: " + why + ".", "bad");
+						_vm.Say(WindowWords.Format("The run could not be undone: {0}", why), "bad");
 						return;
 					}
 				} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or System.Text.Json.JsonException) {
-					_vm.Say("It cannot be undone: " + e.Message, "bad");
+					_vm.Say(WindowWords.Format("The run could not be undone: {0}", e.Message), "bad");
 					return;
 				}
 				if (!Ask.Show(Over("history"), "Undo this run?", WindowWords.Word("Each output goes back to what it was before this run, and the mod and plugin lists too. Mod Organizer closes for it. Mods ticked, unticked or installed since stay as they are; a change of order goes back with the lists. This run's outputs stay in its backup."), "Undo the run", "Keep it")) {
@@ -1343,7 +1343,7 @@ public partial class MainWindow : Window
 			if (list.SelectedItem is not HistoryRow r) {
 				_vm.Say("Pick a run first.", "warn");
 			} else if (MainViewModel.OpenFolder(r.Folder) is { } why) {
-				_vm.Say("This run's folder did not open: " + why, "warn");
+				_vm.Say(WindowWords.Format("The folder did not open: {0}", why), "warn");
 			}
 		};
 		if (_vm.History.Count == 0) {
@@ -1411,7 +1411,7 @@ public partial class MainWindow : Window
 			var tools = await Task.Run(() => ToolSettings.ToSetUp(asItIs));
 			ToolsDialog.Run(this, _vm, asItIs, tools, false);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) {
-			_vm.Say("This setup's tools could not be read: " + e.Message, "bad");
+			_vm.Say(WindowWords.Format("This setup's tools could not be read: {0}", e.Message), "bad");
 		} finally {
 			_toolsAsked = false;
 		}
@@ -1486,7 +1486,7 @@ public partial class MainWindow : Window
 			found = await Task.Run(() => MainViewModel.FindFor(setups, exe, Mo2Instance.Load(exe, instance).BaseDir, picked));
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException) {
 			if (Still()) {
-				_vm.Say("Mod Organizer could not be read: " + e.Message, "bad");
+				_vm.Say(WindowWords.Format("Mod Organizer could not be read: {0}", e.Message), "bad");
 				_vm.ShowSetupProfile();
 			}
 			RunOvertook();
@@ -1512,11 +1512,11 @@ public partial class MainWindow : Window
 	void MakeSetup((string Exe, string? Instance, string Profile)? a_for)
 	{
 		if (_vm.IsRunning) {
-			_vm.Say("A run is going - make the setup when it has ended.", "bad");
+			_vm.Say("A run is going - try again when it has ended.", "bad");
 			return;
 		}
 		if (_vm.MovingData) {
-			_vm.Say(_vm.WhyNotWriting("made")!, "bad");
+			_vm.Say(_vm.WhyNotWriting(WindowWords.Word("Not made"))!, "bad");
 			return;
 		}
 		var made = NewSetupDialog.Run(this, out var imported, a_for);
@@ -1531,8 +1531,8 @@ public partial class MainWindow : Window
 				_vm.Say("Setup made. Press Check (F5) to see that every tool is found, then Start.", "good");
 			} else {
 				// what the file brought along that starts something was taken out: said once, with what the player sets now
-				_vm.Say(_vm.Setup?.Mo2Exe is { Length: > 0 } ? "Setup imported. Press Check (F5): it names what a step still needs on this PC." :
-					"Setup imported. Set Mod Organizer and the profile in Settings, then press Check (F5): it names what else a step needs.", "good");
+				_vm.Say(_vm.Setup?.Mo2Exe is { Length: > 0 } ? WindowWords.Word("Setup imported. Press Check (F5): it names what a step still needs on this PC.") :
+					WindowWords.Word("Setup imported. Set Mod Organizer and the profile in Settings, then press Check (F5): it names what else a step needs."), "good");
 				Ask.Tell(this, "Setup imported", string.Join("\n", imported), "Close");
 			}
 		}
@@ -1631,7 +1631,7 @@ public partial class MainWindow : Window
 		} else if (_vm.InHand != "") {
 			// a put-back, an undo, a tool opened from Settings: this window's own work, cut off half way by closing it. The window
 			// stays until it is done and then closes by itself
-			_vm.Say($"Not closed yet: {_vm.InHand}. The window closes by itself when that is done.", "warn");
+			_vm.Say(WindowWords.F($"Not closed yet: {_vm.InHand}. The window closes by itself when that is done."), "warn");
 			_closeWhenFree = true;
 			a_e.Cancel = true;
 		} else if (!_closeNow && StillGoing()) {
@@ -1650,7 +1650,7 @@ public partial class MainWindow : Window
 					// it ended by itself while the question stood there: there is nothing to stop, and the window goes
 					ended = !NotPutBack();
 				} else if (run != null && MainViewModel.TrySend(run.Folder, "stop") is { } why) {
-					_vm.Say("The run did not get the stop: " + why + " - the window stays open; close it again to try once more.", "bad");
+					_vm.Say(WindowWords.Format("The run did not get the stop: {0} - the window stays open; close it again to try once more.", why), "bad");
 				} else {
 					_vm.Say("Stopping the run - the window closes once the profile is back.", "warn");
 					_stopping = true;

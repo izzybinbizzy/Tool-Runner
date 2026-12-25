@@ -201,11 +201,11 @@ public static class ThemeGallery
 					a_vm.Say("The theme in use is no longer in the Themes folder - pick a look, then make the new theme from it.", "warn");
 					return;
 				}
-				a_vm.Say($"Made: {System.IO.Path.GetFileName(file)}. Change its values in any text editor, then press Look again here.", "good");
+				a_vm.Say(WindowWords.F($"Made: {System.IO.Path.GetFileName(file)}. Change its values in any text editor, then press Look again here."), "good");
 				_ = MainViewModel.ShowFile(file);
 				Fill2();
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException) {
-				a_vm.Say("The new theme could not be made: " + e.Message, "bad");
+				a_vm.Say(WindowWords.Format("The new theme could not be made: {0}", e.Message), "bad");
 			} finally {
 				copy.IsEnabled = true;
 			}
@@ -216,10 +216,10 @@ public static class ThemeGallery
 			try {
 				Theme.EnsureFolder();
 				if (MainViewModel.OpenFolder(Theme.Folder) is { } why) {
-					a_vm.Say("The Themes folder could not be opened: " + why, "bad");
+					a_vm.Say(WindowWords.Format("The folder did not open: {0}", why), "bad");
 				}
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) {
-				a_vm.Say("The Themes folder could not be opened: " + e.Message, "bad");
+				a_vm.Say(WindowWords.Format("The folder did not open: {0}", e.Message), "bad");
 			}
 		};
 		var again = new Button { Content = "Look again", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 8, 8), ToolTip = "Reads the Themes folder again (a theme just added or changed)" };

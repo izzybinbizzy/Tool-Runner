@@ -250,7 +250,7 @@ public static partial class Program
 				var msg = e.InnerException?.Message ?? e.Message;
 				Failures.Add($"{t.Name[2..]}: {msg}");
 				Console.WriteLine($"FAIL  {t.Name[2..]}: {msg}");
-				Console.WriteLine(e.InnerException?.StackTrace?.Split('\n').FirstOrDefault()?.Trim());
+				Console.WriteLine(string.Join('\n', (e.InnerException?.StackTrace ?? "").Split('\n').Take(8).Select(l => "      " + l.Trim())));
 			}
 		}
 	}
@@ -6335,6 +6335,8 @@ public static partial class Program
 		var fixture = SourceWindowWords("// WindowWords.Word(\"Draft label\")\n/* WindowWords.Word(\"Also a draft\") */\nvar a = WindowWords.Word(\"\\x0041\");\n" +
 			"var b = WindowWords.Word(\"\\x41g\\U0001F600\\a\");\nvar c = WindowWords.Word(Name('\\x41'));\nvar d = Other(\"Not shown\") + Other(\"x\");\n", "Fixture.cs");
 		Equal("A | Ag\U0001F600\a", string.Join(" | ", fixture.Keys), "only the real calls, their escapes read as the compiler reads them (an escaped character in a call too)");
+		Equal("One | Three | Two", string.Join(" | ", SourceWindowWords("\t_vm.Say(\"One\", \"bad\");\n\tSay(late ? \"Two\" : \"Three\", \"\");\n\tA11y.Say(w, \"no\");\n\tSay(why, \"bad\");\n", "Fixture.cs").Keys), "and what the message line says");
+		Throws<Exception>(() => SourceWindowWords("\tSay(\"Not read: \" + e.Message, \"bad\");\n", "Fixture.cs"), "one put together of parts is found");
 		var keys = new SortedDictionary<string, string>(StringComparer.Ordinal);
 		foreach (var file in Directory.GetFiles(app, "*.cs")) {
 			foreach (var (key, where) in SourceWindowWords(File.ReadAllText(file), Path.GetFileName(file))) {
@@ -6349,7 +6351,7 @@ public static partial class Program
 		}
 	}
 
-	// The texts one C# file hands to WindowWords - Word("..."), Format("...", values), F($"...") - each with where it stands.
+	// The texts one C# file hands to WindowWords - Word("..."), Format("...", values), F($"...") - and to the message line (Say("...")), each with where it stands.
 	// A call inside a comment hands nothing over, and is left out
 	static SortedDictionary<string, string> SourceWindowWords(string a_code, string a_name)
 	{
@@ -6357,13 +6359,20 @@ public static partial class Program
 		var comment = SourceCommentMask(a_code);
 		// (in its own file the calls stand without the class's name: the ones its properties make, never a method's own first line)
 		var own = a_name == "WindowWords.cs";
-		foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(a_code, own ? @"(?<![A-Za-z_.])(Word|Format)\(" : @"WindowWords\.(Word|Format|F)\(")) {
+		foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(a_code, own ? @"(?<![A-Za-z_.])(Word|Format)\(" : @"WindowWords\.(Word|Format|F)\(|(?<=vm\.|a_w\.|[ \t])(Say)\((?=""|[A-Za-z_.]+ \? "")")) {
 			if (comment[m.Index] || own && a_code[Math.Max(0, m.Index - 30)..m.Index].TrimEnd().EndsWith("string", StringComparison.Ordinal)) {
 				continue;
 			}
 			var start = m.Index + m.Length;
 			var where = $"{a_name}:{a_code.AsSpan(0, start).Count('\n') + 1}";
-			if (m.Groups[1].Value == "F") {
+			if (m.Groups[2].Success) {
+				// (what is said is put into the language as a whole text: one put together of parts would stay English)
+				var end = SourceSkip(a_code, start, ",)");
+				Check(!System.Text.RegularExpressions.Regex.IsMatch(a_code[start..end], @"""\s*\+|\+\s*"""), $"{where}: a text with values in it goes through WindowWords.F or Format before it is said");
+				foreach (var text in SourceLiterals(a_code, start, end).Where(x => x.Trim() != "")) {
+					keys.TryAdd(text, where);
+				}
+			} else if (m.Groups[1].Value == "F") {
 				var at = start;
 				while (char.IsWhiteSpace(a_code[at])) {
 					++at;
