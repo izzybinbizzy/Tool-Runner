@@ -17,6 +17,27 @@ public static partial class Program
 		// (Profile's own two refusals, not a dictionary's)
 		or KeyNotFoundException && (a_e is not KeyNotFoundException || a_e.Message.StartsWith("not in the mod list", StringComparison.Ordinal) || a_e.Message.Contains("fixed entries", StringComparison.Ordinal));
 
+	// a game archive of two files, one of them a translation
+	static byte[] SmallArchive()
+	{
+		var (names, text) = ("other.txt\0translate_german.txt\0"u8.ToArray(), Encoding.Unicode.GetBytes("\uFEFF$Yes\tJa\r\n$No\tNein\r\n"));
+		using var m = new MemoryStream();
+		using var o = new BinaryWriter(m);
+		var at = 36 + 24 + 11 + 2 * 16 + names.Length;
+		foreach (var n in new uint[] { 0x00415342, 105, 36, 3, 1, 2, 10, (uint)names.Length, 0, 1, 0, 2, 0, 0, 0 }) {
+			o.Write(n);
+		}
+		o.Write((byte)10);
+		o.Write("interface\0"u8);
+		foreach (var n in new uint[] { 1, 0, 4, (uint)at, 2, 0, (uint)text.Length, (uint)at + 4 }) {
+			o.Write(n);
+		}
+		o.Write(names);
+		o.Write("else"u8);
+		o.Write(text);
+		return m.ToArray();
+	}
+
 	static int Fuzz(double a_seconds, int a_seed)
 	{
 		var any = new Random(a_seed);
@@ -134,6 +155,11 @@ public static partial class Program
 		var iniFile = Path.Combine(f.Instance, "ModOrganizer.ini");
 		var iniText = File.ReadAllText(iniFile) + "[Plugins]\r\nlodlite\\output_mod=\"a, b\"\r\nx=\\xe4\\x41\\0l\r\n[PluginPersistance]\r\nlodlite\\enabled=true\r\n";
 		var lists = new[] { "modlist.txt", "plugins.txt", "loadorder.txt" }.ToDictionary(n => n, f.Text);
+		Directory.CreateDirectory(Path.Combine(f.Root, "saves"));
+		Directory.CreateDirectory(Path.Combine(f.Root, "words", "Data"));
+		var archive = SmallArchive();
+		File.WriteAllBytes(Path.Combine(f.Root, "words", "a.bsa"), archive);
+		Equal(1, GameWords.TranslationsIn(Path.Combine(f.Root, "words", "a.bsa")).Count, "(whole, it reads)");
 		var plugin = File.ReadAllBytes(Path.Combine(f.Mods, "Output B", "OutB.esp"));
 		var addOn = new JsonObject { ["schema"] = 1, ["name"] = "My patcher", ["author"] = "a", ["page"] = "https://a.b", ["program"] = "Runner.exe", ["arguments"] = "--x", ["output"] = "Out", ["minutes"] = 5, ["makes"] = "a.esp", ["before"] = "texgen", ["after"] = "synthesis" }.ToJsonString();
 		File.WriteAllText(Path.Combine(f.Mods, "Base Mod", "Runner.exe"), "");
@@ -245,6 +271,16 @@ public static partial class Program
 				} catch (IOException) {
 				}
 				_ = (Plugins.IsMaster(file), Plugins.LightOrNot(file), Plugins.TopGroups(file).Count, Plugins.Kinds(file, true).Count);
+			}),
+			("a save", () => Bytes([.. "TESV_SAVEGAME"u8, 100, 0, 0, 0, 12, 0, 0, 0, 7, 0, 0, 0, 5, 0, .. "Lydia"u8, .. new byte[64]]), x => {
+				var file = Path.Combine(f.Root, "saves", "a.ess");
+				File.WriteAllBytes(file, (byte[])x);
+				SaveHeader.PlayerName(file);
+				SaveHeader.SavesPerCharacter(Path.GetDirectoryName(file)!);
+			}),
+			("a game archive", () => Bytes(archive), x => {
+				File.WriteAllBytes(Path.Combine(f.Root, "words", "Data", "Skyrim - Interface.bsa"), (byte[])x);
+				GameWords.Read(Path.Combine(f.Root, "words"), _ => "x");
 			}),
 			("an add-on", () => Json(addOn), x => {
 				var file = Path.Combine(f.Root, "add-on.json");
