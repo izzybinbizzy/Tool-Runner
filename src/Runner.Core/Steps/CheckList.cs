@@ -104,7 +104,7 @@ public static class CheckList
 	// would be ticked, and the tool would be started on no work at all
 	public static void Worldspaces(RunContext a_ctx, string a_tool, AutomationElement a_list, IReadOnlyList<string> a_want)
 	{
-		var missing = NotOffered(a_want, Uia.Rows(a_list));
+		var missing = NotOffered(a_want, Rows(a_ctx, a_list));
 		if (missing.Count > 0 && missing.Count == a_want.Count) {
 			throw new StepFailedException($"{a_tool} offers none of the worldspaces this step is set to: {string.Join(", ", missing)}");
 		}
@@ -122,7 +122,20 @@ public static class CheckList
 		if (hwnd == 0) {
 			throw new StepFailedException("the worldspace list has no window handle");
 		}
-		return Set(a_ctx, hwnd, Uia.Rows(a_listElement), a_want);
+		return Set(a_ctx, hwnd, Rows(a_ctx, a_listElement), a_want);
+	}
+
+	// The list's rows by their names, as many as it says it has. A question the tool did not answer in time gives fewer or none, which
+	// reads as "offers none of the worldspaces": asked again for a while before that is taken for the answer
+	static List<string> Rows(RunContext a_ctx, AutomationElement a_list)
+	{
+		var hwnd = Uia.WindowOf(a_list);
+		for (var sw = AwakeClock.Begin();; a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
+			var rows = Uia.Rows(a_list);
+			if (rows.Count > 0 && (hwnd == 0 || Native.TrySend(hwnd, Native.LB_GETCOUNT, 0, 0, out var count) && rows.Count >= count) || sw.Elapsed > Settles) {
+				return rows;
+			}
+		}
 	}
 
 	public static int Set(RunContext a_ctx, nint hwnd, List<string> names, Func<string, bool> a_want)

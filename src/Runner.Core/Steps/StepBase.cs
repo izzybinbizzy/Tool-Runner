@@ -631,6 +631,20 @@ public static class StepKit
 		}
 	}
 
+	// A button that belongs to a window that is there. On a busy PC the tool answers no question for a while, and that reads as "no such
+	// button": it is looked for as long as a tool may take to lay its window out, never once
+	public static AutomationElement? WaitButton(RunContext a_ctx, AutomationElement a_window, params string[] a_names)
+	{
+		for (var sw = AwakeClock.Begin();; a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
+			if (Uia.Button(a_window, a_names) is { } b) {
+				return b;
+			}
+			if (sw.Elapsed > TimeSpan.FromSeconds(30)) {
+				return null;
+			}
+		}
+	}
+
 	public static AutomationElement WaitWindow(RunContext a_ctx, string a_image, Func<string, bool> a_title, TimeSpan a_timeout, string a_what) =>
 		Uia.WaitWindow(PidsOf(a_image), a_title, a_timeout, a_ctx.Cancel) ?? throw new StepFailedException($"{a_what} did not appear within {a_timeout.TotalMinutes:0} minutes");
 }

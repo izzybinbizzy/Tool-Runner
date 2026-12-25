@@ -43,7 +43,7 @@ public sealed class XLodGenStep : IStep
 					proc, logBox, (clock, deadline));
 				var list = WorldspaceList(a_ctx, opts, TimeSpan.FromSeconds(30));
 				CheckList.Worldspaces(a_ctx, "xLODGen", list, a_s.List("worldspaces"));
-				Uia.Press(Uia.Button(opts, "Generate") ?? throw new StepFailedException("xLODGen's options have no Generate button"));
+				Uia.Press(StepKit.WaitButton(a_ctx, opts, "Generate") ?? throw new StepFailedException("xLODGen's options have no Generate button"));
 				a_ctx.Activity(Key, "generating terrain LOD");
 				var told = AwakeClock.Begin();
 				Waits.Tool(a_ctx, Key, proc, deadline, () => {
@@ -716,8 +716,11 @@ public abstract class DynDolodFamily : IStep
 							if (answer == null) {
 								throw new StepFailedException($"{Tool} asks a question this step does not answer: {box.Text}");
 							}
-							a_ctx.Log.Detail($"{Tool} asks: {box.Text} - {answer}");
-							Uia.Press(Uia.Button(box.Element, answer)!);
+							// (not there in this look, in a window that is just coming or going: the next one finds it, or finds the box gone)
+							if (Uia.Button(box.Element, answer) is { } says) {
+								a_ctx.Log.Detail($"{Tool} asks: {box.Text} - {answer}");
+								Uia.Press(says);
+							}
 						} else if (Uia.Button(box.Element, "OK", "Close") is { } b) {
 							a_ctx.Log.Detail($"{Tool} notice: {box.Text}");
 							Uia.Press(b);
@@ -770,7 +773,7 @@ public abstract class DynDolodFamily : IStep
 
 	protected virtual void DriveOptions(RunContext a_ctx, AutomationElement a_opts, StepSettings a_s)
 	{
-		var b = Uia.Button(a_opts, StartButtons(a_s)) ??
+		var b = StepKit.WaitButton(a_ctx, a_opts, StartButtons(a_s)) ??
 		        throw new StepFailedException($"{Tool}: no Start button in its options window (DynDOLOD needs Expert mode)");
 		Uia.Press(b);
 	}

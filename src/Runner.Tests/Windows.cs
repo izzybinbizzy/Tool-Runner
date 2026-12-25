@@ -968,7 +968,7 @@ public static partial class Program
 		var here = AppContext.BaseDirectory;
 		var into = a_args.First(a => a.StartsWith("-o:", StringComparison.Ordinal))[3..].Trim('"');
 		void Asked(string a_line) => File.AppendAllText(Path.Combine(here, "asked.txt"), a_line + "\n");
-		// the player minimizes it: with its options open, and again while it works
+		// the player minimizes it: with its options open, and again while it works (and the PC is busy: the options' button comes late)
 		var small = File.Exists(Path.Combine(here, "minimized.txt"));
 		var ui = new Thread(() => {
 			System.Windows.Forms.Application.EnableVisualStyles();
@@ -1007,13 +1007,18 @@ public static partial class Program
 					options.Close();
 					gone.TrySetResult();
 				};
-				options.Go = CreateWindowExW(0, "TButton", a_name == "xLODGen" ? "Generate" : "Start", Child | Shown, 10, 200, 90, 26, options.Handle, 0, 0, 0);
+				void Button() => options.Go = CreateWindowExW(0, "TButton", a_name == "xLODGen" ? "Generate" : "Start", Child | Shown, 10, 200, 90, 26, options.Handle, 0, 0, 0);
 				if (a_name != "TexGen") {
 					options.Controls.AddRange([levels, worlds]);
+				}
+				if (!small) {
+					Button();
 				}
 				options.Show(main);
 				if (small) {
 					main.WindowState = System.Windows.Forms.FormWindowState.Minimized;
+					await Task.Delay(8000);
+					Button();
 				}
 				await gone.Task;
 				if (small) {
