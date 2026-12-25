@@ -8,6 +8,9 @@ public static class Program
 	[STAThread]
 	public static int Main(string[] a_args)
 	{
+		if (a_args is [Quiet.Word, var file]) {
+			return Quiet.Run(file);
+		}
 		var held = AppPaths.Held;
 		Wine.GiveFonts(Path.Combine(FontPick.Folder, "Jost.ttf"));
 		if (Cli.Handles(a_args)) {

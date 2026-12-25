@@ -390,7 +390,8 @@ public sealed class AddOnStep(string a_key) : IStep
 		string? Code() => File.Exists(ended) && Files.ReadSharedText(ended) is var line && line.EndsWith('\n') ? line.Trim() : null;
 		try {
 			Files.WriteAtomic(cmd, GrassStep.WrapperText(a_addOn.ProgramPath, a_addOn.Arguments.Replace("%", "%%", StringComparison.Ordinal), said, Path.GetDirectoryName(a_addOn.ProgramPath), ended), new System.Text.UTF8Encoding(false));
-			using var proc = a_ctx.Control.RunProgram(Path.Combine(Environment.SystemDirectory, "cmd.exe"), a_image, "/c " + cmd, a_ctx.Cancel, () => Code() != null, a_addOn.ProgramPath);
+			var start = Quiet.For(cmd, a_ctx.Mo2);
+			using var proc = a_ctx.Control.RunProgram(start.Program, a_image, start.Args, a_ctx.Cancel, () => Code() != null, a_addOn.ProgramPath);
 			a_ctx.Activity(Key, a_addOn.Name + " is working");
 			if (proc != null) {
 				// it runs: Windows holds its file from here
