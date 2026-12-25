@@ -961,7 +961,21 @@ public partial class MainWindow : Window
 		var wrap = new CheckBox { Content = "Wrap lines", Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center };
 		wrap.OnSwitch(() => box.Wrap = wrap.IsChecked == true);
 		var copy = new Button { Content = "Copy all", Style = (Style)FindResource("Ghost"), ToolTip = "The whole log shown here, to the clipboard" };
-		copy.Click += (_, _) => {
+		// a log just switched (simple, detailed) is read on a worker: what is asked of its text waits until it is all in the box, or it
+		// would be asked of the other log, or of half of one
+		async Task LogIn()
+		{
+			if (!_vm.LogRead.IsCompleted) {
+				await _vm.LogRead;
+				await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+			}
+		}
+		copy.Click += async (_, _) => {
+			await LogIn();
+			if (box.Text.Length == 0) {
+				_vm.Say("The log is empty - nothing was copied.", "");
+				return;
+			}
 			try {
 				Clipboard.SetText(box.Text);
 				_vm.Say("The log is on the clipboard.", "good");
@@ -990,17 +1004,18 @@ public partial class MainWindow : Window
 			follow.IsChecked = false;
 			box.Reveal(a_at, a_length);
 		}
-		void FindNext()
+		async Task FindNext()
 		{
+			await LogIn();
 			var q = find.Text;
 			Reveal(LogSearch.Next(box.Text, q, box.FoundAt + 1), q.Length, q == "" ? "" : WindowWords.Word("Not in the log."));
 		}
-		next.Click += (_, _) => FindNext();
-		find.KeyDown += (_, e) => {
+		next.Click += async (_, _) => await FindNext();
+		find.KeyDown += async (_, e) => {
 			if (e.Key == Key.Enter) {
-				FindNext();
-				find.Focus();
 				e.Handled = true;
+				await FindNext();
+				find.Focus();
 			}
 		};
 		void ShowFirstProblem()
@@ -1012,12 +1027,8 @@ public partial class MainWindow : Window
 		problem.Click += async (_, _) => {
 			// the simple log marks no line (only the detailed one says "!" and "!!!"): the detailed log is shown first, and the
 			// search runs once its text is in the box (it is read on a worker)
-			if (!_vm.DetailedLog) {
-				_vm.DetailedLog = true;
-				await _vm.LogRead;
-				await Dispatcher.InvokeAsync(ShowFirstProblem, System.Windows.Threading.DispatcherPriority.Background);
-				return;
-			}
+			_vm.DetailedLog = true;
+			await LogIn();
 			ShowFirstProblem();
 		};
 		var findBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
