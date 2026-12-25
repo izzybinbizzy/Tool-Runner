@@ -11,7 +11,7 @@
 #   ./tool-runner.sh --choose           ask again which prefix to use
 #   ./tool-runner.sh --menu             put it into the desktop's menu (--menu-off takes it out again)
 #
-# With several it asks once. To name them yourself: TOOL_RUNNER_PREFIX (the prefix, or Steam's compatdata folder that holds
+# With several it asks once. To name them by hand: TOOL_RUNNER_PREFIX (the prefix, or Steam's compatdata folder that holds
 # it) and TOOL_RUNNER_WINE (a Proton folder, or a wine program). TOOL_RUNNER_NO_RUNTIME=1 leaves Steam's own runtime out.
 set -u
 
