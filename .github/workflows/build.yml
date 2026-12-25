@@ -178,6 +178,11 @@ jobs:
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             # and five minutes of damaged files, other ones each time (the seed is told)
             dotnet run --project src/Runner.Tests -c Release --no-build -- -fuzz 300
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            # and six programs at one setup in one moment, and four that open every file just written, as an antivirus does
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -race 25 6
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -chaos 20 200
           } elseif ('${{ matrix.part }}' -eq 'easylod') {
             dotnet run --project src/Runner.Tests -c Release --no-build -- -liveeasylod "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\EasyLod"
           } elseif ('${{ matrix.part }}' -eq 'rootbuilder') {
