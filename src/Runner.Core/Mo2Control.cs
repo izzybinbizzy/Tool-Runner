@@ -331,7 +331,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				continue;
 			}
 			var image = Procs.Image(pid);
-			if (image == "" || image.Equals("ModOrganizer.exe", StringComparison.OrdinalIgnoreCase) || IsThisProgram(image) || IsLinkHelper(pid, image)) {
+			// (the console Windows gives a program is none: it is there for as long as that program is)
+			if (image == "" || image.Equals("ModOrganizer.exe", StringComparison.OrdinalIgnoreCase) || image.Equals("conhost.exe", StringComparison.OrdinalIgnoreCase) ||
+			    IsThisProgram(image) || IsLinkHelper(pid, image)) {
 				continue;
 			}
 			if (Procs.StartTime(pid) is { } began) {
@@ -388,7 +390,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	public static TimeSpan WindowlessWait { get; set; } = TimeSpan.FromMinutes(5);
 
 	// left behind by a build and idle: nothing is lost with them
-	static readonly string[] s_idlers = ["VBCSCompiler.exe", "MSBuild.exe", "conhost.exe"];
+	static readonly string[] s_idlers = ["VBCSCompiler.exe", "MSBuild.exe"];
+
+	static bool IsIdler((int Pid, string Image) a_p) => s_idlers.Contains(a_p.Image, StringComparer.OrdinalIgnoreCase) && Native.TopWindowsOf([a_p.Pid]).Count == 0;
 
 	readonly Dictionary<int, long> _windowless = [];
 
@@ -402,7 +406,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			if (Native.TopWindowsOf([p.Pid]).Count > 0) {
 				return true;
 			}
-			if (s_idlers.Contains(p.Image, StringComparer.OrdinalIgnoreCase) || !Hooked(p.Pid)) {
+			if (IsIdler(p) || !Hooked(p.Pid)) {
 				return false;
 			}
 			var since = _windowless.TryGetValue(p.Pid, out var at) ? at : _windowless[p.Pid] = Environment.TickCount64;
@@ -1584,7 +1588,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				throw new Mo2BusyException("Mod Organizer asked about downloads in progress - answered Cancel, left open: " + Trim(box.Text));
 			}
 			if (box.Text.Contains("running", StringComparison.OrdinalIgnoreCase) || cameAfter) {
-				var theirs = ForeignChildren(false);
+				var theirs = ForeignChildren(false).Where(t => !IsIdler(t)).ToList();
 				// (whose they are could not be read: never Yes on that)
 				if (theirs.Count > 0 || ForeignBlind) {
 					if ((Uia.Button(box.Element, "No", "Cancel") ?? (cameAfter ? Uia.NoByPlace(box.Buttons) : null)) is { } no) {

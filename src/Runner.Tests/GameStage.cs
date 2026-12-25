@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json.Nodes;
 using ToolRunner;
@@ -151,7 +152,7 @@ public static partial class Program
 	static int FakeFasterNgio(string[] a_args)
 	{
 		if (a_args.Length > 1 && a_args[0] == "/c") {
-			using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c \"" + a_args[1] + "\"") { UseShellExecute = false, CreateNoWindow = true })!;
+			using var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c \"" + a_args[1] + "\"") { UseShellExecute = false, CreateNoWindow = true })!;
 			p.WaitForExit();
 			return 0;
 		}
@@ -302,7 +303,7 @@ public static partial class Program
 		var (portFile, saves, calls) = (set[0], set[1], set[2]);
 		var world = new JsonObject();
 		var gate = new Lock();
-		var up = System.Diagnostics.Stopwatch.StartNew();
+		var up = Stopwatch.StartNew();
 		TimeSpan? there = null;
 		var boxes = new Queue<(string Body, string[] Buttons)>();
 		JsonObject Ok(params (string Key, JsonNode? Value)[] a_values)
@@ -439,7 +440,7 @@ public static partial class Program
 	// (Windows lists a program for a moment after it has ended)
 	static bool GameLetGo()
 	{
-		for (var sw = System.Diagnostics.Stopwatch.StartNew(); Procs.Pids("SkyrimSE.exe").Count > 0; Thread.Sleep(100)) {
+		for (var sw = Stopwatch.StartNew(); Procs.Pids("SkyrimSE.exe").Count > 0; Thread.Sleep(100)) {
 			if (sw.Elapsed > TimeSpan.FromSeconds(10)) {
 				return false;
 			}
@@ -534,6 +535,105 @@ public static partial class Program
 			}
 		} finally {
 			InGame.PlacePoll = was;
+		}
+	}
+
+	// Mod Organizer as far as closing it goes: its main window, and what it says when it is asked to close. "closing.txt" beside it says what: the box's
+	// kind and its words; what was pressed goes to "answers.txt"
+	static int StandInMo2()
+	{
+		var said = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "closing.txt"));
+		using var form = new System.Windows.Forms.Form { Text = "Mod Organizer v2.5.2 - a stand-in", Width = 420, Height = 260 };
+		var asking = false;
+		form.FormClosing += (_, e) => {
+			// (asked to close again while its box is open, a real one's window is off: nothing comes of it)
+			if (asking) {
+				e.Cancel = true;
+				return;
+			}
+			asking = true;
+			if (said[0] == "stays") {
+				form.Hide();
+				e.Cancel = true;
+				return;
+			}
+			if (said[0].StartsWith("starts ", StringComparison.Ordinal)) {
+				var program = Path.Combine(AppContext.BaseDirectory, said[0][7..]);
+				File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), program, true);
+				Process.Start(new ProcessStartInfo(program, "-n 30 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })?.Dispose();
+			}
+			const uint ok = 0, okCancel = 1, yesNo = 4;
+			var answer = said[1] == "" ? 6 : MessageBoxW(form.Handle, said[1], "Mod Organizer", said[0] switch { "notice" => ok, "ok or cancel" => okCancel, _ => yesNo });
+			File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "answers.txt"), answer + " ");
+			e.Cancel = answer is 7 or 2;
+			asking = false;
+		};
+		System.Windows.Forms.Application.Run(form);
+		return 0;
+	}
+
+	// What Mod Organizer asks as it closes: its own quit question and its notices are answered, a download and the player's own programs are never ended,
+	// and a question about files is left to the player. One that only hides its window, and does nothing more, is ended
+	static void T_ModOrganizersOwnBoxesAreAnsweredAsItCloses()
+	{
+		var was = (Mo2Control.PlayerQuiet, Mo2Control.LeftoverGrace);
+		(Mo2Control.PlayerQuiet, Mo2Control.LeftoverGrace) = (TimeSpan.Zero, TimeSpan.FromSeconds(3));
+		using var f = new FakeMo2();
+		try {
+			foreach (var file in Directory.GetFiles(AppContext.BaseDirectory)) {
+				File.Copy(file, Path.Combine(f.Instance, Path.GetFileName(file)));
+			}
+			File.Copy(Environment.ProcessPath!, f.Exe, true);
+			var answers = Path.Combine(f.Instance, "answers.txt");
+			foreach (var (kind, words, pressed, why, log) in new[] {
+				("nothing", "", "6", "", "Mod Organizer closed after"),
+				("question", "Are you sure you want to quit?", "6", "", "Mod Organizer asked on close: "),
+				("notice", "Fehler beim Speichern der Fenstergr\u00F6\u00DFe", "1", "", "Mod Organizer asked on close: "),
+				("ok or cancel", "There are still downloads in progress, do you really want to quit?", "2", "asked about downloads in progress - answered Cancel, left open", ""),
+				("question", "Programs are still running under Mod Organizer. Close it all the same?", "6", "", "Mod Organizer asked on close: "),
+				("starts VBCSCompiler.exe", "Programs are still running under Mod Organizer. Close it all the same?", "6", "", "Mod Organizer asked on close: "),
+				("starts Player.exe", "Programs are still running under Mod Organizer. Close it all the same?", "7", "among them the player's (Player.exe)", ""),
+				("question", "Old.esp is a leftover. Move the file to the Recycle Bin before Mod Organizer closes?", "", "it shows a box only the player can answer: ", "a box this run does not answer"),
+				("stays", "", "", "", "closed its window but did not end"),
+			}) {
+				File.WriteAllLines(Path.Combine(f.Instance, "closing.txt"), [kind, words]);
+				f.WriteSetup(("texgen", new JsonObject()));
+				File.WriteAllText(answers, "");
+				var what = $"{kind}: \"{words}\"";
+				using var mo2 = Process.Start(new ProcessStartInfo(f.Exe) { UseShellExecute = false, WorkingDirectory = f.Instance })!;
+				try {
+					var up = Stopwatch.StartNew();
+					while (Native.TopWindowsOf([mo2.Id]).Count == 0 && up.Elapsed < TimeSpan.FromSeconds(30)) {
+						Thread.Sleep(100);
+					}
+					var ctx = StepContext(f, "texgen");
+					var got = "";
+					using (ctx.Log) {
+						ctx.Control.AllowCloseTheirs = true;
+						try {
+							ctx.Control.Close(TimeSpan.FromSeconds(kind == "stays" ? 60 : 15));
+						} catch (Exception e) when (e is StepFailedException or Mo2BusyException) {
+							got = e.Message;
+						}
+					}
+					var said = LastStepLog(f);
+					Check(why == "" ? got == "" : got.Contains(why, StringComparison.OrdinalIgnoreCase), $"{what} - {got}\n{said}");
+					Check(log == "" || said.Contains(log, StringComparison.Ordinal), $"{what}, its log: {said}");
+					// (its own answer is on the disk a moment after the box has gone)
+					for (var i = 0; i < 40 && pressed != "" && File.ReadAllText(answers) == ""; ++i) {
+						Thread.Sleep(100);
+					}
+					Equal(pressed, File.ReadAllText(answers).Trim(), what + ", pressed");
+					Equal(why == "", mo2.WaitForExit(why == "" ? 5000 : 0), what + ", closed");
+				} finally {
+					if (!mo2.HasExited) {
+						mo2.Kill(true);
+						mo2.WaitForExit(10_000);
+					}
+				}
+			}
+		} finally {
+			(Mo2Control.PlayerQuiet, Mo2Control.LeftoverGrace) = was;
 		}
 	}
 }

@@ -70,6 +70,9 @@ public static partial class Program
 		if (Path.GetFileName(Environment.ProcessPath) == "SkyrimSE.exe") {
 			return StandInGame();
 		}
+		if (Path.GetFileName(Environment.ProcessPath) == "ModOrganizer.exe") {
+			return StandInMo2();
+		}
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "LivePatcher") {
 			return LivePatcher(a_args);
 		}

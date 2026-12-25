@@ -424,16 +424,16 @@ public static partial class Program
 		// saved as a player does: what the box names is what was changed
 		string Save()
 		{
-			var message = Walker.Message();
-			a_w.Press(box, "Save");
+			var pressed = Walker.Find<Button>(box, "Save");
+			a_w.Press(pressed);
 			var asked = Walker.Until(() => Walker.Titles().Contains("Save these settings?", StringComparison.Ordinal), 3) ? Walker.Box("Save these settings?") : null;
 			var says = asked == null ? "" : Walker.Words(asked);
 			if (asked != null) {
 				a_w.Press(asked, "Save");
 				Walker.Gone(asked);
 			}
-			// (drawn again: Save is off until the next change)
-			Walker.Must(Walker.Until(() => Walker.On(() => !Walker.Find<Button>(box, "Save").IsEnabled), 15), () => "not saved: " + Walker.Words(box) + " / " + Walker.Message());
+			// (drawn again, with a Save of its own that is off until the next change)
+			Walker.Must(Walker.Until(() => Walker.On(() => Visuals(box).OfType<Button>().FirstOrDefault(b => b.IsVisible && SaidName(b) == "Save")) is { } now && !ReferenceEquals(now, pressed) && Walker.On(() => !now.IsEnabled), 30), () => "not saved: " + Walker.Words(box) + " / " + Walker.Message());
 			return says;
 		}
 		// the first save writes what a new setup leaves unsaid; from there every change is its own
