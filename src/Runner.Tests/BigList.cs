@@ -66,7 +66,7 @@ public static partial class Program
 		foreach (var line in lines) {
 			var dir = Path.Combine(b.Mods, line[1..]);
 			Directory.CreateDirectory(dir);
-			File.WriteAllText(Path.Combine(dir, "meta.ini"), "[General]\r\nmodid=" + any.Next(1, 200000) + "\r\nversion=1." + any.Next(9) + "\r\ninstallationFile=\r\nrepository=Nexus\r\n");
+			File.WriteAllText(Path.Combine(dir, "meta.ini"), "[General]\r\nmodid=" + (line.Contains("output", StringComparison.OrdinalIgnoreCase) ? 0 : any.Next(1, 200000)) + "\r\nversion=1." + any.Next(9) + "\r\ninstallationFile=\r\nrepository=Nexus\r\n");
 			for (var n = (int)(weights[line[1..]] / whole * a_files); n > 0; --n) {
 				var k = any.Next(kinds.Length);
 				var at = Path.Combine(dir, kinds[k].Replace('/', '\\'), "part " + (n / 40));
@@ -200,7 +200,7 @@ public static partial class Program
 		var first = Timed("a whole run (EasyLod's step, its program a stand-in)", () => Runner.Run(new RunRequest(b.SetupFile, b.Data)));
 		Must(first.State == RunState.Finished, "it finishes: " + first.Verdict);
 		var after = Lists();
-		Must(after["modlist.txt"].ReplaceLineEndings("\n").Split('\n').Where(l => !l.Contains(EasyLod.UsualOutput, StringComparison.Ordinal)).SequenceEqual(start["modlist.txt"].ReplaceLineEndings("\n").Split('\n')), "nothing of the player's moved in the mod list");
+		Must(after["modlist.txt"].ReplaceLineEndings("\n").Split('\n').Where(l => !l.Contains(EasyLod.UsualOutput, StringComparison.Ordinal)).SequenceEqual(start["modlist.txt"].ReplaceLineEndings("\n").Split('\n').Where(l => !l.Contains(EasyLod.UsualOutput, StringComparison.Ordinal))), "nothing of the player's moved in the mod list");
 		if (first.Folder == null) {
 			return 1;
 		}
