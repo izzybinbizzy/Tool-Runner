@@ -1,4 +1,4 @@
-# record.py <folder with the program> <where the takes go>: installs the program on this desktop as a player does, with the real mouse, and records it. What
+# record.py <folder with the program> <where the takes go> [setup]: installs the program on this desktop as a player does, with the real mouse, and records it. What
 # was done and when goes into take.json beside the recording: the pointer, the pop-ups and the zooms are drawn from that in the cut, so they move smoothly
 # whatever this PC's own picture rate is. A scene that cannot be done leaves a picture and the names on the screen, and the next one goes on
 import ctypes, json, math, os, random, re, shutil, subprocess, sys, time, traceback, zipfile
@@ -304,9 +304,80 @@ def scene(t, w, table):
 	t.rest(2.8)
 
 
-def main():
-	u.SetProcessDPIAware()
-	full_hd()
+TOOL_RUNNER = r"C:\Modding\Tool Runner\Tool Runner.exe"
+
+
+def app():
+	p = ua.WindowControl(searchDepth=1, RegexName="^Tool Runner$")
+	print("program:", p.Exists(40))
+	find("^new setup", root=p)
+	return p
+
+
+def edit(name, root):
+	return find(name, ("EditControl", "ComboBoxControl"), root)
+
+
+# chapter 4: the first setup, on the PC Runner.Tests -stage has made ready
+def scene_setup(t, p):
+	t.note("chapter", name="4  My first setup")
+	t.zoom(p, .1, fill=.97)
+	t.rest(1)
+	new = find("^new setup", root=p)
+	t.pop("One setup is one Mod Organizer profile. I make mine.", new, "1 of 5", dur=4, lead=1.8)
+	t.click(new)
+	d = find("^new setup$", ("WindowControl",))
+	t.rest(.8)
+	t.zoom(d, fill=.9)
+	browse = find("^browse", root=d)
+	t.pop("First I show it my Mod Organizer.", browse, "2 of 5", dur=3.4, lead=1.5)
+	t.click(browse)
+	t.note("mark", name="file box")
+	pick = find("mod organizer|open|select", ("WindowControl",), seconds=20, good=lambda c: c.ClassName == "#32770")
+	t.rest(1)
+	t.zoom(pick, fill=.86)
+	name = find("^file name", ("EditControl",), pick)
+	t.click(name)
+	t.type("C:\\Modding\\MO2")
+	t.rest(.4)
+	ua.SendKeys("{Enter}", waitTime=0)
+	t.rest(1.2)
+	exe = item(pick, "ModOrganizer")
+	t.click(exe, twice=True)
+	t.note("mark", name="picked")
+	profile = edit("^profile$", d)
+	until = time.time() + 20
+	while time.time() < until and not profile.IsEnabled:
+		time.sleep(.2)
+	t.zoom(d, fill=.9)
+	t.rest(.5)
+	t.pop("My profile is there already. The name too.", profile, "2 of 5", kind="good", dur=3.2, lead=2.4)
+	tools = find("^find the tools", root=d)
+	t.pop("Now it looks for my modding tools.", tools, "3 of 5", dur=3.2, lead=1.4)
+	t.click(tools)
+	t.note("mark", name="looking")
+	add = find("^add the ", root=d, seconds=60)
+	t.rest(1.2)
+	t.zoom(d, fill=.9)
+	t.pop("Found! They weren't in Mod Organizer's list yet. One click adds them.", add, "4 of 5", dur=4.6, lead=2.4)
+	t.click(add)
+	t.rest(2.2)
+	make = find("^make the setup", root=d)
+	t.pop("And that's my setup.", make, "5 of 5", dur=3, lead=1.3)
+	t.click(make)
+	t.note("mark", name="making")
+	until = time.time() + 40
+	while time.time() < until and d.Exists(0, 0):
+		time.sleep(.2)
+	t.zoom(p, fill=.97)
+	t.rest(1.4)
+	steps = find("steps", ("ListControl",), p)
+	t.pop("My tools, already in the right order.", steps, None, kind="good", dur=4, lead=1.2)
+	t.move(steps)
+	t.rest(3)
+
+
+def zip_ready():
 	os.makedirs(downloads, exist_ok=True)
 	shutil.rmtree(r"C:\Modding", ignore_errors=True)
 	os.makedirs(r"C:\Modding")
@@ -314,6 +385,11 @@ def main():
 		for d, _, files in os.walk(program):
 			for f in [f for f in files if not f.endswith(".pdb")]:
 				z.write(os.path.join(d, f), os.path.relpath(os.path.join(d, f), program))
+
+
+def main():
+	u.SetProcessDPIAware()
+	full_hd()
 	print(subprocess.run(["dotnet", "--list-runtimes"], capture_output=True, text=True, check=False).stdout)
 	tidy()
 	time.sleep(1)
@@ -329,11 +405,16 @@ def main():
 			names(None, 12)
 		t.end()
 
-	page = open_page()
-	table = page.TableControl(RegexName=".*Desktop Runtime.*")
 	# (the desktop without its icons)
 	view = u.FindWindowExW(u.FindWindowW("Progman", None), None, "SHELLDLL_DefView", None)
 	u.SendMessageW(view, 0x111, 0x7402, 0)
+	if sys.argv[3:] == ["setup"]:
+		subprocess.Popen([TOOL_RUNNER], cwd=os.path.dirname(TOOL_RUNNER))
+		take("setup", scene_setup, app())
+		return
+	zip_ready()
+	page = open_page()
+	table = page.TableControl(RegexName=".*Desktop Runtime.*")
 	print("table:", table.Exists(20), rect(table))
 	take("install", scene, page, table)
 

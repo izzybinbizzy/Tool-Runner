@@ -15,7 +15,7 @@ on:
         type: boolean
         default: false
       only:
-        description: One part of the live checks alone, for work on it (tools, synthesis, rootbuilder, easylod, acmos, night, installed, thousands, window or video)
+        description: One part of the live checks alone, for work on it (tools, synthesis, rootbuilder, easylod, acmos, night, installed, thousands, window, video or video-setup)
         type: string
         default: ""
       pictures:
@@ -174,7 +174,7 @@ jobs:
   # own, and an instance of an installed Mod Organizer, with a made-up game and mods (Runner.Tests/Live.cs); "window" is the program's own window
   # walked through (Runner.Tests/Walk.cs)
   live:
-    if: ${{ inputs.live || (inputs.only && inputs.only != 'video') }}
+    if: ${{ inputs.live || (inputs.only && !startsWith(inputs.only, 'video')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -335,7 +335,7 @@ jobs:
 
   # On request: the pictures the guide's video is cut from, taken on a real Windows desktop (src/Video)
   video:
-    if: ${{ inputs.only == 'video' }}
+    if: ${{ startsWith(inputs.only, 'video') }}
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -349,7 +349,26 @@ jobs:
           python -m pip install --quiet uiautomation==2.0.29 imageio-ffmpeg==0.6.0
           dotnet publish src/Runner.App -c Release -nologo -o publish | Select-Object -Last 1
           Copy-Item LICENSE publish/LICENSE.txt
-          python -B src/Video/record.py publish "$env:RUNNER_TEMP\video"
+          if ('${{ inputs.only }}' -eq 'video') {
+            python -B src/Video/record.py publish "$env:RUNNER_TEMP\video"
+            exit $LASTEXITCODE
+          }
+          # (a player's PC for the chapters after the installation: the real programs, a made-up mod list)
+          foreach ($tool in @(
+            @('MO2', 'https://github.com/ModOrganizer2/modorganizer/releases/download/v2.5.2/Mod.Organizer-2.5.2.7z', 'E6376EFD87FD5DDD95AEE959405E8F067AFA526EA6C2C0C5AA03C5108BF4A815'),
+            @('Tools', 'https://github.com/hakasapl/PGPatcher/releases/download/2.6.0/PGPatcher-2.6.0.zip', '8A9D964DB4B2358ADB4506E51367D71C9AB760AEDE6A37F64AAB20CDBAEA8ED3'),
+            @('Tools\Pandora', 'https://github.com/Monitor221hz/Pandora-Behaviour-Engine-Plus/releases/download/v5.0.0-beta/Pandora_Behaviour_Engine_v5.0.0-beta.zip', '44E295FF246AE1F8F61918828A1114C0A477CCD926CFDD0D5CA10C1AB15B91E3'),
+            @('Tools\Synthesis', 'https://github.com/Mutagen-Modding/Synthesis/releases/download/0.37.1/Synthesis.zip', '2560C458659E7C3B0A004A1EB53F02EFF62DF0D289FE931F9D043F58B18CEBEE'),
+            @('MO2\plugins', 'https://github.com/YoucefNabil/lodlite/releases/download/v0.7.2-alpha/EasyLod-lodlite-MO2-Plugin-0.7.2-alpha.zip', '47ED9121CE733E765716EDE7E682501B14D3DEE3F396DFFAA30FCC8A5FEE5FB4'))) {
+            $into, $from, $hash = $tool
+            curl.exe -sSLf --retry 3 -o it.archive $from
+            if ((Get-FileHash it.archive).Hash -ne $hash) { throw "not the $from this knows" }
+            7z x it.archive "-oC:\Modding\$into" -y | Select-Object -Last 1
+          }
+          Copy-Item publish "C:\Modding\Tool Runner" -Recurse -Exclude *.pdb
+          dotnet run --project src/Runner.Tests -c Release -- -stage C:\Modding\MO2 "C:\Modding\Tool Runner\Tool Runner.exe" C:\Modding\Tools\Synthesis C:\Modding\Tools\PGPatcher C:\Modding\Tools\Pandora C:\Modding\MO2\plugins | Select-Object -Last 3
+          Get-ChildItem C:\Modding, C:\Modding\Tools, C:\Modding\MO2\plugins\lodlite | Select-Object -ExpandProperty FullName | Out-String | Write-Host
+          python -B src/Video/record.py publish "$env:RUNNER_TEMP\video" ('${{ inputs.only }}' -replace 'video-', '')
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:

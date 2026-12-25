@@ -55,6 +55,9 @@ public static partial class Program
 		if (a_args.Length > 6 && a_args[0] == "-livenight") {
 			return Live(a_args[1], a_args[2], a_synthesis: a_args[3], a_pgPatcher: a_args[4], a_pandora: a_args[5], a_easyLod: a_args[6], a_night: true);
 		}
+		if (a_args.Length > 6 && a_args[0] == "-stage") {
+			return Live(a_args[1], a_args[2], a_synthesis: a_args[3], a_pgPatcher: a_args[4], a_pandora: a_args[5], a_easyLod: a_args[6], a_night: true, a_stage: true);
+		}
 		if (a_args.Length > 3 && a_args[0] == "-liveacmos") {
 			return Live(a_args[1], a_args[2], a_acmos: a_args[3]);
 		}
