@@ -376,6 +376,15 @@ public static partial class Program
 		Equal(0, Files.Named(Path.Combine(f.Mods, "Some mod"), ["FasterNGIO.exe"], 2, false).Count(), "neither in the game's folders nor deeper than asked");
 	}
 
+	// A tool opened to be set up is shown in front once, and only to a player who is still there waiting for it
+	static void T_AToolThePlayerAskedForIsShown()
+	{
+		foreach (var (front, shown, why) in new[] { (1, true, "this program in front"), (2, true, "Mod Organizer in front"), (0, true, "nothing in front"), (3, false, "the tool in front already"), (9, false, "the player is somewhere else") }) {
+			Equal(shown, Native.MayShow(front, 1, [3, 4], [2]), why);
+		}
+		Check(!Native.ShowAsked([int.MaxValue]) || !Native.MayShow(Native.ForegroundPid(), Environment.ProcessId, [int.MaxValue], []), "a tool without a window yet is looked for again");
+	}
+
 	// The repository's front page, held to the program: the steps in their order and by their names, each command line and option it shows, the
 	// options it leaves out nowhere, the keys, how many languages the window has, and the steps a new setup has switched off
 	static void T_ReadmeSaysWhatTheProgramDoes()

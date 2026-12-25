@@ -265,6 +265,30 @@ public static partial class Native
 	// this program has that library in it
 	public static bool HasLoaded(string a_library) => GetModuleHandle(a_library) != 0;
 
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool SetForegroundWindow(nint a_window);
+
+	// The window of a tool the player just asked for, brought in front of this program's, once: it comes up by way of Mod Organizer, and stood
+	// behind the window its button was pressed in. Only while nothing but this program or Mod Organizer is in front - a player who has turned to
+	// something else is left there. True: done, or not to be done; false: its window is not there yet
+	public static bool ShowAsked(IReadOnlyCollection<int> a_tool)
+	{
+		var front = ForegroundPid();
+		if (!MayShow(front, Environment.ProcessId, a_tool, Procs.ByImage("ModOrganizer.exe").Select(p => { using (p) { return p.Id; } }).ToList())) {
+			return true;
+		}
+		if (TopWindowsOf(a_tool).FirstOrDefault(h => WindowText(h) != "") is not (var window and not 0)) {
+			return false;
+		}
+		_ = SetForegroundWindow(window);
+		return true;
+	}
+
+	// (nothing in front, as between two windows, counts as ours)
+	public static bool MayShow(int a_front, int a_self, IReadOnlyCollection<int> a_tool, IReadOnlyCollection<int> a_mo2) =>
+		!a_tool.Contains(a_front) && (a_front == 0 || a_front == a_self || a_mo2.Contains(a_front));
+
 	public static int ForegroundPid() => GetWindowThreadProcessId(GetForegroundWindow(), out var pid) == 0 ? 0 : (int)pid;
 
 	[DllImport("user32.dll", EntryPoint = "GetWindowTextW", CharSet = CharSet.Unicode)]

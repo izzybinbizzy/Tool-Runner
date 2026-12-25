@@ -959,8 +959,12 @@ public static partial class ToolSettings
 			started = true;
 			a_log.Say($"{tool} is open - set it up, save, and close it");
 			a_opened?.Invoke();
+			var shown = false;
+			var up = AwakeClock.Begin();
 			while (!proc.HasExited) {
 				a_ct.ThrowIfCancellationRequested();
+				// (looked for a minute: a big tool takes its time to draw its window)
+				shown = shown || up.Elapsed > TimeSpan.FromMinutes(1) || Native.ShowAsked([proc.Id, .. Procs.ByImage(image).Select(p => { using (p) { return p.Id; } })]);
 				a_ct.WaitHandle.WaitOne(1000);
 			}
 			// a packed tool keeps its window in a child after its launcher ends: wait for the launcher's whole tree
