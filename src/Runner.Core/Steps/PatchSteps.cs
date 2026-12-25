@@ -1267,11 +1267,9 @@ public sealed class PandoraStep : IStep
 }
 
 // Nemesis Unlimited Behavior Engine (ShikyoKira, GPL-3.0; its last release, v0.84) through Mod Organizer, in Pandora's place for
-// a player who keeps Nemesis. Read in its source: "-update" and "-generate <patch codes>" are two separate starts (one with both
-// is refused), each ends by itself, and an error is a line "ERROR(<code>): ..." in its log beside the program (CriticalLog.txt,
-// UpdateLog.txt, PatchLog.txt) and a box. Its "-stage=" option is not used: in v0.84 it ends the run before any file is written
-// (the folder of its work files is cut at "data\meshes\", which that folder's own path never holds). So it writes where its window
-// does: into the game's Data through Mod Organizer. A file it makes new lands in Mod Organizer's overwrite folder (the step's
+// a player who keeps Nemesis. Worked through its window, since its command line never builds (see UpdateButton below). Read in its
+// source: an error is a line "ERROR(<code>): ..." in its log beside the program (CriticalLog.txt, UpdateLog.txt, PatchLog.txt)
+// and a box. It writes into the game's Data through Mod Organizer. A file it makes new lands in Mod Organizer's overwrite folder (the step's
 // output mod is emptied first); a file it writes over that stands loose in a ticked mod is written into THAT mod (Mod Organizer
 // writes a change to a file where the file stands), so those are kept before it starts and put back after, and what it wrote
 // over them goes into the output mod with the rest.
@@ -1401,8 +1399,10 @@ public sealed class NemesisStep : IStep
 	}
 
 	// A file Nemesis writes, by its path under a mod's folder: the behaviour graphs and character files under meshes\actors, the
-	// two animation lists at the top of meshes, the FNIS scripts it writes for the patches that need them, and what its PCEA
-	// patch writes (the animations it copies in, its script, and the animation list in its plugin - read in Nemesis v0.84's source)
+	// two animation lists at the top of meshes, the scripts it writes for mods with alternate animations (FNIS*.pex and its own
+	// Nemesis_AA_Core.pex, which those call), and what its PCEA patch writes (the animations it copies in, its script, and the
+	// animation list in its plugin). A graph goes beside the "Nemesis_<name>.txt" it is made from, and a creature's folders can carry
+	// a word behind the usual one ("characters female"): Nemesis itself goes by how the name begins (all read in v0.84's source)
 	public static bool IsItsFile(string a_rel)
 	{
 		var parts = a_rel.Replace('/', '\\').Split('\\', StringSplitOptions.RemoveEmptyEntries);
@@ -1423,14 +1423,18 @@ public sealed class NemesisStep : IStep
 				return true;
 			}
 			return Is(parts[1], "actors") && name.EndsWith(".hkx", StringComparison.OrdinalIgnoreCase) &&
-				parts[2..^1].Any(d => Is(d, "behaviors") || Is(d, "characters") || Is(d, "characters female"));
+				parts[2..^1].Any(d => d.StartsWith("behaviors", StringComparison.OrdinalIgnoreCase) || d.StartsWith("characters", StringComparison.OrdinalIgnoreCase));
 		}
 		return parts.Length == 2 && Is(parts[0], "scripts") &&
-			((name.StartsWith("FNIS", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".pex", StringComparison.OrdinalIgnoreCase)) || Is(name, "Nemesis_PCEA_Core.pex"));
+			((name.StartsWith("FNIS", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".pex", StringComparison.OrdinalIgnoreCase)) || Is(name, "Nemesis_AA_Core.pex") || Is(name, "Nemesis_PCEA_Core.pex"));
 	}
 
-	// Nemesis's files that stand loose in the ticked mods (a_skip: mods that are not read for it), each with its path under its
-	// mod's folder. A folder that cannot be listed stops the step before Nemesis starts: a file in it may still be one Nemesis
+	// A file Nemesis deletes before it compiles its scripts: the source of the same name, in whichever mod it stands (FNIS brings one)
+	public static bool TakesAway(string a_rel) =>
+		Regex.IsMatch(a_rel, @"^scripts[\\/]source[\\/](FNIS_aa|Nemesis_AA_Core|Nemesis_PCEA_Core)\.psc$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+	// Nemesis's files that stand loose in the ticked mods (a_skip: mods that are not read for it), and those it deletes, each with its
+	// path under its mod's folder. A folder that cannot be listed stops the step before Nemesis starts: a file in it may still be one Nemesis
 	// reads and writes over by its exact path, and one never kept could not be put back
 	public static List<(string File, string Rel)> LooseInMods(Mo2Instance a_mo2, Profile a_profile, IReadOnlyCollection<string> a_skip)
 	{
@@ -1440,7 +1444,7 @@ public sealed class NemesisStep : IStep
 			var dir = a_mo2.ModDir(m);
 			try {
 				foreach (var top in OutputFolders.Select(f => Path.Combine(dir, f)).Where(Directory.Exists)) {
-					outList.AddRange(Directory.EnumerateFiles(top, "*", SearchOption.AllDirectories).Select(f => (f, Path.GetRelativePath(dir, f))).Where(x => IsItsFile(x.Item2)));
+					outList.AddRange(Directory.EnumerateFiles(top, "*", SearchOption.AllDirectories).Select(f => (f, Path.GetRelativePath(dir, f))).Where(x => IsItsFile(x.Item2) || TakesAway(x.Item2)));
 				}
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 				throw new StepFailedException($"the mod \"{m}\" could not be read through ({e.Message}) - Nemesis may write over a file in it that could not be kept first; " +

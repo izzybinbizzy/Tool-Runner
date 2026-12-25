@@ -504,6 +504,14 @@ public static partial class Program
 				var mesh = Path.Combine(overwrite, "meshes", "actors", "character", "behaviors", "0_master.hkx");
 				Directory.CreateDirectory(Path.GetDirectoryName(mesh)!);
 				File.WriteAllText(mesh, "built");
+				// (a ticked mod with alternate animations: it deletes their script's source where that stands, and compiles two scripts)
+				if (what.FirstOrDefault(l => l.StartsWith("source ", StringComparison.Ordinal)) is { } source) {
+					File.Delete(source[7..]);
+					Directory.CreateDirectory(Path.Combine(overwrite, "scripts", "source"));
+					foreach (var script in new[] { "FNIS_aa.pex", "Nemesis_AA_Core.pex" }) {
+						File.WriteAllText(Path.Combine(overwrite, "scripts", script), "compiled");
+					}
+				}
 				return true;
 			});
 			new Application().Run(window);
@@ -539,6 +547,27 @@ public static partial class Program
 		Equal<string?>(null, good.Failed, "the whole step");
 		Equal("update,launch", good.Did, "its two buttons, each once and in this order");
 		Check(good.Built, "and what it built is in the output mod");
+		// with alternate animations: both scripts it compiles are in the output mod, none left in overwrite, and the source it deleted in a
+		// mod of the player's is there again
+		using (var f = new FakeMo2()) {
+			stage.Listed(f, "Nemesis", "");
+			var source = Path.Combine(f.Mods, "FNIS Behavior", "scripts", "source", "FNIS_aa.psc");
+			Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+			File.WriteAllText(source, "the player's");
+			File.WriteAllLines(Path.Combine(stage.Folder, "stand-in.txt"), ["source " + source, "overwrite " + f.Overwrite]);
+			var picks = Path.Combine(f.Overwrite, "Nemesis_Engine", "cache", "mod settings");
+			Directory.CreateDirectory(Path.GetDirectoryName(picks)!);
+			File.WriteAllText(picks, RealPicks + "\n");
+			var output = Path.Combine(f.Mods, "Nemesis Output");
+			Directory.CreateDirectory(output);
+			Ticked(f, "Nemesis Output");
+			Ticked(f, "FNIS Behavior");
+			f.WriteSetup(("nemesis", new JsonObject { ["executable"] = "Nemesis", ["output_mod"] = "Nemesis Output", ["deadline_min"] = 2 }));
+			Equal<string?>(null, stage.Run(f, new NemesisStep()), "the step with alternate animations");
+			Check(File.Exists(Path.Combine(output, "scripts", "FNIS_aa.pex")) && File.Exists(Path.Combine(output, "scripts", "Nemesis_AA_Core.pex")), "both of its scripts are in the output mod");
+			Check(!Directory.Exists(Path.Combine(f.Overwrite, "scripts")), "and nothing of them in overwrite");
+			Equal("the player's", File.Exists(source) ? File.ReadAllText(source) : "(gone)", "the source it deleted in a mod is back");
+		}
 		var bad = Step("fails");
 		Check(bad.Failed?.Contains("ERROR(1027)", StringComparison.Ordinal) == true && !bad.Built, "its own error is told: " + bad.Failed);
 		var mute = Step("fails without a word");

@@ -12175,11 +12175,12 @@ public static partial class Program
 		// the files it writes over where they stand loose in a mod (Mod Organizer writes such a change into that mod): kept first
 		foreach (var rel in new[] { @"meshes\actors\character\behaviors\0_master.hkx", @"meshes\actors\character\characters\defaultmale.hkx",
 			         @"meshes\actors\character\characters female\defaultfemale.hkx", @"meshes\actors\character\_1stperson\behaviors\0_master.hkx",
-			         @"meshes\animationdatasinglefile.txt", @"MESHES\AnimationSetDataSingleFile.txt", @"scripts\FNIS.pex", "meshes/actors/horse/behaviors/horsebehavior.hkx" }) {
+			         @"meshes\animationdatasinglefile.txt", @"MESHES\AnimationSetDataSingleFile.txt", @"scripts\FNIS.pex", "meshes/actors/horse/behaviors/horsebehavior.hkx",
+			         @"scripts\FNIS_aa.pex", @"scripts\Nemesis_AA_Core.pex", @"meshes\actors\canine\behaviors wolf\wolfbehavior.hkx", @"meshes\actors\canine\Characters Dog\dog.hkx" }) {
 			Check(ToolRunner.Steps.NemesisStep.IsItsFile(rel), "one of its files: " + rel);
 		}
 		foreach (var rel in new[] { @"meshes\actors\character\animations\mt_idle.hkx", @"meshes\actors\character\behaviors\notes.txt", @"meshes\armor\behaviors\x.hkx",
-			         @"meshes\animations\animationdatasinglefile.txt", @"scripts\source\FNIS.psc", @"scripts\MyScript.pex", "0_master.hkx", @"textures\behaviors\x.hkx" }) {
+			         @"meshes\animations\animationdatasinglefile.txt", @"scripts\source\FNIS.psc", @"scripts\source\FNIS_aa.psc", @"scripts\Nemesis_PCEA_MCM.pex", @"scripts\MyScript.pex", "0_master.hkx", @"textures\behaviors\x.hkx" }) {
 			Check(!ToolRunner.Steps.NemesisStep.IsItsFile(rel), "not one of its files: " + rel);
 		}
 		// what its PCEA patch writes: the plugin it writes into where it stands, its script, the animations it copies in
