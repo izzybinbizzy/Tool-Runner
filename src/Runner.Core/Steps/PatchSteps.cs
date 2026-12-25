@@ -188,7 +188,7 @@ public abstract class LauncherStep : IStep
 					throw new StepFailedException($"{name}'s window did not appear within 3 minutes." + OursToFix(name));
 				// its button, once its window has finished laying itself out (usable, on screen)
 				System.Windows.Automation.AutomationElement? go = null;
-				for (var sw = System.Diagnostics.Stopwatch.StartNew(); go == null; a_ctx.Pause(TimeSpan.FromSeconds(1))) {
+				for (var sw = AwakeClock.Begin(); go == null; a_ctx.Pause(TimeSpan.FromSeconds(1))) {
 					a_ctx.Cancel.ThrowIfCancellationRequested();
 					Uia.Up(w);
 					go = Uia.Button(w, names) is { } b && Uia.Usable(b) ? b : null;
@@ -200,7 +200,7 @@ public abstract class LauncherStep : IStep
 				// it started = its button goes grey while it works. Landscape Fixer refuses a run it cannot do (no game, no profile)
 				// only on its status line - never a box - so that line is what the step names
 				// (enabled is what tells it, not on screen: in a window the player has minimized a finished run never looked done)
-				for (var sw = System.Diagnostics.Stopwatch.StartNew(); Uia.Enabled(go); a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
+				for (var sw = AwakeClock.Begin(); Uia.Enabled(go); a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
 					a_ctx.Cancel.ThrowIfCancellationRequested();
 					UnknownBox(name, image);
 					// a run so short its button went grey and back between two looks has still written its output
@@ -462,7 +462,7 @@ public sealed class PgPatcherStep : IStep
 					// its output's newest write, walked at most every 10 s: a PBR setup's output is tens of thousands of files, and
 					// the done-look below comes every 2 s for the minute it waits on that output to stay quiet
 					var outputWrote = DateTime.MinValue;
-					var walked = System.Diagnostics.Stopwatch.StartNew();
+					var walked = AwakeClock.Begin();
 					var walkedOnce = false;
 					// a_fresh: walked now whatever the time since the last walk (a write in those seconds must never pass as quiet)
 					DateTime OutputWrote(bool a_fresh = false)
@@ -838,7 +838,7 @@ public sealed class SynthesisStep : IStep
 	static void Press(RunContext a_ctx, Func<System.Windows.Automation.AutomationElement> a_w, System.Diagnostics.Process a_proc)
 	{
 		var idle = TimeSpan.FromMinutes(Math.Max(1, a_ctx.Setup.IdleMinutes));
-		var sw = System.Diagnostics.Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		List<System.Windows.Automation.AutomationElement> Buttons()
 		{
 			var w = a_w();
@@ -878,7 +878,7 @@ public sealed class SynthesisStep : IStep
 			if (!Uia.Press(b)) {
 				continue;
 			}
-			var sincePress = System.Diagnostics.Stopwatch.StartNew();
+			var sincePress = AwakeClock.Begin();
 			while (sincePress.Elapsed < TimeSpan.FromSeconds(45)) {
 				a_ctx.Pause(TimeSpan.FromMilliseconds(1500));
 				StillOpen("right after Run was pressed");
@@ -1066,7 +1066,7 @@ public sealed class SynthesisStep : IStep
 		a_ctx.Activity("synthesis", "building Synthesis's patchers");
 		// the build copy is the run's own: closed by its PID after the build (else the run inside MO2 finds Synthesis running)
 		a_ctx.Control.Started.Add(Mo2Control.StartDetached(Mo2Control.Quote(a_exe), Path.GetDirectoryName(a_exe)!));
-		var sw = System.Diagnostics.Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		var last = "";
 		try {
 			// the build copy shows the same loading-time blocking error as the run: it counts only once it stays 30 s; a "failed" at once
@@ -1639,7 +1639,7 @@ public sealed class NemesisStep : IStep
 				string? LogFile(string a_name) => EngineFile(a_ctx.Mo2, a_ctx.Profile, own, a_name);
 				try {
 					using var proc = a_ctx.Control.RunExecutable(title, image, null, a_ctx.Cancel);
-					var clock = AwakeClock.StartNew();
+					var clock = AwakeClock.Begin();
 					Press(a_ctx, proc, image, UpdateButton, "Nemesis is updating its engine", () => LogFile("UpdateLog.txt"), deadline, clock);
 					Errors("UpdateLog.txt");
 					Press(a_ctx, proc, image, LaunchButton, "Nemesis is building behaviour files", () => LogFile("PatchLog.txt"), deadline, clock);

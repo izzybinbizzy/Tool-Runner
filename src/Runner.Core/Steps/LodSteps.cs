@@ -27,7 +27,7 @@ public sealed class XLodGenStep : IStep
 		StepKit.ParkDir(a_ctx, outDir, "xLODGen output");
 		var deadline = a_s.Deadline(120);
 		// one limit for the whole step: the wait for its options and the generation after it share it
-		var clock = AwakeClock.StartNew();
+		var clock = AwakeClock.Begin();
 		using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], a_s.List("disable_during"), "xLODGen", a_ctx.Cancel)) {
 			try {
 				// xLODGen writes where its -o: says - and that is in Mod Organizer's entry for it, not here: the step puts its own
@@ -45,7 +45,7 @@ public sealed class XLodGenStep : IStep
 				CheckList.Worldspaces(a_ctx, "xLODGen", list, a_s.List("worldspaces"));
 				Uia.Press(Uia.Button(opts, "Generate") ?? throw new StepFailedException("xLODGen's options have no Generate button"));
 				a_ctx.Activity(Key, "generating terrain LOD");
-				var told = Stopwatch.StartNew();
+				var told = AwakeClock.Begin();
 				Waits.Tool(a_ctx, Key, proc, deadline, () => {
 					var tail = logBox.Tail();
 					if (told.Elapsed >= TimeSpan.FromMinutes(5)) {
@@ -201,7 +201,7 @@ public sealed class XLodGenStep : IStep
 	// alone). The worldspace list is the one whose rows are names ("Tamriel [WRLD:0000003C]"), never bare numbers
 	static AutomationElement WorldspaceList(RunContext a_ctx, AutomationElement a_opts, TimeSpan a_timeout)
 	{
-		var sw = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		while (sw.Elapsed < a_timeout) {
 			a_ctx.Cancel.ThrowIfCancellationRequested();
 			var lists = Uia.All(a_opts, ControlType.List);
@@ -249,8 +249,8 @@ public sealed class XLodGenStep : IStep
 	internal static AutomationElement Find(RunContext a_ctx, AutomationElement a_root, Func<AutomationElement, bool> a_match, TimeSpan a_timeout, string a_what,
 		Process? a_proc = null, LogBox? a_log = null, (AwakeClock Clock, TimeSpan Limit)? a_most = null)
 	{
-		var sw = Stopwatch.StartNew();
-		var quiet = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
+		var quiet = AwakeClock.Begin();
 		var read = TimeSpan.FromSeconds(-10);
 		var said = "";
 		var length = 0;
@@ -737,7 +737,7 @@ public abstract class DynDolodFamily : IStep
 
 	void FinalQuestion(RunContext a_ctx, string a_image, AutomationElement a_main)
 	{
-		var sw = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		while (sw.Elapsed < TimeSpan.FromMinutes(2)) {
 			a_ctx.Cancel.ThrowIfCancellationRequested();
 			Uia.Up(a_main);
@@ -832,7 +832,7 @@ public sealed class DynDolodStep : DynDolodFamily
 	public static void WaitSaved(RunContext a_ctx, string a_outDir, DateTime a_sinceUtc)
 	{
 		var esp = Path.Combine(a_outDir, "DynDOLOD.esp");
-		var sw = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		(DateTime Newest, long Bytes)? last = null;
 		var quietSince = TimeSpan.Zero;
 		while (true) {
@@ -859,7 +859,7 @@ public sealed class DynDolodStep : DynDolodFamily
 	{
 		// the worldspace list by its rows, never the window's first list (xLODGen's first one was its LOD levels)
 		AutomationElement? list = null;
-		for (var sw = Stopwatch.StartNew(); list == null && sw.Elapsed < TimeSpan.FromSeconds(30);) {
+		for (var sw = AwakeClock.Begin(); list == null && sw.Elapsed < TimeSpan.FromSeconds(30);) {
 			var lists = Uia.All(a_opts, ControlType.List);
 			list = XLodGenStep.PickWorldspaces(lists.Select(l => (IReadOnlyList<string>)Uia.Rows(l)).ToList()) is { } i ? lists[i] : null;
 			if (list == null) {

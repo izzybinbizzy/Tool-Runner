@@ -2519,6 +2519,43 @@ public static partial class Program
 		Check(setup.Starts() is { Count: 3 } lines && lines.All(l => !l.Any(Setup.Misleads)) && lines[1].Contains("evil.exe\uFFFD- nothing else", StringComparison.Ordinal), string.Join(" | ", setup.Starts()));
 	}
 
+	// A PC that sleeps in the middle of a run (a closed lid, a night in hibernation): no wait of the engine's has run out when it wakes. Every one counts the
+	// time the PC was awake; a plain stopwatch goes on through the night, and a grass cache of hours was "stuck" in the morning
+	static void T_ANightAsleepIsNoTimeAToolHad()
+	{
+		var awake = 5_000_000_000UL;
+		AwakeClock.AwakeProbe = () => awake;
+		try {
+			void Pass(double a_seconds) => awake += (ulong)(a_seconds * TimeSpan.TicksPerSecond);
+			var clock = AwakeClock.Begin();
+			Pass(90);
+			Equal(90.0, clock.Elapsed.TotalSeconds, "awake");
+			// (asleep for eight hours: nothing of it is counted)
+			Equal(90.0, clock.Elapsed.TotalSeconds, "asleep");
+			clock.Stop();
+			Pass(30);
+			clock.Stop();
+			Equal(90.0, clock.Elapsed.TotalSeconds, "stopped");
+			clock.Start();
+			Pass(5);
+			clock.Start();
+			Equal(95.0, clock.Elapsed.TotalSeconds, "gone on with");
+			clock.Restart();
+			Pass(2);
+			Equal(2.0, clock.Elapsed.TotalSeconds, "from the start again");
+		} finally {
+			AwakeClock.AwakeProbe = null;
+		}
+		var core = Path.Combine(Path.GetDirectoryName(SourceDir())!, "Runner.Core");
+		if (!Directory.Exists(core)) {
+			Console.WriteLine($"  (skipped: the source is not at {core})");
+			return;
+		}
+		var plain = Directory.GetFiles(Path.Combine(core, "Steps"), "*.cs").Concat(new[] { "InGame.cs", "GameMods.cs", "Mo2Control.cs", "AddOns.cs" }.Select(n => Path.Combine(core, n)))
+			.Where(x => System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(x), @"\bStopwatch\b")).Select(Path.GetFileName).ToList();
+		Check(plain.Count == 0, "a wait counted by a plain stopwatch in: " + string.Join(", ", plain));
+	}
+
 	// a run that passes midnight, and an undo days later in the same log: each line's day can be told
 	static void T_ALogSaysWhenAnotherDayBegins()
 	{

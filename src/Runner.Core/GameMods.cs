@@ -197,7 +197,7 @@ public static partial class FasterArchives
 		const string stillOpen = "its window is still open (the run could not tell that the run's game opened it, so it is left alone): choose Cancel there, so that Mod Organizer can close";
 		var cpu = tools.Keys.ToDictionary(p => p, p => Procs.CpuOrNull(p) ?? TimeSpan.Zero);
 		List<int> Live() => tools.Where(t => Procs.StartTime(t.Key) == t.Value).Select(t => t.Key).ToList();
-		var sampled = Stopwatch.StartNew();
+		var sampled = AwakeClock.Begin();
 		// Did its program work since the last look? Repacking takes a core or more; a window that waits for a choice next to
 		// nothing - a tenth of one core over the stretch between two looks tells them apart
 		bool Worked(List<int> a_live)
@@ -271,7 +271,7 @@ public static partial class FasterArchives
 		// the band that says the run waits for the player, with no Done to press: the run goes on by itself
 		a_ctx.Activity(a_step, "Faster Archives asks for a choice in its window");
 		a_ctx.Control.WaitingForPlayer?.Invoke(Asks);
-		var quiet = Stopwatch.StartNew();
+		var quiet = AwakeClock.Begin();
 		try {
 			while (Live() is { Count: > 0 } live) {
 				// it works (repacking): nobody is being waited for

@@ -256,7 +256,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				return now;
 			}
 		}
-		for (var sw = Stopwatch.StartNew(); now.Count > 0 && sw.Elapsed < a_for;) {
+		for (var sw = AwakeClock.Begin(); now.Count > 0 && sw.Elapsed < a_for;) {
 			Thread.Sleep(100);
 			now = [.. a_look().Intersect(now)];
 		}
@@ -702,7 +702,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			return;
 		}
 		_log.Detail($"still running from Mod Organizer's folders: {string.Join(", ", left.Select(l => $"{l.Image} ({l.Pid})"))} - waiting for it to end before Mod Organizer starts");
-		var sw = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		while (sw.Elapsed < LeftoverWait) {
 			a_ct.ThrowIfCancellationRequested();
 			a_ct.WaitHandle.WaitOne(Poll);
@@ -1044,7 +1044,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		_log.Simple($"Waiting: close the Mod Organizer opened meanwhile and the run goes on (up to {UserWait.TotalMinutes:0} minutes).", Level.Error);
 		WaitingForPlayer?.Invoke("close the Mod Organizer opened meanwhile and the run goes on by itself");
 		try {
-			var w = Stopwatch.StartNew();
+			var w = AwakeClock.Begin();
 			while (TheirMo2().Count > 0) {
 				a_ct.ThrowIfCancellationRequested();
 				if (w.Elapsed > UserWait) {
@@ -1123,7 +1123,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	bool WaitReady(bool a_orGone, CancellationToken a_ct)
 	{
 		var (seen, goneAt) = (false, (long?)null);
-		var sw = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		TimeSpan? quietSince = null, lastAt = null;
 		var lastCpu = TimeSpan.Zero;
 		while (true) {
@@ -1292,7 +1292,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		if (RunningProbe == null) {
 			// one this run started a moment ago becomes readable within seconds: only one that stays unreadable is somebody else's
-			for (var w = Stopwatch.StartNew(); OwnStarting() && Pids().Count == 0 && w.Elapsed < StartingGrace;) {
+			for (var w = AwakeClock.Begin(); OwnStarting() && Pids().Count == 0 && w.Elapsed < StartingGrace;) {
 				if (a_ct.WaitHandle.WaitOne(250)) {
 					break;
 				}
@@ -1344,7 +1344,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		AnswerLinkQuestion();
 		_log.Detail("closing Mod Organizer");
 		_boxesBeforeClose = [.. Uia.Boxes(Pids()).Select(b => b.Text)];
-		var sw = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		var limit = a_timeout ?? TimeSpan.FromMinutes(5);
 		var lastPost = TimeSpan.FromSeconds(-30);
 		var heldTold = false;
@@ -1426,7 +1426,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// the player's to end (their program, the game) is asked of them; a download or a repack ends by itself
 	void WaitUntilClosable(CancellationToken a_ct)
 	{
-		var waited = Stopwatch.StartNew();
+		var waited = AwakeClock.Begin();
 		string? told = null;
 		Action<string>? shownBy = null;
 		try {
@@ -1492,7 +1492,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	public void WaitForOrphans(DateTime a_since, CancellationToken a_ct)
 	{
 		var look = OrphanProbe ?? (RunningProbe == null ? Orphans : static _ => []);
-		var waited = Stopwatch.StartNew();
+		var waited = AwakeClock.Begin();
 		var told = "";
 		while (look(a_since) is { Count: > 0 } left) {
 			a_ct.ThrowIfCancellationRequested();
@@ -1531,7 +1531,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	void WaitWhilePlayerUses(CancellationToken a_ct)
 	{
 		var told = false;
-		var w = Stopwatch.StartNew();
+		var w = AwakeClock.Begin();
 		try {
 			while (PlayerUsing(Pids(), Native.ForegroundPid(), Native.SincePlayersInput(), _mo2LaunchedAt is { } at ? TimeSpan.FromMilliseconds(Environment.TickCount64 - at) : null)) {
 				if (!told) {
@@ -2109,11 +2109,11 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				Asked(null, askedTool);
 				throw;
 			}
-			var waited = Stopwatch.StartNew();
+			var waited = AwakeClock.Begin();
 			var lost = false;
 			gone = false;
 			long? goneAt = null;
-			Stopwatch? easyLod = null;
+			AwakeClock? easyLod = null;
 			void EasyLodOver()
 			{
 				if (easyLod is not { IsRunning: true }) {
@@ -2142,7 +2142,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 					if (easyLod == null) {
 						_log.Say(EasyLod.Busy);
 						NowDoing?.Invoke(EasyLod.Busy);
-						easyLod = Stopwatch.StartNew();
+						easyLod = AwakeClock.Begin();
 					}
 					if (easyLod.Elapsed < EasyLodWait) {
 						waited.Restart();
@@ -2162,7 +2162,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				if (a_look == null) {
 					a_ct.WaitHandle.WaitOne(Poll);
 				} else {
-					for (var w = Stopwatch.StartNew(); !a_look() && w.Elapsed < Poll && !a_ct.WaitHandle.WaitOne(waited.Elapsed < Due ? Glance : WideGlance);) {
+					for (var w = AwakeClock.Begin(); !a_look() && w.Elapsed < Poll && !a_ct.WaitHandle.WaitOne(waited.Elapsed < Due ? Glance : WideGlance);) {
 					}
 				}
 			}
@@ -2208,7 +2208,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		var watches = RunningProbe == null && EasyLod.Watches(Mo2);
 		var held = false;
 		TimeSpan? refused = null;
-		for (var sw = Stopwatch.StartNew(); ; Thread.Sleep(200)) {
+		for (var sw = AwakeClock.Begin(); ; Thread.Sleep(200)) {
 			if (a_freshPid() is var came && came != 0) {
 				if (came > 0) {
 					Ours(came);
@@ -2365,7 +2365,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		_log.Detail("Steam is not running - starting it (Mod Organizer waits for it before the game starts)");
 		Launch($"{Quote(exe)} -silent", Path.GetDirectoryName(exe)!);
-		var sw = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		while (!Up()) {
 			a_ct.ThrowIfCancellationRequested();
 			if (sw.Elapsed > SteamWait) {

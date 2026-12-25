@@ -14227,7 +14227,7 @@ public static partial class Program
 		} finally {
 			Waits.GoneGrace = keep;
 		}
-		var awake = AwakeClock.StartNew();
+		var awake = AwakeClock.Begin();
 		Thread.Sleep(300);
 		Check(awake.Elapsed > TimeSpan.FromMilliseconds(200) && awake.Elapsed < TimeSpan.FromSeconds(10), "the awake clock runs while the PC is awake: " + awake.Elapsed);
 	}

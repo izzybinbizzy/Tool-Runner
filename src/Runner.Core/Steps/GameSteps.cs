@@ -251,8 +251,8 @@ public sealed class GrassStep : IStep
 	{
 		var stall = Math.Max(a_ctx.Setup.IdleMinutes, a_s.Int("stall_min", 10));
 		var limit = a_s.Deadline(30).TotalMinutes;
-		var sw = Stopwatch.StartNew();
-		var last = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
+		var last = AwakeClock.Begin();
 		var size = -1L;
 		while (true) {
 			a_ctx.Cancel.ThrowIfCancellationRequested();
@@ -310,7 +310,7 @@ public sealed class GrassStep : IStep
 		Files.WriteAtomic(cmd, WrapperText(exe, args, outFile), new System.Text.UTF8Encoding(false));
 		var image = Path.GetFileName(exe);
 		using (new Toggle(a_ctx, [], [mod], "the grass cache", a_ctx.Cancel)) {
-			var sw = Stopwatch.StartNew();
+			var sw = AwakeClock.Begin();
 			try {
 				var started = a_ctx.Control.RunInside(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c " + cmd, image, a_ctx.Cancel);
 				a_ctx.Activity(Key, "FasterNGIO is building the grass cache");
@@ -363,7 +363,7 @@ public sealed class GrassStep : IStep
 			var launches = 0;
 			var idle = 0;
 			var offers = 0;
-			var whole = Stopwatch.StartNew();
+			var whole = AwakeClock.Begin();
 			try {
 				while (File.Exists(flag)) {
 					a_ctx.Cancel.ThrowIfCancellationRequested();
@@ -372,13 +372,13 @@ public sealed class GrassStep : IStep
 					var have = Files.CountFiles(ow);
 					a_ctx.Activity(Key, $"the game builds the grass cache - start {launches} ({have} files so far)");
 					InGame.NoGameRunning(a_ctx);
-					var sw = Stopwatch.StartNew();
+					var sw = AwakeClock.Begin();
 					var launched = DateTime.Now;
 					a_ctx.GameLaunched = launched;
 					GameStart.Prepare(a_ctx);
 					using var g = Mo2Control.Open(a_ctx.Control.LaunchGame(InGame.Launcher(a_s), InGame.FreshGamePid(), a_ctx.Cancel), "the game");
 					var lastN = -1;
-					var still = Stopwatch.StartNew();
+					var still = AwakeClock.Begin();
 					while (!g.HasExited) {
 						a_ctx.Cancel.ThrowIfCancellationRequested();
 						var n = Files.CountFiles(ow);
@@ -1058,7 +1058,7 @@ public sealed class ShaderStep : IStep
 		using (new Toggle(a_ctx, a_b.On, a_b.Off.Where(states.ContainsKey).ToList(), "the shader cache", a_ctx.Cancel)) {
 			var restarts = 0;
 			var offers = 0;
-			var total = Stopwatch.StartNew();
+			var total = AwakeClock.Begin();
 			var minFiles = a_s.Int("min_files", 50);
 			var quiet = TimeSpan.FromMinutes(a_s.Int("quiet_min", 5));
 			var idle = TimeSpan.FromSeconds(a_s.Int("idle_s", 45));
@@ -1070,7 +1070,7 @@ public sealed class ShaderStep : IStep
 					a_ctx.Cancel.ThrowIfCancellationRequested();
 					var started = DateTime.UtcNow;
 					InGame.NoGameRunning(a_ctx);
-					var sw = Stopwatch.StartNew();
+					var sw = AwakeClock.Begin();
 					g?.Dispose();
 					var launched = DateTime.Now;
 					a_ctx.GameLaunched = launched;
@@ -1081,13 +1081,15 @@ public sealed class ShaderStep : IStep
 					a_ctx.Activity("shaders", $"{c.ShaderMod}: the game compiles the shader cache at its main menu");
 					var sane = false;
 					var lastN = -1;
-					var lastChange = Stopwatch.StartNew();
+					var lastChange = AwakeClock.Begin();
+					var logQuiet = AwakeClock.Begin();
+					var logWrote = DateTime.MinValue;
 					TimeSpan? lastCpu = null;
-					var lastCpuAt = Stopwatch.StartNew();
+					var lastCpuAt = AwakeClock.Begin();
 					var peak = 0.0;
 					double? cores = null;
-					Stopwatch? low = null;
-					Stopwatch? passOver = null;
+					AwakeClock? low = null;
+					AwakeClock? passOver = null;
 					// this start's shader log, read as it grows and asked by what it says (LogDigest): its first lines say whether
 					// the shader mod runs and whether a compile is open
 					var grown = new GrowingText { KeepAll = false };
@@ -1145,7 +1147,7 @@ public sealed class ShaderStep : IStep
 								cores = Math.Max(0, (cpu - was).TotalSeconds / lastCpuAt.Elapsed.TotalSeconds);
 								peak = Math.Max(peak, cores.Value);
 								if (cores < IdleLine(peak)) {
-									low ??= Stopwatch.StartNew();
+									low ??= AwakeClock.Begin();
 								} else {
 									low = null;
 								}
@@ -1157,12 +1159,17 @@ public sealed class ShaderStep : IStep
 							low = null;
 							lastCpu = null;
 						}
-						var sinceLog = logFresh ? DateTime.UtcNow - File.GetLastWriteTimeUtc(log!) : TimeSpan.MaxValue;
+						// (by a clock of this look's own: by the file's date, a night the PC slept through was a log gone quiet)
+						if (logFresh && File.GetLastWriteTimeUtc(log!) is var wrote && wrote != logWrote) {
+							logWrote = wrote;
+							logQuiet.Restart();
+						}
+						var sinceLog = logFresh ? logQuiet.Elapsed : TimeSpan.MaxValue;
 						// The shader mod's own word, where it gives one (Open Shaders through DevBench): its pass over, and no new shader for ten
 						// seconds, ends the wait. Every shader read from a cache it already had (none compiled) is a cache that is whole already,
 						// wherever it lies - a mod of the player's that holds one is read too, and then no file comes to the overwrite
 						if (InGame.ShaderPassNow(a_ctx) is { Over: true } pass) {
-							passOver ??= Stopwatch.StartNew();
+							passOver ??= AwakeClock.Begin();
 							if (passOver.Elapsed >= TimeSpan.FromSeconds(10) && lastChange.Elapsed >= TimeSpan.FromSeconds(10)) {
 								if (pass.Compiled == 0 && n - atLaunch == 0) {
 									readWhole = InGame.ShaderPassSaid(pass);

@@ -428,11 +428,31 @@ public sealed class Toggle : IDisposable
 // Sleep: a tool twenty minutes into its work then woke to a limit that had "run out" overnight
 public sealed class AwakeClock
 {
-	readonly ulong _start = Native.AwakeTicks();
+	long _start = Now;
+	// what it had counted when it was stopped (null: it runs)
+	TimeSpan? _stopped;
 
-	public static AwakeClock StartNew() => new();
+	// the offline tests put the PC to sleep: how long it has been awake
+	public static Func<ulong>? AwakeProbe { get; set; }
 
-	public TimeSpan Elapsed => TimeSpan.FromTicks((long)(Native.AwakeTicks() - _start));
+	static long Now => (long)(AwakeProbe?.Invoke() ?? Native.AwakeTicks());
+
+	public static AwakeClock Begin() => new();
+
+	public TimeSpan Elapsed => _stopped ?? TimeSpan.FromTicks(Now - _start);
+
+	public bool IsRunning => _stopped == null;
+
+	public void Restart() => (_start, _stopped) = (Now, null);
+
+	public void Stop() => _stopped ??= Elapsed;
+
+	public void Start()
+	{
+		if (_stopped is { } had) {
+			(_start, _stopped) = (Now - had.Ticks, null);
+		}
+	}
 }
 
 // waiting on a tool: its own "done" signal (poll), a deadline, and its whole process tree's CPU - a tool that uses no CPU for
@@ -478,7 +498,7 @@ public static class Waits
 		var every = a_every ?? TimeSpan.FromSeconds(2);
 		// time the PC was awake: a closed lid or the player's own Sleep in the middle of a long tool is not time the tool had,
 		// and on waking neither its limit nor the idle rule may have run out
-		var sw = a_clock ?? AwakeClock.StartNew();
+		var sw = a_clock ?? AwakeClock.Begin();
 		TimeSpan? goneAt = null;
 		var idleLimit = IdleForTests ?? TimeSpan.FromMinutes(Math.Max(1, a_ctx.Setup.IdleMinutes));
 		var lastCpu = TimeSpan.Zero;

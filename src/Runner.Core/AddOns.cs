@@ -361,8 +361,8 @@ public sealed class AddOnStep(string a_key) : IStep
 				Waits.Tool(a_ctx, Key, proc, deadline, () => Code() != null ? Waits.Poll.Done : Waits.Poll.Wait);
 			}
 			// done before it was seen, or not seen yet: the end code's file says when it has ended
-			var clock = AwakeClock.StartNew();
-			for (var sw = Stopwatch.StartNew(); Code() == null; a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
+			var clock = AwakeClock.Begin();
+			for (var sw = AwakeClock.Begin(); Code() == null; a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
 				a_ctx.Cancel.ThrowIfCancellationRequested();
 				if (sw.Elapsed > deadline) {
 					throw new StepFailedException($"{a_addOn.Name} passed its {deadline.TotalMinutes:0} minute limit");

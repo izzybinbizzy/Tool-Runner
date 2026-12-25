@@ -133,7 +133,7 @@ public static class CheckList
 				++changed;
 				a_ctx.Pause(TimeSpan.FromMilliseconds(80));
 			}
-			var sw = System.Diagnostics.Stopwatch.StartNew();
+			var sw = AwakeClock.Begin();
 			do {
 				a_ctx.Pause(TimeSpan.FromMilliseconds(400));
 				bad = wrong();

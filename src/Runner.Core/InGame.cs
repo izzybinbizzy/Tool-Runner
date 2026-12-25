@@ -36,7 +36,7 @@ public static partial class InGame
 	// no Skyrim may run before the run starts one (a game it just closed gets 30 s to go); the player's own is never closed
 	public static void NoGameRunning(RunContext a_ctx)
 	{
-		var sw = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		// (a process list Windows would not give is no answer: "no Skyrim runs" was not learned, and the look is made again)
 		bool unknown;
 		while (AnyGame() | (unknown = Procs.LookFailed)) {
@@ -570,7 +570,7 @@ public static partial class InGame
 		a_ctx.Activity(a_step, $"{a_why} ({a_seconds} s)");
 		// counted on a clock that only runs forward: the PC's clock being set (a time sync) never ends or stretches the wait
 		var began = DateTime.UtcNow;
-		var ran = Stopwatch.StartNew();
+		var ran = AwakeClock.Begin();
 		DateTime Now() => began + ran.Elapsed;
 		var plain = began.AddSeconds(a_seconds);
 		var until = plain;
@@ -875,7 +875,7 @@ public static partial class InGame
 	// (seen twice in a row: the loading screen comes up a moment after the call that brings it)
 	public static void WaitPlace(RunContext a_ctx)
 	{
-		var sw = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		var there = 0;
 		a_ctx.Pause(PlacePoll);
 		while (sw.Elapsed < TimeSpan.FromMinutes(5)) {
@@ -946,7 +946,7 @@ public static partial class InGame
 	// what holds a teleport waited out: null = go on; else why the step must stop
 	public static string? WaitUntilFree(Func<PlayerState> a_read, Action a_dismount, RunLog a_log, CancellationToken a_ct)
 	{
-		var sw = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		var since = TimeSpan.Zero;
 		TimeSpan? asked = null;
 		string? said = null;
@@ -1109,13 +1109,13 @@ public static partial class InGame
 	{
 		var limit = TimeSpan.FromMinutes(a_s.Int("start_min", 8));
 		var offers = 0;
-		Stopwatch sw;
+		AwakeClock sw;
 		DateTime started;
 		while (true) {
 			var launched = DateTime.Now;
 			a_ctx.GameLaunched = launched;
 			LaunchGame(a_ctx, a_s);
-			sw = Stopwatch.StartNew();
+			sw = AwakeClock.Begin();
 			started = DateTime.Now;
 			var offered = false;
 			while (!a_ctx.DevBench.Answers()) {
@@ -1160,7 +1160,7 @@ public static partial class InGame
 		}
 		a_ctx.Activity(a_step, $"loading \"{a_save}\"");
 		a_ctx.Log.Detail($"loading \"{a_save}\"");
-		var t = Stopwatch.StartNew();
+		var t = AwakeClock.Begin();
 		while (true) {
 			try {
 				a_ctx.DevBench.Call("game", new { action = "load", name = a_save });
@@ -1316,7 +1316,7 @@ public static partial class InGame
 		}
 		var watch = TimeSpan.FromSeconds(a_s.Int("compile_watch_s", 300));
 		var max = TimeSpan.FromMinutes(a_s.Int("compile_max_min", 90));
-		var sw = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		// seen: the shader mod was at work - the wait goes on while it is. compiledSome: something says shaders were really
 		// compiled (its own count, or its log). The two are not one: reading a whole cache back is work too, and a start that
 		// only read its cache must never be reported as a cache that was out of date
@@ -1407,7 +1407,7 @@ public static partial class InGame
 	// true = the save is whole on disk; false = it never appeared within SaveWait
 	static bool WaitForSave(RunContext a_ctx, string a_path, DateTime a_since)
 	{
-		var sw = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		while (true) {
 			a_ctx.Cancel.ThrowIfCancellationRequested();
 			var there = File.Exists(a_path) && File.GetLastWriteTimeUtc(a_path) >= a_since;
@@ -1458,7 +1458,7 @@ public static partial class InGame
 			}
 		}
 		var cosave = Path.ChangeExtension(path, ".skse");
-		var cw = Stopwatch.StartNew();
+		var cw = AwakeClock.Begin();
 		while (cw.Elapsed < TimeSpan.FromSeconds(20)) {
 			if (File.Exists(cosave) && File.GetLastWriteTimeUtc(cosave) >= t0) {
 				var c1 = new FileInfo(cosave).Length;
@@ -1491,7 +1491,7 @@ public static partial class InGame
 		}
 		// Waited for by the process in hand. Listed again, a game that is still going away no longer says when it started and so
 		// reads as not this run's: it was called closed while it ran on for most of a minute (a big load order lets go slowly)
-		var sw = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		while (!Gone(g) && sw.Elapsed < TimeSpan.FromSeconds(30)) {
 			Thread.Sleep(500);
 		}
@@ -1514,7 +1514,7 @@ public static partial class InGame
 		var before = DateTime.Now;
 		LaunchGame(a_ctx, a_s);
 		a_ctx.Guide.Ask(a_step, a_what + " Then quit the game and press Done.", a_ctx.Cancel);
-		var sw = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		while (GameUp(a_ctx)) {
 			a_ctx.Cancel.ThrowIfCancellationRequested();
 			if (sw.Elapsed > TimeSpan.FromMinutes(2)) {
@@ -1539,7 +1539,7 @@ public static partial class InGame
 			return new StepFailedException("the game did not run one of the step's calls: " + a_e.Message);
 		}
 		// (its port goes first, the process a moment later)
-		var sw = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		while (GameUp(a_ctx) && sw.Elapsed < LostGameWait && !a_ctx.Cancel.IsCancellationRequested) {
 			Thread.Sleep(500);
 		}

@@ -522,7 +522,7 @@ public static class StepKit
 		foreach (var h in Native.TopWindowsOf(left)) {
 			Native.PostMessage(h, Native.WM_CLOSE, 0, 0);
 		}
-		var sw = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		while (Ours().Count > 0 && sw.Elapsed < TimeSpan.FromSeconds(8)) {
 			Thread.Sleep(500);
 		}
