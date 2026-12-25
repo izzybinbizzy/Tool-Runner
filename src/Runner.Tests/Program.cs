@@ -10908,7 +10908,23 @@ public static partial class Program
 		Equal(0, ToolVersions.Check(setup, mo2, "pandora", second).Count(), "another copy of the tool is another program: nothing is known of it");
 		File.SetLastWriteTimeUtc(one, new DateTime(2026, 3, 3, 10, 0, 0, DateTimeKind.Utc));
 		Equal(1, ToolVersions.Check(setup, mo2, "pandora", first).Count(), "the program itself changed: said");
-		File.WriteAllText(Path.Combine(Path.GetDirectoryName(f.SetupFile)!, "tool versions.json"), "{ broken");
+		// another program holds the two small stores for a moment as the run ends: what they keep of the other setups stays
+		var versions = Path.Combine(Path.GetDirectoryName(f.SetupFile)!, "tool versions.json");
+		OutputSizes.Remember(setup, Path.Combine(f.Mods, "Output A"), 5);
+		foreach (var (store, remember) in new (string, Action)[] { (versions, () => ToolVersions.Remember(setup, mo2, ["pandora"])),
+			         (Path.Combine(Path.GetDirectoryName(f.SetupFile)!, "output sizes.json"), () => OutputSizes.Remember(setup, Path.Combine(f.Mods, "Output B"), 6)) }) {
+			var held = new FileStream(store, FileMode.Open, FileAccess.Read, FileShare.None);
+			var letGo = Task.Run(() => {
+				Thread.Sleep(250);
+				held.Dispose();
+			});
+			remember();
+			letGo.Wait();
+		}
+		Equal(0, ToolVersions.Check(setup, mo2, "pandora", first).Count(), "the new version is kept once the store is free");
+		var sizes = OutputSizes.Load(setup);
+		Check(sizes.Count == 2 && sizes[Path.GetFullPath(Path.Combine(f.Mods, "Output A"))] == 5, "and the size that stood there stays");
+		File.WriteAllText(versions, "{ broken");
 		Equal(0, ToolVersions.Check(setup, mo2, "pandora", first).Count(), "a store that does not read holds nothing");
 	}
 

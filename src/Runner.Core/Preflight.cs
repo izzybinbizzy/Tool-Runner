@@ -389,18 +389,29 @@ public static class ToolVersions
 
 	public static Dictionary<string, string> Load(Setup a_setup)
 	{
+		try {
+			return Read(a_setup, Files.ReadShared);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// a store that does not read is no store: a notice the check would have added is never what stops a start
+			return [];
+		}
+	}
+
+	static Dictionary<string, string> Read(Setup a_setup, Func<string, byte[]> a_read)
+	{
 		var f = StoreFile(a_setup);
 		try {
-			return File.Exists(f) ? System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(Files.ReadShared(f)) ?? [] : [];
-		} catch (Exception e) when (e is System.Text.Json.JsonException or IOException or UnauthorizedAccessException) {
-			// a store that does not read is no store: a notice the check would have added is never what stops a start
+			return File.Exists(f) ? System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(a_read(f)) ?? [] : [];
+		} catch (System.Text.Json.JsonException) {
+			// (a damaged one is made anew)
 			return [];
 		}
 	}
 
 	public static void Remember(Setup a_setup, Mo2Instance a_mo2, IEnumerable<string> a_doneSteps)
 	{
-		var known = Load(a_setup);
+		// (held by another program it is waited for, and then left as it is: written over unread, every other setup's versions were gone)
+		var known = Read(a_setup, Files.ReadPatiently);
 		foreach (var k in a_doneSteps) {
 			var s = new StepSettings(a_setup.StepSettings(k) ?? []);
 			if (ProgramOf(a_mo2, s) is { } exe && File.Exists(exe) && Version(exe) is { Length: > 0 } version) {

@@ -12,23 +12,32 @@ public static class OutputSizes
 
 	public static Dictionary<string, long> Load(Setup a_setup)
 	{
+		try {
+			return Read(a_setup, Files.ReadShared);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// a store that does not read is no store: the sizes are measured again
+			return new(StringComparer.OrdinalIgnoreCase);
+		}
+	}
+
+	static Dictionary<string, long> Read(Setup a_setup, Func<string, byte[]> a_read)
+	{
 		var known = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
 		var f = StoreFile(a_setup);
 		try {
-			if (File.Exists(f) && JsonSerializer.Deserialize<Dictionary<string, long>>(Files.ReadShared(f)) is { } read) {
-				foreach (var (k, v) in read) {
-					known[k] = v;
-				}
+			foreach (var (k, v) in File.Exists(f) ? JsonSerializer.Deserialize<Dictionary<string, long>>(a_read(f)) ?? [] : []) {
+				known[k] = v;
 			}
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) {
-			// a store that does not read is no store: the sizes are measured again
+		} catch (JsonException) {
+			// (a damaged one is made anew)
 		}
 		return known;
 	}
 
 	public static void Remember(Setup a_setup, string a_modDir, long a_bytes)
 	{
-		var known = Load(a_setup);
+		// (held by another program it is waited for, and then left as it is: written over unread, every other output's size was gone)
+		var known = Read(a_setup, Files.ReadPatiently);
 		known[Path.GetFullPath(a_modDir)] = a_bytes;
 		Files.WriteAtomic(StoreFile(a_setup), JsonSerializer.Serialize(known, JsonWrite.Indented));
 	}
