@@ -14,6 +14,10 @@ on:
         description: Also run the finished program against the real Mod Organizer, PGPatcher, Pandora, Synthesis, Root Builder and EasyLod (downloads them)
         type: boolean
         default: false
+      only:
+        description: One part of the live checks alone, for work on it (tools, synthesis, rootbuilder, easylod, installed, thousands or window)
+        type: string
+        default: ""
       pictures:
         description: Print pictures of the window into the log, as text (base64), to look at it on both looks of Windows
         type: boolean
@@ -28,6 +32,7 @@ permissions:
 
 jobs:
   windows:
+    if: ${{ !inputs.only }}
     # the two looks the program runs under and reads off its tools' windows: 2022 draws them as Windows 10 does, 2025 as Windows 11
     strategy:
       fail-fast: false
@@ -59,6 +64,7 @@ jobs:
 
   # Linux: the starter against made-up homes, the download for Linux built and started under Wine; on request every offline test there too
   linux:
+    if: ${{ !inputs.only }}
     strategy:
       fail-fast: false
       matrix:
@@ -140,12 +146,12 @@ jobs:
   # own, and an instance of an installed Mod Organizer, with a made-up game and mods (Runner.Tests/Live.cs); "window" is the program's own window
   # walked through (Runner.Tests/Walk.cs)
   live:
-    if: ${{ inputs.live }}
+    if: ${{ inputs.live || inputs.only }}
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        part: [tools, synthesis, rootbuilder, easylod, installed, thousands, window]
+        part: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["tools", "synthesis", "rootbuilder", "easylod", "installed", "thousands", "window"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:

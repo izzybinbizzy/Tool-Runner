@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using System.Text.Json.Nodes;
 using ToolRunner;
 using ToolRunner.Steps;
@@ -540,6 +541,121 @@ public static partial class Program
 				Check(!File.ReadAllText(pipeline).Contains(game.Replace("\\", "\\\\", StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase), $"run {n}: the game folder is out of its settings again");
 			}
 		}
+		// A download going in Mod Organizer itself (a plugin starts one there, from a server that lets it trickle): said before anything is done, never
+		// closed under, its own question about it declined - and closed as ever once the download is whole
+		void Downloading()
+		{
+			const int size = 24 * 1024 * 1024;
+			const string archive = "Big Mod-1234-1-0.7z";
+			var quick = false;
+			using var server = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+			server.Start();
+			var port = ((System.Net.IPEndPoint)server.LocalEndpoint).Port;
+			void Give(System.Net.Sockets.TcpClient a_to)
+			{
+				try {
+					using (a_to) {
+						using var stream = a_to.GetStream();
+						var asked = new StringBuilder();
+						for (int b; !asked.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal) && (b = stream.ReadByte()) >= 0;) {
+							asked.Append((char)b);
+						}
+						stream.Write(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {size}\r\nContent-Disposition: attachment; filename=\"{archive}\"\r\nConnection: close\r\n\r\n"));
+						if (asked.ToString().StartsWith("HEAD", StringComparison.Ordinal)) {
+							return;
+						}
+						var piece = new byte[16 * 1024];
+						for (var sent = 0; sent < size; sent += piece.Length) {
+							stream.Write(piece);
+							if (!Volatile.Read(ref quick)) {
+								Thread.Sleep(60);
+							}
+						}
+					}
+				} catch (Exception e) when (e is IOException or System.Net.Sockets.SocketException) {
+					Console.WriteLine("(the server's end: " + e.Message + ")");
+				}
+			}
+			_ = Task.Run(() => {
+				try {
+					while (true) {
+						var to = server.AcceptTcpClient();
+						_ = Task.Run(() => Give(to));
+					}
+				} catch (Exception e) when (e is System.Net.Sockets.SocketException or ObjectDisposedException or InvalidOperationException) {
+					// (over)
+				}
+			});
+			var plugin = Path.Combine(home, "plugins", "live_download.py");
+			File.WriteAllText(plugin, $$"""
+				import mobase
+
+				class Download(mobase.IPlugin):
+				    def __init__(self):
+				        super().__init__()
+				    def init(self, organizer):
+				        organizer.onUserInterfaceInitialized(lambda window: organizer.downloadManager().startDownloadURLs(["http://127.0.0.1:{{port}}/Big%20Mod-1234-1-0.7z"]))
+				        return True
+				    def name(self):
+				        return "Live download"
+				    def author(self):
+				        return "tests"
+				    def description(self):
+				        return "starts a download"
+				    def version(self):
+				        return mobase.VersionInfo(1, 0, 0)
+				    def settings(self):
+				        return []
+
+				def createPlugin():
+				    return Download()
+				""");
+			var file = Mo2Instance.Load(exePath, instance);
+			var busy = Mo2Control.BusyWait;
+			using var p = Process.Start(new ProcessStartInfo(exePath, "-p Live") { UseShellExecute = false, WorkingDirectory = home })!;
+			try {
+				long Length() => Directory.Exists(file.DownloadsDir) ? Directory.GetFiles(file.DownloadsDir, "Big Mod*").Where(x => !x.EndsWith(".meta", StringComparison.OrdinalIgnoreCase)).Select(x => new FileInfo(x).Length).DefaultIfEmpty(0).Max() : 0;
+				Soon(() => Length() > 0 ? "" : null, "the download under way", 90);
+				Thread.Sleep(2000);
+				Console.WriteLine("in its downloads: " + string.Join(", ", Directory.GetFiles(file.DownloadsDir).Select(x => $"{Path.GetFileName(x)} ({new FileInfo(x).Length})")));
+				var checks = Ask("check --setup Live");
+				Check(checks.Exit == 1 && checks.Out.Contains("Mod Organizer is downloading (", StringComparison.Ordinal) && checks.Out.Contains("Big Mod", StringComparison.Ordinal), "the check names it");
+				Check(Ask("run --setup Live").Exit == 1 && !p.HasExited, "no run starts over it, and Mod Organizer stays");
+				// (what a close that began before the download comes to)
+				Mo2Control.BusyWait = TimeSpan.FromSeconds(8);
+				var held = "";
+				try {
+					new Mo2Control(file, "Live", RunLog.Null) { AllowCloseTheirs = true }.Close(TimeSpan.FromSeconds(30));
+				} catch (Mo2BusyException e) {
+					held = e.Message;
+				}
+				Console.WriteLine("closing it meanwhile: " + held);
+				Check(held.Contains("never closed under it", StringComparison.Ordinal) && !p.HasExited, "never closed under a download: " + held);
+				// its own question, as it is
+				var before = Length();
+				Native.PostMessage(Native.TopWindowsOf([p.Id]).First(h => Native.WindowText(h).Contains("Mod Organizer v2", StringComparison.Ordinal)), Native.WM_CLOSE, 0, 0);
+				Uia.Box? asks = null;
+				Soon(() => (asks = Uia.Boxes([p.Id]).FirstOrDefault(b => b.Text.Contains("download", StringComparison.OrdinalIgnoreCase))) != null ? "" : null, "its question about the download", 30);
+				Console.WriteLine($"it asks: {asks!.Text} | {string.Join(" | ", asks.Buttons.Select(Uia.Name))}");
+				var no = Uia.Button(asks.Element, "Cancel", "No");
+				Check(no != null && Uia.Press(no), "declined");
+				Thread.Sleep(3000);
+				Check(!p.HasExited && Length() > before, $"and the download went on: {before} bytes, now {Length()}");
+				Volatile.Write(ref quick, true);
+				Soon(() => Directory.GetFiles(file.DownloadsDir, "Big Mod*.7z") is [var whole] && new FileInfo(whole).Length == size ? "" : null, "the whole file", 120);
+				Mo2Control.BusyWait = busy;
+				new Mo2Control(file, "Live", RunLog.Null) { AllowCloseTheirs = true }.Close(TimeSpan.FromSeconds(90));
+				Check(p.WaitForExit(2000), "closed once it was whole");
+				Check(Ask("check --setup Live").Exit == 0, "and ready");
+			} finally {
+				Mo2Control.BusyWait = busy;
+				if (!p.HasExited) {
+					Procs.End(p);
+				}
+				File.Delete(plugin);
+				server.Stop();
+			}
+		}
 		// Root Builder itself in that Mod Organizer: a mod's Root folder is in the game folder while a tool runs and out of it after, and
 		// a new file the tool leaves there is not left in the game folder
 		void RealRootBuilder()
@@ -724,6 +840,7 @@ public static partial class Program
 				return 0;
 			}
 			if (a_rootBuilder != null) {
+				Downloading();
 				RealRootBuilder();
 				Console.WriteLine("\n=== LIVE, ROOT BUILDER: ALL AS IT SHOULD BE ===");
 				return 0;
