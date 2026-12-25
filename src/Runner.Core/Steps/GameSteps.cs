@@ -744,7 +744,8 @@ public sealed class ShaderStep : IStep
 			// fixed 50 files, a small shader mod's cache that the step had accepted with fewer read as out of date at every run
 			// and was built again each time. A stamp from before the count was kept is held to the old 50
 			var stamped = o?["files"] is JsonValue fv && fv.TryGetValue<int>(out var count) ? count : 50;
-			var holds = Files.CountFiles(Path.Combine(a_mo2.ModDir(a_c.OutputMod), "ShaderCache"));
+			var cache = Path.Combine(a_mo2.ModDir(a_c.OutputMod), "ShaderCache");
+			var holds = o?["counts"]?.ToString() == StampCounts ? CountShaders(cache) : Files.CountFiles(cache);
 			if (holds < Math.Max(1, stamped * 9 / 10)) {
 				return $"it holds {holds} shader(s), and held {stamped} when it was built";
 			}
@@ -766,6 +767,14 @@ public sealed class ShaderStep : IStep
 			return "its record of the last build does not read";
 		}
 	}
+
+	// The shaders in a cache. Community Shaders keeps a store of what it has compiled beside them from 2.1 on (ShaderCache\ContentStore), which
+	// it trims, and which can be cleared or switched off in its menu: counted too, each shader stood there twice, and a cache whose store had
+	// gone was half a cache, and built again (its source: ShaderContentStore.h)
+	public static int CountShaders(string a_cache) => Math.Max(0, Files.CountFiles(a_cache) - Files.CountFiles(Path.Combine(a_cache, "ContentStore")));
+
+	// how a stamp says that its count is of the shaders alone (one without it counted every file)
+	const string StampCounts = "shaders";
 
 	// how a stamp says its fingerprint takes a settings file by its boot part only
 	const string StampSettings = "boot";
@@ -1124,7 +1133,7 @@ public sealed class ShaderStep : IStep
 					var launched = DateTime.Now;
 					a_ctx.GameLaunched = launched;
 					// shaders already in the cache came from an earlier start of this step: only new ones show THIS start works
-					var atLaunch = Files.CountFiles(owCache);
+					var atLaunch = CountShaders(owCache);
 					GameStart.Prepare(a_ctx);
 					g = Mo2Control.Open(a_ctx.Control.LaunchGame(InGame.Launcher(a_s), InGame.FreshGamePid(), a_ctx.Cancel), "the game");
 					a_ctx.Activity("shaders", $"{c.ShaderMod}: the game compiles the shader cache at its main menu");
@@ -1159,7 +1168,7 @@ public sealed class ShaderStep : IStep
 							said.Take(grown.Added);
 							text = said.TextWith(grown.Unfinished);
 						}
-						var n = Files.CountFiles(owCache);
+						var n = CountShaders(owCache);
 						// the shader mod must show it runs within a few minutes (it stands down beside a DLL it refuses).
 						// Shaders arriving in the cache ARE that sign: a log can be elsewhere (SKSE's log folder moved) or late - a
 						// player's run failed here with 101 shaders already written
@@ -1261,7 +1270,7 @@ public sealed class ShaderStep : IStep
 					if (a_ctx.BlockedBy == null && FasterArchives.Offered(logs, launched, a_ctx.Control.Started)) {
 						FasterArchives.Wait(a_ctx, "shaders", a_s, ++offers, launched);
 					} else {
-						GameEnded(a_ctx, a_s, c, ++restarts, Files.CountFiles(owCache));
+						GameEnded(a_ctx, a_s, c, ++restarts, CountShaders(owCache));
 					}
 					total.Start();
 					a_ctx.Pause(TimeSpan.FromSeconds(5));
@@ -1276,7 +1285,7 @@ public sealed class ShaderStep : IStep
 				g?.Dispose();
 			}
 			InGame.CloseGame(a_ctx);
-			count = Files.CountFiles(owCache);
+			count = CountShaders(owCache);
 			if (readWhole != null && count == 0) {
 				// nothing to build: the cache the shader mod reads is whole. Its place is named; this step's output stays empty (an
 				// empty output is taken out of the mod list at the end of the run) and is never stamped as built
@@ -1301,7 +1310,7 @@ public sealed class ShaderStep : IStep
 		// stamped against the profile as it is put back, the state the next freshness check reads - never the compile's own switches
 		// the cache is built and kept by now: a stamp that cannot be written only means it is built again next time
 		try {
-			Files.WriteAtomic(StampFile(a_ctx.Mo2, c), new JsonObject { ["fingerprint"] = Fingerprint(a_ctx.Mo2, c, a_ctx.Profile, a_otherCaches, a_b.Layers), ["built"] = DateTime.Now.ToString("O"), ["files"] = count,
+			Files.WriteAtomic(StampFile(a_ctx.Mo2, c), new JsonObject { ["fingerprint"] = Fingerprint(a_ctx.Mo2, c, a_ctx.Profile, a_otherCaches, a_b.Layers), ["built"] = DateTime.Now.ToString("O"), ["files"] = count, ["counts"] = StampCounts,
 				["verified"] = verified, ["winners"] = true, ["settings"] = StampSettings, ["meta"] = StampMeta }.ToJsonString());
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			a_ctx.Log.Warn($"the {c.ShaderMod} cache is built, but its record could not be written ({e.Message}) - the next run builds it again");

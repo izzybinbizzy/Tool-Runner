@@ -2085,6 +2085,35 @@ public static partial class Program
 		// one written while settings counted by their boot part but meta.ini whole: read that way too
 		File.WriteAllText(stamp, new JsonObject { ["fingerprint"] = ShaderStep.Fingerprint(mo2, c, p, null, null, true, true, false), ["files"] = 1, ["verified"] = true, ["winners"] = true, ["settings"] = "boot" }.ToJsonString());
 		Equal(null, ShaderStep.WhyStale(mo2, c, p), "a stamp from before meta.ini counted by its version is read the way it was written");
+		// what Community Shaders 2.1 keeps beside its shaders of all it has compiled (ShaderCache\ContentStore) is no shader of the cache: with it
+		// gone, trimmed or cleared in its menu, the cache is as whole as before
+		var store = Path.Combine(cacheDir, "ContentStore", "0f");
+		Directory.CreateDirectory(store);
+		for (var i = 1; i < 20; ++i) {
+			File.WriteAllText(Path.Combine(cacheDir, $"{i}.pso"), "compiled");
+		}
+		foreach (var blob in new[] { "0fa.bin", "0fb.bin" }) {
+			File.WriteAllText(Path.Combine(store, blob), "compiled");
+		}
+		Equal(20, ShaderStep.CountShaders(cacheDir), "twenty shaders, and what the store holds is not counted");
+		string Stamped(int a_files, bool a_marked)
+		{
+			var o = new JsonObject { ["fingerprint"] = ShaderStep.Fingerprint(mo2, c, p), ["files"] = a_files, ["verified"] = true, ["winners"] = true, ["settings"] = "boot", ["meta"] = "version" };
+			if (a_marked) {
+				o["counts"] = "shaders";
+			}
+			File.WriteAllText(stamp, o.ToJsonString());
+			return ShaderStep.WhyStale(mo2, c, p) ?? "current";
+		}
+		Equal("current", Stamped(20, true), "with its store");
+		Equal("current", Stamped(22, false), "a stamp that counted every file is held to every file");
+		Directory.Delete(Path.Combine(cacheDir, "ContentStore"), true);
+		Equal("current", Stamped(20, true), "without it: still current");
+		for (var i = 1; i < 20; ++i) {
+			File.Delete(Path.Combine(cacheDir, $"{i}.pso"));
+		}
+		Check(Stamped(20, true).Contains("holds 1 shader(s), and held 20", StringComparison.Ordinal), "shaders that are gone are told: " + Stamped(20, true));
+		File.WriteAllText(stamp, new JsonObject { ["fingerprint"] = ShaderStep.Fingerprint(mo2, c, p, null, null, true, true, false), ["files"] = 1, ["verified"] = true, ["winners"] = true, ["settings"] = "boot" }.ToJsonString());
 		File.Delete(Path.Combine(cacheDir, "a shader.bin"));
 		Check((ShaderStep.WhyStale(mo2, c, p) ?? "").Contains("holds 0 shader(s)", StringComparison.Ordinal), "a cache that lost its shaders says so: " + ShaderStep.WhyStale(mo2, c, p));
 		File.Delete(stamp);
