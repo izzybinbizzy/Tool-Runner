@@ -537,11 +537,33 @@ public sealed class TreeLodGenStep : IStep
 	{
 		var exe = a_s.Req("exe");
 		var image = Path.GetFileName(exe);
+		// Its words go into a log beside it: from inside a mod, into Mod Organizer's overwrite. They are kept with the run instead
+		var logs = new[] { Path.Combine(a_ctx.Mo2.OverwriteDir, "TreeLODGen.log"), Path.Combine(Path.GetDirectoryName(exe)!, "TreeLODGen.log") };
+		var since = DateTime.UtcNow;
+		var stood = File.Exists(logs[0]);
+		string Said()
+		{
+			try {
+				if (logs.FirstOrDefault(l => File.Exists(l) && File.GetLastWriteTimeUtc(l) >= since) is not { } log) {
+					return "";
+				}
+				var text = Files.ReadSharedText(log);
+				Files.WriteAtomic(Path.Combine(a_ctx.Journal.Folder, "TreeLODGen output.txt"), text);
+				if (log == logs[0] && !stood) {
+					File.Delete(log);
+				}
+				return text.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l != "") ?? "";
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				return "";
+			}
+		}
 		try {
 			using var proc = a_ctx.Control.RunThrough(exe, image, string.Join(' ', a_args.Select(Mo2Control.Quote)), a_reported, null, true, a_ctx.Cancel);
 			a_ctx.Activity(Key, "making the trees' LOD models");
-			if (proc != null && Waits.Exit(a_ctx, Key, proc, a_s.Deadline(60)) is { } code and not 0) {
-				throw new StepFailedException($"TreeLODGen ended with exit code {Procs.CodeWords(code)}");
+			var code = proc == null ? 0 : Waits.Exit(a_ctx, Key, proc, a_s.Deadline(60));
+			var last = Said();
+			if (code is { } n and not 0) {
+				throw new StepFailedException($"TreeLODGen ended with exit code {Procs.CodeWords(n)}{(last == "" ? "" : ": " + last)}");
 			}
 		} finally {
 			StepKit.CloseTool(a_ctx, image);

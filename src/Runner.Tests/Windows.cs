@@ -1163,6 +1163,73 @@ public static partial class Program
 		}
 	}
 
+	// told in a file beside it: its code, its output and where a new file beside it lands under Mod Organizer
+	static int FakeTreeLodGen()
+	{
+		var told = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "told.txt"));
+		Thread.Sleep(2500);
+		if (told[0] == "0") {
+			File.WriteAllText(Path.Combine(told[1], "TreeLODGen_report.csv"), "tree");
+		}
+		File.WriteAllText(Path.Combine(told[2], "TreeLODGen.log"), "TreeLODGen\r\nthe last word\r\n\r\n");
+		return int.Parse(told[0], System.Globalization.CultureInfo.InvariantCulture);
+	}
+
+	// started inside Mod Organizer it is judged by its code and its report, and its log is kept with the run, not in the overwrite
+	static void T_TreeLodGenInsideMo2KeepsItsLog()
+	{
+		foreach (var code in new[] { "0", "1" }) {
+			using var stage = new ToolStage("TreeLODGen.exe");
+			using var f = new FakeMo2();
+			stage.Listed(f, "TreeLODGen", "");
+			var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
+			var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+			var away = Path.Combine(f.Root, "Away", "Mods");
+			Directory.CreateDirectory(Path.GetDirectoryName(away)!);
+			Directory.Move(mo2.ModsDir, away);
+			var text = File.ReadAllText(ini);
+			var line = "[Settings]\r\nmod_directory=" + ToolFinder.QtText(away.Replace('\\', '/'));
+			File.WriteAllText(ini, text.Contains("[Settings]", StringComparison.Ordinal) ? text.Replace("[Settings]", line, StringComparison.Ordinal) : text + "\r\n" + line + "\r\n");
+			f.WriteSetup(("treelodgen", new JsonObject { ["exe"] = stage.Exe, ["output_mod"] = "Trees Out", ["deadline_min"] = 1 }));
+			Directory.CreateDirectory(mo2.OverwriteDir);
+			Directory.CreateDirectory(Path.Combine(away, "Trees Out"));
+			File.WriteAllLines(Path.Combine(stage.Folder, "told.txt"), [code, Path.Combine(away, "Trees Out"), mo2.OverwriteDir]);
+			var failed = stage.Run(f, new TreeLodGenStep());
+			Check(code == "0" ? failed == null : failed != null && failed.Contains("the last word", StringComparison.Ordinal), $"code {code}: {failed}");
+			Check(File.ReadAllText(Directory.GetFiles(Runner.RunsDir(f.Data), "TreeLODGen output.txt", SearchOption.AllDirectories).Single()).Contains("the last word", StringComparison.Ordinal), "its log is with the run");
+			Check(!File.Exists(Path.Combine(mo2.OverwriteDir, "TreeLODGen.log")), "and not left in the overwrite");
+		}
+	}
+
+	// one that can do its run by itself (Landscape Fixer 2.0.4 and newer) is asked to, and judged by its exit code and its log
+	static void T_ALauncherThatWorksAloneIsLeftTo()
+	{
+		foreach (var (version, alone) in new[] { ("2.0.3.0", false), ("2.0.4.0", true), ("2.0.7.0", true), ("2.1.0", true), ("", false), (null, false) }) {
+			Equal(alone, LandscapeFixerStep.KnowsAutostart(version), "version " + version);
+		}
+		foreach (var code in new[] { 0, 1, 2 }) {
+			using var stage = new ToolStage("LandscapeFixer.exe");
+			using var f = new FakeMo2();
+			File.WriteAllText(Path.Combine(stage.Folder, "ends with.txt"), code.ToString(System.Globalization.CultureInfo.InvariantCulture));
+			Directory.CreateDirectory(Path.Combine(stage.Folder, "words"));
+			File.WriteAllText(Path.Combine(stage.Folder, "words", "de.json"), """{ "launcher": { "generatePbrSlots": { "unattended": "ohne PBR generiert" } } }""");
+			stage.Listed(f, "Landscape Fixer", "--own");
+			f.Mod("Landscape Output", ("Old.esp", false, []));
+			Ticked(f, "Landscape Output");
+			f.WriteSetup(("landscapefixer", new JsonObject { ["executable"] = "Landscape Fixer", ["output_mod"] = "Landscape Output", ["min_files"] = 2, ["deadline_min"] = 1 }));
+			var failed = stage.Run(f, new PaperLauncher(Path.Combine(stage.Folder, "settings.json"), true));
+			var log = File.ReadAllText(Directory.GetFiles(Runner.RunsDir(f.Data), "log.txt", SearchOption.AllDirectories).Single());
+			if (code == 0) {
+				Check(failed == null, failed ?? "");
+				Check(log.Contains("! Landscape Fixer: ohne PBR generiert", StringComparison.Ordinal), "what it did without is told: " + log);
+				Check(File.ReadAllText(Directory.GetFiles(Runner.RunsDir(f.Data), "Landscape Fixer output.txt", SearchOption.AllDirectories).Single()).Contains("--own --autostart", StringComparison.Ordinal), "its entry's own arguments stay");
+			} else {
+				Check(failed != null && failed.Contains(code == 2 ? "did not start its run" : "stopped on an error", StringComparison.Ordinal) && failed.Contains("No game folder", StringComparison.Ordinal), "its code and its words: " + failed);
+				Equal("TR-417", Explain.For("landscapefixer", failed!)?.Code, "and what to do about it is known");
+			}
+		}
+	}
+
 	// Mod Organizer's helper asks at its start whether to take over the download links: answered No in one the run started,
 	// never in the player's
 	static void T_TheLinkHelpersQuestionIsAnsweredNo()

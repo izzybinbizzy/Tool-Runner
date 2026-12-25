@@ -1079,6 +1079,7 @@ public static partial class Program
 			: text + "\r\n[Settings]\r\nmod_directory=" + away.Replace('\\', '/') + "\r\n");
 		var ctx = StepContext(f, "treelodgen");
 		Equal(away, ctx.Mo2.ModsDir, "the mods are elsewhere now");
+		Check(Mo2Control.ProgramRoots(ctx.Mo2).Any(r => Files.IsUnder(Path.Combine(away, "A tool", "tool.exe"), r)), "a program left running from there is seen");
 		var said = new List<string>();
 		ctx.Control.RunningProbe = () => said.Count is 1;
 		ctx.Control.TheirsProbe = () => [];

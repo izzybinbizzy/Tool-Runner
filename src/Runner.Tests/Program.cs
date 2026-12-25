@@ -130,6 +130,9 @@ public static partial class Program
 				.ToString(System.Globalization.CultureInfo.InvariantCulture));
 			return 0;
 		}
+		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "TreeLODGen") {
+			return FakeTreeLodGen();
+		}
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "LandscapeFixer") {
 			return FakeLauncher();
 		}

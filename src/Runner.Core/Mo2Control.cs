@@ -685,9 +685,13 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	// only a process still hooked into MO2's virtual folder (usvfs loaded) - a program that merely lives in a mod folder (a
 	// DevBench bridge, a tool kept there) and runs on its own is no leftover
+	// (the mods folder by its own name: it can stand outside the instance, on another drive)
+	public static List<string> ProgramRoots(Mo2Instance a_mo2) =>
+		[.. new[] { a_mo2.BaseDir, a_mo2.ModsDir, Path.GetDirectoryName(a_mo2.Exe)!, a_mo2.GameDir }.Where(d => d != "").Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase)];
+
 	List<(int Pid, string Image)> Leftovers()
 	{
-		var roots = new[] { Mo2.BaseDir, Path.GetDirectoryName(Mo2.Exe)!, Mo2.GameDir }.Select(Path.GetFullPath).ToList();
+		var roots = ProgramRoots(Mo2);
 		var outList = new List<(int, string)>();
 		foreach (var p in Process.GetProcesses()) {
 			using (p) {
