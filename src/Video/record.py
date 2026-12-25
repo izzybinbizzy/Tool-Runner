@@ -1,7 +1,7 @@
 # record.py <folder with the program> <where the takes go>: installs the program on this desktop as a player does, with the real mouse, and records it. What
 # was done and when goes into take.json beside the recording: the pointer, the pop-ups and the zooms are drawn from that in the cut, so they move smoothly
 # whatever this PC's own picture rate is. A scene that cannot be done leaves a picture and the names on the screen, and the next one goes on
-import ctypes, json, math, os, random, re, shutil, subprocess, sys, threading, time, traceback, zipfile
+import ctypes, json, math, os, random, re, shutil, subprocess, sys, time, traceback, zipfile
 import imageio_ffmpeg, uiautomation as ua
 
 program, out = sys.argv[1], sys.argv[2]
@@ -38,26 +38,11 @@ def ease(x):
 	return x * x * x * (x * (6 * x - 15) + 10)
 
 
-class CursorInfo(ctypes.Structure):
-	_fields_ = [("size", ctypes.c_uint), ("flags", ctypes.c_uint), ("cursor", ctypes.c_void_p), ("x", ctypes.c_int), ("y", ctypes.c_int)]
-
-
-u.LoadCursorW.restype = ctypes.c_void_p
-u.LoadCursorW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
-SHAPES = {u.LoadCursorW(None, n): name for n, name in ((32512, "arrow"), (32513, "text"), (32649, "hand"), (32514, "busy"), (32650, "starting"))}
-
-
-def shape():
-	c = CursorInfo()
-	c.size = ctypes.sizeof(c)
-	return SHAPES.get(c.cursor, "arrow") if u.GetCursorInfo(ctypes.byref(c)) else "arrow"
-
-
 class Take:
 	def __init__(self, name):
 		self.dir = os.path.join(out, name)
 		os.makedirs(self.dir, exist_ok=True)
-		self.events, self.name, self.path, self.shapes, self.going = [], name, [], [], True
+		self.events, self.name, self.path, self.shapes, self.over = [], name, [], [(0.0, "arrow")], None
 		self.log = open(os.path.join(self.dir, "ffmpeg.txt"), "w", encoding="utf-8")
 		self.ff = subprocess.Popen([FF, "-hide_banner", "-y", "-copyts", "-f", "gdigrab", "-framerate", "60", "-draw_mouse", "0", "-i", "desktop", "-vf", "showinfo,setpts=PTS-STARTPTS",
 			"-fps_mode", "passthrough", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "10", "-pix_fmt", "yuv420p", os.path.join(self.dir, "take.mkv")], stdin=subprocess.PIPE, stdout=self.log, stderr=self.log)
@@ -65,16 +50,6 @@ class Take:
 		self.t0 = time.time()
 		self.at = tuple(map(float, ua.GetCursorPos()))
 		self.path.append((0.0, *self.at))
-		threading.Thread(target=self.watch, daemon=True).start()
-
-	# what the pointer looks like, as Windows changes it (a hand over a link, a bar in a field)
-	def watch(self):
-		last = None
-		while self.going:
-			if (now := shape()) != last:
-				self.shapes.append((round(self.now(), 3), now))
-				last = now
-			time.sleep(.015)
 
 	def now(self):
 		return time.time() - self.t0
@@ -94,6 +69,13 @@ class Take:
 		self.at = (x, y)
 		u.SetCursorPos(round(x), round(y))
 		self.path.append((round(self.now(), 4), round(x, 2), round(y, 2)))
+		# (a PC with no mouse of its own shows no pointer and tells none: a hand over a link, a bar in a field, as Windows has it)
+		look = "arrow"
+		if self.over:
+			(a, b, w, h), there = self.over
+			look = there if a <= x <= a + w and b <= y <= b + h else "arrow"
+		if look != self.shapes[-1][1]:
+			self.shapes.append((round(self.now(), 3), look))
 
 	# one stroke of a hand: off quickly, slower the nearer it gets, on a slight curve, never quite steady
 	def stroke(self, q, dur, bend):
@@ -111,6 +93,9 @@ class Take:
 
 	def move(self, to):
 		x, y, w, h = rect(to)
+		kind = getattr(to, "ControlTypeName", "")
+		if kind in ("HyperlinkControl", "EditControl") or not self.over:
+			self.over = ((x, y, w, h), "hand" if kind == "HyperlinkControl" else "text" if kind == "EditControl" else "arrow")
 		# (somewhere on it, not its middle)
 		q = (x + w * random.gauss(.5, .1) if w < 260 else x + random.uniform(60, 150), y + h * min(.75, max(.25, random.gauss(.52, .1))))
 		far = math.hypot(q[0] - self.at[0], q[1] - self.at[1])
@@ -156,7 +141,6 @@ class Take:
 
 	def end(self):
 		length = self.now()
-		self.going = False
 		time.sleep(.5)
 		self.ff.stdin.write(b"q")
 		self.ff.stdin.flush()
@@ -232,8 +216,6 @@ def scene_page(t, w, table):
 			time.sleep(random.uniform(.06, .15))
 		t.rest(random.uniform(.3, .75))
 	t.rest(1)
-	names(w, 30)
-	picture("net runtime")
 	link = next(c for c, _ in ua.WalkControl(table, maxDepth=9) if c.ControlTypeName == "HyperlinkControl" and c.Name == "x64")
 	x, y, _, h = rect(table)
 	t.zoom([x, y - 130, 620, 260])
@@ -246,7 +228,6 @@ def scene_page(t, w, table):
 			break
 		time.sleep(1)
 	t.rest(2)
-	picture("net downloaded")
 
 
 def scene_installer(t):
@@ -254,18 +235,16 @@ def scene_installer(t):
 	print("installer:", d.Exists(40))
 	t.rest(1)
 	t.note("chapter", name="3  Installing it")
-	names(d, 10)
-	picture("installer")
 	t.zoom(d, most=1.6)
 	go = d.ButtonControl(RegexName="(?i)^install$")
 	t.pop("I open the download and press Install.", go, "2 of 9", dur=3.8, lead=1.6)
 	t.click(go)
-	close = d.ButtonControl(RegexName="(?i)^close$", searchDepth=8)
-	for _ in range(90):
-		if close.Exists(1) and close.IsEnabled and not d.ButtonControl(RegexName="(?i)^(install|cancel)$").Exists(.3):
-			break
+	# (the one below, not the title bar's)
+	close = None
+	while close is None and t.now() < 90:
+		t.rest(.6)
+		close = next((c for c, _ in ua.WalkControl(d, maxDepth=8) if c.ControlTypeName == "ButtonControl" and c.Name.strip("&").lower() == "close" and rect(c)[1] > rect(d)[1] + 200), None)
 	t.rest(1)
-	picture("installer done")
 	t.pop("Done. .NET is in.", close, "2 of 9", kind="good", dur=3, lead=1.5)
 	t.click(close)
 	t.rest(1.2)
@@ -280,16 +259,12 @@ def scene_folders(t):
 	t.pop("The Tool Runner zip. I downloaded it by hand, not with the mod manager button.", z, "3 of 9", dur=4.6, lead=2)
 	t.click(z)
 	t.rest(2.2)
-	names(w, 14)
-	picture("downloads")
 	extract = next(c for c in (w.ButtonControl(RegexName="(?i)^extract all"), w.MenuItemControl(RegexName="(?i)^extract all"), w.AppBarButtonControl(RegexName="(?i)^extract all") if hasattr(w, "AppBarButtonControl") else None) if c and c.Exists(3))
 	t.pop("Extract all. I don't run it from inside the zip.", extract, "4 of 9", dur=3.6)
 	t.click(extract)
 	d = ua.WindowControl(searchDepth=1, RegexName="(?i)extract compressed.*")
 	print("dialog:", d.Exists(10))
 	t.rest(1)
-	names(d, 10)
-	picture("extract")
 	box = d.EditControl()
 	t.zoom(None, .5)
 	t.zoom(d, most=1.6)
@@ -306,8 +281,6 @@ def scene_folders(t):
 	t.rest(1.5)
 	w.Maximize()
 	t.rest(1.5)
-	names(w, 14)
-	picture("unpacked")
 	exe, fonts = item(w, "Tool Runner"), item(w, "Fonts")
 	t.zoom([150, 60, 700, 300])
 	t.pop("The program and its Fonts folder stay together.", fonts, "7 of 9", dur=3.6, lead=.9)
@@ -321,16 +294,12 @@ def scene_folders(t):
 	if not p.Exists(25):
 		p = ua.WindowControl(searchDepth=1, RegexName="^Tool Runner$")
 	t.rest(3)
-	names(None, 4)
-	picture("started")
 	p.Maximize()
 	t.rest(2.5)
-	names(p, 12)
 	new = p.ButtonControl(RegexName="New setup")
 	t.pop("That's it. Installed!", None, "9 of 9", kind="good", dur=3.6, lead=2.4)
 	t.move(new)
 	t.rest(2.5)
-	picture("program")
 
 
 def main():
