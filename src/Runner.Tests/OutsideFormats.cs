@@ -186,6 +186,12 @@ public static partial class Program
 			BugReport.UserFolder = @"C:\Users\Jö";
 			Equal(@"""<user folder>\\x""", BugReport.Mask(@"""C:\\Users\\J\u00F6\\x""", []), "as a run record writes it");
 			Equal(@"""<user folder>\\x""", BugReport.Mask(@"""C:\\Users\\J\u00f6\\x""", []), "in small letters");
+			// as a web address has it, which some tools put into their messages
+			BugReport.UserFolder = @"C:\Users\José Smith";
+			Equal("at file:///<user folder>/MO2/x.dll, D:/<player>/y, D:/<player>/z", BugReport.Mask("at file:///C:/Users/Jos%C3%A9%20Smith/MO2/x.dll, D:/Jos%c3%a9%20Smith/y, D:/José Smith/z", [("José Smith", "<player>")]), "as a web address");
+			// Mod Organizer has the player's name on Nexus in its title bar (a star behind it: a premium account)
+			Equal("a window \"Skyrim Special Edition – Mod Organizer v2.5.2 (<Nexus name>)\"; Mod Organizer v2.5.2 shows no box (again)",
+				BugReport.Mask("a window \"Skyrim Special Edition – Mod Organizer v2.5.2 (SomeOne99*)\"; Mod Organizer v2.5.2 shows no box (again)", []), "the Nexus name");
 		} finally {
 			BugReport.UserFolder = real;
 		}

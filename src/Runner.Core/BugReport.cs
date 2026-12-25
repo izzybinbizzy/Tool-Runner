@@ -50,23 +50,25 @@ public static class BugReport
 
 	// every whole-word use of each name (any letter case) replaced by its mask - as written, and as a JSON file writes it (a run
 	// record escapes letters such as "é" as \u00E9); the user folder itself first, in any of the ways a path is written: as it
-	// is, as a JSON file writes it, with "/", and by the short name Windows keeps beside a long one (C:\Users\SOMEON~1)
+	// is, as a JSON file writes it, with "/", as a web address has it (file:///C:/Users/Some%20One), and by the short name Windows keeps
+	// beside a long one (C:\Users\SOMEON~1). And the player's name on Nexus, which Mod Organizer has in its title bar
 	public static string Mask(string a_text, IEnumerable<(string Name, string Mask)> a_names)
 	{
 		foreach (var form in UserFolders().SelectMany(p => new[] {
-			         p, p.Replace(@"\", @"\\"), System.Text.Json.JsonEncodedText.Encode(p).ToString(), p.Replace('\\', '/') }).Distinct().OrderByDescending(f => f.Length)) {
+			         p, p.Replace(@"\", @"\\"), System.Text.Json.JsonEncodedText.Encode(p).ToString(), p.Replace('\\', '/'),
+			         string.Join('/', p.Split('\\', '/').Select((part, i) => i == 0 ? part : Uri.EscapeDataString(part))) }).Distinct().OrderByDescending(f => f.Length)) {
 			// (a Linux path begins with its "/": the same letters further along in another path are not it)
 			a_text = Regex.Replace(a_text, (form[0] == '/' ? @"(?<![\p{L}\p{N}])" : "") + Regex.Escape(form) + @"(?![\p{L}\p{N}])", "<user folder>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 		}
 		foreach (var (name, mask) in a_names) {
 			// (a player called "Tool" or "Runner": this program's own name says nothing of them, and has to stay readable)
 			var ours = Brand.Name.Contains(name, StringComparison.OrdinalIgnoreCase) ? Regex.Escape(Brand.Name) + @"(?![\p{L}\p{N}])|" : "";
-			foreach (var form in new[] { name, System.Text.Json.JsonEncodedText.Encode(name).ToString() }.Distinct()) {
+			foreach (var form in new[] { name, System.Text.Json.JsonEncodedText.Encode(name).ToString(), Uri.EscapeDataString(name) }.Distinct()) {
 				a_text = Regex.Replace(a_text, @"(?<![\p{L}\p{N}])(?:" + ours + "(?<theirs>" + Regex.Escape(form) + @")(?![\p{L}\p{N}]))", m => m.Groups["theirs"].Success ? mask : m.Value,
 					RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 			}
 		}
-		return a_text;
+		return Regex.Replace(a_text, @"(Mod Organizer v\d[\w.]*) \([^()\r\n]{1,80}\)", "$1 (<Nexus name>)", RegexOptions.CultureInvariant);
 	}
 
 	// only the last MaxBytes are read off the disk (a log of many gigabytes never comes into memory whole)
