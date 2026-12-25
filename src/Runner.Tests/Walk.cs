@@ -43,6 +43,7 @@ public static partial class Program
 		public void Is(bool a_right, string a_what)
 		{
 			if (!a_right) {
+				a_what = a_what.Replace("\r", "", StringComparison.Ordinal);
 				Wrong.Add(a_what);
 				Console.WriteLine("WRONG  " + a_what);
 			}
@@ -107,7 +108,11 @@ public static partial class Program
 					toggle.Toggle();
 				}
 			});
-			On(() => { });
+			try {
+				On(() => { });
+			} catch (TaskCanceledException) {
+				// (that press ended the program)
+			}
 		}
 
 		public void Press(Window a_w, string a_name) => Press(Find<ButtonBase>(a_w, a_name));
@@ -159,6 +164,10 @@ public static partial class Program
 			} catch (Exception e) when (e is not OutOfMemoryException) {
 				Is(false, $"{a_name}: {e.Message}");
 			}
+			if (Application.Current == null || Ui.HasShutdownStarted) {
+				Console.WriteLine($"{(Wrong.Count == before ? "right" : "WRONG")}  {a_name}  ({sw.Elapsed.TotalSeconds:0.0} s)");
+				return;
+			}
 			// (a box a section left open would stand over the next one)
 			foreach (var w in Open().Where(w => On(() => w != Application.Current.MainWindow)).Reverse()) {
 				_ = Ui.BeginInvoke(w.Close);
@@ -179,10 +188,11 @@ public static partial class Program
 		Environment.SetEnvironmentVariable(WalkVariable, "1");
 		WalkTools();
 		using var f = new FakeMo2();
-		var other = Path.Combine(f.Instance, "profiles", "Other");
-		Directory.CreateDirectory(other);
-		foreach (var file in Directory.GetFiles(f.ProfileDir)) {
-			File.Copy(file, Path.Combine(other, Path.GetFileName(file)));
+		foreach (var other in new[] { "Other", "Third" }.Select(p => Path.Combine(f.Instance, "profiles", p))) {
+			Directory.CreateDirectory(other);
+			foreach (var file in Directory.GetFiles(f.ProfileDir)) {
+				File.Copy(file, Path.Combine(other, Path.GetFileName(file)));
+			}
 		}
 		foreach (var tool in new[] { "TexGenx64.exe", "DynDOLODx64.exe", "xLODGenx64.exe", "Pandora Behaviour Engine+.exe" }) {
 			Directory.CreateDirectory(Path.Combine(f.Root, "Tools", "DynDOLOD"));
@@ -198,17 +208,32 @@ public static partial class Program
 		w.Section("a first setup", () => WalkNewSetup(w, f));
 		w.Section("a setup copied and renamed", () => WalkCopyAndRename(w));
 		w.Section("the steps", () => WalkSteps(w));
-		if (a_parts.Length == 0 || a_parts.Contains("settings")) {
+		bool Asked(string a_part) => a_parts.Length == 0 || a_parts.Contains(a_part);
+		if (Asked("settings")) {
 			w.Section("every setting changed, saved and changed back", () => WalkSettings(w));
 		}
-		w.Section("settings not saved yet", () => WalkUnsaved(w));
-		w.Section("shared and brought in", () => WalkShare(w, f));
-		w.Section("looks, log, compact view, commands", () => WalkAround(w));
-		w.Section("runs", () => WalkRuns(w, f));
+		if (Asked("rest")) {
+			w.Section("settings not saved yet", () => WalkUnsaved(w));
+			w.Section("shared and brought in", () => WalkShare(w, f));
+			w.Section("looks, log, compact view, commands", () => WalkAround(w));
+			w.Section("runs", () => WalkRuns(w, f));
+			w.Section("a run that waits, one that dies, parts of a run, an old output", () => WalkPartRuns(w, f));
+			w.Section("the log's own window, a bug report, old backups", () => WalkRecords(w));
+			w.Section("another profile, a damaged setup, a change in Mod Organizer", () => WalkOthers(w, f));
+			w.Section("an add-on, the Tools menu, language and font", () => WalkExtras(w, f));
+		}
+		// (each of these ends the program: asked for by its name)
+		if (a_parts.Contains("moves")) {
+			w.Section("the data kept in the user's app data", () => WalkDataMoves(w, shown));
+		} else if (a_parts.Contains("removes")) {
+			w.Section("the data removed", () => WalkDataGoes(w, shown));
+		}
 		if (File.Exists(Path.Combine(data, "crash.txt"))) {
 			w.Is(false, "crash.txt: " + File.ReadAllText(Path.Combine(data, "crash.txt")));
 		}
-		_ = Application.Current.Dispatcher.BeginInvoke(() => Application.Current.MainWindow!.Close());
+		if (shown.IsAlive) {
+			_ = Application.Current.Dispatcher.BeginInvoke(() => Application.Current.MainWindow!.Close());
+		}
 		w.Is(shown.Join(TimeSpan.FromSeconds(30)) && ended == 0, $"the window closes and the program ends ({ended})");
 		Console.WriteLine($"{w.Presses} presses, {w.Wrong.Count} wrong");
 		if (!shown.Join(0)) {
@@ -228,7 +253,7 @@ public static partial class Program
 		// (whatever Mod Organizer this PC has open or installed is the box's first guess: written over)
 		Walker.Type(box, "Mod Organizer's program (ModOrganizer.exe)", "\"" + f.Exe + "\"");
 		Walker.Leave(box, "Mod Organizer's program (ModOrganizer.exe)");
-		a_w.Is(Walker.Until(() => Walker.Words(box).Contains("Found 2 profile(s)", StringComparison.Ordinal)), "its profiles are read: " + Walker.Words(box));
+		a_w.Is(Walker.Until(() => Walker.Words(box).Contains("Found 3 profile(s)", StringComparison.Ordinal)), "its profiles are read: " + Walker.Words(box));
 		var profile = Walker.Find<ComboBox>(box, "Profile");
 		a_w.Is(Walker.On(() => profile.SelectedItem as string) == "Test", "the profile Mod Organizer shows is picked");
 		a_w.Is(Walker.On(() => Walker.Find<TextBox>(box, "Setup name").Text) == "Test", "and names the setup");
@@ -266,7 +291,7 @@ public static partial class Program
 			box = Box();
 			Walker.Type(box, "Mod Organizer's program (ModOrganizer.exe)", f.Exe);
 			Walker.Leave(box, "Mod Organizer's program (ModOrganizer.exe)");
-			_ = Walker.Until(() => Walker.Words(box).Contains("Found 2 profile(s)", StringComparison.Ordinal));
+			_ = Walker.Until(() => Walker.Words(box).Contains("Found 3 profile(s)", StringComparison.Ordinal));
 			Walker.Type(box, "Setup name", "First");
 			a_w.Press(box, "Make the setup");
 			a_w.Press(Walker.Box("Replace that setup?"), answer);
@@ -530,6 +555,9 @@ public static partial class Program
 					File.WriteAllText(Path.Combine(ctx.Mo2.ModDir(mod), $"{key} {i}.txt"), ctx.Journal.Folder);
 					ctx.Pause(TimeSpan.FromMilliseconds(70));
 				}
+				if (key == "xlodgen" && Environment.GetEnvironmentVariable(WalkVariable) == "waits") {
+					ctx.Guide.Ask(key, "Look at it, then press Done.", ctx.Cancel);
+				}
 				ctx.SetAfter(mod);
 			}));
 		}
@@ -640,7 +668,7 @@ public static partial class Program
 		box = Walker.Box("New setup");
 		Walker.Type(box, "Mod Organizer's program (ModOrganizer.exe)", f.Exe);
 		Walker.Leave(box, "Mod Organizer's program (ModOrganizer.exe)");
-		_ = Walker.Until(() => Walker.Words(box).Contains("Found 2 profile(s)", StringComparison.Ordinal));
+		_ = Walker.Until(() => Walker.Words(box).Contains("Found 3 profile(s)", StringComparison.Ordinal));
 		Walker.On(() => Walker.Find<ComboBox>(box, "Profile").SelectedItem = "Other");
 		// a file that is no setup first
 		var junk = Path.Combine(f.Root, "junk.json");
@@ -723,50 +751,35 @@ public static partial class Program
 		a_w.Press(home, "Check");
 		a_w.Is(Walker.Until(() => Walker.Message() is not ("" or "Checking every tool and setting ..."), 40), "checked: " + Walker.Message());
 		Console.WriteLine("       check: " + Walker.Message());
-		string Start(string a_button, bool a_first = false)
-		{
-			a_w.Press(home, a_button);
-			for (var i = 0; i < 6; ++i) {
-				Walker.Must(Walker.Until(() => new[] { "Set up the tools", "What this run will do", "This run would be refused", "This setup starts programs" }.Any(t => Walker.Titles().Split(" | ").Contains(t)), 30), () => $"no box after {a_button}: {Walker.Titles()}; {Walker.Message()}");
-				var title = Walker.Titles().Split(" | ").Last(t => t is "Set up the tools" or "What this run will do" or "This run would be refused" or "This setup starts programs");
-				var asked = Walker.Box(title);
-				var says = Walker.Words(asked);
-				Walker.Must(title != "This run would be refused", () => says);
-				a_w.Press(asked, title switch { "Set up the tools" => "Continue to the run", "This setup starts programs" => "Allow it", _ => "Start the run" });
-				Walker.Gone(asked);
-				if (title == "What this run will do") {
-					Walker.Must(Walker.Until(() => Walker.Model().IsRunning, 30), () => "no run: " + Walker.Message());
-					return says;
-				}
-			}
-			throw new InvalidOperationException("boxes without end");
-		}
-		string Ended() => Walker.Until(() => !Walker.Model().IsRunning && !Walker.Model().Busy, 90) ? Walker.On(() => model.Verdict) : "still running";
+		void Start(string a_button) => WalkStart(a_w, () => a_w.Press(home, a_button));
+		string Ended() => WalkEnded();
 		Start("Start");
 		// nothing of the setup is changed under it
 		var tick = Walker.All<CheckBox>(home).First(c => Walker.On(() => c.DataContext is ToolRunner.App.StepRow { Key: "texgen" }));
 		a_w.Is(!Walker.On(() => tick.IsEnabled), "the steps' ticks are off while it runs");
 		_ = Walker.Until(() => Walker.On(() => model.NowTitle).Contains("TexGen", StringComparison.Ordinal), 30);
-		a_w.Is(Walker.On(() => model.Progress > 0 || model.ProgressBusy), "the bar moves");
+		// (these tools tell no share of their work: the step's bar only says that something is done - where Windows shows motion at all - and the
+		// run's own goes on with every step)
+		a_w.Is(Walker.On(() => model.ProgressBusy == ToolRunner.App.Drawing.Motion), "the step is at work");
+		var seen = new List<double>();
+		_ = Walker.Until(() => {
+			seen.Add(Walker.On(() => model.RunProgress));
+			return !Walker.Model().IsRunning;
+		}, 60);
+		a_w.Is(seen.Distinct().Count() >= 3 && seen.SequenceEqual(seen.Order()) || seen is [.., 0] && seen.SkipLast(1).SequenceEqual(seen.SkipLast(1).Order()), "the run's bar goes forward: " + string.Join(" ", seen.Distinct()));
 		var verdict = Ended();
 		var finished = WalkMods(f);
 		a_w.Is(verdict.Contains("finished", StringComparison.OrdinalIgnoreCase) && finished.Contains("dyndolod 29.txt", StringComparison.Ordinal), "a whole run: " + verdict);
-		Console.WriteLine("       " + verdict);
-		Thread.Sleep(1200);
 		// stopped in the middle, and run again from there
 		Start("Start");
 		_ = Walker.Until(() => Walker.On(() => model.NowTitle).Contains("DynDOLOD", StringComparison.Ordinal), 60);
 		Thread.Sleep(400);
 		a_w.Press(home, "Stop now");
 		verdict = Ended();
-		Console.WriteLine("       " + verdict);
 		a_w.Is(verdict.Contains("stopped", StringComparison.OrdinalIgnoreCase), "stopped: " + verdict);
-		Thread.Sleep(1200);
 		Start("Run again from DynDOLOD");
 		verdict = Ended();
-		Console.WriteLine("       " + verdict);
 		a_w.Is(verdict.Contains("finished", StringComparison.OrdinalIgnoreCase), "from there on: " + verdict);
-		Thread.Sleep(1200);
 		// the runs in History, and all of them undone, the last one first
 		a_w.Press(home, "History");
 		var history = Walker.Box("History");
@@ -800,5 +813,292 @@ public static partial class Program
 		a_w.Is(Walker.On(() => home.IsVisible) && Walker.Model().IsRunning, "kept open, and the run goes on");
 		a_w.Press(home, "Stop now");
 		Ended();
+	}
+
+	// a run begun by a_press, past every box that asks before it
+	static void WalkStart(Walker a_w, Action a_press)
+	{
+		string[] boxes = ["Set up the tools", "What this run will do", "This run would be refused", "This setup starts programs"];
+		string? Shown() => Walker.Titles().Split(" | ").LastOrDefault(boxes.Contains);
+		a_press();
+		for (var i = 0; i < 6; ++i) {
+			Walker.Must(Walker.Until(() => Shown() != null, 30), () => $"no box after the start: {Walker.Titles()}; {Walker.Message()}");
+			var title = Shown()!;
+			var asked = Walker.Box(title);
+			var says = Walker.Words(asked);
+			Walker.Must(title != "This run would be refused", () => says);
+			a_w.Press(asked, title switch { "Set up the tools" => "Continue to the run", "This setup starts programs" => "Allow it", _ => "Start the run" });
+			Walker.Gone(asked);
+			if (title == "What this run will do") {
+				Walker.Must(Walker.Until(() => Walker.Model().IsRunning, 30), () => "no run: " + Walker.Message());
+				return;
+			}
+		}
+		throw new InvalidOperationException("boxes without end");
+	}
+
+	// how the run ended, as the window says it
+	static string WalkEnded()
+	{
+		var ended = Walker.Until(() => !Walker.Model().IsRunning && !Walker.Model().Busy, 90);
+		var verdict = ended ? Walker.On(() => Walker.Model().Verdict) : "still running";
+		Console.WriteLine("       " + verdict);
+		Thread.Sleep(1200);
+		return verdict;
+	}
+
+	static void WalkPartRuns(Walker a_w, FakeMo2 f)
+	{
+		var home = Walker.Home();
+		var model = Walker.Model();
+		string Lists() => string.Join("\n", Directory.GetFiles(f.ProfileDir).Select(File.ReadAllText));
+		void Pick(string a_key) => Walker.On(() => (Walker.Model().SelectedStep = Walker.Model().Steps.Single(s => s.Key == a_key)) != null);
+		// one that waits for the player
+		Environment.SetEnvironmentVariable(WalkVariable, "waits");
+		WalkStart(a_w, () => {
+			Pick("xlodgen");
+			a_w.Choose(StepMenu(), "Run only this step");
+		});
+		Environment.SetEnvironmentVariable(WalkVariable, "1");
+		a_w.Is(Walker.Until(() => Walker.On(() => model.Waiting).Contains("press Done", StringComparison.Ordinal), 30), "it says what it waits for: " + Walker.On(() => model.Waiting));
+		a_w.Press(home, "Done");
+		var verdict = WalkEnded();
+		a_w.Is(verdict.Contains("finished: 1 step", StringComparison.Ordinal), "one step, gone on with: " + verdict);
+		// from a step on, and up to one
+		foreach (var (key, line, steps) in new[] { ("dyndolod", "Run from this step", 2), ("texgen", "Run until this step", 2) }) {
+			WalkStart(a_w, () => {
+				Pick(key);
+				a_w.Choose(StepMenu(), line);
+			});
+			verdict = WalkEnded();
+			a_w.Is(verdict.Contains($"finished: {steps} steps", StringComparison.Ordinal), $"{line}, {key}: {verdict}");
+		}
+		// the run's own program gone in the middle: said, nothing else starts, and the profile put back by the button
+		var lists = Lists();
+		WalkStart(a_w, () => a_w.Press(home, "Start"));
+		_ = Walker.Until(() => Walker.On(() => model.NowTitle).Contains("TexGen", StringComparison.Ordinal), 60);
+		var going = ToolRunner.App.Engine.Active()!;
+		using (var engine = System.Diagnostics.Process.GetProcessById(going.Pid)) {
+			engine.Kill();
+			engine.WaitForExit(10_000);
+		}
+		a_w.Is(Walker.Until(() => Walker.On(() => model.Interrupted) != "", 40), "a run that broke off is said: " + Walker.On(() => model.Verdict));
+		Console.WriteLine("       " + Walker.On(() => model.Interrupted));
+		a_w.Press(home, "Start");
+		a_w.Is(Walker.Until(() => Walker.Message().Contains("put the profile back first", StringComparison.Ordinal), 5) && !Walker.Model().IsRunning, "nothing starts over it: " + Walker.Message());
+		a_w.Press(home, "Put the profile back");
+		if (Walker.Until(() => Walker.Titles().Contains(" | ", StringComparison.Ordinal), 3)) {
+			var asked = Walker.Box(Walker.Titles().Split(" | ").Last());
+			Console.WriteLine("       asked: " + Walker.Words(asked).Replace("\n", " / ", StringComparison.Ordinal));
+			a_w.Press(asked, Walker.On(() => SaidName(Walker.All<Button>(asked).First(b => SaidName(b) is not ("Not now" or "Cancel")))));
+		}
+		a_w.Is(Walker.Until(() => Walker.On(() => model.Interrupted) == "" && !Walker.Model().Busy && Walker.Model().InHand == "", 60), "put back: " + Walker.Message());
+		a_w.Is(Lists() == lists, "the lists as before it");
+		Thread.Sleep(1000);
+		// an old output used, and built again
+		Pick("texgen");
+		a_w.Press(home, "Use old output");
+		var old = Walker.Box("Use TexGen's old output?");
+		a_w.Press(old, "Use the old output");
+		a_w.Is(Walker.Until(() => Walker.On(() => model.Steps.Single(s => s.Key == "texgen").UsesOld), 10) && WalkSetup(a_w).ToJsonString().Contains("\"useOld\":true", StringComparison.Ordinal), "its old output is used: " + Walker.Message());
+		Pick("texgen");
+		a_w.Choose(StepMenu(), "Run only this step");
+		a_w.Is(Walker.Until(() => Walker.Message().Contains("uses its old output", StringComparison.Ordinal), 5), "and is not run: " + Walker.Message());
+		a_w.Press(home, "Build it again");
+		a_w.Is(Walker.Until(() => !Walker.On(() => model.Steps.Single(s => s.Key == "texgen").UsesOld), 10) && !WalkSetup(a_w).ToJsonString().Contains("\"useOld\":true", StringComparison.Ordinal), "built again: " + Walker.Message());
+	}
+
+	static void WalkRecords(Walker a_w)
+	{
+		var model = Walker.Model();
+		a_w.Press(Walker.Home(), "Pop out");
+		var box = Walker.Box("Log");
+		a_w.Is(Walker.Words(box).Length > 0, "the log's window");
+		a_w.Press(box, "Wrap lines");
+		a_w.Press(box, "Detailed");
+		Walker.Type(box, "Find in the log", "no such words in it");
+		a_w.Press(box, "Find next");
+		a_w.Is(Walker.Until(() => Walker.Words(box).Contains("Not in the log.", StringComparison.Ordinal), 5), "words that are not in it");
+		a_w.Press(box, "First problem");
+		a_w.Press(box, "Copy all");
+		a_w.Is(Walker.Until(() => Walker.Message().Contains("clipboard", StringComparison.Ordinal), 5) && Walker.On(() => Clipboard.GetText()).Length > 100, "copied: " + Walker.Message());
+		a_w.Press(box, "Detailed");
+		a_w.Press(Walker.Home(), "Bring back");
+		a_w.Is(Walker.Gone(box), "and back in the main window");
+		// a bug report of the newest run
+		a_w.Press(Walker.Home(), "History");
+		var history = Walker.Box("History");
+		Walker.On(() => Walker.Find<ListBox>(history, "Runs").SelectedIndex = 0);
+		a_w.Press(history, "Bug report ...");
+		a_w.Press(Walker.Box("Bug report made"), "Close");
+		var zip = Directory.GetFiles(Path.Combine(a_w.Data, "Bug reports"), "*.zip");
+		a_w.Is(zip.Length == 1, "one zip");
+		using (var read = System.IO.Compression.ZipFile.OpenRead(zip[0])) {
+			a_w.Is(read.Entries.Count >= 3, "with the run's records: " + string.Join(", ", read.Entries.Select(e => e.FullName)));
+		}
+		_ = Application.Current.Dispatcher.BeginInvoke(history.Close);
+		Walker.Gone(history);
+		// all but the newest backup removed
+		var backups = model.Setup!.BackupDir;
+		var had = Directory.GetDirectories(backups).Length;
+		a_w.Press(Walker.Home(), "Settings");
+		var settings = Walker.Box("Settings");
+		var pages = Walker.Find<ListBox>(settings, "Settings pages");
+		Walker.On(() => pages.SelectedIndex = pages.Items.IndexOf("Backups"));
+		Walker.Type(settings, "Backups to keep (runs; 0 = all)", "1");
+		a_w.Press(settings, "Save");
+		a_w.Press(Walker.Box("Save these settings?"), "Save");
+		_ = Walker.Until(() => Walker.Words(settings).Contains("the newest 1 are kept", StringComparison.Ordinal), 10);
+		a_w.Press(settings, "Keep only the newest now");
+		a_w.Press(Walker.Box("Remove old backups"), "Remove them");
+		a_w.Is(Walker.Until(() => Walker.Message().Contains("old backup(s) removed", StringComparison.Ordinal), 20) && Directory.GetDirectories(backups).Length == 1 && had > 1, $"{had} backups, now {Directory.GetDirectories(backups).Length}: {Walker.Message()}");
+	}
+
+	static void WalkOthers(Walker a_w, FakeMo2 f)
+	{
+		var home = Walker.Home();
+		var model = Walker.Model();
+		var profiles = Walker.On(() => (ComboBox)Application.Current.MainWindow!.FindName("ProfileBox"));
+		// a profile that has a setup shows it, one that has none is offered one
+		Walker.On(() => profiles.SelectedItem = "Other");
+		a_w.Is(Walker.Until(() => Walker.Model().Setup?.Profile == "Other", 10), "the setup of the profile picked: " + Walker.Model().Setup?.Name);
+		Thread.Sleep(500);
+		Walker.On(() => profiles.SelectedItem = "Third");
+		a_w.Press(Walker.Box("No setup for this profile yet"), "Not now");
+		a_w.Is(Walker.Until(() => Walker.On(() => profiles.SelectedItem as string) == "Other", 5), "not taken: the list goes back to the setup shown");
+		Walker.On(() => profiles.SelectedItem = "Third");
+		a_w.Press(Walker.Box("No setup for this profile yet"), "Make a setup");
+		var box = Walker.Box("New setup");
+		a_w.Is(Walker.Until(() => Walker.On(() => Walker.Find<ComboBox>(box, "Profile").SelectedItem as string) == "Third" && Walker.On(() => Walker.Find<TextBox>(box, "Setup name").Text) == "Third", 10), "the box has it picked");
+		a_w.Press(box, "Make the setup");
+		a_w.Is(Walker.Gone(box) && Walker.Until(() => Walker.Model().Setup?.Name == "Third", 10), "and made: " + Walker.Message());
+		// its file damaged by something else: said, and the copy brought back
+		var file = Walker.Model().Setup!.File;
+		var tick = Walker.All<CheckBox>(home).First(c => Walker.On(() => c.DataContext is ToolRunner.App.StepRow { Key: "texgen" }));
+		a_w.Press(tick);
+		_ = Walker.Until(() => File.ReadAllText(file).Contains("\"on\": false", StringComparison.Ordinal), 5);
+		var good = Json(File.ReadAllText(file));
+		_ = WalkSetup(a_w);
+		File.WriteAllText(file, "{ \"steps\": [ { ");
+		Walker.On(() => model.SelectedSetup = model.Setups.Single(s => s.Name == "First"));
+		_ = Walker.Until(() => Walker.Model().Setup?.Name == "First", 10);
+		Walker.On(() => model.SelectedSetup = model.Setups.Single(s => s.Name == "Third"));
+		a_w.Is(Walker.Until(() => Walker.On(() => model.SetupFault) != null, 10), "damage is said: " + Walker.Message());
+		a_w.Press(home, "Settings");
+		var settings = Walker.Box("Settings");
+		var back = Walker.All<Button>(settings).SingleOrDefault(b => Walker.On(() => SaidName(b)).StartsWith("Bring back the copy of", StringComparison.Ordinal));
+		a_w.Is(back != null, "a copy is offered: " + Walker.Words(settings));
+		if (back != null) {
+			a_w.Press(back);
+			a_w.Is(Walker.Until(() => Walker.Model().Setup?.Name == "Third", 10), "brought back: " + Walker.Message());
+			a_w.Is(Json(File.ReadAllText(file))["steps"]!.AsArray().Count == good["steps"]!.AsArray().Count, "whole again");
+		}
+		_ = Application.Current.Dispatcher.BeginInvoke(settings.Close);
+		Walker.Gone(settings);
+		// a mod ticked in Mod Organizer: noticed
+		Walker.On(() => model.SelectedSetup = model.Setups.Single(s => s.Name == "First"));
+		_ = Walker.Until(() => Walker.Model().Setup?.Name == "First", 10);
+		Thread.Sleep(3500);
+		Walker.On(() => model.Say("", ""));
+		var list = Path.Combine(f.ProfileDir, "modlist.txt");
+		File.WriteAllText(list, File.ReadAllText(list).Replace("+Replaced", "-Replaced", StringComparison.Ordinal));
+		a_w.Is(Walker.Until(() => Walker.Message().Contains("Mod Organizer changed", StringComparison.Ordinal), 20), "a change in Mod Organizer is noticed: " + Walker.Message());
+	}
+
+	static void WalkExtras(Walker a_w, FakeMo2 f)
+	{
+		var home = Walker.Home();
+		var mod = Path.Combine(f.Mods, "Base Mod");
+		Directory.CreateDirectory(Path.Combine(mod, AddOns.FolderInMod));
+		Directory.CreateDirectory(Path.Combine(mod, "tools"));
+		File.WriteAllText(Path.Combine(mod, "tools", "MyPatcher.exe"), "");
+		var file = Path.Combine(mod, AddOns.FolderInMod, "patcher.json");
+		File.WriteAllText(file, """
+			{ "schema": 1, "name": "My Patcher", "author": "A Modder", "page": "https://example.com/p", "program": "tools/MyPatcher.exe", "arguments": "--auto",
+			  "output": "My Patcher Output", "minutes": 30, "makes": "MyPatch.esp", "after": "texgen" }
+			""");
+		Thread.Sleep(3500);
+		a_w.Press(home, "Settings");
+		var settings = Walker.Box("Settings");
+		void Turn(string a_page) => Walker.On(() => Walker.Find<ListBox>(settings, "Settings pages").SelectedIndex = Walker.Find<ListBox>(settings, "Settings pages").Items.IndexOf(a_page));
+		Turn("Tools");
+		a_w.Press(settings, "Check an add-on file ...");
+		PickFile(file);
+		a_w.Is(Walker.Until(() => Walker.Message().Contains("That add-on file is right", StringComparison.Ordinal), 10), "its file looked at: " + Walker.Message());
+		a_w.Press(settings, "Look for add-ons in this profile");
+		a_w.Press(settings, "Add it");
+		var asked = Walker.Box("Add this add-on?");
+		a_w.Is(Walker.Words(asked).Contains("MyPatcher.exe", StringComparison.Ordinal), "what it starts is said: " + Walker.Words(asked));
+		a_w.Press(asked, "Not now");
+		Thread.Sleep(300);
+		a_w.Is(!WalkSetup(a_w).ToJsonString().Contains("My Patcher", StringComparison.Ordinal), "not taken");
+		a_w.Press(settings, "Add it");
+		a_w.Press(Walker.Box("Add this add-on?"), "Allow it");
+		a_w.Is(Walker.Until(() => Walker.On(() => Walker.Model().Steps.Any(s => s.Name == "My Patcher")), 10), "a step of its own: " + Walker.Message());
+		// the entry in Mod Organizer's Tools menu
+		Turn("Tools");
+		a_w.Press(settings, "Add it to the Tools menu");
+		a_w.Is(Walker.Until(() => Directory.Exists(Path.Combine(f.Instance, "plugins")) && Directory.GetFiles(Path.Combine(f.Instance, "plugins"), "*.py", SearchOption.AllDirectories).Length > 0, 10), "the entry is a file in its plugins: " + Walker.Words(settings));
+		// language and font
+		Turn("Program");
+		foreach (var (name, first) in new[] { ("The window's language", "Deutsch"), ("The window's font", "") }) {
+			var list = Walker.Find<ComboBox>(settings, name);
+			var was = Walker.On(() => list.SelectedIndex);
+			Walker.On(() => list.SelectedIndex = first == "" ? 1 : list.Items.IndexOf(first));
+			Thread.Sleep(600);
+			a_w.Is(Walker.On(() => list.SelectedIndex) != was && (first == "" || Walker.Words(settings).Contains("applies the next time", StringComparison.Ordinal)), $"{name}: {Walker.On(() => list.SelectedItem)}");
+			Walker.On(() => Walker.Find<ComboBox>(settings, name).SelectedIndex = was);
+			Thread.Sleep(600);
+		}
+		_ = Application.Current.Dispatcher.BeginInvoke(settings.Close);
+		Walker.Gone(settings);
+		// the add-on's step deleted, which only the setup knows
+		Walker.On(() => (Walker.Model().SelectedStep = Walker.Model().Steps.Single(s => s.Name == "My Patcher")) != null);
+		a_w.Choose(StepMenu(), "Delete this step");
+		a_w.Press(Walker.Box("Delete My Patcher?"), "Delete");
+		a_w.Is(Walker.Until(() => !Walker.On(() => Walker.Model().Steps.Any(s => s.Name == "My Patcher")), 10) && !WalkSetup(a_w).ToJsonString().Contains("My Patcher", StringComparison.Ordinal) && File.Exists(file), "gone from the setup, there in the mod: " + Walker.Message());
+	}
+
+	static void WalkDataMoves(Walker a_w, Thread a_window)
+	{
+		var to = ToolRunner.App.AppPaths.AppDataFolder;
+		Walker.Must(!Directory.Exists(to), () => $"{to} is there: not touched");
+		var setups = Directory.GetFiles(a_w.Setups).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToList();
+		a_w.Press(Walker.Home(), "Settings");
+		var settings = Walker.Box("Settings");
+		a_w.Press(settings, "Keep data through updates ...");
+		var asked = Walker.Box("Keep data through updates");
+		a_w.Press(asked, Walker.On(() => SaidName(Walker.All<Button>(asked).First(b => !b.IsCancel))));
+		a_w.Press(Walker.Box("Moved"), "Close");
+		a_w.Is(a_window.Join(TimeSpan.FromSeconds(30)), "the window closes");
+		a_w.Is(Directory.GetFiles(Path.Combine(to, "Setups")).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(setups), "every setup is there: " + string.Join(", ", Directory.GetFiles(Path.Combine(to, "Setups"))));
+		a_w.Is(!Directory.Exists(a_w.Setups), "and none is left where they were");
+		Directory.Delete(to, true);
+	}
+
+	static void WalkDataGoes(Walker a_w, Thread a_window)
+	{
+		a_w.Press(Walker.Home(), "Settings");
+		var settings = Walker.Box("Settings");
+		foreach (var (keep, go) in new[] { (true, false), (true, true) }) {
+			a_w.Press(settings, "Remove program data ...");
+			var first = Walker.Box("Keep the setups?");
+			a_w.Press(first, "Keep the setups");
+			var asked = Walker.Box("Remove the program's data");
+			var words = Walker.Words(asked);
+			a_w.Is(words.Contains("These stay:", StringComparison.Ordinal) && keep, "what goes and what stays: " + words);
+			a_w.Press(asked, go ? "Send them to the Recycle Bin" : "Keep everything");
+			if (!go) {
+				Walker.Gone(asked);
+				a_w.Is(Directory.Exists(Path.Combine(a_w.Data, "Runs")), "nothing went");
+			}
+		}
+		if (Walker.Until(() => Walker.Titles().Contains("Removed", StringComparison.Ordinal), 60)) {
+			a_w.Press(Walker.Box("Removed"), "Close");
+			a_w.Is(a_window.Join(TimeSpan.FromSeconds(30)), "the window closes");
+		} else {
+			a_w.Is(false, "not removed: " + Walker.Words(settings));
+		}
+		a_w.Is(Directory.GetFiles(a_w.Setups, "*.json").Length > 0 && !Directory.Exists(Path.Combine(a_w.Data, "Runs")), "the setups stay, the rest is gone: " + string.Join(", ", Directory.GetFileSystemEntries(a_w.Data).Select(Path.GetFileName)));
 	}
 }

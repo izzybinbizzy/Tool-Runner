@@ -187,6 +187,13 @@ jobs:
           } elseif ('${{ matrix.part }}' -eq 'window') {
             # the window itself, pressed and typed in by the names on it, every setting among them
             dotnet run --project src/Runner.Tests -c Release --no-build -- -walk
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            # and the two buttons that end the program: each starts with no data yet
+            foreach ($last in 'removes', 'moves') {
+              Remove-Item 'src/Runner.Tests/bin/Release/*/Tool Runner Data' -Recurse -Force -ErrorAction Ignore
+              dotnet run --project src/Runner.Tests -c Release --no-build -- -walk $last
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
           } elseif ('${{ matrix.part }}' -eq 'easylod') {
             dotnet run --project src/Runner.Tests -c Release --no-build -- -liveeasylod "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\EasyLod"
           } elseif ('${{ matrix.part }}' -eq 'rootbuilder') {
