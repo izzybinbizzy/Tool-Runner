@@ -15,7 +15,7 @@ on:
         type: boolean
         default: false
       only:
-        description: One part of the live checks alone, for work on it (tools, synthesis, rootbuilder, easylod, acmos, night, installed, thousands, window, video, video-setup or video-run)
+        description: One part of the live checks alone, for work on it (tools, synthesis, rootbuilder, easylod, acmos, night, installed, thousands, window, video, video-setup, video-run or video-extras)
         type: string
         default: ""
       pictures:

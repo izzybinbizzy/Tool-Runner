@@ -1,4 +1,4 @@
-# record.py <folder with the program> <where the takes go> [setup | run]: installs the program on this desktop as a player does, with the real mouse, and records it. What
+# record.py <folder with the program> <where the takes go> [setup | run | extras]: installs the program on this desktop as a player does, with the real mouse, and records it. What
 # was done and when goes into take.json beside the recording: the pointer, the pop-ups and the zooms are drawn from that in the cut, so they move smoothly
 # whatever this PC's own picture rate is. A scene that cannot be done leaves a picture and the names on the screen, and the next one goes on
 import ctypes, json, math, os, random, re, shutil, subprocess, sys, time, traceback, zipfile
@@ -657,6 +657,62 @@ def scene_undo(t, p):
 	t.pop("Everything's back.", None, None, kind="good", dur=2.8, lead=2.8)
 
 
+# the rest of chapter 10: three quick looks
+def scene_extras(t, p):
+	t.note("chapter", name="10  Undo, and a few extras")
+	t.zoom(p, .1, fill=.97)
+	box = lambda name: find(name, ("WindowControl",), good=lambda c: rect(c)[2] < 1900)
+	try:
+		t.click(find("^close$", root=find("^history", ("WindowControl",), seconds=2)))
+		t.rest(.8)
+	except LookupError:
+		pass
+	t.pop("Three little extras. Two of them are in Settings.", find("^settings$", root=p), None, dur=3.2, lead=1.5)
+	t.click(find("^settings$", root=p))
+	w = box("^settings")
+	t.rest(.8)
+	t.zoom(w, fill=.92)
+	page = find("^program$", ("ListItemControl",), w)
+	t.click(page)
+	t.rest(.8)
+	tongue = find("^the window's language", ("ComboBoxControl",), w)
+	t.pop("It speaks 13 languages.", tongue, None, dur=3.4, lead=1)
+	t.click(tongue)
+	t.rest(2.2)
+	picture("languages")
+	t.click(find("^english$", ("ListItemControl",)))
+	t.rest(.6)
+	looks = find("^themes$", root=w)
+	t.pop("And it comes in other colours.", looks, None, dur=2.8, lead=1.2)
+	t.click(looks)
+	w = box("^themes")
+	t.rest(1)
+	t.zoom(w, fill=.92)
+	dark = find("^midnight theme", root=w, seconds=30)
+	t.click(dark)
+	t.zoom(p, fill=.97)
+	t.rest(2.2)
+	picture("dark")
+	names(w, 12)
+	t.click(find("^daylight theme", root=w))
+	t.rest(1.2)
+	t.click(find("^close$", root=w))
+	t.rest(.8)
+	t.click(find("^close$", root=box("^settings")))
+	t.rest(.8)
+	small = find("^compact view$", root=p)
+	t.pop("Compact view. Tiny, for while it works.", small, None, dur=3.2, lead=1.4)
+	t.click(small)
+	w = box("^tool runner - compact")
+	t.rest(1)
+	t.zoom(w, fill=.5)
+	t.rest(1.8)
+	picture("compact")
+	t.click(find("^main window$", root=w))
+	t.zoom(find("^tool runner$", ("WindowControl",)), fill=.97)
+	t.rest(1.5)
+
+
 def zip_ready():
 	os.makedirs(downloads, exist_ok=True)
 	shutil.rmtree(r"C:\Modding", ignore_errors=True)
@@ -688,12 +744,12 @@ def main():
 	# (the desktop without its icons)
 	view = u.FindWindowExW(u.FindWindowW("Progman", None), None, "SHELLDLL_DefView", None)
 	u.SendMessageW(view, 0x111, 0x7402, 0)
-	if sys.argv[3:] in (["setup"], ["run"]):
+	if sys.argv[3:] in (["setup"], ["run"], ["extras"]):
 		subprocess.Popen([TOOL_RUNNER], cwd=os.path.dirname(TOOL_RUNNER))
 		p = app()
-		parts = (("setup", scene_setup), ("look", scene_look), ("check", scene_check), ("tools", scene_tools), ("run", scene_run), ("problem", scene_problem), ("undo", scene_undo))
+		parts = (("setup", scene_setup), ("look", scene_look), ("check", scene_check), ("tools", scene_tools), ("run", scene_run), ("problem", scene_problem), ("undo", scene_undo), ("extras", scene_extras))
 		# ("run": on a PC whose tools are set up already, the later chapters alone)
-		for name, part in parts if sys.argv[3] == "setup" else (parts[0], *parts[4:]):
+		for name, part in parts if sys.argv[3] == "setup" else (parts[0], parts[-1]) if sys.argv[3] == "extras" else (parts[0], *parts[4:]):
 			take(name, part, p)
 		return
 	zip_ready()
