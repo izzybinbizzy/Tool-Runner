@@ -395,7 +395,8 @@ public static class Explain
 	// a_say: the window's own words (RunSummary.Of). What was found stays as the log has it, what to do about it is the player's to read
 	public static string ToDo(Answer a_answer, Func<FormattableString, string>? a_say = null)
 	{
-		return (a_say ?? Reasons.English)($"What to do: {Advice(a_answer, a_say)}");
+		var Say = a_say ?? Reasons.English;
+		return Say($"What to do: {Advice(a_answer, a_say)}");
 	}
 
 	public static string Advice(Answer a_answer, Func<FormattableString, string>? a_say = null) => a_say == null ? a_answer.Todo : Reasons.Plain(a_say, a_answer.Written);

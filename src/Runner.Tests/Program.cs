@@ -9331,6 +9331,7 @@ public static partial class Program
 		using var stage = new ToolStage("Nemesis Unlimited Behavior Engine.exe");
 		File.WriteAllLines(Path.Combine(stage.Folder, "stand-in.txt"), ["overwrite " + v.GameData]);
 		v.ToolAt = stage.Exe;
+		v.Write();
 		v.SetupFor(("nemesis", new JsonObject { ["output_mod"] = "Made Here", ["executable"] = "The tool", ["image"] = Path.GetFileName(stage.Exe) }));
 		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 		Equal(RunState.Finished, r.State, r.Verdict);
