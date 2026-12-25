@@ -214,6 +214,13 @@ public static partial class Program
 			var sw = Stopwatch.StartNew();
 			// every test begins with the program's own steps: a stand-in an earlier test put in is never this one's
 			StepRegistry.PutBackOwn();
+			// (one that never comes back says which it is and what of its own still runs, and ends the tests there: it sat for hours without a word)
+			using var hangs = new Timer(_ => {
+				Console.WriteLine($"HANGS  {t.Name[2..]}, after {sw.Elapsed.TotalMinutes:0} minutes; under it: " +
+					string.Join(", ", Procs.Tree(Environment.ProcessId).Where(p => p != Environment.ProcessId).Select(p => $"{Procs.Image(p)} ({p})")));
+				Console.WriteLine($"=== {t.Name[2..]} HANGS, {s_fail} failed, {s_pass} passed ===");
+				Environment.Exit(1);
+			}, null, TimeSpan.FromMinutes(12), Timeout.InfiniteTimeSpan);
 			try {
 				t.Invoke(null, null);
 				++s_pass;
@@ -4128,6 +4135,33 @@ public static partial class Program
 		over.Add(52);
 		Check(taken.Count == 1 && over.Held == 0, "after that, neither a late look nor a process put on record takes a hold");
 		Check(over.Contains(50) && over.Contains(52) && over.Owned().Contains(51) && over.LiveAt().ContainsKey(52), "and what is on record can still be asked");
+	}
+
+	// A tool that has just closed: what it started is still its own, and an old process whose own parent once had its number is not. Taken for
+	// the tool's, "Set it up" waited for that one to end - for good, about once in some hundred tools
+	static void T_AnOldProcessIsNoChildOfAToolThatClosed()
+	{
+		var t = new DateTime(2026, 12, 25, 9, 0, 0, DateTimeKind.Utc);
+		var began = new Dictionary<int, DateTime> { [500] = t, [7] = t.AddDays(-3), [8] = t.AddDays(-2), [510] = t.AddSeconds(2), [511] = t.AddSeconds(3) };
+		DateTime? Began(int a_pid) => began.TryGetValue(a_pid, out var at) ? at : null;
+		// (the tool, 500, is no longer in the list: it has ended)
+		Equal("500,510,511", string.Join(",", Procs.Under(500, [(7, 500), (8, 7), (510, 500), (511, 510), (9, 1)], Began)), "its child and that one's, never the old one with its own");
+
+		// and with real processes: one that ends right away and leaves a child
+		using var first = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c start /b ping -n 20 127.0.0.1 > nul") { UseShellExecute = false, CreateNoWindow = true })!;
+		var number = first.Id;
+		_ = first.SafeHandle;
+		Check(first.WaitForExit(20_000), "the first one ends");
+		var left = Procs.Tree(number).Where(p => p != number && Procs.StartTime(p) != null).ToList();
+		try {
+			Check(left.Count > 0 || OnWine(), "what it left behind is still found under it");
+		} finally {
+			foreach (var p in left) {
+				if (Procs.StartTime(p) is { } at) {
+					Procs.KillOnly(p, at);
+				}
+			}
+		}
 	}
 
 	// what the run's processes start themselves stays the run's own after the one that started it has ended

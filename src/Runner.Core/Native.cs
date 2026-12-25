@@ -680,12 +680,17 @@ public static partial class Procs
 
 	// child processes through a snapshot of every process's parent (CIM is slow; the toolhelp snapshot is not). A child counts
 	// only when it started after its parent: Windows keeps a dead parent's PID in its children, and a new process can reuse it
-	public static List<int> Tree(int a_root)
+	public static List<int> Tree(int a_root) => Under(a_root, Snapshot(), Began);
+
+	// a_parents: every process and the number of the one that started it. a_began: when one started, told of one that has ended too: with
+	// no answer for a tool that had just closed, every old process whose own parent, gone long since, had had the same number was the
+	// tool's child. "Set it up" then waited for that one to end, for good
+	public static List<int> Under(int a_root, IEnumerable<(int Pid, int Parent)> a_parents, Func<int, DateTime?> a_began)
 	{
-		var parents = Snapshot();
+		var parents = a_parents.ToList();
 		var outList = new List<int> { a_root };
 		var started = new Dictionary<int, DateTime?>();
-		DateTime? Start(int a_pid) => started.TryGetValue(a_pid, out var t) ? t : started[a_pid] = StartTime(a_pid);
+		DateTime? Start(int a_pid) => started.TryGetValue(a_pid, out var t) ? t : started[a_pid] = a_began(a_pid);
 		for (int i = 0; i < outList.Count; ++i) {
 			foreach (var (pid, ppid) in parents) {
 				if (ppid == outList[i] && pid != a_root && !outList.Contains(pid) &&
@@ -895,6 +900,13 @@ public static partial class Procs
 		} finally {
 			CloseHandle(h);
 		}
+	}
+
+	// when a process started, one that has ended too for as long as anyone holds it open (its number is nobody else's till then)
+	static DateTime? Began(int a_pid)
+	{
+		using var h = new Microsoft.Win32.SafeHandles.SafeProcessHandle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)a_pid), true);
+		return !h.IsInvalid && GetProcessTimes(h.DangerousGetHandle(), out var created, out _, out _, out _) ? Stamp(created) : null;
 	}
 
 	[LibraryImport("kernel32.dll", SetLastError = true)]
