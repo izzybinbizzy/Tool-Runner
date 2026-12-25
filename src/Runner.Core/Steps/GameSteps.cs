@@ -359,7 +359,8 @@ public sealed class GrassStep : IStep
 		using (new Toggle(a_ctx, [], [mod], "the grass cache", a_ctx.Cancel)) {
 			var sw = AwakeClock.Begin();
 			try {
-				var started = a_ctx.Control.RunInside(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c " + cmd, image, a_ctx.Cancel);
+				var start = Quiet.For(cmd, a_ctx.Mo2);
+				var started = a_ctx.Control.RunInside(start.Program, start.Args, image, a_ctx.Cancel);
 				a_ctx.Activity(Key, "FasterNGIO is building the grass cache");
 				WaitForWrapper(a_ctx, a_s, outFile, started != null);
 			} finally {

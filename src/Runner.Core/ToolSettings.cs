@@ -793,7 +793,8 @@ public static partial class ToolSettings
 		}
 		var cmd = Path.Combine(Steps.GrassStep.WrapperFolder(), "window.cmd");
 		Files.WriteAtomic(cmd, $"@chcp 65001 >nul\r\n@start \"FasterNGIO\" \"{Files.ForCommandFile(a_w.Exe).Replace("%", "%%", StringComparison.Ordinal)}\" --gui\r\n@ping -n 6 127.0.0.1 >nul\r\n", new System.Text.UTF8Encoding(false));
-		return a_control.RunInside(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c " + cmd, a_w.Image, a_ct)
+		var start = Quiet.For(cmd, a_control.Mo2);
+		return a_control.RunInside(start.Program, start.Args, a_w.Image, a_ct)
 			?? throw new StepFailedException("Mod Organizer did not start FasterNGIO's window within a minute - look at Mod Organizer for a box it shows, then try again");
 	}
 
