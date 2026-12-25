@@ -17879,12 +17879,27 @@ public static partial class Program
 		Check(Directory.Exists(oldestUnfinished.Folder), "the run that did not finish stays (its put-back needs it)");
 		Check(Directory.Exists(other.Folder), "another setup's record stays");
 		Equal(101, Journal.All(runs).Count(j => j.SetupFile == f.SetupFile), "100 + the unfinished one");
+		// a run whose backup still stands can be undone, by its record alone: it stays, and so does every later run in that undo's way
+		var all = Journal.All(runs).Where(j => j.SetupFile == f.SetupFile && !j.Unfinished).ToList();
+		var (undoable, inTheWay, undone) = (all[^3], all[^10], all[^1]);
+		foreach (var j in new[] { undoable, inTheWay, undone }) {
+			j.Built.Add("Output A");
+			j.BackupDir = Path.Combine(f.Backups, j.Id);
+			j.Undone = j == undone;
+			j.Save();
+		}
+		Directory.CreateDirectory(undoable.BackupDir);
+		Directory.CreateDirectory(undone.BackupDir);
+		Equal(47, Runner.PruneRunRecords(runs, f.SetupFile, null, 51, RunLog.Null).Count, "100 records, 51 kept and the two of an undo that can still be made");
+		Check(Directory.Exists(undoable.Folder) && Directory.Exists(inTheWay.Folder) && !Directory.Exists(undone.Folder), "the one undone already goes");
+		Directory.Delete(undoable.BackupDir);
+		Equal(2, Runner.PruneRunRecords(runs, f.SetupFile, null, 51, RunLog.Null).Count, "its backup gone, nothing is left to undo: both go");
 		// a record that does not read may be one of this setup's newest: which are the newest is not known, so none goes
 		var damaged = Path.Combine(runs, "2026-12-30 10-00-00 x");
 		Directory.CreateDirectory(damaged);
 		File.WriteAllText(Path.Combine(damaged, "journal.json"), "{ not a record");
 		Equal(0, Runner.PruneRunRecords(runs, f.SetupFile, null, 50, RunLog.Null).Count, "nothing removed while a record does not read");
-		Equal(101, Journal.All(runs).Count(j => j.SetupFile == f.SetupFile), "all of them still there");
+		Equal(52, Journal.All(runs).Count(j => j.SetupFile == f.SetupFile), "all of them still there");
 	}
 
 	// a PC low on memory is told before a run, never stopped (the LOD tools may still manage)

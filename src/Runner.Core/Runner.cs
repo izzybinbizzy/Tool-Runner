@@ -1096,7 +1096,7 @@ public static class Runner
 	public const int RunsKept = 100;
 
 	// all but the newest a_keep run records of this setup removed - never the running one, never one that did not finish (its
-	// put-back still needs it); returns the folders removed. A record that does not read may be one of this setup's newest, so
+	// put-back still needs it), never one an undo still needs; returns the folders removed. A record that does not read may be one of this setup's newest, so
 	// which ones are the newest is not known: nothing is removed
 	public static List<string> PruneRunRecords(string a_runsDir, string a_setupFile, string? a_current, int a_keep, RunLog a_log)
 	{
@@ -1107,7 +1107,11 @@ public static class Runner
 			return removed;
 		}
 		var mine = runs.Where(j => string.Equals(j.SetupFile, a_setupFile, StringComparison.OrdinalIgnoreCase)).ToList();
-		foreach (var j in mine.Skip(a_keep).Where(j => !j.Unfinished && (a_current == null || !Files.SamePath(j.Folder, a_current)))) {
+		// a run whose backup still stands can be undone, and only its record says how. It stays, and with it every later run that
+		// an undo of it has to know of
+		bool Standing(Journal a_j) => !a_j.Undone && RunUndo.LeftSomething(a_j);
+		var undoable = mine.FindLastIndex(j => Standing(j) && Directory.Exists(j.BackupDir));
+		foreach (var j in mine.Where((j, i) => i >= a_keep && !(i <= undoable && Standing(j)) && !j.Unfinished && (a_current == null || !Files.SamePath(j.Folder, a_current)))) {
 			try {
 				var d = new DirectoryInfo(j.Folder);
 				foreach (var f in Files.Under(d.FullName).Where(f => f.IsReadOnly)) {
