@@ -9202,7 +9202,7 @@ public static partial class Program
 			}
 			new TreeLodGenStep().Run(ctx, new StepSettings(settings));
 			var told = File.ReadAllText(Path.Combine(f.Mods, "LOD Output", "told.txt")).Split('|');
-			Equal($"--plugins|{v.PluginsTxt}|--data|{v.GameData}|--output", string.Join("|", told[..5]), "TreeLODGen is told");
+			Equal($"--data|{v.GameData}|--output|{Path.Combine(f.Mods, "LOD Output")}|--no-pause|--plugins|{v.PluginsTxt}", string.Join("|", told[..7]), "TreeLODGen is told");
 			Check(v.Asked.Contains("deploy"), "the game folder was deployed for it");
 			new AnvilLodStep().Run(ctx, new StepSettings(new JsonObject { ["exe"] = v.Tool, ["output_mod"] = "LOD Output", ["dyndolod"] = f.Root, ["min_files"] = 1 }));
 			told = File.ReadAllText(Path.Combine(f.Mods, "LOD Output", "told.txt")).Split('|');

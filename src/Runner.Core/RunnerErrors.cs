@@ -218,7 +218,7 @@ public static class RunnerErrors
 			"Start Steam, wait until it is signed in, then run again from this step."),
 		E("TR-452", "its management service did not answer|its management service gave nothing back", "Windows' own management service, which starts Mod Organizer and the tools apart from this program, is not answering.",
 			"Restart the PC, then start the run again. When it happens every time: Windows' \"services\" list has \"Windows Management Instrumentation\", which must be running and not switched off."),
-		E("TR-451", "could not start Mod Organizer: ", "Mod Organizer itself did not start: its program is damaged, is blocked, or is no longer there.",
+		E("TR-451", "could not start Mod Organizer: |could not start Vortex: ", "Mod Organizer itself did not start: its program is damaged, is blocked, or is no longer there.",
 			"Start Mod Organizer by hand from its own folder. Nothing happens: look in the antivirus program's quarantine, then install Mod Organizer over its folder again (its mods, profiles and settings stay). Then run again from this step."),
 		E("TR-406", "did not start within|was not started: for a program|Mod Organizer cannot start the program|started and ended at once|ended as soon as it started|could not start |did not start FasterNGIO", "The tool or the game did not come up.",
 			"Start the tool (or the game, where the message names it) once by hand through Mod Organizer to see what it says (a missing requirement, a wrong path, an update box), fix that, then run again from this step."),
