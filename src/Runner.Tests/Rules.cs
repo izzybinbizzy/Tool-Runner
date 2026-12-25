@@ -782,6 +782,37 @@ public static partial class Program
 		}
 	}
 
+	// Two Mod Organizers open: the request goes to the first, and the second starts a program of the tool's name in the same moment.
+	// It is the player's: left alone, never taken for the tool
+	static void T_ASecondModOrganizersToolIsLeftAlone() => FastReady(() => {
+		using var f = new FakeMo2();
+		var system = Environment.SystemDirectory;
+		File.Copy(Path.Combine(system, "cmd.exe"), f.Exe, true);
+		var image = $"theirs{Guid.NewGuid().ToString("N")[..8]}.exe";
+		var tool = Path.Combine(f.Root, image);
+		File.Copy(Path.Combine(system, "PING.EXE"), tool);
+		using var first = Started(f.Exe, "/d /c \"ping -n 60 127.0.0.1 >nul\"");
+		using var endFirst = new StandIn(first);
+		Thread.Sleep(200);
+		using var second = Process.Start(new ProcessStartInfo(f.Exe) { ArgumentList = { "/d", "/q", "/k" }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, WorkingDirectory = f.Root })!;
+		using var endSecond = new StandIn(second);
+		var control = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
+			RunningProbe = () => true, LeftoverProbe = () => [], ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
+			AllowCloseTheirs = true,
+			Launch = (_, _) => {
+				second.StandardInput.WriteLine($"{image} -n 30 127.0.0.1 >nul");
+				return 1;
+			},
+		};
+		try {
+			var said = Thrown<StepFailedException>(() => control.RunThrough(tool, image, null, null, TimeSpan.FromSeconds(6), true, default)?.Dispose(), "no tool of the run's came").Message;
+			Check(said.Contains("but not through Mod Organizer: it is left alone", StringComparison.Ordinal), said);
+			Equal(1, Procs.Pids(image).Count, "and it still runs");
+		} finally {
+			control.ReleaseOwned();
+		}
+	});
+
 	// Which arguments that second copy gives up over. Each line's answer is that of the parser Mod Organizer is built with, tried
 	// with Mod Organizer's own list of options (Boost 1.83, program_options; 63,000 random lines more were held against it)
 	static void T_TheArgumentsMo2sHelperGivesUpOver()
