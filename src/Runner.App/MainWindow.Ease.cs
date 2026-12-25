@@ -105,7 +105,7 @@ public partial class MainWindow
 		try {
 			offered = await Task.Run(() => SetupFiles.FreeCopyName(item.File));
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) {
-			_vm.Say(WindowWords.Format("The copy could not be made: {0}", e.Message), "bad");
+			_vm.Say(WindowWords.Format("The copy could not be made: {0}", WindowWords.Reason(e.Message)), "bad");
 			return;
 		} finally {
 			_copying = false;
@@ -134,7 +134,7 @@ public partial class MainWindow
 			_vm.LoadSetups(made);
 			_vm.Say(WindowWords.F($"\"{name.Trim()}\" made: a copy of \"{item.Name}\". It has no runs yet."), "good");
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or System.Text.Json.JsonException) {
-			_vm.Say(WindowWords.Format("The copy could not be made: {0}", e.Message), "bad");
+			_vm.Say(WindowWords.Format("The copy could not be made: {0}", WindowWords.Reason(e.Message)), "bad");
 		} finally {
 			_copying = false;
 			_vm.CopyingSetup = false;
@@ -196,7 +196,7 @@ public partial class MainWindow
 				" " + WindowWords.F($"{done.NotRepointed.Count} run record(s) could not be written and show under no setup in History.")), done.NotRepointed.Count == 0 ? "good" : "warn");
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or InvalidDataException or System.Text.Json.JsonException) {
 			_vm.LoadSetups(File.Exists(item.File) ? item.File : null);
-			_vm.Say(WindowWords.Format("The setup was not renamed: {0}", e.Message), "bad");
+			_vm.Say(WindowWords.Format("The setup was not renamed: {0}", WindowWords.Reason(e.Message)), "bad");
 		} finally {
 			_vm.Renaming = false;
 			_renaming = false;

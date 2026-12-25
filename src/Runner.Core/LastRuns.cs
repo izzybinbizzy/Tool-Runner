@@ -158,8 +158,8 @@ public static class LastRuns
 		}).ToList();
 	}
 
-	// a day and a time as the log writes it; in the window (its own words given) as Windows writes the day's name
-	public static string When(DateTime a_t, bool a_window) => a_t.ToString("ddd MMM d HH:mm", a_window ? System.Globalization.CultureInfo.CurrentCulture : InvariantCulture);
+	// a day and a time as the log writes it; in the window (its own words given) in the window's language
+	public static string When(DateTime a_t, bool a_window) => Times.Stamp(a_t, true, a_window ? null : InvariantCulture);
 
 	static string Took(Ran a_r, Func<TimeSpan, string>? a_span) => a_r.Ended is { } e ? (a_span ?? Minutes)(a_r.Took ?? Times.Between(a_r.Started, e)) : "";
 

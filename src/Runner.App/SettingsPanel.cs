@@ -375,7 +375,7 @@ public static class SettingsPanel
 			Line(WindowWords.Word("No earlier copy of it is kept: make the setup again with New setup."));
 			return;
 		}
-		var back = new Button { Content = WindowWords.Format("Bring back the copy of {0}", copy.At.ToString("MMM d HH:mm", System.Globalization.CultureInfo.CurrentCulture)),
+		var back = new Button { Content = WindowWords.Format("Bring back the copy of {0}", Times.Stamp(copy.At, false)),
 			Style = (Style)a_w.FindResource("Primary"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 8) };
 		back.Click += async (_, _) => {
 			back.IsEnabled = false;
@@ -384,14 +384,14 @@ public static class SettingsPanel
 				return Setup.WriteKeepingACopy(a_setup.File, copy.Text, copies);
 			}).ConfigureAwait(true);
 			if (why != null) {
-				a_vm.Say(WindowWords.Format("The copy could not be brought back: {0}", why), "bad");
+				a_vm.Say(WindowWords.Format("The copy could not be brought back: {0}", WindowWords.Reason(why)), "bad");
 				back.IsEnabled = true;
 				return;
 			}
 			a_vm.LoadSetups(a_setup.File);
 			a_vm.LoadSteps();
 			a_w.ShowPanel("settings", true, true);
-			a_vm.Say(WindowWords.F($"The setup is the copy of {copy.At.ToString("MMM d HH:mm", System.Globalization.CultureInfo.CurrentCulture)} again. Look through its settings, then press Check (F5)."), "good");
+			a_vm.Say(WindowWords.F($"The setup is the copy of {Times.Stamp(copy.At, false)} again. Look through its settings, then press Check (F5)."), "good");
 		};
 		a_stack.Children.Add(back);
 		Line(WindowWords.Word("A copy is kept at every save. The damaged file is kept with the copies."), "MutedText");
@@ -723,7 +723,7 @@ public static class SettingsPanel
 							}
 							if (current.ChangedOutside()) {
 								a_vm.LoadSetups(current.File);
-								a_vm.Say(WindowWords.Format("Not added: {0}", Setup.ChangedOutsideText), "warn");
+								a_vm.Say(WindowWords.Format("Not added: {0}", WindowWords.Reason(Setup.ChangedOutsideText)), "warn");
 								return;
 							}
 							// (allowed right here: a setup whose programs were the player's own stays theirs, and is not asked about again)
@@ -921,7 +921,7 @@ public static class SettingsPanel
 					string says;
 					try {
 						says = await Task.Run(() => ToolSettings.Load(setupNow, stepKey)) is { } learned
-							? WindowWords.F($"Settings kept {learned.At.ToLocalTime().ToString("MMM d HH:mm", InvariantCulture)} ({learned.Files.Count} file(s)) - every run uses them.")
+							? WindowWords.F($"Settings kept {Times.Stamp(learned.At.ToLocalTime(), false)} ({learned.Files.Count} file(s)) - every run uses them.")
 							: WindowWords.Word(commandLineOnly ? "No settings kept yet: a run gives FasterNGIO the step's command-line options only."
 								: "No settings kept yet: the tool runs with the settings it last saved.");
 					} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {

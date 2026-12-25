@@ -565,9 +565,9 @@ public static partial class InGame
 
 	// a save just loaded is given time to settle before anything is done in it (a full minute); a mod's message box
 	// that opens meanwhile (seconds after the load, pausing the game) is answered like a load box
-	static void Settle(RunContext a_ctx, string a_step, int a_seconds, string a_why)
+	static void Settle(RunContext a_ctx, string a_step, int a_seconds, string a_doing)
 	{
-		a_ctx.Activity(a_step, $"{a_why} ({a_seconds} s)");
+		a_ctx.Activity(a_step, Reasons.Of(a_doing, a_seconds));
 		// counted on a clock that only runs forward: the PC's clock being set (a time sync) never ends or stretches the wait
 		var began = DateTime.UtcNow;
 		var ran = AwakeClock.Begin();
@@ -1158,7 +1158,7 @@ public static partial class InGame
 				a_ctx.Note("shaders: " + Again);
 			}
 		}
-		a_ctx.Activity(a_step, $"loading \"{a_save}\"");
+		a_ctx.Activity(a_step, Reasons.Of(Doings.Loads, a_save));
 		a_ctx.Log.Detail($"loading \"{a_save}\"");
 		var t = AwakeClock.Begin();
 		while (true) {
@@ -1353,7 +1353,7 @@ public static partial class InGame
 				if (!seen) {
 					// (compiled, or read back from the cache: the shader mod works through every shader either way)
 					a_ctx.Log.Detail("the shader mod is making its shaders ready - the load waits for it");
-					a_ctx.Activity(a_step, "waiting for the game's shaders to be ready");
+					a_ctx.Activity(a_step, Doings.ShadersReady);
 				}
 				seen = true;
 				quietSince = sw.Elapsed;
@@ -1373,7 +1373,7 @@ public static partial class InGame
 			if (compiling) {
 				if (!seen) {
 					a_ctx.Log.Detail("shaders are compiling - the load waits for them");
-					a_ctx.Activity(a_step, "waiting for the game's shaders to compile");
+					a_ctx.Activity(a_step, Doings.ShadersCompile);
 				}
 				seen = true;
 				compiledSome = true;
@@ -1577,7 +1577,7 @@ public static partial class InGame
 		a_ctx.Log.Detail($"the save it starts from: \"{save}\"");
 		try {
 			StartAndLoad(a_ctx, "cleansave", a_s, save);
-			Settle(a_ctx, "cleansave", a_s.Int("wait_s", 60), "letting the save settle");
+			Settle(a_ctx, "cleansave", a_s.Int("wait_s", 60), Doings.SaveSettles);
 			const string cls = "SHESON_DynDOLOD_Plugin";
 			if (dyn) {
 				var was = a_ctx.DevBench.Papyrus(cls, "GetMyActive")?.GetValue<bool>() == true;
@@ -1585,7 +1585,7 @@ public static partial class InGame
 				if (was) {
 					a_ctx.DevBench.Papyrus(cls, "SetMyActive", false);
 				}
-				Settle(a_ctx, "cleansave", a_s.Int("dyndolod_wait_s", 30), "DynDOLOD switched off - waiting for it");
+				Settle(a_ctx, "cleansave", a_s.Int("dyndolod_wait_s", 30), Doings.DynDolodOff);
 				if (a_ctx.DevBench.Papyrus(cls, "GetMyActive")?.GetValue<bool>() == true) {
 					throw new StepFailedException("DynDOLOD did not switch off");
 				}
@@ -1635,7 +1635,7 @@ public static partial class InGame
 		}
 		try {
 			StartAndLoad(a_ctx, "cleansave", a_s, from);
-			Settle(a_ctx, "cleansave", a_s.Int("wait_s", 60), "letting the clean save settle");
+			Settle(a_ctx, "cleansave", a_s.Int("wait_s", 60), Doings.CleanSaveSettles);
 			SaveAndQuit(a_ctx, SaveClean);
 			a_ctx.CleanSaveName = SaveClean;
 		} catch (Exception e) {
@@ -1792,12 +1792,12 @@ public static partial class InGame
 				a_ctx.Log.Warn("the game compiled shaders at this start - the shader cache was out of date (a shader mod, its settings or the game changed)");
 				a_ctx.Journal.Notes.Add("the shader cache was out of date at the final save - the next run rebuilds it");
 			}
-			Settle(a_ctx, "playsave", a_s.Int("wait_s", 60), "letting the save settle");
+			Settle(a_ctx, "playsave", a_s.Int("wait_s", 60), Doings.SaveSettles);
 			if (marker != null) {
 				ReadyToMove(a_ctx);
 				MoveWithFollowers(a_ctx, () => a_ctx.DevBench.PapyrusOn(Player, "ObjectReference", "MoveTo", new { form = marker }, 0.0, 0.0, 0.0, true),
 					() => WaitPlace(a_ctx));
-				Settle(a_ctx, "playsave", a_s.Int("settle_s", 10), "back at the noted place");
+				Settle(a_ctx, "playsave", a_s.Int("settle_s", 10), Doings.BackThere);
 				try {
 					a_ctx.DevBench.PapyrusOn(marker, "ObjectReference", "Delete");
 				} catch (Exception e) when (Helps(a_ctx, e)) {
@@ -1813,7 +1813,7 @@ public static partial class InGame
 				try {
 					if (a_ctx.DevBench.Papyrus(cls, "GetMyActive")?.GetValue<bool>() != true) {
 						a_ctx.DevBench.Papyrus(cls, "SetMyActive", true);
-						Settle(a_ctx, "playsave", a_s.Int("dyndolod_wait_s", 30), "DynDOLOD switched on again");
+						Settle(a_ctx, "playsave", a_s.Int("dyndolod_wait_s", 30), Doings.DynDolodOn);
 					}
 					a_ctx.Log.Detail("DynDOLOD is on");
 				} catch (Exception e) when (Helps(a_ctx, e)) {

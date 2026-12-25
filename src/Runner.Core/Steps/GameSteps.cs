@@ -361,7 +361,7 @@ public sealed class GrassStep : IStep
 			try {
 				var start = Quiet.For(cmd, a_ctx.Mo2);
 				var started = a_ctx.Control.RunInside(start.Program, start.Args, image, a_ctx.Cancel);
-				a_ctx.Activity(Key, "FasterNGIO is building the grass cache");
+				a_ctx.Activity(Key, Doings.GrassByTool);
 				WaitForWrapper(a_ctx, a_s, outFile, started != null);
 			} finally {
 				// (the command file first: one that has not come to its program yet starts nothing)
@@ -423,7 +423,7 @@ public sealed class GrassStep : IStep
 					// (how many starts are too many is one setting, max_restarts, judged after each start that crashed)
 					++launches;
 					var have = Files.CountFiles(ow);
-					a_ctx.Activity(Key, $"the game builds the grass cache - start {launches} ({have} files so far)");
+					a_ctx.Activity(Key, Reasons.Of(Doings.GrassByGame, launches, have));
 					InGame.NoGameRunning(a_ctx);
 					var sw = AwakeClock.Begin();
 					var launched = DateTime.Now;
@@ -1151,7 +1151,7 @@ public sealed class ShaderStep : IStep
 					var atLaunch = CountShaders(owCache);
 					GameStart.Prepare(a_ctx);
 					g = Mo2Control.Open(a_ctx.Control.LaunchGame(InGame.Launcher(a_s), InGame.FreshGamePid(), a_ctx.Cancel), "the game");
-					a_ctx.Activity("shaders", $"{c.ShaderMod}: the game compiles the shader cache at its main menu");
+					a_ctx.Activity("shaders", Reasons.Of(Doings.ShadersAtMenu, c.ShaderMod));
 					var sane = false;
 					var lastN = -1;
 					var lastChange = AwakeClock.Begin();
@@ -1211,7 +1211,7 @@ public sealed class ShaderStep : IStep
 						if (n != lastN) {
 							lastN = n;
 							lastChange.Restart();
-							a_ctx.Activity("shaders", $"{c.ShaderMod}: {n} shader(s) compiled");
+							a_ctx.Activity("shaders", Reasons.Of(Doings.ShadersMade, c.ShaderMod, n));
 						}
 						// the game's own processor use between two looks, in cores
 						if (Procs.CpuOrNull(g.Id) is { } cpu) {

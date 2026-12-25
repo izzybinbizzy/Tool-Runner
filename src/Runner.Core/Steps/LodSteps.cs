@@ -37,14 +37,14 @@ public sealed class XLodGenStep : IStep
 				a_ctx.Log.Detail("xLODGen's arguments: " + args);
 				using var proc = a_ctx.Control.RunExecutable(a_s.Req("executable"), image, args, a_ctx.Cancel);
 				var main = StepKit.WaitWindow(a_ctx, image, t => t.Contains("LODGen", StringComparison.Ordinal), TimeSpan.FromMinutes(10), "xLODGen's window");
-				a_ctx.Activity(Key, "xLODGen is reading the load order");
+				a_ctx.Activity(Key, Reasons.Of(Doings.ReadsLoadOrder, "xLODGen"));
 				var logBox = new LogBox(Uia.WindowOf(main), 4000);
 				var opts = Find(a_ctx, main, e => Uia.Name(e) == "LODGen Options" && Uia.Type(e) == ControlType.Window, TimeSpan.FromMinutes(15), "xLODGen's options",
 					proc, logBox, (clock, deadline));
 				var list = WorldspaceList(a_ctx, opts, TimeSpan.FromSeconds(30));
 				var worlds = new WorldsBuilt(CheckList.Worldspaces(a_ctx, "xLODGen", list, a_s.List("worldspaces")));
 				Uia.Press(StepKit.WaitButton(a_ctx, opts, "Generate") ?? throw new StepFailedException("xLODGen's options have no Generate button"));
-				a_ctx.Activity(Key, "generating terrain LOD");
+				a_ctx.Activity(Key, Doings.Terrain);
 				var told = AwakeClock.Begin();
 				Waits.Tool(a_ctx, Key, proc, deadline, () => {
 					var tail = logBox.Tail();
@@ -63,7 +63,7 @@ public sealed class XLodGenStep : IStep
 						throw new StepFailedException("xLODGen closed before it finished" + StepKit.EndedWith(proc));
 					}
 					if (worlds.Look(tail) is { } now) {
-						a_ctx.Activity(Key, $"generating terrain LOD: {now.World}, {now.Nth} of {worlds.All}", (now.Nth - 1) / (double)worlds.All);
+						a_ctx.Activity(Key, Reasons.Of(Doings.TerrainOf, now.World, now.Nth, worlds.All), (now.Nth - 1) / (double)worlds.All);
 					}
 					return Waits.Poll.Wait;
 				}, a_every: TimeSpan.FromSeconds(5), a_clock: clock);
@@ -391,7 +391,7 @@ public sealed class AcmosStep : IStep
 		}
 		var args = $"-autorun -t:\"{roads}\" -l:\"{lod}\" -o:\"{roadsOut}\"";
 		var cmd = $"{Mo2Control.Quote(exe)} {args}";
-		a_ctx.Activity(Key, "painting roads into the terrain LOD");
+		a_ctx.Activity(Key, Doings.Roads);
 		a_ctx.Control.ReadBackInIfHeld(a_ctx.Cancel, true);
 		string body;
 		// Hidden unless the step's "hidden" is switched off (a setting lets players turn it off): on a PC where a hidden
@@ -607,7 +607,7 @@ public sealed class TreeLodGenStep : IStep
 		}
 		try {
 			using var proc = a_ctx.Control.RunThrough(exe, image, string.Join(' ', a_args.Select(Mo2Control.Quote)), a_reported, null, true, a_ctx.Cancel);
-			a_ctx.Activity(Key, "making the trees' LOD models");
+			a_ctx.Activity(Key, Doings.Trees);
 			var code = proc == null ? 0 : Waits.Exit(a_ctx, Key, proc, a_s.Deadline(60));
 			var last = Said();
 			if (code is { } n and not 0) {
@@ -795,7 +795,7 @@ public abstract class DynDolodFamily : IStep
 				var args = XLodGenStep.WithData(a_s.Str("args") ?? a_ctx.Mo2.Executable(a_s.Req("executable"))?.Arguments ?? "", a_ctx.Mo2.GameDir);
 				using var proc = a_ctx.Control.RunExecutable(a_s.Req("executable"), image, args, a_ctx.Cancel);
 				var main = StepKit.WaitWindow(a_ctx, image, t => Regex.IsMatch(t, "^" + Tool + @" \d"), TimeSpan.FromMinutes(5), Tool + "'s window");
-				a_ctx.Activity(Key, Tool + " is reading the load order");
+				a_ctx.Activity(Key, Reasons.Of(Doings.ReadsLoadOrder, Tool));
 				var startedRun = false;
 				var logBox = new XLodGenStep.LogBox(Uia.WindowOf(main), 3000);
 				Waits.Tool(a_ctx, Key, proc, a_s.Deadline(120), () => {
@@ -828,7 +828,7 @@ public abstract class DynDolodFamily : IStep
 							a_ctx.Pause(TimeSpan.FromSeconds(3));
 							DriveOptions(a_ctx, opts, a_s);
 							startedRun = true;
-							a_ctx.Activity(Key, Tool + " is generating");
+							a_ctx.Activity(Key, Reasons.Of(Doings.Generates, Tool));
 						}
 					}
 					var txt = logBox.Tail();
@@ -1104,7 +1104,7 @@ public sealed class EasyLodStep : IStep
 		using (new Toggle(a_ctx, a_s.List("enable_during"), [.. a_s.List("replaces"), .. a_s.List("disable_during")], "EasyLod", a_ctx.Cancel)) {
 			StepKit.ParkMod(a_ctx, Key, mod);
 			if (a_ctx.Journal.Parked.LastOrDefault(p => p.Step == Key && p.Mod.Equals(mod, StringComparison.OrdinalIgnoreCase)) is { } park && EasyLod.IsItsOutput(park.To)) {
-				a_ctx.Activity(Key, "copying the old output, so only what changed is built again");
+				a_ctx.Activity(Key, Doings.CopiesOld);
 				Files.CopyTree(park.To, dir, a_ctx.Cancel);
 			}
 			var exe = EasyLod.Program(a_ctx.Mo2, a_s.Str("exe")) ?? throw new StepFailedException("EasyLod's program (lodlite_cli.exe) is not found (set it in Settings > Steps: Program)");

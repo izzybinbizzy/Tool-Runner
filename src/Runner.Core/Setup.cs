@@ -206,7 +206,7 @@ public sealed class Setup
 		}
 	}
 
-	public const string ChangedOutsideText = "this setup's file was changed outside this window (by a run, in another window of the program, or in an editor) - it has been read again; make the change once more";
+	public const string ChangedOutsideText = Reasons.SetupChanged;
 
 	// a setup file's text as its object, read as Load reads it (comments and a last comma allowed); null when it holds no object
 	public static JsonObject? RootOf(string a_text) => JsonNode.Parse(a_text, documentOptions: ReadOptions) as JsonObject;

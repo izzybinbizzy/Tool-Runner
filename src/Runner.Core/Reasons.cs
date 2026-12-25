@@ -25,8 +25,27 @@ public static class Reasons
 	public const string NoSection = "no section", AddedOn = "added (ticked, under {0})", AddedOff = "added (unticked, under {0})", Removed = "removed (was under {0})",
 		Ticked = "ticked", Unticked = "unticked", MovedWithin = "moved within {0}", MovedTo = "moved from {0} to {1}", Updated = "updated (now {0})";
 
+	// why the window did not do what was asked of it
+	public const string SetupChanged = "this setup's file was changed outside this window (by a run, in another window of the program, or in an editor) - it has been read again; make the change once more",
+		DataMoved = "the program's data has moved to {0} - start Tool Runner again, then save there", DataMovedOut = "the program's data has moved out of {0} - start Tool Runner again, then save there",
+		DataGone = "the program's data is no longer in {0} - start Tool Runner again",
+		RenameInRun = "a run is going - rename the setup when it has ended",
+		RenameUnfinished = "the run of {0} did not finish - put the profile back first (the window's banner), then rename the setup",
+		LearnedThere = "learned tool settings for \"{0}\" are there already ({1}) - pick another name",
+		CloseFirst = "close Mod Organizer first - it writes this list when it closes (one started as administrator counts too, its path cannot be read)",
+		NameEmpty = "Type a name.", NameLetters = "A name cannot hold \\ / : * ? \" < > | or end with a dot.", NameWindows = "Windows keeps the name \"{0}\" for itself.",
+		NameOurs = "That name is one of Tool Runner's files.", NameTaken = "A setup named \"{0}\" is there already.";
+
+	// what keeps a tool from opening
+	public const string Downloading = "Mod Organizer is downloading ({0})", GameRuns = "the game is running ({0})", TheirsRuns = "a program started by hand runs under Mod Organizer ({0})",
+		RepackOpen = "Faster Archives' program is still open (it repacks the game's archives, or waits for a choice in its window)",
+		NotListed = "Windows would not list the running programs, so a game, a repack or a program started by hand may run under Mod Organizer",
+		WaitEnded = "stopped waiting - it was not opened", WaitEndedOpen = "stopped waiting for it - its window stays open, and nothing it saves is kept with this setup";
+
 	public static readonly IReadOnlyList<string> Forms = [NeedsGone, NeedsReplaced, NeedsBuiltLater, NeedsOldOutput, NeedsOffIn, NeedsOff, NeedsFrom, UsedAgain, MadeBy, ReplacedBy, LodOutput,
-		Fills, OldKept, NewWritten, NewMovedIn, NewBeforeMove, NewBeside, Packing, SavesCopied, NoSection, AddedOn, AddedOff, Removed, Ticked, Unticked, MovedWithin, MovedTo, Updated];
+		Fills, OldKept, NewWritten, NewMovedIn, NewBeforeMove, NewBeside, Packing, SavesCopied, NoSection, AddedOn, AddedOff, Removed, Ticked, Unticked, MovedWithin, MovedTo, Updated,
+		SetupChanged, DataMoved, DataMovedOut, DataGone, RenameInRun, RenameUnfinished, LearnedThere, CloseFirst, NameEmpty, NameLetters, NameWindows, NameOurs, NameTaken,
+		Downloading, GameRuns, TheirsRuns, RepackOpen, NotListed, WaitEnded, WaitEndedOpen];
 
 	public static string Of(string a_form, params object[] a_values) => string.Format(InvariantCulture, a_form, a_values);
 

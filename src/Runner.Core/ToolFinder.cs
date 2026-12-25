@@ -181,7 +181,7 @@ public static class ToolFinder
 			}
 		}).ToList().Any(p => p == null || Files.SamePlace(p, a_mo2.Exe));
 		if (running) {
-			throw new Mo2BusyException("close Mod Organizer first - it writes this list when it closes (one started as administrator counts too, its path cannot be read)");
+			throw new Mo2BusyException(Reasons.CloseFirst);
 		}
 		var taken = a_mo2.Executables.Select(e => e.Title).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		var text = Files.ReadSharedText(a_mo2.IniPath);

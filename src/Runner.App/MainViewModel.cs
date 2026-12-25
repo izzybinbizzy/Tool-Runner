@@ -1216,13 +1216,16 @@ public sealed partial class MainViewModel : Observable
 	// what a run took, measured and not guessed: under a minute as the verdict beside it says it, never "1 min"
 	public static string Took(TimeSpan a_t) => a_t.TotalMinutes < 1 ? WindowWords.F($"{"<1"} min") : Long(a_t);
 
+	// how a run ended, in the window's language: the record holds it in English
+	public static string Ending(string a_verdict) => WindowWords.Translated ? Verdicts.In(WindowWords.F, Took, a_verdict) : a_verdict;
+
 	void LoadHistory(List<Journal>? a_runs = null)
 	{
 		History.Clear();
 		foreach (var j in (a_runs ?? Engine.Runs()).Where(j => SelectedSetup == null || string.Equals(j.SetupFile, SelectedSetup.File, StringComparison.OrdinalIgnoreCase)).Take(100)) {
 			var took = j.Ended is { } e ? Short(Times.Between(j.Started, e)) : j.OwnerAlive ? WindowWords.Word("going") : "-";
-			History.Add(new HistoryRow(j.Started.ToString("ddd MMM d  HH:mm", InvariantCulture), j.SetupName, took,
-				j.Verdict == "" ? (j.Unfinished ? WindowWords.Word(j.OwnerAlive ? "running" : "did not finish") : "") : j.Verdict, j.State is RunState.Finished or RunState.Restored, j.Folder));
+			History.Add(new HistoryRow(Times.Stamp(j.Started, true), j.SetupName, took,
+				j.Verdict == "" ? (j.Unfinished ? WindowWords.Word(j.OwnerAlive ? "running" : "did not finish") : "") : Ending(j.Verdict), j.State is RunState.Finished or RunState.Restored, j.Folder));
 		}
 	}
 
@@ -1354,7 +1357,8 @@ public sealed partial class MainViewModel : Observable
 		Waiting = act.StartsWith(Runner.WaitingPrefix, StringComparison.Ordinal) ? WindowWords.Asked(act[Runner.WaitingPrefix.Length..]) : "";
 		// a box the run does not answer itself is said beside what the step does (the run's watch names it)
 		var box = IsRunning && _run.Box != "" ? WindowWords.Format("ON SCREEN: {0}", _run.Box) : "";
-		NowActivity = Waiting != "" ? "" : box == "" ? act : act == "" ? box : act + " - " + box;
+		var does = WindowWords.Translated ? Doings.In(WindowWords.F, act) : act;
+		NowActivity = Waiting != "" ? "" : box == "" ? does : does == "" ? box : does + " - " + box;
 		ProgressKnown = cur?.Progress != null;
 		Progress = cur?.Progress ?? 0;
 		var steps = _run.Steps.Count;
@@ -1393,7 +1397,7 @@ public sealed partial class MainViewModel : Observable
 		}
 		ShowGuide();
 		ShowClose();
-		Verdict = IsRunning ? "" : _run.Verdict;
+		Verdict = IsRunning ? "" : Ending(_run.Verdict);
 		VerdictKind = _run.State switch {
 			RunState.Finished or RunState.Restored => "good",
 			RunState.Stopped => "warn",
@@ -1416,7 +1420,7 @@ public sealed partial class MainViewModel : Observable
 		TailLog();
 		// alerts once per change: the run ended, or it waits for the player
 		if (RunEnded(_wasGoing, IsRunning, _run.State)) {
-			Alert?.Invoke(NowTitle, _run.Verdict);
+			Alert?.Invoke(NowTitle, Ending(_run.Verdict));
 			LoadHistory();
 			_ = LoadLastRuns();
 			// (worked out for no run while one went: the next run's plan is asked for again)
@@ -1829,7 +1833,7 @@ public sealed partial class MainViewModel : Observable
 			return;
 		}
 		if (a_runs.FirstOrDefault(j => j.Started >= asked.AddSeconds(-5)) is { } fresh) {
-			Say(fresh.Unfinished ? StartedSaid : fresh.Verdict, fresh.State is RunState.Failed ? "bad" : "good");
+			Say(fresh.Unfinished ? StartedSaid : Ending(fresh.Verdict), fresh.State is RunState.Failed ? "bad" : "good");
 			StartAsked = null;
 		} else if (Engine.LastRefusal(asked) is { } why) {
 			// the engine's own words begin "not started: " already
@@ -1951,7 +1955,7 @@ public sealed partial class MainViewModel : Observable
 		// its own copy: the records the window reads are shared with the next look
 		try {
 			var r = await Task.Run(() => Runner.Restore(Journal.Load(j.Folder), settled));
-			Say(r.Verdict, r.State == RunState.Restored ? "good" : "bad");
+			Say(Ending(r.Verdict), r.State == RunState.Restored ? "good" : "bad");
 		} catch (Exception e) {
 			Say(WindowWords.Format("Could not finish putting it back: {0} - press the button again once the file is free.", e.Message), "bad");
 		} finally {
@@ -1973,7 +1977,7 @@ public sealed partial class MainViewModel : Observable
 		using var hand = Working(WindowWords.Word("the run is being undone"));
 		try {
 			var r = await Task.Run(() => Runner.Undo(Journal.Load(a_folder))).ConfigureAwait(true);
-			Say(r.Verdict, r.State == RunState.Restored ? "good" : "bad");
+			Say(Ending(r.Verdict), r.State == RunState.Restored ? "good" : "bad");
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or InvalidDataException or System.Text.Json.JsonException) {
 			Say(WindowWords.Format("The run could not be undone: {0}", e.Message), "bad");
 		} finally {
@@ -2287,7 +2291,7 @@ public sealed partial class MainViewModel : Observable
 			++_setupEdits;
 			return false;
 		}
-		Say(why == null ? WindowWords.Word("Saved.") : WindowWords.Format("Not saved: {0}", why), why == null ? "good" : "bad");
+		Say(why == null ? WindowWords.Word("Saved.") : WindowWords.Format("Not saved: {0}", WindowWords.Reason(why)), why == null ? "good" : "bad");
 		if (why != null) {
 			// The caller takes the change back out of the setup shown. A check that began while the change stood in memory
 			// read a setup that is now neither shown nor saved: its findings are not this setup's either
@@ -2380,7 +2384,7 @@ public sealed partial class MainViewModel : Observable
 		}
 		NowTitle = cur >= 0 ? Steps[cur].Name : WindowWords.Word("Getting ready");
 		Waiting = a_waiting ? WindowWords.Asked(Asks.Lines(Asks.LoadNewest, Asks.Settle, Asks.DynDolodOff, Asks.NotePlace, Asks.Of(Asks.GoToCell, "QASmoke"), Asks.SaveThere, Asks.QuitAndDone)) : "";
-		NowActivity = a_waiting || cur < 0 ? "" : current == "xlodgen" ? "generating terrain LOD" : "painting roads into the terrain LOD";
+		NowActivity = a_waiting || cur < 0 ? "" : WindowWords.Word(current == "xlodgen" ? Doings.Terrain : Doings.Roads);
 		ProgressKnown = !a_waiting && cur >= 0;
 		Progress = current == "xlodgen" ? Math.Min(0.97, now / 17.5) : Math.Min(0.95, now / 1.5);
 		Clock = Took(TimeSpan.FromMinutes(spent));
@@ -2439,8 +2443,8 @@ public sealed partial class MainViewModel : Observable
 			s.Note = j.Steps[^1].Note;
 		}
 		j.Ended = at;
-		j.Verdict = a_failed ? "stopped at DynDOLOD: DynDOLOD's window said: Out of memory - the profile is back as it was, with this run's finished outputs on"
-			: RunSummary.Finished(j.Steps.Count, at - start);
+		j.Verdict = a_failed ? Verdicts.Stopped("DynDOLOD", null, "DynDOLOD's window said: Out of memory")
+			: Verdicts.Finished(j.Steps.Count, at - start);
 		IsRunning = false;
 		NowTitle = WindowWords.Word(a_failed ? "Stopped by a problem" : "Finished");
 		NowActivity = "";
@@ -2449,7 +2453,7 @@ public sealed partial class MainViewModel : Observable
 		Clock = Took(at - start);
 		Left = LeftShort = FinishAt = "";
 		RunProgress = a_failed ? j.Steps.Count(s => s.State == StepState.Done) / (double)j.Steps.Count : 1;
-		Verdict = j.Verdict;
+		Verdict = Ending(j.Verdict);
 		VerdictKind = a_failed ? "bad" : "good";
 		RetryFrom = a_failed ? "dyndolod" : "";
 		Summary = RunSummary.Of(j, WindowWords.F, Took);

@@ -1314,11 +1314,11 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	// the words for what holds Mod Organizer open (null: nothing does)
 	public static string? WhyBusy(IReadOnlyList<string> a_downloads, IReadOnlyList<string> a_game, IReadOnlyList<string> a_theirs, IReadOnlyList<int>? a_repack, bool a_blind) =>
-		a_downloads.Count > 0 ? "Mod Organizer is downloading (" + string.Join(", ", a_downloads.Take(3)) + ")" :
-		a_game.Count > 0 ? GameRuns + " (" + string.Join(", ", a_game) + ")" :
-		a_repack is { Count: > 0 } ? "Faster Archives' program is still open (it repacks the game's archives, or waits for a choice in its window)" :
-		a_theirs.Count > 0 ? TheirsRuns + " (" + string.Join(", ", a_theirs.Distinct()) + ")" :
-		a_blind || a_repack == null ? "Windows would not list the running programs, so a game, a repack or a program started by hand may run under Mod Organizer" :
+		a_downloads.Count > 0 ? Reasons.Of(Reasons.Downloading, string.Join(", ", a_downloads.Take(3))) :
+		a_game.Count > 0 ? Reasons.Of(Reasons.GameRuns, string.Join(", ", a_game)) :
+		a_repack is { Count: > 0 } ? Reasons.RepackOpen :
+		a_theirs.Count > 0 ? Reasons.Of(Reasons.TheirsRuns, string.Join(", ", a_theirs.Distinct())) :
+		a_blind || a_repack == null ? Reasons.NotListed :
 		null;
 
 	// Mod Organizer stays open. The one the player had open, held in place of being closed at Start, is the run's own from here on:
@@ -1411,7 +1411,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 					heldTold = true;
 				}
 				if (sw.Elapsed > BusyWait) {
-					throw new Mo2BusyException($"{TheirsRuns} ({string.Join(", ", atWork.Select(t => t.Image).Distinct())}) for {BusyWait.TotalMinutes:0} minutes - Mod Organizer is never closed under it");
+					throw new Mo2BusyException($"{Reasons.Of(Reasons.TheirsRuns, string.Join(", ", atWork.Select(t => t.Image).Distinct()))} for {BusyWait.TotalMinutes:0} minutes - Mod Organizer is never closed under it");
 				}
 				limit += TimeSpan.FromMilliseconds(700);
 			} else if (sw.Elapsed - lastPost > TimeSpan.FromSeconds(20)) {
@@ -1490,14 +1490,14 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 					throw new Mo2BusyException($"{why} for {BusyWait.TotalMinutes:0} minutes - Mod Organizer is never closed under it");
 				}
 				if (why != told) {
-					var said = $"{why} - waiting for it to end before closing Mod Organizer (up to {BusyWait.TotalMinutes:0} minutes)";
+					var said = Reasons.Of(Doings.Mo2Held, why, $"{BusyWait.TotalMinutes:0}");
 					_log.Warn(said);
 					_log.Simple("Note: " + said, Level.Warn);
 					shownBy?.Invoke("");
-					var ask = why.StartsWith(GameRuns, StringComparison.Ordinal) ? Asks.CloseGame : why.StartsWith(TheirsRuns, StringComparison.Ordinal) ? Asks.CloseProgram : null;
+					var held = TextForm.Of(why, [Reasons.GameRuns, Reasons.TheirsRuns]);
+					var ask = held?.Form switch { Reasons.GameRuns => Asks.CloseGame, Reasons.TheirsRuns => Asks.CloseProgram, _ => null };
 					shownBy = ask != null ? WaitingForPlayer : NowDoing;
-					// (what runs stands in the brackets at the end)
-					shownBy?.Invoke(ask != null ? Asks.Of(ask, why[(why.IndexOf('(', StringComparison.Ordinal) + 1)..^1]) : said);
+					shownBy?.Invoke(ask != null ? Asks.Of(ask, held!.Value.Values[0]) : said);
 					told = why;
 				}
 				Waits.Pause(TimeSpan.FromSeconds(5), a_ct);
@@ -1562,7 +1562,6 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 	}
 
-	const string GameRuns = "the game is running", TheirsRuns = "a program started by hand runs under Mod Organizer";
 	readonly HashSet<string> _leftAlone = [];
 	HashSet<string> _boxesBeforeClose = [];
 
@@ -1586,7 +1585,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		try {
 			while (PlayerUsing(Pids(), Native.ForegroundPid(), Native.SincePlayersInput(), _mo2LaunchedAt is { } at ? TimeSpan.FromMilliseconds(Environment.TickCount64 - at) : null)) {
 				if (!told) {
-					var said = $"Mod Organizer is in use - the run closes it once it was left alone for {PlayerQuiet.TotalSeconds:0} seconds (or switched to another window)";
+					var said = Reasons.Of(Doings.Mo2InUse, $"{PlayerQuiet.TotalSeconds:0}");
 					_log.Warn(said);
 					_log.Simple("Note: " + said, Level.Warn);
 					NowDoing?.Invoke(said);

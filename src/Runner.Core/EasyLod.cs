@@ -82,7 +82,7 @@ public static class EasyLod
 
 	// ---- its plugin's windows, between a request and the start of the game (their titles are English whatever Mod Organizer speaks)
 	// what the log and this program's window say while it works
-	public const string Busy = "EasyLod is bringing its LOD up to date in Mod Organizer - the game starts when it is done";
+	public const string Busy = Doings.EasyLodBusy;
 	const string AsksTitle = "lodlite", TellsTitle = "lodlite preflight";
 
 	// The button to press on a box of its plugin's (null: the box is not one of them). It asks one thing, whether the game is to start

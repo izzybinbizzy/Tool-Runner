@@ -16,13 +16,10 @@ public sealed class RunSummary
 	public string Kind { get; private init; } = "";
 	public List<Row> Rows { get; } = [];
 
-	public static string Span(TimeSpan a_t) => a_t.TotalMinutes < 1 ? "less than a minute" :
+	public static string Span(TimeSpan a_t) => a_t.TotalMinutes < 1 ? Verdicts.UnderAMinute :
 		Times.HoursAndMinutes(a_t);
 
 	public static string Steps(int a_n) => a_n == 1 ? "1 step" : $"{a_n} steps";
-
-	// the verdict of a run that did all it was started for
-	public static string Finished(int a_steps, TimeSpan a_took) => $"finished: {Steps(a_steps)} in {Span(a_took)}";
 
 	static string Names(IEnumerable<StepRecord> a_steps) => string.Join(", ", a_steps.Select(s => s.Name));
 

@@ -268,7 +268,7 @@ public static partial class FasterArchives
 		// (a part of a minute is a wait like any other; none at all is no wait, and the usual one stands)
 		var limit = TimeSpan.FromMinutes(a_s.Num("offer_wait_min", 30) is > 0 and var wait ? wait : 30);
 		// the band that says the run waits for the player, with no Done to press: the run goes on by itself
-		a_ctx.Activity(a_step, "Faster Archives asks for a choice in its window");
+		a_ctx.Activity(a_step, Doings.RepackAsks);
 		a_ctx.Control.WaitingForPlayer?.Invoke(Asks.Repack);
 		var quiet = AwakeClock.Begin();
 		try {
@@ -295,7 +295,7 @@ public static partial class FasterArchives
 		} finally {
 			a_ctx.Control.WaitingForPlayer?.Invoke("");
 		}
-		a_ctx.Activity(a_step, "starting the game again");
+		a_ctx.Activity(a_step, Doings.GameAgain);
 		a_ctx.Log.Detail("Faster Archives' window has closed - starting the game again");
 		const string repacked = "Faster Archives - Repacked";
 		if (Directory.Exists(a_ctx.Mo2.ModDir(repacked)) && !a_ctx.Profile.IsOn(repacked)) {

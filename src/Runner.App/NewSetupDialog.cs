@@ -311,7 +311,7 @@ public static class NewSetupDialog
 							}
 						} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or Mo2BusyException) {
 							add.IsEnabled = true;
-							note.Text = WindowWords.Format("Not added: {0}", e.Message);
+							note.Text = WindowWords.Format("Not added: {0}", WindowWords.Reason(e.Message));
 							note.Foreground = Brushes2.Get("Bad");
 						} finally {
 							making = false;
@@ -402,7 +402,7 @@ public static class NewSetupDialog
 				}
 				made = file;
 			} catch (Exception e) {
-				note.Text = WindowWords.Format("Not made: {0}", e.Message);
+				note.Text = WindowWords.Format("Not made: {0}", WindowWords.Reason(e.Message));
 				note.Foreground = Brushes2.Get("Bad");
 			} finally {
 				making = false;

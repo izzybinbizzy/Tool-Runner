@@ -402,10 +402,9 @@ public static class DataFolder
 	public static string? WhyNotWritable(string a_data)
 	{
 		try {
-			return MovedTo(a_data) is { } moved ? $"the program's data has moved to {moved} - start Tool Runner again, then save there" :
-				!Directory.Exists(a_data) ? $"the program's data is no longer in {a_data} - start Tool Runner again" : null;
+			return MovedTo(a_data) is { } moved ? Reasons.Of(Reasons.DataMoved, moved) : !Directory.Exists(a_data) ? Reasons.Of(Reasons.DataGone, a_data) : null;
 		} catch (DataHeldException) {
-			return $"the program's data has moved out of {a_data} - start Tool Runner again, then save there";
+			return Reasons.Of(Reasons.DataMovedOut, a_data);
 		}
 	}
 

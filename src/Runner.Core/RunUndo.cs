@@ -58,7 +58,7 @@ public static class RunUndo
 				return;
 			}
 			a_log.Detail($"packing the old outputs in this run's backup: {want.Count} file(s), {Mb(bytes)} MB");
-			a_doing?.Invoke("packing the old outputs into one file");
+			a_doing?.Invoke(Doings.Packing);
 			var said = System.Diagnostics.Stopwatch.StartNew();
 			long done = 0;
 			var block = new byte[1 << 20];
@@ -89,7 +89,7 @@ public static class RunUndo
 						done += n;
 						if (a_doing != null && said.Elapsed > TimeSpan.FromSeconds(2)) {
 							said.Restart();
-							a_doing($"packing the old outputs into one file: {(bytes == 0 ? 100 : done * 100 / bytes)} %");
+							a_doing(Reasons.Of(Doings.PackingAt, bytes == 0 ? 100 : done * 100 / bytes));
 						}
 					}
 				}
@@ -121,7 +121,7 @@ public static class RunUndo
 						done += n;
 						if (a_doing != null && said.Elapsed > TimeSpan.FromSeconds(2)) {
 							said.Restart();
-							a_doing($"checking the packed old outputs: {(bytes == 0 ? 100 : done * 100 / bytes)} %");
+							a_doing(Reasons.Of(Doings.CheckingAt, bytes == 0 ? 100 : done * 100 / bytes));
 						}
 					}
 				}
@@ -244,27 +244,27 @@ public static class RunUndo
 	public static string? WhyNot(Journal a_j, IEnumerable<Journal> a_runs)
 	{
 		if (a_j.Undone) {
-			return "this run was undone already";
+			return Verdicts.UndoneAlready;
 		}
 		// one begun is ended whatever else has changed: only that frees the profile again
 		if (a_j.Undoing) {
 			return null;
 		}
 		if (a_j.Unfinished || ((a_j.InGameAfter || a_j.FinishingUp) && a_j.OwnerAlive)) {
-			return "this run did not finish - put the profile back first";
+			return Verdicts.UndoUnfinished;
 		}
 		if (!LeftSomething(a_j)) {
-			return "this run built nothing to undo";
+			return Verdicts.UndoNothing;
 		}
 		var folders = FoldersMoved(a_j);
 		if (a_runs.FirstOrDefault(j => InTheWay(j, a_j, folders)) is { } later) {
-			return $"only the last run can be undone - a later run of \"{later.SetupName}\" changed the same profile or outputs";
+			return Reasons.Of(Verdicts.UndoNotLast, later.SetupName);
 		}
 		if (!Directory.Exists(a_j.SnapshotDir) || !Directory.EnumerateFiles(a_j.SnapshotDir).Any()) {
-			return "this run's copy of the mod and plugin lists is gone";
+			return Verdicts.UndoNoLists;
 		}
 		if (!File.Exists(Path.Combine(a_j.BackupDir, OutputsZip)) && a_j.Parked.Any(p => p.Replaced && !p.PutBack && (!p.IsFolder || p.Moved) && !Directory.Exists(p.To))) {
-			return "this run's backup is gone";
+			return Verdicts.UndoNoBackup;
 		}
 		return null;
 	}

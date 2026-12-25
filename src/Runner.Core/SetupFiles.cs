@@ -15,20 +15,20 @@ public static class SetupFiles
 	{
 		var n = a_name.Trim();
 		if (n.Length == 0) {
-			return "Type a name.";
+			return Reasons.NameEmpty;
 		}
 		if (n.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || n.EndsWith('.')) {
-			return "A name cannot hold \\ / : * ? \" < > | or end with a dot.";
+			return Reasons.NameLetters;
 		}
 		if (Setup.IsDeviceName(n)) {
-			return $"Windows keeps the name \"{n}\" for itself.";
+			return Reasons.Of(Reasons.NameWindows, n);
 		}
 		var file = Path.Combine(a_setups, n + ".json");
 		if (Setup.IsStore(file)) {
-			return "That name is one of Tool Runner's files.";
+			return Reasons.NameOurs;
 		}
 		if (File.Exists(file) && (a_self == null || !Files.SamePath(file, a_self))) {
-			return $"A setup named \"{n}\" is there already.";
+			return Reasons.Of(Reasons.NameTaken, n);
 		}
 		return null;
 	}
@@ -65,7 +65,7 @@ public static class SetupFiles
 		// learned settings left under that name by a setup that is gone would be the copy's (they are found by the setup's file
 		// name alone), whether or not the first setup has learned any
 		if (Directory.Exists(learnedTo)) {
-			throw new ArgumentException($"learned tool settings for \"{a_name.Trim()}\" are there already ({learnedTo}) - pick another name");
+			throw new ArgumentException(Reasons.Of(Reasons.LearnedThere, a_name.Trim(), learnedTo));
 		}
 		// The copy is a setup from its last step on: its learned settings are copied whole under a name of this copy's own and take
 		// their place in one rename, then the setup's file takes its own. The file first, a copy cut off part way (the PC switched
@@ -238,7 +238,7 @@ public static class SetupFiles
 		if (BadName(dir, a_name, a_file) is { } why) {
 			throw new ArgumentException(why);
 		}
-		using var held = Runner.HoldIfFree() ?? throw new InvalidOperationException("a run is going - rename the setup when it has ended");
+		using var held = Runner.HoldIfFree() ?? throw new InvalidOperationException(Reasons.RenameInRun);
 		FinishUnderLock(a_runsDir);
 		var runs = new List<Journal>();
 		if (Directory.Exists(a_runsDir)) {
@@ -258,14 +258,14 @@ public static class SetupFiles
 			}
 		}
 		if (runs.FirstOrDefault(j => j.Unfinished) is { } open) {
-			throw new InvalidOperationException($"the run of {open.Started.ToString("MMM d HH:mm", InvariantCulture)} did not finish - put the profile back first (the window's banner), then rename the setup");
+			throw new InvalidOperationException(Reasons.Of(Reasons.RenameUnfinished, open.Started.ToString("MMM d HH:mm", InvariantCulture)));
 		}
 		var to = Path.Combine(dir, a_name.Trim() + ".json");
 		var learned = LearnedDir(a_file);
 		var learnedTo = LearnedDir(to);
 		// (also when this setup has learned none: under the new name those leftovers would be taken for its own)
 		if (!Files.SamePath(learned, learnedTo) && Directory.Exists(learnedTo)) {
-			throw new InvalidOperationException($"a folder of learned tool settings for \"{a_name.Trim()}\" is there already ({learnedTo})");
+			throw new InvalidOperationException(Reasons.Of(Reasons.LearnedThere, a_name.Trim(), learnedTo));
 		}
 		// (a note that cannot be written stops nothing: it costs a cut-off rename its finish alone)
 		var note = NoteOf(a_runsDir);

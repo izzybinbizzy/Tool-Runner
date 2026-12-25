@@ -225,7 +225,7 @@ public abstract class LauncherStep : IStep
 	{
 		var name = StepCatalog.Name(Key);
 		using var proc = a_ctx.Control.RunToItsEnd(a_s.Req("executable"), a_image, a_args, a_ctx.Cancel);
-		a_ctx.Activity(Key, name + " is patching");
+		a_ctx.Activity(Key, Reasons.Of(Doings.Patches, name));
 		var code = Waits.Exit(a_ctx, Key, proc, a_s.Deadline(60));
 		var said = "";
 		try {
@@ -286,7 +286,7 @@ public abstract class LauncherStep : IStep
 				throw new StepFailedException($"{name} did not start working when {Uia.Name(go)} was pressed. Its window shows: {WindowSays(w)}." + OursToFix(name));
 			}
 		}
-		a_ctx.Activity(Key, name + " is patching");
+		a_ctx.Activity(Key, Reasons.Of(Doings.Patches, name));
 		// done = its button usable again (its run ended) or it closed; a box during a run is none it shows on its own way, so
 		// it is named and left for the player (an unknown box is never read as something known)
 		Waits.Tool(a_ctx, Key, proc, a_s.Deadline(60), () => {
@@ -580,7 +580,7 @@ public sealed class PgPatcherStep : IStep
 					}
 					bool Made(bool a_fresh = false) => OutputWrote(a_fresh) > t0;
 					var counted = false;
-					a_ctx.Activity(Key, "PGPatcher is patching");
+					a_ctx.Activity(Key, Reasons.Of(Doings.Patches, "PGPatcher"));
 					Waits.Tool(a_ctx, Key, proc, a_s.Deadline(60), () => {
 						foreach (var box in Uia.Boxes(StepKit.PidsOf(image)())) {
 							if (AtWork(box.Text)) {
@@ -712,7 +712,7 @@ public sealed class SynthesisStep : IStep
 						throw new StepFailedException(Exited(proc) ? "Synthesis's window closed before its patchers ran" : "Synthesis's window stopped answering");
 				}
 				Press(a_ctx, Win, proc);
-				a_ctx.Activity(Key, "Synthesis is running its patchers");
+				a_ctx.Activity(Key, Doings.SynthesisRuns);
 				// judged by its window (its timers and patcher states change while it works), never by its CPU alone; how the run
 				// ended is read off Synthesis's own log
 				DateTime? exitedAt = null;
@@ -1164,7 +1164,7 @@ public sealed class SynthesisStep : IStep
 		}
 		var began = DateTime.UtcNow;
 		a_ctx.Log.Detail("Synthesis: building its patchers outside Mod Organizer first");
-		a_ctx.Activity("synthesis", "building Synthesis's patchers");
+		a_ctx.Activity("synthesis", Doings.SynthesisBuilds);
 		// the build copy is the run's own: closed by its PID after the build (else the run inside MO2 finds Synthesis running)
 		a_ctx.Control.Started.Add(Mo2Control.StartDetached(Mo2Control.Quote(a_exe), Path.GetDirectoryName(a_exe)!));
 		var sw = AwakeClock.Begin();
@@ -1326,7 +1326,7 @@ public sealed class PandoraStep : IStep
 			using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], a_s.List("disable_during"), "Pandora", a_ctx.Cancel)) {
 				try {
 					using var proc = a_ctx.Control.RunToItsEnd(a_s.Req("executable"), image, a_s.Str("args") ?? "--auto_run --auto_close", a_ctx.Cancel);
-					a_ctx.Activity(Key, "Pandora is building behaviour files");
+					a_ctx.Activity(Key, Reasons.Of(Doings.Behaviours, "Pandora"));
 					Waits.Tool(a_ctx, Key, proc, a_s.Deadline(20), () => {
 						foreach (var box in Uia.Boxes(StepKit.PidsOf(image)())) {
 							a_ctx.Log.Detail("Pandora says: " + box.Text);
@@ -1747,9 +1747,9 @@ public sealed class NemesisStep : IStep
 				try {
 					using var proc = a_ctx.Control.RunExecutable(title, image, null, a_ctx.Cancel);
 					var clock = AwakeClock.Begin();
-					Press(a_ctx, proc, image, UpdateButton, "Nemesis is updating its engine", () => LogFile("UpdateLog.txt"), deadline, clock);
+					Press(a_ctx, proc, image, UpdateButton, Doings.NemesisUpdates, () => LogFile("UpdateLog.txt"), deadline, clock);
 					Errors("UpdateLog.txt");
-					Press(a_ctx, proc, image, LaunchButton, "Nemesis is building behaviour files", () => LogFile("PatchLog.txt"), deadline, clock);
+					Press(a_ctx, proc, image, LaunchButton, Reasons.Of(Doings.Behaviours, "Nemesis"), () => LogFile("PatchLog.txt"), deadline, clock);
 					Errors("PatchLog.txt");
 					// (its Warning Check can be pressed from the end of a build that went well, and not before - whatever its
 					// language)

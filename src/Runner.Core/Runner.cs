@@ -280,7 +280,7 @@ public static class Runner
 			// the record says "running" already: closed again, or once this program has ended the window would offer to put back
 			// a run that never touched the profile
 			journal.State = RunState.Failed;
-			journal.Verdict = "stopped before anything was changed: the run's log could not be opened (" + noLog + ")";
+			journal.Verdict = Reasons.Of(Verdicts.NoLog, noLog);
 			journal.Ended = DateTime.Now;
 			journal.Pid = 0;
 			journal.TrySave();
@@ -555,7 +555,7 @@ public static class Runner
 					// failed on record BEFORE Mod Organizer is asked to close: a close that throws (a box only the player can
 					// answer, a download still going) never leaves this run reading "finished"
 					journal.State = RunState.Failed;
-					journal.Verdict = $"every tool finished; the final save was not made: {journal.Step("playsave")?.Note}";
+					journal.Verdict = Reasons.Of(Verdicts.NoFinalSave, journal.Step("playsave")?.Note ?? "");
 					journal.TrySave();
 					try {
 						control.Close();
@@ -598,7 +598,7 @@ public static class Runner
 			// the game's own list of its files as of the run's last game start: current when nothing changed since
 			var listCurrent = journal.FilesChanged == 0;
 			foreach (var cmd in setup.AfterRun) {
-				journal.Doing = "the setup's command after the run";
+				journal.Doing = Doings.CommandAfter;
 				// A command of the setup may add, move or take away game files, also when it then fails, and nobody can tell
 				// from here: it counts as a change BEFORE it runs, so the note below never calls the game's list current
 				// after it
@@ -626,7 +626,7 @@ public static class Runner
 					log.Simple("Note: " + note, Level.Warn);
 				}
 			});
-			journal.Verdict = RunSummary.Finished(todo.Count, total.Elapsed);
+			journal.Verdict = Verdicts.Finished(todo.Count, total.Elapsed);
 			journal.Ended = DateTime.Now;
 			journal.TrySave();
 			SaySummary(ctx);
@@ -645,8 +645,8 @@ public static class Runner
 			// nothing was switched yet: the run stops with the profile untouched (a Stop pressed this early reads as stopped)
 			var state = commands.Stopped ? RunState.Stopped : RunState.Failed;
 			journal.State = state;
-			var why = commands.Stopped ? "Stop was pressed" : PlainStep(e, log);
-			journal.Verdict = "stopped before anything was changed: " + why;
+			var why = commands.Stopped ? Verdicts.StopPressed : PlainStep(e, log);
+			journal.Verdict = Reasons.Of(Verdicts.Early, why);
 			// an output mod made a moment ago is still empty: out of the mod list again (Mod Organizer is closed by now) - and
 			// one that was there already, and only got its line, loses that line again
 			// (a line that could not be taken out is still in the list: named with the rest below, and kept on offer there)
@@ -669,7 +669,7 @@ public static class Runner
 			// list is free (the record names it: Added, Listed), and nothing new starts over it meanwhile
 			if (left.Count > 0) {
 				journal.NeedsRestore = true;
-				journal.Verdict = $"stopped at the start ({why}) - the profile is back except {string.Join(", ", LinesLeftWords(left))} - press \"Put the profile back\" once the files are free";
+				journal.Verdict = Reasons.Of(Verdicts.StartExcept, why, string.Join(", ", LinesLeftWords(left)));
 			}
 			journal.Ended = DateTime.Now;
 			journal.TrySave();
@@ -681,7 +681,7 @@ public static class Runner
 			log.Warn("after the run had finished: " + Plain(e, log));
 			journal.Notes.Add("after the run had finished: " + Plain(e));
 			if (journal.State == RunState.Finished && journal.Verdict == "") {
-				journal.Verdict = RunSummary.Finished(todo.Count, total.Elapsed);
+				journal.Verdict = Verdicts.Finished(todo.Count, total.Elapsed);
 			}
 			journal.Ended ??= DateTime.Now;
 			journal.TrySave();
@@ -1482,13 +1482,13 @@ public static class Runner
 		return failed;
 	}
 
-	// an old output that was no longer in the backup is not "back as it was": named in the verdict ("" when there is none)
-	static string LostNote(Journal a_j)
+	// an old output that was no longer in the backup is not "back as it was": named behind the verdict
+	static string WithLost(string a_verdict, Journal a_j)
 	{
 		var lost = a_j.Parked.Where(p => p.Lost && !p.IsFolder).Select(p => p.Mod).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 		var folders = a_j.Parked.Where(p => p.Lost && p.IsFolder).Select(p => p.Mod).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-		return (lost.Count == 0 ? "" : $" - except {string.Join(", ", lost)}: the old output was no longer in the backup, so {(lost.Count == 1 ? "it is" : "they are")} switched off") +
-			(folders.Count == 0 ? "" : $" - what stood in {string.Join(", ", folders)} before the run was no longer in the backup");
+		a_verdict = lost.Count == 0 ? a_verdict : Reasons.Of(lost.Count == 1 ? Verdicts.LostOne : Verdicts.LostMany, a_verdict, string.Join(", ", lost));
+		return folders.Count == 0 ? a_verdict : Reasons.Of(Verdicts.LostFolders, a_verdict, string.Join(", ", folders));
 	}
 
 	// the order files back as they were before the run, then this run's outputs on, the replaced mods off, the plugins placed
@@ -1530,7 +1530,7 @@ public static class Runner
 			j.State = RunState.Failed;
 			j.NeedsRestore = true;
 			j.UnansweredStartAt = a_ctx.Control.UnansweredSince;
-			j.Verdict = $"the profile could NOT be put back ({Plain(e, a_ctx.Log)}) - press \"Put the profile back\" once Mod Organizer can close";
+			j.Verdict = Reasons.Of(Verdicts.NotBack, Plain(e, a_ctx.Log));
 			Keep();
 			a_ctx.Log.Error(j.Verdict);
 			a_ctx.Log.Simple("Stopped: " + j.Verdict, Level.Error);
@@ -1542,8 +1542,8 @@ public static class Runner
 			j.State = RunState.Failed;
 			j.NeedsRestore = true;
 			j.Ended = DateTime.Now;
-			j.Verdict = "the profile is back except " + string.Join(", ", notBack.Concat(filesNotBack.Select(Path.GetFileName)).OfType<string>().Concat(LinesLeftWords(a_ctx.LinesLeft)).Concat(MarksLeftWords(a_ctx.MarksLeft))) +
-				(notBack.Count > 0 || filesNotBack.Count > 0 ? " (kept off / in the backup)" : "") + " - press \"Put the profile back\" once the files are free";
+			j.Verdict = Reasons.Of(Verdicts.BackExcept, string.Join(", ", notBack.Concat(filesNotBack.Select(Path.GetFileName)).OfType<string>().Concat(LinesLeftWords(a_ctx.LinesLeft)).Concat(MarksLeftWords(a_ctx.MarksLeft))) +
+				(notBack.Count > 0 || filesNotBack.Count > 0 ? " (kept off / in the backup)" : ""));
 			Keep();
 			a_ctx.Log.Error(j.Verdict);
 			a_ctx.Log.Simple("Stopped: " + j.Verdict, Level.Error);
@@ -1551,8 +1551,7 @@ public static class Runner
 		}
 		var failed = j.Steps.FirstOrDefault(r => r.State is StepState.Failed or StepState.Stopped);
 		// stopped between two steps: said as after the last one that finished, never "at the start" of a run that built things
-		var where = failed != null ? "at " + failed.Name : j.Steps.LastOrDefault(r => r.State == StepState.Done) is { } last ? "after " + last.Name : "at the start";
-		var except = LostNote(j);
+		var after = j.Steps.LastOrDefault(r => r.State == StepState.Done)?.Name;
 		// a step's note may open with the step's name, which the verdict has just said
 		var note = failed?.Note;
 		if (note != null && note.StartsWith(failed!.Name + ": ", StringComparison.Ordinal)) {
@@ -1561,9 +1560,10 @@ public static class Runner
 		j.State = a_state == RunState.Finished ? RunState.Running : a_state;
 		j.Verdict = a_state switch {
 			RunState.Finished => "",
-			RunState.Stopped => a_why != null ? a_why + except : $"stopped {where} - the profile is back as it was, with this run's finished outputs on{except}" +
-				((failed ?? next) is { } from ? $"; carry on from {from.Name}" : ""),
-			_ => $"stopped {where}: {note ?? a_why} - the profile is back as it was, with this run's finished outputs on{except}",
+			RunState.Stopped when a_why != null => WithLost(a_why, j),
+			RunState.Stopped when (failed ?? next) is { } from => Reasons.Of(Verdicts.CarryOn, WithLost(Verdicts.Stopped(failed?.Name, after, null), j), from.Name),
+			RunState.Stopped => WithLost(Verdicts.Stopped(failed?.Name, after, null), j),
+			_ => WithLost(Verdicts.Stopped(failed?.Name, after, string.IsNullOrEmpty(note) ? a_why : note), j),
 		};
 		if (a_state != RunState.Finished) {
 			SaySaves(a_ctx);
@@ -2042,7 +2042,7 @@ public static class Runner
 	public static RunOutcome Restore(Journal a_j, bool a_lateStartSettled = false)
 	{
 		if (a_j.OwnerAlive) {
-			return new RunOutcome(a_j.State, "that run is still going", a_j.Folder);
+			return new RunOutcome(a_j.State, Verdicts.StillGoing, a_j.Folder);
 		}
 		// an undo that did not end: only ending it puts things right
 		if (a_j.Undoing) {
@@ -2050,7 +2050,7 @@ public static class Runner
 		}
 		// one put-back at a time, never beside a run
 		using var hold = HoldIfFree();
-		return hold == null ? new RunOutcome(a_j.State, "a run or another put-back is going - try again when it is done", a_j.Folder) : RestoreLocked(a_j, a_lateStartSettled);
+		return hold == null ? new RunOutcome(a_j.State, Verdicts.OtherGoing, a_j.Folder) : RestoreLocked(a_j, a_lateStartSettled);
 	}
 
 	// Whether a put-back of this run must first ask the player about a start of Mod Organizer Windows never answered: past
@@ -2143,8 +2143,8 @@ public static class Runner
 		// a start Windows had not answered when the run's own put-back stopped could still bring Mod Organizer up over this one:
 		// held for UnansweredStartHold, then put back only once the player says it has settled
 		if (a_j.UnansweredStartAt is { } asked && DateTime.UtcNow - asked < UnansweredStartHold) {
-			return new RunOutcome(RunState.Failed, $"Windows has not answered a start of Mod Organizer that run asked it for at {asked.ToLocalTime():HH:mm} - " +
-				$"it could still come up, so the profile is not written now; put it back after {(asked + UnansweredStartHold).ToLocalTime():HH:mm}", a_j.Folder);
+			return new RunOutcome(RunState.Failed, Reasons.Of(Verdicts.StartOwed, asked.ToLocalTime().ToString("HH:mm", InvariantCulture),
+				(asked + UnansweredStartHold).ToLocalTime().ToString("HH:mm", InvariantCulture)), a_j.Folder);
 		}
 		if (a_j.UnansweredStartAt is { } never && !a_lateStartSettled) {
 			return new RunOutcome(RunState.Failed, $"Windows never answered a start of Mod Organizer that run asked it for at {never.ToLocalTime():HH:mm}, so it could still come up - " +
@@ -2236,8 +2236,8 @@ public static class Runner
 			// something is still out - or a line the run wrote into the mod list could not be taken out again: Restore stays
 			// on offer (the window keeps its button) and says what
 			a_j.NeedsRestore = true;
-			a_j.Verdict = "put back except " + string.Join(", ", notBack.Concat(filesNotBack.Select(Path.GetFileName)).OfType<string>().Concat(LinesLeftWords(ctx.LinesLeft)).Concat(MarksLeftWords(ctx.MarksLeft))) +
-				(notBack.Count > 0 || filesNotBack.Count > 0 ? " (kept off / in the backup)" : "") + " - press \"Put the profile back\" again once the files are free";
+			a_j.Verdict = Reasons.Of(Verdicts.PutBackExcept, string.Join(", ", notBack.Concat(filesNotBack.Select(Path.GetFileName)).OfType<string>().Concat(LinesLeftWords(ctx.LinesLeft)).Concat(MarksLeftWords(ctx.MarksLeft))) +
+				(notBack.Count > 0 || filesNotBack.Count > 0 ? " (kept off / in the backup)" : ""));
 			a_j.TrySave();
 			log.Error(a_j.Verdict);
 			log.Simple(Sentence(a_j.Verdict), Level.Error);
@@ -2255,17 +2255,17 @@ public static class Runner
 		a_j.State = RunState.Restored;
 		a_j.NeedsRestore = false;
 		a_j.UnansweredStartAt = null;
-		a_j.Verdict = "put back after an interrupted run - the profile is as it was, with the outputs that finished on" + LostNote(a_j);
+		a_j.Verdict = WithLost(Verdicts.PutBack, a_j);
 		// (cut off before the lists were saved, there is no copy of them to put back)
 		foreach (var damaged in mo2.DamagedLists(a_j.Profile)) {
 			a_j.Notes.Add(damaged);
-			a_j.Verdict += ". But " + damaged;
+			a_j.Verdict = Reasons.Of(Verdicts.Damaged, a_j.Verdict, damaged);
 			log.Warn(damaged);
 		}
 		if (a_j.CommandsOwed.Count > 0) {
-			var owed = $"this setup's command(s) before the run had run, and the one(s) after it had not when the run was cut off: {string.Join(" | ", a_j.CommandsOwed)} - to be run by hand where they give back what the first took";
-			a_j.Notes.Add(owed);
-			a_j.Verdict += ". " + char.ToUpperInvariant(owed[0]) + owed[1..];
+			var owed = string.Join(" | ", a_j.CommandsOwed);
+			a_j.Notes.Add($"this setup's command(s) before the run had run, and the one(s) after it had not when the run was cut off: {owed} - to be run by hand where they give back what the first took");
+			a_j.Verdict = Reasons.Of(Verdicts.Owed, a_j.Verdict, owed);
 			a_j.CommandsOwed = [];
 		}
 		if (!a_j.TrySave()) {
@@ -2284,7 +2284,7 @@ public static class Runner
 	{
 		using var hold = HoldIfFree();
 		if (hold == null) {
-			return new RunOutcome(RunState.Failed, "a run or a put-back is going - try again when it is done", a_j.Folder);
+			return new RunOutcome(RunState.Failed, Verdicts.AnyGoing, a_j.Folder);
 		}
 		var data = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(a_j.Folder)));
 		if (RunUndo.WhyNot(a_j, Journal.All(Path.GetDirectoryName(Path.GetFullPath(a_j.Folder))!).ToList()) is { } why) {
@@ -2409,23 +2409,23 @@ public static class Runner
 		} catch (Exception e) {
 			log.Error("undo failed: " + Plain(e, log));
 			log.Simple("The undo stopped: " + Plain(e), Level.Error);
-			var left = a_j.Undoing ? "it stopped half way, and nothing new starts until it is undone again: what moved is on record, its files are in the run's backup" : "nothing was changed";
+			var left = a_j.Undoing ? Verdicts.UndoLeftHalf : Verdicts.UndoLeft;
 			if (a_j.Undoing) {
 				a_j.State = RunState.Failed;
-				a_j.Verdict = "the undo stopped half way (" + Plain(e) + ") - undo this run again once that is free";
+				a_j.Verdict = Reasons.Of(Verdicts.UndoHalf, Plain(e));
 			}
 			// (a record the disk refuses here - often the very reason the undo stopped - is said, never a second error)
 			if (!a_j.TrySave()) {
 				log.Warn("the run's record could not be written just now (is the disk full?)");
 			}
-			return new RunOutcome(RunState.Failed, "the run could not be undone whole: " + Plain(e) + " - " + left, a_j.Folder);
+			return new RunOutcome(RunState.Failed, Reasons.Of(left, Plain(e)), a_j.Folder);
 		}
 		a_j.Undone = true;
 		a_j.Undoing = false;
 		a_j.UndoTheirs = null;
 		a_j.UndoMarks = null;
 		a_j.State = RunState.Restored;
-		a_j.Verdict = "undone - the outputs and the mod and plugin lists are as they were before this run (mods ticked, unticked or installed since stay as they are; this run's outputs are in its backup, under \"undone\")";
+		a_j.Verdict = Verdicts.Undone;
 		if (!a_j.TrySave()) {
 			log.Warn("everything is undone, but the run's record could not be written just now (is the disk full?) - it may still read as not undone");
 		}

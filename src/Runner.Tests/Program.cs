@@ -3447,13 +3447,13 @@ public static partial class Program
 			[("Blubbos Trees", "added"), ("Skyland AIO", "ticked"), ("Old Town", "removed"), ("Fourth", "added")], ["xLODGen", "TexGen"], [], null);
 		var w = OldOutput.Warning(look, "My Profile");
 		Check(w.Any(l => l.StartsWith("Made Tue Oct 27 21:52 by a run of this setup", StringComparison.Ordinal)), "when it was made: " + string.Join(" | ", w));
-		Check(w.Any(l => l.StartsWith("4 changes in the profile My Profile since then (2 added, 1 removed, 1 ticked), e.g. Blubbos Trees added; Skyland AIO ticked; Old Town removed - none of them is in it", StringComparison.Ordinal)), "what changed since, counted and named");
-		Check(w.Any(l => l.StartsWith("Built again in this run before its place: xLODGen, TexGen. This old output was made from what those tools made before, not from what they make now", StringComparison.Ordinal)), "the tools of this run it no longer fits");
+		Check(w.Any(l => l.StartsWith("Changes in the profile My Profile since then: 2 added, 1 removed, 1 ticked, e.g. Blubbos Trees: added; Skyland AIO: ticked; Old Town: removed. None of that is in it.", StringComparison.Ordinal)), "what changed since, counted and named");
+		Check(w.Any(l => l.StartsWith("Built again in this run before its place: xLODGen, TexGen. This old output was made from what stood there before, not from what is built now.", StringComparison.Ordinal)), "the tools of this run it no longer fits");
 		Check(w.Any(l => l.StartsWith("In the game: ", StringComparison.Ordinal) && l.Contains("the distance shows things that are not there up close", StringComparison.Ordinal)), "what the player sees, for this tool");
 		Check(w.Any(l => l.Contains("the settings its tool had then", StringComparison.Ordinal)) && w.Any(l => l.Contains("switched off in Mod Organizer now: the run switches it on", StringComparison.Ordinal)), "its old settings, and that the run switches it on");
 		var unknown = OldOutput.Warning(look with { ChangedSince = null, ByRun = false, BuiltAgainBefore = [], BuiltOnIt = ["DynDOLOD"], On = true, Step = "texgen", Name = "TexGen" }, "My Profile");
 		Check(unknown.Any(l => l.Contains("no run of this setup on record built it", StringComparison.Ordinal)) && unknown.Any(l => l.StartsWith("What changed in the mods since then is not known", StringComparison.Ordinal)), "what is not known is said as not known");
-		Check(unknown.Any(l => l.StartsWith("Built on top of it in this run: DynDOLOD - it reads this old output", StringComparison.Ordinal)), "and the tool that builds on it");
+		Check(unknown.Any(l => l.StartsWith("Built on top of it in this run: DynDOLOD. What is old in it goes into that new output too.", StringComparison.Ordinal)), "and the tool that builds on it");
 
 		using var f = new FakeMo2();
 		var setup = f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }), ("pgpatcher", new JsonObject { ["output_mod"] = "Output B" }),
@@ -6393,7 +6393,7 @@ public static partial class Program
 			}
 		}
 		var advice = RunnerErrors.All.Select(e => e.Todo).Concat(ToolErrors.Advice).ToList();
-		foreach (var key in Asks.Forms.Concat(Reasons.Forms).Concat(OldOutput.Meanings).Concat(advice)) {
+		foreach (var key in Asks.Forms.Concat(Reasons.Forms).Concat(Verdicts.Forms).Concat(Verdicts.Tails).Concat(Doings.Forms).Concat(OldOutput.Meanings).Concat(advice)) {
 			keys.TryAdd(key, "the engine's tables");
 		}
 		// (each is said through a format: one with a brace in it would throw as it is shown)
@@ -6984,6 +6984,50 @@ public static partial class Program
 		}
 	}
 
+	// how a run, a put-back or an undo ended is kept in English with the run and shown in the window's language (History, the line at
+	// the end of a run, the notification): every form is found again by its words, whatever stands in it
+	static void T_HowARunEndedIsSaidInTheWindowsLanguage()
+	{
+		Equal("finished: 1 step in less than a minute", Verdicts.Finished(1, TimeSpan.FromSeconds(5)), "one step");
+		Equal("finished: 12 steps in 1 h 47 min", Verdicts.Finished(12, TimeSpan.FromMinutes(107)), "more of them");
+		const string same = " - the profile is back as it was, with this run's finished outputs on";
+		Equal("stopped at the start" + same, Verdicts.Stopped(null, null, null), "before any step");
+		Equal("stopped at the start: no room" + same, Verdicts.Stopped(null, null, "no room"), "and why");
+		Equal("stopped at TexGen" + same, Verdicts.Stopped("TexGen", "Synthesis", ""), "at a step, none of the reasons known");
+		Equal("stopped at TexGen: a: b - c" + same, Verdicts.Stopped("TexGen", "Synthesis", "a: b - c"), "at a step, and why");
+		Equal("stopped after Synthesis" + same, Verdicts.Stopped(null, "Synthesis", null), "between two");
+		Equal("stopped after Synthesis: no room" + same, Verdicts.Stopped(null, "Synthesis", "no room"), "between two, and why");
+		// a stand-in language that marks what it says: [the form|its values]
+		static string Mark(FormattableString a_t) => "[" + a_t.Format + "|" + string.Join("|", a_t.GetArguments()) + "]";
+		string In(string a_text) => Verdicts.In(Mark, t => $"<{t.TotalMinutes:0.#}>", a_text);
+		foreach (var form in Verdicts.Forms) {
+			var made = form.Contains("{0} steps", StringComparison.Ordinal) ? Reasons.Of(form, "3", "45 min") : Reasons.Of(form, "Some tool", "it said - \"no\" (5)\nand more");
+			Check(TextForm.Of(made, Verdicts.Forms) is { } f && f.Form == form, "found again by its words: " + made);
+			Check(In(made).StartsWith("[" + form + "|", StringComparison.Ordinal), "and said: " + In(made));
+			foreach (var tail in Verdicts.Tails) {
+				var longer = Reasons.Of(tail, made, "One, two");
+				Check(In(longer).StartsWith("[" + tail + "|[" + form + "|", StringComparison.Ordinal), "with what stands behind it: " + In(longer));
+			}
+		}
+		Equal("[" + Verdicts.Many + "|12|<107>]", In("finished: 12 steps in 1 h 47 min"), "its time as the window writes one");
+		Equal("[" + Verdicts.One + "|<0.5>]", In("finished: 1 step in less than a minute"), "a short one");
+		Equal("[" + Verdicts.Early + "|[" + Verdicts.StopPressed + "|]]", In("stopped before anything was changed: Stop was pressed"), "Stop in its words");
+		Equal("[" + Verdicts.Many + "|2|<5>] - a warning - of the save", In("finished: 2 steps in 5 min - a warning - of the save"), "what was found of the last save stays as it was found");
+		Equal("a tool's own words", In("a tool's own words"), "what is made from no form stays");
+		foreach (var language in ToolRunner.App.WindowWords.Shipped()) {
+			try {
+				ToolRunner.App.WindowWords.Use(ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText(language)!, out _)!, language);
+				foreach (var form in Verdicts.Forms.Concat(Verdicts.Tails)) {
+					var made = Verdicts.Tails.Contains(form) ? Reasons.Of(form, Verdicts.AtStart, "ABC") : Reasons.Of(form, "7", "7");
+					var said = Verdicts.In(ToolRunner.App.WindowWords.F, ToolRunner.App.MainViewModel.Took, made);
+					Check(said != made && !System.Text.RegularExpressions.Regex.IsMatch(said, "finished|stopped|the profile|put back|once the|backup", System.Text.RegularExpressions.RegexOptions.CultureInvariant) || language == "Português (Brasil)" && said.Contains("backup", StringComparison.Ordinal) || language == "Italiano" && said.Contains("backup", StringComparison.Ordinal), $"{language}: {said}");
+				}
+			} finally {
+				ToolRunner.App.WindowWords.Use(new Dictionary<string, string>());
+			}
+		}
+	}
+
 	// The box before a run, the dry run, a tool's last run and what an old output means: every line of them is in the window's language
 	// (but for the names in it, and what the check found, which the log has word for word)
 	static void T_ThePreviewAndTheLastRunsAreInTheWindowsLanguage()
@@ -6994,6 +7038,14 @@ public static partial class Program
 			Equal(made, Reasons.In(Reasons.English, made), "and in English it reads as written");
 		}
 		Equal("the tool's own words", Reasons.In(_ => "?", "the tool's own words"), "what is made from no form stays");
+		foreach (var form in Doings.Forms) {
+			var made = Reasons.Of(form, form == Doings.Mo2Held ? Reasons.Of(Reasons.GameRuns, "SkyrimSE.exe") : "A tool", "12", "30");
+			Check(TextForm.Of(made, Doings.Forms) is { } f && f.Form == form, "what a step does, found again by its words: " + made);
+			Equal(made, Doings.In(Reasons.English, made), "and in English as the log has it");
+		}
+		Equal("[" + Doings.Mo2Held + "|[" + Reasons.GameRuns + "|SkyrimSE.exe]|30]", Doings.In(t => "[" + t.Format + "|" + string.Join("|", t.GetArguments()) + "]",
+			Reasons.Of(Doings.Mo2Held, Reasons.Of(Reasons.GameRuns, "SkyrimSE.exe"), "30")), "with what holds Mod Organizer in the same language");
+		Equal("[00:12] Creating atlas 3", Doings.In(_ => "?", "[00:12] Creating atlas 3"), "a line of the tool's own log stays as the tool wrote it");
 		var preview = new RunPreview();
 		preview.Steps.AddRange([new("texgen", "TexGen", "Output A", true), new("dyndolod", "DynDOLOD", "Output B", false), new("playsave", "Final save", null, false)]);
 		preview.OffForTheRun.AddRange([("Output B", Reasons.Of(Reasons.MadeBy, "DynDOLOD")), ("Old", Reasons.Of(Reasons.ReplacedBy, "TexGen")), ("LOD", Reasons.LodOutput)]);
@@ -10579,6 +10631,34 @@ public static partial class Program
 	static StepRecord Ran(string a_key, StepState a_state, DateTime? a_started, int a_minutes = 5, string a_note = "") => new() {
 		Key = a_key, Name = StepCatalog.Name(a_key), State = a_state, Started = a_started, Ended = a_started?.AddMinutes(a_minutes), Note = a_note,
 	};
+
+	// a day in the window is written in the window's language, in that language's own order, and by one function
+	static void T_ADayIsWrittenInTheWindowsLanguage()
+	{
+		var at = new DateTime(2026, 12, 25, 18, 5, 0, DateTimeKind.Local);
+		Equal("Fri Dec 25 18:05", Times.Stamp(at, true), "in English");
+		Equal("Dec 25 18:05", Times.Stamp(at, false), "without the day's name");
+		var seen = new HashSet<string>(StringComparer.Ordinal);
+		try {
+			foreach (var name in ToolRunner.App.WindowWords.Shipped()) {
+				Check(ToolRunner.App.WindowWords.CultureOf(name) != null, name + ": whose days it writes is known");
+				ToolRunner.App.WindowWords.Use(new Dictionary<string, string> { ["Start"] = "x" }, name);
+				var said = Times.Stamp(at, true);
+				Check(!said.StartsWith("Fri", StringComparison.Ordinal) && said.Contains("25", StringComparison.Ordinal) && said.EndsWith("18:05", StringComparison.Ordinal), $"{name}: {said}");
+				Equal(said, LastRuns.When(at, true), name + ": the step's card");
+				Equal("Fri Dec 25 18:05", LastRuns.When(at, false), name + ": the log stays English");
+				Check(seen.Add(said), $"{name}: no two languages write it alike: {said}");
+			}
+			ToolRunner.App.WindowWords.Use(new Dictionary<string, string> { ["Start"] = "x" }, "Deutsch");
+			Check(Times.Stamp(at, false).StartsWith("25. Dez", StringComparison.Ordinal), "the day first where the language has it first: " + Times.Stamp(at, false));
+		} finally {
+			ToolRunner.App.WindowWords.Use(new Dictionary<string, string>());
+		}
+		Equal("Fri Dec 25 18:05", Times.Stamp(at, true), "English again");
+		var app = Path.Combine(Path.GetDirectoryName(SourceDir())!, "Runner.App");
+		var own = Directory.GetFiles(app, "*.cs").Where(f => File.ReadAllText(f).Contains("(\"ddd ", StringComparison.Ordinal) || File.ReadAllText(f).Contains("(\"MMM ", StringComparison.Ordinal)).Select(Path.GetFileName).ToList();
+		Check(own.Count == 0, "no window file writes a day by itself: " + string.Join(", ", own));
+	}
 
 	static void T_LastRunsFindEachStepsLastRunAndLastFinish()
 	{

@@ -372,7 +372,7 @@ public sealed class AddOnStep(string a_key) : IStep
 				using var straight = a_ctx.Control.RunProgram(a_addOn.ProgramPath, a_image, a_addOn.Arguments == "" ? null : a_addOn.Arguments, a_ctx.Cancel) ??
 					throw new StepFailedException($"{a_addOn.Name} was done too soon to be watched, and its end code could not be read: its program's path or arguments hold a character a command line would read as a command");
 				a_held.Dispose();
-				a_ctx.Activity(Key, a_addOn.Name + " is working");
+				a_ctx.Activity(Key, Reasons.Of(Doings.Works, a_addOn.Name));
 				Waits.Tool(a_ctx, Key, straight, deadline, () => straight.HasExited ? Waits.Poll.Done : Waits.Poll.Wait);
 				return straight.ExitCode.ToString(InvariantCulture);
 			} finally {
@@ -392,7 +392,7 @@ public sealed class AddOnStep(string a_key) : IStep
 			Files.WriteAtomic(cmd, GrassStep.WrapperText(a_addOn.ProgramPath, a_addOn.Arguments.Replace("%", "%%", StringComparison.Ordinal), said, Path.GetDirectoryName(a_addOn.ProgramPath), ended), new System.Text.UTF8Encoding(false));
 			var start = Quiet.For(cmd, a_ctx.Mo2);
 			using var proc = a_ctx.Control.RunProgram(start.Program, a_image, start.Args, a_ctx.Cancel, () => Code() != null, a_addOn.ProgramPath);
-			a_ctx.Activity(Key, a_addOn.Name + " is working");
+			a_ctx.Activity(Key, Reasons.Of(Doings.Works, a_addOn.Name));
 			if (proc != null) {
 				// it runs: Windows holds its file from here
 				a_held.Dispose();
