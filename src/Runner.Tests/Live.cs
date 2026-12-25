@@ -464,7 +464,8 @@ public static partial class Program
 				clock.Stop();
 			});
 			Console.WriteLine($"stopped after {clock.Elapsed.TotalSeconds:0} s");
-			Check(stopped.Out.Contains(EasyLod.Busy, StringComparison.Ordinal), "the plugin was seen at work");
+			// (the Stop may come before the program has said that the plugin is at work: it says then that its look was called off)
+			Check(stopped.Out.Contains(EasyLod.Busy, StringComparison.Ordinal) || stopped.Out.Contains("EasyLod's look called off", StringComparison.Ordinal), "the plugin was seen at work, or its look called off");
 			Console.WriteLine("its builder was " + (stopped.Out.Contains("called off: Stop was pressed", StringComparison.Ordinal) ? "ended" : "done by itself before the Stop was heard"));
 			Check(stopped.Exit == 2 && clock.Elapsed < TimeSpan.FromSeconds(75), "a Stop while the plugin holds the start back");
 			Check(!stopped.Out.Contains("a program started by hand", StringComparison.Ordinal) && !stopped.Out.Contains("is in use", StringComparison.Ordinal), "nothing of the run's own is taken for the player's");
