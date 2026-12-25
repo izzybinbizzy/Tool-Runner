@@ -78,7 +78,7 @@ jobs:
           sudo apt-get update -q
           # (with fonts, one named Arial among them: .NET's windows draw a letter no other font has in that one, and end the program at
           # once where there is none. Proton brings one, plain Wine does not. Courier New is the one a test draws the log in)
-          sudo apt-get install -qy --no-install-recommends wine wine64 xvfb fonts-wine fonts-liberation fonts-wqy-microhei fonts-nanum python3-fonttools
+          sudo apt-get install -qy --no-install-recommends wine wine64 xvfb openbox fonts-wine fonts-liberation fonts-wqy-microhei fonts-nanum python3-fonttools
           mkdir -p ~/.fonts
           python3 - <<'PY'
           import os
@@ -112,6 +112,15 @@ jobs:
             echo "--- $look"
             xvfb-run -a -s "-screen 0 1920x1200x24" wine Runner.Tests.exe --snapshot 'Z:\tmp\look' $look
           done
+      # (with a window manager, as every Linux desktop has one: without, Wine waits two seconds for each window that closes)
+      - name: The window walked through under Wine
+        if: inputs.live && !cancelled()
+        run: |
+          export WINEPREFIX="$RUNNER_TEMP/prefix"
+          cp -al tests walk
+          rm -rf "walk/Tool Runner Data"
+          cd walk
+          xvfb-run -a -s "-screen 0 1920x1200x24" sh -c 'openbox & sleep 1; wine Runner.Tests.exe -walk'
 
   # On request: the finished program against the real Mod Organizer, PGPatcher and Pandora ("tools"), Synthesis, Root Builder and EasyLod each on its
   # own, and an instance of an installed Mod Organizer, with a made-up game and mods (Runner.Tests/Live.cs); "window" is the program's own window
