@@ -288,8 +288,7 @@ public sealed class XLodGenStep : IStep
 	}
 
 	// A window of the tool that comes once it has read the load order. a_proc and a_log: the tool itself and what its log
-	// box says - a tool that closed, or whose log names an error while it loads, is said at once with its own words; the wait
-	// used to look for the window alone and end, a quarter of an hour later, with "did not appear"
+	// box says - a tool that closed, or whose log names an error while it loads, is said at once with its own words
 	// a_timeout runs from the last time its log said something new: a tool still reading a large load order (a slow disk, a
 	// virus scanner reading every plugin with it) is waited for, one that has gone silent is not. a_most, the step's own
 	// limit on the step's own clock, ends the wait either way
