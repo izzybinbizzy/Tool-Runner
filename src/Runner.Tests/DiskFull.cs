@@ -314,6 +314,54 @@ public static partial class Program
 			Equal(0, By(f, now, "run").Exit, "a run");
 			s_cutNew = CutOffFiles(f);
 		}
+		if (Path.GetFileNameWithoutExtension(a_old) == Brand.Name) {
+			// the released program itself: what a run of this one left is put back, or undone, by it (a player who goes back a version)
+			for (var n = 0; n < 7; ++n) {
+				using var f = CutOffSetup();
+				var order = CutOffOrder(f);
+				By(f, now, "run", n == 0 ? 0 : 400 + n * 150);
+				if (Journal.All(Runner.RunsDir(f.Data)).FirstOrDefault() is not { } made) {
+					continue;
+				}
+				// (in a temporary folder it would keep its data elsewhere)
+				var at = Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))!, "Tool Runner released " + Guid.NewGuid().ToString("N")[..8]);
+				static void Copy(string a_from, string a_to)
+				{
+					foreach (var file in Directory.GetFiles(a_from, "*", SearchOption.AllDirectories)) {
+						var there = Path.Combine(a_to, Path.GetRelativePath(a_from, file));
+						Directory.CreateDirectory(Path.GetDirectoryName(there)!);
+						File.Copy(file, there);
+					}
+				}
+				Copy(Path.GetDirectoryName(a_old)!, at);
+				var data = Path.Combine(at, Brand.Name + " Data");
+				if (Directory.Exists(data)) {
+					Directory.Delete(data, true);
+				}
+				var stood = f.Data;
+				Copy(stood, data);
+				Directory.Delete(stood, true);
+				// (its records say where it stood: a released program from before "Keep data through updates" does not look for that)
+				Check(DataFolder.Repoint(data, stood), "the records point at where the data stands");
+				var what = made.Unfinished ? "restore" : "undo";
+				using var p = Process.Start(new ProcessStartInfo(Path.Combine(at, Path.GetFileName(a_old)), [what, "--setup", Path.Combine(data, "Setups", Path.GetFileName(f.SetupFile))]) {
+					UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = System.Text.Encoding.UTF8 })!;
+				var words = p.StandardOutput.ReadToEnd().Trim();
+				p.WaitForExit();
+				said[$"made here, {what} by the released one: {p.ExitCode}"] = said.GetValueOrDefault($"made here, {what} by the released one: {p.ExitCode}") + 1;
+				try {
+					Check(p.ExitCode == 0, words);
+					CutOffWhole(f, order, $"released, {n}", what == "undo");
+					Check(Journal.All(Runner.RunsDir(data)).ToList() is { Count: > 0 } all && all.All(x => !x.Unfinished), "nothing left open");
+				} catch (InvalidOperationException e) {
+					++wrong;
+					Console.WriteLine($"  WRONG, {what} by the released one, {n}: {e.Message}\n{words}");
+				}
+				Console.WriteLine($"       {words.Split('\n')[^1].Trim()}");
+				Directory.Delete(at, true);
+			}
+			return Told(said, wrong);
+		}
 		foreach (var (from, to, way) in new[] { (a_old, now, "old to new"), (now, a_old, "new to old") }) {
 			for (var n = 0; n < 9; ++n) {
 				using var f = CutOffSetup();
