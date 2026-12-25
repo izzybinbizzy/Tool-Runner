@@ -165,6 +165,8 @@ public static partial class Program
 		Mo2Control.CurrentInstance = () => "";
 		// (a program with a console of its own would show it on the screen in use)
 		Mo2Control.StartInstead = StartUnseen;
+		// (what Mod Organizer is asked to start is these tests' own program then, not the one they test)
+		Quiet.Program = null;
 		// nor this PC's own state: its Mod Organizer, an update waiting, its battery, how it was started
 		SystemChecks.SelfAdmin = () => false;
 		SystemChecks.Mo2Unreadable = _ => false;
@@ -5011,9 +5013,9 @@ public static partial class Program
 	{
 		using var f = new FakeMo2();
 		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
-			Commands.Send(ctx.Journal.Folder, "stop after");
-			Thread.Sleep(1200);
 			WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp");
+			// (in the step's last moment: it holds whether the watcher's own look has come by yet or not)
+			Commands.Send(ctx.Journal.Folder, "stop after");
 		}));
 		var ran = false;
 		StepRegistry.Replace(new FakeStep("synthesis", (ctx, s) => ran = true));
@@ -13595,6 +13597,39 @@ public static partial class Program
 		Check(!Directory.Exists(Path.Combine(some, "gone")) && !Directory.Exists(Path.Combine(some, "actors", "none")), "the empty folders are gone");
 		Check(File.Exists(Path.Combine(some, "kept.txt")) && Files.IsLink(Path.Combine(some, "actors", "link")), "what holds a file or a link stays");
 		Check(Directory.Exists(Path.Combine(elsewhere, "empty")), "and so does an empty folder behind the link");
+	}
+
+	// a command file run inside Mod Organizer: by this program, which gives it no window, and by its own word nothing else is run
+	static void T_ACommandFileRunsWithNoWindow()
+	{
+		using var f = new FakeMo2();
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		var shell = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+		try {
+			foreach (var (own, program, args) in new[] { (@"D:\Apps\Tool Runner 1.0\Tool Runner.exe", @"D:\Apps\Tool Runner 1.0\Tool Runner.exe", Quiet.Word + @" C:\x\run.cmd"), (null, shell, @"/c C:\x\run.cmd"),
+				         (@"C:\Program Files\dotnet\dotnet.exe", shell, @"/c C:\x\run.cmd"), (Path.Combine(f.Mods, "Tool Runner", "Tool Runner.exe"), shell, @"/c C:\x\run.cmd") }) {
+				Quiet.Program = own;
+				Equal((program, args), Quiet.For(@"C:\x\run.cmd", mo2), own ?? "none");
+			}
+			Brand.WorkRootForTests = Path.Combine(f.Root, "work");
+			var ran = Path.Combine(f.Root, "ran.txt");
+			var file = Path.Combine(Brand.WorkRootForTests, "add-on", "run.cmd");
+			Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+			File.WriteAllText(file, $"@chcp 65001 >nul\r\n@echo yes>\"{ran}\"\r\n@exit 7\r\n");
+			Equal(7, Quiet.Run(file), "its end code");
+			Check(File.Exists(ran), "it ran");
+			File.Delete(ran);
+			var elsewhere = Path.Combine(f.Root, "other.cmd");
+			File.Copy(file, elsewhere);
+			Equal(3, Quiet.Run(elsewhere), "a file this program did not write");
+			Equal(3, Quiet.Run(Path.Combine(Brand.WorkRootForTests, "..", "other.cmd")), "nor by a way round");
+			Equal(3, Quiet.Run(shell), "nor a program");
+			Equal(3, Quiet.Run(Path.Combine(Brand.WorkRootForTests, "gone.cmd")), "nor one that is gone (a Stop took it away)");
+			Check(!File.Exists(ran), "none of them ran");
+		} finally {
+			Quiet.Program = null;
+			Brand.WorkRootForTests = null;
+		}
 	}
 
 	// what the tool wrote goes into its own output mod; a tool that wrote nothing, or not what it promised, failed and its old output comes back

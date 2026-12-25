@@ -371,11 +371,12 @@ public static class Explain
 	// one refusal as lines for a person: what was found, then what to do (and nothing more when nobody knows better)
 	public static List<string> Lines(string a_step, string a_text, Func<FormattableString, string>? a_say = null)
 	{
+		var Say = a_say ?? Reasons.English;
 		var l = new List<string> { a_text };
 		if (For(a_step, a_text) is { } a) {
 			l.Add("  " + ToDo(a, a_say) + (a.Code == null ? "" : $" [{a.Code}]"));
 			if (a.Help != null) {
-				l.Add("  " + (a_say ?? Reasons.English)($"Help: {a.Help}"));
+				l.Add("  " + Say($"Help: {a.Help}"));
 			}
 		}
 		return l;

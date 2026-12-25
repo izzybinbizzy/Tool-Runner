@@ -519,7 +519,7 @@ public static class Runner
 				}
 				// "stop after this step" holds while anything is still to come - a later tool, or the final save, which starts the
 				// game
-				if (journal.StopAfterStep && journal.Steps.FirstOrDefault(r => r.State == StepState.Pending) is { } next) {
+				if (Commands.StopAfterAsked(journal) && journal.Steps.FirstOrDefault(r => r.State == StepState.Pending) is { } next) {
 					log.Say("stopped after this step, as asked");
 					foreach (var r in journal.Steps.Where(r => r.State == StepState.Pending)) {
 						r.State = StepState.Skipped;
@@ -1323,7 +1323,7 @@ public static class Runner
 	}
 
 	// whether the run goes on to another step after the one that just ended
-	public static bool GoesOn(Journal a_j) => !a_j.StopAfterStep && a_j.Steps.Any(x => x.State == StepState.Pending);
+	public static bool GoesOn(Journal a_j) => !Commands.StopAfterAsked(a_j) && a_j.Steps.Any(x => x.State == StepState.Pending);
 
 	// How big the step's output came out, for the run's summary and for the next run's forecast of the room it needs. A note for
 	// later, never what decides a step that has finished: a folder that will not list is simply not measured
@@ -2742,14 +2742,22 @@ public sealed class Commands(Journal a_journal, Action a_cancel) : IDisposable
 			} catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or IOException) {
 			}
 		}
-		if (File.Exists(Path.Combine(d, "stop after.txt")) && !_j.StopAfterStep) {
-			// no save here: this is a timer thread, and the run's own thread saves the record often
-			_j.StopAfterStep = true;
-		}
+		// no save here: this is a timer thread, and the run's own thread saves the record often
+		StopAfterAsked(_j);
 		if (File.Exists(Path.Combine(d, "continue.txt"))) {
 			_continue = true;
 			Files.TryDelete(Path.Combine(d, "continue.txt"));
 		}
+	}
+
+	// Whether the run is to stop after the step in hand, asked where that is decided too: the timer's look comes late on a busy PC, and
+	// a step that ends just then would be followed by the next one
+	public static bool StopAfterAsked(Journal a_j)
+	{
+		if (!a_j.StopAfterStep && File.Exists(Path.Combine(Dir(a_j.Folder), "stop after.txt"))) {
+			a_j.StopAfterStep = true;
+		}
+		return a_j.StopAfterStep;
 	}
 
 	// how long Dispose waits for a look still going (the offline tests shorten it)
