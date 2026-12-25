@@ -53,6 +53,7 @@
   "Also in the settings of: {0} (pick it on the Steps page).": "Також у налаштуваннях: {0} (виберіть на сторінці «Кроки»).",
   "An AI app that supports MCP can check this setup, dry-run it, start a run and stop it - only when it is allowed here.": "ШІ-застосунок із підтримкою MCP може перевірити цей набір, зробити пробний запуск, почати запуск і зупинити його - лише якщо це дозволено тут.",
   "An add-on, from its author's mod.": "Доповнення з мода його автора.",
+  "An earlier tool was built again since, or their output is gone: {0}. Run them again to bring their output up to date (right-click a step to run only it, or START for every step).": "Відтоді попередній інструмент зібрано заново, або їхнього результату вже немає: {0}. Запустіть їх знову, щоб оновити їхній результат (клацніть крок правою кнопкою, щоб запустити лише його, або СТАРТ для всіх кроків).",
   "An entry in Mod Organizer's Tools menu that opens this program on the profile Mod Organizer shows. It is one small file in Mod Organizer's plugins folder.": "Пункт у меню «Інструменти» Mod Organizer, який відкриває цю програму на профілі, показаному в Mod Organizer. Це один маленький файл у теці plugins Mod Organizer.",
   "AnvilLOD builds its LOD from the load order, so every other patch comes first": "AnvilLOD будує свій LOD за порядком завантаження, тому всі інші патчі йдуть першими",
   "AnvilLOD preset": "Пресет AnvilLOD",

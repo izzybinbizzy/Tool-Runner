@@ -53,6 +53,7 @@
   "Also in the settings of: {0} (pick it on the Steps page).": "以下步骤的设置中也有：{0}（请在“步骤”页面选择它）。",
   "An AI app that supports MCP can check this setup, dry-run it, start a run and stop it - only when it is allowed here.": "支持 MCP 的 AI 应用在此处允许后，可以检查此方案、试运行、开始运行和停止运行。",
   "An add-on, from its author's mod.": "来自其作者模组的附加组件。",
+  "An earlier tool was built again since, or their output is gone: {0}. Run them again to bring their output up to date (right-click a step to run only it, or START for every step).": "此后较早的工具已重新生成，或者它们的输出已不存在：{0}。请重新运行它们以更新其输出（右键单击某个步骤可只运行它，或点击“开始”运行所有步骤）。",
   "An entry in Mod Organizer's Tools menu that opens this program on the profile Mod Organizer shows. It is one small file in Mod Organizer's plugins folder.": "Mod Organizer“工具”菜单中的一个条目，会以 Mod Organizer 显示的配置文件打开本程序。它是 Mod Organizer 的 plugins 文件夹中的一个小文件。",
   "AnvilLOD builds its LOD from the load order, so every other patch comes first": "AnvilLOD 根据加载顺序生成其 LOD，所以其他所有补丁都要在它之前",
   "AnvilLOD preset": "AnvilLOD 预设",

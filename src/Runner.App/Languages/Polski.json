@@ -53,6 +53,7 @@
   "Also in the settings of: {0} (pick it on the Steps page).": "Także w ustawieniach: {0} (wybierz go na stronie Kroki).",
   "An AI app that supports MCP can check this setup, dry-run it, start a run and stop it - only when it is allowed here.": "Aplikacja AI obsługująca MCP może sprawdzić ten zestaw, wykonać przebieg próbny, uruchomić przebieg i go zatrzymać - tylko gdy jest to tu dozwolone.",
   "An add-on, from its author's mod.": "Dodatek z moda jego autora.",
+  "An earlier tool was built again since, or their output is gone: {0}. Run them again to bring their output up to date (right-click a step to run only it, or START for every step).": "Wcześniejsze narzędzie zostało od tego czasu zbudowane ponownie albo ich wyniku już nie ma: {0}. Uruchom je ponownie, aby zaktualizować ich wynik (kliknij krok prawym przyciskiem, aby uruchomić tylko jego, albo START dla wszystkich kroków).",
   "An entry in Mod Organizer's Tools menu that opens this program on the profile Mod Organizer shows. It is one small file in Mod Organizer's plugins folder.": "Wpis w menu Narzędzia Mod Organizera, który otwiera ten program na profilu pokazywanym przez Mod Organizera. To jeden mały plik w folderze plugins Mod Organizera.",
   "AnvilLOD builds its LOD from the load order, so every other patch comes first": "AnvilLOD buduje swój LOD z kolejności ładowania, więc każda inna łatka idzie pierwsza",
   "AnvilLOD preset": "Ustawienie wstępne AnvilLOD",

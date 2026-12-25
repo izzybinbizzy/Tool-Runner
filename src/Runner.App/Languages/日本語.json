@@ -53,6 +53,7 @@
   "Also in the settings of: {0} (pick it on the Steps page).": "次の設定にもあります: {0} (「ステップ」ページで選択してください)。",
   "An AI app that supports MCP can check this setup, dry-run it, start a run and stop it - only when it is allowed here.": "MCP に対応した AI アプリは、ここで許可した場合のみ、この構成の確認、テスト実行、実行の開始と停止ができます。",
   "An add-on, from its author's mod.": "作者の MOD から入ったアドオンです。",
+  "An earlier tool was built again since, or their output is gone: {0}. Run them again to bring their output up to date (right-click a step to run only it, or START for every step).": "それ以降に前のツールが作り直されたか、出力がなくなっています: {0}。出力を最新にするには、もう一度実行してください (ステップを右クリックするとそれだけを実行、「開始」ですべてのステップを実行)。",
   "An entry in Mod Organizer's Tools menu that opens this program on the profile Mod Organizer shows. It is one small file in Mod Organizer's plugins folder.": "Mod Organizer の「ツール」メニューの項目で、Mod Organizer が表示しているプロファイルでこのプログラムを開きます。Mod Organizer の plugins フォルダーにある小さなファイル 1 つです。",
   "AnvilLOD builds its LOD from the load order, so every other patch comes first": "AnvilLOD はロード順から LOD を作るため、他のすべてのパッチが先です",
   "AnvilLOD preset": "AnvilLOD のプリセット",

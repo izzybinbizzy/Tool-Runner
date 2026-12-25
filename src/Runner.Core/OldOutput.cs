@@ -83,7 +83,7 @@ public static class OldOutput
 	}
 
 	// their places in the order table are about the game and its saves, not about an output a tool reads
-	static readonly HashSet<string> s_noOutput = ["cleansave", "shaders", "playsave"];
+	public static readonly IReadOnlySet<string> NoOutput = new HashSet<string>(StringComparer.Ordinal) { "cleansave", "shaders", "playsave" };
 
 	// Every step of the setup that uses its old output (a_only: these ones), looked at for a run of a_todo. Reads only.
 	// a_masters false: its plugins' masters are not judged (a run at the step's place judges them by what is on right
@@ -134,8 +134,8 @@ public static class OldOutput
 			}
 			looks.Add(new Look(k.Key, StepCatalog.Name(k.Key), mod, there, a_states.TryGetValue(mod, out var f) && f == '+',
 				byRun ? last!.LastDone!.Ended : there ? NewestIn(dir) : null, byRun, byRun ? last!.ChangedSince : null,
-				Names(StepCatalog.MustPrecede.Where(r => r.After == k.Key && runs.Contains(r.Before) && !s_noOutput.Contains(r.Before)).Select(r => r.Before)),
-				Names(StepCatalog.MustPrecede.Where(r => r.Before == k.Key && runs.Contains(r.After) && !s_noOutput.Contains(r.After)).Select(r => r.After)), missing) {
+				Names(StepCatalog.MustPrecede.Where(r => r.After == k.Key && runs.Contains(r.Before) && !NoOutput.Contains(r.Before)).Select(r => r.Before)),
+				Names(StepCatalog.MustPrecede.Where(r => r.Before == k.Key && runs.Contains(r.After) && !NoOutput.Contains(r.After)).Select(r => r.After)), missing) {
 				OffInRun = missing == null && damaged == null ? offInRun : null,
 				Damaged = damaged,
 			});

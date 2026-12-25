@@ -53,6 +53,7 @@
   "Also in the settings of: {0} (pick it on the Steps page).": "Şunun ayarlarında da var: {0} (Adımlar sayfasında seçin).",
   "An AI app that supports MCP can check this setup, dry-run it, start a run and stop it - only when it is allowed here.": "MCP destekleyen bir yapay zekâ uygulaması bu kurulumu denetleyebilir, deneme çalıştırması yapabilir, bir çalıştırma başlatıp durdurabilir - yalnızca burada izin verildiğinde.",
   "An add-on, from its author's mod.": "Yazarının modundan bir eklenti.",
+  "An earlier tool was built again since, or their output is gone: {0}. Run them again to bring their output up to date (right-click a step to run only it, or START for every step).": "Önceki bir araç o zamandan beri yeniden oluşturuldu ya da çıktıları artık yok: {0}. Çıktılarını güncellemek için yeniden çalıştırın (yalnızca onu çalıştırmak için bir adıma sağ tıklayın ya da tüm adımlar için BAŞLAT).",
   "An entry in Mod Organizer's Tools menu that opens this program on the profile Mod Organizer shows. It is one small file in Mod Organizer's plugins folder.": "Mod Organizer'ın Araçlar menüsünde, bu programı Mod Organizer'ın gösterdiği profille açan bir girdi. Mod Organizer'ın plugins klasöründeki küçük bir dosyadır.",
   "AnvilLOD builds its LOD from the load order, so every other patch comes first": "AnvilLOD LOD'unu yükleme sırasından oluşturur, bu yüzden diğer tüm yamalar önce gelir",
   "AnvilLOD preset": "AnvilLOD ön ayarı",

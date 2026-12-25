@@ -854,11 +854,18 @@ public sealed partial class MainViewModel : Observable
 			row.LastRun = s?.Latest == null ? "" : line;
 			row.LastKind = s == null ? "" : s.OutOfDate ? "warn" : s.Latest?.State is StepState.Failed or StepState.Stopped ? "bad" : s.Current ? "good" : "muted";
 		}
-		var stale = got.Where(g => g.Section.OutOfDate && Steps.Any(r => r.Key == g.Section.Key && r.Runs)).Select(g => StepCatalog.Name(g.Section.Key)).ToList();
+		// (gone, or made before an earlier tool built again: nothing the player changed in Mod Organizer, and said as what it is)
+		static bool ByTheTools(LastRuns.Section a_s) => a_s.BuiltElsewhere == null && (a_s.OutputGone || a_s.BuiltAgainBefore.Count > 0);
+		var stale = got.Where(g => g.Section.OutOfDate && !ByTheTools(g.Section) && Steps.Any(r => r.Key == g.Section.Key && r.Runs)).Select(g => StepCatalog.Name(g.Section.Key)).ToList();
 		_outOfDate = stale.Count == 0 ? "" :
 			WindowWords.F($"Changed in Mod Organizer since they last finished: {string.Join(", ", stale)}. Run them again to bring their output up to date (right-click a step to run only it, or START for every step).");
+		var byTools = got.Where(g => ByTheTools(g.Section) && Steps.Any(r => r.Key == g.Section.Key && r.Runs)).Select(g => StepCatalog.Name(g.Section.Key)).ToList();
+		if (byTools.Count > 0) {
+			_outOfDate += (_outOfDate == "" ? "" : "\n\n") +
+				WindowWords.F($"An earlier tool was built again since, or their output is gone: {string.Join(", ", byTools)}. Run them again to bring their output up to date (right-click a step to run only it, or START for every step).");
+		}
 		// a step that uses its old output is not run again by a START: that it is out of date is said on its own
-		var oldStale = got.Where(g => g.Section.OutOfDate && Steps.Any(r => r.Key == g.Section.Key && r.UsesOld)).Select(g => StepCatalog.Name(g.Section.Key)).ToList();
+		var oldStale = got.Where(g => g.Section.OutOfDate && !ByTheTools(g.Section) && Steps.Any(r => r.Key == g.Section.Key && r.UsesOld)).Select(g => StepCatalog.Name(g.Section.Key)).ToList();
 		if (oldStale.Count > 0) {
 			_outOfDate += (_outOfDate == "" ? "" : "\n\n") +
 				WindowWords.F($"Set to use their old output, and the mods changed in Mod Organizer since it was made: {string.Join(", ", oldStale)}. START's preview says what that means for each; \"Build it again\" under the steps has a step built anew.");

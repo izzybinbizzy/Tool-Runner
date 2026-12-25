@@ -10319,6 +10319,35 @@ public static partial class Program
 		Mo2Changes.Record(mo2, f.Data, Mo2Changes.Outside);
 		var kept = LastRuns.Build(setup, mo2, Journal.All(Runner.RunsDir(f.Data)), f.Data).Single(s => s.Key == "texgen");
 		Equal("Base Mod unticked", string.Join(",", kept.ChangedSince!.Select(c => c.Mod + " " + c.What)), "once kept, it still counts (once)");
+		// DynDOLOD finished in that run too: current, until a later run makes TexGen's output again, or its own mod is taken away
+		File.WriteAllText(list, before);
+		Mo2Changes.Record(mo2, f.Data, Mo2Changes.Outside);
+		var both = f.WriteSetup(("texgen", new JsonObject { ["output_mod"] = "Output A" }), ("dyndolod", new JsonObject { ["output_mod"] = "Output B" }));
+		var t3 = DateTime.Now;
+		j.Steps = [Ran("texgen", StepState.Done, t3, 0), Ran("dyndolod", StepState.Done, t3, 0)];
+		j.Save();
+		LastRuns.Section Lod() => LastRuns.Build(both, mo2, Journal.All(Runner.RunsDir(f.Data)), f.Data).Single(s => s.Key == "dyndolod");
+		Check(Lod().Current, "both built in one run: current (" + LastRuns.Line(Lod()) + ")");
+		var alone = new Journal { SetupFile = setup.File, Started = t3.AddSeconds(2), State = RunState.Stopped, Folder = Path.Combine(Runner.RunsDir(f.Data), "2026-11-02 21-30-00 Test"),
+			Steps = [Ran("texgen", StepState.Done, t3.AddSeconds(2), 0), Ran("dyndolod", StepState.Stopped, t3.AddSeconds(3), 0)] };
+		Directory.CreateDirectory(alone.Folder);
+		alone.Save();
+		Check(Lod() is { OutOfDate: true, Current: false } l1 && LastRuns.Line(l1).EndsWith(" - TexGen built again since", StringComparison.Ordinal) &&
+		      string.Join("\n", LastRuns.Detail(l1, "Test", [])).Contains("it reads what that tool makes", StringComparison.Ordinal), "TexGen made again after it: " + LastRuns.Line(Lod()));
+		Check(LastRuns.Build(both, mo2, Journal.All(Runner.RunsDir(f.Data)), f.Data).Single(s => s.Key == "texgen").BuiltAgainBefore.Count == 0, "TexGen itself reads nothing that was built again");
+		Directory.Delete(alone.Folder, true);
+		Directory.Move(Path.Combine(f.Mods, "Output B"), Path.Combine(f.Root, "away"));
+		Check(Lod() is { OutputGone: true, OutOfDate: true, Current: false } l2 && LastRuns.Line(l2).EndsWith("its output Output B is not there any more", StringComparison.Ordinal), "its mod taken away: " + LastRuns.Line(Lod()));
+		Directory.Move(Path.Combine(f.Root, "away"), Path.Combine(f.Mods, "Output B"));
+		// a night asleep in the middle of it is not what it took
+		j.Steps[1].Started = t3.AddHours(-9);
+		j.Steps[1].AwakeSeconds = 600;
+		j.Save();
+		Check(LastRuns.Line(Lod()).Contains("finished in 10 min", StringComparison.Ordinal), "what it worked, not what the clock says: " + LastRuns.Line(Lod()));
+		setup = f.WriteSetup(("texgen", new JsonObject { ["output_mod"] = "Output A" }), ("dyndolod", new JsonObject()));
+		File.WriteAllText(list, before.Replace("+Base Mod", "-Base Mod", StringComparison.Ordinal).Replace("+Output A", "-Output A", StringComparison.Ordinal));
+		Mo2Changes.Record(mo2, f.Data, Mo2Changes.Outside);
+		j.Steps = [Ran("texgen", StepState.Done, t2, 0)];
 		j.Steps[0].Output = "Old Output";
 		j.Save();
 		var elsewhere = LastRuns.Build(setup, mo2, Journal.All(Runner.RunsDir(f.Data)), f.Data).Single(s => s.Key == "texgen");
