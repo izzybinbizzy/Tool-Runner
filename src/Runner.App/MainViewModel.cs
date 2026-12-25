@@ -1394,7 +1394,7 @@ public sealed partial class MainViewModel : Observable
 				row.State = gone ? StepState.Stopped : rec?.State;
 				row.IsCurrent = !gone && rec?.State == StepState.Running;
 				row.Note = gone ? WindowWords.Word("did not finish") : rec?.Note ?? "";
-				row.Elapsed = !gone && rec?.Started is { } st ? Short(Times.Between(st, rec.Ended ?? DateTime.Now)) : "";
+				row.Elapsed = !gone && rec?.Started is { } st ? Short(rec.Took ?? Times.Between(st, DateTime.Now)) : "";
 			}
 		}
 		TailLog();

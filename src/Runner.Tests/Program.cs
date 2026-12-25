@@ -17398,6 +17398,17 @@ public static partial class Program
 			Check(Row("New outputs").Contains("Output A", StringComparison.Ordinal) && Row("New outputs").Contains("Output B", StringComparison.Ordinal), Row("New outputs"));
 			Check(Row("Next").StartsWith("Nothing left to do", StringComparison.Ordinal) && Row("Old outputs").Contains(j.BackupDir, StringComparison.Ordinal), Row("Next") + " / " + Row("Old outputs"));
 			Check(Row("Why") == "" && Row("What to do") == "", "nothing to explain after a run that finished");
+			// what took longest: steps of seconds are not named, and a night the PC slept through is no tool's work
+			j.Steps.Add(new StepRecord { Key = "synthesis", Name = "Synthesis", State = StepState.Done });
+			foreach (var (x, minutes, awake) in j.Steps.Zip([0.3, 0.5, 0.4, 0.9]).Select(z => (z.First, z.Second, (double?)null)).ToList()) {
+				(x.Started, x.Ended, x.AwakeSeconds) = (j.Started, j.Started.AddMinutes(minutes), awake);
+			}
+			s = RunSummary.Of(j);
+			Equal("", Row("Took longest"), "every step took seconds: no such line");
+			(j.Steps[0].Ended, j.Steps[0].AwakeSeconds) = (j.Started.AddHours(9), 300);
+			j.Steps[3].Ended = j.Started.AddMinutes(20);
+			s = RunSummary.Of(j);
+			Equal("Synthesis 20 min, Landscape Fixer 5 min", Row("Took longest"), "the PC slept in the first one");
 			// a run that was cut off says what to press
 			j.State = RunState.Running;
 			Check(RunSummary.Of(j) is { Kind: "bad", Title: "Did not finish" } cutOff && cutOff.Rows.Any(x => x.Label == "Next" && x.Text.Contains("Put the profile back", StringComparison.Ordinal)), "a run that was cut off");

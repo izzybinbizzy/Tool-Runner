@@ -211,7 +211,7 @@ public static class Engine
 		var all = new Dictionary<string, List<double>>();
 		foreach (var j in (a_runs ?? Runs()).Where(j => string.Equals(j.SetupFile, a_setupFile, StringComparison.OrdinalIgnoreCase)).Take(30)) {
 			foreach (var s in j.Steps.Where(s => s.State == StepState.Done && s.Started != null && s.Ended != null)) {
-				(all.TryGetValue(s.Key, out var l) ? l : all[s.Key] = []).Add(s.AwakeSeconds ?? Times.Between(s.Started!.Value, s.Ended!.Value).TotalSeconds);
+				(all.TryGetValue(s.Key, out var l) ? l : all[s.Key] = []).Add(s.Took!.Value.TotalSeconds);
 			}
 		}
 		return all.ToDictionary(p => p.Key, p => TimeSpan.FromSeconds(p.Value.Order().ElementAt(p.Value.Count / 2)));

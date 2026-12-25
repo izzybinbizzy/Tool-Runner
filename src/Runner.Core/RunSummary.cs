@@ -88,9 +88,10 @@ public sealed class RunSummary
 		if (a_j.Retire.Count > 0 && !a_j.Undone) {
 			s.Rows.Add(new Row("Kept off", string.Join(", ", a_j.Retire) + " - replaced by what this run made"));
 		}
-		var timed = done.Where(x => x.Started != null && x.Ended != null).OrderByDescending(x => Times.Between(x.Started!.Value, x.Ended!.Value)).Take(3).ToList();
-		if (done.Count >= 4) {
-			s.Rows.Add(new Row("Took longest", string.Join(", ", timed.Select(x => $"{x.Name} {Span(Times.Between(x.Started!.Value, x.Ended!.Value))}"))));
+		// (a step of seconds is not what took long: three times "less than a minute" told nobody anything)
+		var timed = done.Select(x => (x.Name, Took: x.Took ?? TimeSpan.Zero)).Where(x => x.Took.TotalMinutes >= 1).OrderByDescending(x => x.Took).Take(3).ToList();
+		if (done.Count >= 4 && timed.Count > 0) {
+			s.Rows.Add(new Row("Took longest", string.Join(", ", timed.Select(x => $"{x.Name} {Span(x.Took)}"))));
 		}
 		foreach (var n in a_j.Notes.Take(5)) {
 			s.Rows.Add(new Row("Note", n));
