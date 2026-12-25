@@ -357,6 +357,9 @@ public static partial class Program
 
 		public ToolStage(string a_image)
 		{
+			if (Procs.Pids(a_image).Count > 0) {
+				throw new NotNowException($"{a_image} is open on this PC, and a stand-in for it would be taken for that one");
+			}
 			_image = a_image;
 			Folder = Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))!, "Tool Runner test tool " + Guid.NewGuid().ToString("N"));
 			Directory.CreateDirectory(Folder);
@@ -431,11 +434,7 @@ public static partial class Program
 			if (_mo2 is { HasExited: false }) {
 				_mo2.Kill();
 			}
-			foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(_image))) {
-				using (p) {
-					p.Kill();
-				}
-			}
+			EndFrom(_image, Folder);
 		}
 
 		public void Dispose()
@@ -1285,12 +1284,7 @@ public static partial class Program
 				close.Wait(TimeSpan.FromSeconds(10));
 				Equal(ours ? "7" : "", File.Exists(answer) ? File.ReadAllText(answer) : "", ours ? "No, in the run's own" : "left alone in the player's");
 			} finally {
-				foreach (var p in Process.GetProcessesByName("nxmhandler")) {
-					using (p) {
-						p.Kill();
-						p.WaitForExit(5000);
-					}
-				}
+				EndFrom("nxmhandler.exe", f.Instance);
 				if (mo2 is { HasExited: false }) {
 					mo2.Kill();
 					mo2.WaitForExit(5000);

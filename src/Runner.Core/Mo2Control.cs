@@ -2281,7 +2281,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				continue;
 			}
 			if (!lost) {
-				return null;
+				// (one last look: on a PC that stood still for longer than the limit had left, it came in that very time)
+				return a_freshPid() is var late && late != 0 ? late : null;
 			}
 			_log.Warn("Mod Organizer lost the request (a second copy of it started while it was busy) - asking again once it is ready");
 		}

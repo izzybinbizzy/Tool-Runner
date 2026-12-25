@@ -12,7 +12,7 @@ namespace ToolRunner.Tests;
 //   Runner.Tests.exe [<filter>]
 public static partial class Program
 {
-	static int s_pass, s_fail;
+	static int s_pass, s_fail, s_notRun;
 	static readonly List<string> Failures = [];
 
 	public static int Main(string[] a_args)
@@ -211,12 +211,13 @@ public static partial class Program
 			}
 		}
 		Console.WriteLine();
-		if (s_pass + s_fail == 0) {
+		if (s_pass + s_fail + s_notRun == 0) {
 			// (a slip in the filter is no pass)
 			Console.WriteLine($"=== NO TEST has \"{filter}\" in its name ===");
 			return 1;
 		}
-		Console.WriteLine(s_fail == 0 ? $"=== ALL {s_pass} TESTS PASS ===" : $"=== {s_fail} FAILED, {s_pass} passed ===");
+		var notRun = s_notRun > 0 ? $", {s_notRun} NOT RUN" : "";
+		Console.WriteLine(s_fail == 0 && s_notRun == 0 ? $"=== ALL {s_pass} TESTS PASS ===" : $"=== {s_fail} FAILED, {s_pass} passed{notRun} ===");
 		return s_fail == 0 ? 0 : 1;
 	}
 
@@ -239,12 +240,31 @@ public static partial class Program
 				t.Invoke(null, null);
 				++s_pass;
 				Console.WriteLine($"PASS  {t.Name[2..]}  ({sw.ElapsedMilliseconds} ms)");
+			} catch (System.Reflection.TargetInvocationException e) when (e.InnerException is NotNowException) {
+				++s_notRun;
+				Console.WriteLine($"NOT RUN  {t.Name[2..]}: {e.InnerException.Message}");
 			} catch (System.Reflection.TargetInvocationException e) {
 				++s_fail;
 				var msg = e.InnerException?.Message ?? e.Message;
 				Failures.Add($"{t.Name[2..]}: {msg}");
 				Console.WriteLine($"FAIL  {t.Name[2..]}: {msg}");
 				Console.WriteLine(e.InnerException?.StackTrace?.Split('\n').FirstOrDefault()?.Trim());
+			}
+		}
+	}
+
+	// a test that cannot run beside what is open on this PC: said so, never counted as passed
+	sealed class NotNowException(string a_message) : Exception(a_message);
+
+	// ends the programs of this name that were started from a_folder, and no other: the player's own Skyrim or tool has the same name
+	static void EndFrom(string a_image, string a_folder)
+	{
+		foreach (var p in Procs.ByImage(a_image)) {
+			using (p) {
+				if (Procs.PathOf(p.Id) is { } at && Files.IsUnder(at, a_folder)) {
+					p.Kill();
+					p.WaitForExit(5000);
+				}
 			}
 		}
 	}

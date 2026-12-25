@@ -835,11 +835,7 @@ public static partial class Program
 						Thread.Sleep(1100);
 						File.WriteAllText(Path.Combine(saves, $"By hand {told.Count}.ess"), step);
 					}
-					foreach (var p in Procs.ByImage("SkyrimSE.exe")) {
-						using (p) {
-							p.Kill();
-						}
-					}
+					EndFrom("SkyrimSE.exe", stage.Folder);
 				}));
 			} finally {
 				Mo2Control.StandIn = null;

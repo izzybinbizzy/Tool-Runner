@@ -116,6 +116,11 @@ public static partial class Program
 
 	static int Live(string a_mo2, string a_program, string? a_pgPatcher = null, string? a_pandora = null, string? a_synthesis = null, string? a_rootBuilder = null, bool a_installed = false, string? a_easyLod = null, int a_big = 0, string? a_acmos = null, bool a_night = false, bool a_stage = false)
 	{
+		// (it ends every program of these names: never on a PC where the player has one open)
+		if (new[] { "ModOrganizer.exe", "SkyrimSE.exe" }.FirstOrDefault(n => Procs.Pids(n).Count > 0) is { } open) {
+			Console.WriteLine($"{open} is open on this PC - close it first");
+			return 1;
+		}
 		// Mod Organizer's program; its instance (settings, logs) and the folder of that one's mods, profiles and overwrite. All one
 		// place for a portable Mod Organizer. An installed one keeps the instance in the user's app data, and here its mods on a
 		// folder of their own (its base directory), as a player with a small system drive has them
