@@ -792,4 +792,72 @@ public static partial class Program
 			}
 		}
 	}
+
+	// what the player does when the run waits for them
+	sealed class Player(Action<string, string> a_do) : IGuide
+	{
+		public void Ask(string a_step, string a_text, CancellationToken a_ct) => a_do(a_step, a_text);
+	}
+
+	// The same run where the player does the part in the game (no DevBench in the profile): each time told what to do, their new save taken from there on.
+	// Done pressed with no save made ends the step with that, and nothing of the player's is touched
+	static void T_AWholeRunGuidedByHand()
+	{
+		using var stage = new ToolStage("SkyrimSE.exe");
+		using var f = new FakeMo2();
+		File.WriteAllText(Path.Combine(f.ProfileDir, "settings.ini"), "[General]\r\nLocalSaves=true\r\n");
+		var saves = Path.Combine(f.ProfileDir, "saves");
+		Directory.CreateDirectory(saves);
+		File.WriteAllText(Path.Combine(saves, "Save 1.ess"), "the player's");
+		File.SetLastWriteTimeUtc(Path.Combine(saves, "Save 1.ess"), DateTime.UtcNow.AddDays(-1));
+		File.WriteAllText(Path.Combine(f.Game, "skse64_loader.exe"), "");
+		JsonObject Step() => new() { ["launch_executable"] = "SkyrimSE" };
+		f.WriteSetup(("cleansave", Step()), ("texgen", new JsonObject { ["output_mod"] = "Output A" }), ("playsave", Step()));
+		stage.Listed(f, "SkyrimSE", "");
+		StepRegistry.Replace(new FakeStep("texgen", (ctx, s) => WriteOutput(ctx, "texgen", "Output A", "OutA.esp")));
+		var list = Path.Combine(f.ProfileDir, "modlist.txt");
+		var before = File.ReadAllText(list);
+		var told = new List<string>();
+		RunOutcome Go(int a_savesMade)
+		{
+			told.Clear();
+			GamePlan(stage, f, "nothing", "nothing", "nothing");
+			Mo2Control.StandIn = stage.Hand(f);
+			try {
+				return Runner.Run(new RunRequest(f.SetupFile, f.Data), _ => new Player((step, text) => {
+					told.Add($"{step}: {text}");
+					for (var i = 0; i < 100 && Procs.Pids("SkyrimSE.exe").Count == 0; ++i) {
+						Thread.Sleep(100);
+					}
+					Check(Procs.Pids("SkyrimSE.exe").Count == 1, "the game is up as the player is asked");
+					if (told.Count <= a_savesMade) {
+						Thread.Sleep(1100);
+						File.WriteAllText(Path.Combine(saves, $"By hand {told.Count}.ess"), step);
+					}
+					foreach (var p in Procs.ByImage("SkyrimSE.exe")) {
+						using (p) {
+							p.Kill();
+						}
+					}
+				}));
+			} finally {
+				Mo2Control.StandIn = null;
+				stage.EndAll();
+			}
+		}
+		var done = Go(3);
+		var log = File.ReadAllText(Path.Combine(done.Folder!, "log.txt"));
+		Check(done.State == RunState.Finished, done.Verdict + "\n" + log);
+		Check(told.Count == 3 && told[0].Contains("coc QASmoke", StringComparison.Ordinal) && told[1].Contains("\"By hand 1\"", StringComparison.Ordinal) && told[2].Contains("\"By hand 2\"", StringComparison.Ordinal) &&
+			told.All(t => t.EndsWith("Then quit the game and press Done.", StringComparison.Ordinal)), "each time what to do, from the save made before: " + string.Join("\n", told));
+		Equal(before, File.ReadAllText(list), "the mod list as it was");
+		Equal("the player's", File.ReadAllText(Path.Combine(saves, "Save 1.ess")), "their own save as it was");
+		// Done, and no save
+		foreach (var made in Directory.GetFiles(saves, "By hand*")) {
+			File.Delete(made);
+		}
+		var none = Go(1);
+		Check(none.State == RunState.Failed && none.Verdict.Contains("no new save was made", StringComparison.Ordinal) && RunnerErrors.Find(none.Verdict) != null, "told: " + none.Verdict);
+		Equal(before, File.ReadAllText(list), "and the mod list as it was");
+	}
 }
