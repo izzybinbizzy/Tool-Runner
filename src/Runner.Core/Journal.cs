@@ -43,6 +43,8 @@ public sealed class StepRecord
 // a step a run left alone because its old output is used: the step, its name, and the mod that holds that output
 public sealed class OldUse
 {
+	// it was off (or in no list) before this run: on now, it is something an undo takes back, also when the run built nothing
+	public bool WasOff { get; set; }
 	public string Step { get; set; } = "";
 	public string Name { get; set; } = "";
 	public string Mod { get; set; } = "";

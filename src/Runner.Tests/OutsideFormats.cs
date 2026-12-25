@@ -619,6 +619,8 @@ public static partial class Program
 				.Concat(Directory.GetFiles(f.Mods, "*", SearchOption.AllDirectories).Where(x => !x.EndsWith("meta.ini", StringComparison.OrdinalIgnoreCase)))
 				.ToDictionary(x => Path.GetRelativePath(f.Instance, x), x => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(x))));
 			var all0 = Everything();
+			string Lists() => string.Join(" / ", new[] { "modlist.txt", "plugins.txt", "loadorder.txt" }.Select(n => string.Join(" ", File.ReadAllLines(Path.Combine(f.ProfileDir, n)).Skip(1))));
+			var lists0 = Lists();
 			var went = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 			var failed = setup.EnabledSteps.Any(s => s.Key == fails);
 			Equal(failed ? RunState.Failed : RunState.Finished, went.State, $"seed {seed}: {went.Verdict}");
@@ -638,7 +640,7 @@ public static partial class Program
 			// (its first tool failed: nothing to undo, and all as it was already)
 			Check(back.State == RunState.Restored || failed && back.Verdict == "this run built nothing to undo", $"seed {seed}: undone: {back.Verdict}");
 			var all1 = Everything();
-			Equal("", string.Join(", ", all0.Keys.Union(all1.Keys).Where(k => all0.GetValueOrDefault(k) != all1.GetValueOrDefault(k))), $"seed {seed}: undone, every list and file as before the run");
+			Equal("", string.Join(", ", all0.Keys.Union(all1.Keys).Where(k => all0.GetValueOrDefault(k) != all1.GetValueOrDefault(k))), $"seed {seed}: undone ({back.Verdict}), every list and file as before the run: {lists0} | now {Lists()} | the run: {went.Verdict}");
 			++runs;
 			kept += uses;
 			broke += failed ? 1 : 0;

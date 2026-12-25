@@ -891,7 +891,8 @@ public static class Runner
 			var use = a_ctx.Journal.UsedOld.FirstOrDefault(u => u.Step == a_due[i].Key);
 			if (use == null) {
 				// (Listed: the run gives this mod its line - said once, for the first step that uses it)
-				use = new OldUse { Step = a_due[i].Key, Name = StepCatalog.Name(a_due[i].Key), Mod = mods[i], Listed = !st.ContainsKey(mods[i]) && named.Add(mods[i]) };
+				use = new OldUse { Step = a_due[i].Key, Name = StepCatalog.Name(a_due[i].Key), Mod = mods[i], Listed = !st.ContainsKey(mods[i]) && named.Add(mods[i]),
+					WasOff = !a_before.TryGetValue(mods[i], out var found) || found != '+' };
 				a_ctx.Journal.UsedOld.Add(use);
 			}
 			uses.Add(use);
