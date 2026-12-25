@@ -12,7 +12,6 @@
     <local:StateToBrush x:Key="StateBrush"/>
     <local:InvertBool x:Key="Not"/>
     <local:ZeroToVisibility x:Key="ZeroVis"/>
-    <BooleanToVisibilityConverter x:Key="BoolVis"/>
     <local:HideWhenTrue x:Key="HideWhen"/>
     <local:AboveZero x:Key="AnyOf"/>
     <local:KindToRing x:Key="RingBrush"/>
@@ -175,7 +174,7 @@
               <Setter Property="AutomationProperties.HelpText" Value="{Binding About}"/>
               <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
               <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-              <Setter Property="Visibility" Value="{Binding Listed, Converter={StaticResource BoolVis}}"/>
+              <Setter Property="Visibility" Value="{Binding Listed, Converter={StaticResource Vis}}"/>
               <Setter Property="Template">
                 <Setter.Value>
                   <ControlTemplate TargetType="ListBoxItem">
