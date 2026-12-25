@@ -264,7 +264,9 @@ public static class NewSetupDialog
 					note.Text = "";
 					return;
 				}
-				foreach (var r in rows) {
+				// (what was found and is not in the list yet stands first, under the button that adds it: below a dozen tools that are not on this PC
+				// both were out of sight, and the setup was made without them)
+				foreach (var r in rows.OrderBy(r => r.State switch { ToolFinder.Found.NotListed => 0, ToolFinder.Found.Listed => 1, _ => 2 })) {
 					var line = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
 					if (r.State == ToolFinder.Found.Missing) {
 						var page = new Button { Content = "Mod Page", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(8, 0, 0, 0), ToolTip = r.Tool.Page };
@@ -316,7 +318,7 @@ public static class NewSetupDialog
 							create.IsEnabled = import.IsEnabled = true;
 						}
 					};
-					toolRows.Children.Add(add);
+					toolRows.Children.Insert(0, add);
 				}
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) {
 				note.Text = e.Message;

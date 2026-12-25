@@ -363,7 +363,7 @@ def scene_setup(t, p):
 	t.zoom(d, fill=.9)
 	t.rest(.5)
 	t.pop("My profile is there already. The name too.", profile, "2 of 5", kind="good", dur=3.2, lead=2.4)
-	tools = find("^find the tools", root=d)
+	tools = find("^find the tools", root=d, good=lambda c: c.IsEnabled)
 	t.pop("Now it looks for my modding tools.", tools, "3 of 5", dur=3.2, lead=1.4)
 	t.click(tools)
 	t.note("mark", name="looking")
@@ -386,6 +386,230 @@ def scene_setup(t, p):
 	t.pop("My tools, already in the right order.", steps, None, kind="good", dur=4, lead=1.2)
 	t.move(steps)
 	t.rest(3)
+
+
+ANY = ("ButtonControl", "RadioButtonControl", "CheckBoxControl", "TabItemControl", "ListItemControl", "TextControl", "ListControl")
+
+
+# waited for, off the hand's clock: what was done meanwhile is cut out (or run quicker) in the cut
+def until(so, seconds, mark, t):
+	t.note("mark", name=mark)
+	end = time.time() + seconds
+	while time.time() < end:
+		if so():
+			t.note("mark", name=mark + " over")
+			return True
+		time.sleep(.5)
+	print("never:", mark)
+	return False
+
+
+# what the program says at the moment, all of it
+def words(p):
+	return " | ".join(c.Name for c, _ in ua.WalkControl(p, maxDepth=18) if c.ControlTypeName in ("TextControl", "ListItemControl") and c.Name and not c.IsOffscreen)
+
+
+# chapter 5
+def scene_look(t, p):
+	t.note("chapter", name="5  A look around")
+	t.zoom(p, .1, fill=.97)
+	t.rest(.8)
+	run = find("^run$", root=p)
+	x, y, w, h = rect(run)
+	t.pop("On the left: run, tools, history and settings.", [x, y, w, h * 4], None, dur=3.8, lead=1.2)
+	t.move(run)
+	t.rest(.4)
+	t.move([x, y + int(h * 3.3), w, h // 2])
+	t.rest(1)
+	steps = find("steps", ("ListControl",), p)
+	switch = find("", ("CheckBoxControl",), steps, good=lambda c: rect(c)[1] > rect(steps)[1] + 50)
+	t.pop("These are my tools. The switch turns one off and on.", switch, None, dur=4.6, lead=1.7)
+	t.click(switch)
+	t.rest(1.3)
+	t.click(switch)
+	t.rest(1)
+	start = find("^start$", root=p)
+	t.pop("START runs them all, one after the other.", start, None, dur=3.4, lead=1)
+	t.move(start)
+	t.rest(1.8)
+	log = find("^log$", ANY, p)
+	t.pop("Down here is what it's doing, and what it will do.", log, None, dur=3.8, lead=1.3)
+	t.click(log)
+	t.rest(1)
+	t.click(find("^plan$", ANY, p))
+	t.rest(2)
+
+
+# chapter 6
+def scene_check(t, p):
+	t.note("chapter", name="6  Check first")
+	t.zoom(p, .1, fill=.97)
+	t.rest(.8)
+	check = find("^check$", root=p)
+	t.pop("Before I run anything, I press Check.", check, None, dur=3.2, lead=1.5)
+	t.click(check)
+	until(lambda: "would stop the run" in words(p) or "Ready -" in words(p), 90, "checking", t)
+	t.rest(.8)
+	found = find(".*pgpatcher", ("ListItemControl", "TextControl"), p, good=lambda c: rect(c)[0] > rect(p)[0] + 400)
+	t.zoom(found, most=1.7, fill=.8)
+	t.pop("It found something. It says what's wrong, and what to do.", found, None, dur=5, lead=1.5)
+	t.move(found)
+	t.rest(4)
+	t.zoom(p, fill=.97)
+	t.rest(.6)
+
+
+# chapter 7
+def scene_tools(t, p):
+	t.note("chapter", name="7  Setting up the tools")
+	t.zoom(p, .1, fill=.97)
+	t.rest(.5)
+	rail = find("^tools$", root=p)
+	t.pop("So I set that tool up. Tools, on the left.", rail, None, dur=3.2, lead=1.4)
+	t.click(rail)
+	d = find("^set up the tools$", ("WindowControl",))
+	t.rest(1)
+	t.zoom(d, fill=.9)
+	go = find("^set it up: pgpatcher", root=d)
+	t.pop("Each tool opens once, so I can pick my settings.", go, None, dur=3.8, lead=1.6)
+	t.click(go)
+	opened = lambda: next((w for w in ua.GetRootControl().GetChildren() if re.search("PGPatcher.*Launcher", w.Name or "")), None)
+	until(opened, 180, "tool opening", t)
+	w = opened()
+	t.rest(1.5)
+	t.zoom(w, fill=.92)
+	t.rest(.5)
+	option = find("^parallax", ("CheckBoxControl",), w)
+	t.pop("This is PGPatcher's own window. I pick what I want.", option, None, dur=4, lead=1.8)
+	for name in ("^parallax", "^complex material"):
+		c = find(name, ("CheckBoxControl",), w)
+		if c.GetTogglePattern().ToggleState == 0:
+			t.click(c)
+			t.rest(.7)
+	save = find("^save config", root=w)
+	t.pop("Save, and close it.", save, None, dur=3, lead=1.2)
+	t.click(save)
+	t.rest(1)
+	picture("pgpatcher")
+	names(w, 8)
+	t.click(find("^(cancel|close)$", root=w, good=lambda c: rect(c)[1] > rect(w)[1] + 60))
+	until(lambda: "every run uses those settings" in words(d) or not opened() and "is open" not in words(d) and "opening" not in words(d), 90, "tool closing", t)
+	t.zoom(d, fill=.9)
+	t.rest(.8)
+	t.pop("Done. Every run uses these settings from now on.", find("pgpatcher$", ("TextControl",), d), None, kind="good", dur=3.8, lead=3)
+	t.click(find("^close$", root=d, good=lambda c: rect(c)[1] > rect(d)[1] + 100))
+	t.zoom(p, fill=.97)
+	t.rest(.8)
+	check = find("^check$", root=p)
+	t.pop("And Check once more.", check, None, dur=2.6, lead=1.1)
+	t.click(check)
+	until(lambda: "would stop the run" in words(p) or "Ready -" in words(p), 90, "checking", t)
+	print("after the tool:", words(p)[-600:])
+	t.rest(.5)
+	t.pop("All good now.", check, None, kind="good", dur=2.8, lead=2.6)
+
+
+# chapter 8
+def scene_run(t, p):
+	t.note("chapter", name="8  The first run")
+	t.zoom(p, .1, fill=.97)
+	t.rest(.6)
+	dry = find("^dry run$", root=p)
+	t.pop("A dry run is a rehearsal. Nothing gets changed.", dry, None, dur=3.6, lead=1.7)
+	t.click(dry)
+	until(lambda: next((1 for c, _ in ua.WalkControl(p, maxDepth=4) if c.ControlTypeName == "WindowControl"), None), 90, "rehearsing", t)
+	d = find("", ("WindowControl",), good=lambda c: re.match("what|dry", c.Name or "", re.I))
+	t.zoom(d, fill=.9)
+	t.pop("It shows me everything a real run would do.", None, None, dur=3.6, lead=3)
+	picture("dry run")
+	t.click(find("^(close|ok)$", root=d, good=lambda c: rect(c)[1] > rect(d)[1] + 100))
+	t.zoom(p, fill=.97)
+	t.rest(.8)
+	start = find("^start$", root=p)
+	t.pop("Now for real. START.", start, None, dur=2.8, lead=1.3)
+	t.click(start)
+	yes = "^(start the run|continue to the run|allow.*|go on.*|yes.*|start.*)$"
+	for _ in range(4):
+		try:
+			b = find(yes, root=p, seconds=25, good=lambda c: (c.GetTopLevelControl() or c).NativeWindowHandle != p.NativeWindowHandle or any(a.ControlTypeName == "WindowControl" and a.NativeWindowHandle != p.NativeWindowHandle for a in above(c)))
+		except LookupError:
+			break
+		box = next(a for a in above(b) if a.ControlTypeName == "WindowControl")
+		print("box:", box.Name, "|", b.Name)
+		picture("box " + re.sub("[^a-z ]", "", (box.Name or "").lower()))
+		t.zoom(box, fill=.9)
+		if re.match("start the run", b.Name, re.I):
+			t.pop("First the whole plan. Then I start it.", b, None, dur=3.4, lead=2)
+		t.rest(.5)
+		last = re.match("start the run", b.Name, re.I)
+		t.click(b)
+		t.rest(.6)
+		if last:
+			break
+	t.zoom(p, fill=.97)
+	t.pop("Now it's on its own. Time for a coffee.", None, None, dur=4, lead=4)
+	t.move([rect(p)[0] + 760, rect(p)[1] + 690, 60, 40])
+	until(lambda: re.search(r"Finished in|Stopped by a problem|Stopped after", words(p)), 900, "running", t)
+	t.rest(1)
+	picture("finished")
+	print("the run:", words(p)[:900])
+	t.pop("Done! Every tool ran, and the new files are on in Mod Organizer.", None, None, kind="good", dur=4.4, lead=4)
+
+
+def above(c):
+	while (c := c.GetParentControl()) is not None:
+		yield c
+
+
+# chapter 9: a tool that ends in the middle (ended by hand, here), and on from it
+def scene_problem(t, p):
+	t.note("chapter", name="9  When something goes wrong")
+	t.zoom(p, .1, fill=.97)
+	t.rest(.6)
+	t.pop("Sometimes a tool crashes. I end one myself to show it.", None, None, dur=4, lead=2.4)
+	t.click(find("^start$", root=p))
+	b = find("^start the run$", root=p, seconds=40)
+	t.rest(.8)
+	t.click(b)
+	alive = lambda: "PGPatcher.exe" in subprocess.run(["tasklist"], capture_output=True, text=True, check=False).stdout
+	until(alive, 400, "until PGPatcher", t)
+	time.sleep(2)
+	subprocess.run(["taskkill", "/f", "/im", "PGPatcher.exe"], check=False)
+	until(lambda: re.search(r"Finished in|Stopped by a problem|Stopped after", words(p)), 400, "stopping", t)
+	t.rest(1)
+	picture("stopped")
+	print("the stop:", words(p)[:900])
+	t.pop("No drama. It says why, and what to do. My mod list is back as it was.", None, None, dur=5, lead=4)
+	again = find("^run again from", root=p)
+	t.pop("This carries on from there. What's finished isn't run twice.", again, None, dur=4.2, lead=2)
+	t.click(again)
+	b = find("^start the run$", root=p, seconds=40)
+	t.rest(.8)
+	t.click(b)
+	until(lambda: re.search(r"Finished in|Stopped by a problem|Stopped after", words(p)), 900, "running again", t)
+	t.rest(1)
+	t.pop("And it's done.", None, None, kind="good", dur=2.6, lead=2.6)
+
+
+# chapter 10
+def scene_undo(t, p):
+	t.note("chapter", name="10  Undo, and a few extras")
+	t.zoom(p, .1, fill=.97)
+	t.rest(.5)
+	rail = find("^history$", root=p)
+	t.pop("Don't like the result? History.", rail, None, dur=3, lead=1.3)
+	t.click(rail)
+	undo = find("^undo this run", seconds=30)
+	t.rest(1)
+	t.pop("Undo puts everything back the way it was.", undo, None, dur=3.6, lead=1.7)
+	t.click(undo)
+	b = find("^undo", seconds=40, good=lambda c: any(a.ControlTypeName == "WindowControl" and re.match("undo", a.Name or "", re.I) for a in above(c)))
+	t.rest(1)
+	t.click(b)
+	until(lambda: "undone" in words(p).lower() or "as it was" in words(p).lower(), 200, "undoing", t)
+	t.rest(1)
+	picture("undone")
+	t.pop("Everything's back.", None, None, kind="good", dur=2.8, lead=2.8)
 
 
 def zip_ready():
@@ -421,7 +645,9 @@ def main():
 	u.SendMessageW(view, 0x111, 0x7402, 0)
 	if sys.argv[3:] == ["setup"]:
 		subprocess.Popen([TOOL_RUNNER], cwd=os.path.dirname(TOOL_RUNNER))
-		take("setup", scene_setup, app())
+		p = app()
+		for name, part in (("setup", scene_setup), ("look", scene_look), ("check", scene_check), ("tools", scene_tools), ("run", scene_run), ("problem", scene_problem), ("undo", scene_undo)):
+			take(name, part, p)
 		return
 	zip_ready()
 	page = open_page()

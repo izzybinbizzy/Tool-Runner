@@ -264,6 +264,15 @@ public static partial class Program
 		a_w.Is(Walker.Until(() => Walker.Words(box).Contains("tool(s) not found", StringComparison.Ordinal)), "the tools are looked for: " + Walker.Words(box));
 		var add = Walker.All<Button>(box).SingleOrDefault(b => Walker.On(() => SaidName(b)).StartsWith("Add the ", StringComparison.Ordinal));
 		a_w.Is(add != null, "found tools can be added: " + Walker.Words(box));
+		// (and be seen without turning the wheel: the button in sight, the found ones right below it)
+		a_w.Is(add != null && Walker.On(() => {
+			for (DependencyObject? up = add; up != null; up = System.Windows.Media.VisualTreeHelper.GetParent(up)) {
+				if (up is ScrollViewer { ActualHeight: < 260 } view) {
+					return add.TransformToAncestor(view).Transform(new Point(0, add.ActualHeight)).Y <= view.ActualHeight && view.VerticalOffset == 0;
+				}
+			}
+			return false;
+		}), "the button that adds them is in sight");
 		if (add != null) {
 			a_w.Press(add);
 			a_w.Is(Walker.Until(() => Walker.Words(box).Contains("Added to Mod Organizer's list:", StringComparison.Ordinal)), "added: " + Walker.Words(box));
