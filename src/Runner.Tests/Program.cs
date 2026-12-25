@@ -7526,7 +7526,11 @@ public static partial class Program
 			Console.WriteLine("the run's record names a Mod Organizer that is not this test's");
 			return 3;
 		}
-		File.WriteAllText(Path.Combine(Path.GetDirectoryName(a_data)!, a_what + " begins"), "");
+		// (several at once write it in a race: one that finds it held has no need to)
+		try {
+			File.WriteAllText(Path.Combine(Path.GetDirectoryName(a_data)!, a_what + " begins"), "");
+		} catch (IOException) {
+		}
 		var outcome = j == null ? Runner.Run(new RunRequest(a_setup, a_data)) : a_what == "undo" ? Runner.Undo(j) : Runner.Restore(j);
 		Console.WriteLine($"{outcome.State}|{outcome.Verdict}");
 		var state = outcome.State;
