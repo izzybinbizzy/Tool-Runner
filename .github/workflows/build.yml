@@ -9,9 +9,23 @@ on:
   pull_request:
     paths-ignore: ["**/*.md"]
   workflow_dispatch:
+    inputs:
+      live:
+        description: Also run the finished program against the real Mod Organizer, PGPatcher, Pandora, Synthesis, Root Builder and EasyLod (downloads them)
+        type: boolean
+        default: false
+      only:
+        description: One part of the live checks alone, for work on it (tools, synthesis, rootbuilder, easylod, acmos, night, installed, thousands, window, video, video-setup, video-run or video-extras)
+        type: string
+        default: ""
+      pictures:
+        description: Print pictures of the window into the log, as text (base64), to look at it on both looks of Windows
+        type: boolean
+        default: false
 
 concurrency:
-  group: build-${{ github.ref }}
+  # (one part asked for alone does not end a full round, nor the other way round)
+  group: build-${{ github.ref }}-${{ inputs.only }}
   cancel-in-progress: true
 
 permissions:
@@ -19,7 +33,16 @@ permissions:
 
 jobs:
   windows:
-    runs-on: windows-2022
+    if: ${{ !inputs.only }}
+    # the two looks the program runs under and reads off its tools' windows: 2022 draws them as Windows 10 does, 2025 as Windows 11
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        # (a third of the offline tests each: all of them one after another take half an hour)
+        part: [1, 2, 3]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
       # each action by the commit of its release, so a moved tag cannot change what runs here (Dependabot keeps them current)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,10 +52,327 @@ jobs:
       - name: Build
         run: dotnet build "src/Tool Runner.slnx" -c Release -nologo
       - name: Offline tests
-        run: dotnet run --project src/Runner.Tests -c Release --no-build
+        run: dotnet run --project src/Runner.Tests -c Release --no-build -- -part ${{ matrix.part }}/3
+      - name: Companion tests
+        if: matrix.part == 1
+        run: python -B src/AddOn.Tests/test_plugin.py
       - name: Single-file exe
+        if: matrix.part == 1
         shell: pwsh
         run: |
           dotnet publish src/Runner.App -c Release -nologo -o publish
           $exe = Get-Item "publish/Tool Runner.exe"
           "### Tool Runner.exe: $([math]::Round($exe.Length / 1KB)) KB" >> $env:GITHUB_STEP_SUMMARY
+
+  # on request: the same tests on the .NET after the one the program is made for, which it takes where its own is not installed
+  newer:
+    if: ${{ inputs.live }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      DOTNET_ROLL_FORWARD: LatestMajor
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Build
+        run: dotnet build "src/Tool Runner.slnx" -c Release -nologo
+      - name: Offline tests on it
+        run: dotnet run --project src/Runner.Tests -c Release --no-build -- -part ${{ matrix.part }}/3
+      - name: The window walked through on it
+        if: matrix.part == 3 && !cancelled()
+        run: dotnet run --project src/Runner.Tests -c Release --no-build -- -walk
+
+  # Linux: the starter against made-up homes, the download for Linux built and started under Wine; on request every offline test there too
+  linux:
+    if: ${{ !inputs.only }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.live && '[1, 2, 3]' || '[1]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      EnableWindowsTargeting: true
+      WINEDEBUG: -all
+      WINEDLLOVERRIDES: winemenubuilder.exe=d;mshtml=
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Starter
+        if: matrix.part == 1
+        run: bash src/Linux.Tests/test_starter.sh
+      - name: Download for Linux
+        run: |
+          dotnet publish src/Runner.App -c Release -nologo -p:ForLinux=true -o publish
+          test -x publish/tool-runner.sh
+          echo "### Tool Runner.exe for Linux: $(($(stat -c %s 'publish/Tool Runner.exe') / 1024)) KB" >> "$GITHUB_STEP_SUMMARY"
+      - name: Wine
+        run: |
+          sudo apt-get update -q
+          # (with fonts, one named Arial among them: .NET's windows draw a letter no other font has in that one, and end the program at
+          # once where there is none. Proton brings one, plain Wine does not. Courier New is the one a test draws the log in)
+          sudo apt-get install -qy --no-install-recommends wine wine64 xvfb openbox fonts-wine fonts-liberation fonts-wqy-microhei fonts-nanum python3-fonttools
+          mkdir -p ~/.fonts
+          python3 - <<'PY'
+          import os
+          from fontTools.ttLib import TTFont
+          for name, file in (("Arial", "LiberationSans"), ("Courier New", "LiberationMono")):
+              for style in ("Regular", "Bold"):
+                  font = TTFont(f"/usr/share/fonts/truetype/liberation/{file}-{style}.ttf")
+                  for n in font["name"].names:
+                      if n.nameID in (1, 4, 6, 16):
+                          n.string = name if n.nameID in (1, 16) or style == "Regular" else f"{name} Bold"
+                  font.save(os.path.expanduser(f"~/.fonts/{file}-as-{style}.ttf"))
+          PY
+          wine --version
+      - name: The download starts there
+        # (it makes the prefix the tests run in: every part does)
+        run: |
+          export WINEPREFIX="$RUNNER_TEMP/prefix" DISPLAY=:9
+          Xvfb :9 -screen 0 1920x1200x24 &
+          # (mscoree off here alone, against Wine's question about Mono: an unpacked .NET program does not start without it)
+          WINEDLLOVERRIDES="$WINEDLLOVERRIDES;mscoree=" wine wineboot -i
+          TOOL_RUNNER_PREFIX="$WINEPREFIX" TOOL_RUNNER_WINE="$(command -v wine)" bash publish/tool-runner.sh catalog --json > catalog.json
+          python3 -c "import json; print(len(json.load(open('catalog.json', encoding='utf-8-sig'))), 'entries')"
+      - name: Offline tests under Wine
+        if: inputs.live
+        run: |
+          export WINEPREFIX="$RUNNER_TEMP/prefix"
+          dotnet publish src/Runner.Tests -c Release -nologo -r win-x64 --self-contained true -p:PublishSingleFile=false -o tests
+          cd tests
+          xvfb-run -a -s "-screen 0 1920x1200x24" wine Runner.Tests.exe -part ${{ matrix.part }}/3
+      - name: Every window looked over there, with the fonts a Linux has
+        if: inputs.live && matrix.part == 2 && !cancelled()
+        run: |
+          export WINEPREFIX="$RUNNER_TEMP/prefix"
+          cd tests
+          for look in "" "--language Deutsch --text 1.5" "--language 日本語 --text 1.5"; do
+            echo "--- $look"
+            xvfb-run -a -s "-screen 0 1920x1200x24" wine Runner.Tests.exe --snapshot 'Z:\tmp\look' $look
+          done
+      # (with a window manager, as every Linux desktop has one: without, Wine waits two seconds for each window that closes)
+      - name: The window walked through under Wine
+        if: inputs.live && matrix.part == 3 && !cancelled()
+        run: |
+          export WINEPREFIX="$RUNNER_TEMP/prefix"
+          cp -al tests walk
+          rm -rf "walk/Tool Runner Data"
+          cd walk
+          xvfb-run -a -s "-screen 0 1920x1200x24" sh -c 'openbox & sleep 1; wine Runner.Tests.exe -walk'
+
+  # On request: the finished program against the real Mod Organizer, PGPatcher and Pandora ("tools"), Synthesis, Root Builder and EasyLod each on its
+  # own, and an instance of an installed Mod Organizer, with a made-up game and mods (Runner.Tests/Live.cs); "window" is the program's own window
+  # walked through (Runner.Tests/Walk.cs)
+  live:
+    if: ${{ inputs.live || (inputs.only && !startsWith(inputs.only, 'video')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        part: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["tools", "synthesis", "rootbuilder", "easylod", "acmos", "night", "installed", "thousands", "window"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: |
+          dotnet build "src/Tool Runner.slnx" -c Release -nologo
+          dotnet publish src/Runner.App -c Release -nologo -o publish
+      # each by the version and the content this test was written with
+      - name: The real programs
+        shell: pwsh
+        run: |
+          $live = Join-Path (Split-Path $env:GITHUB_WORKSPACE) live
+          foreach ($tool in @(
+            @('all', 'MO2', 'https://github.com/ModOrganizer2/modorganizer/releases/download/v2.5.2/Mod.Organizer-2.5.2.7z', 'E6376EFD87FD5DDD95AEE959405E8F067AFA526EA6C2C0C5AA03C5108BF4A815'),
+            @('tools', 'PG', 'https://github.com/hakasapl/PGPatcher/releases/download/2.6.0/PGPatcher-2.6.0.zip', '8A9D964DB4B2358ADB4506E51367D71C9AB760AEDE6A37F64AAB20CDBAEA8ED3'),
+            @('tools', 'Pandora', 'https://github.com/Monitor221hz/Pandora-Behaviour-Engine-Plus/releases/download/v5.0.0-beta/Pandora_Behaviour_Engine_v5.0.0-beta.zip', '44E295FF246AE1F8F61918828A1114C0A477CCD926CFDD0D5CA10C1AB15B91E3'),
+            @('synthesis', 'Synthesis', 'https://github.com/Mutagen-Modding/Synthesis/releases/download/0.37.1/Synthesis.zip', '2560C458659E7C3B0A004A1EB53F02EFF62DF0D289FE931F9D043F58B18CEBEE'),
+            @('rootbuilder', 'RB', 'https://github.com/Kezyma/ModOrganizer-Plugins/releases/download/rootbuilder/rootbuilder.5.1.1.zip', '902F1EDF7CCAE8FA625D4EA50B8FD36A0540CDA121AD584989E4B1ED977046B1'),
+            @('easylod', 'EasyLod', 'https://github.com/YoucefNabil/lodlite/releases/download/v0.7.2-alpha/EasyLod-lodlite-MO2-Plugin-0.7.2-alpha.zip', '47ED9121CE733E765716EDE7E682501B14D3DEE3F396DFFAA30FCC8A5FEE5FB4'))) {
+            $part, $name, $from, $hash = $tool
+            # (a whole night's run has them all but one)
+            if ($part -notin 'all', '${{ matrix.part }}' -and !('${{ matrix.part }}' -eq 'night' -and $part -ne 'rootbuilder')) { continue }
+            curl.exe -sSLf --retry 3 -o "$name.archive" $from
+            if ((Get-FileHash "$name.archive").Hash -ne $hash) { throw "not the $name this test knows" }
+            7z x "$name.archive" "-o$live\$name" -y | Select-Object -Last 1
+          }
+          Copy-Item publish "$live\Tool Runner" -Recurse
+      # ACMOS Road Generator is out on Nexus alone, its source on GitHub: made from that, as its author makes it
+      - name: The real ACMOS
+        if: matrix.part == 'acmos'
+        shell: pwsh
+        run: |
+          $live = Join-Path (Split-Path $env:GITHUB_WORKSPACE) live
+          git init -q acmos
+          git -C acmos fetch -q --depth 1 https://github.com/DoubleYouC/ACMOS-Road-Generator be94bbac03e58db7788577f19c84eb34954d928e
+          git -C acmos checkout -q FETCH_HEAD
+          python -m pip install --quiet pyinstaller==6.22.3 pillow
+          Push-Location acmos
+          python -m PyInstaller --onefile --windowed --log-level WARN --icon Icon.ico --name "ACMOS Road Generator" ACMOS.pyw
+          Pop-Location
+          if (!(Test-Path "acmos\dist\ACMOS Road Generator.exe")) { throw "ACMOS was not made" }
+          New-Item -ItemType Directory "$live\ACMOS\texconv" -Force | Out-Null
+          Copy-Item "acmos\dist\ACMOS Road Generator.exe", acmos\translate.json, acmos\Icon.gif, acmos\white.png "$live\ACMOS"
+          Copy-Item acmos\roads "$live\ACMOS" -Recurse
+          curl.exe -sSLf --retry 3 -o "$live\ACMOS\texconv\texconv.exe" https://github.com/microsoft/DirectXTex/releases/download/oct2025/texconv.exe
+          if ((Get-FileHash "$live\ACMOS\texconv\texconv.exe").Hash -ne '2CB5703C8EC81A8135BFE40EF63912C172862838F5345062515C93C3744A9F46') { throw "not the texconv this test knows" }
+      - name: The finished program against them
+        shell: pwsh
+        run: |
+          $live = Join-Path (Split-Path $env:GITHUB_WORKSPACE) live
+          if ('${{ matrix.part }}' -eq 'synthesis') {
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -livesynthesis "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\Synthesis"
+          } elseif ('${{ matrix.part }}' -eq 'installed') {
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -liveinstalled "$live\MO2" "$live\Tool Runner\Tool Runner.exe"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            # and its companion with the Qt that Mod Organizer brings
+            python -m pip install --quiet PyQt6==6.7.1 PyQt6-Qt6==6.7.3
+            python -B src/AddOn.Tests/test_with_qt.py "$live\Tool Runner\Tool Runner.exe"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            # and every window looked over: names for a screen reader, contrast, texts cut off
+            $wrong = 0
+            foreach ($look in @(@(), @('--language', 'Deutsch', '--text', '1.5'), @('--language', '日本語', '--text', '1.5'), @('--language', 'Українська', '--text', '1.5'), @('--theme', 'Slate'), @('--theme', 'Midnight'))) {
+              "--- $look"
+              dotnet run --project src/Runner.Tests -c Release --no-build -- --snapshot "$live\look" @look
+              $wrong += $LASTEXITCODE
+            }
+            exit $wrong
+          } elseif ('${{ matrix.part }}' -eq 'thousands') {
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -livebig "$live\MO2" "$live\Tool Runner\Tool Runner.exe"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            # and five minutes of damaged files, other ones each time (the seed is told)
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -fuzz 300
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            # and six programs at one setup in one moment, and four that open every file just written, as an antivirus does
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -race 25 6
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -chaos 20 200
+          } elseif ('${{ matrix.part }}' -eq 'window') {
+            # the window itself, pressed and typed in by the names on it, every setting among them
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -walk
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            # and the two buttons that end the program: each starts with no data yet
+            foreach ($last in 'removes', 'moves') {
+              Remove-Item 'src/Runner.Tests/bin/Release/*/Tool Runner Data' -Recurse -Force -ErrorAction Ignore
+              dotnet run --project src/Runner.Tests -c Release --no-build -- -walk $last
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
+          } elseif ('${{ matrix.part }}' -eq 'easylod') {
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -liveeasylod "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\EasyLod"
+          } elseif ('${{ matrix.part }}' -eq 'night') {
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -livenight "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\Synthesis" "$live\PG\PGPatcher" "$live\Pandora" "$live\EasyLod"
+          } elseif ('${{ matrix.part }}' -eq 'acmos') {
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -liveacmos "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\ACMOS"
+          } elseif ('${{ matrix.part }}' -eq 'rootbuilder') {
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -liverootbuilder "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\RB"
+          } else {
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -live "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\PG\PGPatcher" "$live\Pandora"
+          }
+          exit $LASTEXITCODE
+
+  # On request: the window as each Windows draws it, printed as text (one picture is the lines "PIC <name> <base64>" put together)
+  pictures:
+    if: ${{ inputs.pictures }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: dotnet publish src/Runner.App -c Release -nologo -o publish
+      - name: Draw
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          $to = Join-Path (Split-Path $env:GITHUB_WORKSPACE) pictures
+          $exe = Join-Path $env:GITHUB_WORKSPACE 'publish\Tool Runner.exe'
+          dotnet run --project src/Runner.Tests -c Release -- -setup (Join-Path $env:GITHUB_WORKSPACE 'publish\Tool Runner Data')
+          $drawn = Start-Process $exe -ArgumentList '--snapshot', "`"$to`"" -Wait -PassThru
+          "drawing ended with $($drawn.ExitCode)"
+          Get-ChildItem $to -Filter *.txt | ForEach-Object { $_.Name; Get-Content $_.FullName }
+          # and the real thing, on the real desktop
+          $window = Start-Process $exe -PassThru
+          Start-Sleep 15
+          $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $screen = New-Object System.Drawing.Bitmap $size.Width, $size.Height
+          [System.Drawing.Graphics]::FromImage($screen).CopyFromScreen(0, 0, 0, 0, $size.Size)
+          $screen.Save((Join-Path $to '0 desktop.png'))
+          Stop-Process $window
+          $jpeg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+          $how = New-Object System.Drawing.Imaging.EncoderParameters 1
+          $how.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 72L
+          foreach ($file in Get-ChildItem $to -Filter *.png | Where-Object Name -match '^(0|1|2|3 settings|3d|4 |5 |5b|6b|7 |9 |9b|9f)') {
+            $picture = [System.Drawing.Image]::FromFile($file.FullName)
+            $scale = [Math]::Min(1, 1100 / $picture.Width)
+            $small = New-Object System.Drawing.Bitmap $picture, ([int]($picture.Width * $scale)), ([int]($picture.Height * $scale))
+            $bytes = New-Object System.IO.MemoryStream
+            $small.Save($bytes, $jpeg, $how)
+            $text = [Convert]::ToBase64String($bytes.ToArray())
+            for ($at = 0; $at -lt $text.Length; $at += 8000) {
+              "PIC $($file.BaseName -replace ' ', '_') " + $text.Substring($at, [Math]::Min(8000, $text.Length - $at))
+            }
+          }
+
+  # On request: the pictures the guide's video is cut from, taken on a real Windows desktop (src/Video)
+  video:
+    if: ${{ startsWith(inputs.only, 'video') }}
+    runs-on: windows-2025
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Record
+        shell: pwsh
+        run: |
+          python -m pip install --quiet uiautomation==2.0.29 imageio-ffmpeg==0.6.0
+          dotnet publish src/Runner.App -c Release -nologo -o publish | Select-Object -Last 1
+          Copy-Item LICENSE publish/LICENSE.txt
+          if ('${{ inputs.only }}' -eq 'video') {
+            python -B src/Video/record.py publish "$env:RUNNER_TEMP\video"
+            exit $LASTEXITCODE
+          }
+          # (a player's PC for the chapters after the installation: the real programs, a made-up mod list)
+          foreach ($tool in @(
+            @('MO2', 'https://github.com/ModOrganizer2/modorganizer/releases/download/v2.5.2/Mod.Organizer-2.5.2.7z', 'E6376EFD87FD5DDD95AEE959405E8F067AFA526EA6C2C0C5AA03C5108BF4A815'),
+            @('Tools', 'https://github.com/hakasapl/PGPatcher/releases/download/2.6.0/PGPatcher-2.6.0.zip', '8A9D964DB4B2358ADB4506E51367D71C9AB760AEDE6A37F64AAB20CDBAEA8ED3'),
+            @('Tools\Pandora', 'https://github.com/Monitor221hz/Pandora-Behaviour-Engine-Plus/releases/download/v5.0.0-beta/Pandora_Behaviour_Engine_v5.0.0-beta.zip', '44E295FF246AE1F8F61918828A1114C0A477CCD926CFDD0D5CA10C1AB15B91E3'),
+            @('Tools\Synthesis', 'https://github.com/Mutagen-Modding/Synthesis/releases/download/0.37.1/Synthesis.zip', '2560C458659E7C3B0A004A1EB53F02EFF62DF0D289FE931F9D043F58B18CEBEE'),
+            @('MO2\plugins', 'https://github.com/YoucefNabil/lodlite/releases/download/v0.7.2-alpha/EasyLod-lodlite-MO2-Plugin-0.7.2-alpha.zip', '47ED9121CE733E765716EDE7E682501B14D3DEE3F396DFFAA30FCC8A5FEE5FB4'))) {
+            $into, $from, $hash = $tool
+            curl.exe -sSLf --retry 3 -o it.archive $from
+            if ((Get-FileHash it.archive).Hash -ne $hash) { throw "not the $from this knows" }
+            7z x it.archive "-oC:\Modding\$into" -y | Select-Object -Last 1
+          }
+          Copy-Item publish "C:\Modding\Tool Runner" -Recurse -Exclude *.pdb
+          if ('${{ inputs.only }}' -eq 'video-run') { $env:ToolRunnerStage = 'tools set up' }
+          dotnet run --project src/Runner.Tests -c Release -- -stage C:\Modding\MO2 "C:\Modding\Tool Runner\Tool Runner.exe" C:\Modding\Tools\Synthesis C:\Modding\Tools\PGPatcher C:\Modding\Tools\Pandora C:\Modding\MO2\plugins | Select-Object -Last 3
+          Get-ChildItem C:\Modding, C:\Modding\Tools, C:\Modding\MO2\plugins\lodlite | Select-Object -ExpandProperty FullName | Out-String | Write-Host
+          python -B src/Video/record.py publish "$env:RUNNER_TEMP\video" ('${{ inputs.only }}' -replace 'video-', '')
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: video
+          path: ${{ runner.temp }}/video
+          retention-days: 3

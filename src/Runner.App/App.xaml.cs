@@ -45,15 +45,40 @@ public partial class App : Application
 	public static void LogCrash(Exception a_e)
 	{
 		try {
-			Files.AppendCapped(Path.Combine(AppPaths.Data, "crash.txt"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {a_e}\r\n\r\n", CrashNotesMost);
+			Files.AppendCapped(Path.Combine(AppPaths.Data, "crash.txt"), $"{DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", InvariantCulture)}  {a_e}\r\n\r\n", CrashNotesMost);
 		} catch (IOException) {
 		} catch (UnauthorizedAccessException) {
 		}
 	}
 
+	// The arrows of the theme's lists and menus are letters of an icon font Windows brings along. Linux has none, and showed an empty box
+	// in their place: there the program's own drawing of them is used
+	public static void Symbols(ResourceDictionary a_into, bool a_linux)
+	{
+		if (a_linux) {
+			// (made when it is asked for: the "pack:" of an address is known only once WPF has begun, and a command begins none)
+			var own = new System.Windows.Media.FontFamily(new Uri("pack://application:,,,/Tool Runner;component/Linux/"), "./#Tool Runner Symbols");
+			a_into["SymbolThemeFontFamily"] = own;
+			a_into[Marks.Font] = own;
+			foreach (var key in new[] { "UiFont", "PlainFont", "HeadFont", "MonoFont" }) {
+				if (a_into[key] is System.Windows.Media.FontFamily font) {
+					a_into[key] = Family(font.Source, true);
+				}
+			}
+		}
+	}
+
+	// A font of the window by its names. Where none of them is there, WPF sends each kind of letter to the font Windows has for it: on Linux the
+	// blank that holds "53 min" together, and every Chinese, Japanese and Korean letter, was an empty box. There the fonts a Linux
+	// has stand behind the names
+	public static System.Windows.Media.FontFamily Family(string a_names, bool a_linux) => new(a_linux ? a_names + OnLinux : a_names);
+
+	const string OnLinux = ", Arial, Tahoma, Noto Sans CJK JP, Noto Sans CJK KR, Noto Sans CJK SC, Source Han Sans, WenQuanYi Micro Hei, WenQuanYi Zen Hei, NanumGothic, IPAGothic, TakaoPGothic, DejaVu Sans";
+
 	protected override void OnStartup(StartupEventArgs a_e)
 	{
 		base.OnStartup(a_e);
+		Symbols(Resources, Wine.Here);
 		// with no window of its own (the off-screen pictures; a command never comes this far - Program.Main) an error ends the
 		// program with exit code 1: a box there would sit on the player's screen with nothing behind it, and the program would
 		// wait on it forever
@@ -84,7 +109,7 @@ public partial class App : Application
 			var noWindow = MainWindow is not { IsLoaded: true };
 			try {
 				if (MainWindow is { IsLoaded: true } owner && Ask.Show(owner, "Something went wrong", text, "Open the data folder", "Close")) {
-					System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(AppPaths.Data) { UseShellExecute = true })?.Dispose();
+					_ = MainViewModel.OpenFolder(AppPaths.Data);
 				} else if (noWindow) {
 					MessageBox.Show(text, Brand.Name, MessageBoxButton.OK, MessageBoxImage.Warning);
 				}
@@ -119,6 +144,10 @@ public partial class App : Application
 			Shutdown(args[0] == "--page" ? Page(args[1]) : !Look(args) ? 1 : args.Contains("--states") ? States(args[1]) : Snapshot(args[1]));
 			return;
 		}
+		if (OneWindow.TakenOver(args)) {
+			Shutdown(0);
+			return;
+		}
 		// what moves in the window (the bar of a step whose share is not known) is drawn thirty times a second, not sixty: it
 		// looks the same and costs half - set before the first animation exists
 		System.Windows.Media.Animation.Timeline.DesiredFrameRateProperty.OverrideMetadata(typeof(System.Windows.Media.Animation.Timeline), new FrameworkPropertyMetadata(30));
@@ -136,6 +165,8 @@ public partial class App : Application
 		EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler(PanelLoaded));
 		var languageProblem = WindowWords.LoadPicked();
 		WindowWords.OnEveryWindow();
+		A11y.KeepTheKeyboard();
+		OnScreen.KeepEveryBox();
 		var w = new MainWindow();
 		if (Theme.Icon is { } icon) {
 			w.Icon = icon;
@@ -146,9 +177,21 @@ public partial class App : Application
 			w.Say(languageProblem);
 		}
 		GiveBackSoon();
+		For(args);
+		OneWindow.Listen(async again => await w.Dispatcher.InvokeAsync(() => {
+			if (!w.ComeUp()) {
+				return false;
+			}
+			For(again);
+			return true;
+		}));
+
 		// started from Mod Organizer's Tools menu, on the profile it shows
-		if (args.Length == 6 && args[0] == "--for-profile" && args[2] == "--mo2" && args[4] == "--base") {
-			w.ShowProfile(args[3], args[5], args[1]);
+		void For(string[] a_args)
+		{
+			if (a_args.Length == 6 && a_args[0] == "--for-profile" && a_args[2] == "--mo2" && a_args[4] == "--base") {
+				w.ShowProfile(a_args[3], a_args[5], a_args[1]);
+			}
 		}
 	}
 
@@ -210,10 +253,14 @@ public partial class App : Application
 		}
 	}
 
+	// each window as it is drawn, and the picture's name (the tests look over its names, colors and sizes)
+	public static Action<Window, string>? Drawn { get; set; }
+
 	// a window's content drawn into <a_dir>\<a_name>.png (never shown on screen)
 	static void Picture(Window a_win, string a_dir, string a_name)
 	{
 		a_win.UpdateLayout();
+		Drawn?.Invoke(a_win, a_name);
 		var root = (FrameworkElement)a_win.Content;
 		var bmp = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
 		// (the window's background first: a box whose content draws none came out see-through)
@@ -280,8 +327,8 @@ public partial class App : Application
 		// past runs: their logs written into a scratch folder for the history view to read, removed after
 		var runs = Path.Combine(Path.GetTempPath(), $"Tool Runner page runs {Guid.NewGuid():N}");
 		try {
-			// (a profile runs one of DynDOLOD and AnvilLOD, and one of Pandora and Nemesis: a run with both is refused)
-			var steps = StepCatalog.DefaultOrder.Where(k => k is not "anvillod" and not "nemesis").ToList();
+			// (a profile runs one of DynDOLOD, AnvilLOD and EasyLod, and one of Pandora and Nemesis: a run with both is refused)
+			var steps = StepCatalog.DefaultOrder.Where(k => k is not "anvillod" and not "easylod" and not "nemesis").ToList();
 			var full = new List<string> { "21:02:10  Tool Runner - " + name + " (profile " + name + "), " + steps.Count + " steps",
 				"21:02:10  every output switched off - each back on once its tool rebuilt it" };
 			var at = new DateTime(2026, 10, 27, 21, 2, 22);
@@ -297,12 +344,12 @@ public partial class App : Application
 			}
 			// (its length the sum of its steps' times, so the log and its row say what they add up to)
 			var whole = (int)Math.Round((at - new DateTime(2026, 10, 27, 21, 2, 10)).TotalMinutes);
-			full.Add($"{at:HH:mm:ss}  ALL DONE: finished: {steps.Count} step(s) in {whole} min");
+			full.Add($"{at:HH:mm:ss}  ALL DONE: {RunSummary.Finished(steps.Count, TimeSpan.FromMinutes(whole))}");
 			var rows = new List<HistoryRow>();
 			foreach (var (when, took, verdict, ok, log) in new[] {
-				("Tue Oct 27  21:02", $"{whole / 60}h {whole % 60:00}m", $"finished: {steps.Count} step(s) in {whole} min", true, full),
-				("Mon Oct 26  23:15", "30m", "finished: 3 step(s) in 30 min", true,
-					new List<string> { "23:15:02  Tool Runner - " + name + " (profile " + name + "), from TexGen: 3 steps", "23:45:10  ALL DONE: finished: 3 step(s) in 30 min" }),
+				("Tue Oct 27  21:02", $"{whole / 60}h {whole % 60:00}m", RunSummary.Finished(steps.Count, TimeSpan.FromMinutes(whole)), true, full),
+				("Mon Oct 26  23:15", "30m", "finished: 3 steps in 30 min", true,
+					new List<string> { "23:15:02  Tool Runner - " + name + " (profile " + name + "), from TexGen: 3 steps", "23:45:10  ALL DONE: finished: 3 steps in 30 min" }),
 				("Sun Oct 25  22:40", "48m", "stopped at DynDOLOD - the profile is back as it was, with this run's finished outputs on; carry on from DynDOLOD", false,
 					new List<string> { "22:40:11  Tool Runner - " + name + " (profile " + name + "), " + steps.Count + " steps", "23:28:30  stopped on request" }),
 			}) {
@@ -318,7 +365,7 @@ public partial class App : Application
 			Picture(past, a_dir, "4 past runs");
 		} finally {
 			try {
-				Directory.Delete(runs, true);
+				Files.DeleteDir(runs);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			}
 		}

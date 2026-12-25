@@ -146,12 +146,20 @@ public sealed partial class MainViewModel : Observable
 	public SetupItem? SelectedSetup {
 		get;
 		set {
+			var was = field?.File;
 			if (!Set(ref field, value)) {
 				return;
 			}
-			// the run shown belongs to the setup left: the next look takes this one's last run (a run that goes stays shown)
-			if (!IsRunning) {
-				_run = null;
+			if (!string.Equals(was, value?.File, StringComparison.OrdinalIgnoreCase)) {
+				// the run shown belongs to the setup left: the next look takes this one's last run (a run that goes stays shown)
+				if (!IsRunning) {
+					_run = null;
+				}
+				// (nor are the last check's findings and what was last said about it)
+				if (was != null) {
+					Issues.Clear();
+					Say("");
+				}
 			}
 			LoadSteps();
 			WantsLook?.Invoke();
@@ -212,11 +220,13 @@ public sealed partial class MainViewModel : Observable
 	void MovesChanged()
 	{
 		OnPropertyChanged(nameof(CanMoveUp));
+		OnPropertyChanged(nameof(CanUseOld));
 		OnPropertyChanged(nameof(CanMoveDown));
 		OnPropertyChanged(nameof(CanDelete));
 	}
 
 	// the button under the steps and the right-click entry: what pressing it does for the selected step
+	public bool CanUseOld => !IsRunning && SelectedStep != null;
 	public string UseOldLabel => WindowWords.Word(SelectedStep?.UsesOld == true ? "Build it a_gain" : "Use o_ld output");
 	public bool Mo2Open { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(Mo2Text)); } }
 	public bool GameRunning { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(GameText)); } }
@@ -396,7 +406,7 @@ public sealed partial class MainViewModel : Observable
 			cards.Add(new(WindowWords.Word("OLD OUTPUT USED"), string.Join(", ", a_p.UsesOld.Select(u => u.Name)), "warn"));
 		}
 		if (a_p.ReplacedForGood.Count > 0) {
-			cards.Add(new(WindowWords.Word("KEPT OFF AFTER THE RUN"), string.Join(", ", a_p.ReplacedForGood)));
+			cards.Add(new(WindowWords.Word("KEPT OFF AFTER THE RUN"), string.Join(", ", a_p.ReplacedForGood.Concat(a_p.LeftOffWithThem.Select(m => m.Mod)))));
 		}
 		if (a_p.CommandsBefore.Count + a_p.CommandsAfter.Count > 0) {
 			cards.Add(new(WindowWords.Word("COMMANDS"), WindowWords.F($"{a_p.CommandsBefore.Count + a_p.CommandsAfter.Count} command(s) of this setup run on this PC."), "warn",
@@ -464,6 +474,9 @@ public sealed partial class MainViewModel : Observable
 	{
 		public bool Next => Kind == "";
 		public string TitleKind => Next ? "" : "muted";
+
+		// (read out by a screen reader as it stands on the screen: only the next step's text shows)
+		public override string ToString() => Kind == "good" ? $"{Title}, {WindowWords.Word("done")}" : $"{Mark}. {Title}{(Next ? ". " + Text : "")}";
 	}
 
 	public IReadOnlyList<GuideRow> Guide { get; private set { field = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasGuide)); } } = [];
@@ -563,6 +576,7 @@ public sealed partial class MainViewModel : Observable
 		_work.Changed += ShowClose;
 		// a step moved, or the list made again for another setup: the selected step's place changed
 		Steps.CollectionChanged += (_, _) => MovesChanged();
+		SetupFiles.FinishRename(AppPaths.Runs);
 		LoadSetups();
 		Poll();
 	}
@@ -733,8 +747,13 @@ public sealed partial class MainViewModel : Observable
 		}
 	}
 
+	// why the picked setup's file does not read (null: it does, or none is picked)
+	public string? SetupFault { get; private set; }
+	public bool SetupDamaged { get; private set; }
+
 	void ReadSteps(StepsRead? a_read = null)
 	{
+		SetupFault = null;
 		Steps.Clear();
 		Setup = null;
 		_lastDetail = [];
@@ -747,13 +766,16 @@ public sealed partial class MainViewModel : Observable
 			return;
 		}
 		var read = a_read ?? ReadOff(SelectedSetup.File);
+		SetupFault = read.Setup == null ? read.Error?.Message ?? "" : null;
+		// (a file another program holds is not damaged: there is nothing to bring back, only to try again)
+		SetupDamaged = read.Error is System.Text.Json.JsonException or InvalidDataException;
 		if (read.Setup == null) {
 			// (nothing of the setup shown before stays: its time, its count, its runs, its plan or a plan of it still on the way)
 			Estimate();
 			LoadHistory(read.Runs);
 			_everRan = History.Count > 0;
 			ShowGuide();
-			Say("This setup does not read: " + read.Error?.Message, "bad");
+			Say($"This setup does not read: {read.Error?.Message}{(SetupDamaged ? " - open Settings to bring back an earlier copy of it" : "")}", "bad");
 			return;
 		}
 		Setup = read.Setup;
@@ -832,11 +854,18 @@ public sealed partial class MainViewModel : Observable
 			row.LastRun = s?.Latest == null ? "" : line;
 			row.LastKind = s == null ? "" : s.OutOfDate ? "warn" : s.Latest?.State is StepState.Failed or StepState.Stopped ? "bad" : s.Current ? "good" : "muted";
 		}
-		var stale = got.Where(g => g.Section.OutOfDate && Steps.Any(r => r.Key == g.Section.Key && r.Runs)).Select(g => StepCatalog.Name(g.Section.Key)).ToList();
+		// (gone, or made before an earlier tool built again: nothing the player changed in Mod Organizer, and said as what it is)
+		static bool ByTheTools(LastRuns.Section a_s) => a_s.BuiltElsewhere == null && (a_s.OutputGone || a_s.BuiltAgainBefore.Count > 0);
+		var stale = got.Where(g => g.Section.OutOfDate && !ByTheTools(g.Section) && Steps.Any(r => r.Key == g.Section.Key && r.Runs)).Select(g => StepCatalog.Name(g.Section.Key)).ToList();
 		_outOfDate = stale.Count == 0 ? "" :
 			WindowWords.F($"Changed in Mod Organizer since they last finished: {string.Join(", ", stale)}. Run them again to bring their output up to date (right-click a step to run only it, or START for every step).");
+		var byTools = got.Where(g => ByTheTools(g.Section) && Steps.Any(r => r.Key == g.Section.Key && r.Runs)).Select(g => StepCatalog.Name(g.Section.Key)).ToList();
+		if (byTools.Count > 0) {
+			_outOfDate += (_outOfDate == "" ? "" : "\n\n") +
+				WindowWords.F($"An earlier tool was built again since, or their output is gone: {string.Join(", ", byTools)}. Run them again to bring their output up to date (right-click a step to run only it, or START for every step).");
+		}
 		// a step that uses its old output is not run again by a START: that it is out of date is said on its own
-		var oldStale = got.Where(g => g.Section.OutOfDate && Steps.Any(r => r.Key == g.Section.Key && r.UsesOld)).Select(g => StepCatalog.Name(g.Section.Key)).ToList();
+		var oldStale = got.Where(g => g.Section.OutOfDate && !ByTheTools(g.Section) && Steps.Any(r => r.Key == g.Section.Key && r.UsesOld)).Select(g => StepCatalog.Name(g.Section.Key)).ToList();
 		if (oldStale.Count > 0) {
 			_outOfDate += (_outOfDate == "" ? "" : "\n\n") +
 				WindowWords.F($"Set to use their old output, and the mods changed in Mod Organizer since it was made: {string.Join(", ", oldStale)}. START's preview says what that means for each; \"Build it again\" under the steps has a step built anew.");
@@ -1177,6 +1206,9 @@ public sealed partial class MainViewModel : Observable
 		return minutes < 60 ? WindowWords.F($"{minutes} min") : WindowWords.F($"{minutes / 60} h {minutes % 60:00} min");
 	}
 
+	// what a run took, measured and not guessed: under a minute as the verdict beside it says it, never "1 min"
+	public static string Took(TimeSpan a_t) => a_t.TotalMinutes < 1 ? WindowWords.F($"{"<1"} min") : Long(a_t);
+
 	void LoadHistory(List<Journal>? a_runs = null)
 	{
 		History.Clear();
@@ -1194,8 +1226,11 @@ public sealed partial class MainViewModel : Observable
 		_summaryOf = null;
 		StepOf = "";
 		// (an ended run's clock would read as this one's)
-		Clock = Left = LeftShort = FinishAt = "";
+		// (nor anything else of the run shown before: another setup picked, one that has never run stood under the verdict and the
+		// log of the last one's)
+		Verdict = Clock = Left = LeftShort = FinishAt = "";
 		RunProgress = 0;
+		TailLog();
 		TaskbarState = System.Windows.Shell.TaskbarItemProgressState.None;
 		NowTitle = WindowWords.Word("Ready");
 		NowActivity = ReadyLine();
@@ -1209,7 +1244,11 @@ public sealed partial class MainViewModel : Observable
 		// the kind first: a screen reader hears the message as soon as it changes, and its urgency comes from the kind
 		MessageKind = a_kind;
 		Message = a_text;
+		Said?.Invoke();
 	}
+
+	// something was said - the same words again too, which change nothing in Message
+	public event Action? Said;
 
 	// ---------------------------------------------------------------- the live view
 	bool _polling, _pollAgain;
@@ -1283,15 +1322,20 @@ public sealed partial class MainViewModel : Observable
 			return;
 		}
 		IsRunning = _run.Live && _run.OwnerAlive;
+		// said of a run that has ended since: how it ended stands above
+		if (!IsRunning && Message is StartedSaid or StopAfterSaid or StopNowSaid) {
+			Say("");
+		}
 		_retryAt = !IsRunning && SelectedSetup != null && string.Equals(_run.SetupFile, SelectedSetup.File, StringComparison.OrdinalIgnoreCase) &&
 		           Retry.FromStep(_run) is { } from ? from : "";
 		RetryFrom = RetryIfItRuns(_retryAt);
 		StopAfterAsked = _run.StopAfterStep;
-		var cur = _run.Steps.FirstOrDefault(s => s.State == StepState.Running);
-		NowTitle = IsRunning ? (cur?.Name ?? WindowWords.Word(_run.FinishingUp ? "Finishing up" : "Getting ready")) : _run.State switch {
+		var cur = IsRunning ? _run.Steps.FirstOrDefault(s => s.State == StepState.Running) : null;
+		NowTitle = IsRunning ? (cur?.Name ?? WindowWords.Word(Between(_run))) : _run.State switch {
 			RunState.Finished => WindowWords.Word("Finished"),
 			RunState.Stopped => WindowWords.Word("Stopped"),
 			RunState.Restored => WindowWords.Word("Put back"),
+			RunState.Running => WindowWords.Word("Did not finish"),
 			_ => WindowWords.Word("Stopped by a problem"),
 		};
 		// between and after the steps the run itself says what it is at (a setup's command, packing the old outputs); and what it
@@ -1316,8 +1360,8 @@ public sealed partial class MainViewModel : Observable
 			System.Windows.Shell.TaskbarItemProgressState.Paused => Math.Max(RunProgress, 0.1),
 			_ => RunProgress,
 		};
-		var elapsed = Times.Between(_run.Started, _run.Ended ?? DateTime.Now);
-		Clock = Long(elapsed);
+		var elapsed = Times.Between(_run.Started, IsRunning ? _run.Ended ?? DateTime.Now : _run.LastKnown);
+		Clock = Took(elapsed);
 		// the running setup's own usual times, whichever setup is picked in the list
 		var usual = RunUsual(_run, runs);
 		var ahead = _run.Steps.Where(s => s.State is StepState.Pending or StepState.Running).ToList();
@@ -1350,11 +1394,14 @@ public sealed partial class MainViewModel : Observable
 		};
 		if (SelectedSetup != null && string.Equals(_run.SetupFile, SelectedSetup.File, StringComparison.OrdinalIgnoreCase)) {
 			foreach (var row in Steps) {
-				var rec = _run.Step(row.Key);
-				row.State = rec?.State;
-				row.IsCurrent = rec?.State == StepState.Running;
-				row.Note = rec?.Note ?? "";
-				row.Elapsed = rec?.Started is { } st ? Short(Times.Between(st, rec.Ended ?? DateTime.Now)) : "";
+				// (nothing an undone run did stands any more: a tick beside a last run that was stopped said two things at once)
+				var rec = _run.Undone ? null : _run.Step(row.Key);
+				// at work when the run was cut off: nothing works at it any more, and nobody knows for how long something did
+				var gone = rec != null && _run.Gone(rec);
+				row.State = gone ? StepState.Stopped : rec?.State;
+				row.IsCurrent = !gone && rec?.State == StepState.Running;
+				row.Note = gone ? WindowWords.Word("did not finish") : rec?.Note ?? "";
+				row.Elapsed = !gone && rec?.Started is { } st ? Short(rec.Took ?? Times.Between(st, DateTime.Now)) : "";
 			}
 		}
 		TailLog();
@@ -1755,6 +1802,17 @@ public sealed partial class MainViewModel : Observable
 		return a_pid is { } pid && Procs.StartTime(pid) is { } began && began >= a_asked.ToUniversalTime().AddSeconds(-5);
 	}
 
+	// what is said of the run going, and gone with it
+	const string StartedSaid = "Started.";
+	const string StopAfterSaid = "It will stop when this step is done, and put the profile back.";
+	const string StopNowSaid = "Stopping now: the tool is closed and the profile put back.";
+
+	// What a run is at while no step of it works: on its way to the next one - or, with a step stopped or failed or none left to
+	// do, on its way out (the profile is put back, the last chores done). "Getting ready" stood there while a stopped run ended
+	public static string Between(Journal a_run) =>
+		a_run.FinishingUp || a_run.StopAfterStep || a_run.Steps.Any(s => s.State is StepState.Stopped or StepState.Failed) || (a_run.Steps.Count > 0 && a_run.Steps.All(s => s.State != StepState.Pending))
+			? "Finishing up" : "Getting ready";
+
 	// after Start: the run's own record appears (it started), or the engine's refusal (shown with its reason), or nothing
 	void FollowStart(List<Journal> a_runs)
 	{
@@ -1762,17 +1820,23 @@ public sealed partial class MainViewModel : Observable
 			return;
 		}
 		if (a_runs.FirstOrDefault(j => j.Started >= asked.AddSeconds(-5)) is { } fresh) {
-			Say(fresh.Unfinished ? "Started." : fresh.Verdict, fresh.State is RunState.Failed ? "bad" : "good");
+			Say(fresh.Unfinished ? StartedSaid : fresh.Verdict, fresh.State is RunState.Failed ? "bad" : "good");
 			StartAsked = null;
 		} else if (Engine.LastRefusal(asked) is { } why) {
 			// the engine's own words begin "not started: " already
 			Say("Not started: " + WithTodo(why.StartsWith("not started: ", StringComparison.Ordinal) ? why["not started: ".Length..] : why), "bad");
 			StartAsked = null;
-		} else if (DateTime.Now - asked > TimeSpan.FromSeconds(90) && (!EngineAlive(_startPid, asked) || DateTime.Now - asked > TimeSpan.FromMinutes(15))) {
-			Say("The run did not start and gave no reason - nothing was changed. Press Check (F5) to see what is wrong.", "bad");
+		} else if (DateTime.Now - asked is var since && since > TimeSpan.FromSeconds(20) && (!EngineAlive(_startPid, asked) || since > TimeSpan.FromMinutes(15))) {
+			// (its record or its refusal is written before it ends, and read here within a quarter of a minute: neither will come)
+			Say(NoReason(Files.FreeOn(AppPaths.Runs), AppPaths.Runs), "bad");
 			StartAsked = null;
 		}
 	}
+
+	// a start that ended with no word: on a full disk it could write none
+	public static string NoReason(long? a_free, string a_runs) => a_free < 5 * 1024 * 1024
+		? $"The run did not start - nothing was changed. The disk of the program's data ({Path.GetPathRoot(Path.GetFullPath(a_runs))}) is full: free some room on it, then start again."
+		: "The run did not start and gave no reason - nothing was changed. Press Check (F5) to see what is wrong.";
 
 	// a refusal with what to do about it, when the catalog knows
 	static string WithTodo(string a_why) => Explain.For("", a_why) is { } a ? $"{a_why}. What to do: {a.Todo}" : a_why;
@@ -1790,7 +1854,7 @@ public sealed partial class MainViewModel : Observable
 	{
 		if (Engine.Active() is { } j) {
 			if (Send(j, "stop after")) {
-				Say("It will stop when this step is done, and put the profile back.", "warn");
+				Say(StopAfterSaid, "warn");
 			}
 		} else {
 			Say("No run is going.", "");
@@ -1801,7 +1865,7 @@ public sealed partial class MainViewModel : Observable
 	{
 		if (Engine.Active() is { } j) {
 			if (Send(j, "stop")) {
-				Say("Stopping now: the tool is closed and the profile put back.", "warn");
+				Say(StopNowSaid, "warn");
 			}
 		} else {
 			Say("No run is going.", "");
@@ -1927,7 +1991,7 @@ public sealed partial class MainViewModel : Observable
 		var setup = Setup.Clone();
 		var edits = _setupEdits;
 		try {
-			var found = await Task.Run(() => Preflight.Whole(setup, Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance)));
+			var found = await Task.Run(() => Preflight.Whole(setup));
 			// another setup was picked while this one was being checked, or this one was changed: the findings are for a setup
 			// that is no longer the one shown, and "checked" is not true of it either (a finding that stops a tool which no
 			// longer runs stood among the findings of the setup as changed)
@@ -2153,10 +2217,12 @@ public sealed partial class MainViewModel : Observable
 	// A setup's text written to its file, with the data's write lock held: a move of the data folder by this or another copy
 	// of the program finishes first, and a write after it - into a folder that moved, or is gone - is refused, never made in
 	// the old place. Null when written; else why not
-	public static string? WriteSetup(string a_data, string a_file, string a_text, string a_copies)
+	// a_changed: whether the file was changed outside meanwhile, looked at with the lock held - of two windows saving at once
+	// the second finds the first one's change
+	public static string? WriteSetup(string a_data, string a_file, string a_text, string a_copies, Func<bool>? a_changed = null)
 	{
 		using var writes = DataFolder.HoldWrites();
-		return DataFolder.WhyNotWritable(a_data) ?? Setup.WriteKeepingACopy(a_file, a_text, a_copies);
+		return DataFolder.WhyNotWritable(a_data) ?? (a_changed?.Invoke() == true ? Setup.ChangedOutsideText : Setup.WriteKeepingACopy(a_file, a_text, a_copies));
 	}
 
 	// The setup shown, written to its file - away from the window's own thread, where the copy into "Setup backups", the
@@ -2168,7 +2234,7 @@ public sealed partial class MainViewModel : Observable
 
 	// Written only when no run is known to use the setup. Run records that cannot be read say nothing of that: a refused save like
 	// any other, so the caller takes its change back out of the setup shown
-	public static string? WriteUnlessInUse(Func<Journal?> a_active, string a_data, string a_file, string a_text, string a_copies)
+	public static string? WriteUnlessInUse(Func<Journal?> a_active, string a_data, string a_file, string a_text, string a_copies, Func<bool>? a_changed = null)
 	{
 		try {
 			if (a_active() is { } j && string.Equals(j.SetupFile, a_file, StringComparison.OrdinalIgnoreCase)) {
@@ -2177,7 +2243,7 @@ public sealed partial class MainViewModel : Observable
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			return $"the run records could not be read ({e.Message}), so it is not known whether a run is using this setup - try again";
 		}
-		return WriteSetup(a_data, a_file, a_text, a_copies);
+		return WriteSetup(a_data, a_file, a_text, a_copies, a_changed);
 	}
 
 	public async Task<bool> SaveSetup()
@@ -2202,7 +2268,7 @@ public sealed partial class MainViewModel : Observable
 		try {
 			// (with the data's write lock: a move of the data folder by this or another copy of the program finishes first, and a
 			// save after it would land in a folder that is no longer the data's)
-			var save = Task.Run(() => WriteUnlessInUse(() => Engine.Active(), data, file, text, copies));
+			var save = Task.Run(() => WriteUnlessInUse(() => Engine.Active(), data, file, text, copies, setup.ChangedOutside));
 			PendingSetupSave = save;
 			why = await save;
 		} finally {
@@ -2218,7 +2284,13 @@ public sealed partial class MainViewModel : Observable
 			// The caller takes the change back out of the setup shown. A check that began while the change stood in memory
 			// read a setup that is now neither shown nor saved: its findings are not this setup's either
 			++_setupEdits;
-		} else if (!ReferenceEquals(Setup, setup) && StillShown(file, Setup?.File)) {
+			if (why == Setup.ChangedOutsideText) {
+				_ = ReadAgain(file);
+			}
+		} else {
+			setup.OnFile = text;
+		}
+		if (why == null && !ReferenceEquals(Setup, setup) && StillShown(file, Setup?.File)) {
 			// This setup was picked away and picked again while it was being written: what is shown was read from the file as
 			// it stood before the write. Read again, with what was saved - shown stale, the next change would have written
 			// the old values back over this one
@@ -2227,10 +2299,19 @@ public sealed partial class MainViewModel : Observable
 		return why == null;
 	}
 
+	// the setup read from its file as it is now, once whoever asked for the save has taken its change back out
+	async Task ReadAgain(string a_file)
+	{
+		await Task.Yield();
+		if (!Saving && StillShown(a_file, Setup?.File)) {
+			LoadSteps();
+		}
+	}
+
 	// each step's usual minutes - the made-up run of the pictures only
 	internal static readonly Dictionary<string, double> DemoMinutes = new() {
 		["shaders"] = 28, ["cleansave"] = 7.5, ["synthesis"] = 1.3, ["landscapefixer"] = 9, ["pgpatcher"] = 4,
-		["xlodgen"] = 17.5, ["acmos"] = 1.5, ["grass"] = 0.8, ["treelodgen"] = 2.3, ["texgen"] = 5.5, ["dyndolod"] = 24, ["anvillod"] = 24,
+		["xlodgen"] = 17.5, ["acmos"] = 1.5, ["grass"] = 0.8, ["treelodgen"] = 2.3, ["texgen"] = 5.5, ["dyndolod"] = 24, ["anvillod"] = 24, ["easylod"] = 8,
 		["pandora"] = 0.5, ["nemesis"] = 1.5, ["playsave"] = 7,
 	};
 
@@ -2289,12 +2370,12 @@ public sealed partial class MainViewModel : Observable
 				left += s.On ? Usual(s) : 0;
 			}
 		}
-		NowTitle = cur >= 0 ? Steps[cur].Name : "Getting ready";
+		NowTitle = cur >= 0 ? Steps[cur].Name : WindowWords.Word("Getting ready");
 		Waiting = a_waiting ? "Load the newest save, wait until the character can move, then press Done here." : "";
 		NowActivity = a_waiting || cur < 0 ? "" : current == "xlodgen" ? "generating terrain LOD" : "painting roads into the terrain LOD";
 		ProgressKnown = !a_waiting && cur >= 0;
 		Progress = current == "xlodgen" ? Math.Min(0.97, now / 17.5) : Math.Min(0.95, now / 1.5);
-		Clock = Long(TimeSpan.FromMinutes(spent));
+		Clock = Took(TimeSpan.FromMinutes(spent));
 		// (in the window's words, as a real run says them: the pictures in another language show what a player sees)
 		Left = WindowWords.Format("about {0} left", Long(TimeSpan.FromMinutes(left)));
 		LeftShort = Long(TimeSpan.FromMinutes(left));
@@ -2351,13 +2432,13 @@ public sealed partial class MainViewModel : Observable
 		}
 		j.Ended = at;
 		j.Verdict = a_failed ? "stopped at DynDOLOD: DynDOLOD's window said: Out of memory - the profile is back as it was, with this run's finished outputs on"
-			: $"finished: {j.Steps.Count} step(s) in {((int)(at - start).TotalMinutes).ToString(InvariantCulture)} min";
+			: RunSummary.Finished(j.Steps.Count, at - start);
 		IsRunning = false;
-		NowTitle = a_failed ? "Stopped by a problem" : "Finished";
+		NowTitle = WindowWords.Word(a_failed ? "Stopped by a problem" : "Finished");
 		NowActivity = "";
 		Waiting = "";
 		StepOf = "";
-		Clock = Long(at - start);
+		Clock = Took(at - start);
 		Left = LeftShort = FinishAt = "";
 		RunProgress = a_failed ? j.Steps.Count(s => s.State == StepState.Done) / (double)j.Steps.Count : 1;
 		Verdict = j.Verdict;
@@ -2449,10 +2530,38 @@ public sealed partial class MainViewModel : Observable
 			return "it is not there yet: " + a_dir;
 		}
 		try {
-			Process.Start(new ProcessStartInfo("explorer.exe", "\"" + a_dir + "\"") { UseShellExecute = true })?.Dispose();
+			if (Wine.Here) {
+				PlayersOwn(a_dir);
+			} else {
+				Explorer("\"" + a_dir + "\"");
+			}
 			return null;
 		} catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) {
 			return e.Message;
 		}
 	}
+
+	// a file shown in its folder, picked; null = shown, else why not
+	public static string? ShowFile(string a_file)
+	{
+		try {
+			if (Wine.Here) {
+				PlayersOwn(Path.GetDirectoryName(a_file)!);
+			} else {
+				Explorer($"/select,\"{a_file}\"");
+			}
+			return null;
+		} catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) {
+			return e.Message;
+		}
+	}
+
+	// On Linux: the player's own file manager, by way of Wine's helper for that. Wine's "explorer" is a bare window that knows none of
+	// their folders. (It can open a folder, not pick a file in it)
+	static void PlayersOwn(string a_dir) =>
+		Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "winebrowser.exe")) { UseShellExecute = false, ArgumentList = { new Uri(a_dir).AbsoluteUri } })?.Dispose();
+
+	// (Windows' own, by its whole path: named alone, another program of that name could be found first)
+	static void Explorer(string a_args) =>
+		Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), a_args) { UseShellExecute = true })?.Dispose();
 }

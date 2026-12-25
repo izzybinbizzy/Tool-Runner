@@ -16,13 +16,13 @@
       <Color x:Key="PanelColor">#FFFFFF</Color>
       <Color x:Key="Panel2Color">#F3F6FA</Color>
       <Color x:Key="LineColor">#C9D3E0</Color>
-      <Color x:Key="AccentColor">#1F6FD1</Color>
+      <Color x:Key="AccentColor">#1B67C5</Color>
       <Color x:Key="AccentLightColor">#0E4FA0</Color>
       <Color x:Key="AccentDimColor">#8DB3E2</Color>
       <Color x:Key="TextColor">#1B2430</Color>
       <Color x:Key="MutedColor">#566373</Color>
       <Color x:Key="GoodColor">#18794A</Color>
-      <Color x:Key="BadColor">#C2362B</Color>
+      <Color x:Key="BadColor">#BE352A</Color>
       <Color x:Key="WarnColor">#8F5A00</Color>
       <Color x:Key="OnAccentColor">#FFFFFF</Color>
       <Color x:Key="HoverFillColor">#DCE8F7</Color>
@@ -51,7 +51,7 @@
         <GradientStop Color="#2775D6" Offset="1"/>
       </LinearGradientBrush>
       <!-- the Fluent theme's accent, ours -->
-      <Color x:Key="SystemAccentColor">#1F6FD1</Color>
+      <Color x:Key="SystemAccentColor">#1B67C5</Color>
       <Color x:Key="SystemAccentColorLight1">#3784E1</Color>
       <Color x:Key="SystemAccentColorLight2">#5B9AE7</Color>
       <Color x:Key="SystemAccentColorLight3">#7EB0EC</Color>
@@ -92,6 +92,8 @@
         <Setter Property="FontFamily" Value="{DynamicResource HeadFont}"/>
         <Setter Property="FontSize" Value="{DynamicResource SizeHeading1}"/>
         <Setter Property="Foreground" Value="{DynamicResource AccentLight}"/>
+        <!-- (large text in a language of long words: two lines, never cut off) -->
+        <Setter Property="TextWrapping" Value="Wrap"/>
       </Style>
       <!-- a section's small heading -->
       <Style x:Key="H2" TargetType="TextBlock">
@@ -99,6 +101,7 @@
         <Setter Property="FontSize" Value="{DynamicResource SizeHeading2}"/>
         <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
         <Setter Property="Margin" Value="0,0,0,8"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
       </Style>
       <Style x:Key="MutedText" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
@@ -181,14 +184,20 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="CheckBox">
-              <StackPanel Orientation="Horizontal" Background="Transparent">
-                <Grid Width="18" Height="18" VerticalAlignment="Center">
+              <!-- as tall as a pointer needs to hit it without aiming, whatever its text -->
+              <DockPanel Background="Transparent" MinHeight="24">
+                <Grid DockPanel.Dock="Left" Width="18" Height="18" VerticalAlignment="Center">
                   <Border x:Name="box" CornerRadius="{DynamicResource CheckBoxCorner}" BorderThickness="1.5" BorderBrush="{DynamicResource AccentDim}" Background="{DynamicResource Panel2}"/>
                   <Path x:Name="tick" Data="M 4,9 L 7.5,12.5 L 14,5.5" Stroke="{DynamicResource OnAccent}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                         StrokeLineJoin="Round" Visibility="Collapsed"/>
                 </Grid>
-                <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True"/>
-              </StackPanel>
+                <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True">
+                  <ContentPresenter.Resources>
+                    <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
+                    <Style TargetType="AccessText"><Setter Property="TextWrapping" Value="Wrap"/></Style>
+                  </ContentPresenter.Resources>
+                </ContentPresenter>
+              </DockPanel>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsChecked" Value="True">
                   <Setter TargetName="box" Property="Background" Value="{DynamicResource Accent}"/>

@@ -87,6 +87,27 @@ public static class Switches
 	}
 }
 
+// A check box in a list whose rows are heard by their Click (a value set by the program itself is none). A screen reader's toggle switches a
+// plain one without a Click: a step switched off that way looked off, and the setup still ran it. Here it is a click like any other
+public sealed class ClickedBox : System.Windows.Controls.CheckBox
+{
+	protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+	sealed class Peer(ClickedBox a_box) : System.Windows.Automation.Peers.CheckBoxAutomationPeer(a_box), System.Windows.Automation.Provider.IToggleProvider
+	{
+		void System.Windows.Automation.Provider.IToggleProvider.Toggle()
+		{
+			if (!IsEnabled()) {
+				throw new System.Windows.Automation.ElementNotEnabledException();
+			}
+			a_box.OnClick();
+		}
+
+		System.Windows.Automation.ToggleState System.Windows.Automation.Provider.IToggleProvider.ToggleState =>
+			a_box.IsChecked == true ? System.Windows.Automation.ToggleState.On : System.Windows.Automation.ToggleState.Off;
+	}
+}
+
 // "good" / "bad" / "warn" -> its color
 public sealed class KindToBrush : IValueConverter
 {

@@ -18,7 +18,7 @@ public static partial class Native
 	public const uint WM_CLOSE = 0x0010, WM_GETTEXT = 0x000D, WM_GETTEXTLENGTH = 0x000E, WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101,
 		WM_CHAR = 0x0102, BM_CLICK = 0x00F5;
 	public const uint LB_SETCURSEL = 0x0186, LB_SETTOPINDEX = 0x0197, LB_GETCOUNT = 0x018B, LB_GETITEMRECT = 0x0198;
-	public const int VK_RETURN = 0x0D, VK_SPACE = 0x20;
+	public const int VK_SPACE = 0x20;
 
 	public delegate bool EnumWindowsProc(nint a_hwnd, nint a_param);
 
@@ -33,6 +33,42 @@ public static partial class Native
 	[LibraryImport("user32.dll")]
 	[return: MarshalAs(UnmanagedType.Bool)]
 	public static partial bool IsWindowVisible(nint a_hwnd);
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool IsIconic(nint a_hwnd);
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool ShowWindowAsync(nint a_hwnd, int a_how);
+
+	// A minimized window back at its place, behind whatever the player works in (Windows' SW_SHOWNOACTIVATE). True: it was one.
+	// Asked for, never waited for: a window that hangs holds nothing up here
+	public static bool Unminimize(nint a_hwnd) => a_hwnd != 0 && IsIconic(a_hwnd) && ShowWindowAsync(a_hwnd, 4);
+
+	[LibraryImport("user32.dll")]
+	private static partial nint GetWindowDpiAwarenessContext(nint a_hwnd);
+
+	[LibraryImport("user32.dll")]
+	private static partial nint SetThreadDpiAwarenessContext(nint a_context);
+
+	// A window measured and drawn in its own points for as long as this is held. A tool that does not know the scale of the screen
+	// it is on (two screens of different scales) is stretched by Windows: asked from this program, which does know it, the
+	// window's size and picture are in the screen's points, and what the tool itself answers (where a row of its list is) in
+	// its own. Held on the thread that made it, and let go there
+	public readonly ref struct OwnPoints : IDisposable
+	{
+		readonly nint _was;
+
+		public OwnPoints(nint a_hwnd) => _was = GetWindowDpiAwarenessContext(a_hwnd) is not 0 and var its ? SetThreadDpiAwarenessContext(its) : 0;
+
+		public void Dispose()
+		{
+			if (_was != 0) {
+				_ = SetThreadDpiAwarenessContext(_was);
+			}
+		}
+	}
 
 	[LibraryImport("user32.dll")]
 	private static partial nint GetWindow(nint a_hwnd, uint a_cmd);
@@ -113,11 +149,146 @@ public static partial class Native
 	// how long since the player last touched the keyboard or mouse (any program) - TimeSpan.MaxValue when Windows cannot say
 	public static TimeSpan SinceLastInput()
 	{
+		if (Wine.Here) {
+			WatchInput();
+			return TimeSpan.FromMilliseconds(Environment.TickCount64 - Volatile.Read(ref s_touchedAt));
+		}
 		var li = new LastInput { Size = (uint)Marshal.SizeOf<LastInput>() };
 		return GetLastInputInfo(ref li) ? TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - li.Time)) : TimeSpan.MaxValue;
 	}
 
+	// This program's own presses of buttons, each with the player's last touch before it (Windows' tick clock)
+	static readonly Queue<(long From, long To, long Before)> s_presses = new();
+
+	// A box that closes under the mouse counts for Windows as the mouse having moved, within a few thousandths of a second (measured: 5
+	// to 20). So this program's own press of one of Mod Organizer's boxes looked like the player at work there, and the run waited
+	// three quarters of a minute for them to stop
+	public static void Pressing(Action a_press)
+	{
+		var (from, before) = (Environment.TickCount64, PlayersInput());
+		try {
+			a_press();
+		} finally {
+			lock (s_presses) {
+				s_presses.Enqueue((from, Environment.TickCount64, before));
+				while (s_presses.Count > 32) {
+					s_presses.Dequeue();
+				}
+			}
+		}
+	}
+
+	static long PlayersInput()
+	{
+		var since = SinceLastInput();
+		lock (s_presses) {
+			return since == TimeSpan.MaxValue ? long.MinValue : TouchedAt(Environment.TickCount64 - (long)since.TotalMilliseconds, s_presses);
+		}
+	}
+
+	// when the player last touched anything: Windows' own word for it, unless that falls into one of this program's presses or a
+	// moment after (both clocks tick in steps of sixteen thousandths) - then what it was before that press
+	public static long TouchedAt(long a_last, IEnumerable<(long From, long To, long Before)> a_presses) =>
+		a_presses.Where(p => a_last >= p.From - 32 && a_last <= p.To + 250).Select(p => (long?)p.Before).FirstOrDefault() ?? a_last;
+
+	// how long since the player last touched the keyboard or mouse, this program's own presses left out
+	public static TimeSpan SincePlayersInput() => PlayersInput() is var at && at == long.MinValue ? TimeSpan.MaxValue : TimeSpan.FromMilliseconds(Math.Max(0, Environment.TickCount64 - at));
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool GetCursorPos(out POINT a_at);
+
+	[LibraryImport("user32.dll")]
+	private static partial short GetAsyncKeyState(int a_key);
+
+	static long s_touchedAt = Environment.TickCount64;
+	static int s_watched;
+
+	// The same question under Wine, which answers it wrongly: a window that comes or goes under a mouse lying still counts there as
+	// the mouse having moved. Each tool that closed over Mod Organizer's window looked like the player at work in it, and the run
+	// waited three quarters of a minute every time (seen). So once a second it is looked whether the mouse stands elsewhere, or
+	// any key or mouse button went down since. Told to begin when Mod Organizer is started: the first answer has a past then
+	public static void WatchInput()
+	{
+		if (!Wine.Here || Interlocked.Exchange(ref s_watched, 1) == 1) {
+			return;
+		}
+		static bool Pressed()
+		{
+			var any = false;
+			for (var key = 1; key < 255; ++key) {
+				// (each asked: the asking is what takes the mark of a press away)
+				any |= GetAsyncKeyState(key) != 0;
+			}
+			return any;
+		}
+		_ = Pressed();
+		GetCursorPos(out var was);
+		new Thread(() => {
+			while (true) {
+				Thread.Sleep(1000);
+				var pressed = Pressed();
+				if (pressed || GetCursorPos(out var at) && (at.X != was.X || at.Y != was.Y)) {
+					Volatile.Write(ref s_touchedAt, Environment.TickCount64);
+					GetCursorPos(out was);
+				}
+			}
+		}) { IsBackground = true, Name = "the player's mouse and keys under Wine" }.Start();
+	}
+
+	// Waits as short as they are asked for, while this is held. Windows' own clock ticks sixty-four times a second: a wait of ten
+	// thousandths took sixteen, one of thirty nearly fifty, and a program over in less was never seen
+	public sealed class FineClock : IDisposable
+	{
+		readonly bool _on = TimeBeginPeriod(1) == 0;
+		bool _over;
+
+		public void Dispose()
+		{
+			if (_on && !_over) {
+				_over = true;
+				_ = TimeEndPeriod(1);
+			}
+		}
+	}
+
+	[DllImport("winmm.dll", EntryPoint = "timeBeginPeriod")]
+	static extern uint TimeBeginPeriod(uint a_ms);
+
+	[DllImport("winmm.dll", EntryPoint = "timeEndPeriod")]
+	static extern uint TimeEndPeriod(uint a_ms);
+
 	// the process that owns the window in front (0 when none)
+	[LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", StringMarshalling = StringMarshalling.Utf16)]
+	private static partial nint GetModuleHandle(string a_name);
+
+	// this program has that library in it
+	public static bool HasLoaded(string a_library) => GetModuleHandle(a_library) != 0;
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool SetForegroundWindow(nint a_window);
+
+	// The window of a tool the player just asked for, brought in front of this program's, once: it comes up by way of Mod Organizer, and stood
+	// behind the window its button was pressed in. Only while nothing but this program or Mod Organizer is in front - a player who has turned to
+	// something else is left there. True: done, or not to be done; false: its window is not there yet
+	public static bool ShowAsked(IReadOnlyCollection<int> a_tool)
+	{
+		var front = ForegroundPid();
+		if (!MayShow(front, Environment.ProcessId, a_tool, Procs.ByImage("ModOrganizer.exe").Select(p => { using (p) { return p.Id; } }).ToList())) {
+			return true;
+		}
+		if (TopWindowsOf(a_tool).FirstOrDefault(h => WindowText(h) != "") is not (var window and not 0)) {
+			return false;
+		}
+		_ = SetForegroundWindow(window);
+		return true;
+	}
+
+	// (nothing in front, as between two windows, counts as ours)
+	public static bool MayShow(int a_front, int a_self, IReadOnlyCollection<int> a_tool, IReadOnlyCollection<int> a_mo2) =>
+		!a_tool.Contains(a_front) && (a_front == 0 || a_front == a_self || a_mo2.Contains(a_front));
+
 	public static int ForegroundPid() => GetWindowThreadProcessId(GetForegroundWindow(), out var pid) == 0 ? 0 : (int)pid;
 
 	[DllImport("user32.dll", EntryPoint = "GetWindowTextW", CharSet = CharSet.Unicode)]
@@ -131,6 +302,89 @@ public static partial class Native
 	[return: MarshalAs(UnmanagedType.Bool)]
 	public static partial bool PostMessage(nint a_hwnd, uint a_msg, nint a_w, nint a_l);
 
+	const uint WM_MOUSEMOVE = 0x0200, WM_LBUTTONDOWN = 0x0201, WM_LBUTTONUP = 0x0202;
+	const int MK_LBUTTON = 1;
+
+	[StructLayout(LayoutKind.Sequential)]
+	struct POINT
+	{
+		public int X, Y;
+	}
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool ScreenToClient(nint a_hwnd, ref POINT a_at);
+
+	const string WpfClass = "HwndWrapper[";
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool SetCursorPos(int a_x, int a_y);
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool AttachThreadInput(uint a_ours, uint a_theirs, [MarshalAs(UnmanagedType.Bool)] bool a_on);
+
+	[LibraryImport("kernel32.dll")]
+	private static partial uint GetCurrentThreadId();
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool GetKeyboardState([Out] byte[] a_keys);
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool SetKeyboardState(byte[] a_keys);
+
+	// A WPF window (Synthesis) does not go by the messages alone: it looks itself where the mouse stands and whether its button is
+	// down, and a click that was only posted does nothing. Both are made so for the few thousandths of a second the messages take -
+	// the button down for that window alone - and put back. (Tried under Wine 9: without either of the two it is no click.) The
+	// window neither has to be in front nor comes there
+	static bool ClickWpf(nint a_hwnd, int a_x, int a_y, nint a_where)
+	{
+		const int VK_LBUTTON = 1;
+		const byte Down = 0x80;
+		var (ours, theirs) = (GetCurrentThreadId(), GetWindowThreadProcessId(a_hwnd, out _));
+		if (theirs == 0 || !AttachThreadInput(ours, theirs, true)) {
+			return false;
+		}
+		bool Tell(uint a_msg, nint a_w) => SendMessageTimeout(a_hwnd, a_msg, a_w, a_where, SMTO_ABORTIFHUNG, 2000, out _) != 0;
+		var stood = GetCursorPos(out var was);
+		var keys = new byte[256];
+		try {
+			_ = SetCursorPos(a_x, a_y);
+			_ = GetKeyboardState(keys);
+			_ = Tell(WM_MOUSEMOVE, 0);
+			keys[VK_LBUTTON] |= Down;
+			var down = SetKeyboardState(keys) && Tell(WM_LBUTTONDOWN, MK_LBUTTON);
+			keys[VK_LBUTTON] = 0;
+			_ = SetKeyboardState(keys);
+			// (what the button starts may take longer than the answer is waited for: pressed all the same)
+			_ = Tell(WM_LBUTTONUP, 0);
+			return down;
+		} finally {
+			if (stood) {
+				_ = SetCursorPos(was.X, was.Y);
+			}
+			_ = AttachThreadInput(ours, theirs, false);
+		}
+	}
+
+	// What a click at this place of the screen tells the window, posted to it: the mouse itself stays where it is. False: the
+	// window is gone
+	public static bool PostClick(nint a_hwnd, int a_x, int a_y)
+	{
+		var at = new POINT { X = a_x, Y = a_y };
+		if (!ScreenToClient(a_hwnd, ref at)) {
+			return false;
+		}
+		var where = (nint)((at.Y << 16) | (at.X & 0xFFFF));
+		if (ClassName(a_hwnd).StartsWith(WpfClass, StringComparison.Ordinal)) {
+			return ClickWpf(a_hwnd, a_x, a_y, where);
+		}
+		return PostMessage(a_hwnd, WM_MOUSEMOVE, 0, where) && PostMessage(a_hwnd, WM_LBUTTONDOWN, MK_LBUTTON, where) && PostMessage(a_hwnd, WM_LBUTTONUP, 0, where);
+	}
+
 	[StructLayout(LayoutKind.Sequential)]
 	public struct RECT
 	{
@@ -142,6 +396,9 @@ public static partial class Native
 	[LibraryImport("user32.dll")]
 	[return: MarshalAs(UnmanagedType.Bool)]
 	public static partial bool GetWindowRect(nint a_hwnd, out RECT a_rect);
+
+	[LibraryImport("kernel32.dll")]
+	public static partial uint GetOEMCP();
 
 	[LibraryImport("user32.dll")]
 	[return: MarshalAs(UnmanagedType.Bool)]
@@ -215,6 +472,13 @@ public static partial class Native
 			: (0, "");
 	}
 
+	// the whole text of an edit control ("": none, or no answer in time)
+	public static string FullText(nint a_hwnd)
+	{
+		var buf = Array.Empty<char>();
+		return ControlTail(a_hwnd, int.MaxValue, ref buf).Tail;
+	}
+
 	// A tool that packs its ANSI bytes two to a character counts BYTES in its answer, so half the buffer stays empty; the text
 	// ends at the first empty character, or those empties outvote the packed half and it is never unpacked (in a real run
 	// xLODGen's "LOD generation done." went unseen and the finished tool was called idle)
@@ -275,6 +539,57 @@ public static partial class Native
 		return outList;
 	}
 
+	[LibraryImport("user32.dll", EntryPoint = "GetAncestor")]
+	private static partial nint GetAncestor(nint a_hwnd, uint a_which);
+
+	// the window a control stands in (0: it is a top window)
+	public static nint ParentOf(nint a_hwnd) => GetAncestor(a_hwnd, 1) is var up && up != 0 && GetAncestor(up, 1) != 0 ? up : 0;
+
+	// the visible top windows that this one owns, or that one of those owns
+	public static List<nint> OwnedBy(nint a_hwnd)
+	{
+		if (GetWindowThreadProcessId(a_hwnd, out var pid) == 0) {
+			return [];
+		}
+		bool Its(nint a_h)
+		{
+			for (var (at, hops) = (GetWindow(a_h, 4), 0); at != 0 && hops < 8; at = GetWindow(at, 4), ++hops) {
+				if (at == a_hwnd) {
+					return true;
+				}
+			}
+			return false;
+		}
+		return [.. TopWindowsOf([(int)pid]).Where(h => h != a_hwnd && Its(h))];
+	}
+
+	[LibraryImport("user32.dll", EntryPoint = "GetWindowLongW")]
+	private static partial int GetWindowLong(nint a_hwnd, int a_which);
+
+	// a button to press, among the things of Windows' button class (tick boxes, choices, the frame of a group)
+	public static bool IsPushButton(nint a_hwnd) => (GetWindowLong(a_hwnd, -16) & 0xF) is 0 or 1 or 0xB or 0xC or 0xD or 0xE or 0xF;
+
+	// the rows of a list box, asked of it
+	public static List<string> ListRows(nint a_list)
+	{
+		const uint LB_GETTEXT = 0x0189, LB_GETTEXTLEN = 0x018A;
+		var rows = new List<string>();
+		if (!TrySend(a_list, LB_GETCOUNT, 0, 0, out var count)) {
+			return rows;
+		}
+		for (nint i = 0; i < count; ++i) {
+			if (!TrySend(a_list, LB_GETTEXTLEN, i, 0, out var length) || length < 0) {
+				return rows;
+			}
+			var text = new char[length + 2];
+			if (SendMessageTimeoutBuf(a_list, LB_GETTEXT, i, text, SMTO_ABORTIFHUNG | SMTO_BLOCK, SendLimitMs, out var got) == 0 || got < 0) {
+				return rows;
+			}
+			rows.Add(new string(text, 0, (int)Math.Min(got, length)));
+		}
+		return rows;
+	}
+
 	public static List<nint> ChildWindows(nint a_parent)
 	{
 		var outList = new List<nint>();
@@ -286,8 +601,12 @@ public static partial class Native
 	}
 
 	// keep the PC from sleeping while a run goes (the screen may still turn off and lock - nothing here needs it on)
-	public static void KeepAwake(bool a_on) =>
+	// (null: done; else why it could not be, on Linux)
+	public static string? KeepAwake(bool a_on)
+	{
 		_ = SetThreadExecutionState(a_on ? ES_CONTINUOUS | ES_SYSTEM_REQUIRED : ES_CONTINUOUS);
+		return Wine.Here ? Wine.KeepAwake(a_on) : null;
+	}
 
 	public static void Flash(nint a_hwnd, bool a_on)
 	{
@@ -317,6 +636,20 @@ public static partial class Procs
 		Walk((pid, _, image) => {
 			if (Is(image, want)) {
 				outList.Add(pid);
+			}
+			return true;
+		});
+		return outList;
+	}
+
+	// the same, each with its parent's number
+	public static List<(int Pid, int Parent)> Of(string a_image)
+	{
+		var want = Path.GetFileNameWithoutExtension(a_image);
+		var outList = new List<(int, int)>();
+		Walk((pid, parent, image) => {
+			if (Is(image, want)) {
+				outList.Add((pid, parent));
 			}
 			return true;
 		});
@@ -371,12 +704,17 @@ public static partial class Procs
 
 	// child processes through a snapshot of every process's parent (CIM is slow; the toolhelp snapshot is not). A child counts
 	// only when it started after its parent: Windows keeps a dead parent's PID in its children, and a new process can reuse it
-	public static List<int> Tree(int a_root)
+	public static List<int> Tree(int a_root) => Under(a_root, Snapshot(), Began);
+
+	// a_parents: every process and the number of the one that started it. a_began: when one started, told of one that has ended too: with
+	// no answer for a tool that had just closed, every old process whose own parent, gone long since, had had the same number was the
+	// tool's child. "Set it up" then waited for that one to end, for good
+	public static List<int> Under(int a_root, IEnumerable<(int Pid, int Parent)> a_parents, Func<int, DateTime?> a_began)
 	{
-		var parents = Snapshot();
+		var parents = a_parents.ToList();
 		var outList = new List<int> { a_root };
 		var started = new Dictionary<int, DateTime?>();
-		DateTime? Start(int a_pid) => started.TryGetValue(a_pid, out var t) ? t : started[a_pid] = StartTime(a_pid);
+		DateTime? Start(int a_pid) => started.TryGetValue(a_pid, out var t) ? t : started[a_pid] = a_began(a_pid);
 		for (int i = 0; i < outList.Count; ++i) {
 			foreach (var (pid, ppid) in parents) {
 				if (ppid == outList[i] && pid != a_root && !outList.Contains(pid) &&
@@ -442,28 +780,21 @@ public static partial class Procs
 	static (DateTime Started, IDisposable Hold)? Hold(int a_pid)
 	{
 		var h = new Microsoft.Win32.SafeHandles.SafeProcessHandle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, false, (uint)a_pid), true);
-		if (!h.IsInvalid && WaitForSingleObject(h.DangerousGetHandle(), 0) != 0 && GetProcessTimes(h.DangerousGetHandle(), out var created, out _, out _, out _)) {
-			return (DateTime.FromFileTimeUtc(created), h);
+		if (!h.IsInvalid && WaitForSingleObject(h.DangerousGetHandle(), 0) != 0 && GetProcessTimes(h.DangerousGetHandle(), out var created, out _, out _, out _) && Stamp(created) is { } at) {
+			return (at, h);
 		}
 		h.Dispose();
 		return null;
 	}
 
-	public static TimeSpan Cpu(int a_pid)
-	{
-		try {
-			using var p = Process.GetProcessById(a_pid);
-			return p.TotalProcessorTime;
-		} catch (ArgumentException) {
-		} catch (InvalidOperationException) {
-		} catch (Win32Exception) {
-		}
-		return TimeSpan.Zero;
-	}
+	public static TimeSpan Cpu(int a_pid) => CpuOrNull(a_pid) ?? TimeSpan.Zero;
 
 	// the same, with "not readable" told apart from "none used" (null: the process is gone or may not be read)
 	public static TimeSpan? CpuOrNull(int a_pid)
 	{
+		if (Wine.Here) {
+			return Wine.CpuOf(a_pid);
+		}
 		try {
 			using var p = Process.GetProcessById(a_pid);
 			return p.TotalProcessorTime;
@@ -476,17 +807,7 @@ public static partial class Procs
 
 	public static TimeSpan TreeCpu(int a_root)
 	{
-		var total = TimeSpan.Zero;
-		foreach (var pid in Tree(a_root)) {
-			try {
-				using var p = Process.GetProcessById(pid);
-				total += p.TotalProcessorTime;
-			} catch (ArgumentException) {
-			} catch (InvalidOperationException) {
-			} catch (Win32Exception) {
-			}
-		}
-		return total;
+		return Tree(a_root).Aggregate(TimeSpan.Zero, (t, pid) => t + Cpu(pid));
 	}
 
 	// each CHILD process's CPU (the root left out: a tool's window drawing itself is not work) - read per process, so a child
@@ -497,12 +818,29 @@ public static partial class Procs
 	public static TimeSpan CpuGain(IReadOnlyDictionary<int, TimeSpan> a_before, IReadOnlyDictionary<int, TimeSpan> a_now) =>
 		a_now.Aggregate(TimeSpan.Zero, (sum, kv) => sum + (kv.Value - a_before.GetValueOrDefault(kv.Key) is { Ticks: > 0 } d ? d : TimeSpan.Zero));
 
+	// A process and all it started. .NET ends it first and then goes through every process of the PC for its children by when each
+	// began; one that is just going can answer with a time that is none, and .NET throws on it half way (seen: "Not a valid
+	// Win32 FileTime"), with children left running. Gone through again then
+	public static void KillWhole(Process a_p)
+	{
+		for (var tries = 1;; ++tries) {
+			try {
+				a_p.Kill(true);
+				return;
+			} catch (ArgumentException) when (tries < 5) {
+				Thread.Sleep(50);
+			} catch (ArgumentException) {
+				return;
+			}
+		}
+	}
+
 	// A process this run holds the Process of, ended through that handle with all it started: its number may be another's by
 	// now, the handle is not
 	public static void End(Process a_p)
 	{
 		try {
-			a_p.Kill(true);
+			KillWhole(a_p);
 			a_p.WaitForExit(10000);
 		} catch (InvalidOperationException) {
 		} catch (Win32Exception) {
@@ -511,11 +849,19 @@ public static partial class Procs
 		}
 	}
 
+	// A program's end code for the player. Windows ends one that crashed with a code of its own ("-1073741819"), which says
+	// nothing to anybody; written as Windows' own number it can at least be looked up
+	public static string CodeWords(int a_code) => (uint)a_code switch {
+		>= 0xC0000000 and < 0xD0000000 => $"{a_code} (0x{a_code:X8}: it crashed)",
+		0xE0434352 => $"{a_code} (0x{a_code:X8}: an error in it that it did not catch)",
+		_ => a_code.ToString(InvariantCulture),
+	};
+
 	public static void KillTree(int a_root)
 	{
 		try {
 			using var p = Process.GetProcessById(a_root);
-			p.Kill(true);
+			KillWhole(p);
 			p.WaitForExit(10000);
 		} catch (ArgumentException) {
 		} catch (InvalidOperationException) {
@@ -538,10 +884,14 @@ public static partial class Procs
 			using var p = Process.GetProcessById(a_root);
 			// (the handle is taken here and kept by the object: what follows speaks of this one process, whatever becomes of its number)
 			// (its start read off that handle, in UTC as StartTime reads it)
-			if (p.HasExited || !GetProcessTimes(p.SafeHandle.DangerousGetHandle(), out var created, out _, out _, out _) || DateTime.FromFileTimeUtc(created) != a_startedUtc) {
+			if (p.HasExited || !GetProcessTimes(p.SafeHandle.DangerousGetHandle(), out var created, out _, out _, out _) || Stamp(created) != a_startedUtc) {
 				return false;
 			}
-			p.Kill(a_tree);
+			if (a_tree) {
+				KillWhole(p);
+			} else {
+				p.Kill();
+			}
 			p.WaitForExit(10000);
 			return true;
 		} catch (ArgumentException) {
@@ -553,6 +903,10 @@ public static partial class Procs
 		}
 		return false;
 	}
+
+	// a time as Windows keeps it; null for a number that is none (a process on its way out can carry one, and the run in hand must
+	// not end on it)
+	static DateTime? Stamp(long a_time) => a_time > 0 && a_time <= DateTime.MaxValue.ToFileTimeUtc() ? DateTime.FromFileTimeUtc(a_time) : null;
 
 	// when a process started (null = gone or not readable) - a PID alone can be reused by a new process after a crash
 	// Asked of the process through one handle that reads nothing else - every record a run keeps is asked this at every beat of
@@ -566,10 +920,17 @@ public static partial class Procs
 		}
 		try {
 			// (a process that ended stays openable while anyone holds a handle to it: its handle is signalled)
-			return WaitForSingleObject(h, 0) != 0 && GetProcessTimes(h, out var created, out _, out _, out _) ? DateTime.FromFileTimeUtc(created) : null;
+			return WaitForSingleObject(h, 0) != 0 && GetProcessTimes(h, out var created, out _, out _, out _) ? Stamp(created) : null;
 		} finally {
 			CloseHandle(h);
 		}
+	}
+
+	// when a process started, one that has ended too for as long as anyone holds it open (its number is nobody else's till then)
+	static DateTime? Began(int a_pid)
+	{
+		using var h = new Microsoft.Win32.SafeHandles.SafeProcessHandle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)a_pid), true);
+		return !h.IsInvalid && GetProcessTimes(h.DangerousGetHandle(), out var created, out _, out _, out _) ? Stamp(created) : null;
 	}
 
 	[LibraryImport("kernel32.dll", SetLastError = true)]
@@ -584,7 +945,7 @@ public static partial class Procs
 	public static IDisposable? Pin(int a_pid, DateTime a_startedUtc)
 	{
 		var pin = new Microsoft.Win32.SafeHandles.SafeProcessHandle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, false, (uint)a_pid), true);
-		if (!pin.IsInvalid && GetProcessTimes(pin.DangerousGetHandle(), out var created, out _, out _, out _) && DateTime.FromFileTimeUtc(created) == a_startedUtc) {
+		if (!pin.IsInvalid && GetProcessTimes(pin.DangerousGetHandle(), out var created, out _, out _, out _) && Stamp(created) == a_startedUtc) {
 			return pin;
 		}
 		pin.Dispose();
@@ -624,7 +985,7 @@ public static partial class Procs
 	// the same without its ".exe" (null when gone) - the name a program is known by
 	public static string? Name(int a_pid) => Image(a_pid) is { Length: > 0 } image ? Bare(image).ToString() : null;
 
-	const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000, SYNCHRONIZE = 0x00100000;
+	const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000, PROCESS_VM_READ = 0x0010, SYNCHRONIZE = 0x00100000;
 
 	[LibraryImport("kernel32.dll", SetLastError = true)]
 	private static partial nint OpenProcess(uint a_access, [MarshalAs(UnmanagedType.Bool)] bool a_inherit, uint a_pid);
@@ -637,7 +998,7 @@ public static partial class Procs
 	private static partial uint WaitForSingleObject(nint a_handle, uint a_ms);
 
 	// a running process's program file (null: gone, ended, or closed to this user)
-	static unsafe string? PathOf(int a_pid)
+	public static unsafe string? PathOf(int a_pid)
 	{
 		var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, false, (uint)a_pid);
 		if (h == 0) {
@@ -674,12 +1035,46 @@ public static partial class Procs
 			var room = new byte[16 + 2 * 32768];
 			fixed (byte* at = room) {
 				return NtQueryInformationProcess(h, ProcessCommandLineInformation, at, (uint)room.Length, out _) == 0 ?
-					new string(*(char**)(at + 8), 0, *(ushort*)at / 2) : null;
+					new string(*(char**)(at + 8), 0, *(ushort*)at / 2) :
+					Wine.Here ? CommandLineInside(a_pid) : null;
 			}
 		} finally {
 			CloseHandle(h);
 		}
 	}
+
+	// Wine has no answer to that question (seen in Wine 9): there it is read where the program itself finds it, by the way every
+	// 64-bit Windows keeps - the process block, its start parameters, the command line in them. Never done on Windows, where no
+	// program's memory is anyone's to read
+	static unsafe string? CommandLineInside(int a_pid)
+	{
+		const int ProcessBasicInformation = 0, BlockAt = 8, ParametersAt = 0x20, CommandLineAt = 0x70;
+		var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, false, (uint)a_pid);
+		if (h == 0) {
+			return null;
+		}
+		try {
+			var basic = stackalloc byte[48];
+			if (NtQueryInformationProcess(h, ProcessBasicInformation, basic, 48, out _) != 0 || *(nint*)(basic + BlockAt) is var block && block == 0) {
+				return null;
+			}
+			nint parameters;
+			var text = stackalloc byte[16];
+			if (!ReadProcessMemory(h, block + ParametersAt, &parameters, 8, out _) || parameters == 0 || !ReadProcessMemory(h, parameters + CommandLineAt, text, 16, out _)) {
+				return null;
+			}
+			var line = new char[*(ushort*)text / 2];
+			fixed (char* to = line) {
+				return line.Length == 0 || ReadProcessMemory(h, *(nint*)(text + 8), to, (nuint)(line.Length * 2), out _) ? new string(line) : null;
+			}
+		} finally {
+			CloseHandle(h);
+		}
+	}
+
+	[LibraryImport("kernel32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static unsafe partial bool ReadProcessMemory(nint a_process, nint a_from, void* a_to, nuint a_size, out nuint a_read);
 
 	[LibraryImport("ntdll.dll")]
 	private static unsafe partial int NtQueryInformationProcess(nint a_process, int a_class, void* a_out, uint a_size, out uint a_needed);

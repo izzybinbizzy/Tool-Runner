@@ -32,6 +32,12 @@ public sealed class StepRecord
 	public string Note { get; set; } = "";
 	public string Activity { get; set; } = "";
 	public double? Progress { get; set; }
+	// how long it worked, the time the PC slept left out (null: not finished, or a record from an earlier version)
+	public double? AwakeSeconds { get; set; }
+	// what the step took: its work alone where that is known, by the clock otherwise (null: not started, or still at work)
+	[JsonIgnore]
+	// (a damaged record can hold any number: one that no step ever took is none)
+	public TimeSpan? Took => AwakeSeconds is >= 0 and < 366 * 86400.0 and var awake ? TimeSpan.FromSeconds(awake) : Started is { } from && Ended is { } to ? Times.Between(from, to) : null;
 	// the mod this run's step builds into (null: a step with no output mod)
 	public string? Output { get; set; }
 	// how big that mod was once the step had finished (null: not measured) - the run's summary and the next run's forecast
@@ -41,6 +47,8 @@ public sealed class StepRecord
 // a step a run left alone because its old output is used: the step, its name, and the mod that holds that output
 public sealed class OldUse
 {
+	// it was off (or in no list) before this run: on now, it is something an undo takes back, also when the run built nothing
+	public bool WasOff { get; set; }
 	public string Step { get; set; } = "";
 	public string Name { get; set; } = "";
 	public string Mod { get; set; } = "";
@@ -98,6 +106,8 @@ public sealed class KeptFile
 {
 	public string Path { get; set; } = "";
 	public string? Backup { get; set; }
+	// the player had it marked read-only (a settings file locked against its own tool): it goes back so
+	public bool ReadOnly { get; set; }
 	public bool Done { get; set; }
 	// changed in place for good (no park record covers it): an undo puts this file back on its own
 	public bool Settled { get; set; }
@@ -143,6 +153,10 @@ public sealed class Journal
 	// the run switches it back on at the step's place (OldOutput), and Done once it has; a put-back switches the ones that
 	// were carried out on like what the run built, and leaves the others as the profile had them before the run
 	public List<OldUse> UsedOld { get; set; } = [];
+	// The setup's commands after a run, for as long as a command before it has run and they have not: they give back what it
+	// took. A run that was cut off leaves them here, and its put-back names them. (Named, never run by it: one of them may
+	// just as well switch the PC off)
+	public List<string> CommandsOwed { get; set; } = [];
 	public List<string> Retire { get; set; } = [];
 	public List<string> Added { get; set; } = [];
 	// Output mods that stood in the mods folder with no line in the mod list: the run gave each one its line before its
@@ -169,6 +183,8 @@ public sealed class Journal
 	// the run switched mods off before its first tool: its put-back switches them on again, which changes those files once more
 	public bool SwitchedOff { get; set; }
 	public List<string> Notes { get; set; } = [];
+	// when the run last started its game (local time); null: it has not
+	public DateTime? GameStarted { get; set; }
 	// every program the run started or found under one it started (Mod Organizer, the tools, what they started): a run ended
 	// from outside leaves them running, and only this record tells its put-back that they are the run's, not the player's
 	public List<ProgramRecord> Programs { get; set; } = [];
@@ -207,7 +223,29 @@ public sealed class Journal
 	static readonly JsonSerializerOptions Options = new() {
 		WriteIndented = true,
 		Converters = { new JsonStringEnumConverter() },
+		TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver { Modifiers = { NoNulls } },
 	};
+
+	// A record is read by the window at every look it takes: a "null" in it where a word or a list must be (a file mended by
+	// hand, a sync tool's merge) is passed over, and the empty value stands - taken in, it threw at each of those looks, for good
+	static void NoNulls(System.Text.Json.Serialization.Metadata.JsonTypeInfo a_type)
+	{
+		foreach (var p in a_type.Properties.Where(p => p is { Set: not null, IsSetNullable: false } && !p.PropertyType.IsValueType)) {
+			var set = p.Set!;
+			p.Set = (to, value) => {
+				if (value is System.Collections.IList { IsFixedSize: false } list) {
+					for (var i = list.Count - 1; i >= 0; --i) {
+						if (list[i] == null) {
+							list.RemoveAt(i);
+						}
+					}
+				}
+				if (value != null) {
+					set(to, value);
+				}
+			};
+		}
+	}
 
 	readonly Lock _gate = new();
 
@@ -251,7 +289,7 @@ public sealed class Journal
 
 	public static Journal Load(string a_folder)
 	{
-		var j = JsonSerializer.Deserialize<Journal>(Files.ReadShared(Path.Combine(a_folder, "journal.json")), Options) ??
+		var j = JsonSerializer.Deserialize<Journal>(Files.ReadPatiently(Path.Combine(a_folder, "journal.json")), Options) ??
 		        throw new InvalidDataException("empty run record in " + a_folder);
 		j.Folder = a_folder;
 		return j;
@@ -262,7 +300,9 @@ public sealed class Journal
 	public void SaveSnapshot(IReadOnlyDictionary<string, byte[]> a_snap)
 	{
 		Directory.CreateDirectory(SnapshotDir);
-		foreach (var (f, b) in a_snap) {
+		// the mod list last: it stands for a whole copy (Profile.Restore takes away the order files a whole copy does not hold, and from
+		// one that was cut off half way that would have been the player's plugins)
+		foreach (var (f, b) in a_snap.OrderBy(p => p.Key.Equals("modlist.txt", StringComparison.OrdinalIgnoreCase))) {
 			Files.WriteAtomic(Path.Combine(SnapshotDir, f), b);
 		}
 	}
@@ -272,7 +312,7 @@ public sealed class Journal
 		var d = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
 		if (Directory.Exists(SnapshotDir)) {
 			foreach (var f in Directory.GetFiles(SnapshotDir)) {
-				d[Path.GetFileName(f)] = System.IO.File.ReadAllBytes(f);
+				d[Path.GetFileName(f)] = Files.ReadPatiently(f);
 			}
 		}
 		return d;
@@ -316,6 +356,13 @@ public sealed class Journal
 	public string Doing { get; set; } = "";
 	// the boxes open now that the run does not answer itself (a tool's, Mod Organizer's, one of the game's it does not know), in words
 	public string Box { get; set; } = "";
+
+	// a run whose program is gone (a crash, the PC switched off) with this still on record as at work: nothing works at it any more
+	public bool Gone(StepRecord a_step) => a_step.State == StepState.Running && !(Live && OwnerAlive);
+
+	// the last moment the run itself wrote down: when it ended, or for a run that was cut off the last its steps say
+	[JsonIgnore]
+	public DateTime LastKnown => Ended ?? Steps.Select(s => s.Ended ?? s.Started).Where(t => t != null).Max() ?? Started;
 
 	// what the window and the command line follow as "the run that is going", while its owner lives
 	[JsonIgnore]
@@ -365,6 +412,30 @@ public sealed class Journal
 	public static bool IsRunnerName(string a_processName) =>
 		Brand.AllNames.Any(n => string.Equals(a_processName, n, StringComparison.OrdinalIgnoreCase)) ||
 		a_processName is "Runner.App" or "Runner.Tests";
+
+	const string StampForm = "yyyy-MM-dd HH-mm-ss";
+
+	// the time a run's name begins with (null: it begins with none)
+	static DateTime? StampOf(string a_id) =>
+		a_id.Length >= StampForm.Length && DateTime.TryParseExact(a_id[..StampForm.Length], StampForm, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at) ? at : null;
+
+	// The name of a run that begins now: the second it begins, and its setup. Every list of runs goes by these names, and the last run is
+	// the one an undo takes back - so a name is never an earlier one than a run's before it. A PC's clock does go back: the hour a
+	// daylight change repeats, or hours where Linux and Windows on one PC disagree about it. Then the name takes the second after the
+	// newest run's; when the run began is on its record as the clock had it
+	public static string NameNow(string a_runsDir, string a_setup, DateTime a_now)
+	{
+		var newest = Directory.Exists(a_runsDir) ? Directory.EnumerateDirectories(a_runsDir).Select(d => StampOf(Path.GetFileName(d))).Max() : null;
+		var at = newest is { } n && n >= new DateTime(a_now.Ticks - a_now.Ticks % TimeSpan.TicksPerSecond) ? n.AddSeconds(1) : a_now;
+		return at.ToString(StampForm, System.Globalization.CultureInfo.InvariantCulture) + " " + a_setup;
+	}
+
+	// this run's place among the others: its name's (a record with another kind of name: when it began)
+	[JsonIgnore]
+	public DateTime Place => StampOf(Id) ?? Started;
+
+	public bool IsAfter(Journal a_other) =>
+		StampOf(Id) is { } mine && StampOf(a_other.Id) is { } theirs && mine != theirs ? mine > theirs : Started.ToUniversalTime() > a_other.Started.ToUniversalTime();
 
 	public static IEnumerable<Journal> All(string a_runsDir)
 	{

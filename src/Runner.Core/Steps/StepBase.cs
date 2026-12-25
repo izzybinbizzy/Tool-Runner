@@ -26,7 +26,7 @@ public static class StepRegistry
 	static IStep[] Own() => [
 		new ShaderStep(), new CleanSaveStep(), new SynthesisStep(), new LandscapeFixerStep(), new PgPatcherStep(),
 		new XLodGenStep(), new AcmosStep(), new GrassStep(), new TreeLodGenStep(), new TexGenStep(), new DynDolodStep(),
-		new AnvilLodStep(), new PandoraStep(), new NemesisStep(), new PlaySaveStep(),
+		new AnvilLodStep(), new EasyLodStep(), new PandoraStep(), new NemesisStep(), new PlaySaveStep(),
 	];
 
 	static readonly Dictionary<string, IStep> Steps = Own().ToDictionary(s => s.Key);
@@ -74,6 +74,23 @@ public static class StepKit
 	// the same as a switch of its own, for a step with no switch around its tool (held until the tool is closed)
 	public static Toggle? ToolModOn(RunContext a_ctx, StepSettings a_s) =>
 		ToolMods(a_ctx, a_s) is { Count: > 0 } mods ? new Toggle(a_ctx, mods, [], a_s.Req("executable") + "'s mod", a_ctx.Cancel) : null;
+
+	// Which file a tool installed as a mod reads for a file beside its program: Mod Organizer shows the tool the overwrite's
+	// first, then that of the highest ticked mod that holds one (the tool's own mod counts as ticked: it is on while the tool
+	// runs). a_file: its place in the tool's own mod - handed back as it is when no mod holds it, or none stands over it
+	public static string Shown(Mo2Instance a_mo2, Profile a_profile, string a_file)
+	{
+		if (!Files.IsUnder(a_file, a_mo2.ModsDir) || Path.GetRelativePath(a_mo2.ModsDir, a_file).Split(Path.DirectorySeparatorChar, 2) is not [var own, var inside]) {
+			return a_file;
+		}
+		var over = Path.Combine(a_mo2.OverwriteDir, inside);
+		if (File.Exists(over)) {
+			return over;
+		}
+		var states = a_profile.States();
+		return a_profile.ModOrder().Where(m => states.GetValueOrDefault(m) == '+' || m.Equals(own, StringComparison.OrdinalIgnoreCase))
+			.Select(m => Path.Combine(a_mo2.ModDir(m), inside)).FirstOrDefault(File.Exists) ?? a_file;
+	}
 
 	// a tool mod that holds a plugin, or cannot be read, is never switched on by the program (a folder that cannot be listed is no
 	// proof that it holds none)
@@ -169,7 +186,7 @@ public static class StepKit
 			backup = Files.FreeFile(Path.Combine(dir, $"{seq} {Path.GetFileName(a_path)}"));
 			Files.Copy(a_path, backup);
 		}
-		a_ctx.Journal.Kept.Add(new KeptFile { Path = a_path, Backup = backup, Seq = seq });
+		a_ctx.Journal.Kept.Add(new KeptFile { Path = a_path, Backup = backup, Seq = seq, ReadOnly = backup != null && File.GetAttributes(a_path).HasFlag(FileAttributes.ReadOnly) });
 		// The final save runs after the run's record says finished: from this file on there is something to put back
 		// again, and the record says so in the same write as the file's own entry - BEFORE the file is changed. Said only
 		// after the change, a crash in between left a changed file that nothing offered to put back.
@@ -202,13 +219,32 @@ public static class StepKit
 		if (!File.Exists(a_k.Path)) {
 			return;
 		}
-		var now = Files.ReadShared(a_k.Path);
+		var now = Files.ReadPatiently(a_k.Path);
 		if (a_old != null && now.AsSpan().SequenceEqual(a_old)) {
 			return;
 		}
 		var copy = Files.FreeFile(Path.Combine(a_ctx.BackupFolder, "files", "stood there before the put-back", $"{a_k.Seq} {Path.GetFileName(a_k.Path)}"));
 		Files.WriteAtomic(copy, now);
 		a_ctx.Log.Detail($"{Path.GetFileName(a_k.Path)}: the file that stood there is kept in {copy}");
+	}
+
+	// A kept file as it was before the run: what it held, its time (a file in overwrite with a new time reads as the step's
+	// own) and its read-only mark. The mark is off for the moment a write swaps the file in, and a tool may take it off: read
+	// off what stands there now, a run cut off in that moment gave the player back a file that was no longer locked
+	public static void AsKept(KeptFile a_k, byte[] a_old)
+	{
+		// One that still stands as it was is not written again. A file that could not be changed because a program holds it can not
+		// be written now either: a step that would have gone on without the change failed on "could not be put back"
+		if (!File.Exists(a_k.Path) || !Files.ReadPatiently(a_k.Path).AsSpan().SequenceEqual(a_old)) {
+			Files.WriteAtomic(a_k.Path, a_old);
+		}
+		var time = File.GetLastWriteTimeUtc(a_k.Backup!);
+		if (File.GetLastWriteTimeUtc(a_k.Path) != time) {
+			File.SetLastWriteTimeUtc(a_k.Path, time);
+		}
+		if (a_k.ReadOnly) {
+			File.SetAttributes(a_k.Path, File.GetAttributes(a_k.Path) | FileAttributes.ReadOnly);
+		}
 	}
 
 	// the kept files back as they were (one, or every one still out when a_path is null); returns those it could not put back
@@ -222,6 +258,7 @@ public static class StepKit
 						KeepWhatStands(a_ctx, k, null);
 						Files.Delete(k.Path);
 					}
+					ClearEmptyAbove(k.Path, a_ctx.Mo2.OverwriteDir);
 				} else if (!BackupThere(k.Backup)) {
 					// On a drive that is not there its old copy may come back with the drive: not put back, and asked again (as an
 					// old output is). In a backup that is there it was cleared away: nothing can bring it back, and counting it as
@@ -233,11 +270,9 @@ public static class StepKit
 					a_ctx.Log.Warn($"{k.Path} is left as it is: its old copy is no longer in the backup ({k.Backup})");
 					continue;
 				} else {
-					var old = File.ReadAllBytes(k.Backup);
+					var old = Files.ReadPatiently(k.Backup);
 					KeepWhatStands(a_ctx, k, old);
-					Files.WriteAtomic(k.Path, old);
-					// as it was, its time too: a file in overwrite with a new time reads as the step's own
-					File.SetLastWriteTimeUtc(k.Path, File.GetLastWriteTimeUtc(k.Backup));
+					AsKept(k, old);
 				}
 				k.Done = true;
 				a_ctx.Log.Detail($"{Path.GetFileName(k.Path)} put back as it was");
@@ -249,6 +284,25 @@ public static class StepKit
 		// the files are back: a record the disk will not take right now is never what stops the put-back that follows
 		a_ctx.Journal.TrySave();
 		return failed;
+	}
+
+	// The folders a file written for a step stood in, inside a_root, where nothing else is in them: left in Mod Organizer's
+	// overwrite, empty as they are, they have it say there is something in there
+	static void ClearEmptyAbove(string a_file, string a_root)
+	{
+		try {
+			for (var d = Path.GetDirectoryName(Path.GetFullPath(a_file)); d != null && Files.IsUnder(d, a_root) && !Files.SamePath(d, a_root); d = Path.GetDirectoryName(d)) {
+				if (!Directory.Exists(d)) {
+					continue;
+				}
+				if (Files.IsLink(d) || Directory.EnumerateFileSystemEntries(d).Any()) {
+					return;
+				}
+				Directory.Delete(d);
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// (an empty folder in use only takes a name)
+		}
 	}
 
 	// A file a tool may rewrite IN PLACE inside its output mod (Mod Organizer lets a program write over a file that already stands
@@ -362,15 +416,6 @@ public static class StepKit
 		return kept.FirstOrDefault(k => k.Dir != "" && Files.IsUnder(k.Dir, full)).What;
 	}
 
-	// a mod's new output is complete: its parked old output stays in the backup and is never put back
-	public static void MarkReplaced(RunContext a_ctx, string a_mod)
-	{
-		foreach (var p in a_ctx.Journal.Parked.Where(p => p.Mod == a_mod && !p.Replaced && !p.PutBack)) {
-			p.Replaced = true;
-		}
-		a_ctx.Journal.Save();
-	}
-
 	// A tool's own output folder emptied (so the tool writes into an empty one); its old content to the backup.
 	// a_comesBackFor: the step whose failure brings the old content back. For a folder the PLAYER uses - the shader cache and
 	// the grass cache in Mod Organizer's overwrite - a step that fails or is stopped puts it back like a mod's old output (the
@@ -434,6 +479,13 @@ public static class StepKit
 		}
 	}
 
+	// The name a tool's process runs under: the setup's own word for it, else the program its entry in Mod Organizer names, where
+	// that is this tool under one of its names (DynDOLOD's 32-bit program, Pandora's without the plus, one renamed with its
+	// version), else its usual one - an entry can also name a script or a launcher that starts the tool
+	public static string Image(Mo2Instance a_mo2, StepSettings a_s, string a_tool, string a_usual) => a_s.Str("image") ??
+		(a_mo2.Executable(a_s.Str("executable") ?? "")?.Binary is { Length: > 0 } binary && Path.GetFileName(binary) is var name &&
+		 name.StartsWith(a_tool, StringComparison.OrdinalIgnoreCase) && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name : a_usual);
+
 	// a tool left open keeps MO2 locked: its windows asked to close, then the process tree ended (by PID)
 	public static void CloseTool(RunContext a_ctx, string? a_image) => CloseTool(a_ctx.Control, a_image, a_ctx.Log);
 
@@ -470,26 +522,66 @@ public static class StepKit
 		foreach (var h in Native.TopWindowsOf(left)) {
 			Native.PostMessage(h, Native.WM_CLOSE, 0, 0);
 		}
-		var sw = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		while (Ours().Count > 0 && sw.Elapsed < TimeSpan.FromSeconds(8)) {
 			Thread.Sleep(500);
 		}
 		// each by its number AND the start time on the run's record: one whose number changed hands since is no longer ours. The
 		// candidates are read first: a child that look puts on record is in the start times read after it
-		var candidates = Ours();
-		var at = a_control.Started.OwnedAt();
-		foreach (var pid in candidates) {
-			if (at.TryGetValue(pid, out var started)) {
-				Procs.KillTree(pid, started);
+		// (Windows can refuse an end for a moment: asked again, and one that stays is said - Mod Organizer does not close over it)
+		for (var tries = 0; tries < 3; ++tries) {
+			var candidates = Ours();
+			if (candidates.Count == 0) {
+				break;
 			}
+			if (tries > 0) {
+				Thread.Sleep(1000);
+			}
+			var at = a_control.Started.OwnedAt();
+			foreach (var pid in candidates) {
+				if (at.TryGetValue(pid, out var started)) {
+					EndTool(pid, started);
+				}
+			}
+		}
+		if (Ours() is { Count: > 0 } stays) {
+			a_log.Warn($"{a_image} could not be closed (process {string.Join(", ", stays)}) - close it by hand: Mod Organizer stays open as long as it runs");
+			return;
 		}
 		a_log.Detail($"{a_image} closed");
 	}
 
+	// how a tool that closed too early ended, when its end code says more than "0" (a crash, an error of its own); "" else
+	public static string EndedWith(Process a_proc)
+	{
+		try {
+			return a_proc.HasExited && a_proc.ExitCode is not 0 and var code ? $" (it ended with the code {Procs.CodeWords(code)})" : "";
+		} catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) {
+			return "";
+		}
+	}
+
+	// the last thing a tool wrote into its log since a_sinceUtc, for a message that has to say why; "" when it wrote nothing
+	public static string LastLine(string a_log, DateTime a_sinceUtc)
+	{
+		try {
+			if (a_log == "" || !File.Exists(a_log) || File.GetLastWriteTimeUtc(a_log) < a_sinceUtc) {
+				return "";
+			}
+			var last = Files.ReadSharedText(a_log).TrimEnd().Split('\n')[^1].Trim();
+			return last == "" ? "" : " - its log ends with: " + (last.Length > 300 ? last[..300] + " ..." : last);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return "";
+		}
+	}
+
+	// the offline tests only: how a tool that did not close is ended
+	public static Func<int, DateTime, bool> EndTool { get; set; } = Procs.KillTree;
+
 	public static Func<IReadOnlyCollection<int>> PidsOf(string a_image) => () => Procs.Pids(a_image);
 
 	// the Executables entry exists and points at a file that exists
-	public static IEnumerable<Issue> CheckExecutable(CheckContext a_c, string a_step, string? a_title)
+	public static IEnumerable<Issue> CheckExecutable(CheckContext a_c, string a_step, string? a_title, string? a_args = null)
 	{
 		if (string.IsNullOrEmpty(a_title)) {
 			yield return new Issue(a_step, true, "no Mod Organizer executable is set for this step");
@@ -499,14 +591,60 @@ public static class StepKit
 		if (e == null) {
 			yield return new Issue(a_step, true, $"Mod Organizer has no executable called \"{a_title}\" (Executables list)");
 		} else if (!File.Exists(e.Binary)) {
-			yield return new Issue(a_step, true, $"Mod Organizer's executable \"{a_title}\" points at {e.Binary}, which does not exist");
+			// (a tool moved since, and added again beside its old entry: which one to pick for the step)
+			var other = a_c.Mo2.Executables.FirstOrDefault(o => string.Equals(Path.GetFileName(o.Binary), Path.GetFileName(e.Binary), StringComparison.OrdinalIgnoreCase) && File.Exists(o.Binary));
+			yield return new Issue(a_step, true, $"Mod Organizer's executable \"{a_title}\" points at {e.Binary}, which does not exist" +
+				(other == null ? "" : $" - its list has \"{other.Title}\" too, whose program is there: enter that name for this step (Settings > Steps > MO2 Executables entry)"));
+		} else if (HelperFails(a_c.Mo2, e.Binary, e.WorkingDirectory, a_args ?? e.Arguments) is { } why) {
+			yield return new Issue(a_step, true, why);
 		}
+	}
+
+	// Mod Organizer starts a program that is inside a mod, or whose working folder is, through a second copy of itself, told
+	// where the game's Data folder shows it ("launch", its source from 2.4.0 to today). That copy gives up on any word of its
+	// command line with a letter past U+00FF, for the player as for a run: the tool never starts, and the copy stays - a Mod
+	// Organizer that is not closed, so that not even the profile could be put back. Null: it is not used, or can read it all
+	public static string? HelperFails(Mo2Instance a_mo2, string a_program, string? a_cwd, string? a_args)
+	{
+		static bool Odd(string a_text) => a_text.Any(c => c > '\u00FF');
+		string? Inside(string? a_path) => string.IsNullOrWhiteSpace(a_path) || !Files.IsUnder(a_path, a_mo2.ModsDir) ? null :
+			Path.GetRelativePath(a_mo2.ModsDir, a_path).Split(Path.DirectorySeparatorChar, 2) is [_, var inside] ? inside : "";
+		var (program, cwd) = (Inside(a_program), Inside(a_cwd));
+		if (program == null && cwd == null) {
+			return null;
+		}
+		var name = Path.GetFileName(a_program);
+		string Says(string a_what, string a_todo) => $"Mod Organizer cannot start {name} from inside a mod: {a_what} has letters its own helper for that does not read (it is the same by hand) - {a_todo}";
+		const string Move = "unpack the tool into a folder of its own outside Mod Organizer's mods, and point its entry in Mod Organizer there";
+		if (Odd(a_mo2.GameDir)) {
+			return Says($"the game's folder ({a_mo2.GameDir})", Move);
+		}
+		if (new[] { program ?? a_program, cwd ?? a_cwd ?? "" }.FirstOrDefault(Odd) is { } path) {
+			return Says($"the folder it is in ({path})", "give that folder a name in plain letters, or " + Move);
+		}
+		// (what begins with a dash is an option, and is handed on as it is)
+		var word = System.Text.RegularExpressions.Regex.Matches(a_args ?? "", @"(?:[^\s""]|""[^""]*"")+").Select(m => m.Value.Trim('"')).FirstOrDefault(w => !w.StartsWith('-') && Odd(w));
+		return word == null ? null : Says($"what it is started with ({word})", Move);
 	}
 
 	public static IEnumerable<Issue> CheckModsExist(CheckContext a_c, string a_step, IEnumerable<string> a_mods, bool a_blocking = false)
 	{
 		foreach (var m in a_mods.Where(m => !a_c.States.ContainsKey(m))) {
 			yield return new Issue(a_step, a_blocking, $"\"{m}\" is not in this profile's mod list{(a_blocking ? "" : " (skipped)")}");
+		}
+	}
+
+	// A button that belongs to a window that is there. On a busy PC the tool answers no question for a while, and that reads as "no such
+	// button": it is looked for as long as a tool may take to lay its window out, never once
+	public static AutomationElement? WaitButton(RunContext a_ctx, AutomationElement a_window, params string[] a_names)
+	{
+		for (var sw = AwakeClock.Begin();; a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
+			if (Uia.Button(a_window, a_names) is { } b) {
+				return b;
+			}
+			if (sw.Elapsed > TimeSpan.FromSeconds(30)) {
+				return null;
+			}
 		}
 	}
 

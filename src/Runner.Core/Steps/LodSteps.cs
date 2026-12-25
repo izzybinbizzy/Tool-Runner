@@ -23,11 +23,11 @@ public sealed class XLodGenStep : IStep
 	public void Run(RunContext a_ctx, StepSettings a_s)
 	{
 		var outDir = a_s.Req("output_dir");
-		var image = a_s.Str("image") ?? "xLODGenx64.exe";
+		var image = StepKit.Image(a_ctx.Mo2, a_s, "xLODGen", "xLODGenx64.exe");
 		StepKit.ParkDir(a_ctx, outDir, "xLODGen output");
 		var deadline = a_s.Deadline(120);
 		// one limit for the whole step: the wait for its options and the generation after it share it
-		var clock = AwakeClock.StartNew();
+		var clock = AwakeClock.Begin();
 		using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], a_s.List("disable_during"), "xLODGen", a_ctx.Cancel)) {
 			try {
 				// xLODGen writes where its -o: says - and that is in Mod Organizer's entry for it, not here: the step puts its own
@@ -38,14 +38,14 @@ public sealed class XLodGenStep : IStep
 				using var proc = a_ctx.Control.RunExecutable(a_s.Req("executable"), image, args, a_ctx.Cancel);
 				var main = StepKit.WaitWindow(a_ctx, image, t => t.Contains("LODGen", StringComparison.Ordinal), TimeSpan.FromMinutes(10), "xLODGen's window");
 				a_ctx.Activity(Key, "xLODGen is reading the load order");
-				var logBox = new LogBox((nint)main.Current.NativeWindowHandle, 4000);
+				var logBox = new LogBox(Uia.WindowOf(main), 4000);
 				var opts = Find(a_ctx, main, e => Uia.Name(e) == "LODGen Options" && Uia.Type(e) == ControlType.Window, TimeSpan.FromMinutes(15), "xLODGen's options",
 					proc, logBox, (clock, deadline));
 				var list = WorldspaceList(a_ctx, opts, TimeSpan.FromSeconds(30));
 				CheckList.Worldspaces(a_ctx, "xLODGen", list, a_s.List("worldspaces"));
-				Uia.Press(Uia.Button(opts, "Generate") ?? throw new StepFailedException("xLODGen's options have no Generate button"));
+				Uia.Press(StepKit.WaitButton(a_ctx, opts, "Generate") ?? throw new StepFailedException("xLODGen's options have no Generate button"));
 				a_ctx.Activity(Key, "generating terrain LOD");
-				var told = Stopwatch.StartNew();
+				var told = AwakeClock.Begin();
 				Waits.Tool(a_ctx, Key, proc, deadline, () => {
 					var tail = logBox.Tail();
 					if (told.Elapsed >= TimeSpan.FromMinutes(5)) {
@@ -57,10 +57,10 @@ public sealed class XLodGenStep : IStep
 					}
 					var end = tail.Length > 600 ? tail[^600..] : tail;
 					if (Regex.IsMatch(end, @"^Error:", RegexOptions.Multiline)) {
-						throw new StepFailedException("xLODGen reported an error: " + end.Trim());
+						throw new StepFailedException("xLODGen reported an error: " + ErrorOf(end));
 					}
 					if (proc.HasExited) {
-						throw new StepFailedException("xLODGen closed before it finished");
+						throw new StepFailedException("xLODGen closed before it finished" + StepKit.EndedWith(proc));
 					}
 					var m = Regex.Matches(tail, @"\[(\d+)/(\d+)\]").LastOrDefault();
 					if (m != null) {
@@ -69,7 +69,7 @@ public sealed class XLodGenStep : IStep
 					return Waits.Poll.Wait;
 				}, a_every: TimeSpan.FromSeconds(5), a_clock: clock);
 				a_ctx.Log.Detail("xLODGen: LOD generation done");
-				Native.PostMessage((nint)main.Current.NativeWindowHandle, Native.WM_CLOSE, 0, 0);
+				Native.PostMessage(Uia.WindowOf(main), Native.WM_CLOSE, 0, 0);
 				StepKit.LetClose(a_ctx, Key, proc, TimeSpan.FromMinutes(2), "xLODGen");
 			} finally {
 				StepKit.CloseTool(a_ctx, image);
@@ -104,19 +104,32 @@ public sealed class XLodGenStep : IStep
 	public static string WithOutput(string a_args, string a_outDir)
 	{
 		var o = $"-o:\"{a_outDir.TrimEnd('\\')}\"";
-		var m = Regex.Match(a_args, "-o:(\"[^\"]*\"|\\S+)", RegexOptions.IgnoreCase);
-		return m.Success ? a_args[..m.Index] + o + a_args[(m.Index + m.Length)..] : (o + " " + a_args).Trim();
+		return Words(a_args).FirstOrDefault(w => IsSwitch(w, "o:", true)) is { } m ? a_args[..m.Index] + o + a_args[(m.Index + m.Length)..] : (o + " " + a_args).Trim();
 	}
+
+	// The words of a command line as the tool gets them: blanks part them, quotes hold blanks wherever they stand in a word. A player
+	// may put them round the folder (-o:"C:\My Output") or round the whole word ("-o:C:\My Output"): taken for the first alone, the
+	// second was cut in its middle and xLODGen wrote into a folder nobody had named
+	static MatchCollection Words(string a_args) => Regex.Matches(a_args, "(?:\"[^\"]*\"?|[^\\s\"])+");
+
+	// whether a word is this switch, with - or / as xEdit's family takes both (a_begins: the word goes on behind it)
+	static bool IsSwitch(Match a_word, string a_name, bool a_begins = false)
+	{
+		var bare = a_word.Value.Replace("\"", "", StringComparison.Ordinal);
+		return bare.Length > 0 && (bare[0] is '-' or '/') && (a_begins ? bare[1..].StartsWith(a_name, StringComparison.OrdinalIgnoreCase) : bare[1..].Equals(a_name, StringComparison.OrdinalIgnoreCase));
+	}
+
+	static readonly string[] s_games = ["sse", "tes5vr", "tes5", "tes4r", "tes4", "enderalse", "enderal", "fo3", "fnv", "fo4vr", "fo4", "fo76", "sf1"];
 
 	// xLODGen, TexGen and DynDOLOD find the game through the registry; with a game copy of Mod Organizer's own that is a folder MO2
 	// does not map ("DynDOLOD Resources SE version information not found"), so the game MO2 runs is named with -d:
 	// They work for many games, and one told of none starts for Fallout 4: Skyrim Special Edition is named unless a game is
 	public static string WithData(string a_args, string a_gameDir)
 	{
-		if (!Regex.IsMatch(a_args, @"(^|\s)[-/](sse|tes5vr|tes5|tes4r|tes4|enderalse|enderal|fo3|fnv|fo4vr|fo4|fo76|sf1)(\s|$)", RegexOptions.IgnoreCase)) {
+		if (!Words(a_args).Any(w => s_games.Any(g => IsSwitch(w, g)))) {
 			a_args = (a_args + " -sse").Trim();
 		}
-		if (Regex.IsMatch(a_args, @"(^|\s)-d:", RegexOptions.IgnoreCase)) {
+		if (Words(a_args).Any(w => IsSwitch(w, "d:", true))) {
 			return a_args;
 		}
 		return (a_args + $" -d:\"{Path.Combine(a_gameDir, "Data")}\"").Trim();
@@ -201,11 +214,11 @@ public sealed class XLodGenStep : IStep
 	// alone). The worldspace list is the one whose rows are names ("Tamriel [WRLD:0000003C]"), never bare numbers
 	static AutomationElement WorldspaceList(RunContext a_ctx, AutomationElement a_opts, TimeSpan a_timeout)
 	{
-		var sw = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		while (sw.Elapsed < a_timeout) {
 			a_ctx.Cancel.ThrowIfCancellationRequested();
 			var lists = Uia.All(a_opts, ControlType.List);
-			var names = lists.Select(l => (IReadOnlyList<string>)Uia.All(l, ControlType.ListItem).Select(Uia.Name).ToList()).ToList();
+			var names = lists.Select(l => (IReadOnlyList<string>)Uia.Rows(l)).ToList();
 			if (PickWorldspaces(names) is { } i) {
 				a_ctx.Log.Detail($"the worldspace list: {names[i].Count} worldspace(s) offered ({lists.Count} list(s) in xLODGen's options)");
 				return lists[i];
@@ -231,6 +244,15 @@ public sealed class XLodGenStep : IStep
 		return Regex.Match(tail, @"^.*\bFatal: .*$|^\s*Error: .*$", RegexOptions.Multiline) is { Success: true } m ? m.Value.Trim() : null;
 	}
 
+	// What a tool's log says went wrong: from its last line that begins with "Error:" on, without the paths and versions that stand
+	// before it (cut off by length alone, the message began in the middle of a path)
+	public static string ErrorOf(string a_log)
+	{
+		var at = Regex.Matches(a_log, "^Error:", RegexOptions.Multiline).LastOrDefault()?.Index ?? 0;
+		var said = Regex.Replace(a_log[at..], "^Error: ?", "").Trim();
+		return said.Length > 500 ? said[..500] + " ..." : said;
+	}
+
 	// A window of the tool that comes once it has read the load order. a_proc and a_log: the tool itself and what its log
 	// box says - a tool that closed, or whose log names an error while it loads, is said at once with its own words; the wait
 	// used to look for the window alone and end, a quarter of an hour later, with "did not appear"
@@ -240,13 +262,14 @@ public sealed class XLodGenStep : IStep
 	internal static AutomationElement Find(RunContext a_ctx, AutomationElement a_root, Func<AutomationElement, bool> a_match, TimeSpan a_timeout, string a_what,
 		Process? a_proc = null, LogBox? a_log = null, (AwakeClock Clock, TimeSpan Limit)? a_most = null)
 	{
-		var sw = Stopwatch.StartNew();
-		var quiet = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
+		var quiet = AwakeClock.Begin();
 		var read = TimeSpan.FromSeconds(-10);
 		var said = "";
 		var length = 0;
 		while (quiet.Elapsed < a_timeout && (a_most is not { } most || most.Clock.Elapsed < most.Limit)) {
 			a_ctx.Cancel.ThrowIfCancellationRequested();
+			Uia.Up(a_root);
 			var hit = Uia.All(a_root).FirstOrDefault(a_match);
 			if (hit != null) {
 				return hit;
@@ -328,7 +351,8 @@ public sealed class AcmosStep : IStep
 		}
 		var roadsOut = reads + " roads";
 		StepKit.ParkDir(a_ctx, roadsOut, "ACMOS roads");
-		var roads = a_s.Str("roads") ?? AcmosRoads(toolDir) ?? "Paths Only";
+		var roads = a_s.Str("roads") ?? AcmosRoads(StepKit.Shown(a_ctx.Mo2, a_ctx.Profile, Path.Combine(toolDir, "config.ini"))) ?? "Paths Only";
+		a_ctx.Log.Detail($"ACMOS: the roads it paints: {roads}");
 		if (QuoteIn(roads, lod, roadsOut) is { } quoted) {
 			throw new StepFailedException("ACMOS: " + quoted);
 		}
@@ -344,24 +368,41 @@ public sealed class AcmosStep : IStep
 				Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = toolDir }) ?? throw new StepFailedException("could not start " + exe);
 			// one of the run's own processes: Stop's sweep ends it at once
 			a_ctx.Control.Ours(proc.Id);
+			string Log()
+			{
+				var fresh = Directory.Exists(logs) ? Directory.GetDirectories(logs).Where(d => !before.Contains(Path.GetFileName(d))).Order().LastOrDefault() : null;
+				return fresh != null && File.Exists(Path.Combine(fresh, "log.log")) ? Files.ReadSharedText(Path.Combine(fresh, "log.log")) : "";
+			}
 			try {
-				Waits.Exit(a_ctx, Key, proc, a_s.Deadline(60));
+				// (each of its errors is a box with an OK, and it waits for that: nobody can press it on a hidden desktop. The same
+				// words are in its log the moment before)
+				Waits.Tool(a_ctx, Key, proc, a_s.Deadline(60), () => {
+					var over = true;
+					try {
+						over = proc.HasExited;
+					} catch (InvalidOperationException) {
+						// (gone)
+					}
+					if (Complaint(Log()) is { } says) {
+						throw new StepFailedException("ACMOS: " + says);
+					}
+					return over ? Waits.Poll.Done : Waits.Poll.Wait;
+				});
 			} finally {
 				StepKit.CloseTool(a_ctx, Path.GetFileName(exe));
 			}
 			if (desk?.Leak != null) {
 				throw new StepFailedException("ACMOS: " + desk.Leak);
 			}
-			var fresh = Directory.Exists(logs) ? Directory.GetDirectories(logs).Where(d => !before.Contains(Path.GetFileName(d))).Order().LastOrDefault() : null;
-			body = fresh != null && File.Exists(Path.Combine(fresh, "log.log")) ? Files.ReadSharedText(Path.Combine(fresh, "log.log")) : "";
+			body = Log();
 		}
-		if (!body.Contains("All Done!", StringComparison.Ordinal)) {
+		if (!Finished(body)) {
 			var last = body.TrimEnd().Split('\n').LastOrDefault()?.Trim() ?? "(no log)";
 			throw new StepFailedException(body == "" ? "ACMOS wrote no log - its version may be older than 4.1 (no -autorun); update ACMOS Road Generator" :
 				"ACMOS did not finish: " + last);
 		}
 		var painted = Files.CountFiles(roadsOut);
-		a_ctx.Log.Detail($"ACMOS: All Done! ({painted} map texture(s) with roads)");
+		a_ctx.Log.Detail($"ACMOS: done ({painted} map texture(s) with roads)");
 		// the terrain LOD becomes the mod (unless xLODGen put it there already), then ACMOS's painted map textures replace their
 		// plain ones in it
 		if (!inMod) {
@@ -384,6 +425,16 @@ public sealed class AcmosStep : IStep
 		Files.DeleteDir(roadsOut);
 		a_ctx.SetAfter(mod);
 	}
+
+	// Whether ACMOS's log says that it painted everything. Its last words are in the language picked in its window ("All Done!",
+	// "Alles erledigt!", "Processo completato con successo!"): known by the first alone, a finished ACMOS of the other two was a failed
+	// step. The line about its temporary files is English in all of them, and stands there only once every texture is painted
+	public static bool Finished(string a_log) =>
+		a_log.Contains("Removing temporary files", StringComparison.Ordinal) || a_log.Contains("All Done!", StringComparison.Ordinal);
+
+	// what ACMOS shows in an error box, by its log (null: nothing). The one about a temporary file it could not delete is no box
+	public static string? Complaint(string a_log) =>
+		Regex.Match(a_log, @" - INFO - (Error[:!](?! ?OSError removing)[^\r\n]*|No default LOD exists for [^\r\n]*)") is { Success: true } m ? m.Groups[1].Value.Trim() : null;
 
 	static List<string> KeepReplaced(RunContext a_ctx, string a_from, string a_into)
 	{
@@ -416,14 +467,14 @@ public sealed class AcmosStep : IStep
 		return HasLod(mod) ? mod : null;
 	}
 
-	// the road set the player last picked in ACMOS (its config.ini "roads = ...")
-	static string? AcmosRoads(string a_toolDir)
+	// the road set the player last picked in ACMOS (its config.ini "roads = ..."). The run starts it outside Mod Organizer, but
+	// the player picks them in its window opened through it: a config.ini made there first stands in the overwrite
+	public static string? AcmosRoads(string a_ini)
 	{
-		var ini = Path.Combine(a_toolDir, "config.ini");
-		if (!File.Exists(ini)) {
+		if (!File.Exists(a_ini)) {
 			return null;
 		}
-		var line = Files.ReadSharedText(ini).Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("roads", StringComparison.OrdinalIgnoreCase) && l.Contains('='));
+		var line = Files.ReadSharedText(a_ini).Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("roads", StringComparison.OrdinalIgnoreCase) && l.Contains('='));
 		return line?.Split('=', 2)[1].Trim() is { Length: > 0 } v ? v : null;
 	}
 }
@@ -436,7 +487,8 @@ public sealed class TreeLodGenStep : IStep
 
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
-		if (a_s.Str("exe") is not { Length: > 0 } exe || !File.Exists(exe)) yield return new Issue(Key, true, "TreeLODGen's program is not found (set \"exe\")");
+		if (a_s.Str("exe") is not { Length: > 0 } exe || !File.Exists(exe)) yield return new Issue(Key, true, "TreeLODGen's program is not found (set it in Settings > Steps: Program)");
+		if (a_s.Str("dyndolod") is { Length: > 0 } dyn && !Directory.Exists(dyn)) yield return new Issue(Key, true, $"TreeLODGen is to read DynDOLOD's folder, and {dyn} is not there");
 		if (a_s.OutputMod == null) yield return new Issue(Key, true, "no output mod is set");
 		var preset = a_s.Str("preset");
 		if (preset != null && (!File.Exists(preset) || !Regex.IsMatch(Files.ReadSharedText(preset), @"(?mi)^UltraTreeLOD=1\s*$"))) {
@@ -462,7 +514,7 @@ public sealed class TreeLodGenStep : IStep
 			StepKit.ParkMod(a_ctx, Key, mod);
 			var (code, text) = Cli.Run(a_ctx, Key, a_s.Req("exe"), args, a_s.Deadline(60), Path.Combine(a_ctx.Journal.Folder, "TreeLODGen output.txt"));
 			if (code != 0 || !text.Contains("Done in", StringComparison.Ordinal)) {
-				throw new StepFailedException($"TreeLODGen ended with exit code {code} and no \"Done\" line");
+				throw new StepFailedException($"TreeLODGen ended with exit code {Procs.CodeWords(code)} and no \"Done\" line");
 			}
 		}
 		var report = Path.Combine(a_ctx.Mo2.ModDir(mod), "TreeLODGen_report.csv");
@@ -479,7 +531,7 @@ public static class Cli
 	public static (int Code, string Text) Run(RunContext a_ctx, string a_step, string a_exe, IEnumerable<string> a_args, TimeSpan a_deadline, string a_outFile)
 	{
 		var psi = new ProcessStartInfo(a_exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
-			RedirectStandardInput = true, WorkingDirectory = Path.GetDirectoryName(a_exe)! };
+			RedirectStandardInput = true, WorkingDirectory = Path.GetDirectoryName(a_exe)!, StandardOutputEncoding = System.Text.Encoding.Latin1, StandardErrorEncoding = System.Text.Encoding.Latin1 };
 		foreach (var a in a_args) {
 			psi.ArgumentList.Add(a);
 		}
@@ -502,21 +554,24 @@ public static class Cli
 		var outEnd = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		var errEnd = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		// the output arrives on other threads: kept here, shown by the run's own thread (the run record is not thread-safe)
-		void Add(string? a_line, TaskCompletionSource a_end)
+		void Add(string? a_bytes, TaskCompletionSource a_end)
 		{
-			if (a_line == null) {
+			if (a_bytes == null) {
 				a_end.TrySetResult();
 				return;
 			}
+			// (each line as the bytes it came in, a letter to a byte, then read as any tool's file is: by itself .NET takes them for the
+			// console's code page, and a run started in a console showed a path with an "ö" in it as one nobody has)
+			var line = Files.DecodeText(System.Text.Encoding.Latin1.GetBytes(a_bytes));
 			lock (tail) {
-				tail.Enqueue(a_line);
+				tail.Enqueue(line);
 				if (tail.Count > TailLines) {
 					tail.Dequeue();
 				}
-				latest = a_line;
+				latest = line;
 				try {
 					if (!closed) {
-						kept?.WriteLine(a_line);
+						kept?.WriteLine(line);
 					}
 				} catch (Exception e) when (e is IOException or ObjectDisposedException) {
 					// a disk that stopped taking it: the lines held here are what is left
@@ -638,7 +693,7 @@ public abstract class DynDolodFamily : IStep
 	public virtual void Run(RunContext a_ctx, StepSettings a_s)
 	{
 		var outDir = a_s.Req("output_dir");
-		var image = a_s.Str("image") ?? (Tool + "x64.exe");
+		var image = StepKit.Image(a_ctx.Mo2, a_s, Tool, Tool + "x64.exe");
 		StepKit.ParkDir(a_ctx, outDir, Tool + " output");
 		var began = DateTime.UtcNow;
 		using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], [.. ExtraOff(a_s), .. a_s.List("disable_during")], Tool, a_ctx.Cancel)) {
@@ -648,7 +703,7 @@ public abstract class DynDolodFamily : IStep
 				var main = StepKit.WaitWindow(a_ctx, image, t => Regex.IsMatch(t, "^" + Tool + @" \d"), TimeSpan.FromMinutes(5), Tool + "'s window");
 				a_ctx.Activity(Key, Tool + " is reading the load order");
 				var startedRun = false;
-				var logBox = new XLodGenStep.LogBox((nint)main.Current.NativeWindowHandle, 3000);
+				var logBox = new XLodGenStep.LogBox(Uia.WindowOf(main), 3000);
 				Waits.Tool(a_ctx, Key, proc, a_s.Deadline(120), () => {
 					foreach (var box in Uia.Boxes(StepKit.PidsOf(image)())) {
 						if (Regex.IsMatch(box.Text, @"Installation Error|\bError\b") && !box.Text.Contains("PBR textures detected", StringComparison.Ordinal)) {
@@ -661,14 +716,18 @@ public abstract class DynDolodFamily : IStep
 							if (answer == null) {
 								throw new StepFailedException($"{Tool} asks a question this step does not answer: {box.Text}");
 							}
-							a_ctx.Log.Detail($"{Tool} asks: {box.Text} - {answer}");
-							Uia.Press(Uia.Button(box.Element, answer)!);
+							// (not there in this look, in a window that is just coming or going: the next one finds it, or finds the box gone)
+							if (Uia.Button(box.Element, answer) is { } says) {
+								a_ctx.Log.Detail($"{Tool} asks: {box.Text} - {answer}");
+								Uia.Press(says);
+							}
 						} else if (Uia.Button(box.Element, "OK", "Close") is { } b) {
 							a_ctx.Log.Detail($"{Tool} notice: {box.Text}");
 							Uia.Press(b);
 						}
 					}
 					if (!startedRun) {
+						Uia.Up(main);
 						var opts = Uia.Children(main).FirstOrDefault(c => Uia.Type(c) == ControlType.Window &&
 							(Regex.IsMatch(Uia.Name(c), "Options|Expert") || Uia.ClassName(c) is "TfrmTexGen" or "TfrmDynDOLODAdvanced" or "TfrmDynDOLOD"));
 						if (opts != null) {
@@ -682,13 +741,11 @@ public abstract class DynDolodFamily : IStep
 					if (Regex.IsMatch(txt, DoneRx, RegexOptions.IgnoreCase)) {
 						return Waits.Poll.Done;
 					}
-					// (from its "Error:" line on: what stood before it - the log's date, the versions it found - is no part of the error)
-					if (Regex.Match(txt, @"^Error:", RegexOptions.Multiline) is { Success: true } error) {
-						var said = txt[error.Index..].Trim();
-						throw new StepFailedException($"{Tool} reported an error: {(said.Length > 500 ? said[..500] : said)}");
+					if (Regex.IsMatch(txt, @"^Error:", RegexOptions.Multiline)) {
+						throw new StepFailedException($"{Tool} reported an error: {XLodGenStep.ErrorOf(txt)}");
 					}
 					if (proc.HasExited) {
-						throw new StepFailedException($"{Tool} closed before it finished");
+						throw new StepFailedException($"{Tool} closed before it finished{StepKit.EndedWith(proc)}");
 					}
 					var last = txt.TrimEnd().Split('\n').LastOrDefault()?.Trim() ?? "";
 					if (startedRun && last != "") {
@@ -697,7 +754,7 @@ public abstract class DynDolodFamily : IStep
 					return Waits.Poll.Wait;
 				});
 				a_ctx.Log.Detail($"{Tool} finished");
-				FinalQuestion(a_ctx, image);
+				FinalQuestion(a_ctx, image, main);
 				Saved(a_ctx, outDir, began);
 				StepKit.LetClose(a_ctx, Key, proc, TimeSpan.FromMinutes(3), Tool);
 			} finally {
@@ -716,16 +773,17 @@ public abstract class DynDolodFamily : IStep
 
 	protected virtual void DriveOptions(RunContext a_ctx, AutomationElement a_opts, StepSettings a_s)
 	{
-		var b = Uia.Button(a_opts, StartButtons(a_s)) ??
+		var b = StepKit.WaitButton(a_ctx, a_opts, StartButtons(a_s)) ??
 		        throw new StepFailedException($"{Tool}: no Start button in its options window (DynDOLOD needs Expert mode)");
 		Uia.Press(b);
 	}
 
-	void FinalQuestion(RunContext a_ctx, string a_image)
+	void FinalQuestion(RunContext a_ctx, string a_image, AutomationElement a_main)
 	{
-		var sw = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		while (sw.Elapsed < TimeSpan.FromMinutes(2)) {
 			a_ctx.Cancel.ThrowIfCancellationRequested();
+			Uia.Up(a_main);
 			foreach (var box in Uia.Boxes(StepKit.PidsOf(a_image)())) {
 				var names = box.Buttons.Select(Uia.Name).ToList();
 				var hit = Tool == "DynDOLOD" ?
@@ -786,7 +844,7 @@ public sealed class DynDolodStep : DynDolodFamily
 			UndersideOff(a_ctx, preset);
 		}
 		base.Run(a_ctx, a_s);
-		a_ctx.Journal.Retire.AddRange(a_s.List("replaces").Where(m => !a_ctx.Journal.Retire.Contains(m)));
+		a_ctx.PendingRetire.AddRange(a_s.List("replaces"));
 	}
 
 	public static void UndersideOff(RunContext a_ctx, string a_preset)
@@ -817,7 +875,7 @@ public sealed class DynDolodStep : DynDolodFamily
 	public static void WaitSaved(RunContext a_ctx, string a_outDir, DateTime a_sinceUtc)
 	{
 		var esp = Path.Combine(a_outDir, "DynDOLOD.esp");
-		var sw = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		(DateTime Newest, long Bytes)? last = null;
 		var quietSince = TimeSpan.Zero;
 		while (true) {
@@ -843,13 +901,21 @@ public sealed class DynDolodStep : DynDolodFamily
 	protected override void DriveOptions(RunContext a_ctx, AutomationElement a_opts, StepSettings a_s)
 	{
 		// the worldspace list by its rows, never the window's first list (xLODGen's first one was its LOD levels)
-		var lists = Uia.All(a_opts, ControlType.List);
-		var pick = XLodGenStep.PickWorldspaces(lists.Select(l => (IReadOnlyList<string>)Uia.All(l, ControlType.ListItem).Select(Uia.Name).ToList()).ToList());
-		var list = pick is { } i ? lists[i] : null;
+		AutomationElement? list = null;
+		for (var sw = AwakeClock.Begin(); list == null && sw.Elapsed < TimeSpan.FromSeconds(30);) {
+			var lists = Uia.All(a_opts, ControlType.List);
+			list = XLodGenStep.PickWorldspaces(lists.Select(l => (IReadOnlyList<string>)Uia.Rows(l)).ToList()) is { } i ? lists[i] : null;
+			if (list == null) {
+				a_ctx.Pause(TimeSpan.FromSeconds(1));
+			}
+		}
 		if (list != null) {
 			CheckList.Worldspaces(a_ctx, Tool, list, a_s.List("worldspaces"));
 		} else if (a_s.List("worldspaces") is { Count: > 0 } want && !want.Contains("all", StringComparer.OrdinalIgnoreCase)) {
+			// (gone on with, it built the worldspaces its preset ticks, and nobody was told that the setup's were not looked at)
 			throw new StepFailedException($"{Tool}'s options show no worldspace list, so {string.Join(", ", want)} could not be picked");
+		} else {
+			a_ctx.Log.Warn($"{Tool}'s options show no worldspace list - the worldspaces its preset ticks are built");
 		}
 		base.DriveOptions(a_ctx, a_opts, a_s);
 	}
@@ -862,8 +928,13 @@ public sealed class AnvilLodStep : IStep
 
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
-		if (a_s.Str("exe") is not { Length: > 0 } exe || !File.Exists(exe)) yield return new Issue(Key, true, "AnvilLOD's program is not found (set \"exe\")");
-		if (a_s.Str("dyndolod") is not { Length: > 0 }) yield return new Issue(Key, true, "AnvilLOD needs DynDOLOD's folder (its rule files) - set \"dyndolod\"");
+		if (a_s.Str("exe") is not { Length: > 0 } exe || !File.Exists(exe)) yield return new Issue(Key, true, "AnvilLOD's program is not found (set it in Settings > Steps: Program)");
+		if (a_s.Str("dyndolod") is not { Length: > 0 } dyn) {
+			yield return new Issue(Key, true, "AnvilLOD needs DynDOLOD's folder (its rule files) - set it in Settings > Steps: DynDOLOD's folder");
+		} else if (!Directory.Exists(dyn)) {
+			// (moved since, or a drive that is not there: said now, never at its step, hours into the run)
+			yield return new Issue(Key, true, $"AnvilLOD needs DynDOLOD's folder (its rule files), and {dyn} is not there");
+		}
 		if (a_s.OutputMod == null) yield return new Issue(Key, true, "no output mod is set");
 	}
 
@@ -882,7 +953,7 @@ public sealed class AnvilLodStep : IStep
 			StepKit.ParkMod(a_ctx, Key, mod);
 			var (code, _) = Cli.Run(a_ctx, Key, a_s.Req("exe"), args, a_s.Deadline(60), Path.Combine(a_ctx.Journal.Folder, "AnvilLOD output.txt"));
 			if (code != 0) {
-				throw new StepFailedException($"AnvilLOD ended with exit code {code}");
+				throw new StepFailedException($"AnvilLOD ended with exit code {Procs.CodeWords(code)}");
 			}
 		}
 		var n = Files.CountFiles(a_ctx.Mo2.ModDir(mod));
@@ -890,6 +961,76 @@ public sealed class AnvilLodStep : IStep
 			throw new StepFailedException($"{mod} came out with {n} file(s)");
 		}
 		a_ctx.SetAfter(mod);
-		a_ctx.Journal.Retire.AddRange(a_s.List("replaces").Where(m => !a_ctx.Journal.Retire.Contains(m)));
+		a_ctx.PendingRetire.AddRange(a_s.List("replaces"));
+	}
+}
+
+// EasyLod in place of the other LOD tools: its program reads the profile off the disk and builds into its mod, going on from the build
+// that is there - only what changed is built again. So the old output is kept whole in the backup and a copy of it is what it works on
+public sealed class EasyLodStep : IStep
+{
+	public string Key => "easylod";
+
+	// the LOD tools whose work it makes too: its files win over theirs
+	public static readonly IReadOnlyList<string> Doubles = ["xlodgen", "acmos", "treelodgen", "texgen"];
+
+	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
+	{
+		if (EasyLod.Program(a_c.Mo2, a_s.Str("exe")) == null) yield return new Issue(Key, true, "EasyLod's program (lodlite_cli.exe) is not found (set it in Settings > Steps: Program)");
+		if (a_s.OutputMod is not { } mod) {
+			yield return new Issue(Key, true, "no output mod is set");
+			yield break;
+		}
+		var watches = EasyLod.Watches(a_c.Mo2);
+		if (watches && EasyLod.Output(a_c.Mo2) is var its && !its.Equals(mod, StringComparison.OrdinalIgnoreCase)) {
+			yield return new Issue(Key, true, $"EasyLod's plugin in Mod Organizer builds into the mod \"{its}\", and this step into \"{mod}\" - all of it would be built a second time at the next start of the game");
+		}
+		if (watches && a_s.List("extra_args").Count > 0) {
+			yield return new Issue(Key, false, "EasyLod's plugin in Mod Organizer starts it without this step's extra arguments, and may build again at the next start of the game");
+		}
+		if (!a_c.States.Where(m => m.Value == '+').Select(m => a_c.Mo2.ModDir(m.Key)).Append(a_c.Mo2.OverwriteDir).Append(Path.Combine(a_c.Mo2.GameDir, "Data"))
+			    .Any(d => File.Exists(Path.Combine(d, "SKSE", "Plugins", "lodlite.dll")))) {
+			yield return new Issue(Key, false, "EasyLod's mod for the game (SKSE\\Plugins\\lodlite.dll) is not ticked in this profile - landmarks in the middle distance, cities and moving LOD do not show without it");
+		}
+	}
+
+	public void Run(RunContext a_ctx, StepSettings a_s)
+	{
+		var mod = a_s.OutputMod ?? throw new StepFailedException("no output mod is set");
+		var dir = a_ctx.Mo2.ModDir(mod);
+		var printed = Path.Combine(a_ctx.Journal.Folder, "EasyLod output.txt");
+		var args = EasyLod.Arguments(a_ctx.Mo2, a_ctx.Profile, dir);
+		args.AddRange(a_s.List("extra_args"));
+		EasyLod.Outcome went;
+		using (new Toggle(a_ctx, a_s.List("enable_during"), [.. a_s.List("replaces"), .. a_s.List("disable_during")], "EasyLod", a_ctx.Cancel)) {
+			StepKit.ParkMod(a_ctx, Key, mod);
+			if (a_ctx.Journal.Parked.LastOrDefault(p => p.Step == Key && p.Mod.Equals(mod, StringComparison.OrdinalIgnoreCase)) is { } park && EasyLod.IsItsOutput(park.To)) {
+				a_ctx.Activity(Key, "copying the old output, so only what changed is built again");
+				Files.CopyTree(park.To, dir, a_ctx.Cancel);
+			}
+			var exe = EasyLod.Program(a_ctx.Mo2, a_s.Str("exe")) ?? throw new StepFailedException("EasyLod's program (lodlite_cli.exe) is not found (set it in Settings > Steps: Program)");
+			var (code, text) = Cli.Run(a_ctx, Key, exe, args, a_s.Deadline(120), printed);
+			// (all it printed is in that file; the last lines alone where it could not be kept)
+			went = EasyLod.Read(File.Exists(printed) ? Files.ReadSharedText(printed).Split('\n').Select(l => l.TrimEnd('\r')) : text.Split(Environment.NewLine));
+			if (code != 0) {
+				throw new StepFailedException(went.Error != null ? $"EasyLod reported an error: {went.Error}" : $"EasyLod ended with exit code {Procs.CodeWords(code)}");
+			}
+		}
+		if (went.Worlds == null) {
+			throw new StepFailedException("EasyLod ended without its last line - it did not finish");
+		}
+		if (went.Worlds == 0) {
+			throw new StepFailedException("EasyLod found no world to build LOD for in this profile");
+		}
+		var n = Files.CountFiles(dir);
+		if (n < a_s.Int("min_files", 50)) {
+			throw new StepFailedException($"{mod} came out with {n} file(s)");
+		}
+		if (went.Failed > 0) {
+			a_ctx.Log.Warn($"EasyLod could not make {went.Failed} texture(s) or tree picture(s) - its output, kept with this run, names them");
+		}
+		a_ctx.Note(went.Built == 0 ? $"EasyLod: nothing had changed in its {went.Worlds} world(s)" : $"EasyLod: {went.Built} of {went.Worlds} world(s) built");
+		a_ctx.SetAfter(mod);
+		a_ctx.PendingRetire.AddRange(a_s.List("replaces"));
 	}
 }

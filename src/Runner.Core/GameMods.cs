@@ -41,9 +41,17 @@ public static class GameStart
 	// one setting of a mod's own file changed for this step's game starts; the file goes back when the step ends (StepKit.KeepFile)
 	public static bool Change(RunContext a_ctx, string a_file, string a_section, string a_key, string a_value, string a_why)
 	{
+		// (read before it is kept: one another program has locked whole is left alone and said, as one that cannot be written is)
+		string text;
+		System.Text.Encoding how;
+		try {
+			text = Files.DecodeText(Files.ReadShared(a_file), out how);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			a_ctx.Log.Warn($"{Path.GetFileName(a_file)} could not be changed for this game start ({e.Message})");
+			return false;
+		}
 		StepKit.KeepFile(a_ctx, a_file);
 		try {
-			var text = Files.DecodeText(Files.ReadShared(a_file), out var how);
 			Files.WriteAtomic(a_file, Files.EncodeText(QuietGame.Set(text, a_section, a_key, a_value), how));
 			a_ctx.Log.Detail(a_why);
 			return true;
@@ -189,7 +197,7 @@ public static partial class FasterArchives
 		const string stillOpen = "its window is still open (the run could not tell that the run's game opened it, so it is left alone): choose Cancel there, so that Mod Organizer can close";
 		var cpu = tools.Keys.ToDictionary(p => p, p => Procs.CpuOrNull(p) ?? TimeSpan.Zero);
 		List<int> Live() => tools.Where(t => Procs.StartTime(t.Key) == t.Value).Select(t => t.Key).ToList();
-		var sampled = Stopwatch.StartNew();
+		var sampled = AwakeClock.Begin();
 		// Did its program work since the last look? Repacking takes a core or more; a window that waits for a choice next to
 		// nothing - a tenth of one core over the stretch between two looks tells them apart
 		bool Worked(List<int> a_live)
@@ -263,7 +271,7 @@ public static partial class FasterArchives
 		// the band that says the run waits for the player, with no Done to press: the run goes on by itself
 		a_ctx.Activity(a_step, "Faster Archives asks for a choice in its window");
 		a_ctx.Control.WaitingForPlayer?.Invoke(Asks);
-		var quiet = Stopwatch.StartNew();
+		var quiet = AwakeClock.Begin();
 		try {
 			while (Live() is { Count: > 0 } live) {
 				// it works (repacking): nobody is being waited for

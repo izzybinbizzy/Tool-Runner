@@ -20,6 +20,7 @@ public static partial class ToolInfo
 		["acmos"] = "https://www.nexusmods.com/skyrimspecialedition/mods/79205?tab=files",
 		["grass"] = "https://www.nexusmods.com/skyrimspecialedition/mods/194151?tab=files",
 		["anvillod"] = "https://www.nexusmods.com/skyrimspecialedition/mods/194477?tab=files",
+		["easylod"] = "https://www.nexusmods.com/skyrimspecialedition/mods/203500?tab=files",
 		["synthesis"] = "https://github.com/Mutagen-Modding/Synthesis/releases",
 	};
 
@@ -43,6 +44,9 @@ public static partial class ToolInfo
 
 	static string VersionOf(Mo2Instance a_mo2, string exe)
 	{
+		if (EasyLod.Program(a_mo2) is { } easy && Files.SamePath(easy, exe)) {
+			return EasyLod.Version(a_mo2);
+		}
 		// a tool installed as a Mod Organizer mod: MO2's own record of the version it installed
 		if (Files.IsUnder(exe, a_mo2.ModsDir)) {
 			var modDir = Path.Combine(a_mo2.ModsDir, Path.GetRelativePath(a_mo2.ModsDir, exe).Split(Path.DirectorySeparatorChar)[0]);

@@ -140,6 +140,8 @@ public sealed class RunLog : IDisposable
 	{
 		Directory.CreateDirectory(a_folder);
 		TextPath = Path.Combine(a_folder, "log.txt");
+		var there = new FileInfo(TextPath);
+		_day = (there is { Exists: true, Length: > 0 } ? there.LastWriteTime : Runner.Clock()).Date;
 		// a writer that opened is released at once when a later one cannot open (no handle left for the finalizer)
 		try {
 			_text = Open(TextPath, FileMode.Append);
@@ -188,7 +190,7 @@ public sealed class RunLog : IDisposable
 				_owed.Dequeue();
 			}
 			if (_lost > 0) {
-				_text?.WriteLine($"{DateTime.Now.ToString("HH:mm:ss", InvariantCulture)}  ! {_lost} more line(s) could not be written while the disk did not take them");
+				_text?.WriteLine($"{Runner.Clock().ToString("HH:mm:ss", InvariantCulture)}  ! {_lost} more line(s) could not be written while the disk did not take them");
 				_lost = 0;
 			}
 			(a_simple ? _simple : _text)!.WriteLine(a_line);
@@ -201,10 +203,28 @@ public sealed class RunLog : IDisposable
 		}
 	}
 
+	// the day of the last line. The lines carry the time alone and the run's name the day it began: a run that passes midnight says so, and an
+	// undo days later, which is written into the same log
+	DateTime _day;
+
+	// under the gate
+	void NewDay()
+	{
+		var now = Runner.Clock();
+		if (now.Date == _day) {
+			return;
+		}
+		_day = now.Date;
+		var day = now.ToString("dddd, MMMM d, yyyy", InvariantCulture);
+		Write(false, $"{now.ToString("HH:mm:ss", InvariantCulture)}  {day}:");
+		Write(true, $"{now.ToString("HH:mm", InvariantCulture)}  {day}:");
+	}
+
 	public void Say(string a_text, Level a_level = Level.Info)
 	{
-		var line = $"{DateTime.Now.ToString("HH:mm:ss", InvariantCulture)}  {(a_level == Level.Detail ? "  " : "")}{MarkOf(a_level)}{a_text}";
+		var line = $"{Runner.Clock().ToString("HH:mm:ss", InvariantCulture)}  {(a_level == Level.Detail ? "  " : "")}{MarkOf(a_level)}{a_text}";
 		lock (_gate) {
+			NewDay();
 			Write(false, line);
 			try {
 				_mirror?.WriteLine(line);
@@ -223,7 +243,8 @@ public sealed class RunLog : IDisposable
 	public void Simple(string a_text, Level a_level = Level.Info)
 	{
 		lock (_gate) {
-			Write(true, $"{DateTime.Now.ToString("HH:mm", InvariantCulture)}  {MarkOf(a_level)}{a_text}");
+			NewDay();
+			Write(true, $"{Runner.Clock().ToString("HH:mm", InvariantCulture)}  {MarkOf(a_level)}{a_text}");
 		}
 	}
 

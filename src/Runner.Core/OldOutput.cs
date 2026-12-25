@@ -55,6 +55,8 @@ public static class OldOutput
 			"Where a mod added, moved or removed buildings, trees or objects since then, the distance shows things that are not there up close, misses things that are, or leaves LOD standing in front of the real object. DynDOLOD's plugins also name the plugins they were built from: with one of those gone the game does not start (looked for before every run)."),
 		["anvillod"] = new("the object, tree and grass LOD, built from the load order as it was then",
 			"Where a mod added, moved or removed buildings, trees or objects since then, the distance no longer matches what stands there up close."),
+		["easylod"] = new("the object, tree and terrain LOD, built from the load order as it was then",
+			"Where a mod changed the land or added, moved or removed buildings, trees or objects since then, the distance no longer matches what stands there up close. EasyLod's own plugin in Mod Organizer brings it up to date at the next start of the game, unless it is switched off there."),
 		["pandora"] = new("the behaviour files for the animation mods as they were then",
 			"Animations of a mod added or updated since then do not play (the character stands stiff or uses the default move), and a mod removed since leaves the old files calling for animations that are gone."),
 		["nemesis"] = new("the behaviour files for the animation mods as they were then",
@@ -74,12 +76,14 @@ public static class OldOutput
 		IReadOnlyList<string> BuiltAgainBefore, IReadOnlyList<string> BuiltOnIt, string? MissingMaster)
 	{
 		public string? OffInRun { get; init; }
+		// a plugin of it whose file is not whole, in words
+		public string? Damaged { get; init; }
 
-		public bool Usable => There && MissingMaster == null && OffInRun == null;
+		public bool Usable => There && MissingMaster == null && OffInRun == null && Damaged == null;
 	}
 
 	// their places in the order table are about the game and its saves, not about an output a tool reads
-	static readonly HashSet<string> s_noOutput = ["cleansave", "shaders", "playsave"];
+	public static readonly IReadOnlySet<string> NoOutput = new HashSet<string>(StringComparer.Ordinal) { "cleansave", "shaders", "playsave" };
 
 	// Every step of the setup that uses its old output (a_only: these ones), looked at for a run of a_todo. Reads only.
 	// a_masters false: its plugins' masters are not judged (a run at the step's place judges them by what is on right
@@ -103,8 +107,12 @@ public static class OldOutput
 			var byRun = there && last is { LastDone.Ended: not null, BuiltElsewhere: null } && (last.LastDone.Output == null || last.LastDone.Output.Equals(mod, StringComparison.OrdinalIgnoreCase));
 			string? missing = null;
 			string? offInRun = null;
+			string? damaged = null;
 			if (there && a_masters) {
 				foreach (var p in Plugins.InMod(dir)) {
+					if ((damaged = Plugins.Damage(Path.Combine(dir, p))) != null) {
+						break;
+					}
 					List<string> masters;
 					try {
 						masters = Plugins.Masters(Path.Combine(dir, p));
@@ -126,9 +134,10 @@ public static class OldOutput
 			}
 			looks.Add(new Look(k.Key, StepCatalog.Name(k.Key), mod, there, a_states.TryGetValue(mod, out var f) && f == '+',
 				byRun ? last!.LastDone!.Ended : there ? NewestIn(dir) : null, byRun, byRun ? last!.ChangedSince : null,
-				Names(StepCatalog.MustPrecede.Where(r => r.After == k.Key && runs.Contains(r.Before) && !s_noOutput.Contains(r.Before)).Select(r => r.Before)),
-				Names(StepCatalog.MustPrecede.Where(r => r.Before == k.Key && runs.Contains(r.After) && !s_noOutput.Contains(r.After)).Select(r => r.After)), missing) {
-				OffInRun = missing == null ? offInRun : null,
+				Names(StepCatalog.MustPrecede.Where(r => r.After == k.Key && runs.Contains(r.Before) && !NoOutput.Contains(r.Before)).Select(r => r.Before)),
+				Names(StepCatalog.MustPrecede.Where(r => r.Before == k.Key && runs.Contains(r.After) && !NoOutput.Contains(r.After)).Select(r => r.After)), missing) {
+				OffInRun = missing == null && damaged == null ? offInRun : null,
+				Damaged = damaged,
 			});
 		}
 		return looks;
@@ -431,7 +440,7 @@ public static class OldOutput
 			: $"Its files are from about {When(made)} (no run of this setup on record built it).");
 		lines.Add(a_l.ChangedSince switch {
 			null => "What changed in the mods since then is not known - whatever did is not in it.",
-			{ Count: 0 } => $"Nothing changed in the profile {a_profile} since then, as far as Mod Organizer was watched.",
+			{ Count: 0 } => $"No mod was installed, updated, removed, ticked, unticked or moved in the profile {a_profile} since then, as far as Mod Organizer was watched.",
 			{ } c => $"{c.Count} change{(c.Count == 1 ? "" : "s")} in the profile {a_profile} since then ({LastRuns.Counted(c)}), e.g. " +
 			         string.Join("; ", c.Take(3).Select(x => $"{x.Mod} {x.What}")) + $" - {(c.Count == 1 ? "it is not" : "none of them is")} in it.",
 		});
@@ -447,7 +456,9 @@ public static class OldOutput
 		if (!a_l.On) {
 			lines.Add("It is switched off in Mod Organizer now: the run switches it on.");
 		}
-		if (a_l.MissingMaster is { } gone) {
+		if (a_l.Damaged is { } broken) {
+			lines.Add($"It cannot be used as it is: {broken}. The game would be given a damaged plugin, so a run is refused until it is built again.");
+		} else if (a_l.MissingMaster is { } gone) {
 			lines.Add($"It cannot be used as it is: {gone}. The game would not start with it, so a run is refused until it is built again.");
 		}
 		if (a_l.OffInRun is { } away) {
@@ -463,6 +474,8 @@ public static class OldOutput
 		foreach (var l in LookAt(a_setup, a_mo2, a_states, a_todo)) {
 			if (!l.There) {
 				yield return new Issue(l.Step, true, $"it is set to use its old output, and there is none to use: \"{l.Mod}\" is missing or holds nothing - build it once (select the step and press \"Build it again\")");
+			} else if (l.Damaged is { } broken) {
+				yield return new Issue(l.Step, true, $"its old output cannot be used: {broken} - the game would be given a damaged plugin. Build it again (select the step and press \"Build it again\")");
 			} else if (l.MissingMaster is { } gone) {
 				yield return new Issue(l.Step, true, $"its old output cannot be used: {gone} - the game would not start with it. Build it again (select the step and press \"Build it again\")");
 			} else if (l.OffInRun is { } away) {

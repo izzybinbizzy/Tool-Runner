@@ -14,21 +14,21 @@ namespace ToolRunner.App;
 public static class Mcp
 {
 	public const string Setting = Setup.AiSetting;
-	const string Protocol = "2025-06-18";
-	// the protocol versions whose requests this server answers (tools/list and tools/call read the same in each)
-	static readonly string[] Spoken = [Protocol, "2025-03-26", "2024-11-05"];
+	// the versions of the protocol this server speaks, the newest first (all it uses - tools and their text answers - is the
+	// same in each). An app that asks for another one is answered with the newest, and decides
+	public static readonly IReadOnlyList<string> Protocols = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
-	sealed record Tool(string Name, string About, string Command, bool NeedsSetup, bool Steps = false, bool Starts = false);
+	sealed record Tool(string Name, string About, string Command, bool NeedsSetup, bool Steps = false, bool Starts = false, bool Changes = false);
 
 	static readonly Tool[] Tools = [
 		new("list_setups", "The setups of this Tool Runner, and whether each allows an AI assistant.", "", false),
 		new("check", "The checks a run starts with, for one setup: what would stop it, and what to do about it.", "check", true),
 		new("dry_run", "Everything a run of the setup would meet and do, with nothing started and nothing written.", "dryrun", true, Steps: true),
 		new("preview", "What a run of the setup would do, step by step, and how long it usually takes.", "preview", true, Steps: true),
-		new("start_run", "Starts a run of the setup and returns at once; the run goes on by itself. Follow it with status.", "run", true, Steps: true, Starts: true),
-		new("retry", "Starts the setup's last run again from the step that did not finish, and returns at once.", "retry", true, Starts: true),
+		new("start_run", "Starts a run of the setup and returns at once; the run goes on by itself. Follow it with status.", "run", true, Steps: true, Starts: true, Changes: true),
+		new("retry", "Starts the setup's last run again from the step that did not finish, and returns at once.", "retry", true, Starts: true, Changes: true),
 		new("status", "What is going right now - the run of any setup, its step - and how the last run ended.", "status", false),
-		new("stop", "Asks the running run to stop; everything it changed is put back.", "stop", false),
+		new("stop", "Asks the running run to stop; everything it changed is put back.", "stop", false, Changes: true),
 		new("changes", "What changed in Mod Organizer, newest first.", "changes", true),
 		new("catalog", "Every refusal and failure of the program: its code, what it means and what to do.", "catalog", false),
 	];
@@ -44,30 +44,37 @@ public static class Mcp
 	// the requests of one app, a line each, until it closes its end
 	public static int Serve(TextReader a_in, TextWriter a_out, string a_setups, Func<string[], bool, (string Output, int Exit)> a_run)
 	{
-		string? line;
-		while ((line = a_in.ReadLine()) != null) {
-			if (line.Trim().Length == 0) {
-				continue;
-			}
-			JsonObject? reply;
-			try {
-				reply = JsonNode.Parse(line) is JsonObject msg ? Answer(msg, a_setups, a_run) : Error(null, -32600, "a message is one JSON object");
-			} catch (JsonException e) {
-				reply = Error(null, -32700, "the message does not read as JSON: " + e.Message);
-			} catch (Exception e) when (e is InvalidOperationException or FormatException) {
-				// (a member of the wrong kind: a method or a name that is no text)
-				reply = Error(null, -32600, "the message is not a request this server reads: " + e.Message);
-			}
-			try {
-				if (reply != null) {
+		try {
+			string? line;
+			while ((line = a_in.ReadLine()) != null) {
+				if (line.Trim().Length > 0 && Reply(line, a_setups, a_run) is { } reply) {
 					a_out.WriteLine(reply.ToJsonString());
 				}
-			} catch (IOException) {
-				// (the app closed its end before its answer came)
-				return 0;
 			}
+		} catch (IOException) {
+			// the app at the other end has gone: so does this server
 		}
 		return 0;
+	}
+
+	// One line taken and answered (null: nothing in it wants an answer). A line may hold several messages at once, as a list
+	// (version 2025-03-26 of the protocol): their answers go back as one list
+	public static JsonNode? Reply(string a_line, string a_setups, Func<string[], bool, (string Output, int Exit)> a_run)
+	{
+		JsonNode? read;
+		try {
+			// (a name given twice in one object is refused here, as JSON that does not read: found later, while a member is looked
+			// for, it is another kind of error)
+			read = JsonNode.Parse(a_line, documentOptions: JsonRead.Plain);
+		} catch (JsonException e) {
+			return Error(null, -32700, "the message does not read as JSON: " + e.Message);
+		}
+		static JsonObject NoRequest() => Error(null, -32600, "a message is one JSON object");
+		if (read is JsonArray { Count: > 0 } several) {
+			var answers = several.Select(m => m is JsonObject one ? Answer(one, a_setups, a_run) : NoRequest()).OfType<JsonNode>().ToArray();
+			return answers.Length > 0 ? new JsonArray(answers) : null;
+		}
+		return read is JsonObject msg ? Answer(msg, a_setups, a_run) : NoRequest();
 	}
 
 	// One message answered (null: a notice, which gets no answer). a_run carries out a command and gives its output and exit
@@ -83,17 +90,22 @@ public static class Mcp
 			return Request(id, a_msg, a_setups, a_run);
 		} catch (Exception e) when (e is InvalidOperationException or FormatException) {
 			return Error(id, -32602, "the request's parameters are not of the kind this server reads: " + e.Message);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException or System.ComponentModel.Win32Exception) {
+			// (a setups folder or a run's record Windows will not let be read this moment: said, and the next request is taken)
+			return Error(id, -32603, "Tool Runner could not look that up: " + e.Message);
 		}
 	}
 
 	static JsonObject Request(JsonNode a_id, JsonObject a_msg, string a_setups, Func<string[], bool, (string Output, int Exit)> a_run)
 	{
 		var id = a_id;
-		var method = a_msg["method"]?.GetValue<string>() ?? "";
+		if (a_msg["method"]?.GetValue<string>() is not { } method) {
+			return Error(id, -32600, "the message names no method");
+		}
 		switch (method) {
 			case "initialize":
 				return Result(id, new JsonObject {
-					["protocolVersion"] = a_msg["params"]?["protocolVersion"]?.GetValue<string>() is { } asked && Spoken.Contains(asked) ? asked : Protocol,
+					["protocolVersion"] = a_msg["params"]?["protocolVersion"]?.GetValue<string>() is { } asked && Protocols.Contains(asked) ? asked : Protocols[0],
 					["capabilities"] = new JsonObject { ["tools"] = new JsonObject() },
 					["serverInfo"] = new JsonObject { ["name"] = "tool-runner", ["version"] = typeof(Mcp).Assembly.GetName().Version?.ToString(2) ?? "" },
 					["instructions"] = "Tool Runner runs a Skyrim player's patchers (DynDOLOD, PGPatcher, Synthesis and the rest) in order through Mod Organizer. " +
@@ -126,11 +138,13 @@ public static class Mcp
 		}
 		if (a_tool.Steps) {
 			foreach (var (k, what) in new[] { ("only", "only this step"), ("from", "from this step on"), ("until", "up to this step") }) {
-				props[k] = new JsonObject { ["type"] = "string", ["description"] = $"Optional: {what} (a step's key, as preview shows it)." };
+				props[k] = new JsonObject { ["type"] = "string", ["description"] = $"Optional: {what} (a step's name or key, as preview shows them)." };
 			}
 		}
 		return new JsonObject { ["name"] = a_tool.Name, ["description"] = a_tool.About,
-			["inputSchema"] = new JsonObject { ["type"] = "object", ["properties"] = props, ["required"] = required } };
+			["inputSchema"] = new JsonObject { ["type"] = "object", ["properties"] = props, ["required"] = required },
+			// (what an app asks the player about before it calls one: a look goes through, a run or a stop is asked for)
+			["annotations"] = new JsonObject { ["readOnlyHint"] = !a_tool.Changes, ["destructiveHint"] = a_tool.Changes, ["openWorldHint"] = false } };
 	}
 
 	// the setups, by name: a setup is a JSON file of the Setups folder
@@ -194,10 +208,12 @@ public static class Mcp
 				if (a_args[k]?.GetValue<string>() is { Length: > 0 } v) {
 					// (only a step of that setup goes on to the command line: anything else is answered here, in words)
 					keys ??= StepKeys(file);
-					if (!keys.Contains(v, StringComparer.Ordinal)) {
-						return ($"The setup \"{name}\" has no step \"{v}\" - preview names its steps.", true);
+					// (by its key or by the name the window shows, as the command line takes it; the key goes on)
+					var key = keys.FirstOrDefault(x => x.Equals(v, StringComparison.OrdinalIgnoreCase)) ?? keys.FirstOrDefault(x => StepCatalog.Name(x).Equals(v, StringComparison.OrdinalIgnoreCase));
+					if (key == null) {
+						return ($"The setup \"{name}\" has no step \"{v}\" - its steps: {string.Join(", ", keys)}.", true);
 					}
-					cmd.AddRange(["--" + k, v]);
+					cmd.AddRange(["--" + k, key]);
 				}
 			}
 		}
@@ -236,8 +252,10 @@ public static class Mcp
 		return RunStatus.Take(data).Run is { } run ? (run.SetupName, run.SetupFile, run.Folder) : null;
 	}
 
-	// how long a started run's checks may take before the answer says they are still going
-	public static readonly TimeSpan StartAnswerWait = TimeSpan.FromMinutes(2);
+	// How long a started run's checks may take before the answer says they are still going. Under a minute with the ten seconds the
+	// wait after a late start has at least: the usual client gives a request up after 60 seconds, and an assistant that heard nothing
+	// would start the run once more
+	public static readonly TimeSpan StartAnswerWait = TimeSpan.FromSeconds(45);
 
 	static (string Output, int Exit) StartAnswer(int a_pid, DateTime a_since, TimeSpan a_wait)
 	{
@@ -249,7 +267,7 @@ public static class Mcp
 		}
 		using (started) {
 			var until = Environment.TickCount64 + (long)a_wait.TotalMilliseconds;
-			// (asked twice a second for up to two minutes: a record is parsed again only when its file changed)
+			// (asked twice a second: a record is parsed again only when its file changed)
 			var runs = new JournalCache(AppPaths.Runs);
 			while (true) {
 				if (runs.Read().FirstOrDefault(j => j.Live && j.OwnerAlive) is { } run && run.Pid == a_pid) {

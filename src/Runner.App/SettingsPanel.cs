@@ -155,6 +155,7 @@ public static class SettingsPanel
 		["dyndolod"] = [("no_terrain_underside", JsonValueKind.False, "off"), ("preset", JsonValueKind.String, "none"), ("min_files", JsonValueKind.Number, "1"),
 			("start_buttons", JsonValueKind.Array, StepsOwn), ("args", JsonValueKind.String, StepsOwn), .. ModsWhileItRuns],
 		["anvillod"] = [("preset", JsonValueKind.String, "high"), ("skse_dll", JsonValueKind.String, "auto"), ("min_files", JsonValueKind.Number, "50"), ("extra_args", JsonValueKind.Array, "none"), .. ModsWhileItRuns],
+		["easylod"] = [("min_files", JsonValueKind.Number, "50"), ("extra_args", JsonValueKind.Array, "none"), .. ModsWhileItRuns],
 		["landscapefixer"] = [("min_files", JsonValueKind.Number, "3"), ("args", JsonValueKind.String, "none"), .. ModsWhileItRuns],
 		["pandora"] = [("args", JsonValueKind.String, "--auto_run --auto_close"), .. ModsWhileItRuns],
 		["nemesis"] = [.. ModsWhileItRuns],
@@ -354,6 +355,48 @@ public static class SettingsPanel
 
 	static string Label(string a_key) => Labels.TryGetValue(a_key, out var l) ? l : a_key.Length == 0 ? "Unnamed setting" : char.ToUpperInvariant(a_key[0]) + a_key[1..].Replace('_', ' ');
 
+	// the picked setup's file does not read (edited by hand, cut off by another program): why, and the copy an earlier save kept
+	static void BringBack(MainWindow a_w, MainViewModel a_vm, StackPanel a_stack, SetupItem a_setup, string a_fault)
+	{
+		void Line(string a_text, string? a_style = null) => a_stack.Children.Add(new TextBlock { Text = a_text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
+			Style = a_style == null ? null : (Style)a_w.FindResource(a_style) });
+		Line(WindowWords.Format("The setup {0} does not read: {1}", a_setup.Name, a_fault));
+		if (!a_vm.SetupDamaged) {
+			return;
+		}
+		var copies = Path.Combine(AppPaths.Data, "Setup backups");
+		(string Text, DateTime At)? newest = null;
+		try {
+			newest = Setup.NewestCopyThatReads(a_setup.File, copies);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// (a folder of copies that will not list holds none that can be brought back)
+		}
+		if (newest is not { } copy) {
+			Line(WindowWords.Word("No earlier copy of it is kept: make the setup again with New setup."));
+			return;
+		}
+		var back = new Button { Content = WindowWords.Format("Bring back the copy of {0}", copy.At.ToString("MMM d HH:mm", System.Globalization.CultureInfo.CurrentCulture)),
+			Style = (Style)a_w.FindResource("Primary"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 8) };
+		back.Click += async (_, _) => {
+			back.IsEnabled = false;
+			var why = await Task.Run(() => {
+				using var writes = DataFolder.HoldWrites();
+				return Setup.WriteKeepingACopy(a_setup.File, copy.Text, copies);
+			}).ConfigureAwait(true);
+			if (why != null) {
+				a_vm.Say("The copy could not be brought back: " + why, "bad");
+				back.IsEnabled = true;
+				return;
+			}
+			a_vm.LoadSetups(a_setup.File);
+			a_vm.LoadSteps();
+			a_w.ShowPanel("settings", true, true);
+			a_vm.Say($"The setup is the copy of {copy.At.ToString("MMM d HH:mm", InvariantCulture)} again. Look through its settings, then press Check (F5).", "good");
+		};
+		a_stack.Children.Add(back);
+		Line(WindowWords.Word("A copy is kept at every save. The damaged file is kept with the copies."), "MutedText");
+	}
+
 	// Which drawing of the settings is the one on screen: counted on with every drawing, and when the settings window closes.
 	// A save that ends later goes on only for the drawing it was started from (a setup's file alone does not tell: the
 	// window may have been closed and opened again for the same setup, with new edits in it)
@@ -368,6 +411,11 @@ public static class SettingsPanel
 		s_typedIn.Clear();
 		s_showChanged = null;
 		if (a_vm.Setup == null) {
+			if (a_vm.SetupFault is { } fault && a_vm.SelectedSetup is { } damaged) {
+				var none = new StackPanel();
+				BringBack(a_w, a_vm, none, damaged, fault);
+				return none;
+			}
 			return new TextBlock { Text = "Make or pick a setup first.", TextWrapping = TextWrapping.Wrap };
 		}
 		// whose settings these are, for as long as this panel stands (Save writes to no other setup)
@@ -394,7 +442,7 @@ public static class SettingsPanel
 		StackPanel setupPage = Page("Setup"), runPage = Page("Run"), gamePage = Page("Game steps"), backupPage = Page("Backups"), alertPage = Page("Alerts"),
 			stepPage = Page("Steps"), toolPage = Page("Tools"), programPage = Page("Program"), keysPage = Page("Shortcuts"), advancedPage = Page("Advanced");
 		// (the pages are shown in the window's language and known by their English names)
-		var cats = new ListBox { Width = 168, Margin = new Thickness(0, 0, 16, 0), ItemsSource = pages.Select(p => WindowWords.Word(p.Name)).ToList(), SelectedIndex = s_page < pages.Count ? s_page : 0,
+		var cats = new ListBox { MinWidth = 168, MaxWidth = 300, Margin = new Thickness(0, 0, 16, 0), ItemsSource = pages.Select(p => WindowWords.Word(p.Name)).ToList(), SelectedIndex = s_page < pages.Count ? s_page : 0,
 			VerticalAlignment = VerticalAlignment.Top, BorderThickness = new Thickness(0), Background = System.Windows.Media.Brushes.Transparent };
 		System.Windows.Automation.AutomationProperties.SetName(cats, "Settings pages");
 		s_cats = cats;
@@ -442,7 +490,6 @@ public static class SettingsPanel
 			} else {
 				ShowPages("");
 			}
-			StepPicked(a_vm);
 			scroller.ScrollToTop();
 			cats.ScrollIntoView(cats.SelectedItem);
 		};
@@ -488,10 +535,10 @@ public static class SettingsPanel
 					.ConfigureAwait(true);
 				if (Ask.Show(a_w, "Shared copy made", WindowWords.F($"It is ready: {Path.GetFileName(file)}") + "\n\n" + WindowWords.Word("What the other player sets themselves:") + "\n" +
 				    (gone.Count == 0 ? WindowWords.Word("nothing") : string.Join("\n", gone.Select(g => "- " + g))) + "\n\n" + WindowWords.Word("It is brought in with New setup > Import a setup file."),
-				    "Show the file", "Close")) {
-					System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{file}\"") { UseShellExecute = true })?.Dispose();
+				    "Show the file", "Close") && MainViewModel.ShowFile(file) is { } notShown) {
+					a_vm.Say($"The shared copy is made, and its folder did not open ({notShown}): {file}", "warn");
 				}
-			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException or InvalidDataException) {
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException) {
 				a_vm.Say("The shared copy could not be made: " + e.Message, "bad");
 			} finally {
 				share.IsEnabled = true;
@@ -569,7 +616,7 @@ public static class SettingsPanel
 			}
 		};
 		stack.Children.Add(languageNote);
-		var languageRow = new StackPanel { Orientation = Orientation.Horizontal };
+		var languageRow = new ButtonRow(new Thickness(0));
 		languageRow.Children.Add(languages);
 		languageRow.Children.Add(makeLanguage);
 		stack.Children.Add(languageRow);
@@ -674,6 +721,13 @@ public static class SettingsPanel
 								a_vm.Say(notNow, "warn");
 								return;
 							}
+							if (current.ChangedOutside()) {
+								a_vm.LoadSetups(current.File);
+								a_vm.Say("Not added: " + Setup.ChangedOutsideText + ".", "warn");
+								return;
+							}
+							// (allowed right here: a setup whose programs were the player's own stays theirs, and is not asked about again)
+							var known = MainViewModel.StartsKnown(current);
 							var before = (JsonObject)current.Root.DeepClone();
 							var order = AddOns.AddToSetup(current.Root, addOn, current.Profile);
 							try {
@@ -688,6 +742,9 @@ public static class SettingsPanel
 								}
 								a_vm.Say("Not added: the setup could not be saved: " + e.Message, "bad");
 								return;
+							}
+							if (known) {
+								MainViewModel.AllowStarts(current);
 							}
 							a_vm.LoadSetups(current.File);
 							a_w.ShowPanel("settings", true);
@@ -801,6 +858,7 @@ public static class SettingsPanel
 				return;
 			}
 			shown = pick.SelectedIndex;
+			s_step = shown < 0 ? null : Setup.Str(steps[shown], "step");
 			// a search in force is applied again once the new step's fields are built (else they stay hidden under the old filter)
 			pick.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => {
 				if (find.Text.Trim() is { Length: > 0 } q) {
@@ -836,7 +894,13 @@ public static class SettingsPanel
 				if (Retired.Contains(key)) {
 					continue;
 				}
-				if (key.StartsWith('_')) {
+				// An add-on's file and the mark of what was allowed are written where it is allowed (Tools > ADD-ONS): typed over
+				// here, the step only stops at its next start. Its file is named, its mark is nothing to read
+				var addOns = aboutKey.StartsWith(AddOns.KeyPrefix, StringComparison.Ordinal);
+				if (addOns && key == "sha") {
+					continue;
+				}
+				if (key.StartsWith('_') || (addOns && key == "file")) {
 					stepHost.Children.Add(new TextBlock { Text = val?.ToString() ?? "", Style = (Style)a_w.FindResource("MutedText"), Margin = new Thickness(0, 0, 0, 8) });
 					continue;
 				}
@@ -973,8 +1037,13 @@ public static class SettingsPanel
 		};
 		stack.Children.Add(pick);
 		stack.Children.Add(stepHost);
-		if (a_vm.SelectedStep != null) {
-			pick.SelectedIndex = steps.FindIndex(s => Setup.Str(s, "step") == a_vm.SelectedStep.Key);
+		// (the step looked at before the settings were drawn again; with none yet the one selected in the main window, else the first one - the
+		// page stood empty under an empty box, saying nothing)
+		foreach (var key in new[] { s_step, a_vm.SelectedStep?.Key }.OfType<string>().Where(_ => pick.SelectedIndex < 0)) {
+			pick.SelectedIndex = steps.FindIndex(s => Setup.Str(s, "step") == key);
+		}
+		if (pick.SelectedIndex < 0 && steps.Count > 0) {
+			pick.SelectedIndex = 0;
 		}
 
 		// ---- Advanced: what is rarely changed on every other page, then every setting that goes onto a command line, under the
@@ -1023,7 +1092,7 @@ public static class SettingsPanel
 		var aiCopy = new Button { Content = "Copy the AI app's settings", Style = (Style)a_w.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
 		aiCopy.Click += (_, _) => {
 			try {
-				Clipboard.SetText(Mcp.ClientConfig(AppPaths.Exe));
+				Clipboard.SetText(Mcp.ClientConfig(AppPaths.StartedBy));
 				aiNote.Text = WindowWords.Word("Copied: paste it into the AI app's MCP settings, then start the app again.");
 			} catch (System.Runtime.InteropServices.ExternalException e) {
 				a_vm.Say("The settings could not be copied: " + e.Message, "bad");
@@ -1160,27 +1229,31 @@ public static class SettingsPanel
 				// is lost), marked as not saved - closing them asks first - and say why in the settings themselves
 				if (!saved && MainViewModel.StillShown(openedFor, s_openedFor) && s_errors is { } now) {
 					Changed();
-					now.Text = "Not saved: " + a_vm.Message + " - what these settings show is not in the setup's file yet: press Save again.";
+					now.Text = a_vm.Message + " - what these settings show is not in the setup's file yet: press Save again.";
 				}
 				return;
 			}
 			// another setup was picked while this one was being written: its file holds what was saved (or not), and the
 			// setup shown now is neither read again nor are these settings drawn again over it
 			if (NotThisSetup(openedFor, openedName, a_vm.Setup) != null) {
-				errors.Text = saved ? "" : "Not saved: " + a_vm.Message;
+				errors.Text = saved ? "" : a_vm.Message;
 				return;
 			}
 			if (!saved) {
 				// memory back to what is on disk; Settings keeps what was typed for another try
 				a_vm.LoadSteps();
-				errors.Text = "Not saved: " + a_vm.Message;
+				errors.Text = a_vm.Message;
 				return;
 			}
 			a_vm.LoadSteps();
 			errors.Text = "";
+			s_back = (find.Text, scroller.VerticalOffset);
 			a_w.ShowPanel("settings", true);
 		};
-		undo.Click += (_, _) => a_w.ShowPanel("settings", true);
+		undo.Click += (_, _) => {
+			s_back = (find.Text, scroller.VerticalOffset);
+			a_w.ShowPanel("settings", true);
+		};
 		folders.Click += (_, _) => {
 			if (MainViewModel.OpenFolder(AppPaths.Data) is { } why) {
 				a_w.Say("The data folder did not open: " + why);
@@ -1197,7 +1270,10 @@ public static class SettingsPanel
 				remove.IsEnabled = true;
 			}
 		};
+		// (each with its room to the right and below: in a language whose words are longer they stand in two rows)
 		var bar = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
+		undo.Margin = folders.Margin = new Thickness(0, 0, 10, 6);
+		save.Margin = undo.Margin;
 		bar.Children.Add(save);
 		bar.Children.Add(undo);
 		bar.Children.Add(folders);
@@ -1248,7 +1324,13 @@ public static class SettingsPanel
 			host.Children.Add(p);
 		}
 		ShowPages("");
-		StepPicked(a_vm);
+		// (drawn again by its own Save or Undo: where the player was, and with what was searched for)
+		if (s_back is var (sought, down)) {
+			s_back = null;
+			find.Text = sought;
+			// (after the search has gone over the step's fields too)
+			scroller.Loaded += (_, _) => scroller.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => scroller.ScrollToVerticalOffset(down));
+		}
 		// History and Themes open from here (they are not on the main window): beside the search, so the list of pages has the
 		// whole left column and every page shows without scrolling
 		foreach (var (text, panel, keys) in new[] { ("History", "history", "Ctrl+H"), ("Themes", "themes", "Ctrl+T") }) {
@@ -1259,7 +1341,10 @@ public static class SettingsPanel
 			top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 			top.Children.Add(open);
 		}
-		cats.Width = 168;
+		// (as wide as its longest page name needs, in any language and text size)
+		ScrollViewer.SetHorizontalScrollBarVisibility(cats, ScrollBarVisibility.Disabled);
+		// (all of them measured, not only those in sight: a longer one further down was cut off once it was scrolled to)
+		VirtualizingPanel.SetIsVirtualizing(cats, false);
 		cats.Margin = new Thickness(0, 4, 16, 0);
 		// rows a little lower than the theme's, so all ten pages show without scrolling in the smallest window
 		var catRow = new Style(typeof(ListBoxItem), Application.Current?.TryFindResource(typeof(ListBoxItem)) as Style);
@@ -1296,6 +1381,9 @@ public static class SettingsPanel
 	static TextBox? s_find;
 	// the page last looked at (kept while the program runs, so Save and Undo come back to it)
 	static int s_page;
+	// the step last looked at while the window is open, and what a drawing made by Save or Undo goes back to: the word searched for and how far down
+	static string? s_step;
+	static (string Find, double Down)? s_back;
 
 	static ListBox? s_cats;
 	static List<string> s_catNames = [];
@@ -1356,19 +1444,12 @@ public static class SettingsPanel
 		s_errors = null;
 		s_pick = null;
 		s_steps = null;
+		s_step = null;
 	}
 
 	// the drawing's step picker on the Steps page and the steps it lists
 	static ComboBox? s_pick;
 	static List<JsonObject>? s_steps;
-
-	// The Steps page never stands empty: with no step picked on it yet, the one picked in the main window, else the first
-	static void StepPicked(MainViewModel a_vm)
-	{
-		if (s_page == s_catNames.IndexOf("Steps") && s_pick is { SelectedIndex: < 0, Items.Count: > 0 } pick && s_steps is { } steps) {
-			pick.SelectedIndex = Math.Max(0, steps.FindIndex(s => Setup.Str(s, "step") == a_vm.SelectedStep?.Key));
-		}
-	}
 
 	// The Steps page with a_key's settings open (a step double-clicked in the main window). False when this
 	// drawing has no such step, or the step open now has a value that does not read (it stays, to be fixed first)
@@ -1646,6 +1727,10 @@ public static class SettingsPanel
 
 	static readonly JsonSerializerOptions Pretty = JsonWrite.IndentedLetters;
 
+	// "1,500" and "1.500" are fifteen hundred to some and one and a half to others: neither is guessed (read as one and a half,
+	// a wait of 1,500 seconds was one of a second and a half)
+	public static bool Grouped(string a_text) => System.Text.RegularExpressions.Regex.IsMatch(a_text.Trim(), @"^[1-9]\d{0,2}([.,]\d{3})+$");
+
 	// one setting: its editor by its kind; the returned function writes it back (or says what is wrong)
 	// a_onUnlessSet: a switch the setup does not hold yet shows on (its default), so saving the page keeps it what it was
 	static FrameworkElement Field(Panel a_host, List<Func<string?>> a_apply, string a_label, JsonObject a_obj, string a_key, JsonValueKind a_kind = JsonValueKind.String, bool a_onUnlessSet = false,
@@ -1660,9 +1745,12 @@ public static class SettingsPanel
 		FrameworkElement edit;
 		var cur = a_obj[a_key];
 		var kind = cur?.GetValueKind() ?? a_kind;
+		// A setting with a default of the step's own that is emptied leaves the setup: kept as an empty one it did the same in a run, and its
+		// line no longer said what the default is. (One that stood there empty stays as it stands)
+		bool Emptied(TextBox a_box) => a_box.Text.Trim() == "" && (cur == null || (a_step != null && cur.ToString() is not ("" or "[]") && Offered(a_step, a_obj).Any(k => k.Key == a_key)));
 		// (a switch not in the setup yet is written as it shows, so what it showed is what it held)
 		var shownAs = Shown(a_obj, a_key, kind is JsonValueKind.True or JsonValueKind.False ? JsonValue.Create(cur?.GetValue<bool>() ?? a_onUnlessSet) : cur, a_label, a_step,
-			kind is not (JsonValueKind.True or JsonValueKind.False));
+			kind is not (JsonValueKind.True or JsonValueKind.False) && !(a_step != null && OneOf.ContainsKey(a_key)));
 		if (kind is JsonValueKind.True or JsonValueKind.False) {
 			// a switch's words take the row's width and the switch sits at its right edge, level with the other rows' boxes
 			var box = new CheckBox { IsChecked = cur?.GetValue<bool>() ?? a_onUnlessSet, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
@@ -1676,11 +1764,15 @@ public static class SettingsPanel
 			edit = box;
 		} else if (kind == JsonValueKind.Number) {
 			// (one line high whatever the label's height: a label of three lines drew its box three lines high)
-			var t = new TextBox { Text = cur?.ToString() ?? "", VerticalAlignment = VerticalAlignment.Center }.Live(Control.FontFamilyProperty, "PlainFont");
+			var was = cur?.ToString() ?? "";
+			var t = new TextBox { Text = was, VerticalAlignment = VerticalAlignment.Center }.Live(Control.FontFamilyProperty, "PlainFont");
 			a_apply.Add(() => {
 				if (t.Text.Trim() == "") {
 					a_obj.Remove(a_key);
 					return null;
+				}
+				if (t.Text != was && Grouped(t.Text)) {
+					return WindowWords.Format("{0}: needs a number, 0 or more", WindowWords.Word(a_label)) + " (1500, 1.5)";
 				}
 				if (!double.TryParse(t.Text.Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float, InvariantCulture, out var d) || !(d >= 0)) {
 					return WindowWords.Format("{0}: needs a number, 0 or more", WindowWords.Word(a_label));
@@ -1702,7 +1794,7 @@ public static class SettingsPanel
 			a_apply.Add(() => {
 				// (a list the setup did not hold, left empty, is not written into it as an empty one - and one an earlier press
 				// of Save had put in, from what was typed then, comes out again)
-				if (cur == null && t.Text.Trim() == "") {
+				if (Emptied(t)) {
 					a_obj.Remove(a_key);
 					return null;
 				}
@@ -1728,6 +1820,8 @@ public static class SettingsPanel
 			});
 			t.TextChanged += (_, _) => TypedIn(shownAs);
 			edit = t;
+		} else if (a_step != null && OneOf.TryGetValue(a_key, out var words)) {
+			edit = OneOfBox(a_obj, a_key, words, a_apply);
 		} else {
 			var t = new TextBox { Text = cur?.ToString() ?? "", VerticalAlignment = VerticalAlignment.Center }.Live(Control.FontFamilyProperty, "PlainFont");
 			a_apply.Add(() => {
@@ -1736,7 +1830,7 @@ public static class SettingsPanel
 				}
 				// (a setting the setup did not hold, left empty, stays out of it - and one an earlier press of Save had put in, from
 				// what was typed then, comes out again)
-				if (t.Text == "" && cur == null) {
+				if (Emptied(t)) {
 					a_obj.Remove(a_key);
 					return null;
 				}
@@ -1784,6 +1878,41 @@ public static class SettingsPanel
 		row.Children.Add(shown);
 		a_host.Children.Add(row);
 		return edit;
+	}
+
+	// the settings that take one of a few words: picked from a list, so no slip of the keyboard can choose for the player
+	static readonly Dictionary<string, string[]> OneOf = new(StringComparer.Ordinal) { ["by"] = ["fasterngio", "game"], ["on_crash"] = ["ask", "restart", "stop"] };
+
+	// the list for such a setting: its words, with nothing picked (the first line, empty) while the setup does not hold it, and
+	// a word the setup holds that is none of them shown as it stands
+	static ComboBox OneOfBox(JsonObject a_obj, string a_key, string[] a_words, List<Func<string?>> a_apply)
+	{
+		var cur = Setup.Str(a_obj, a_key);
+		var words = a_words.ToList();
+		var at = cur == null ? -1 : words.FindIndex(w => w.Equals(cur.Trim(), StringComparison.OrdinalIgnoreCase));
+		if (at < 0) {
+			words.Insert(0, cur ?? "");
+			at = 0;
+		}
+		var box = new ComboBox { ItemsSource = words, SelectedIndex = at, VerticalAlignment = VerticalAlignment.Center };
+		var had = a_obj[a_key]?.DeepClone();
+		box.ToolTip = words[at];
+		box.SelectionChanged += (_, _) => {
+			box.ToolTip = box.SelectedItem;
+			Changed();
+		};
+		a_apply.Add(() => {
+			// (the line it was drawn with: as the setup holds it, letter by letter)
+			if (box.SelectedIndex == at && had != null) {
+				a_obj[a_key] = had.DeepClone();
+			} else if (box.SelectedItem is string { Length: > 0 } word) {
+				a_obj[a_key] = word;
+			} else {
+				a_obj.Remove(a_key);
+			}
+			return null;
+		});
+		return box;
 	}
 
 	// A path as it was typed or pasted: the blanks round it taken off, and the quotes Explorer's "Copy as path" puts round it
@@ -1857,14 +1986,18 @@ public static class SettingsPanel
 			names.Add(current);
 		}
 		var box = new ComboBox { ItemsSource = names.ToList(), SelectedIndex = current == null ? 0 : 1,
-			ToolTip = "The game steps load this character's newest save. Characters are read from the saves in this profile." };
+		};
+		// (what is picked in whole words first: a narrow box cuts a long one off)
+		void SayPicked() => box.ToolTip = box.SelectedItem + "\n" + WindowWords.Word("The game steps load this character's newest save. Characters are read from the saves in this profile.");
 		// (filling the list once the saves are read is no change of the player's)
 		var filling = false;
 		box.SelectionChanged += (_, _) => {
+			SayPicked();
 			if (!filling) {
 				Changed();
 			}
 		};
+		SayPicked();
 		System.Windows.Automation.AutomationProperties.SetName(box, label);
 		a_apply.Add(() => {
 			var picked = box.SelectedIndex > 0 ? box.SelectedItem as string : null;

@@ -93,7 +93,7 @@ public abstract class LauncherStep : IStep
 
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
-		foreach (var i in StepKit.CheckExecutable(a_c, Key, a_s.Str("executable"))) yield return i;
+		foreach (var i in StepKit.CheckExecutable(a_c, Key, a_s.Str("executable"), a_s.Str("args"))) yield return i;
 		if (a_s.OutputMod == null) yield return new Issue(Key, true, "no output mod is set");
 		// its own write folder is emptied before the run: never the mod the tool itself is installed in
 		if (a_s.Str("tool_writes") is { Length: > 0 } tw && Directory.Exists(a_c.Mo2.ModDir(tw)) &&
@@ -188,8 +188,9 @@ public abstract class LauncherStep : IStep
 					throw new StepFailedException($"{name}'s window did not appear within 3 minutes." + OursToFix(name));
 				// its button, once its window has finished laying itself out (usable, on screen)
 				System.Windows.Automation.AutomationElement? go = null;
-				for (var sw = System.Diagnostics.Stopwatch.StartNew(); go == null; a_ctx.Pause(TimeSpan.FromSeconds(1))) {
+				for (var sw = AwakeClock.Begin(); go == null; a_ctx.Pause(TimeSpan.FromSeconds(1))) {
 					a_ctx.Cancel.ThrowIfCancellationRequested();
+					Uia.Up(w);
 					go = Uia.Button(w, names) is { } b && Uia.Usable(b) ? b : null;
 					if (go == null && (Exited(proc) || sw.Elapsed > TimeSpan.FromMinutes(1))) {
 						throw new StepFailedException($"{name} shows no usable {StartNames[0]} button. Its window shows: {WindowSays(w)}." + OursToFix(name));
@@ -198,7 +199,8 @@ public abstract class LauncherStep : IStep
 				Uia.Press(go);
 				// it started = its button goes grey while it works. Landscape Fixer refuses a run it cannot do (no game, no profile)
 				// only on its status line - never a box - so that line is what the step names
-				for (var sw = System.Diagnostics.Stopwatch.StartNew(); Uia.Usable(go); a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
+				// (enabled is what tells it, not on screen: in a window the player has minimized a finished run never looked done)
+				for (var sw = AwakeClock.Begin(); Uia.Enabled(go); a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
 					a_ctx.Cancel.ThrowIfCancellationRequested();
 					UnknownBox(name, image);
 					// a run so short its button went grey and back between two looks has still written its output
@@ -217,7 +219,7 @@ public abstract class LauncherStep : IStep
 				// it is named and left for the player (an unknown box is never read as something known)
 				Waits.Tool(a_ctx, Key, proc, a_s.Deadline(60), () => {
 					UnknownBox(name, image);
-					return Exited(proc) || Uia.Usable(go) ? Waits.Poll.Done : Waits.Poll.Wait;
+					return Exited(proc) || Uia.Enabled(go) ? Waits.Poll.Done : Waits.Poll.Wait;
 				});
 				// a run that ended without writing anything stopped on an error, which its own log box holds
 				if (Files.NewestWrite(outDir) <= t0) {
@@ -238,7 +240,6 @@ public abstract class LauncherStep : IStep
 		if (toolDir != null && Directory.Exists(toolDir)) {
 			// its files into the output mod; its own folder stays (empty, its meta.ini kept) - nothing in a mod folder is erased
 			Files.MoveContents(toolDir, a_ctx.Mo2.ModDir(mod), n => n.Equals("meta.ini", StringComparison.OrdinalIgnoreCase));
-			StepKit.MarkReplaced(a_ctx, tw!);
 			a_ctx.Log.Detail($"its files moved into {mod}");
 		}
 		var n = Files.CountFiles(a_ctx.Mo2.ModDir(mod));
@@ -280,10 +281,14 @@ public sealed class LandscapeFixerStep : LauncherStep
 }
 
 // PGPatcher --autostart. A setup may keep several settings sets (ENB / PBR / Vanilla) beside its file and pick one; the live
-// settings file goes back as it was after the run. Done = a new PGPatcher.esp and the output quiet for a minute (it idles).
+// settings file goes back as it was after the run. Done = its own log, its last box or a new PGPatcher.esp says so, with new files in its output.
 public sealed class PgPatcherStep : IStep
 {
 	public string Key => "pgpatcher";
+
+	// It ended with 0 and began no log. Its log begins once its settings have passed its own check; one they do not pass ends it
+	// there, with the reason on a console nobody sees (its source: mainRunner)
+	public const string Invalid = "PGPatcher found its settings or the game not valid and closed at once (it wrote no log)";
 
 	static string? SettingsSet(Setup a_setup, StepSettings a_s) =>
 		a_s.Str("settings") is { Length: > 0 } set ? Path.Combine(Path.GetDirectoryName(a_setup.File) ?? "", "pgpatcher settings", set + ".json") : null;
@@ -295,22 +300,71 @@ public sealed class PgPatcherStep : IStep
 	public static bool PgLiteRoute(bool a_pgLiteTicked, JsonObject a_params) =>
 		a_pgLiteTicked && a_params["shaderpatcher"]?["truepbr"] is JsonValue v && v.TryGetValue<bool>(out var pbr) && pbr;
 
-	// PGPatcher's settings ask for its PGLite mode with no PGLite ticked: that output alone would leave the game unpatched
-	public const string PgLiteModeOverruled = "PGPatcher's settings have its PGLite mode on, and PGLite is not ticked in this profile: this run makes PGPatcher's full output. " +
-		"Tick PGLite to use its mode, or switch on \"pglite_check\" in the step's settings to be stopped instead";
+	// PGLite Mode's name in PGPatcher's window from 2.4 on (its settings file still calls it pglitemode)
+	const string PgLiteModeNow = "Only Generate DynDOLOD Files";
 
-	// PGPatcher reads <its exe folder>\cfg\settings.json (as MO2 shows it)
-	public static string LiveSettings(Mo2Instance a_mo2, StepSettings a_s) =>
-		a_s.Str("live_settings") ??
+	// The settings file a PGPatcher that starts by itself needs and does not have, or null. With none it finds its own defaults
+	// not valid (no game, no output), says so to a console nobody sees, and closes with no log and no box (its source: mainRunner,
+	// 1.0 to 2.6). Before 0.9.14 it kept them in user.json. With other arguments it may open its window, which makes them
+	public static string? NeverSetUp(Mo2Instance a_mo2, Profile a_profile, StepSettings a_s)
+	{
+		if (a_s.Str("args") is { } args && !args.Contains("--autostart", StringComparison.OrdinalIgnoreCase)) {
+			return null;
+		}
+		var live = LiveSettings(a_mo2, a_profile, a_s);
+		if (live == "" || File.Exists(live)) {
+			return null;
+		}
+		return BesideProgram(a_mo2, a_s) is { Length: > 0 } file && File.Exists(StepKit.Shown(a_mo2, a_profile, Path.Combine(Path.GetDirectoryName(file)!, "user.json"))) ? null : live;
+	}
+
+	// PGPatcher's settings ask for its PGLite mode with no PGLite ticked: that output alone would leave the game unpatched
+	public const string PgLiteModeOverruled = $"PGPatcher's settings have its PGLite mode (\"{PgLiteModeNow}\" since PGPatcher 2.4) on, and PGLite is not ticked in this profile: this run makes PGPatcher's full output. " +
+		"Tick PGLite to use its mode, or switch on \"Stop when PGLite's tick and PGLite Mode disagree\" (Settings > Steps > PGPatcher) to be stopped instead";
+
+	// PGPatcher reads <its exe folder>\cfg\settings.json as Mod Organizer shows it. It comes with no such file: the first one it
+	// saves goes to the overwrite, and a player who makes a mod of that has it there. Looked for in its own mod alone, it was
+	// not found, and PGPatcher built into whatever folder the player had set in it
+	public static string LiveSettings(Mo2Instance a_mo2, Profile a_profile, StepSettings a_s) =>
+		a_s.Str("live_settings") ?? (BesideProgram(a_mo2, a_s) is { Length: > 0 } file ? StepKit.Shown(a_mo2, a_profile, file) : "");
+
+	// PGPatcher's own log says when a run of it is over ("PGPatcher took 412 seconds to complete"), in English whatever language
+	// its window is in: its box says it in the player's (it comes in five), and "has completed generating output" is only one
+	public static bool LogSaysDone(string a_log, DateTime a_sinceUtc) => Regex.Matches(a_log, @"^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)[^\]]*\].*PGPatcher took \d+ seconds to complete", RegexOptions.Multiline)
+		.Any(m => DateTime.TryParseExact(m.Groups[1].Value, "yyyy-MM-dd HH:mm:ss", InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var at) &&
+			at >= a_sinceUtc.AddSeconds(-1));
+
+	// Its settings' output section for a run: into the output mod, as files. With "zip" on, PGPatcher packs all it made into one
+	// PGPatcher_Output.zip and deletes the files (its main.cpp): the mod then held a zip the game never opens, in the place of the output
+	// it had, and the run called it done. True: it was on
+	public static bool PointAt(JsonObject a_output, string a_modDir)
+	{
+		a_output["dir"] = a_modDir;
+		var zipped = a_output["zip"] is JsonValue z && z.TryGetValue<bool>(out var on) && on;
+		if (zipped) {
+			a_output["zip"] = false;
+		}
+		return zipped;
+	}
+
+	// whether a window of its own is the one that shows how far it is, in any language: "5 / 6 [ 83% ]", and a button to stop it
+	public static bool AtWork(string a_box) => a_box.Contains("Stop Generation", StringComparison.Ordinal) || Regex.IsMatch(a_box, @"\d+ / \d+ \[ *\d+ ?% *\]");
+
+	// the counts on its last box, "(1)" and "(0)": warnings, then errors, in every language it has (Chinese has wide brackets)
+	public static (string Warnings, string Errors) Counts(string a_box) =>
+		Regex.Match(a_box, @"Show Warnings \((\d+)\).*?Show Errors \((\d+)\)", RegexOptions.Singleline) is { Success: true } m ? (m.Groups[1].Value, m.Groups[2].Value) :
+		Regex.Matches(a_box, @"[(\uFF08](\d+)[)\uFF09]") is { Count: >= 2 } n ? (n[^2].Groups[1].Value, n[^1].Groups[1].Value) : ("?", "?");
+
+	static string BesideProgram(Mo2Instance a_mo2, StepSettings a_s) =>
 		(a_s.Str("pgpatcher_mod") is { } mod ? Path.Combine(a_mo2.ModDir(mod), "PGPatcher", "cfg", "settings.json") : null) ??
 		(a_mo2.Executable(a_s.Str("executable") ?? "")?.Binary is { Length: > 0 } bin ? Path.Combine(Path.GetDirectoryName(bin)!, "cfg", "settings.json") : "");
 
-	// the settings file PGPatcher reads in fact: saved by a PGPatcher opened through Mod Organizer, its settings stand in the
-	// overwrite folder, which wins over the mod's own folder - one answer for the run and for the settings learned for it
-	public static string EffectiveSettings(Mo2Instance a_mo2, StepSettings a_s)
+	// where the step's own settings say PGPatcher's settings file is, and its twin in the overwrite folder, where a PGPatcher
+	// opened through Mod Organizer saves it: the files learned for the step ("Set up the tools")
+	public static List<string> SettingsPlaces(Mo2Instance a_mo2, StepSettings a_s)
 	{
-		var live = LiveSettings(a_mo2, a_s);
-		return live != "" && InOverwrite(a_mo2, live) is { Length: > 0 } over && File.Exists(over) ? over : live;
+		var own = a_s.Str("live_settings") ?? BesideProgram(a_mo2, a_s);
+		return own == "" ? [] : InOverwrite(a_mo2, own) is { Length: > 0 } over && File.Exists(over) ? [own, over] : [own];
 	}
 
 	// a file inside a mod's folder, at the same place in Mod Organizer's overwrite folder: where a tool opened through Mod Organizer
@@ -341,23 +395,20 @@ public sealed class PgPatcherStep : IStep
 
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
-		foreach (var i in StepKit.CheckExecutable(a_c, Key, a_s.Str("executable"))) yield return i;
+		foreach (var i in StepKit.CheckExecutable(a_c, Key, a_s.Str("executable"), a_s.Str("args"))) yield return i;
 		if (a_s.OutputMod == null) yield return new Issue(Key, true, "no output mod is set");
 		var set = SettingsSet(a_c.Setup, a_s);
-		// No settings at all: PGPatcher started with --autostart finds its settings not valid (no output folder), says so only on
-		// the console Mod Organizer does not show, and closes before it writes a log - the run would only see it close
-		if (set == null && LiveSettings(a_c.Mo2, a_s) is { Length: > 0 } live && !File.Exists(live) && !File.Exists(InOverwrite(a_c.Mo2, live)) &&
-		    a_c.Mo2.Executable(a_s.Str("executable") ?? "")?.Binary is { Length: > 0 } && !LearnedHere(a_c.Setup, live, InOverwrite(a_c.Mo2, live))) {
-			yield return new Issue(Key, true, $"PGPatcher has no settings yet ({live} is not there): set it up once in PGPatcher's window (Tools > Set up the tools), then start again");
-		}
 		if (set != null && !File.Exists(set)) {
 			yield return new Issue(Key, true, "the PGPatcher settings set is missing: " + set);
+		} else if (set == null && a_c.Mo2.Executable(a_s.Str("executable") ?? "")?.Binary is { Length: > 0 } && NeverSetUp(a_c.Mo2, a_c.Profile, a_s) is { } file &&
+		           !LearnedHere(a_c.Setup, file, InOverwrite(a_c.Mo2, file))) {
+			yield return new Issue(Key, true, $"PGPatcher was never set up: it has no settings yet ({file} is not there), and closes at once when it is started without its window");
 		} else if (set != null && a_s.Bool("pglite_check", false)) {
 			var conf = JsonNode.Parse(Files.ReadSharedText(set), documentOptions: JsonRead.Plain) as JsonObject;
 			var mode = conf?["params"]?["processing"]?["pglitemode"]?.GetValue<bool>() == true;
 			var ticked = Runner.PgLiteTicked(a_c.Profile);
 			if (mode != ticked) {
-				yield return new Issue(Key, true, $"PGLite is {(ticked ? "ticked" : "not ticked")} in this profile but the PGPatcher settings have PGLite Mode {(mode ? "on" : "off")}");
+				yield return new Issue(Key, true, $"PGLite is {(ticked ? "ticked" : "not ticked")} in this profile but the PGPatcher settings have PGLite Mode {(mode ? "on" : "off")} (\"{PgLiteModeNow}\" since PGPatcher 2.4)");
 			}
 		}
 	}
@@ -365,10 +416,9 @@ public sealed class PgPatcherStep : IStep
 	public void Run(RunContext a_ctx, StepSettings a_s)
 	{
 		var mod = a_s.OutputMod!;
-		var image = a_s.Str("image") ?? "PGPatcher.exe";
+		var image = StepKit.Image(a_ctx.Mo2, a_s, "PGPatcher", "PGPatcher.exe");
 		var t0 = DateTime.UtcNow;
-		// (the file it reads: the one the run points at its output mod and puts back)
-		var live = EffectiveSettings(a_ctx.Mo2, a_s);
+		var live = LiveSettings(a_ctx.Mo2, a_ctx.Profile, a_s);
 		var set = SettingsSet(a_ctx.Setup, a_s);
 		// its output pointed at the output mod for the run: a stored settings set (ENB / PBR ...) or PGPatcher's own file
 		var source = set ?? (File.Exists(live) ? live : null);
@@ -390,7 +440,9 @@ public sealed class PgPatcherStep : IStep
 				if (conf["params"]?["output"] is not JsonObject output) {
 					throw new StepFailedException("PGPatcher's settings have no output section - run PGPatcher once by hand to make them");
 				}
-				output["dir"] = a_ctx.Mo2.ModDir(mod);
+				if (PointAt(output, a_ctx.Mo2.ModDir(mod))) {
+					a_ctx.Log.Detail("PGPatcher's settings pack its output into a zip: switched off for this run, so the files themselves go into the mod");
+				}
 				if (conf["params"]?["game"] is JsonObject game) {
 					game["dir"] = a_ctx.Mo2.GameDir;
 				}
@@ -421,11 +473,14 @@ public sealed class PgPatcherStep : IStep
 			using (new Toggle(a_ctx, StepKit.ToolMods(a_ctx, a_s), [mod, .. a_s.List("disable_during")], "PGPatcher", a_ctx.Cancel)) {
 				try {
 					using var proc = a_ctx.Control.RunExecutable(a_s.Req("executable"), image, a_s.Str("args") ?? "--autostart", a_ctx.Cancel);
+					// PGPatcher.esp is written last, and only when the patches need new texture sets: a run that changed meshes alone,
+					// or records that go into PG_1.esp, has none (its source: PGMutagen's Finalize). So what says that it is over is
+					// that plugin, its own log or its last box - and that it worked, any new file in its output
 					var esp = Path.Combine(a_ctx.Mo2.ModDir(mod), "PGPatcher.esp");
 					// its output's newest write, walked at most every 10 s: a PBR setup's output is tens of thousands of files, and
 					// the done-look below comes every 2 s for the minute it waits on that output to stay quiet
 					var outputWrote = DateTime.MinValue;
-					var walked = System.Diagnostics.Stopwatch.StartNew();
+					var walked = AwakeClock.Begin();
 					var walkedOnce = false;
 					// a_fresh: walked now whatever the time since the last walk (a write in those seconds must never pass as quiet)
 					DateTime OutputWrote(bool a_fresh = false)
@@ -437,35 +492,69 @@ public sealed class PgPatcherStep : IStep
 						}
 						return outputWrote;
 					}
+					bool Plugin() => File.Exists(esp) && File.GetLastWriteTimeUtc(esp) > t0;
+					var log = BesideProgram(a_ctx.Mo2, a_s) is { Length: > 0 } beside ? Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(beside))!, "log", "PGPatcher.log") : "";
+					var over = false;
+					bool Over()
+					{
+						if (over || log == "") {
+							return over;
+						}
+						try {
+							var shown = StepKit.Shown(a_ctx.Mo2, a_ctx.Profile, log);
+							return over = File.Exists(shown) && File.GetLastWriteTimeUtc(shown) > t0 && LogSaysDone(Files.ReadSharedText(shown), t0);
+						} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+							return false;
+						}
+					}
+					bool Made(bool a_fresh = false) => OutputWrote(a_fresh) > t0;
+					var counted = false;
 					a_ctx.Activity(Key, "PGPatcher is patching");
 					Waits.Tool(a_ctx, Key, proc, a_s.Deadline(60), () => {
 						foreach (var box in Uia.Boxes(StepKit.PidsOf(image)())) {
-							if (box.Text.Contains("Stop Generation", StringComparison.Ordinal)) {
+							if (AtWork(box.Text)) {
 								continue;
 							}
 							if (Regex.IsMatch(box.Text, "must be disabled prior to running")) {
 								throw new StepFailedException("PGPatcher refused to run: " + box.Text);
 							}
-							if (Regex.IsMatch(box.Text, "has completed generating output")) {
-								var m = Regex.Match(box.Text, @"Show Warnings \((\d+)\).*?Show Errors \((\d+)\)", RegexOptions.Singleline);
-								a_ctx.Note($"PGPatcher: {(m.Success ? m.Groups[1].Value : "?")} warning(s), {(m.Success ? m.Groups[2].Value : "?")} error(s)");
+							var last = Regex.IsMatch(box.Text, "has completed generating output");
+							if (last || (Over() && box.Text.Contains("PGPatcher", StringComparison.Ordinal) && Counts(box.Text).Errors != "?")) {
+								(over, last) = (true, true);
+								if (!counted) {
+									counted = true;
+									var (warnings, errors) = Counts(box.Text);
+									a_ctx.Note($"PGPatcher: {warnings} warning(s), {errors} error(s)");
+								}
 							} else if (Regex.IsMatch(box.Text.Split("collapsiblePane")[0], "error|failed|exception", RegexOptions.IgnoreCase)) {
 								throw new StepFailedException("PGPatcher: " + box.Text);
 							}
 							// a notice gets OK; a question it does not know (Yes / No) stops the step with its text
-							if (Uia.Button(box.Element, "No") != null && !Regex.IsMatch(box.Text, "has completed generating output")) {
+							if (Uia.Button(box.Element, "No") != null && !last) {
 								throw new StepFailedException("PGPatcher asks a question this step does not answer: " + box.Text.Split("collapsiblePane")[0].Trim());
 							}
 							if (Uia.Button(box.Element, "OK", "Close") is { } ok) {
 								Uia.Press(ok);
+							} else if (last) {
+								// (its OK is "Tamam" in Turkish, and has no number of its own: closed as its X closes it. Left
+								// open, every run of a PGPatcher that is not in English sat out a minute more)
+								Native.PostMessage(Uia.WindowOf(box.Element), Native.WM_CLOSE, 0, 0);
 							}
+						}
+						// (closed: nothing more is written, so its output is judged as it stands - never after minutes of waiting for more)
+						if (proc.HasExited && StepKit.StartedRunning(a_ctx.Control, image).Count == 0) {
+							if (Plugin() || (Over() && Made(true))) {
+								return Waits.Poll.Done;
+							}
+							var (how, last) = (StepKit.EndedWith(proc), StepKit.LastLine(log == "" ? "" : StepKit.Shown(a_ctx.Mo2, a_ctx.Profile, log), t0));
+							throw new StepFailedException(Over() ? "PGPatcher finished and found nothing to patch - it wrote no file" : log != "" && how == "" && last == "" ? Invalid :
+								"PGPatcher closed before it finished" + how + last);
 						}
 						// quiet by the last walk: walked once more before it counts as done, so only a full quiet minute ends the step
 						var quiet = TimeSpan.FromSeconds(60);
-						return File.Exists(esp) && File.GetLastWriteTimeUtc(esp) > t0 && DateTime.UtcNow - OutputWrote() > quiet && DateTime.UtcNow - OutputWrote(true) > quiet ?
-							Waits.Poll.Done : Waits.Poll.Wait;
-					}, a_onIdle: () => File.Exists(esp) && File.GetLastWriteTimeUtc(esp) > t0);
-					a_ctx.Log.Detail("PGPatcher finished (a new PGPatcher.esp, its output quiet for a minute)");
+						return (Plugin() || (Over() && Made())) && DateTime.UtcNow - OutputWrote() > quiet && DateTime.UtcNow - OutputWrote(true) > quiet ? Waits.Poll.Done : Waits.Poll.Wait;
+					}, a_onIdle: () => Plugin() || (Over() && Made()));
+					a_ctx.Log.Detail($"PGPatcher finished ({(Plugin() ? "a new PGPatcher.esp" : "its output is made; it needed no PGPatcher.esp")}, and it closed or its output was quiet for a minute)");
 				} finally {
 					StepKit.CloseTool(a_ctx, image);
 				}
@@ -475,16 +564,16 @@ public sealed class PgPatcherStep : IStep
 				StepKit.PutFilesBack(a_ctx, live);
 			}
 		}
-		var outEsp = Path.Combine(a_ctx.Mo2.ModDir(mod), "PGPatcher.esp");
-		if (!File.Exists(outEsp) || File.GetLastWriteTimeUtc(outEsp) < t0) {
-			throw new StepFailedException($"PGPatcher did not write a new PGPatcher.esp into {mod}");
+		if (Files.NewestWrite(a_ctx.Mo2.ModDir(mod)) < t0) {
+			throw new StepFailedException($"PGPatcher did not write its output into {mod}");
 		}
 		a_ctx.SetAfter(mod);
 	}
 }
 
 // Synthesis: it will not build its patchers inside MO2 (its own setting), so it is opened OUTSIDE MO2 first to build, then
-// run inside MO2; done = a new Synthesis.esp (in overwrite or in the output mod) that stopped changing
+// run inside MO2. Done = its own log says the run is over and every group it started has written its plugin (in overwrite or in
+// the output mod): a pipeline's groups run one after another, and each one's plugin is written as that group ends
 public sealed class SynthesisStep : IStep
 {
 	public string Key => "synthesis";
@@ -493,80 +582,188 @@ public sealed class SynthesisStep : IStep
 	{
 		foreach (var i in StepKit.CheckExecutable(a_c, Key, a_s.Str("executable"))) yield return i;
 		if (a_s.OutputMod == null) yield return new Issue(Key, true, "no output mod is set");
+		if (AsksFirst(a_c.Mo2, a_c.Profile, a_s)) yield return new Issue(Key, true, Asks);
+	}
+
+	const string Asks = "Synthesis asks once, at its first start inside Mod Organizer, whether to use its MO2 mode, and has no answer yet";
+
+	// From 0.36 its first start inside Mod Organizer shows a page of its own ("Detected Mod Organizer 2") in place of its Run
+	// button, until the player has answered it. Its settings say whether they have; an older version's say nothing of it. They are
+	// beside its program, whatever "Start in" its entry has: it goes to its own folder as it starts (its App.xaml.cs, since 0.22)
+	public static bool AsksFirst(Mo2Instance a_mo2, Profile a_profile, StepSettings a_s)
+	{
+		if (a_mo2.Executable(a_s.Str("executable") ?? "") is not { Binary.Length: > 0 } e) {
+			return false;
+		}
+		var file = StepKit.Shown(a_mo2, a_profile, Path.Combine(Path.GetDirectoryName(e.Binary)!, "GuiSettings.json"));
+		try {
+			return File.Exists(file) && JsonNode.Parse(Files.ReadSharedText(file), documentOptions: JsonRead.Plain) is JsonObject gui && Setup.Bool(gui, "HasSeenMo2Prompt") == false;
+		} catch (Exception x) when (x is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) {
+			return false;
+		}
 	}
 
 	public void Run(RunContext a_ctx, StepSettings a_s)
 	{
 		var mod = a_s.OutputMod!;
-		var image = a_s.Str("image") ?? "Synthesis.exe";
+		var image = StepKit.Image(a_ctx.Mo2, a_s, "Synthesis", "Synthesis.exe");
 		var exePath = a_s.Str("exe_path") ?? a_ctx.Mo2.Executable(a_s.Req("executable"))?.Binary ?? throw new StepFailedException("Synthesis's program is not found");
-		var espMod = Path.Combine(a_ctx.Mo2.ModDir(mod), "Synthesis.esp");
-		var espOw = Path.Combine(a_ctx.Mo2.OverwriteDir, "Synthesis.esp");
 		var t0 = DateTime.UtcNow;
-		// a Synthesis whose output is the mod itself rewrites the plugin where it stands
-		StepKit.KeepInPlace(a_ctx, mod, "Synthesis.esp");
-		Build(a_ctx, a_s, image, exePath);
+		var (ow, modDir) = (a_ctx.Mo2.OverwriteDir, a_ctx.Mo2.ModDir(mod));
+		// a Synthesis Mod Organizer sends straight into the mod rewrites its plugins where they stand, and one of the player's in
+		// overwrite is written over: each is kept first - those that are there, and those its groups will make
+		var kept = Plugins.InMod(modDir).Concat(GroupPlugins(exePath)).Append("Synthesis.esp").Distinct(StringComparer.OrdinalIgnoreCase).Select(p => Path.Combine(modDir, p))
+			.Concat(Plugins.InMod(ow).Select(p => Path.Combine(ow, p))).ToList();
+		foreach (var file in kept) {
+			StepKit.KeepFile(a_ctx, file);
+		}
+		var asSet = Build(a_ctx, a_s, image, exePath);
+		var before = Runner.OverwriteFiles(a_ctx);
+		var tRun = DateTime.UtcNow;
 		using (new Toggle(a_ctx, StepKit.ToolMods(a_ctx, a_s), a_s.List("disable_during"), "Synthesis", a_ctx.Cancel)) {
 			try {
-				var tRun = DateTime.UtcNow;
-				var logs = Path.Combine(Path.GetDirectoryName(exePath)!, "logs");
+				// (its logs folder is made where it is started in: Mod Organizer's entry may name another folder than the program's)
+				var logs = new[] { Path.GetDirectoryName(exePath), a_ctx.Mo2.Executable(a_s.Req("executable"))?.WorkingDirectory }.Where(d => !string.IsNullOrWhiteSpace(d)).Select(d => Path.Combine(d!, "logs")).ToList();
 				string? runLog = null;
-				UseMo2Game(a_ctx, exePath);
+				UseMo2Game(a_ctx, exePath, asSet);
 				using var proc = a_ctx.Control.RunExecutable(a_s.Req("executable"), image, null, a_ctx.Cancel);
-				// the first look waits for its window to come; a later one only briefly (a gone window is caught by Press's exit check,
-				// never waited on for minutes)
+				// the first look waits for its window to come. A later one waits as long as that window's program is there: it can be too
+				// busy with itself to answer (given up after half a minute, a step failed on a window that was in plain sight)
 				var found = false;
 				System.Windows.Automation.AutomationElement Win()
 				{
-					var w = Window(a_ctx, image, found ? TimeSpan.FromSeconds(30) : TimeSpan.FromMinutes(10));
-					found = true;
-					return w;
+					if (!found) {
+						var first = Window(a_ctx, image, TimeSpan.FromMinutes(10));
+						found = true;
+						return first;
+					}
+					return Uia.WaitWindow(StepKit.PidsOf(image), IsWindow, TimeSpan.FromMinutes(Math.Max(5, a_ctx.Setup.IdleMinutes)), a_ctx.Cancel, () => Exited(proc)) ??
+						throw new StepFailedException(Exited(proc) ? "Synthesis's window closed before its patchers ran" : "Synthesis's window stopped answering");
 				}
 				Press(a_ctx, Win, proc);
 				a_ctx.Activity(Key, "Synthesis is running its patchers");
-				// judged by its window (its timers and patcher states change while it works), never by its CPU alone; a patcher
-				// that failed is read off Synthesis's own log the moment its run ends (one failed, no Synthesis.esp)
+				// judged by its window (its timers and patcher states change while it works), never by its CPU alone; how the run
+				// ended is read off Synthesis's own log
 				DateTime? exitedAt = null;
 				var grown = new GrowingText { KeepAll = false };
 				var said = new LogDigest();
 				Waits.Tool(a_ctx, Key, proc, a_s.Deadline(90), () => {
-					var fresh = new[] { espOw, espMod }.FirstOrDefault(p => File.Exists(p) && File.GetLastWriteTimeUtc(p) > t0);
-					if (fresh != null && DateTime.UtcNow - File.GetLastWriteTimeUtc(fresh) > TimeSpan.FromSeconds(20)) {
-						return Waits.Poll.Done;
-					}
+					// (the log before the plugins: what stands on the disk is then never older than what the log says was written)
 					runLog ??= RunLog(logs, tRun);
-					if (fresh == null && runLog != null && Judged(runLog, grown, said) is { } why) {
-						throw new StepFailedException($"Synthesis: {why} - it wrote no Synthesis.esp (its log: {runLog})");
-					}
-					// a Synthesis that closed is given a moment for its last write, then the step ends - never the 90-minute deadline
-					if (fresh == null && Exited(proc)) {
+					var log = runLog != null ? Read(runLog, grown, said) : null;
+					if (Exited(proc)) {
 						exitedAt ??= DateTime.UtcNow;
-						if (DateTime.UtcNow - exitedAt > TimeSpan.FromSeconds(30)) {
-							throw new StepFailedException("Synthesis closed without writing Synthesis.esp" + (runLog != null ? $" (its log: {runLog})" : ""));
-						}
 					}
-					return Waits.Poll.Wait;
+					var (done, why) = Judge(log, [.. Written(ow, t0), .. Written(modDir, t0)], DateTime.UtcNow, DateTime.UtcNow - exitedAt);
+					if (why != null) {
+						var where = runLog != null ? $" (its log: {runLog})" : "";
+						throw new StepFailedException(why + where);
+					}
+					if (done && log?.Failure is { } error) {
+						a_ctx.Log.Warn($"Synthesis wrote every plugin of its run, and its log names an error all the same: {error} (its log: {runLog})");
+					}
+					return done ? Waits.Poll.Done : Waits.Poll.Wait;
 				}, a_progress: () => Uia.WaitWindow(StepKit.PidsOf(image), t => t.Contains("Synthesis", StringComparison.Ordinal), TimeSpan.FromSeconds(2), a_ctx.Cancel) is { } open ? Uia.TextOf(open, int.MaxValue) : "");
 			} finally {
 				StepKit.CloseTool(a_ctx, image);
 			}
 		}
-		if (File.Exists(espOw) && File.GetLastWriteTimeUtc(espOw) > t0) {
-			StepKit.ParkMod(a_ctx, Key, mod);
-			Files.Move(espOw, espMod, true);
-			a_ctx.Log.Detail($"Synthesis.esp moved from overwrite into {mod}");
-		} else if (!File.Exists(espMod) || File.GetLastWriteTimeUtc(espMod) < t0) {
-			throw new StepFailedException("Synthesis wrote no new Synthesis.esp");
-		}
-		StepKit.Settled(a_ctx, mod, [espMod]);
+		Collect(a_ctx, mod, before, t0, tRun);
+		StepKit.Settled(a_ctx, mod, kept);
 		a_ctx.SetAfter(mod);
 	}
 
-	// the log Synthesis started for this run (it keeps one per start, plus Current.log)
-	static string? RunLog(string a_dir, DateTime a_since) => Directory.Exists(a_dir)
-		? new DirectoryInfo(a_dir).GetFiles("*.log").Where(f => !f.Name.Equals("Current.log", StringComparison.OrdinalIgnoreCase) && f.CreationTimeUtc >= a_since)
-			.OrderByDescending(f => f.CreationTimeUtc).Select(f => f.FullName).FirstOrDefault()
-		: null;
+	// Everything the run made in overwrite goes into the output mod, each file at its own place: the plugin of every group, the
+	// further plugins of one split over the master limit, its string files, and what a patcher writes beside its records. Left
+	// in overwrite, a file won over the output of every later run
+	public static void Collect(RunContext a_ctx, string a_mod, IReadOnlyDictionary<string, DateTime> a_before, DateTime a_stepBegan, DateTime a_runBegan)
+	{
+		var (ow, modDir) = (a_ctx.Mo2.OverwriteDir, a_ctx.Mo2.ModDir(a_mod));
+		// (overwrite\Root is Root Builder's, whatever ran)
+		var made = Runner.NewInOverwrite(a_before, Runner.OverwriteFiles(a_ctx), a_runBegan).Made.Where(f => !Files.IsUnder(f, Path.Combine(ow, "Root"))).ToList();
+		var inMod = Written(modDir, a_stepBegan);
+		if (inMod.Count == 0 && !made.Any(f => Plugins.IsPlugin(f))) {
+			throw new StepFailedException("Synthesis wrote no new plugin");
+		}
+		// (plugins written straight into the mod: the mod is this run's already, and its old plugins were kept one by one)
+		if (inMod.Count == 0) {
+			StepKit.ParkMod(a_ctx, "synthesis", a_mod);
+		}
+		foreach (var f in made) {
+			var to = Path.Combine(modDir, Path.GetRelativePath(ow, f));
+			if (inMod.Count > 0) {
+				StepKit.KeepFile(a_ctx, to);
+			}
+			Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+			Files.Move(f, to, true);
+		}
+		if (inMod.Count > 0) {
+			StepKit.Settled(a_ctx, a_mod, [.. made.Select(f => Path.Combine(modDir, Path.GetRelativePath(ow, f)))]);
+		}
+		if (made.Count > 0) {
+			a_ctx.Log.Detail($"{string.Join(", ", made.Take(6).Select(f => Path.GetRelativePath(ow, f)))}{(made.Count > 6 ? $" and {made.Count - 6} more" : "")} moved from overwrite into {a_mod}");
+		}
+	}
+
+	// the plugins at the top of a folder written since a_since, with their times
+	static List<(string Name, DateTime Written)> Written(string a_dir, DateTime a_since) =>
+		[.. Plugins.InMod(a_dir).Select(p => (Name: p, Written: File.GetLastWriteTimeUtc(Path.Combine(a_dir, p)))).Where(p => p.Written > a_since)];
+
+	// The plugins the groups of a pipeline make: each is named by its group, as a master file where the profile asks for one
+	// (of every profile, on or off: which one runs is Synthesis's to know). None when its settings do not read
+	static List<string> GroupPlugins(string a_exe)
+	{
+		var file = Path.Combine(Path.GetDirectoryName(a_exe)!, "PipelineSettings.json");
+		try {
+			return File.Exists(file) ? GroupPluginsOf(Files.ReadSharedText(file)) : [];
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return [];
+		}
+	}
+
+	public static List<string> GroupPluginsOf(string a_settings)
+	{
+		try {
+			return [.. ((JsonNode.Parse(a_settings, documentOptions: JsonRead.Plain) as JsonObject)?["Profiles"] as JsonArray ?? []).OfType<JsonObject>()
+				.SelectMany(p => (p["Groups"] as JsonArray ?? []).OfType<JsonObject>().Select(g => Setup.Str(g, "Name") is { } name && name.Trim() != "" && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
+					? name + (Setup.Bool(p, "ExportAsMasterFiles") == true ? ".esm" : ".esp") : null)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)];
+		} catch (System.Text.Json.JsonException) {
+			return [];
+		}
+	}
+
+	// The log Synthesis started for this run (it keeps one per start, plus Current.log)
+	static string? RunLog(IEnumerable<string> a_dirs, DateTime a_since) => a_dirs.Where(Directory.Exists)
+		.SelectMany(d => new DirectoryInfo(d).GetFiles("*.log")).Where(f => !f.Name.Equals("Current.log", StringComparison.OrdinalIgnoreCase) && f.CreationTimeUtc >= a_since)
+		.OrderByDescending(f => f.CreationTimeUtc).Select(f => f.FullName).FirstOrDefault();
+
+	// a plugin a group made: named as the group, or as one split off it over the master limit ("Synthesis_2")
+	static bool IsOf(string a_plugin, string a_group) => Path.GetFileNameWithoutExtension(a_plugin) is var stem && (stem.Equals(a_group, StringComparison.OrdinalIgnoreCase) ||
+		(stem.StartsWith(a_group + "_", StringComparison.OrdinalIgnoreCase) && stem.Length > a_group.Length + 1 && stem[(a_group.Length + 1)..].All(char.IsAsciiDigit)));
+
+	// How the run stands, by what Synthesis's log says (null: no log of it was found) and the plugins written since the step
+	// began: done, failed with why, or neither - still going. a_closed: how long its window has been closed (null: it is open).
+	// Synthesis writes each group's plugin as that group ends and goes on with the next: a plugin that has gone quiet says
+	// nothing of the groups after it - taken for the end, the later groups were cut off and their plugins never made
+	public static (bool Done, string? Why) Judge(LogDigest? a_log, IReadOnlyCollection<(string Name, DateTime Written)> a_fresh, DateTime a_nowUtc, TimeSpan? a_closed)
+	{
+		bool Quiet(int a_seconds) => a_fresh.Count > 0 && a_fresh.All(f => a_nowUtc - f.Written > TimeSpan.FromSeconds(a_seconds));
+		if (a_log is { Finished: true }) {
+			var missing = a_log.Groups.Where(g => !a_fresh.Any(f => IsOf(f.Name, g))).ToList();
+			if (a_fresh.Count > 0 && missing.Count == 0) {
+				return (Quiet(3), null);
+			}
+			var none = missing.Count == 0 ? "no plugin" : "no plugin for " + (missing.Count == 1 ? "its group " : "its groups ") + string.Join(", ", missing.Select(m => $"\"{m}\""));
+			return (false, a_log.Failure is { } error ? $"Synthesis: {error} - it wrote {none}" : $"Synthesis ended its run and wrote {none}; its log names no error");
+		}
+		// (no log to read: a plugin that has stopped changing is all there is to go by)
+		if (a_log == null && Quiet(20)) {
+			return (true, null);
+		}
+		// a Synthesis that closed is given a moment for its last write, then the step ends - never the 90-minute deadline
+		return (false, a_closed > TimeSpan.FromSeconds(30) ? a_fresh.Count == 0 ? "Synthesis closed without writing a plugin" :
+			$"Synthesis closed before its run was over (written so far: {string.Join(", ", a_fresh.Select(f => f.Name))})" : null);
+	}
 
 	// a finished run whose log holds an error: which patcher failed and why; null while it runs or when nothing failed
 	public static string? Failure(string a_log)
@@ -580,11 +777,22 @@ public sealed class SynthesisStep : IStep
 	// whole log at every look - megabytes of it, every two seconds, in a long run
 	public sealed class LogDigest
 	{
-		bool _finished;
+		// It looks for newer library versions beside its run, over the network, and logs as an error when that does not go (once more
+		// after "Purging and trying again"): of no patcher, though it stood there as one's failure, and of no run (seen with 0.37.1)
+		const string VersionLook = "Error querying for latest nuget versions";
+
+		// _running: a group or a patcher has started. An error from before that is none of the run's
+		bool _finished, _running;
 		// the patcher that last started, the first error, and the patcher that had started when it came
 		string? _patcher, _error, _failed;
+		// the groups started, in their order (a new list at each: a copy taken for an unfinished line never adds to this one's)
+		List<string> _groups = [];
 
-		public void Restart() => (_finished, _patcher, _error, _failed) = (false, null, null, null);
+		public bool Finished => _finished;
+
+		public IReadOnlyList<string> Groups => _groups;
+
+		public void Restart() => (_finished, _running, _patcher, _error, _failed, _groups) = (false, false, null, null, null, []);
 
 		// lines the log gained
 		public void Take(string a_added)
@@ -597,11 +805,19 @@ public sealed class SynthesisStep : IStep
 		void Line(string a_line)
 		{
 			_finished |= a_line.Contains("Finished patcher run", StringComparison.Ordinal);
+			// (while it loads its settings, Synthesis logs as an error that it found no game, before it has read which one it was given -
+			// seen with 0.37.1. Kept, it stood in for what really went wrong in the run, and was told of runs that went well)
+			if (!_running && (a_line.Contains("= Starting Group Run: ", StringComparison.Ordinal) || a_line.Contains("Starting Patcher ", StringComparison.Ordinal))) {
+				(_running, _error, _failed) = (true, null, null);
+			}
+			if (a_line.Contains("= Starting Group Run: ", StringComparison.Ordinal) && Regex.Match(a_line, @"= Starting Group Run: (?<g>.+?) =+\s*$") is { Success: true } group) {
+				_groups = [.. _groups, group.Groups["g"].Value];
+			}
 			if (_error != null) {
 				return;
 			}
 			if (a_line.Contains("[ERR] [T", StringComparison.Ordinal) && Regex.Match(a_line, @"\[ERR\] \[T\d+\] (?<m>.+)") is { Success: true } m &&
-			    m.Groups["m"].Value.Trim() is { Length: > 0 } said && !said.StartsWith("Error while running", StringComparison.Ordinal)) {
+			    m.Groups["m"].Value.Trim() is { Length: > 0 } said && !said.StartsWith("Error while running", StringComparison.Ordinal) && !said.StartsWith(VersionLook, StringComparison.Ordinal)) {
 				(_error, _failed) = (said, _patcher);
 			} else if (a_line.Contains("Starting Patcher ", StringComparison.Ordinal) && Regex.Matches(a_line, @"Starting Patcher (?<p>.+?) Run").LastOrDefault() is { } start) {
 				_patcher = start.Groups["p"].Value;
@@ -612,39 +828,53 @@ public sealed class SynthesisStep : IStep
 			(_failed != null ? $"its patcher \"{_failed}\" failed: " : "a patcher failed: ") + (_error.Length > 300 ? _error[..300] : _error);
 
 		// the same, with the line the log is still writing counted in
-		public string? FailureWith(string a_unfinished)
+		public LogDigest With(string a_unfinished)
 		{
 			if (a_unfinished.Length == 0) {
-				return Failure;
+				return this;
 			}
 			var with = (LogDigest)MemberwiseClone();
 			with.Line(a_unfinished);
-			return with.Failure;
+			return with;
 		}
+
+		public string? FailureWith(string a_unfinished) => With(a_unfinished).Failure;
 	}
 
-	// what the run's log says of a failure, read by what it gained since the last look
-	static string? Judged(string a_file, GrowingText a_log, LogDigest a_said)
+	// what the run's log says so far, read by what it gained since the last look
+	static LogDigest Read(string a_file, GrowingText a_log, LogDigest a_said)
 	{
 		a_log.Read(a_file);
 		if (a_log.Restarted) {
 			a_said.Restart();
 		}
 		a_said.Take(a_log.Added);
-		return a_said.FailureWith(a_log.Unfinished);
+		return a_said.With(a_log.Unfinished);
 	}
 
 	public const string GoRx = @"^GoButton|\bRun\b|RunPatchers";
 
-	// its Run button: an enabled one on screen (it has two "GoButton"s - the first one pressed nothing and the window
-	// sat on its main screen), pressed, and the run proven started by its window changing; else the other one, else the step fails
-	// naming what the window shows - never a window left open doing nothing
+	// The buttons that run the whole pipeline. Every group in its list has a "GoButton" of its own, which runs that group alone
+	// (its source: GroupVm.RunPatchersCommand), and they come before the one below the list, which runs them all. Pressed first,
+	// a group's button built that one group, and the step was done with the plugins of the others never made
+	static List<System.Windows.Automation.AutomationElement> GoButtons(System.Windows.Automation.AutomationElement a_w)
+	{
+		var all = Uia.All(a_w, System.Windows.Automation.ControlType.Button).Where(b => Regex.IsMatch(Uia.AutomationId(b) + " " + Uia.Name(b), GoRx, RegexOptions.IgnoreCase)).ToList();
+		return [.. all.Where(b => !Uia.Inside(b, System.Windows.Automation.ControlType.ListItem))];
+	}
+
+	// its Run button: an enabled one on screen, pressed, and the run proven started by its window changing; else another one, else
+	// the step fails naming what the window shows - never a window left open doing nothing
 	static void Press(RunContext a_ctx, Func<System.Windows.Automation.AutomationElement> a_w, System.Diagnostics.Process a_proc)
 	{
 		var idle = TimeSpan.FromMinutes(Math.Max(1, a_ctx.Setup.IdleMinutes));
-		var sw = System.Diagnostics.Stopwatch.StartNew();
-		List<System.Windows.Automation.AutomationElement> Buttons() => Uia.All(a_w(), System.Windows.Automation.ControlType.Button)
-			.Where(b => Regex.IsMatch(Uia.AutomationId(b) + " " + Uia.Name(b), GoRx, RegexOptions.IgnoreCase) && Uia.Usable(b)).ToList();
+		var sw = AwakeClock.Begin();
+		List<System.Windows.Automation.AutomationElement> Buttons()
+		{
+			var w = a_w();
+			Uia.Up(w);
+			return [.. GoButtons(w).Where(Uia.Usable)];
+		}
 		// a window that went away reads as "no buttons, new text" - so a closed Synthesis is caught first, never taken for a start
 		void StillOpen(string a_when)
 		{
@@ -660,6 +890,9 @@ public sealed class SynthesisStep : IStep
 			StillOpen("before its Run button showed");
 			// the whole window is searched; only the message is cut short
 			var txt = Uia.TextOf(a_w(), int.MaxValue);
+			if (txt.Contains("Detected Mod Organizer 2", StringComparison.Ordinal)) {
+				throw new StepFailedException(Asks);
+			}
 			if (StillBlocked(ref blockedSince, Regex.IsMatch(txt, "Build required|Blocking Error"), DateTime.UtcNow)) {
 				throw new StepFailedException("Synthesis still wants a build inside Mod Organizer: " + Short(txt));
 			}
@@ -675,7 +908,7 @@ public sealed class SynthesisStep : IStep
 			if (!Uia.Press(b)) {
 				continue;
 			}
-			var sincePress = System.Diagnostics.Stopwatch.StartNew();
+			var sincePress = AwakeClock.Begin();
 			while (sincePress.Elapsed < TimeSpan.FromSeconds(45)) {
 				a_ctx.Pause(TimeSpan.FromMilliseconds(1500));
 				StillOpen("right after Run was pressed");
@@ -689,21 +922,98 @@ public sealed class SynthesisStep : IStep
 		throw new StepFailedException("Synthesis did not start its patchers when Run was pressed. Its window shows: " + Short(Uia.TextOf(a_w(), int.MaxValue)));
 	}
 
+	static string Pipeline(string a_exe) => Path.Combine(Path.GetDirectoryName(a_exe)!, "PipelineSettings.json");
+
 	// Synthesis finds the game through Steam; with a game copy of Mod Organizer's own that is a folder MO2 does not map, every plugin
 	// "could not be found". The file goes back after the step; a data folder the player set is left alone
-	static void UseMo2Game(RunContext a_ctx, string a_exe)
+	// a_asSet: the settings as the player has them (null: there are none); what the build alone needed goes back to theirs
+	static void UseMo2Game(RunContext a_ctx, string a_exe, string? a_asSet)
 	{
-		var file = Path.Combine(Path.GetDirectoryName(a_exe)!, "PipelineSettings.json");
+		var file = Pipeline(a_exe);
 		if (!File.Exists(file)) {
 			return;
 		}
-		var text = File.ReadAllText(file);
-		var set = WithDataFolder(text, Path.Combine(a_ctx.Mo2.GameDir, "Data"));
+		var text = Files.ReadSharedText(file);
+		var set = WithDataFolder(a_asSet == null ? text : AfterBuild(text, a_asSet), Path.Combine(a_ctx.Mo2.GameDir, "Data"));
 		if (set != text) {
 			StepKit.KeepFile(a_ctx, file);
 			Files.WriteAtomic(file, set);
 			a_ctx.Log.Detail("Synthesis: pointed at the game Mod Organizer runs for this step");
 		}
+	}
+
+	// The settings for the copy that builds outside Mod Organizer. Synthesis blocks every group, and builds nothing for a run, when
+	// it finds no game (a PC whose modlist runs a game copy of its own has none on record in Windows), and when the plugin list
+	// outside Mod Organizer names plugins the game's own Data does not hold; with none of them there it shows a page about that in
+	// place of its groups (each seen with 0.37.1). None of it is anything to a build: it is given Mod Organizer's game, and
+	// opened in its MO2 mode, in which a copy outside Mod Organizer is there to build alone and asks for no plugin (its source:
+	// Mo2PrepModeProvider). A version from before that mode passes over missing plugins by its other switch
+	public static string ForBuild(string a_settings, string a_data) => Changed(WithDataFolder(a_settings, a_data), root => {
+		var changed = Switch(root, Mo2Mode, true);
+		foreach (var p in Profiles(root)) {
+			changed |= Switch(p, Ignore, true);
+		}
+		return changed;
+	});
+
+	const string Mo2Mode = "BlockBuildingWithinMo2", Ignore = "IgnoreMissingMods";
+
+	// ... and both switches as the player has them again, for the run (the building copy saved its settings as it closed)
+	public static string AfterBuild(string a_now, string a_asSet)
+	{
+		if (Read(a_asSet) is not { } was) {
+			return a_now;
+		}
+		var theirs = Profiles(was).ToList();
+		return Changed(a_now, root => {
+			var changed = Switch(root, Mo2Mode, Setup.Bool(was, Mo2Mode) == true);
+			foreach (var (p, i) in Profiles(root).Select((p, i) => (p, i))) {
+				var id = Setup.Str(p, "ID");
+				var its = (id is { Length: > 0 } ? theirs.Find(t => Setup.Str(t, "ID") == id) : null) ?? theirs.ElementAtOrDefault(i);
+				changed |= Switch(p, Ignore, its != null && Setup.Bool(its, Ignore) == true);
+			}
+			return changed;
+		});
+	}
+
+	// (one that is not there is off)
+	static bool Switch(JsonObject a_in, string a_key, bool a_on)
+	{
+		if ((Setup.Bool(a_in, a_key) == true) == a_on) {
+			return false;
+		}
+		a_in[a_key] = a_on;
+		return true;
+	}
+
+	static IEnumerable<JsonObject> Profiles(JsonObject a_root) => (a_root["Profiles"] as JsonArray ?? []).OfType<JsonObject>();
+
+	static JsonObject? Read(string a_settings)
+	{
+		try {
+			return JsonNode.Parse(a_settings, documentOptions: JsonRead.Plain) as JsonObject;
+		} catch (System.Text.Json.JsonException) {
+			return null;
+		}
+	}
+
+	// the settings with a change made (a_change: true = it did); a file that does not read, or needs no change, as it is
+	static string Changed(string a_settings, Func<JsonObject, bool> a_change) =>
+		Read(a_settings) is { } root && a_change(root) ? root.ToJsonString(JsonWrite.Indented) : a_settings;
+
+	// Why Synthesis would run nothing, by its log (its window says "Blocking Error" alone, among the names of its parts): the last
+	// reason it gave, unless it took it back; null: none
+	public static string? Blocked(string a_log)
+	{
+		string? why = null;
+		foreach (var line in a_log.Split('\n')) {
+			if (line.Contains("] No global error", StringComparison.Ordinal)) {
+				why = null;
+			} else if (Regex.Match(line, @"\] Encountered blocking overall error: (?<m>.+)") is { Success: true } m) {
+				why = Regex.Replace(m.Groups["m"].Value.Trim(), @"^(?<who>"".*?"") has a blocking error: \(Fail, (?<why>.*)\), Halting: \w+$", "its group ${who} is blocked - ${why}");
+			}
+		}
+		return why;
 	}
 
 	// every profile whose data folder is unset (null or left out) gets the game MO2 runs; one the player set is kept
@@ -731,7 +1041,9 @@ public sealed class SynthesisStep : IStep
 
 	// found again each time: the window seen first can be its start-up window, gone a moment later, and a gone window reads as empty
 	static System.Windows.Automation.AutomationElement Window(RunContext a_ctx, string a_image, TimeSpan a_wait) =>
-		StepKit.WaitWindow(a_ctx, a_image, t => t.Contains("Synthesis", StringComparison.Ordinal), a_wait, "Synthesis's window");
+		StepKit.WaitWindow(a_ctx, a_image, IsWindow, a_wait, "Synthesis's window");
+
+	static bool IsWindow(string a_title) => a_title.Contains("Synthesis", StringComparison.Ordinal);
 
 	static bool Exited(System.Diagnostics.Process a_p)
 	{
@@ -754,32 +1066,76 @@ public sealed class SynthesisStep : IStep
 		return a_now - a_since.Value >= TimeSpan.FromSeconds(30);
 	}
 
-	static void Build(RunContext a_ctx, StepSettings a_s, string a_image, string a_exe)
+	// Synthesis builds its patchers with Microsoft's .NET SDK. With none, its window shows a page for that alone, there for a
+	// moment too while it still asks which one is installed, so only one that stays counts. One that is too old passes that page
+	// (it takes any from 5 on), and the build of a patcher made for a newer .NET fails (its 0.37 builds for .NET 11): that is
+	// told on the patcher, from 0.36 as ".NET SDK Out of Date", else in the compiler's own words. What is missing, or null
+	public static string? NoSdk(string a_window)
 	{
+		const string Says = "Synthesis finds no .NET SDK it can build its patchers with";
+		if (Regex.IsMatch(a_window, @"\.NET SDK Out of Date|current \.NET SDK does not support targeting")) {
+			var target = Regex.Match(a_window, @"(?:Targeted: |does not support targeting )\.NET(?: Core)?\s+(?<v>\d+(?:\.\d+)*)");
+			return Says + (target.Success ? $" (one of them is made for .NET {target.Groups["v"].Value}, newer than the SDK on this PC)" : " (the one on this PC is too old)");
+		}
+		return Regex.IsMatch(a_window, "Desired SDK not found|Install DotNet SDK") ? Says : null;
+	}
+
+	// returns the pipeline's settings as the player has them (null: there are none)
+	static string? Build(RunContext a_ctx, StepSettings a_s, string a_image, string a_exe)
+	{
+		// (closed first: a Synthesis the player left open saves its settings as it goes)
 		StepKit.CloseTool(a_ctx, a_image);
+		var file = Pipeline(a_exe);
+		var asSet = File.Exists(file) ? Files.ReadSharedText(file) : null;
+		if (asSet != null && ForBuild(asSet, Path.Combine(a_ctx.Mo2.GameDir, "Data")) is var set && set != asSet) {
+			StepKit.KeepFile(a_ctx, file);
+			Files.WriteAtomic(file, set);
+		}
+		var began = DateTime.UtcNow;
 		a_ctx.Log.Detail("Synthesis: building its patchers outside Mod Organizer first");
 		a_ctx.Activity("synthesis", "building Synthesis's patchers");
 		// the build copy is the run's own: closed by its PID after the build (else the run inside MO2 finds Synthesis running)
 		a_ctx.Control.Started.Add(Mo2Control.StartDetached(Mo2Control.Quote(a_exe), Path.GetDirectoryName(a_exe)!));
-		var sw = System.Diagnostics.Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		var last = "";
 		try {
 			// the build copy shows the same loading-time blocking error as the run: it counts only once it stays 30 s; a "failed" at once
 			DateTime? blockedSince = null;
+			var ready = 0;
 			while (sw.Elapsed < TimeSpan.FromMinutes(a_s.Int("build_min", 15))) {
 				a_ctx.Cancel.ThrowIfCancellationRequested();
-				var txt = last = Uia.TextOf(Window(a_ctx, a_image, TimeSpan.FromMinutes(5)));
+				var window = Window(a_ctx, a_image, TimeSpan.FromMinutes(5));
+				Uia.Up(window);
+				// (the whole window: what it says of its build stands below the list of patchers, however long that is)
+				var txt = last = Uia.TextOf(window, int.MaxValue);
 				if (txt.Contains("Building complete", StringComparison.Ordinal)) {
 					a_ctx.Log.Detail("Synthesis: building complete");
-					return;
+					return asSet;
 				}
 				var preparing = txt.Contains("Preparing", StringComparison.Ordinal);
-				var blocked = !preparing && Regex.IsMatch(txt, "Blocking Error", RegexOptions.IgnoreCase);
-				if (StillBlocked(ref blockedSince, blocked, DateTime.UtcNow) || (!preparing && Regex.IsMatch(txt, "failed", RegexOptions.IgnoreCase))) {
-					throw new StepFailedException("Synthesis could not build its patchers: " + (txt.Length > 300 ? txt[^300..] : txt));
+				var noSdk = NoSdk(txt);
+				var blocked = noSdk != null || (!preparing && Regex.IsMatch(txt, "Blocking Error", RegexOptions.IgnoreCase));
+				var stays = StillBlocked(ref blockedSince, blocked, DateTime.UtcNow);
+				if (stays && noSdk != null) {
+					throw new StepFailedException(noSdk);
+				}
+				if (stays || (!preparing && Regex.IsMatch(txt.Length > 2000 ? txt[..2000] : txt, "failed", RegexOptions.IgnoreCase))) {
+					var log = RunLog([Path.Combine(Path.GetDirectoryName(a_exe)!, "logs")], began);
+					throw new StepFailedException("Synthesis could not build its patchers: " + ((log == null ? null : Blocked(Files.ReadSharedText(log))) ?? (txt.Length > 300 ? txt[^300..] : txt)));
+				}
+				// Only a Synthesis in its MO2 mode says "Building complete" (0.36.3 and newer, and the mode can be off). Else its
+				// Run button tells: it can be pressed once every patcher is built. Three looks running: while its settings load,
+				// it can for a moment
+				ready = !preparing && !blocked && GoButtons(window).Where(b => Uia.AutomationId(b) == "GoButton").ToList() is { Count: > 0 } go && go.TrueForAll(Uia.Usable) ? ready + 1 : 0;
+				if (ready == 3) {
+					a_ctx.Log.Detail("Synthesis: its patchers are built (its Run button is ready)");
+					return asSet;
 				}
 				a_ctx.Pause(TimeSpan.FromSeconds(3));
 			}
+			// (seen once in some hundred starts under Wine: its window stood there with nothing in it to be read. What windows it had tells more)
+			a_ctx.Log.Detail("Synthesis's windows then: " + string.Join("; ", Native.TopWindowsOf(StepKit.PidsOf(a_image)(), false)
+				.Select(h => $"\"{Native.WindowText(h)}\" ({Native.ClassName(h)}, {(Native.IsWindowVisible(h) ? "shown" : "hidden")}, {Native.ChildWindows(h).Count} part(s))")));
 			throw new StepFailedException($"Synthesis did not finish building within {a_s.Int("build_min", 15)} minutes. Its window shows: {(last.Length > 300 ? last[^300..] : last)}");
 		} finally {
 			StepKit.CloseTool(a_ctx, a_image);
@@ -813,7 +1169,8 @@ public sealed class PandoraStep : IStep
 	public static string? NewestPicks(IEnumerable<(string File, DateTime AtUtc)> a_saved) =>
 		a_saved.Where(s => File.Exists(s.File)).OrderByDescending(s => s.AtUtc).Select(s => s.File).FirstOrDefault();
 
-	public static List<(string File, DateTime AtUtc)> SavedPicks(RunContext a_ctx, string a_mod)
+	// a_ownOutput: the folder the player's own settings have it build into (null: they name none)
+	public static List<(string File, DateTime AtUtc)> SavedPicks(RunContext a_ctx, string a_mod, string? a_ownOutput = null)
 	{
 		var saved = new List<(string, DateTime)>();
 		if (ToolSettings.Load(a_ctx.Setup, "pandora") is { } learned &&
@@ -823,7 +1180,11 @@ public sealed class PandoraStep : IStep
 				saved.Add((stored, kept.Written ?? learned.At.ToUniversalTime()));
 			}
 		}
-		foreach (var f in new[] { Picks(a_ctx.Mo2.ModDir(a_mod)), Picks(a_ctx.Mo2.OverwriteDir) }) {
+		var places = new List<string> { Picks(a_ctx.Mo2.ModDir(a_mod)), Picks(a_ctx.Mo2.OverwriteDir) };
+		if (!string.IsNullOrWhiteSpace(a_ownOutput) && Path.IsPathFullyQualified(a_ownOutput)) {
+			places.Add(Picks(a_ownOutput));
+		}
+		foreach (var f in places.Distinct(StringComparer.OrdinalIgnoreCase)) {
 			// one the run already changed (the kept set put in place before the step) counts as it stood before the run: its copy in
 			// the run's backup, which keeps its time - none when there was none. The file there now is the kept set again, stamped
 			// now, and would win over a newer list saved before the run
@@ -835,12 +1196,46 @@ public sealed class PandoraStep : IStep
 		return saved;
 	}
 
+	// Where Pandora reads its settings: beside its own program (its source, version 5: ApplicationPaths.ConfigFile). One that is
+	// installed as a mod sees itself in the game's Data folder, where Mod Organizer shows that mod, and what is written there
+	// lies in the overwrite, which wins over every mod. One in a folder of its own, outside the mods, reads the file of that
+	// folder: written into the overwrite all the same, the file was never read, and Pandora sat asking for the game
+	public static string SettingsFile(Mo2Instance a_mo2, string? a_program)
+	{
+		const string name = "Settings.json";
+		if (string.IsNullOrEmpty(a_program)) {
+			return Path.Combine(a_mo2.OverwriteDir, name);
+		}
+		var dir = Path.GetDirectoryName(Path.GetFullPath(a_program))!;
+		string Shown(string a_inData) => Path.GetFullPath(Path.Combine(a_mo2.OverwriteDir, a_inData, name));
+		if (Files.IsUnder(dir, a_mo2.ModsDir)) {
+			// (the first part is the mod's own folder: what is inside it stands in Data)
+			return Shown(Path.Combine([.. Path.GetRelativePath(a_mo2.ModsDir, dir).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Skip(1).Prepend(".")]));
+		}
+		foreach (var data in new[] { a_mo2.OverwriteDir, Path.Combine(a_mo2.GameDir, "Data") }) {
+			if (Files.IsUnder(dir, data)) {
+				return Shown(Path.GetRelativePath(data, dir));
+			}
+		}
+		return Path.Combine(dir, name);
+	}
+
 	public void Run(RunContext a_ctx, StepSettings a_s)
 	{
 		var outDir = a_s.Req("output_dir");
-		var image = a_s.Str("image") ?? "Pandora Behaviour Engine+.exe";
+		var image = StepKit.Image(a_ctx.Mo2, a_s, "Pandora", "Pandora Behaviour Engine+.exe");
 		var mod = a_s.OutputMod!;
-		var picksFrom = NewestPicks(SavedPicks(a_ctx, mod));
+		var settings = SettingsFile(a_ctx.Mo2, a_ctx.Mo2.Executable(a_s.Req("executable"))?.Binary);
+		var before = File.Exists(settings) ? Files.ReadShared(settings) : null;
+		JsonObject conf;
+		try {
+			conf = before == null ? [] : JsonNode.Parse(Files.DecodeText(before), documentOptions: JsonRead.Plain) as JsonObject ?? [];
+		} catch (JsonException) {
+			throw new StepFailedException($"Pandora's Settings.json does not read - fix or move it first ({settings})");
+		}
+		var games = conf["games"] as JsonObject ?? (JsonObject)(conf["games"] = new JsonObject());
+		var game = games["SkyrimSE"] as JsonObject ?? (JsonObject)(games["SkyrimSE"] = new JsonObject());
+		var picksFrom = NewestPicks(SavedPicks(a_ctx, mod, Setup.Str(game, "outputPath")));
 		var picks = picksFrom != null ? Files.ReadShared(picksFrom) : null;
 		StepKit.ParkDir(a_ctx, outDir, "Pandora output");
 		if (picks != null) {
@@ -849,17 +1244,9 @@ public sealed class PandoraStep : IStep
 			a_ctx.Log.Detail($"Pandora: the patches it was set to, from {picksFrom}");
 		}
 		var t0 = DateTime.UtcNow;
-		var settings = Path.Combine(a_ctx.Mo2.OverwriteDir, "Settings.json");
-		var before = File.Exists(settings) ? Files.ReadShared(settings) : null;
-		JsonObject conf;
-		try {
-			conf = before == null ? [] : JsonNode.Parse(Files.DecodeText(before), documentOptions: JsonRead.Plain) as JsonObject ?? [];
-		} catch (JsonException) {
-			throw new StepFailedException("Pandora's Settings.json in Mod Organizer's overwrite folder does not read - fix or move it first");
-		}
-		var games = conf["games"] as JsonObject ?? (JsonObject)(conf["games"] = new JsonObject());
-		var game = games["SkyrimSE"] as JsonObject ?? (JsonObject)(games["SkyrimSE"] = new JsonObject());
-		game["gameDataPath"] ??= Path.Combine(a_ctx.Mo2.GameDir, "Data");
+		// (always this Mod Organizer's game: Pandora saves its own folder for it at a first start that found no game, and with that
+		// in the file it asks where the game is at every start - in a run, with nobody there to answer)
+		game["gameDataPath"] = Path.Combine(a_ctx.Mo2.GameDir, "Data");
 		game["outputPath"] = Path.GetFullPath(outDir);
 		var stray = Path.Combine(a_ctx.Mo2.OverwriteDir, "Engine.log");
 		StepKit.KeepFile(a_ctx, settings);
@@ -867,7 +1254,7 @@ public sealed class PandoraStep : IStep
 			Files.WriteAtomic(settings, conf.ToJsonString(JsonWrite.Indented));
 			using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], a_s.List("disable_during"), "Pandora", a_ctx.Cancel)) {
 				try {
-					using var proc = a_ctx.Control.RunExecutable(a_s.Req("executable"), image, a_s.Str("args") ?? "--auto_run --auto_close", a_ctx.Cancel);
+					using var proc = a_ctx.Control.RunToItsEnd(a_s.Req("executable"), image, a_s.Str("args") ?? "--auto_run --auto_close", a_ctx.Cancel);
 					a_ctx.Activity(Key, "Pandora is building behaviour files");
 					Waits.Tool(a_ctx, Key, proc, a_s.Deadline(20), () => {
 						foreach (var box in Uia.Boxes(StepKit.PidsOf(image)())) {
@@ -907,17 +1294,15 @@ public sealed class PandoraStep : IStep
 		if (own != null && !File.Exists(keepSettings)) {
 			Files.WriteAtomic(keepSettings, own);
 		}
-		a_ctx.Journal.Retire.AddRange(a_s.List("replaces").Where(m => !a_ctx.Journal.Retire.Contains(m)));
+		a_ctx.PendingRetire.AddRange(a_s.List("replaces"));
 		a_ctx.SetAfter(mod);
 	}
 }
 
 // Nemesis Unlimited Behavior Engine (ShikyoKira, GPL-3.0; its last release, v0.84) through Mod Organizer, in Pandora's place for
-// a player who keeps Nemesis. Read in its source: "-update" and "-generate <patch codes>" are two separate starts (one with both
-// is refused), each ends by itself, and an error is a line "ERROR(<code>): ..." in its log beside the program (CriticalLog.txt,
-// UpdateLog.txt, PatchLog.txt) and a box. Its "-stage=" option is not used: in v0.84 it ends the run before any file is written
-// (the folder of its work files is cut at "data\meshes\", which that folder's own path never holds). So it writes where its window
-// does: into the game's Data through Mod Organizer. A file it makes new lands in Mod Organizer's overwrite folder (the step's
+// a player who keeps Nemesis. Worked through its window, since its command line never builds (see UpdateButton below). Read in its
+// source: an error is a line "ERROR(<code>): ..." in its log beside the program (CriticalLog.txt, UpdateLog.txt, PatchLog.txt)
+// and a box. It writes into the game's Data through Mod Organizer. A file it makes new lands in Mod Organizer's overwrite folder (the step's
 // output mod is emptied first); a file it writes over that stands loose in a ticked mod is written into THAT mod (Mod Organizer
 // writes a change to a file where the file stands), so those are kept before it starts and put back after, and what it wrote
 // over them goes into the output mod with the rest.
@@ -965,16 +1350,16 @@ public sealed class NemesisStep : IStep
 		if (a_s.Str("executable") is not { Length: > 0 } title) {
 			yield break;
 		}
-		List<string>? codes = null;
+		List<string>? ticked = null;
 		string? unread = null;
 		try {
-			codes = Picked(a_c.Setup, a_c.Mo2, a_c.Profile, StepKit.ToolMod(a_c.Mo2, a_c.Profile, title), a_s.List("enable_during"), a_s.List("disable_during"));
+			ticked = Picked(a_c.Setup, a_c.Mo2, a_c.Profile, StepKit.ToolMod(a_c.Mo2, a_c.Profile, title), a_s.List("enable_during"), a_s.List("disable_during"));
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			unread = e.Message;
 		}
 		if (unread != null) {
 			yield return new Issue(Key, false, $"the patches ticked in Nemesis's window could not be read ({unread}) - the run reads them again when it starts");
-		} else if (codes is { Count: 0 }) {
+		} else if (ticked is { Count: 0 }) {
 			yield return new Issue(Key, true, NoneTicked);
 		}
 	}
@@ -984,25 +1369,17 @@ public sealed class NemesisStep : IStep
 	// profile before they are switched)
 	public static List<string> Picked(Setup a_setup, Mo2Instance a_mo2, Profile a_profile, string? a_own, IReadOnlyCollection<string>? a_on = null, IReadOnlyCollection<string>? a_off = null)
 	{
-		string? Cache(string a_name)
-		{
-			var file = NewestPicks(a_setup, EngineFile(a_mo2, a_profile, a_own, Path.Combine("cache", a_name), a_on, a_off), a_name);
-			return file == null ? null : Files.ReadSharedText(file);
-		}
-		return Codes(Cache("mod settings"), Cache("order list"));
+		var file = NewestPicks(a_setup, EngineFile(a_mo2, a_profile, a_own, Path.Combine("cache", PicksFile), a_on, a_off), PicksFile);
+		return Ticked(file == null ? null : Files.ReadSharedText(file));
 	}
 
-	// The patches ticked in its window (cache\mod settings, one code a line), in the window's order (cache\order list). Nemesis
-	// puts each code it is given in front of the ones before, as its window does with the ticked rows from the top down: the
-	// codes in this order build what a Launch in the window builds. A ticked code the order list lacks comes last
-	public static List<string> Codes(string? a_ticked, string? a_order)
-	{
-		static List<string> Lines(string? a_text) => a_text == null ? [] : [.. a_text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !l.Contains(' '))];
-		var ticked = Lines(a_ticked);
-		var outList = Lines(a_order).Where(c => ticked.Contains(c, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-		outList.AddRange(ticked.Where(c => !outList.Contains(c, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase));
-		return outList;
-	}
+	const string PicksFile = "mod settings";
+
+	// The patches ticked in its window, one a line and each as its list shows it: the patch's name with its page behind it ("The
+	// Ultimate Dodge Mod (https://www.nexusmods.com/skyrim/mods/12345)" - seen with the real one). Taken for the patches' short
+	// codes, every one of them was dropped for its spaces, and the step said nothing was ticked
+	public static List<string> Ticked(string? a_text) =>
+		[.. (a_text ?? "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
 
 	// a file of Nemesis's own folder as its program sees it: Mod Organizer's overwrite first, then the ticked mods by their place,
 	// then its own mod (off in the profile, switched on for the run)
@@ -1055,8 +1432,10 @@ public sealed class NemesisStep : IStep
 	}
 
 	// A file Nemesis writes, by its path under a mod's folder: the behaviour graphs and character files under meshes\actors, the
-	// two animation lists at the top of meshes, the FNIS scripts it writes for the patches that need them, and what its PCEA
-	// patch writes (the animations it copies in, its script, and the animation list in its plugin - read in Nemesis v0.84's source)
+	// two animation lists at the top of meshes, the scripts it writes for mods with alternate animations (FNIS*.pex and its own
+	// Nemesis_AA_Core.pex, which those call), and what its PCEA patch writes (the animations it copies in, its script, and the
+	// animation list in its plugin). A graph goes beside the "Nemesis_<name>.txt" it is made from, and a creature's folders can carry
+	// a word behind the usual one ("characters female"): Nemesis itself goes by how the name begins (all read in v0.84's source)
 	public static bool IsItsFile(string a_rel)
 	{
 		var parts = a_rel.Replace('/', '\\').Split('\\', StringSplitOptions.RemoveEmptyEntries);
@@ -1077,14 +1456,18 @@ public sealed class NemesisStep : IStep
 				return true;
 			}
 			return Is(parts[1], "actors") && name.EndsWith(".hkx", StringComparison.OrdinalIgnoreCase) &&
-				parts[2..^1].Any(d => Is(d, "behaviors") || Is(d, "characters") || Is(d, "characters female"));
+				parts[2..^1].Any(d => d.StartsWith("behaviors", StringComparison.OrdinalIgnoreCase) || d.StartsWith("characters", StringComparison.OrdinalIgnoreCase));
 		}
 		return parts.Length == 2 && Is(parts[0], "scripts") &&
-			((name.StartsWith("FNIS", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".pex", StringComparison.OrdinalIgnoreCase)) || Is(name, "Nemesis_PCEA_Core.pex"));
+			((name.StartsWith("FNIS", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".pex", StringComparison.OrdinalIgnoreCase)) || Is(name, "Nemesis_AA_Core.pex") || Is(name, "Nemesis_PCEA_Core.pex"));
 	}
 
-	// Nemesis's files that stand loose in the ticked mods (a_skip: mods that are not read for it), each with its path under its
-	// mod's folder. A folder that cannot be listed stops the step before Nemesis starts: a file in it may still be one Nemesis
+	// A file Nemesis deletes before it compiles its scripts: the source of the same name, in whichever mod it stands (FNIS brings one)
+	public static bool TakesAway(string a_rel) =>
+		Regex.IsMatch(a_rel, @"^scripts[\\/]source[\\/](FNIS_aa|Nemesis_AA_Core|Nemesis_PCEA_Core)\.psc$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+	// Nemesis's files that stand loose in the ticked mods (a_skip: mods that are not read for it), and those it deletes, each with its
+	// path under its mod's folder. A folder that cannot be listed stops the step before Nemesis starts: a file in it may still be one Nemesis
 	// reads and writes over by its exact path, and one never kept could not be put back
 	public static List<(string File, string Rel)> LooseInMods(Mo2Instance a_mo2, Profile a_profile, IReadOnlyCollection<string> a_skip)
 	{
@@ -1094,7 +1477,7 @@ public sealed class NemesisStep : IStep
 			var dir = a_mo2.ModDir(m);
 			try {
 				foreach (var top in OutputFolders.Select(f => Path.Combine(dir, f)).Where(Directory.Exists)) {
-					outList.AddRange(Directory.EnumerateFiles(top, "*", SearchOption.AllDirectories).Select(f => (f, Path.GetRelativePath(dir, f))).Where(x => IsItsFile(x.Item2)));
+					outList.AddRange(Directory.EnumerateFiles(top, "*", SearchOption.AllDirectories).Select(f => (f, Path.GetRelativePath(dir, f))).Where(x => IsItsFile(x.Item2) || TakesAway(x.Item2)));
 				}
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 				throw new StepFailedException($"the mod \"{m}\" could not be read through ({e.Message}) - Nemesis may write over a file in it that could not be kept first; " +
@@ -1174,49 +1557,85 @@ public sealed class NemesisStep : IStep
 		return Files.ReadSharedText(a_log).Split('\n').Select(l => l.Trim()).FirstOrDefault(l => Regex.IsMatch(l, @"\bERROR\(\d+\)"));
 	}
 
-	// one start of Nemesis with a_args, to its end; its box, its end code or an error line in its logs fails the step
-	void Stage(RunContext a_ctx, string a_title, string a_image, string? a_own, string a_args, string a_what, string a_log, TimeSpan a_deadline)
+	// Nemesis is worked through its window, as a player does it. It has a command line for the same two jobs, and the second of them
+	// never ends and never builds: "-generate" asks a part of the program for work by a name that part no longer has (v0.84, the last
+	// one out: read in its source, found in the shipped program, and run - no log, no file, no end). Its buttons are known by
+	// the names its author gave them, which no language changes
+	public const string UpdateButton = "buttonUpdate", LaunchButton = "buttonLaunch", CheckButton = "buttonCheck";
+
+	const string WindowClass = "NemesisEngine";
+
+	static System.Windows.Automation.AutomationElement? MainWindow(string a_image) =>
+		Native.TopWindowsOf(StepKit.PidsOf(a_image)()).Select(Uia.FromHandle).FirstOrDefault(w => w != null && Uia.ClassName(w) == WindowClass);
+
+	// (its buttons stand in the window itself: its list, with a row for every patch, is not gone through for them)
+	static System.Windows.Automation.AutomationElement? Button(string a_image, string a_name) =>
+		MainWindow(a_image) is { } w ? Uia.Children(w, System.Windows.Automation.ControlType.Button).FirstOrDefault(b => Uia.AutomationId(b).EndsWith("." + a_name, StringComparison.Ordinal)) : null;
+
+	// how long a press may take to show, and how often it is made
+	public static TimeSpan PressShows { get; set; } = TimeSpan.FromSeconds(10);
+	const int PressTries = 3;
+
+	// One of its two jobs: its button pressed, and waited for to the end. While Nemesis works none of its buttons can be pressed;
+	// Update Engine can be again after either job, however it ended
+	static void Press(RunContext a_ctx, System.Diagnostics.Process a_proc, string a_image, string a_button, string a_doing, Func<string?> a_log, TimeSpan a_deadline, AwakeClock a_clock)
 	{
-		var started = DateTime.UtcNow;
-		try {
-			using var proc = a_ctx.Control.RunExecutable(a_title, a_image, a_args, a_ctx.Cancel);
-			a_ctx.Activity(Key, a_what);
-			Waits.Tool(a_ctx, Key, proc, a_deadline, () => {
-				foreach (var box in Uia.Boxes(StepKit.PidsOf(a_image)())) {
-					a_ctx.Log.Detail("Nemesis says: " + box.Text);
-					if (Regex.IsMatch(box.Text, @"error|critical|critital|exception|failed", RegexOptions.IgnoreCase)) {
-						throw new StepFailedException("Nemesis: " + box.Text);
-					}
-					if (Uia.Button(box.Element, "OK", "Close") is { } b) {
-						Uia.Press(b);
-					}
-				}
-				return proc.HasExited ? Waits.Poll.Done : Waits.Poll.Wait;
-			});
-			// its own end code (read in its source: each start ends with 0, or 1 on an error): its logs name the error, and
-			// a stage that ended with 1 and no error line is still no finished stage
-			var code = proc.ExitCode;
-			if (code != 0) {
-				foreach (var name in new[] { "CriticalLog.txt", a_log }) {
-					if (ErrorIn(EngineFile(a_ctx.Mo2, a_ctx.Profile, a_own, name), started) is { } err) {
-						throw new StepFailedException("Nemesis logged errors: " + err);
-					}
-				}
-				throw new StepFailedException($"Nemesis ended with the code {code} ({a_what.Replace("Nemesis is ", "")}) and wrote no error line - start it once by hand to see what it says");
+		var (presses, working) = (0, false);
+		string? said = null;
+		var pressedAt = DateTime.MinValue;
+		a_ctx.Activity("nemesis", a_doing);
+		Waits.Tool(a_ctx, "nemesis", a_proc, a_deadline, () => {
+			said = Boxes(a_ctx, a_image) ?? said;
+			if (a_proc.HasExited) {
+				throw new StepFailedException($"Nemesis closed before it was done ({a_doing.Replace("Nemesis is ", "", StringComparison.Ordinal)}){StepKit.EndedWith(a_proc)}" +
+					(said != null ? $" - it had said: {said}" : ""));
 			}
-		} finally {
-			StepKit.CloseTool(a_ctx, a_image);
-		}
-		foreach (var name in new[] { "CriticalLog.txt", a_log }) {
-			if (ErrorIn(EngineFile(a_ctx.Mo2, a_ctx.Profile, a_own, name), started) is { } err) {
-				throw new StepFailedException("Nemesis logged errors: " + err);
+			if (Button(a_image, UpdateButton) is not { } update) {
+				return Waits.Poll.Wait;
 			}
-		}
+			var idle = Uia.Enabled(update);
+			// (a job can be over between two looks: its log, begun anew, shows that it was done)
+			working |= presses > 0 && (!idle || a_log() is { } log && File.GetLastWriteTimeUtc(log) >= pressedAt);
+			if (working) {
+				return idle ? Waits.Poll.Done : Waits.Poll.Wait;
+			}
+			if (DateTime.UtcNow - pressedAt < PressShows || Button(a_image, a_button) is not { } button) {
+				return Waits.Poll.Wait;
+			}
+			if (!Uia.Enabled(button)) {
+				throw new StepFailedException($"Nemesis lets its \"{Uia.Name(button)}\" button not be pressed - start it once by hand, press Update Engine and then Launch, and see what it says");
+			}
+			if (presses == PressTries) {
+				throw new StepFailedException($"Nemesis did nothing when its \"{Uia.Name(button)}\" button was pressed");
+			}
+			++presses;
+			pressedAt = DateTime.UtcNow;
+			a_ctx.Log.Detail($"Nemesis: \"{Uia.Name(button)}\" pressed");
+			Uia.Press(button);
+			return Waits.Poll.Wait;
+		}, a_clock: a_clock);
 	}
 
+	// Its messages: an error ends the step, and so does the word that it could not read which patches are ticked (it would build none
+	// of them); anything else is acknowledged, and handed back. ("CRITITAL" is how it spells it)
+	static string? Boxes(RunContext a_ctx, string a_image)
+	{
+		string? said = null;
+		foreach (var box in Uia.Boxes(StepKit.PidsOf(a_image)())) {
+			said = box.Text;
+			a_ctx.Log.Detail("Nemesis says: " + box.Text);
+			if (Regex.IsMatch(box.Title + " " + box.Text, @"error|critical|critital|exception|already running|read mod cache|failed to generate", RegexOptions.IgnoreCase)) {
+				throw new StepFailedException("Nemesis: " + box.Text);
+			}
+			if ((Uia.Button(box.Element, "OK", "Close") ?? (box.Buttons is [var only] ? only : null)) is { } b) {
+				Uia.Press(b);
+			}
+		}
+		return said;
+	}
 	public void Run(RunContext a_ctx, StepSettings a_s)
 	{
-		var image = a_s.Str("image") ?? "Nemesis Unlimited Behavior Engine.exe";
+		var image = StepKit.Image(a_ctx.Mo2, a_s, "Nemesis", "Nemesis Unlimited Behavior Engine.exe");
 		var title = a_s.Req("executable");
 		var mod = a_s.OutputMod!;
 		var own = StepKit.ToolMod(a_ctx.Mo2, a_ctx.Profile, title);
@@ -1248,14 +1667,38 @@ public sealed class NemesisStep : IStep
 				if (loose.Count > 0) {
 					a_ctx.Log.Detail($"Nemesis: {loose.Count} of its files stand loose in ticked mods - kept, and put back after it");
 				}
-				var codes = Picked(a_ctx.Setup, a_ctx.Mo2, a_ctx.Profile, own);
-				if (codes.Count == 0) {
+				var ticked = Picked(a_ctx.Setup, a_ctx.Mo2, a_ctx.Profile, own);
+				if (ticked.Count == 0) {
 					throw new StepFailedException(NoneTicked);
 				}
-				a_ctx.Log.Detail($"Nemesis: the patches ticked in its window, in its order: {string.Join(" ", codes)}");
+				a_ctx.Log.Detail($"Nemesis: the patches ticked in its window: {string.Join(" | ", ticked)}");
 				TellTheGame(a_ctx, own);
-				foreach (var (args, what, log) in new[] { ("-update", "Nemesis is updating its engine", "UpdateLog.txt"), ("-generate " + string.Join(" ", codes), "Nemesis is building behaviour files", "PatchLog.txt") }) {
-					Stage(a_ctx, title, image, own, args, what, log, deadline);
+				string? LogFile(string a_name) => EngineFile(a_ctx.Mo2, a_ctx.Profile, own, a_name);
+				try {
+					using var proc = a_ctx.Control.RunExecutable(title, image, null, a_ctx.Cancel);
+					var clock = AwakeClock.Begin();
+					Press(a_ctx, proc, image, UpdateButton, "Nemesis is updating its engine", () => LogFile("UpdateLog.txt"), deadline, clock);
+					Errors("UpdateLog.txt");
+					Press(a_ctx, proc, image, LaunchButton, "Nemesis is building behaviour files", () => LogFile("PatchLog.txt"), deadline, clock);
+					Errors("PatchLog.txt");
+					// (its Warning Check can be pressed from the end of a build that went well, and not before - whatever its language)
+					// (it lets its buttons go one by one, and answers nothing for a while on a busy PC: looked at for as long as a press may take to
+					// show. One look that came too early called a build that went well a failed one)
+					for (var sw = AwakeClock.Begin(); Button(image, CheckButton) is not { } check || !Uia.Enabled(check); a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
+						if (proc.HasExited || sw.Elapsed > PressShows) {
+							throw new StepFailedException("Nemesis ended without building its behaviour files, and wrote no error line - start it once by hand and press Launch to see what it says");
+						}
+					}
+				} finally {
+					StepKit.CloseTool(a_ctx, image);
+				}
+				void Errors(string a_log)
+				{
+					foreach (var name in new[] { "CriticalLog.txt", a_log }) {
+						if (ErrorIn(LogFile(name), t0) is { } err) {
+							throw new StepFailedException("Nemesis logged errors: " + err);
+						}
+					}
 				}
 				var patchLog = EngineFile(a_ctx.Mo2, a_ctx.Profile, own, "PatchLog.txt");
 				if (patchLog == null || File.GetLastWriteTimeUtc(patchLog) < t0) {
@@ -1275,6 +1718,14 @@ public sealed class NemesisStep : IStep
 				Directory.CreateDirectory(Path.GetDirectoryName(to)!);
 				Files.Move(f, to, true);
 			}
+			// (the folders they stood in, empty now: Mod Organizer shows them as something left in overwrite)
+			foreach (var dir in OutputFolders.Select(d => Path.Combine(ow, d)).Where(Directory.Exists)) {
+				foreach (var sub in Directory.EnumerateDirectories(dir, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length).Append(dir)) {
+					if (!Directory.EnumerateFileSystemEntries(sub).Any()) {
+						Files.DeleteDir(sub);
+					}
+				}
+			}
 			// what it wrote over a mod's file is its output too: copied into the output mod, and the mod gets its own file back below
 			foreach (var (file, rel) in loose.Where(l => overLoose.Contains(l.File))) {
 				var to = Path.Combine(dst, rel);
@@ -1292,7 +1743,7 @@ public sealed class NemesisStep : IStep
 				StepKit.PutFilesBack(a_ctx, file);
 			}
 		}
-		a_ctx.Journal.Retire.AddRange(a_s.List("replaces").Where(m => !a_ctx.Journal.Retire.Contains(m)));
+		a_ctx.PendingRetire.AddRange(a_s.List("replaces"));
 		a_ctx.SetAfter(mod);
 	}
 }

@@ -48,7 +48,7 @@
           <TextBlock Text="Setup" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"
                      Visibility="{Binding Roomy, Converter={StaticResource Vis}}"/>
           <ComboBox x:Name="SetupBox" ItemsSource="{Binding Setups}" SelectedItem="{Binding SelectedSetup}" DisplayMemberPath="Name" MinWidth="120" MaxWidth="240"
-                    AutomationProperties.Name="Setup" IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}"
+                    AutomationProperties.Name="Setup" IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}" Margin="0,0,10,0"
                     ToolTip="The setup shown. Right-click to copy or rename it">
             <ComboBox.ContextMenu>
               <ContextMenu>
@@ -57,7 +57,7 @@
               </ContextMenu>
             </ComboBox.ContextMenu>
           </ComboBox>
-          <TextBlock Text="Profile" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="14,0,8,0"
+          <TextBlock Text="Profile" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="4,0,8,0"
                      Visibility="{Binding Roomy, Converter={StaticResource Vis}}"/>
           <ComboBox x:Name="ProfileBox" ItemsSource="{Binding Profiles}" SelectedItem="{Binding ShownProfile}" MinWidth="110" MaxWidth="200"
                     AutomationProperties.Name="MO2 profile" IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}" SelectionChanged="Profile_Changed"
@@ -130,11 +130,11 @@
           <TextBlock DockPanel.Dock="Right" Text="{Binding EstimateText}" Style="{StaticResource MutedText}" VerticalAlignment="Bottom"/>
           <TextBlock Text="STEPS" Style="{StaticResource H2}" Margin="0"/>
         </DockPanel>
-        <DockPanel DockPanel.Dock="Bottom" Margin="4,8,4,0">
-          <Button x:Name="UseOldButton" KeyboardNavigation.TabIndex="1" DockPanel.Dock="Right" Content="{Binding UseOldLabel}" Style="{StaticResource Ghost}" Click="UseOld_Click" Margin="10,0,0,0" VerticalAlignment="Center" IsEnabled="{Binding Steps.Count, Converter={StaticResource AnyOf}}"
-                  ToolTip="The selected step is not run and the output its tool made before stays in the game. A box says first exactly what that means for this tool. Pressed again, the step is built anew."/>
+        <local:BesideOrBelow DockPanel.Dock="Bottom" Margin="4,8,4,0">
           <TextBlock Text="Drag a step to move it. Double-click for its settings, right-click for more." Style="{StaticResource MutedText}" VerticalAlignment="Center" TextWrapping="Wrap"/>
-        </DockPanel>
+          <Button x:Name="UseOldButton" KeyboardNavigation.TabIndex="1" Content="{Binding UseOldLabel}" Style="{StaticResource Ghost}" Click="UseOld_Click" Margin="10,0,0,0" VerticalAlignment="Center" IsEnabled="{Binding CanUseOld}" ToolTipService.ShowOnDisabled="True"
+                  ToolTip="The selected step is not run and the output its tool made before stays in the game. A box says first exactly what that means for this tool. Pressed again, the step is built anew."/>
+        </local:BesideOrBelow>
         <Grid>
         <TextBlock Text="No steps yet: press New setup at the top and pick Mod Organizer and the profile - the steps are found from its Executables list."
                    Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="16" Panel.ZIndex="1" IsHitTestVisible="False"
@@ -152,7 +152,7 @@
               <MenuItem Header="Run _from this step" Click="RunFrom_Click"/>
               <MenuItem Header="Run un_til this step" Click="RunUntil_Click"/>
               <Separator/>
-              <MenuItem Header="{Binding UseOldLabel}" Click="UseOld_Click"/>
+              <MenuItem Header="{Binding UseOldLabel}" Click="UseOld_Click" IsEnabled="{Binding CanUseOld}"/>
               <MenuItem Header="{Binding HideLabel}" Click="Hide_Click"/>
               <MenuItem Header="D_elete this step" Click="Delete_Click" IsEnabled="{Binding CanDelete}" InputGestureText="Del"/>
               <MenuItem Header="{Binding ShowHiddenLabel}" IsCheckable="True" IsChecked="{Binding ShowHiddenSteps}"/>
@@ -199,7 +199,7 @@
                 </Setter.Value>
               </Setter>
               <Style.Triggers>
-                <DataTrigger Binding="{Binding Hidden}" Value="True"><Setter Property="Opacity" Value="0.5"/></DataTrigger>
+                <DataTrigger Binding="{Binding Hidden}" Value="True"><Setter Property="Opacity" Value="0.7"/></DataTrigger>
               </Style.Triggers>
             </Style>
           </ListBox.ItemContainerStyle>
@@ -214,18 +214,18 @@
                   <ColumnDefinition Width="Auto" MinWidth="24" SharedSizeGroup="StepMark"/>
                   <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <CheckBox Grid.Column="0" IsChecked="{Binding On}" VerticalAlignment="Center" Margin="0,0,8,0"
+                <local:ClickedBox Grid.Column="0" IsChecked="{Binding On}" VerticalAlignment="Center" Margin="0,0,8,0"
                           AutomationProperties.Name="{Binding TickName}" IsTabStop="False">
                   <!-- greyed while a run goes, and for a hidden step (shown again first, from its menu) -->
-                  <CheckBox.Style>
+                  <local:ClickedBox.Style>
                     <Style TargetType="CheckBox" BasedOn="{StaticResource Switch}">
                       <Setter Property="IsEnabled" Value="{Binding DataContext.IsRunning, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource Not}}"/>
                       <Style.Triggers>
                         <DataTrigger Binding="{Binding Hidden}" Value="True"><Setter Property="IsEnabled" Value="False"/></DataTrigger>
                       </Style.Triggers>
                     </Style>
-                  </CheckBox.Style>
-                </CheckBox>
+                  </local:ClickedBox.Style>
+                </local:ClickedBox>
                 <TextBlock Grid.Column="1" Text="{Binding Number}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
                   <!-- a long name takes two lines (a bigger text, a narrow window): cut to "...", it was read whole nowhere -->
@@ -242,7 +242,7 @@
                              Visibility="{Binding Note, Converter={StaticResource NotEmpty}}"/>
                 </StackPanel>
                 <TextBlock Grid.Column="3" Text="{Binding Time}" Foreground="{Binding TimeKind, Converter={StaticResource KindBrush}}" FontSize="{DynamicResource SizeSmall}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0,0,0"/>
-                <TextBlock Grid.Column="4" Text="{Binding Mark}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="3,0"
+                <TextBlock Grid.Column="4" local:Marks.Text="{Binding Mark}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="3,0"
                            Foreground="{Binding MarkKind, Converter={StaticResource KindBrush}}"/>
                 <Button Grid.Column="5" Style="{StaticResource More}" VerticalAlignment="Center" AutomationProperties.Name="{Binding MenuName}" IsTabStop="False"/>
                 <Border Grid.ColumnSpan="6" Height="2" VerticalAlignment="Top" Margin="0,-9,0,0" Background="{DynamicResource Accent}" IsHitTestVisible="False"
@@ -361,14 +361,14 @@
               <RadioButton x:Name="TabPlan" GroupName="Stage" Content="Plan" Style="{StaticResource Tab}"/>
               <RadioButton x:Name="TabLast" GroupName="Stage" Content="Last runs" Style="{StaticResource Tab}"/>
             </StackPanel>
-            <StackPanel x:Name="LogTools" Orientation="Horizontal" Margin="0,0,0,4">
+            <WrapPanel x:Name="LogTools" Margin="0,0,0,4">
               <CheckBox x:Name="LogDetailed" Content="Detailed" IsChecked="{Binding DetailedLog}" Margin="0,0,14,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
                         ToolTip="Every line of the run, for finding a fault. Unticked: the run step by step in plain words."/>
               <CheckBox x:Name="Follow" Content="Follow" IsChecked="True" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
                         ToolTip="Keeps the newest line in view"/>
               <Button x:Name="LogPop" Content="Pop ou_t" Style="{StaticResource Ghost}" Click="LogPop_Click" Margin="10,0,0,0" Padding="12,4"
                       ToolTip="The log in a separate window: size it, move it to another screen (Ctrl+L)" AutomationProperties.AcceleratorKey="Ctrl+L"/>
-            </StackPanel>
+            </WrapPanel>
           </local:TabsLine>
         </Border>
         <Grid>
@@ -394,7 +394,7 @@
               </Style>
             </ListBox.ItemContainerStyle>
             <ListBox.ItemTemplate>
-              <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate>
+              <DataTemplate><TextBlock local:Marks.Text="{Binding}" TextWrapping="Wrap"/></DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
         </Border>
@@ -410,7 +410,7 @@
                       <ColumnDefinition Width="Auto" MinWidth="26" SharedSizeGroup="GuideMark"/>
                       <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding Mark}" FontWeight="SemiBold" Margin="0,0,8,0" Foreground="{Binding Kind, Converter={StaticResource KindBrush}}"/>
+                    <TextBlock local:Marks.Text="{Binding Mark}" FontWeight="SemiBold" Margin="0,0,8,0" Foreground="{Binding Kind, Converter={StaticResource KindBrush}}"/>
                     <StackPanel Grid.Column="1">
                       <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{Binding TitleKind, Converter={StaticResource KindBrush}}"/>
                       <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,2,0,2" Visibility="{Binding Next, Converter={StaticResource Vis}}"/>
@@ -482,22 +482,23 @@
     </Border>
     <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="20,6">
       <DockPanel>
-        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,24,0">
+        <!-- (the version keeps its corner; the three beside it go on a second line where the window is too narrow for them) -->
+        <TextBlock x:Name="Footer" DockPanel.Dock="Right" Style="{StaticResource MutedText}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+        <WrapPanel Margin="0,0,24,0">
           <TextBlock Margin="0,0,18,0" AutomationProperties.Name="{Binding Mo2Text}">
-            <Run Text="●" Foreground="{Binding Mo2Open, Converter={StaticResource StateBrush}, ConverterParameter=warn}"/>
+            <Run Text="●" FontFamily="{DynamicResource MarkFont}" Foreground="{Binding Mo2Open, Converter={StaticResource StateBrush}, ConverterParameter=warn}"/>
             <Run Text="{Binding Mo2Text, Mode=OneWay}" Foreground="{DynamicResource Text}"/>
           </TextBlock>
           <TextBlock Margin="0,0,18,0" AutomationProperties.Name="{Binding GameText}">
-            <Run Text="●" Foreground="{Binding GameRunning, Converter={StaticResource StateBrush}, ConverterParameter=bad}"/>
+            <Run Text="●" FontFamily="{DynamicResource MarkFont}" Foreground="{Binding GameRunning, Converter={StaticResource StateBrush}, ConverterParameter=bad}"/>
             <Run Text="{Binding GameText, Mode=OneWay}" Foreground="{DynamicResource Text}"/>
           </TextBlock>
           <TextBlock AutomationProperties.Name="{Binding CloseText}"
                      ToolTip="A run is stopped cleanly when the window closes; a put-back or an undo is never cut off">
-            <Run Text="●" Foreground="{Binding CloseKind, Converter={StaticResource KindBrush}}"/>
+            <Run Text="●" FontFamily="{DynamicResource MarkFont}" Foreground="{Binding CloseKind, Converter={StaticResource KindBrush}}"/>
             <Run Text="{Binding CloseText, Mode=OneWay}" Foreground="{DynamicResource Text}"/>
           </TextBlock>
-        </StackPanel>
-        <TextBlock x:Name="Footer" Style="{StaticResource MutedText}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+        </WrapPanel>
       </DockPanel>
     </Border>
     </StackPanel>

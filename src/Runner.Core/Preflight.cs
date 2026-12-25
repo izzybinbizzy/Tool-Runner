@@ -55,6 +55,19 @@ public static class Preflight
 	public static List<Issue> Whole(Setup a_setup, Mo2Instance a_mo2) =>
 		[.. a_setup.Problems().Select(p => new Issue("", true, p)), .. Run(a_setup, a_mo2, [.. a_setup.EnabledSteps.Select(s => s.Key)])];
 
+	// The check by itself (the window's Check, the command line's): what is wrong with the setup comes first, as at a start. Left
+	// out, a setup with no step switched on, or one step listed twice, was "Ready" - and START refused it
+	public static List<Issue> Whole(Setup a_setup)
+	{
+		var found = a_setup.Problems().Select(p => new Issue("", true, p)).ToList();
+		try {
+			found.AddRange(Run(a_setup, Mo2Instance.Load(a_setup.Mo2Exe, a_setup.Mo2Instance), a_setup.EnabledSteps.Select(s => s.Key).ToList()));
+		} catch (Exception e) when (found.Count > 0 && e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or InvalidOperationException) {
+			// (a setup that names no Mod Organizer has nothing to look at: what is wrong with it is said)
+		}
+		return found;
+	}
+
 	public static List<Issue> Run(Setup a_setup, Mo2Instance a_mo2, IReadOnlyList<string> a_steps)
 	{
 		var outList = new List<Issue>();
@@ -67,6 +80,16 @@ public static class Preflight
 		// threw the first one's work away - or, each naming the other, both outputs ended switched off
 		if (a_steps.Contains("dyndolod") && a_steps.Contains("anvillod")) {
 			outList.Add(new Issue("", true, "DynDOLOD and AnvilLOD are both switched on - each makes the LOD the other makes: untick one of the two"));
+		}
+		// EasyLod makes the LOD either of them makes, and the terrain LOD and LOD textures too, and its files win over every other mod's
+		if (a_steps.Contains("easylod") && a_steps.Contains("dyndolod")) {
+			outList.Add(new Issue("", true, "EasyLod and DynDOLOD are both switched on - each makes the LOD the other makes: untick one of the two"));
+		}
+		if (a_steps.Contains("easylod") && a_steps.Contains("anvillod")) {
+			outList.Add(new Issue("", true, "EasyLod and AnvilLOD are both switched on - each makes the LOD the other makes: untick one of the two"));
+		}
+		if (a_steps.Contains("easylod") && ToolRunner.Steps.EasyLodStep.Doubles.Where(a_steps.Contains).Select(StepCatalog.Name).ToList() is { Count: > 0 } doubles) {
+			outList.Add(new Issue("easylod", false, $"EasyLod makes its own terrain LOD, tree LOD and LOD textures, and its files win - the work of {string.Join(" and ", doubles)} would not show in the game"));
 		}
 		// Pandora and Nemesis make the same behaviour files: the second would throw the first one's away. One set to use its old
 		// output counts too: that output is switched on at its place in the run, and Nemesis would read it as the game's own files.
@@ -99,6 +122,10 @@ public static class Preflight
 			outList.Add(new Issue("", true, $"Mod Organizer has no profile \"{a_setup.Profile}\""));
 			return outList;
 		}
+		if (a_mo2.DamagedLists(a_setup.Profile).ToList() is { Count: > 0 } damaged) {
+			outList.AddRange(damaged.Select(d => new Issue("", true, d)));
+			return outList;
+		}
 		if (InsideMo2()) {
 			outList.Add(new Issue("", true, "Tool Runner was started from inside Mod Organizer - start it by itself (it closes and opens Mod Organizer itself)"));
 		}
@@ -127,7 +154,8 @@ public static class Preflight
 				") - each is the same as the finished file beside it; remove its row in Mod Organizer's Downloads tab, or MO2 resumes it at every start"));
 		}
 		var pc = SystemChecks.Run(a_mo2, profile, new[] { ("the game", a_mo2.GameDir), ("Mod Organizer's instance", a_mo2.BaseDir), ("Mod Organizer's mods", a_mo2.ModsDir),
-			("Mod Organizer's overwrite", a_mo2.OverwriteDir) }.Concat(a_setup.Folders(a_steps)));
+			("Mod Organizer's overwrite", a_mo2.OverwriteDir) }.Concat(a_setup.Folders(a_steps)),
+			[.. a_setup.EnabledSteps.Where(s => a_steps.Contains(s.Key)).Select(s => new StepSettings(s.Settings).OutputMod).OfType<string>()]);
 		if (control.Running && !pc.Any(i => i.Blocking && i.Text.StartsWith(SystemChecks.UnreadableText, StringComparison.Ordinal))) {
 			outList.Add(new Issue("", false, "Mod Organizer is open - the run will close it"));
 		}
@@ -157,6 +185,7 @@ public static class Preflight
 		var selected = a_setup.EnabledSteps.Where(s => a_steps.Contains(s.Key)).ToList();
 		if (selected.Any(s => s.Key is not "shaders" and not "playsave")) {
 			outList.AddRange(OldOutput.Check(a_setup, a_mo2, c.States, selected));
+			outList.AddRange(RunPreview.NeedTheReplaced(a_mo2, c.States, selected).Select(m => new Issue("", false, $"\"{m.Mod}\" stays off after this run: {m.Why}, which this run replaces")));
 		}
 		HashSet<string>? rivalsOff = null;
 		foreach (var key in a_steps) {
@@ -184,6 +213,9 @@ public static class Preflight
 			outList.AddRange(ToolVersions.Check(a_setup, a_mo2, key, s));
 			rivalsOff ??= Duplicates.Off(a_setup, c.States, selected);
 			outList.AddRange(Duplicates.Check(a_setup, a_mo2, c.States, key, rivalsOff));
+			if (Duplicates.NotAnOutput(a_mo2, key, s) is { } another) {
+				outList.Add(another);
+			}
 			// the settings learned from the tool's own window: a tool updated since may have changed what they mean
 			if (ToolSettings.CanLearn(s) && ToolSettings.Load(a_setup, key) is { } l) {
 				// learned for a tool that has moved since (or a record edited by hand): said here, before the run, not at its step
@@ -203,16 +235,14 @@ public static class Preflight
 		a_mo2.GameName.Trim() is { Length: > 0 } name && !name.Equals("Skyrim Special Edition", StringComparison.OrdinalIgnoreCase) ? name : null;
 
 	// started as one of Mod Organizer's executables: it hooks its virtual folder into those. A window its Tools menu opened is only its child, and runs as any other
-	static bool InsideMo2()
-	{
-		using var me = Process.GetCurrentProcess();
-		return Mo2Control.InVfs(me);
-	}
+	// (its hook library is asked for by name. A list of everything this program has loaded took over a second at every check with the window
+	// open, where Wine makes it)
+	static bool InsideMo2() => Native.HasLoaded("usvfs_x64.dll") || Native.HasLoaded("usvfs_x86.dll");
 }
 
 // a second, older output of the same tool still ticked (an earlier manual run, another tool's output under
-// another name). A new output goes to the bottom of Mod Organizer's left pane, so an old copy higher up WINS and hides the fresh
-// build without a word - each is named before the run. Only files nothing but that tool writes count (measured on a 1,200-mod
+// another name). The lower one in Mod Organizer's left pane wins: an old copy below the output hides the fresh build, and one above
+// it still gives the game every file the fresh build no longer has - each is named before the run. Only files nothing but that tool writes count (measured on a 1,200-mod
 // testing setup: Pandora's and Nemesis's engine folders are also in 50 ordinary animation mods, so they are not used)
 public static class Duplicates
 {
@@ -220,6 +250,7 @@ public static class Duplicates
 		["dyndolod"] = ["DynDOLOD.esm", "DynDOLOD.esp", "Occlusion.esp"],
 		["texgen"] = [@"textures\DynDOLOD\LOD\TexGen_SSE.ini"],
 		["treelodgen"] = ["TreeLODGen_report.csv"],
+		["easylod"] = [@"lodlite\output", @"lodlite\worlds"],
 		["pgpatcher"] = ["PGPatcher.esp", "PG_1.esp"],
 		["synthesis"] = ["Synthesis.esp"],
 		["landscapefixer"] = ["LandscapeFixer.esp"],
@@ -236,13 +267,45 @@ public static class Duplicates
 			    Directory.EnumerateFiles(Path.Combine(a_modDir, "grass"), "*.cgid").FirstOrDefault() is { } cgid) {
 				return Path.GetRelativePath(a_modDir, cgid);
 			}
-			if (a_step == "xlodgen" && Directory.Exists(Path.Combine(a_modDir, "meshes", "terrain")) &&
-			    Directory.EnumerateFiles(Path.Combine(a_modDir, "meshes", "terrain"), "*.btr", SearchOption.AllDirectories).FirstOrDefault() is { } btr) {
+			// (of Skyrim's own world: a mod that adds a land of its own brings that one's, and is no output to untick)
+			if (a_step == "xlodgen" && Directory.Exists(Path.Combine(a_modDir, "meshes", "terrain", "Tamriel")) &&
+			    Directory.EnumerateFiles(Path.Combine(a_modDir, "meshes", "terrain", "Tamriel"), "*.btr", SearchOption.AllDirectories).FirstOrDefault() is { } btr) {
 				return Path.GetRelativePath(a_modDir, btr);
 			}
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 		}
 		return null;
+	}
+
+	// the tools whose output always holds something nobody else's mod does (PGPatcher's, Synthesis's and the behaviour engines' may not)
+	static readonly string[] Telling = ["dyndolod", "texgen", "treelodgen", "easylod", "landscapefixer", "grass", "xlodgen"];
+
+	// Another mod under the name of a step's output: a run moves all that is in it into its backup, and backups go after a few runs. One that came
+	// from Nexus is refused before anything moves ("DynDOLOD Resources SE" picked for DynDOLOD's output; a setup from elsewhere that names a mod
+	// of the player's), any other is said. An older output of the tool is told by what is in it, and one this program made by its mark
+	public static Issue? NotAnOutput(Mo2Instance a_mo2, string a_step, StepSettings a_s)
+	{
+		if (a_s.OutputMod is not { } mod || !Telling.Contains(a_step) || (a_step == "xlodgen" && !a_s.Bool(XLodGenStep.IntoModSetting, true))) {
+			return null;
+		}
+		var dir = a_mo2.ModDir(mod);
+		try {
+			if (!Directory.Exists(dir) || !Directory.EnumerateFileSystemEntries(dir).Any(e => !Path.GetFileName(e).Equals("meta.ini", StringComparison.OrdinalIgnoreCase)) || Holds(dir, a_step) != null ||
+			    (a_step == "xlodgen" && Directory.Exists(Path.Combine(dir, "meshes", "terrain")))) {
+				return null;
+			}
+			var meta = Path.Combine(dir, "meta.ini");
+			if (File.Exists(meta) && Profile.MadeByUs(Files.ReadSharedText(meta))) {
+				return null;
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// (what cannot be looked at is not judged)
+			return null;
+		}
+		var name = StepCatalog.Name(a_step);
+		return LodGuide.NexusPage(dir) is { } page
+			? new Issue(a_step, true, $"{name}'s output mod \"{mod}\" is another mod, downloaded from Nexus ({page}), and nothing in it was made by {name} - a run would move all of it into the backup")
+			: new Issue(a_step, false, $"{name}'s output mod \"{mod}\" holds files, and none that {name} makes - a run moves all of it into the backup and puts {name}'s output in its place");
 	}
 
 	// the mods the run itself switches off are no rivals: every output of the setup, every mod a step replaces, its LOD outputs -
@@ -251,6 +314,8 @@ public static class Duplicates
 	public static HashSet<string> Off(Setup a_setup, IReadOnlyDictionary<string, char> a_states, IReadOnlyList<Setup.StepEntry>? a_todo = null) =>
 		Runner.OutputsToTurnOff(a_setup, a_states, a_todo).Select(o => o.Mod).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+	const int OneByOne = 3;
+
 	public static IEnumerable<Issue> Check(Setup a_setup, Mo2Instance a_mo2, IReadOnlyDictionary<string, char> a_states, string a_step, IReadOnlySet<string>? a_off = null)
 	{
 		var s = new StepSettings(a_setup.StepSettings(a_step) ?? []);
@@ -258,14 +323,24 @@ public static class Duplicates
 			yield break;
 		}
 		var off = a_off ?? Off(a_setup, a_states);
+		var rivals = new List<(string Mod, string File)>();
 		foreach (var (mod, flag) in a_states) {
 			if (flag != '+' || off.Contains(mod) || string.Equals(mod, own, StringComparison.OrdinalIgnoreCase)) {
 				continue;
 			}
 			if (Holds(a_mo2.ModDir(mod), a_step) is { } file) {
-				yield return new Issue(a_step, false, $"\"{mod}\" also holds {file}, which {StepCatalog.Name(a_step)} makes - with both ticked, the one LOWER in Mod Organizer's " +
-					$"left pane (higher priority) wins wherever their files overlap, so the two can mix or hide the new output. Untick it, or add it to the step's \"Mods it replaces\" so every run keeps it off");
+				rivals.Add((mod, file));
 			}
+		}
+		const string wins = "with both ticked, the one LOWER in Mod Organizer's left pane (higher priority) wins wherever their files overlap, so the two can mix or hide the new output";
+		// (a few are named one by one. A long modlist can have dozens, and a line for each hid every other finding)
+		if (rivals.Count > OneByOne) {
+			yield return new Issue(a_step, false, $"{rivals.Count} mods also hold files {StepCatalog.Name(a_step)} makes, like {rivals[0].File}: {string.Join(", ", rivals.Take(8).Select(r => $"\"{r.Mod}\""))}" +
+				$"{(rivals.Count > 8 ? $" and {rivals.Count - 8} more" : "")} - {wins}. Untick those that are old outputs, or add them to the step's \"Mods it replaces\" so every run keeps them off");
+			yield break;
+		}
+		foreach (var (mod, file) in rivals) {
+			yield return new Issue(a_step, false, $"\"{mod}\" also holds {file}, which {StepCatalog.Name(a_step)} makes - {wins}. Untick it, or add it to the step's \"Mods it replaces\" so every run keeps it off");
 		}
 	}
 }
@@ -314,18 +389,29 @@ public static class ToolVersions
 
 	public static Dictionary<string, string> Load(Setup a_setup)
 	{
+		try {
+			return Read(a_setup, Files.ReadShared);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// a store that does not read is no store: a notice the check would have added is never what stops a start
+			return [];
+		}
+	}
+
+	static Dictionary<string, string> Read(Setup a_setup, Func<string, byte[]> a_read)
+	{
 		var f = StoreFile(a_setup);
 		try {
-			return File.Exists(f) ? System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(Files.ReadShared(f)) ?? [] : [];
-		} catch (Exception e) when (e is System.Text.Json.JsonException or IOException or UnauthorizedAccessException) {
-			// a store that does not read is no store: a notice the check would have added is never what stops a start
+			return File.Exists(f) ? System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(a_read(f)) ?? [] : [];
+		} catch (System.Text.Json.JsonException) {
+			// (a damaged one is made anew)
 			return [];
 		}
 	}
 
 	public static void Remember(Setup a_setup, Mo2Instance a_mo2, IEnumerable<string> a_doneSteps)
 	{
-		var known = Load(a_setup);
+		// (held by another program it is waited for, and then left as it is: written over unread, every other setup's versions were gone)
+		var known = Read(a_setup, Files.ReadPatiently);
 		foreach (var k in a_doneSteps) {
 			var s = new StepSettings(a_setup.StepSettings(k) ?? []);
 			if (ProgramOf(a_mo2, s) is { } exe && File.Exists(exe) && Version(exe) is { Length: > 0 } version) {

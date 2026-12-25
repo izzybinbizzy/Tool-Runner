@@ -2,6 +2,9 @@ using System.Text;
 
 namespace ToolRunner;
 
+// a plugin's file that was read and is not whole (never one that only could not be read just now)
+public sealed class DamagedPluginException(string a_message, Exception? a_inner = null) : IOException(a_message, a_inner);
+
 // Plugin headers: the master list (so switching a mod off never leaves a plugin without its master - a start-up crash) and
 // the master flag (where a new master-flagged plugin goes in the load order).
 public static class Plugins
@@ -67,22 +70,22 @@ public static class Plugins
 		if (got < 4 || Encoding.ASCII.GetString(head, 0, 4) != "TES4") {
 			// (one to three bytes that are how a plugin begins: a plugin cut short, not a file that is none)
 			if (got is > 0 and < 4 && "TES4"u8[..got].SequenceEqual(head.AsSpan(0, got))) {
-				throw new EndOfStreamException($"{name} ends inside its header");
+				throw new DamagedPluginException($"{name} ends inside its header");
 			}
 			return outList;
 		}
 		if (got < 24) {
-			throw new EndOfStreamException($"{name} ends inside its header");
+			throw new DamagedPluginException($"{name} ends inside its header");
 		}
 		var size = BitConverter.ToUInt32(head, 4);
 		if (size > 16 * 1024 * 1024) {
-			throw new IOException($"{name}'s header says it is {size:#,0} bytes long, more than a plugin's header can be");
+			throw new DamagedPluginException($"{name}'s header says it is {size:#,0} bytes long, more than a plugin's header can be");
 		}
 		var data = new byte[size];
 		try {
 			fs.ReadExactly(data);
 		} catch (EndOfStreamException e) {
-			throw new EndOfStreamException($"{name} ends inside its header", e);
+			throw new DamagedPluginException($"{name} ends inside its header", e);
 		}
 		// a field over 65,535 bytes long (the list of overridden records in a big master) has its length in an XXXX field before it
 		uint big = 0;
@@ -92,7 +95,7 @@ public static class Plugins
 			long len = big != 0 ? big : BitConverter.ToUInt16(data, i + 4);
 			big = 0;
 			if (i + 6 + len > data.Length) {
-				throw new IOException($"{name}'s header does not add up (a field of it runs past its end)");
+				throw new DamagedPluginException($"{name}'s header does not add up (a field of it runs past its end)");
 			}
 			if (type == "XXXX" && len == 4) {
 				big = BitConverter.ToUInt32(data, i + 6);
@@ -105,9 +108,30 @@ public static class Plugins
 			i += 6 + (int)len;
 		}
 		if (i != data.Length || big != 0) {
-			throw new IOException($"{name}'s header does not add up (bytes left after its last field)");
+			throw new DamagedPluginException($"{name}'s header does not add up (bytes left after its last field)");
 		}
 		return outList;
+	}
+
+	// What is wrong with a plugin's file, in words; null when nothing is, or when it cannot be told right now (another program holds it).
+	// A power cut or a download that broke off leaves one empty, full of zeros or cut short, and the game is given it all the same
+	public static string? Damage(string a_path)
+	{
+		var name = Path.GetFileName(a_path);
+		try {
+			// (what the header's look keeps says it for nearly every plugin, with no file opened again)
+			if (Masters(a_path).Count > 0 || Header(a_path) is { Begins: true }) {
+				return null;
+			}
+			using var fs = new FileStream(a_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+			Span<byte> head = stackalloc byte[4];
+			var got = fs.ReadAtLeast(head, 4, false);
+			return got == 0 ? $"{name} is empty" : got == 4 && head.SequenceEqual("TES4"u8) ? null : head[..got].ContainsAnyExcept((byte)0) ? $"{name} does not begin as a plugin does" : $"{name} holds zeros where a plugin begins";
+		} catch (DamagedPluginException e) {
+			return e.Message;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return null;
+		}
 	}
 
 	// the record types a plugin holds: the labels of its top-level groups, read off their headers only (the file is not parsed)
@@ -183,32 +207,40 @@ public static class Plugins
 	// A plugin's flags as last read, with the file's time and size then: read again only when the file changed. A run asks
 	// for the master flag of every plugin in the load order after each step (for each placement rule, in both order files) - on
 	// a list of 1,200 plugins that was thousands of files opened every time
-	static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Stamp, long Size, uint Flags)> s_flags = new(StringComparer.OrdinalIgnoreCase);
+	static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Stamp, long Size, (uint Flags, bool Begins) Head)> s_flags = new(StringComparer.OrdinalIgnoreCase);
 
 	// the TES4 record's flags; 0 when the file is not a plugin; null when it cannot be read
-	static uint? HeaderFlags(string a_path)
+	static uint? HeaderFlags(string a_path) => Header(a_path)?.Flags;
+
+	// the same, and whether the file begins as a plugin does
+	static (uint Flags, bool Begins)? Header(string a_path)
 	{
+		(uint, bool)? asRead = null;
 		try {
 			var info = new FileInfo(a_path);
 			if (!info.Exists) {
 				return null;
 			}
 			if (s_flags.TryGetValue(a_path, out var known) && known.Stamp == info.LastWriteTimeUtc && known.Size == info.Length) {
-				return known.Flags;
+				asRead = known.Head;
+				// (one written a moment ago is read again, as for its masters: a flag set in it changes neither its size nor, at once, its time)
+				if (UtcNow() - info.LastWriteTimeUtc >= MastersSettled) {
+					return asRead;
+				}
 			}
 			using var fs = new FileStream(a_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
 			var h = new byte[12];
-			var flags = fs.ReadAtLeast(h, 12, false) == 12 && Encoding.ASCII.GetString(h, 0, 4) == "TES4" ? BitConverter.ToUInt32(h, 8) : 0;
+			var begins = fs.ReadAtLeast(h, 12, false) == 12 && Encoding.ASCII.GetString(h, 0, 4) == "TES4";
+			var head = (begins ? BitConverter.ToUInt32(h, 8) : 0, begins);
 			// (never without end: a load order has a few thousand plugins at most)
 			if (s_flags.Count > 20000) {
 				s_flags.Clear();
 			}
-			s_flags[a_path] = (info.LastWriteTimeUtc, info.Length, flags);
-			return flags;
-		} catch (IOException) {
-			return null;
-		} catch (UnauthorizedAccessException) {
-			return null;
+			s_flags[a_path] = (info.LastWriteTimeUtc, info.Length, head);
+			return head;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// (another program holds it: what was read of it stands, as nothing says it changed)
+			return asRead;
 		}
 	}
 

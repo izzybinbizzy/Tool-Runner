@@ -8,7 +8,8 @@ namespace ToolRunner;
 // read, so the offline tests feed it made-up readings; the probes that read this PC are properties a test can replace.
 public static partial class SystemChecks
 {
-	public static List<Issue> Run(Mo2Instance a_mo2, Profile a_profile, IEnumerable<(string What, string Dir)> a_folders)
+	// a_rebuilt: the output mods this run builds again
+	public static List<Issue> Run(Mo2Instance a_mo2, Profile a_profile, IEnumerable<(string What, string Dir)> a_folders, IReadOnlyCollection<string>? a_rebuilt = null)
 	{
 		var folders = a_folders.ToList();
 		var outList = new List<Issue>();
@@ -26,7 +27,11 @@ public static partial class SystemChecks
 		Guard("how Mod Organizer runs", () => self ? Admin(true, false, false) : Admin(false, Mo2Unreadable(a_mo2), false));
 		Guard("whether Mod Organizer is set to run as administrator", () => self ? [] : Admin(false, false, AdminFlagged(a_mo2.Exe)));
 		Guard("for another Mod Organizer", () => OtherMo2(Mo2Paths(), a_mo2.Exe));
-		Guard("the plugin limit", () => PluginLimit(CountPlugins(a_profile)));
+		Guard("whether Mod Organizer has questions of its own first", () => FirstQuestions(a_mo2, Mo2Version(a_mo2.Exe), Mo2HidesReminder(), Mo2Paths()));
+		// (where each plugin lies takes a look into every mod's folder: once for both)
+		Dictionary<string, string>? paths = null;
+		Guard("the plugin limit", () => PluginLimit(CountPlugins(a_profile, paths ??= a_profile.PluginPaths())));
+		Guard("the plugins' files", () => DamagedPlugins(a_profile, a_rebuilt ?? [], paths ??= a_profile.PluginPaths()));
 		Guard("the output plugins' places", () => PluginPlaces.Check(a_profile.ActivePlugins()));
 		Guard("whether Windows waits to restart", () => Power(RestartPending(), null));
 		Guard("the battery", () => Power(false, Battery()));
@@ -37,6 +42,31 @@ public static partial class SystemChecks
 		Guard("for folders that cause trouble", () => TroubleFolders(ReadTrouble(folders, notes)).ToList());
 		outList.AddRange(notes);
 		return outList;
+	}
+
+	// ---- Mod Organizer's own first questions: at an instance's first start (its game's wiki, the categories), and at the first start
+	// of 2.5 or newer on an older instance (the categories again). They hold it before it takes any request, and each is the
+	// player's to answer: known from its ini before a run, not five minutes into one (its source, 2.5.2: MainWindow::showEvent)
+	public static Func<string, Version?> Mo2Version { get; set; } = a_exe => {
+		var v = System.Diagnostics.FileVersionInfo.GetVersionInfo(a_exe);
+		return v.FileMajorPart == 0 ? null : new Version(v.FileMajorPart, v.FileMinorPart, v.FileBuildPart);
+	};
+
+	// "Don't show this again" of the second one
+	public static Func<bool> Mo2HidesReminder { get; set; } = () =>
+		Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Mod Organizer Team\Mod Organizer", "HideCategoryReminder", null) is string s && s.Equals("true", StringComparison.OrdinalIgnoreCase);
+
+	public static IEnumerable<Issue> FirstQuestions(Mo2Instance a_mo2, Version? a_exe, bool a_hidden, IReadOnlyList<string> a_open)
+	{
+		// (one that is open may have asked already: what it was told is in its ini once it closes)
+		if (a_open.Any(p => Files.SamePlace(p, a_mo2.Exe))) {
+			yield break;
+		}
+		if (a_mo2.NeverOpened) {
+			yield return new Issue("", true, "Mod Organizer has not been opened with this instance yet and asks its first questions when it is - open it once, answer them, close it");
+		} else if (a_exe >= new Version(2, 5) && !a_hidden && (!Version.TryParse(a_mo2.LastOpenedWith, out var last) || last < new Version(2, 5))) {
+			yield return new Issue("", true, "Mod Organizer has not been opened with this instance since its update to 2.5 or newer and asks about the categories when it is - open it once, answer that, close it");
+		}
 	}
 
 	// ---- the PC's memory: the LOD tools are the usual "out of memory" (dyndolod.info/FAQ), so a
@@ -66,7 +96,8 @@ public static partial class SystemChecks
 	const long SteamPaused = 0x200;
 	const long SteamWorking = 0x100 | 0x800 | 0x1000 | 0x10000 | 0x20000 | 0x40000 | 0x80000 | 0x100000 | 0x200000 | 0x400000 | 0x800000;
 
-	public static Func<bool> SteamRunning { get; set; } = () => Procs.Running("steam.exe");
+	// (Linux: its own Steam is asked for; the steam.exe Proton puts up is there whether Steam is or not)
+	public static Func<bool> SteamRunning { get; set; } = () => (Wine.Here ? Wine.SteamUp() : null) ?? Procs.Running("steam.exe");
 
 	public static IEnumerable<Issue> SteamUpdate(string a_gameDir, bool a_steamRunning)
 	{
@@ -113,16 +144,20 @@ public static partial class SystemChecks
 	}
 
 	// ---- administrator on one side only
-	public static Func<bool> SelfAdmin { get; set; } = () => Environment.IsPrivilegedProcess;
+	// (under Wine every program counts as one, and it means nothing there)
+	public static Func<bool> SelfAdmin { get; set; } = () => !Wine.Here && Environment.IsPrivilegedProcess;
 
 	// a Mod Organizer that runs but whose program path this process cannot read (started as administrator, or by another user):
 	// the runner can neither tell it from its own nor close it, so it stops the run like one of its own run as administrator
-	public static Func<Mo2Instance, bool> Mo2Unreadable { get; set; } = a_mo2 => new Mo2Control(a_mo2, "", RunLog.Null).Unreadable().Count > 0;
+	public static Func<Mo2Instance, bool> Mo2Unreadable { get; set; } = a_mo2 => new Mo2Control(a_mo2, "", RunLog.Null).StaysUnreadable().Count > 0;
 
 	public const string UnreadableText = "a Mod Organizer runs that this program cannot read";
 
-	// Windows' "Run this program as an administrator" box, for this user or every user
+	// Windows' "Run this program as an administrator" box, for this user or every user (it changes nothing under Wine)
 	public static Func<string, bool> AdminFlagged { get; set; } = a_exe => {
+		if (Wine.Here) {
+			return false;
+		}
 		const string key = @"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers";
 		foreach (var root in new[] { Registry.CurrentUser, Registry.LocalMachine }) {
 			using var k = root.OpenSubKey(key);
@@ -165,7 +200,7 @@ public static partial class SystemChecks
 	public static IEnumerable<Issue> OtherMo2(IEnumerable<string> a_running, string a_ours)
 	{
 		var ours = Path.GetFullPath(a_ours);
-		var others = a_running.Select(Path.GetFullPath).Where(e => !e.Equals(ours, StringComparison.OrdinalIgnoreCase))
+		var others = a_running.Select(Path.GetFullPath).Where(e => !Files.SamePlace(e, ours))
 			.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 		if (others.Count > 0) {
 			// a second ModOrganizer.exe hands its request to the copy already open, so a tool could start in the wrong install
@@ -183,9 +218,9 @@ public static partial class SystemChecks
 	// Unreadable: plugins whose header could not be read - neither kind can be said for them
 	public sealed record PluginCount(int Full, int Light, int Unreadable = 0);
 
-	public static PluginCount CountPlugins(Profile a_profile)
+	public static PluginCount CountPlugins(Profile a_profile, Dictionary<string, string>? a_paths = null)
 	{
-		var paths = a_profile.PluginPaths();
+		var paths = a_paths ?? a_profile.PluginPaths();
 		var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 		names.UnionWith(Implicit.Where(paths.ContainsKey));
 		// Creation Club content: every plugin Skyrim.ccc names that is there loads as well
@@ -234,6 +269,22 @@ public static partial class SystemChecks
 		}
 	}
 
+	// ---- switched-on plugins whose file is not whole: told, never a reason to stop (one that names its masters wrong stops a run on its own,
+	// where what goes off with an output is worked out). An output this run builds again is not looked at
+	public static IEnumerable<Issue> DamagedPlugins(Profile a_profile, IReadOnlyCollection<string> a_rebuilt, Dictionary<string, string>? a_paths = null)
+	{
+		var paths = a_paths ?? a_profile.PluginPaths();
+		var anew = a_rebuilt.Select(a_profile.Mo2.ModDir).ToList();
+		var bad = a_profile.ActivePlugins().Distinct(StringComparer.OrdinalIgnoreCase).Where(paths.ContainsKey).Select(p => paths[p])
+			.Select(p => (Path: p, Why: Plugins.Damage(p))).Where(p => p.Why != null && !anew.Any(d => Files.IsUnder(p.Path, d))).ToList();
+		if (bad.Count > 0) {
+			// (the mod a file is in, by its folder's name; one of the game's own Data folder has "Data" there)
+			yield return new Issue("", false, $"{bad.Count} switched-on plugin(s) are damaged, as a power cut or a download that broke off leaves a file: " +
+				string.Join("; ", bad.Take(5).Select(b => $"{b.Why} (in \"{Path.GetFileName(Path.GetDirectoryName(b.Path))}\")")) + (bad.Count > 5 ? $"; and {bad.Count - 5} more" : "") +
+				" - the game or a tool can stop on them: install those mods again");
+		}
+	}
+
 	// ---- a restart Windows waits for, the battery (sleep is held off for the whole run: Native.KeepAwake)
 	public static Func<bool> RestartPending { get; set; } = () => {
 		using var a = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending");
@@ -273,7 +324,10 @@ public static partial class SystemChecks
 	// Windows' controlled folder access. Every folder the run reads or writes is looked at; one cause is told once.
 	public static Func<string> Documents { get; set; } = () => Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
 
-	public static Func<List<string>> ProgramFolders { get; set; } = () =>
+	public static Func<List<string>> ProgramFolders { get; set; } = GuardedFolders;
+
+	// (Linux: nothing guards the folder of that name)
+	public static List<string> GuardedFolders() => Wine.Here ? [] :
 		new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 }.Select(Environment.GetFolderPath).Where(d => d != "").Distinct().ToList();
 
 	// the folders cloud apps keep in step with the internet: OneDrive's own variables, Dropbox's folder as its info.json names it,
@@ -343,6 +397,8 @@ public static partial class SystemChecks
 	// is a volume named by its id (\\?\Volume{...}\)
 	public static Func<string, bool> IsNetwork { get; set; } = IsNetworkPath;
 
+	public static Func<IReadOnlyList<string>, List<string>> LinuxFileSystems { get; set; } = Wine.FileSystems;
+
 	public static bool IsNetworkPath(string a_dir)
 	{
 		if (a_dir.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase) || a_dir.StartsWith(@"\\.\UNC\", StringComparison.OrdinalIgnoreCase)) {
@@ -382,6 +438,10 @@ public static partial class SystemChecks
 			}
 		}
 		var net = places.Where(p => Safe($"whether {p.Dir} is on a network drive", () => IsNetwork(p.Dir), false)).Select(p => p.Dir).ToHashSet(StringComparer.OrdinalIgnoreCase);
+		if (Wine.Here) {
+			net.UnionWith(Safe("which folders are on a network drive", () => LinuxFileSystems([.. places.Select(p => p.Dir)]).Select((fs, i) => (Fs: fs, places[i].Dir)).Where(f => Wine.IsNetworkFs(f.Fs))
+				.Select(f => f.Dir).ToList(), []));
+		}
 		return new TroubleInput(places, Safe("where Documents is", Documents, ""), Safe("where Program Files is", ProgramFolders, []),
 			Safe("the cloud folders", CloudFolders, []), Safe("Windows' controlled folder access", ControlledFolderAccess, false), net.Contains);
 	}

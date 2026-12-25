@@ -40,13 +40,13 @@
       "value": "#5C5C5C"
     },
     "Good": {
-      "value": "#1B7A3E"
+      "value": "#1B783D"
     },
     "Warn": {
       "value": "#855300"
     },
     "Bad": {
-      "value": "#B8322A"
+      "value": "#A92E27"
     },
     "OnAccent": {
       "value": "#FFFFFF"

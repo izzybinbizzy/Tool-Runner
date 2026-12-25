@@ -3,7 +3,7 @@ namespace ToolRunner;
 // The first-start helper. Which of the tools a setup can run are in Mod Organizer's Executables list, which sit on the
 // PC without being listed, and which are missing, with where to get each and where to put it; the ones found are added to the list for the
 // player, with Mod Organizer closed (it writes its ini when it closes, over anything written meanwhile). A step exists only for a tool the
-// list holds, so this comes before a setup is made. FasterNGIO is left out: it is found in the mods without a list entry.
+// list holds, so this comes before a setup is made. FasterNGIO and EasyLod are left out: they are found without a list entry.
 public static class ToolFinder
 {
 	public sealed record Tool(string Step, string Name, IReadOnlyList<string> Binaries, string Arguments, string Page, string Where);
@@ -63,11 +63,11 @@ public static class ToolFinder
 	static Dictionary<string, string> OnDisk(IEnumerable<string> a_places)
 	{
 		var want = Tools.SelectMany(t => t.Binaries).ToHashSet(StringComparer.OrdinalIgnoreCase);
-		var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = LookDeep, IgnoreInaccessible = true };
+
 		var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 		foreach (var place in a_places.Where(Directory.Exists)) {
 			try {
-				foreach (var f in Directory.EnumerateFiles(place, "*.exe", options).Where(f => want.Contains(Path.GetFileName(f)))) {
+				foreach (var f in Files.Named(place, want, LookDeep, true)) {
 					var name = Path.GetFileName(f);
 					if (!found.TryGetValue(name, out var had) || File.GetLastWriteTimeUtc(f) > File.GetLastWriteTimeUtc(had)) {
 						found[name] = f;
@@ -179,7 +179,7 @@ public static class ToolFinder
 			using (p) {
 				return Procs.ExePath(p);
 			}
-		}).ToList().Any(p => p == null || Files.SamePath(p, a_mo2.Exe));
+		}).ToList().Any(p => p == null || Files.SamePlace(p, a_mo2.Exe));
 		if (running) {
 			throw new Mo2BusyException("close Mod Organizer first - it writes this list when it closes (one started as administrator counts too, its path cannot be read)");
 		}
