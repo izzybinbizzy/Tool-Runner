@@ -61,6 +61,9 @@ public static partial class Program
 		if (Path.GetFileName(Environment.ProcessPath) == "Nemesis Unlimited Behavior Engine.exe") {
 			return FakeNemesis();
 		}
+		if (Path.GetFileName(Environment.ProcessPath) == "SkyrimSE.exe") {
+			return StandInGame();
+		}
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "LivePatcher") {
 			return LivePatcher(a_args);
 		}
