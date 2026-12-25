@@ -615,7 +615,7 @@ public static partial class Program
 				f.WriteSetup(("texgen", new JsonObject()));
 				File.WriteAllText(answers, "");
 				var what = $"{kind}: \"{words}\"";
-				using var mo2 = Process.Start(new ProcessStartInfo(f.Exe) { UseShellExecute = false, WorkingDirectory = f.Instance })!;
+				using var mo2 = Process.Start(new ProcessStartInfo(f.Exe) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = f.Instance })!;
 				try {
 					var up = Stopwatch.StartNew();
 					while (Native.TopWindowsOf([mo2.Id]).Count == 0 && up.Elapsed < TimeSpan.FromSeconds(30)) {

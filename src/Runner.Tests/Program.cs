@@ -158,6 +158,8 @@ public static partial class Program
 		Runner.LockScope = Environment.GetEnvironmentVariable("ToolRunnerLockScope") ?? " tests " + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
 		Mo2Control.GameProbe = () => [];
 		Mo2Control.CurrentInstance = () => "";
+		// (a program with a console of its own would show it on the screen in use)
+		Mo2Control.StartInstead = StartUnseen;
 		// nor this PC's own state: its Mod Organizer, an update waiting, its battery, how it was started
 		SystemChecks.SelfAdmin = () => false;
 		SystemChecks.Mo2Unreadable = _ => false;
@@ -253,6 +255,15 @@ public static partial class Program
 		}
 	}
 
+	// a program started on the desktop the tests are on, with no console
+	static int StartUnseen(string a_commandLine, string a_cwd)
+	{
+		var end = a_commandLine.StartsWith('"') ? a_commandLine.IndexOf('"', 1) + 1 : a_commandLine.IndexOf(' ', StringComparison.Ordinal);
+		var program = end > 0 ? a_commandLine[..end] : a_commandLine;
+		using var p = Process.Start(new ProcessStartInfo(program.Trim('"'), a_commandLine[program.Length..].Trim()) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = a_cwd })!;
+		return p.Id;
+	}
+
 	// a test that cannot run beside what is open on this PC: said so, never counted as passed
 	sealed class NotNowException(string a_message) : Exception(a_message);
 
@@ -261,7 +272,8 @@ public static partial class Program
 	{
 		foreach (var p in Procs.ByImage(a_image)) {
 			using (p) {
-				if (Procs.PathOf(p.Id) is { } at && Files.IsUnder(at, a_folder)) {
+				// (Windows names a program by where it really is, whatever link the folder was reached by)
+				if (Procs.PathOf(p.Id) is { } at && (Files.IsUnder(at, a_folder) || (Files.FinalPath(a_folder) is { } real && Files.IsUnder(at, real)))) {
 					p.Kill();
 					p.WaitForExit(5000);
 				}

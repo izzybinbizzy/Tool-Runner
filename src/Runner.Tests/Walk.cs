@@ -1175,7 +1175,7 @@ public static partial class Program
 		(int Exit, double Seconds) Again(string a_profile)
 		{
 			var sw = System.Diagnostics.Stopwatch.StartNew();
-			using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, ["--for-profile", a_profile, "--mo2", f.Exe, "--base", f.Instance]) { UseShellExecute = false })!;
+			using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, ["--for-profile", a_profile, "--mo2", f.Exe, "--base", f.Instance]) { UseShellExecute = false, CreateNoWindow = true })!;
 			if (!p.WaitForExit(30_000)) {
 				p.Kill();
 				return (-99, 30);

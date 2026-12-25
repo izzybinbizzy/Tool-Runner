@@ -33,7 +33,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	public static string NotStarted(string a_commandLine) =>
 		a_commandLine.Contains(@"\ModOrganizer.exe", StringComparison.OrdinalIgnoreCase) ? "Windows could not start Mod Organizer: " + a_commandLine : "Windows could not start " + a_commandLine;
 
-	public static int StartDetached(string a_commandLine, string a_cwd) => StartDetached(a_commandLine, a_cwd, ShowNoActivate);
+	public static int StartDetached(string a_commandLine, string a_cwd) => StartInstead?.Invoke(a_commandLine, a_cwd) ?? StartDetached(a_commandLine, a_cwd, ShowNoActivate);
+
+	// (the offline tests: what the service starts shows on the screen in use, also when they run on another desktop)
+	public static Func<string, string, int>? StartInstead { get; set; }
 
 	// Windows' SW_SHOWNOACTIVATE: the window shows, but never takes the front from what the player is doing
 	const int ShowNoActivate = 4;

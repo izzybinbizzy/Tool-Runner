@@ -2215,7 +2215,7 @@ public static partial class Program
 		var told = Bare(Mo2Control.Told("Профиль Müller – 日"));
 		var asked = true;
 		try {
-			_ = Mo2Control.StartDetached($"{Mo2Control.Quote(Path.Combine(Environment.SystemDirectory, "cmd.exe"))} /d /u /c echo {told}> {Mo2Control.Quote(back)}", f.Root);
+			_ = Mo2Control.StartDetached($"{Mo2Control.Quote(Path.Combine(Environment.SystemDirectory, "cmd.exe"))} /d /u /c echo {told}> {Mo2Control.Quote(back)}", f.Root, 0);
 		} catch (Exception e) when (e is InvalidOperationException or StepFailedException) {
 			Console.WriteLine($"      (that service does not start a program here: {e.Message.Split('(')[0].Trim()} ...)");
 			asked = false;

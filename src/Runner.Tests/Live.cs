@@ -265,7 +265,7 @@ public static partial class Program
 			void Plugin() => File.WriteAllText(Path.Combine(instance, "plugin_loadcheck.tmp"), "basic_games\ninstaller_omod\n");
 			// a start that was cut off among the plugins: the question as it is, then a close that has to get past it
 			Plugin();
-			using (var p = Process.Start(new ProcessStartInfo(exePath, "-p Live") { UseShellExecute = false, WorkingDirectory = home })!) {
+			using (var p = Process.Start(new ProcessStartInfo(exePath, "-p Live") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = home })!) {
 				Uia.Box? asks = null;
 				Soon(() => (asks = Uia.Boxes([p.Id]).FirstOrDefault(b => b.Mo2Question)) != null ? "" : null, "its question about the plugin", 60);
 				Console.WriteLine($"it asks: {asks!.Asked} | {string.Join(" | ", asks.Answers.Select(Uia.Name))} | {Uia.AutomationId(asks.Element)}");
@@ -407,7 +407,7 @@ public static partial class Program
 				foreach (var h in Process.GetProcessesByName("nxmhandler")) {
 					h.Kill();
 				}
-				var p = Process.Start(new ProcessStartInfo(exePath, "-p Live") { UseShellExecute = false, WorkingDirectory = home })!;
+				var p = Process.Start(new ProcessStartInfo(exePath, "-p Live") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = home })!;
 				nint found = 0;
 				for (var sw = Stopwatch.StartNew(); found == 0 && sw.Elapsed < TimeSpan.FromSeconds(60);) {
 					Thread.Sleep(3);
@@ -715,7 +715,7 @@ public static partial class Program
 				if (given) {
 					File.WriteAllText(pipeline, SynthesisStep.WithDataFolder(File.ReadAllText(pipeline), data));
 				}
-				using var alone = Process.Start(new ProcessStartInfo(Path.Combine(home, "Synthesis.exe")) { UseShellExecute = false, WorkingDirectory = home })!;
+				using var alone = Process.Start(new ProcessStartInfo(Path.Combine(home, "Synthesis.exe")) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = home })!;
 				alone.WaitForExit(40_000);
 				var words = Uia.WaitWindow(() => [alone.Id], t => t.Contains("Synthesis", StringComparison.Ordinal), TimeSpan.FromSeconds(5), default) is { } shown ? Uia.TextOf(shown, 600) : "";
 				Procs.End(alone);
@@ -865,7 +865,7 @@ public static partial class Program
 				""");
 			var file = Mo2Instance.Load(exePath, instance);
 			var busy = Mo2Control.BusyWait;
-			using var p = Process.Start(new ProcessStartInfo(exePath, "-p Live") { UseShellExecute = false, WorkingDirectory = home })!;
+			using var p = Process.Start(new ProcessStartInfo(exePath, "-p Live") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = home })!;
 			try {
 				long Length() => Directory.Exists(file.DownloadsDir) ? Directory.GetFiles(file.DownloadsDir, "Big Mod*").Where(x => !x.EndsWith(".meta", StringComparison.OrdinalIgnoreCase)).Select(x => new FileInfo(x).Length).DefaultIfEmpty(0).Max() : 0;
 				Soon(() => Length() > 0 ? "" : null, "the download under way", 90);

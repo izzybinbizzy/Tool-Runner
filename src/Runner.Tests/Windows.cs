@@ -164,7 +164,7 @@ public static partial class Program
 		}
 	}
 
-	static Process ShowWindow(string a_kind) => Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { "-window", a_kind }, UseShellExecute = false })!;
+	static Process ShowWindow(string a_kind) => Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { "-window", a_kind }, UseShellExecute = false, CreateNoWindow = true })!;
 
 	static T Soon<T>(Func<T?> a_look, string a_what, int a_seconds = 30) where T : class
 	{
@@ -426,9 +426,10 @@ public static partial class Program
 				const string given = "--arguments=";
 				var at = cmd.IndexOf(given, StringComparison.Ordinal);
 				var args = at < 0 ? "" : cmd[(at + given.Length)..].Trim('"').Replace("\\\"", "\"", StringComparison.Ordinal);
-				// (Wine's "start" is a program of its own, which is gone before the tool's parent is asked for)
+				// (Wine's "start" is a program of its own, which is gone before the tool's parent is asked for. "/b": without it the tool gets a
+				// console of its own, and Windows Terminal opens that on the screen in use, whatever desktop the tests are on)
 				_mo2!.StandardInput.WriteLine($"cd /d \"{StartIn ?? Folder}\"");
-				_mo2!.StandardInput.WriteLine($"{(OnWine() ? "" : "start \"\" ")}\"{Exe}\" {args}");
+				_mo2!.StandardInput.WriteLine($"{(OnWine() ? "" : "start \"\" /b ")}\"{Exe}\" {args}");
 				return _mo2.Id;
 		});
 
@@ -436,6 +437,8 @@ public static partial class Program
 		{
 			if (_mo2 is { HasExited: false }) {
 				_mo2.Kill();
+				// (gone, it starts no tool any more behind the look for one)
+				_mo2.WaitForExit(5000);
 			}
 			EndFrom(_image, Folder);
 		}
@@ -816,7 +819,7 @@ public static partial class Program
 	// a list whose picture is behind it, and which loses a press, ends with the rows asked for all the same
 	static void T_ATickListThatShowsItsTicksLateIsSet()
 	{
-		using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { "-window", "late ticks" }, UseShellExecute = false, RedirectStandardOutput = true })!;
+		using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { "-window", "late ticks" }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
 		try {
 			var list = nint.Parse(Soon(() => Native.TopWindowsOf([p.Id]).SelectMany(Native.ChildWindows).Where(h => Native.ClassName(h).Contains("LISTBOX", StringComparison.OrdinalIgnoreCase))
 				.Select(h => h.ToString(System.Globalization.CultureInfo.InvariantCulture)).FirstOrDefault(), "the list"), System.Globalization.CultureInfo.InvariantCulture);
@@ -844,7 +847,7 @@ public static partial class Program
 	static void T_ATickListThatShowsNothingYetIsWaitedFor()
 	{
 		foreach (var kind in new[] { "nothing yet", "nothing ever" }) {
-			using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { "-window", kind }, UseShellExecute = false, RedirectStandardOutput = true })!;
+			using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { "-window", kind }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
 			try {
 				var list = nint.Parse(Soon(() => Native.TopWindowsOf([p.Id]).SelectMany(Native.ChildWindows).Where(h => Native.ClassName(h).Contains("LISTBOX", StringComparison.OrdinalIgnoreCase))
 					.Select(h => h.ToString(System.Globalization.CultureInfo.InvariantCulture)).FirstOrDefault(), "the list"), System.Globalization.CultureInfo.InvariantCulture);
@@ -879,7 +882,7 @@ public static partial class Program
 	// white - is read row by row, scrolled, and set to the rows asked for
 	static void T_ARealTickListIsReadAndSet()
 	{
-		using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { "-window", "ticks" }, UseShellExecute = false, RedirectStandardOutput = true })!;
+		using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { "-window", "ticks" }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
 		try {
 			var list = nint.Parse(Soon(() => Native.TopWindowsOf([p.Id]).SelectMany(Native.ChildWindows).Where(h => Native.ClassName(h).Contains("LISTBOX", StringComparison.OrdinalIgnoreCase))
 				.Select(h => h.ToString(System.Globalization.CultureInfo.InvariantCulture)).FirstOrDefault(), "the list"), System.Globalization.CultureInfo.InvariantCulture);
