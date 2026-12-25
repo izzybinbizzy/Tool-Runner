@@ -59,6 +59,7 @@ public static class Companion
 		var id = a_id ?? Guid.NewGuid().ToString("N");
 		var ask = Path.Combine(folder, $"ask {id}.txt");
 		var done = Path.Combine(folder, $"done {id}.txt");
+		ClearOld(folder);
 		Files.WriteAtomic(ask, $"{a_what}\n{a_mo2.BaseDir}\n{a_profile}");
 		try {
 			var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -66,7 +67,7 @@ public static class Companion
 				if (File.Exists(done)) {
 					try {
 						return File.ReadAllText(done).Trim();
-					} catch (IOException) {
+					} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 						// (written by a rename: there and whole, or not there yet)
 					}
 				}
@@ -100,6 +101,21 @@ public static class Companion
 		}
 	}
 
+	// answers nobody came for (their run was cut off, or had given up waiting): no question is that old, so they are nobody's
+	static readonly TimeSpan Forgotten = TimeSpan.FromMinutes(15);
+
+	static void ClearOld(string a_folder)
+	{
+		try {
+			foreach (var f in Directory.Exists(a_folder) ? Directory.GetFiles(a_folder, "done *.txt") : []) {
+				if (DateTime.UtcNow - File.GetLastWriteTimeUtc(f) > Forgotten) {
+					Files.TryDelete(f);
+				}
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+		}
+	}
+
 	// how long a question the plugin took is waited for after a Stop (it answers within its next look, about a second)
 	static readonly TimeSpan LateAnswer = TimeSpan.FromSeconds(5);
 
@@ -118,7 +134,9 @@ public static class Companion
 				return true;
 			} catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) {
 				return false;
-			} catch (IOException) {
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				// (Windows says "access denied" of one the plugin has just deleted while a virus scanner still holds it: let through,
+				// a Stop read as if the plugin had never taken the question, and a mod it switched stayed on with nobody told)
 				Thread.Sleep(50);
 			}
 		}
@@ -133,7 +151,7 @@ public static class Companion
 			if (File.Exists(a_done)) {
 				try {
 					return File.ReadAllText(a_done).Trim();
-				} catch (IOException) {
+				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 					// (written by a rename: there and whole, or not there yet)
 				}
 			}

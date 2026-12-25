@@ -65,7 +65,7 @@ public sealed class BoxWatch : IDisposable
 	public string? GameSaidWithin(TimeSpan a_span, DateTime? a_now = null)
 	{
 		lock (_saidGate) {
-			return _gameSaid is { } said && (a_now ?? DateTime.UtcNow) - said.At <= a_span ? said.Text : null;
+			return _gameSaid is { } said && (a_now ?? AwakeClock.Time) - said.At <= a_span ? said.Text : null;
 		}
 	}
 
@@ -92,7 +92,7 @@ public sealed class BoxWatch : IDisposable
 	{
 		while (!Gone) {
 			try {
-				LookOnce(DateTime.UtcNow);
+				LookOnce(AwakeClock.Time);
 			} catch (OutOfMemoryException) {
 				// no memory for this look (nor for a line about it): it is made again at the next beat. Left to leave this thread
 				// it would end the whole program, and a run that ends that way never puts the profile back

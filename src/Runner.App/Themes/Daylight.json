@@ -25,7 +25,7 @@
       "value": "#C9D3E0"
     },
     "Accent": {
-      "value": "#1F6FD1"
+      "value": "#1B67C5"
     },
     "AccentLight": {
       "value": "#0E4FA0"
@@ -46,7 +46,7 @@
       "value": "#8F5A00"
     },
     "Bad": {
-      "value": "#C2362B"
+      "value": "#BE352A"
     },
     "OnAccent": {
       "value": "#FFFFFF"
@@ -82,13 +82,14 @@
     "Light3": "#7EB0EC",
     "Light2": "#5B9AE7",
     "Light1": "#3784E1",
-    "Base": "#1F6FD1",
+    "Base": "#1B67C5",
     "Dark1": "#1A5CAD",
     "Dark2": "#14498A",
     "Dark3": "#0F3666"
   },
   "shape": {
     "CardCorner": 14,
+    "StepCorner": 9,
     "ButtonCorner": 12,
     "CheckBoxCorner": 5,
     "GuidedBoxCorner": 12,

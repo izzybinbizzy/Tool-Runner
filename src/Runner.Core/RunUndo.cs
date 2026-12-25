@@ -17,6 +17,17 @@ public static class RunUndo
 
 	static long Mb(long a_bytes) => a_bytes / 1048576;
 
+	// Whether a file is worth packing, by its first block. What is packed already (an archive, many textures) came out of the fastest level
+	// 5.5 % bigger than it went in, and twenty times slower than laid in as it is (measured, .NET 10)
+	static bool Shrinks(ReadOnlySpan<byte> a_start)
+	{
+		using var packed = new MemoryStream();
+		using (var z = new DeflateStream(packed, CompressionLevel.Fastest, true)) {
+			z.Write(a_start);
+		}
+		return packed.Length < a_start.Length;
+	}
+
 	// The old outputs into one zip. A zip that does not read back whole, or any failure, keeps the folder and says so - packing only
 	// saves room, it never loses a backup or fails a run. It can take minutes (a terrain LOD and a DynDOLOD output are tens of
 	// gigabytes), so it says what it is doing through a_doing and a Stop ends it at once, between two blocks of one file: the
@@ -39,9 +50,11 @@ public static class RunUndo
 			Files.Delete(part);
 			want = Sizes(dir);
 			var bytes = want.Values.Sum();
-			// the zip stands beside the folder until it has been read back: without that much room it is not begun
-			if (InGame.FreeBytes(a_backup) < bytes) {
-				a_log.Warn($"the old outputs stay unpacked in this run's backup: packing them needs {Mb(bytes)} MB free on that drive for a moment");
+			// The zip stands beside the folder until it has been read back: without that much room it is not begun (and a sixteenth more: a
+			// file that shrinks at its start and nowhere after comes out that much bigger)
+			var room = bytes + bytes / 16;
+			if (InGame.FreeBytes(a_backup) < room) {
+				a_log.Warn($"the old outputs stay unpacked in this run's backup: packing them needs {Mb(room)} MB free on that drive for a moment");
 				return;
 			}
 			a_log.Detail($"packing the old outputs in this run's backup: {want.Count} file(s), {Mb(bytes)} MB");
@@ -58,17 +71,19 @@ public static class RunUndo
 				foreach (var name in want.Keys) {
 					a_ct.ThrowIfCancellationRequested();
 					var file = Path.Combine(dir, name);
-					var entry = z.CreateEntry(name, CompressionLevel.Fastest);
+					using var from = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, block.Length, FileOptions.SequentialScan);
+					var n = from.ReadAtLeast(block, block.Length, false);
+					var entry = z.CreateEntry(name, Shrinks(block.AsSpan(0, n)) ? CompressionLevel.Fastest : CompressionLevel.NoCompression);
 					// a time a zip cannot hold (before 1980) is kept as its first one, as .NET's own packing does
 					var written = File.GetLastWriteTime(file);
 					entry.LastWriteTime = written.Year is < 1980 or > 2107 ? new DateTime(1980, 1, 1, 0, 0, 0) : written;
 					// a zip keeps a time to two seconds: the exact one rides in the entry's comment, so an undo brings the file back
 					// with the time it had (a compare after an undo read two mods as a second or two newer)
 					entry.Comment = File.GetLastWriteTimeUtc(file).Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
-					using var from = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, block.Length, FileOptions.SequentialScan);
+					// (and so do the marks Windows keeps with a file: one the player had locked came back open to any tool)
+					entry.ExternalAttributes = (int)(File.GetAttributes(file) & Marks);
 					using var to = entry.Open();
-					int n;
-					while ((n = from.Read(block, 0, block.Length)) > 0) {
+					for (; n > 0; n = from.Read(block, 0, block.Length)) {
 						a_ct.ThrowIfCancellationRequested();
 						to.Write(block, 0, n);
 						done += n;
@@ -136,6 +151,8 @@ public static class RunUndo
 		}
 	}
 
+	const FileAttributes Marks = FileAttributes.ReadOnly | FileAttributes.Hidden;
+
 	// the zip back into its folder, for an undo; nothing outside that folder is ever written
 	public static void Unpack(string a_backup)
 	{
@@ -144,15 +161,27 @@ public static class RunUndo
 			return;
 		}
 		var into = Path.Combine(a_backup, OutputsFolder);
-		ZipFile.ExtractToDirectory(zip, into, true);
+		// (one cut off part way left files there already, some of them marked: they are written over)
+		if (Directory.Exists(into)) {
+			foreach (var f in Files.Under(into).Where(f => (f.Attributes & Marks) != 0)) {
+				f.Attributes &= ~Marks;
+			}
+		}
+		Files.Retry(() => ZipFile.ExtractToDirectory(zip, into, true));
 		// each file's exact time, where its entry carries one (a zip packed before it carries none: its two-second time stays)
 		using (var z = ZipFile.OpenRead(zip)) {
 			var root = Path.GetFullPath(into).TrimEnd('\\') + "\\";
 			foreach (var e in z.Entries.Where(e => !e.FullName.EndsWith('/'))) {
+				var file = Path.GetFullPath(Path.Combine(into, e.FullName));
+				if (!file.StartsWith(root, StringComparison.OrdinalIgnoreCase) || !File.Exists(file)) {
+					continue;
+				}
 				if (long.TryParse(e.Comment, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var ticks) &&
-				    ticks >= DateTime.MinValue.Ticks && ticks <= DateTime.MaxValue.Ticks &&
-				    Path.GetFullPath(Path.Combine(into, e.FullName)) is var file && file.StartsWith(root, StringComparison.OrdinalIgnoreCase) && File.Exists(file)) {
+				    ticks >= DateTime.MinValue.Ticks && ticks <= DateTime.MaxValue.Ticks) {
 					File.SetLastWriteTimeUtc(file, new DateTime(ticks, DateTimeKind.Utc));
+				}
+				if (((FileAttributes)e.ExternalAttributes & Marks) is var marks && marks != 0) {
+					File.SetAttributes(file, File.GetAttributes(file) | marks);
 				}
 			}
 		}
@@ -188,13 +217,14 @@ public static class RunUndo
 	}
 
 	// did this run leave anything an undo would take back? (one that built nothing and put everything back did not)
-	public static bool LeftSomething(Journal a_j) => a_j.OrderChanged || a_j.Built.Count > 0 || a_j.Retire.Count > 0 || a_j.Parked.Any(p => p.Replaced && !p.PutBack);
+	public static bool LeftSomething(Journal a_j) => a_j.OrderChanged || a_j.Built.Count > 0 || a_j.Retire.Count > 0 || a_j.Parked.Any(p => p.Replaced && !p.PutBack) ||
+		a_j.UsedOld.Any(u => u.Done && u.WasOff);
 
 	// a later run still standing that changed what undoing a_j would put back: the same setup's, one that moved the same output or tool
 	// folder, or another's on the same profile or with an output of a_j's - undoing a_j would lay its old lists and outputs over that run
 	static bool InTheWay(Journal a_later, Journal a_j, HashSet<string> a_folders)
 	{
-		if (a_later.Undone || a_later.Started.ToUniversalTime() <= a_j.Started.ToUniversalTime() || (!a_later.Unfinished && !LeftSomething(a_later))) {
+		if (a_later.Undone || !a_later.IsAfter(a_j) || (!a_later.Unfinished && !LeftSomething(a_later))) {
 			return false;
 		}
 		static bool Same(string? a_a, string? a_b) => string.Equals(a_a, a_b, StringComparison.OrdinalIgnoreCase);

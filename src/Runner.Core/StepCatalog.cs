@@ -2,7 +2,7 @@ namespace ToolRunner;
 
 // Every step the runner knows: its key in a setup, its plain name, what it is for, and the researched default order
 // (its sources: dyndolod.info and the Landscape Fixer / PGPatcher authors).
-public sealed record StepInfo(string Key, string Name, string About, bool InGame = false, bool NeedsMo2 = true);
+public sealed record StepInfo(string Key, string Name, string About, bool InGame = false);
 
 public static class StepCatalog
 {
@@ -15,10 +15,11 @@ public static class StepCatalog
 		new("xlodgen", "xLODGen", "Terrain LOD for every worldspace."),
 		new("acmos", "ACMOS Road Generator", "Paints roads into the fresh terrain LOD."),
 		new("grass", "Grass cache", "The grass cache NGIO and DynDOLOD read: made by FasterNGIO in seconds, or by NGIO in the game, as its Mod Organizer button does."),
-		new("treelodgen", "TreeLODGen", "3D tree LOD models for DynDOLOD's ultra tree LOD.", NeedsMo2: false),
+		new("treelodgen", "TreeLODGen", "3D tree LOD models for DynDOLOD's ultra tree LOD."),
 		new("texgen", "TexGen", "Billboards and LOD textures for DynDOLOD."),
 		new("dyndolod", "DynDOLOD", "Object, tree and grass LOD."),
-		new("anvillod", "AnvilLOD", "Object, tree and grass LOD in place of DynDOLOD.", NeedsMo2: false),
+		new("anvillod", "AnvilLOD", "Object, tree and grass LOD in place of DynDOLOD."),
+		new("easylod", "EasyLod", "Object, tree and terrain LOD in place of xLODGen, TexGen and DynDOLOD; only what changed is built again."),
 		new("pandora", "Pandora Behaviour Engine+", "Behaviour files for animation mods."),
 		new("nemesis", "Nemesis", "Behaviour files for animation mods, made by Nemesis in Pandora's place."),
 		new("playsave", "Final save", "The clean save loaded with every new output on, the character taken back to the place noted, DynDOLOD on again, saved.", InGame: true),
@@ -58,6 +59,11 @@ public static class StepCatalog
 		("pgpatcher", "anvillod", "AnvilLOD builds its LOD from the load order, so every other patch comes first"),
 		("grass", "anvillod", "grass LOD needs a current grass cache (dyndolod.info)"),
 		("anvillod", "playsave", "the final save loads every new output"),
+		// EasyLod reads every plugin, mesh and texture of the profile (its source); it builds no grass LOD
+		("synthesis", "easylod", "EasyLod builds its LOD from the load order, so every other patch comes first"),
+		("landscapefixer", "easylod", "EasyLod builds its LOD from the load order, so every other patch comes first"),
+		("pgpatcher", "easylod", "EasyLod builds its LOD from the load order, so every other patch comes first"),
+		("easylod", "playsave", "the final save loads every new output"),
 	];
 
 	// the words of a broken rule as a text with places for its three parts: the window says them in its own language

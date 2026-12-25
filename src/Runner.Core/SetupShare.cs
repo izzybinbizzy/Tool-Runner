@@ -10,8 +10,10 @@ namespace ToolRunner;
 public static partial class SetupShare
 {
 	// a drive path (C:\... or a bare C:), a UNC path (\\server\... or //server/...), a %VARIABLE% path (%ProgramFiles(x86)% too) or a
-	// home path (~\...), anywhere in a value - a web address (https://...) is none
-	[GeneratedRegex(@"(?i)(\b[a-z]:([\\/]|$|\s)|\\\\[^\\\s]+\\|(^|[\s""'=])//[^/\s]+/|%[a-z0-9_()]+%[\\/]|(^|\s|"")~[\\/])")]
+	// home path (~\...), anywhere in a value - a web address (https://...) is none. And what Windows follows without a drive in
+	// front of it: from the drive's root (\Users\..., /Users/...), from the folder a drive stands in (C:tool), and up out of a
+	// folder (..\)
+	[GeneratedRegex(@"(?i)(\b[a-z]:([\\/]|$|\s)|\\\\[^\\\s]+\\|(^|[\s""'=])//[^/\s]+/|%[a-z0-9_()]+%[\\/]|(^|\s|"")~[\\/]|(^|[\s""'=:])\\[^\\\s""]|^\s*/[^/\s]+/|^\s*[a-z]:[^\s]|(^|[\s""'=:\\/])\.\.([\\/]|$))")]
 	private static partial Regex PathLike();
 
 	public static bool HoldsPath(string a_value) => PathLike().IsMatch(a_value);
@@ -40,7 +42,9 @@ public static partial class SetupShare
 			}
 			root.Remove(key);
 		}
+		var before = removed.Count;
 		Scrub(root, "", removed);
+		NameSteps(root, removed, before);
 		// a PGPatcher settings set is a file beside the setup, not in it: the other player makes their own of that name
 		foreach (var set in a_setup.Steps.Where(s => s.Key == "pgpatcher").Select(s => new StepSettings(s.Settings).Str("settings")).OfType<string>()
 			         .Where(s => s.Trim() != "").Distinct(StringComparer.OrdinalIgnoreCase)) {
@@ -92,8 +96,22 @@ public static partial class SetupShare
 	{
 		var removed = new List<string>();
 		Scrub(a_root, "", removed, "the PC it came from");
+		NameSteps(a_root, removed, 0);
 		return removed;
 	}
+
+	// what went from a step's settings, by the step's name: "steps[1].settings.preset" told nobody which tool to look at
+	static void NameSteps(JsonObject a_root, List<string> a_removed, int a_from)
+	{
+		var steps = a_root["steps"] as JsonArray;
+		for (var i = a_from; i < a_removed.Count; ++i) {
+			a_removed[i] = InStep().Replace(a_removed[i], m => int.TryParse(m.Groups[1].Value, InvariantCulture, out var n) && n < steps?.Count && steps[n] is JsonObject step && Setup.Str(step, "step") is { } key
+				? $"({StepCatalog.Name(key)}: " : m.Value);
+		}
+	}
+
+	[GeneratedRegex(@"\(steps\[(\d+)\]\.(?:settings\.)?")]
+	private static partial Regex InStep();
 
 	// every string value that holds a path of this PC is taken out (a list keeps its other items); what went is named
 	static void Scrub(JsonNode a_node, string a_where, List<string> a_removed, string a_whose = "the sharing PC")
@@ -158,7 +176,9 @@ public static partial class SetupShare
 		}
 		var before = pattern[..at].Replace("{profile}", old, StringComparison.OrdinalIgnoreCase);
 		var after = pattern[(at + "{output}".Length)..].Replace("{profile}", old, StringComparison.OrdinalIgnoreCase);
-		string? Named(string a_name) =>
+		// (a name that would have ended in "backup" was given a word after it: SetupMaker.OutputName)
+		string? Named(string a_name) => NamedBare(a_name.EndsWith(SetupMaker.IsAMod, StringComparison.Ordinal) && Setup.NeverAMod(a_name[..^SetupMaker.IsAMod.Length]) ? a_name[..^SetupMaker.IsAMod.Length] : a_name);
+		string? NamedBare(string a_name) =>
 			a_name.Length > before.Length + after.Length && a_name.StartsWith(before, StringComparison.OrdinalIgnoreCase) && a_name.EndsWith(after, StringComparison.OrdinalIgnoreCase)
 				? SetupMaker.OutputName(pattern, a_name[before.Length..^after.Length], a_profile) : null;
 		int In(JsonArray a_list)

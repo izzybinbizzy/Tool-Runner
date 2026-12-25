@@ -36,7 +36,7 @@ public static partial class PluginPlaces
 		void Say(string a_plugin, string a_text)
 		{
 			if (named.Add(a_plugin)) {
-				outList.Add(new Issue("", false, a_text + " - move it there in the plugin order"));
+				outList.Add(new Issue("", false, a_text));
 			}
 		}
 		bool LastOnes(string a_p) => Is(a_p, DynEsp) || Is(a_p, Occlusion);
@@ -44,22 +44,22 @@ public static partial class PluginPlaces
 		var dyn = At(DynEsp);
 		var occ = At(Occlusion);
 		if (dyn >= 0 && occ >= 0 && occ < dyn) {
-			Say(Occlusion, $"{Occlusion} loads before {DynEsp}, and DynDOLOD's help says it goes right after it");
+			Say(Occlusion, $"{Occlusion} loads before {DynEsp}, and DynDOLOD's help says it goes right after it - move {Occlusion} below {DynEsp} in the plugin order");
 		}
 		foreach (var (name, at) in new[] { (DynEsp, dyn), (Occlusion, occ) }.Where(p => p.Item2 >= 0)) {
 			if (a_active.Skip(at + 1).FirstOrDefault(p => !LastOnes(p)) is { } later) {
-				Say(later, $"{later} loads after {name}, and DynDOLOD's help says {name} is among the last plugins");
+				Say(later, $"{later} loads after {name}, and DynDOLOD's help says {name} is among the last plugins - move {later} above {name} in the plugin order");
 			}
 		}
 		for (var i = 0; i < a_active.Count; ++i) {
 			if (PgPlugin().IsMatch(a_active[i]) && a_active.Skip(i + 1).FirstOrDefault(p => !LastOnes(p) && !PgPlugin().IsMatch(p)) is { } later) {
-				Say(later, $"{later} loads after {a_active[i]}, and PGPatcher's guide says it loads last, except for the DynDOLOD and TexGen outputs");
+				Say(later, $"{later} loads after {a_active[i]}, and PGPatcher's guide says it loads last, except for the DynDOLOD and TexGen outputs - move {later} above {a_active[i]} in the plugin order");
 			}
 		}
 		// by its extension: the master flag inside a .esp would mean opening every plugin that loads after it, for a warning
 		var esm = At(DynEsm);
 		if (esm >= 0 && a_active.Skip(esm + 1).FirstOrDefault(p => p.EndsWith(".esm", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".esl", StringComparison.OrdinalIgnoreCase)) is { } master) {
-			Say(master, $"{master} loads after {DynEsm}, and DynDOLOD's help says {DynEsm} is the master with the highest priority");
+			Say(master, $"{master} loads after {DynEsm}, and DynDOLOD's help says {DynEsm} is the master with the highest priority - move {master} above {DynEsm} in the plugin order");
 		}
 		return outList;
 	}

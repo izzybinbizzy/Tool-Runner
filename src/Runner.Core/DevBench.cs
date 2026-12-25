@@ -33,7 +33,18 @@ public sealed class DevBench(string a_baseUrl = DevBench.UsualUrl, string? a_por
 	// (never through a proxy: it is on this PC, and one named in the environment would be asked for "127.0.0.1" of its own)
 	static readonly HttpClient Http = new(new SocketsHttpHandler { UseProxy = false });
 
+	// An answer that does not come in time is a failed call (HttpRequestException, as a refused connection is), never .NET's own
+	// "cancelled": a run reads that one as the player's Stop, and said "stopped on request" of a game that had hung
 	public JsonObject Call(string a_tool, object a_args, int a_timeoutSeconds = 15)
+	{
+		try {
+			return Ask(a_tool, a_args, a_timeoutSeconds);
+		} catch (OperationCanceledException e) {
+			throw new HttpRequestException($"DevBench did not answer \"{a_tool}\" within {a_timeoutSeconds} second(s)", e);
+		}
+	}
+
+	JsonObject Ask(string a_tool, object a_args, int a_timeoutSeconds)
 	{
 		using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(a_timeoutSeconds));
 		// (with its length said, and in one piece: left to itself, .NET sends JSON in chunks of no known size, which not every
@@ -45,7 +56,8 @@ public sealed class DevBench(string a_baseUrl = DevBench.UsualUrl, string? a_por
 			// (its own words say what it refused; the number alone said nothing)
 			throw new HttpRequestException($"DevBench refused \"{a_tool}\": {Refusal(resp.Content.ReadAsStringAsync(cts.Token).GetAwaiter().GetResult(), (int)resp.StatusCode)}", null, resp.StatusCode);
 		}
-		var node = JsonNode.Parse(resp.Content.ReadAsStringAsync(cts.Token).GetAwaiter().GetResult(), documentOptions: JsonRead.Plain) as JsonObject ?? [];
+		using var body = resp.Content.ReadAsStream(cts.Token);
+		var node = JsonNode.Parse(body, documentOptions: JsonRead.Plain) as JsonObject ?? [];
 		return node["result"] as JsonObject ?? node;
 	}
 

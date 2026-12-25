@@ -104,6 +104,9 @@ public partial class MainWindow
 		string offered;
 		try {
 			offered = await Task.Run(() => SetupFiles.FreeCopyName(item.File));
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) {
+			_vm.Say("The copy could not be made: " + e.Message, "bad");
+			return;
 		} finally {
 			_copying = false;
 		}
@@ -294,6 +297,8 @@ public partial class MainWindow
 			Converter = new JoinNonEmpty(), Bindings = {
 				new System.Windows.Data.Binding(nameof(MainViewModel.Clock)), new System.Windows.Data.Binding(nameof(MainViewModel.Left)),
 				new System.Windows.Data.Binding(nameof(MainViewModel.FinishAt)), new System.Windows.Data.Binding(nameof(MainViewModel.StepOf)) } });
+		// (a run that ended has its time in the title: a bare "1 min" under "Undone" said nothing)
+		clock.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(MainViewModel.IsRunning)) { Converter = new BooleanToVisibilityConverter() });
 		var bar = new ProgressBar { Height = 8, Maximum = 1, Margin = new Thickness(0, 10, 0, 10) };
 		bar.SetBinding(System.Windows.Controls.Primitives.RangeBase.ValueProperty, nameof(MainViewModel.Progress));
 		bar.SetBinding(ProgressBar.IsIndeterminateProperty, nameof(MainViewModel.ProgressBusy));
@@ -312,7 +317,7 @@ public partial class MainWindow
 			w.Close();
 			Front(this);
 		};
-		var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+		var buttons = new ButtonRow(new Thickness(0));
 		buttons.Children.Add(stop);
 		buttons.Children.Add(main);
 		// (made lower by hand, the window gives up its words before its buttons)
@@ -341,7 +346,7 @@ public partial class MainWindow
 				Front(this);
 			}
 			SeenOrNot();
-			if (!App.Headless) {
+			if (!App.Headless && w.WindowState == WindowState.Normal) {
 				UiState.Set("compact.width", w.ActualWidth);
 			}
 		};

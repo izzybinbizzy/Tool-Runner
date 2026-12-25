@@ -56,7 +56,8 @@ public static class DataRemoval
 		// named the way the runner names a run backup, so a record that points anywhere else removes nothing
 		remove.AddRange(runs.Select(RunBackup).OfType<string>());
 		// its work folder in ProgramData (FasterNGIO's wrapper), under the new and the old name
-		foreach (var work in WorkRoots.Where(Directory.Exists)) {
+		// (one another user of this PC has there is theirs)
+		foreach (var work in WorkRoots.Where(w => Directory.Exists(w) && !Files.IsSomeoneElses(w))) {
 			remove.Add(work);
 		}
 		if (Directory.Exists(a_dataDir)) {
@@ -142,6 +143,10 @@ public static class DataRemoval
 	// holds no limit for yet is judged by Windows' own starting rule (a tenth of the first 40 GB and a twentieth of the rest).
 	// The offline tests answer for it.
 	public static Func<string, long> BinRoom { get; set; } = a_path => {
+		if (Wine.Here) {
+			// (Linux's trash has no size of its own; what a disk cannot take is said by Wine.Trash)
+			return long.MaxValue;
+		}
 		var full = Path.GetFullPath(a_path);
 		// The volume the path really stands on: a folder another disk is mounted in has that disk's bin and that disk's limit,
 		// never those of the drive letter in front. A volume with no drive letter of its own is judged by what Windows keeps
@@ -231,6 +236,9 @@ public static class DataRemoval
 	// hand-rolled SHFileOperationW (one once renamed a file instead of recycling it); null = gone, else why not
 	static string? Recycle(string a_path)
 	{
+		if (Wine.Here) {
+			return Wine.Trash(a_path) ?? (File.Exists(a_path) || Directory.Exists(a_path) ? "it is still there" : null);
+		}
 		try {
 			var full = Path.GetFullPath(a_path);
 			if (Directory.Exists(full)) {

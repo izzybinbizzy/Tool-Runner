@@ -9,6 +9,7 @@ public static class Program
 	public static int Main(string[] a_args)
 	{
 		var held = AppPaths.Held;
+		Wine.GiveFonts(Path.Combine(FontPick.Folder, "Jost.ttf"));
 		if (Cli.Handles(a_args)) {
 			App.Headless = true;
 			if (held != null) {

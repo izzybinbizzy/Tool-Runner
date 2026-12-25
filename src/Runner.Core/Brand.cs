@@ -20,8 +20,21 @@ public static class Brand
 	public static readonly string[] OldCompact = ["OutputManager", "SkyrimUtilityPatcher", "MO2ToolRunner"];
 
 	// its folder in ProgramData, for the one tool route that needs a path with no space in it (FasterNGIO's wrapper); a folder under an
-	// old name is still its own (the clean removal takes them all)
-	public static string WorkRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), Compact);
+	// old name is still its own (the clean removal takes them all). Every user of the PC may make folders there: one of that name
+	// that is another user's is left to them (they could change what is started from it), and this user's gets a number of its own
+	public static string WorkRoot
+	{
+		get {
+			if (WorkRootForTests is { } own) {
+				return own;
+			}
+			var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), Compact);
+			return Files.IsSomeoneElses(root) ? root + "-" + Files.UserNumber : root;
+		}
+	}
+
+	// (the offline tests give a folder of their own: a real run's is never touched)
+	public static string? WorkRootForTests { get; set; }
 
 	public static IEnumerable<string> OldWorkRoots => OldCompact.Select(n => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), n));
 

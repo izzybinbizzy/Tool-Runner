@@ -35,6 +35,19 @@ public static class SaveHeader
 		}
 	}
 
+	// what a power cut or a full disk left of a save as the game wrote it: nothing, or zeros. One that cannot be read right now is not
+	// known to be damaged, and is not called so
+	public static bool Damaged(string a_file)
+	{
+		try {
+			using var fs = new FileStream(a_file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+			var start = new byte[Magic.Length];
+			return !start.AsSpan(0, fs.ReadAtLeast(start, start.Length, false)).ContainsAnyExcept((byte)0);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return false;
+		}
+	}
+
 	// the player's name in a save, or null when the file is no save this reads (locked, cut short, another game's)
 	public static string? PlayerName(string a_file)
 	{
