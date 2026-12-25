@@ -6700,6 +6700,11 @@ public static partial class Program
 		Check(ToolRunner.App.MainViewModel.Short(TimeSpan.FromMinutes(59.6)) == "1h 00m", "the window's short form: " + ToolRunner.App.MainViewModel.Short(TimeSpan.FromMinutes(59.6)));
 		Check(ToolRunner.App.MainViewModel.Short(TimeSpan.FromSeconds(-300)) == "0s", "a time below nothing shows as none");
 		Check(ToolRunner.App.MainViewModel.Long(TimeSpan.FromMinutes(59.6)) == "1 h 00 min", "the window's long form");
+		// the ring beside the verdict "less than a minute" said "1 min in all"
+		foreach (var (seconds, says) in new[] { (0.0, "<1 min"), (19, "<1 min"), (59.9, "<1 min"), (60, "1 min"), (3576, "1 h 00 min") }) {
+			Equal(says, ToolRunner.App.MainViewModel.Took(TimeSpan.FromSeconds(seconds)), $"what a run of {seconds} s took");
+			Equal(says == "<1 min", RunSummary.Span(TimeSpan.FromSeconds(seconds)) == "less than a minute", "and its verdict says the same");
+		}
 	}
 
 	static void T_NamesWindowsKeepsForDevices()

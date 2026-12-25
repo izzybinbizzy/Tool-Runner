@@ -1199,6 +1199,9 @@ public sealed partial class MainViewModel : Observable
 		return minutes < 60 ? WindowWords.F($"{minutes} min") : WindowWords.F($"{minutes / 60} h {minutes % 60:00} min");
 	}
 
+	// what a run took, measured and not guessed: under a minute as the verdict beside it says it, never "1 min"
+	public static string Took(TimeSpan a_t) => a_t.TotalMinutes < 1 ? WindowWords.F($"{"<1"} min") : Long(a_t);
+
 	void LoadHistory(List<Journal>? a_runs = null)
 	{
 		History.Clear();
@@ -1351,7 +1354,7 @@ public sealed partial class MainViewModel : Observable
 			_ => RunProgress,
 		};
 		var elapsed = Times.Between(_run.Started, IsRunning ? _run.Ended ?? DateTime.Now : _run.LastKnown);
-		Clock = Long(elapsed);
+		Clock = Took(elapsed);
 		// the running setup's own usual times, whichever setup is picked in the list
 		var usual = RunUsual(_run, runs);
 		var ahead = _run.Steps.Where(s => s.State is StepState.Pending or StepState.Running).ToList();
@@ -2365,7 +2368,7 @@ public sealed partial class MainViewModel : Observable
 		NowActivity = a_waiting || cur < 0 ? "" : current == "xlodgen" ? "generating terrain LOD" : "painting roads into the terrain LOD";
 		ProgressKnown = !a_waiting && cur >= 0;
 		Progress = current == "xlodgen" ? Math.Min(0.97, now / 17.5) : Math.Min(0.95, now / 1.5);
-		Clock = Long(TimeSpan.FromMinutes(spent));
+		Clock = Took(TimeSpan.FromMinutes(spent));
 		// (in the window's words, as a real run says them: the pictures in another language show what a player sees)
 		Left = WindowWords.Format("about {0} left", Long(TimeSpan.FromMinutes(left)));
 		LeftShort = Long(TimeSpan.FromMinutes(left));
@@ -2428,7 +2431,7 @@ public sealed partial class MainViewModel : Observable
 		NowActivity = "";
 		Waiting = "";
 		StepOf = "";
-		Clock = Long(at - start);
+		Clock = Took(at - start);
 		Left = LeftShort = FinishAt = "";
 		RunProgress = a_failed ? j.Steps.Count(s => s.State == StepState.Done) / (double)j.Steps.Count : 1;
 		Verdict = j.Verdict;
