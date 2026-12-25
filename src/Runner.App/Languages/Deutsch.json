@@ -1197,7 +1197,7 @@
   "stopped at the start: {0} - the profile is back as it was, with this run's finished outputs on": "gleich zu Beginn gestoppt: {0} - das Profil ist wie zuvor, mit den fertigen Ausgaben dieses Laufs eingeschaltet",
   "stopped at {0} - the profile is back as it was, with this run's finished outputs on": "bei {0} gestoppt - das Profil ist wie zuvor, mit den fertigen Ausgaben dieses Laufs eingeschaltet",
   "stopped at {0}: {1} - the profile is back as it was, with this run's finished outputs on": "bei {0} gestoppt: {1} - das Profil ist wie zuvor, mit den fertigen Ausgaben dieses Laufs eingeschaltet",
-  "stopped before anything was changed: the run's log could not be opened ({0})": "gestoppt, bevor etwas geändert wurde: Das Protokoll des Laufs ließ sich nicht öffnen ({0})",
+  "stopped before anything was changed: the run's log could not be opened ({0})": "gestoppt, bevor etwas geändert wurde: Das Log des Laufs ließ sich nicht öffnen ({0})",
   "stopped before anything was changed: {0}": "gestoppt, bevor etwas geändert wurde: {0}",
   "stopped waiting": "Warten beendet",
   "stopped waiting - it was not opened": "nicht länger gewartet - es wurde nicht geöffnet",

@@ -1322,7 +1322,7 @@
   "{0} is open to set it up": "{0} jest otwarte do konfiguracji",
   "{0} is open. Its settings are kept once they are saved there and it is closed.": "{0} jest otwarte. Jego ustawienia zostaną zachowane, gdy tylko zostaną tam zapisane, a narzędzie zamknięte.",
   "{0} is patching": "{0} tworzy łatki",
-  "{0} is reading the load order": "{0} odczytuje kolejność wczytywania",
+  "{0} is reading the load order": "{0} odczytuje kolejność ładowania",
   "{0} is shown again and runs when it is ticked.": "{0} jest znów widoczny i uruchamia się, gdy jest zaznaczony.",
   "{0} is switched off in this setup - tick it first.": "{0} jest wyłączony w tym zestawie – najpierw go zaznacz.",
   "{0} is taken out of this setup. Its output mod, the tool and the tool's settings stay. An add-on step can be added again in Settings.": "{0} zostaje usunięty z tego zestawu. Jego mod wyjściowy, narzędzie i jego ustawienia zostają. Krok dodatku można dodać ponownie w Ustawieniach.",
