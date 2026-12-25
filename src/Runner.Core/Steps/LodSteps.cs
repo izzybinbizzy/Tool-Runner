@@ -951,7 +951,11 @@ public sealed class AnvilLodStep : IStep
 		args.AddRange(a_s.List("extra_args"));
 		using (new Toggle(a_ctx, a_s.List("enable_during"), [.. a_s.List("replaces"), .. a_s.List("disable_during")], "AnvilLOD", a_ctx.Cancel)) {
 			StepKit.ParkMod(a_ctx, Key, mod);
-			var (code, _) = Cli.Run(a_ctx, Key, a_s.Req("exe"), args, a_s.Deadline(60), Path.Combine(a_ctx.Journal.Folder, "AnvilLOD output.txt"));
+			var (code, text) = Cli.Run(a_ctx, Key, a_s.Req("exe"), args, a_s.Deadline(60), Path.Combine(a_ctx.Journal.Folder, "AnvilLOD output.txt"));
+			// (what it warns of at its end - no grass cache found, its SKSE plugin not put in - stood in that file alone)
+			foreach (var said in text.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("WARNING: ", StringComparison.Ordinal)).Distinct().Take(10)) {
+				a_ctx.Log.Warn("AnvilLOD: " + said["WARNING: ".Length..]);
+			}
 			if (code != 0) {
 				throw new StepFailedException($"AnvilLOD ended with exit code {Procs.CodeWords(code)}");
 			}

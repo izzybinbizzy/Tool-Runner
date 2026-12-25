@@ -1059,6 +1059,26 @@ public static partial class Program
 	static string FindTrashed(string a_name) =>
 		Wine.Sh("f=$(find \"${XDG_DATA_HOME:-$HOME/.local/share}/Trash/info\" \"/dev/shm/.Trash-$(id -u)/info\" -name '*" + a_name[^8..] + ".trashinfo' 2>/dev/null | head -n 1); [ -n \"$f\" ] && cat \"$f\" && rm -f \"$f\"; true");
 
+	// AnvilLOD picks its SKSE plugin's build by the game's version itself, unless the setup names one; and what it warns of is told
+	static void T_AnvilLodPicksItsPluginByTheGame()
+	{
+		using var f = new FakeMo2();
+		var exe = Path.Combine(f.Root, "AnvilLOD.cmd");
+		var asked = Path.Combine(f.Root, "asked.txt");
+		var output = "%~dp0" + Path.GetRelativePath(f.Root, Path.Combine(f.Mods, "Anvil Out"));
+		File.WriteAllText(exe, $"@echo off\r\necho %* > \"%~dp0asked.txt\"\r\nmkdir \"{output}\\Meshes\" 2>nul\r\necho x > \"{output}\\Meshes\\a.bto\"\r\necho WARNING: Grass LOD is on, but no grass cache was found.\r\n");
+		foreach (var set in new[] { null, "17" }) {
+			f.WriteSetup(("anvillod", new JsonObject { ["exe"] = exe, ["dyndolod"] = f.Root, ["output_mod"] = "Anvil Out", ["min_files"] = 1, ["skse_dll"] = set }));
+			var ctx = StepContext(f, "anvillod");
+			var said = new List<string>();
+			ctx.Log.Line += (l, level) => { if (level == Level.Warn) { lock (said) { said.Add(l); } } };
+			new AnvilLodStep().Run(ctx, new StepSettings(ctx.Setup.StepSettings("anvillod")!));
+			var line = File.ReadAllText(asked);
+			Check(set == null ? !line.Contains("--skse-dll", StringComparison.Ordinal) : line.Contains("--skse-dll " + set, StringComparison.Ordinal), (set ?? "none named") + ": " + line);
+			Check(said.Contains("AnvilLOD: Grass LOD is on, but no grass cache was found."), "its warning is told: " + string.Join(" | ", said));
+		}
+	}
+
 	// Mod Organizer looks for its own options anywhere in its line (its parser, tried with the real one): a tool's argument, an
 	// instance or a tool's title that begins like one stands in one piece with the option it belongs to
 	static void T_AToolsArgumentIsNeverMo2sOwnOption()
