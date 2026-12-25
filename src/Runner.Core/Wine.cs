@@ -422,4 +422,68 @@ public static partial class Wine
 			return "";
 		}
 	}
+
+	// Windows' fonts by the names the window, its themes and WPF itself ask for, each with what a Linux has in its place, the best
+	// first. "Arial" is WPF's last resort for a letter no other font has: with none of that name it ends the program on the spot
+	static readonly (string For, string[] Take)[] s_fonts = [
+		("Arial", ["Liberation Sans", "Arimo", "Noto Sans", "DejaVu Sans", "FreeSans", "Open Sans", "Ubuntu", "Cantarell", "Tahoma"]),
+		("Segoe UI", ["Noto Sans", "Open Sans", "Inter", "Ubuntu", "Cantarell", "Liberation Sans", "Arimo", "DejaVu Sans", "FreeSans", "Tahoma"]),
+		("Segoe UI Symbol", ["Noto Sans Symbols2", "Noto Sans Symbols 2", "Symbola", "DejaVu Sans", "FreeSans"]),
+		("Consolas", ["DejaVu Sans Mono", "Noto Sans Mono", "Liberation Mono", "Cousine", "Ubuntu Mono", "FreeMono"]),
+		("Microsoft YaHei UI", ["Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Micro Hei", "WenQuanYi Zen Hei", "Droid Sans Fallback"]),
+		("Microsoft JhengHei UI", ["Noto Sans CJK TC", "Noto Sans TC", "Source Han Sans TC", "Noto Sans CJK SC", "WenQuanYi Micro Hei", "Droid Sans Fallback"]),
+		("Meiryo UI", ["Noto Sans CJK JP", "Noto Sans JP", "Source Han Sans JP", "IPAexGothic", "IPAPGothic", "VL PGothic", "TakaoPGothic"]),
+		("Malgun Gothic", ["Noto Sans CJK KR", "Noto Sans KR", "Source Han Sans KR", "NanumGothic", "UnDotum", "Baekmuk Gulim"]),
+	];
+
+	// Which of them have to be given with these fonts there and these given already: none that is there, and none the player (or
+	// winetricks) has given - one of this program's own whose font has gone since is given anew. a_own: the program's own font, for
+	// a Linux with none
+	public static List<(string For, string Take)> FontsToGive(IReadOnlySet<string> a_there, IReadOnlyDictionary<string, string> a_given, string a_own)
+	{
+		var give = new List<(string, string)>();
+		foreach (var (name, takes) in s_fonts) {
+			if (a_there.Contains(name) || (a_given.TryGetValue(name, out var was) && (a_there.Contains(was) || (was != a_own && !takes.Contains(was, StringComparer.OrdinalIgnoreCase))))) {
+				continue;
+			}
+			if ((takes.FirstOrDefault(a_there.Contains) ?? (name is "Arial" or "Segoe UI" ? a_own : "")) is { Length: > 0 } take) {
+				give.Add((name, take));
+			}
+		}
+		return give;
+	}
+
+	// A prefix just made has none of Windows' fonts, and the window ended in its first second. Wine has a setting that says which
+	// font stands in for one that is missing, for every program in the prefix (the tools whose windows are WPF's too): the names
+	// above are given there, never one that is there or was given already. a_own: a font of the program's, for a Linux with none
+	public static void GiveFonts(string a_own)
+	{
+		if (!Here) {
+			return;
+		}
+		const string fonts = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts", standIns = @"Software\Wine\Fonts\Replacements";
+		try {
+			using var given = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(standIns);
+			var there = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			using (var listed = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(fonts)) {
+				foreach (var name in listed?.GetValueNames() ?? []) {
+					// ("Noto Sans Regular (TrueType)": its family's name alone; one whose file is gone is no font)
+					if (listed!.GetValue(name) is string file && (!file.Contains('\\') || File.Exists(file))) {
+						there.Add(System.Text.RegularExpressions.Regex.Replace(name, @"( Regular| Book)?( \([^)]*\))?$", ""));
+					}
+				}
+			}
+			var own = Path.GetFileNameWithoutExtension(a_own);
+			var give = FontsToGive(there, given.GetValueNames().ToDictionary(n => n, n => given.GetValue(n) as string ?? "", StringComparer.OrdinalIgnoreCase), File.Exists(a_own) ? own : "");
+			if (give.Any(f => f.Take == own)) {
+				using var list = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(fonts);
+				list.SetValue(own + " (TrueType)", a_own);
+			}
+			foreach (var (missing, take) in give) {
+				given.SetValue(missing, take);
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) {
+			// (the window then has what the prefix has)
+		}
+	}
 }

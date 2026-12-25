@@ -149,6 +149,8 @@ public static partial class Program
 			}
 		}
 		var filter = a_args.Length > 0 && a_args[0] != "-part" ? a_args[0] : "";
+		// (as the program itself does at its start: the tests open windows too)
+		Wine.GiveFonts(Path.Combine(ToolRunner.App.FontPick.Folder, "Jost.ttf"));
 		// a game that runs on this PC is not this test's business
 		Preflight.GameCheck = () => [];
 		// a real run of the program on this PC holds the real run lock

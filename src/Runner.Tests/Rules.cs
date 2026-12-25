@@ -1059,6 +1059,19 @@ public static partial class Program
 	static string FindTrashed(string a_name) =>
 		Wine.Sh("f=$(find \"${XDG_DATA_HOME:-$HOME/.local/share}/Trash/info\" \"/dev/shm/.Trash-$(id -u)/info\" -name '*" + a_name[^8..] + ".trashinfo' 2>/dev/null | head -n 1); [ -n \"$f\" ] && cat \"$f\" && rm -f \"$f\"; true");
 
+	// WPF ends the program where it finds no "Arial" for a letter: a prefix just made has none, so a font that is there is named for it
+	static void T_AFreshPrefixIsGivenFonts()
+	{
+		static string Given(string[] a_there, params (string, string)[] a_given) => string.Join(", ", Wine.FontsToGive(a_there.ToHashSet(StringComparer.OrdinalIgnoreCase),
+			a_given.ToDictionary(g => g.Item1, g => g.Item2, StringComparer.OrdinalIgnoreCase), "Jost").Select(f => $"{f.For}={f.Take}"));
+		Equal("Arial=Liberation Sans, Segoe UI=Noto Sans, Segoe UI Symbol=DejaVu Sans, Meiryo UI=Noto Sans CJK JP", Given(["DejaVu Sans", "Noto Sans", "Liberation Sans", "Noto Sans CJK JP", "Tahoma"]), "a usual Linux");
+		Equal("Arial=Tahoma, Segoe UI=Tahoma", Given(["Tahoma"]), "Wine's own alone");
+		Equal("Arial=Jost, Segoe UI=Jost", Given([]), "none at all: the program's");
+		Equal("", Given(["Arial", "Segoe UI"]), "what is there stays");
+		Equal("", Given(["DejaVu Sans"], ("Arial", "My Font"), ("Segoe UI", "DejaVu Sans"), ("Segoe UI Symbol", "X")), "what was given stays, the player's own choice too");
+		Equal("Arial=DejaVu Sans, Segoe UI=DejaVu Sans", Given(["DejaVu Sans"], ("Arial", "Jost"), ("Segoe UI", "Noto Sans"), ("Segoe UI Symbol", "DejaVu Sans")), "its own that point at nothing any more are given anew");
+	}
+
 	// TreeLODGen told an instance looks for its mods beside it: with the mods folder elsewhere it is started inside Mod Organizer
 	static void T_TreeLodGenFindsModsKeptElsewhere()
 	{

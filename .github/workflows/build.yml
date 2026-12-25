@@ -143,11 +143,19 @@ jobs:
           # (mscoree off here alone, against Wine's question about Mono: an unpacked .NET program does not start without it)
           WINEDLLOVERRIDES="$WINEDLLOVERRIDES;mscoree=" wine wineboot -i
           TOOL_RUNNER_PREFIX="$WINEPREFIX" TOOL_RUNNER_WINE="$(command -v wine)" bash publish/tool-runner.sh catalog --json > catalog.json
-          python3 -c "import json; print(len(json.load(open('catalog.json', encoding='utf-8-sig'))), 'entries')"
+          python3 -c "import json; print(len(json.load(open('catalog.json', encoding='utf-8-sig'))['entries']), 'entries')"
+      # (this Linux has no fonts and this Wine none of its own: a window drawn with any other than the program's would end at once)
+      - name: Its window opens there
+        run: |
+          export WINEPREFIX="$RUNNER_TEMP/prefix" LANG=C.UTF-8
+          TOOL_RUNNER_PREFIX="$WINEPREFIX" TOOL_RUNNER_WINE="$(command -v wine)" timeout -k 5 60 xvfb-run -a -s "-screen 0 1400x900x24" bash publish/tool-runner.sh || ended=$?
+          wine wineboot -k || true
+          test "${ended:-0}" = 124 || { echo "the window ended by itself (${ended:-0})"; exit 1; }
       - name: Offline tests under Wine
         if: inputs.live
         run: |
           export WINEPREFIX="$RUNNER_TEMP/prefix"
+          sudo apt-get install -qy --no-install-recommends fonts-dejavu-core fonts-liberation fonts-noto-core fonts-noto-cjk
           dotnet publish src/Runner.Tests -c Release -nologo -r win-x64 --self-contained true -p:PublishSingleFile=false -o tests
           cd tests
           xvfb-run -a -s "-screen 0 1920x1200x24" wine Runner.Tests.exe -part ${{ matrix.part }}/3
