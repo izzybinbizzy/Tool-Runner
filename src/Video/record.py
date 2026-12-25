@@ -61,8 +61,8 @@ class Take:
 		self.note("pop", text=text, at=rect(at), num=num, kind=kind, dur=dur)
 		self.rest(lead)
 
-	def zoom(self, on=None, dur=.8, most=1.8):
-		self.note("zoom", on=rect(on), dur=dur, most=most)
+	def zoom(self, on=None, dur=.8, most=1.8, fill=.62):
+		self.note("zoom", on=rect(on), dur=dur, most=most, fill=fill)
 		time.sleep(dur)
 
 	def step(self, x, y):
@@ -167,15 +167,6 @@ def names(root=None, depth=9):
 				f.write(f"{'  ' * d}{c.ControlTypeName} \"{c.Name[:70]}\" id={c.AutomationId} {rect(c)}\n")
 
 
-def folder(path):
-	os.startfile(path)
-	w = ua.WindowControl(searchDepth=1, ClassName="CabinetWClass", RegexName="^" + re.escape(os.path.basename(path)))
-	w.Exists(15)
-	w.Maximize()
-	time.sleep(2)
-	return w
-
-
 def item(w, name):
 	i = w.ListItemControl(RegexName="^" + re.escape(name))
 	i.Exists(8)
@@ -202,7 +193,19 @@ def open_page():
 	return w
 
 
-def scene_page(t, w, table):
+# the first thing of that name anywhere on the screen, once it is there and can be seen
+def find(name, kinds=("ButtonControl",), root=None, seconds=25, good=lambda c: True):
+	until = time.time() + seconds
+	while True:
+		for c, _ in ua.WalkControl(root or ua.GetRootControl(), maxDepth=22):
+			if c.ControlTypeName in kinds and re.match(name, c.Name or "", re.I) and rect(c)[2] > 0 and not c.IsOffscreen and good(c):
+				return c
+		if time.time() > until:
+			raise LookupError(f"not on the screen: {name}")
+		time.sleep(.4)
+
+
+def scene(t, w, table):
 	t.note("chapter", name="3  Installing it")
 	t.rest(.6)
 	t.pop("Tool Runner needs .NET. It's free, straight from Microsoft.", None, "1 of 9", dur=4.4, lead=2.6)
@@ -219,54 +222,55 @@ def scene_page(t, w, table):
 	link = next(c for c, _ in ua.WalkControl(table, maxDepth=9) if c.ControlTypeName == "HyperlinkControl" and c.Name == "x64")
 	x, y, _, h = rect(table)
 	t.zoom([x, y - 130, 620, 260])
-	t.pop("Under \".NET Desktop Runtime\" I click x64.", link, "1 of 9", dur=4, lead=1.8)
+	t.pop("Under \".NET Desktop Runtime\" I click x64.", link, "1 of 9", dur=3.4, lead=1.8)
 	t.click(link)
-	t.rest(1.4)
+	t.over = None
 	t.zoom(None)
-	for _ in range(60):
-		if any(f.startswith("windowsdesktop-runtime") and f.endswith(".exe") for f in os.listdir(downloads)):
-			break
-		time.sleep(1)
-	t.rest(2)
-
-
-def scene_installer(t):
+	t.note("mark", name="open file")
+	opens = find("open file", ("ButtonControl", "HyperlinkControl", "TextControl"), seconds=60)
+	t.rest(.8)
+	x, y, a, h = rect(opens)
+	t.zoom([x - 260, max(0, y - 120), 620, 260], most=1.6)
+	t.pop("It's downloaded. I open it.", opens, "2 of 9", dur=3, lead=1.4)
+	t.click(opens)
+	t.note("mark", name="installer")
 	d = ua.WindowControl(searchDepth=1, RegexName="Microsoft Windows Desktop Runtime")
-	print("installer:", d.Exists(40))
-	t.rest(1)
-	t.note("chapter", name="3  Installing it")
+	print("installer:", d.Exists(60))
+	t.zoom(None)
+	t.note("mark", name="installer there")
+	go = find("^install$", root=d)
+	t.rest(.5)
 	t.zoom(d, most=1.6)
-	go = d.ButtonControl(RegexName="(?i)^install$")
-	t.pop("I open the download and press Install.", go, "2 of 9", dur=3.8, lead=1.6)
+	t.pop("Then I press Install.", go, "2 of 9", dur=3.2, lead=1.4)
 	t.click(go)
 	# (the one below, not the title bar's)
-	close = None
-	while close is None and t.now() < 90:
-		t.rest(.6)
-		close = next((c for c, _ in ua.WalkControl(d, maxDepth=8) if c.ControlTypeName == "ButtonControl" and c.Name.strip("&").lower() == "close" and rect(c)[1] > rect(d)[1] + 200), None)
+	close = find("^close$", root=d, seconds=120, good=lambda c: rect(c)[1] > rect(d)[1] + 200 and not any(b.Name == "Cancel" for b, _ in ua.WalkControl(d, maxDepth=6)))
 	t.rest(1)
-	t.pop("Done. .NET is in.", close, "2 of 9", kind="good", dur=3, lead=1.5)
+	t.pop("Done. .NET is in.", close, "2 of 9", kind="good", dur=2.8, lead=1.5)
 	t.click(close)
+	t.zoom(None)
+	t.rest(.4)
+	t.click(find("^close$", root=w, good=lambda c: rect(c)[1] < 70 and rect(c)[0] > W - 160))
+	t.rest(.7)
+
+	t.click(find("^file explorer", root=ua.PaneControl(searchDepth=1, ClassName="Shell_TrayWnd")))
+	w = ua.WindowControl(searchDepth=1, ClassName="CabinetWClass")
+	print("explorer:", w.Exists(20))
 	t.rest(1.2)
-
-
-def scene_folders(t):
-	t.note("chapter", name="3  Installing it")
-	w = folder(downloads)
+	t.zoom(w, fill=.94)
+	t.click(find("^downloads", ("TreeItemControl",), w))
 	z = item(w, ZIP[:-4])
-	t.rest(1)
-	t.zoom([150, 60, 700, 300])
-	t.pop("The Tool Runner zip. I downloaded it by hand, not with the mod manager button.", z, "3 of 9", dur=4.6, lead=2)
+	t.rest(.8)
+	t.pop("The Tool Runner zip. I downloaded it by hand, not with the mod manager button.", z, "3 of 9", dur=4.6, lead=2.2)
 	t.click(z)
-	t.rest(2.2)
-	extract = next(c for c in (w.ButtonControl(RegexName="(?i)^extract all"), w.MenuItemControl(RegexName="(?i)^extract all"), w.AppBarButtonControl(RegexName="(?i)^extract all") if hasattr(w, "AppBarButtonControl") else None) if c and c.Exists(3))
+	t.rest(1.6)
+	extract = find("^extract all", ("ButtonControl", "MenuItemControl", "SplitButtonControl"), w)
 	t.pop("Extract all. I don't run it from inside the zip.", extract, "4 of 9", dur=3.6)
 	t.click(extract)
 	d = ua.WindowControl(searchDepth=1, RegexName="(?i)extract compressed.*")
 	print("dialog:", d.Exists(10))
-	t.rest(1)
+	t.rest(.8)
 	box = d.EditControl()
-	t.zoom(None, .5)
 	t.zoom(d, most=1.6)
 	t.pop("It gets its own folder: C:\\Modding\\Tool Runner.", box, "5 of 9", dur=5)
 	t.click(box)
@@ -274,32 +278,30 @@ def scene_folders(t):
 	t.type("C:\\Modding\\Tool Runner")
 	t.rest(.7)
 	t.pop("Not in the Skyrim folder. Not inside Mod Organizer.", None, "6 of 9", kind="bad", dur=3.8, lead=3.4)
-	t.click(d.ButtonControl(RegexName="(?i)^extract$"))
-	t.zoom(None)
+	t.click(find("^extract$", root=d))
+	t.note("mark", name="unpacking")
 	w = ua.WindowControl(searchDepth=1, ClassName="CabinetWClass", RegexName="^Tool Runner")
 	print("unpacked:", w.Exists(40))
-	t.rest(1.5)
-	w.Maximize()
-	t.rest(1.5)
 	exe, fonts = item(w, "Tool Runner"), item(w, "Fonts")
-	t.zoom([150, 60, 700, 300])
+	t.rest(1)
+	t.zoom(w, fill=.94)
 	t.pop("The program and its Fonts folder stay together.", fonts, "7 of 9", dur=3.6, lead=.9)
 	t.move(fonts)
 	t.rest(1.6)
 	t.pop("I start it by itself, not through Mod Organizer.", exe, "8 of 9", dur=3.6)
 	t.click(exe, twice=True)
-	t.zoom(None)
 	t.pop("If Windows warns about a program it doesn't know yet: More info, then Run anyway.", None, None, dur=5.2, lead=.1)
+	t.note("mark", name="starting")
 	p = ua.WindowControl(searchDepth=1, RegexName="^Tool Runner$", ClassName="Window")
 	if not p.Exists(25):
 		p = ua.WindowControl(searchDepth=1, RegexName="^Tool Runner$")
-	t.rest(3)
-	p.Maximize()
-	t.rest(2.5)
-	new = p.ButtonControl(RegexName="New setup")
+	new = find("^new setup", root=p)
+	t.note("mark", name="started")
+	t.rest(1.2)
+	t.zoom(p, fill=.97)
 	t.pop("That's it. Installed!", None, "9 of 9", kind="good", dur=3.6, lead=2.4)
 	t.move(new)
-	t.rest(2.5)
+	t.rest(2.8)
 
 
 def main():
@@ -329,16 +331,11 @@ def main():
 
 	page = open_page()
 	table = page.TableControl(RegexName=".*Desktop Runtime.*")
+	# (the desktop without its icons)
+	view = u.FindWindowExW(u.FindWindowW("Progman", None), None, "SHELLDLL_DefView", None)
+	u.SendMessageW(view, 0x111, 0x7402, 0)
 	print("table:", table.Exists(20), rect(table))
-	take("page", scene_page, page, table)
-	tidy()
-	setup = [f for f in os.listdir(downloads) if f.startswith("windowsdesktop-runtime") and f.endswith(".exe")]
-	if setup:
-		os.startfile(os.path.join(downloads, setup[0]))
-		take("installer", scene_installer)
-		# (what the page left there is not part of the next picture)
-		os.remove(os.path.join(downloads, setup[0]))
-	take("folders", scene_folders)
+	take("install", scene, page, table)
 
 
 main()
