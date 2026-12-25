@@ -494,34 +494,58 @@ public sealed class TreeLodGenStep : IStep
 		if (preset != null && (!File.Exists(preset) || !Regex.IsMatch(Files.ReadSharedText(preset), @"(?mi)^UltraTreeLOD=1\s*$"))) {
 			yield return new Issue(Key, true, "DynDOLOD's preset does not use Ultra tree LOD, so it would ignore TreeLODGen's models");
 		}
-		// (it is told one folder and looks for "mods" and "profiles" inside it)
-		if (!Files.SamePath(a_c.Mo2.ModsDir, Path.Combine(a_c.Mo2.BaseDir, "mods")) || !Files.SamePath(a_c.Mo2.ProfilesDir, Path.Combine(a_c.Mo2.BaseDir, "profiles"))) {
-			yield return new Issue(Key, true, $"TreeLODGen cannot read a Mod Organizer that keeps its mods and profiles apart (mods in {a_c.Mo2.ModsDir}, profiles in {a_c.Mo2.ProfilesDir})");
-		}
 	}
 
 	public void Run(RunContext a_ctx, StepSettings a_s)
 	{
 		var mod = a_s.OutputMod ?? throw new StepFailedException("no output mod is set");
-		var args = new List<string> { "--mo2", a_ctx.Mo2.BaseDir, "--profile", a_ctx.Profile.Name, "--data", Path.Combine(a_ctx.Mo2.GameDir, "Data"),
-			"--output", a_ctx.Mo2.ModDir(mod), "--no-pause" };
+		// Told the instance, it looks for "mods" and "profiles" in that very folder (its source, 1.0.9: Vfs.FromMo2Profile): with the
+		// mods kept elsewhere, another drive most often, it found none, and made the trees of the bare game without a word. There it
+		// is started inside Mod Organizer, the way its author names first, and reads Data and the profile's plugin list
+		var inside = !ReadsInstance(a_ctx.Mo2);
+		var args = new List<string> { "--data", Path.Combine(a_ctx.Mo2.GameDir, "Data"), "--output", a_ctx.Mo2.ModDir(mod), "--no-pause" };
+		args.AddRange(inside ? ["--plugins", a_ctx.Profile.PluginsTxt] : ["--mo2", a_ctx.Mo2.BaseDir, "--profile", a_ctx.Profile.Name]);
 		if (a_s.Str("dyndolod") is { Length: > 0 } dyn) {
 			args.AddRange(["--dyndolod", dyn]);
 		}
 		args.AddRange(a_s.List("extra_args"));
+		var report = Path.Combine(a_ctx.Mo2.ModDir(mod), "TreeLODGen_report.csv");
 		var t0 = DateTime.UtcNow;
 		using (new Toggle(a_ctx, a_s.List("enable_during"), [mod, .. a_s.List("disable_during")], "TreeLODGen", a_ctx.Cancel)) {
 			StepKit.ParkMod(a_ctx, Key, mod);
-			var (code, text) = Cli.Run(a_ctx, Key, a_s.Req("exe"), args, a_s.Deadline(60), Path.Combine(a_ctx.Journal.Folder, "TreeLODGen output.txt"));
-			if (code != 0 || !text.Contains("Done in", StringComparison.Ordinal)) {
-				throw new StepFailedException($"TreeLODGen ended with exit code {Procs.CodeWords(code)} and no \"Done\" line");
+			if (inside) {
+				RunInside(a_ctx, a_s, args, Reported);
+			} else {
+				var (code, text) = Cli.Run(a_ctx, Key, a_s.Req("exe"), args, a_s.Deadline(60), Path.Combine(a_ctx.Journal.Folder, "TreeLODGen output.txt"));
+				if (code != 0 || !text.Contains("Done in", StringComparison.Ordinal)) {
+					throw new StepFailedException($"TreeLODGen ended with exit code {Procs.CodeWords(code)} and no \"Done\" line");
+				}
 			}
 		}
-		var report = Path.Combine(a_ctx.Mo2.ModDir(mod), "TreeLODGen_report.csv");
-		if (!File.Exists(report) || File.GetLastWriteTimeUtc(report) < t0) {
+		// (the last file it moves into its output)
+		bool Reported() => File.Exists(report) && File.GetLastWriteTimeUtc(report) >= t0;
+		if (!Reported()) {
 			throw new StepFailedException("TreeLODGen wrote no new report - it did not finish");
 		}
 		a_ctx.SetAfter(mod);
+	}
+
+	static bool ReadsInstance(Mo2Instance a_mo2) =>
+		Files.SamePath(a_mo2.ModsDir, Path.Combine(a_mo2.BaseDir, "mods")) && Files.SamePath(a_mo2.ProfilesDir, Path.Combine(a_mo2.BaseDir, "profiles"));
+
+	void RunInside(RunContext a_ctx, StepSettings a_s, IEnumerable<string> a_args, Func<bool> a_reported)
+	{
+		var exe = a_s.Req("exe");
+		var image = Path.GetFileName(exe);
+		try {
+			using var proc = a_ctx.Control.RunThrough(exe, image, string.Join(' ', a_args.Select(Mo2Control.Quote)), a_reported, null, true, a_ctx.Cancel);
+			a_ctx.Activity(Key, "making the trees' LOD models");
+			if (proc != null && Waits.Exit(a_ctx, Key, proc, a_s.Deadline(60)) is { } code and not 0) {
+				throw new StepFailedException($"TreeLODGen ended with exit code {Procs.CodeWords(code)}");
+			}
+		} finally {
+			StepKit.CloseTool(a_ctx, image);
+		}
 	}
 }
 

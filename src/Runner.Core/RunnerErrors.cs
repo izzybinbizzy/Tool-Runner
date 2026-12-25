@@ -139,8 +139,6 @@ public static class RunnerErrors
 			"Unpack the new version into a new, empty folder (dyndolod.info/Updating), copy the preset and settings files over, point Mod Organizer's Executables entries at it, and press Check (F5)."),
 		E("TR-314", "DynDOLOD's preset does not use Ultra tree LOD", "TreeLODGen makes models only DynDOLOD's Ultra tree LOD uses, and the preset has it off.",
 			"Tick Ultra in DynDOLOD's window and save the preset again, or untick the TreeLODGen step."),
-		E("TR-333", "keeps its mods and profiles apart", "TreeLODGen is told one Mod Organizer folder and looks for the mods and the profiles inside it. One of them is kept elsewhere in Mod Organizer (Settings > Paths), so TreeLODGen would find nothing.",
-			"Untick the TreeLODGen step in the list and start TreeLODGen from Mod Organizer by hand before the run (after PGPatcher, where that is used), or keep the mods and the profiles in Mod Organizer's base folder."),
 		E("TR-315", "DynDOLOD's preset file is not found", "The step is set to change DynDOLOD's saved preset, and that file is not where the setting says.",
 			"Save a preset from DynDOLOD's window and name it in Settings > Steps > DynDOLOD, or switch the step's terrain underside option off."),
 		E("TR-316", "AnvilLOD needs DynDOLOD's folder|TreeLODGen is to read DynDOLOD's folder", "AnvilLOD and TreeLODGen read DynDOLOD's files, and its folder is not set or not there.",

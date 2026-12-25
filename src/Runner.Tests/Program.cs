@@ -8021,8 +8021,6 @@ public static partial class Program
 		File.WriteAllText(preset, "[Preset]\r\nUltraTreeLOD=1\r\n");
 		Equal("TR-423", RunnerErrors.Find(Thrown<StepFailedException>(() => DynDolodStep.UndersideOff(ctx, preset), "a preset that never says").Message)?.Code, "a preset that does not say stops the step");
 		Equal("", Found(new TreeLodGenStep(), tree), "Ultra tree LOD in the preset: nothing to say");
-		File.WriteAllText(mo2Ini, File.ReadAllText(mo2Ini) + "mod_directory=" + Path.Combine(f.Root, "Other mods").Replace('\\', '/') + "\r\n");
-		Check(Found(new TreeLodGenStep(), tree).StartsWith("TR-333", StringComparison.Ordinal), "mods kept outside the base folder: TreeLODGen would find none, and it is said before the run");
 	}
 
 	// real runs ticked xLODGen's LOD levels, the first list in its options, instead of its worldspaces

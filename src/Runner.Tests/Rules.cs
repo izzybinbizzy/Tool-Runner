@@ -1059,6 +1059,41 @@ public static partial class Program
 	static string FindTrashed(string a_name) =>
 		Wine.Sh("f=$(find \"${XDG_DATA_HOME:-$HOME/.local/share}/Trash/info\" \"/dev/shm/.Trash-$(id -u)/info\" -name '*" + a_name[^8..] + ".trashinfo' 2>/dev/null | head -n 1); [ -n \"$f\" ] && cat \"$f\" && rm -f \"$f\"; true");
 
+	// TreeLODGen told an instance looks for its mods beside it: with the mods folder elsewhere it is started inside Mod Organizer
+	static void T_TreeLodGenFindsModsKeptElsewhere()
+	{
+		using var f = new FakeMo2();
+		var exe = Path.Combine(f.Root, "TreeLODGen.cmd");
+		File.WriteAllText(exe, "@echo off\r\necho %* > \"%~dp0asked.txt\"\r\n");
+		f.WriteSetup(("treelodgen", new JsonObject { ["exe"] = exe, ["output_mod"] = "Trees Out" }));
+		var beside = StepContext(f, "treelodgen");
+		Check(Thrown<StepFailedException>(() => new TreeLodGenStep().Run(beside, new StepSettings(beside.Setup.StepSettings("treelodgen")!)), "it did nothing").Message.Contains("Done", StringComparison.Ordinal), "asked by itself");
+		Check(File.ReadAllText(Path.Combine(f.Root, "asked.txt")).Contains("--mo2", StringComparison.Ordinal), "with the instance: " + File.ReadAllText(Path.Combine(f.Root, "asked.txt")));
+
+		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
+		var away = Path.Combine(f.Root, "Other drive", "Mods");
+		Directory.CreateDirectory(Path.GetDirectoryName(away)!);
+		Directory.Move(Mo2Instance.Load(f.Exe, f.Instance).ModsDir, away);
+		var text = File.ReadAllText(ini);
+		File.WriteAllText(ini, text.Contains("[Settings]", StringComparison.Ordinal) ? text.Replace("[Settings]", "[Settings]\r\nmod_directory=" + away.Replace('\\', '/'), StringComparison.Ordinal)
+			: text + "\r\n[Settings]\r\nmod_directory=" + away.Replace('\\', '/') + "\r\n");
+		var ctx = StepContext(f, "treelodgen");
+		Equal(away, ctx.Mo2.ModsDir, "the mods are elsewhere now");
+		var said = new List<string>();
+		ctx.Control.RunningProbe = () => said.Count is 1;
+		ctx.Control.TheirsProbe = () => [];
+		ctx.Control.ReadyProbe = () => new(true, true, TimeSpan.Zero, null);
+		ctx.Control.Launch = (cmd, _) => {
+			said.Add(cmd);
+			return cmd.Contains(" run ", StringComparison.Ordinal) ? throw new InvalidOperationException("enough") : 1;
+		};
+		FastReady(() => Thrown<InvalidOperationException>(() => new TreeLodGenStep().Run(ctx, new StepSettings(ctx.Setup.StepSettings("treelodgen")!)), "asked of Mod Organizer"));
+		// (as Mod Organizer puts its letters together again: Mo2Control.Told)
+		var asked = Argv(said[^1]).Select(a => a.All(c => c <= 0xFF) ? System.Text.Encoding.UTF8.GetString(System.Text.Encoding.Latin1.GetBytes(a)) : a).ToArray();
+		Equal(exe, asked[^2], "its program, by its path");
+		Check(asked[^1].StartsWith("--arguments=--data ", StringComparison.Ordinal) && asked[^1].Contains("--plugins ", StringComparison.Ordinal) && !asked[^1].Contains("--mo2", StringComparison.Ordinal), "Data and the profile's plugin list: " + asked[^1]);
+	}
+
 	// AnvilLOD picks its SKSE plugin's build by the game's version itself, unless the setup names one; and what it warns of is told
 	static void T_AnvilLodPicksItsPluginByTheGame()
 	{
