@@ -17,7 +17,7 @@ public static partial class OneWindow
 	static Mutex? s_first;
 	static NamedPipeServerStream? s_pipe;
 
-	static string Name() => "Tool Runner window " + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes((AppPaths.Exe + "|" + AppPaths.Data).ToUpperInvariant())))[..24];
+	public static string Name() => "Tool Runner window " + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes((AppPaths.Exe + "|" + AppPaths.Data).ToUpperInvariant())))[..24];
 
 	static NamedPipeServerStream Pipe() => new(Name(), PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
@@ -43,6 +43,20 @@ public static partial class OneWindow
 
 	// true: an open window took it over, and this start has nothing left to do
 	public static bool TakenOver(string[] a_args)
+	{
+		if (Asked(a_args)) {
+			return true;
+		}
+		if (s_pipe == null) {
+			// (a window that hears nobody is not the first: with its name held here on, each start after the first one had closed waited
+			// for an answer that no window was there to give)
+			s_first?.Dispose();
+			s_first = null;
+		}
+		return false;
+	}
+
+	static bool Asked(string[] a_args)
 	{
 		try {
 			s_first = new Mutex(true, @"Local\" + Name(), out var first);
@@ -82,14 +96,15 @@ public static partial class OneWindow
 					while (line.Count < 32_768 && await pipe.ReadAsync(one, late.Token) == 1 && one[0] != '\n') {
 						line.Add(one[0]);
 					}
-					if (JsonSerializer.Deserialize<string[]>(line.ToArray()) is { } args && await a_again(args)) {
+					if (JsonSerializer.Deserialize<string?[]>(line.ToArray()) is { } args && await a_again([.. args.OfType<string>()])) {
 						await pipe.WriteAsync(one, late.Token);
-						// (read before the end of this pipe is closed on it)
+						// (read before the end of this pipe is closed on it - by a start that is still there to read it: that wait has no
+						// end of its own, and the way out below breaks it off)
 						await pipe.FlushAsync(late.Token);
-						pipe.WaitForPipeDrain();
+						await Task.Run(pipe.WaitForPipeDrain, CancellationToken.None).WaitAsync(late.Token);
 					}
-				} catch (Exception e) when (e is IOException or OperationCanceledException or JsonException or ObjectDisposedException or InvalidOperationException) {
-					// (that start opens a window of its own)
+				} catch (Exception e) when (e is not OutOfMemoryException) {
+					// (that start opens a window of its own. Whatever it was: the next one is heard all the same)
 				}
 				try {
 					pipe.Disconnect();

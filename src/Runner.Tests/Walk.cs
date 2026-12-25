@@ -1162,6 +1162,25 @@ public static partial class Program
 		var many = Enumerable.Range(0, 3).Select(_ => Task.Run(() => Again("Other"))).ToArray();
 		Task.WaitAll(many);
 		a_w.Is(many.All(m => m.Result.Exit == 0), "three in one moment: " + string.Join(", ", many.Select(m => m.Result)));
+		// callers that are no second start of the program, or one that froze: none of them may leave the window deaf
+		foreach (var (what, sends, stays) in new[] { ("rubbish", "\0\u0001{{[\n", 0), ("nothing in its list", "[null, null]\n", 0), ("no list", "{\"a\":1}\n", 0), ("a word of no meaning", "[\"--for-profile\"]\n", 0),
+			("far too much", new string('x', 60_000), 0), ("one that hangs up", "", 0), ("one that never reads its answer", "[]\n", 7000), ("one that never says anything", "", 7000) }) {
+			using (var pipe = new System.IO.Pipes.NamedPipeClientStream(".", ToolRunner.App.OneWindow.Name(), System.IO.Pipes.PipeDirection.InOut, System.IO.Pipes.PipeOptions.Asynchronous)) {
+				try {
+					pipe.Connect(8000);
+					if (sends != "") {
+						using var late = new CancellationTokenSource(3000);
+						pipe.WriteAsync(System.Text.Encoding.UTF8.GetBytes(sends), late.Token).AsTask().GetAwaiter().GetResult();
+					}
+				} catch (Exception e) when (e is IOException or TimeoutException or OperationCanceledException) {
+					// (cut off by the window: as it should be)
+				}
+				Thread.Sleep(stays);
+			}
+			var profile = Walker.Model().Setup?.Profile == "Other" ? "Test" : "Other";
+			(exit, took) = Again(profile);
+			a_w.Is(exit == 0 && Walker.Until(() => Walker.Model().Setup?.Profile == profile, 5), $"after {what} the next start is heard: {exit}, {took:0.0} s, {Walker.Model().Setup?.Profile}");
+		}
 	}
 
 	static void WalkExtras(Walker a_w, FakeMo2 f)
