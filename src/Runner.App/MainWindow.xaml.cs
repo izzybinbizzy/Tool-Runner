@@ -1080,7 +1080,8 @@ public partial class MainWindow : Window
 			return;
 		}
 		if (a_w.WindowState == WindowState.Minimized) {
-			a_w.WindowState = WindowState.Normal;
+			// (as it was before: one that filled the screen fills it again)
+			SystemCommands.RestoreWindow(a_w);
 		}
 		a_w.Activate();
 	}
@@ -1658,9 +1659,12 @@ public partial class MainWindow : Window
 		_tray = Wine.Here ? null : new Tray(helper.Handle);
 		// a process that ends without closing the window (a crash, Windows logging off) takes its icon with it
 		AppDomain.CurrentDomain.ProcessExit += (_, _) => _tray?.Dispose();
-		HwndSource.FromHwnd(helper.Handle)?.AddHook((nint _, int a_msg, nint _, nint _, ref bool _) => {
+		HwndSource.FromHwnd(helper.Handle)?.AddHook((nint _, int a_msg, nint _, nint a_what, ref bool _) => {
 			if ((uint)a_msg == Tray.TaskbarCreated) {
 				_tray?.Readd();
+			} else if ((uint)a_msg == Tray.Said && Tray.IsClick(a_what)) {
+				// (the player's own click: the one time a notification brings the window up. It did nothing at all)
+				Front(this);
 			}
 			return 0;
 		});

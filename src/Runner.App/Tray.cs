@@ -8,7 +8,7 @@ namespace ToolRunner.App;
 public sealed unsafe partial class Tray : IDisposable
 {
 	const uint NIM_ADD = 0, NIM_MODIFY = 1, NIM_DELETE = 2, NIM_SETVERSION = 4;
-	const uint NIF_ICON = 0x02, NIF_TIP = 0x04, NIF_INFO = 0x10, NIF_SHOWTIP = 0x80;
+	const uint NIF_MESSAGE = 0x01, NIF_ICON = 0x02, NIF_TIP = 0x04, NIF_INFO = 0x10, NIF_SHOWTIP = 0x80;
 	const uint NIIF_USER = 0x04, NIIF_NOSOUND = 0x10, NIIF_LARGE_ICON = 0x20;
 	const uint NOTIFYICON_VERSION_4 = 4;
 
@@ -70,6 +70,12 @@ public sealed unsafe partial class Tray : IDisposable
 
 	public bool Shown => _added;
 
+	// what Windows tells the window of the icon (a message of the window's own), and whether it is a click: on the icon, by the keyboard, or on the
+	// notification itself
+	public const uint Said = 0x8001;
+
+	public static bool IsClick(nint a_what) => (uint)(a_what & 0xFFFF) is 0x400 or 0x401 or 0x405;
+
 	// Explorer restarted (its "TaskbarCreated" message): the icon is gone from the new taskbar - put it back
 	public void Readd()
 	{
@@ -92,7 +98,8 @@ public sealed unsafe partial class Tray : IDisposable
 		}
 		_tip = a_tip;
 		var d = Data();
-		d.Flags = NIF_ICON | NIF_TIP | NIF_SHOWTIP;
+		d.Flags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
+		d.CallbackMessage = Said;
 		d.Icon = _small;
 		Copy(d.Tip, 128, a_tip);
 		if (!_added) {

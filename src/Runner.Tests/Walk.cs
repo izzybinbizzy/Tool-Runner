@@ -730,6 +730,20 @@ public static partial class Program
 		box = Walker.Box("Tool Runner - compact");
 		a_w.Press(box, "Main window");
 		a_w.Is(Walker.Gone(box) && Walker.On(() => Application.Current.MainWindow!.WindowState != WindowState.Minimized), "back in the main window");
+		// put away, and a click on the icon beside the clock (or on a notification): up again, as large as it was
+		var handle = Walker.On(() => new System.Windows.Interop.WindowInteropHelper(Application.Current.MainWindow!).Handle);
+		foreach (var (state, click) in new[] { (WindowState.Normal, 0x400), (WindowState.Maximized, 0x405) }) {
+			Walker.On(() => Application.Current.MainWindow!.WindowState = state);
+			Thread.Sleep(300);
+			Walker.On(() => Application.Current.MainWindow!.WindowState = WindowState.Minimized);
+			Thread.Sleep(300);
+			PostMessageW(handle, ToolRunner.App.Tray.Said, 1, 0x10000 | 0x200);
+			Thread.Sleep(300);
+			a_w.Is(Walker.On(() => Application.Current.MainWindow!.WindowState) == WindowState.Minimized, "the pointer moving over it is no click");
+			PostMessageW(handle, ToolRunner.App.Tray.Said, 1, 0x10000 | click);
+			a_w.Is(Walker.Until(() => Walker.On(() => Application.Current.MainWindow!.WindowState) == state, 5), $"clicked, it is {Walker.On(() => Application.Current.MainWindow!.WindowState)}, as before {state}");
+		}
+		Walker.On(() => Application.Current.MainWindow!.WindowState = WindowState.Normal);
 	}
 
 	static string WalkMods(FakeMo2 f) => string.Join("\n", new[] { f.Mods, f.ProfileDir }.SelectMany(d => Directory.GetFiles(d, "*", SearchOption.AllDirectories)).OrderBy(p => p, StringComparer.Ordinal).Select(p => $"{p[f.Root.Length..]} {Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(p)))[..12]}"));
