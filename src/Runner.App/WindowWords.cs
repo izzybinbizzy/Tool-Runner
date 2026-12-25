@@ -114,6 +114,9 @@ public static class WindowWords
 	// a reason the engine gives (Reasons.cs), in the language in use; one of another kind - what Windows or a file said - as it stands
 	public static string Reason(string a_text) => Translated ? Reasons.In(F, a_text) : a_text;
 
+	// a line about what a setup starts, or what a shared or imported one leaves out (Shares.cs)
+	public static string Share(string a_text) => Translated ? Shares.In(F, a_text) : a_text;
+
 	// a language other than English is in use
 	public static bool Translated => s_words.Count > 0;
 

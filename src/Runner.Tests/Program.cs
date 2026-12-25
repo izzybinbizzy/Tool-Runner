@@ -560,8 +560,7 @@ public static partial class Program
 	{
 		var exe = Environment.GetEnvironmentVariable("ToolRunnerRealMo2");
 		if (exe == null || !File.Exists(exe)) {
-			Console.WriteLine("      (skipped: ToolRunnerRealMo2 not set)");
-			return;
+			throw new NotNowException("ToolRunnerRealMo2 not set");
 		}
 		var mo2 = Mo2Instance.Load(exe);
 		if (Environment.GetEnvironmentVariable("ToolRunnerRealBase") is { } b) {
@@ -3551,8 +3550,7 @@ public static partial class Program
 		// (a code page that holds the name this test expects refused - CP936 on Simplified Chinese Windows - writes it rightly)
 		var refused = "漢字 Output";
 		if (ansi.GetString(ansi.GetBytes(accent)) != accent || ansi.GetString(ansi.GetBytes(refused)) == refused || ansi.CodePage == 65001) {
-			Console.WriteLine("  (skipped: this PC's code page cannot hold the accented name, or can hold the refused one)");
-			return;
+			throw new NotNowException("this PC's code page cannot hold the accented name, or can hold the refused one");
 		}
 		File.WriteAllBytes(list, ansi.GetBytes(File.ReadAllText(list).Replace("+Base Mod", "+" + accent + "\r\n+Base Mod", StringComparison.Ordinal)));
 		var before = File.ReadAllBytes(list);
@@ -6393,7 +6391,7 @@ public static partial class Program
 			}
 		}
 		var advice = RunnerErrors.All.Select(e => e.Todo).Concat(ToolErrors.Advice).ToList();
-		foreach (var key in Asks.Forms.Concat(Reasons.Forms).Concat(Verdicts.Forms).Concat(Verdicts.Tails).Concat(Doings.Forms).Concat(OldOutput.Meanings).Concat(advice)) {
+		foreach (var key in Asks.Forms.Concat(Reasons.Forms).Concat(Verdicts.Forms).Concat(Verdicts.Tails).Concat(Doings.Forms).Concat(Shares.Forms).Concat(OldOutput.Meanings).Concat(advice)) {
 			keys.TryAdd(key, "the engine's tables");
 		}
 		// (each is said through a format: one with a brace in it would throw as it is shown)
@@ -7038,6 +7036,16 @@ public static partial class Program
 			Equal(made, Reasons.In(Reasons.English, made), "and in English it reads as written");
 		}
 		Equal("the tool's own words", Reasons.In(_ => "?", "the tool's own words"), "what is made from no form stays");
+		foreach (var form in Shares.Forms) {
+			var made = Reasons.Of(form, "One", "a (b): c", "Two");
+			Check(TextForm.Of(made, Shares.Forms) is { } f && f.Form == form, "what a setup starts or leaves out, found again by its words: " + made);
+			Equal(made, Shares.In(Reasons.English, made), "and in English as the command line has it");
+		}
+		static string Marked(FormattableString a_t) => "[" + a_t.Format + "|" + string.Join("|", a_t.GetArguments()) + "]";
+		Equal("[" + Shares.TakenOut + "|[" + Shares.Mo2Started + "|]; [" + Shares.ProgramStarted + "|TexGen|exe]]",
+			Shares.In(Marked, Reasons.Of(Shares.TakenOut, Shares.Together([Shares.Mo2Started, Reasons.Of(Shares.ProgramStarted, "TexGen", "exe")]))), "each thing taken out in the same language");
+		Equal("[" + Shares.BeforeRun + "|evil.exe (Mod Organizer's entry): xLODGen]", Shares.In(Marked, Reasons.Of(Shares.BeforeRun, "evil.exe (Mod Organizer's entry): xLODGen")),
+			"a command that reads like another line is told as the command it is");
 		foreach (var form in Doings.Forms) {
 			var made = Reasons.Of(form, form == Doings.Mo2Held ? Reasons.Of(Reasons.GameRuns, "SkyrimSE.exe") : "A tool", "12", "30");
 			Check(TextForm.Of(made, Doings.Forms) is { } f && f.Form == form, "what a step does, found again by its words: " + made);
@@ -12469,8 +12477,7 @@ public static partial class Program
 	static void T_TheRealGameArchiveHoldsItsWords()
 	{
 		if (Environment.GetEnvironmentVariable("ToolRunnerRealMo2") is not { Length: > 0 } exe) {
-			Console.WriteLine("      (skipped: ToolRunnerRealMo2 not set)");
-			return;
+			throw new NotNowException("ToolRunnerRealMo2 not set");
 		}
 		var game = Mo2Instance.Load(exe, Environment.GetEnvironmentVariable("ToolRunnerRealBase")).GameDir;
 		var texts = GameWords.TranslationsIn(Path.Combine(game, "Data", "Skyrim - Interface.bsa"));
@@ -15267,8 +15274,7 @@ public static partial class Program
 		var ansi = Files.AnsiEncoding;
 		const string Name = "Übersetzung - Größe.esp";
 		if (ansi.GetString(ansi.GetBytes(Name)) != Name) {
-			Console.WriteLine("      (skipped: this PC's own code page cannot write the name)");
-			return;
+			throw new NotNowException("this PC's own code page cannot write the name");
 		}
 		var pluginsTxt = Path.Combine(f.ProfileDir, "plugins.txt");
 		var loadOrder = Path.Combine(f.ProfileDir, "loadorder.txt");

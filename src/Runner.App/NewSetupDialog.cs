@@ -447,7 +447,7 @@ public static class NewSetupDialog
 					return SetupShare.BringIn(from, null, AppPaths.Setups, true, AppPaths.Data, mine);
 				});
 				if (got.File == null) {
-					note.Text = WindowWords.Format("Not imported: {0}", string.Join(" ", got.Lines));
+					note.Text = WindowWords.Format("Not imported: {0}", string.Join(" ", got.Lines.Select(WindowWords.Share)));
 					note.Foreground = Brushes2.Get("Bad");
 				} else {
 					made = got.File;

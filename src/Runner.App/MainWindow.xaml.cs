@@ -1454,7 +1454,7 @@ public partial class MainWindow : Window
 	// off-screen pictures draw it without waiting on it); "Not now" is its safe answer and has the keyboard
 	public Window StartsBox(string a_name, IReadOnlyList<string> a_lines, Action<bool> a_done) => Ask.Make(this, "This setup starts programs",
 		WindowWords.Format("Before \"{0}\" runs from this window, look at what it starts on this PC. This is asked once, and again only when one of these has changed outside the window:", a_name) +
-		"\n\n" + string.Join("\n", a_lines.Select(l => "- " + l)) + "\n\n" +
+		"\n\n" + string.Join("\n", a_lines.Select(l => "- " + WindowWords.Share(l))) + "\n\n" +
 		WindowWords.Word("Allow it only for a setup from a trusted source. A setup file from another player is brought in safely with New setup > Import a setup file, which takes all of this out."),
 		"Allow it", "Not now", a_done);
 
@@ -1533,7 +1533,7 @@ public partial class MainWindow : Window
 				// what the file brought along that starts something was taken out: said once, with what the player sets now
 				_vm.Say(_vm.Setup?.Mo2Exe is { Length: > 0 } ? WindowWords.Word("Setup imported. Press Check (F5): it names what a step still needs on this PC.") :
 					WindowWords.Word("Setup imported. Set Mod Organizer and the profile in Settings, then press Check (F5): it names what else a step needs."), "good");
-				Ask.Tell(this, "Setup imported", string.Join("\n", imported), "Close");
+				Ask.Tell(this, "Setup imported", string.Join("\n", imported.Select(WindowWords.Share)), "Close");
 			}
 		}
 	}

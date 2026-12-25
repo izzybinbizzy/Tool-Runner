@@ -376,20 +376,20 @@ public sealed class Setup
 		if (Mo2Exe != "") {
 			lines.Add("Mod Organizer: " + Mo2Exe);
 		}
-		lines.AddRange(BeforeRun.Select(c => "a command before each run: " + c));
-		lines.AddRange(AfterRun.Select(c => "a command after each run: " + c));
+		lines.AddRange(BeforeRun.Select(c => Reasons.Of(Shares.BeforeRun, c)));
+		lines.AddRange(AfterRun.Select(c => Reasons.Of(Shares.AfterRun, c)));
 		if (Bool(Root, AddOns.NoAskSetting) == true) {
-			lines.Add("every add-on step, also after its mod changed it, without asking first");
+			lines.Add(Shares.AddOnsUnasked);
 		}
 		if (Bool(Root, AiSetting) == true) {
-			lines.Add("what an AI assistant connected to this program asks of it");
+			lines.Add(Shares.Assistant);
 		}
 		foreach (var s in Steps) {
 			if (s.Key.StartsWith(AddOns.KeyPrefix, StringComparison.Ordinal)) {
 				// (the program is the mod's, named by its add-on file: what the setup says is that this very file was allowed. One
 				// nobody has allowed starts nothing)
 				if (Str(s.Settings, "sha") is { Length: > 0 } sha) {
-					lines.Add($"{StepCatalog.Name(s.Key)} (an add-on): the program its mod brings, allowed as {sha[..Math.Min(12, sha.Length)]}");
+					lines.Add(Reasons.Of(Shares.AddOnAllowed, StepCatalog.Name(s.Key), sha[..Math.Min(12, sha.Length)]));
 				}
 			}
 			foreach (var (key, value) in s.Settings) {
@@ -399,7 +399,7 @@ public sealed class Setup
 				} else if (key == "executable" && value is JsonValue e && e.TryGetValue<string>(out var entry) && entry.Trim() != "") {
 					// (the entry of Mod Organizer's own list the step starts: only a program the player put on that list, but a
 					// started one all the same - a changed entry asks again)
-					lines.Add($"{StepCatalog.Name(s.Key)} (Mod Organizer's entry): {entry}");
+					lines.Add(Reasons.Of(Shares.Entry, StepCatalog.Name(s.Key), entry));
 				}
 			}
 		}
@@ -423,23 +423,23 @@ public sealed class Setup
 		var gone = new List<string>();
 		if (Root["mo2"] is JsonObject mo2 && Str(mo2, "exe") is { Length: > 0 }) {
 			mo2["exe"] = "";
-			gone.Add("which Mod Organizer it starts (mo2.exe)");
+			gone.Add(Shares.Mo2Started);
 		}
 		if (Root.Remove(AddOns.NoAskSetting)) {
-			gone.Add($"the setting that allows every add-on without asking ({AddOns.NoAskSetting})");
+			gone.Add(Reasons.Of(Shares.Unasked, AddOns.NoAskSetting));
 		}
 		if (Root.Remove(AiSetting)) {
-			gone.Add($"the setting that lets an AI assistant use the setup ({AiSetting})");
+			gone.Add(Reasons.Of(Shares.AssistantAllowed, AiSetting));
 		}
 		foreach (var s in Steps) {
 			foreach (var (key, value) in s.Settings.ToList()) {
 				if (value is JsonValue v && v.TryGetValue<string>(out var text) && text.Trim() != "" && NamesProgram(key, text)) {
 					s.Settings.Remove(key);
-					gone.Add($"the program {StepCatalog.Name(s.Key)} starts ({key})");
+					gone.Add(Reasons.Of(Shares.ProgramStarted, StepCatalog.Name(s.Key), key));
 				}
 			}
 			if (s.Key.StartsWith(AddOns.KeyPrefix, StringComparison.Ordinal) && s.Settings.Remove("sha")) {
-				gone.Add($"the approval of the add-on {s.Key[AddOns.KeyPrefix.Length..]} (allow it again in Settings > Tools > ADD-ONS)");
+				gone.Add(Reasons.Of(Shares.Approval, s.Key[AddOns.KeyPrefix.Length..]));
 			}
 		}
 		return gone;
