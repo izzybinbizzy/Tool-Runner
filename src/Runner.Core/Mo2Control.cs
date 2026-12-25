@@ -2233,7 +2233,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				NowDoing?.Invoke("");
 			}
 			using var fine = a_look == null ? null : new Native.FineClock();
-			while (waited.Elapsed < a_limit && !lost && !gone) {
+			while ((waited.Elapsed < a_limit || (easyLod is { IsRunning: true } && easyLod.Elapsed < EasyLodWait)) && !lost && !gone) {
 				if (a_ct.IsCancellationRequested) {
 					EasyLodOver();
 					CallOff(a_freshPid);
@@ -2259,7 +2259,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 					a_ct.WaitHandle.WaitOne(Poll);
 					continue;
 				}
-				EasyLodOver();
+				if (easyLod is { IsRunning: true }) {
+					EasyLodOver();
+					waited.Restart();
+				}
 				if (ReadyProbe == null) {
 					AnswerBeforeATool(a_name);
 				}
