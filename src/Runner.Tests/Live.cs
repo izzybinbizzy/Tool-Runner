@@ -880,6 +880,45 @@ public static partial class Program
 			Console.WriteLine("after the put-back the mod's Root file is " + (File.Exists(deployed) ? "still in the game folder" : "out of the game folder"));
 			Check(Ask("run --setup \"Live root\"", 10).Exit == 0, "a run after the one that was cut off");
 			Cleared("the run after it");
+			// each way it can be switched: what this program says of it, against whether the mod's file is in the game folder while a tool runs
+			var iniFile = Path.Combine(instance, "ModOrganizer.ini");
+			var asItCame = File.ReadAllText(iniFile);
+			static string With(string a_ini, string a_section, string a_key, string a_value)
+			{
+				var lines = a_ini.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n').Split('\n').ToList();
+				var at = lines.IndexOf($"[{a_section}]");
+				if (at < 0) {
+					lines.AddRange(["", $"[{a_section}]"]);
+					at = lines.Count - 1;
+				}
+				var end = lines.FindIndex(at + 1, l => l.StartsWith('['));
+				var own = lines.FindIndex(at + 1, (end < 0 ? lines.Count : end) - at - 1, l => l.StartsWith(a_key + "=", StringComparison.OrdinalIgnoreCase));
+				if (own >= 0) {
+					lines[own] = a_key + "=" + a_value;
+				} else {
+					lines.Insert(at + 1, a_key + "=" + a_value);
+				}
+				return string.Join("\r\n", lines) + "\r\n";
+			}
+			var wrong = new List<string>();
+			foreach (var (section, key) in new[] { ("Plugins", @"RootBuilder\autobuild"), ("Plugins", @"RootBuilder\enabled"), ("PluginPersistance", @"RootBuilder\enabled"),
+				("PluginPersistance", @"RootBuilder%20Autobuild\enabled"), ("PluginPersistance", @"RootBuilder%20Build%20Tool\enabled"), ("PluginPersistance", @"Python%20Proxy\enabled") }) {
+				File.WriteAllText(iniFile, With(asItCame, section, key, "false"));
+				File.Delete(Path.Combine(mo2Dir, "mods", output, "seen in the game folder.txt"));
+				var says = Mo2Instance.Load(exePath, instance).RootBuilderOn;
+				var ran = Ask("run --setup \"Live root\"", 10).Exit;
+				var seen = Path.Combine(mo2Dir, "mods", output, "seen in the game folder.txt");
+				var there = ran != 0 ? "(the run failed)" : File.ReadAllText(seen).Contains("from the mod.txt", StringComparison.Ordinal) ? "True" : "False";
+				Console.WriteLine($"ROOT BUILDER with [{section}] {key}=false: put in {there}, this program says {says}");
+				if (there != says.ToString()) {
+					wrong.Add($"[{section}] {key}");
+				}
+				File.Delete(written);
+				File.Delete(deployed);
+				File.Delete(changes);
+			}
+			File.WriteAllText(iniFile, asItCame);
+			Check(wrong.Count == 0, "told wrong: " + string.Join(", ", wrong));
 		}
 		// The same runs on an instance of an installed Mod Organizer: named on every start, whichever instance this Windows user
 		// opened last, its lists and outputs where its settings say
