@@ -2395,6 +2395,38 @@ public static partial class Program
 
 	// A power cut leaves files as long as they were with nothing but zeros in them, or cut off. Of Mod Organizer's own: no run
 	// starts over one, and what is wrong is said
+	// a run that passes midnight, and an undo days later in the same log: each line's day can be told
+	static void T_ALogSaysWhenAnotherDayBegins()
+	{
+		using var f = new FakeMo2();
+		var now = new DateTime(2026, 12, 24, 23, 59, 30, DateTimeKind.Local);
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+			WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp");
+			now = now.AddMinutes(2);
+		}));
+		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+		try {
+			Runner.Clock = () => now;
+			var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+			Equal(RunState.Finished, r.State, r.Verdict);
+			string Log(string a_name) => File.ReadAllText(Path.Combine(r.Folder!, a_name));
+			foreach (var log in new[] { "log.txt", RunLog.SimpleName }) {
+				Equal(1, Log(log).Split("Friday, December 25, 2026:").Length - 1, log + ": the new day is said once: " + Log(log));
+				Check(!Log(log).Contains("December 24", StringComparison.Ordinal), log + ": the first is the run's own name's");
+			}
+			// (the undo reads the log's own time for the day of its last line)
+			foreach (var log in new[] { "log.txt", RunLog.SimpleName }) {
+				File.SetLastWriteTime(Path.Combine(r.Folder!, log), now);
+			}
+			now = now.AddDays(9);
+			Equal(RunState.Restored, Runner.Undo(Journal.Load(r.Folder!)).State, "undone nine days later");
+			var text = Log("log.txt");
+			Check(text.IndexOf("Sunday, January 3, 2027:", StringComparison.Ordinal) is > 0 and var day && day < text.IndexOf("UNDO:", StringComparison.Ordinal), "and the log says which day: " + text);
+		} finally {
+			Runner.Clock = () => DateTime.Now;
+		}
+	}
+
 	// (two of 45 players' real lists held mods twice.) Mod Organizer reads the first line of a mod and passes the others over
 	static void T_AModListedTwiceIsOneModByItsFirstLine()
 	{
