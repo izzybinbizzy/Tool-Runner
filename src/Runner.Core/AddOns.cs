@@ -110,6 +110,9 @@ public static class AddOns
 		foreach (var need in Needed.Where(k => string.IsNullOrEmpty(Text(o, k)) && !noText.Contains(k))) {
 			p.Add($"\"{need}\" is missing");
 		}
+		// (what is shown before it is allowed is one line for each: a line break in the author's name wrote lines of its own above the ones that say
+		// what starts, and a letter that turns the text round makes one ending read as another)
+		p.AddRange(TextKeys.Where(k => Text(o, k) is { } t && t.Any(Setup.Misleads)).Select(k => $"\"{k}\" holds a line break or a letter that does not show"));
 		if (Text(o, "name") is { Length: > 0 } name && (name.Length > LongestName || !GoodFolderName(name))) {
 			p.Add($"\"name\" must be at most {LongestName} letters and make a good folder name");
 		}

@@ -366,6 +366,9 @@ public sealed class Setup
 		a_key is "exe" || a_key.EndsWith("_exe", StringComparison.Ordinal) || a_key.StartsWith("exe_", StringComparison.Ordinal) ||
 		ProgramKinds.Any(x => a_value.Trim().Trim('"').EndsWith(x, StringComparison.OrdinalIgnoreCase));
 
+	// A letter that makes a shown text read as another one: a line break and the other control letters, and those that turn the text after them round
+	public static bool Misleads(char a_c) => char.IsControl(a_c) || a_c is '\u2028' or '\u2029' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069') or '\u200E' or '\u200F' or '\u061C';
+
 	// What the setup starts on this PC by itself, one line each, in words: Mod Organizer, its own commands before and after
 	// a run, and every program a step names - what is taken out of a setup that is brought in from elsewhere. A step that is
 	// switched off counts too: switching it on is one click, and asks nothing
@@ -402,7 +405,8 @@ public sealed class Setup
 				}
 			}
 		}
-		return lines;
+		// (each in one line, whatever a value of the file holds)
+		return [.. lines.Select(l => l.Any(Misleads) ? string.Concat(l.Select(c => Misleads(c) ? '\uFFFD' : c)) : l)];
 	}
 
 	// A mark of what the setup starts: the same for as long as none of it changes, whatever else in the setup does - its steps

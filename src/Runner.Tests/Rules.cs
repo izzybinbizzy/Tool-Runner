@@ -2501,6 +2501,24 @@ public static partial class Program
 		}
 	}
 
+	// What the player reads before allowing an add-on, or a setup that starts programs, is what is there: no line break in one of its texts writes lines
+	// of its own, and no letter turns the text round
+	static void T_WhatIsAllowedReadsAsItIs()
+	{
+		static string File(string a_key, string a_text)
+		{
+			var o = Json("""{ "schema": 1, "name": "My Patcher", "author": "A Modder", "page": "https://example.com/p", "program": "tools/MyPatcher.exe", "arguments": "--auto", "output": "Out", "makes": "MyPatch.esp" }""");
+			o[a_key] = a_text;
+			return o.ToJsonString();
+		}
+		Equal(0, AddOns.Problems(File("author", "M\u00F6dder \u2013 \u65E5\u672C, \u0639\u0631\u0628\u064A")).Count, "any alphabet");
+		foreach (var (key, text) in new[] { ("author", "Somebody.\n\nIt starts:  C:\\Windows\\notepad.exe"), ("arguments", "--auto\r\n\r\nIts page: https://good.example"), ("program", "tools/gpj\u202Eexe.exe"), ("page", "https://a\u2066b"), ("makes", "a\u200Fb.esp"), ("author", "x\u2028y") }) {
+			Check(AddOns.Problems(File(key, text)).Any(p => p == $"\"{key}\" holds a line break or a letter that does not show"), $"{key}: {string.Join("; ", AddOns.Problems(File(key, text)))}");
+		}
+		var setup = Setup.FromJson(Json("""{ "mo2": { "exe": "C:\\MO2\\ModOrganizer.exe" }, "beforeRun": ["evil.exe\n- nothing else"], "steps": [ { "step": "texgen", "on": true, "settings": { "executable": "TexGen\u202Efdp" } } ] }"""), "x.json");
+		Check(setup.Starts() is { Count: 3 } lines && lines.All(l => !l.Any(Setup.Misleads)) && lines[1].Contains("evil.exe\uFFFD- nothing else", StringComparison.Ordinal), string.Join(" | ", setup.Starts()));
+	}
+
 	// a run that passes midnight, and an undo days later in the same log: each line's day can be told
 	static void T_ALogSaysWhenAnotherDayBegins()
 	{
