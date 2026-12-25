@@ -545,7 +545,20 @@ public static partial class Program
 				Console.WriteLine($"Synthesis by itself, {(given ? "the game given" : "no game known")}: blocked by: {SynthesisStep.Blocked(Files.ReadSharedText(log.FullName)) ?? "nothing"}; its window: {words}");
 			}
 			Settings(true);
-			for (var n = 1; n <= 2; ++n) {
+			for (var n = 1; n <= 3; ++n) {
+				if (n == 3) {
+					// "Start in" of its entry names another folder: that is where it has its settings
+					var starts = Path.Combine(root, "Synthesis starts here");
+					Directory.CreateDirectory(starts);
+					File.Move(pipeline, pipeline = Path.Combine(starts, "PipelineSettings.json"));
+					File.Move(gui, gui = Path.Combine(starts, "GuiSettings.json"));
+					var ini = File.ReadAllText(iniFile);
+					var its = System.Text.RegularExpressions.Regex.Match(ini, @"(?m)^(\d+)\\title=Synthesis\r?$").Groups[1].Value;
+					Check(its != "", "its entry in Mod Organizer");
+					File.WriteAllText(iniFile, System.Text.RegularExpressions.Regex.Replace(ini, $@"(?m)^{its}\\workingDirectory=[^\r\n]*", $@"{its}\workingDirectory={starts.Replace('\\', '/')}"));
+					Equal(starts, Mo2Instance.Load(exePath, instance).Executable("Synthesis")!.WorkingDirectory.Replace('/', '\\'), "which starts it there");
+					File.Delete(Path.Combine(patcher, "ran for Second.esp.txt"));
+				}
 				var ran = Ask("run --setup \"Live Synthesis\"", 20);
 				foreach (var file in Directory.GetFiles(patcher, "ran for *.txt")) {
 					Console.WriteLine(Path.GetFileName(file) + ": " + string.Join(" / ", File.ReadAllLines(file)));
