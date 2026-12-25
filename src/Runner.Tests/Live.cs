@@ -400,6 +400,20 @@ public static partial class Program
 			Check(Directory.GetFiles(Path.Combine(mo2Dir, "mods", "Pandora Output - Live"), "*", SearchOption.AllDirectories).Length > 1, "Pandora's files in its mod");
 			Check(File.ReadAllBytes(settings).AsSpan().SequenceEqual(Unpacked(LiveSettings)), "PGPatcher's settings as they were");
 			Check(Process.GetProcessesByName("PGPatcher").Length == 0 && Process.GetProcessesByName("ModOrganizer").Length == 0, "everything closed");
+			// PGPatcher with its window in another language: its end is seen as soon, and its counts are read
+			setup["steps"] = new JsonArray(setup["steps"]![0]!.DeepClone());
+			File.WriteAllText(Path.Combine(setups, "Live tools.json"), setup.ToJsonString(new() { WriteIndented = true }));
+			foreach (var language in new[] { "ru", "zh_cn" }) {
+				var spoken = (JsonObject)JsonNode.Parse(Unpacked(LiveSettings))!;
+				spoken["ui"] = new JsonObject { ["language"] = language };
+				File.WriteAllText(settings, spoken.ToJsonString());
+				var own = Ask("run --setup \"Live tools\"", 10);
+				Check(own.Exit == 0 && File.Exists(Out("PG Patch - Live", @"meshes\t\rock.nif")), "PGPatcher in " + language);
+				Check(System.Text.RegularExpressions.Regex.IsMatch(own.Out, @"PGPatcher: \d+ warning\(s\), \d+ error\(s\)"), language + ": what its last box counts");
+				var its = File.ReadAllLines(Path.Combine(LastLog(), "log.txt"));
+				Console.WriteLine(string.Join("\n", its.Where(l => l.Contains("a box is open", StringComparison.Ordinal) || l.Contains("PGPatcher", StringComparison.Ordinal))));
+				Check(Process.GetProcessesByName("PGPatcher").Length == 0, language + ": closed");
+			}
 		}
 		// EasyLod itself, its program and its plugin in Mod Organizer, with a small world to build. Each has to take the other's build
 		// for its own: the step goes on from what the plugin built, and the plugin, which looks before every start of the game (here:
