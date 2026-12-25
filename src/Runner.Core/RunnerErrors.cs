@@ -121,6 +121,8 @@ public static class RunnerErrors
 		E("TR-302", "is in (or holds)|is (or holds)|(the folder it writes into) holds a program",
 			"A tool's output folder is one of Mod Organizer's folders, the game's folder, the tool's program folder, a whole drive, or a folder that already holds other files (the player's or Windows').",
 			"Give the step a separate empty folder outside those (Settings > Steps > Tool output folder)."),
+		E("TR-344", "the game's starter", "The program that starts the game (SKSE's loader) lies in the Root folder of a mod, and Mod Organizer can only start it once it is in the game folder itself. Root Builder puts it there when its automatic build is on and it copies or links that file. One it only maps (its usvfs mode) is not there for Mod Organizer.",
+			"In Mod Organizer open Root Builder (Tools menu): switch Autobuild on, and let it copy or link the starter's files. Or put the starter's files into the game folder by hand. Then press Check (F5)."),
 		E("TR-303", "no Mod Organizer executable is set for this step|Mod Organizer has no executable called|which does not exist", "The tool is not in Mod Organizer's Executables list under the name the setup uses, or its entry points at a file that is gone.",
 			"Add or correct the tool in Mod Organizer (the gears button > Executables), or let the program add it: New setup > Find the tools. Then press Check (F5)."),
 		E("TR-304", "program is not found", "A tool this step starts directly is not where the setup says.",

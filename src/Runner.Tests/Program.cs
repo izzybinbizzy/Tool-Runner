@@ -7340,12 +7340,19 @@ public static partial class Program
 				Equal("TR-303", RunnerErrors.Find(Loader().Single().Text)?.Code, "the game's starter is gone: said before the run");
 				Directory.CreateDirectory(Path.Combine(f.Mods, "Base Mod", "Root"));
 				File.WriteAllText(Path.Combine(f.Mods, "Base Mod", "Root", "skse64_loader.exe"), "");
-				Equal("TR-303", RunnerErrors.Find(Loader().Single().Text)?.Code, "in a ticked mod's Root folder with nothing to put it in the game folder (no Root Builder): still gone");
+				Equal("TR-344", RunnerErrors.Find(Loader().Single().Text)?.Code, "in a ticked mod's Root folder with nothing to put it in the game folder (no Root Builder): told where it is");
 				// Root Builder in Mod Organizer puts it there as Mod Organizer starts the game (the check reads Mod Organizer again)
 				var rootBuilder = Path.Combine(f.Instance, "plugins", "rootbuilder");
 				Directory.CreateDirectory(rootBuilder);
 				context = new CheckContext { Setup = s, Mo2 = mo2(f), Profile = ProfileOf(f), States = ProfileOf(f).States() };
 				Equal(0, Loader().Count, "in a ticked mod's Root folder with Root Builder on: nothing to say");
+				var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
+				var plainIni = File.ReadAllText(ini);
+				File.WriteAllText(ini, plainIni + "\r\n[Plugins]\r\nRootBuilder\\copyfiles=\r\nRootBuilder\\usvfsfiles=**\r\n");
+				context = new CheckContext { Setup = s, Mo2 = mo2(f), Profile = ProfileOf(f), States = ProfileOf(f).States() };
+				Equal("TR-344", RunnerErrors.Find(Loader().Single().Text)?.Code, "only mapped by it: Mod Organizer cannot start what is not on the disk");
+				File.WriteAllText(ini, plainIni);
+				context = new CheckContext { Setup = s, Mo2 = mo2(f), Profile = ProfileOf(f), States = ProfileOf(f).States() };
 				File.Delete(Path.Combine(f.Mods, "Base Mod", "Root", "skse64_loader.exe"));
 				Directory.CreateDirectory(Path.Combine(f.Overwrite, "Root"));
 				File.WriteAllText(Path.Combine(f.Overwrite, "Root", "skse64_loader.exe"), "");
@@ -12232,6 +12239,26 @@ public static partial class Program
 		}
 		File.WriteAllText(ini, plain + "[PluginPersistance]\r\nRootBuilder%20Autobuild\\enabled=false\r\nRootBuilder%20Build%20Tool\\enabled=false\r\n");
 		Check(Mo2Instance.Load(f.Exe, f.Instance).RootBuilderOn, "a part of it alone switched off: on, as Mod Organizer has it");
+		// which way a file goes: the lowest number among those whose patterns hold it; copied before linked before mapped
+		foreach (var (set, disk, why) in new[] {
+			("", true, "as it comes: all copied"),
+			("copyfiles=\r\nlinkfiles=**", true, "all linked"),
+			("copyfiles=\r\nusvfsfiles=**", false, "all mapped"),
+			("copyfiles=\r\nlinkfiles=\r\nusvfsfiles=", false, "none taken"),
+			("copyfiles=*.exe\r\nusvfsfiles=**", true, "its kind copied, the rest mapped"),
+			("copyfiles=\"*.dll,*.txt\"\r\nusvfsfiles=**", false, "other kinds copied"),
+			("copyfiles=**\r\nusvfsfiles=*.exe\r\nusvfspriority=0", false, "mapping goes first"),
+			("copyfiles=**\r\nusvfsfiles=*.exe\r\nusvfspriority=1", true, "a tie goes to copying"),
+			("copyfiles=\r\nlinkfiles=skse64_loader.exe\r\nusvfsfiles=**", true, "linked by its name"),
+			("copyfiles=r:skse64_.*\r\nusvfsfiles=**", true, "copied by an expression"),
+			("exclusions=\"Saves,skse64_loader.exe\"", false, "left out by name") }) {
+			File.WriteAllText(ini, plain + "[Plugins]\r\n" + string.Concat(set.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Select(l => "RootBuilder\\" + l + "\r\n")));
+			Equal(disk, Mo2Instance.Load(f.Exe, f.Instance).RootOnDisk("skse64_loader.exe"), $"{why} ({set.Replace("\r\n", "; ", StringComparison.Ordinal)})");
+		}
+		foreach (var (pattern, rel, held) in new[] { ("**", @"a\b\c.dll", true), ("*.dll", "D3D11.DLL", true), ("*.dll", @"sub\x.dll", false), ("**/*.dll", @"sub\deep\x.dll", true), ("**/*.dll", "x.dll", true), ("sub", @"sub\deep\x.dll", true),
+			("sub", "subway.txt", false), ("sub/**", @"sub\x", true), (@"sub\?.txt", @"sub\a.txt", true), ("", "a", false), ("r:.*\\.(exe|dll)$", "a.exe", true), ("r:(", "a", false) }) {
+			Equal(held, Mo2Instance.RootMatches(pattern, rel), $"\"{pattern}\" and {rel}");
+		}
 	}
 
 	// AnvilLOD takes DynDOLOD's place: found like any tool, its step made by New setup - switched off where DynDOLOD is there

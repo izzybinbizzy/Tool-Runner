@@ -938,8 +938,8 @@ public static partial class Program
 					how = "not started: " + e.Message;
 				}
 				control.Close(TimeSpan.FromSeconds(90));
-				Console.WriteLine($"ROOT BUILDER by {way}: {(how.Length > 300 ? how[..300] : how)}; this program says it will be there: {its.RootBuilderOn}; left over: {File.Exists(rooted)}");
-				if (how.StartsWith("started", StringComparison.Ordinal) != its.RootBuilderOn) {
+				Console.WriteLine($"ROOT BUILDER by {way}: {(how.Length > 300 ? how[..300] : how)}; this program says it will be there: {its.RootOnDisk("RootOnly.exe")}; left over: {File.Exists(rooted)}");
+				if (how.StartsWith("started", StringComparison.Ordinal) != its.RootOnDisk("RootOnly.exe")) {
 					wrong.Add("a program in a Root folder, by " + way);
 				}
 				File.Delete(rooted);

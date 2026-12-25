@@ -427,26 +427,28 @@ public static partial class InGame
 	internal static IEnumerable<Steps.Issue> CheckLauncher(Steps.CheckContext a_c, string a_step, StepSettings a_s)
 	{
 		var file = a_c.Mo2.Executable(Launcher(a_s))?.Binary;
-		return file != null && !File.Exists(file) && PlacedAtStart(a_c, file) ? [] : Steps.StepKit.CheckExecutable(a_c, a_step, Launcher(a_s));
+		if (file == null || File.Exists(file) || InRoot(a_c, file) is not { } at) {
+			return Steps.StepKit.CheckExecutable(a_c, a_step, Launcher(a_s));
+		}
+		return a_c.Mo2.RootOnDisk(at.Rel) ? [] : [new Steps.Issue(a_step, true, $"the game's starter {Path.GetFileName(file)} is only in {at.Where}'s Root folder, and " +
+			(a_c.Mo2.RootBuilderOn ? "Root Builder is not set to copy or link it into the game folder" : "no Root Builder that builds by itself puts it into the game folder"))];
 	}
 
-	static bool PlacedAtStart(Steps.CheckContext a_c, string a_file)
+	// the Root folder a file of the game folder lies in, and its place there (null: in none)
+	static (string Where, string Rel)? InRoot(Steps.CheckContext a_c, string a_file)
 	{
-		if (!a_c.Mo2.RootBuilderOn) {
-			return false;
-		}
 		var game = Path.GetFullPath(a_c.Mo2.GameDir);
 		var full = Path.GetFullPath(a_file);
 		if (!Files.IsUnder(full, game)) {
-			return false;
+			return null;
 		}
 		var rel = Path.GetRelativePath(game, full);
 		try {
 			// the overwrite's Root folder, then the ticked mods'
-			return a_c.Profile.TickedInOrder().Select(m => Path.Combine(a_c.Mo2.ModDir(m), RootFolder)).Prepend(Path.Combine(a_c.Mo2.OverwriteDir, RootFolder))
-				.Any(r => File.Exists(Path.Combine(r, rel)));
+			return a_c.Profile.TickedInOrder().Select(m => (Where: $"the mod \"{m}\"", Dir: a_c.Mo2.ModDir(m))).Prepend((Where: "Mod Organizer's overwrite", Dir: a_c.Mo2.OverwriteDir))
+				.Where(r => File.Exists(Path.Combine(r.Dir, RootFolder, rel))).Select(r => ((string, string)?)(r.Where, rel)).FirstOrDefault();
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return false;
+			return null;
 		}
 	}
 

@@ -29,6 +29,41 @@ public sealed partial class Mo2Instance
 	// Root Builder installed in this Mod Organizer and not switched off: it copies the ticked mods' Root folders into the game
 	// folder itself when Mod Organizer starts the game (a launcher in a Root folder is found that way)
 	public bool RootBuilderOn { get; }
+	// Whether it puts this file (by its place under a Root folder) into the game folder itself as a program starts: copied or linked. One it
+	// only maps is seen by the program that runs, never by Mod Organizer, which then cannot start it ("does not exist": asked of the real
+	// one). A file goes the way of the lowest number among those whose patterns hold it, copying before linking before mapping
+	// (its rootbuilder_data.py and rootbuilder_paths.py, 5.1.1)
+	public bool RootOnDisk(string a_rel)
+	{
+		if (!RootBuilderOn) {
+			return false;
+		}
+		int? Way(string a_files, string a_usual, string a_priority, int a_number) => (PluginSetting("RootBuilder", a_files) ?? a_usual).Split(',').Any(p => RootMatches(p, a_rel)) ?
+			int.TryParse(PluginSetting("RootBuilder", a_priority), out var n) ? n : a_number : null;
+		var best = new[] { Way("copyfiles", "**", "copypriority", 1), Way("linkfiles", "", "linkpriority", 2) }.OfType<int>().DefaultIfEmpty(int.MaxValue).Min();
+		return best != int.MaxValue && !(Way("usvfsfiles", "", "usvfspriority", 3) is { } mapped && mapped < best) && !(PluginSetting("RootBuilder", "exclusions") ?? "").Split(',').Any(p => RootMatches(p, a_rel));
+	}
+
+	// one of its patterns against a place: "**" any depth, "*" and "?" within a name, a folder all that is in it, or "r:" and a regular expression
+	public static bool RootMatches(string a_pattern, string a_rel)
+	{
+		var rel = a_rel.Replace('/', '\\');
+		try {
+			if (a_pattern.StartsWith("r:", StringComparison.Ordinal)) {
+				return Regex.IsMatch(rel, "^(?:" + a_pattern.Replace("r:", "", StringComparison.Ordinal) + ")", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+			}
+			var parts = a_pattern.Split('/', '\\').Where(p => p is not ("" or ".")).ToList();
+			if (parts.Count == 0) {
+				return false;
+			}
+			var last = parts[^1] == "**";
+			var said = string.Concat(parts.Take(last ? parts.Count - 1 : parts.Count).Select((p, i) => p == "**" ? @"(?:[^\\]+\\)*" :
+				Regex.Replace(Regex.Escape(p), @"\\\*|\\\?", m => m.Value == @"\*" ? @"[^\\]*" : @"[^\\]") + (last || i < parts.Count - 1 ? @"\\" : "")));
+			return Regex.IsMatch(rel, "^" + said + (last ? "" : @"(?:\\|$)"), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+		} catch (Exception e) when (e is ArgumentException or RegexMatchTimeoutException) {
+			return false;
+		}
+	}
 	// a plugin of Mod Organizer's is not switched off, nor its Python plugin loader (every plugin asked about here is a Python one)
 	public bool PluginOn(string a_plugin) => !Off(a_plugin) && !Off("Python Proxy");
 	// one setting of a plugin, as Mod Organizer keeps it (null: it stands as the plugin made it)
