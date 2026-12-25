@@ -2570,6 +2570,48 @@ public static partial class Program
 		Check(plain.Count == 0, "a wait counted by a plain stopwatch in: " + string.Join(", ", plain));
 	}
 
+	// Windows' region changed between two starts: what was written under one is read the same under every other - the setup, the run records, the learned
+	// settings, the window's own notes - and a run made under one is undone under another
+	static void T_WhatOneRegionWroteEveryOtherReads()
+	{
+		var was = System.Globalization.CultureInfo.CurrentCulture;
+		string[] regions = ["de-DE", "ar-SA", "th-TH", "fa-IR", "tr-TR", "ja-JP", ""];
+		void In(string a_region) => System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(a_region);
+		try {
+			foreach (var wrote in regions) {
+				using var f = CutOffSetup();
+				CutOffSteps();
+				In(wrote);
+				var setup = Setup.Load(f.SetupFile);
+				setup.Root["idleMinutes"] = 2.5;
+				((JsonObject)setup.Root["steps"]![0]!["settings"]!)["deadline_min"] = 61;
+				setup.Save();
+				Check(setup.Text().Contains("2.5", StringComparison.Ordinal), $"{wrote}: a number in a setup: {setup.Text()}");
+				s_cutOld = CutOffFiles(f);
+				var order = CutOffOrder(f);
+				var done = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+				Equal(RunState.Finished, done.State, wrote + ": " + done.Verdict);
+				Files.WriteAtomic(Path.Combine(done.Folder!, "x.json"), Journal.Load(done.Folder!).Started.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+				var seen = new Dictionary<string, string>();
+				foreach (var reads in regions) {
+					In(reads);
+					var j = Journal.All(Runner.RunsDir(f.Data)).Single();
+					var s = Setup.Load(f.SetupFile);
+					seen[reads] = string.Join(" | ", j.Started.ToUniversalTime().Ticks, j.Ended?.ToUniversalTime().Ticks, j.State, j.Id, string.Join(",", j.Steps.Select(x => $"{x.Key} {x.State} {x.OutputBytes} {(long)((x.AwakeSeconds ?? -1) * 10)}")), Setup.Num(s.Root, "idleMinutes") == 2.5,
+						new StepSettings(s.Steps[0].Settings).Int("deadline_min", 0) == 61, RunUndo.WhyNot(j, [j]) ?? "may be undone");
+				}
+				Check(seen.Values.Distinct().Count() == 1 && seen[""].EndsWith("may be undone", StringComparison.Ordinal), $"{wrote}, read elsewhere: " + string.Join("\n", seen.Select(x => x.Key + ": " + x.Value)));
+				var log = File.ReadAllText(Path.Combine(done.Folder!, "log.txt"));
+				Check(!log.Any(c => char.IsDigit(c) && !char.IsAsciiDigit(c)), wrote + ": the log's numbers are written as everywhere: " + string.Concat(log.Where(c => char.IsDigit(c) && !char.IsAsciiDigit(c)).Take(20)));
+				In(regions[(Array.IndexOf(regions, wrote) + 3) % regions.Length]);
+				Equal(RunState.Restored, Runner.Undo(Journal.Load(done.Folder!)).State, wrote + ": undone in another region");
+				CutOffWhole(f, order, wrote + ", undone", true);
+			}
+		} finally {
+			System.Globalization.CultureInfo.CurrentCulture = was;
+		}
+	}
+
 	// a run that passes midnight, and an undo days later in the same log: each line's day can be told
 	static void T_ALogSaysWhenAnotherDayBegins()
 	{
