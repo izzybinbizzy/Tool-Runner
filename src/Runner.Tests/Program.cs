@@ -181,6 +181,7 @@ public static partial class Program
 		var madeData = !Directory.Exists(testData);
 		Directory.CreateDirectory(testData);
 		try {
+			Console.WriteLine($"on .NET {Environment.Version}, {System.Runtime.InteropServices.RuntimeInformation.OSDescription}{(part.Of > 1 ? $", part {part.Mine} of {part.Of}" : "")}");
 			RunAll(filter, part);
 		} finally {
 			// (made by this run: gone with it, a test that failed too; one that was there before stays as it was)

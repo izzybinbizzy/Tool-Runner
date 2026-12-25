@@ -57,7 +57,7 @@ Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLO
 - Windows 10 or 11, or Linux with Mod Organizer running under Proton or Wine ([below](#linux))
 - Skyrim SE / AE (Steam or GOG); not Skyrim VR
 - Mod Organizer 2.5
-- [.NET Desktop Runtime 10](https://dotnet.microsoft.com/download/dotnet/10.0) (the download for Linux has it inside)
+- [.NET Desktop Runtime 10](https://dotnet.microsoft.com/download/dotnet/10.0) or a newer one (the download for Linux has it inside)
 - SKSE, for the steps that start the game
 - Each tool to run, in Mod Organizer's Executables list
 - Optional: [DevBench](https://www.nexusmods.com/skyrimspecialedition/mods/181326), so the in-game steps run by themselves

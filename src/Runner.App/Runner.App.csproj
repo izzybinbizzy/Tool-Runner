@@ -25,6 +25,9 @@
     <Copyright>izzydoingit - GPL-3.0-or-later</Copyright>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
+    <!-- .NET 10 where it is there, else a newer one: who installs "the newest .NET", or has the one Synthesis brings (11), met only Microsoft's box
+         that asks for 10. (Every test and the whole window run on 11 too: "newer" in build.yml) -->
+    <RollForward>Major</RollForward>
     <PublishSingleFile>true</PublishSingleFile>
     <!-- a .NET program built with it on ends with an access violation as it starts inside Mod Organizer 2.5.2. Many players add every
          program to its list by habit: this one then never opened, with no word, and its own "start it by itself" was never seen -->
