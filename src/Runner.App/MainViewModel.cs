@@ -2351,9 +2351,12 @@ public sealed partial class MainViewModel : Observable
 			s.Elapsed = "";
 			s.IsCurrent = i == cur;
 			if (s.Key == "shaders") {
-				s.State = StepState.Skipped;
-				s.Note = "skipped: the shader mods and their settings did not change";
-				Line(spent, "=== Shader caches === skipped: the shader mods did not change");
+				// (a cache that is current is looked at and left as it is: done in seconds)
+				s.State = StepState.Done;
+				s.Elapsed = Short(TimeSpan.FromSeconds(8));
+				Line(spent, $"=== {s.Name} ===");
+				Line(spent, "    the Community Shaders cache is current (nothing it depends on changed) - not rebuilt");
+				Line(spent, $"=== {s.Name} done in {Times.Took(TimeSpan.FromSeconds(8))} ===");
 			} else if (i < cur) {
 				var took = s.Key == "xlodgen" ? 17.2 : Usual(s);
 				s.State = StepState.Done;
