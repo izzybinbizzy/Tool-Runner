@@ -142,6 +142,17 @@ public static partial class Program
 				}
 			}
 		}
+		// (the boxes of the main window's own buttons: their buttons, and in Tools a tool's name)
+		List<string> InBox(params string[] a_files) => [.. a_files.SelectMany(f => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(app, f)), @"Content = (?:[^,;]*? )?""([^""]+?)(?: \.\.\.)?""").Select(m => m.Groups[1].Value.Replace("_", "", StringComparison.Ordinal)))];
+		var boxes = new Dictionary<string, List<string>> { ["New setup"] = InBox("NewSetupDialog.cs"), ["Tools"] = [.. InBox("ToolsDialog.cs"), .. StepCatalog.All.Select(s => s.Name)] };
+		foreach (var (code, text) in RunnerErrors.All.Select(e => (e.Code, e.Todo))) {
+			foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, @"(?<!> )\b(New setup|Tools) > ""?([A-Z][^>.,;()""]*)")) {
+				++looked;
+				if (!Named(boxes[m.Groups[1].Value], m.Groups[2].Value.Trim())) {
+					wrong.Add($"{code}: {m.Value}");
+				}
+			}
+		}
 		Check(looked > 15 && labels > 8, $"the places were found in the texts ({looked}, {labels} of them with a label)");
 		Check(wrong.Count == 0, "places that are not there: " + string.Join(" | ", wrong));
 	}
