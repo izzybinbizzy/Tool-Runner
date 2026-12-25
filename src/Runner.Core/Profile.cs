@@ -976,6 +976,60 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		return changed.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 	}
 
+	// The plugins of these mods that stand before one they need, each moved right behind the last one it needs - as Mod Organizer does when it
+	// reads the lists - and then every plugin that now stands before a moved one it needs. All others keep their places. a_first: done
+	// before the first write, when there is one. Returns the ones moved
+	public List<string> BehindTheirMasters(IEnumerable<string> a_mods, Action? a_first = null)
+	{
+		var moved = new List<string>();
+		var mine = a_mods.SelectMany(m => Plugins.InMod(Mo2.ModDir(m))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+		if (mine.Count == 0) {
+			return moved;
+		}
+		var paths = PluginPaths();
+		List<string> Needs(string a_plugin)
+		{
+			try {
+				// (the game loads every master-flagged plugin before all others, wherever it stands)
+				return !paths.TryGetValue(a_plugin, out var at) ? [] : Plugins.IsMaster(at) ? [.. Plugins.Masters(at).Where(m => paths.TryGetValue(m, out var q) && Plugins.IsMaster(q))] : Plugins.Masters(at);
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				return [];
+			}
+		}
+		foreach (var p in new[] { PluginsTxt, Path.Combine(Dir, "loadorder.txt") }.Where(File.Exists)) {
+			var (lines, nl, how) = ReadPluginFile(p);
+			int At(string a_plugin) => lines.FindIndex(l => !l.StartsWith('#') && string.Equals(Bare(l), a_plugin, StringComparison.OrdinalIgnoreCase));
+			var before = lines.ToList();
+			// (two that need each other never come to rest: each is moved so many times and no more)
+			var left = lines.Count;
+			var look = new Queue<string>(mine);
+			while (look.TryDequeue(out var plugin) && left > 0) {
+				var at = At(plugin);
+				var last = at < 0 ? -1 : Needs(plugin).Select(At).DefaultIfEmpty(-1).Max();
+				if (last <= at) {
+					continue;
+				}
+				var line = lines[at];
+				lines.RemoveAt(at);
+				lines.Insert(last, line);
+				--left;
+				if (!moved.Contains(plugin, StringComparer.OrdinalIgnoreCase)) {
+					moved.Add(plugin);
+				}
+				foreach (var needy in lines.Skip(at).Take(last - at).Where(l => !l.StartsWith('#')).Select(Bare).Where(l => Needs(l).Contains(plugin, StringComparer.OrdinalIgnoreCase)).ToList()) {
+					look.Enqueue(needy);
+				}
+			}
+			if (!lines.SequenceEqual(before)) {
+				a_first?.Invoke();
+				a_first = null;
+				MustBeClosed("the plugin list");
+				WritePluginFile(p, lines, nl, how);
+			}
+		}
+		return moved;
+	}
+
 	// The plugins in the order they are given, except that each one another of them names as a master comes before it -
 	// plugin by plugin, whichever mods hold them: two mods can each hold a plugin the other's plugin needs, and taken mod by
 	// mod one of the two orders always put a plugin before its master. A plugin whose masters cannot be read, plugins that

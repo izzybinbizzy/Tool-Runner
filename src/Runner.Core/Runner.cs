@@ -1368,6 +1368,17 @@ public static class Runner
 			var moved = a_ctx.Profile.PlacePlugins(places);
 			a_ctx.Log.Detail("plugin placement: " + (moved.Count > 0 ? "updated " + string.Join(", ", moved) : "already where they go"));
 		}
+		BehindMasters(a_ctx, asked, a_ct);
+	}
+
+	static void BehindMasters(RunContext a_ctx, IEnumerable<string> a_mods, CancellationToken a_ct)
+	{
+		// A plugin built anew keeps the place its old one had - and may need one that stands further down by now (a mod installed since). Mod
+		// Organizer moves it behind that one as it reads the lists; the tools that read them off the disk (EasyLod, AnvilLOD) met it too early
+		var behind = a_ctx.Profile.BehindTheirMasters(a_mods, () => a_ctx.Control.Close(null, a_ct));
+		if (behind.Count > 0) {
+			a_ctx.Log.Detail("moved behind the plugins they need: " + string.Join(", ", behind));
+		}
 	}
 
 	// a step that did not finish: its parked old output goes back into its mod (what it half wrote goes to the backup)
@@ -1860,6 +1871,7 @@ public static class Runner
 		}
 		// (the setup's own plugin places; a Stop is often why this put-back runs: it never ends the wait for Mod Organizer here)
 		ApplyAfter(a_ctx, CancellationToken.None, a_finished ? null : on.SelectMany(m => Plugins.InMod(a_ctx.Mo2.ModDir(m))).ToHashSet(StringComparer.OrdinalIgnoreCase));
+		BehindMasters(a_ctx, on, CancellationToken.None);
 	}
 
 	// A mod that stood in the mods folder with no line in the mod list got one from the run before its first step (EnsureMod,
