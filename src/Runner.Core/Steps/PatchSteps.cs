@@ -1242,9 +1242,6 @@ public sealed class PandoraStep : IStep
 		foreach (var i in StepKit.CheckOutputDir(a_c, Key, a_s.Str("output_dir"))) yield return i;
 	}
 
-	// Pandora keeps the patches it is set to (each on or off, their order) in this file of the folder it builds into, and saves it
-	// once a build has finished (its source: OutputPaths, ModSettingsService.LoadAsync, LaunchElementViewModel). With no such
-	// file there it takes every patch in name order
 	// Pandora reads its settings beside the program it was started as (its ApplicationPaths). As a mod that is Data, which gets the overwrite
 	// folder's files; with Vortex, one that stands outside the mods is started where it stands
 	public static string SettingsOf(Mo2Instance a_mo2, string a_title)
@@ -1254,6 +1251,9 @@ public sealed class PandoraStep : IStep
 			a_mo2.Kept(Path.Combine([.. Path.GetRelativePath(a_mo2.ModsDir, dir).Split('\\').Skip(1), "Settings.json"]));
 	}
 
+	// Pandora keeps the patches it is set to (each on or off, their order) in this file of the folder it builds into, and saves it
+	// once a build has finished (its source: OutputPaths, ModSettingsService.LoadAsync, LaunchElementViewModel). With no such
+	// file there it takes every patch in name order
 	public static string Picks(string a_dir) => Path.Combine(a_dir, "Pandora_Engine", "ActiveMods.json");
 
 	// A run points Pandora at the step's folder, emptied first, so the patches the player set were never there: the newest of
