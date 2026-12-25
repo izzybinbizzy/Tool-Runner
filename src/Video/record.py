@@ -4,6 +4,7 @@
 import ctypes, json, math, os, random, re, shutil, subprocess, sys, time, traceback, zipfile
 import imageio_ffmpeg, uiautomation as ua
 
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 program, out = sys.argv[1], sys.argv[2]
 os.makedirs(out, exist_ok=True)
 u = ctypes.windll.user32
@@ -406,6 +407,14 @@ def until(so, seconds, mark, t):
 
 # what the program says at the moment, all of it
 def words(p):
+	# (a window that changes while it is read is read again at the next look)
+	try:
+		return words_now(p)
+	except Exception:
+		return ""
+
+
+def words_now(p):
 	return " | ".join(c.Name for c, _ in ua.WalkControl(p, maxDepth=18) if c.ControlTypeName in ("TextControl", "ListItemControl") and c.Name and not c.IsOffscreen)
 
 
@@ -537,7 +546,7 @@ def scene_run(t, p):
 	t.zoom(d, fill=.9)
 	t.pop("It shows me everything a real run would do.", None, None, dur=3.6, lead=3)
 	picture("dry run")
-	t.click(find("^(close|ok)$", root=d, good=lambda c: rect(c)[1] > rect(d)[1] + 100))
+	t.click(find("^(not now|close|ok)$", root=d, good=lambda c: rect(c)[1] > rect(d)[1] + 100))
 	t.zoom(p, fill=.97)
 	t.rest(.8)
 	start = find("^start$", root=p)
