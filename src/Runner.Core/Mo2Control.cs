@@ -1060,9 +1060,12 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// quiet (under a sixth of one core) for ReadyQuiet.
 	public sealed record ReadySignals(bool Window, bool Responsive, TimeSpan Cpu, string? Box);
 
-	public Func<ReadySignals>? ReadyProbe { get; set; }
+	public Func<ReadySignals>? ReadyProbe { get; set; } = StandIn?.Ready;
 	public Action<string>? PressBoxProbe { get; set; }
-	public Func<string, string, int> Launch { get; set; } = StartDetached;
+	public Func<string, string, int> Launch { get; set; } = StandIn?.Launch ?? StartDetached;
+
+	// (the offline tests: what stands in for Mod Organizer in every control made meanwhile, also one a test never gets to see)
+	public static (Func<ReadySignals> Ready, Func<string, string, int> Launch)? StandIn { get; set; }
 	public static TimeSpan ReadyQuiet { get; set; } = TimeSpan.FromSeconds(3);
 	public static TimeSpan ReadyLimit { get; set; } = TimeSpan.FromMinutes(5);
 	public static TimeSpan Poll { get; set; } = TimeSpan.FromMilliseconds(500);

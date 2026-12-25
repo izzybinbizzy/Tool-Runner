@@ -64,6 +64,9 @@ public static partial class Program
 		if (Path.GetFileName(Environment.ProcessPath) == "FasterNGIO.exe") {
 			return FakeFasterNgio(a_args);
 		}
+		if (Path.GetFileName(Environment.ProcessPath) == "Set Me Up.exe") {
+			return ToolToSetUp();
+		}
 		if (Path.GetFileName(Environment.ProcessPath) == "SkyrimSE.exe") {
 			return StandInGame();
 		}

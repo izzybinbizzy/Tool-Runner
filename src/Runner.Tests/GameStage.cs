@@ -204,4 +204,91 @@ public static partial class Program
 		Check(why?.Contains("looks empty (4 files)", StringComparison.Ordinal) == true, "a cache that is none is told: " + why);
 		Equal(120, Directory.GetFiles(made, "*.cgid").Length, "and the cache from before stands");
 	}
+
+	// a tool whose window the player sets up: open for a while, it writes what "saves.txt" beside it says ("file|text"; "wait": it stays open) and
+	// how the mod list stood meanwhile
+	static int ToolToSetUp()
+	{
+		var here = AppContext.BaseDirectory;
+		var saves = File.ReadAllLines(Path.Combine(here, "saves.txt"));
+		File.Copy(saves[0], Path.Combine(Path.GetDirectoryName(saves[0])!, "seen by the tool.txt"), true);
+		Thread.Sleep(2500);
+		foreach (var save in saves.Skip(1)) {
+			if (save == "wait") {
+				Thread.Sleep(TimeSpan.FromMinutes(3));
+				continue;
+			}
+			var at = Path.Combine(here, save.Split('|')[0]);
+			Directory.CreateDirectory(Path.GetDirectoryName(at)!);
+			File.WriteAllText(at, save.Split('|')[1]);
+		}
+		return 0;
+	}
+
+	// "Set it up" from start to end: the tool opened through Mod Organizer, an earlier tool's output on for as long as it is open, what it saved kept
+	// for the runs - nothing new saved keeps what there was, and a Stop while it is open leaves no tick behind for good
+	static void T_AToolIsSetUpInItsWindow()
+	{
+		using var stage = new ToolStage("Set Me Up.exe");
+		using var f = new FakeMo2();
+		f.Mod("Terrain LOD");
+		File.WriteAllText(Path.Combine(f.Mods, "Terrain LOD", "a.dds"), "terrain");
+		var list = Path.Combine(f.ProfileDir, "modlist.txt");
+		File.WriteAllText(list, File.ReadAllText(list).Replace("+Output A", "-Terrain LOD\r\n+Output A", StringComparison.Ordinal));
+		var before = File.ReadAllText(list);
+		f.WriteSetup(("xlodgen", new JsonObject { ["output_mod"] = "Terrain LOD" }), ("texgen", new JsonObject { ["executable"] = "TexGen", ["output_mod"] = "Output A" }));
+		stage.Listed(f, "TexGen", "");
+		var said = new List<string>();
+		(ToolSettings.Learned? Kept, string? Why) SetUp(CancellationToken a_ct = default, params string[] a_saves)
+		{
+			File.WriteAllLines(Path.Combine(stage.Folder, "saves.txt"), [list, .. a_saves]);
+			said.Clear();
+			Mo2Control.StandIn = stage.Hand(f);
+			try {
+				return (ToolSettings.Learn(Setup.Load(f.SetupFile), "texgen", RunLog.Listening((t, _) => said.Add(t)), a_ct, m => said.Add("still on: " + m), () => said.Add("opened")), null);
+			} catch (Exception e) when (e is StepFailedException or OperationCanceledException) {
+				return (null, e.GetType().Name + ": " + e.Message);
+			} finally {
+				Mo2Control.StandIn = null;
+				stage.EndAll();
+			}
+		}
+		string All() => string.Join(" | ", said);
+
+		var none = SetUp();
+		Check(none.Why?.Contains("saved", StringComparison.Ordinal) == true && RunnerErrors.Find(none.Why) != null, "a tool that saved nothing yet is told: " + none.Why);
+		var first = SetUp(default, @"Settings\mine.ini|quality=high");
+		Check(first.Kept?.Files is [var one] && one.Live.EndsWith(@"Settings\mine.ini", StringComparison.OrdinalIgnoreCase), $"what it saved is kept: {first.Why} {All()}");
+		Check(said.Contains("opened") && said.Any(l => l.Contains("switched on while", StringComparison.Ordinal) && l.Contains("Terrain LOD", StringComparison.Ordinal)), "told: " + All());
+		Check(File.ReadAllText(Path.Combine(f.ProfileDir, "seen by the tool.txt")).Contains("+Terrain LOD", StringComparison.Ordinal), "the terrain LOD was on while the tool was open");
+		Equal(before, File.ReadAllText(list), "and the mod list is byte for byte as it was");
+		var stored = Path.Combine(ToolSettings.Folder(Setup.Load(f.SetupFile), "texgen"), first.Kept!.Files[0].Stored);
+		Equal("quality=high", File.ReadAllText(stored), "a copy of its own");
+
+		// opened again and closed with nothing saved
+		var again = SetUp();
+		Check(again.Kept?.Files.Count == 1 && All().Contains("nothing new was saved", StringComparison.Ordinal), $"kept as it was: {again.Why} {All()}");
+
+		// a Stop while it is open: the tool stays the player's, the mod stays on for it - on record, and off again at the next one
+		using var early = new CancellationTokenSource(TimeSpan.FromMilliseconds(700));
+		var called = SetUp(early.Token, "wait");
+		// (what stands in for Mod Organizer has no window to close: a mod it still holds is named and left to the next one)
+		Check(called.Kept == null && (File.ReadAllText(list) == before || said.Contains("still on: Terrain LOD")), $"a Stop before the tool is open: {called.Why} {All()}");
+		using var stop = new CancellationTokenSource();
+		said.Clear();
+		var waiting = Task.Run(() => SetUp(stop.Token, "wait"));
+		for (var i = 0; i < 600 && !waiting.IsCompleted; ++i) {
+			if (said.ToArray().Contains("opened")) {
+				break;
+			}
+			Thread.Sleep(50);
+		}
+		stop.Cancel();
+		var stopped = waiting.Result;
+		Check(stopped.Why?.StartsWith("OperationCanceled", StringComparison.Ordinal) == true && said.Contains("still on: Terrain LOD"), $"stopped, and the mod still on is named: {stopped.Why} {All()}");
+		var next = SetUp(default, @"Settings\mine.ini|quality=low");
+		Check(next.Kept != null, $"the next one: {next.Why} {All()}");
+		Equal(before, File.ReadAllText(list), "and the mod list is byte for byte as it was, the mod left on by the Stop too");
+		Equal("quality=low", File.ReadAllText(Path.Combine(ToolSettings.Folder(Setup.Load(f.SetupFile), "texgen"), next.Kept!.Files[0].Stored)), "with what it saved last");
+	}
 }

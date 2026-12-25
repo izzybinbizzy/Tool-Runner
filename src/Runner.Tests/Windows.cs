@@ -363,11 +363,24 @@ public static partial class Program
 		public string? Run(FakeMo2 a_f, IStep a_step)
 		{
 			var ctx = StepContext(a_f, a_step.Key);
-			Process? mo2 = null;
-			ctx.Control.ReadyProbe = () => new(true, true, TimeSpan.Zero, null);
-			ctx.Control.Launch = (cmd, folder) => {
+			(ctx.Control.ReadyProbe, ctx.Control.Launch) = Hand(a_f);
+			try {
+				a_step.Run(ctx, new StepSettings(ctx.Setup.StepSettings(a_step.Key)!));
+				return null;
+			} catch (StepFailedException e) {
+				return e.Message;
+			} finally {
+				EndAll();
+				ctx.Log.Dispose();
+			}
+		}
+
+		Process? _mo2;
+
+		// what stands in for Mod Organizer: it is ready at once, and starts what it is handed
+		public (Func<Mo2Control.ReadySignals> Ready, Func<string, string, int> Launch) Hand(FakeMo2 a_f) => (() => new(true, true, TimeSpan.Zero, null), (cmd, folder) => {
 				if (!cmd.Contains(" run ", StringComparison.Ordinal)) {
-					var made = mo2 = Process.Start(new ProcessStartInfo(a_f.Exe) { Arguments = "/d /q /k", UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, Environment = { [InsideMo2] = "1" } })!;
+					var made = _mo2 = Process.Start(new ProcessStartInfo(a_f.Exe) { Arguments = "/d /q /k", UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, Environment = { [InsideMo2] = "1" } })!;
 					// (it has no window to close: it goes once the tool it started has come and gone)
 					_ = Task.Run(() => {
 						var came = false;
@@ -385,25 +398,15 @@ public static partial class Program
 				var at = cmd.IndexOf(" -a ", StringComparison.Ordinal);
 				var args = at < 0 ? "" : cmd[(at + 4)..].Trim('"').Replace("\\\"", "\"", StringComparison.Ordinal);
 				// (Wine's "start" is a program of its own, which is gone before the tool's parent is asked for)
-				mo2!.StandardInput.WriteLine($"{(OnWine() ? "" : "start \"\" ")}\"{Exe}\" {args}");
-				return mo2.Id;
-			};
-			try {
-				a_step.Run(ctx, new StepSettings(ctx.Setup.StepSettings(a_step.Key)!));
-				return null;
-			} catch (StepFailedException e) {
-				return e.Message;
-			} finally {
-				EndAll();
-				if (mo2 is { HasExited: false }) {
-					mo2.Kill();
-				}
-				ctx.Log.Dispose();
-			}
-		}
+				_mo2!.StandardInput.WriteLine($"{(OnWine() ? "" : "start \"\" ")}\"{Exe}\" {args}");
+				return _mo2.Id;
+		});
 
-		void EndAll()
+		public void EndAll()
 		{
+			if (_mo2 is { HasExited: false }) {
+				_mo2.Kill();
+			}
 			foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(_image))) {
 				using (p) {
 					p.Kill();
