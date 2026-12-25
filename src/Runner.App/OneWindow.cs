@@ -48,8 +48,8 @@ public static partial class OneWindow
 			return true;
 		}
 		if (s_pipe == null) {
-			// (a window that hears nobody is not the first: with its name held here on, each start after the first one had closed waited
-			// for an answer that no window was there to give)
+			// (a window that hears nobody is not the first: with its name held from here on, each start after the first one has
+			// closed would wait for an answer that no window is there to give)
 			s_first?.Dispose();
 			s_first = null;
 		}

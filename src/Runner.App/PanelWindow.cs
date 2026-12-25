@@ -143,8 +143,8 @@ public sealed class PanelWindow : Window
 		void Take()
 		{
 			a_first?.Invoke();
-			// (a window that opens takes the keyboard itself, so "focus within" was already true and nothing was ever focused:
-			// only a control of the panel's counts)
+			// (a window that opens takes the keyboard itself, so "focus within" is already true: only a control of the panel's
+			// counts)
 			if ((!IsKeyboardFocusWithin || IsKeyboardFocused) && (FirstStop(_body) ?? FirstStop(this)) is { } first) {
 				Keyboard.Focus(first);
 			}

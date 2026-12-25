@@ -69,9 +69,9 @@ public static class Cli
 		["mcp"] = ([], [], 0),
 	};
 
-	// What was typed that its command does not take, in words (null: all of it is the command's, or the word is no command).
-	// It was passed over without a word: "run --setup x --form texgen" (a slip for --from) and "run --setup x --only" (the
-	// step forgotten) both ran every step of the setup
+	// What was typed that its command does not take, in words (null: all of it is the command's, or the word is no command). Passed
+	// over without a word, "run --setup x --form texgen" (a slip for --from) and "run --setup x --only" (the step forgotten) would
+	// both run every step of the setup
 	public static string? NotTaken(string[] a_args)
 	{
 		if (a_args.Length == 0 || !Takes.TryGetValue(a_args[0], out var takes)) {

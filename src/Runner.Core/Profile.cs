@@ -54,8 +54,8 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	// a text's lines, and the line ending it is written back with
 	static (List<string> Lines, string Nl) Split(string a_text)
 	{
-		// A list with both kinds of line ending (one edited by hand) is still read line by line - split by one kind alone, two
-		// mods came back as one line - and is written back in the kind most of its lines have. Mod Organizer writes one kind
+		// A list with both kinds of line ending (one edited by hand) is still read line by line - split by one kind alone, two mods
+		// come back as one line - and is written back in the kind most of its lines have. Mod Organizer writes one kind
 		var windows = a_text.AsSpan().Count("\r\n");
 		var plain = a_text.AsSpan().Count('\n') - windows;
 		return (a_text.Replace("\r\n", "\n").Split('\n').ToList(), windows > 0 && windows >= plain ? "\r\n" : "\n");
@@ -63,10 +63,11 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 
 	static readonly char[] s_blanks = [' ', '\t', '\v', '\f', '\r'];
 
-	// What a line of a mod list says, as Mod Organizer reads it (its source, 2.5.2: Profile::refreshModStatus): the blanks round the line and round the
-	// mod's name are no part of it, and a name with no sign before it is a ticked mod. Null: a line that names no mod. (A list whose line endings were
-	// turned into Windows' twice ends each line in two carriage returns, and with one left on its name every mod was another one.) The line itself is
-	// never changed for it: a list is written back byte for byte but for what was switched
+	// What a line of a mod list says, as Mod Organizer reads it (its source, 2.5.2: Profile::refreshModStatus): the blanks round
+	// the line and round the mod's name are no part of it, and a name with no sign before it is a ticked mod. Null: a line that
+	// names no mod. (A list whose line endings were turned into Windows' twice ends each line in two carriage returns, and with one
+	// left on its name every mod would be another one.) The line itself is never changed for it: a list is written back byte for
+	// byte but for what was switched
 	public static (char Sign, string Name)? ModLine(string a_line)
 	{
 		var line = a_line.Trim(s_blanks);
@@ -519,9 +520,9 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		try {
 			ListMod(a_mod, a_log);
 		} catch (Exception e) when (made && e is IOException or UnauthorizedAccessException or InvalidOperationException) {
-			// its line could not be written (Mod Organizer open, a name the list cannot hold): what this call made a moment ago goes
-			// again - left there, it was an empty mod nothing had on record. Only its own meta.ini, then the folder only while it is
-			// empty: whatever another program put there meanwhile stays
+			// its line could not be written (Mod Organizer open, a name the list cannot hold): what this call made a moment ago
+			// goes again - left there, it is an empty mod nothing has on record. Only its own meta.ini, then the folder only while
+			// it is empty: whatever another program put there meanwhile stays
 			try {
 				File.Delete(Path.Combine(d, "meta.ini"));
 				Directory.Delete(d, false);
@@ -633,10 +634,9 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	readonly Dictionary<string, byte[]> _whole = new(StringComparer.OrdinalIgnoreCase);
 
 	// Mod Organizer takes a list away and puts the new one in its place (its SafeWriteFile): ended between the two - a crash, a
-	// kill - it leaves none. Started again without its mod list it makes a new one with every mod off, and a put-back that
-	// reads the list had nothing to read: it failed at every try, with the list of before the run lying in its record. One
-	// that is gone is laid back as it was at the last start, or as a_else has it. a_starting: Mod Organizer starts next, so
-	// what stands there now is kept for the next time
+	// kill - it leaves none. Started again without its mod list it makes a new one with every mod off, and a put-back that reads
+	// the list has nothing to read. One that is gone is laid back as it was at the last start, or as a_else has it. a_starting: Mod
+	// Organizer starts next, so what stands there now is kept for the next time
 	public void Mend(RunLog a_log, IReadOnlyDictionary<string, byte[]>? a_else = null, bool a_starting = false)
 	{
 		if (!Directory.Exists(Dir) || a_mo2Running()) {
@@ -711,8 +711,8 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	// a saved modlist with a line for every name in a_added it lacks (its state now; '-' when unknown)
 	// (written back the way the saved file was: its mark, its code page)
 	// a_now: the lines of the list as it stands. A mod's place in it says which mods it wins over, so each one keeps its place:
-	// directly above the mod it stands above now. All put first in the file, as they were, a texture mod the player had
-	// installed since the run stood over every patch and output after an undo. One the list does not hold goes first
+	// directly above the mod it stands above now. All put first in the file, as they were, a texture mod the player had installed
+	// since the run would stand over every patch and output after an undo. One the list does not hold goes first
 	public static byte[] KeepAdded(byte[] a_modlist, IReadOnlyDictionary<string, char> a_states, IEnumerable<string> a_added, IReadOnlyList<string>? a_now = null)
 	{
 		var (lines, nl) = Split(Files.DecodeText(a_modlist, out var how));
@@ -727,8 +727,8 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		return Files.EncodeText(string.Join(nl, lines), how);
 	}
 
-	// a saved plugin list with the lines, as they are now, of these plugins of mods installed since, each where it stands now
-	// (all put at the end, as they were, they loaded after DynDOLOD's own plugin and whatever else belongs last)
+	// a saved plugin list with the lines, as they are now, of these plugins of mods installed since, each where it stands now (all
+	// put at the end, they would load after DynDOLOD's own plugin and whatever else belongs last)
 	byte[] KeepPlugins(string a_file, byte[] a_saved, HashSet<string> a_plugins)
 	{
 		var path = Path.Combine(Dir, a_file);
@@ -801,12 +801,12 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 
 	static string Bare(string a_line) => (PluginLine(a_line)?.Name ?? "").ToLowerInvariant();
 
-	// Each of the two files is read, and written back, the way Mod Organizer itself reads and writes it: plugins.txt in the
-	// PC's own code page, loadorder.txt as UTF-8 (read off Mod Organizer's public source, its game_bethesda plugin:
-	// CreationGamePlugins writes plugins.txt with Qt's "System" encoding and reads it with fromLocal8Bit; GamebryoGamePlugins
-	// writes loadorder.txt as UTF-8). Read and written as UTF-8, a plugin name with an accent in plugins.txt came back as a line
-	// that names no file: Mod Organizer dropped it and listed the real plugin as new - unticked, at the end of the load order -
-	// after a run that said it had put everything back. A file that carries a mark of its own is read by that mark.
+	// Each of the two files is read, and written back, the way Mod Organizer itself reads and writes it: plugins.txt in the PC's
+	// own code page, loadorder.txt as UTF-8 (read off Mod Organizer's public source, its game_bethesda plugin: CreationGamePlugins
+	// writes plugins.txt with Qt's "System" encoding and reads it with fromLocal8Bit; GamebryoGamePlugins writes loadorder.txt as
+	// UTF-8). Read and written as UTF-8, a plugin name with an accent in plugins.txt comes back as a line that names no file: Mod
+	// Organizer drops it and lists the real plugin as new - unticked, at the end of the load order. A file that carries a mark of
+	// its own is read by that mark.
 	static (List<string> Lines, string Nl, Encoding How) ReadPluginFile(string a_path) => DecodePluginFile(Path.GetFileName(a_path), Files.ReadPatiently(a_path));
 
 	// One reading of a plugin list's bytes, the file's own or a snapshot's: a plugins.txt with no mark is in the PC's own code
@@ -866,8 +866,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		MustBeClosed("the plugin list");
 		var paths = PluginPaths();
 		var ruled = a_rules.Select(r => r.Plugin.ToLowerInvariant()).ToHashSet();
-		// which plugins are masters, looked up once for the whole call and only when a rule asks (every rule and both files
-		// used to ask each plugin's file again)
+		// which plugins are masters, looked up once for the whole call and only when a rule asks
 		HashSet<string>? masters = null;
 		foreach (var fn in new[] { "plugins.txt", "loadorder.txt" }) {
 			var p = Path.Combine(Dir, fn);
@@ -918,8 +917,8 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	}
 
 	// Where the first plugin of a list stands, below its opening comment: a master's place when the list names no other one.
-	// (plugins.txt leaves the game's own masters out: with none of the player's there, a new master went to its very end, below
-	// every plugin that may need it, while loadorder.txt, which names them all, had it below the masters)
+	// (plugins.txt leaves the game's own masters out: with none of the player's there, a new master would go to its very end, below
+	// every plugin that may need it, while loadorder.txt, which names them all, has it below the masters)
 	static int FirstPlace(List<string> a_lines)
 	{
 		var first = a_lines.FindIndex(l => !l.StartsWith('#'));

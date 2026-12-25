@@ -226,8 +226,8 @@ public sealed class Journal
 		TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver { Modifiers = { NoNulls } },
 	};
 
-	// A record is read by the window at every look it takes: a "null" in it where a word or a list must be (a file mended by
-	// hand, a sync tool's merge) is passed over, and the empty value stands - taken in, it threw at each of those looks, for good
+	// A record is read by the window at every look it takes: a "null" in it where a word or a list must be (a file mended by hand,
+	// a sync tool's merge) is passed over, and the empty value stands - taken in, it would throw at each of those looks
 	static void NoNulls(System.Text.Json.Serialization.Metadata.JsonTypeInfo a_type)
 	{
 		foreach (var p in a_type.Properties.Where(p => p is { Set: not null, IsSetNullable: false } && !p.PropertyType.IsValueType)) {
@@ -369,9 +369,8 @@ public sealed class Journal
 	public bool Live => Unfinished || InGameAfter || FinishingUp;
 
 	// is the program that wrote it still alive? (a run that is still going is never "unfinished")
-	// Asked of Windows whenever it is asked for, and never written into the record: as a value of the record it was asked
-	// of Windows at every save - several times a minute through a run - to store an answer no reader takes from the
-	// file, and one that was out of date the moment it stood there
+	// Asked of Windows whenever it is asked for, and never written into the record: a value stored there would be out of date the
+	// moment it stands
 	[JsonIgnore]
 	public bool OwnerAlive => Pid != 0 && Procs.Alive(Pid) && IsRunner(Pid) &&
 		(PidStarted == null || Procs.StartTime(Pid) is { } s && Math.Abs((s - PidStarted.Value).TotalSeconds) < 2);
@@ -396,10 +395,9 @@ public sealed class Journal
 		}
 	}
 
-	// the program under its name or any it had ("Tool Runner", "MO2 Tool Runner", ...), its project names when built
-	// without one, and the offline tests' own process. The rename had left this on the old names only: every real
-	// run then read as dead to the window - Stop now sent nothing, closing the window neither asked nor stopped the run, and a
-	// running run showed as interrupted; the tests did not see it, their own process name matched
+	// the program under its name or any it had ("Tool Runner", "MO2 Tool Runner", ...), its project names when built without one,
+	// and the offline tests' own process. Without all of them a run reads as dead to the window: Stop now sends nothing, closing
+	// the window neither asks nor stops the run, and a running run shows as interrupted
 	static string ProductOf(System.Diagnostics.Process a_p)
 	{
 		try {
@@ -504,8 +502,8 @@ public sealed class Journal
 		return (runs, null);
 	}
 
-	// by its name in the folder's own list: a record this user may not read is still there (File.Exists says "no" for that
-	// too, and a run then started over an interrupted one as if there were none)
+	// by its name in the folder's own list: a record this user may not read is still there (File.Exists says "no" for that too, and
+	// a run would start over an interrupted one as if there were none)
 	static bool HasRecord(string a_dir) => Directory.EnumerateFiles(a_dir, "journal.json").Any();
 
 	// a record read; a file held for a moment by another program is looked at again before that counts
@@ -521,13 +519,12 @@ public sealed class Journal
 	}
 }
 
-// The run records for a reader that looks often (the window, once a second): a record is read again only when its file
-// changed, so a hundred past runs cost a hundred file looks, not a hundred reads. The records it hands out are shared - a
-// caller that changes one loads its own copy (Journal.Load).
-// And where the runs folder is watched (the window), not even those looks while nothing says a record changed: a look
-// asked Windows for every run folder's record each time - every three seconds for as long as the window stood open, and
-// again for each button that asks whether a run is going - work and garbage that grew with every run kept (up to a hundred
-// for each setup).
+// The run records for a reader that looks often (the window, once a second): a record is read again only when its file changed, so
+// a hundred past runs cost a hundred file looks, not a hundred reads. The records it hands out are shared - a caller that changes
+// one loads its own copy (Journal.Load).
+// And where the runs folder is watched (the window), not even those looks while nothing says a record changed: a look asks Windows
+// for every run folder's record - every three seconds for as long as the window stands open, and again for each button that asks
+// whether a run is going - work and garbage that grow with every run kept (up to a hundred for each setup).
 public sealed class JournalCache(string a_runsDir)
 {
 	readonly Dictionary<string, (DateTime Stamp, long Size, Journal Run)> _seen = new(StringComparer.OrdinalIgnoreCase);

@@ -253,7 +253,7 @@ public static class Theme
 	}
 
 	// at start: the theme picked last time (gone or broken = the built-in one). It runs before the window is made, so nothing a
-	// theme does may escape here - one that did left the program with no window, every start
+	// theme does may escape here - one that did would leave the program with no window, every start
 	public static void ApplySaved()
 	{
 		try {

@@ -200,7 +200,7 @@ public partial class MainWindow
 		} finally {
 			_vm.Renaming = false;
 			_renaming = false;
-			// Settings opened while the rename went showed only a notice: now it shows the setup as it is named
+			// Settings opened while the rename goes shows only a notice: now it shows the setup as it is named
 			if (_panels.ContainsKey("settings")) {
 				ShowPanel("settings", true, true);
 			}
@@ -290,14 +290,14 @@ public partial class MainWindow
 		var title = new TextBlock { FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
 		title.SetBinding(TextBlock.TextProperty, nameof(MainViewModel.HeadTitle));
 		title.SetResourceReference(TextBlock.ForegroundProperty, "AccentLight");
-		// (it wraps: in a small window the step count went off its right edge)
+		// (it wraps: in a small window the step count would go off its right edge)
 		var clock = new TextBlock { Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
 		clock.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
 		clock.SetBinding(TextBlock.TextProperty, new System.Windows.Data.MultiBinding {
 			Converter = new JoinNonEmpty(), Bindings = {
 				new System.Windows.Data.Binding(nameof(MainViewModel.Clock)), new System.Windows.Data.Binding(nameof(MainViewModel.Left)),
 				new System.Windows.Data.Binding(nameof(MainViewModel.FinishAt)), new System.Windows.Data.Binding(nameof(MainViewModel.StepOf)) } });
-		// (a run that ended has its time in the title: a bare "1 min" under "Undone" said nothing)
+		// (a run that ended has its time in the title: a bare "1 min" under "Undone" says nothing)
 		clock.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(MainViewModel.IsRunning)) { Converter = new BooleanToVisibilityConverter() });
 		var bar = new ProgressBar { Height = 8, Maximum = 1, Margin = new Thickness(0, 10, 0, 10) };
 		bar.SetBinding(System.Windows.Controls.Primitives.RangeBase.ValueProperty, nameof(MainViewModel.Progress));
@@ -307,7 +307,7 @@ public partial class MainWindow
 		// (no run, or one that waits: no bar, as in the main window)
 		bar.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(MainViewModel.ShowProgress)) { Converter = new BooleanToVisibilityConverter() });
 		System.Windows.Automation.AutomationProperties.SetName(bar, "Run progress");
-		// Stop is there only while a run goes: greyed out with no run, it read as a button that does nothing
+		// Stop is there only while a run goes: greyed out with no run, it reads as a button that does nothing
 		var stop = new Button { Content = "Stop _now", Style = (Style)FindResource("Danger"), HorizontalAlignment = HorizontalAlignment.Left, Command = _vm.StopNowCommand,
 			ToolTip = "Closes the tool at once and puts the profile back", Margin = new Thickness(0, 0, 8, 0) };
 		stop.SetBinding(IsEnabledProperty, nameof(MainViewModel.IsRunning));

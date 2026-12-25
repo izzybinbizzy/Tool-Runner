@@ -3,7 +3,7 @@ using System.Windows;
 namespace ToolRunner.App;
 
 // A box that is as tall as what it holds stays on its screen. It opens in the middle of the window it belongs to and grows
-// downwards from there: New setup with the tools it found went past the bottom of the screen, and its own buttons with it.
+// downwards from there: New setup with the tools it found would go past the bottom of the screen, and its own buttons with it.
 public static class OnScreen
 {
 	// the top a box of that height needs to end above the bottom of its screen; never above the screen's own top, where its

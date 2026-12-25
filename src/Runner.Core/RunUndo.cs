@@ -17,8 +17,8 @@ public static class RunUndo
 
 	static long Mb(long a_bytes) => a_bytes / 1048576;
 
-	// Whether a file is worth packing, by its first block. What is packed already (an archive, many textures) came out of the fastest level
-	// 5.5 % bigger than it went in, and twenty times slower than laid in as it is (measured, .NET 10)
+	// Whether a file is worth packing, by its first block. What is packed already (an archive, many textures) comes out of the
+	// fastest level 5.5 % bigger than it went in, and twenty times slower than laid in as it is (measured, .NET 10)
 	static bool Shrinks(ReadOnlySpan<byte> a_start)
 	{
 		using var packed = new MemoryStream();
@@ -77,10 +77,10 @@ public static class RunUndo
 					// a time a zip cannot hold (before 1980) is kept as its first one, as .NET's own packing does
 					var written = File.GetLastWriteTime(file);
 					entry.LastWriteTime = written.Year is < 1980 or > 2107 ? new DateTime(1980, 1, 1, 0, 0, 0) : written;
-					// a zip keeps a time to two seconds: the exact one rides in the entry's comment, so an undo brings the file back
-					// with the time it had (a compare after an undo read two mods as a second or two newer)
+					// a zip keeps a time to two seconds: the exact one rides in the entry's comment, so an undo brings the file
+					// back with the time it had
 					entry.Comment = File.GetLastWriteTimeUtc(file).Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
-					// (and so do the marks Windows keeps with a file: one the player had locked came back open to any tool)
+					// (and so do the marks Windows keeps with a file: one the player had locked stays locked)
 					entry.ExternalAttributes = (int)(File.GetAttributes(file) & Marks);
 					using var to = entry.Open();
 					for (; n > 0; n = from.Read(block, 0, block.Length)) {
@@ -203,12 +203,11 @@ public static class RunUndo
 		Files.MoveContents(a_from, dst, Meta);
 	}
 
-	// Of the files a run changed in place, the state each one had BEFORE the run: its first record. Two steps that wrote the
-	// same file leave two records, and the second one's "before" is the first step's output - put back in order, an undo ended
-	// on that, not on what the player had.
-	// A file first kept AFTER a step had replaced its whole mod (a_parked) is left out: the copy that step parked holds what
-	// stood there before the run - the file, or no file - and comes back whole; the record only says what the replacement
-	// held, and laid over the mod that came back it took the player's file away again.
+	// Of the files a run changed in place, the state each one had BEFORE the run: its first record. Two steps that wrote the same
+	// file leave two records, and the second one's "before" is the first step's output, not what the player had.
+	// A file first kept AFTER a step had replaced its whole mod (a_parked) is left out: the copy that step parked holds what stood
+	// there before the run - the file, or no file - and comes back whole; the record only says what the replacement held, and laid
+	// over the mod that came back it would take the player's file away again.
 	public static List<KeptFile> FirstStates(IEnumerable<KeptFile> a_settled, IEnumerable<ParkRecord>? a_parked = null)
 	{
 		var parks = (a_parked ?? []).Where(p => p.Replaced && p.Seq > 0 && p.From != "").ToList();

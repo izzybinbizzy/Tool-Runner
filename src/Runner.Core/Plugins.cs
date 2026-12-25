@@ -102,7 +102,8 @@ public static class Plugins
 			} else if (type == "MAST") {
 				var body = data.AsSpan(i + 6, (int)len);
 				var z = body.IndexOf((byte)0);
-				// (read as the file's name reads in Windows: a Cyrillic master read letter by letter was never found, and counted as missing)
+				// (read as the file's name reads in Windows: a Cyrillic master read letter by letter is never found, and would
+				// count as missing)
 				outList.Add(Files.DecodeName(z >= 0 ? body[..z] : body));
 			}
 			i += 6 + (int)len;
@@ -204,9 +205,9 @@ public static class Plugins
 	public static bool? LightOrNot(string a_path) =>
 		a_path.EndsWith(".esl", StringComparison.OrdinalIgnoreCase) ? true : HeaderFlags(a_path) is { } f ? (f & 0x200) != 0 : null;
 
-	// A plugin's flags as last read, with the file's time and size then: read again only when the file changed. A run asks
-	// for the master flag of every plugin in the load order after each step (for each placement rule, in both order files) - on
-	// a list of 1,200 plugins that was thousands of files opened every time
+	// A plugin's flags as last read, with the file's time and size then: read again only when the file changed. A run asks for the
+	// master flag of every plugin in the load order after each step (for each placement rule, in both order files) - on a list of
+	// 1,200 plugins that is thousands of files opened every time
 	static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Stamp, long Size, (uint Flags, bool Begins) Head)> s_flags = new(StringComparer.OrdinalIgnoreCase);
 
 	// the TES4 record's flags; 0 when the file is not a plugin; null when it cannot be read

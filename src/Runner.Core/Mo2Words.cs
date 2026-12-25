@@ -1,8 +1,8 @@
 namespace ToolRunner;
 
 // What Mod Organizer says when a start of a second copy of itself (how every tool is asked for) goes wrong, in each language it
-// comes in: read off its own translation files, 2.5.2. Known in English alone, the box of a Mod Organizer set to another
-// language stayed open unanswered until the run gave up on it
+// comes in: read off its own translation files, 2.5.2. Known in English alone, the box of a Mod Organizer set to another language
+// would stay open unanswered
 public static class Mo2Words
 {
 	// the open one could not read a request, or the copy could not hand it over: the request is lost, and is made again

@@ -32,9 +32,9 @@ public static class CheckList
 		return outArr;
 	}
 
-	// the list as it looks now. A picture of one single color shows no list: read on, every row of it was "not ticked"
-	// (Looked at again for a while before that is said: Windows gives no picture now and then on a busy PC, and a list that has
-	// just come up has drawn nothing yet. One such moment ended the step)
+	// the list as it looks now. A picture of one single color shows no list: read on, every row of it would be "not ticked" (Looked
+	// at again for a while before that is said: Windows gives no picture now and then on a busy PC, and a list that has just come
+	// up has drawn nothing yet. One such moment ended the step)
 	static Picture Draw(nint a_list, CancellationToken a_ct)
 	{
 		var sw = AwakeClock.Begin();
@@ -57,10 +57,10 @@ public static class CheckList
 		throw new StepFailedException("the tool's worldspace list does not answer - its window is not responding");
 
 	// Is the box at the start of a row ticked? a_left: where the row begins, a_y: its middle. How a tick looks is this Windows'
-	// own: Windows 11 fills the box with the accent color, Windows 10 draws a dark tick on white, and an accent can be a grey.
-	// So two things tell one: color across the box, or anything at all drawn inside its frame - an empty box is one plain
-	// surface there, whatever its color. (Told by color alone, every list read as empty on a Windows 10, and the step ended on
-	// ticks it "could not set")
+	// own: Windows 11 fills the box with the accent color, Windows 10 draws a dark tick on white, and an accent can be a grey. So
+	// two things tell one: color across the box, or anything at all drawn inside its frame - an empty box is one plain surface
+	// there, whatever its color. (Told by color alone, every list reads as empty on a Windows 10, and the step ends on ticks it
+	// "could not set")
 	public static bool IsTicked(Picture a_pic, int a_left, int a_y)
 	{
 		var colored = 0;
@@ -145,7 +145,8 @@ public static class CheckList
 	public static int Set(RunContext a_ctx, nint hwnd, List<string> names, Func<string, bool> a_want)
 	{
 		var count = (int)Ask(hwnd, Native.LB_GETCOUNT, 0);
-		// (fewer names than rows: the list did not answer whole. Gone on with, the rows not named kept whatever tick they had)
+		// (fewer names than rows: the list did not answer whole. Gone on with, the rows not named would keep whatever tick they
+		// have)
 		if (count > names.Count) {
 			throw new StepFailedException($"could not read the worldspace list ({names.Count} of its {count} rows were named)");
 		}
@@ -154,7 +155,7 @@ public static class CheckList
 		List<int> wrong() => Ticks(hwnd, names.Count, a_ctx.Cancel) is var t ? [.. Enumerable.Range(0, names.Count).Where(i => t[i] != a_want(names[i]))] : [];
 		var bad = wrong();
 		// On a busy PC the picture of the list is behind the list: a row read too early is ticked the wrong way round, and one just
-		// ticked still looks as it did. So the list gets time to look right, and only one that stays wrong is set once more
+		// ticked still looks as it did before. So the list gets time to look right, and only one that stays wrong is set once more
 		for (var round = 0; bad.Count > 0 && round < 3; ++round) {
 			foreach (var i in bad) {
 				Ask(hwnd, Native.LB_SETCURSEL, i);

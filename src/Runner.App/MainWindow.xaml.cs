@@ -69,7 +69,7 @@ public partial class MainWindow : Window
 			tab.Checked += (_, _) => ShowTab();
 		}
 		TabPlan.IsChecked = true;
-		// (opened from a row's three dots the menu takes that row for its data, and the entries the window words stood empty)
+		// (opened from a row's three dots the menu takes that row for its data, and the entries the window words would stand empty)
 		StepList.ContextMenu!.DataContext = _vm;
 		_vm.Issues.CollectionChanged += (_, e) => {
 			if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add && !_vm.IsRunning) {
@@ -124,7 +124,7 @@ public partial class MainWindow : Window
 				}
 				TabLog.IsChecked = true;
 			}
-			// (what the run waits for is brought into view: in a small window with a big text it stood below the card's fold)
+			// (what the run waits for is brought into view: in a small window with a big text it stands below the card's fold)
 			if (e.PropertyName == nameof(MainViewModel.Waiting) && _vm.Waiting != "") {
 				Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => ToDo.BringIntoView());
 			}
@@ -642,7 +642,7 @@ public partial class MainWindow : Window
 	void Up_Click(object a_s, RoutedEventArgs a_e) => Move(RowOf(a_s), -1);
 	void Down_Click(object a_s, RoutedEventArgs a_e) => Move(RowOf(a_s), +1);
 
-	// (heard before the list itself: it keeps Space on a step for its own choosing, and the key did nothing on a step that was
+	// (heard before the list itself: it keeps Space on a step for its own choosing, and the key would do nothing on a step that was
 	// clicked. A step's tick box with the keyboard on it takes its Space itself)
 	async void StepList_KeyDown(object a_s, KeyEventArgs a_e)
 	{
@@ -1085,7 +1085,7 @@ public partial class MainWindow : Window
 			w.Close();
 		}
 		_logWindow?.Close();
-		// (now, as the panels: closed by the main window's own end, its size came too late for the last write)
+		// (now, as the panels: closed by the main window's own end, its size would come too late for the last write)
 		_compact?.Close();
 	}
 
@@ -1577,7 +1577,7 @@ public partial class MainWindow : Window
 		Close();
 	}
 
-	// A run that ended without putting the profile back (it crashed, or a file was held): the window was to close once that was
+	// A run that ended without putting the profile back (it crashed, or a file was held): the window was to close once that is
 	// done, so it stays, with the button that does it in sight. Closed again, it goes
 	bool NotPutBack()
 	{
@@ -1663,14 +1663,14 @@ public partial class MainWindow : Window
 		if (!a_e.Cancel) {
 			_closingAll = true;
 			KeepSize();
-			// its panel windows now, so that their sizes are kept before the write below (closed only as this window goes,
-			// they were kept in memory alone, with nothing left to write them in time)
+			// its panel windows now, so that their sizes are kept before the write below (closed only as this window goes, they
+			// would be kept in memory alone)
 			ClosePanels();
 			if (UiState.Unsaved || !MainViewModel.PendingSetupSave.IsCompleted || !MainViewModel.PendingEdits.IsCompleted) {
-				// What the window remembers goes into its file before the program ends, and never on this thread: the window
-				// is out of sight at once and closes when the write is done (on a slow disk it stood there frozen, and the
-				// write held this thread) - and so does a setup that is still on its way into its file. An end that cannot
-				// be put off - Windows logging off - is covered by App.OnExit
+				// What the window remembers goes into its file before the program ends, and never on this thread: the window is out
+				// of sight at once and closes when the write is done (on a slow disk it would stand there frozen) - and so does a
+				// setup that is still on its way into its file. An end that cannot be put off - Windows logging off - is covered by
+				// App.OnExit
 				a_e.Cancel = true;
 				_keeping = true;
 				Hide();
