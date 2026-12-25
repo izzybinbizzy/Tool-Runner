@@ -149,7 +149,7 @@ public static partial class Program
 		using var f = new FakeMo2();
 		var ansi = Files.AnsiEncoding;
 		if (ansi.GetString(ansi.GetBytes("é")) != "é") {
-			return;
+			throw new NotNowException("this PC's code page has no such letter");
 		}
 		var file = Path.Combine(f.Root, "Ansi.json");
 		File.WriteAllBytes(file, ansi.GetBytes("{\"mo2\":{\"profile\":\"Café\"}}"));

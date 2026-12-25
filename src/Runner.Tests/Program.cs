@@ -6248,8 +6248,8 @@ public static partial class Program
 	static void T_AGameEndedOverABoxTakesOnlyWhatTheRunStarted()
 	{
 		if (OnWine()) {
-			// (Wine's "start" is a program of its own that ends: what it started stands under no game there, and the stand-in cannot be made)
-			return;
+			// (its "start" is a program of its own that ends: what it started stands under no game there, and the stand-in cannot be made)
+			throw new NotNowException("Windows alone");
 		}
 		using var f = new FakeMo2();
 		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
@@ -6358,8 +6358,7 @@ public static partial class Program
 	{
 		var app = Path.Combine(Path.GetDirectoryName(SourceDir())!, "Runner.App");
 		if (!Directory.Exists(app)) {
-			Console.WriteLine($"  (skipped: the source is not at {app})");
-			return;
+			throw new NotNowException($"the source is not at {app}");
 		}
 		// (the scan itself, on a made-up file: a call inside a comment is no text the window shows, and an escape is read as
 		// the compiler reads it)
@@ -6812,8 +6811,7 @@ public static partial class Program
 	{
 		var folder = Path.Combine(Path.GetDirectoryName(SourceDir())!, "Runner.App", "Languages");
 		if (!Directory.Exists(folder)) {
-			Console.WriteLine($"  (skipped: the source is not at {folder})");
-			return;
+			throw new NotNowException($"the source is not at {folder}");
 		}
 		var files = Directory.GetFiles(folder, "*.json").Select(f => Path.GetFileNameWithoutExtension(f)!).Order(StringComparer.Ordinal).ToList();
 		Check(files.Count >= 12, "the language files were found: " + files.Count);
@@ -16499,8 +16497,7 @@ public static partial class Program
 		File.WriteAllText(theirs, "12345");
 		File.WriteAllText(own, "123");
 		if (!Junction(Path.Combine(holds, "link"), kept)) {
-			Console.WriteLine("      (no junction could be made here: skipped)");
-			return;
+			throw new NotNowException("no junction could be made here");
 		}
 		File.SetAttributes(theirs, FileAttributes.ReadOnly);
 		try {
@@ -16718,8 +16715,7 @@ public static partial class Program
 	{
 		var steps = Path.Combine(SourceDir(), "Steps");
 		if (!Directory.Exists(steps)) {
-			Console.WriteLine($"  (skipped: the source is not at {steps})");
-			return;
+			throw new NotNowException($"the source is not at {steps}");
 		}
 		var reads = new System.Text.RegularExpressions.Regex(@"\ba_s\.(?:Str|Req|Int|Num|Bool|List)\(""(\w+)""");
 		var classAt = new System.Text.RegularExpressions.Regex(@"(?m)^public (?:sealed |abstract |static |partial )*class (\w+)(?: : (\w+))?");
@@ -16878,8 +16874,7 @@ public static partial class Program
 
 		var core = SourceDir();
 		if (!Directory.Exists(core)) {
-			Console.WriteLine($"  (the source scan skipped: the source is not at {core})");
-			return;
+			throw new NotNowException($"the source scan skipped: the source is not at {core}");
 		}
 		var missing = RefusalsNotInTheCatalog(core, out var seen);
 		Check(seen >= 60, $"the scan found the engine's refusals ({seen})");
@@ -17334,8 +17329,7 @@ public static partial class Program
 		// the source, when it is there (the checks above run without it)
 		var cliFile = Path.Combine(Path.GetDirectoryName(SourceDir())!, "Runner.App", "Cli.cs");
 		if (!File.Exists(cliFile)) {
-			Console.WriteLine($"  (the help line's scan skipped: the source is not at {cliFile})");
-			return;
+			throw new NotNowException($"the help line's scan skipped: the source is not at {cliFile}");
 		}
 		var cli = File.ReadAllText(cliFile);
 		var help = System.Text.RegularExpressions.Regex.Match(cli, "Console\\.WriteLine\\(\"Tool Runner - ([^\"]+)\"\\)").Groups[1].Value.Split('|').Select(c => c.Trim()).Where(c => c != "").ToList();
@@ -17692,8 +17686,7 @@ public static partial class Program
 		var locked = new DirectoryInfo(Path.Combine(f.Mods, "Locked Mod"));
 		using (Unlisted(locked)) {
 			if (Plugins.TryInMod(locked.FullName, out _)) {
-				Console.WriteLine("      (the folder still reads here: skipped)");
-				return;
+				throw new NotNowException("the folder still reads here");
 			}
 			Runner.ReapplyTheirs(ctx, new Dictionary<string, char>(StringComparer.OrdinalIgnoreCase) { ["Locked Mod"] = '+' },
 				new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase) { ["Locked.esp"] = false, ["BaseMod.esp"] = false });
@@ -17847,8 +17840,7 @@ public static partial class Program
 	{
 		var core = SourceDir();
 		if (!Directory.Exists(core)) {
-			Console.WriteLine($"  (skipped: the source is not at {core})");
-			return;
+			throw new NotNowException($"the source is not at {core}");
 		}
 		var missing = new List<string>();
 		var seen = 0;
@@ -18428,8 +18420,7 @@ public static partial class Program
 	static void NoBlindSleeps(string a_core)
 	{
 		if (!Directory.Exists(a_core)) {
-			Console.WriteLine($"  (skipped: the source is not at {a_core})");
-			return;
+			throw new NotNowException($"the source is not at {a_core}");
 		}
 		// "Again[i]": the file layer's own tries when another program holds a file for a moment (about two seconds in all)
 		var allowed = new HashSet<string> { "Poll", "i == 0 ? BetweenReads : TimeSpan.FromMilliseconds(200)", "Again[i]" };
