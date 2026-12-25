@@ -10354,6 +10354,36 @@ public static partial class Program
 		Check(elsewhere.BuiltElsewhere == "Old Output" && elsewhere.OutputNow == "Output A" && elsewhere.OutOfDate, "the output its run recorded against the setup's now");
 		j.Steps[0].Output = null;
 		j.Save();
+		// a mod installed over with a newer download (Mod Organizer's Replace: the same name, the same tick, the same place)
+		void Install(string a_mod, string a_download, string a_version) => Files.WriteAtomic(Path.Combine(f.Mods, a_mod, "meta.ini"),
+			$"[General]\r\nmodid=1\r\nversion={a_version}\r\ninstallationFile={a_download}\r\n");
+		LastRuns.Section Tex() => LastRuns.Build(setup, mo2, Journal.All(Runner.RunsDir(f.Data)), f.Data).Single(s => s.Key == "texgen");
+		Install("Master Mod", "Fine Textures-12-1-0.7z", "1.0");
+		Mo2Changes.Record(mo2, f.Data, Mo2Changes.Outside);
+		j.Steps = [Ran("texgen", StepState.Done, DateTime.Now, 0)];
+		j.Save();
+		Check(Tex().Current, "installed before it ran: current (" + LastRuns.Line(Tex()) + ")");
+		Install("Master Mod", @"D:\\Downloads\\Fine Textures-12-1-0.7z", "1.0.0.0");
+		Check(Tex().Current, "the same download, its version written anew by Mod Organizer: nothing changed (" + LastRuns.Line(Tex()) + ")");
+		Install("Master Mod", "Fine Textures-12-2-0.7z", "2.0");
+		Equal("Master Mod updated (now Fine Textures-12-2-0.7z)", string.Join(",", Tex().ChangedSince!.Select(c => c.Mod + " " + c.What)), "updated, not kept yet");
+		var updated = Mo2Changes.Record(mo2, f.Data, Mo2Changes.Outside);
+		Check(updated.Single() is { Mod: "Master Mod" } row && row.Profiles.SequenceEqual(["Test"]), "one row, for the profile that has it ticked");
+		Check(Tex() is { OutOfDate: true, ChangedSince.Count: 1 } && LastRuns.Line(Tex()).EndsWith("1 change in Mod Organizer since", StringComparison.Ordinal), "kept, it still counts once: " + LastRuns.Line(Tex()));
+		// looked at in the middle of a Replace: its meta.ini is not there yet, and the update is noticed all the same
+		File.Delete(Path.Combine(f.Mods, "Master Mod", "meta.ini"));
+		Equal(0, Mo2Changes.Record(mo2, f.Data, Mo2Changes.Outside).Count, "half way through a Replace: nothing to say yet");
+		Install("Master Mod", "Fine Textures-12-3-0.7z", "3.0");
+		Equal(1, Mo2Changes.Record(mo2, f.Data, Mo2Changes.Outside).Count, "and then the update");
+		// one that is not ticked in the profile changes nothing for it
+		f.Mod("Fresh one");
+		Install("Fresh one", "Other-1.7z", "1");
+		Mo2Changes.Record(mo2, f.Data, Mo2Changes.Outside);
+		j.Steps = [Ran("texgen", StepState.Done, DateTime.Now, 0)];
+		j.Save();
+		Install("Fresh one", "Other-2.7z", "2");
+		Mo2Changes.Record(mo2, f.Data, Mo2Changes.Outside);
+		Check(Tex().Current, "a mod the profile does not have on (" + LastRuns.Line(Tex()) + ")");
 		// a kept history that does not read, or one set aside and started over since the step finished: not known
 		var changesDir = Mo2Changes.Dir(f.Data, mo2);
 		var changes = Path.Combine(changesDir, "changes.json");
@@ -12231,6 +12261,11 @@ public static partial class Program
 		Check(C("DynDOLOD.esm", "Late.esm").Single().Text.Contains("Late.esm", StringComparison.Ordinal), "a master after DynDOLOD.esm");
 		Check(C("DynDOLOD.esm", "Late.esl").Single().Text.Contains("Late.esl", StringComparison.Ordinal), "a light master after it too");
 		Equal(0, C("Early.esm", "DynDOLOD.esm", "Some.esp").Count, "plugins after DynDOLOD.esm are fine");
+		// what to move and where, by name
+		foreach (var (order, move) in new (string[], string)[] { (["Occlusion.esp", "DynDOLOD.esp"], "move Occlusion.esp below DynDOLOD.esp"), (["DynDOLOD.esp", "Late Mod.esp"], "move Late Mod.esp above DynDOLOD.esp"),
+			         (["PG_1.esp", "Late Mod.esp"], "move Late Mod.esp above PG_1.esp"), (["DynDOLOD.esm", "Late.esm"], "move Late.esm above DynDOLOD.esm") }) {
+			Check(C(order).Single().Text.EndsWith($" - {move} in the plugin order", StringComparison.Ordinal), C(order)[0].Text);
+		}
 	}
 
 	// a standard Windows button by its control id, a Qt box's by where it stands; a Mod Organizer in another language

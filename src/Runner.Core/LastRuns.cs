@@ -230,7 +230,7 @@ public static class LastRuns
 				: a_s.ChangedSince switch {
 				null => "Whether its output is current is not known: Mod Organizer's changes are watched from the first run on - not yet when it " +
 				        "finished, the kept history no longer reaches back that far, or its mod list could not be read just now.",
-				{ Count: 0 } => $"Current: nothing changed in the profile {a_profile} since it finished.",
+				{ Count: 0 } => $"Current: no mod was installed, updated, removed, ticked, unticked or moved in the profile {a_profile} since it finished.",
 				{ } c => $"Out of date: {c.Count} change{(c.Count == 1 ? "" : "s")} in the profile {a_profile} since it finished ({Counted(c)}), e.g. " +
 				         string.Join("; ", c.Take(3).Select(x => $"{x.Mod} {x.What}")) + ". Run it again to bring its output up to date.",
 			});

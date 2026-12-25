@@ -440,7 +440,7 @@ public static class OldOutput
 			: $"Its files are from about {When(made)} (no run of this setup on record built it).");
 		lines.Add(a_l.ChangedSince switch {
 			null => "What changed in the mods since then is not known - whatever did is not in it.",
-			{ Count: 0 } => $"Nothing changed in the profile {a_profile} since then, as far as Mod Organizer was watched.",
+			{ Count: 0 } => $"No mod was installed, updated, removed, ticked, unticked or moved in the profile {a_profile} since then, as far as Mod Organizer was watched.",
 			{ } c => $"{c.Count} change{(c.Count == 1 ? "" : "s")} in the profile {a_profile} since then ({LastRuns.Counted(c)}), e.g. " +
 			         string.Join("; ", c.Take(3).Select(x => $"{x.Mod} {x.What}")) + $" - {(c.Count == 1 ? "it is not" : "none of them is")} in it.",
 		});
