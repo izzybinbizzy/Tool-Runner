@@ -375,4 +375,48 @@ public static partial class Program
 		Equal(right, Files.Named(Path.Combine(f.Mods, "A tool"), ["FasterNGIO.exe"], 3, false).Single(), "and in one mod alone");
 		Equal(0, Files.Named(Path.Combine(f.Mods, "Some mod"), ["FasterNGIO.exe"], 2, false).Count(), "neither in the game's folders nor deeper than asked");
 	}
+
+	// The repository's front page, held to the program: the steps in their order and by their names, each command line and option it shows, the
+	// options it leaves out nowhere, the keys, how many languages the window has, and the steps a new setup has switched off
+	static void T_ReadmeSaysWhatTheProgramDoes()
+	{
+		using var stream = typeof(Program).Assembly.GetManifestResourceStream("README.md")!;
+		using var reader = new StreamReader(stream);
+		var readme = reader.ReadToEnd().ReplaceLineEndings("\n");
+		var steps = System.Text.RegularExpressions.Regex.Matches(readme, @"^\| `([a-z]+)` \| ([^|]+?) \| ([^|]+?) \|$", System.Text.RegularExpressions.RegexOptions.Multiline);
+		Equal(string.Join("\n", StepCatalog.All.Select(s => $"{s.Key}: {s.Name}")), string.Join("\n", steps.Select(m => $"{m.Groups[1].Value}: {m.Groups[2].Value}")), "the steps, their names and their order");
+		using var f = new FakeMo2();
+		var made = SetupMaker.Make(f.Exe, null, "Test", "New", f.Data);
+		foreach (var m in steps.Where(m => made.Steps.Any(s => s.Key == m.Groups[1].Value && s.Key is "cleansave" or "playsave"))) {
+			Equal(made.Steps.Single(s => s.Key == m.Groups[1].Value).On, !m.Groups[3].Value.Contains("Off in a new setup", StringComparison.Ordinal), m.Groups[2].Value + " in a new setup");
+		}
+
+		// each line of the command block: with everything it shows in brackets, and as short as it allows
+		var shown = readme.Split('\n').Where(l => l.StartsWith("\"Tool Runner.exe\" ", StringComparison.Ordinal)).Select(l => l["\"Tool Runner.exe\" ".Length..]).ToList();
+		Check(shown.Count > 8, "the command block is there: " + shown.Count);
+		foreach (var line in shown) {
+			var words = line.Replace("<file>", "x", StringComparison.Ordinal).Replace("<step>", "texgen", StringComparison.Ordinal).Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => w.Trim('[', ']')).ToList();
+			var bars = words.Select((w, i) => (w, i)).Where(p => p.w == "|").Select(p => p.i).ToList();
+			// ("stop | stop-after", "help | version": each a command; "[--only .. | [--from ..] [--until ..]]": either)
+			var ways = bars.Count == 0 ? [words] : words.Contains("--setup") ? new[] { words[..bars[0]], [.. words.Take(words.IndexOf("--only")), .. words.Skip(bars[0] + 1)] } : words.Where(w => w != "|").Select(w => new List<string> { w });
+			foreach (var way in ways) {
+				Equal(null, ToolRunner.App.Cli.NotTaken([.. way]), string.Join(" ", way));
+				if (way[0] is not ("help" or "version")) {
+					Check(ToolRunner.App.Cli.NotTaken([way[0], "--no-such"]) != null, way[0] + " is a command of the program");
+				}
+			}
+		}
+		var json = readme.Split('\n').Single(l => l.StartsWith("`--json` after ", StringComparison.Ordinal));
+		foreach (var command in json[..json.IndexOf("prints one JSON", StringComparison.Ordinal)].Split('`').Where((_, i) => i % 2 == 1).Skip(1)) {
+			Equal(null, ToolRunner.App.Cli.NotTaken([command, "--json"]), command + " --json");
+		}
+		foreach (var key in System.Text.RegularExpressions.Regex.Matches(readme, @"\((Ctrl\+\w+|F5)\)").Select(m => m.Groups[1].Value).Distinct()) {
+			Check(ToolRunner.App.MainWindow.KeyList.Any(k => k.Keys == key), key + " is a key of the window");
+		}
+		foreach (var (words, key) in new[] { ("**New setup** (Ctrl+N)", "Ctrl+N"), ("**Check** (F5)", "F5"), ("**Dry run** (Ctrl+D)", "Ctrl+D"), ("**Start** (Ctrl+Enter)", "Ctrl+Enter") }) {
+			Check(readme.Contains(words, StringComparison.Ordinal) && words.Contains(ToolRunner.App.MainWindow.KeyList.Single(k => k.Keys == key).What, StringComparison.Ordinal), words);
+		}
+		Equal(13, ToolRunner.App.WindowWords.Shipped().Append("English").Distinct(StringComparer.Ordinal).Count(), "the window in thirteen languages");
+		Check(readme.Contains("the window in thirteen languages", StringComparison.Ordinal), "and it says so");
+	}
 }

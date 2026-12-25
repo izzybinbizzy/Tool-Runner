@@ -19,6 +19,11 @@
     <Using Remove="System.Drawing" />
   </ItemGroup>
 
+  <!-- (the repository's front page, held to the program by ReadmeSaysWhatTheProgramDoes) -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\README.md" LogicalName="README.md" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Runner.Core\Runner.Core.csproj" />
     <ProjectReference Include="..\Runner.App\Runner.App.csproj" />
