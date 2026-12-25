@@ -1490,9 +1490,8 @@ public sealed class NemesisStep : IStep
 	{
 		var outList = new Dictionary<string, (DateTime, long)>(StringComparer.OrdinalIgnoreCase);
 		foreach (var d in OutputFolders.Select(f => Path.Combine(a_overwrite, f)).Where(Directory.Exists)) {
-			foreach (var f in Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories)) {
-				var i = new FileInfo(f);
-				outList[f] = (i.LastWriteTimeUtc, i.Length);
+			foreach (var i in Files.Under(d)) {
+				outList[i.FullName] = (i.LastWriteTimeUtc, i.Length);
 			}
 		}
 		var pcea = Path.Combine(a_overwrite, PceaPlugin);
@@ -1791,11 +1790,7 @@ public sealed class NemesisStep : IStep
 			}
 			// (the folders they stood in, empty now: Mod Organizer shows them as something left in overwrite)
 			foreach (var dir in OutputFolders.Select(d => Path.Combine(ow, d)).Where(Directory.Exists)) {
-				foreach (var sub in Directory.EnumerateDirectories(dir, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length).Append(dir)) {
-					if (!Directory.EnumerateFileSystemEntries(sub).Any()) {
-						Files.DeleteDir(sub);
-					}
-				}
+				Files.DeleteEmptyDirs(dir);
 			}
 			// what it wrote over a mod's file is its output too: copied into the output mod, and the mod gets its own file back below
 			foreach (var (file, rel) in loose.Where(l => overLoose.Contains(l.File))) {

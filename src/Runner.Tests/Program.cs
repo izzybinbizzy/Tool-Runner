@@ -13365,6 +13365,34 @@ public static partial class Program
 		Equal(0, Blocking().Count, "unless the player switched the question off");
 	}
 
+	// a link in Mod Organizer's overwrite to a folder of the player's: a failed step's put-back moves nothing out of there, and what looks for
+	// empty folders leaves the ones in it
+	static void T_AFailedStepTakesNothingOutOfALinkedFolder()
+	{
+		using var f = new FakeMo2();
+		var elsewhere = Path.Combine(f.Root, "Elsewhere");
+		Directory.CreateDirectory(Path.Combine(elsewhere, "empty"));
+		Junction(Path.Combine(f.Overwrite, "link"), elsewhere);
+		StepRegistry.Replace(new FakeStep("synthesis", (_, _) => {
+			File.WriteAllText(Path.Combine(elsewhere, "theirs.txt"), "written while the step worked");
+			File.WriteAllText(Path.Combine(f.Overwrite, "half.txt"), "half made");
+			throw new StepFailedException("made up: it fails here");
+		}));
+		f.WriteSetup(("synthesis", new JsonObject { ["output_mod"] = "Output A" }));
+		Equal(RunState.Failed, Runner.Run(new RunRequest(f.SetupFile, f.Data)).State, "the made-up step fails");
+		Check(!File.Exists(Path.Combine(f.Overwrite, "half.txt")), "what the step left in overwrite is out of it");
+		Check(File.Exists(Path.Combine(elsewhere, "theirs.txt")), "and nothing went out of the folder the link points at");
+		var some = Path.Combine(f.Overwrite, "meshes");
+		Directory.CreateDirectory(Path.Combine(some, "actors", "none"));
+		File.WriteAllText(Path.Combine(some, "kept.txt"), "x");
+		Junction(Path.Combine(some, "actors", "link"), elsewhere);
+		Directory.CreateDirectory(Path.Combine(some, "gone", "deeper"));
+		Files.DeleteEmptyDirs(some);
+		Check(!Directory.Exists(Path.Combine(some, "gone")) && !Directory.Exists(Path.Combine(some, "actors", "none")), "the empty folders are gone");
+		Check(File.Exists(Path.Combine(some, "kept.txt")) && Files.IsLink(Path.Combine(some, "actors", "link")), "what holds a file or a link stays");
+		Check(Directory.Exists(Path.Combine(elsewhere, "empty")), "and so does an empty folder behind the link");
+	}
+
 	// what the tool wrote goes into its own output mod; a tool that wrote nothing, or not what it promised, failed and its old output comes back
 	static void T_AnAddOnsFilesGoIntoItsOwnMod()
 	{

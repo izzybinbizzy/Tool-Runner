@@ -2474,11 +2474,16 @@ public static class Runner
 
 	// overwrite's files and their times (what a step adds there is told apart from what was there before). The times come with the
 	// folders' own listing: asked for file by file, tens of thousands of grass files there took a question to Windows each
+	// (what a link in it points at stands somewhere else: a failed step's put-back must never move files out of there)
 	public static Dictionary<string, DateTime> OverwriteFiles(RunContext a_ctx)
 	{
-		var d = new DirectoryInfo(a_ctx.Mo2.OverwriteDir);
-		return d.Exists ? d.EnumerateFiles("*", SearchOption.AllDirectories)
-			.ToDictionary(f => f.FullName, f => f.LastWriteTimeUtc, StringComparer.OrdinalIgnoreCase) : new(StringComparer.OrdinalIgnoreCase);
+		var files = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+		if (Directory.Exists(a_ctx.Mo2.OverwriteDir)) {
+			foreach (var f in Files.Under(a_ctx.Mo2.OverwriteDir)) {
+				files[f.FullName] = f.LastWriteTimeUtc;
+			}
+		}
+		return files;
 	}
 
 	// What a step made in overwrite: a file that was there and changed, or one that was not there and was written or created

@@ -463,6 +463,20 @@ public static partial class Files
 			ShouldRecursePredicate = (ref FileSystemEntry a_e) => (a_e.Attributes & FileAttributes.ReparsePoint) == 0,
 		}];
 
+	// a folder and the folders in it that hold nothing, removed; a link to another folder stays, and what it points at with it
+	public static void DeleteEmptyDirs(string a_dir)
+	{
+		if (IsLink(a_dir)) {
+			return;
+		}
+		foreach (var sub in Directory.GetDirectories(a_dir)) {
+			DeleteEmptyDirs(sub);
+		}
+		if (!Directory.EnumerateFileSystemEntries(a_dir).Any()) {
+			DeleteDir(a_dir);
+		}
+	}
+
 	// (A cache step counts its cache at every look, every few seconds for as long as it runs: a grass cache is tens of
 	// thousands of files, a shader cache thousands. Counted through Under, each look made an object and a path for every one
 	// of them, only to throw them away)
