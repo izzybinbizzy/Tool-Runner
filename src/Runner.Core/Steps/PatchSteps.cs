@@ -347,6 +347,9 @@ public sealed class PgPatcherStep : IStep
 		return zipped;
 	}
 
+	// whether a window of its own is the one that shows how far it is, in any language: "5 / 6 [ 83% ]", and a button to stop it
+	public static bool AtWork(string a_box) => a_box.Contains("Stop Generation", StringComparison.Ordinal) || Regex.IsMatch(a_box, @"\d+ / \d+ \[ *\d+ ?% *\]");
+
 	// the counts on its last box, "(1)" and "(0)": warnings, then errors, in every language it has (Chinese has wide brackets)
 	public static (string Warnings, string Errors) Counts(string a_box) =>
 		Regex.Match(a_box, @"Show Warnings \((\d+)\).*?Show Errors \((\d+)\)", RegexOptions.Singleline) is { Success: true } m ? (m.Groups[1].Value, m.Groups[2].Value) :
@@ -505,10 +508,11 @@ public sealed class PgPatcherStep : IStep
 						}
 					}
 					bool Made(bool a_fresh = false) => OutputWrote(a_fresh) > t0;
+					var counted = false;
 					a_ctx.Activity(Key, "PGPatcher is patching");
 					Waits.Tool(a_ctx, Key, proc, a_s.Deadline(60), () => {
 						foreach (var box in Uia.Boxes(StepKit.PidsOf(image)())) {
-							if (box.Text.Contains("Stop Generation", StringComparison.Ordinal)) {
+							if (AtWork(box.Text)) {
 								continue;
 							}
 							if (Regex.IsMatch(box.Text, "must be disabled prior to running")) {
@@ -516,9 +520,12 @@ public sealed class PgPatcherStep : IStep
 							}
 							var last = Regex.IsMatch(box.Text, "has completed generating output");
 							if (last || (Over() && box.Text.Contains("PGPatcher", StringComparison.Ordinal) && Counts(box.Text).Errors != "?")) {
-								over = true;
-								var (warnings, errors) = Counts(box.Text);
-								a_ctx.Note($"PGPatcher: {warnings} warning(s), {errors} error(s)");
+								(over, last) = (true, true);
+								if (!counted) {
+									counted = true;
+									var (warnings, errors) = Counts(box.Text);
+									a_ctx.Note($"PGPatcher: {warnings} warning(s), {errors} error(s)");
+								}
 							} else if (Regex.IsMatch(box.Text.Split("collapsiblePane")[0], "error|failed|exception", RegexOptions.IgnoreCase)) {
 								throw new StepFailedException("PGPatcher: " + box.Text);
 							}
@@ -528,6 +535,10 @@ public sealed class PgPatcherStep : IStep
 							}
 							if (Uia.Button(box.Element, "OK", "Close") is { } ok) {
 								Uia.Press(ok);
+							} else if (last) {
+								// (its OK is "Tamam" in Turkish, and has no number of its own: closed as its X closes it. Left
+								// open, every run of a PGPatcher that is not in English sat out a minute more)
+								Native.PostMessage(Uia.WindowOf(box.Element), Native.WM_CLOSE, 0, 0);
 							}
 						}
 						// (closed: nothing more is written, so its output is judged as it stands - never after minutes of waiting for more)

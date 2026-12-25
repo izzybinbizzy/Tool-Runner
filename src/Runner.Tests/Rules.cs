@@ -1847,6 +1847,8 @@ public static partial class Program
 		const string done = "[2026-12-24 00:24:28.161] [info] PGPatcher took 3 seconds to complete (does not include time in user interface)\r\n";
 		Check(!PgPatcherStep.LogSaysDone(start, began), "at work");
 		Check(PgPatcherStep.LogSaysDone(start + done, began), "over");
+		Check(PgPatcherStep.AtWork("animationctrl | \u5B8C\u6210\u4E2D 5 / 6 [ 83% ] | \u4FDD\u5B58\u63D2\u4EF6 | \u505C\u6B62\u751F\u6210 / \u9000\u51FA") && PgPatcherStep.AtWork("Stop Generation / Quit") &&
+			!PgPatcherStep.AtWork("PGPatcher has completed generating output. Show Warnings (1) Show Errors (0)"), "its window that shows how far it is");
 		// its output goes into the mod as files, whatever the player has ticked for their own runs of it
 		var output = Json("""{ "dir": "C:\\Old", "zip": true, "pluginlang": "English" }""");
 		Check(PgPatcherStep.PointAt(output, @"C:\MO2\mods\PG"), "packed into a zip: told");

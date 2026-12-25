@@ -193,6 +193,10 @@ public sealed class RunContext
 
 	public void Note(string a_text)
 	{
+		// (the same words again say nothing new, and push other notes out of the summary)
+		if (Journal.Notes.LastOrDefault() == a_text) {
+			return;
+		}
 		Journal.Notes.Add(a_text);
 		Journal.Save();
 	}

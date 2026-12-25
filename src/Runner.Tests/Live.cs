@@ -409,12 +409,16 @@ public static partial class Program
 				// (and set to pack its output into a zip, as a player who installs it by hand has it: the run wants the files)
 				spoken["params"]!["output"]!["zip"] = true;
 				File.WriteAllText(settings, spoken.ToJsonString());
+				var clock = Stopwatch.StartNew();
 				var own = Ask("run --setup \"Live tools\"", 10);
+				clock.Stop();
 				Check(own.Exit == 0 && File.Exists(Out("PG Patch - Live", @"meshes\t\rock.nif")), "PGPatcher in " + language);
 				Check(System.Text.RegularExpressions.Regex.IsMatch(own.Out, @"PGPatcher: \d+ warning\(s\), \d+ error\(s\)"), language + ": what its last box counts");
 				var its = File.ReadAllLines(Path.Combine(LastLog(), "log.txt"));
 				Console.WriteLine(string.Join("\n", its.Where(l => l.Contains("a box is open", StringComparison.Ordinal) || l.Contains("PGPatcher", StringComparison.Ordinal))));
 				Check(Process.GetProcessesByName("PGPatcher").Length == 0, language + ": closed");
+				Equal(1, own.Out.Split("Note: PGPatcher:").Length - 1, language + ": counted once");
+				Check(clock.Elapsed < TimeSpan.FromSeconds(55), $"{language}: over when it is over ({clock.Elapsed.TotalSeconds:0} s)");
 				Check(!File.Exists(Out("PG Patch - Live", "PGPatcher_Output.zip")) && File.ReadAllText(settings) == spoken.ToJsonString(), language + ": no zip in its place, and its settings as they were");
 			}
 		}
