@@ -542,7 +542,7 @@ public static partial class Program
 	static void T_NoToolEverMeetsAMissingMaster()
 	{
 		string[] keys = ["synthesis", "landscapefixer", "pgpatcher", "texgen", "dyndolod"];
-		var (began, runs, refusals, kept, broke) = (System.Diagnostics.Stopwatch.StartNew(), 0, 0, 0, 0);
+		var (began, runs, refusals, kept, broke, halts) = (System.Diagnostics.Stopwatch.StartNew(), 0, 0, 0, 0, 0);
 		var from = int.TryParse(Environment.GetEnvironmentVariable("ToolRunnerSeed"), out var named) ? named : 1;
 		var most = int.TryParse(Environment.GetEnvironmentVariable("ToolRunnerSeeds"), out var many) ? many : 400;
 		for (var seed = from; seed < from + most && (many > 0 || began.Elapsed < TimeSpan.FromSeconds(30)); ++seed) {
@@ -568,6 +568,8 @@ public static partial class Program
 			File.WriteAllLines(Path.Combine(f.ProfileDir, "loadorder.txt"), on.Select(PluginOf).Prepend("Skyrim.esm"));
 			// (one in four has a tool that fails, half of its new output written)
 			var fails = r.Next(4) == 0 ? keys[r.Next(keys.Length)] : "";
+			// (and in one of six the player presses Stop in the middle of a tool, and goes on from there later)
+			var stops = fails == "" && r.Next(6) == 0 ? keys[r.Next(keys.Length)] : "";
 			// (and one in three has a tool whose output takes the place of a player's mod for good)
 			var (heir, replaced) = r.Next(3) == 0 ? (keys[r.Next(keys.Length)], $"Player {r.Next(6)}") : ("", "");
 			var wrong = new List<string>();
@@ -599,6 +601,13 @@ public static partial class Program
 					if (key == fails) {
 						File.WriteAllText(Path.Combine(ctx.Mo2.ModDir("Out " + key), "half.txt"), "half made");
 						throw new StepFailedException("made up: it fails here");
+					}
+					if (key == stops) {
+						stops = "";
+						File.WriteAllText(Path.Combine(ctx.Mo2.ModDir("Out " + key), "half.txt"), "half made");
+						Commands.Send(ctx.Journal.Folder, "stop");
+						ctx.Pause(TimeSpan.FromSeconds(30));
+						throw new StepFailedException("a Stop that nothing came of");
 					}
 					FakeMo2.Plugin(Path.Combine(ctx.Mo2.ModDir("Out " + key), PluginOf("Out " + key)), false, needs);
 					ctx.PendingRetire.AddRange(s.List("replaces"));
@@ -634,7 +643,17 @@ public static partial class Program
 			string Lists() => string.Join(" / ", new[] { "modlist.txt", "plugins.txt", "loadorder.txt" }.Select(n => string.Join(" ", File.ReadAllLines(Path.Combine(f.ProfileDir, n)).Skip(1))));
 			var lists0 = Lists();
 			var told = RunPreview.Build(setup, Mo2Instance.Load(f.Exe, f.Instance), setup.EnabledSteps).LeftOffWithThem.Select(m => PluginOf(m.Mod)).Order(StringComparer.Ordinal).ToList();
+			var halt = setup.EnabledSteps.Any(s => s.Key == stops) ? stops : "";
 			var went = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+			Journal? stopped = null;
+			if (halt != "") {
+				Equal(RunState.Stopped, went.State, $"seed {seed}: stopped: {went.Verdict}");
+				Look(Mo2Instance.Load(f.Exe, f.Instance), "after the Stop");
+				Check(Directory.GetFiles(f.Mods, "half.txt", SearchOption.AllDirectories).Length == 0, $"seed {seed}: nothing half made is left by the Stop");
+				stopped = Journal.Load(went.Folder!);
+				went = Runner.Run(new RunRequest(f.SetupFile, f.Data, From: halt));
+				++halts;
+			}
 			var failed = setup.EnabledSteps.Any(s => s.Key == fails);
 			Equal(failed ? RunState.Failed : RunState.Finished, went.State, $"seed {seed}: {went.Verdict}");
 			Check(!File.Exists(Path.Combine(f.Mods, "Out " + fails, "half.txt")), $"seed {seed}: nothing half made is left");
@@ -642,7 +661,7 @@ public static partial class Program
 			Look(mo2, "after the run");
 			Check(wrong.Count == 0, $"seed {seed}: " + string.Join("; ", wrong.Take(4)));
 			var after = Loaded(mo2);
-			var goneFor = Journal.Load(went.Folder!).Step(heir)?.State == StepState.Done ? PluginOf(replaced) : "";
+			var goneFor = Journal.Load(went.Folder!).Step(heir)?.State == StepState.Done || stopped?.Step(heir)?.State == StepState.Done ? PluginOf(replaced) : "";
 			// (and off with it: what needs it, by way of others too)
 			var gone = goneFor == "" || !before.Contains(goneFor) ? [] : new HashSet<string> { goneFor };
 			for (var found = gone.Count > 0; found;) {
@@ -663,13 +682,18 @@ public static partial class Program
 			var back = Runner.Undo(Journal.Load(went.Folder!));
 			// (its first tool failed: nothing to undo, and all as it was already)
 			Check(back.State == RunState.Restored || failed && back.Verdict == "this run built nothing to undo", $"seed {seed}: undone: {back.Verdict}");
+			if (stopped != null) {
+				// (the one before it too: back to where it all began)
+				var first = Runner.Undo(Journal.Load(stopped.Folder));
+				Check(first.State == RunState.Restored || first.Verdict == "this run built nothing to undo", $"seed {seed}: the stopped one undone: {first.Verdict}");
+			}
 			var all1 = Everything();
 			Equal("", string.Join(", ", all0.Keys.Union(all1.Keys).Where(k => all0.GetValueOrDefault(k) != all1.GetValueOrDefault(k))), $"seed {seed}: undone ({back.Verdict}), every list and file as before the run: {lists0} | now {Lists()} | the run: {went.Verdict}");
 			++runs;
 			kept += uses;
 			broke += failed ? 1 : 0;
 		}
-		Console.WriteLine($"      {runs} runs, {refusals} refused, {broke} with a tool that failed, {kept} old outputs used");
+		Console.WriteLine($"      {runs} runs, {refusals} refused, {broke} with a tool that failed, {halts} stopped and carried on, {kept} old outputs used");
 		Check(many > 0 || runs > 5 && kept > 3, $"enough of them ran: {runs}, {kept}");
 	}
 
