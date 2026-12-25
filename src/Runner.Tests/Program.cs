@@ -12479,6 +12479,23 @@ public static partial class Program
 		Check(!Preflight.Run(both, mo2, ["nemesis"]).Any(i => i.Text.Contains("both switched on", StringComparison.Ordinal)), "one of them is not");
 		Equal("TR-326", RunnerErrors.Find("Nemesis has no patches ticked - set it up once ")?.Code, "none ticked comes with what to do");
 
+		// a tool moved or updated since: its old entry is still in the list, first. The one found and added after it is the one a new setup takes
+		Directory.Move(Path.Combine(f.Mods, "Pandora Tool"), Path.Combine(f.Mods, "Pandora 5"));
+		ToolFinder.AddFound(Mo2Instance.Load(f.Exe, f.Instance), ToolFinder.Find(Mo2Instance.Load(f.Exe, f.Instance), [f.Mods]));
+		var moved = SetupMaker.Make(f.Exe, f.Instance, "Test", "Moved", f.Data).Steps.Single(s => s.Key == "pandora");
+		var entry = Mo2Instance.Load(f.Exe, f.Instance).Executable(Setup.Str(moved.Settings, "executable")!)!;
+		Check(moved.On && Files.SamePath(entry.Binary, Path.Combine(f.Mods, "Pandora 5", "Pandora Behaviour Engine+.exe")), "the entry whose program is there: " + entry.Title + " = " + entry.Binary);
+		var dead = Preflight.Run(both, Mo2Instance.Load(f.Exe, f.Instance), ["pandora"]).Single(i => i.Blocking && i.Text.Contains("does not exist", StringComparison.Ordinal)).Text;
+		Check(dead.Contains($"\"{entry.Title}\" too, whose program is there", StringComparison.Ordinal) && RunnerErrors.Find(dead)?.Code == "TR-303", "a setup from before is told which entry to take: " + dead);
+		// the x64 program before the 32-bit one, wherever each stands in the list
+		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
+		foreach (var exe in new[] { "TexGen.exe", "TexGenx64.exe" }) {
+			File.WriteAllText(Path.Combine(f.Mods, exe), "");
+			File.WriteAllText(ini, ToolFinder.WithExecutable(File.ReadAllText(ini), "My " + exe, Path.Combine(f.Mods, exe), ""));
+		}
+		Equal("My TexGenx64.exe", Setup.Str(SetupMaker.Make(f.Exe, f.Instance, "Test", "Two", f.Data).Steps.Single(s => s.Key == "texgen").Settings, "executable"), "x64 first");
+		Directory.Move(Path.Combine(f.Mods, "Pandora 5"), Path.Combine(f.Mods, "Pandora Tool"));
+
 		// the ticked patches, as the real Nemesis saves them: by the whole text of their rows, spaces and all
 		Equal(RealPicks, string.Join("\n", ToolRunner.Steps.NemesisStep.Ticked(RealPicks.Replace("\n", "\r\n", StringComparison.Ordinal) + "\r\n\r\n")), "each ticked row, whole");
 		Equal(0, ToolRunner.Steps.NemesisStep.Ticked(null).Count + ToolRunner.Steps.NemesisStep.Ticked("\n").Count, "nothing ticked: nothing to build");

@@ -591,7 +591,10 @@ public static class StepKit
 		if (e == null) {
 			yield return new Issue(a_step, true, $"Mod Organizer has no executable called \"{a_title}\" (Executables list)");
 		} else if (!File.Exists(e.Binary)) {
-			yield return new Issue(a_step, true, $"Mod Organizer's executable \"{a_title}\" points at {e.Binary}, which does not exist");
+			// (a tool moved since, and added again beside its old entry: which one to pick for the step)
+			var other = a_c.Mo2.Executables.FirstOrDefault(o => string.Equals(Path.GetFileName(o.Binary), Path.GetFileName(e.Binary), StringComparison.OrdinalIgnoreCase) && File.Exists(o.Binary));
+			yield return new Issue(a_step, true, $"Mod Organizer's executable \"{a_title}\" points at {e.Binary}, which does not exist" +
+				(other == null ? "" : $" - its list has \"{other.Title}\" too, whose program is there: enter that name for this step (Settings > Steps > MO2 Executables entry)"));
 		} else if (HelperFails(a_c.Mo2, e.Binary, e.WorkingDirectory, a_args ?? e.Arguments) is { } why) {
 			yield return new Issue(a_step, true, why);
 		}

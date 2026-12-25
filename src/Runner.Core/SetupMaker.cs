@@ -7,8 +7,11 @@ namespace ToolRunner;
 // profile's outputs are its own).
 public static class SetupMaker
 {
+	// The entry of a tool in Mod Organizer's list. Of several, one whose program is there comes before one left over from an older copy,
+	// then the name given first (the x64 program before the 32-bit one), then the list's own order
 	static Mo2Executable? ByBinary(Mo2Instance a_mo2, params string[] a_names) =>
-		a_mo2.Executables.FirstOrDefault(e => a_names.Any(n => string.Equals(Path.GetFileName(e.Binary), n, StringComparison.OrdinalIgnoreCase)));
+		a_mo2.Executables.Select(e => (Entry: e, Name: Array.FindIndex(a_names, n => string.Equals(Path.GetFileName(e.Binary), n, StringComparison.OrdinalIgnoreCase)))).Where(x => x.Name >= 0)
+			.OrderBy(x => File.Exists(x.Entry.Binary) ? 0 : 1).ThenBy(x => x.Name).Select(x => x.Entry).FirstOrDefault();
 
 	static string? FindInMods(Mo2Instance a_mo2, Profile a_profile, string a_file)
 	{
