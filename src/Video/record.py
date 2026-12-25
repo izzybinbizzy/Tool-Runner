@@ -683,7 +683,7 @@ def scene_extras(t, p):
 	t.click(find("^english$", ("ListItemControl",)))
 	t.rest(.6)
 	looks = find("^themes$", root=w)
-	t.pop("And it comes in other colours.", looks, None, dur=2.8, lead=1.2)
+	t.pop("And it comes in other colors.", looks, None, dur=2.8, lead=1.2)
 	t.click(looks)
 	w = box("^themes")
 	t.rest(1)
