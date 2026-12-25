@@ -14,6 +14,10 @@ public static partial class Program
 {
 	static int LiveVortex(string a_vortex, string a_program, string a_args)
 	{
+		if (Procs.Running(Vortex.Program)) {
+			Console.WriteLine("Vortex is open on this PC - close it first: a second one of the same user is not started");
+			return 2;
+		}
 		// (short and plain: a tool's command line goes through cmd)
 		var root = Path.Combine(Path.GetTempPath(), "TRV" + Guid.NewGuid().ToString("N")[..6]);
 		string Dir(params string[] a_parts) => Directory.CreateDirectory(Path.Combine([root, .. a_parts])).FullName;
@@ -115,9 +119,12 @@ public static partial class Program
 		void EndVortex()
 		{
 			Procs.KillTree(vortex!.Id);
+			// (a helper of it that outlived it carries the test's own folder in its command line: the player's own Vortex does not)
 			foreach (var p in Procs.ByImage(Vortex.Program)) {
 				using (p) {
-					p.Kill(true);
+					if (Procs.CommandLine(p.Id)?.Contains(root, StringComparison.OrdinalIgnoreCase) == true) {
+						p.Kill(true);
+					}
 				}
 			}
 			Thread.Sleep(2000);
