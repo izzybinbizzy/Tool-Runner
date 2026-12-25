@@ -8644,7 +8644,7 @@ public static partial class Program
 	{
 		var own = new Dictionary<string, string>(ToolRunner.App.WindowWords.OnVortex, StringComparer.Ordinal);
 		// (what to do about a problem and what the engine says, where it is something else on Vortex)
-		foreach (var todo in RunnerErrors.All.Select(e => e.Todo).Concat(ToolErrors.Advice).Concat(Verdicts.Forms).Concat(Verdicts.Tails).Concat(Reasons.Forms).Concat(Doings.Forms).Where(Vortex.SaysElse)) {
+		foreach (var todo in RunnerErrors.All.Select(e => e.Todo).Concat(ToolErrors.Advice).Concat(Verdicts.Forms).Concat(Verdicts.Tails).Concat(Reasons.Forms).Concat(Doings.Forms).Concat(Shares.Forms).Where(Vortex.SaysElse)) {
 			own[todo] = Vortex.Words(todo);
 			Equal(own[todo], ToolRunner.App.WindowWords.Word(todo, true), "said its own way");
 		}
