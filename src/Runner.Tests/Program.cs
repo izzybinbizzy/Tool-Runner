@@ -134,7 +134,7 @@ public static partial class Program
 			return FakeTreeLodGen();
 		}
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "LandscapeFixer") {
-			return FakeLauncher();
+			return FakeLauncher(a_args);
 		}
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) is "xLODGenx64" or "TexGenx64" or "DynDOLODx64") {
 			return FakeLodTool(Path.GetFileNameWithoutExtension(Environment.ProcessPath)![..^3], a_args);

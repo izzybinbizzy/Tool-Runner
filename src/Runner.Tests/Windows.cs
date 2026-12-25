@@ -1103,8 +1103,11 @@ public static partial class Program
 	// ----- a launcher of paper (Landscape Fixer's kind): one button, grey while it works -----
 
 	// its settings are the test's own file: the real one's stand in this PC's app data
-	sealed class PaperLauncher(string a_settings) : LauncherStep
+	sealed class PaperLauncher(string a_settings, bool a_alone = false) : LauncherStep
 	{
+		protected override string? WorksAlone(string? a_exe) => a_alone ? "--autostart" : null;
+		protected override string? OwnLog => Path.Combine(Path.GetDirectoryName(a_settings)!, "autostart.log");
+		protected override string? TranslationFolder => "words";
 		public override string Key => "landscapefixer";
 		protected override string TitleRx => "^Landscape Fixer";
 		protected override string[] StartNames => ["Generate", "Start"];
@@ -1112,10 +1115,21 @@ public static partial class Program
 		protected override string SettingsFile(RunContext a_ctx) => a_settings;
 	}
 
-	static int FakeLauncher()
+	static int FakeLauncher(string[] a_args)
 	{
 		FreeConsole();
 		var here = AppContext.BaseDirectory;
+		if (a_args.Contains("--autostart")) {
+			var code = int.Parse(File.ReadAllText(Path.Combine(here, "ends with.txt")), System.Globalization.CultureInfo.InvariantCulture);
+			Thread.Sleep(3000);
+			if (code == 0) {
+				var made = JsonNode.Parse(File.ReadAllText(Path.Combine(here, "settings.json")))!["OutputLocation"]!.ToString();
+				File.WriteAllText(Path.Combine(made, "mesh.nif"), "made");
+				File.WriteAllText(Path.Combine(made, "LandscapeFixer.esp"), "made");
+			}
+			File.WriteAllText(Path.Combine(here, "autostart.log"), $"2026-12-24T10:00:00 exit code {code}\r\n{(code == 0 ? "Fertig" : "No game folder")}\r\n\r\nohne PBR generiert\r\nmeshes: 3\r\n{string.Join(' ', a_args)}");
+			return code;
+		}
 		var ui = new Thread(() => {
 			System.Windows.Forms.Application.EnableVisualStyles();
 			using var main = new System.Windows.Forms.Form { Text = "Landscape Fixer 2.0", Width = 500, Height = 300 };

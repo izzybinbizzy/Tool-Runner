@@ -105,28 +105,39 @@ public abstract class LauncherStep : IStep
 	// the folder beside its program that holds its translations (each a JSON file with its button's words), or null
 	protected virtual string? TranslationFolder => null;
 
+	// The argument that has the program at a_exe do its whole run by itself and end (null: that version has none, so its button is
+	// pressed), and the file such a run leaves its words in
+	protected virtual string? WorksAlone(string? a_exe) => null;
+	protected virtual string? OwnLog => null;
+
 	// the plugin a finished run writes last (null = none known)
 	protected virtual string? OutputPlugin => null;
 
 	// the names its start button may carry: its own words in every language it ships ("run" > "generate" in each translation file
 	// - a tool set to another language is understood too), then the English ones
-	public static List<string> StartButtonNames(string? a_translations, IEnumerable<string> a_english)
+	public static List<string> StartButtonNames(string? a_translations, IEnumerable<string> a_english) =>
+		InEveryLanguage(a_translations, "run", "generate").Concat(a_english).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+	// one text of the tool's (where it stands in each of its translation files) in every language it has
+	protected static List<string> InEveryLanguage(string? a_translations, params string[] a_path)
 	{
 		var names = new List<string>();
 		if (a_translations != null && Directory.Exists(a_translations)) {
 			foreach (var f in Directory.EnumerateFiles(a_translations, "*.json")) {
 				try {
 					// a file of another shape (a list, a plain value) is passed over - indexing it by name would throw and stop the step
-					if (JsonNode.Parse(Files.ReadSharedText(f), documentOptions: JsonRead.Plain) is JsonObject root && root["run"] is JsonObject run &&
-					    run["generate"] is JsonValue v && v.TryGetValue<string>(out var n) && n.Trim() != "") {
+					JsonNode? at = JsonNode.Parse(Files.ReadSharedText(f), documentOptions: JsonRead.Plain);
+					foreach (var part in a_path) {
+						at = (at as JsonObject)?[part];
+					}
+					if (at is JsonValue v && v.TryGetValue<string>(out var n) && n.Trim() != "") {
 						names.Add(n.Trim());
 					}
 				} catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) {
 				}
 			}
 		}
-		names.AddRange(a_english);
-		return names.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+		return names;
 	}
 
 	static bool Exited(System.Diagnostics.Process a_p)
@@ -179,58 +190,16 @@ public abstract class LauncherStep : IStep
 		var t0 = DateTime.UtcNow;
 		PointAtThisRun(a_ctx, outDir);
 		var exeDir = a_ctx.Mo2.Executable(a_s.Req("executable"))?.Binary is { Length: > 0 } bin ? Path.GetDirectoryName(bin) : null;
-		var names = StartButtonNames(exeDir != null && TranslationFolder != null ? Path.Combine(exeDir, TranslationFolder) : null, StartNames).ToArray();
+		var words = exeDir != null && TranslationFolder != null ? Path.Combine(exeDir, TranslationFolder) : null;
+		var names = StartButtonNames(words, StartNames).ToArray();
+		var entry = a_ctx.Mo2.Executable(a_s.Req("executable"));
+		var alone = WorksAlone(entry?.Binary);
 		using (new Toggle(a_ctx, [mod, .. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], a_s.List("disable_during"), name, a_ctx.Cancel)) {
 			try {
-				using var proc = a_ctx.Control.RunExecutable(a_s.Req("executable"), image, a_s.Str("args"), a_ctx.Cancel);
-				// (its window is known by its title: one renamed in a newer version is this program's to follow)
-				var w = Uia.WaitWindow(StepKit.PidsOf(image), t => Regex.IsMatch(t, TitleRx), TimeSpan.FromMinutes(3), a_ctx.Cancel) ??
-					throw new StepFailedException($"{name}'s window did not appear within 3 minutes." + OursToFix(name));
-				// its button, once its window has finished laying itself out (usable, on screen)
-				System.Windows.Automation.AutomationElement? go = null;
-				for (var sw = AwakeClock.Begin(); go == null; a_ctx.Pause(TimeSpan.FromSeconds(1))) {
-					a_ctx.Cancel.ThrowIfCancellationRequested();
-					Uia.Up(w);
-					go = Uia.Button(w, names) is { } b && Uia.Usable(b) ? b : null;
-					if (go == null && (Exited(proc) || sw.Elapsed > TimeSpan.FromMinutes(1))) {
-						throw new StepFailedException($"{name} shows no usable {StartNames[0]} button. Its window shows: {WindowSays(w)}." + OursToFix(name));
-					}
-				}
-				Uia.Press(go);
-				// it started = its button goes grey while it works. Landscape Fixer refuses a run it cannot do (no game, no profile)
-				// only on its status line - never a box - so that line is what the step names
-				// (enabled is what tells it, not on screen: in a window the player has minimized a finished run never looked done)
-				for (var sw = AwakeClock.Begin(); Uia.Enabled(go); a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
-					a_ctx.Cancel.ThrowIfCancellationRequested();
-					UnknownBox(name, image);
-					// a run so short its button went grey and back between two looks has still written its output
-					if (Files.NewestWrite(outDir) > t0) {
-						break;
-					}
-					if (Exited(proc)) {
-						throw new StepFailedException($"{name} closed when {Uia.Name(go)} was pressed");
-					}
-					if (sw.Elapsed > TimeSpan.FromSeconds(30)) {
-						throw new StepFailedException($"{name} did not start working when {Uia.Name(go)} was pressed. Its window shows: {WindowSays(w)}." + OursToFix(name));
-					}
-				}
-				a_ctx.Activity(Key, name + " is patching");
-				// done = its button usable again (its run ended) or it closed; a box during a run is none it shows on its own way, so
-				// it is named and left for the player (an unknown box is never read as something known)
-				Waits.Tool(a_ctx, Key, proc, a_s.Deadline(60), () => {
-					UnknownBox(name, image);
-					return Exited(proc) || Uia.Enabled(go) ? Waits.Poll.Done : Waits.Poll.Wait;
-				});
-				// a run that ended without writing anything stopped on an error, which its own log box holds
-				if (Files.NewestWrite(outDir) <= t0) {
-					throw new StepFailedException($"{name} ended without writing anything into {Path.GetFileName(outDir)}. " +
-						(Exited(proc) ? "It closed." : "Its window shows: " + WindowSays(w)));
-				}
-				// its plugin is the last thing it writes: meshes without a fresh plugin are a run that stopped part way (they never
-				// replace the last good output)
-				if (OutputPlugin is { } plugin && !(File.Exists(Path.Combine(outDir, plugin)) && File.GetLastWriteTimeUtc(Path.Combine(outDir, plugin)) > t0)) {
-					throw new StepFailedException($"{name} stopped before it wrote {plugin} - its run did not finish. " +
-						(Exited(proc) ? "It closed." : "Its window shows: " + WindowSays(w)));
+				if (alone != null) {
+					RunAlone(a_ctx, a_s, image, $"{a_s.Str("args") ?? entry?.Arguments} {alone}".Trim(), words, outDir, t0);
+				} else {
+					RunInItsWindow(a_ctx, a_s, image, names, outDir, t0);
 				}
 				a_ctx.Log.Detail($"{name} finished its run");
 			} finally {
@@ -248,6 +217,93 @@ public abstract class LauncherStep : IStep
 			throw new StepFailedException($"{mod} came out empty");
 		}
 		a_ctx.SetAfter(mod);
+	}
+
+	// Started with the argument that has it do its whole run by itself: how it went is its exit code, its words are in its own log
+	// (a run that found PBR textures and no tick for them says so there alone: its window asks)
+	void RunAlone(RunContext a_ctx, StepSettings a_s, string a_image, string a_args, string? a_words, string a_outDir, DateTime a_since)
+	{
+		var name = StepCatalog.Name(Key);
+		using var proc = a_ctx.Control.RunToItsEnd(a_s.Req("executable"), a_image, a_args, a_ctx.Cancel);
+		a_ctx.Activity(Key, name + " is patching");
+		var code = Waits.Exit(a_ctx, Key, proc, a_s.Deadline(60));
+		var said = "";
+		try {
+			if (OwnLog is { } log && File.Exists(log) && File.GetLastWriteTimeUtc(log) >= a_since) {
+				said = Files.ReadSharedText(log);
+				Files.WriteAtomic(Path.Combine(a_ctx.Journal.Folder, name + " output.txt"), said);
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// (how it went is its exit code's to say)
+		}
+		// (its first line is the time and that code)
+		var lines = said.Split('\n').Skip(1).Select(l => l.Trim()).Where(l => l != "").ToList();
+		var why = lines.Count == 0 ? "it left no word why" : Short(string.Join(" | ", lines.Take(4)));
+		if (code is not 0) {
+			throw new StepFailedException((code == 2 ? $"{name} did not start its run" : $"{name} stopped on an error") + $" (it ended with exit code {Procs.CodeWords(code ?? -1)}): {why}");
+		}
+		if (OutputPlugin is { } plugin && !(File.Exists(Path.Combine(a_outDir, plugin)) && File.GetLastWriteTimeUtc(Path.Combine(a_outDir, plugin)) > a_since)) {
+			throw new StepFailedException($"{name} ended as done and did not write {plugin}: {why}");
+		}
+		if (lines.FirstOrDefault(InEveryLanguage(a_words, "launcher", "generatePbrSlots", "unattended").Contains) is { } missed) {
+			a_ctx.Log.Warn($"{name}: {missed}");
+		}
+	}
+
+	// ... and without: its button pressed, and the run over when it can be pressed again
+	void RunInItsWindow(RunContext a_ctx, StepSettings a_s, string a_image, string[] a_names, string a_outDir, DateTime a_since)
+	{
+		var name = StepCatalog.Name(Key);
+		using var proc = a_ctx.Control.RunExecutable(a_s.Req("executable"), a_image, a_s.Str("args"), a_ctx.Cancel);
+		// (its window is known by its title: one renamed in a newer version is this program's to follow)
+		var w = Uia.WaitWindow(StepKit.PidsOf(a_image), t => Regex.IsMatch(t, TitleRx), TimeSpan.FromMinutes(3), a_ctx.Cancel) ??
+			throw new StepFailedException($"{name}'s window did not appear within 3 minutes." + OursToFix(name));
+		// its button, once its window has finished laying itself out (usable, on screen)
+		System.Windows.Automation.AutomationElement? go = null;
+		for (var sw = AwakeClock.Begin(); go == null; a_ctx.Pause(TimeSpan.FromSeconds(1))) {
+			a_ctx.Cancel.ThrowIfCancellationRequested();
+			Uia.Up(w);
+			go = Uia.Button(w, a_names) is { } b && Uia.Usable(b) ? b : null;
+			if (go == null && (Exited(proc) || sw.Elapsed > TimeSpan.FromMinutes(1))) {
+				throw new StepFailedException($"{name} shows no usable {StartNames[0]} button. Its window shows: {WindowSays(w)}." + OursToFix(name));
+			}
+		}
+		Uia.Press(go);
+		// it started = its button goes grey while it works. Landscape Fixer refuses a run it cannot do (no game, no profile)
+		// only on its status line - never a box - so that line is what the step names
+		// (enabled is what tells it, not on screen: in a window the player has minimized a finished run never looked done)
+		for (var sw = AwakeClock.Begin(); Uia.Enabled(go); a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
+			a_ctx.Cancel.ThrowIfCancellationRequested();
+			UnknownBox(name, a_image);
+			// a run so short its button went grey and back between two looks has still written its output
+			if (Files.NewestWrite(a_outDir) > a_since) {
+				break;
+			}
+			if (Exited(proc)) {
+				throw new StepFailedException($"{name} closed when {Uia.Name(go)} was pressed");
+			}
+			if (sw.Elapsed > TimeSpan.FromSeconds(30)) {
+				throw new StepFailedException($"{name} did not start working when {Uia.Name(go)} was pressed. Its window shows: {WindowSays(w)}." + OursToFix(name));
+			}
+		}
+		a_ctx.Activity(Key, name + " is patching");
+		// done = its button usable again (its run ended) or it closed; a box during a run is none it shows on its own way, so
+		// it is named and left for the player (an unknown box is never read as something known)
+		Waits.Tool(a_ctx, Key, proc, a_s.Deadline(60), () => {
+			UnknownBox(name, a_image);
+			return Exited(proc) || Uia.Enabled(go) ? Waits.Poll.Done : Waits.Poll.Wait;
+		});
+		// a run that ended without writing anything stopped on an error, which its own log box holds
+		if (Files.NewestWrite(a_outDir) <= a_since) {
+			throw new StepFailedException($"{name} ended without writing anything into {Path.GetFileName(a_outDir)}. " +
+				(Exited(proc) ? "It closed." : "Its window shows: " + WindowSays(w)));
+		}
+		// its plugin is the last thing it writes: meshes without a fresh plugin are a run that stopped part way (they never
+		// replace the last good output)
+		if (OutputPlugin is { } plugin && !(File.Exists(Path.Combine(a_outDir, plugin)) && File.GetLastWriteTimeUtc(Path.Combine(a_outDir, plugin)) > a_since)) {
+			throw new StepFailedException($"{name} stopped before it wrote {plugin} - its run did not finish. " +
+				(Exited(proc) ? "It closed." : "Its window shows: " + WindowSays(w)));
+		}
 	}
 
 	static void UnknownBox(string a_name, string a_image)
@@ -268,6 +324,21 @@ public sealed class LandscapeFixerStep : LauncherStep
 	protected override string[] StartNames => ["Generate", "Start"];
 	protected override string? TranslationFolder => "LandscapeFixer_translations";
 	protected override string? OutputPlugin => "LandscapeFixer.esp";
+
+	// 2.0.4 and newer (its changelog and source). Their window will not do: 2.0.6 asks a question first where PBR textures lie
+	// loose, 2.0.7 stands a window of its own over a finished run
+	protected override string? WorksAlone(string? a_exe)
+	{
+		try {
+			return a_exe is { Length: > 0 } && KnowsAutostart(System.Diagnostics.FileVersionInfo.GetVersionInfo(a_exe).FileVersion) ? "--autostart" : null;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return null;
+		}
+	}
+
+	public static bool KnowsAutostart(string? a_version) => Version.TryParse(a_version, out var v) && v >= new Version(2, 0, 4);
+
+	protected override string? OwnLog => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LandscapeFixer", "autostart.log");
 
 	// it keeps one settings file per Mod Organizer instance, named after the folder holding that instance's ModOrganizer.ini
 	protected override string SettingsFile(RunContext a_ctx) => SettingsFileOf(a_ctx.Mo2);
