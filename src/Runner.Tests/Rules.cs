@@ -2478,6 +2478,29 @@ public static partial class Program
 		Check(found.Contains("TR-341"), "said before a start: " + string.Join(", ", found));
 	}
 
+	// a mod list whose line endings were turned into Windows' twice, or with blanks round its names: its mods are the ones Mod Organizer reads there
+	static void T_BlanksRoundAModsNameAreNoPartOfIt()
+	{
+		foreach (var end in new[] { "\r\r\n", "\r\r\r\n", " \r\n", "\t\n", "\f\r\n" }) {
+			using var f = new FakeMo2();
+			var list = Path.Combine(f.ProfileDir, "modlist.txt");
+			var before = ProfileOf(f).States();
+			File.WriteAllText(list, File.ReadAllText(list).Replace("\r\n", end, StringComparison.Ordinal).Replace("+Output B", "+ Output B", StringComparison.Ordinal));
+			var bytes = File.ReadAllBytes(list);
+			var p = ProfileOf(f);
+			string Of(IReadOnlyDictionary<string, char> a_s) => string.Join("|", a_s.Select(s => s.Value + s.Key));
+			var what = System.Text.Json.JsonSerializer.Serialize(end);
+			Equal(Of(before), Of(p.States()), what + ": the same mods, ticked as they are");
+			Equal(Of(before), Of(Profile.StatesOf(p.Snapshot())), what + ": and in a run's own copy of the list");
+			Check(Mo2Changes.Pane(Profile.ModLines(File.ReadAllText(list))).Any(m => m.Name == "Output B"), what + ": and in what changed since");
+			var snap = p.Snapshot();
+			p.SetMods(["Replaced"], ["Output A", "Output B"]);
+			Equal(Of(before).Replace("+Output A", "-Output A", StringComparison.Ordinal).Replace("+Output B", "-Output B", StringComparison.Ordinal), Of(p.States()), what + ": those two switched, and no other");
+			p.Restore(snap);
+			Check(bytes.AsSpan().SequenceEqual(File.ReadAllBytes(list)), what + ": put back byte for byte");
+		}
+	}
+
 	// a run that passes midnight, and an undo days later in the same log: each line's day can be told
 	static void T_ALogSaysWhenAnotherDayBegins()
 	{

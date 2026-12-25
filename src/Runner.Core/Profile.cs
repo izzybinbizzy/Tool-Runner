@@ -59,8 +59,18 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		// mods came back as one line - and is written back in the kind most of its lines have. Mod Organizer writes one kind
 		var windows = a_text.AsSpan().Count("\r\n");
 		var plain = a_text.AsSpan().Count('\n') - windows;
-		return (a_text.Replace("\r\n", "\n").Split('\n').ToList(), windows > 0 && windows >= plain ? "\r\n" : "\n");
+		return (ModLines(a_text).ToList(), windows > 0 && windows >= plain ? "\r\n" : "\n");
 	}
+
+	static readonly char[] s_blanks = [' ', '\t', '\v', '\f', '\r'];
+
+	// The lines of a mod list, each mod's name as Mod Organizer reads it: without the blanks round it (its source, profile.cpp). A list whose line
+	// endings were turned into Windows' twice ends each line in two carriage returns, and with one left on its name every mod was another one:
+	// "not in the mod list" for a mod that stands there
+	public static IEnumerable<string> ModLines(string a_text) => a_text.Split('\n').Select(raw => {
+		var line = raw.EndsWith('\r') ? raw.TrimEnd('\r') : raw;
+		return line.Length > 1 && line[0] is '+' or '-' or '*' && (s_blanks.Contains(line[1]) || s_blanks.Contains(line[^1])) ? line[0] + line[1..].Trim(s_blanks) : line;
+	});
 
 	static void WriteLines(string a_path, List<string> a_lines, string a_nl, Encoding a_how) => Files.WriteAtomic(a_path, Files.EncodeText(string.Join(a_nl, a_lines), a_how));
 
@@ -95,7 +105,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	{
 		var st = new Dictionary<string, char>(StringComparer.OrdinalIgnoreCase);
 		if (a_snap.TryGetValue("modlist.txt", out var b)) {
-			foreach (var ln in Files.DecodeText(b).Replace("\r\n", "\n").Split('\n')) {
+			foreach (var ln in ModLines(Files.DecodeText(b))) {
 				if (ln.Length > 1 && ln[0] is '+' or '-' or '*') {
 					st.TryAdd(ln[1..], ln[0]);
 				}

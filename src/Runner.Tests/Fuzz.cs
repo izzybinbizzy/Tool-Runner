@@ -370,7 +370,9 @@ public static partial class Program
 			var (name, make, read) = all[(int)(n % all.Length)];
 			var input = make();
 			var one = Stopwatch.StartNew();
-			string Shown() => input is byte[] b ? Convert.ToHexString(b) : input is Dictionary<string, string> d ? string.Join(" / ", d.Select(v => v.Key + ": " + v.Value)) : input.ToString()!;
+			string Shown() => input is byte[] b ? Convert.ToHexString(b) : input is Dictionary<string, string> d ? string.Join(" / ", d.Select(v => v.Key + ": " + Plain(v.Value))) : Plain(input.ToString()!);
+			// (every letter that does not show, or not as itself, by its number)
+			static string Plain(string a_t) => string.Concat(a_t.Select(c => c is >= ' ' and < (char)127 ? c.ToString() : c == '\n' ? "\\n" : c == '\r' ? "\\r" : $"\\u{(int)c:X4}"));
 			try {
 				read(input);
 			} catch (Exception e) when (HasWords(e)) {
@@ -392,7 +394,7 @@ public static partial class Program
 			Console.WriteLine($"{r.Times,7} x {name}, {r.All / r.Times:0} ms, the slowest {r.Slowest:0} ms");
 		}
 		foreach (var (key, (input, what, times)) in faults.OrderByDescending(x => x.Value.Times)) {
-			Console.WriteLine($"FAULT {times} x {key}\n      {what}\n      from: {(input.Length > 700 ? input[..700] + " ..." : input).ReplaceLineEndings("\\n")}");
+			Console.WriteLine($"FAULT {times} x {key}\n      {what}\n      from: {(input.Length > 2500 ? input[..2500] + " ..." : input)}");
 		}
 		Console.WriteLine($"{faults.Count} fault(s), seed {a_seed}");
 		return faults.Count == 0 ? 0 : 1;

@@ -78,7 +78,7 @@ public static class Mo2Changes
 		foreach (var p in a_mo2.Profiles()) {
 			var file = Path.Combine(a_mo2.ProfileDir(p), "modlist.txt");
 			if (File.Exists(file)) {
-				look.Profiles[p] = Pane(Files.DecodeText(ReadWhole(file, p)).Split('\n'));
+				look.Profiles[p] = Pane(Profile.ModLines(Files.DecodeText(ReadWhole(file, p))));
 			}
 		}
 		look.Since = look.Taken;
@@ -264,7 +264,7 @@ public static class Mo2Changes
 		if (a_last == null || !a_last.Profiles.TryGetValue(a_profile, out var before) || !File.Exists(file)) {
 			return null;
 		}
-		return Compare(before, Pane(Files.DecodeText(ReadWhole(file, a_profile)).Split('\n')));
+		return Compare(before, Pane(Profile.ModLines(Files.DecodeText(ReadWhole(file, a_profile)))));
 	}
 
 	// the kept rows, what is not kept yet in one profile, and since when Mod Organizer is watched - read together under the looks'
