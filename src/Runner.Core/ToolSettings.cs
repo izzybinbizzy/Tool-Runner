@@ -388,7 +388,13 @@ public static partial class ToolSettings
 	// a_notBuilt: the earlier tools whose output is not built yet (NotBuiltBefore); a_built: those whose output is built. Both null
 	// when Mod Organizer or the profile could not be read: nothing is said of them then
 	public sealed record ToSet(string Step, string Name, Learned? Learned, bool CommandLineOnly = false, IReadOnlyList<string>? NotBuilt = null,
-		IReadOnlyList<string>? Built = null);
+		IReadOnlyList<string>? Built = null)
+	{
+		// The folder to give the tool where its window will not save without one (a PGPatcher that was never set up: "Output Location is
+		// required"). A run sets its own each time, so any would do; this is the step's own output mod. Not written into its settings for it:
+		// PGPatcher takes what a file of its does not hold as empty, its lists of meshes to leave alone among them
+		public string? AsksFor { get; init; }
+	}
 
 	// Every switched-on step of the setup whose tool has a window of its own, in the setup's order (each
 	// patcher set up by hand before the first run, and again whenever wanted). A step listed twice is one tool. One that
@@ -399,7 +405,9 @@ public static partial class ToolSettings
 		return [.. a_setup.OnSteps.Where(s => CanLearn(new StepSettings(s.Settings))).DistinctBy(s => s.Key).Select(s => {
 			var earlier = mo2 == null || profile == null ? null : EarlierBuilt(a_setup, s.Key, mo2, profile);
 			return new ToSet(s.Key, ToolName(s.Key, new StepSettings(s.Settings)), Load(a_setup, s.Key), IsFasterNgio(new StepSettings(s.Settings)),
-				earlier?.NotBuilt, earlier?.Built);
+				earlier?.NotBuilt, earlier?.Built) {
+				AsksFor = s.Key == "pgpatcher" && mo2 != null && profile != null && new StepSettings(s.Settings) is { OutputMod: { } its } own && Steps.PgPatcherStep.NeverSetUp(mo2, profile, own) != null ? mo2.ModDir(its) : null,
+			};
 		})];
 	}
 

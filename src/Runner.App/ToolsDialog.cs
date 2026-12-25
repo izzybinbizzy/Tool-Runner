@@ -20,6 +20,7 @@ public static class ToolsDialog
 		public bool SetUp { get; set; }
 		public bool CommandLineOnly { get; init; }
 		public IReadOnlyList<string>? NotBuilt { get; set; }
+		public string? AsksFor { get; init; }
 	}
 
 	// A tool whose earlier tools' outputs are not built yet cannot offer in its window what needs them (DynDOLOD's Grass LOD a
@@ -117,6 +118,22 @@ public static class ToolsDialog
 		dock.Children.Add(bottom);
 		var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), Foreground = Brushes2.Get("Text") };
 		bottom.Children.Add(status);
+		// the folder a tool's window asks for, with a button that copies it: shown while that window is open
+		var asks = new DockPanel { Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
+		var copyAsked = new Button { Content = "Copy the folder", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+		var asked = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes2.Get("Text") };
+		DockPanel.SetDock(copyAsked, Dock.Right);
+		asks.Children.Add(copyAsked);
+		asks.Children.Add(asked);
+		bottom.Children.Add(asks);
+		var folderAsked = "";
+		copyAsked.Click += (_, _) => {
+			try {
+				Clipboard.SetText(folderAsked);
+			} catch (System.Runtime.InteropServices.ExternalException) {
+				a_vm.Say("The clipboard is in use by another program - try again.", "warn");
+			}
+		};
 
 		var rows = new List<Row>();
 		var list = new StackPanel();
@@ -137,7 +154,7 @@ public static class ToolsDialog
 			grid.Children.Add(state);
 			grid.Children.Add(open);
 			list.Children.Add(grid);
-			rows.Add(new Row { Step = tool.Step, Name = tool.Name, State = state, Open = open, SetUp = tool.Learned != null, CommandLineOnly = tool.CommandLineOnly, NotBuilt = tool.NotBuilt });
+			rows.Add(new Row { Step = tool.Step, Name = tool.Name, State = state, Open = open, SetUp = tool.Learned != null, CommandLineOnly = tool.CommandLineOnly, NotBuilt = tool.NotBuilt, AsksFor = tool.AsksFor });
 		}
 		if (rows.Count == 0) {
 			list.Children.Add(new TextBlock { Text = "None of this setup's switched-on steps has a tool to set up.", TextWrapping = TextWrapping.Wrap });
@@ -220,11 +237,18 @@ public static class ToolsDialog
 						// (a line that arrives after the opening ended never covers how it ended)
 						if (opening == o) {
 							a_r.State.Text = o.Opened ? WindowWords.F($"{a_r.Name} is open - set it up, save and close it ...") : line;
+							if (o.Opened && !a_r.SetUp && a_r.AsksFor is { } folder && asks.Visibility != Visibility.Visible) {
+								folderAsked = folder;
+								asked.Text = WindowWords.F($"{a_r.Name} asks for an output location. This folder fits: {folder}");
+								asks.Visibility = Visibility.Visible;
+								A11y.Say(w, asked.Text);
+							}
 							Buttons();
 						}
 					}));
 			}
 			opening = null;
+			asks.Visibility = Visibility.Collapsed;
 			// (a FasterNGIO set up before keeps its learned settings when this window saved nothing: only one never set up gets the
 			// step's options alone)
 			// what the tool's window could not see is said as learning found it now, not as the box found it when it opened

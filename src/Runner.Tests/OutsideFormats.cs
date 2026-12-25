@@ -376,6 +376,24 @@ public static partial class Program
 		Equal(0, Files.Named(Path.Combine(f.Mods, "Some mod"), ["FasterNGIO.exe"], 2, false).Count(), "neither in the game's folders nor deeper than asked");
 	}
 
+	// A PGPatcher that was never set up will not save without an output folder: the box that opens it names the step's own, until it has settings
+	static void T_ThePgPatcherNeverSetUpIsToldItsOutputFolder()
+	{
+		using var f = new FakeMo2();
+		var pg = Path.Combine(f.Root, "Tools", "PGPatcher", "PGPatcher.exe");
+		Directory.CreateDirectory(Path.GetDirectoryName(pg)!);
+		File.WriteAllText(pg, "");
+		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
+		File.WriteAllText(ini, ToolFinder.WithExecutable(File.ReadAllText(ini), "PGPatcher", pg, ""));
+		var setup = f.WriteSetup(("pgpatcher", new JsonObject { ["executable"] = "PGPatcher", ["output_mod"] = "PG Out" }), ("synthesis", new JsonObject { ["executable"] = "PGPatcher", ["output_mod"] = "Syn Out" }));
+		ToolSettings.ToSet Row(string a_step) => ToolSettings.ToSetUp(setup).Single(t => t.Step == a_step);
+		Equal(Path.Combine(f.Mods, "PG Out"), Row("pgpatcher").AsksFor, "never set up: the step's output mod");
+		Equal(null, Row("synthesis").AsksFor, "no other tool asks for one");
+		Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(pg)!, "cfg"));
+		File.WriteAllText(Path.Combine(Path.GetDirectoryName(pg)!, "cfg", "settings.json"), "{\"params\":{}}");
+		Equal(null, Row("pgpatcher").AsksFor, "with settings of its own: nothing to tell");
+	}
+
 	// A tool opened to be set up is shown in front once, and only to a player who is still there waiting for it
 	static void T_AToolThePlayerAskedForIsShown()
 	{
