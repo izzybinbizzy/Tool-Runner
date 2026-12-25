@@ -35,8 +35,9 @@ public static class Uia
 	// no answer in time: UIA_E_TIMEOUT, as UI Automation hands it on (seen), or as .NET words the same
 	public static bool TimedOut(Exception a_e) => a_e is TimeoutException || a_e.HResult == unchecked((int)0x80131505);
 
-	// E_UNEXPECTED (seen), UIA_E_ELEMENTNOTAVAILABLE, RPC_E_DISCONNECTED, RPC_S_SERVER_UNAVAILABLE, RPC_S_CALL_FAILED
-	static readonly HashSet<uint> GoneCodes = [0x8000FFFF, 0x80040201, 0x80010108, 0x800706BA, 0x800706BE];
+	// E_UNEXPECTED (seen), UIA_E_ELEMENTNOTAVAILABLE, RPC_E_DISCONNECTED, RPC_S_SERVER_UNAVAILABLE, RPC_S_CALL_FAILED, RPC_S_CALL_FAILED_DNE (seen,
+	// under Wine), RPC_E_SERVER_DIED, RPC_E_SERVER_DIED_DNE, CO_E_OBJNOTCONNECTED, ERROR_INVALID_WINDOW_HANDLE
+	static readonly HashSet<uint> GoneCodes = [0x8000FFFF, 0x80040201, 0x80010108, 0x800706BA, 0x800706BE, 0x800706BF, 0x80010007, 0x80010012, 0x800401FD, 0x80070578];
 
 	// Every question to another program's window goes through here. Windows ends one that is not answered after 20 s; Wine never does
 	static T Ask<T>(Func<T> a_ask) => Wine.Here ? Wine.InTime(a_ask) : a_ask();
