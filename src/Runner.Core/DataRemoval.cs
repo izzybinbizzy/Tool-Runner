@@ -10,6 +10,9 @@ public static class DataRemoval
 {
 	public sealed record Plan(List<string> Remove, List<string> Kept, string? Refused, string DataDir = "");
 
+	// (the two the window says in its language)
+	public const string RunGoing = "a run is going - wait for it to end";
+	public const string RunUnfinished = "a run did not finish - put the profile back first, or its switched-off outputs stay off";
 	// why removal may not go ahead now (null = it may): a run going or not put back, or a record that does not read. One read
 	// of each record answers all of it and gives a_runs, so no record counts as finished in one look and unreadable in the next
 	static string? Busy(string a_dataDir, out List<Journal> a_runs)
@@ -22,8 +25,8 @@ public static class DataRemoval
 			return "the run records could not be listed: " + e.Message;
 		}
 		var all = a_runs;
-		return all.Any(j => j.Live && j.OwnerAlive) ? "a run is going - wait for it to end" :
-			all.Any(j => j.Unfinished) ? "a run did not finish - put the profile back first, or its switched-off outputs stay off" :
+		return all.Any(j => j.Live && j.OwnerAlive) ? RunGoing :
+			all.Any(j => j.Unfinished) ? RunUnfinished :
 			bad is { } b ? $"the run record in \"{Path.GetFileName(b.Folder)}\" could not be read ({b.Why.Message}) - it may be a run that still needs its profile put back" : null;
 	}
 

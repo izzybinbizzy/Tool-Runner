@@ -337,7 +337,7 @@ public static class Theme
 		try {
 			own = a_file != null ? JsonNode.Parse(Files.ReadSharedText(a_file), documentOptions: JsonRead.Plain) as JsonObject : a_name == Default ? basis : BuiltIn(a_name);
 		} catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or InvalidDataException) {
-			problem = "does not read: " + e.Message;
+			problem = WindowWords.Format("does not read: {0}", e.Message);
 		}
 		Color Pick(string a_key)
 		{
@@ -413,13 +413,13 @@ public static class Theme
 		if (Value(a_t["icon"]) is not { Length: > 0 } icon) {
 			return default;
 		}
-		// only a file beside the theme: a full path, a share or ".." would read (or reach) outside its folder
-		var dir = Path.GetFullPath(a_dir).TrimEnd('\\') + "\\";
-		var path = Path.GetFullPath(Path.Combine(dir, icon));
-		if (Path.IsPathRooted(icon) || !path.StartsWith(dir, StringComparison.OrdinalIgnoreCase)) {
-			return new(null, $"icon: \"{icon}\" must be a file beside the theme");
-		}
 		try {
+			// only a file beside the theme: a full path, a share or ".." would read (or reach) outside its folder
+			var dir = Path.GetFullPath(a_dir).TrimEnd('\\') + "\\";
+			var path = Path.GetFullPath(Path.Combine(dir, icon));
+			if (Path.IsPathRooted(icon) || !path.StartsWith(dir, StringComparison.OrdinalIgnoreCase)) {
+				return new(null, $"icon: \"{icon}\" must be a file beside the theme");
+			}
 			return new(IconFrom(path), null);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or NotSupportedException or ArgumentException or
 		                            InvalidOperationException or System.Runtime.InteropServices.ExternalException) {

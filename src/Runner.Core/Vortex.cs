@@ -91,6 +91,9 @@ public sealed partial class Vortex
 	public static string Words(string a_text) => Named(!a_text.Contains("Mod Organizer", StringComparison.Ordinal) ? a_text :
 		Sentences.Aggregate(a_text, (t, s) => t.Replace(s.Mo2, s.Said, StringComparison.Ordinal)));
 
+	// one that says something else on Vortex, not the same with its name put in: its translations are not true of Vortex either
+	public static bool SaysElse(string a_text) => a_text.Contains("Mod Organizer's Executables", StringComparison.Ordinal) || Sentences.Any(s => a_text.Contains(s.Mo2, StringComparison.Ordinal));
+
 	// ... and back, for what is looked up by the words it was written in
 	public static string AsWritten(string a_text) => Sentences.Aggregate(a_text, (t, s) => t.Replace(s.Said, s.Mo2, StringComparison.Ordinal)).Replace("Vortex", "Mod Organizer", StringComparison.Ordinal);
 

@@ -303,7 +303,7 @@ public static class NewSetupDialog
 							try {
 								System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(r.Tool.Page) { UseShellExecute = true })?.Dispose();
 							} catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) {
-								note.Text = $"{r.Tool.Name}'s page did not open ({e.Message}): {r.Tool.Page}";
+								note.Text = WindowWords.F($"{r.Tool.Name}'s page did not open ({e.Message}): {r.Tool.Page}");
 								note.Foreground = Brushes2.Get("Bad");
 							}
 						};
@@ -420,10 +420,10 @@ public static class NewSetupDialog
 					using var writes = DataFolder.HoldWrites();
 					using var hold = replacing ? Runner.HoldIfFree() : null;
 					if (replacing && hold == null) {
-						return "a run has started - the setup was not replaced; do it again once the run has ended";
+						return WindowWords.Word("a run has started - the setup was not replaced; do it again once the run has ended");
 					}
 					if (!replacing && File.Exists(file)) {
-						return "a setup of that name was made meanwhile - nothing was replaced; make it again to be asked first";
+						return WindowWords.Word("a setup of that name was made meanwhile - nothing was replaced; make it again to be asked first");
 					}
 					return Setup.WriteKeepingACopy(file, text, Path.Combine(AppPaths.Data, "Setup backups"));
 				}) is { } notWritten) {
@@ -444,7 +444,7 @@ public static class NewSetupDialog
 			}
 		};
 		import.Click += async (_, _) => {
-			var d = new OpenFileDialog { Filter = WindowWords.Word("Setup files") + "|*.json", Title = WindowWords.Word("A setup file to import"), InitialDirectory = Pickers.Start() };
+			var d = new OpenFileDialog { Filter = SettingsPanel.FilterOf("Setup files", "*.json"), Title = WindowWords.Word("A setup file to import"), InitialDirectory = Pickers.Start() };
 			if (d.ShowDialog(w) != true) {
 				return;
 			}

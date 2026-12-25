@@ -4,11 +4,11 @@ using System.Text.Json.Nodes;
 
 namespace ToolRunner;
 
-// The program's data folder after the rename: one made under the old name is taken over by renaming it (same drive, nothing
-// copied), and every path inside its setups and run records that points into the old folder is pointed into the new one.
 // two folders may hold the data, and nothing says now which of them does: no start uses either on a guess
 public sealed class DataHeldException(string a_why) : Exception(a_why);
 
+// The program's data folder after the rename: one made under the old name is taken over by renaming it (same drive, nothing
+// copied), and every path inside its setups and run records that points into the old folder is pointed into the new one.
 public static class DataFolder
 {
 	const string Pending = ".renamed from.txt";
@@ -537,13 +537,13 @@ public static class DataFolder
 		Directory.Delete(going);
 	}
 
-	// Where a path really is: its deepest part that is there named as Windows names it (junctions, links, SUBST drive letters
-	// and mapped network drives followed - Files.FinalPath), the parts not there yet added as written. Null when Windows will
-	// not name it: where the folder is cannot then be known
 	// Windows' own name for a folder that is there (Files.FinalPath); the offline tests give a network answer through it, since
 	// no share of this PC can be counted on to open
 	public static Func<string, string?> FinalPathOf { get; set; } = Wine.Here ? Wine.RealPath : Files.FinalPath;
 
+	// Where a path really is: its deepest part that is there named as Windows names it (junctions, links, SUBST drive letters
+	// and mapped network drives followed - Files.FinalPath), the parts not there yet added as written. Null when Windows will
+	// not name it: where the folder is cannot then be known
 	static string? Physical(string a_path)
 	{
 		var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(a_path));

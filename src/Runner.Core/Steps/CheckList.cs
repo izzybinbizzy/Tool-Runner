@@ -42,6 +42,8 @@ public static class CheckList
 			if (Capture.Client(a_list) is { Blank: false } pic) {
 				return pic;
 			}
+			// (hidden with a window the player minimized it draws nothing)
+			Native.Unminimize(a_list);
 			if (sw.Elapsed > Settles) {
 				throw new StepFailedException("could not draw the worldspace list to read its ticks");
 			}

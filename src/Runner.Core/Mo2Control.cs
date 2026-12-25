@@ -1106,7 +1106,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			$"Close it when done with it and the run goes on by itself (it waits up to {UserWait.TotalMinutes:0} minutes; Stop ends the run safely)");
 		// the simple log (the window's default view) says it too - the wait can be long
 		_log.Simple($"Waiting: close the Mod Organizer opened meanwhile and the run goes on (up to {UserWait.TotalMinutes:0} minutes).", Level.Error);
-		WaitingForPlayer?.Invoke("close the Mod Organizer opened meanwhile and the run goes on by itself");
+		WaitingForPlayer?.Invoke(Asks.CloseTheirs);
 		try {
 			var w = AwakeClock.Begin();
 			while (TheirMo2().Count > 0) {
@@ -1521,9 +1521,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 					_log.Warn(said);
 					_log.Simple("Note: " + said, Level.Warn);
 					shownBy?.Invoke("");
-					var theirs = why.StartsWith(GameRuns, StringComparison.Ordinal) || why.StartsWith(TheirsRuns, StringComparison.Ordinal);
-					shownBy = theirs ? WaitingForPlayer : NowDoing;
-					shownBy?.Invoke(theirs ? $"{why} - close it, and the run goes on by itself" : said);
+					var ask = why.StartsWith(GameRuns, StringComparison.Ordinal) ? Asks.CloseGame : why.StartsWith(TheirsRuns, StringComparison.Ordinal) ? Asks.CloseProgram : null;
+					shownBy = ask != null ? WaitingForPlayer : NowDoing;
+					// (what runs stands in the brackets at the end)
+					shownBy?.Invoke(ask != null ? Asks.Of(ask, why[(why.IndexOf('(', StringComparison.Ordinal) + 1)..^1]) : said);
 					told = why;
 				}
 				Waits.Pause(TimeSpan.FromSeconds(5), a_ct);
@@ -1849,10 +1850,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// how long a program that started must stay unseen before it counts as ended (one that starts itself again is seen in it)
 	public static TimeSpan QuickToolSettle { get; set; } = TimeSpan.FromSeconds(5);
 
-	// how often a tool just asked for is looked for (one walk of Windows' process list), and how long one that has ended is
-	// given to come back under another number (a launcher that starts itself again)
-	// (close together while the tool is due, then wider: Mod Organizer can take minutes over a request)
-	static readonly TimeSpan Glance = TimeSpan.FromMilliseconds(10), WideGlance = TimeSpan.FromMilliseconds(30), Due = TimeSpan.FromSeconds(30);
+	// how often what the watch for a tool just asked for has found (Glimpses) is taken in, and how long one that has ended is given to
+	// come back under another number (a launcher that starts itself again)
+	static readonly TimeSpan Glance = TimeSpan.FromMilliseconds(20);
 	static readonly TimeSpan ComesBack = TimeSpan.FromSeconds(2);
 
 	// The same for a tool that may have done its work before anyone looks: a small patcher is over in a tenth of a second. Looked
@@ -1890,11 +1890,11 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		var shells = a_awaited == null || a_args == null ? null : Procs.Pids(Path.GetFileName(a_title)).ToHashSet();
 		// each new process of the tool's name, held from the look that found it; Ours: Mod Organizer started it, or one of these did
 		var held = new Dictionary<int, (Process Process, bool Ours)>();
-		var glanced = new HashSet<int>();
 		// Mod Organizer's own process, known from before the request: one that crashes right after it has started the tool is
 		// still the one that started it. (Another one the player opened beside it is none: whom the request went to is known at
 		// the first look)
 		var open = Pids().ToHashSet();
+		using var glimpses = new Glimpses(a_image, open);
 		HashSet<int>? askedOf = null;
 		// for a program inside a mod Mod Organizer starts a second copy of itself, which starts the program and lives as long as it
 		// does. One that ends with nothing started has given up, without a box and without a line in the log
@@ -1908,37 +1908,30 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			if (askedOf == null) {
 				askedOf = [.. open.Except(NotAsked())];
 				parents.UnionWith(askedOf);
+				glimpses.Under(parents);
+				glimpses.DueNow();
 			}
-			foreach (var (id, parent, image) in Procs.OfOrUnder(a_image, parents).Where(p => !old.Contains(p.Pid) && glanced.Add(p.Pid))) {
-				try {
-					if (!Procs.SameImage(image, a_image)) {
-						if (helper is { } h && parent == h.Process.Id) {
-							// (the window of a console program is no start of anything)
-							helper = (h.Process, h.Started || !Procs.SameImage(image, "conhost.exe"));
-						} else if (helper == null && askedOf.Contains(parent) && Procs.SameImage(image, Mo2.Exe)) {
-							var second = Process.GetProcessById(id);
-							// (held at once: its exit code is read after it has ended)
-							_ = second.SafeHandle;
-							helper = (second, false);
-							parents.Add(id);
-						}
-						continue;
-					}
-					var p = Process.GetProcessById(id);
-					try {
-						_ = p.SafeHandle;
-					} catch {
-						p.Dispose();
-						throw;
-					}
-					var ours = askedOf.Contains(parent) || held.TryGetValue(parent, out var by) && by.Ours || IsMo2s(id);
-					held[id] = (p, ours);
-					if (ours) {
-						Ours(id);
-						came = true;
-					}
-				} catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) {
+			while (glimpses.Next(out var one)) {
+				if (Procs.SameImage(one.Image, a_image)) {
 					// (gone already, or not to be held by this user: the slower look below tells what it can)
+					if (one.Held is { } p) {
+						var ours = askedOf.Contains(one.Parent) || held.TryGetValue(one.Parent, out var by) && by.Ours || IsMo2s(one.Pid, out _, false, one.Parent);
+						held[one.Pid] = (p, ours);
+						if (ours) {
+							Ours(one.Pid);
+							came = true;
+						}
+					}
+				} else if (helper is { } h && one.Parent == h.Process.Id) {
+					// (the window of a console program is no start of anything)
+					helper = (h.Process, h.Started || !Procs.SameImage(one.Image, "conhost.exe"));
+					one.Held?.Dispose();
+				} else if (helper == null && askedOf.Contains(one.Parent) && Procs.SameImage(one.Image, Mo2.Exe) && one.Held is { } second) {
+					helper = (second, false);
+					parents.Add(one.Pid);
+					glimpses.Under(parents);
+				} else {
+					one.Held?.Dispose();
 				}
 			}
 			return came;
@@ -2230,7 +2223,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	// a_blind: Windows would not give its list of processes, so "not under Mod Organizer" was not learned
 	// a_any: under any Mod Organizer of this program, a second one the player opened included (what a close waits for)
-	public bool IsMo2s(int a_pid, out bool a_blind, bool a_any = false)
+	// a_parent: what started it, where that is known (0: not) - Windows' list no longer names one that has ended by now
+	public bool IsMo2s(int a_pid, out bool a_blind, bool a_any = false, int a_parent = 0)
 	{
 		var mo2 = Pids().ToHashSet();
 		a_blind = Procs.LookFailed;
@@ -2247,6 +2241,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		var parents = new Dictionary<int, int>();
 		foreach (var (pid, parent) in Procs.Snapshot()) {
 			parents[pid] = parent;
+		}
+		if (a_parent != 0) {
+			parents[a_pid] = a_parent;
 		}
 		a_blind |= Procs.LookFailed;
 		var at = a_pid;
@@ -2339,7 +2336,6 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				_log.Detail($"EasyLod's look took {easyLod.Elapsed.TotalSeconds:0} s");
 				NowDoing?.Invoke("");
 			}
-			using var fine = a_look == null ? null : new Native.FineClock();
 			while ((waited.Elapsed < a_limit || (easyLod is { IsRunning: true } && easyLod.Elapsed < EasyLodWait)) && !lost && !gone) {
 				if (a_ct.IsCancellationRequested) {
 					EasyLodOver();
@@ -2381,7 +2377,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				if (a_look == null) {
 					a_ct.WaitHandle.WaitOne(Poll);
 				} else {
-					for (var w = AwakeClock.Begin(); !a_look() && w.Elapsed < Poll && !a_ct.WaitHandle.WaitOne(waited.Elapsed < Due ? Glance : WideGlance);) {
+					for (var w = AwakeClock.Begin(); !a_look() && w.Elapsed < Poll && !a_ct.WaitHandle.WaitOne(Glance);) {
 					}
 				}
 			}

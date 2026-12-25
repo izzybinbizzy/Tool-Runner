@@ -677,8 +677,10 @@ public static partial class Program
 				if (says == "") {
 					return Environment.ProcessId;
 				}
-				var p = Process.Start(new ProcessStartInfo(f.Exe) { Arguments = $"/d /c {image} /d /c \"{says}\" & ping -n 5 127.0.0.1 > nul", UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(tool)! })!;
+				var p = Process.Start(new ProcessStartInfo(f.Exe) { Arguments = $"/d /c .\\{image} /d /c \"{says}\" & ping -n 5 127.0.0.1 > nul", UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(tool)! })!;
 				started.Add(p);
+				// (whoever asked is busy with something else while it comes and goes)
+				Thread.Sleep(1000);
 				return p.Id;
 			},
 		};
@@ -698,7 +700,7 @@ public static partial class Program
 					RunningProbe = () => true, ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
 					Launch = (_, _) => {
 						// (it is gone before the first look is made)
-						open.StandardInput.WriteLine($"{image} /d /c \"ping -n 5 127.0.0.1 > nul\"");
+						open.StandardInput.WriteLine($".\\{image} /d /c \"ping -n 5 127.0.0.1 > nul\"");
 						for (var w = Stopwatch.StartNew(); Procs.Pids(image).Count == 0 && w.Elapsed < TimeSpan.FromSeconds(10);) {
 							Thread.Sleep(10);
 						}
@@ -742,7 +744,8 @@ public static partial class Program
 		var tool = Path.Combine(f.Root, "tool", image);
 		Directory.CreateDirectory(Path.GetDirectoryName(tool)!);
 		File.Copy(Path.Combine(system, "cmd.exe"), tool);
-		// (beside it, to be asked for by its name alone: the folder's own name has letters this window cannot take)
+		// (beside it, to be asked for from there: the folder's own name has letters this window cannot take. ".\", since the name
+		// alone is not looked for in the current folder where NoDefaultCurrentDirectoryInExePath is set)
 		File.Copy(f.Exe, Path.Combine(f.Root, "tool", Path.GetFileName(f.Exe)));
 		var quiet = Mo2Control.ReadyQuiet;
 		// the open Mod Organizer, and what its second copy does (nothing but pass some time, or start another program)
@@ -752,7 +755,7 @@ public static partial class Program
 			var control = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
 				RunningProbe = () => true, ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
 				Launch = (_, _) => {
-					open.StandardInput.WriteLine($"{Path.GetFileName(f.Exe)} /d /c \"{a_does}\"");
+					open.StandardInput.WriteLine($".\\{Path.GetFileName(f.Exe)} /d /c \"{a_does}\"");
 					return Environment.ProcessId;
 				},
 			};
@@ -765,10 +768,11 @@ public static partial class Program
 		}
 		try {
 			Mo2Control.ReadyQuiet = TimeSpan.Zero;
-			const string passes = "for /l %a in (1,1,150000) do @rem";
+			// (no rem in it: a rem takes what follows it on its line with it, the bracket and the end code too)
+			const string passes = "(for /l %a in (1,1,60000) do @if 1==2 echo x)";
 			var sw = Stopwatch.StartNew();
 			var said = Fails(passes + " & exit 1", "-p:x \"-profile other\" -o:\"C:\\a b\"", TimeSpan.FromMinutes(1)).Message;
-			Check(sw.Elapsed < TimeSpan.FromSeconds(45), $"within moments: {sw.Elapsed}");
+			Check(sw.Elapsed < TimeSpan.FromSeconds(45), $"within moments: {sw.Elapsed}, {said}");
 			Check(said.Contains("ended with the code 1", StringComparison.Ordinal) && said.Contains("gives up over \"-profile other\"", StringComparison.Ordinal), said);
 			Equal("TR-331", RunnerErrors.Find(said)?.Code, said);
 			said = Fails(passes + " & exit 5", "-o:x", TimeSpan.FromMinutes(1)).Message;
@@ -800,7 +804,7 @@ public static partial class Program
 			RunningProbe = () => true, LeftoverProbe = () => [], ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
 			AllowCloseTheirs = true,
 			Launch = (_, _) => {
-				second.StandardInput.WriteLine($"{image} -n 30 127.0.0.1 >nul");
+				second.StandardInput.WriteLine($".\\{image} -n 30 127.0.0.1 >nul");
 				return 1;
 			},
 		};
@@ -1056,7 +1060,7 @@ public static partial class Program
 			var (idled, worked) = (Procs.Cpu(waits.Id) - idle, Procs.Cpu(works.Id) - busy);
 			Check(idled < TimeSpan.FromSeconds(0.5), $"the one that waits did nothing ({idled.TotalSeconds:0.00} s)");
 			Check(worked > TimeSpan.FromSeconds(0.5), $"the one that works did ({worked.TotalSeconds:0.00} s)");
-			Check(Procs.TreeCpu(works.Id) >= worked, "and so it is for a program with all it started");
+			Check(Procs.TreeUsed(works.Id)[works.Id].Cpu >= worked, "and so it is for a program with all it started");
 		} finally {
 			waits.Kill();
 			works.Kill();
@@ -1988,7 +1992,7 @@ public static partial class Program
 				var simple = File.ReadAllText(Path.Combine(folder, RunLog.SimpleName));
 				Check(simple.Contains(theirs ? "SSEEdit.exe" : "Faster Archives", StringComparison.Ordinal) && simple.Contains("waiting for it to end", StringComparison.Ordinal), "the simple log: " + simple);
 				var (shown, other) = asked ? (asks, doing) : (doing, asks);
-				Check(shown.Count == 2 && shown[0].Contains(theirs ? "close it, and the run goes on by itself" : "waiting for it to end", StringComparison.Ordinal) && shown[1] == "" && other.Count == 0,
+				Check(shown.Count == 2 && (theirs ? shown[0] == Asks.Of(Asks.CloseProgram, "SSEEdit.exe") : shown[0].Contains("waiting for it to end", StringComparison.Ordinal)) && shown[1] == "" && other.Count == 0,
 					"shown while it lasts, and no longer: " + string.Join(" | ", shown) + " / " + string.Join(" | ", other));
 			}
 		} finally {
@@ -2459,7 +2463,7 @@ public static partial class Program
 			Soon(() => Procs.Of("nxmhandler.exe").Any() ? "" : null, "the helper");
 			Equal("", string.Join(",", c.ForeignChildren(false).Select(p => p.Image).Where(i => i != "conhost.exe")), "its own helper");
 			// (the helper reads on where the first one stopped, so this one runs under it)
-			mo2.StandardInput.WriteLine("nxmhandler.exe /d /q /k");
+			mo2.StandardInput.WriteLine(".\\nxmhandler.exe /d /q /k");
 			Soon(() => Procs.Of("nxmhandler.exe").Count() == 2 ? "" : null, "another of that name");
 			Equal("nxmhandler.exe", string.Join(",", c.ForeignChildren(false).Select(p => p.Image).Where(i => i != "conhost.exe")), "one of another folder is not");
 		} finally {

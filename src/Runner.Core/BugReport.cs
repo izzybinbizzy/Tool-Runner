@@ -153,7 +153,7 @@ public static class BugReport
 		}
 		var entries = new List<(string Name, string Text)> { ("about.txt", About(a_version, setup)) };
 		if (a_run != null) {
-			foreach (var f in new[] { "journal.json", "log.txt", RunLog.SimpleName }) {
+			foreach (var f in new[] { "journal.json", "log.txt", RunLog.SimpleName }.Concat(ToolOutputs(a_run.Folder))) {
 				var p = Path.Combine(a_run.Folder, f);
 				if (File.Exists(p)) {
 					entries.Add(("run\\" + f, TailOrWhy(p)));
@@ -185,6 +185,19 @@ public static class BugReport
 		}
 		Tidy(a_outDir, zip);
 		return zip;
+	}
+
+	// how the run keeps what one of its tools printed: "TreeLODGen output.txt"
+	public const string ToolOutput = " output.txt";
+
+	// what the tools printed is what tells why one of them failed
+	static List<string> ToolOutputs(string a_folder)
+	{
+		try {
+			return [.. Directory.GetFiles(a_folder, "*" + ToolOutput).Select(f => Path.GetFileName(f)).Order(StringComparer.OrdinalIgnoreCase)];
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return [];
+		}
 	}
 
 	// how many of its own zips stay in the folder (each holds megabytes of log, and nobody empties a folder they never open)

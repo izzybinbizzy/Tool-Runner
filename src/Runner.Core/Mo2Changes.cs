@@ -63,7 +63,7 @@ public static class Mo2Changes
 	// the mods installed over with another download since a_old (one that no look knew the download of says nothing)
 	static List<(string Mod, string What)> Updated(Look a_old, Look a_new) =>
 		[.. a_new.Installed.Where(m => m.Value.Download != "" && a_old.Installed.TryGetValue(m.Key, out var was) && was.Download != "" && !Names.Equals(was.Download, m.Value.Download))
-			.OrderBy(m => m.Key, Names).Select(m => (m.Key, $"updated (now {m.Value.Download})"))];
+			.OrderBy(m => m.Key, Names).Select(m => (m.Key, Reasons.Of(Reasons.Updated, m.Value.Download)))];
 
 	public const string Outside = "outside the runner";
 	public const int KeepRows = 10_000;
@@ -81,7 +81,7 @@ public static class Mo2Changes
 
 	public static bool IsSeparator(string a_name) => a_name.EndsWith("_separator", StringComparison.OrdinalIgnoreCase);
 
-	public static string Where(string a_section) => a_section == "" ? "no section" : a_section;
+	public static string Where(string a_section) => a_section == "" ? Reasons.NoSection : a_section;
 
 	// modlist.txt -> its mods top-down as MO2's left pane shows them (the file lists them bottom-up), each with the separator
 	// it sits under
@@ -159,13 +159,13 @@ public static class Mo2Changes
 		var (after, now) = Once(a_now);
 		var rows = new List<(string, string)>();
 		foreach (var m in after.Where(m => !was.ContainsKey(m.Name))) {
-			rows.Add((m.Name, $"added ({(m.On ? "ticked" : "unticked")}, under {Where(m.Section)})"));
+			rows.Add((m.Name, Reasons.Of(m.On ? Reasons.AddedOn : Reasons.AddedOff, Where(m.Section))));
 		}
 		foreach (var m in before.Where(m => !now.ContainsKey(m.Name))) {
-			rows.Add((m.Name, $"removed (was under {Where(m.Section)})"));
+			rows.Add((m.Name, Reasons.Of(Reasons.Removed, Where(m.Section))));
 		}
 		foreach (var m in after.Where(m => was.TryGetValue(m.Name, out var w) && w.On != m.On)) {
-			rows.Add((m.Name, m.On ? "ticked" : "unticked"));
+			rows.Add((m.Name, m.On ? Reasons.Ticked : Reasons.Unticked));
 		}
 		// a separator moved past mods changes their section, not their place among the other mods: only a mod whose place
 		// changed counts as moved
@@ -174,7 +174,7 @@ public static class Mo2Changes
 		var stayed = Stayed(kept, order);
 		foreach (var n in order.Where(n => !stayed.Contains(n))) {
 			var (from, to) = (was[n].Section, now[n].Section);
-			rows.Add((n, from == to ? $"moved within {Where(to)}" : $"moved from {Where(from)} to {Where(to)}"));
+			rows.Add((n, from == to ? Reasons.Of(Reasons.MovedWithin, Where(to)) : Reasons.Of(Reasons.MovedTo, Where(from), Where(to))));
 		}
 		return rows;
 	}

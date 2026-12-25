@@ -1049,21 +1049,21 @@ public static class Runner
 		var all = a_setup.EnabledSteps.Where(s => s.Key != "shaders").Select(s => (s.Key, Name: StepCatalog.Name(s.Key), S: new StepSettings(s.Settings))).ToList();
 		foreach (var (_, name, s) in all) {
 			if (s.OutputMod is { } om) {
-				Add(om, "made by " + name);
+				Add(om, Reasons.Of(Reasons.MadeBy, name));
 			}
 		}
 		foreach (var (key, name, s) in all) {
 			var inRun = a_todo == null || a_todo.Any(t => t.Key == key);
 			foreach (var m in s.List("replaces")) {
-				Add(m, "replaced by " + name, inRun);
+				Add(m, Reasons.Of(Reasons.ReplacedBy, name), inRun);
 			}
 		}
 		// an old output that is used goes off with the rest - no tool before its step's place reads it - and comes back on there
 		foreach (var k in a_setup.KeptSteps) {
-			Add(new StepSettings(k.Settings).OutputMod!, $"the old output of {StepCatalog.Name(k.Key)}, used again: back on at that step's place in the order");
+			Add(new StepSettings(k.Settings).OutputMod!, Reasons.Of(Reasons.UsedAgain, StepCatalog.Name(k.Key)));
 		}
 		foreach (var m in a_setup.LodOutputs) {
-			Add(m, "a LOD output of this setup");
+			Add(m, Reasons.LodOutput);
 		}
 		return outList;
 	}

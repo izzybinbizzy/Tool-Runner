@@ -846,7 +846,7 @@ public static partial class Program
 		var log = File.ReadAllText(Path.Combine(done.Folder!, "log.txt"));
 		Check(done.State == RunState.Finished, done.Verdict + "\n" + log);
 		Check(told.Count == 3 && told[0].Contains("coc QASmoke", StringComparison.Ordinal) && told[1].Contains("\"By hand 1\"", StringComparison.Ordinal) && told[2].Contains("\"By hand 2\"", StringComparison.Ordinal) &&
-			told.All(t => t.EndsWith("Then quit the game and press Done.", StringComparison.Ordinal)), "each time what to do, from the save made before: " + string.Join("\n", told));
+			told.All(t => t.EndsWith("\n" + Asks.QuitAndDone, StringComparison.Ordinal)), "each time what to do, from the save made before: " + string.Join("\n", told));
 		Equal(before, File.ReadAllText(list), "the mod list as it was");
 		Equal("the player's", File.ReadAllText(Path.Combine(saves, "Save 1.ess")), "their own save as it was");
 		// Done, and no save

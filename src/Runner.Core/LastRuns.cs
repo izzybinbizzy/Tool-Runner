@@ -158,85 +158,99 @@ public static class LastRuns
 		}).ToList();
 	}
 
-	static string When(DateTime a_t) => a_t.ToString("ddd MMM d HH:mm", InvariantCulture);
+	// a day and a time as the log writes it; in the window (its own words given) as Windows writes the day's name
+	public static string When(DateTime a_t, bool a_window) => a_t.ToString("ddd MMM d HH:mm", a_window ? System.Globalization.CultureInfo.CurrentCulture : InvariantCulture);
 
-	static string Took(Ran a_r) => a_r.Ended is { } e ? Minutes(a_r.Took ?? Times.Between(a_r.Started, e)) : "";
+	static string Took(Ran a_r, Func<TimeSpan, string>? a_span) => a_r.Ended is { } e ? (a_span ?? Minutes)(a_r.Took ?? Times.Between(a_r.Started, e)) : "";
 
 	static string Minutes(TimeSpan a_t) => a_t.TotalMinutes < 1 ? $"{Math.Max(1, a_t.TotalSeconds):0} s" : Times.HoursAndMinutes(a_t);
 
 	// "5 added, 3 ticked, 1 moved" off the change texts
-	public static string Counted(IEnumerable<(string Mod, string What)> a_changes) =>
-		string.Join(", ", a_changes.GroupBy(c => c.What.Split(' ')[0]).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
-			.Select(g => $"{g.Count()} {g.Key}"));
+	public static string Counted(IEnumerable<(string Mod, string What)> a_changes, Func<FormattableString, string>? a_say = null)
+	{
+		var Say = a_say ?? Reasons.English;
+		return string.Join(", ", a_changes.GroupBy(c => c.What.Split(' ')[0]).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
+			.Select(g => g.Key switch {
+				"added" => Say($"{g.Count()} added"),
+				"removed" => Say($"{g.Count()} removed"),
+				"ticked" => Say($"{g.Count()} ticked"),
+				"unticked" => Say($"{g.Count()} unticked"),
+				"moved" => Say($"{g.Count()} moved"),
+				"updated" => Say($"{g.Count()} updated"),
+				_ => $"{g.Count()} {g.Key}",
+			}));
+	}
 
-	static string Ended(Ran a_r) => a_r.CutOff ? "cut off" : a_r.State switch {
-		StepState.Done => "finished",
-		StepState.Failed => "failed",
-		StepState.Stopped => "stopped",
-		StepState.Running => "running",
-		_ => "did not run",
+	// the first few of the changes, each mod with what happened to it
+	public static string Examples(IEnumerable<(string Mod, string What)> a_changes, Func<FormattableString, string>? a_say = null) =>
+		string.Join("; ", a_changes.Take(3).Select(x => $"{x.Mod}: {Reasons.In(a_say ?? Reasons.English, x.What)}"));
+
+	static string Ended(Ran a_r, Func<FormattableString, string> Say) => a_r.CutOff ? Say($"cut off") : a_r.State switch {
+		StepState.Done => Say($"finished"),
+		StepState.Failed => Say($"failed"),
+		StepState.Stopped => Say($"stopped"),
+		StepState.Running => Say($"running"),
+		_ => Say($"did not run"),
 	};
 
-	// the step row's one line
-	public static string Line(Section a_s)
+	// the step row's one line. a_say, a_span (here and in Detail): the window's own words for its sentences and times (RunSummary.Of)
+	public static string Line(Section a_s, Func<FormattableString, string>? a_say = null, Func<TimeSpan, string>? a_span = null)
 	{
+		var Say = a_say ?? Reasons.English;
 		if (a_s.Latest is not { } l) {
-			return "never run";
+			return Say($"never run");
 		}
-		var head = $"last run {When(l.Started)}: {Ended(l)}{(Took(l) is { Length: > 0 } t && l.State == StepState.Done ? " in " + t : "")}";
+		var here = a_say != null;
+		var head = Took(l, a_span) is { Length: > 0 } t && l is { State: StepState.Done, CutOff: false } ? Say($"last run {When(l.Started, here)}: finished in {t}") :
+			Say($"last run {When(l.Started, here)}: {Ended(l, Say)}");
 		if (a_s.LastDone is not { } d) {
-			return head + " - it has not finished yet";
+			return head + " - " + Say($"it has not finished yet");
 		}
-		var done = d == l ? "" : $"; last finished {When(d.Started)}";
-		if (a_s.BuiltElsewhere is { } was) {
-			return head + done + $" - it built into {was} then; the setup now names {a_s.OutputNow}";
-		}
-		if (a_s.OutputGone) {
-			return head + done + $" - its output {a_s.OutputNow} is not there any more";
-		}
-		if (a_s.BuiltAgainBefore.Count > 0) {
-			return head + done + $" - {string.Join(", ", a_s.BuiltAgainBefore)} built again since";
-		}
-		return head + done + (a_s.ChangedSince switch {
-			null => " - changes since: not known",
-			{ Count: 0 } => " - current",
-			{ Count: var n } => $" - {n} change{(n == 1 ? "" : "s")} in Mod Organizer since",
-		});
+		return head + (d == l ? "" : "; " + Say($"last finished {When(d.Started, here)}")) + " - " + (
+			a_s.BuiltElsewhere is { } was ? Say($"it built into {was} then; the setup now names {a_s.OutputNow}") :
+			a_s.OutputGone ? Say($"its output {a_s.OutputNow} is not there any more") :
+			a_s.BuiltAgainBefore.Count > 0 ? Say($"built again since: {string.Join(", ", a_s.BuiltAgainBefore)}") :
+			a_s.ChangedSince switch {
+				null => Say($"changes since: not known"),
+				{ Count: 0 } => Say($"current"),
+				{ Count: var n } => Say($"changes in Mod Organizer since: {n}"),
+			});
 	}
 
 	// the LAST RUN card's lines (a_log: the log lines of the latest run's step, LogLines)
-	public static List<string> Detail(Section a_s, string a_profile, IReadOnlyList<string> a_log)
+	public static List<string> Detail(Section a_s, string a_profile, IReadOnlyList<string> a_log, Func<FormattableString, string>? a_say = null, Func<TimeSpan, string>? a_span = null)
 	{
+		var Say = a_say ?? Reasons.English;
 		if (a_s.Latest is not { } l) {
-			return ["It has not run yet in this setup."];
+			return [Say($"It has not run yet in this setup.")];
 		}
+		var here = a_say != null;
 		var lines = new List<string> {
 			l.State switch {
-				StepState.Done => $"Last run: {When(l.Started)}, finished in {Took(l)}.",
-				StepState.Running when !l.CutOff => $"Running now, since {When(l.Started)}.",
-				_ => $"Last run: {When(l.Started)}, {Ended(l)}{(Took(l) is { Length: > 0 } t ? " after " + t : "")}{(l.Note == "" ? "." : ": " + l.Note)}",
+				StepState.Done => Say($"Last run: {When(l.Started, here)}, finished in {Took(l, a_span)}."),
+				StepState.Running when !l.CutOff => Say($"Running now, since {When(l.Started, here)}."),
+				_ => (Took(l, a_span) is { Length: > 0 } t ? Say($"Last run: {When(l.Started, here)}, {Ended(l, Say)} after {t}") : Say($"Last run: {When(l.Started, here)}, {Ended(l, Say)}")) +
+					(l.Note == "" ? "." : ": " + l.Note),
 			},
 		};
 		if (a_s.LastDone is not { } d) {
-			lines.Add("It has not finished in this setup yet, so it has no output yet to be current.");
+			lines.Add(Say($"It has not finished in this setup yet, so it has no output yet to be current."));
 		} else {
 			if (d != l) {
-				lines.Add($"Last finished: {When(d.Started)} ({Took(d)}) - its output is from then.");
+				lines.Add(Say($"Last finished: {When(d.Started, here)} ({Took(d, a_span)}) - its output is from then."));
 			}
 			lines.Add(a_s.BuiltElsewhere is { } was
-				? $"Out of date: it last built into {was}, and the setup now names {a_s.OutputNow} for its output. Run it again to build there."
-				: a_s.OutputGone ? $"Out of date: its output {a_s.OutputNow} is not in Mod Organizer's mods folder any more. Run it again to build it."
-				: a_s.BuiltAgainBefore.Count > 0 ? $"Out of date: {string.Join(", ", a_s.BuiltAgainBefore)} built again since it finished, and it reads what {(a_s.BuiltAgainBefore.Count == 1 ? "that tool makes" : "those tools make")}. Run it again to bring its output up to date."
+				? Say($"Out of date: it last built into {was}, and the setup now names {a_s.OutputNow} for its output. Run it again to build there.")
+				: a_s.OutputGone ? Say($"Out of date: its output {a_s.OutputNow} is not in Mod Organizer's mods folder any more. Run it again to build it.")
+				: a_s.BuiltAgainBefore.Count > 0 ? Say($"Out of date: it reads what other tools make, and these were built again since it finished: {string.Join(", ", a_s.BuiltAgainBefore)}. Run it again to bring its output up to date.")
 				: a_s.ChangedSince switch {
-				null => "Whether its output is current is not known: Mod Organizer's changes are watched from the first run on - not yet when it " +
-				        "finished, the kept history no longer reaches back that far, or its mod list could not be read just now.",
-				{ Count: 0 } => $"Current: no mod was installed, updated, removed, ticked, unticked or moved in the profile {a_profile} since it finished.",
-				{ } c => $"Out of date: {c.Count} change{(c.Count == 1 ? "" : "s")} in the profile {a_profile} since it finished ({Counted(c)}), e.g. " +
-				         string.Join("; ", c.Take(3).Select(x => $"{x.Mod} {x.What}")) + ". Run it again to bring its output up to date.",
+				null => Say($"Whether its output is current is not known: Mod Organizer's changes are watched from the first run on - not yet when it finished, the kept history no longer reaches back that far, or its mod list could not be read just now."),
+				{ Count: 0 } => Say($"Current: no mod was installed, updated, removed, ticked, unticked or moved in the profile {a_profile} since it finished."),
+				{ } c => Say($"Out of date: changes in the profile {a_profile} since it finished: {Counted(c, Say)}, e.g. {Examples(c, Say)}. Run it again to bring its output up to date."),
 			});
 		}
 		if (a_log.Count > 0) {
-			lines.Add("What it did:");
+			lines.Add(Say($"What it did:"));
 			// (the log's own frame of a step's end is for finding it in the log)
 			lines.AddRange(a_log.Select(x => "  " + (x.StartsWith("=== ", StringComparison.Ordinal) && x.EndsWith(" ===", StringComparison.Ordinal) ? x[4..^4] : x)));
 		}
