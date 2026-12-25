@@ -534,7 +534,7 @@ public static class SettingsPanel
 				var (file, gone) = await Task.Run(() => SetupShare.Write(Setup.Parse(text, source), Path.Combine(AppPaths.Data, "Shared setups"), MainWindow.AppVersion))
 					.ConfigureAwait(true);
 				if (Ask.Show(a_w, "Shared copy made", WindowWords.F($"It is ready: {Path.GetFileName(file)}") + "\n\n" + WindowWords.Word("What the other player sets themselves:") + "\n" +
-				    (gone.Count == 0 ? WindowWords.Word("nothing") : string.Join("\n", gone.Select(g => "- " + g))) + "\n\n" + WindowWords.Word("It is brought in with New setup > Import a setup file."),
+				    (gone.Count == 0 ? WindowWords.Word("nothing") : string.Join("\n", gone.Select(g => "- " + WindowWords.Share(g)))) + "\n\n" + WindowWords.Word("It is brought in with New setup > Import a setup file."),
 				    "Show the file", "Close") && MainViewModel.ShowFile(file) is { } notShown) {
 					a_vm.Say(WindowWords.F($"It is made, and its folder did not open ({notShown}): {file}"), "warn");
 				}

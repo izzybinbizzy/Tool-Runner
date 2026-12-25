@@ -178,6 +178,9 @@ public static class WindowWords
 	// player's mod manager all the same
 	public static string Engine(string a_text, Func<string, string> a_in) => !Translated && !Vortex.Spoken ? a_text : a_in(a_text) is var said && said != a_text ? said : Vortex.Own(a_text);
 
+	// a line about what a setup starts, or what a shared or imported one leaves out (Shares.cs)
+	public static string Share(string a_text) => Translated ? Shares.In(F, a_text) : a_text;
+
 	// a language other than English is in use
 	public static bool Translated => s_words.Count > 0;
 
