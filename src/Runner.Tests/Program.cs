@@ -6946,6 +6946,12 @@ public static partial class Program
 		Equal(@"-o:""C:\New\Terrain LOD"" -sse", XLodGenStep.WithOutput(mo2Args, @"C:\New\Terrain LOD\"), "an -o: there is replaced");
 		Equal(@"-sse -o:""C:\New""", XLodGenStep.WithOutput("-sse -o:C:\\Old", @"C:\New"), "an unquoted one too");
 		Equal(@"-o:""C:\New"" -sse", XLodGenStep.WithOutput("-sse", @"C:\New"), "none there: put first");
+		// (each as Windows parts a command line, and the tool's own reading of its switches: read in xEdit's source)
+		foreach (var theirs in new[] { @"""-o:C:\My Output\x""", @"-o:""C:\My Output\""", @"/O:""C:\My Output""", @"-o:C:\""My Output""\x", @"-o:", @"""-o:C:\My Output" }) {
+			Equal(@"-sse -o:""C:\New One""", XLodGenStep.WithOutput("-sse " + theirs, @"C:\New One"), "one written like " + theirs);
+		}
+		Equal(@"-o:""C:\New"" -script:""C:\my -o:x.pas""", XLodGenStep.WithOutput(@"-script:""C:\my -o:x.pas""", @"C:\New"), "none that only stands in another's name");
+		Equal(@"""-d:E:\My Game\Data"" ""-sse""", XLodGenStep.WithData(@"""-d:E:\My Game\Data"" ""-sse""", @"C:\Game"), "a data folder and a game in quotes as a whole stay");
 		Equal(@"-o:""C:\New""", XLodGenStep.WithOutput("", @"C:\New"), "no arguments at all");
 		Equal(@"-sse -d:""C:\Game Copy\Data""", XLodGenStep.WithData("-sse", @"C:\Game Copy"), "the game Mod Organizer runs named");
 		Equal(@"-sse -d:""E:\Mine""", XLodGenStep.WithData(@"-sse -d:""E:\Mine""", @"C:\Game Copy"), "a data folder the player set stays");

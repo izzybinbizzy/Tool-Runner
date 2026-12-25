@@ -104,19 +104,32 @@ public sealed class XLodGenStep : IStep
 	public static string WithOutput(string a_args, string a_outDir)
 	{
 		var o = $"-o:\"{a_outDir.TrimEnd('\\')}\"";
-		var m = Regex.Match(a_args, "-o:(\"[^\"]*\"|\\S+)", RegexOptions.IgnoreCase);
-		return m.Success ? a_args[..m.Index] + o + a_args[(m.Index + m.Length)..] : (o + " " + a_args).Trim();
+		return Words(a_args).FirstOrDefault(w => IsSwitch(w, "o:", true)) is { } m ? a_args[..m.Index] + o + a_args[(m.Index + m.Length)..] : (o + " " + a_args).Trim();
 	}
+
+	// The words of a command line as the tool gets them: blanks part them, quotes hold blanks wherever they stand in a word. A player
+	// may put them round the folder (-o:"C:\My Output") or round the whole word ("-o:C:\My Output"): taken for the first alone, the
+	// second was cut in its middle and xLODGen wrote into a folder nobody had named
+	static MatchCollection Words(string a_args) => Regex.Matches(a_args, "(?:\"[^\"]*\"?|[^\\s\"])+");
+
+	// whether a word is this switch, with - or / as xEdit's family takes both (a_begins: the word goes on behind it)
+	static bool IsSwitch(Match a_word, string a_name, bool a_begins = false)
+	{
+		var bare = a_word.Value.Replace("\"", "", StringComparison.Ordinal);
+		return bare.Length > 0 && (bare[0] is '-' or '/') && (a_begins ? bare[1..].StartsWith(a_name, StringComparison.OrdinalIgnoreCase) : bare[1..].Equals(a_name, StringComparison.OrdinalIgnoreCase));
+	}
+
+	static readonly string[] s_games = ["sse", "tes5vr", "tes5", "tes4r", "tes4", "enderalse", "enderal", "fo3", "fnv", "fo4vr", "fo4", "fo76", "sf1"];
 
 	// xLODGen, TexGen and DynDOLOD find the game through the registry; with a game copy of Mod Organizer's own that is a folder MO2
 	// does not map ("DynDOLOD Resources SE version information not found"), so the game MO2 runs is named with -d:
 	// They work for many games, and one told of none starts for Fallout 4: Skyrim Special Edition is named unless a game is
 	public static string WithData(string a_args, string a_gameDir)
 	{
-		if (!Regex.IsMatch(a_args, @"(^|\s)[-/](sse|tes5vr|tes5|tes4r|tes4|enderalse|enderal|fo3|fnv|fo4vr|fo4|fo76|sf1)(\s|$)", RegexOptions.IgnoreCase)) {
+		if (!Words(a_args).Any(w => s_games.Any(g => IsSwitch(w, g)))) {
 			a_args = (a_args + " -sse").Trim();
 		}
-		if (Regex.IsMatch(a_args, @"(^|\s)-d:", RegexOptions.IgnoreCase)) {
+		if (Words(a_args).Any(w => IsSwitch(w, "d:", true))) {
 			return a_args;
 		}
 		return (a_args + $" -d:\"{Path.Combine(a_gameDir, "Data")}\"").Trim();
