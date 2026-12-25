@@ -160,7 +160,12 @@ public static class WindowWords
 	// a_language: whose words these are; one a player added is taken to be the language Windows itself is in
 	public static void Use(IReadOnlyDictionary<string, string> a_words, string a_language = "")
 	{
-		Times.Reader = a_words.Count == 0 ? InvariantCulture : CultureOf(a_language) is { } c ? GetCultureInfo(c) : CurrentCulture;
+		try {
+			Times.Reader = a_words.Count == 0 ? InvariantCulture : CultureOf(a_language) is { } c ? GetCultureInfo(c) : CurrentCulture;
+		} catch (System.Globalization.CultureNotFoundException) {
+			// (a system without that language's dates - a bare Wine prefix, say: its words are used all the same)
+			Times.Reader = CurrentCulture;
+		}
 		s_words = a_words.Where(p => !string.IsNullOrWhiteSpace(p.Value)).ToDictionary(p => p.Key, p => KeepWordsWhole(p.Value), StringComparer.Ordinal);
 		s_english = new(StringComparer.Ordinal);
 		foreach (var (english, word) in s_words) {
