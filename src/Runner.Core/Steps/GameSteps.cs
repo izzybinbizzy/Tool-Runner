@@ -1070,8 +1070,7 @@ public sealed class ShaderStep : IStep
 		}
 	}
 
-	// The game ended before the compile did.
-	// game simply started again). It is named for what it was, with the crash report the game wrote, and never restarted silently:
+	// The game ended before the compile did. It is named for what it was, with the crash report the game wrote, and never restarted silently:
 	// the setup's "on_crash" is "ask" (the default: the player presses Done to carry on, or Stop; nobody there for "crash_wait_min"
 	// stops the step), "restart" (carry on at once, for a run nobody watches) or "stop".
 	public static void GameEnded(RunContext a_ctx, StepSettings a_s, Cache a_c, int a_start, int a_files)
