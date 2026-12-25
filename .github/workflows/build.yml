@@ -15,7 +15,7 @@ on:
         type: boolean
         default: false
       only:
-        description: One part of the live checks alone, for work on it (tools, synthesis, rootbuilder, easylod, installed, thousands or window)
+        description: One part of the live checks alone, for work on it (tools, synthesis, rootbuilder, easylod, acmos, installed, thousands or window)
         type: string
         default: ""
       pictures:
@@ -176,7 +176,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        part: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["tools", "synthesis", "rootbuilder", "easylod", "installed", "thousands", "window"]') }}
+        part: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["tools", "synthesis", "rootbuilder", "easylod", "acmos", "installed", "thousands", "window"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -207,6 +207,25 @@ jobs:
             7z x "$name.archive" "-o$live\$name" -y | Select-Object -Last 1
           }
           Copy-Item publish "$live\Tool Runner" -Recurse
+      # ACMOS Road Generator is out on Nexus alone, its source on GitHub: made from that, as its author makes it
+      - name: The real ACMOS
+        if: matrix.part == 'acmos'
+        shell: pwsh
+        run: |
+          $live = Join-Path (Split-Path $env:GITHUB_WORKSPACE) live
+          git init -q acmos
+          git -C acmos fetch -q --depth 1 https://github.com/DoubleYouC/ACMOS-Road-Generator be94bbac03e58db7788577f19c84eb34954d928e
+          git -C acmos checkout -q FETCH_HEAD
+          python -m pip install --quiet pyinstaller==6.22.3 pillow
+          Push-Location acmos
+          python -m PyInstaller --onefile --windowed --log-level WARN --icon Icon.ico --name "ACMOS Road Generator" ACMOS.pyw
+          Pop-Location
+          if (!(Test-Path "acmos\dist\ACMOS Road Generator.exe")) { throw "ACMOS was not made" }
+          New-Item -ItemType Directory "$live\ACMOS\texconv" -Force | Out-Null
+          Copy-Item "acmos\dist\ACMOS Road Generator.exe", acmos\translate.json, acmos\Icon.gif, acmos\white.png "$live\ACMOS"
+          Copy-Item acmos\roads "$live\ACMOS" -Recurse
+          curl.exe -sSLf --retry 3 -o "$live\ACMOS\texconv\texconv.exe" https://github.com/microsoft/DirectXTex/releases/download/oct2025/texconv.exe
+          if ((Get-FileHash "$live\ACMOS\texconv\texconv.exe").Hash -ne '2CB5703C8EC81A8135BFE40EF63912C172862838F5345062515C93C3744A9F46') { throw "not the texconv this test knows" }
       - name: The finished program against them
         shell: pwsh
         run: |
@@ -250,6 +269,8 @@ jobs:
             }
           } elseif ('${{ matrix.part }}' -eq 'easylod') {
             dotnet run --project src/Runner.Tests -c Release --no-build -- -liveeasylod "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\EasyLod"
+          } elseif ('${{ matrix.part }}' -eq 'acmos') {
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -liveacmos "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\ACMOS"
           } elseif ('${{ matrix.part }}' -eq 'rootbuilder') {
             dotnet run --project src/Runner.Tests -c Release --no-build -- -liverootbuilder "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\RB"
           } else {

@@ -61,7 +61,7 @@ public static partial class Program
 	const string LiveRockHeight = "H4sIAAAAAAAC/+3LwQmAMBAEwLUCU4KlKKQD2/GRzqMgQsCPPz9z7HC3j6t1X44kc0nW3DIlw/o8y2Ub7qQ/uUt5/7TWOgAAAAAAAAAAAAAAAAAAAPCvE20hwQyAQAAA";
 	const string LiveSettings = "H4sIAAAAAAAC/51VbW/aMBD+K1E+Tqxq6cumfsuAAmtCopC9takqkxyJhxNHttPBqv733QUCrBIS4kuenJ97zvb5fH61K6ZYoe3bVztjBRCmXNm39sNtHOeygDiuNag4ZnXKTRwXsquAiTgeknfHNqsKRedvHTsTcsZExUySg6I4ChImklowAzNZlylOMmdCA/oWMi1YybK1I8bkpTasTOC4uT2/a1OQLtJCSg1zLkCqlMIZVUO7rC5OJWtT1eb4fXkrKxhaG1XHrkSd8VKwMkPtoMwE1zkO/+XVbjeV1GZv3ynXbCagUrAexK0aUByd29XN+VLrNh0dO2dczYX8U7D9oK28iYmKAnQueJYbTmvZuckEtG7GXm0mMAxOKFMQmH5MCSUCZ3q0nV40xoU7nucTTMYNhN4GnAYisr4EUZ/A9+8Reo43JXC9iMCfEPR9P0QY/AxchDu3se6+hROEYeiQYOQ8UJRRPyDBuO96BEGPLMftjciaDEl3P/hFnPvdJbk7HhLnOc1avPG0RzCNSBeE/leEaS+kaafukHTTyCEucprQUTgYIPwYOIH91FknBM8MC+ARzZmQyWJj2h/iOMEiVkzH8QfUoJ2uylQKmW4Hdv/P+Pu8/Tvb8AVTC1BNAAyfwgulfnuwUFIhpDCr8XJk2e7gWsoolsB7qqiF4SbHckzbgqmw7gz8F9vA0tQKsGbo8mIlvLCSC8FmmrUbnC5WihfWRyta++rzM2QpZe+Ji0NE9xBxeYi4OkRcHyJuDhGfDhGfN0Sg5G9IjNUTTHGzspyxb42YmFshaCtgyQLS4z334h8vOj9JdXGSqnuS6vIk1dVJquuTVDfvVU9YzTpn2M73OmAii0rAsu2l25uBzxdW/XLb+PFbzdSuQa4D4UUr9Vyq9UvXioxMitYTXWtOJPX6Gp8m7PdQ0guXA72Ltl5pvIL229s/xWKPRDQHAAA=";
 
-	static int Live(string a_mo2, string a_program, string? a_pgPatcher = null, string? a_pandora = null, string? a_synthesis = null, string? a_rootBuilder = null, bool a_installed = false, string? a_easyLod = null, int a_big = 0)
+	static int Live(string a_mo2, string a_program, string? a_pgPatcher = null, string? a_pandora = null, string? a_synthesis = null, string? a_rootBuilder = null, bool a_installed = false, string? a_easyLod = null, int a_big = 0, string? a_acmos = null)
 	{
 		// Mod Organizer's program; its instance (settings, logs) and the folder of that one's mods, profiles and overwrite. All one
 		// place for a portable Mod Organizer. An installed one keeps the instance in the user's app data, and here its mods on a
@@ -541,6 +541,48 @@ public static partial class Program
 				Check(!File.ReadAllText(pipeline).Contains(game.Replace("\\", "\\\\", StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase), $"run {n}: the game folder is out of its settings again");
 			}
 		}
+		// ACMOS itself (made from its source), on the hidden desktop, with its window in each language it has: what it paints replaces the
+		// plain terrain LOD in the mod. Then a LOD it cannot use: its error, in a box nobody can press away, is told at once
+		void RealAcmos()
+		{
+			var exe = Path.Combine(Path.GetFullPath(a_acmos!), "ACMOS Road Generator.exe");
+			var iniFile = Path.Combine(instance, "ModOrganizer.ini");
+			File.WriteAllText(iniFile, ToolFinder.WithExecutable(File.ReadAllText(iniFile), "ACMOS", exe, ""));
+			var lod = Path.Combine(root, "Scratch LOD", "Terrain LOD");
+			const string mod = "Terrain LOD - Live";
+			const string world = @"textures\terrain\tamriel\";
+			setup["name"] = "Live roads";
+			setup["steps"] = new JsonArray(new JsonObject { ["step"] = "acmos", ["on"] = true, ["settings"] = new JsonObject { ["executable"] = "ACMOS", ["reads"] = lod, ["then_move_to_mod"] = mod, ["min_files"] = 1, ["deadline_min"] = 10 } });
+			File.WriteAllText(Path.Combine(setups, "Live roads.json"), setup.ToJsonString(new() { WriteIndented = true }));
+			var (plain, normal) = (Unpacked(LiveRockDds), Unpacked(LiveRockNormal));
+			void Built(bool a_whole)
+			{
+				Directory.CreateDirectory(Path.Combine(lod, world));
+				File.WriteAllBytes(Path.Combine(lod, world, "tamriel.4.0.0.dds"), plain);
+				File.WriteAllBytes(Path.Combine(lod, world, "tamriel.32.0.0.dds"), plain);
+				if (a_whole) {
+					File.WriteAllBytes(Path.Combine(lod, world, "tamriel.32.0.0_n.dds"), normal);
+				}
+			}
+			void Picked(string a_language) =>
+				File.WriteAllText(Path.Combine(Path.GetDirectoryName(exe)!, "config.ini"), $"[DEFAULT]\r\nlanguage = {a_language}\r\nroads = Paths Only\r\nlod_path = x\r\noutput = y\r\n\r\n");
+			foreach (var language in new[] { "English", "Deutsch", "Italiano" }) {
+				Picked(language);
+				Built(true);
+				Check(Ask("run --setup \"Live roads\"").Exit == 0, "ACMOS in " + language);
+				Check(!File.ReadAllBytes(Out(mod, world + "tamriel.32.0.0.dds")).AsSpan().SequenceEqual(plain) && !File.ReadAllBytes(Out(mod, world + "tamriel.32.0.0_n.dds")).AsSpan().SequenceEqual(normal), language + ": the roads are painted");
+				Check(File.ReadAllBytes(Out(mod, world + "tamriel.4.0.0.dds")).AsSpan().SequenceEqual(plain), language + ": the near LOD is as xLODGen made it");
+				Check(Lists().Contains("+" + mod, StringComparison.Ordinal), language + ": and the mod is on");
+			}
+			var painted = File.ReadAllBytes(Out(mod, world + "tamriel.32.0.0.dds"));
+			Built(false);
+			var clock = Stopwatch.StartNew();
+			var broken = Ask("run --setup \"Live roads\"");
+			Check(broken.Exit != 0 && broken.Out.Contains("No default LOD exists for tamriel", StringComparison.Ordinal), "its error in its own words");
+			Check(clock.Elapsed < TimeSpan.FromMinutes(1.5), $"and at once: {clock.Elapsed.TotalSeconds:0} s");
+			Check(File.ReadAllBytes(Out(mod, world + "tamriel.32.0.0.dds")).AsSpan().SequenceEqual(painted), "what was there before stays");
+			Check(Process.GetProcessesByName("ACMOS Road Generator").Length == 0, "nothing of it left open");
+		}
 		// A download going in Mod Organizer itself (a plugin starts one there, from a server that lets it trickle): said before anything is done, never
 		// closed under, its own question about it declined - and closed as ever once the download is whole
 		void Downloading()
@@ -837,6 +879,11 @@ public static partial class Program
 			if (a_easyLod != null) {
 				RealEasyLod();
 				Console.WriteLine("\n=== LIVE, EASYLOD: ALL AS IT SHOULD BE ===");
+				return 0;
+			}
+			if (a_acmos != null) {
+				RealAcmos();
+				Console.WriteLine("\n=== LIVE, ACMOS: ALL AS IT SHOULD BE ===");
 				return 0;
 			}
 			if (a_rootBuilder != null) {

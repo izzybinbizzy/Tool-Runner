@@ -52,6 +52,9 @@ public static partial class Program
 		if (a_args.Length > 3 && a_args[0] == "-liveeasylod") {
 			return Live(a_args[1], a_args[2], a_easyLod: a_args[3]);
 		}
+		if (a_args.Length > 3 && a_args[0] == "-liveacmos") {
+			return Live(a_args[1], a_args[2], a_acmos: a_args[3]);
+		}
 		if (a_args.Length > 3 && a_args[0] == "-liverootbuilder") {
 			return Live(a_args[1], a_args[2], a_rootBuilder: a_args[3]);
 		}
@@ -7062,6 +7065,30 @@ public static partial class Program
 			Equal(0, looks, "no hidden desktop was made for it");
 			ctx3.Log.Dispose();
 
+			// an ACMOS set to German is done as well
+			File.WriteAllText(Path.Combine(tex, "a.dds"), "plain");
+			var german = (JsonObject)settings.DeepClone();
+			german["roads"] = "Deutsch";
+			var ctx4 = StepContext(f, "acmos");
+			new AcmosStep().Run(ctx4, new StepSettings(german));
+			Equal("painted", File.ReadAllText(Path.Combine(tex, "a.dds")), "painted by one whose window is German");
+			ctx4.Log.Dispose();
+
+			// an error it shows in a box: told at once in its own words, not when its time is over
+			var broken = (JsonObject)settings.DeepClone();
+			broken["roads"] = "Broken";
+			var ctx5 = StepContext(f, "acmos");
+			var clock = Stopwatch.StartNew();
+			var said = "";
+			try {
+				new AcmosStep().Run(ctx5, new StepSettings(broken));
+			} catch (StepFailedException e) {
+				said = e.Message;
+			}
+			Equal("ACMOS: Error: FileNotFoundError processing tamriel at 0.0. No such file", said, "its own words");
+			Check(clock.Elapsed < TimeSpan.FromSeconds(60), $"at once: {clock.Elapsed.TotalSeconds:0} s");
+			ctx5.Log.Dispose();
+
 			// "reads" inside MO2's mods folder: refused before a run
 			var bad = new JsonObject { ["exe"] = standIn, ["output_mod"] = "Terrain LOD Mod", ["reads"] = Path.Combine(f.Mods, "Terrain LOD Mod") };
 			var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
@@ -7593,7 +7620,16 @@ public static partial class Program
 		}
 		var log = Path.Combine(AppContext.BaseDirectory, "logs", DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss-fffffff", System.Globalization.CultureInfo.InvariantCulture));
 		Directory.CreateDirectory(log);
-		File.WriteAllText(Path.Combine(log, "log.log"), $"read {lod}\nAll Done!\n");
+		// (its log as the real one writes it, in the language picked in its window; the road set's name says which here)
+		var (roads, at) = (Arg("-t:"), "2026-12-25 08:00:00,123 - INFO - ");
+		if (roads == "Broken") {
+			File.WriteAllText(Path.Combine(log, "log.log"), $"{at}read {lod}\n{at}Road normal texture does not exist for x.\n{at}Error: FileNotFoundError processing tamriel at 0.0. No such file\n");
+			// (its box, that nobody can press away)
+			Thread.Sleep(TimeSpan.FromMinutes(3));
+			return 0;
+		}
+		File.WriteAllText(Path.Combine(log, "log.log"), $"{at}read {lod}\n{at}Removing temporary files...\n{at}Error: OSError removing x.png: in use\n{at}{(roads == "Deutsch" ? "Kompresse?" : "Zip?")}\n" +
+			$"{at}{(roads == "Deutsch" ? "Alles erledigt!" : "All Done!")}\n");
 		return 0;
 	}
 

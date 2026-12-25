@@ -368,24 +368,41 @@ public sealed class AcmosStep : IStep
 				Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = toolDir }) ?? throw new StepFailedException("could not start " + exe);
 			// one of the run's own processes: Stop's sweep ends it at once
 			a_ctx.Control.Ours(proc.Id);
+			string Log()
+			{
+				var fresh = Directory.Exists(logs) ? Directory.GetDirectories(logs).Where(d => !before.Contains(Path.GetFileName(d))).Order().LastOrDefault() : null;
+				return fresh != null && File.Exists(Path.Combine(fresh, "log.log")) ? Files.ReadSharedText(Path.Combine(fresh, "log.log")) : "";
+			}
 			try {
-				Waits.Exit(a_ctx, Key, proc, a_s.Deadline(60));
+				// (each of its errors is a box with an OK, and it waits for that: nobody can press it on a hidden desktop. The same
+				// words are in its log the moment before)
+				Waits.Tool(a_ctx, Key, proc, a_s.Deadline(60), () => {
+					var over = true;
+					try {
+						over = proc.HasExited;
+					} catch (InvalidOperationException) {
+						// (gone)
+					}
+					if (Complaint(Log()) is { } says) {
+						throw new StepFailedException("ACMOS: " + says);
+					}
+					return over ? Waits.Poll.Done : Waits.Poll.Wait;
+				});
 			} finally {
 				StepKit.CloseTool(a_ctx, Path.GetFileName(exe));
 			}
 			if (desk?.Leak != null) {
 				throw new StepFailedException("ACMOS: " + desk.Leak);
 			}
-			var fresh = Directory.Exists(logs) ? Directory.GetDirectories(logs).Where(d => !before.Contains(Path.GetFileName(d))).Order().LastOrDefault() : null;
-			body = fresh != null && File.Exists(Path.Combine(fresh, "log.log")) ? Files.ReadSharedText(Path.Combine(fresh, "log.log")) : "";
+			body = Log();
 		}
-		if (!body.Contains("All Done!", StringComparison.Ordinal)) {
+		if (!Finished(body)) {
 			var last = body.TrimEnd().Split('\n').LastOrDefault()?.Trim() ?? "(no log)";
 			throw new StepFailedException(body == "" ? "ACMOS wrote no log - its version may be older than 4.1 (no -autorun); update ACMOS Road Generator" :
 				"ACMOS did not finish: " + last);
 		}
 		var painted = Files.CountFiles(roadsOut);
-		a_ctx.Log.Detail($"ACMOS: All Done! ({painted} map texture(s) with roads)");
+		a_ctx.Log.Detail($"ACMOS: done ({painted} map texture(s) with roads)");
 		// the terrain LOD becomes the mod (unless xLODGen put it there already), then ACMOS's painted map textures replace their
 		// plain ones in it
 		if (!inMod) {
@@ -408,6 +425,16 @@ public sealed class AcmosStep : IStep
 		Files.DeleteDir(roadsOut);
 		a_ctx.SetAfter(mod);
 	}
+
+	// Whether ACMOS's log says that it painted everything. Its last words are in the language picked in its window ("All Done!",
+	// "Alles erledigt!", "Processo completato con successo!"): known by the first alone, a finished ACMOS of the other two was a failed
+	// step. The line about its temporary files is English in all of them, and stands there only once every texture is painted
+	public static bool Finished(string a_log) =>
+		a_log.Contains("Removing temporary files", StringComparison.Ordinal) || a_log.Contains("All Done!", StringComparison.Ordinal);
+
+	// what ACMOS shows in an error box, by its log (null: nothing). The one about a temporary file it could not delete is no box
+	public static string? Complaint(string a_log) =>
+		Regex.Match(a_log, @" - INFO - (Error[:!](?! ?OSError removing)[^\r\n]*|No default LOD exists for [^\r\n]*)") is { Success: true } m ? m.Groups[1].Value.Trim() : null;
 
 	static List<string> KeepReplaced(RunContext a_ctx, string a_from, string a_into)
 	{
