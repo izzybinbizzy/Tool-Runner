@@ -144,6 +144,10 @@ public partial class App : Application
 			Shutdown(args[0] == "--page" ? Page(args[1]) : !Look(args) ? 1 : args.Contains("--states") ? States(args[1]) : Snapshot(args[1]));
 			return;
 		}
+		if (OneWindow.TakenOver(args)) {
+			Shutdown(0);
+			return;
+		}
 		// what moves in the window (the bar of a step whose share is not known) is drawn thirty times a second, not sixty: it
 		// looks the same and costs half - set before the first animation exists
 		System.Windows.Media.Animation.Timeline.DesiredFrameRateProperty.OverrideMetadata(typeof(System.Windows.Media.Animation.Timeline), new FrameworkPropertyMetadata(30));
@@ -173,9 +177,21 @@ public partial class App : Application
 			w.Say(languageProblem);
 		}
 		GiveBackSoon();
+		For(args);
+		OneWindow.Listen(async again => await w.Dispatcher.InvokeAsync(() => {
+			if (!w.ComeUp()) {
+				return false;
+			}
+			For(again);
+			return true;
+		}));
+
 		// started from Mod Organizer's Tools menu, on the profile it shows
-		if (args.Length == 6 && args[0] == "--for-profile" && args[2] == "--mo2" && args[4] == "--base") {
-			w.ShowProfile(args[3], args[5], args[1]);
+		void For(string[] a_args)
+		{
+			if (a_args.Length == 6 && a_args[0] == "--for-profile" && a_args[2] == "--mo2" && a_args[4] == "--base") {
+				w.ShowProfile(a_args[3], a_args[5], a_args[1]);
+			}
 		}
 	}
 

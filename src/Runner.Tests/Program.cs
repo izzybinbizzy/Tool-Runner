@@ -79,6 +79,9 @@ public static partial class Program
 		if (a_args is ["--snapshot", _, ..]) {
 			return LookOver(a_args);
 		}
+		if (Environment.GetEnvironmentVariable(WalkVariable) != null && a_args is ["--for-profile", ..]) {
+			return WindowAgain(a_args);
+		}
 		if (Environment.GetEnvironmentVariable(WalkVariable) != null && ToolRunner.App.Cli.Handles(a_args)) {
 			WalkTools();
 			return ToolRunner.App.Program.Main(a_args);

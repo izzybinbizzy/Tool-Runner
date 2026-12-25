@@ -221,6 +221,7 @@ public static partial class Program
 			w.Section("the log's own window, a bug report, old backups", () => WalkRecords(w));
 			w.Section("another profile, a damaged setup, a change in Mod Organizer", () => WalkOthers(w, f));
 			w.Section("an add-on, the Tools menu, language and font", () => WalkExtras(w, f));
+			w.Section("the program started again", () => WalkAgain(w, f));
 		}
 		// (each of these ends the program: asked for by its name)
 		if (a_parts.Contains("moves")) {
@@ -1017,6 +1018,51 @@ public static partial class Program
 		var list = Path.Combine(f.ProfileDir, "modlist.txt");
 		File.WriteAllText(list, File.ReadAllText(list).Replace("+Replaced", "-Replaced", StringComparison.Ordinal));
 		a_w.Is(Walker.Until(() => Walker.Message().Contains("Mod Organizer changed", StringComparison.Ordinal), 20), "a change in Mod Organizer is noticed: " + Walker.Message());
+	}
+
+	// the program started once more while its window is open (by Mod Organizer's Tools menu)
+	static int WindowAgain(string[] a_args)
+	{
+		var exit = -1;
+		var start = new Thread(() => exit = ToolRunner.App.Program.Main(a_args));
+		start.SetApartmentState(ApartmentState.STA);
+		start.Start();
+		start.Join();
+		return exit;
+	}
+
+	static void WalkAgain(Walker a_w, FakeMo2 f)
+	{
+		var home = Walker.Home();
+		var model = Walker.Model();
+		Walker.On(() => model.SelectedSetup = model.Setups.Single(s => s.Name == "First"));
+		_ = Walker.Until(() => Walker.Model().Setup?.Name == "First", 10);
+		(int Exit, double Seconds) Again(string a_profile)
+		{
+			var sw = System.Diagnostics.Stopwatch.StartNew();
+			using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, ["--for-profile", a_profile, "--mo2", f.Exe, "--base", f.Instance]) { UseShellExecute = false })!;
+			if (!p.WaitForExit(30_000)) {
+				p.Kill();
+				return (-99, 30);
+			}
+			return (p.ExitCode, sw.Elapsed.TotalSeconds);
+		}
+		Walker.On(() => home.WindowState = WindowState.Minimized);
+		Thread.Sleep(300);
+		var (exit, took) = Again("Other");
+		a_w.Is(exit == 0 && Walker.Until(() => Walker.On(() => home.WindowState) != WindowState.Minimized && Walker.Model().Setup?.Profile == "Other", 5), $"the open window comes up on that profile, and the second start ends: {exit}, {took:0.0} s, {Walker.Model().Setup?.Profile}");
+		Console.WriteLine($"       the second start took {took:0.0} s");
+		// a box that waits stays where it is
+		a_w.Press(home, "New setup");
+		var box = Walker.Box("New setup");
+		(exit, _) = Again("Test");
+		a_w.Is(exit == 0 && Walker.On(() => box.IsVisible) && Walker.Until(() => Walker.Model().Setup?.Profile == "Test", 5), $"with a box open: {exit}, {Walker.Model().Setup?.Profile}");
+		a_w.Press(box, "Cancel");
+		Walker.Gone(box);
+		// three at once
+		var many = Enumerable.Range(0, 3).Select(_ => Task.Run(() => Again("Other"))).ToArray();
+		Task.WaitAll(many);
+		a_w.Is(many.All(m => m.Result.Exit == 0), "three in one moment: " + string.Join(", ", many.Select(m => m.Result)));
 	}
 
 	static void WalkExtras(Walker a_w, FakeMo2 f)

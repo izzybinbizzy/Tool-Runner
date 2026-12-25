@@ -375,6 +375,11 @@ public partial class MainWindow : Window
 
 	public void ShowProfile(string a_mo2Exe, string a_base, string a_profile)
 	{
+		// (asked of an open window: the run it shows stays the one shown)
+		if (_vm.IsRunning) {
+			_vm.Say("A run is going - its setup stays shown until it has ended.", "warn");
+			return;
+		}
 		if (!_vm.SelectFor(a_mo2Exe, a_base, a_profile)) {
 			_vm.Say($"No setup for the profile {a_profile} yet: press New setup.", "warn");
 		}
@@ -1086,6 +1091,18 @@ public partial class MainWindow : Window
 		a_w.Activate();
 	}
 
+	// the program was started again: this window instead of a second one (false: it is closing, and a new one is right)
+	public bool ComeUp()
+	{
+		if (_closingAll || !IsVisible) {
+			return false;
+		}
+		Front(this);
+		// (a box of it that waits for an answer stands over it: that one has the keyboard)
+		OneWindow.Popup(this);
+		return true;
+	}
+
 	// the window a question about a panel's content belongs to: that panel's own, else this one
 	Window Over(string a_group) => _panels.TryGetValue(a_group, out var w) ? w : this;
 
@@ -1664,7 +1681,7 @@ public partial class MainWindow : Window
 				_tray?.Readd();
 			} else if ((uint)a_msg == Tray.Said && Tray.IsClick(a_what)) {
 				// (the player's own click: the one time a notification brings the window up. It did nothing at all)
-				Front(this);
+				ComeUp();
 			}
 			return 0;
 		});
