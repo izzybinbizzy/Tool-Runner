@@ -908,9 +908,9 @@ public static partial class Program
 				var says = Mo2Instance.Load(exePath, instance).RootBuilderOn;
 				var ran = Ask("run --setup \"Live root\"", 10).Exit;
 				var seen = Path.Combine(mo2Dir, "mods", output, "seen in the game folder.txt");
-				var there = ran != 0 ? "(the run failed)" : File.ReadAllText(seen).Contains("from the mod.txt", StringComparison.Ordinal) ? "True" : "False";
-				Console.WriteLine($"ROOT BUILDER with [{section}] {key}=false: put in {there}, this program says {says}");
-				if (there != says.ToString()) {
+				var placed = ran != 0 ? "(the run failed)" : File.ReadAllText(seen).Contains("from the mod.txt", StringComparison.Ordinal) ? "True" : "False";
+				Console.WriteLine($"ROOT BUILDER with [{section}] {key}=false: put in {placed}, this program says {says}");
+				if (placed != says.ToString()) {
 					wrong.Add($"[{section}] {key}");
 				}
 				File.Delete(written);
