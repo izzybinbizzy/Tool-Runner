@@ -114,14 +114,15 @@ jobs:
           done
 
   # On request: the finished program against the real Mod Organizer, PGPatcher and Pandora ("tools"), Synthesis, Root Builder and EasyLod each on its
-  # own, and an instance of an installed Mod Organizer, with a made-up game and mods (Runner.Tests/Live.cs)
+  # own, and an instance of an installed Mod Organizer, with a made-up game and mods (Runner.Tests/Live.cs); "window" is the program's own window
+  # walked through (Runner.Tests/Walk.cs)
   live:
     if: ${{ inputs.live }}
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        part: [tools, synthesis, rootbuilder, easylod, installed, thousands]
+        part: [tools, synthesis, rootbuilder, easylod, installed, thousands, window]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -183,6 +184,9 @@ jobs:
             dotnet run --project src/Runner.Tests -c Release --no-build -- -race 25 6
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             dotnet run --project src/Runner.Tests -c Release --no-build -- -chaos 20 200
+          } elseif ('${{ matrix.part }}' -eq 'window') {
+            # the window itself, pressed and typed in by the names on it, every setting among them
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -walk
           } elseif ('${{ matrix.part }}' -eq 'easylod') {
             dotnet run --project src/Runner.Tests -c Release --no-build -- -liveeasylod "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\EasyLod"
           } elseif ('${{ matrix.part }}' -eq 'rootbuilder') {

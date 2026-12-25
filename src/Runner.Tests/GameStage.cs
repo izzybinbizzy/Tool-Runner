@@ -105,7 +105,7 @@ public static partial class Program
 		Check(!Directory.Exists(Path.Combine(f.Overwrite, "ShaderCache")), "nothing left in the overwrite");
 		Check(log.Contains("the game closed while it compiled", StringComparison.Ordinal) && log.Contains("start 2", StringComparison.Ordinal), "the crash is told: " + log);
 		Check(log.Contains("Shader compilation completed: 60", StringComparison.Ordinal), "the end is the shader mod's own word: " + log);
-		Equal(0, Procs.Pids("SkyrimSE.exe").Count, "the game is closed");
+		Check(GameLetGo(), "the game is closed");
 
 		// nothing changed: nothing is started
 		GamePlan(stage, f, "compile");
@@ -118,7 +118,7 @@ public static partial class Program
 		why = stage.Run(f, new ShaderStep());
 		Check(why?.Contains("stood down at start", StringComparison.Ordinal) == true && why.Contains("OtherShaders.dll", StringComparison.Ordinal), "it says which file: " + why);
 		Equal(80, Directory.GetFiles(made, "*.pso", SearchOption.AllDirectories).Length, "and the cache from before stands");
-		Equal(0, Procs.Pids("SkyrimSE.exe").Count, "the game is closed");
+		Check(GameLetGo(), "the game is closed");
 	}
 
 	// the grass cache by the game's own way: started again after a crash until the flag in the game folder is gone. A first start that goes down at
@@ -143,7 +143,7 @@ public static partial class Program
 		Equal(25, Directory.GetFiles(Path.Combine(f.Mods, "Output A", "grass"), "*.cgid", SearchOption.AllDirectories).Length, "every file of both starts, and none of the start that failed: " + log);
 		Check(!File.Exists(flag), "no flag left in the game folder");
 		Check(!Directory.Exists(Path.Combine(f.Overwrite, "Grass")), "nor a cache in the overwrite");
-		Equal(0, Procs.Pids("SkyrimSE.exe").Count, "the game is closed");
+		Check(GameLetGo(), "the game is closed");
 	}
 
 	// FasterNGIO as a run starts it: a program of the command line, inside the small command file. (Handed "/c <file>" it stands in for the command
@@ -436,6 +436,17 @@ public static partial class Program
 		return 0;
 	}
 
+	// (Windows lists a program for a moment after it has ended)
+	static bool GameLetGo()
+	{
+		for (var sw = System.Diagnostics.Stopwatch.StartNew(); Procs.Pids("SkyrimSE.exe").Count > 0; Thread.Sleep(100)) {
+			if (sw.Elapsed > TimeSpan.FromSeconds(10)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	// The clean save and the final save, all of it in the game: from the player's newest save DynDOLOD is off and the character put aside, the clean save
 	// made with the old outputs off, and at the end the character stands where it stood, its follower beside it, DynDOLOD on
 	static void T_TheCleanSaveAndTheFinalSaveAreMadeInTheGame()
@@ -501,7 +512,7 @@ public static partial class Program
 				did.Contains("in its menu. -> Not now", StringComparison.Ordinal), "the newest save, its warning passed, a mod's question declined: " + did);
 			Equal("Whiterun Riverwood", $"{World("Save 2 - Whiterun")["place"]} {World("Save 1 - Riverwood")["place"]}", "the player's own saves are as they were");
 			Check(Directory.GetFiles(Path.Combine(ctx.BackupFolder, InGame.SavesCopyFolder), "*.ess").Length >= 2, "and copied first");
-			Equal(0, Procs.Pids("SkyrimSE.exe").Count, "the game is closed");
+			Check(GameLetGo(), "the game is closed");
 
 			// the game goes down as it is asked to save, and a DynDOLOD that will not switch off
 			foreach (var (act, words) in new[] { ("play, gone at the save", "while it was saving"), ("play, DynDOLOD stays on", "DynDOLOD did not switch off") }) {
@@ -519,7 +530,7 @@ public static partial class Program
 					Check(why.Contains(words, StringComparison.Ordinal), $"{act}: told as what it is: {why}\n{File.ReadAllText(calls)}");
 					Check(!File.Exists(Path.Combine(saves, InGame.SaveOff + ".ess")), "and no save of it");
 				}
-				Equal(0, Procs.Pids("SkyrimSE.exe").Count, "the game is closed");
+				Check(GameLetGo(), "the game is closed");
 			}
 		} finally {
 			InGame.PlacePoll = was;

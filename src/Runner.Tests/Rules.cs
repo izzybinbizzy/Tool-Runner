@@ -2421,6 +2421,13 @@ public static partial class Program
 			CutOffSteps();
 			Check(Files.SamePath(Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance).ModsDir, there + f.Mods[f.Root.Length..]), "its mods are on the network folder: " + Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance).ModsDir);
 			var issues = Preflight.Whole(Setup.Load(f.SetupFile));
+			if (backupsThere) {
+				// (what an undo stands on is kept on a drive of this PC: said before anything is done)
+				var refused = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+				Check(refused.State != RunState.Finished && issues.Any(i => i.Blocking) && refused.Verdict.Contains("the backup folder must be a whole path on this PC", StringComparison.Ordinal), "backups on the network folder: " + refused.Verdict);
+				CutOffWhole(f, order, "refused", true);
+				continue;
+			}
 			Check(!issues.Any(i => i.Blocking), "nothing stops it: " + string.Join("; ", issues.Where(i => i.Blocking).Select(i => i.Text)));
 			var done = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 			Equal(RunState.Finished, done.State, done.Verdict);
