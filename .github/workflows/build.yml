@@ -345,7 +345,7 @@ jobs:
         run: |
           if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg-essentials -y --no-progress | Select-Object -Last 2 }
           python -B src/Video/trial.py "$env:RUNNER_TEMP\video"
-      - uses: actions/upload-artifact@SHA # TAG
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: video
