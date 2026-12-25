@@ -417,8 +417,9 @@ public static partial class Program
 					});
 					return made.Id;
 				}
-				var at = cmd.IndexOf(" -a ", StringComparison.Ordinal);
-				var args = at < 0 ? "" : cmd[(at + 4)..].Trim('"').Replace("\\\"", "\"", StringComparison.Ordinal);
+				const string given = "--arguments=";
+				var at = cmd.IndexOf(given, StringComparison.Ordinal);
+				var args = at < 0 ? "" : cmd[(at + given.Length)..].Trim('"').Replace("\\\"", "\"", StringComparison.Ordinal);
 				// (Wine's "start" is a program of its own, which is gone before the tool's parent is asked for)
 				_mo2!.StandardInput.WriteLine($"cd /d \"{StartIn ?? Folder}\"");
 				_mo2!.StandardInput.WriteLine($"{(OnWine() ? "" : "start \"\" ")}\"{Exe}\" {args}");

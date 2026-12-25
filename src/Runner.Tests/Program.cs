@@ -4629,6 +4629,7 @@ public static partial class Program
 	// ------------------------------------------------------------------ what MO2 changed
 	static void T_Mo2ChangesReadThePaneTopDown()
 	{
+		Equal("B+ A-", string.Join(' ', Mo2Changes.Pane(["-A", "+B", "+A"]).Select(m => m.Name + (m.On ? "+" : "-"))), "a mod listed twice: where the file names it first, as Mod Organizer reads it");
 		// the file lists the pane bottom-up: a separator sits AFTER its mods; "*" lines are MO2's own, not mods
 		var pane = Mo2Changes.Pane(["# generated", "+Mod C", "-Mod B", "+Utilities_separator", "*DLC: Dawnguard", "+Mod A", "-Other_separator", "+Top Mod", ""]);
 		Equal("Top Mod|-|Mod A|Other|Mod B|Utilities|Mod C|Utilities", string.Join("|", pane.SelectMany(m => new[] { m.Name, m.Section == "" ? "-" : m.Section })), "top-down, each under its separator");

@@ -89,14 +89,12 @@ public static class Mo2Changes
 	{
 		var pane = new List<PaneMod>();
 		var section = "";
-		foreach (var raw in a_lines.Reverse()) {
-			if (Profile.ModLine(raw) is not ('+' or '-', var name) line) {
-				continue;
-			}
+		// (a name listed twice counts where the file names it first: Mod Organizer reads it so, and leaves the other out at its next write)
+		foreach (var (sign, name) in Profile.Mods(a_lines).DistinctBy(m => m.Name, Names).Where(m => m.Sign != '*').Reverse()) {
 			if (IsSeparator(name)) {
 				section = name[..^"_separator".Length];
 			} else {
-				pane.Add(new PaneMod(name, line.Sign == '+', section));
+				pane.Add(new PaneMod(name, sign == '+', section));
 			}
 		}
 		return pane;
@@ -151,7 +149,7 @@ public static class Mo2Changes
 	// one profile's pane before and now -> (mod, what changed)
 	public static List<(string Mod, string What)> Compare(IReadOnlyList<PaneMod> a_before, IReadOnlyList<PaneMod> a_now)
 	{
-		// a name MO2 lists twice counts once, where it first stands
+		// (a look kept by an older version can name a mod twice: once is enough)
 		static (List<PaneMod> List, Dictionary<string, PaneMod> ByName) Once(IReadOnlyList<PaneMod> a_pane)
 		{
 			var byName = new Dictionary<string, PaneMod>(Names);

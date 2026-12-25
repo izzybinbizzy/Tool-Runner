@@ -23,6 +23,11 @@ public static partial class Program
 	// <Data folder> <plugin it makes>
 	static int LiveTool(string[] a_args)
 	{
+		if (a_args[0].StartsWith('-')) {
+			File.WriteAllText(LiveTold, string.Join("|", a_args));
+			Thread.Sleep(3000);
+			return 0;
+		}
 		var data = a_args[0];
 		var seen = string.Join("\r\n", Directory.GetFiles(data, "*.es?").Select(Path.GetFileName).Order(StringComparer.OrdinalIgnoreCase));
 		Thread.Sleep(3000);
@@ -30,6 +35,9 @@ public static partial class Program
 		FakeMo2.Plugin(Path.Combine(data, a_args[1]), false, "Skyrim.esm");
 		return 0;
 	}
+
+	// what a tool was told whose arguments begin like options of Mod Organizer's own
+	static string LiveTold => Path.Combine(Path.GetTempPath(), "tool runner live told.txt");
 
 	// A patcher as Synthesis starts one that is a program of its own ("run-patcher --SourcePath ... --OutputPath ..."): it hands on
 	// the plugin it was given, and writes down what it was asked and which plugins it sees in Data
@@ -320,6 +328,15 @@ public static partial class Program
 				}
 				Console.WriteLine($"a broken program, after {clock.Elapsed.TotalSeconds:0} s: {said}");
 				control.Close(TimeSpan.FromSeconds(90));
+				// a tool, its own name too, with arguments that read like options of Mod Organizer's
+				File.WriteAllText(iniFile, ToolFinder.WithExecutable(was, "- Told", Path.Combine(tools, "LiveNetTool.exe"), ""));
+				File.Delete(LiveTold);
+				control = new Mo2Control(Mo2Instance.Load(exePath, instance), "Live", RunLog.Null);
+				using (var tool = control.RunExecutable("- Told", "LiveNetTool.exe", "-p:x \"-profile other\" -i --logs --help", default, TimeSpan.FromMinutes(2))) {
+					tool.WaitForExit(60_000);
+				}
+				control.Close(TimeSpan.FromSeconds(90));
+				Equal("-p:x|-profile other|-i|--logs|--help", File.Exists(LiveTold) ? File.ReadAllText(LiveTold) : "(nothing)", "arguments that read like Mod Organizer's own reach the tool");
 				Check(said.Contains("cannot start the program", StringComparison.Ordinal), "a program that cannot be started is told as that");
 				Check(!said.Contains("System", StringComparison.Ordinal) && said.Contains("Broken.exe is not compatible with", StringComparison.Ordinal), "in words that can be read");
 			} finally {

@@ -154,7 +154,17 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	}
 
 	// a global instance named on every command line (else MO2 opens the instance it used last)
-	string Instance => Mo2.GlobalName is { } n ? " -i " + Told(n) : "";
+	string Instance => Mo2.GlobalName is { } n ? " " + Option("instance", n) : "";
+
+	// An option and its value as one piece. Mod Organizer reads its line twice (its source: CommandLine::process), the first time
+	// for its own options anywhere in it: with the value a piece of its own, a tool's argument that begins like one of them
+	// ("-p:", "-i", "--logs") was taken for it, and so was an instance's name that begins with a dash. It ended there with a word
+	// to nobody, and the run waited minutes for the tool
+	public static string Option(string a_name, string a_value) => Told($"--{a_name}={a_value}");
+
+	// its line to run a_what: the title of an entry of its list, or a program's path
+	string RunLine(string a_what, bool a_byPath, string? a_args) => $"{Quote(Mo2.Exe)}{Instance} {Option("profile", ProfileName)} run {(a_byPath ? "" : "-e ")}" +
+		(a_what.StartsWith('-') ? Option("NAME", a_what) : Told(a_what)) + (string.IsNullOrEmpty(a_args) ? "" : " " + Option("arguments", a_args));
 
 	// The instance Mod Organizer opens when nobody names one: one entry of this Windows user for every copy of it on the PC
 	// ("" = the portable one beside the program, where there is one). The offline tests answer for it
@@ -825,7 +835,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				var askedAt = Asking();
 				_mo2LaunchedAt = Environment.TickCount64;
 				try {
-					_lastStarted = Launch($"{Quote(Mo2.Exe)}{Instance} -p {Told(ProfileName)}", Path.GetDirectoryName(Mo2.Exe)!);
+					_lastStarted = Launch($"{Quote(Mo2.Exe)}{Instance} {Option("profile", ProfileName)}", Path.GetDirectoryName(Mo2.Exe)!);
 				} catch (StartUnansweredException e) {
 					// Mod Organizer may come up all the same: the start's own answer is waited for before Mod Organizer counts as
 					// closed (LateStartsSettled)
@@ -1015,6 +1025,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			}
 		}
 	}
+
+	// the player's other Mod Organizers: what one of these starts is no tool of this run's
+	HashSet<int> NotAsked() => [.. TheirMo2().Where(p => _askedOf is not { } asked || asked.Pid != p || asked.At != Procs.StartTime(p))];
 
 	public bool AllowCloseTheirs { get; set; }
 
@@ -1745,7 +1758,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		_log.Detail($"running {a_title} through Mod Organizer{(string.IsNullOrEmpty(a_args) ? "" : " with " + a_args)}");
 		MakeStartFolder(a_byPath ? Path.GetDirectoryName(a_title) : Mo2.Executable(a_title) is { } entry ?
 			string.IsNullOrWhiteSpace(entry.WorkingDirectory) ? Path.GetDirectoryName(entry.Binary) : entry.WorkingDirectory : null);
-		var cmd = $"{Quote(Mo2.Exe)}{Instance} -p {Told(ProfileName)} run {(a_byPath ? "" : "-e ")}{Told(a_title)}" + (string.IsNullOrEmpty(a_args) ? "" : $" -a {Told(a_args)}");
+		var cmd = RunLine(a_title, a_byPath, a_args);
 		var logAt = LogLength();
 		var vfsAt = VfsLogs();
 		var asked = DateTime.Now;
@@ -1761,12 +1774,15 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		var held = new Dictionary<int, (Process Process, bool Ours)>();
 		var glanced = new HashSet<int>();
 		// Mod Organizer's own process, known from before the request: one that crashes right after it has started the tool is
-		// still the one that started it
-		var askedOf = Pids().ToHashSet();
+		// still the one that started it. (Another one the player opened beside it is none: whom the request went to is known
+		// at the first look)
+		var open = Pids().ToHashSet();
+		HashSet<int>? askedOf = null;
 		long? endedAt = null, madeAt = null;
 		bool Look()
 		{
 			var came = false;
+			askedOf ??= [.. open.Except(NotAsked())];
 			foreach (var (id, parent) in Procs.Of(a_image).Where(p => !old.Contains(p.Pid) && glanced.Add(p.Pid))) {
 				try {
 					var p = Process.GetProcessById(id);
@@ -1776,7 +1792,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 						p.Dispose();
 						throw;
 					}
-					var ours = askedOf.Contains(parent) || Pids().Contains(parent) || held.TryGetValue(parent, out var by) && by.Ours || IsMo2s(id);
+					var ours = askedOf.Contains(parent) || held.TryGetValue(parent, out var by) && by.Ours || IsMo2s(id);
 					held[id] = (p, ours);
 					if (ours) {
 						Ours(id);
@@ -2074,7 +2090,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			if (Started.Owned().Contains(a_pid)) {
 				return true;
 			}
-			others = [.. TheirMo2().Where(p => _askedOf is not { } asked || asked.Pid != p || asked.At != Procs.StartTime(p))];
+			others = NotAsked();
 			a_blind |= Procs.LookFailed;
 		}
 		var parents = new Dictionary<int, int>();
@@ -2347,7 +2363,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		Start(a_ct);
 		_log.Detail($"starting the game through Mod Organizer ({a_title})");
 		var startLimit = TimeSpan.FromMinutes(5);
-		var pid = LaunchTool($"{Quote(Mo2.Exe)}{Instance} -p {Told(ProfileName)} run -e {Told(a_title)}", a_gamePid, startLimit, a_ct) ??
+		var pid = LaunchTool(RunLine(a_title, false, null), a_gamePid, startLimit, a_ct) ??
 			throw new StepFailedException($"the game did not start within {startLimit.TotalMinutes:0} minutes - is MO2's executable \"{a_title}\" right?");
 		// the run's own game: the only one it may close (a game the player starts is never touched)
 		Started.Add(pid);
@@ -2435,8 +2451,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		var old = Procs.Pids(a_image).ToHashSet();
 		var shell = Path.GetFileName(a_program);
 		var shells = Procs.Pids(shell).ToHashSet();
-		var cmd = $"{Quote(Mo2.Exe)}{Instance} -p {Told(ProfileName)} run {Told(a_program)} -a {Told(a_args)}";
-		var pid = LaunchTool(cmd, () => {
+		var pid = LaunchTool(RunLine(a_program, true, a_args), () => {
 			HoldShell(shell, a_args, shells);
 			return FreshPid(a_image, old, IsMo2s);
 		}, TimeSpan.FromMinutes(1), a_ct, null, a_image);

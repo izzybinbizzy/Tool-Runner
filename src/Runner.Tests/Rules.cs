@@ -1059,6 +1059,27 @@ public static partial class Program
 	static string FindTrashed(string a_name) =>
 		Wine.Sh("f=$(find \"${XDG_DATA_HOME:-$HOME/.local/share}/Trash/info\" \"/dev/shm/.Trash-$(id -u)/info\" -name '*" + a_name[^8..] + ".trashinfo' 2>/dev/null | head -n 1); [ -n \"$f\" ] && cat \"$f\" && rm -f \"$f\"; true");
 
+	// Mod Organizer looks for its own options anywhere in its line (its parser, tried with the real one): a tool's argument, an
+	// instance or a tool's title that begins like one stands in one piece with the option it belongs to
+	static void T_AToolsArgumentIsNeverMo2sOwnOption()
+	{
+		using var f = new FakeMo2();
+		var said = new List<string>();
+		Mo2Control C(string a_instance) => new(Mo2Instance.Load(f.Exe, a_instance), "- Main", RunLog.Null) { RunningProbe = () => said.Count > 0, TheirsProbe = () => [], ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
+			Launch = (cmd, _) => {
+				said.Add(cmd);
+				return cmd.Contains(" run ", StringComparison.Ordinal) ? throw new InvalidOperationException("enough") : 1;
+			} };
+		string[] Asked(string a_title, string? a_args)
+		{
+			said.Clear();
+			FastReady(() => Thrown<InvalidOperationException>(() => C(f.Instance).RunExecutable(a_title, "no such tool.exe", a_args, default), "asked"));
+			return Argv(said[^1])[1..];
+		}
+		Equal("--profile=- Main|run|-e|xLODGen|--arguments=-p:\"C:\\a b\\plugins.txt\" -i --logs", string.Join('|', Asked("xLODGen", "-p:\"C:\\a b\\plugins.txt\" -i --logs")), "the line");
+		Equal("--profile=- Main|run|-e|--NAME=- Tool", string.Join('|', Asked("- Tool", null)), "a title with a dash in front");
+	}
+
 	// A folder whose name ends in "backup" is a backup copy to Mod Organizer, never a mod: no output is named so, and one that is
 	// is refused before a run builds into it
 	static void T_AnOutputIsNeverNamedLikeABackup()
@@ -2035,7 +2056,7 @@ public static partial class Program
 			return 1;
 		} };
 		FastReady(() => c.Start(default));
-		Check(said.Count == 1 && said[0].EndsWith(" -p " + Mo2Control.Told("Профиль"), StringComparison.Ordinal) && said[0].Contains(f.Exe, StringComparison.Ordinal), "its own path, which Windows reads, stays as it is: " + said[0]);
+		Check(said.Count == 1 && said[0].EndsWith(" " + Mo2Control.Option("profile", "Профиль"), StringComparison.Ordinal) && said[0].Contains(f.Exe, StringComparison.Ordinal), "its own path, which Windows reads, stays as it is: " + said[0]);
 	}
 
 	// what Mod Organizer's helper for programs inside a mod cannot read is refused before a run, not found out in it
