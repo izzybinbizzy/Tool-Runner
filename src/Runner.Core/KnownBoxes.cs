@@ -40,7 +40,7 @@ public static class KnownBoxes
 	public static BoxVerdict Judge(BoxSeen a_b, bool a_closeUnknown = false)
 	{
 		if (FasterArchives.IsTool(a_b.Image)) {
-			return new(BoxMove.Leave, null, FasterArchives.Asks);
+			return new(BoxMove.Leave, null, Asks.Repack);
 		}
 		// Not the run's own game's: only named. That is a tool's or Mod Organizer's own box - and every box of a Skyrim the
 		// player started under the run's Mod Organizer, the directory cache's question too: their game is never answered for them

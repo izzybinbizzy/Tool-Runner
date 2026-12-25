@@ -906,7 +906,7 @@ public static partial class Program
 			Equal(2, pressed.Count, "a tool's own box and Faster Archives' window are never pressed");
 			Equal(null, w.Blocked, "nor a reason to stop: the step that runs the tool, and the player, answer those");
 			Equal(0, ended, "no game is ended over them");
-			Check(shown[^1].Contains("DynDOLODx64.exe", StringComparison.Ordinal) && shown[^1].Contains(FasterArchives.Asks, StringComparison.Ordinal), "both are said in the window: " + shown[^1]);
+			Check(shown[^1].Contains("DynDOLODx64.exe", StringComparison.Ordinal) && shown[^1].Contains(Asks.Repack, StringComparison.Ordinal), "both are said in the window: " + shown[^1]);
 			open.Clear();
 			w.LookOnce(t0.AddMinutes(31));
 			Equal("", shown[^1], "and no longer once they closed");
@@ -1293,7 +1293,7 @@ public static partial class Program
 		Check(FasterArchives.Offered([], since, ctx.Control.Started), "its own program runs since this game start: the game was closed for its offer");
 		FasterArchives.Wait(ctx, "shaders", new StepSettings([]), 1, since);
 		Check(p.HasExited, "the wait ends when its window has closed");
-		Check(said.Count == 2 && said[0] == FasterArchives.Asks && said[1] == "", "the window says the run waits for the player, then no longer: " + string.Join(" | ", said));
+		Check(said.Count == 2 && said[0] == Asks.Repack && said[1] == "", "the window says the run waits for the player, then no longer: " + string.Join(" | ", said));
 		Check(!FasterArchives.Offered([], DateTime.Now.AddSeconds(5), ctx.Control.Started), "an old window says nothing about a later start");
 		Throws<StepFailedException>(() => FasterArchives.Wait(ctx, "shaders", new StepSettings([]), 4, since), "an offer more often than the step allows stops it, in words");
 
@@ -2231,13 +2231,37 @@ public static partial class Program
 		Equal(mon.AddMinutes(3), died.To, "the open step ends where the dead run's record stopped");
 	}
 
-	// a patcher's CPU counts per child process - one that ends never makes it fall, a new one counts whole
-	static void T_ChildCpuGain()
+	// What a tool uses counts per process: one that ends never makes it fall, a new one counts whole. Its own window's drawing is no
+	// work, a large file read or written is
+	static void T_WhatAToolUsesIsItsWork()
 	{
-		var before = new Dictionary<int, TimeSpan> { [1] = TimeSpan.FromSeconds(5), [2] = TimeSpan.FromSeconds(9) };
-		var now = new Dictionary<int, TimeSpan> { [1] = TimeSpan.FromSeconds(5.1), [3] = TimeSpan.FromSeconds(2) };
-		Equal(TimeSpan.FromSeconds(2.1), Procs.CpuGain(before, now), "child 2 ended (not a loss), child 3 is new (whole), child 1 +0.1 s");
-		Equal(TimeSpan.Zero, Procs.CpuGain(now, now), "nothing used: no gain");
+		static Procs.Used Of(double a_seconds, long a_mb = 0) => new(TimeSpan.FromSeconds(a_seconds), a_mb << 20);
+		var before = new Dictionary<int, Procs.Used> { [1] = Of(5), [2] = Of(9, 50) };
+		Check(!Procs.Worked(before, new Dictionary<int, Procs.Used> { [1] = Of(5.1) }), "2 ended, 1 used a tenth of a second: nothing to speak of");
+		Check(Procs.Worked(before, new Dictionary<int, Procs.Used> { [1] = Of(5.1), [3] = Of(2) }), "3 is new, and worked");
+		Check(!Procs.Worked(before, new Dictionary<int, Procs.Used> { [1] = Of(8), [2] = Of(9, 50) }, 1), "the window of 1 only drew itself");
+		Check(Procs.Worked(before, new Dictionary<int, Procs.Used> { [1] = Of(5, 40), [2] = Of(9, 50) }, 1), "it wrote 40 MB meanwhile");
+		// a program that reads all the time and hardly uses the processor, as one on a slow disk
+		var big = Path.Combine(Path.GetTempPath(), "Tool Runner tests", "read " + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(Path.GetDirectoryName(big)!);
+		File.WriteAllBytes(big, new byte[4 << 20]);
+		try {
+			using var reads = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /c \"ping -n 2 127.0.0.1 >nul & copy /b /y \"{big}\" \"{big} 2\" >nul & ping -n 30 127.0.0.1 >nul\"") { UseShellExecute = false, CreateNoWindow = true })!;
+			try {
+				var was = Procs.TreeUsed(reads.Id);
+				Soon(() => File.Exists(big + " 2") && new FileInfo(big + " 2").Length == 4 << 20 && Procs.TreeUsed(reads.Id) is var now && Procs.Worked(was, now, reads.Id) ? "" : null, "its copy counts");
+				Thread.Sleep(500);
+				was = Procs.TreeUsed(reads.Id);
+				Thread.Sleep(1500);
+				Check(!Procs.Worked(was, Procs.TreeUsed(reads.Id)), "and while it only waits it does nothing");
+			} finally {
+				Procs.KillWhole(reads);
+				reads.WaitForExit();
+			}
+		} finally {
+			File.Delete(big);
+			File.Delete(big + " 2");
+		}
 	}
 
 	// a form id read either way, a setup read from bytes, a task's own setup file
@@ -6337,13 +6361,27 @@ public static partial class Program
 		Equal("A | Ag\U0001F600\a", string.Join(" | ", fixture.Keys), "only the real calls, their escapes read as the compiler reads them (an escaped character in a call too)");
 		Equal("One | Three | Two", string.Join(" | ", SourceWindowWords("\t_vm.Say(\"One\", \"bad\");\n\tSay(late ? \"Two\" : \"Three\", \"\");\n\tA11y.Say(w, \"no\");\n\tSay(why, \"bad\");\n", "Fixture.cs").Keys), "and what the message line says");
 		Throws<Exception>(() => SourceWindowWords("\tSay(\"Not read: \" + e.Message, \"bad\");\n", "Fixture.cs"), "one put together of parts is found");
+		Throws<Exception>(() => SourceWindowWords("\tSay($\"Not read: {why}\", \"bad\");\n", "Fixture.cs"), "and one with its values in it already");
 		var keys = new SortedDictionary<string, string>(StringComparer.Ordinal);
+		Equal("Fixture.cs:1 | Fixture.cs:2", string.Join(" | ", SourceSetInEnglish("\terrors.Text = \"Not saved: \" + e.Message;\n\tnote.ToolTip = $\"{a} did not open\";\n\terrors.Text = WindowWords.Format(\"Not saved: {0}\", \"x\");\n" +
+			"\ta.Text = \"\";\n\tw.Content = new Border { Background = Brushes2.Get(\"Panel\") };\n\tt.Text = at.ToString(\"HH:mm ddd\") + \" - \" + Named;\n", "Fixture.cs")), "a text set in English is found");
+		var english = new List<string>();
 		foreach (var file in Directory.GetFiles(app, "*.cs")) {
 			foreach (var (key, where) in SourceWindowWords(File.ReadAllText(file), Path.GetFileName(file))) {
 				keys.TryAdd(key, where);
 			}
+			english.AddRange(SourceSetInEnglish(File.ReadAllText(file), Path.GetFileName(file)));
 		}
+		Check(english.Count == 0, "a text set once the window stands goes through WindowWords: " + string.Join(" | ", english));
+		keys.TryAdd(DataRemoval.RunGoing, "DataRemoval.cs");
+		keys.TryAdd(DataRemoval.RunUnfinished, "DataRemoval.cs");
 		Check(keys.Count > 250, "the texts were found in the source: " + keys.Count);
+		// what a run that ended is summed up with, and what a run asks of the player, are made in the engine
+		var summary = SourceWindowWords(File.ReadAllText(Path.Combine(Path.GetDirectoryName(app)!, "Runner.Core", "RunSummary.cs")), "RunSummary.cs");
+		Check(summary.Count > 30 && summary.ContainsKey("Finished in {0}") && summary.ContainsKey("{0} - on in Mod Organizer"), "the summary's texts: " + string.Join(" | ", summary.Keys));
+		foreach (var (key, where) in summary.Concat(Asks.Forms.Select(f => KeyValuePair.Create(f, "Asks.cs")))) {
+			keys.TryAdd(key, where);
+		}
 		foreach (var language in ToolRunner.App.WindowWords.Shipped()) {
 			var words = ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText(language)!, out _)!;
 			var missing = keys.Where(k => !words.ContainsKey(k.Key)).Select(k => $"\"{k.Key}\" ({k.Value})").ToList();
@@ -6359,13 +6397,16 @@ public static partial class Program
 		var comment = SourceCommentMask(a_code);
 		// (in its own file the calls stand without the class's name: the ones its properties make, never a method's own first line)
 		var own = a_name == "WindowWords.cs";
-		foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(a_code, own ? @"(?<![A-Za-z_.])(Word|Format)\(" : @"WindowWords\.(Word|Format|F)\(|(?<=vm\.|a_w\.|[ \t])(Say)\((?=""|[A-Za-z_.]+ \? "")")) {
+		foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(a_code, own ? @"(?<![A-Za-z_.])(Word|Format)\(" : a_name == "RunSummary.cs" ? @"(?<![A-Za-z_.])(Say)\((?=\$"")" : @"WindowWords\.(Word|Format|F)\(|(?<=vm\.|a_w\.|[ \t])(Say)\((?=\$?""|[A-Za-z_.]+ \? "")")) {
 			if (comment[m.Index] || own && a_code[Math.Max(0, m.Index - 30)..m.Index].TrimEnd().EndsWith("string", StringComparison.Ordinal)) {
 				continue;
 			}
 			var start = m.Index + m.Length;
 			var where = $"{a_name}:{a_code.AsSpan(0, start).Count('\n') + 1}";
-			if (m.Groups[2].Success) {
+			if (a_name == "RunSummary.cs") {
+				keys.TryAdd(SourceInterpolated(a_code, start).Format, where);
+			} else if (m.Groups[2].Success) {
+				Check(a_code[start] != '$', $"{where}: a text with values in it goes through WindowWords.F or Format before it is said");
 				// (what is said is put into the language as a whole text: one put together of parts would stay English)
 				var end = SourceSkip(a_code, start, ",)");
 				Check(!System.Text.RegularExpressions.Regex.IsMatch(a_code[start..end], @"""\s*\+|\+\s*"""), $"{where}: a text with values in it goes through WindowWords.F or Format before it is said");
@@ -6387,6 +6428,23 @@ public static partial class Program
 			}
 		}
 		return keys;
+	}
+
+	// Where a C# file sets a control's words (errors.Text = "...") without the window's language: the walk that translates a window
+	// is past by then, so such a text stays English whatever language is picked. (A control made with its words is reached by the walk)
+	static List<string> SourceSetInEnglish(string a_code, string a_name)
+	{
+		var found = new List<string>();
+		foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(a_code, @"(?m)^[ \t]*[\w.]+\.(Text|ToolTip|Title|Content) = (?!new )")) {
+			var said = a_code[(m.Index + m.Length)..SourceSkip(a_code, m.Index + m.Length, ";")];
+			while (System.Text.RegularExpressions.Regex.Match(said, @"(WindowWords\.\w+|ToString|Brushes2\.Get|FindResource)\(") is { Success: true } call) {
+				said = said.Remove(call.Index, SourceSkip(said, call.Index + call.Length, ")") + 1 - call.Index);
+			}
+			if (System.Text.RegularExpressions.Regex.IsMatch(said, @"""[^""\n]*[A-Za-z]{3}")) {
+				found.Add($"{a_name}:{a_code.AsSpan(0, m.Index).Count('\n') + 1}");
+			}
+		}
+		return found;
 	}
 
 	// Which characters of a C# file stand inside a comment (// to the line's end, /* to */). Strings and characters are
@@ -6800,6 +6858,7 @@ public static partial class Program
 				ToolRunner.App.WindowWords.Use(new Dictionary<string, string> {
 					["Restore"] = "Wiederherstellen", ["Puts it back"] = "Stellt es wieder her", ["Restore the run"] = "Den Lauf wiederherstellen", ["Double-click"] = "Doppelklick",
 				});
+				Equal("Den Lauf wiederherstellen. Stellt es wieder her", ToolRunner.App.Ask.Spoken("Restore the run", "Puts it back"), "a question box, its title and its text");
 				var button = new System.Windows.Controls.Button { Content = "Restore" };
 				System.Windows.Automation.AutomationProperties.SetName(button, "Restore the run");
 				System.Windows.Automation.AutomationProperties.SetHelpText(button, "Puts it back");
@@ -6853,6 +6912,46 @@ public static partial class Program
 			Check(ToolRunner.App.WindowWords.F($"not in the file: {tool}") == "not in the file: DynDOLOD", "a text the language lacks stays English");
 		} finally {
 			ToolRunner.App.WindowWords.Use(new Dictionary<string, string>());
+		}
+	}
+
+	// What a run asks of the player and what it is summed up with are in the window's language, line by line; what a step itself
+	// said (why it stopped) stays as the log has it, and so do the log's own lines
+	static void T_WhatARunAsksAndHowItEndedAreInTheWindowsLanguage()
+	{
+		foreach (var form in Asks.Forms) {
+			var line = Asks.Of(form, "SkyrimSE.exe (1), \"A\"");
+			Check(Asks.FormOf(line) is { } f && f.Form == form && Asks.Of(f.Form, [.. f.Values]) == line, "found again by its words: " + line);
+		}
+		Check(Asks.FormOf("the game CRASHED while it compiled the shaders.") == null, "the run's own words are no such line");
+		var asked = Asks.Lines(Asks.Of(Asks.LoadNewestOf, "Lydia"), null, "the game CRASHED.", Asks.QuitAndDone);
+		Equal(asked, ToolRunner.App.WindowWords.Asked(asked), "with no language in use it reads as written");
+		var j = new Journal {
+			State = RunState.Failed, Started = DateTime.Now.AddMinutes(-65), Ended = DateTime.Now, SetupName = "One", BackupDir = @"D:\Backups\one",
+			Steps = [new StepRecord { Key = "pgpatcher", Name = "PGPatcher", State = StepState.Done }, new StepRecord { Key = "dyndolod", Name = "DynDOLOD", State = StepState.Failed, Note = "Out of memory" },
+				new StepRecord { Key = "pandora", Name = "Pandora", State = StepState.Pending }],
+		};
+		j.Built.Add("Output A");
+		j.Retire.Add("Old mod");
+		var english = RunSummary.Of(j).Lines();
+		foreach (var language in ToolRunner.App.WindowWords.Shipped()) {
+			try {
+				ToolRunner.App.WindowWords.Use(ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText(language)!, out _)!);
+				var lines = ToolRunner.App.WindowWords.Asked(asked).Split('\n');
+				Check(lines.Length == 3 && lines[0].Contains("Lydia", StringComparison.Ordinal) && lines[0] != asked.Split('\n')[0] && lines[1] == "the game CRASHED." && lines[2] != Asks.QuitAndDone,
+					$"{language}: what the run asks: {string.Join(" | ", lines)}");
+				var said = RunSummary.Of(j, ToolRunner.App.WindowWords.F, ToolRunner.App.MainViewModel.Took);
+				Check(!english.Contains(said.Title) && said.Rows.Count == english.Count - 1, $"{language}: {said.Title}");
+				foreach (var (row, was) in said.Rows.Zip(RunSummary.Of(j).Rows)) {
+					// ("Note" is the same word in some of them)
+					Check(row.Label != was.Label || was.Label == "Note", $"{language}: the row \"{was.Label}\" is still English");
+					Check(was.Label is "Why" or "What to do" || row.Text != was.Text, $"{language}: \"{was.Text}\" is still English");
+				}
+				Equal("DynDOLOD: Out of memory", said.Rows[1].Text, language + ": the tool's own words");
+				Equal(string.Join("\n", english), string.Join("\n", RunSummary.Of(j).Lines()), language + ": the log's lines stay as they are");
+			} finally {
+				ToolRunner.App.WindowWords.Use(new Dictionary<string, string>());
+			}
 		}
 	}
 
@@ -11066,13 +11165,16 @@ public static partial class Program
 		j.Save();
 		File.WriteAllText(Path.Combine(folder, "log.txt"), $"21:00:00  started from C:\\Users\\{me}\\Desktop on {Environment.MachineName}\n");
 		File.WriteAllText(Path.Combine(folder, RunLog.SimpleName), "21:00  1/1 Pandora started\n");
+		File.WriteAllText(Path.Combine(folder, "TreeLODGen" + BugReport.ToolOutput), "no tree found\n");
+		File.WriteAllText(Path.Combine(folder, "AnvilLOD report.json"), "{}");
 		var zip = BugReport.Make(f.Data, Journal.Load(folder), Path.Combine(f.Root, "reports"), "1.0");
 		Check(File.Exists(zip) && !File.Exists(zip + ".tmp"), "the zip is there, no half file beside it");
 		using var z = System.IO.Compression.ZipFile.OpenRead(zip);
 		var got = z.Entries.Select(e => e.FullName).ToList();
-		foreach (var want in new[] { "about.txt", "run/log.txt", "run/" + RunLog.SimpleName, "run/journal.json", "setup.json" }) {
+		foreach (var want in new[] { "about.txt", "run/log.txt", "run/" + RunLog.SimpleName, "run/journal.json", "run/TreeLODGen output.txt", "setup.json" }) {
 			Check(got.Contains(want), $"{want} in the zip: {string.Join(", ", got)}");
 		}
+		Equal(6, got.Count, "and nothing else: " + string.Join(", ", got));
 		foreach (var e in z.Entries) {
 			using var r = new StreamReader(e.Open());
 			var text = r.ReadToEnd();
@@ -18464,7 +18566,7 @@ public static partial class Program
 			}),
 			("run records", 1, () => _ = cache.Read()),
 			("process tree CPU", 1, () => {
-				_ = Procs.TreeCpu(me);
+				_ = Procs.TreeUsed(me);
 				_ = Procs.StartTime(me);
 				_ = Journal.IsRunner(me);
 			}),

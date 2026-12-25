@@ -1091,7 +1091,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			$"Close it when done with it and the run goes on by itself (it waits up to {UserWait.TotalMinutes:0} minutes; Stop ends the run safely)");
 		// the simple log (the window's default view) says it too - the wait can be long
 		_log.Simple($"Waiting: close the Mod Organizer opened meanwhile and the run goes on (up to {UserWait.TotalMinutes:0} minutes).", Level.Error);
-		WaitingForPlayer?.Invoke("close the Mod Organizer opened meanwhile and the run goes on by itself");
+		WaitingForPlayer?.Invoke(Asks.CloseTheirs);
 		try {
 			var w = AwakeClock.Begin();
 			while (TheirMo2().Count > 0) {
@@ -1496,9 +1496,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 					_log.Warn(said);
 					_log.Simple("Note: " + said, Level.Warn);
 					shownBy?.Invoke("");
-					var theirs = why.StartsWith(GameRuns, StringComparison.Ordinal) || why.StartsWith(TheirsRuns, StringComparison.Ordinal);
-					shownBy = theirs ? WaitingForPlayer : NowDoing;
-					shownBy?.Invoke(theirs ? $"{why} - close it, and the run goes on by itself" : said);
+					var ask = why.StartsWith(GameRuns, StringComparison.Ordinal) ? Asks.CloseGame : why.StartsWith(TheirsRuns, StringComparison.Ordinal) ? Asks.CloseProgram : null;
+					shownBy = ask != null ? WaitingForPlayer : NowDoing;
+					// (what runs stands in the brackets at the end)
+					shownBy?.Invoke(ask != null ? Asks.Of(ask, why[(why.IndexOf('(', StringComparison.Ordinal) + 1)..^1]) : said);
 					told = why;
 				}
 				Waits.Pause(TimeSpan.FromSeconds(5), a_ct);

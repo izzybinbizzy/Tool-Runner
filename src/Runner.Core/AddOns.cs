@@ -429,11 +429,11 @@ public sealed class AddOnStep(string a_key) : IStep
 	}
 
 	// what the program printed, kept in the run's folder (a copy that cannot be made never fails the step: the log says so)
-	static void KeepOutput(RunContext a_ctx, string a_said, string a_name)
+	public static void KeepOutput(RunContext a_ctx, string a_said, string a_name)
 	{
 		try {
 			if (File.Exists(a_said)) {
-				Files.Copy(a_said, Path.Combine(a_ctx.Journal.Folder, a_name + " output.txt"), true);
+				Files.Copy(a_said, Path.Combine(a_ctx.Journal.Folder, a_name + BugReport.ToolOutput), true);
 			}
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			a_ctx.Log.Detail($"what {a_name} printed could not be kept with the run: {e.Message}");

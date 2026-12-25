@@ -122,8 +122,8 @@ public static class SettingsPanel
 	// Saved all the same, they were written over the picked setup's own.
 	public static string? NotThisSetup(string a_openedFor, string a_openedName, Setup? a_picked) =>
 		MainViewModel.StillShown(a_openedFor, a_picked?.File) ? null
-			: $"Not saved: these are the settings of \"{a_openedName}\", and {(a_picked == null ? "no setup" : $"\"{a_picked.Name}\"")} is picked in the main window now. " +
-			  $"Pick \"{a_openedName}\" again to save them (what was typed stays here), or press Undo changes to see the picked setup's.";
+			: a_picked == null ? WindowWords.Format("Not saved: these are the settings of \"{0}\", and no setup is picked in the main window now. Pick \"{0}\" again to save them (what was typed stays here).", a_openedName)
+			: WindowWords.Format("Not saved: these are the settings of \"{0}\", and \"{1}\" is picked in the main window now. Pick \"{0}\" again to save them (what was typed stays here), or press Undo changes to see the picked setup's.", a_openedName, a_picked.Name);
 
 	const string StepsOwn = "set by the step";
 
@@ -1152,7 +1152,7 @@ public static class SettingsPanel
 				return;
 			}
 			if (inUse) {
-				errors.Text = "Not saved: a run is using this setup right now - save when it is done (what was typed stays here).";
+				errors.Text = WindowWords.Word("Not saved: a run is using this setup right now - save when it is done (what was typed stays here).");
 				return;
 			}
 			// (another setup picked while the runs were read)
@@ -1161,18 +1161,18 @@ public static class SettingsPanel
 				return;
 			}
 			if (a_vm.Saving) {
-				errors.Text = "Not saved yet: the change before this one is still being saved - press Save again in a moment (what was typed stays here).";
+				errors.Text = WindowWords.Word("Not saved yet: the change before this one is still being saved - press Save again in a moment (what was typed stays here).");
 				return;
 			}
 			var problems = apply.Concat(stepApply).Select(f => f()).OfType<string>().ToList();
 			if (problems.Count > 0) {
-				errors.Text = "Not saved:\n" + string.Join("\n", problems);
+				errors.Text = WindowWords.Format("Not saved: {0}", "\n" + string.Join("\n", problems));
 				return;
 			}
 			var trial = Setup.FromJson(Setup.MergeEdits(opened, work, a_vm.Setup!.Root), a_vm.Setup!.File);
 			var p = trial.Problems();
 			if (p.Count > 0) {
-				errors.Text = "Not saved: " + string.Join("; ", p);
+				errors.Text = WindowWords.Format("Not saved: {0}", string.Join("; ", p));
 				return;
 			}
 			// the player reads what the save writes over before it does
@@ -1229,7 +1229,7 @@ public static class SettingsPanel
 				// is lost), marked as not saved - closing them asks first - and say why in the settings themselves
 				if (!saved && MainViewModel.StillShown(openedFor, s_openedFor) && s_errors is { } now) {
 					Changed();
-					now.Text = a_vm.Message + " - what these settings show is not in the setup's file yet: press Save again.";
+					now.Text = WindowWords.Format("{0} - what these settings show is not in the setup's file yet: press Save again.", a_vm.Message);
 				}
 				return;
 			}
@@ -1301,7 +1301,7 @@ public static class SettingsPanel
 					bar.Children.Remove(keep);
 					a_w.Say("Every copy of Tool Runner on this PC uses this data folder from now on.");
 				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-					errors.Text = "Not kept: " + e.Message;
+					errors.Text = WindowWords.Format("Not kept: {0}", e.Message);
 				} finally {
 					keep.IsEnabled = true;
 				}
@@ -1623,7 +1623,7 @@ public static class SettingsPanel
 	{
 		// (a Settings drawn again while the data moves has a button of its own: one move at a time, refused before anything changes)
 		if (a_vm.MovingData) {
-			a_errors.Text = "Not moved: the program's data is already being moved.";
+			a_errors.Text = WindowWords.Format("Not moved: {0}", WindowWords.Word("the program's data is already being moved"));
 			return;
 		}
 		if (HasChanges && !Ask.Show(a_w, "Settings not saved", "Settings were changed and not saved. Go on without saving them?", "Go on", "Keep editing")) {
@@ -1652,7 +1652,7 @@ public static class SettingsPanel
 			// folder lets go first, and comes back if the move is refused)
 			a_w.WatchRuns(false);
 			leftOver = await Task.Run(() => {
-				using var hold = Runner.HoldIfFree() ?? throw new InvalidOperationException("a run is going - move the data when it has ended");
+				using var hold = Runner.HoldIfFree() ?? throw new InvalidOperationException(WindowWords.Word("a run is going - move the data when it has ended"));
 				// (a setup save of any copy of the program waits for the move, and finds the data moved when it goes on)
 				using var writes = DataFolder.HoldWrites();
 				string? left = null;
@@ -1663,7 +1663,7 @@ public static class SettingsPanel
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) {
 			a_vm.MovingData = false;
 			a_w.WatchRuns(true);
-			a_errors.Text = "Not moved: " + e.Message;
+			a_errors.Text = WindowWords.Format("Not moved: {0}", e.Message);
 			return;
 		}
 		// moved: the program runs on the new folder from its next start, so nothing is written here again before it closes
@@ -1685,11 +1685,11 @@ public static class SettingsPanel
 		try {
 			plan = await Task.Run(() => DataRemoval.Make(AppPaths.Data, keepSetups));
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) {
-			a_errors.Text = "Not removed: what the program keeps could not be listed (" + e.Message + ").";
+			a_errors.Text = WindowWords.Format("Not removed: {0}", WindowWords.Format("what the program keeps could not be listed ({0})", e.Message));
 			return;
 		}
 		if (plan.Refused != null) {
-			a_errors.Text = "Not removed: " + plan.Refused + ".";
+			a_errors.Text = WindowWords.Format("Not removed: {0}", WindowWords.Word(plan.Refused));
 			return;
 		}
 		var lines = plan.Remove.Select(p => "• " + p).ToList();
@@ -1712,7 +1712,7 @@ public static class SettingsPanel
 			}));
 		} catch (InvalidOperationException e) {
 			a_w.WatchRuns(true);
-			a_errors.Text = "Not removed: " + e.Message + ".";
+			a_errors.Text = WindowWords.Format("Not removed: {0}", WindowWords.Word(e.Message));
 			return;
 		}
 		if (failed.Count > 0) {

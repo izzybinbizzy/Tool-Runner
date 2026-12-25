@@ -78,7 +78,6 @@ public static partial class FasterArchives
 	public const string IniRel = @"SKSE\Plugins\FasterArchives.ini";
 	public const string SettingName = "fasterArchives";
 
-	public const string Asks = "Faster Archives asks what to do with the archives it can repack - choose in Faster Archives' window (Cancel there puts it off); the run goes on by itself when that window has closed";
 	public const string LeftAtStop = "Faster Archives' window is left open (a repack is never cut off) - choose Cancel in it, or let it finish; Mod Organizer closes once that window has";
 	const string What = "Faster Archives closed the game to ask what to do with the archives it can repack (this is no crash)";
 	const string HowToPass = "set this setup to pass its offer over during a run (Settings > Advanced > Faster Archives' repack offer)";
@@ -270,7 +269,7 @@ public static partial class FasterArchives
 		var limit = TimeSpan.FromMinutes(a_s.Num("offer_wait_min", 30) is > 0 and var wait ? wait : 30);
 		// the band that says the run waits for the player, with no Done to press: the run goes on by itself
 		a_ctx.Activity(a_step, "Faster Archives asks for a choice in its window");
-		a_ctx.Control.WaitingForPlayer?.Invoke(Asks);
+		a_ctx.Control.WaitingForPlayer?.Invoke(Asks.Repack);
 		var quiet = AwakeClock.Begin();
 		try {
 			while (Live() is { Count: > 0 } live) {

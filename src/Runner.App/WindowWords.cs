@@ -101,6 +101,11 @@ public static class WindowWords
 	// in a language file is the text with {0}, {1} ... where the values stand - with the values as they are
 	public static string F(FormattableString a_text) => Format(a_text.Format, a_text.GetArguments());
 
+	// what a run asks of the player or tells them while it waits: each line in the language in use (one that is no such line is the
+	// run's own word, and stays as the log has it)
+	public static string Asked(string a_text) => !Translated ? a_text :
+		string.Join("\n", a_text.Split('\n').Select(l => Asks.FormOf(l) is { } f ? Format(f.Form, [.. f.Values]) : l));
+
 	// what a row of the step list says of itself: a row is made from a template, which the walk over a window does not reach
 	public static string RowLeftOut => Word("left out: a new game has no save to keep clean");
 	public static string RowUsesOld => Word("not run: its old output is used");

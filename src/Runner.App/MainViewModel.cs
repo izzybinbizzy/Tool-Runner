@@ -1351,7 +1351,7 @@ public sealed partial class MainViewModel : Observable
 		var outside = IsRunning && _run.Doing.StartsWith(Runner.WaitingPrefix, StringComparison.Ordinal);
 		var act = outside ? _run.Doing : cur?.Activity ?? (IsRunning ? _run.Doing : "");
 		WaitingInGame = !outside;
-		Waiting = act.StartsWith(Runner.WaitingPrefix, StringComparison.Ordinal) ? act[Runner.WaitingPrefix.Length..] : "";
+		Waiting = act.StartsWith(Runner.WaitingPrefix, StringComparison.Ordinal) ? WindowWords.Asked(act[Runner.WaitingPrefix.Length..]) : "";
 		// a box the run does not answer itself is said beside what the step does (the run's watch names it)
 		var box = IsRunning && _run.Box != "" ? WindowWords.Format("ON SCREEN: {0}", _run.Box) : "";
 		NowActivity = Waiting != "" ? "" : box == "" ? act : act == "" ? box : act + " - " + box;
@@ -1389,7 +1389,7 @@ public sealed partial class MainViewModel : Observable
 			_summaryOf = null;
 		} else if (!ReferenceEquals(_summaryOf, _run)) {
 			_summaryOf = _run;
-			Summary = RunSummary.Of(_run);
+			Summary = RunSummary.Of(_run, WindowWords.F, Took);
 		}
 		ShowGuide();
 		ShowClose();
@@ -2379,7 +2379,7 @@ public sealed partial class MainViewModel : Observable
 			}
 		}
 		NowTitle = cur >= 0 ? Steps[cur].Name : WindowWords.Word("Getting ready");
-		Waiting = a_waiting ? "Load the newest save, wait until the character can move, then press Done here." : "";
+		Waiting = a_waiting ? WindowWords.Asked(Asks.Lines(Asks.LoadNewest, Asks.Settle, Asks.DynDolodOff, Asks.NotePlace, Asks.Of(Asks.GoToCell, "QASmoke"), Asks.SaveThere, Asks.QuitAndDone)) : "";
 		NowActivity = a_waiting || cur < 0 ? "" : current == "xlodgen" ? "generating terrain LOD" : "painting roads into the terrain LOD";
 		ProgressKnown = !a_waiting && cur >= 0;
 		Progress = current == "xlodgen" ? Math.Min(0.97, now / 17.5) : Math.Min(0.95, now / 1.5);
@@ -2407,7 +2407,7 @@ public sealed partial class MainViewModel : Observable
 	{
 		Demo(false);
 		WaitingInGame = false;
-		Waiting = "Mod Organizer is open and in use - the run goes on by itself once it is closed.";
+		Waiting = WindowWords.Asked(Asks.CloseTheirs);
 		NowActivity = "";
 	}
 
@@ -2452,7 +2452,7 @@ public sealed partial class MainViewModel : Observable
 		Verdict = j.Verdict;
 		VerdictKind = a_failed ? "bad" : "good";
 		RetryFrom = a_failed ? "dyndolod" : "";
-		Summary = RunSummary.Of(j);
+		Summary = RunSummary.Of(j, WindowWords.F, Took);
 		Mo2Open = GameRunning = false;
 		Guide = [];
 		ShowClose();

@@ -564,7 +564,7 @@ public sealed class TreeLodGenStep : IStep
 			if (inside) {
 				RunInside(a_ctx, a_s, args, Reported);
 			} else {
-				var (code, text) = Cli.Run(a_ctx, Key, a_s.Req("exe"), args, a_s.Deadline(60), Path.Combine(a_ctx.Journal.Folder, "TreeLODGen output.txt"));
+				var (code, text) = Cli.Run(a_ctx, Key, a_s.Req("exe"), args, a_s.Deadline(60), Path.Combine(a_ctx.Journal.Folder, "TreeLODGen" + BugReport.ToolOutput));
 				if (code != 0 || !text.Contains("Done in", StringComparison.Ordinal)) {
 					throw new StepFailedException($"TreeLODGen ended with exit code {Procs.CodeWords(code)} and no \"Done\" line");
 				}
@@ -596,7 +596,7 @@ public sealed class TreeLodGenStep : IStep
 					return "";
 				}
 				var text = Files.ReadSharedText(log);
-				Files.WriteAtomic(Path.Combine(a_ctx.Journal.Folder, "TreeLODGen output.txt"), text);
+				Files.WriteAtomic(Path.Combine(a_ctx.Journal.Folder, "TreeLODGen" + BugReport.ToolOutput), text);
 				if (log == logs[0] && !stood) {
 					File.Delete(log);
 				}
@@ -1045,7 +1045,7 @@ public sealed class AnvilLodStep : IStep
 		args.AddRange(a_s.List("extra_args"));
 		using (new Toggle(a_ctx, a_s.List("enable_during"), [.. a_s.List("replaces"), .. a_s.List("disable_during")], "AnvilLOD", a_ctx.Cancel)) {
 			StepKit.ParkMod(a_ctx, Key, mod);
-			var (code, text) = Cli.Run(a_ctx, Key, a_s.Req("exe"), args, a_s.Deadline(60), Path.Combine(a_ctx.Journal.Folder, "AnvilLOD output.txt"));
+			var (code, text) = Cli.Run(a_ctx, Key, a_s.Req("exe"), args, a_s.Deadline(60), Path.Combine(a_ctx.Journal.Folder, "AnvilLOD" + BugReport.ToolOutput));
 			// (what it warns of at its end - no grass cache found, its SKSE plugin not put in - stood in that file alone)
 			foreach (var said in text.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("WARNING: ", StringComparison.Ordinal)).Distinct().Take(10)) {
 				a_ctx.Log.Warn("AnvilLOD: " + said["WARNING: ".Length..]);
@@ -1096,7 +1096,7 @@ public sealed class EasyLodStep : IStep
 	{
 		var mod = a_s.OutputMod ?? throw new StepFailedException("no output mod is set");
 		var dir = a_ctx.Mo2.ModDir(mod);
-		var printed = Path.Combine(a_ctx.Journal.Folder, "EasyLod output.txt");
+		var printed = Path.Combine(a_ctx.Journal.Folder, "EasyLod" + BugReport.ToolOutput);
 		var args = EasyLod.Arguments(a_ctx.Mo2, a_ctx.Profile, dir);
 		args.AddRange(a_s.List("extra_args"));
 		EasyLod.Outcome went;

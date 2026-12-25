@@ -225,7 +225,7 @@ public sealed class FileGuide(Journal a_journal, Func<bool> a_continued, Action 
 		a_clear();
 		var s = a_journal.Step(a_step);
 		if (s != null) {
-			s.Activity = "WAITING FOR YOU: " + a_text;
+			s.Activity = Runner.WaitingPrefix + a_text;
 			a_journal.Save();
 		}
 		while (!a_continued()) {
@@ -500,7 +500,8 @@ public static class Waits
 
 	// a_progress: for a tool driven through its window - what its window says; a change counts as work, and so does CPU its CHILD
 	// processes use (a long patcher shows nothing new for minutes), never the window process's own (a
-	// window drawing itself uses CPU while the tool does nothing - Synthesis sat 4 min on its main screen)
+	// window drawing itself uses CPU while the tool does nothing - Synthesis sat 4 min on its main screen). Large files read or
+	// written are work whoever of them does it
 	// a_clock: the step's own clock, when an earlier wait of the step counts against the same limit
 	public static void Tool(RunContext a_ctx, string a_step, Process a_proc, TimeSpan a_deadline, Func<Poll> a_poll,
 		Func<bool>? a_onIdle = null, TimeSpan? a_every = null, Func<string>? a_progress = null, AwakeClock? a_clock = null)
@@ -512,8 +513,7 @@ public static class Waits
 		var sw = a_clock ?? AwakeClock.Begin();
 		TimeSpan? goneAt = null;
 		var idleLimit = IdleForTests ?? TimeSpan.FromMinutes(Math.Max(1, a_ctx.Setup.IdleMinutes));
-		var lastCpu = TimeSpan.Zero;
-		IReadOnlyDictionary<int, TimeSpan> lastChildren = new Dictionary<int, TimeSpan>();
+		IReadOnlyDictionary<int, Procs.Used> lastUsed = new Dictionary<int, Procs.Used>();
 		var lastBusy = sw.Elapsed;
 		var lastSample = TimeSpan.FromSeconds(-10);
 		// a window's whole text is read at most every ProgressEvery: each read makes the tool walk its own window for UI Automation
@@ -554,23 +554,16 @@ public static class Waits
 					} else if (a_progress != null) {
 						seen = lastSeen;
 					}
-					if (!string.IsNullOrEmpty(seen)) {
-						if (seen != lastSeen) {
-							lastSeen = seen;
-							lastBusy = sw.Elapsed;
-						}
-						var children = Procs.ChildCpu(a_proc.Id);
-						if (Procs.CpuGain(lastChildren, children) > TimeSpan.FromMilliseconds(300)) {
-							lastBusy = sw.Elapsed;
-						}
-						lastChildren = children;
-					} else {
-						var cpu = Procs.TreeCpu(a_proc.Id);
-						if (cpu - lastCpu > TimeSpan.FromMilliseconds(300)) {
-							lastBusy = sw.Elapsed;
-						}
-						lastCpu = cpu;
+					var windowed = !string.IsNullOrEmpty(seen);
+					if (windowed && seen != lastSeen) {
+						lastSeen = seen;
+						lastBusy = sw.Elapsed;
 					}
+					var used = Procs.TreeUsed(a_proc.Id);
+					if (Procs.Worked(lastUsed, used, windowed ? a_proc.Id : 0)) {
+						lastBusy = sw.Elapsed;
+					}
+					lastUsed = used;
 					if (sw.Elapsed - lastBusy > idleLimit) {
 						if (a_onIdle?.Invoke() == true) {
 							lastBusy = sw.Elapsed;

@@ -231,7 +231,7 @@ public abstract class LauncherStep : IStep
 		try {
 			if (OwnLog is { } log && File.Exists(log) && File.GetLastWriteTimeUtc(log) >= a_since) {
 				said = Files.ReadSharedText(log);
-				Files.WriteAtomic(Path.Combine(a_ctx.Journal.Folder, name + " output.txt"), said);
+				Files.WriteAtomic(Path.Combine(a_ctx.Journal.Folder, name + BugReport.ToolOutput), said);
 			}
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			// (how it went is its exit code's to say)

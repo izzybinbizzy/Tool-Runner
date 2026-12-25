@@ -801,7 +801,7 @@ public static partial class Program
 			RunningProbe = () => true, LeftoverProbe = () => [], ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
 			AllowCloseTheirs = true,
 			Launch = (_, _) => {
-				second.StandardInput.WriteLine($"{image} -n 30 127.0.0.1 >nul");
+				second.StandardInput.WriteLine($".\\{image} -n 30 127.0.0.1 >nul");
 				return 1;
 			},
 		};
@@ -1057,7 +1057,7 @@ public static partial class Program
 			var (idled, worked) = (Procs.Cpu(waits.Id) - idle, Procs.Cpu(works.Id) - busy);
 			Check(idled < TimeSpan.FromSeconds(0.5), $"the one that waits did nothing ({idled.TotalSeconds:0.00} s)");
 			Check(worked > TimeSpan.FromSeconds(0.5), $"the one that works did ({worked.TotalSeconds:0.00} s)");
-			Check(Procs.TreeCpu(works.Id) >= worked, "and so it is for a program with all it started");
+			Check(Procs.TreeUsed(works.Id)[works.Id].Cpu >= worked, "and so it is for a program with all it started");
 		} finally {
 			waits.Kill();
 			works.Kill();
@@ -1989,7 +1989,7 @@ public static partial class Program
 				var simple = File.ReadAllText(Path.Combine(folder, RunLog.SimpleName));
 				Check(simple.Contains(theirs ? "SSEEdit.exe" : "Faster Archives", StringComparison.Ordinal) && simple.Contains("waiting for it to end", StringComparison.Ordinal), "the simple log: " + simple);
 				var (shown, other) = asked ? (asks, doing) : (doing, asks);
-				Check(shown.Count == 2 && shown[0].Contains(theirs ? "close it, and the run goes on by itself" : "waiting for it to end", StringComparison.Ordinal) && shown[1] == "" && other.Count == 0,
+				Check(shown.Count == 2 && (theirs ? shown[0] == Asks.Of(Asks.CloseProgram, "SSEEdit.exe") : shown[0].Contains("waiting for it to end", StringComparison.Ordinal)) && shown[1] == "" && other.Count == 0,
 					"shown while it lasts, and no longer: " + string.Join(" | ", shown) + " / " + string.Join(" | ", other));
 			}
 		} finally {
@@ -2460,7 +2460,7 @@ public static partial class Program
 			Soon(() => Procs.Of("nxmhandler.exe").Any() ? "" : null, "the helper");
 			Equal("", string.Join(",", c.ForeignChildren(false).Select(p => p.Image).Where(i => i != "conhost.exe")), "its own helper");
 			// (the helper reads on where the first one stopped, so this one runs under it)
-			mo2.StandardInput.WriteLine("nxmhandler.exe /d /q /k");
+			mo2.StandardInput.WriteLine(".\\nxmhandler.exe /d /q /k");
 			Soon(() => Procs.Of("nxmhandler.exe").Count() == 2 ? "" : null, "another of that name");
 			Equal("nxmhandler.exe", string.Join(",", c.ForeignChildren(false).Select(p => p.Image).Where(i => i != "conhost.exe")), "one of another folder is not");
 		} finally {

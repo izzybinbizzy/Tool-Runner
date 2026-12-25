@@ -1788,11 +1788,14 @@ public static partial class Ask
 		w.Loaded += (_, _) => {
 			box.Focus();
 			box.SelectAll();
-			A11y.Say(w, a_title + ". " + a_text, true);
+			A11y.Say(w, Spoken(a_title, a_text), true);
 		};
 		w.ShowDialog();
 		return result;
 	}
+
+	// what a screen reader hears of a box as it opens: its words in the window's language, as it shows them
+	public static string Spoken(string a_title, string a_text) => WindowWords.Word(a_title) + ". " + WindowWords.Word(a_text);
 
 	// a notice with one button (Enter and Esc both close it)
 	public static void Tell(Window a_owner, string a_title, string a_text, string a_ok) => Make(a_owner, a_title, a_text, a_ok, null, _ => { }).ShowDialog();
@@ -1885,7 +1888,7 @@ public static partial class Ask
 			w.SizeToContent = SizeToContent.Manual;
 			scroll.MaxHeight = double.PositiveInfinity;
 			(a_no == null ? yes : no).Focus();
-			A11y.Say(w, a_title + ". " + a_text, true);
+			A11y.Say(w, Spoken(a_title, a_text), true);
 		};
 		return w;
 	}

@@ -366,6 +366,7 @@ public sealed class GrassStep : IStep
 				// a stop or a stall: the run's own FasterNGIO ended by its PID
 				StepKit.CloseTool(a_ctx, image);
 				StepKit.CloseTool(a_ctx, "cmd.exe");
+				AddOnStep.KeepOutput(a_ctx, outFile, "FasterNGIO");
 			}
 			var body = File.Exists(outFile) ? Files.ReadSharedText(outFile) : "";
 			var lines = body.TrimEnd().Split('\n');
@@ -1104,7 +1105,7 @@ public sealed class ShaderStep : IStep
 		using var asked = CancellationTokenSource.CreateLinkedTokenSource(a_ctx.Cancel);
 		asked.CancelAfter(wait);
 		try {
-			a_ctx.Guide.Ask("shaders", what + ". The shaders compiled so far are kept. Press Done to start the game again and carry on, or Stop to end the run.", asked.Token);
+			a_ctx.Guide.Ask("shaders", Asks.Lines(what + ".", Asks.ShadersKept, Asks.CarryOn), asked.Token);
 		} catch (OperationCanceledException) when (!a_ctx.Cancel.IsCancellationRequested) {
 			throw new StepFailedException($"{what} - nobody answered for {wait.TotalMinutes:0} minutes, so the step stopped here; run again from this step");
 		}

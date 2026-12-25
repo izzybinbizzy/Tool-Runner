@@ -413,8 +413,8 @@ public static partial class InGame
 
 	// what the guided clean save asks the player to load
 	static string LoadWhat(RunContext a_ctx, StepSettings a_s) =>
-		a_s.Str("save") is { Length: > 0 } named ? $"load the save \"{named}\"" :
-		Character(a_ctx) is { } who ? $"load the newest save of {who}" : "load the newest save";
+		a_s.Str("save") is { Length: > 0 } named ? Asks.Of(Asks.LoadNamed, named) :
+		Character(a_ctx) is { } who ? Asks.Of(Asks.LoadNewestOf, who) : Asks.LoadNewest;
 
 	// the steps that start the runner's own game (the clean save, the final save, the shader caches, the game-run grass cache)
 	static readonly HashSet<string> GameSteps = ["cleansave", "playsave", "shaders", "grass"];
@@ -1517,7 +1517,7 @@ public static partial class InGame
 	{
 		var before = DateTime.Now;
 		LaunchGame(a_ctx, a_s);
-		a_ctx.Guide.Ask(a_step, a_what + " Then quit the game and press Done.", a_ctx.Cancel);
+		a_ctx.Guide.Ask(a_step, Asks.Lines(a_what, Asks.QuitAndDone), a_ctx.Cancel);
 		var sw = AwakeClock.Begin();
 		while (GameUp(a_ctx)) {
 			a_ctx.Cancel.ThrowIfCancellationRequested();
@@ -1570,9 +1570,7 @@ public static partial class InGame
 			SameCharacter(a_ctx, namedSave, "the save the setup names");
 		}
 		if (!Auto(a_ctx)) {
-			var made = GuidedSave(a_ctx, "cleansave", a_s, $"In the game: {LoadWhat(a_ctx, a_s)} and wait a full minute. " +
-				(dyn ? "Open DynDOLOD's menu (MCM), switch DynDOLOD off, and wait half a minute. " : "") +
-				$"Note exactly where the character stands (the last step goes back there). Open the console and type: coc {cell} - once there, with the followers caught up, save.");
+			var made = GuidedSave(a_ctx, "cleansave", a_s, Asks.Lines(LoadWhat(a_ctx, a_s), Asks.Settle, dyn ? Asks.DynDolodOff : null, Asks.NotePlace, Asks.Of(Asks.GoToCell, cell), Asks.SaveThere));
 			SameCharacter(a_ctx, made, "the save just made");
 			a_ctx.CleanSaveName = made;
 			return;
@@ -1635,7 +1633,7 @@ public static partial class InGame
 		}
 		using var _ = new Toggle(a_ctx, [], a_ctx.CleanSaveExtraOff.Keys, "the clean save", a_ctx.Cancel);
 		if (!Auto(a_ctx)) {
-			a_ctx.CleanSaveName = GuidedSave(a_ctx, "cleansave", a_s, $"In the game: load the save \"{from}\" (answer its warnings about missing files with Yes / continue), wait a full minute, and save.");
+			a_ctx.CleanSaveName = GuidedSave(a_ctx, "cleansave", a_s, Asks.Lines(Asks.Of(Asks.LoadNamed, from), Asks.MissingFiles, Asks.Settle, Asks.Save));
 			return;
 		}
 		try {
@@ -1788,8 +1786,7 @@ public static partial class InGame
 		// a Stop ends this wait too (a download can hold Mod Organizer open for half an hour)
 		a_ctx.Control.Close(null, a_ctx.Cancel);
 		if (!Auto(a_ctx)) {
-			GuidedSave(a_ctx, "playsave", a_s, $"In the game: load \"{from}\" and wait a full minute. Go back to the place noted at the start" +
-				" (the console: coc <that place>) and let the followers catch up, check DynDOLOD is on in its menu (MCM), and save.");
+			GuidedSave(a_ctx, "playsave", a_s, Asks.Lines(Asks.Of(Asks.LoadNamed, from), Asks.Settle, Asks.GoBack, Asks.DynDolodOn, Asks.Save));
 			return;
 		}
 		try {

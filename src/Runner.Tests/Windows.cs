@@ -1273,7 +1273,7 @@ public static partial class Program
 				} else {
 					Open();
 				}
-				mo2!.StandardInput.WriteLine("nxmhandler.exe");
+				mo2!.StandardInput.WriteLine(".\\nxmhandler.exe");
 				Soon(() => Uia.Boxes(Procs.Pids("nxmhandler.exe")).FirstOrDefault(b => b.Buttons.Count > 1), "its question");
 				// (the stand-in has no window of its own to close: the close is ended once the question is dealt with)
 				var close = Task.Run(() => {

@@ -274,7 +274,7 @@ public static class NewSetupDialog
 							try {
 								System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(r.Tool.Page) { UseShellExecute = true })?.Dispose();
 							} catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) {
-								note.Text = $"{r.Tool.Name}'s page did not open ({e.Message}): {r.Tool.Page}";
+								note.Text = WindowWords.F($"{r.Tool.Name}'s page did not open ({e.Message}): {r.Tool.Page}");
 								note.Foreground = Brushes2.Get("Bad");
 							}
 						};

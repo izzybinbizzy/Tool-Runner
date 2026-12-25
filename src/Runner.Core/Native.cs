@@ -832,18 +832,44 @@ public static partial class Procs
 		return null;
 	}
 
-	public static TimeSpan TreeCpu(int a_root)
+	// what a program has used so far: processor time, and the bytes it has read and written
+	public readonly record struct Used(TimeSpan Cpu, long Bytes);
+
+	[StructLayout(LayoutKind.Sequential)]
+	struct IoCounters
 	{
-		return Tree(a_root).Aggregate(TimeSpan.Zero, (t, pid) => t + Cpu(pid));
+		public ulong Reads, Writes, Others, ReadBytes, WrittenBytes, OtherBytes;
 	}
 
-	// each CHILD process's CPU (the root left out: a tool's window drawing itself is not work) - read per process, so a child
-	// that ends never makes the total fall
-	public static Dictionary<int, TimeSpan> ChildCpu(int a_root) => Tree(a_root).Where(p => p != a_root).ToDictionary(p => p, Cpu);
+	[DllImport("kernel32.dll")]
+	static extern bool GetProcessIoCounters(nint a_process, out IoCounters a_io);
 
-	// how much CPU the children used since the last reading (a new child counts whole)
-	public static TimeSpan CpuGain(IReadOnlyDictionary<int, TimeSpan> a_before, IReadOnlyDictionary<int, TimeSpan> a_now) =>
-		a_now.Aggregate(TimeSpan.Zero, (sum, kv) => sum + (kv.Value - a_before.GetValueOrDefault(kv.Key) is { Ticks: > 0 } d ? d : TimeSpan.Zero));
+	// (0: gone, or closed to this user)
+	static long Bytes(int a_pid)
+	{
+		using var h = new Microsoft.Win32.SafeHandles.SafeProcessHandle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)a_pid), true);
+		return !h.IsInvalid && GetProcessIoCounters(h.DangerousGetHandle(), out var io) ? (long)(io.ReadBytes + io.WrittenBytes) : 0;
+	}
+
+	// a program and all it started, each by itself: one that ends never makes the whole fall
+	public static Dictionary<int, Used> TreeUsed(int a_root) => Tree(a_root).ToDictionary(p => p, p => new Used(Cpu(p), Bytes(p)));
+
+	static readonly TimeSpan WorkCpu = TimeSpan.FromMilliseconds(300);
+	const long WorkBytes = 1 << 20;
+
+	// Whether they worked between two readings some seconds apart: by the processor, or by the disk - one that packs or copies large
+	// files from a slow disk uses next to no processor (a new one counts whole). a_window: the one whose window is watched, whose
+	// processor time is no work: a window drawing itself uses some (0: none)
+	public static bool Worked(IReadOnlyDictionary<int, Used> a_before, IReadOnlyDictionary<int, Used> a_now, int a_window = 0)
+	{
+		var (cpu, bytes) = (TimeSpan.Zero, 0L);
+		foreach (var (pid, now) in a_now) {
+			var was = a_before.GetValueOrDefault(pid);
+			cpu += pid == a_window || now.Cpu < was.Cpu ? TimeSpan.Zero : now.Cpu - was.Cpu;
+			bytes += Math.Max(0, now.Bytes - was.Bytes);
+		}
+		return cpu > WorkCpu || bytes >= WorkBytes;
+	}
 
 	// A process and all it started. .NET ends it first and then goes through every process of the PC for its children by when each
 	// began; one that is just going can answer with a time that is none, and .NET throws on it half way (seen: "Not a valid
