@@ -706,4 +706,90 @@ public static partial class Program
 			Check(GameLetGo(), act + ": the game is closed");
 		}
 	}
+
+	// A whole run with the game in it, by the engine itself: the clean save before the outputs go off and after, a tool, the final save. And one whose game
+	// goes down in the middle: the profile as it was, the run said as what it is, and run again from there it ends well
+	static void T_AWholeRunWithTheGameInIt()
+	{
+		var was = InGame.PlacePoll;
+		InGame.PlacePoll = TimeSpan.FromMilliseconds(150);
+		// (the engine asks DevBench where a real one says it is: what stands there is put back)
+		var portFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "devbench", "se", "runtime.json");
+		var theirs = File.Exists(portFile) ? File.ReadAllBytes(portFile) : null;
+		using var stage = new ToolStage("SkyrimSE.exe");
+		using var f = new FakeMo2();
+		try {
+			foreach (var (mod, dll) in new[] { ("DevBench", "devbench.dll"), ("DynDOLOD DLL", "DynDOLOD.dll") }) {
+				f.Mod(mod);
+				Directory.CreateDirectory(Path.Combine(f.Mods, mod, "SKSE", "Plugins"));
+				File.WriteAllText(Path.Combine(f.Mods, mod, "SKSE", "Plugins", dll), "");
+			}
+			var list = Path.Combine(f.ProfileDir, "modlist.txt");
+			File.WriteAllText(list, File.ReadAllText(list).Replace("+Output A", "+DevBench\r\n+DynDOLOD DLL\r\n+Output A", StringComparison.Ordinal));
+			File.WriteAllText(Path.Combine(f.ProfileDir, "settings.ini"), "[General]\r\nLocalSaves=true\r\n");
+			var saves = Path.Combine(f.ProfileDir, "saves");
+			Directory.CreateDirectory(saves);
+			File.WriteAllText(Path.Combine(saves, "Save 2 - Whiterun.ess"), new JsonObject { ["place"] = "Whiterun", ["dyndolod"] = true, ["follower"] = "Whiterun" }.ToJsonString());
+			File.SetLastWriteTimeUtc(Path.Combine(saves, "Save 2 - Whiterun.ess"), DateTime.UtcNow.AddDays(-1));
+			File.WriteAllText(Path.Combine(f.Game, "skse64_loader.exe"), "");
+			JsonObject Waits() => new() { ["launch_executable"] = "SkyrimSE", ["wait_s"] = 1, ["dyndolod_wait_s"] = 1, ["settle_s"] = 1 };
+			f.WriteSetup(("cleansave", Waits()), ("texgen", new JsonObject { ["output_mod"] = "Output A" }), ("playsave", Waits()));
+			stage.Listed(f, "SkyrimSE", "");
+			var calls = Path.Combine(f.Root, "calls.txt");
+			File.WriteAllLines(Path.Combine(stage.Folder, "devbench.txt"), [portFile, saves, calls]);
+			var seen = new List<string>();
+			void Steps() => StepRegistry.Replace(new FakeStep("texgen", (ctx, s) => {
+				seen.Add($"Output A {ctx.Profile.States()["Output A"]}, clean save {File.Exists(Path.Combine(saves, InGame.SaveClean + ".ess"))}, final save {File.Exists(Path.Combine(saves, InGame.SaveReady + ".ess"))}");
+				WriteOutput(ctx, "texgen", "Output A", "OutA.esp");
+			}));
+			Steps();
+			var before = File.ReadAllText(list);
+			RunOutcome Go(string? a_from = null)
+			{
+				File.WriteAllText(calls, "");
+				Mo2Control.StandIn = stage.Hand(f);
+				try {
+					return Runner.Run(new RunRequest(f.SetupFile, f.Data, From: a_from));
+				} finally {
+					Mo2Control.StandIn = null;
+					stage.EndAll();
+				}
+			}
+			JsonObject World(string a_save) => (JsonObject)JsonNode.Parse(File.ReadAllText(Path.Combine(saves, a_save + ".ess")))!;
+
+			GamePlan(stage, f, "play", "play", "play");
+			var done = Go();
+			var log = done.Folder == null ? "" : File.ReadAllText(Path.Combine(done.Folder, "log.txt"));
+			Check(done.State == RunState.Finished, $"{done.Verdict}\ncalls:\n{File.ReadAllText(calls)}\n{log}");
+			Equal("Output A -, clean save True, final save False", string.Join(" / ", seen), "the tool ran between the two, its old output off");
+			var end = World(InGame.SaveReady);
+			Check(end["place"]!.ToString() == "Whiterun" && end["dyndolod"]!.GetValue<bool>() && end["marker"] == null, "the final save: " + end.ToJsonString());
+			Equal(before, File.ReadAllText(list), "the mod list as it was");
+			Check(File.Exists(Path.Combine(f.Mods, "Output A", "new.txt")), "with the new output in it");
+			var j = Journal.Load(done.Folder!);
+			Check(j.Steps.All(s => s.State == StepState.Done) && j.Steps.Count == 3, "every step done: " + string.Join(", ", j.Steps.Select(s => $"{s.Key} {s.State}")));
+
+			// the game goes down as the clean save itself is loaded (the outputs are off by then)
+			seen.Clear();
+			foreach (var made in Directory.GetFiles(saves, Brand.Name + "*")) {
+				File.Delete(made);
+			}
+			GamePlan(stage, f, "play", "play, gone at the save");
+			var cut = Go();
+			Check(cut.State == RunState.Failed && cut.Verdict.Contains("Clean save", StringComparison.Ordinal) && cut.Verdict.Contains("while it was saving", StringComparison.Ordinal), "said: " + cut.Verdict);
+			Equal(before, File.ReadAllText(list), "the mod list as it was, after that too");
+			Check(seen.Count == 0 && !File.Exists(Path.Combine(saves, InGame.SaveClean + ".ess")), "no tool ran on, and there is no clean save");
+			Check(RunnerErrors.Find(cut.Verdict) != null, "with what to do: " + cut.Verdict);
+			GamePlan(stage, f, "play", "play", "play");
+			var again = Go("cleansave");
+			Check(again.State == RunState.Finished && World(InGame.SaveReady)["place"]!.ToString() == "Whiterun", "run again from there: " + again.Verdict);
+		} finally {
+			InGame.PlacePoll = was;
+			if (theirs != null) {
+				File.WriteAllBytes(portFile, theirs);
+			} else {
+				Files.TryDelete(portFile);
+			}
+		}
+	}
 }
