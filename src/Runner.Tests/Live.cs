@@ -917,6 +917,33 @@ public static partial class Program
 				File.Delete(deployed);
 				File.Delete(changes);
 			}
+			// and a program that lies in a Root folder alone, as a game starter can: started by an entry that names its place in the game folder,
+			// in each of the three ways Root Builder puts a file there
+			File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), Path.Combine(root1, "RootOnly.exe"), true);
+			var rooted = Path.Combine(game, "RootOnly.exe");
+			foreach (var way in new[] { "copyfiles", "linkfiles", "usvfsfiles" }) {
+				var set = ToolFinder.WithExecutable(asItCame, "Rooted", rooted, "/d /c ping -n 5 127.0.0.1");
+				foreach (var key in new[] { "copyfiles", "linkfiles", "usvfsfiles" }) {
+					set = With(set, "Plugins", "RootBuilder\\" + key, key == way ? "**" : "");
+				}
+				File.WriteAllText(iniFile, With(set, "Plugins", @"RootBuilder\migrated", "true"));
+				var its = Mo2Instance.Load(exePath, instance);
+				var control = new Mo2Control(its, "Live", RunLog.Null) { AllowCloseTheirs = true };
+				var how = "started";
+				try {
+					using var p = control.RunExecutable("Rooted", "RootOnly.exe", null, default, TimeSpan.FromMinutes(2));
+					how += File.Exists(rooted) ? ", its file on the disk" : ", no file on the disk";
+					p.WaitForExit(30_000);
+				} catch (StepFailedException e) {
+					how = "not started: " + e.Message;
+				}
+				control.Close(TimeSpan.FromSeconds(90));
+				Console.WriteLine($"ROOT BUILDER by {way}: {(how.Length > 300 ? how[..300] : how)}; this program says it will be there: {its.RootBuilderOn}; left over: {File.Exists(rooted)}");
+				if (how.StartsWith("started", StringComparison.Ordinal) != its.RootBuilderOn) {
+					wrong.Add("a program in a Root folder, by " + way);
+				}
+				File.Delete(rooted);
+			}
 			File.WriteAllText(iniFile, asItCame);
 			Check(wrong.Count == 0, "told wrong: " + string.Join(", ", wrong));
 		}
