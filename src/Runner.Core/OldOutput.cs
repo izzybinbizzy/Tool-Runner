@@ -76,8 +76,10 @@ public static class OldOutput
 		IReadOnlyList<string> BuiltAgainBefore, IReadOnlyList<string> BuiltOnIt, string? MissingMaster)
 	{
 		public string? OffInRun { get; init; }
+		// a plugin of it whose file is not whole, in words
+		public string? Damaged { get; init; }
 
-		public bool Usable => There && MissingMaster == null && OffInRun == null;
+		public bool Usable => There && MissingMaster == null && OffInRun == null && Damaged == null;
 	}
 
 	// their places in the order table are about the game and its saves, not about an output a tool reads
@@ -105,8 +107,12 @@ public static class OldOutput
 			var byRun = there && last is { LastDone.Ended: not null, BuiltElsewhere: null } && (last.LastDone.Output == null || last.LastDone.Output.Equals(mod, StringComparison.OrdinalIgnoreCase));
 			string? missing = null;
 			string? offInRun = null;
+			string? damaged = null;
 			if (there && a_masters) {
 				foreach (var p in Plugins.InMod(dir)) {
+					if ((damaged = Plugins.Damage(Path.Combine(dir, p))) != null) {
+						break;
+					}
 					List<string> masters;
 					try {
 						masters = Plugins.Masters(Path.Combine(dir, p));
@@ -130,7 +136,8 @@ public static class OldOutput
 				byRun ? last!.LastDone!.Ended : there ? NewestIn(dir) : null, byRun, byRun ? last!.ChangedSince : null,
 				Names(StepCatalog.MustPrecede.Where(r => r.After == k.Key && runs.Contains(r.Before) && !s_noOutput.Contains(r.Before)).Select(r => r.Before)),
 				Names(StepCatalog.MustPrecede.Where(r => r.Before == k.Key && runs.Contains(r.After) && !s_noOutput.Contains(r.After)).Select(r => r.After)), missing) {
-				OffInRun = missing == null ? offInRun : null,
+				OffInRun = missing == null && damaged == null ? offInRun : null,
+				Damaged = damaged,
 			});
 		}
 		return looks;
@@ -449,7 +456,9 @@ public static class OldOutput
 		if (!a_l.On) {
 			lines.Add("It is switched off in Mod Organizer now: the run switches it on.");
 		}
-		if (a_l.MissingMaster is { } gone) {
+		if (a_l.Damaged is { } broken) {
+			lines.Add($"It cannot be used as it is: {broken}. The game would be given a damaged plugin, so a run is refused until it is built again.");
+		} else if (a_l.MissingMaster is { } gone) {
 			lines.Add($"It cannot be used as it is: {gone}. The game would not start with it, so a run is refused until it is built again.");
 		}
 		if (a_l.OffInRun is { } away) {
@@ -465,6 +474,8 @@ public static class OldOutput
 		foreach (var l in LookAt(a_setup, a_mo2, a_states, a_todo)) {
 			if (!l.There) {
 				yield return new Issue(l.Step, true, $"it is set to use its old output, and there is none to use: \"{l.Mod}\" is missing or holds nothing - build it once (select the step and press \"Build it again\")");
+			} else if (l.Damaged is { } broken) {
+				yield return new Issue(l.Step, true, $"its old output cannot be used: {broken} - the game would be given a damaged plugin. Build it again (select the step and press \"Build it again\")");
 			} else if (l.MissingMaster is { } gone) {
 				yield return new Issue(l.Step, true, $"its old output cannot be used: {gone} - the game would not start with it. Build it again (select the step and press \"Build it again\")");
 			} else if (l.OffInRun is { } away) {

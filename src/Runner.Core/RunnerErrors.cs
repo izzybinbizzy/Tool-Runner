@@ -156,7 +156,7 @@ public static class RunnerErrors
 		E("TR-320", "it is set to use its old output, and there is none to use", "A step is set to use the output its tool made before, and that output mod is missing or empty.",
 			"Select the step in the list and press \"Build it again\" under the steps, so the tool builds its output in this run. From the next run on that output can be used."),
 		E("TR-321", "its old output cannot be used:|its old output cannot be used in this run:",
-			"A plugin of the old output needs a plugin that is no longer in the load order, or one this run has switched off while its tools work: the game, or the tool that reads it, stops on a master that is missing.",
+			"A plugin of the old output is damaged, or it needs a plugin that is no longer in the load order, or one this run has switched off while its tools work: the game, or the tool that reads it, stops on a master that is missing.",
 			"Select that step and press \"Build it again\" under the steps, so its output is built again for the current load order - or put the missing plugin's mod back in Mod Organizer. " +
 			"When the message says \"in this run\", leaving the tools after that step out of the run works too."),
 		E("TR-322", "no longer in the mod list",

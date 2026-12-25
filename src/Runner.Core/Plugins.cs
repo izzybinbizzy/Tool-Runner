@@ -2,6 +2,9 @@ using System.Text;
 
 namespace ToolRunner;
 
+// a plugin's file that was read and is not whole (never one that only could not be read just now)
+public sealed class DamagedPluginException(string a_message, Exception? a_inner = null) : IOException(a_message, a_inner);
+
 // Plugin headers: the master list (so switching a mod off never leaves a plugin without its master - a start-up crash) and
 // the master flag (where a new master-flagged plugin goes in the load order).
 public static class Plugins
@@ -67,22 +70,22 @@ public static class Plugins
 		if (got < 4 || Encoding.ASCII.GetString(head, 0, 4) != "TES4") {
 			// (one to three bytes that are how a plugin begins: a plugin cut short, not a file that is none)
 			if (got is > 0 and < 4 && "TES4"u8[..got].SequenceEqual(head.AsSpan(0, got))) {
-				throw new EndOfStreamException($"{name} ends inside its header");
+				throw new DamagedPluginException($"{name} ends inside its header");
 			}
 			return outList;
 		}
 		if (got < 24) {
-			throw new EndOfStreamException($"{name} ends inside its header");
+			throw new DamagedPluginException($"{name} ends inside its header");
 		}
 		var size = BitConverter.ToUInt32(head, 4);
 		if (size > 16 * 1024 * 1024) {
-			throw new IOException($"{name}'s header says it is {size:#,0} bytes long, more than a plugin's header can be");
+			throw new DamagedPluginException($"{name}'s header says it is {size:#,0} bytes long, more than a plugin's header can be");
 		}
 		var data = new byte[size];
 		try {
 			fs.ReadExactly(data);
 		} catch (EndOfStreamException e) {
-			throw new EndOfStreamException($"{name} ends inside its header", e);
+			throw new DamagedPluginException($"{name} ends inside its header", e);
 		}
 		// a field over 65,535 bytes long (the list of overridden records in a big master) has its length in an XXXX field before it
 		uint big = 0;
@@ -92,7 +95,7 @@ public static class Plugins
 			long len = big != 0 ? big : BitConverter.ToUInt16(data, i + 4);
 			big = 0;
 			if (i + 6 + len > data.Length) {
-				throw new IOException($"{name}'s header does not add up (a field of it runs past its end)");
+				throw new DamagedPluginException($"{name}'s header does not add up (a field of it runs past its end)");
 			}
 			if (type == "XXXX" && len == 4) {
 				big = BitConverter.ToUInt32(data, i + 6);
@@ -105,9 +108,29 @@ public static class Plugins
 			i += 6 + (int)len;
 		}
 		if (i != data.Length || big != 0) {
-			throw new IOException($"{name}'s header does not add up (bytes left after its last field)");
+			throw new DamagedPluginException($"{name}'s header does not add up (bytes left after its last field)");
 		}
 		return outList;
+	}
+
+	// What is wrong with a plugin's file, in words; null when nothing is, or when it cannot be told right now (another program holds it).
+	// A power cut or a download that broke off leaves one empty, full of zeros or cut short, and the game is given it all the same
+	public static string? Damage(string a_path)
+	{
+		var name = Path.GetFileName(a_path);
+		try {
+			if (Masters(a_path).Count > 0) {
+				return null;
+			}
+			using var fs = new FileStream(a_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+			Span<byte> head = stackalloc byte[4];
+			var got = fs.ReadAtLeast(head, 4, false);
+			return got == 0 ? $"{name} is empty" : got == 4 && head.SequenceEqual("TES4"u8) ? null : head[..got].ContainsAnyExcept((byte)0) ? $"{name} does not begin as a plugin does" : $"{name} holds zeros where a plugin begins";
+		} catch (DamagedPluginException e) {
+			return e.Message;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return null;
+		}
 	}
 
 	// the record types a plugin holds: the labels of its top-level groups, read off their headers only (the file is not parsed)

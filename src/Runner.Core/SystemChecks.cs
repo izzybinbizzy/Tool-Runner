@@ -8,7 +8,8 @@ namespace ToolRunner;
 // read, so the offline tests feed it made-up readings; the probes that read this PC are properties a test can replace.
 public static partial class SystemChecks
 {
-	public static List<Issue> Run(Mo2Instance a_mo2, Profile a_profile, IEnumerable<(string What, string Dir)> a_folders)
+	// a_rebuilt: the output mods this run builds again
+	public static List<Issue> Run(Mo2Instance a_mo2, Profile a_profile, IEnumerable<(string What, string Dir)> a_folders, IReadOnlyCollection<string>? a_rebuilt = null)
 	{
 		var folders = a_folders.ToList();
 		var outList = new List<Issue>();
@@ -28,6 +29,7 @@ public static partial class SystemChecks
 		Guard("for another Mod Organizer", () => OtherMo2(Mo2Paths(), a_mo2.Exe));
 		Guard("whether Mod Organizer has questions of its own first", () => FirstQuestions(a_mo2, Mo2Version(a_mo2.Exe), Mo2HidesReminder(), Mo2Paths()));
 		Guard("the plugin limit", () => PluginLimit(CountPlugins(a_profile)));
+		Guard("the plugins' files", () => DamagedPlugins(a_profile, a_rebuilt ?? []));
 		Guard("the output plugins' places", () => PluginPlaces.Check(a_profile.ActivePlugins()));
 		Guard("whether Windows waits to restart", () => Power(RestartPending(), null));
 		Guard("the battery", () => Power(false, Battery()));
@@ -262,6 +264,22 @@ public static partial class SystemChecks
 			var over = a_c.Full + a_c.Unreadable > FullLimit || a_c.Light + a_c.Unreadable > LightLimit;
 			yield return new Issue("", false, $"{a_c.Unreadable} switched-on plugin(s) could not be read (in use by another program, or no access), so the plugin limit " +
 				"was counted without them" + (over ? " - with them the game could be over its limit" : ""));
+		}
+	}
+
+	// ---- switched-on plugins whose file is not whole: told, never a reason to stop (one that names its masters wrong stops a run on its own,
+	// where what goes off with an output is worked out). An output this run builds again is not looked at
+	public static IEnumerable<Issue> DamagedPlugins(Profile a_profile, IReadOnlyCollection<string> a_rebuilt)
+	{
+		var paths = a_profile.PluginPaths();
+		var anew = a_rebuilt.Select(a_profile.Mo2.ModDir).ToList();
+		var bad = a_profile.ActivePlugins().Distinct(StringComparer.OrdinalIgnoreCase).Where(paths.ContainsKey).Select(p => paths[p])
+			.Where(p => !anew.Any(d => Files.IsUnder(p, d))).Select(p => (Path: p, Why: Plugins.Damage(p))).Where(p => p.Why != null).ToList();
+		if (bad.Count > 0) {
+			// (the mod a file is in, by its folder's name; one of the game's own Data folder has "Data" there)
+			yield return new Issue("", false, $"{bad.Count} switched-on plugin(s) are damaged, as a power cut or a download that broke off leaves a file: " +
+				string.Join("; ", bad.Take(5).Select(b => $"{b.Why} (in \"{Path.GetFileName(Path.GetDirectoryName(b.Path))}\")")) + (bad.Count > 5 ? $"; and {bad.Count - 5} more" : "") +
+				" - the game or a tool can stop on them: install those mods again");
 		}
 	}
 

@@ -2648,6 +2648,23 @@ public static partial class Program
 		gate = Runner.CheckStart(new RunRequest(f.SetupFile, f.Data));
 		Check(!gate.Starts && gate.Why.Contains("its old output cannot be used: OldPatch.esp needs Gone.esp, which is no longer in the load order", StringComparison.Ordinal), "a master that is gone: " + gate.Why);
 		Equal("TR-321", RunnerErrors.Find(gate.Why)?.Code ?? "", "with what to do about it");
+		// a plugin of it that a power cut emptied or cut short: the game would be given it, and nothing said so
+		var cut = Path.Combine(f.Mods, "Old Patch", "OldPatch.esp");
+		FakeMo2.Plugin(cut, false, "BaseMod.esp");
+		var wholePlugin = File.ReadAllBytes(cut);
+		foreach (var (bytes, words) in new[] { (Array.Empty<byte>(), "OldPatch.esp is empty"), (new byte[wholePlugin.Length], "OldPatch.esp holds zeros where a plugin begins"),
+			(wholePlugin[..20], "OldPatch.esp ends inside its header"), (wholePlugin[..2], "OldPatch.esp ends inside its header"), ("<html>404"u8.ToArray(), "OldPatch.esp does not begin as a plugin does") }) {
+			File.WriteAllBytes(cut, bytes);
+			gate = Runner.CheckStart(new RunRequest(f.SetupFile, f.Data));
+			Check(!gate.Starts && gate.Why.Contains($"its old output cannot be used: {words} - the game would be given a damaged plugin", StringComparison.Ordinal), words + ": " + gate.Why);
+			Equal("TR-321", RunnerErrors.Find(gate.Why)?.Code ?? "", "with what to do about it");
+		}
+		File.WriteAllBytes(cut, wholePlugin);
+		using (new FileStream(cut, FileMode.Open, FileAccess.Read, FileShare.None)) {
+			Equal(null, Plugins.Damage(cut), "one that another program holds is not called damaged");
+		}
+		gate = Runner.CheckStart(new RunRequest(f.SetupFile, f.Data));
+		Check(gate.Starts, "whole again, it starts: " + gate.Why);
 		// (the mod list does not name "Old Patch" yet: the run adds its line and switches it on)
 		With("Output B", "synthesis");
 		gate = Runner.CheckStart(new RunRequest(f.SetupFile, f.Data));
@@ -9261,6 +9278,26 @@ public static partial class Program
 		var b = File.ReadAllBytes(a_path);
 		b[9] |= 0x02;
 		File.WriteAllBytes(a_path, b);
+	}
+
+	static void T_DamagedPluginsAreToldBeforeARun()
+	{
+		using var f = new FakeMo2();
+		var p = ProfileOf(f);
+		Equal(0, SystemChecks.DamagedPlugins(p, []).Count(), "every plugin whole: nothing to say");
+		File.WriteAllBytes(Path.Combine(f.Mods, "Base Mod", "BaseMod.esp"), []);
+		File.WriteAllBytes(Path.Combine(f.Mods, "Output A", "OutA.esp"), new byte[500]);
+		f.Mod("Off Mod", ("Unticked.esp", false, []));
+		File.WriteAllBytes(Path.Combine(f.Mods, "Off Mod", "Unticked.esp"), []);
+		var said = SystemChecks.DamagedPlugins(p, []).Single();
+		Check(!said.Blocking && said.Text.StartsWith("2 switched-on plugin(s) are damaged", StringComparison.Ordinal) && said.Text.Contains("BaseMod.esp is empty (in \"Base Mod\")", StringComparison.Ordinal) &&
+			said.Text.Contains("OutA.esp holds zeros where a plugin begins (in \"Output A\")", StringComparison.Ordinal) && !said.Text.Contains("Unticked", StringComparison.Ordinal), said.Text);
+		Check(SystemChecks.DamagedPlugins(p, ["Output A"]).Single().Text.StartsWith("1 switched-on plugin(s)", StringComparison.Ordinal), "an output this run builds again is not looked at");
+		// and the check before a run says it
+		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp")));
+		var gate = Runner.CheckStart(new RunRequest(f.SetupFile, f.Data));
+		Check(gate.Starts && gate.Check.Single(i => i.Text.Contains("switched-on plugin(s) are damaged", StringComparison.Ordinal)).Text.StartsWith("1 ", StringComparison.Ordinal), "told, and it starts: " + gate.Why);
 	}
 
 	static void T_PluginLimitCountsByKind()
