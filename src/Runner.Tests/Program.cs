@@ -15135,6 +15135,21 @@ public static partial class Program
 		Check(AddOns.Read(file, modDir)!.Hash != allowed.Hash, "a program swapped under an unchanged add-on file is not what was allowed");
 		File.WriteAllText(program, "the program the player allowed");
 		Equal(allowed.Hash, AddOns.Read(file, modDir)!.Hash, "the same file and the same program: the same fingerprint");
+		// a .NET program: its .exe is a starter that never changes, what it does stands beside it
+		var code = Path.Combine(modDir, "tools", "MyPatcher.dll");
+		File.WriteAllText(code, "what it does");
+		File.WriteAllText(Path.Combine(modDir, "tools", "settings.ini"), "a=1");
+		var whole = AddOns.Read(file, modDir)!;
+		File.WriteAllText(Path.Combine(modDir, "tools", "settings.ini"), "a=2");
+		Equal(whole.Hash, AddOns.Read(file, modDir)!.Hash, "its settings are the player's to change");
+		File.WriteAllText(code, "something else");
+		Check(AddOns.Read(file, modDir)!.Hash != whole.Hash, "the .dll swapped under an unchanged starter is not what was allowed");
+		File.Move(code, Path.Combine(modDir, "tools", "Other.dll"));
+		File.WriteAllText(Path.Combine(modDir, "tools", "Other.dll"), "what it does");
+		Check(AddOns.Read(file, modDir)!.Hash != whole.Hash, "nor the same code under another name");
+		using (AddOns.Hold(program)) {
+			Throws<IOException>(() => File.WriteAllText(Path.Combine(modDir, "tools", "Other.dll"), "x"), "and it is held with the program until that runs");
+		}
 	}
 
 	// A game with no shader mod has no shader compile to wait for (a profile on ENB sat five minutes at the main menu at each

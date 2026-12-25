@@ -51,7 +51,7 @@ public static class AddOns
 
 	static string? Text(JsonObject a_o, string a_key) => a_o[a_key] is JsonValue v && v.TryGetValue<string>(out var s) ? s.Trim() : null;
 
-	// What the player allows is the add-on file AND the program it starts: one fingerprint over both. Over the file alone, a
+	// What the player allows is the add-on file AND the program it starts, all of its code: one fingerprint over both. Over the file alone, a
 	// mod update (or anything else that writes in that mod) could put another program under an unchanged file, and it ran at the
 	// next Start with no question. A program that is not there adds nothing (the file's own problems say so).
 	static string Hash(byte[] a_bytes, string? a_program = null)
@@ -59,26 +59,62 @@ public static class AddOns
 		using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 		sha.AppendData(a_bytes);
 		if (a_program != null && File.Exists(a_program)) {
-			using var fs = new FileStream(a_program, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1 << 16, FileOptions.SequentialScan);
 			var block = new byte[1 << 16];
-			int n;
-			while ((n = fs.Read(block, 0, block.Length)) > 0) {
-				sha.AppendData(block, 0, n);
+			void Add(string a_file)
+			{
+				using var fs = new FileStream(a_file, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1 << 16, FileOptions.SequentialScan);
+				int n;
+				while ((n = fs.Read(block, 0, block.Length)) > 0) {
+					sha.AppendData(block, 0, n);
+				}
+			}
+			Add(a_program);
+			var folder = Path.GetDirectoryName(a_program)!;
+			foreach (var more in CodeBeside(a_program)) {
+				sha.AppendData(System.Text.Encoding.UTF8.GetBytes("\n" + Path.GetRelativePath(folder, more).ToUpperInvariant() + "\n"));
+				Add(more);
 			}
 		}
 		return Convert.ToHexString(sha.GetHashAndReset());
 	}
 
-	// The program's file held open from the look at its bytes until it runs. Between the two (Mod Organizer may take minutes
+	// The other files with code in the program's folder. A .NET program's .exe is a small starter that is the same for every version:
+	// what it does stands in the .dll beside it, and a mod update that changed only that was started without a question
+	static List<string> CodeBeside(string a_program) =>
+		[.. Files.Under(Path.GetDirectoryName(a_program)!).Select(f => f.FullName).Where(f => Code.Any(e => f.EndsWith(e, StringComparison.OrdinalIgnoreCase)) && !Files.SamePath(f, a_program))
+			.OrderBy(f => f, StringComparer.OrdinalIgnoreCase)];
+
+	static readonly string[] Code = [".dll", ".exe", ".pyd", ".py", ".jar", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".runtimeconfig.json", ".deps.json"];
+
+	// The program's files held open (each with code in it) from the look at their bytes until it runs. Between the two (Mod Organizer may take minutes
 	// to be ready) a mod update, or anything else that writes in that mod, could put another program under the name the
 	// player allowed. While it is held nothing can write over, rename or delete it; reading and starting it stay possible,
 	// and once it runs Windows itself holds the file.
-	public static FileStream Hold(string a_program)
+	public static IDisposable Hold(string a_program)
 	{
+		var held = new Held();
 		try {
-			return new FileStream(a_program, FileMode.Open, FileAccess.Read, FileShare.Read);
+			held.Files.Add(new FileStream(a_program, FileMode.Open, FileAccess.Read, FileShare.Read));
+			foreach (var more in CodeBeside(a_program)) {
+				held.Files.Add(new FileStream(more, FileMode.Open, FileAccess.Read, FileShare.Read));
+			}
+			return held;
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			held.Dispose();
 			throw new StepFailedException($"its program could not be opened ({e.Message}) - is {Path.GetFileName(a_program)} still in its mod, and does nothing else hold it open?");
+		}
+	}
+
+	sealed class Held : IDisposable
+	{
+		public List<FileStream> Files { get; } = [];
+
+		public void Dispose()
+		{
+			foreach (var f in Files) {
+				f.Dispose();
+			}
+			Files.Clear();
 		}
 	}
 
@@ -326,7 +362,7 @@ public sealed class AddOnStep(string a_key) : IStep
 	// The program run once, inside a small command file that writes down its end code: a patcher may be done before it is seen, and
 	// what it wrote says nothing of how it ended. -> that code. What it printed is kept with the run.
 	// (a path or an argument the command file cannot carry starts straight, and is judged by its own process)
-	string RunOnce(RunContext a_ctx, StepSettings a_s, AddOn a_addOn, string a_image, FileStream a_held)
+	string RunOnce(RunContext a_ctx, StepSettings a_s, AddOn a_addOn, string a_image, IDisposable a_held)
 	{
 		var deadline = a_s.Deadline(a_addOn.Minutes);
 		// (no space and no quote in the command file's path, as for FasterNGIO: Mod Organizer passes it through cmd /c)
