@@ -360,6 +360,9 @@ public static partial class Program
 			if (Procs.Pids(a_image).Count > 0) {
 				throw new NotNowException($"{a_image} is open on this PC, and a stand-in for it would be taken for that one");
 			}
+			if (a_image == "SkyrimSE.exe" && Environment.GetEnvironmentVariable("ToolRunnerNoGame") == "1") {
+				throw new NotNowException("ToolRunnerNoGame is set: other programs on this PC look for a game of that name");
+			}
 			_image = a_image;
 			Folder = Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))!, "Tool Runner test tool " + Guid.NewGuid().ToString("N"));
 			Directory.CreateDirectory(Folder);
