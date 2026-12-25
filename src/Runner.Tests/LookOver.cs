@@ -18,6 +18,7 @@ namespace ToolRunner.Tests;
 //   beyond    a text or a control that reaches past what it stands in, sideways, where nothing scrolls to it
 //   over      two texts drawn over each other
 //   box       a letter its font has no drawing for: an empty box, or nothing at all
+//   thin      a text a few letters wide and many lines high, which takes the room of everything beside it
 //   small     a control to click that is smaller than 24 x 24 (WCAG 2.2, target size)
 public static partial class Program
 {
@@ -49,6 +50,10 @@ public static partial class Program
 					var said = words.Length > 60 ? words[..60] + "..." : words;
 					if (t.IsEnabled && Contrast(t) is var (ratio, fore, behind) && ratio < (Resting(t) || t.FontSize >= 24 || (t.FontSize >= 18.6 && t.FontWeight.ToOpenTypeWeight() >= 700) ? 3 : 4.5) - 0.05) {
 						Say($"faint    {ratio.ToString("0.0", CultureInfo.InvariantCulture)} to 1 ({fore} on {behind})  \"{said}\"  {Spot(t)}", name);
+					}
+					// (words left so little room that they stand a few letters a line)
+					if (t.TextWrapping != TextWrapping.NoWrap && words.Length > 20 && t.ActualWidth < 5 * t.FontSize && t.ActualHeight > 6 * t.FontSize) {
+						Say($"thin     {t.ActualWidth:0} wide and {t.ActualHeight:0} high  \"{said}\"  {Spot(t)}", name);
 					}
 					if (NotDrawn(t) is { Length: > 0 } boxes) {
 						Say($"box      {boxes}  \"{said}\"  {Spot(t)}", name);

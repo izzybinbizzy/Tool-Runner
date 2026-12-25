@@ -130,11 +130,11 @@
           <TextBlock DockPanel.Dock="Right" Text="{Binding EstimateText}" Style="{StaticResource MutedText}" VerticalAlignment="Bottom"/>
           <TextBlock Text="STEPS" Style="{StaticResource H2}" Margin="0"/>
         </DockPanel>
-        <DockPanel DockPanel.Dock="Bottom" Margin="4,8,4,0">
-          <Button x:Name="UseOldButton" KeyboardNavigation.TabIndex="1" DockPanel.Dock="Right" Content="{Binding UseOldLabel}" Style="{StaticResource Ghost}" Click="UseOld_Click" Margin="10,0,0,0" VerticalAlignment="Center" IsEnabled="{Binding CanUseOld}" ToolTipService.ShowOnDisabled="True"
-                  ToolTip="The selected step is not run and the output its tool made before stays in the game. A box says first exactly what that means for this tool. Pressed again, the step is built anew."/>
+        <local:BesideOrBelow DockPanel.Dock="Bottom" Margin="4,8,4,0">
           <TextBlock Text="Drag a step to move it. Double-click for its settings, right-click for more." Style="{StaticResource MutedText}" VerticalAlignment="Center" TextWrapping="Wrap"/>
-        </DockPanel>
+          <Button x:Name="UseOldButton" KeyboardNavigation.TabIndex="1" Content="{Binding UseOldLabel}" Style="{StaticResource Ghost}" Click="UseOld_Click" Margin="10,0,0,0" VerticalAlignment="Center" IsEnabled="{Binding CanUseOld}" ToolTipService.ShowOnDisabled="True"
+                  ToolTip="The selected step is not run and the output its tool made before stays in the game. A box says first exactly what that means for this tool. Pressed again, the step is built anew."/>
+        </local:BesideOrBelow>
         <Grid>
         <TextBlock Text="No steps yet: press New setup at the top and pick Mod Organizer and the profile - the steps are found from its Executables list."
                    Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="16" Panel.ZIndex="1" IsHitTestVisible="False"
@@ -361,14 +361,14 @@
               <RadioButton x:Name="TabPlan" GroupName="Stage" Content="Plan" Style="{StaticResource Tab}"/>
               <RadioButton x:Name="TabLast" GroupName="Stage" Content="Last runs" Style="{StaticResource Tab}"/>
             </StackPanel>
-            <StackPanel x:Name="LogTools" Orientation="Horizontal" Margin="0,0,0,4">
+            <WrapPanel x:Name="LogTools" Margin="0,0,0,4">
               <CheckBox x:Name="LogDetailed" Content="Detailed" IsChecked="{Binding DetailedLog}" Margin="0,0,14,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
                         ToolTip="Every line of the run, for finding a fault. Unticked: the run step by step in plain words."/>
               <CheckBox x:Name="Follow" Content="Follow" IsChecked="True" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
                         ToolTip="Keeps the newest line in view"/>
               <Button x:Name="LogPop" Content="Pop ou_t" Style="{StaticResource Ghost}" Click="LogPop_Click" Margin="10,0,0,0" Padding="12,4"
                       ToolTip="The log in a separate window: size it, move it to another screen (Ctrl+L)" AutomationProperties.AcceleratorKey="Ctrl+L"/>
-            </StackPanel>
+            </WrapPanel>
           </local:TabsLine>
         </Border>
         <Grid>
@@ -482,7 +482,9 @@
     </Border>
     <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="20,6">
       <DockPanel>
-        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,24,0">
+        <!-- (the version keeps its corner; the three beside it go on a second line where the window is too narrow for them) -->
+        <TextBlock x:Name="Footer" DockPanel.Dock="Right" Style="{StaticResource MutedText}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+        <WrapPanel Margin="0,0,24,0">
           <TextBlock Margin="0,0,18,0" AutomationProperties.Name="{Binding Mo2Text}">
             <Run Text="●" FontFamily="{DynamicResource MarkFont}" Foreground="{Binding Mo2Open, Converter={StaticResource StateBrush}, ConverterParameter=warn}"/>
             <Run Text="{Binding Mo2Text, Mode=OneWay}" Foreground="{DynamicResource Text}"/>
@@ -496,8 +498,7 @@
             <Run Text="●" FontFamily="{DynamicResource MarkFont}" Foreground="{Binding CloseKind, Converter={StaticResource KindBrush}}"/>
             <Run Text="{Binding CloseText, Mode=OneWay}" Foreground="{DynamicResource Text}"/>
           </TextBlock>
-        </StackPanel>
-        <TextBlock x:Name="Footer" Style="{StaticResource MutedText}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+        </WrapPanel>
       </DockPanel>
     </Border>
     </StackPanel>
