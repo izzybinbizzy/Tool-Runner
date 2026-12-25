@@ -19,21 +19,28 @@ namespace ToolRunner.Tests;
 //   over      two texts drawn over each other
 //   box       a letter its font has no drawing for: an empty box, or nothing at all
 //   thin      a text a few letters wide and many lines high, which takes the room of everything beside it
+//   unreached a control the Tab key never comes to, from the window's first one round to it again
 //   small     a control to click that is smaller than 24 x 24 (WCAG 2.2, target size)
 public static partial class Program
 {
 	static int LookOver(string[] a_args)
 	{
 		var found = new SortedDictionary<string, (int Times, string First)>(StringComparer.Ordinal);
-		var (windows, texts, controls) = (0, 0, 0);
+		var (windows, texts, controls, tabs) = (0, 0, 0, 0);
 		void Say(string a_what, string a_where) => found[a_what] = found.TryGetValue(a_what, out var had) ? (had.Times + 1, had.First) : (1, a_where);
 		ToolRunner.App.App.Drawn = (w, name) => {
 			++windows;
 			var places = new List<(Rect At, string Words, TextBlock Block)>();
 			var root = (FrameworkElement)w.Content;
+			var reached = TabRound(w);
+			tabs += reached.Count;
 			foreach (var e in Visuals(w).OfType<FrameworkElement>().Where(e => e.IsVisible && e.ActualWidth > 0 && e.ActualHeight > 0)) {
 				if (e is Control { Focusable: true } c && KeyboardStop(c)) {
 					++controls;
+					// (a list is one stop, and the arrow keys go through its rows; what stands in a row is reached from it)
+					if (reached.Count > 0 && !reached.Contains(c) && c is not (ListBoxItem or RadioButton) && !InARow(c)) {
+						Say($"unreached {Spot(c)}", name);
+					}
 					if (Beyond(c, root) is { } past) {
 						Say($"beyond   {past}  {Spot(c)}", name);
 					}
@@ -88,11 +95,44 @@ public static partial class Program
 		foreach (var (what, (times, first)) in found) {
 			Console.WriteLine($"{what}  [{times} x, first in: {first}]");
 		}
-		Console.WriteLine($"{windows} windows, {controls} controls, {texts} texts: {found.Count} to look at; drawing ended with {ended}");
+		Console.WriteLine($"{windows} windows, {controls} controls ({tabs} stops of the Tab key), {texts} texts: {found.Count} to look at; drawing ended with {ended}");
 		return ended != 0 ? ended : found.Count == 0 ? 0 : 1;
 	}
 
 	static bool KeyboardStop(Control a_c) => a_c is { IsTabStop: true, IsEnabled: true } and not (ScrollViewer or Window or ScrollBar or Thumb or ToolTip);
+
+	static bool InARow(DependencyObject a_e)
+	{
+		for (var at = VisualTreeHelper.GetParent(a_e); at != null; at = VisualTreeHelper.GetParent(at)) {
+			if (at is ListBoxItem) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// every control Tab goes through in this window, as WPF works out the next one (its own method: a window that was never in front has no keyboard)
+	static HashSet<DependencyObject> TabRound(Window a_w)
+	{
+		var round = new HashSet<DependencyObject>();
+		var type = typeof(System.Windows.Input.KeyboardNavigation);
+		const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+		var navigation = type.GetProperty("Current", any)?.GetValue(null);
+		var next = type.GetMethod("GetNextTab", any, [typeof(DependencyObject), typeof(DependencyObject), typeof(bool)]);
+		var group = type.GetMethod("GetGroupParent", any, [typeof(DependencyObject), typeof(bool)]);
+		if (navigation == null || next == null || group == null) {
+			return round;
+		}
+		type.GetField("_navigationProperty", any)?.SetValue(navigation, System.Windows.Input.KeyboardNavigation.TabNavigationProperty);
+		DependencyObject? at = null;
+		for (var i = 0; i < 2000; ++i) {
+			at = next.Invoke(navigation, at == null ? [null, a_w, true] : [at, group.Invoke(navigation, [at, true]), false]) as DependencyObject;
+			if (at == null || !round.Add(at)) {
+				break;
+			}
+		}
+		return round;
+	}
 
 	static IEnumerable<DependencyObject> Visuals(DependencyObject a_of)
 	{
