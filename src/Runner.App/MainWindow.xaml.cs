@@ -615,7 +615,7 @@ public partial class MainWindow : Window
 	public Window DemoOldOutputBox()
 	{
 		var look = new OldOutput.Look("dyndolod", "DynDOLOD", "DynDOLOD Output", true, true, new DateTime(2026, 10, 27, 21, 52, 0, DateTimeKind.Local), true,
-			[("Blubbos Trees", "added"), ("Skyland AIO", "ticked"), ("Old Town Overhaul", "removed")], ["xLODGen", "TexGen"], [], null);
+			[("Blubbos Trees", Reasons.Of(Reasons.AddedOn, "Trees")), ("Skyland AIO", Reasons.Ticked), ("Old Town Overhaul", Reasons.Of(Reasons.Removed, "Cities"))], ["xLODGen", "TexGen"], [], null);
 		return Ask.Make(this, "Use DynDOLOD's old output?", _vm.OldOutputText(look), "Use the old output", "Build it again", _ => { });
 	}
 
