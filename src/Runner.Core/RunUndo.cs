@@ -17,6 +17,17 @@ public static class RunUndo
 
 	static long Mb(long a_bytes) => a_bytes / 1048576;
 
+	// Whether a file is worth packing, by its first block. What is packed already (an archive, many textures) came out of the fastest level
+	// 5.5 % bigger than it went in, and twenty times slower than laid in as it is (measured, .NET 10)
+	static bool Shrinks(ReadOnlySpan<byte> a_start)
+	{
+		using var packed = new MemoryStream();
+		using (var z = new DeflateStream(packed, CompressionLevel.Fastest, true)) {
+			z.Write(a_start);
+		}
+		return packed.Length < a_start.Length;
+	}
+
 	// The old outputs into one zip. A zip that does not read back whole, or any failure, keeps the folder and says so - packing only
 	// saves room, it never loses a backup or fails a run. It can take minutes (a terrain LOD and a DynDOLOD output are tens of
 	// gigabytes), so it says what it is doing through a_doing and a Stop ends it at once, between two blocks of one file: the
@@ -39,9 +50,11 @@ public static class RunUndo
 			Files.Delete(part);
 			want = Sizes(dir);
 			var bytes = want.Values.Sum();
-			// the zip stands beside the folder until it has been read back: without that much room it is not begun
-			if (InGame.FreeBytes(a_backup) < bytes) {
-				a_log.Warn($"the old outputs stay unpacked in this run's backup: packing them needs {Mb(bytes)} MB free on that drive for a moment");
+			// The zip stands beside the folder until it has been read back: without that much room it is not begun (and a sixteenth more: a
+			// file that shrinks at its start and nowhere after comes out that much bigger)
+			var room = bytes + bytes / 16;
+			if (InGame.FreeBytes(a_backup) < room) {
+				a_log.Warn($"the old outputs stay unpacked in this run's backup: packing them needs {Mb(room)} MB free on that drive for a moment");
 				return;
 			}
 			a_log.Detail($"packing the old outputs in this run's backup: {want.Count} file(s), {Mb(bytes)} MB");
@@ -58,7 +71,9 @@ public static class RunUndo
 				foreach (var name in want.Keys) {
 					a_ct.ThrowIfCancellationRequested();
 					var file = Path.Combine(dir, name);
-					var entry = z.CreateEntry(name, CompressionLevel.Fastest);
+					using var from = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, block.Length, FileOptions.SequentialScan);
+					var n = from.ReadAtLeast(block, block.Length, false);
+					var entry = z.CreateEntry(name, Shrinks(block.AsSpan(0, n)) ? CompressionLevel.Fastest : CompressionLevel.NoCompression);
 					// a time a zip cannot hold (before 1980) is kept as its first one, as .NET's own packing does
 					var written = File.GetLastWriteTime(file);
 					entry.LastWriteTime = written.Year is < 1980 or > 2107 ? new DateTime(1980, 1, 1, 0, 0, 0) : written;
@@ -67,10 +82,8 @@ public static class RunUndo
 					entry.Comment = File.GetLastWriteTimeUtc(file).Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
 					// (and so do the marks Windows keeps with a file: one the player had locked came back open to any tool)
 					entry.ExternalAttributes = (int)(File.GetAttributes(file) & Marks);
-					using var from = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, block.Length, FileOptions.SequentialScan);
 					using var to = entry.Open();
-					int n;
-					while ((n = from.Read(block, 0, block.Length)) > 0) {
+					for (; n > 0; n = from.Read(block, 0, block.Length)) {
 						a_ct.ThrowIfCancellationRequested();
 						to.Write(block, 0, n);
 						done += n;

@@ -419,4 +419,111 @@ public static partial class Program
 		Equal(13, ToolRunner.App.WindowWords.Shipped().Append("English").Distinct(StringComparer.Ordinal).Count(), "the window in thirteen languages");
 		Check(readme.Contains("the window in thirteen languages", StringComparison.Ordinal), "and it says so");
 	}
+
+	// What a run is said to take, against what it takes: whole runs over outputs of 24 MB, one tool writing into its mod and one by way of a work
+	// folder, with the backups and the work folder on this drive or another, the bytes on each counted all the while. The peak is never over what was
+	// said - that is what a start is refused by -, nor is what was said far over the peak
+	static void T_TheForecastHoldsForARealRun()
+	{
+		var other = OnWine() ? @"Z:\dev\shm" : DriveInfo.GetDrives().Where(d => d is { DriveType: DriveType.Fixed, IsReady: true, AvailableFreeSpace: > 2L << 30 })
+			.Select(d => d.RootDirectory.FullName).FirstOrDefault(d => !d.Equals(Path.GetPathRoot(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase));
+		if (other == null) {
+			Console.WriteLine("      (this PC has one drive: only that one is looked at)");
+		}
+		const int Old = 24 << 20, New = Old + Old / 10;
+		static void Fill(string a_dir, int a_bytes, string a_name)
+		{
+			// (nothing that packs well: the pack is as big as what goes into it)
+			for (var i = 0; i < 8; ++i) {
+				var bytes = new byte[a_bytes / 8];
+				new Random(i).NextBytes(bytes);
+				File.WriteAllBytes(Path.Combine(a_dir, $"{a_name} {i}.bin"), bytes);
+			}
+		}
+		static long Held(string a_dir)
+		{
+			// (each big file has a name of its own: one that is moved while this looks is met in both its places and is still one)
+			var all = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+			try {
+				foreach (var file in new DirectoryInfo(a_dir).EnumerateFiles("*", SearchOption.AllDirectories)) {
+					try {
+						var name = file.Name.Replace(Files.Moving, "", StringComparison.Ordinal);
+						all[name] = Math.Max(all.GetValueOrDefault(name), new FileInfo(file.FullName).Length);
+					} catch (IOException) {
+					}
+				}
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			}
+			return all.Values.Sum();
+		}
+		foreach (var (backupsApart, workApart, pack) in new[] { (false, false, false), (false, false, true), (true, false, false), (true, false, true), (false, true, false), (true, true, false) }) {
+			if (other == null && (backupsApart || workApart)) {
+				continue;
+			}
+			using var f = CutOffSetup();
+			var there = Path.Combine(other ?? f.Root, "Tool Runner tests " + Guid.NewGuid().ToString("N"));
+			Directory.CreateDirectory(there);
+			try {
+				var work = Path.Combine(workApart ? there : f.Root, "Work");
+				foreach (var mod in new[] { "Output A", "Output B" }) {
+					Fill(Path.Combine(f.Mods, mod), Old, "old " + mod);
+				}
+				StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, _) => {
+					WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp");
+					Fill(ctx.Mo2.ModDir("Output A"), New, "new Output A");
+				}));
+				StepRegistry.Replace(new FakeStep("pgpatcher", (ctx, _) => {
+					StepKit.ParkDir(ctx, work, "Work");
+					Fill(work, New, "new Output B");
+					FakeMo2.Plugin(Path.Combine(work, "OutB.esp"), false);
+					StepKit.IntoMod(ctx, "pgpatcher", work, "Output B");
+					ctx.SetAfter("Output B");
+				}));
+				f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }), ("pgpatcher", new JsonObject { ["output_mod"] = "Output B", ["output_dir"] = work }));
+				var setup = Setup.Load(f.SetupFile);
+				setup.Root["backups"] = Path.Combine(backupsApart ? there : f.Root, "Backups");
+				setup.Root["zipBackups"] = pack;
+				setup.Save();
+				var said = DiskForecast.Build(setup, Mo2Instance.Load(f.Exe, f.Instance), setup.EnabledSteps, DiskForecast.Real with { Volume = p => Files.IsUnder(p, there) ? "there" : "here" });
+				var places = new Dictionary<string, string> { ["here"] = f.Root, ["there"] = there };
+				var before = places.ToDictionary(p => p.Key, p => Held(p.Value));
+				var peak = before.ToDictionary();
+				var over = false;
+				var looks = 0;
+				var watch = new Thread(() => {
+					while (!Volatile.Read(ref over)) {
+						foreach (var (name, dir) in places) {
+							peak[name] = Math.Max(peak[name], Held(dir));
+						}
+						++looks;
+					}
+				});
+				watch.Start();
+				RunOutcome r;
+				try {
+					r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+				} finally {
+					Volatile.Write(ref over, true);
+					watch.Join();
+				}
+				Equal(RunState.Finished, r.State, r.Verdict);
+				if (pack) {
+					var zip = Directory.GetFiles(setup.BackupDir, "*.zip", SearchOption.AllDirectories).Single();
+					Check(new FileInfo(zip).Length < 2 * Old + (1 << 18), $"what does not shrink is not made bigger by the pack: {new FileInfo(zip).Length:#,0} for {2 * Old:#,0}");
+				}
+				var how = $"backups {(backupsApart ? "on another drive" : "here")}, work folder {(workApart ? "on another drive" : "here")}{(pack ? ", packed" : "")}";
+				foreach (var name in places.Keys) {
+					var disk = said.Disks.FirstOrDefault(d => d.Key == name);
+					var (took, needs, wants) = (peak[name] - before[name], disk?.Needs ?? 0, disk?.Wants ?? 0);
+					Console.WriteLine($"      {how}: {name} took {took >> 20} MB at most, said {needs >> 20} needed, {wants >> 20} wanted ({looks} looks)");
+					// (a few KB of records and lists beside the outputs)
+					Check(took <= (pack ? wants : needs) + (2 << 20) || !pack && took <= wants + (2 << 20) && backupsApart, $"{how}: {name} took {took:#,0} bytes, said {needs:#,0} needed and {wants:#,0} wanted");
+					// (what is only wanted stops nothing: with the backups on another drive it holds a moment most tools have not)
+					Check(needs <= took + took / 4 + (2 << 20), $"{how}: {name}: far more needed than taken: {needs:#,0} for {took:#,0}");
+				}
+			} finally {
+				Directory.Delete(there, true);
+			}
+		}
+	}
 }
