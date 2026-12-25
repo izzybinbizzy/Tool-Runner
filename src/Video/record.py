@@ -3,6 +3,7 @@
 # whatever this PC's own picture rate is. A scene that cannot be done leaves a picture and the names on the screen, and the next one goes on
 import ctypes, json, math, os, random, re, shutil, subprocess, sys, time, traceback, zipfile
 import imageio_ffmpeg, uiautomation as ua
+from ctypes import wintypes
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 program, out = sys.argv[1], sys.argv[2]
@@ -431,6 +432,32 @@ def ran(t, p, mark, seconds):
 	return "Finished in" in words(p)
 
 
+class Entry(ctypes.Structure):
+	_fields_ = [("size", wintypes.DWORD), ("usage", wintypes.DWORD), ("pid", wintypes.DWORD), ("heap", ctypes.c_size_t), ("module", wintypes.DWORD), ("threads", wintypes.DWORD),
+		("parent", wintypes.DWORD), ("priority", wintypes.LONG), ("flags", wintypes.DWORD), ("file", wintypes.WCHAR * 260)]
+
+
+# a program of that name ended, if one runs now (taskkill takes longer than some tools work)
+def end_at_once(name):
+	k = ctypes.WinDLL("kernel32", use_last_error=True)
+	k.CreateToolhelp32Snapshot.restype = k.OpenProcess.restype = wintypes.HANDLE
+	k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+	k.Process32FirstW.argtypes = k.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entry)]
+	k.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+	k.CloseHandle.argtypes = [wintypes.HANDLE]
+	all_of_them = k.CreateToolhelp32Snapshot(2, 0)
+	e = Entry(size=ctypes.sizeof(Entry))
+	done, more = False, k.Process32FirstW(all_of_them, ctypes.byref(e))
+	while more:
+		if e.file.lower() == name:
+			p = k.OpenProcess(1, False, e.pid)
+			done |= bool(p and k.TerminateProcess(p, 1))
+			k.CloseHandle(p)
+		more = k.Process32NextW(all_of_them, ctypes.byref(e))
+	k.CloseHandle(all_of_them)
+	return done
+
+
 # chapter 5
 def scene_look(t, p):
 	t.note("chapter", name="5  A look around")
@@ -610,12 +637,10 @@ def scene_problem(t, p):
 	t.rest(.8)
 	t.click(b)
 	# (EasyLod's program, in the first moment it is there)
-	end = lambda: subprocess.run(["taskkill", "/f", "/im", "lodlite_cli.exe"], capture_output=True, check=False).returncode == 0
 	t.note("mark", name="until it is ended")
-	for _ in range(3000):
-		if end():
-			break
-		time.sleep(.1)
+	until_then = time.time() + 300
+	while time.time() < until_then and not end_at_once("lodlite_cli.exe"):
+		time.sleep(.01)
 	t.note("mark", name="until it is ended over")
 	until(lambda: re.search(ENDED, words(p)), 200, "stopping", t)
 	t.rest(1)
