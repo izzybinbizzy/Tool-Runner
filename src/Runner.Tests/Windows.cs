@@ -721,6 +721,9 @@ public static partial class Program
 			Ticked(f, "Synthesis Output");
 			f.WriteSetup(("synthesis", new JsonObject { ["executable"] = "Synthesis", ["output_mod"] = "Synthesis Output", ["build_min"] = 3 }));
 			var failed = stage.Run(f, new SynthesisStep());
+			if (failed?.Contains("did not finish building", StringComparison.Ordinal) == true) {
+				Console.WriteLine(LastStepLog(f));
+			}
 			var made = string.Join(",", Directory.GetFiles(Path.Combine(f.Mods, "Synthesis Output"), "*.esp").Select(Path.GetFileName).Order(StringComparer.Ordinal));
 			return (failed, made, File.ReadAllText(Path.Combine(stage.Folder, "starts.txt")).Trim().Replace('\n', ','));
 		}

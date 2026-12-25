@@ -1133,6 +1133,9 @@ public sealed class SynthesisStep : IStep
 				}
 				a_ctx.Pause(TimeSpan.FromSeconds(3));
 			}
+			// (seen once in some hundred starts under Wine: its window stood there with nothing in it to be read. What windows it had tells more)
+			a_ctx.Log.Detail("Synthesis's windows then: " + string.Join("; ", Native.TopWindowsOf(StepKit.PidsOf(a_image)(), false)
+				.Select(h => $"\"{Native.WindowText(h)}\" ({Native.ClassName(h)}, {(Native.IsWindowVisible(h) ? "shown" : "hidden")}, {Native.ChildWindows(h).Count} part(s))")));
 			throw new StepFailedException($"Synthesis did not finish building within {a_s.Int("build_min", 15)} minutes. Its window shows: {(last.Length > 300 ? last[^300..] : last)}");
 		} finally {
 			StepKit.CloseTool(a_ctx, a_image);
