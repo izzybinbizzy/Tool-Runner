@@ -8075,6 +8075,52 @@ public static partial class Program
 		Equal("TR-437", RunnerErrors.Find("xLODGen offers none of the worldspaces this step is set to: Gone")?.Code, "with what to do about it");
 	}
 
+	// xLODGen's log as it is written for two worldspaces: the numbers behind a mesh are what is in it, no share of the work
+	static void T_XLodGenSaysWhichWorldspaceItIsAt()
+	{
+		var at = new XLodGenStep.WorldsBuilt(2);
+		Equal<(string, int)?>(null, at.Look("[00:13] Background Loader: [Update.esm] Processing completed\r\n[00:14] Data from -3,-4 to 2,2\r\n"), "still reading");
+		Equal<(string, int)?>(("Tamriel", 1), at.Look("[14:51] Finished LOD level Tamriel.4.-3.-1.btr [4131/28]\r\n[14:52] Finished LOD level Tamriel.32.-7.-1.btr [13204/2044]\r\n"), "the first");
+		Equal<(string, int)?>(("Tamriel", 1), at.Look("[14:53] d:\\mods\\xlodgen output\\textures\\terrain\\tamriel\\tamriel.4.-3.-29_n.dds\r\n"), "its textures are the same one");
+		Equal<(string, int)?>(("MarkarthWorld", 2), at.Look("[03:38] [MarkarthWorld] Building terrain LOD textures [-48,-3] to [-17,28] 8/4\r\n"), "the second");
+		Equal(2, at.All, "of two");
+		Equal<(string, int)?>(("Blackreach", 3), at.Look("[03:56] Finished LOD level Blackreach.4.1.1.btr [9905/0]\r\n"), "one more than was counted");
+		Equal(3, at.All, "never a third of two");
+
+		using var f = new FakeMo2();
+		f.WriteSetup(("xlodgen", new JsonObject()));
+		var ctx = StepContext(f, "xlodgen");
+		using var log = ctx.Log;
+		foreach (var (said, shown) in new (double, double?)[] { (147.5, 1), (-1, 0), (0.25, 0.25), (double.NaN, null), (double.PositiveInfinity, null) }) {
+			ctx.Activity("xlodgen", "at work", said);
+			Equal(shown, ctx.Journal.Step("xlodgen")!.Progress, "a share is a share: " + said);
+		}
+	}
+
+	// lines of real logs of xLODGen, TexGen and DynDOLOD whose runs went on to a good end, and one whose did not: a record that xEdit
+	// finds fault with has the time before it, what stops the tool stands at the line's start
+	static void T_AFaultInARecordIsNoFaultOfTheTool()
+	{
+		foreach (var fine in new[] {
+			"[04:10] Error: record NAVM contains unexpected (or out of order) subrecord  00000000",
+			"[04:10] Errors were found in: [NAVM:000BBC06] (in [CELL:00009147] (in Tamriel \"Skyrim\" [WRLD:0000003C] at 31,3))",
+			"[01:47] <Error: File not found textures\\landscape\\grass\\VolcanicAshGrass02_n.dds. Used by Meshes\\landscape\\grass\\dlc02volcanicashgrass01.nif>",
+		}) {
+			Equal<string?>(null, XLodGenStep.LoadError("[00:01] Loading\r\n" + fine + "\r\n[04:11] Generating\r\n"), fine);
+			Check(!XLodGenStep.Stopped("[00:01] Loading\r\n" + fine + "\r\n[04:11] Generating\r\n"), fine);
+		}
+		// (the end of a log that is cut right before the word)
+		var long_ = string.Concat(Enumerable.Repeat("[04:09] Processing\r\n", 200)) + "[04:10] Error: record NAVM contains unexpected subrecord\r\n[04:11] Generating\r\n";
+		for (var most = 20; most < 120; ++most) {
+			var end = XLodGenStep.WholeLines(long_, most);
+			Check(!XLodGenStep.Stopped(end) && (end == "" || end.StartsWith('[')), $"the last {most} letters: {end}");
+		}
+		Equal("a\nb", XLodGenStep.WholeLines("a\nb", 3), "a log that fits is whole");
+		const string stops = "Error: Wrong papyrus scripts found for DynDOLOD.DLL Make sure to install the papyrus scripts for DynDOLOD.DLL";
+		Equal(stops, XLodGenStep.LoadError("Loading SKSE\\Plugins\\x.json\r\n" + stops + "\r\n"), "what stops it is");
+		Check(XLodGenStep.Stopped("Loading SKSE\\Plugins\\x.json\r\n" + stops + "\r\n"), "at any time");
+	}
+
 	static void T_SynthesisLoadingErrorIsNotAFailure()
 	{
 		var t = new DateTime(2026, 10, 27, 23, 29, 20, DateTimeKind.Utc);

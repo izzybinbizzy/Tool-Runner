@@ -42,7 +42,7 @@ public sealed class XLodGenStep : IStep
 				var opts = Find(a_ctx, main, e => Uia.Name(e) == "LODGen Options" && Uia.Type(e) == ControlType.Window, TimeSpan.FromMinutes(15), "xLODGen's options",
 					proc, logBox, (clock, deadline));
 				var list = WorldspaceList(a_ctx, opts, TimeSpan.FromSeconds(30));
-				CheckList.Worldspaces(a_ctx, "xLODGen", list, a_s.List("worldspaces"));
+				var worlds = new WorldsBuilt(CheckList.Worldspaces(a_ctx, "xLODGen", list, a_s.List("worldspaces")));
 				Uia.Press(StepKit.WaitButton(a_ctx, opts, "Generate") ?? throw new StepFailedException("xLODGen's options have no Generate button"));
 				a_ctx.Activity(Key, "generating terrain LOD");
 				var told = AwakeClock.Begin();
@@ -55,16 +55,15 @@ public sealed class XLodGenStep : IStep
 					if (tail.Contains("LOD generation done", StringComparison.Ordinal)) {
 						return Waits.Poll.Done;
 					}
-					var end = tail.Length > 600 ? tail[^600..] : tail;
-					if (Regex.IsMatch(end, @"^Error:", RegexOptions.Multiline)) {
+					var end = WholeLines(tail, 600);
+					if (Stopped(end)) {
 						throw new StepFailedException("xLODGen reported an error: " + ErrorOf(end));
 					}
 					if (proc.HasExited) {
 						throw new StepFailedException("xLODGen closed before it finished" + StepKit.EndedWith(proc));
 					}
-					var m = Regex.Matches(tail, @"\[(\d+)/(\d+)\]").LastOrDefault();
-					if (m != null) {
-						a_ctx.Activity(Key, "generating terrain LOD", double.Parse(m.Groups[1].Value, InvariantCulture) / Math.Max(1, double.Parse(m.Groups[2].Value, InvariantCulture)));
+					if (worlds.Look(tail) is { } now) {
+						a_ctx.Activity(Key, $"generating terrain LOD: {now.World}, {now.Nth} of {worlds.All}", (now.Nth - 1) / (double)worlds.All);
 					}
 					return Waits.Poll.Wait;
 				}, a_every: TimeSpan.FromSeconds(5), a_clock: clock);
@@ -91,6 +90,25 @@ public sealed class XLodGenStep : IStep
 			}
 			StepKit.IntoMod(a_ctx, Key, outDir, mod);
 			a_ctx.SetAfter(mod);
+		}
+	}
+
+	// How far xLODGen is, by the worldspaces its log has named: it builds them one after the other and says no share of its own.
+	// (the two numbers behind each finished mesh, "[4131/28]", are what is in that mesh.) All: how many are ticked
+	public sealed class WorldsBuilt(int a_all)
+	{
+		readonly List<string> _seen = [];
+		public int All => Math.Max(a_all, _seen.Count);
+
+		// a mesh or a texture it has made names its world, the texture in small letters: the name as first read is the one shown
+		public (string World, int Nth)? Look(string a_tail)
+		{
+			foreach (Match m in Regex.Matches(a_tail, @"Finished LOD level (?<w>[^.\s]+)\.|\] \[(?<w>[^\]\s]+)\] Building terrain LOD|\\terrain\\(?<w>[^\\\s]+)\\[^\\\s]+\.dds", RegexOptions.IgnoreCase)) {
+				if (!_seen.Contains(m.Groups["w"].Value, StringComparer.OrdinalIgnoreCase)) {
+					_seen.Add(m.Groups["w"].Value);
+				}
+			}
+			return _seen.Count == 0 ? null : (_seen[^1], _seen.Count);
 		}
 	}
 
@@ -190,10 +208,11 @@ public sealed class XLodGenStep : IStep
 			if (best == _memo && most == Length && Environment.TickCount64 - _readAt < StaleAfter.TotalMilliseconds) {
 				return _tail;
 			}
-			var (length, tail) = Native.ControlTail(best, a_most, ref _buf);
+			var (length, cut) = Native.ControlTail(best, a_most, ref _buf);
 			if (length == 0) {
 				return Nothing();
 			}
+			var tail = cut.Length < a_most ? cut : WholeLines(cut, cut.Length - 1);
 			(_memo, Length, _tail, _readAt) = (best, length, tail, Environment.TickCount64);
 			return tail;
 		}
@@ -240,9 +259,23 @@ public sealed class XLodGenStep : IStep
 	// line that begins "Error: ..."
 	public static string? LoadError(string a_log)
 	{
-		var tail = a_log.Length > 2000 ? a_log[^2000..] : a_log;
+		var tail = WholeLines(a_log, 2000);
 		return Regex.Match(tail, @"^.*\bFatal: .*$|^\s*Error: .*$", RegexOptions.Multiline) is { Success: true } m ? m.Value.Trim() : null;
 	}
+
+	// The end of a log, begun at a line: cut anywhere, "[04:10] Error: record ..." can lose its time and read as the tool's own last word
+	public static string WholeLines(string a_log, int a_most)
+	{
+		if (a_log.Length <= a_most) {
+			return a_log;
+		}
+		var end = a_log[^a_most..];
+		return end[(end.IndexOf('\n', StringComparison.Ordinal) + 1)..];
+	}
+
+	// Whether a tool of this family has stopped on an error: such a line begins with the word. One with the time before it ("[04:10] Error: record
+	// NAVM contains unexpected ...") is a fault in some mod's record, and the tool goes on
+	public static bool Stopped(string a_log) => Regex.IsMatch(a_log, "^Error:", RegexOptions.Multiline);
 
 	// What a tool's log says went wrong: from its last line that begins with "Error:" on, without the paths and versions that stand
 	// before it (cut off by length alone, the message began in the middle of a path)
@@ -787,7 +820,7 @@ public abstract class DynDolodFamily : IStep
 					if (Regex.IsMatch(txt, DoneRx, RegexOptions.IgnoreCase)) {
 						return Waits.Poll.Done;
 					}
-					if (Regex.IsMatch(txt, @"^Error:", RegexOptions.Multiline)) {
+					if (XLodGenStep.Stopped(txt)) {
 						throw new StepFailedException($"{Tool} reported an error: {XLodGenStep.ErrorOf(txt)}");
 					}
 					if (proc.HasExited) {
