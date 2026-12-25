@@ -61,6 +61,8 @@ public static partial class Program
 			// (it closes by itself once the cache is whole)
 			Thread.Sleep(1000);
 			return 0;
+		case var play when play.StartsWith("play", StringComparison.Ordinal):
+			return Playing(play);
 		default:
 			break;
 		}
@@ -290,5 +292,237 @@ public static partial class Program
 		Check(next.Kept != null, $"the next one: {next.Why} {All()}");
 		Equal(before, File.ReadAllText(list), "and the mod list is byte for byte as it was, the mod left on by the Stop too");
 		Equal("quality=low", File.ReadAllText(Path.Combine(ToolSettings.Folder(Setup.Load(f.SetupFile), "texgen"), next.Kept!.Files[0].Stored)), "with what it saved last");
+	}
+
+	// The game with DevBench in it, as its source answers (1.43), for a world of one character, one follower and DynDOLOD's switch: a save is that
+	// world as it stands. "devbench.txt" beside it: where it writes its port, the saves folder, a list of the calls it got
+	static int Playing(string a_act)
+	{
+		var set = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "devbench.txt"));
+		var (portFile, saves, calls) = (set[0], set[1], set[2]);
+		var world = new JsonObject();
+		var gate = new Lock();
+		var up = System.Diagnostics.Stopwatch.StartNew();
+		TimeSpan? there = null;
+		var boxes = new Queue<(string Body, string[] Buttons)>();
+		JsonObject Ok(params (string Key, JsonNode? Value)[] a_values)
+		{
+			var o = new JsonObject();
+			foreach (var (k, v) in a_values) {
+				o[k] = v;
+			}
+			return new JsonObject { ["result"] = o };
+		}
+		void Did(string a_what) => File.AppendAllText(calls, a_what + "\n");
+		(int, string) Reply(string a_path, string a_body)
+		{
+			lock (gate) {
+				var ask = (JsonObject)JsonNode.Parse(a_body)!;
+				var tool = a_path[(a_path.LastIndexOf('/') + 1)..];
+				string Word(string a_key) => ask[a_key]?.ToString() ?? "";
+				var loaded = there is { } at && up.Elapsed >= at && boxes.Count == 0;
+				JsonObject? said = (tool, Word("kind") + Word("action")) switch {
+					("inspect", "health") => Ok(("frame", (long)(up.Elapsed.TotalMilliseconds / 16)), ("pid", Environment.ProcessId)),
+					("inspect", "state") => Ok(("playerLoaded", loaded)),
+					("inspect", "refs") => Ok(("refs", new JsonArray(new JsonObject { ["formId"] = "0x00000014", ["actor"] = new JsonObject { ["playerTeammate"] = false, ["alive"] = true } },
+						new JsonObject { ["formId"] = "0x000A2C94", ["actor"] = new JsonObject { ["playerTeammate"] = true, ["alive"] = true } }))),
+					("menu", "list") => Ok(("openMenus", new JsonArray(loaded || there == null ? "HUD Menu" : "Loading Menu")), ("messageBoxOpen", boxes.Count > 0)),
+					("menu", "describe") => boxes.TryPeek(out var box) ? Ok(("messageBoxOpen", true), ("bodyText", box.Body), ("buttons", new JsonArray([.. box.Buttons.Select(b => (JsonNode)b)]))) : Ok(("messageBoxOpen", false)),
+					("menu", "accept") => Accept(ask["index"]!.GetValue<int>()),
+					("game", "setAlwaysActive") => Ok(("ok", true)),
+					("game", "load") => Load(Word("name")),
+					("game", "save") => Save(Word("name")),
+					("console", "exec") => Command(Word("command")),
+					("papyrus", "call") => Script(Word("function"), (ask["self"] as JsonObject)?["form"]?.ToString() ?? "", ask["args"]!.AsArray()),
+					_ => null,
+				};
+				return said == null ? (400, "{\"error\":\"nothing of that name\"}") : (200, said.ToJsonString());
+			}
+		}
+		JsonObject Accept(int a_at)
+		{
+			var (body, buttons) = boxes.Dequeue();
+			Did($"box: {body} -> {buttons[a_at]}");
+			there = up.Elapsed + TimeSpan.FromMilliseconds(300);
+			return Ok(("ok", true));
+		}
+		JsonObject Load(string a_name)
+		{
+			world = (JsonObject)JsonNode.Parse(File.ReadAllText(Path.Combine(saves, a_name + ".ess")))!;
+			Did($"load {a_name}");
+			boxes.Enqueue(("This save relies on content that is no longer present. Some of it may be lost. Continue loading?", ["Yes", "No"]));
+			boxes.Enqueue(("Start the survival mod now? It can be started later in its menu.", ["Start", "Not now"]));
+			there = up.Elapsed + TimeSpan.FromMilliseconds(800);
+			return Ok(("ok", true));
+		}
+		JsonObject Save(string a_name)
+		{
+			Did($"save {a_name}");
+			if (a_act == "play, gone at the save") {
+				Environment.Exit(3);
+			}
+			var now = world.ToJsonString();
+			_ = Task.Run(() => {
+				Thread.Sleep(700);
+				File.WriteAllText(Path.Combine(saves, a_name + ".ess"), now);
+				File.WriteAllText(Path.Combine(saves, a_name + ".skse"), "co-save");
+			});
+			return Ok(("ok", true));
+		}
+		JsonObject Command(string a_line)
+		{
+			Did(a_line);
+			if (a_line.StartsWith("coc ", StringComparison.Ordinal)) {
+				world["place"] = a_line[4..];
+				there = up.Elapsed + TimeSpan.FromMilliseconds(500);
+			}
+			return Ok(("ok", true));
+		}
+		JsonObject Script(string a_function, string a_self, JsonArray a_args)
+		{
+			if (a_function is "SetMyActive" or "PlaceAtMe" or "MoveTo" or "Delete" or "SetAngle") {
+				Did($"{a_self}.{a_function}({string.Join(", ", a_args.Select(x => x?.ToJsonString()))})".TrimStart('.'));
+			}
+			JsonNode? back = null;
+			switch (a_function) {
+			case "GetMyActive":
+				back = world["dyndolod"]!.GetValue<bool>();
+				break;
+			case "SetMyActive":
+				world["dyndolod"] = a_act != "play, DynDOLOD stays on" && a_args[0]!.GetValue<bool>();
+				if (a_act == "play, DynDOLOD stays on") {
+					world["dyndolod"] = true;
+				}
+				break;
+			case "PlaceAtMe":
+				world["marker"] = world["place"]!.ToString();
+				back = new JsonObject { ["formId"] = "0xFF000801" };
+				break;
+			case "GetAngleZ":
+				back = 90.5;
+				break;
+			case "MoveTo" when a_self == "0x00000014":
+				world["place"] = world["marker"]!.ToString();
+				there = up.Elapsed + TimeSpan.FromMilliseconds(500);
+				break;
+			case "MoveTo":
+				world["follower"] = world["place"]!.ToString();
+				break;
+			case "Delete":
+				world.Remove("marker");
+				break;
+			case "GetRace":
+				back = new JsonObject { ["formId"] = "0x00013746" };
+				break;
+			case "GetFormFromFile":
+				back = new JsonObject { ["formId"] = "0x0200283A" };
+				break;
+			case "IsMovementControlsEnabled":
+				back = true;
+				break;
+			case "IsOnMount" or "IsInKillMove" or "IsBleedingOut" or "IsInMenuMode":
+				back = false;
+				break;
+			default:
+				break;
+			}
+			return Ok(("called", true), ("returned", back));
+		}
+		using var server = new SmallServer();
+		var serving = server.Serve(Reply);
+		Directory.CreateDirectory(Path.GetDirectoryName(portFile)!);
+		File.WriteAllText(portFile, new JsonObject { ["port"] = server.Port }.ToJsonString());
+		serving.Wait(TimeSpan.FromMinutes(5));
+		return 0;
+	}
+
+	// The clean save and the final save, all of it in the game: from the player's newest save DynDOLOD is off and the character put aside, the clean save
+	// made with the old outputs off, and at the end the character stands where it stood, its follower beside it, DynDOLOD on
+	static void T_TheCleanSaveAndTheFinalSaveAreMadeInTheGame()
+	{
+		var was = InGame.PlacePoll;
+		InGame.PlacePoll = TimeSpan.FromMilliseconds(150);
+		try {
+			using var stage = new ToolStage("SkyrimSE.exe");
+			using var f = new FakeMo2();
+			foreach (var (mod, dll) in new[] { ("DevBench", "devbench.dll"), ("DynDOLOD DLL", "DynDOLOD.dll") }) {
+				f.Mod(mod);
+				Directory.CreateDirectory(Path.Combine(f.Mods, mod, "SKSE", "Plugins"));
+				File.WriteAllText(Path.Combine(f.Mods, mod, "SKSE", "Plugins", dll), "");
+			}
+			var list = Path.Combine(f.ProfileDir, "modlist.txt");
+			File.WriteAllText(list, File.ReadAllText(list).Replace("+Output A", "+DevBench\r\n+DynDOLOD DLL\r\n+Output A", StringComparison.Ordinal));
+			File.WriteAllText(Path.Combine(f.ProfileDir, "settings.ini"), "[General]\r\nLocalSaves=true\r\n");
+			var saves = Path.Combine(f.ProfileDir, "saves");
+			Directory.CreateDirectory(saves);
+			void Player(string a_name, string a_place, DateTime a_at)
+			{
+				var file = Path.Combine(saves, a_name + ".ess");
+				File.WriteAllText(file, new JsonObject { ["place"] = a_place, ["dyndolod"] = true, ["follower"] = a_place }.ToJsonString());
+				File.SetLastWriteTimeUtc(file, a_at);
+			}
+			Player("Save 1 - Riverwood", "Riverwood", DateTime.UtcNow.AddDays(-2));
+			Player("Save 2 - Whiterun", "Whiterun", DateTime.UtcNow.AddDays(-1));
+			var short_ = new JsonObject { ["wait_s"] = 1, ["dyndolod_wait_s"] = 1, ["settle_s"] = 1 };
+			f.WriteSetup(("cleansave", short_), ("playsave", (JsonObject)short_.DeepClone()));
+			stage.Listed(f, "SkyrimSE", "");
+			var (portFile, calls) = (Path.Combine(f.Root, "devbench", "runtime.json"), Path.Combine(f.Root, "calls.txt"));
+			File.WriteAllLines(Path.Combine(stage.Folder, "devbench.txt"), [portFile, saves, calls]);
+			RunContext Begin()
+			{
+				File.WriteAllText(calls, "");
+				var c = StepContext(f, "cleansave", new DevBench("http://127.0.0.1:1/api/tool/", portFile));
+				(c.Control.ReadyProbe, c.Control.Launch) = stage.Hand(f);
+				return c;
+			}
+			JsonObject World(string a_save) => (JsonObject)JsonNode.Parse(File.ReadAllText(Path.Combine(saves, a_save + ".ess")))!;
+
+			GamePlan(stage, f, "play", "play", "play");
+			var ctx = Begin();
+			var s = new StepSettings(short_);
+			using (ctx.Log) {
+				try {
+					InGame.Deactivate(ctx, s);
+					var off = World(InGame.SaveOff);
+					Check(off["place"]!.ToString() == "QASmoke" && !off["dyndolod"]!.GetValue<bool>() && off["marker"]!.ToString() == "Whiterun", "off, out of the way, the place kept: " + off.ToJsonString());
+					InGame.CleanSaves(ctx, s);
+					Equal(off.ToJsonString(), World(InGame.SaveClean).ToJsonString(), "the clean save is that one, loaded and saved with the old outputs off");
+					InGame.PlaySave(ctx, s);
+				} catch (StepFailedException e) {
+					stage.EndAll();
+					throw new InvalidOperationException($"{e.Message}\ncalls:\n{File.ReadAllText(calls)}\nlog:\n{LastStepLog(f)}");
+				}
+			}
+			var end = World(InGame.SaveReady);
+			var did = File.ReadAllText(calls);
+			Console.WriteLine("      " + did.TrimEnd().Replace("\n", "\n      ", StringComparison.Ordinal));
+			Check(end["place"]!.ToString() == "Whiterun" && end["follower"]!.ToString() == "Whiterun" && end["dyndolod"]!.GetValue<bool>() && end["marker"] == null, $"where it stood, the follower too, DynDOLOD on, the marker gone: {end.ToJsonString()}\n{did}");
+			Check(did.StartsWith("load Save 2 - Whiterun\nbox: This save relies on content that is no longer present. Some of it may be lost. Continue loading? -> Yes\nbox: Start the survival mod now?", StringComparison.Ordinal) &&
+				did.Contains("in its menu. -> Not now", StringComparison.Ordinal), "the newest save, its warning passed, a mod's question declined: " + did);
+			Equal("Whiterun Riverwood", $"{World("Save 2 - Whiterun")["place"]} {World("Save 1 - Riverwood")["place"]}", "the player's own saves are as they were");
+			Check(Directory.GetFiles(Path.Combine(ctx.BackupFolder, InGame.SavesCopyFolder), "*.ess").Length >= 2, "and copied first");
+			Equal(0, Procs.Pids("SkyrimSE.exe").Count, "the game is closed");
+
+			// the game goes down as it is asked to save, and a DynDOLOD that will not switch off
+			foreach (var (act, words) in new[] { ("play, gone at the save", "while it was saving"), ("play, DynDOLOD stays on", "DynDOLOD did not switch off") }) {
+				File.Delete(Path.Combine(saves, InGame.SaveOff + ".ess"));
+				GamePlan(stage, f, act);
+				var c = Begin();
+				using (c.Log) {
+					var why = "";
+					try {
+						InGame.Deactivate(c, s);
+					} catch (StepFailedException e) {
+						why = e.Message;
+					}
+					stage.EndAll();
+					Check(why.Contains(words, StringComparison.Ordinal), $"{act}: told as what it is: {why}\n{File.ReadAllText(calls)}");
+					Check(!File.Exists(Path.Combine(saves, InGame.SaveOff + ".ess")), "and no save of it");
+				}
+				Equal(0, Procs.Pids("SkyrimSE.exe").Count, "the game is closed");
+			}
+		} finally {
+			InGame.PlacePoll = was;
+		}
 	}
 }
