@@ -2395,6 +2395,29 @@ public static partial class Program
 
 	// A power cut leaves files as long as they were with nothing but zeros in them, or cut off. Of Mod Organizer's own: no run
 	// starts over one, and what is wrong is said
+	// (two of 45 players' real lists held mods twice.) Mod Organizer reads the first line of a mod and passes the others over
+	static void T_AModListedTwiceIsOneModByItsFirstLine()
+	{
+		foreach (var (first, second) in new[] { ('+', '-'), ('-', '+'), ('+', '+') }) {
+			using var f = new FakeMo2();
+			StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp")));
+			var list = Path.Combine(f.ProfileDir, "modlist.txt");
+			var text = File.ReadAllText(list).Replace("+Output A", $"{first}Output A\r\n+Between\r\n{second}output a", StringComparison.Ordinal);
+			Directory.CreateDirectory(Path.Combine(f.Mods, "Between"));
+			File.WriteAllText(list, text);
+			var p = new Profile(Mo2Instance.Load(f.Exe, f.Instance), "Test", () => false);
+			Equal(first == '+', p.IsOn("Output A"), $"{first} then {second}: as its first line has it");
+			Equal(first == '+' ? 1 : 0, p.TickedInOrder().Count(m => m.Equals("Output A", StringComparison.OrdinalIgnoreCase)), "ticked once or not at all");
+			Equal(1, p.ModOrder().Count(m => m.Equals("Output A", StringComparison.OrdinalIgnoreCase)), "one mod in the order");
+			f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+			var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+			Equal(RunState.Finished, r.State, r.Verdict);
+			Check(p.IsOn("Output A") && File.ReadAllText(list).Contains($"{second}output a", StringComparison.Ordinal), "on after the run, the other line left as it was: " + File.ReadAllText(list));
+			Equal(RunState.Restored, Runner.Undo(Journal.Load(r.Folder!)).State, "undone");
+			Equal(text, File.ReadAllText(list), "and the list byte for byte as the player had it");
+		}
+	}
+
 	static void T_AFileThatWillNotMoveIsNamed()
 	{
 		using var f = new FakeMo2();

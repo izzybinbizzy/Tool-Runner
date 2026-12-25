@@ -32,7 +32,8 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	}
 
 	// the mods in modlist.txt's own order: the FIRST is the lowest in Mod Organizer's left pane, the one whose files win
-	public List<string> ModOrder() => ReadLines(ModList).Lines.Where(l => l.Length > 1 && l[0] is '+' or '-' or '*').Select(l => l[1..]).ToList();
+	public List<string> ModOrder() => ReadLines(ModList).Lines.Where(l => l.Length > 1 && l[0] is '+' or '-' or '*')
+		.Select(l => l[1..]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
 	// How: what the file is written in, its mark included (a mod list that begins with a UTF-8 mark keeps it, one in the PC's
 	// own code page stays in it) - every write below goes back the same way, so a line taken out again leaves the file's
@@ -79,15 +80,10 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	public bool IsOn(string a_mod) => States().TryGetValue(a_mod, out var c) && c == '+';
 
 	// the ticked mods in modlist.txt's own order (the first one's files win), from one read of the list: ModOrder() filtered by
-	// States(), without reading the file twice (a name listed twice counts by its last line, as States has it)
+	// States(), without reading the file twice (a name listed twice counts once, by its first line, as States has it)
 	public List<string> TickedInOrder()
 	{
-		var mods = ReadLines(ModList).Lines.Where(l => l.Length > 1 && l[0] is '+' or '-' or '*').ToList();
-		var st = new Dictionary<string, char>(StringComparer.OrdinalIgnoreCase);
-		foreach (var ln in mods) {
-			st[ln[1..]] = ln[0];
-		}
-		return [.. mods.Select(l => l[1..]).Where(m => st[m] == '+')];
+		return [.. ReadLines(ModList).Lines.Where(l => l.Length > 1 && l[0] is '+' or '-' or '*').DistinctBy(l => l[1..], StringComparer.OrdinalIgnoreCase).Where(l => l[0] == '+').Select(l => l[1..])];
 	}
 
 	// the plugin ticks a snapshot's plugins.txt holds, read as the live file is read: the same decoding, the same names
@@ -400,7 +396,10 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 			if (!en.Contains(name) && !dis.Contains(name)) {
 				continue;
 			}
-			seen.Add(name);
+			// (the first of two lines of one mod: the one Mod Organizer reads - the other stays as it is)
+			if (!seen.Add(name)) {
+				continue;
+			}
 			var want = en.Contains(name) ? '+' : '-';
 			if (ln[0] != want) {
 				changed.TryAdd(name, ln[0]);

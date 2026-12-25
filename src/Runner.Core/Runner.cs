@@ -65,6 +65,9 @@ public static class Runner
 		return order.Skip(i).Take(j - i + 1).ToList();
 	}
 
+	// the PC's clock (the offline tests set one of their own back)
+	public static Func<DateTime> Clock { get; set; } = () => DateTime.Now;
+
 	public static RunOutcome Run(RunRequest a_req, Func<Journal, IGuide>? a_guide = null)
 	{
 		using var hold = HoldIfFree();
@@ -243,17 +246,11 @@ public static class Runner
 		var (setup, mo2, todo, check) = (gate.Setup!, gate.Mo2!, gate.Todo, gate.Check);
 		var runs = RunsDir(a_req.DataDir);
 
-		// A run is named by the second it began. A second run of the same setup begun within that second (a script that starts the
-		// next the moment one ends, a run that failed at once and is started again) would take the first one's folder and write
-		// over its record and its copy of the order files - the very files an undo of the first run puts back. It waits for the
-		// next second instead
-		string Named() => DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss", InvariantCulture) + " " + setup.Name;
-		var id = Named();
-		for (var tries = 0; tries < 12 && Directory.Exists(Path.Combine(runs, id)); ++tries) {
-			Thread.Sleep(100);
-			id = Named();
-		}
-		// (a clock set back, the hour a daylight change repeats: an earlier run's folder is never taken)
+		// A run is named by the second it began, and never like an earlier one: a second run of the same setup begun within that second (a
+		// script that starts the next the moment one ends, a run that failed at once and is started again) would take the first one's
+		// folder and write over its record and its copy of the order files - the very files an undo of the first run puts back
+		var id = Journal.NameNow(runs, setup.Name, Clock());
+		// (a folder that Windows did not list)
 		if (Directory.Exists(Path.Combine(runs, id))) {
 			return Refuse($"a run of this setup is already on record under this very time ({id}) - was the PC's clock set back? Start again in a moment");
 		}
@@ -261,7 +258,7 @@ public static class Runner
 			Id = id, Folder = Path.Combine(runs, id), SetupFile = Path.GetFullPath(a_req.SetupFile), SetupName = setup.Name, Profile = setup.Profile,
 			Mo2Exe = setup.Mo2Exe, Mo2Instance = setup.Mo2Instance, BackupDir = Path.Combine(setup.BackupDir, id), Pid = Environment.ProcessId,
 			PidStarted = Procs.StartTime(Environment.ProcessId),
-			Started = DateTime.Now, State = RunState.Running,
+			Started = Clock(), State = RunState.Running,
 			Steps = todo.Select(s => new StepRecord { Key = s.Key, Name = StepCatalog.Name(s.Key), State = StepState.Pending, Output = new StepSettings(s.Settings).OutputMod }).ToList(),
 		};
 		try {
@@ -1170,7 +1167,7 @@ public static class Runner
 		}
 		// the run an undo would take back: later runs that left nothing never push its backup out
 		if (runs.Where(j => !j.Undone && RunUndo.LeftSomething(j) && !string.IsNullOrWhiteSpace(j.BackupDir) && string.Equals(j.SetupFile, a_setup.File, StringComparison.OrdinalIgnoreCase))
-			    .OrderByDescending(j => j.Started).FirstOrDefault() is { } last) {
+			    .OrderByDescending(j => j.Place).FirstOrDefault() is { } last) {
 			needed.Add(Path.GetFullPath(last.BackupDir));
 		}
 		foreach (var d in BackupDirsOf(a_setup, runs).Skip(a_keep).Where(b => !needed.Contains(b.FullName))) {

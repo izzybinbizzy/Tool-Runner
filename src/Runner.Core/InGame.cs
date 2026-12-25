@@ -491,7 +491,7 @@ public static partial class InGame
 				.Where(j => (string.IsNullOrEmpty(j.Mo2Instance) ? Path.GetDirectoryName(j.Mo2Exe) : j.Mo2Instance) is { } theirs &&
 					(string.IsNullOrEmpty(a_ctx.Journal.Mo2Instance) ? Path.GetDirectoryName(a_ctx.Journal.Mo2Exe) : a_ctx.Journal.Mo2Instance) is { } mine && Files.SamePath(theirs, mine))
 				.Where(j => j.Step("cleansave")?.Ended is { } ended && Math.Abs((ended.ToUniversalTime() - saved).TotalMinutes) < 5)
-				.OrderByDescending(j => j.Started).Select(j => j.ReturnMarker).FirstOrDefault();
+				.OrderByDescending(j => j.Place).Select(j => j.ReturnMarker).FirstOrDefault();
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			return null;
 		}

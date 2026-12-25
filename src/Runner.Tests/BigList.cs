@@ -58,7 +58,8 @@ public static partial class Program
 		var on = lines.Where(l => l[0] == '+').Select(l => l[1..]).ToList();
 		var order = File.ReadAllLines(Path.Combine(b.ProfileDir, "loadorder.txt")).Where(l => l != "" && !l.StartsWith('#')).ToList();
 		// each mod's share of the files: most have a handful, a few have thousands
-		var weights = lines.ToDictionary(l => l[1..], l => l.EndsWith("_separator", StringComparison.Ordinal) ? 0 : Math.Pow(any.NextDouble(), -0.8), StringComparer.OrdinalIgnoreCase);
+		// (some players' lists hold a mod twice: the program gets the list as it is)
+		var weights = lines.DistinctBy(l => l[1..], StringComparer.OrdinalIgnoreCase).ToDictionary(l => l[1..], l => l.EndsWith("_separator", StringComparison.Ordinal) ? 0 : Math.Pow(any.NextDouble(), -0.8), StringComparer.OrdinalIgnoreCase);
 		var whole = weights.Values.Sum();
 		string[] kinds = ["meshes/architecture", "textures/landscape", "scripts", "sound/fx", "interface", "SKSE/Plugins", "textures/actors/character", "meshes/terrain/tamriel"];
 		string[] ends = [".nif", ".dds", ".pex", ".wav", ".swf", ".ini", ".dds", ".btr"];
@@ -135,7 +136,7 @@ public static partial class Program
 		var p = new Profile(mo2, "Test", () => false);
 		var start = Lists();
 		var states = Timed("the mods' states", p.States);
-		Must(states.Count == start["modlist.txt"].Split('\n').Count(l => l.Length > 1 && l[0] is '+' or '-' or '*'), "every line of the list is a mod");
+		Must(states.Count == start["modlist.txt"].Split('\n').Where(l => l.Length > 1 && l[0] is '+' or '-' or '*').Select(l => l[1..].Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count(), "every line of the list is a mod");
 		var paths = Timed("where each plugin lies", p.PluginPaths);
 		Must(p.ActivePlugins().All(paths.ContainsKey), "every ticked plugin is found: missing " + string.Join(", ", p.ActivePlugins().Where(x => !paths.ContainsKey(x)).Take(5)));
 		Timed("each ticked plugin's masters", () => p.ActivePlugins().Where(paths.ContainsKey).ToDictionary(x => x, x => Plugins.Masters(paths[x])));

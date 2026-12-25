@@ -549,7 +549,7 @@ public static class Cli
 	static int UndoCmd(string[] a_args)
 	{
 		var setup = SetupArg(a_args);
-		var j = Journal.All(AppPaths.Runs).Where(j => !j.Undone && (j.Unfinished || RunUndo.LeftSomething(j)) && string.Equals(j.SetupFile, setup, StringComparison.OrdinalIgnoreCase)).OrderByDescending(j => j.Started).FirstOrDefault();
+		var j = Journal.All(AppPaths.Runs).Where(j => !j.Undone && (j.Unfinished || RunUndo.LeftSomething(j)) && string.Equals(j.SetupFile, setup, StringComparison.OrdinalIgnoreCase)).OrderByDescending(j => j.Place).FirstOrDefault();
 		if (j == null) {
 			Console.WriteLine("nothing to undo: this setup has no run that changed anything");
 			return 0;

@@ -399,6 +399,30 @@ public sealed class Journal
 		Brand.AllNames.Any(n => string.Equals(a_processName, n, StringComparison.OrdinalIgnoreCase)) ||
 		a_processName is "Runner.App" or "Runner.Tests";
 
+	const string StampForm = "yyyy-MM-dd HH-mm-ss";
+
+	// the time a run's name begins with (null: it begins with none)
+	static DateTime? StampOf(string a_id) =>
+		a_id.Length >= StampForm.Length && DateTime.TryParseExact(a_id[..StampForm.Length], StampForm, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at) ? at : null;
+
+	// The name of a run that begins now: the second it begins, and its setup. Every list of runs goes by these names, and the last run is
+	// the one an undo takes back - so a name is never an earlier one than a run's before it. A PC's clock does go back: the hour a
+	// daylight change repeats, or hours where Linux and Windows on one PC disagree about it. Then the name takes the second after the
+	// newest run's; when the run began is on its record as the clock had it
+	public static string NameNow(string a_runsDir, string a_setup, DateTime a_now)
+	{
+		var newest = Directory.Exists(a_runsDir) ? Directory.EnumerateDirectories(a_runsDir).Select(d => StampOf(Path.GetFileName(d))).Max() : null;
+		var at = newest is { } n && n >= new DateTime(a_now.Ticks - a_now.Ticks % TimeSpan.TicksPerSecond) ? n.AddSeconds(1) : a_now;
+		return at.ToString(StampForm, System.Globalization.CultureInfo.InvariantCulture) + " " + a_setup;
+	}
+
+	// this run's place among the others: its name's (a record with another kind of name: when it began)
+	[JsonIgnore]
+	public DateTime Place => StampOf(Id) ?? Started;
+
+	public bool IsAfter(Journal a_other) =>
+		StampOf(Id) is { } mine && StampOf(a_other.Id) is { } theirs && mine != theirs ? mine > theirs : Started.ToUniversalTime() > a_other.Started.ToUniversalTime();
+
 	public static IEnumerable<Journal> All(string a_runsDir)
 	{
 		if (!Directory.Exists(a_runsDir)) {

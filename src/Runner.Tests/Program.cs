@@ -16969,6 +16969,39 @@ public static partial class Program
 		Check(runs.All(r => Directory.Exists(Path.Combine(r.Folder!, "profile before"))), "each with its own copy of the order files");
 	}
 
+	// The PC's clock goes back between two runs (the hour a daylight change repeats; hours, where Linux and Windows on one PC disagree
+	// about it): the second is the last one all the same - an undo took the first back and laid its old outputs over the second's
+	static void T_AClockThatGoesBackMixesUpNoRuns()
+	{
+		using var f = new FakeMo2();
+		var n = 0;
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+			WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp");
+			File.WriteAllText(Path.Combine(ctx.Mo2.ModDir("Output A"), "made.txt"), "run " + ++n);
+		}));
+		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+		var made = Path.Combine(f.Mods, "Output A", "made.txt");
+		File.WriteAllText(made, "the player's");
+		var now = new DateTime(2026, 10, 25, 2, 30, 0, DateTimeKind.Local);
+		try {
+			foreach (var hours in new[] { 0, -1, -9, 0 }) {
+				Runner.Clock = () => now.AddHours(hours);
+				Equal(RunState.Finished, Runner.Run(new RunRequest(f.SetupFile, f.Data)).State, $"a run with the clock {hours} hours off");
+				Equal($"run {n}", Journal.All(Runner.RunsDir(f.Data)).First() is var last && last.Started == now.AddHours(hours) ? $"run {n}" : "another one", "the newest is the one that ran last, with the time its clock had");
+			}
+			var runs = Journal.All(Runner.RunsDir(f.Data)).ToList();
+			Equal(4, runs.Select(j => j.Id).Distinct().Count(), "four names: " + string.Join(", ", runs.Select(j => j.Id)));
+			Check(runs.Zip(runs.Skip(1)).All(p => p.First.IsAfter(p.Second) && !p.Second.IsAfter(p.First)), "each after the one before it");
+			Check(Runner.Undo(runs[1]).Verdict.Contains("only the last run can be undone", StringComparison.Ordinal), "never one before the last");
+			foreach (var (j, left) in runs.Zip(["run 3", "run 2", "run 1", "the player's"])) {
+				Equal(RunState.Restored, Runner.Undo(j).State, "undone, the newest first: " + j.Id);
+				Equal(left, File.ReadAllText(made), "what stood before it is back");
+			}
+		} finally {
+			Runner.Clock = () => DateTime.Now;
+		}
+	}
+
 	// a step whose own check stops a run
 	sealed class BlockedStep(string a_key, string a_why) : IStep
 	{
