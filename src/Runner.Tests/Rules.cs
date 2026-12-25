@@ -730,6 +730,77 @@ public static partial class Program
 		}
 	}
 
+	// A program inside a mod is started by a second copy of Mod Organizer. One that gives up (it reads the program's arguments as
+	// its own options, or Windows cannot start the program) says so nowhere: found in the real one, where a run waited out its
+	// three minutes and then asked whether the entry was right
+	static void T_ASecondModOrganizerThatGivesUpIsNoticed()
+	{
+		using var f = new FakeMo2();
+		var system = Environment.SystemDirectory;
+		File.Copy(Path.Combine(system, "cmd.exe"), f.Exe, true);
+		var image = $"inside{Guid.NewGuid().ToString("N")[..8]}.exe";
+		var tool = Path.Combine(f.Root, "tool", image);
+		Directory.CreateDirectory(Path.GetDirectoryName(tool)!);
+		File.Copy(Path.Combine(system, "cmd.exe"), tool);
+		// (beside it, to be asked for by its name alone: the folder's own name has letters this window cannot take)
+		File.Copy(f.Exe, Path.Combine(f.Root, "tool", Path.GetFileName(f.Exe)));
+		var quiet = Mo2Control.ReadyQuiet;
+		// the open Mod Organizer, and what its second copy does (nothing but pass some time, or start another program)
+		StepFailedException Fails(string a_does, string? a_args, TimeSpan a_limit)
+		{
+			using var open = Process.Start(new ProcessStartInfo(f.Exe) { ArgumentList = { "/d", "/q", "/k" }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, WorkingDirectory = Path.GetDirectoryName(tool)! })!;
+			var control = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
+				RunningProbe = () => true, ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
+				Launch = (_, _) => {
+					open.StandardInput.WriteLine($"{Path.GetFileName(f.Exe)} /d /c \"{a_does}\"");
+					return Environment.ProcessId;
+				},
+			};
+			try {
+				return Thrown<StepFailedException>(() => control.RunThrough(tool, image, a_args, () => false, a_limit, true, default)?.Dispose(), a_does);
+			} finally {
+				control.ReleaseOwned();
+				Procs.End(open);
+			}
+		}
+		try {
+			Mo2Control.ReadyQuiet = TimeSpan.Zero;
+			const string passes = "for /l %a in (1,1,150000) do @rem";
+			var sw = Stopwatch.StartNew();
+			var said = Fails(passes + " & exit 1", "-p:x \"-profile other\" -o:\"C:\\a b\"", TimeSpan.FromMinutes(1)).Message;
+			Check(sw.Elapsed < TimeSpan.FromSeconds(45), $"within moments: {sw.Elapsed}");
+			Check(said.Contains("ended with the code 1", StringComparison.Ordinal) && said.Contains("gives up over \"-profile other\"", StringComparison.Ordinal), said);
+			Equal("TR-331", RunnerErrors.Find(said)?.Code, said);
+			said = Fails(passes + " & exit 5", "-o:x", TimeSpan.FromMinutes(1)).Message;
+			Equal("TR-406", RunnerErrors.Find(said)?.Code, said);
+			Check(said.Contains("ended with the code 5", StringComparison.Ordinal) && !said.Contains("gives up over", StringComparison.Ordinal), said);
+			// it did start something: what that starts in turn may still come
+			said = Fails(passes + " & ping -n 1 127.0.0.1 > nul", null, TimeSpan.FromSeconds(12)).Message;
+			Check(said.Contains("did not start within", StringComparison.Ordinal), said);
+		} finally {
+			Mo2Control.ReadyQuiet = quiet;
+		}
+	}
+
+	// Which arguments that second copy gives up over. Each line's answer is that of the parser Mod Organizer is built with, tried
+	// with Mod Organizer's own list of options (Boost 1.83, program_options; 63,000 random lines more were held against it)
+	static void T_TheArgumentsMo2sHelperGivesUpOver()
+	{
+		foreach (var fine in new[] {
+			"", "-p:x", "-p x", "-p -x", "-i", "-i -i", "-i x", "--pr x", "--profile \"\"", "--pi", "--l", "--in", "--m x", "-P x -P y", "-P:x -I:y -I:z", "/p /p", "-xp -xp",
+			"--profiles x --profiles y", "-- -p -p", "--subargs x", "-help", "-p= -x", "--help --logs", "--auto_run --auto_close -o:\"C:\\in p\"", "\"-- p\"", "- -",
+		}) {
+			Equal(null, Mo2Words.HelperGivesUpOver(fine), fine);
+		}
+		foreach (var (args, over) in new[] {
+			("-p:x \"-profile other\"", "-profile other"), ("-p", "-p"), ("a -p", "-p"), ("-p -i", "-p"), ("-p x -p y", "-p"), ("-ip -ip", "-ip"), ("--p x", "--p"),
+			("--pro x --profile y", "--profile"), ("--profile", "--profile"), ("--profile=", "--profile="), ("--logs=x", "--logs=x"), ("--help=1", "--help=1"), ("--logs --logs", "--logs"),
+			("--c x", "--c"), ("--subargs", "--subargs"), ("-o:x --output=", "--output="), ("-p --x=", "-p"), ("-i -i:a", "-i:a"), ("--preset \"a b\" --pick=\"c d\"", "--pick=c d"),
+		}) {
+			Equal(over, Mo2Words.HelperGivesUpOver(args), args);
+		}
+	}
+
 	// Mod Organizer found ready is asked at once: the quiet time is waited out once for a start and the request after it, never
 	// twice - but again when it shows a box meanwhile, when the readiness is old, and for each request after the first
 	static void T_AReadyModOrganizerIsAskedAtOnce()
@@ -2159,6 +2230,9 @@ public static partial class Program
 		Check(StepKit.HelperFails(plain, In("Tool", "Инструмент", "t.exe"), null, null)?.Contains("Инструмент", StringComparison.Ordinal) == true, "a folder inside the mod is");
 		Check(StepKit.HelperFails(plain, In("Tool", "t.exe"), null, "go \"D:\\日本 x\" -a")?.Contains("日本 x", StringComparison.Ordinal) == true, "so is a word of its arguments");
 		Check(StepKit.HelperFails(plain, @"D:\Tools\t.exe", In("Tool", "Дата"), null) != null, "and a working folder in a mod is enough");
+		var taken = StepKit.HelperFails(plain, In("Tool", "t.exe"), null, "-p:x -p:y");
+		Check(taken?.Contains("gives up over \"-p:y\"", StringComparison.Ordinal) == true && RunnerErrors.Find(taken)?.Code == "TR-331", "arguments it takes for its own: " + taken);
+		Equal(null, StepKit.HelperFails(plain, @"D:\Tools\t.exe", @"D:\Tools", "-p:x -p:y"), "outside the mods they go straight to the tool");
 		var odd = With(@"D:\Игры\Skyrim");
 		var why = StepKit.HelperFails(odd, In("Tool", "t.exe"), null, null);
 		Check(why?.Contains(@"D:\Игры\Skyrim", StringComparison.Ordinal) == true && RunnerErrors.Find(why)?.Code == "TR-331", "the game's folder: " + why);

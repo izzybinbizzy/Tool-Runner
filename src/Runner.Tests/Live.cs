@@ -328,17 +328,25 @@ public static partial class Program
 				}
 				Console.WriteLine($"a broken program, after {clock.Elapsed.TotalSeconds:0} s: {said}");
 				control.Close(TimeSpan.FromSeconds(90));
-				// a tool, its own name too, with arguments that read like options of Mod Organizer's
+				// a tool inside a mod, its own name too, with arguments that read like options of Mod Organizer's
+				// (Mod Organizer starts one there through a second copy of itself, which reads them too)
 				File.WriteAllText(iniFile, ToolFinder.WithExecutable(was, "- Told", Path.Combine(tools, "LiveNetTool.exe"), ""));
 				File.Delete(LiveTold);
 				control = new Mo2Control(Mo2Instance.Load(exePath, instance), "Live", RunLog.Null);
-				using (var tool = control.RunExecutable("- Told", "LiveNetTool.exe", "-p:x \"-profile other\" -i --logs --help", default, TimeSpan.FromMinutes(2))) {
+				using (var tool = control.RunExecutable("- Told", "LiveNetTool.exe", "-p:x -i --logs --help \"--NAME=a b\"", default, TimeSpan.FromMinutes(2))) {
 					tool.WaitForExit(60_000);
 				}
+				// two it reads as the same option of its own: that copy gives up without a word, and the run says so at once
+				clock.Restart();
+				var gaveUp = Thrown<StepFailedException>(() => control.RunExecutable("- Told", "LiveNetTool.exe", "-p:x \"-profile other\"", default, TimeSpan.FromMinutes(2)).Dispose(), "arguments its second copy gives up over").Message;
+				Console.WriteLine($"arguments its second copy gives up over, after {clock.Elapsed.TotalSeconds:0} s: {gaveUp}");
+				Check(gaveUp.Contains("gives up over \"-profile other\"", StringComparison.Ordinal), "told as that");
 				control.Close(TimeSpan.FromSeconds(90));
-				Equal("-p:x|-profile other|-i|--logs|--help", File.Exists(LiveTold) ? File.ReadAllText(LiveTold) : "(nothing)", "arguments that read like Mod Organizer's own reach the tool");
+				Equal("-p:x|-i|--logs|--help|--NAME=a b", File.Exists(LiveTold) ? File.ReadAllText(LiveTold) : "(nothing)", "arguments that read like Mod Organizer's own reach the tool");
 				Check(said.Contains("cannot start the program", StringComparison.Ordinal), "a program that cannot be started is told as that");
-				Check(!said.Contains("System", StringComparison.Ordinal) && said.Contains("Broken.exe is not compatible with", StringComparison.Ordinal), "in words that can be read");
+				Check(!said.Contains("System", StringComparison.Ordinal) && (said.Contains("Broken.exe is not compatible with", StringComparison.Ordinal) ||
+					// (Wine's words for the same)
+					said.Contains("Bad EXE format for Broken.exe", StringComparison.Ordinal)), "in words that can be read");
 			} finally {
 				End();
 				File.WriteAllText(iniFile, was);

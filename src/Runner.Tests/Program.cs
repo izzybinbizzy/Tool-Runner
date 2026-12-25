@@ -15555,7 +15555,17 @@ public static partial class Program
 		} });
 		Equal(0, asked, "the next forecast reads the number: the folder is not walked again");
 		Check(next.Disks.Sum(d => d.Needs) >= 300_000 && next.NotKnown.Count == 0, "and it is what the forecast counts");
-		OutputSizes.Remember(setup, Path.Combine(f.Mods, "Output A"), 76);
+		// deleted by the player since, to make room: nothing of it goes to the backup's disk, and it is still built anew
+		var output = Path.Combine(f.Mods, "Output A");
+		OutputSizes.Remember(setup, output, 20L << 30);
+		DiskForecast Apart() => DiskForecast.Build(setup, Mo2Instance.Load(f.Exe, f.Instance), setup.EnabledSteps, DiskForecast.Real with { Volume = p => Files.IsUnder(p, f.Backups) ? "B" : "M", Free = _ => 5L << 30 });
+		Check(Apart().Disks.Single(d => d.Key == "B").Needs == 20L << 30 && Apart().Issues().Any(i => i.Blocking), "the old one goes to the backup's disk while it is there");
+		foreach (var e in Directory.EnumerateFiles(output).Where(e => Path.GetFileName(e) != "meta.ini")) {
+			File.Delete(e);
+		}
+		Check(Apart().Disks.All(d => d.Key != "B") && !Apart().Issues().Any(i => i.Blocking), "once it is gone there is nothing to keep, and the start is not refused: " + string.Join(" | ", Apart().Issues().Select(i => i.Text)));
+		Check(Apart().Disks.Single(d => d.Key == "M").Wants > 20L << 30, "the new one is still counted where it is written");
+		OutputSizes.Remember(setup, output, 76);
 		Equal(0, DiskForecast.Build(setup, Mo2Instance.Load(f.Exe, f.Instance), setup.EnabledSteps).NotKnown.Count, "a small one a run has built is not \"never built here\"");
 	}
 

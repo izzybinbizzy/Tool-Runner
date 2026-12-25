@@ -1782,17 +1782,38 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		var held = new Dictionary<int, (Process Process, bool Ours)>();
 		var glanced = new HashSet<int>();
 		// Mod Organizer's own process, known from before the request: one that crashes right after it has started the tool is
-		// still the one that started it. (Another one the player opened beside it is none: whom the request went to is known
-		// at the first look)
+		// still the one that started it. (Another one the player opened beside it is none: whom the request went to is known at
+		// the first look)
 		var open = Pids().ToHashSet();
 		HashSet<int>? askedOf = null;
+		// for a program inside a mod Mod Organizer starts a second copy of itself, which starts the program and lives as long as it
+		// does. One that ends with nothing started has given up, without a box and without a line in the log
+		(Process Process, bool Started)? helper = null;
+		var parents = new HashSet<int>();
+		long? helperEndedAt = null;
 		long? endedAt = null, madeAt = null;
 		bool Look()
 		{
 			var came = false;
-			askedOf ??= [.. open.Except(NotAsked())];
-			foreach (var (id, parent) in Procs.Of(a_image).Where(p => !old.Contains(p.Pid) && glanced.Add(p.Pid))) {
+			if (askedOf == null) {
+				askedOf = [.. open.Except(NotAsked())];
+				parents.UnionWith(askedOf);
+			}
+			foreach (var (id, parent, image) in Procs.OfOrUnder(a_image, parents).Where(p => !old.Contains(p.Pid) && glanced.Add(p.Pid))) {
 				try {
+					if (!Procs.SameImage(image, a_image)) {
+						if (helper is { } h && parent == h.Process.Id) {
+							// (the window of a console program is no start of anything)
+							helper = (h.Process, h.Started || !Procs.SameImage(image, "conhost.exe"));
+						} else if (helper == null && askedOf.Contains(parent) && Procs.SameImage(image, Mo2.Exe)) {
+							var second = Process.GetProcessById(id);
+							// (held at once: its exit code is read after it has ended)
+							_ = second.SafeHandle;
+							helper = (second, false);
+							parents.Add(id);
+						}
+						continue;
+					}
 					var p = Process.GetProcessById(id);
 					try {
 						_ = p.SafeHandle;
@@ -1848,6 +1869,17 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				return Environment.TickCount64 - madeAt >= (a_byPath ? QuickToolSettle : ComesBack).TotalMilliseconds ? OnlyItsWork : 0;
 			}
 			madeAt = null;
+			if (helper is { Started: false } gaveUp && held.Count == 0 && gaveUp.Process.HasExited && a_made?.Invoke() != true && !a_ct.IsCancellationRequested) {
+				helperEndedAt ??= Environment.TickCount64;
+				if (Environment.TickCount64 - helperEndedAt >= ComesBack.TotalMilliseconds) {
+					throw new StepFailedException($"{a_image} was not started: for a program that lies inside a mod, Mod Organizer starts a second copy of itself, " +
+						$"and that copy ended without starting it (it ended with the code {Procs.CodeWords(gaveUp.Process.ExitCode)})." +
+						(Mo2Words.HelperGivesUpOver(a_args ?? Mo2.Executable(a_title)?.Arguments ?? "") is { } over
+							? $" It reads the program's arguments as options of its own, and gives up over \"{over}\". Unpack the program into a folder of its own outside Mod Organizer's mods, and start it from there."
+							: " Start it once from Mod Organizer's own window to see whether it starts there.") +
+						KeepEvidence(a_title, logAt, asked, started));
+				}
+			}
 			return 0;
 		}
 		bool Traced(int a_pid)
@@ -1881,6 +1913,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			return tool = h.Process;
 		} finally {
 			// (the holds go, all but the tool's own)
+			helper?.Process.Dispose();
 			foreach (var (p, _) in held.Values.Where(h => h.Process != tool)) {
 				p.Dispose();
 			}

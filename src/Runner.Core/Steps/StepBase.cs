@@ -603,7 +603,8 @@ public static class StepKit
 	// Mod Organizer starts a program that is inside a mod, or whose working folder is, through a second copy of itself, told
 	// where the game's Data folder shows it ("launch", its source from 2.4.0 to today). That copy gives up on any word of its
 	// command line with a letter past U+00FF, for the player as for a run: the tool never starts, and the copy stays - a Mod
-	// Organizer that is not closed, so that not even the profile could be put back. Null: it is not used, or can read it all
+	// Organizer that is not closed, so that not even the profile could be put back. And it reads the program's arguments with its
+	// own list of options first. Null: it is not used, or can read it all
 	public static string? HelperFails(Mo2Instance a_mo2, string a_program, string? a_cwd, string? a_args)
 	{
 		static bool Odd(string a_text) => a_text.Any(c => c > '\u00FF');
@@ -624,7 +625,9 @@ public static class StepKit
 		}
 		// (what begins with a dash is an option, and is handed on as it is)
 		var word = System.Text.RegularExpressions.Regex.Matches(a_args ?? "", @"(?:[^\s""]|""[^""]*"")+").Select(m => m.Value.Trim('"')).FirstOrDefault(w => !w.StartsWith('-') && Odd(w));
-		return word == null ? null : Says($"what it is started with ({word})", Move);
+		return word != null ? Says($"what it is started with ({word})", Move) :
+			Mo2Words.HelperGivesUpOver(a_args ?? "") is not { } over ? null :
+			$"Mod Organizer cannot start {name} from inside a mod: its own helper for that reads what the program is started with as options of its own, and gives up over \"{over}\" (it is the same by hand) - {Move}";
 	}
 
 	public static IEnumerable<Issue> CheckModsExist(CheckContext a_c, string a_step, IEnumerable<string> a_mods, bool a_blocking = false)

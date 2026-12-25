@@ -53,5 +53,113 @@ public static class Mo2Words
 
 	public static bool RequestLost(string a_box) => s_lost.Any(w => a_box.Contains(w, StringComparison.OrdinalIgnoreCase));
 
+	// A program that lies inside a mod is started by a second copy of Mod Organizer (its "launch" command), and that copy reads the
+	// program's arguments with its own list of options before it hands them on (its source, 2.5.2: CommandLine::process, for every
+	// command). Over one it takes for its own and cannot take (given twice, without the value it wants, with one it does not) it
+	// ends without a word. Which one that is, null: none. The rules are those of the parser it is built with (Boost's
+	// program_options: a long name may be cut short, a short one has its value joined on), held against that parser itself
+	public static string? HelperGivesUpOver(string a_args)
+	{
+		var words = Words(a_args);
+		// (the command is given: "launch")
+		var given = new HashSet<string>(StringComparer.Ordinal) { "command" };
+		static bool IsOption(string a_word) => a_word.Length > 1 && a_word[0] == '-';
+		// ("--name=" and nothing after it is refused whatever the name)
+		static bool Empty(string a_word) => a_word.StartsWith("--", StringComparison.Ordinal) && a_word.IndexOf('=', StringComparison.Ordinal) == a_word.Length - 1;
+		for (var i = 0; i < words.Count && words[i] != "--"; ++i) {
+			var word = words[i];
+			if (!IsOption(word)) {
+				continue;
+			}
+			string name;
+			string? value = null;
+			if (word.StartsWith("--", StringComparison.Ordinal)) {
+				var at = word.IndexOf('=', StringComparison.Ordinal);
+				var start = at < 0 ? word[2..] : word[2..at];
+				// ("---p" is the short one with two dashes too many)
+				var fits = start is "-p" ? ["profile"] : start is "-i" ? ["instance"] : start == "" ? [] : s_helperOptions.Where(o => o.StartsWith(start, StringComparison.Ordinal)).ToList();
+				if (Empty(word)) {
+					return word;
+				}
+				if (fits.Count == 0) {
+					continue;
+				}
+				if (fits.Count > 1) {
+					return word;
+				}
+				(name, value) = (fits[0], at < 0 ? null : word[(at + 1)..]);
+			} else if (word[1] is 'p' or 'i') {
+				(name, value) = (word[1] == 'p' ? "profile" : "instance", word.Length > 2 ? word[2..] : null);
+			} else {
+				continue;
+			}
+			if (name is "help" or "multiple" or "pick" or "logs") {
+				if (value != null || !given.Add(name)) {
+					return word;
+				}
+				continue;
+			}
+			if (value == null) {
+				if (name == "instance") {
+					// (its value may be left out: it takes the next word that is no option, and none is no second time)
+					if (i + 1 >= words.Count || IsOption(words[i + 1])) {
+						given.Add(name);
+						continue;
+					}
+				} else if (i + 1 >= words.Count || words[i + 1] is "-p" or "-i" || Empty(words[i + 1])) {
+					return word;
+				}
+				value = words[++i];
+			}
+			if (!given.Add(name) && name != "subargs") {
+				return word;
+			}
+		}
+		return null;
+	}
+
+	static readonly string[] s_helperOptions = ["help", "multiple", "pick", "logs", "instance", "profile", "command", "subargs"];
+
+	// a command line's words as Windows' own rules part them: quotes hold a word together, backslashes count only before a quote
+	static List<string> Words(string a_line)
+	{
+		var words = new List<string>();
+		var word = new System.Text.StringBuilder();
+		var (inWord, quoted) = (false, false);
+		for (var i = 0; i < a_line.Length; ++i) {
+			var slashes = 0;
+			while (i < a_line.Length && a_line[i] == '\\') {
+				++slashes;
+				++i;
+			}
+			var quote = i < a_line.Length && a_line[i] == '"';
+			if (slashes > 0) {
+				word.Append('\\', quote ? slashes / 2 : slashes);
+				inWord = true;
+			}
+			if (i >= a_line.Length) {
+				break;
+			}
+			if (quote && slashes % 2 == 1) {
+				word.Append('"');
+			} else if (quote) {
+				(quoted, inWord) = (!quoted, true);
+			} else if (!quoted && (a_line[i] is ' ' or '\t')) {
+				if (inWord) {
+					words.Add(word.ToString());
+					word.Clear();
+					inWord = false;
+				}
+			} else {
+				word.Append(a_line[i]);
+				inWord = true;
+			}
+		}
+		if (inWord) {
+			words.Add(word.ToString());
+		}
+		return words;
+	}
+
 	public static bool AlreadyOpen(string a_box) => s_already.Any(w => a_box.Contains(w, StringComparison.OrdinalIgnoreCase));
 }

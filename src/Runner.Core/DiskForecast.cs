@@ -120,6 +120,16 @@ public sealed class DiskForecast
 		}
 	}
 
+	// is there anything of an output (its meta.ini is Mod Organizer's)? One that cannot be listed counts as there
+	static bool Stands(string a_dir)
+	{
+		try {
+			return Directory.Exists(a_dir) && Directory.EnumerateFileSystemEntries(a_dir).Any(e => !Path.GetFileName(e).Equals("meta.ini", StringComparison.OrdinalIgnoreCase));
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return true;
+		}
+	}
+
 	public static DiskForecast Build(Setup a_setup, Mo2Instance a_mo2, IReadOnlyList<Setup.StepEntry> a_todo, Probes? a_probes = null)
 	{
 		var probes = a_probes ?? Real;
@@ -166,16 +176,24 @@ public sealed class DiskForecast
 				continue;
 			}
 			var apart = backup != "" && probes.Volume(backup) != probes.Volume(dir);
-			oldOutputs += size;
+			// (the size is the last build's: an output emptied or deleted since, often to make this very room, leaves nothing to keep)
+			var kept = measured && !Stands(dir) ? 0 : size;
+			oldOutputs += kept;
+			void Keep(Output a_of)
+			{
+				if (kept > 0) {
+					Add(backup, new Part(a_of.Step, $"the old {a_of.Mod}, kept in the run's backup", kept, surely));
+				}
+			}
 			if (b.Scratch is { } scratch) {
 				Add(scratch, new Part(b.Step, $"the new {b.Mod}, as {name} writes it", grown, surely));
 				if (apart) {
-					Add(backup, new Part(b.Step, $"the old {b.Mod}, kept in the run's backup", size, surely));
+					Keep(b);
 				} else if (probes.Volume(scratch) != probes.Volume(dir)) {
 					Add(dir, new Part(b.Step, $"the new {b.Mod}, moved in beside the old one in the run's backup", grown, surely));
 				}
 			} else if (apart) {
-				Add(backup, new Part(b.Step, $"the old {b.Mod}, kept in the run's backup", size, surely));
+				Keep(b);
 				// whether the old one has left before the new one is written depends on the tool: wanted, never what stops a start
 				Add(dir, new Part(b.Step, $"the new {b.Mod}, for the moment before the old one has moved to the backup", grown, false));
 			} else {

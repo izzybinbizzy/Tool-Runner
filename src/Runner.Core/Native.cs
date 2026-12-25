@@ -626,6 +626,8 @@ public static partial class Procs
 	static ReadOnlySpan<char> Bare(ReadOnlySpan<char> a_image) =>
 		a_image.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? a_image[..^4] : a_image;
 
+	public static bool SameImage(string a_listed, string a_image) => Is(a_listed, Path.GetFileNameWithoutExtension(a_image));
+
 	static bool Is(ReadOnlySpan<char> a_listed, ReadOnlySpan<char> a_want) => Bare(a_listed).Equals(a_want, StringComparison.OrdinalIgnoreCase);
 
 	// the ids of the processes of an image
@@ -650,6 +652,20 @@ public static partial class Procs
 		Walk((pid, parent, image) => {
 			if (Is(image, want)) {
 				outList.Add((pid, parent));
+			}
+			return true;
+		});
+		return outList;
+	}
+
+	// the same, and every process that one of a_parents started, whatever its name - from one look
+	public static List<(int Pid, int Parent, string Image)> OfOrUnder(string a_image, IReadOnlySet<int> a_parents)
+	{
+		var want = Path.GetFileNameWithoutExtension(a_image);
+		var outList = new List<(int, int, string)>();
+		Walk((pid, parent, image) => {
+			if (Is(image, want) || a_parents.Contains(parent)) {
+				outList.Add((pid, parent, image.ToString()));
 			}
 			return true;
 		});
