@@ -801,8 +801,8 @@ public static class Runner
 	};
 
 	// the same for a step: a file another program holds comes with what to do about it
-	public static string PlainStep(Exception a_e, RunLog a_log) =>
-		Plain(a_e, a_log) + (a_e is IOException && (a_e.HResult & 0xFFFF) is 32 or 33 ? " - close what holds it" : "");
+	public static string PlainStep(Exception a_e) =>
+		Plain(a_e) + (a_e is IOException && (a_e.HResult & 0xFFFF) is 32 or 33 ? " - close what holds it" : "");
 
 	// thrown by the engine's own code, so worded by it for the player ("Windows could not start ...", "not in the mod list: ...");
 	// the same type thrown inside .NET reads "Sequence contains no matching element"

@@ -34,9 +34,6 @@ public static partial class Program
 		if (a_args.Contains("--data") && a_args.Contains("--out") && a_args.Contains("--plugins")) {
 			return FakeNgioByItself(a_args);
 		}
-		if (a_args.Length > 0 && a_args[0] is "-update" or "-generate" && Environment.GetEnvironmentVariable("ToolRunnerFakeNemesis") is { } nemesisData) {
-			return FakeNemesis(a_args, nemesisData);
-		}
 		if (a_args is ["--live-vortex", var vortex, var program, .. var more]) {
 			return LiveVortex(vortex, program, string.Join(" ", more));
 		}
@@ -8563,7 +8560,7 @@ public static partial class Program
 		File.WriteAllText(byHand, "{}");
 		File.WriteAllText(cfg, "{}");
 		Equal(byHand, PandoraStep.SettingsOf(mo2, "The tool"), "one the player's own start left there");
-		Equal(cfg, PgPatcherStep.EffectiveSettings(mo2, new StepSettings(new JsonObject { ["executable"] = "The tool" })), "PGPatcher's too");
+		Equal(cfg, PgPatcherStep.LiveSettings(mo2, new Profile(mo2, "Test", () => false), new StepSettings(new JsonObject { ["executable"] = "The tool" })), "PGPatcher's too");
 		File.WriteAllText(Path.Combine(f.Mods, "Base Mod", "Nemesis_Engine", "in the mod.json"), "{}");
 		mo2.Vortex!.Push("Test", RunLog.Null, CancellationToken.None);
 		Equal(Path.Combine(mo2.OverwriteDir, "Nemesis_Engine", "in the mod.json"), mo2.Kept(@"Nemesis_Engine\in the mod.json"), "never a mod's own file");
@@ -9032,20 +9029,6 @@ public static partial class Program
 		return 0;
 	}
 
-	// Nemesis as its two starts work: its log beside its program, its files into Data, written over where they stand
-	static int FakeNemesis(string[] a_args, string a_data)
-	{
-		File.WriteAllText(Path.Combine(a_data, "Nemesis_Engine", a_args[0] == "-update" ? "UpdateLog.txt" : "PatchLog.txt"), "done " + string.Join(" ", a_args));
-		if (a_args[0] == "-generate") {
-			foreach (var n in new[] { "0_master.hkx", "1hm_behavior.hkx" }) {
-				var f = Path.Combine(a_data, "meshes", "actors", "character", "behaviors", n);
-				Directory.CreateDirectory(Path.GetDirectoryName(f)!);
-				File.WriteAllText(f, "new " + string.Join(" ", a_args[1..]));
-			}
-		}
-		return 0;
-	}
-
 	// a player who has used Nemesis on Vortex has its files in Data, in no mod: its ticked patches are read there, its new files
 	// all go into the output mod, and the old ones come back with the undo
 	static void T_NemesisFindsWhatItLeftInDataOnVortex()
@@ -9059,20 +9042,18 @@ public static partial class Program
 			File.WriteAllText(file, text);
 			File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-3));
 		}
-		Environment.SetEnvironmentVariable("ToolRunnerFakeNemesis", v.GameData);
-		try {
-			v.SetupFor(("nemesis", new JsonObject { ["output_mod"] = "Made Here", ["executable"] = "The tool", ["image"] = Path.GetFileName(v.Tool) }));
-			var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
-			Equal(RunState.Finished, r.State, r.Verdict);
-			var made = Path.Combine(f.Mods, "Made Here", "meshes", "actors", "character", "behaviors");
-			Equal("0_master.hkx new zcbe tkuc, 1hm_behavior.hkx new zcbe tkuc", string.Join(", ", Files.Under(made).Select(x => x.Name + " " + File.ReadAllText(x.FullName)).Order(StringComparer.Ordinal)),
-				"both files, with the patches in the window's order");
-			Equal("new zcbe tkuc", File.ReadAllText(Path.Combine(behaviors, "0_master.hkx")), "the game reads the new one");
-			Check(Runner.Undo(Journal.Load(r.Folder!)) is var undone && Journal.Load(r.Folder!).Undone, "undone: " + undone.Verdict);
-			Equal("0_master.hkx old", string.Join(", ", Files.Under(behaviors).Select(x => x.Name + " " + File.ReadAllText(x.FullName))), "what stood in Data before is there again");
-		} finally {
-			Environment.SetEnvironmentVariable("ToolRunnerFakeNemesis", null);
-		}
+		using var stage = new ToolStage("Nemesis Unlimited Behavior Engine.exe");
+		File.WriteAllLines(Path.Combine(stage.Folder, "stand-in.txt"), ["overwrite " + v.GameData]);
+		v.ToolAt = stage.Exe;
+		v.SetupFor(("nemesis", new JsonObject { ["output_mod"] = "Made Here", ["executable"] = "The tool", ["image"] = Path.GetFileName(stage.Exe) }));
+		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Equal(RunState.Finished, r.State, r.Verdict);
+		Equal("update,launch", string.Join(",", File.ReadAllLines(Path.Combine(stage.Folder, "did.txt"))), "both of its buttons, in their order");
+		var made = Path.Combine(f.Mods, "Made Here", "meshes", "actors", "character", "behaviors");
+		Equal("0_master.hkx built", string.Join(", ", Files.Under(made).Select(x => x.Name + " " + File.ReadAllText(x.FullName))), "its file in the output mod");
+		Equal("built", File.ReadAllText(Path.Combine(behaviors, "0_master.hkx")), "the game reads the new one");
+		Check(Runner.Undo(Journal.Load(r.Folder!)) is var undone && Journal.Load(r.Folder!).Undone, "undone: " + undone.Verdict);
+		Equal("0_master.hkx old", string.Join(", ", Files.Under(behaviors).Select(x => x.Name + " " + File.ReadAllText(x.FullName))), "what stood in Data before is there again");
 	}
 
 	static void T_FasterNgioIsToldTheGameOnVortex()
@@ -9101,20 +9082,8 @@ public static partial class Program
 		return code;
 	}
 
-	// its settings and its log are the test's own files: the real one's stand in this PC's app data
-	sealed class PaperLauncher(string a_folder) : LauncherStep
-	{
-		public override string Key => "landscapefixer";
-		protected override string TitleRx => "^Landscape Fixer";
-		protected override string[] StartNames => ["Generate"];
-		protected override string? OutputPlugin => "LandscapeFixer.esp";
-		protected override string? WorksAlone(string? a_exe) => "--autostart";
-		protected override string? OwnLog => Path.Combine(a_folder, "autostart.log");
-		protected override string SettingsFile(RunContext a_ctx) => Path.Combine(a_folder, "settings.json");
-	}
-
 	// one that can do its run by itself (Landscape Fixer 2.0.4 and newer) is asked to, and judged by its exit code and its log
-	static void T_ALauncherThatWorksAloneIsLeftTo()
+	static void T_OnVortexALauncherThatWorksAloneIsLeftTo()
 	{
 		foreach (var (version, alone) in new[] { ("2.0.3.0", false), ("2.0.4.0", true), ("2.0.7.0", true), ("", false), (null, false) }) {
 			Equal(alone, LandscapeFixerStep.KnowsAutostart(version), "version " + version);
@@ -9128,7 +9097,7 @@ public static partial class Program
 			try {
 				string? failed = null;
 				try {
-					new PaperLauncher(f.Root).Run(ctx, new StepSettings(ctx.Setup.StepSettings("landscapefixer")!));
+					new PaperLauncher(Path.Combine(f.Root, "settings.json"), true).Run(ctx, new StepSettings(ctx.Setup.StepSettings("landscapefixer")!));
 				} catch (StepFailedException e) {
 					failed = e.Message;
 				}

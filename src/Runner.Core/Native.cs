@@ -924,10 +924,6 @@ public static partial class Procs
 		return false;
 	}
 
-	// a time as Windows keeps it; null for a number that is none (a process on its way out can carry one, and the run in hand must
-	// not end on it)
-	static DateTime? Stamp(long a_time) => a_time > 0 && a_time <= DateTime.MaxValue.ToFileTimeUtc() ? DateTime.FromFileTimeUtc(a_time) : null;
-
 	// when a process started (null = gone or not readable) - a PID alone can be reused by a new process after a crash
 	// Asked of the process through one handle that reads nothing else - every record a run keeps is asked this at every beat of
 	// its watch, and a Process object for each answer was most of that beat. Read in UTC straight off Windows' own stamp (the

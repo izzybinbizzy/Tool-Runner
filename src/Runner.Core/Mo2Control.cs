@@ -1802,7 +1802,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			Ours(pid);
 		}
 		_log.Detail($"{a_image} started (process {pid})");
-		return OpenLive(pid, a_image);
+		return OpenLive(pid, a_image, out _);
 	}
 
 	// a tool or the game has ended: with Vortex, what it wrote into the game's Data folder goes into the overwrite folder

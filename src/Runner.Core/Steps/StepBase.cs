@@ -83,7 +83,8 @@ public static class StepKit
 		if (!Files.IsUnder(a_file, a_mo2.ModsDir) || Path.GetRelativePath(a_mo2.ModsDir, a_file).Split(Path.DirectorySeparatorChar, 2) is not [var own, var inside]) {
 			return a_file;
 		}
-		var over = Path.Combine(a_mo2.OverwriteDir, inside);
+		// (with Vortex also the one a start by hand left in Data, in no mod)
+		var over = a_mo2.Kept(inside);
 		if (File.Exists(over)) {
 			return over;
 		}
