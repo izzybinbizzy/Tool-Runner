@@ -1846,6 +1846,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			// only a process Mod Organizer started (or one hooked into its virtual folder) is the tool: "this run's" is what lets
 			// the run close it, and end it at a Stop
 			if (FreshPid(a_image, old, Traced) is var live && live != 0) {
+				if (shells != null) {
+					HoldShell(Path.GetFileName(a_title), a_args!, shells);
+				}
 				endedAt = null;
 				return live;
 			}
@@ -2153,7 +2156,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	}
 
 	// The command file a tool is started through runs before the tool does: its interpreter goes on the run's record as it appears,
-	// so a Stop in that moment ends it with whatever it starts. a_seen: those judged already, the ones from before the start included
+	// so a Stop in that moment ends it with whatever it starts (looked for once more as the tool is found: the two can come between
+	// one look for it and the look for the tool). a_seen: those judged already, the ones from before the start included
 	void HoldShell(string a_image, string a_args, HashSet<int> a_seen)
 	{
 		foreach (var pid in Procs.Pids(a_image).Where(p => !a_seen.Contains(p))) {
@@ -2496,6 +2500,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}, TimeSpan.FromMinutes(1), a_ct, null, a_image);
 		if (pid is { } p) {
 			Ours(p);
+			HoldShell(shell, a_args, shells);
 		}
 		return pid;
 	}
