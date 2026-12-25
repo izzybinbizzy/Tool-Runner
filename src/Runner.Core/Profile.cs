@@ -64,12 +64,12 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 
 	static readonly char[] s_blanks = [' ', '\t', '\v', '\f', '\r'];
 
-	// The lines of a mod list, each mod's name as Mod Organizer reads it: without the blanks round it (its source, profile.cpp). A list whose line
-	// endings were turned into Windows' twice ends each line in two carriage returns, and with one left on its name every mod was another one:
-	// "not in the mod list" for a mod that stands there
+	// The lines of a mod list as Mod Organizer reads them (its source, 2.5.2: Profile::refreshModStatus): the blanks round a line and round the mod's
+	// name go, and a name with no sign before it is a ticked mod. A list whose line endings were turned into Windows' twice ends each line in two
+	// carriage returns, and with one left on its name every mod was another one: "not in the mod list" for a mod that stands there
 	public static IEnumerable<string> ModLines(string a_text) => a_text.Split('\n').Select(raw => {
-		var line = raw.EndsWith('\r') ? raw.TrimEnd('\r') : raw;
-		return line.Length > 1 && line[0] is '+' or '-' or '*' && (s_blanks.Contains(line[1]) || s_blanks.Contains(line[^1])) ? line[0] + line[1..].Trim(s_blanks) : line;
+		var line = raw.Trim(s_blanks);
+		return line.Length == 0 || line[0] == '#' ? line : line[0] is '+' or '-' or '*' ? (line.Length > 1 && s_blanks.Contains(line[1]) ? line[0] + line[1..].TrimStart(s_blanks) : line) : "+" + line;
 	});
 
 	static void WriteLines(string a_path, List<string> a_lines, string a_nl, Encoding a_how) => Files.WriteAtomic(a_path, Files.EncodeText(string.Join(a_nl, a_lines), a_how));

@@ -2485,7 +2485,7 @@ public static partial class Program
 			using var f = new FakeMo2();
 			var list = Path.Combine(f.ProfileDir, "modlist.txt");
 			var before = ProfileOf(f).States();
-			File.WriteAllText(list, File.ReadAllText(list).Replace("\r\n", end, StringComparison.Ordinal).Replace("+Output B", "+ Output B", StringComparison.Ordinal));
+			File.WriteAllText(list, File.ReadAllText(list).Replace("\r\n", end, StringComparison.Ordinal).Replace("+Output B", " + Output B", StringComparison.Ordinal).Replace("+Base Mod", "Base Mod", StringComparison.Ordinal));
 			var bytes = File.ReadAllBytes(list);
 			var p = ProfileOf(f);
 			string Of(IReadOnlyDictionary<string, char> a_s) => string.Join("|", a_s.Select(s => s.Value + s.Key));
