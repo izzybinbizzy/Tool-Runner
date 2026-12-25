@@ -61,6 +61,9 @@ public static partial class Program
 		if (Path.GetFileName(Environment.ProcessPath)!.StartsWith("Pandora Behaviour Engine", StringComparison.Ordinal)) {
 			return FakePandora();
 		}
+		if (Path.GetFileName(Environment.ProcessPath) == "PGPatcher.exe") {
+			return FakePgPatcher(a_args);
+		}
 		if (Path.GetFileName(Environment.ProcessPath) == "Nemesis Unlimited Behavior Engine.exe") {
 			return FakeNemesis();
 		}

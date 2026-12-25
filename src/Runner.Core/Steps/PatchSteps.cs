@@ -922,7 +922,7 @@ public sealed class SynthesisStep : IStep
 	// PipelineSettingsPathProvider): the "Start in" of Mod Organizer's entry. Read and built beside the program, a Synthesis with another
 	// folder there built one set of patchers, or none, and then ran another
 	public static string Home(Mo2Instance a_mo2, StepSettings a_s, string a_exe) =>
-		a_mo2.Executable(a_s.Str("executable") ?? "")?.WorkingDirectory is { } dir && !string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir) ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir)) :
+		a_mo2.Executable(a_s.Str("executable") ?? "")?.WorkingDirectory is { } dir && Path.IsPathFullyQualified(dir) && Directory.Exists(dir) ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir)) :
 			Path.GetDirectoryName(Path.GetFullPath(a_exe))!;
 
 	const string PipelineFile = "PipelineSettings.json";

@@ -580,6 +580,94 @@ public static partial class Program
 		Check(mute.Failed?.Contains("ended without building", StringComparison.Ordinal) == true, "a build that failed is never taken for done: " + mute.Failed);
 	}
 
+	// PGPatcher as a run starts it (its 2.6 source: main.cpp, CompletionDialog.cpp): it builds into the folder its settings name, packs that into a
+	// zip and deletes the files when they say so, says in its log that it is over, and shows a last box in the language of its window.
+	// "stand-in.txt": what this one shall do
+	static int FakePgPatcher(string[] a_args)
+	{
+		FreeConsole();
+		var here = AppContext.BaseDirectory;
+		var what = File.ReadAllLines(Path.Combine(here, "stand-in.txt"));
+		File.WriteAllText(Path.Combine(here, "did.txt"), string.Join(" ", a_args));
+		var log = Path.Combine(here, "log", "PGPatcher.log");
+		Directory.CreateDirectory(Path.GetDirectoryName(log)!);
+		void Log(string a_level, string a_line) => File.AppendAllText(log, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] [{a_level}] {a_line}\r\n");
+		File.WriteAllText(log, "");
+		Log("info", "Welcome to PGPatcher");
+		if (what.Contains("refuses")) {
+			Log("critical", "DynDoLOD and TexGen outputs must be disabled prior to running PGPatcher. It is recommended to generate LODs after running PGPatcher with the PGPatcher output enabled.");
+			return 0;
+		}
+		var output = JsonNode.Parse(File.ReadAllText(Path.Combine(here, "cfg", "settings.json")))!["params"]!["output"]!;
+		var dir = output["dir"]!.ToString();
+		var mesh = Path.Combine(dir, "meshes", "t", "rock.nif");
+		Thread.Sleep(1000);
+		if (!what.Contains("nothing")) {
+			Directory.CreateDirectory(Path.GetDirectoryName(mesh)!);
+			File.WriteAllText(mesh, "patched");
+			if ((bool?)output["zip"] == true) {
+				File.WriteAllText(Path.Combine(dir, "PGPatcher_Output.zip"), "all of it");
+				Directory.Delete(Path.Combine(dir, "meshes"), true);
+			}
+		}
+		Log("info", "PGPatcher took 1 seconds to complete (does not include time in user interface)");
+		var turkish = what.Contains("turkish");
+		_ = Task.Run(() => {
+			// (its OK in its own language)
+			while (turkish) {
+				Thread.Sleep(20);
+				foreach (var box in Native.TopWindowsOf([Environment.ProcessId])) {
+					SetDlgItemTextW(box, 1, "Tamam");
+					SetDlgItemTextW(box, 2, "Tamam");
+				}
+			}
+		});
+		_ = MessageBoxW(0, turkish ? $"PGPatcher \u00E7\u0131kt\u0131 olu\u015Fturmay\u0131 tamamlad\u0131.\n\n\u0130\u015Flem S\u00FCresi: 1 saniye\n\u00C7\u0131kt\u0131 Konumu:\n{dir}\nUyar\u0131lar\u0131 G\u00F6ster (3)\nHatalar\u0131 G\u00F6ster (1)" :
+			$"PGPatcher has completed generating output.\n\nProcessing Time: 1 seconds\nOutput Location:\n{dir}\nShow Warnings (3)\nShow Errors (1)", "PGPatcher", 0);
+		return 0;
+	}
+
+	// The whole step against it: the files themselves in the mod, whatever is ticked in its window, its counts told once, and over as soon as
+	// it is, in whichever language; its settings as they were
+	static void T_PgPatcherIsRunToItsLastBox()
+	{
+		using var stage = new ToolStage("PGPatcher.exe");
+		(string? Failed, double Seconds, List<string> Notes, string Made) Step(string a_output, params string[] a_what)
+		{
+			using var f = new FakeMo2();
+			stage.Listed(f, "PGPatcher", "");
+			File.WriteAllLines(Path.Combine(stage.Folder, "stand-in.txt"), a_what);
+			var settings = Path.Combine(stage.Folder, "cfg", "settings.json");
+			Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
+			var theirs = """{"params":{"game":{"dir":"C:\\Other"},"output":""" + a_output + ""","processing":{"pglitemode":false}},"ui":{"language":"tr"} }""";
+			File.WriteAllText(settings, theirs);
+			var mod = Path.Combine(f.Mods, "PG Output");
+			Directory.CreateDirectory(mod);
+			File.WriteAllText(Path.Combine(mod, "old.txt"), "the last run's");
+			Ticked(f, "PG Output");
+			f.WriteSetup(("pgpatcher", new JsonObject { ["executable"] = "PGPatcher", ["output_mod"] = "PG Output", ["deadline_min"] = 3 }));
+			var clock = Stopwatch.StartNew();
+			var failed = stage.Run(f, new PgPatcherStep());
+			clock.Stop();
+			Equal(theirs, File.ReadAllText(settings), "its settings as they were");
+			var notes = Directory.GetFiles(f.Root, "journal.json", SearchOption.AllDirectories).Select(File.ReadAllText).Select(t => Json(t)["Notes"] as JsonArray).OfType<JsonArray>().SelectMany(n => n.Select(x => x!.ToString())).ToList();
+			return (failed, clock.Elapsed.TotalSeconds, notes, Directory.Exists(mod) ? string.Join(",", Directory.GetFiles(mod, "*", SearchOption.AllDirectories).Select(Path.GetFileName).Order(StringComparer.Ordinal)) : "(gone)");
+		}
+		const string plain = """{"dir":"C:\\Somewhere","zip":false}""", zipped = """{"dir":"C:\\Somewhere","zip":true}""";
+		foreach (var (output, what) in new[] { (plain, "english"), (zipped, "english"), (zipped, "turkish") }) {
+			var ran = Step(output, what);
+			Check(ran.Failed == null, $"{what}, {output}: {ran.Failed}");
+			Equal("--autostart", File.ReadAllText(Path.Combine(stage.Folder, "did.txt")), "started to run by itself");
+			Equal("rock.nif", ran.Made, $"{what}, {output}: the files themselves, and nothing of the last run");
+			Check(ran.Seconds < 40, $"{what}: over when it is over ({ran.Seconds:0} s)");
+			Equal("PGPatcher: 3 warning(s), 1 error(s)", string.Join(" | ", ran.Notes), what + ": its counts, once");
+		}
+		var nothing = Step(plain, "english", "nothing");
+		Check(nothing.Failed != null && RunnerErrors.Find(nothing.Failed)?.Code == "TR-446", "nothing to patch is told as that: " + nothing.Failed);
+		var refuses = Step(plain, "refuses");
+		Check(refuses.Failed?.Contains("must be disabled prior to running", StringComparison.Ordinal) == true, "a refusal is told in its own words: " + refuses.Failed);
+	}
+
 	// A tool whose entry in Mod Organizer names its program under another of its names (Pandora's without the plus, the 32-bit
 	// DynDOLOD) is waited for under that one. A new setup takes both names, and the step then waited for a program that never came
 	static void T_AToolIsWaitedForUnderItsEntrysName()
