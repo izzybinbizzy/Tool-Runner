@@ -772,7 +772,7 @@ public static partial class Program
 			const string passes = "(for /l %a in (1,1,600000) do @rem)";
 			var sw = Stopwatch.StartNew();
 			var said = Fails(passes + " & exit 1", "-p:x \"-profile other\" -o:\"C:\\a b\"", TimeSpan.FromMinutes(1)).Message;
-			Check(sw.Elapsed < TimeSpan.FromSeconds(45), $"within moments: {sw.Elapsed}");
+			Check(sw.Elapsed < TimeSpan.FromSeconds(45), $"within moments: {sw.Elapsed}, {said}");
 			Check(said.Contains("ended with the code 1", StringComparison.Ordinal) && said.Contains("gives up over \"-profile other\"", StringComparison.Ordinal), said);
 			Equal("TR-331", RunnerErrors.Find(said)?.Code, said);
 			said = Fails(passes + " & exit 5", "-o:x", TimeSpan.FromMinutes(1)).Message;

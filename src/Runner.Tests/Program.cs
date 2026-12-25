@@ -25,7 +25,7 @@ public static partial class Program
 		if (a_args.Length > 0 && a_args[0] == "-autorun") {
 			return FakeAcmos(a_args);
 		}
-		if (a_args.Length > 0 && a_args[0] is "generate" or "--mo2") {
+		if (a_args.Length > 0 && a_args[0] is "generate" or "--data") {
 			return FakeLodTool(a_args);
 		}
 		if (a_args.Length > 1 && a_args[0] == "world") {
@@ -149,6 +149,11 @@ public static partial class Program
 			}
 		}
 		var filter = a_args.Length > 0 && a_args[0] != "-part" ? a_args[0] : "";
+		// (a stand-in started with words nothing above knows would run the tests themselves, and wait for this very run to end)
+		if (filter.StartsWith('-') && filter != CutOffWord) {
+			Console.WriteLine($"nothing here is started with {filter}");
+			return 3;
+		}
 		// (as the program itself does at its start: the tests open windows too)
 		Wine.GiveFonts(Path.Combine(ToolRunner.App.FontPick.Folder, "Jost.ttf"));
 		// a game that runs on this PC is not this test's business
@@ -8210,7 +8215,7 @@ public static partial class Program
 		Check(Thrown<StepFailedException>(() => Ran(new AnvilLodStep(), Settings(("extra_args", new JsonArray("--exit", "2")))), "an error").Message.Contains("exit code 2", StringComparison.Ordinal), "and so is an exit code");
 
 		var trees = Ran(new TreeLodGenStep(), Settings(("extra_args", new JsonArray("--only", "pine"))));
-		Check(Told().StartsWith("--mo2|" + f.Instance, StringComparison.OrdinalIgnoreCase) && Told().Contains("|--no-pause|--dyndolod|", StringComparison.Ordinal) && Told().EndsWith("|--only|pine", StringComparison.Ordinal),
+		Check(Told().StartsWith("--data|" + Path.Combine(f.Game, "Data") + "|--output|" + outDir + "|--no-pause|--mo2|" + f.Instance + "|--profile|Test|--dyndolod|", StringComparison.OrdinalIgnoreCase) && Told().EndsWith("|--only|pine", StringComparison.Ordinal),
 			"TreeLODGen is told the same, and never waits for a key: " + Told());
 		Check(trees.PendingEnable.Contains("LOD Output"), "its output goes on");
 		Check(Thrown<StepFailedException>(() => Ran(new TreeLodGenStep(), Settings(("extra_args", new JsonArray("--exit", "1")))), "an error").Message.Contains("exit code 1", StringComparison.Ordinal), "an exit code fails it");

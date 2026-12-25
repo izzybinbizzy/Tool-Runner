@@ -23,16 +23,18 @@ public sealed class Glimpses : IDisposable
 	readonly Stopwatch _since = Stopwatch.StartNew();
 	volatile IReadOnlySet<int> _parents = new HashSet<int>();
 
-	// a_image: the program's file; a_known: the ones that run already
-	public Glimpses(string a_image, IEnumerable<int> a_known)
+	// a_image: the program's file; a_parents: what one of these starts is told too, whatever its name (from before the request on:
+	// a copy of Mod Organizer that gives up is over within the moment it takes to look whom the request went to). What runs
+	// already is nothing new
+	public Glimpses(string a_image, IEnumerable<int> a_parents)
 	{
 		_image = a_image;
-		_known = [.. a_known];
+		_parents = a_parents.ToHashSet();
+		_known = [.. Procs.OfOrUnder(_image, _parents).Select(p => p.Pid)];
 		_eye = new Thread(Look) { IsBackground = true, Name = "glimpses", Priority = ThreadPriority.AboveNormal };
 		_eye.Start();
 	}
 
-	// what one of these starts is told too, whatever its name
 	public void Under(IEnumerable<int> a_parents) => _parents = a_parents.ToHashSet();
 
 	// the program is due from now on (it was only just asked for)

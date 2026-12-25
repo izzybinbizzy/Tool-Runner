@@ -1783,11 +1783,11 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		var shells = a_awaited == null || a_args == null ? null : Procs.Pids(Path.GetFileName(a_title)).ToHashSet();
 		// each new process of the tool's name, held from the look that found it; Ours: Mod Organizer started it, or one of these did
 		var held = new Dictionary<int, (Process Process, bool Ours)>();
-		using var glimpses = new Glimpses(a_image, old);
 		// Mod Organizer's own process, known from before the request: one that crashes right after it has started the tool is
 		// still the one that started it. (Another one the player opened beside it is none: whom the request went to is known at
 		// the first look)
 		var open = Pids().ToHashSet();
+		using var glimpses = new Glimpses(a_image, open);
 		HashSet<int>? askedOf = null;
 		// for a program inside a mod Mod Organizer starts a second copy of itself, which starts the program and lives as long as it
 		// does. One that ends with nothing started has given up, without a box and without a line in the log
