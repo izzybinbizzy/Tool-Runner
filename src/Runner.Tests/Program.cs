@@ -8648,22 +8648,22 @@ public static partial class Program
 			Equal(a_code, RunnerErrors.Find(i!.Text)?.Code, a_part);
 		}
 		Vortex.OpenProbe = () => false;
-		Says("Vortex is not open", "TR-445");
+		Says("Vortex is not open", "TR-454");
 		Vortex.OpenProbe = () => true;
-		Says("has the profile", "TR-445", "Another");
+		Says("has the profile", "TR-454", "Another");
 		Directory.CreateDirectory(Path.Combine(v.GameData, "ShaderCache"));
 		Equal(0, Found().Count, "an empty folder is no cache");
 		File.WriteAllText(Path.Combine(v.GameData, "ShaderCache", "a.bin"), "x");
-		Says("loose ShaderCache", "TR-445");
+		Says("loose ShaderCache", "TR-454");
 		Directory.Delete(Path.Combine(v.GameData, "ShaderCache"), true);
 		File.WriteAllText(Path.Combine(v.GameData, "vortex.deployment.json"), "{\"deploymentMethod\":\"move_activator\",\"files\":[]}");
-		Says("moving files", "TR-445");
+		Says("moving files", "TR-454");
 		// the whole check says Vortex, never Mod Organizer
 		var all = Preflight.Run(setup, Mo2Instance.Load(v.Exe, v.DataDir), ["shaders"]);
 		Check(!all.Any(i => i.Text.Contains("Mod Organizer", StringComparison.Ordinal) || i.Text.Contains("MO2", StringComparison.Ordinal)), string.Join(" | ", all.Select(i => i.Text)));
 		// no list yet, and no extension
 		File.Delete(Path.Combine(v.Folder, "state.json"));
-		Equal("TR-445", RunnerErrors.Find(Thrown<FileNotFoundException>(() => Mo2Instance.Load(v.Exe, v.DataDir), "no list").Message)?.Code, "no list yet");
+		Equal("TR-454", RunnerErrors.Find(Thrown<FileNotFoundException>(() => Mo2Instance.Load(v.Exe, v.DataDir), "no list").Message)?.Code, "no list yet");
 		Directory.Delete(Path.Combine(v.DataDir, "plugins"), true);
 		Check(Thrown<FileNotFoundException>(() => Mo2Instance.Load(v.Exe, v.DataDir), "no extension").Message.Contains("Add to Vortex", StringComparison.Ordinal), "it says how to add it");
 		Check(!Vortex.Extension.Present(v.DataDir), "nothing was added by itself");
@@ -8846,7 +8846,7 @@ public static partial class Program
 			Vortex.OpenProbe = () => false;
 			var sw = Stopwatch.StartNew();
 			var why = Thrown<StepFailedException>(() => mo2.Vortex.Push("Test", RunLog.Null, CancellationToken.None), "Vortex closed").Message;
-			Check(sw.Elapsed < TimeSpan.FromSeconds(20) && why.Contains("Vortex was closed", StringComparison.Ordinal) && RunnerErrors.Find(why)?.Code == "TR-446", $"{sw.Elapsed.TotalSeconds:0} s: {why}");
+			Check(sw.Elapsed < TimeSpan.FromSeconds(20) && why.Contains("Vortex was closed", StringComparison.Ordinal) && RunnerErrors.Find(why)?.Code == "TR-455", $"{sw.Elapsed.TotalSeconds:0} s: {why}");
 		} finally {
 			v.Question = "";
 			(Vortex.DeployWait, Vortex.ClosedWait, Vortex.OpenProbe) = (deploy, closed, open);
@@ -8888,7 +8888,7 @@ public static partial class Program
 			var mo2 = Mo2Instance.Load(v.Exe, v.DataDir);
 			v.Dispose();
 			new Profile(mo2, "Test", () => false).SetMods([], ["Replaced"], RunLog.Null);
-			Equal("TR-446", RunnerErrors.Find(Thrown<StepFailedException>(() => mo2.Vortex!.Push("Test", RunLog.Null, CancellationToken.None), "no answer").Message)?.Code, "an answer that never comes ends the wait");
+			Equal("TR-455", RunnerErrors.Find(Thrown<StepFailedException>(() => mo2.Vortex!.Push("Test", RunLog.Null, CancellationToken.None), "no answer").Message)?.Code, "an answer that never comes ends the wait");
 		} finally {
 			Vortex.AnswerWait = wait;
 		}
@@ -9006,7 +9006,7 @@ public static partial class Program
 		v.Write();
 		var vortex = Mo2Instance.Load(v.Exe, v.DataDir).Vortex!;
 		File.WriteAllText(Path.Combine(v.GameData, "vortex.deployment.json"), "{\"files\":[{");
-		Equal("TR-445", RunnerErrors.Find(Thrown<InvalidDataException>(() => vortex.Check("Test", []).ToList(), "a cut-off record").Message)?.Code, "its record of the deploy");
+		Equal("TR-454", RunnerErrors.Find(Thrown<InvalidDataException>(() => vortex.Check("Test", []).ToList(), "a cut-off record").Message)?.Code, "its record of the deploy");
 	}
 
 	// a deployed file that is read-only or held by another program, and a crash between a start and its end
@@ -9168,7 +9168,7 @@ public static partial class Program
 			ctx.Control.ReleaseOwned();
 		}
 		File.WriteAllText(Path.Combine(v.Folder, "state.json"), "{\"game\":\"fallout4\"}");
-		Equal("TR-445", RunnerErrors.Find(Thrown<InvalidDataException>(() => Mo2Instance.Load(v.Exe, v.DataDir), "another game").Message)?.Code, "another game stops it before anything is changed");
+		Equal("TR-454", RunnerErrors.Find(Thrown<InvalidDataException>(() => Mo2Instance.Load(v.Exe, v.DataDir), "another game").Message)?.Code, "another game stops it before anything is changed");
 	}
 
 	// a plugin the player edited in Data, while a record of an earlier start still stood there, is never lost
