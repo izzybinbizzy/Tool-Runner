@@ -337,7 +337,7 @@ public static class SettingsPanel
 
 	// one line of a Windows file picker's filter: its name in the window's language (a "|" in a translation would end the name
 	// there and read as the pattern), then the pattern
-	static string FilterOf(string a_name, string a_pattern) => WindowWords.Word(a_name).Replace("|", "", StringComparison.Ordinal) + "|" + a_pattern;
+	public static string FilterOf(string a_name, string a_pattern) => WindowWords.Word(a_name).Replace("|", "", StringComparison.Ordinal) + "|" + a_pattern;
 
 	// (a setting saved under an empty key still gets a name: its editor is announced by it)
 	// AnvilLOD's "preset" is a word (its own low / medium / high), DynDOLOD's a file
@@ -769,7 +769,7 @@ public static class SettingsPanel
 			}
 		};
 		checkAddOn.Click += (_, _) => {
-			var d = new Microsoft.Win32.OpenFileDialog { Filter = WindowWords.Word("Add-on file").Replace("|", "", StringComparison.Ordinal) + "|*.json", Title = WindowWords.Word("The add-on file"), InitialDirectory = Pickers.Start() };
+			var d = new Microsoft.Win32.OpenFileDialog { Filter = FilterOf("Add-on file", "*.json"), Title = WindowWords.Word("The add-on file"), InitialDirectory = Pickers.Start() };
 			if (d.ShowDialog(a_w) != true) {
 				return;
 			}
@@ -1016,7 +1016,7 @@ public static class SettingsPanel
 					// on the view that shows that step now, and on the main window's message line too (the settings window may be
 					// on another step by now, or closed)
 					says?.Invoke(outcome);
-					a_vm.Say($"{name}: {outcome}", result.Learned != null ? "" : "warn");
+					a_vm.Say(WindowWords.F($"{name}: {outcome}"), result.Learned != null ? "" : "warn");
 				};
 				stepHost.Children.Add(status);
 				stepHost.Children.Add(learn);

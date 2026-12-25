@@ -1195,7 +1195,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 					// (the off set ignores case: the setup may spell a mod otherwise than the list - "output a" / "Output A")
 					var hit = ms.FirstOrDefault(m => gone.ContainsKey(m) && !inData.Contains(m) && providers.TryGetValue(m, out var ps) && ps.All(off.Contains));
 					if (hit != null) {
-						extra[name] = $"{p} needs {hit} from {gone[hit]}";
+						extra[name] = Reasons.Of(Reasons.NeedsFrom, p, hit, gone[hit]);
 						off.Add(name);
 						changed = true;
 						break;

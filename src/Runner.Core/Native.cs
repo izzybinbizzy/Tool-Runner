@@ -43,8 +43,16 @@ public static partial class Native
 	private static partial bool ShowWindowAsync(nint a_hwnd, int a_how);
 
 	// A minimized window back at its place, behind whatever the player works in (Windows' SW_SHOWNOACTIVATE). True: it was one.
-	// Asked for, never waited for: a window that hangs holds nothing up here
-	public static bool Unminimize(nint a_hwnd) => a_hwnd != 0 && IsIconic(a_hwnd) && ShowWindowAsync(a_hwnd, 4);
+	// Asked for, never waited for: a window that hangs holds nothing up here. A dialog, or a part of one, brings back the window it
+	// belongs to: it is that one the player minimized, and Windows hid the dialog with it
+	public static bool Unminimize(nint a_hwnd)
+	{
+		var was = false;
+		for (var (at, hops) = (a_hwnd == 0 ? 0 : GetAncestor(a_hwnd, 2), 0); at != 0 && hops < 8; at = GetWindow(at, 4), ++hops) {
+			was |= IsIconic(at) && ShowWindowAsync(at, 4);
+		}
+		return was;
+	}
 
 	[LibraryImport("user32.dll")]
 	private static partial nint GetWindowDpiAwarenessContext(nint a_hwnd);

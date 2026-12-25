@@ -3462,7 +3462,7 @@ public static partial class Program
 		Equal("TexGen", string.Join(",", only.BuiltOnIt), "built on it in this run");
 		var lines = preview.Lines(_ => null);
 		Check(lines.Any(l => l.StartsWith("NOT built again - the old output is used", StringComparison.Ordinal)) && lines.Any(l => l == "  - PGPatcher: \"Output B\"") &&
-		      lines.Any(l => l.Contains("1 change in the profile Test since then (1 added), e.g. Some Texture Mod added - it is not in it", StringComparison.Ordinal)) &&
+		      lines.Any(l => l.Contains("Changes in the profile Test since then: 1 added, e.g. Some Texture Mod: added. None of that is in it.", StringComparison.Ordinal)) &&
 		      lines.Any(l => l.Contains("In the game: A texture or mesh mod added or updated since is not patched", StringComparison.Ordinal)), "START's preview carries the warning: " + string.Join(" | ", lines));
 		Check(lines.Count(l => l.Contains("remakes \"", StringComparison.Ordinal)) == 1 && lines.All(l => !l.Contains("PGPatcher - remakes", StringComparison.Ordinal)), "and never lists the step among the tools that run");
 		Check(preview.OffForTheRun.Any(o => o.Mod == "Output B" && o.Why.Contains("the old output of PGPatcher, used again: back on at that step's place", StringComparison.Ordinal)), "the old output is among what goes off for the run, with why");
@@ -6376,11 +6376,17 @@ public static partial class Program
 		keys.TryAdd(DataRemoval.RunGoing, "DataRemoval.cs");
 		keys.TryAdd(DataRemoval.RunUnfinished, "DataRemoval.cs");
 		Check(keys.Count > 250, "the texts were found in the source: " + keys.Count);
-		// what a run that ended is summed up with, and what a run asks of the player, are made in the engine
-		var summary = SourceWindowWords(File.ReadAllText(Path.Combine(Path.GetDirectoryName(app)!, "Runner.Core", "RunSummary.cs")), "RunSummary.cs");
-		Check(summary.Count > 30 && summary.ContainsKey("Finished in {0}") && summary.ContainsKey("{0} - on in Mod Organizer"), "the summary's texts: " + string.Join(" | ", summary.Keys));
-		foreach (var (key, where) in summary.Concat(Asks.Forms.Select(f => KeyValuePair.Create(f, "Asks.cs")))) {
-			keys.TryAdd(key, where);
+		// what the engine works out and the window shows in its own language
+		foreach (var (file, least, one) in new[] { ("RunSummary.cs", 30, "Finished in {0}"), ("RunPreview.cs", 18, "The game starts for: {0}."), ("DryRun.cs", 5, "A start now would go ahead."),
+			         ("DiskForecast.cs", 6, "{0} about {1} of {2} free"), ("LastRuns.cs", 35, "last run {0}: finished in {1}"), ("OldOutput.cs", 18, "It holds {0}.") }) {
+			var said = SourceWindowWords(File.ReadAllText(Path.Combine(Path.GetDirectoryName(app)!, "Runner.Core", file)), file);
+			Check(said.Count >= least && said.ContainsKey(one), $"{file}'s texts: {string.Join(" | ", said.Keys)}");
+			foreach (var (key, where) in said) {
+				keys.TryAdd(key, where);
+			}
+		}
+		foreach (var key in Asks.Forms.Concat(Reasons.Forms).Concat(OldOutput.Meanings)) {
+			keys.TryAdd(key, "the engine's tables");
 		}
 		foreach (var language in ToolRunner.App.WindowWords.Shipped()) {
 			var words = ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText(language)!, out _)!;
@@ -6397,13 +6403,14 @@ public static partial class Program
 		var comment = SourceCommentMask(a_code);
 		// (in its own file the calls stand without the class's name: the ones its properties make, never a method's own first line)
 		var own = a_name == "WindowWords.cs";
-		foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(a_code, own ? @"(?<![A-Za-z_.])(Word|Format)\(" : a_name == "RunSummary.cs" ? @"(?<![A-Za-z_.])(Say)\((?=\$"")" : @"WindowWords\.(Word|Format|F)\(|(?<=vm\.|a_w\.|[ \t])(Say)\((?=\$?""|[A-Za-z_.]+ \? "")")) {
+		var engine = a_name is "RunSummary.cs" or "RunPreview.cs" or "DryRun.cs" or "DiskForecast.cs" or "LastRuns.cs" or "OldOutput.cs";
+		foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(a_code, own ? @"(?<![A-Za-z_.])(Word|Format)\(" : engine ? @"(?<![A-Za-z_.])(Say)\((?=\$"")" : @"WindowWords\.(Word|Format|F)\(|(?<=vm\.|a_w\.|[ \t])(Say)\((?=\$?""|[A-Za-z_.]+ \? "")")) {
 			if (comment[m.Index] || own && a_code[Math.Max(0, m.Index - 30)..m.Index].TrimEnd().EndsWith("string", StringComparison.Ordinal)) {
 				continue;
 			}
 			var start = m.Index + m.Length;
 			var where = $"{a_name}:{a_code.AsSpan(0, start).Count('\n') + 1}";
-			if (a_name == "RunSummary.cs") {
+			if (engine) {
 				keys.TryAdd(SourceInterpolated(a_code, start).Format, where);
 			} else if (m.Groups[2].Success) {
 				Check(a_code[start] != '$', $"{where}: a text with values in it goes through WindowWords.F or Format before it is said");
@@ -6440,8 +6447,16 @@ public static partial class Program
 			while (System.Text.RegularExpressions.Regex.Match(said, @"(WindowWords\.\w+|ToString|Brushes2\.Get|FindResource)\(") is { Success: true } call) {
 				said = said.Remove(call.Index, SourceSkip(said, call.Index + call.Length, ")") + 1 - call.Index);
 			}
-			if (System.Text.RegularExpressions.Regex.IsMatch(said, @"""[^""\n]*[A-Za-z]{3}")) {
-				found.Add($"{a_name}:{a_code.AsSpan(0, m.Index).Count('\n') + 1}");
+			for (var i = 0; i < said.Length; ++i) {
+				if (said[i] != '"' && !(said[i] == '$' && i + 1 < said.Length && said[i + 1] == '"')) {
+					continue;
+				}
+				var (text, after) = said[i] == '"' ? SourceString(said, i) : SourceInterpolated(said, i);
+				if (System.Text.RegularExpressions.Regex.IsMatch(text, "[A-Za-z]{3}")) {
+					found.Add($"{a_name}:{a_code.AsSpan(0, m.Index).Count('\n') + 1}");
+					break;
+				}
+				i = after - 1;
 			}
 		}
 		return found;
@@ -6949,6 +6964,72 @@ public static partial class Program
 				}
 				Equal("DynDOLOD: Out of memory", said.Rows[1].Text, language + ": the tool's own words");
 				Equal(string.Join("\n", english), string.Join("\n", RunSummary.Of(j).Lines()), language + ": the log's lines stay as they are");
+			} finally {
+				ToolRunner.App.WindowWords.Use(new Dictionary<string, string>());
+			}
+		}
+	}
+
+	// The box before a run, the dry run, a tool's last run and what an old output means: every line of them is in the window's language
+	// (but for the names in it, and what the check found, which the log has word for word)
+	static void T_ThePreviewAndTheLastRunsAreInTheWindowsLanguage()
+	{
+		foreach (var form in Reasons.Forms) {
+			var made = Reasons.Of(form, "Some Patch.esp", "a \"b\" (c)", "One, two", "made by X");
+			Check(TextForm.Of(made, Reasons.Forms) is { } f && f.Form == form && Reasons.Of(f.Form, [.. f.Values]) == made, "found again by its words: " + made);
+			Equal(made, Reasons.In(Reasons.English, made), "and in English it reads as written");
+		}
+		Equal("the tool's own words", Reasons.In(_ => "?", "the tool's own words"), "what is made from no form stays");
+		var preview = new RunPreview();
+		preview.Steps.AddRange([new("texgen", "TexGen", "Output A", true), new("dyndolod", "DynDOLOD", "Output B", false), new("playsave", "Final save", null, false)]);
+		preview.OffForTheRun.AddRange([("Output B", Reasons.Of(Reasons.MadeBy, "DynDOLOD")), ("Old", Reasons.Of(Reasons.ReplacedBy, "TexGen")), ("LOD", Reasons.LodOutput)]);
+		preview.ReplacedForGood.Add("Old");
+		preview.LeftOffWithThem.Add(("Patch", Reasons.Of(Reasons.NeedsFrom, "P.esp", "O.esp", "Old")));
+		preview.LeftOutForNewGame.Add("Clean save");
+		preview.StartsTheGame.Add("Final save");
+		preview.CommandsBefore.Add("one.cmd");
+		preview.CommandsAfter.Add("two.cmd");
+		var at = new DateTime(2026, 5, 4, 3, 2, 0);
+		IReadOnlyList<(string, string)> changes = [("One", Reasons.Of(Reasons.AddedOn, Reasons.NoSection)), ("Two", Reasons.Of(Reasons.MovedTo, "Grass", "Trees")), ("Three", Reasons.Unticked)];
+		var look = new OldOutput.Look("grass", "Grass cache", "Output C", true, false, at, true, changes, ["Synthesis"], ["DynDOLOD"], null) {
+			OffInRun = Reasons.Of(Reasons.NeedsOffIn, "P.esp", "O.esp", "Old", Reasons.Of(Reasons.ReplacedBy, "TexGen")),
+		};
+		preview.UsesOld.Add(look);
+		OldOutput.Look[] looks = [look with { There = false }, look with { Made = null, ChangedSince = null }, look with { ByRun = false, ChangedSince = [] }, look with { MissingMaster = Reasons.Of(Reasons.NeedsGone, "P.esp", "O.esp") },
+			look with { Damaged = "it is empty" }, .. StepCatalog.All.Where(s => OldOutput.MakesOutput(s.Key)).Select(s => look with { Step = s.Key })];
+		var disk = new DiskForecast.Disk { Key = "D", Shown = @"D:\", Free = 50L << 30 };
+		disk.Parts.AddRange([new("texgen", Reasons.Of(Reasons.NewWritten, "Output A", "TexGen"), 3L << 30, true), new("", Reasons.Packing, 1L << 30, false)]);
+		var room = new DiskForecast();
+		room.Disks.Add(disk);
+		room.NotKnown.Add("Pandora");
+		var ran = new LastRuns.Ran(at, "", "TexGen", StepState.Done, at, at.AddMinutes(9), "", "Output A");
+		var bad = ran with { State = StepState.Failed, RunFolder = "2" };
+		LastRuns.Section[] sections = [new("texgen", ran, ran, changes), new("texgen", ran, ran, []), new("texgen", ran, ran, null), new("texgen", bad, ran, []), new("texgen", bad, null, null), new("texgen", null, null, null),
+			new("texgen", bad with { CutOff = true }, null, null), new("texgen", ran with { State = StepState.Stopped, Ended = null }, null, null), new("texgen", ran with { State = StepState.Running, Ended = null }, null, null),
+			new("texgen", ran, ran, [], "Output Z"), new("texgen", ran, ran, []) { OutputGone = true }, new("texgen", ran, ran, []) { BuiltAgainBefore = ["Synthesis"] }];
+		var refused = new DryRunReport { SetupFile = "", Preview = preview };
+		refused.Refusals.AddRange([("", "the game is running"), ("", "another reason")]);
+		refused.Notes.Add(("", "a note"));
+		var one = new DryRunReport { SetupFile = "" };
+		one.Refusals.Add(("", "the game is running"));
+		List<string> Said(Func<FormattableString, string>? a_say, Func<TimeSpan, string>? a_span) => [
+			.. new DryRunReport { SetupFile = "", Preview = preview }.Lines(k => k == "texgen" ? TimeSpan.FromMinutes(90) : null, a_say, a_span), .. preview.Lines(k => TimeSpan.FromSeconds(9), a_say, a_span),
+			.. refused.Lines(_ => null, a_say, a_span), .. one.Lines(_ => null, a_say, a_span), .. room.Lines(a_say), .. looks.SelectMany(l => OldOutput.Warning(l, "Test", a_say)),
+			.. sections.Select(s => LastRuns.Line(s, a_say, a_span)), .. sections.SelectMany(s => LastRuns.Detail(s, "Test", ["a line of its log"], a_say, a_span)),
+			.. new[] { "shaders", "cleansave", "texgen" }.Select(k => OldOutput.WhyNot(k, new StepSettings([]), a_say)!)];
+		var english = Said(null, null);
+		Check(english.Count > 180 && english.All(l => !l.Contains("{0}", StringComparison.Ordinal)), "the lines of all of them: " + english.Count);
+		// (a mod's name alone on its line, a reason the check gave, and a line of the log)
+		string[] names = ["  - Old", "  3. Final save", "  - Grass cache: \"Output C\"", "  - the game is running", "  - another reason", "  - a note", "  a line of its log"];
+		foreach (var language in ToolRunner.App.WindowWords.Shipped()) {
+			try {
+				ToolRunner.App.WindowWords.Use(ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText(language)!, out _)!);
+				var said = Said(ToolRunner.App.WindowWords.F, ToolRunner.App.MainViewModel.Took);
+				Equal(english.Count, said.Count, language + ": as many lines");
+				var still = english.Zip(said).Where(p => p.First == p.Second && p.First != "" && !names.Contains(p.First) && !p.First.Contains("What to do:", StringComparison.Ordinal)).Select(p => p.First).Distinct().ToList();
+				Check(still.Count == 0, $"{language}: still English: {string.Join(" | ", still)}");
+				Check(!said.Any(l => l.Contains("made by", StringComparison.Ordinal) || l.Contains("no section", StringComparison.Ordinal) || l.Contains("unticked", StringComparison.Ordinal)), language + ": the reasons too");
+				Equal(string.Join("\n", english), string.Join("\n", Said(null, null)), language + ": the log and the command line stay as they are");
 			} finally {
 				ToolRunner.App.WindowWords.Use(new Dictionary<string, string>());
 			}
@@ -10557,9 +10638,9 @@ public static partial class Program
 		var t = since.AddHours(-1);
 		var done = new LastRuns.Ran(t, "run", "DynDOLOD", StepState.Done, t, t.AddMinutes(24), "");
 		var stale = new LastRuns.Section("dyndolod", done, done, changes);
-		Check(stale.OutOfDate && LastRuns.Line(stale).EndsWith("3 changes in Mod Organizer since", StringComparison.Ordinal), "out of date: " + LastRuns.Line(stale));
+		Check(stale.OutOfDate && LastRuns.Line(stale).EndsWith("changes in Mod Organizer since: 3", StringComparison.Ordinal), "out of date: " + LastRuns.Line(stale));
 		var card = string.Join("\n", LastRuns.Detail(stale, "Test", []));
-		Check(card.Contains("Out of date: 3 changes in the profile Test since it finished (1 added, 1 moved, 1 removed), e.g. Grass Mod added", StringComparison.Ordinal) &&
+		Check(card.Contains("Out of date: changes in the profile Test since it finished: 1 added, 1 moved, 1 removed, e.g. Grass Mod: added", StringComparison.Ordinal) &&
 		      card.Contains("Run it again", StringComparison.Ordinal) && !card.Contains("What it did", StringComparison.Ordinal), "the card says what changed: " + card);
 		Check(LastRuns.Line(stale with { ChangedSince = null }).EndsWith("changes since: not known", StringComparison.Ordinal), "unknown is said as unknown");
 		// its last finished run built into another mod than the setup names now: out of date, whatever changed
@@ -10658,8 +10739,8 @@ public static partial class Program
 			Steps = [Ran("texgen", StepState.Done, t3.AddSeconds(2), 0), Ran("dyndolod", StepState.Stopped, t3.AddSeconds(3), 0)] };
 		Directory.CreateDirectory(alone.Folder);
 		alone.Save();
-		Check(Lod() is { OutOfDate: true, Current: false } l1 && LastRuns.Line(l1).EndsWith(" - TexGen built again since", StringComparison.Ordinal) &&
-		      string.Join("\n", LastRuns.Detail(l1, "Test", [])).Contains("it reads what that tool makes", StringComparison.Ordinal), "TexGen made again after it: " + LastRuns.Line(Lod()));
+		Check(Lod() is { OutOfDate: true, Current: false } l1 && LastRuns.Line(l1).EndsWith(" - built again since: TexGen", StringComparison.Ordinal) &&
+		      string.Join("\n", LastRuns.Detail(l1, "Test", [])).Contains("it reads what other tools make", StringComparison.Ordinal), "TexGen made again after it: " + LastRuns.Line(Lod()));
 		Check(LastRuns.Build(both, mo2, Journal.All(Runner.RunsDir(f.Data)), f.Data).Single(s => s.Key == "texgen").BuiltAgainBefore.Count == 0, "TexGen itself reads nothing that was built again");
 		Directory.Delete(alone.Folder, true);
 		Directory.Move(Path.Combine(f.Mods, "Output B"), Path.Combine(f.Root, "away"));
@@ -10695,7 +10776,7 @@ public static partial class Program
 		Equal("Master Mod updated (now Fine Textures-12-2-0.7z)", string.Join(",", Tex().ChangedSince!.Select(c => c.Mod + " " + c.What)), "updated, not kept yet");
 		var updated = Mo2Changes.Record(mo2, f.Data, Mo2Changes.Outside);
 		Check(updated.Single() is { Mod: "Master Mod" } row && row.Profiles.SequenceEqual(["Test"]), "one row, for the profile that has it ticked");
-		Check(Tex() is { OutOfDate: true, ChangedSince.Count: 1 } && LastRuns.Line(Tex()).EndsWith("1 change in Mod Organizer since", StringComparison.Ordinal), "kept, it still counts once: " + LastRuns.Line(Tex()));
+		Check(Tex() is { OutOfDate: true, ChangedSince.Count: 1 } && LastRuns.Line(Tex()).EndsWith("changes in Mod Organizer since: 1", StringComparison.Ordinal), "kept, it still counts once: " + LastRuns.Line(Tex()));
 		// looked at in the middle of a Replace: its meta.ini is not there yet, and the update is noticed all the same
 		File.Delete(Path.Combine(f.Mods, "Master Mod", "meta.ini"));
 		Equal(0, Mo2Changes.Record(mo2, f.Data, Mo2Changes.Outside).Count, "half way through a Replace: nothing to say yet");

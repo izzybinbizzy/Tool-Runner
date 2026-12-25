@@ -236,6 +236,7 @@ public sealed class XLodGenStep : IStep
 		var sw = AwakeClock.Begin();
 		while (sw.Elapsed < a_timeout) {
 			a_ctx.Cancel.ThrowIfCancellationRequested();
+			Uia.Up(a_opts);
 			var lists = Uia.All(a_opts, ControlType.List);
 			var names = lists.Select(l => (IReadOnlyList<string>)Uia.Rows(l)).ToList();
 			if (PickWorldspaces(names) is { } i) {
@@ -997,6 +998,7 @@ public sealed class DynDolodStep : DynDolodFamily
 		// the worldspace list by its rows, never the window's first list (xLODGen's first one was its LOD levels)
 		AutomationElement? list = null;
 		for (var sw = AwakeClock.Begin(); list == null && sw.Elapsed < TimeSpan.FromSeconds(30);) {
+			Uia.Up(a_opts);
 			var lists = Uia.All(a_opts, ControlType.List);
 			list = XLodGenStep.PickWorldspaces(lists.Select(l => (IReadOnlyList<string>)Uia.Rows(l)).ToList()) is { } i ? lists[i] : null;
 			if (list == null) {

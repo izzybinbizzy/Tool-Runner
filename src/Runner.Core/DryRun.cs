@@ -16,14 +16,16 @@ public sealed class DryRunReport
 
 	static string Said((string Step, string Text) a_r) => a_r.Step == "" ? a_r.Text : $"{StepCatalog.Name(a_r.Step)}: {a_r.Text}";
 
-	// in plain words, for the window's box and the command line; a_usual gives a step's usual time when there is one
-	public List<string> Lines(Func<string, TimeSpan?> a_usual)
+	// in plain words, for the window's box and the command line; a_usual gives a step's usual time when there is one. a_say, a_span: the
+	// window's own words (RunSummary.Of); a refusal and a note stay as the log has them
+	public List<string> Lines(Func<string, TimeSpan?> a_usual, Func<FormattableString, string>? a_say = null, Func<TimeSpan, string>? a_span = null)
 	{
+		var Say = a_say ?? Reasons.English;
 		var l = new List<string>();
 		if (Starts) {
-			l.Add("A start now would go ahead.");
+			l.Add(Say($"A start now would go ahead."));
 		} else {
-			l.Add(Refusals.Count == 1 ? "A start now would be REFUSED:" : $"A start now would be REFUSED, for {Refusals.Count} reasons:");
+			l.Add(Refusals.Count == 1 ? Say($"A start now would be REFUSED:") : Say($"A start now would be REFUSED, for {Refusals.Count} reasons:"));
 			foreach (var r in Refusals) {
 				var lines = Explain.Lines(r.Step, Said(r));
 				l.Add("  - " + lines[0]);
@@ -32,15 +34,15 @@ public sealed class DryRunReport
 		}
 		if (Notes.Count > 0) {
 			l.Add("");
-			l.Add("The check's notes (a run goes on with these):");
+			l.Add(Say($"The check's notes (a run goes on with these):"));
 			l.AddRange(Notes.Select(n => "  - " + Said(n)));
 		}
 		if (Preview != null) {
 			l.Add("");
-			l.AddRange(Preview.Lines(a_usual));
+			l.AddRange(Preview.Lines(a_usual, a_say, a_span));
 		} else {
 			l.Add("");
-			l.Add("Nothing has been changed.");
+			l.Add(Say($"Nothing has been changed."));
 		}
 		return l;
 	}

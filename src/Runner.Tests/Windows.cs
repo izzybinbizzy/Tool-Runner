@@ -1025,8 +1025,11 @@ public static partial class Program
 				}
 				options.Show(main);
 				if (small) {
+					// (the moment its options are up, and again once the run has found them)
 					main.WindowState = System.Windows.Forms.FormWindowState.Minimized;
-					await Task.Delay(8000);
+					await Task.Delay(4000);
+					main.WindowState = System.Windows.Forms.FormWindowState.Minimized;
+					await Task.Delay(4000);
 					Button();
 				}
 				await gone.Task;

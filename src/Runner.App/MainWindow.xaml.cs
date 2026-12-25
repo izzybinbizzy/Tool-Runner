@@ -600,7 +600,7 @@ public partial class MainWindow : Window
 			} else if (look == null) {
 				Ask.Tell(this, "No old output to use", whyNot ?? "", "OK");
 			} else if (!look.Usable) {
-				Ask.Tell(this, WindowWords.F($"{row.Name}'s old output cannot be used"), string.Join("\n\n", OldOutput.Warning(look, _vm.Setup?.Profile ?? "")), "OK");
+				Ask.Tell(this, WindowWords.F($"{row.Name}'s old output cannot be used"), string.Join("\n\n", OldOutput.Warning(look, _vm.Setup?.Profile ?? "", WindowWords.F)), "OK");
 			} else if (Ask.Show(this, WindowWords.F($"Use {row.Name}'s old output?"), _vm.OldOutputText(look), "Use the old output", "Build it again")) {
 				await _vm.SetUseOld(row, true);
 			}

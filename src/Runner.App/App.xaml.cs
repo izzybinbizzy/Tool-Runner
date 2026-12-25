@@ -278,7 +278,7 @@ public partial class App : Application
 
 	static Window ShowBox(MainWindow a_w, RunPreview a_preview)
 	{
-		var box = Ask.Make(a_w, "What this run will do", string.Join("\n", a_preview.Lines(k => MainViewModel.DemoMinutes.TryGetValue(k, out var m) ? TimeSpan.FromMinutes(m) : null)),
+		var box = Ask.Make(a_w, "What this run will do", string.Join("\n", a_preview.Lines(k => MainViewModel.DemoMinutes.TryGetValue(k, out var m) ? TimeSpan.FromMinutes(m) : null, WindowWords.F, MainViewModel.Took)),
 			"Start the run", "Not now", _ => { });
 		box.ShowActivated = false;
 		box.WindowStartupLocation = WindowStartupLocation.Manual;
@@ -575,7 +575,7 @@ public partial class App : Application
 		demo.OffForTheRun.AddRange([("Synthesis Output", "made by Synthesis"), ("xLODGen Output", "made by xLODGen"), ("DynDOLOD Output", "made by DynDOLOD"),
 			("Some Patch", "SomePatch.esp needs Synthesis.esp from Synthesis Output")]);
 		demo.StartsTheGame.Add("Final save");
-		var box = Ask.Make(w, "What this run will do", string.Join("\n", demo.Lines(k => k == "dyndolod" ? TimeSpan.FromMinutes(24) : k == "synthesis" ? TimeSpan.FromMinutes(2) : null)),
+		var box = Ask.Make(w, "What this run will do", string.Join("\n", demo.Lines(k => k == "dyndolod" ? TimeSpan.FromMinutes(24) : k == "synthesis" ? TimeSpan.FromMinutes(2) : null, WindowWords.F, MainViewModel.Took)),
 			"Start the run", "Not now", _ => { });
 		box.ShowActivated = false;
 		box.WindowStartupLocation = WindowStartupLocation.Manual;
@@ -723,7 +723,7 @@ public partial class App : Application
 		dry.Refusals.Add(("", "the game is running (SkyrimSE.exe) - close it first"));
 		dry.Refusals.Add(("dyndolod", "DynDOLOD is not in Expert mode (its settings file, Expert=1) - Tool Runner needs its Expert window to start it"));
 		dry.Notes.Add(("", "Mod Organizer is open - the run will close it"));
-		var dryBox = Ask.Make(w, "Dry run - nothing is started", string.Join("\n", dry.Lines(k => k == "dyndolod" ? TimeSpan.FromMinutes(24) : null)), "Close", null, _ => { });
+		var dryBox = Ask.Make(w, "Dry run - nothing is started", string.Join("\n", dry.Lines(k => k == "dyndolod" ? TimeSpan.FromMinutes(24) : null, WindowWords.F, MainViewModel.Took)), "Close", null, _ => { });
 		dryBox.ShowActivated = false;
 		dryBox.WindowStartupLocation = WindowStartupLocation.Manual;
 		dryBox.Left = -30000;

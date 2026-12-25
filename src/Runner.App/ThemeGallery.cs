@@ -155,7 +155,7 @@ public static class ThemeGallery
 				try {
 					Theme.EnsureFolder();
 				} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) {
-					err = "The Themes folder could not be made: " + e.Message;
+					err = WindowWords.Format("The Themes folder could not be made: {0}", e.Message);
 				}
 				List<(string Name, string? File)> list;
 				try {
@@ -163,7 +163,7 @@ public static class ThemeGallery
 				} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) {
 					// an unreadable folder still shows every built-in look, with why
 					list = [(Theme.Default, null), .. Theme.BuiltInNames.Select(b => (b, (string?)null))];
-					err = "The Themes folder could not be read: " + e.Message;
+					err = WindowWords.Format("The Themes folder could not be read: {0}", e.Message);
 				}
 				var basis = Theme.DefaultLook();
 				return (list.Select(t => Theme.LookOf(t.Name, t.File, basis)).ToList(), err);

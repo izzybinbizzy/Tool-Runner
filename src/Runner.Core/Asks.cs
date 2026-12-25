@@ -31,16 +31,21 @@ public static class Asks
 
 	public static string Lines(params string?[] a_lines) => string.Join("\n", a_lines.Where(l => !string.IsNullOrEmpty(l)));
 
-	// the form a line was made from, with the values in it (null: none of these)
-	public static (string Form, string[] Values)? FormOf(string a_line)
+	public static (string Form, string[] Values)? FormOf(string a_line) => TextForm.Of(a_line, Forms);
+}
+
+// a text found again by the form it was made from ("Load the save \"{0}\"."), its values numbered in the order they stand in it
+public static class TextForm
+{
+	// (null: it was made from none of a_forms. The first that fits is it: one whose words another holds too stands after that one)
+	public static (string Form, string[] Values)? Of(string a_text, IReadOnlyList<string> a_forms)
 	{
-		if (Forms.Contains(a_line)) {
-			return (a_line, []);
+		if (a_forms.Contains(a_text)) {
+			return (a_text, []);
 		}
-		foreach (var form in Forms.Where(f => f.Contains("{0}", StringComparison.Ordinal))) {
-			var at = form.IndexOf("{0}", StringComparison.Ordinal);
-			if (Regex.Match(a_line, "^" + Regex.Escape(form[..at]) + "(.+)" + Regex.Escape(form[(at + 3)..]) + "$") is { Success: true } m) {
-				return (form, [m.Groups[1].Value]);
+		foreach (var form in a_forms.Where(f => f.Contains("{0}", StringComparison.Ordinal))) {
+			if (Regex.Match(a_text, "^" + string.Join("(.+?)", Regex.Split(form, @"\{\d\}").Select(Regex.Escape)) + "$") is { Success: true } m) {
+				return (form, [.. m.Groups.Cast<Group>().Skip(1).Select(g => g.Value)]);
 			}
 		}
 		return null;

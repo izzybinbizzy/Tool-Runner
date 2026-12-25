@@ -642,6 +642,7 @@ public static class StepKit
 	public static AutomationElement? WaitButton(RunContext a_ctx, AutomationElement a_window, params string[] a_names)
 	{
 		for (var sw = AwakeClock.Begin();; a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
+			Uia.Up(a_window);
 			if (Uia.Button(a_window, a_names) is { } b) {
 				return b;
 			}

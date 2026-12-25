@@ -836,7 +836,7 @@ public sealed partial class MainViewModel : Observable
 			got = await Task.Run(() => {
 				var logs = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
 				return LastRuns.Build(setup, Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance), Engine.Runs(), AppPaths.Data)
-					.Select(s => (s, LastRuns.Line(s), string.Join("\n", LastRuns.Detail(s, setup.Profile, LastRuns.LogOf(s, logs))))).ToList();
+					.Select(s => (s, LastRuns.Line(s, WindowWords.F, Took), string.Join("\n", LastRuns.Detail(s, setup.Profile, LastRuns.LogOf(s, logs), WindowWords.F, Took)))).ToList();
 			});
 		} catch (Exception e) {
 			// a setup whose Mod Organizer does not read (Check says more): the card says so, never an empty "never run"
@@ -976,7 +976,7 @@ public sealed partial class MainViewModel : Observable
 		if (Setup is not { } setup || setup.Steps.FirstOrDefault(s => s.Key == a_row.Key) is not { } entry) {
 			return (null, WindowWords.Word("Make or pick a setup first."));
 		}
-		if (OldOutput.WhyNot(entry.Key, new StepSettings(entry.Settings)) is { } no) {
+		if (OldOutput.WhyNot(entry.Key, new StepSettings(entry.Settings), WindowWords.F) is { } no) {
 			return (null, no);
 		}
 		var with = setup.Clone();
@@ -998,7 +998,7 @@ public sealed partial class MainViewModel : Observable
 	// the box's text: what happens, then every line of what it means for this tool
 	public string OldOutputText(OldOutput.Look a_look) =>
 		WindowWords.F($"{a_look.Name} will not run. The output it made before (\"{a_look.Mod}\") stays in the game, and the tools after it build on it.") + "\n\n" +
-		string.Join("\n\n", OldOutput.Warning(a_look, Setup?.Profile ?? "")) +
+		string.Join("\n\n", OldOutput.Warning(a_look, Setup?.Profile ?? "", WindowWords.F)) +
 		"\n\n" + WindowWords.Word("This can be taken back any time: select the step and press \"Build it again\".");
 
 	// a step set to use its old output, or back to being built (saved at once; the row shows it once it is saved)
@@ -1716,7 +1716,7 @@ public sealed partial class MainViewModel : Observable
 				_dried = true;
 				ShowGuide();
 			}
-			var text = string.Join("\n", report.Lines(k => usual.TryGetValue(k, out var t) ? t : null));
+			var text = string.Join("\n", report.Lines(k => usual.TryGetValue(k, out var t) ? t : null, WindowWords.F, Took));
 			var title = a_dryOnly ? "Dry run - nothing is started" : report.Starts ? "What this run will do" : "This run would be refused";
 			if (!ConfirmRun(title, text, report.Starts ? "Start the run" : null)) {
 				var refusals = WithTodo(string.Join("; ", report.Refusals.Select(r => r.Text)));

@@ -679,6 +679,8 @@ public static partial class Program
 				}
 				var p = Process.Start(new ProcessStartInfo(f.Exe) { Arguments = $"/d /c .\\{image} /d /c \"{says}\" & ping -n 5 127.0.0.1 > nul", UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(tool)! })!;
 				started.Add(p);
+				// (whoever asked is busy with something else while it comes and goes)
+				Thread.Sleep(1000);
 				return p.Id;
 			},
 		};
@@ -766,7 +768,8 @@ public static partial class Program
 		}
 		try {
 			Mo2Control.ReadyQuiet = TimeSpan.Zero;
-			const string passes = "for /l %a in (1,1,150000) do @rem";
+			// (in brackets: a rem takes what follows it on its line with it, the end code too)
+			const string passes = "(for /l %a in (1,1,600000) do @rem)";
 			var sw = Stopwatch.StartNew();
 			var said = Fails(passes + " & exit 1", "-p:x \"-profile other\" -o:\"C:\\a b\"", TimeSpan.FromMinutes(1)).Message;
 			Check(sw.Elapsed < TimeSpan.FromSeconds(45), $"within moments: {sw.Elapsed}");
