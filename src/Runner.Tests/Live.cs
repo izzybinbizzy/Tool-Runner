@@ -406,6 +406,8 @@ public static partial class Program
 			foreach (var language in new[] { "ru", "zh_cn" }) {
 				var spoken = (JsonObject)JsonNode.Parse(Unpacked(LiveSettings))!;
 				spoken["ui"] = new JsonObject { ["language"] = language };
+				// (and set to pack its output into a zip, as a player who installs it by hand has it: the run wants the files)
+				spoken["params"]!["output"]!["zip"] = true;
 				File.WriteAllText(settings, spoken.ToJsonString());
 				var own = Ask("run --setup \"Live tools\"", 10);
 				Check(own.Exit == 0 && File.Exists(Out("PG Patch - Live", @"meshes\t\rock.nif")), "PGPatcher in " + language);
@@ -413,6 +415,7 @@ public static partial class Program
 				var its = File.ReadAllLines(Path.Combine(LastLog(), "log.txt"));
 				Console.WriteLine(string.Join("\n", its.Where(l => l.Contains("a box is open", StringComparison.Ordinal) || l.Contains("PGPatcher", StringComparison.Ordinal))));
 				Check(Process.GetProcessesByName("PGPatcher").Length == 0, language + ": closed");
+				Check(!File.Exists(Out("PG Patch - Live", "PGPatcher_Output.zip")) && File.ReadAllText(settings) == spoken.ToJsonString(), language + ": no zip in its place, and its settings as they were");
 			}
 		}
 		// EasyLod itself, its program and its plugin in Mod Organizer, with a small world to build. Each has to take the other's build

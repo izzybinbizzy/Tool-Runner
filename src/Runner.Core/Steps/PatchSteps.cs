@@ -334,6 +334,19 @@ public sealed class PgPatcherStep : IStep
 		.Any(m => DateTime.TryParseExact(m.Groups[1].Value, "yyyy-MM-dd HH:mm:ss", InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var at) &&
 			at >= a_sinceUtc.AddSeconds(-1));
 
+	// Its settings' output section for a run: into the output mod, as files. With "zip" on, PGPatcher packs all it made into one
+	// PGPatcher_Output.zip and deletes the files (its main.cpp): the mod then held a zip the game never opens, in the place of the output
+	// it had, and the run called it done. True: it was on
+	public static bool PointAt(JsonObject a_output, string a_modDir)
+	{
+		a_output["dir"] = a_modDir;
+		var zipped = a_output["zip"] is JsonValue z && z.TryGetValue<bool>(out var on) && on;
+		if (zipped) {
+			a_output["zip"] = false;
+		}
+		return zipped;
+	}
+
 	// the counts on its last box, "(1)" and "(0)": warnings, then errors, in every language it has (Chinese has wide brackets)
 	public static (string Warnings, string Errors) Counts(string a_box) =>
 		Regex.Match(a_box, @"Show Warnings \((\d+)\).*?Show Errors \((\d+)\)", RegexOptions.Singleline) is { Success: true } m ? (m.Groups[1].Value, m.Groups[2].Value) :
@@ -424,7 +437,9 @@ public sealed class PgPatcherStep : IStep
 				if (conf["params"]?["output"] is not JsonObject output) {
 					throw new StepFailedException("PGPatcher's settings have no output section - run PGPatcher once by hand to make them");
 				}
-				output["dir"] = a_ctx.Mo2.ModDir(mod);
+				if (PointAt(output, a_ctx.Mo2.ModDir(mod))) {
+					a_ctx.Log.Detail("PGPatcher's settings pack its output into a zip: switched off for this run, so the files themselves go into the mod");
+				}
 				if (conf["params"]?["game"] is JsonObject game) {
 					game["dir"] = a_ctx.Mo2.GameDir;
 				}

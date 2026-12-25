@@ -1847,6 +1847,11 @@ public static partial class Program
 		const string done = "[2026-12-24 00:24:28.161] [info] PGPatcher took 3 seconds to complete (does not include time in user interface)\r\n";
 		Check(!PgPatcherStep.LogSaysDone(start, began), "at work");
 		Check(PgPatcherStep.LogSaysDone(start + done, began), "over");
+		// its output goes into the mod as files, whatever the player has ticked for their own runs of it
+		var output = Json("""{ "dir": "C:\\Old", "zip": true, "pluginlang": "English" }""");
+		Check(PgPatcherStep.PointAt(output, @"C:\MO2\mods\PG"), "packed into a zip: told");
+		Equal("""{"dir":"C:\\MO2\\mods\\PG","zip":false,"pluginlang":"English"}""", output.ToJsonString(), "and switched off for the run");
+		Check(!PgPatcherStep.PointAt(output, @"C:\MO2\mods\PG") && !PgPatcherStep.PointAt([], "x"), "off, or an older PGPatcher that has no such setting: nothing to tell");
 		Check(!PgPatcherStep.LogSaysDone(start + done, began.AddMinutes(5)), "an earlier run's line says nothing of this one");
 		Check(!PgPatcherStep.LogSaysDone("", began) && !PgPatcherStep.LogSaysDone("[no time] PGPatcher took 3 seconds to complete", began), "no such line");
 		Equal(("1", "0"), PgPatcherStep.Counts("PGPatcher has completed generating output. Processing Time: 3 seconds Output Location: D:\\MO2\\mods\\PG (2) Show Warnings (1) Show Errors (0) (7)"), "English");
