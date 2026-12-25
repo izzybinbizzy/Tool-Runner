@@ -1125,7 +1125,9 @@ public static partial class Program
 		a_w.Is(Walker.Until(() => Walker.On(() => model.SetupFault) != null, 10), "damage is said: " + Walker.Message());
 		a_w.Press(home, "Settings");
 		var settings = Walker.Box("Settings");
-		var back = Walker.All<Button>(settings).SingleOrDefault(b => Walker.On(() => SaidName(b)).StartsWith("Bring back the copy of", StringComparison.Ordinal));
+		// (the box is there a moment before what it holds is drawn)
+		Button? back = null;
+		_ = Walker.Until(() => (back = Walker.All<Button>(settings).SingleOrDefault(b => Walker.On(() => SaidName(b)).StartsWith("Bring back the copy of", StringComparison.Ordinal))) != null, 10);
 		a_w.Is(back != null, "a copy is offered: " + Walker.Words(settings));
 		if (back != null) {
 			a_w.Press(back);

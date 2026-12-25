@@ -1682,8 +1682,12 @@ public sealed class NemesisStep : IStep
 					Press(a_ctx, proc, image, LaunchButton, "Nemesis is building behaviour files", () => LogFile("PatchLog.txt"), deadline, clock);
 					Errors("PatchLog.txt");
 					// (its Warning Check can be pressed from the end of a build that went well, and not before - whatever its language)
-					if (Button(image, CheckButton) is not { } check || !Uia.Enabled(check)) {
-						throw new StepFailedException("Nemesis ended without building its behaviour files, and wrote no error line - start it once by hand and press Launch to see what it says");
+					// (it lets its buttons go one by one, and answers nothing for a while on a busy PC: looked at for as long as a press may take to
+					// show. One look that came too early called a build that went well a failed one)
+					for (var sw = AwakeClock.Begin(); Button(image, CheckButton) is not { } check || !Uia.Enabled(check); a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
+						if (proc.HasExited || sw.Elapsed > PressShows) {
+							throw new StepFailedException("Nemesis ended without building its behaviour files, and wrote no error line - start it once by hand and press Launch to see what it says");
+						}
 					}
 				} finally {
 					StepKit.CloseTool(a_ctx, image);

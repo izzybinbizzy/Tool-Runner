@@ -509,7 +509,10 @@ public static partial class Program
 					File.WriteAllText(Path.Combine(logs, a_log), "[24-12-2026 08:09:36] Nemesis Behavior Version: v0.84\n");
 					Thread.Sleep(2500);
 					var well = a_job();
-					window.Dispatcher.Invoke(() => (check.IsEnabled, update.IsEnabled, launch.IsEnabled) = (well && a_did == "launch", true, true));
+					// (its Warning Check comes a while after the other two)
+					window.Dispatcher.Invoke(() => (update.IsEnabled, launch.IsEnabled) = (true, true));
+					Thread.Sleep(3000);
+					window.Dispatcher.Invoke(() => check.IsEnabled = well && a_did == "launch");
 				});
 			}
 			update.Click += (_, _) => Work("update", "UpdateLog.txt", () => true);
