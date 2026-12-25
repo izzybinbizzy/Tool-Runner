@@ -469,6 +469,13 @@ public static partial class Program
 			Equal(2, stopped.Exit, "stopped at the fourth of six");
 			All("stopped");
 			Equal(settled, Lists(), "the lists after the Stop");
+			// the next morning: on from the step it stopped at, the ones before it as they are
+			var synthesized = File.GetLastWriteTimeUtc(Out("Synthesis Output - Live", "Synthesis.esp"));
+			var on = Ask("run --setup \"Live night\" --from pandora", 20);
+			Check(on.Exit == 0 && !on.Out.Contains("=== Synthesis ===", StringComparison.Ordinal) && on.Out.Contains("=== Two ===", StringComparison.Ordinal), "carried on from Pandora, and nothing before it built again");
+			Equal(synthesized, File.GetLastWriteTimeUtc(Out("Synthesis Output - Live", "Synthesis.esp")), "Synthesis's plugin is the one from before");
+			Ran("carried on");
+			Equal(settled, Lists(), "the lists after carrying on");
 			Check(Ask("undo --setup \"Live night\"").Exit == 0, "undone");
 			All("undone");
 			Equal(settled, Lists(), "the lists after the undo");
