@@ -13,13 +13,13 @@ public static class CheckList
 		var outArr = new bool[a_count];
 		// (no row selected: a selected row is drawn in the selection's color, which reads as a ticked box)
 		Ask(a_list, Native.LB_SETCURSEL, -1);
-		var pic = Draw(a_list);
+		var pic = Draw(a_list, a_ct);
 		for (int i = 0; i < a_count; ++i) {
 			var r = ItemRect(a_list, i);
 			if (r.Top < 0 || r.Bottom > pic.Height || r.Height <= 0) {
 				Ask(a_list, Native.LB_SETTOPINDEX, i);
 				Waits.Pause(TimeSpan.FromMilliseconds(150), a_ct);
-				pic = Draw(a_list);
+				pic = Draw(a_list, a_ct);
 				r = ItemRect(a_list, i);
 			}
 			var cy = (r.Top + r.Bottom) / 2;
@@ -33,7 +33,21 @@ public static class CheckList
 	}
 
 	// the list as it looks now. A picture of one single color shows no list: read on, every row of it was "not ticked"
-	static Picture Draw(nint a_list) => Capture.Client(a_list) is { Blank: false } pic ? pic : throw new StepFailedException("could not draw the worldspace list to read its ticks");
+	// (Looked at again for a while before that is said: Windows gives no picture now and then on a busy PC, and a list that has
+	// just come up has drawn nothing yet. One such moment ended the step)
+	static Picture Draw(nint a_list, CancellationToken a_ct)
+	{
+		var sw = AwakeClock.Begin();
+		while (true) {
+			if (Capture.Client(a_list) is { Blank: false } pic) {
+				return pic;
+			}
+			if (sw.Elapsed > Settles) {
+				throw new StepFailedException("could not draw the worldspace list to read its ticks");
+			}
+			Waits.Pause(TimeSpan.FromMilliseconds(250), a_ct);
+		}
+	}
 
 	// one message to the tool's list, with Native's time limit: a tool whose window does not answer fails the step in words
 	// instead of holding it (and its deadline) for as long as the tool hangs
@@ -146,6 +160,6 @@ public static class CheckList
 		return changed;
 	}
 
-	// how long a list that was just ticked may look as it did before
+	// how long a list that was just ticked may look as it did before, and one may show nothing at all
 	static readonly TimeSpan Settles = TimeSpan.FromSeconds(8);
 }

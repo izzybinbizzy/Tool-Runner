@@ -52,10 +52,10 @@ public static partial class Program
 			case "own words":
 				// TexGen's last question: buttons of its own under the ids of Yes, No and Cancel
 				return OwnWords("TexGen completed successfully.", "TexGen", "Check log", "Restart", "Zip and Exit");
-			case "ticks" or "late ticks": {
+			case "ticks" or "late ticks" or "nothing yet" or "nothing ever": {
 				// every third row ticked at first; what is ticked at its end goes to its output
 				System.Windows.Forms.Application.EnableVisualStyles();
-				var list = new TickList(a_kind == "late ticks") { Dock = System.Windows.Forms.DockStyle.Fill };
+				var list = new TickList(a_kind == "late ticks", a_kind switch { "nothing yet" => 4, "nothing ever" => 1000, _ => 0 }) { Dock = System.Windows.Forms.DockStyle.Fill };
 				for (var i = 0; i < 40; ++i) {
 					list.Add("World" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), i % 3 == 0);
 				}
@@ -92,15 +92,26 @@ public static partial class Program
 	{
 		readonly HashSet<int> _on = [];
 
-		public TickList(bool a_late = false)
+		public TickList(bool a_late = false, int a_blind = 0)
 		{
 			_late = a_late;
+			_blind = a_blind;
+			if (a_blind > 0) {
+				var t = new System.Windows.Forms.Timer { Interval = a_blind * 1000, Enabled = true };
+				t.Tick += (_, _) => {
+					t.Dispose();
+					_blind = 0;
+					Invalidate();
+				};
+			}
 			DrawMode = System.Windows.Forms.DrawMode.OwnerDrawFixed;
 			ItemHeight = 15;
 		}
 
 		// a busy PC: the list shows a tick two seconds after it was set, and the third press of all is lost
 		readonly bool _late;
+		// so many seconds it shows nothing at all
+		int _blind;
 		HashSet<int> _shown = [];
 		int _presses;
 
@@ -119,6 +130,9 @@ public static partial class Program
 		{
 			using var back = new System.Drawing.SolidBrush(BackColor);
 			e.Graphics.FillRectangle(back, e.Bounds);
+			if (_blind > 0) {
+				return;
+			}
 			System.Windows.Forms.CheckBoxRenderer.DrawCheckBox(e.Graphics, new System.Drawing.Point(e.Bounds.Left + 1, e.Bounds.Top + 1),
 				(_late ? _shown : _on).Contains(e.Index) ? System.Windows.Forms.VisualStyles.CheckBoxState.CheckedNormal : System.Windows.Forms.VisualStyles.CheckBoxState.UncheckedNormal);
 			System.Windows.Forms.TextRenderer.DrawText(e.Graphics, (string)Items[e.Index], Font, new System.Drawing.Point(e.Bounds.Left + 17, e.Bounds.Top), ForeColor);
@@ -815,6 +829,42 @@ public static partial class Program
 		} finally {
 			if (!p.WaitForExit(5000)) {
 				p.Kill();
+			}
+		}
+	}
+
+	// A list that shows nothing when it is first looked at is looked at again, and set; one that never shows anything is said to be so, in
+	// about eight seconds, and not a row of it is touched
+	static void T_ATickListThatShowsNothingYetIsWaitedFor()
+	{
+		foreach (var kind in new[] { "nothing yet", "nothing ever" }) {
+			using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { "-window", kind }, UseShellExecute = false, RedirectStandardOutput = true })!;
+			try {
+				var list = nint.Parse(Soon(() => Native.TopWindowsOf([p.Id]).SelectMany(Native.ChildWindows).Where(h => Native.ClassName(h).Contains("LISTBOX", StringComparison.OrdinalIgnoreCase))
+					.Select(h => h.ToString(System.Globalization.CultureInfo.InvariantCulture)).FirstOrDefault(), "the list"), System.Globalization.CultureInfo.InvariantCulture);
+				var names = Enumerable.Range(0, 40).Select(i => "World" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList();
+				using var f = new FakeMo2();
+				f.WriteSetup(("xlodgen", []));
+				var ctx = StepContext(f, "xlodgen");
+				static bool Want(string a_name) => a_name is "World0" or "World5" or "World39";
+				var sw = Stopwatch.StartNew();
+				string? said = null;
+				try {
+					CheckList.Set(ctx, list, [.. names], Want);
+				} catch (StepFailedException e) {
+					said = e.Message;
+				}
+				ctx.Log.Dispose();
+				Equal(kind == "nothing ever" ? "could not draw the worldspace list to read its ticks" : null, said, kind);
+				Check(sw.Elapsed < TimeSpan.FromSeconds(60), $"{kind}: {sw.Elapsed.TotalSeconds:0} s");
+				foreach (var h in Native.TopWindowsOf([p.Id])) {
+					Native.PostMessage(h, Native.WM_CLOSE, 0, 0);
+				}
+				Equal(string.Join(",", names.Where((n, i) => kind == "nothing ever" ? i % 3 == 0 : Want(n))), p.StandardOutput.ReadToEnd().Trim(), kind + ": what the list itself says is ticked");
+			} finally {
+				if (!p.WaitForExit(5000)) {
+					p.Kill();
+				}
 			}
 		}
 	}
