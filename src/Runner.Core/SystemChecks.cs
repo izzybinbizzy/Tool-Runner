@@ -28,8 +28,10 @@ public static partial class SystemChecks
 		Guard("whether Mod Organizer is set to run as administrator", () => self ? [] : Admin(false, false, AdminFlagged(a_mo2.Exe)));
 		Guard("for another Mod Organizer", () => OtherMo2(Mo2Paths(), a_mo2.Exe));
 		Guard("whether Mod Organizer has questions of its own first", () => FirstQuestions(a_mo2, Mo2Version(a_mo2.Exe), Mo2HidesReminder(), Mo2Paths()));
-		Guard("the plugin limit", () => PluginLimit(CountPlugins(a_profile)));
-		Guard("the plugins' files", () => DamagedPlugins(a_profile, a_rebuilt ?? []));
+		// (where each plugin lies takes a look into every mod's folder: once for both)
+		Dictionary<string, string>? paths = null;
+		Guard("the plugin limit", () => PluginLimit(CountPlugins(a_profile, paths ??= a_profile.PluginPaths())));
+		Guard("the plugins' files", () => DamagedPlugins(a_profile, a_rebuilt ?? [], paths ??= a_profile.PluginPaths()));
 		Guard("the output plugins' places", () => PluginPlaces.Check(a_profile.ActivePlugins()));
 		Guard("whether Windows waits to restart", () => Power(RestartPending(), null));
 		Guard("the battery", () => Power(false, Battery()));
@@ -216,9 +218,9 @@ public static partial class SystemChecks
 	// Unreadable: plugins whose header could not be read - neither kind can be said for them
 	public sealed record PluginCount(int Full, int Light, int Unreadable = 0);
 
-	public static PluginCount CountPlugins(Profile a_profile)
+	public static PluginCount CountPlugins(Profile a_profile, Dictionary<string, string>? a_paths = null)
 	{
-		var paths = a_profile.PluginPaths();
+		var paths = a_paths ?? a_profile.PluginPaths();
 		var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 		names.UnionWith(Implicit.Where(paths.ContainsKey));
 		// Creation Club content: every plugin Skyrim.ccc names that is there loads as well
@@ -269,12 +271,12 @@ public static partial class SystemChecks
 
 	// ---- switched-on plugins whose file is not whole: told, never a reason to stop (one that names its masters wrong stops a run on its own,
 	// where what goes off with an output is worked out). An output this run builds again is not looked at
-	public static IEnumerable<Issue> DamagedPlugins(Profile a_profile, IReadOnlyCollection<string> a_rebuilt)
+	public static IEnumerable<Issue> DamagedPlugins(Profile a_profile, IReadOnlyCollection<string> a_rebuilt, Dictionary<string, string>? a_paths = null)
 	{
-		var paths = a_profile.PluginPaths();
+		var paths = a_paths ?? a_profile.PluginPaths();
 		var anew = a_rebuilt.Select(a_profile.Mo2.ModDir).ToList();
 		var bad = a_profile.ActivePlugins().Distinct(StringComparer.OrdinalIgnoreCase).Where(paths.ContainsKey).Select(p => paths[p])
-			.Where(p => !anew.Any(d => Files.IsUnder(p, d))).Select(p => (Path: p, Why: Plugins.Damage(p))).Where(p => p.Why != null).ToList();
+			.Select(p => (Path: p, Why: Plugins.Damage(p))).Where(p => p.Why != null && !anew.Any(d => Files.IsUnder(p.Path, d))).ToList();
 		if (bad.Count > 0) {
 			// (the mod a file is in, by its folder's name; one of the game's own Data folder has "Data" there)
 			yield return new Issue("", false, $"{bad.Count} switched-on plugin(s) are damaged, as a power cut or a download that broke off leaves a file: " +

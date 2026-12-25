@@ -119,7 +119,8 @@ public static class Plugins
 	{
 		var name = Path.GetFileName(a_path);
 		try {
-			if (Masters(a_path).Count > 0) {
+			// (what the header's look keeps says it for nearly every plugin, with no file opened again)
+			if (Masters(a_path).Count > 0 || Header(a_path) is { Begins: true }) {
 				return null;
 			}
 			using var fs = new FileStream(a_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
@@ -206,19 +207,22 @@ public static class Plugins
 	// A plugin's flags as last read, with the file's time and size then: read again only when the file changed. A run asks
 	// for the master flag of every plugin in the load order after each step (for each placement rule, in both order files) - on
 	// a list of 1,200 plugins that was thousands of files opened every time
-	static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Stamp, long Size, uint Flags)> s_flags = new(StringComparer.OrdinalIgnoreCase);
+	static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Stamp, long Size, (uint Flags, bool Begins) Head)> s_flags = new(StringComparer.OrdinalIgnoreCase);
 
 	// the TES4 record's flags; 0 when the file is not a plugin; null when it cannot be read
-	static uint? HeaderFlags(string a_path)
+	static uint? HeaderFlags(string a_path) => Header(a_path)?.Flags;
+
+	// the same, and whether the file begins as a plugin does
+	static (uint Flags, bool Begins)? Header(string a_path)
 	{
-		uint? asRead = null;
+		(uint, bool)? asRead = null;
 		try {
 			var info = new FileInfo(a_path);
 			if (!info.Exists) {
 				return null;
 			}
 			if (s_flags.TryGetValue(a_path, out var known) && known.Stamp == info.LastWriteTimeUtc && known.Size == info.Length) {
-				asRead = known.Flags;
+				asRead = known.Head;
 				// (one written a moment ago is read again, as for its masters: a flag set in it changes neither its size nor, at once, its time)
 				if (UtcNow() - info.LastWriteTimeUtc >= MastersSettled) {
 					return asRead;
@@ -226,13 +230,14 @@ public static class Plugins
 			}
 			using var fs = new FileStream(a_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
 			var h = new byte[12];
-			var flags = fs.ReadAtLeast(h, 12, false) == 12 && Encoding.ASCII.GetString(h, 0, 4) == "TES4" ? BitConverter.ToUInt32(h, 8) : 0;
+			var begins = fs.ReadAtLeast(h, 12, false) == 12 && Encoding.ASCII.GetString(h, 0, 4) == "TES4";
+			var head = (begins ? BitConverter.ToUInt32(h, 8) : 0, begins);
 			// (never without end: a load order has a few thousand plugins at most)
 			if (s_flags.Count > 20000) {
 				s_flags.Clear();
 			}
-			s_flags[a_path] = (info.LastWriteTimeUtc, info.Length, flags);
-			return flags;
+			s_flags[a_path] = (info.LastWriteTimeUtc, info.Length, head);
+			return head;
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			// (another program holds it: what was read of it stands, as nothing says it changed)
 			return asRead;
