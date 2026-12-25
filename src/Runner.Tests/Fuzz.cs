@@ -27,7 +27,7 @@ public static partial class Program
 		using var f = new FakeMo2();
 		AddEasyLod(f);
 		var faults = new Dictionary<string, (string Input, string What, int Times)>(StringComparer.Ordinal);
-		var ran = new SortedDictionary<string, (long Times, double Slowest, string Input)>(StringComparer.Ordinal);
+		var ran = new SortedDictionary<string, (long Times, double Slowest, string Input, double All)>(StringComparer.Ordinal);
 
 		// ---- how a file gets broken
 		JsonNode? Odd() => any.Next(16) switch {
@@ -144,6 +144,7 @@ public static partial class Program
 		var lodSaid = "TinyWorld: up to date\n--- Tamriel (new)\ntree impostors: 4 baked (0.1 s), 1 failed\nerror: x\n2 worlds, 0 not found; 0.2 s";
 		var crash = "Unhandled exception \"EXCEPTION_ACCESS_VIOLATION\" at 0x7FF6\nPOSSIBLE RELEVANT OBJECTS (1)\n[RSP+0  ] 0x1 (TESNPC*)\n";
 		var steps = StepCatalog.DefaultOrder.ToList();
+		System.Windows.Threading.Dispatcher? window = null;
 		(string Name, Func<object> Make, Action<object> Read)[] all = [
 			("a setup", () => Json(setupText), x => {
 				File.WriteAllText(f.SetupFile, (string)x);
@@ -291,7 +292,43 @@ public static partial class Program
 				OutputSizes.Load(s);
 				ToolVersions.Load(s);
 			}),
+			("a theme", () => Json(ToolRunner.App.Theme.ShippedText(any.Next(2) == 0 ? "Midnight" : "Slate")), x => {
+				File.WriteAllText(Path.Combine(ToolRunner.App.Theme.Folder, "Fuzz.json"), (string)x);
+				OnWindow(() => {
+					foreach (var (shown, file) in ToolRunner.App.Theme.List()) {
+						ToolRunner.App.Theme.LookOf(shown, file);
+						ToolRunner.App.Theme.Apply(shown, false);
+					}
+					ToolRunner.App.Theme.Apply(ToolRunner.App.Theme.Default, false);
+				});
+			}),
+			("what the window remembers", () => Json("""{"theme":"Midnight","font":"Cinzel","width":1200.5,"height":-7,"left":-32000,"tray":true,"columns":[1,2],"sizes":{"history":{"w":1,"h":1e308}}}"""), x => {
+				var file = Path.Combine(f.Root, "window.json");
+				File.WriteAllText(file, (string)x);
+				ToolRunner.App.UiState.FileForTests = file;
+				foreach (var key in new[] { "theme", "font", "width", "height", "left", "tray", "columns", "sizes", "nothing" }) {
+					ToolRunner.App.UiState.Fit(ToolRunner.App.UiState.Number(key), 900, 300, 1200);
+					ToolRunner.App.UiState.Text(key);
+					ToolRunner.App.UiState.Flag(key);
+				}
+				ToolRunner.App.UiState.Set("width", 5.0);
+				ToolRunner.App.UiState.Save();
+				Check(JsonNode.Parse(File.ReadAllText(file)) is JsonObject, "what is written reads again");
+			}),
 		];
+		Directory.CreateDirectory(ToolRunner.App.Theme.Folder);
+		using var up = new ManualResetEventSlim();
+		var windowThread = new Thread(() => {
+			var app = new ToolRunner.App.App();
+			app.InitializeComponent();
+			window = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+			up.Set();
+			System.Windows.Threading.Dispatcher.Run();
+		}) { IsBackground = true };
+		windowThread.SetApartmentState(ApartmentState.STA);
+		windowThread.Start();
+		up.Wait();
+		void OnWindow(Action a_do) => window!.Invoke(a_do);
 		var clock = Stopwatch.StartNew();
 		for (var n = 0L; clock.Elapsed.TotalSeconds < a_seconds; ++n) {
 			var (name, make, read) = all[(int)(n % all.Length)];
@@ -309,14 +346,14 @@ public static partial class Program
 				faults[key] = (had.Times == 0 || Shown().Length < had.Input.Length ? Shown() : had.Input, e.Message, had.Times + 1);
 			}
 			var r = ran.GetValueOrDefault(name);
-			ran[name] = (r.Times + 1, Math.Max(r.Slowest, one.Elapsed.TotalMilliseconds), one.Elapsed.TotalMilliseconds > r.Slowest ? Shown() : r.Input);
+			ran[name] = (r.Times + 1, Math.Max(r.Slowest, one.Elapsed.TotalMilliseconds), one.Elapsed.TotalMilliseconds > r.Slowest ? Shown() : r.Input, r.All + one.Elapsed.TotalMilliseconds);
 			File.WriteAllText(f.SetupFile, setupText);
 			foreach (var (list, text) in lists) {
 				File.WriteAllText(Path.Combine(f.ProfileDir, list), text);
 			}
 		}
 		foreach (var (name, r) in ran) {
-			Console.WriteLine($"{r.Times,7} x {name}, the slowest {r.Slowest:0} ms");
+			Console.WriteLine($"{r.Times,7} x {name}, {r.All / r.Times:0} ms, the slowest {r.Slowest:0} ms");
 		}
 		foreach (var (key, (input, what, times)) in faults.OrderByDescending(x => x.Value.Times)) {
 			Console.WriteLine($"FAULT {times} x {key}\n      {what}\n      from: {(input.Length > 700 ? input[..700] + " ..." : input).ReplaceLineEndings("\\n")}");

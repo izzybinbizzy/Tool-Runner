@@ -259,6 +259,12 @@ public static partial class Native
 	static extern uint TimeEndPeriod(uint a_ms);
 
 	// the process that owns the window in front (0 when none)
+	[LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", StringMarshalling = StringMarshalling.Utf16)]
+	private static partial nint GetModuleHandle(string a_name);
+
+	// this program has that library in it
+	public static bool HasLoaded(string a_library) => GetModuleHandle(a_library) != 0;
+
 	public static int ForegroundPid() => GetWindowThreadProcessId(GetForegroundWindow(), out var pid) == 0 ? 0 : (int)pid;
 
 	[DllImport("user32.dll", EntryPoint = "GetWindowTextW", CharSet = CharSet.Unicode)]

@@ -230,11 +230,9 @@ public static class Preflight
 		a_mo2.GameName.Trim() is { Length: > 0 } name && !name.Equals("Skyrim Special Edition", StringComparison.OrdinalIgnoreCase) ? name : null;
 
 	// started as one of Mod Organizer's executables: it hooks its virtual folder into those. A window its Tools menu opened is only its child, and runs as any other
-	static bool InsideMo2()
-	{
-		using var me = Process.GetCurrentProcess();
-		return Mo2Control.InVfs(me);
-	}
+	// (its hook library is asked for by name. A list of everything this program has loaded took over a second at every check with the window
+	// open, where Wine makes it)
+	static bool InsideMo2() => Native.HasLoaded("usvfs_x64.dll") || Native.HasLoaded("usvfs_x86.dll");
 }
 
 // a second, older output of the same tool still ticked (an earlier manual run, another tool's output under

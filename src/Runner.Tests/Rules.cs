@@ -2450,6 +2450,23 @@ public static partial class Program
 		}
 	}
 
+	static void T_ALibraryOfThisProgramsIsFoundByItsName()
+	{
+		Check(Native.HasLoaded("kernel32.dll") && Native.HasLoaded("USER32.DLL"), "one every program has");
+		Check(!Native.HasLoaded("usvfs_x64.dll") && !Native.HasLoaded("usvfs_x86.dll"), "Mod Organizer's is not in it");
+		// (the names Mod Organizer 2.5.2 brings; a copy of a library under that name is found as a loaded one)
+		using var f = new FakeMo2();
+		var copy = Path.Combine(f.Root, "usvfs_x64.dll");
+		File.Copy(Path.Combine(Environment.SystemDirectory, "version.dll"), copy);
+		var loaded = System.Runtime.InteropServices.NativeLibrary.Load(copy);
+		try {
+			Check(Native.HasLoaded("usvfs_x64.dll"), "and is found once it is");
+		} finally {
+			System.Runtime.InteropServices.NativeLibrary.Free(loaded);
+		}
+		Check(!Native.HasLoaded("usvfs_x64.dll"), "gone again");
+	}
+
 	static void T_AFileThatWillNotMoveIsNamed()
 	{
 		using var f = new FakeMo2();

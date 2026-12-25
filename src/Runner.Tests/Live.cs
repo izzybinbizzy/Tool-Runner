@@ -234,6 +234,24 @@ public static partial class Program
 			} finally {
 				File.Delete(steam);
 			}
+			// this program started as one of Mod Organizer's: refused, since the run would close the Mod Organizer it stands in
+			var refusal = Path.Combine(programDir, Brand.Name + " Data", "Runs", "last refusal.txt");
+			File.Delete(refusal);
+			var plain = File.ReadAllText(Path.Combine(instance, "ModOrganizer.ini"));
+			File.WriteAllText(Path.Combine(instance, "ModOrganizer.ini"), ToolFinder.WithExecutable(plain, "Itself", a_program, "run --setup Live"));
+			try {
+				using var p = Process.Start(new ProcessStartInfo(exePath, "-p Live \"moshortcut://:Itself\"") { UseShellExecute = false, WorkingDirectory = home })!;
+				var says = "";
+				Soon(() => (says = File.Exists(refusal) ? File.ReadAllText(refusal) : "") != "" ? "" : null, "its refusal from inside Mod Organizer", 90);
+				Console.WriteLine("from inside Mod Organizer: " + says);
+				Check(says.Contains("started from inside Mod Organizer", StringComparison.Ordinal), "it knows where it was started: " + says);
+				if (!p.WaitForExit(20_000)) {
+					new Mo2Control(Mo2Instance.Load(exePath, instance), "Live", RunLog.Null) { AllowCloseTheirs = true }.Close(TimeSpan.FromSeconds(60));
+				}
+			} finally {
+				End();
+				File.WriteAllText(Path.Combine(instance, "ModOrganizer.ini"), plain);
+			}
 			// a program Mod Organizer cannot start: said within seconds, and Mod Organizer closes
 			var iniFile = Path.Combine(instance, "ModOrganizer.ini");
 			var was = File.ReadAllText(iniFile);
