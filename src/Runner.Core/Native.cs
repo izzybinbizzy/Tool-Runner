@@ -297,6 +297,9 @@ public static partial class Native
 	[DllImport("user32.dll", EntryPoint = "GetClassNameW", CharSet = CharSet.Unicode)]
 	static extern int GetClassNameW(nint a_hwnd, [Out] char[] a_text, int a_max);
 
+	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
+	static extern uint RealGetWindowClassW(nint a_hwnd, [Out] char[] a_text, uint a_max);
+
 
 	[LibraryImport("user32.dll", EntryPoint = "PostMessageW")]
 	[return: MarshalAs(UnmanagedType.Bool)]
@@ -446,6 +449,14 @@ public static partial class Native
 		var buf = new char[256];
 		var n = GetClassNameW(a_hwnd, buf, buf.Length);
 		return new string(buf, 0, Math.Max(n, 0));
+	}
+
+	// the control of Windows' own that a program's control is made of: Delphi's TButton and WinForms' buttons are a "Button"
+	public static string RealClassName(nint a_hwnd)
+	{
+		var buf = new char[256];
+		var n = RealGetWindowClassW(a_hwnd, buf, (uint)buf.Length);
+		return new string(buf, 0, (int)n);
 	}
 
 	// how long an edit / memo's text is (-1: no answer in time, or the window is gone)

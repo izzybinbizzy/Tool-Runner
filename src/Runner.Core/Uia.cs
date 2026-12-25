@@ -338,9 +338,10 @@ public static class Uia
 		}
 	}
 
-	// a Win32 button gets a posted click message (Invoke can wait inside a click handler that runs a modal loop, and is refused
-	// on a hidden desktop - measured); any other button Invoke, else the message. Never the real mouse. False: there was nothing to
-	// press any more
+	// a Win32 button, under whatever class name, gets a posted click message. Invoke can wait inside a click handler that runs a modal
+	// loop, is refused on a hidden desktop (measured), and first gives the button the focus: that takes the front from what the
+	// player does, and it failed now and then with "Hot key is already registered" (Windows forces the front with a hot key of its
+	// own). Any other button Invoke, else the message. Never the real mouse. False: there was nothing to press any more
 	public static bool Press(AutomationElement a_e)
 	{
 		var pressed = false;
@@ -352,7 +353,7 @@ public static class Uia
 	{
 		try {
 			var h = Ask(() => a_e.Current.NativeWindowHandle);
-			if (h != 0 && (Native.ClassName(h).Equals("Button", StringComparison.OrdinalIgnoreCase) || Wine.Here && ControlOf(h) == ControlType.Button)) {
+			if (h != 0 && (Native.RealClassName(h).Equals("Button", StringComparison.OrdinalIgnoreCase) || Wine.Here && ControlOf(h) == ControlType.Button)) {
 				// (false when its window is gone by now: UI Automation goes on naming a button that is no longer there)
 				return Native.PostMessage(h, Native.BM_CLICK, 0, 0);
 			}

@@ -677,7 +677,7 @@ public static partial class Program
 				if (says == "") {
 					return Environment.ProcessId;
 				}
-				var p = Process.Start(new ProcessStartInfo(f.Exe) { Arguments = $"/d /c {image} /d /c \"{says}\" & ping -n 5 127.0.0.1 > nul", UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(tool)! })!;
+				var p = Process.Start(new ProcessStartInfo(f.Exe) { Arguments = $"/d /c .\\{image} /d /c \"{says}\" & ping -n 5 127.0.0.1 > nul", UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(tool)! })!;
 				started.Add(p);
 				return p.Id;
 			},
@@ -698,7 +698,7 @@ public static partial class Program
 					RunningProbe = () => true, ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
 					Launch = (_, _) => {
 						// (it is gone before the first look is made)
-						open.StandardInput.WriteLine($"{image} /d /c \"ping -n 5 127.0.0.1 > nul\"");
+						open.StandardInput.WriteLine($".\\{image} /d /c \"ping -n 5 127.0.0.1 > nul\"");
 						for (var w = Stopwatch.StartNew(); Procs.Pids(image).Count == 0 && w.Elapsed < TimeSpan.FromSeconds(10);) {
 							Thread.Sleep(10);
 						}
@@ -742,7 +742,8 @@ public static partial class Program
 		var tool = Path.Combine(f.Root, "tool", image);
 		Directory.CreateDirectory(Path.GetDirectoryName(tool)!);
 		File.Copy(Path.Combine(system, "cmd.exe"), tool);
-		// (beside it, to be asked for by its name alone: the folder's own name has letters this window cannot take)
+		// (beside it, to be asked for from there: the folder's own name has letters this window cannot take. ".\", since the name
+		// alone is not looked for in the current folder where NoDefaultCurrentDirectoryInExePath is set)
 		File.Copy(f.Exe, Path.Combine(f.Root, "tool", Path.GetFileName(f.Exe)));
 		var quiet = Mo2Control.ReadyQuiet;
 		// the open Mod Organizer, and what its second copy does (nothing but pass some time, or start another program)
@@ -752,7 +753,7 @@ public static partial class Program
 			var control = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
 				RunningProbe = () => true, ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
 				Launch = (_, _) => {
-					open.StandardInput.WriteLine($"{Path.GetFileName(f.Exe)} /d /c \"{a_does}\"");
+					open.StandardInput.WriteLine($".\\{Path.GetFileName(f.Exe)} /d /c \"{a_does}\"");
 					return Environment.ProcessId;
 				},
 			};
