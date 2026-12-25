@@ -340,11 +340,16 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
       - name: Record
         shell: pwsh
         run: |
           if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg-essentials -y --no-progress | Select-Object -Last 2 }
-          python -B src/Video/trial.py "$env:RUNNER_TEMP\video"
+          python -m pip install --quiet uiautomation==2.0.29
+          dotnet publish src/Runner.App -c Release -nologo -o publish | Select-Object -Last 1
+          python -B src/Video/record.py publish "$env:RUNNER_TEMP\video"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
