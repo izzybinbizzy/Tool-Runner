@@ -65,13 +65,58 @@ public sealed class GrassStep : IStep
 			yield return new Issue(Key, true, "the game route needs NGIO's PrecacheGrass.txt in the game folder, and this setup does not allow writing there");
 		} else {
 			foreach (var i in InGame.CheckLauncher(a_c, Key, a_s)) yield return i;
+			if (GameBuildsNone(a_c.Profile) is { } none) yield return new Issue(Key, true, none);
+			if (WouldDelete(a_c.Mo2, a_c.States, Duplicates.Off(a_c.Setup, a_c.States).Append(a_s.OutputMod ?? "")) is { } others) yield return new Issue(Key, true, others);
 		}
 		foreach (var note in NgioNotes(a_c.Profile, a_c.Setup.OnSteps.Any(s => s.Key == "dyndolod"))) {
 			yield return new Issue(Key, false, note);
 		}
 	}
 
-	const string NgioIni = @"SKSE\Plugins\GrassControl.ini";
+	const string NgioIni = @"SKSE\Plugins\GrassControl.ini", NgioDll = @"SKSE\Plugins\GrassControl.dll";
+
+	// No Grass In Objects builds a cache in the game only with its cache switched on: with the setting off, or not there (off is what it
+	// takes then), it passes over PrecacheGrass.txt (its source, 1.0.9 to 2.4: Config.cpp, Hooks.cpp). The game stood at its main menu, was
+	// started again for being stuck, and an hour later the step failed. Null: it is on, or not this No Grass In Objects
+	static string? GameBuildsNone(Profile a_profile)
+	{
+		try {
+			var file = GameStart.Winning(a_profile, NgioIni);
+			return file == null && GameStart.Winning(a_profile, NgioDll) == null ? null : GameBuildsNone(file == null ? null : Files.ReadSharedText(file));
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return null;
+		}
+	}
+
+	public static string? GameBuildsNone(string? a_ini) => a_ini != null && IsOn(IniValue(a_ini, "Use-grass-cache")) ? null :
+		$"the game builds no grass cache while {(a_ini == null ? "No Grass In Objects has no GrassControl.ini yet, and so its cache is off" : "Use-grass-cache is not on in No Grass In Objects' GrassControl.ini")}";
+
+	// (as its reader takes a word for yes: SimpleIni)
+	static bool IsOn(string? a_value) => a_value is { Length: > 0 } v && (v[0] is 't' or 'T' or 'y' or 'Y' or '1' || v.StartsWith("on", StringComparison.OrdinalIgnoreCase));
+
+	static string? IniValue(string a_ini, string a_key) =>
+		Regex.Match(a_ini, $@"(?mi)^[ \t]*{Regex.Escape(a_key)}[ \t]*=[ \t]*([^\r\n;]*)") is { Success: true } m ? m.Groups[1].Value.Trim() : null;
+
+	// As it begins a new cache in the game, No Grass In Objects deletes every cache file it sees in the game's Grass folder (its GidFileCache.cpp):
+	// through Mod Organizer that is out of whichever ticked mod holds it, for good. Null: none is there but what this run puts away
+	public static string? WouldDelete(Mo2Instance a_mo2, IReadOnlyDictionary<string, char> a_states, IEnumerable<string> a_off)
+	{
+		static bool Holds(string a_dir)
+		{
+			try {
+				var grass = Path.Combine(a_dir, "Grass");
+				return Directory.Exists(grass) && Directory.EnumerateFiles(grass).Any(f => Path.GetExtension(f).ToLowerInvariant() is ".cgid" or ".dgid" or ".fail");
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				return false;
+			}
+		}
+		var off = a_off.ToHashSet(StringComparer.OrdinalIgnoreCase);
+		var holding = a_states.Where(s => s.Value == '+' && !off.Contains(s.Key) && Holds(a_mo2.ModDir(s.Key))).Select(s => $"the mod \"{s.Key}\"").ToList();
+		if (Holds(Path.Combine(a_mo2.GameDir, "Data"))) {
+			holding.Add("the game's own Data folder");
+		}
+		return holding.Count == 0 ? null : $"the game would delete the grass cache in {string.Join(", ", holding)}: it clears every one it sees before it builds a new one";
+	}
 
 	// What the game does with the cache this step builds is set in No Grass In Objects' file, not here: with the cache switched
 	// off there the game never reads it, and grass LOD shows only in its DynDOLOD mode. Said, never changed
@@ -86,7 +131,7 @@ public sealed class GrassStep : IStep
 
 	public static List<string> NgioNotes(string a_ini, bool a_dynDolod)
 	{
-		string? Value(string a_key) => Regex.Match(a_ini, $@"(?mi)^[ \t]*{Regex.Escape(a_key)}[ \t]*=[ \t]*([^\r\n;]*)") is { Success: true } m ? m.Groups[1].Value.Trim() : null;
+		string? Value(string a_key) => IniValue(a_ini, a_key);
 		var notes = new List<string>();
 		if (Value("Use-grass-cache") is { } use && (use.Equals("false", StringComparison.OrdinalIgnoreCase) || use == "0")) {
 			notes.Add("the game will not read the grass cache this step builds: Use-grass-cache is off in No Grass In Objects' GrassControl.ini - set it to true there");
@@ -352,6 +397,10 @@ public sealed class GrassStep : IStep
 		var mod = a_s.OutputMod!;
 		var off = a_ctx.Profile.Dependents([mod]).Keys.Concat(a_s.List("disable_during")).Append(mod).ToList();
 		var flag = Path.Combine(a_ctx.Mo2.GameDir, "PrecacheGrass.txt");
+		// (asked again: a mod can be ticked after the check)
+		if ((GameBuildsNone(a_ctx.Profile) ?? WouldDelete(a_ctx.Mo2, a_ctx.Profile.States(), off)) is { } refused) {
+			throw new StepFailedException(refused);
+		}
 		var ow = OverwriteGrass(a_ctx);
 		if (Directory.Exists(ow) && Directory.EnumerateFileSystemEntries(ow).Any()) {
 			StepKit.ParkDir(a_ctx, ow, "overwrite grass (before)", Key);

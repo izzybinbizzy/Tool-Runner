@@ -5804,6 +5804,54 @@ public static partial class Program
 		Equal(0, ToolRunner.Steps.GrassStep.NgioNotes("; Use-grass-cache = false\n", true).Count, "a comment is no setting");
 	}
 
+	// Built by the game itself, the cache asks for two things (No Grass In Objects' source, 1.0.9 to 2.4): its cache switched on, or it passes over
+	// PrecacheGrass.txt and the game stands at its menu; and no other cache in sight, since it deletes every one it sees - out of a ticked mod
+	static void T_AGrassCacheBuiltByTheGameIsCheckedFirst()
+	{
+		foreach (var on in new[] { "Use-grass-cache = true", "[GrassConfig]\r\nUse-grass-cache=True\r\n", "Use-grass-cache = 1", "  use-grass-cache = yes ; a note", "Use-grass-cache = on" }) {
+			Equal(null, ToolRunner.Steps.GrassStep.GameBuildsNone(on), "on: " + on);
+		}
+		foreach (var off in new[] { "Use-grass-cache = false", "Use-grass-cache = 0", "; Use-grass-cache = true", "", "Use-grass-cache =", "Use-grass-cache = off" }) {
+			Equal("TR-342", RunnerErrors.Find(ToolRunner.Steps.GrassStep.GameBuildsNone(off) ?? "")?.Code, "off, or not said: " + off);
+		}
+		using var f = new FakeMo2();
+		var setup = f.WriteSetup(("grass", new JsonObject { ["by"] = "game", ["output_mod"] = "Output A" }));
+		setup.Root["gameFolderWrites"] = true;
+		setup.Save();
+		string Codes()
+		{
+			var profile = ProfileOf(f);
+			return string.Join(",", new ToolRunner.Steps.GrassStep().Check(new CheckContext { Setup = Setup.Load(f.SetupFile), Mo2 = Mo2Instance.Load(f.Exe, f.Instance), Profile = profile, States = profile.States() },
+				new StepSettings(setup.Steps[0].Settings)).Where(i => i.Blocking).Select(i => RunnerErrors.Find(i.Text)?.Code ?? i.Text).Where(c => c is "TR-342" or "TR-343"));
+		}
+		Equal("", Codes(), "no such No Grass In Objects to be seen: nothing is guessed");
+		var plugins = Path.Combine(f.Mods, "Base Mod", "SKSE", "Plugins");
+		Directory.CreateDirectory(plugins);
+		File.WriteAllText(Path.Combine(plugins, "GrassControl.dll"), "");
+		Equal("TR-342", Codes(), "it is there and has no settings yet");
+		File.WriteAllText(Path.Combine(plugins, "GrassControl.ini"), "[GrassConfig]\r\nUse-grass-cache = true\r\n");
+		Equal("", Codes(), "switched on");
+		// a cache: in the step's own output (put away by the run), in a mod that is off, in a ticked one, in the game's own folder
+		string Cache(string a_dir)
+		{
+			Directory.CreateDirectory(Path.Combine(a_dir, "Grass"));
+			var file = Path.Combine(a_dir, "Grass", "Tamrielx0001y0002.cgid");
+			File.WriteAllText(file, "grass");
+			return file;
+		}
+		Cache(Path.Combine(f.Mods, "Output A"));
+		f.Mod("Switched off");
+		Cache(Path.Combine(f.Mods, "Switched off"));
+		Equal("", Codes(), "the run's own old output, and a mod that is off");
+		var other = Cache(Path.Combine(f.Mods, "Base Mod"));
+		Equal("TR-343", Codes(), "a ticked mod's");
+		File.Delete(other);
+		Equal("", Codes(), "gone again");
+		var own = Cache(Path.Combine(f.Game, "Data"));
+		Equal("TR-343", Codes(), "the game's own folder's");
+		File.Delete(own);
+	}
+
 	static void T_TheStagesCardLeavesTheTabsRoom()
 	{
 		Equal(370.0, ToolRunner.App.CardsOverLog.CardMost(500), "a tall column: the tab keeps its least height");
