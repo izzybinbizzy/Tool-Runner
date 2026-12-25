@@ -2543,6 +2543,13 @@ public static partial class Program
 			clock.Restart();
 			Pass(2);
 			Equal(2.0, clock.Elapsed.TotalSeconds, "from the start again");
+			var then = AwakeClock.Time;
+			Pass(7);
+			Equal(7.0, Math.Round((AwakeClock.Time - then).TotalSeconds, 3), "a time that stands still with it");
+			var slept = new Journal { SetupFile = "x", Steps = [new StepRecord { Key = "texgen", State = StepState.Done, Started = DateTime.Now.AddHours(-9), Ended = DateTime.Now, AwakeSeconds = 600 }] };
+			var older = new Journal { SetupFile = "x", Steps = [new StepRecord { Key = "dyndolod", State = StepState.Done, Started = DateTime.Now.AddHours(-1), Ended = DateTime.Now }] };
+			var usual = ToolRunner.App.Engine.UsualTimes("x", [slept, older]);
+			Equal("10 60", $"{usual["texgen"].TotalMinutes:0} {usual["dyndolod"].TotalMinutes:0}", "what a step usually takes, without the night; an older record by its times");
 		} finally {
 			AwakeClock.AwakeProbe = null;
 		}

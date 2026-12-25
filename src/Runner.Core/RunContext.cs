@@ -439,6 +439,11 @@ public sealed class AwakeClock
 
 	public static AwakeClock Begin() => new();
 
+	static readonly (DateTime At, AwakeClock Since) s_began = (DateTime.UtcNow, new());
+
+	// A time that stands still while the PC sleeps, and never goes back with its clock: for what is told how long ago something was
+	public static DateTime Time => s_began.At + s_began.Since.Elapsed;
+
 	public TimeSpan Elapsed => _stopped ?? TimeSpan.FromTicks(Now - _start);
 
 	public bool IsRunning => _stopped == null;

@@ -1200,7 +1200,8 @@ public static class Runner
 		Dictionary<string, DateTime>? overwriteBefore = null;
 		var stepBegan = DateTime.UtcNow;
 		List<string> learned = [];
-		var sw = Stopwatch.StartNew();
+		// (what a step takes is the time the PC was awake: a night asleep in the middle was the next run's "usually 9 h")
+		var sw = AwakeClock.Begin();
 		try {
 			// inside the try: a folder of overwrite that cannot be listed fails this step like any other fault, with its record closed
 			overwriteBefore = OverwriteFiles(a_ctx);
@@ -1289,6 +1290,7 @@ public static class Runner
 			j.Retire.AddRange(a_ctx.PendingRetire.Where(m => !j.Retire.Contains(m)).Distinct().ToList());
 			r.State = StepState.Done;
 			r.Ended = DateTime.Now;
+			r.AwakeSeconds = Math.Round(sw.Elapsed.TotalSeconds, 1);
 			r.Activity = "";
 			r.Progress = null;
 			Crdw.StepEnded(a_ctx, true, Crdw.Writes(a_s.Key));

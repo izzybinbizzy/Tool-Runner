@@ -32,6 +32,8 @@ public sealed class StepRecord
 	public string Note { get; set; } = "";
 	public string Activity { get; set; } = "";
 	public double? Progress { get; set; }
+	// how long it worked, the time the PC slept left out (null: not finished, or a record from an earlier version)
+	public double? AwakeSeconds { get; set; }
 	// the mod this run's step builds into (null: a step with no output mod)
 	public string? Output { get; set; }
 	// how big that mod was once the step had finished (null: not measured) - the run's summary and the next run's forecast
