@@ -10936,6 +10936,16 @@ public static partial class Program
 				File.WriteAllBytes(p, Plugin("Skyrim.esm", "B.esm"));
 				File.SetLastWriteTimeUtc(p, recent);
 				Equal("Skyrim.esm|B.esm", string.Join("|", Plugins.Masters(p)), "the same time and size, written a moment ago: read again, never the masters kept");
+				// its flags the same way: a tool that sets the light or the master flag changes neither the size nor, at once, the time
+				foreach (var flags in new uint[] { 0, 0x200, 1, 0x201, 0 }) {
+					var bytes = Plugin("Skyrim.esm");
+					BitConverter.GetBytes(flags).CopyTo(bytes, 8);
+					File.WriteAllBytes(p, bytes);
+					File.SetLastWriteTimeUtc(p, recent);
+					Equal($"{(flags & 1) != 0} {(flags & 0x200) != 0}", $"{Plugins.IsMaster(p)} {Plugins.IsLight(p)}", $"flags 0x{flags:X}, written a moment ago: read again");
+				}
+				File.WriteAllBytes(p, Plugin("Skyrim.esm", "B.esm"));
+				File.SetLastWriteTimeUtc(p, recent);
 			} finally {
 				Plugins.UtcNow = () => DateTime.UtcNow;
 			}

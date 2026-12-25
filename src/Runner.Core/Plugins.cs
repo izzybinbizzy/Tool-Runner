@@ -188,13 +188,18 @@ public static class Plugins
 	// the TES4 record's flags; 0 when the file is not a plugin; null when it cannot be read
 	static uint? HeaderFlags(string a_path)
 	{
+		uint? asRead = null;
 		try {
 			var info = new FileInfo(a_path);
 			if (!info.Exists) {
 				return null;
 			}
 			if (s_flags.TryGetValue(a_path, out var known) && known.Stamp == info.LastWriteTimeUtc && known.Size == info.Length) {
-				return known.Flags;
+				asRead = known.Flags;
+				// (one written a moment ago is read again, as for its masters: a flag set in it changes neither its size nor, at once, its time)
+				if (UtcNow() - info.LastWriteTimeUtc >= MastersSettled) {
+					return asRead;
+				}
 			}
 			using var fs = new FileStream(a_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
 			var h = new byte[12];
@@ -205,10 +210,9 @@ public static class Plugins
 			}
 			s_flags[a_path] = (info.LastWriteTimeUtc, info.Length, flags);
 			return flags;
-		} catch (IOException) {
-			return null;
-		} catch (UnauthorizedAccessException) {
-			return null;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// (another program holds it: what was read of it stands, as nothing says it changed)
+			return asRead;
 		}
 	}
 

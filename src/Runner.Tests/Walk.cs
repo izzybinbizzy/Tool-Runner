@@ -947,7 +947,7 @@ public static partial class Program
 		a_w.Is(Walker.Until(() => Walker.Words(box).Contains("Not in the log.", StringComparison.Ordinal), 5), "words that are not in it");
 		a_w.Press(box, "First problem");
 		a_w.Press(box, "Copy all");
-		a_w.Is(Walker.Until(() => Walker.Message().Contains("clipboard", StringComparison.Ordinal), 5) && Walker.On(() => Clipboard.GetText()).Length > 100, "copied: " + Walker.Message());
+		a_w.Is(Walker.Until(() => Walker.Message().Contains("clipboard", StringComparison.Ordinal), 5) && Walker.Until(() => Walker.On(() => Clipboard.GetText()).Length > 100, 5), "copied: " + Walker.Message());
 		// pressed in the very moment the log is switched, before the other one is read: the whole of the one asked for, never the old or half of one
 		var (copyAll, shownLog) = (Walker.Find<System.Windows.Controls.Button>(box, "Copy all"), Walker.Find<ToolRunner.App.LogView>(box, "Run log"));
 		foreach (var detailed in new[] { false, true, false, true }) {
@@ -956,10 +956,12 @@ public static partial class Program
 				model.DetailedLog = detailed;
 				copyAll.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
 			});
-			a_w.Is(Walker.Until(() => Walker.On(() => Clipboard.GetText()) != "nothing yet", 5), "copied as it was switched");
-			var got = Walker.On(() => Clipboard.GetText());
-			var shown = Walker.On(() => shownLog.Text);
-			a_w.Is(shown.Length > 100 && got.ReplaceLineEndings() == shown.ReplaceLineEndings(), $"the {(detailed ? "detailed" : "simple")} log whole: {got.Length} of {shown.Length} characters");
+			// (read until it is so: while another program of Windows holds the clipboard, it reads as empty)
+			var (got, shown) = ("", "");
+			a_w.Is(Walker.Until(() => {
+				(got, shown) = Walker.On(() => (Clipboard.GetText(), shownLog.Text));
+				return shown.Length > 100 && got.ReplaceLineEndings() == shown.ReplaceLineEndings();
+			}, 5), $"the {(detailed ? "detailed" : "simple")} log whole: {got.Length} of {shown.Length} characters");
 		}
 		a_w.Press(box, "Detailed");
 		a_w.Press(Walker.Home(), "Bring back");
