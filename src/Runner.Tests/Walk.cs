@@ -216,6 +216,7 @@ public static partial class Program
 			w.Section("settings not saved yet", () => WalkUnsaved(w));
 			w.Section("shared and brought in", () => WalkShare(w, f));
 			w.Section("looks, log, compact view, commands", () => WalkAround(w));
+			w.Section("the tools set up one after the other", () => WalkToolByTool(w));
 			w.Section("runs", () => WalkRuns(w, f));
 			w.Section("a run that waits, one that dies, parts of a run, an old output", () => WalkPartRuns(w, f));
 			w.Section("the log's own window, a bug report, old backups", () => WalkRecords(w));
@@ -967,6 +968,104 @@ public static partial class Program
 		a_w.Press(settings, "Keep only the newest now");
 		a_w.Press(Walker.Box("Remove old backups"), "Remove them");
 		a_w.Is(Walker.Until(() => Walker.Message().Contains("old backup(s) removed", StringComparison.Ordinal), 20) && Directory.GetDirectories(backups).Length == 1 && had > 1, $"{had} backups, now {Directory.GetDirectories(backups).Length}: {Walker.Message()}");
+	}
+
+	// The box that opens every tool of the setup, one after the other. The tools are this walk's own: each is open until it is closed here
+	static void WalkToolByTool(Walker a_w)
+	{
+		var home = Walker.Home();
+		var (look, learn) = (ToolOpen.BusyLook, ToolOpen.LearnWith);
+		var opened = new System.Collections.Concurrent.ConcurrentQueue<string>();
+		using var close = new SemaphoreSlim(0);
+		string? busy = null, fails = null;
+		ToolOpen.BusyLook = (_, _, _) => Volatile.Read(ref busy);
+		ToolOpen.LearnWith = (_, step, log, ct, _, up) => {
+			up();
+			opened.Enqueue(step);
+			log.Say("its window is open");
+			close.Wait(ct);
+			return Volatile.Read(ref fails) is { } why ? throw new StepFailedException(why) : new ToolSettings.Learned { Step = step, Tool = step, At = DateTime.Now, Files = [new() { Live = "x.ini", Stored = "x.ini" }] };
+		};
+		try {
+			var tools = ToolSettings.ToSetUp(Walker.Model().Setup!);
+			a_w.Is(tools.Count >= 4, $"tools enough to go through: {tools.Count}");
+			Window Box()
+			{
+				a_w.Press(home, "Tools");
+				return Walker.Box("Set up the tools");
+			}
+			bool On(Window a_box, string a_name) => Walker.On(() => Walker.Find<Button>(a_box, a_name).IsEnabled);
+			void Opens(int a_count, string a_what) => a_w.Is(Walker.Until(() => opened.Count == a_count, 10), $"{a_what}: {string.Join(", ", opened)}");
+
+			// (its first start of any program is asked about)
+			a_w.Press(home, "Tools");
+			_ = Walker.Until(() => Walker.Titles().Contains("This setup starts programs", StringComparison.Ordinal) || Walker.Titles().Contains("Set up the tools", StringComparison.Ordinal));
+			if (Walker.Titles().Contains("This setup starts programs", StringComparison.Ordinal)) {
+				a_w.Press(Walker.Box("This setup starts programs"), "Allow it");
+			}
+			var box = Walker.Box("Set up the tools");
+			a_w.Press(box, "Set up each in turn");
+			Opens(1, "the first opens");
+			a_w.Is(Walker.Until(() => Walker.Words(box).Contains($"{tools[0].Name} is open - set it up, save and close it", StringComparison.Ordinal), 5), "and says so: " + Walker.Words(box));
+			a_w.Is(!On(box, "Set it up: " + tools[1].Name) && !On(box, "Close") && !On(box, "Check"), "nothing else can be started meanwhile");
+			close.Release();
+			Opens(2, "the second opens by itself once the first is closed");
+			a_w.Is(Walker.Until(() => Walker.Words(box).Contains("settings kept (1 settings file(s))", StringComparison.Ordinal), 5), "the first one's settings are kept: " + Walker.Words(box));
+			a_w.Press(box, "Stop after this one");
+			a_w.Is(!On(box, "Stops after this one ..."), "it is heard");
+			close.Release();
+			a_w.Is(Walker.Until(() => Walker.Words(box).Contains("Stopped. The tools left are as they were.", StringComparison.Ordinal), 5) && opened.Count == 2, "no third one opens: " + string.Join(", ", opened));
+			a_w.Is(On(box, "Set up again: " + tools[0].Name) && On(box, "Set up again: " + tools[1].Name) && On(box, "Set it up: " + tools[2].Name) && On(box, "Close"), "two are set up, the others are not");
+
+			// on with those left: one that fails is told, and the next one opens all the same; the last is given up with its window open
+			a_w.Press(box, "Set up each in turn");
+			Opens(3, "on with the third");
+			a_w.Is(opened.Last() == tools[2].Step, "never one that is set up");
+			fails = "it closed at once";
+			close.Release();
+			Opens(4, "one that failed does not hold up the next");
+			fails = null;
+			a_w.Is(Walker.Until(() => Walker.Words(box).Contains("it closed at once", StringComparison.Ordinal), 5), "and says why: " + Walker.Words(box));
+			a_w.Press(box, "Stop waiting");
+			a_w.Press(Walker.Box($"Stop waiting for {tools[3].Name}?"), "Keep waiting");
+			Thread.Sleep(300);
+			a_w.Is(On(box, "Stop waiting") && !On(box, "Close"), "kept waiting");
+			a_w.Press(box, "Stop waiting");
+			a_w.Press(Walker.Box($"Stop waiting for {tools[3].Name}?"), "Stop waiting");
+			a_w.Is(Walker.Until(() => On(box, "Close"), 5) && Walker.Words(box).Contains("Stopped. The tools left are as they were.", StringComparison.Ordinal) && opened.Count == 4, "given up, and no other opens: " + Walker.Words(box));
+
+			// Mod Organizer in use: asked about, never opened over it
+			busy = "the game is running";
+			a_w.Press(box, "Set it up: " + tools[2].Name);
+			var asks = Walker.Box($"{tools[2].Name} cannot open yet");
+			a_w.Is(Walker.Words(asks).Contains("The game is running", StringComparison.Ordinal), "why it cannot: " + Walker.Words(asks));
+			a_w.Press(asks, "Not now");
+			a_w.Is(Walker.Until(() => On(box, "Close"), 5) && opened.Count == 4, "not opened");
+			busy = null;
+
+			// the box closed with a tool open: asked about too, then it goes
+			a_w.Press(box, "Set it up: " + tools[2].Name);
+			Opens(5, "one alone");
+			_ = Application.Current.Dispatcher.BeginInvoke(box.Close);
+			a_w.Press(Walker.Box($"Stop waiting for {tools[2].Name}?"), "Keep waiting");
+			Thread.Sleep(300);
+			a_w.Is(Walker.On(() => box.IsVisible), "the box stays");
+			_ = Application.Current.Dispatcher.BeginInvoke(box.Close);
+			a_w.Press(Walker.Box($"Stop waiting for {tools[2].Name}?"), "Stop waiting");
+			a_w.Is(Walker.Gone(box), "the box is gone");
+			// nothing was really kept: every one of them is there to be set up, and all of them gone through end with that word
+			box = Box();
+			opened.Clear();
+			close.Release(tools.Count);
+			a_w.Press(box, "Set up each in turn");
+			a_w.Is(Walker.Until(() => Walker.Words(box).Contains("That was the last one.", StringComparison.Ordinal), 20) && opened.SequenceEqual(tools.Select(t => t.Step)), "all of them, in the setup's order: " + string.Join(", ", opened));
+			a_w.Press(box, "Set up each in turn");
+			a_w.Is(Walker.Until(() => Walker.Words(box).Contains("Every tool is set up already.", StringComparison.Ordinal), 5) && opened.Count == tools.Count, "once more: nothing opens");
+			a_w.Press(box, "Close");
+			a_w.Is(Walker.Gone(box), "closed");
+		} finally {
+			(ToolOpen.BusyLook, ToolOpen.LearnWith) = (look, learn);
+		}
 	}
 
 	static void WalkOthers(Walker a_w, FakeMo2 f)
