@@ -67,6 +67,9 @@ public static partial class Program
 		if (a_args is ["--snapshot", _, ..]) {
 			return LookOver(a_args);
 		}
+		if (a_args is ["-race", var rounds, var atOnce]) {
+			return Race(int.Parse(rounds, System.Globalization.CultureInfo.InvariantCulture), int.Parse(atOnce, System.Globalization.CultureInfo.InvariantCulture));
+		}
 		if (a_args is ["-chaos", var times, var longest]) {
 			return Chaos(int.Parse(times, System.Globalization.CultureInfo.InvariantCulture), int.Parse(longest, System.Globalization.CultureInfo.InvariantCulture));
 		}
@@ -100,7 +103,8 @@ public static partial class Program
 		// a game that runs on this PC is not this test's business
 		Preflight.GameCheck = () => [];
 		// a real run of the program on this PC holds the real run lock
-		Runner.LockScope = " tests " + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+		// (programs a test starts to run beside each other share one: it names it for them)
+		Runner.LockScope = Environment.GetEnvironmentVariable("ToolRunnerLockScope") ?? " tests " + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
 		Mo2Control.GameProbe = () => [];
 		Mo2Control.CurrentInstance = () => "";
 		// nor this PC's own state: its Mod Organizer, an update waiting, its battery, how it was started
@@ -8867,7 +8871,15 @@ public static partial class Program
 	// the rename: the run lock is held under the old name too, so an old copy of the program never runs beside this one
 	static void T_RunLockCoversTheOldName()
 	{
-		var oldLock = "Local\\" + Brand.OldNames[0] + " run" + Runner.LockScope;
+		// (the second: the one every session of this user sees - a run over SSH, or by the Task Scheduler)
+		foreach (var oldLock in new[] { "Local\\" + Brand.OldNames[0] + " run" + Runner.LockScope, Runner.EverySession }) {
+			LockIsKept(oldLock);
+		}
+		Check(Runner.EverySession.StartsWith("Global\\", StringComparison.Ordinal), "seen in every session");
+	}
+
+	static void LockIsKept(string oldLock)
+	{
 		using (var hold = Runner.HoldIfFree()) {
 			Check(hold != null, "free: taken");
 			var open = Mutex.TryOpenExisting(oldLock, out var m);

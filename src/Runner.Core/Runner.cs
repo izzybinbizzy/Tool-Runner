@@ -15,7 +15,11 @@ public static class Runner
 	public const string MutexName = "Local\\" + Brand.Name + " run";
 
 	// the run lock under every name the program had: a copy of the old version never runs beside this one
-	static IEnumerable<string> MutexNames => Brand.AllNames.Select(n => "Local\\" + n + " run" + LockScope);
+	// (and one for every session of this Windows user: a "Local" name is seen in one alone, so a run started over SSH or by the Task
+	// Scheduler and one started in the window each found the lock free. Another user's runs work in their own Mod Organizer)
+	static IEnumerable<string> MutexNames => Brand.AllNames.Select(n => "Local\\" + n + " run" + LockScope).Append(EverySession);
+
+	public static string EverySession => $"Global\\{Brand.Name} run {Files.UserNumber}{LockScope}";
 
 	// the offline tests take a lock of their own, so a real run on the same PC never meets them (and they never block it)
 	public static string LockScope { get; set; } = "";

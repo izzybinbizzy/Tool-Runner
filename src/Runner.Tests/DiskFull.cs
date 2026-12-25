@@ -292,6 +292,59 @@ public static partial class Program
 		return Told(said, wrong);
 	}
 
+	// Two windows, a script and an AI app at once: "-race <rounds> <programs>" starts that many programs in one moment, each a run, an undo or
+	// a put-back of the same setup, some of them ended on their way. One at a time may touch the profile, every other says so,
+	// and whatever came of it the lists and the outputs are whole
+	static int Race(int a_rounds, int a_programs)
+	{
+		var (wrong, said) = (0, new SortedDictionary<string, int>(StringComparer.Ordinal));
+		Runner.LockScope = " race " + Environment.ProcessId;
+		Environment.SetEnvironmentVariable("ToolRunnerLockScope", Runner.LockScope);
+		using var f = CutOffSetup();
+		s_cutOld = CutOffFiles(f);
+		var order = CutOffOrder(f);
+		Equal(RunState.Finished, Apart(f, "run").Outcome.State, "alone");
+		s_cutNew = CutOffFiles(f);
+		var any = new Random(4);
+		for (var n = 0; n < a_rounds; ++n) {
+			var ended = 0;
+			try {
+				var going = Enumerable.Range(0, a_programs).Select(k => (What: any.Next(5) switch { 0 or 1 or 2 => "run", 3 => "undo", _ => "restore" }, End: any.Next(6) == 0 ? any.Next(50, 900) : 0)).ToList();
+				var answers = going.Select(g => Task.Run(() => {
+					if (g.End == 0) {
+						var (r, printed) = Apart(f, g.What);
+						return (g.What, r, printed);
+					}
+					Interlocked.Increment(ref ended);
+					using var p = CutOffStart(f, g.What);
+					if (!p.WaitForExit(g.End)) {
+						Procs.KillWhole(p);
+						p.WaitForExit();
+					}
+					return (g.What, new RunOutcome(RunState.Running, "(ended)", null), "");
+				})).ToArray();
+				foreach (var (what, r, printed) in answers.Select(t => t.Result).ToList()) {
+					Equal("", printed, what + " comes to its own end");
+					var words = $"{what}: {r.State}: " + System.Text.RegularExpressions.Regex.Replace(r.Verdict.Split(" - ")[0], @"the run of .*? \(", "the run of ... (");
+					said[words.Length > 130 ? words[..130] : words] = said.GetValueOrDefault(words.Length > 130 ? words[..130] : words) + 1;
+				}
+				// what an ended one left is put right once, by whichever is asked
+				var last = Journal.All(Runner.RunsDir(f.Data)).First();
+				if (last.Unfinished || last.Undoing) {
+					var (back, _) = Apart(f, last.Undoing ? "undo" : "restore");
+					Check(back.State == RunState.Restored, "put right: " + back.Verdict);
+				}
+				// (every run that finished stays: its outputs are on, and the lists as they were)
+				CutOffWhole(f, order, $"round {n}");
+				Check(Journal.All(Runner.RunsDir(f.Data)).All(j => !j.Unfinished && !j.Undoing), "no run is left open");
+			} catch (Exception e) when (e is InvalidOperationException or AggregateException) {
+				++wrong;
+				Console.WriteLine($"  WRONG in round {n}: {(e.Message.Length > 300 ? e.Message[..300] : e.Message)}");
+			}
+		}
+		return Told(said, wrong);
+	}
+
 	static int Told(SortedDictionary<string, int> a_said, int a_wrong)
 	{
 		foreach (var (words, times) in a_said) {
