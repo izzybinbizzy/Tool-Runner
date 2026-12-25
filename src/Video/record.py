@@ -342,8 +342,19 @@ def scene_setup(t, p):
 	t.rest(.4)
 	ua.SendKeys("{Enter}", waitTime=0)
 	t.rest(1.2)
-	exe = item(pick, "ModOrganizer")
-	t.click(exe, twice=True)
+	x, y, w, h = rect(pick)
+	# (further down the list: the wheel, over it)
+	t.move([x + 300, y + 230, 40, 40])
+	seen = lambda: [c for c, _ in ua.WalkControl(pick, maxDepth=12) if c.ControlTypeName == "ListItemControl" and re.match("^modorganizer", c.Name, re.I) and not c.IsOffscreen and rect(c)[1] + 26 < y + h - 85]
+	for _ in range(12):
+		if seen():
+			break
+		for _ in range(random.randint(1, 3)):
+			u.mouse_event(0x800, 0, 0, ctypes.c_uint(-120 & 0xffffffff), 0)
+			time.sleep(random.uniform(.07, .15))
+		t.rest(random.uniform(.3, .6))
+	t.rest(.4)
+	t.click(seen()[0], twice=True)
 	t.note("mark", name="picked")
 	profile = edit("^profile$", d)
 	until = time.time() + 20
