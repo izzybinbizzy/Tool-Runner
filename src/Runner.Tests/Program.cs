@@ -2494,6 +2494,8 @@ public static partial class Program
 		Equal("1" + nb + "h" + nb + "27" + nb + "min, 3.6" + nb + "GB", ToolRunner.App.MainViewModel.KeptWhole("1 h 27 min, 3.6 GB"), "English");
 		Equal("1" + nb + "godz." + nb + "27" + nb + "min", ToolRunner.App.MainViewModel.KeptWhole("1 godz. 27 min"), "Polish");
 		Equal("28" + nb + "мин", ToolRunner.App.MainViewModel.KeptWhole("28 мин"), "Russian");
+		Equal("問題のため1" + nb + "時間" + nb + "27" + nb + "分で停止しました", ToolRunner.App.MainViewModel.KeptWhole("問題のため1 時間 27 分で停止しました"), "Japanese, the next word right behind it");
+		Equal("1" + nb + "小时" + nb + "27" + nb + "分钟 后", ToolRunner.App.MainViewModel.KeptWhole("1 小时 27 分钟 后"), "Chinese");
 		Equal("2 steps, 3 sizes", ToolRunner.App.MainViewModel.KeptWhole("2 steps, 3 sizes"), "no unit inside a word");
 	}
 
