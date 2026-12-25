@@ -436,6 +436,13 @@ public sealed class AcmosStep : IStep
 		}
 		var painted = Files.CountFiles(roadsOut);
 		a_ctx.Log.Detail($"ACMOS: done ({painted} map texture(s) with roads)");
+		if (painted == 0) {
+			// (it says "All Done!" over no work as well, and makes no folder for it)
+			Directory.CreateDirectory(roadsOut);
+			var said = "ACMOS painted no roads: " + NothingToPaint(body);
+			a_ctx.Log.Warn(said);
+			a_ctx.Note(said);
+		}
 		// the terrain LOD becomes the mod (unless xLODGen put it there already), then ACMOS's painted map textures replace their
 		// plain ones in it
 		if (!inMod) {
@@ -464,6 +471,14 @@ public sealed class AcmosStep : IStep
 	// step. The line about its temporary files is English in all of them, and stands there only once every texture is painted
 	public static bool Finished(string a_log) =>
 		a_log.Contains("Removing temporary files", StringComparison.Ordinal) || a_log.Contains("All Done!", StringComparison.Ordinal);
+
+	// why there was nothing to paint, by the worlds its road set has ("road_worldspaces: ['blackreach', 'tamriel']" in its log): of
+	// those it paints the map's own textures alone, the ones of LOD level 32
+	public static string NothingToPaint(string a_log)
+	{
+		var has = Regex.Match(a_log, @"road_worldspaces: \[([^\]\r\n]*)\]") is { Success: true } m ? m.Groups[1].Value.Replace("'", "", StringComparison.Ordinal) : "";
+		return "the terrain LOD holds no level 32 texture of a worldspace its road set has" + (has == "" ? "" : $" ({has})") + " - the map shows no roads until xLODGen builds that level";
+	}
 
 	// what ACMOS shows in an error box, by its log (null: nothing). The one about a temporary file it could not delete is no box
 	public static string? Complaint(string a_log) =>

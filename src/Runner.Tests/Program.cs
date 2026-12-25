@@ -7380,6 +7380,18 @@ public static partial class Program
 			Equal("painted", File.ReadAllText(Path.Combine(tex, "a.dds")), "painted by one whose window is German");
 			ctx4.Log.Dispose();
 
+			// nothing in the terrain LOD its road set has a road for: it is done, and says so all the same
+			File.WriteAllText(Path.Combine(tex, "a.dds"), "plain");
+			var elsewhere = (JsonObject)settings.DeepClone();
+			elsewhere["roads"] = "Elsewhere";
+			var ctx5 = StepContext(f, "acmos");
+			new AcmosStep().Run(ctx5, new StepSettings(elsewhere));
+			Equal("plain", File.ReadAllText(Path.Combine(tex, "a.dds")), "left as it is");
+			Check(ctx5.Journal.Notes.Any(n => n.StartsWith("ACMOS painted no roads", StringComparison.Ordinal) && n.Contains("(blackreach, tamriel)", StringComparison.Ordinal)), "and the player hears of it: " + string.Join(" | ", ctx5.Journal.Notes));
+			Check(ctx5.PendingEnable.Contains("Terrain LOD Mod"), "the terrain LOD goes on");
+			Check(!Directory.Exists(scratch + " roads"), "no empty folder is left");
+			ctx5.Log.Dispose();
+
 			// an error it shows in a box: told at once in its own words, not when its time is over
 			var broken = (JsonObject)settings.DeepClone();
 			broken["roads"] = "Broken";
@@ -7926,7 +7938,8 @@ public static partial class Program
 		string Arg(string a_p) => a_args.First(a => a.StartsWith(a_p, StringComparison.Ordinal))[a_p.Length..];
 		var lod = Arg("-l:");
 		var outDir = Arg("-o:");
-		foreach (var t in Directory.EnumerateFiles(Path.Combine(lod, "textures", "terrain"), "*.dds", SearchOption.AllDirectories)) {
+		var none = Arg("-t:") == "Elsewhere";
+		foreach (var t in none ? [] : Directory.EnumerateFiles(Path.Combine(lod, "textures", "terrain"), "*.dds", SearchOption.AllDirectories)) {
 			var dst = Path.Combine(outDir, Path.GetRelativePath(lod, t));
 			Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
 			File.WriteAllText(dst, "painted");
@@ -7941,7 +7954,7 @@ public static partial class Program
 			Thread.Sleep(TimeSpan.FromMinutes(3));
 			return 0;
 		}
-		File.WriteAllText(Path.Combine(log, "log.log"), $"{at}read {lod}\n{at}Removing temporary files...\n{at}Error: OSError removing x.png: in use\n{at}{(roads == "Deutsch" ? "Kompresse?" : "Zip?")}\n" +
+		File.WriteAllText(Path.Combine(log, "log.log"), $"{at}read {lod}\n{at}road_worldspaces: ['blackreach', 'tamriel']\n{at}Removing temporary files...\n{at}Error: OSError removing x.png: in use\n{at}{(roads == "Deutsch" ? "Kompresse?" : "Zip?")}\n" +
 			$"{at}{(roads == "Deutsch" ? "Alles erledigt!" : "All Done!")}\n");
 		return 0;
 	}
