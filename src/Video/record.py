@@ -136,31 +136,83 @@ def item(w, name):
 
 def tidy():
 	for w in ua.GetRootControl().GetChildren():
-		if w.ClassName in ("CabinetWClass", "ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS"):
-			u.ShowWindow(w.NativeWindowHandle, 6 if "Console" in w.ClassName or "CASCADIA" in w.ClassName else 0)
-			if w.ClassName == "CabinetWClass":
-				u.PostMessageW(w.NativeWindowHandle, 0x10, 0, 0)
+		if w.ClassName in ("ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS"):
+			u.ShowWindow(w.NativeWindowHandle, 0)
+		elif w.ClassName in ("CabinetWClass", "Chrome_WidgetWin_1"):
+			u.PostMessageW(w.NativeWindowHandle, 0x10, 0, 0)
 
 
-def get_net():
-	browser = next(p for p in (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", r"C:\Program Files\Microsoft\Edge\Application\msedge.exe", r"C:\Program Files\Google\Chrome\Application\chrome.exe") if os.path.exists(p))
-	subprocess.Popen([browser, "--no-first-run", "--no-default-browser-check", "--disable-features=msImplicitSignin,Translate", "--force-renderer-accessibility", "--force-device-scale-factor=1.25", "--start-maximized",
-		"--user-data-dir=" + os.path.join(out, "..", "browser"), "https://dotnet.microsoft.com/en-us/download/dotnet/10.0"])
+def open_page():
+	browser = next(p for p in (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", r"C:\Program Files\Microsoft\Edge\Application\msedge.exe") if os.path.exists(p))
+	subprocess.Popen([browser, "--no-first-run", "--no-default-browser-check", "--force-renderer-accessibility", "--force-device-scale-factor=1.25", "--start-maximized",
+		"--user-data-dir=" + os.path.join(os.environ["TEMP"], "browser"), "https://dotnet.microsoft.com/en-us/download/dotnet/10.0"])
 	w = ua.WindowControl(searchDepth=1, RegexName=".*NET 10.*")
 	print("page:", w.Exists(40))
 	time.sleep(5)
 	w.Maximize()
 	time.sleep(1)
-	picture("net page")
-	names(w, 30)
 	return w
+
+
+def scene_page(t, w):
+	t.note("chapter", name="3  Installing it")
+	time.sleep(.6)
+	t.pop("Tool Runner needs .NET. It's free, straight from Microsoft.", None, "1 of 9", dur=4.4, lead=2.6)
+	table = w.TableControl(RegexName="Desktop Runtime")
+	t.move([1300, 640, 10, 10])
+	# (a wheel turned by hand: a few clicks, a breath, a few more)
+	for n in range(24):
+		if rect(table)[1] < 560:
+			break
+		u.mouse_event(0x800, 0, 0, ctypes.c_uint(-120 & 0xffffffff), 0)
+		time.sleep(.32 if n % 4 == 3 else .13)
+	time.sleep(1)
+	names(w, 30)
+	picture("net runtime")
+	link = next(c for c, _ in ua.WalkControl(table, maxDepth=9) if c.ControlTypeName == "HyperlinkControl" and c.Name == "x64")
+	x, y, _, h = rect(table)
+	t.zoom([x, y - 130, 620, 260])
+	t.pop("Under \".NET Desktop Runtime\" I click x64.", link, "1 of 9", dur=4, lead=1.8)
+	t.click(link)
+	time.sleep(1.4)
+	t.zoom(None)
+	for _ in range(60):
+		if any(f.startswith("windowsdesktop-runtime") and f.endswith(".exe") for f in os.listdir(downloads)):
+			break
+		time.sleep(1)
+	time.sleep(2)
+	picture("net downloaded")
+
+
+def scene_installer(t):
+	d = ua.WindowControl(searchDepth=1, RegexName="Microsoft Windows Desktop Runtime")
+	print("installer:", d.Exists(40))
+	time.sleep(1)
+	t.note("chapter", name="3  Installing it")
+	names(d, 10)
+	picture("installer")
+	t.zoom(d, most=1.6)
+	go = d.ButtonControl(RegexName="(?i)^install$")
+	t.pop("I open the download and press Install.", go, "2 of 9", dur=3.8, lead=1.6)
+	t.click(go)
+	close = d.ButtonControl(RegexName="(?i)^close$", searchDepth=8)
+	for _ in range(90):
+		if close.Exists(1) and close.IsEnabled and not d.ButtonControl(RegexName="(?i)^(install|cancel)$").Exists(.3):
+			break
+	time.sleep(1)
+	picture("installer done")
+	t.pop("Done. .NET is in.", close, "2 of 9", kind="good", dur=3, lead=1.5)
+	t.click(close)
+	time.sleep(1.2)
 
 
 def scene_folders(t):
 	t.note("chapter", name="3  Installing it")
 	w = folder(downloads)
 	z = item(w, ZIP[:-4])
-	t.pop("The Tool Runner zip. I downloaded it by hand, not with the mod manager button.", z, "3 of 9", dur=4.4, lead=1.8)
+	time.sleep(1)
+	t.zoom([150, 60, 700, 300])
+	t.pop("The Tool Runner zip. I downloaded it by hand, not with the mod manager button.", z, "3 of 9", dur=4.6, lead=2)
 	t.click(z)
 	time.sleep(2.2)
 	names(w, 14)
@@ -174,6 +226,7 @@ def scene_folders(t):
 	names(d, 10)
 	picture("extract")
 	box = d.EditControl()
+	t.zoom(None, .5)
 	t.zoom(d, most=1.6)
 	t.pop("It gets its own folder: C:\\Modding\\Tool Runner.", box, "5 of 9", dur=5)
 	t.click(box)
@@ -191,11 +244,14 @@ def scene_folders(t):
 	names(w, 14)
 	picture("unpacked")
 	exe, fonts = item(w, "Tool Runner"), item(w, "Fonts")
+	t.zoom([150, 60, 700, 300])
 	t.pop("The program and its Fonts folder stay together.", fonts, "7 of 9", dur=3.6, lead=.9)
 	t.move(fonts)
 	time.sleep(1.6)
 	t.pop("I start it by itself, not through Mod Organizer.", exe, "8 of 9", dur=3.6)
 	t.click(exe, twice=True)
+	t.zoom(None)
+	t.pop("If Windows warns about a program it doesn't know yet: More info, then Run anyway.", None, None, dur=5.2, lead=.1)
 	p = ua.WindowControl(searchDepth=1, RegexName="^Tool Runner$", ClassName="Window")
 	if not p.Exists(25):
 		p = ua.WindowControl(searchDepth=1, RegexName="^Tool Runner$")
@@ -220,26 +276,31 @@ def main():
 	os.makedirs(r"C:\Modding")
 	with zipfile.ZipFile(os.path.join(downloads, ZIP), "w", zipfile.ZIP_DEFLATED) as z:
 		for d, _, files in os.walk(program):
-			for f in files:
+			for f in [f for f in files if not f.endswith(".pdb")]:
 				z.write(os.path.join(d, f), os.path.relpath(os.path.join(d, f), program))
 	print(subprocess.run(["dotnet", "--list-runtimes"], capture_output=True, text=True, check=False).stdout)
 	tidy()
 	time.sleep(1)
 	picture("desktop")
-	for name, scene in (("folders", scene_folders),):
+	def take(name, scene, *more):
 		t = Take(name)
 		try:
-			scene(t)
+			scene(t, *more)
 		except Exception:
 			traceback.print_exc()
 			picture(name + " failed")
 			names(None, 12)
 		t.end()
-		tidy()
-	try:
-		get_net()
-	except Exception:
-		traceback.print_exc()
+
+	take("page", scene_page, open_page())
+	tidy()
+	setup = [f for f in os.listdir(downloads) if f.startswith("windowsdesktop-runtime") and f.endswith(".exe")]
+	if setup:
+		os.startfile(os.path.join(downloads, setup[0]))
+		take("installer", scene_installer)
+		# (what the page left there is not part of the next picture)
+		os.remove(os.path.join(downloads, setup[0]))
+	take("folders", scene_folders)
 
 
 main()

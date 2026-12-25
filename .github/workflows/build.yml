@@ -348,6 +348,7 @@ jobs:
         run: |
           python -m pip install --quiet uiautomation==2.0.29 imageio-ffmpeg==0.6.0
           dotnet publish src/Runner.App -c Release -nologo -o publish | Select-Object -Last 1
+          Copy-Item LICENSE publish/LICENSE.txt
           python -B src/Video/record.py publish "$env:RUNNER_TEMP\video"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
