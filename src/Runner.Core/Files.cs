@@ -274,8 +274,9 @@ public static partial class Files
 	static void CopiedOver(string a_src, string a_dst, bool a_overwrite)
 	{
 		var part = a_dst + Moving;
+		var there = File.Exists(a_dst);
 		try {
-			if (!a_overwrite && File.Exists(a_dst)) {
+			if (!a_overwrite && there) {
 				throw new IOException($"{a_dst} is there already");
 			}
 			TryDelete(part);
@@ -288,8 +289,11 @@ public static partial class Files
 		try {
 			Delete(a_src);
 		} catch {
-			// (held here by another program: not in both places, or the next look could take either for the file)
-			TryDelete(a_dst);
+			// Held here by another program: not in both places, or the next look could take either for the file. Where it took the place of
+			// one that is gone now, it stays: a put-back must not leave the mod without it
+			if (!there) {
+				TryDelete(a_dst);
+			}
 			throw;
 		}
 	}

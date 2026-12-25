@@ -2618,6 +2618,27 @@ public static partial class Program
 				setup.Save();
 				return made;
 			}
+			// the one here held as it is to go, after it was copied there: not in both places - but one that took another's place stays
+			foreach (var replaces in new[] { false, true }) {
+				Directory.CreateDirectory(backups);
+				var (from, to) = (Path.Combine(Path.GetTempPath(), "held " + Guid.NewGuid().ToString("N")), Path.Combine(backups, "there.txt"));
+				File.WriteAllText(from, "new");
+				if (replaces) {
+					File.WriteAllText(to, "old");
+				}
+				using (new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.Read)) {
+					try {
+						Files.Move(from, to, true);
+						Check(false, "a file that is held was moved");
+					} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+					}
+				}
+				Equal("new", File.ReadAllText(from), "the one here is whole");
+				Check(replaces ? File.Exists(to) && File.ReadAllText(to) is "old" or "new" : !File.Exists(to), replaces ? "where there was one, there is one, whole" : "and it is not there too");
+				Check(Directory.GetFiles(backups).All(x => !x.EndsWith(Files.Moving, StringComparison.Ordinal)), "nothing half done is left");
+				File.Delete(from);
+				File.Delete(to);
+			}
 			TimeSpan whole;
 			using (var f = Made()) {
 				var order = CutOffOrder(f);
