@@ -860,4 +860,90 @@ public static partial class Program
 		Check(none.State == RunState.Failed && none.Verdict.Contains("no new save was made", StringComparison.Ordinal) && RunnerErrors.Find(none.Verdict) != null, "told: " + none.Verdict);
 		Equal(before, File.ReadAllText(list), "and the mod list as it was");
 	}
+
+	// "Set it up" with Mod Organizer open and its companion in it: Mod Organizer itself switches the mod the tool needs, and back, and is never closed. A
+	// tick of the player's it holds and has not written yet stays theirs; a companion that does not switch leaves the plain way
+	static void T_AToolIsSetUpWithModOrganizerOpen()
+	{
+		var was = (Mo2Control.LeftoverGrace, Mo2Control.ComingUp, Mo2Control.PlayerQuiet);
+		(Mo2Control.LeftoverGrace, Mo2Control.ComingUp, Mo2Control.PlayerQuiet) = (TimeSpan.FromSeconds(1), TimeSpan.Zero, TimeSpan.Zero);
+		using var stage = new ToolStage("Set Me Up.exe") { Stays = true };
+		using var f = new FakeMo2();
+		using var over = new CancellationTokenSource();
+		var asked = new System.Collections.Concurrent.ConcurrentQueue<string>();
+		var (switches, held) = (true, false);
+		Task? companion = null;
+		try {
+			f.Mod("Terrain LOD");
+			File.WriteAllText(Path.Combine(f.Mods, "Terrain LOD", "a.dds"), "terrain");
+			var list = Path.Combine(f.ProfileDir, "modlist.txt");
+			File.WriteAllText(list, File.ReadAllText(list).Replace("+Output A", "-Terrain LOD\r\n+Output A", StringComparison.Ordinal));
+			var before = File.ReadAllText(list);
+			f.WriteSetup(("xlodgen", new JsonObject { ["output_mod"] = "Terrain LOD" }), ("texgen", new JsonObject { ["executable"] = "TexGen", ["output_mod"] = "Output A" }));
+			stage.Listed(f, "TexGen", "");
+			var setup = Setup.Load(f.SetupFile);
+			setup.Root["keepMo2Open"] = true;
+			setup.Save();
+			var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+			Mo2MenuEntry.Add(mo2, @"D:\Tools\Tool Runner.exe");
+			var folder = Companion.Folder(mo2);
+			Directory.CreateDirectory(folder);
+			companion = Task.Run(() => {
+				while (!over.IsCancellationRequested) {
+					foreach (var ask in Directory.GetFiles(folder, "ask *.txt")) {
+						var what = File.ReadAllLines(ask)[0];
+						asked.Enqueue(what);
+						File.Delete(ask);
+						var answer = "ok";
+						if (what.StartsWith("set ", StringComparison.Ordinal) && switches) {
+							var (to, mod) = (what[4], what[6..]);
+							answer = $"set {to} was {(held || File.ReadAllText(list).Contains("+" + mod, StringComparison.Ordinal) ? 1 : 0)}";
+							// (its own writer, a moment later)
+							_ = Task.Delay(300).ContinueWith(_ => File.WriteAllText(list, File.ReadAllText(list).Replace((to == '1' ? "-" : "+") + mod, (to == '1' ? "+" : "-") + mod, StringComparison.Ordinal)), TaskScheduler.Default);
+						}
+						File.WriteAllText(Path.Combine(folder, "done " + Path.GetFileName(ask)[4..]), answer);
+					}
+					Thread.Sleep(20);
+				}
+			});
+			var said = new List<string>();
+			ToolSettings.Learned? SetUp(string a_save)
+			{
+				File.WriteAllLines(Path.Combine(stage.Folder, "saves.txt"), [list, a_save]);
+				said.Clear();
+				asked.Clear();
+				var hand = stage.Hand(f);
+				Mo2Control.StandIn = hand;
+				if (!stage.Open) {
+					hand.Launch("", "");
+				}
+				try {
+					return ToolSettings.Learn(Setup.Load(f.SetupFile), "texgen", RunLog.Listening((t, _) => said.Add(t)), default, m => said.Add("still on: " + m), () => said.Add("opened"));
+				} finally {
+					Mo2Control.StandIn = null;
+				}
+			}
+			string All() => string.Join(" | ", said) + " // " + string.Join(" | ", asked);
+			string Seen() => File.ReadAllText(Path.Combine(f.ProfileDir, "seen by the tool.txt"));
+
+			var kept = SetUp(@"Settings\mine.ini|quality=high");
+			Check(kept?.Files.Count == 1 && asked.SequenceEqual(["ping", "set 1 Terrain LOD", "set 0 Terrain LOD"]), "switched on and off by Mod Organizer: " + All());
+			Check(Seen().Contains("+Terrain LOD", StringComparison.Ordinal) && File.ReadAllText(list) == before && stage.Open, "on while the tool was open, off after it, and Mod Organizer never closed: " + All());
+
+			held = true;
+			SetUp(@"Settings\mine.ini|quality=low");
+			Check(asked.SequenceEqual(["ping", "set 1 Terrain LOD"]) && said.Any(l => l.Contains("was switched on in Mod Organizer already", StringComparison.Ordinal)) && File.ReadAllText(list).Contains("+Terrain LOD", StringComparison.Ordinal),
+				"the player's own tick stays: " + All());
+
+			(held, switches) = (false, false);
+			File.WriteAllText(list, before);
+			var plain = SetUp(@"Settings\mine.ini|quality=none");
+			Check(plain != null && Seen().Contains("+Terrain LOD", StringComparison.Ordinal) && File.ReadAllText(list) == before && said.Any(l => l.Contains("did not switch \"Terrain LOD\"", StringComparison.Ordinal)), "without it, Mod Organizer closes for the switch: " + All());
+		} finally {
+			over.Cancel();
+			companion?.Wait();
+			stage.EndAll();
+			(Mo2Control.LeftoverGrace, Mo2Control.ComingUp, Mo2Control.PlayerQuiet) = was;
+		}
+	}
 }

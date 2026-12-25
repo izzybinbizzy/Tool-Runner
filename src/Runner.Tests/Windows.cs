@@ -377,6 +377,10 @@ public static partial class Program
 
 		Process? _mo2;
 
+		// a Mod Organizer the player has open: it is there after the tool as before it
+		public bool Stays { get; set; }
+		public bool Open => _mo2 is { HasExited: false };
+
 		// what stands in for Mod Organizer: it is ready at once, and starts what it is handed
 		public (Func<Mo2Control.ReadySignals> Ready, Func<string, string, int> Launch) Hand(FakeMo2 a_f) => (() => new(true, true, TimeSpan.Zero, null), (cmd, folder) => {
 				if (!cmd.Contains(" run ", StringComparison.Ordinal)) {
@@ -386,7 +390,7 @@ public static partial class Program
 						var came = false;
 						while (!made.HasExited) {
 							var there = Procs.Pids(_image).Count > 0;
-							if (came && !there) {
+							if (came && !there && !Stays) {
 								made.Kill();
 							}
 							came |= there;
