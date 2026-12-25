@@ -26,6 +26,9 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
+    <!-- a .NET program built with it on ends with an access violation as it starts inside Mod Organizer 2.5.2. Many players add every
+         program to its list by habit: this one then never opened, with no word, and its own "start it by itself" was never seen -->
+    <CETCompat>false</CETCompat>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <!-- a small program that mostly waits: no second collector thread and no profile-guided re-compiling held in memory
          (measured: about 2.4 MB less private memory, nothing slower that can be seen) -->
