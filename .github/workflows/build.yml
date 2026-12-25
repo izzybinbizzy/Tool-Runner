@@ -15,7 +15,7 @@ on:
         type: boolean
         default: false
       only:
-        description: One part of the live checks alone, for work on it (tools, synthesis, rootbuilder, easylod, acmos, installed, thousands or window)
+        description: One part of the live checks alone, for work on it (tools, synthesis, rootbuilder, easylod, acmos, night, installed, thousands or window)
         type: string
         default: ""
       pictures:
@@ -178,7 +178,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        part: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["tools", "synthesis", "rootbuilder", "easylod", "acmos", "installed", "thousands", "window"]') }}
+        part: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["tools", "synthesis", "rootbuilder", "easylod", "acmos", "night", "installed", "thousands", "window"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -203,7 +203,8 @@ jobs:
             @('rootbuilder', 'RB', 'https://github.com/Kezyma/ModOrganizer-Plugins/releases/download/rootbuilder/rootbuilder.5.1.1.zip', '902F1EDF7CCAE8FA625D4EA50B8FD36A0540CDA121AD584989E4B1ED977046B1'),
             @('easylod', 'EasyLod', 'https://github.com/YoucefNabil/lodlite/releases/download/v0.7.2-alpha/EasyLod-lodlite-MO2-Plugin-0.7.2-alpha.zip', '47ED9121CE733E765716EDE7E682501B14D3DEE3F396DFFAA30FCC8A5FEE5FB4'))) {
             $part, $name, $from, $hash = $tool
-            if ($part -notin 'all', '${{ matrix.part }}') { continue }
+            # (a whole night's run has them all but one)
+            if ($part -notin 'all', '${{ matrix.part }}' -and !('${{ matrix.part }}' -eq 'night' -and $part -ne 'rootbuilder')) { continue }
             curl.exe -sSLf --retry 3 -o "$name.archive" $from
             if ((Get-FileHash "$name.archive").Hash -ne $hash) { throw "not the $name this test knows" }
             7z x "$name.archive" "-o$live\$name" -y | Select-Object -Last 1
@@ -271,6 +272,8 @@ jobs:
             }
           } elseif ('${{ matrix.part }}' -eq 'easylod') {
             dotnet run --project src/Runner.Tests -c Release --no-build -- -liveeasylod "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\EasyLod"
+          } elseif ('${{ matrix.part }}' -eq 'night') {
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -livenight "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\Synthesis" "$live\PG\PGPatcher" "$live\Pandora" "$live\EasyLod"
           } elseif ('${{ matrix.part }}' -eq 'acmos') {
             dotnet run --project src/Runner.Tests -c Release --no-build -- -liveacmos "$live\MO2" "$live\Tool Runner\Tool Runner.exe" "$live\ACMOS"
           } elseif ('${{ matrix.part }}' -eq 'rootbuilder') {

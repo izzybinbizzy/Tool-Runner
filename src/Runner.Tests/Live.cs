@@ -61,7 +61,7 @@ public static partial class Program
 	const string LiveRockHeight = "H4sIAAAAAAAC/+3LwQmAMBAEwLUCU4KlKKQD2/GRzqMgQsCPPz9z7HC3j6t1X44kc0nW3DIlw/o8y2Ub7qQ/uUt5/7TWOgAAAAAAAAAAAAAAAAAAAPCvE20hwQyAQAAA";
 	const string LiveSettings = "H4sIAAAAAAAC/51VbW/aMBD+K1E+Tqxq6cumfsuAAmtCopC9takqkxyJhxNHttPBqv733QUCrBIS4kuenJ97zvb5fH61K6ZYoe3bVztjBRCmXNm39sNtHOeygDiuNag4ZnXKTRwXsquAiTgeknfHNqsKRedvHTsTcsZExUySg6I4ChImklowAzNZlylOMmdCA/oWMi1YybK1I8bkpTasTOC4uT2/a1OQLtJCSg1zLkCqlMIZVUO7rC5OJWtT1eb4fXkrKxhaG1XHrkSd8VKwMkPtoMwE1zkO/+XVbjeV1GZv3ynXbCagUrAexK0aUByd29XN+VLrNh0dO2dczYX8U7D9oK28iYmKAnQueJYbTmvZuckEtG7GXm0mMAxOKFMQmH5MCSUCZ3q0nV40xoU7nucTTMYNhN4GnAYisr4EUZ/A9+8Reo43JXC9iMCfEPR9P0QY/AxchDu3se6+hROEYeiQYOQ8UJRRPyDBuO96BEGPLMftjciaDEl3P/hFnPvdJbk7HhLnOc1avPG0RzCNSBeE/leEaS+kaafukHTTyCEucprQUTgYIPwYOIH91FknBM8MC+ARzZmQyWJj2h/iOMEiVkzH8QfUoJ2uylQKmW4Hdv/P+Pu8/Tvb8AVTC1BNAAyfwgulfnuwUFIhpDCr8XJk2e7gWsoolsB7qqiF4SbHckzbgqmw7gz8F9vA0tQKsGbo8mIlvLCSC8FmmrUbnC5WihfWRyta++rzM2QpZe+Ji0NE9xBxeYi4OkRcHyJuDhGfDhGfN0Sg5G9IjNUTTHGzspyxb42YmFshaCtgyQLS4z334h8vOj9JdXGSqnuS6vIk1dVJquuTVDfvVU9YzTpn2M73OmAii0rAsu2l25uBzxdW/XLb+PFbzdSuQa4D4UUr9Vyq9UvXioxMitYTXWtOJPX6Gp8m7PdQ0guXA72Ltl5pvIL229s/xWKPRDQHAAA=";
 
-	static int Live(string a_mo2, string a_program, string? a_pgPatcher = null, string? a_pandora = null, string? a_synthesis = null, string? a_rootBuilder = null, bool a_installed = false, string? a_easyLod = null, int a_big = 0, string? a_acmos = null)
+	static int Live(string a_mo2, string a_program, string? a_pgPatcher = null, string? a_pandora = null, string? a_synthesis = null, string? a_rootBuilder = null, bool a_installed = false, string? a_easyLod = null, int a_big = 0, string? a_acmos = null, bool a_night = false)
 	{
 		// Mod Organizer's program; its instance (settings, logs) and the folder of that one's mods, profiles and overwrite. All one
 		// place for a portable Mod Organizer. An installed one keeps the instance in the user's app data, and here its mods on a
@@ -369,7 +369,7 @@ public static partial class Program
 		}
 
 		// PGPatcher and Pandora themselves, in folders of their own
-		void RealTools()
+		void Rock()
 		{
 			var rock = Path.Combine(mo2Dir, "mods", "Base Mod");
 			Directory.CreateDirectory(Path.Combine(rock, "meshes", "t"));
@@ -378,6 +378,104 @@ public static partial class Program
 			File.WriteAllBytes(Path.Combine(rock, "textures", "t", "rock.dds"), Unpacked(LiveRockDds));
 			File.WriteAllBytes(Path.Combine(rock, "textures", "t", "rock_n.dds"), Unpacked(LiveRockNormal));
 			File.WriteAllBytes(Path.Combine(rock, "textures", "t", "rock_p.dds"), Unpacked(LiveRockHeight));
+		}
+		static JsonObject SynthesisSettings(params (string Group, string Patcher)[] a_groups) => new() { ["Version"] = 2, ["Profiles"] = new JsonArray(new JsonObject { ["Nickname"] = "Live", ["ID"] = "live", ["TargetRelease"] = "SkyrimSE",
+			["Groups"] = new JsonArray([.. a_groups.Select(g => new JsonObject { ["On"] = true, ["Name"] = g.Group, ["Expanded"] = true, ["BlacklistedMods"] = new JsonArray(),
+				["Patchers"] = new JsonArray(new JsonObject { ["$type"] = "Synthesis.Bethesda.Execution.Settings.CliPatcherSettings, Synthesis.Bethesda.Execution", ["PathToExecutable"] = g.Patcher, ["On"] = true, ["Nickname"] = "Live patcher" }) })]) }) };
+		// A patcher of these tests' own, in a folder of its own
+		string Patcher()
+		{
+			var patcher = Path.Combine(root, "Live patcher");
+			Directory.CreateDirectory(patcher);
+			foreach (var file in Directory.GetFiles(AppContext.BaseDirectory)) {
+				File.Copy(file, Path.Combine(patcher, Path.GetFileName(file)), true);
+			}
+			File.Copy(Environment.ProcessPath!, Path.Combine(patcher, "LivePatcher.exe"), true);
+			return patcher;
+		}
+		// A whole night's run: Synthesis, PGPatcher, EasyLod and Pandora themselves, one after the other, and two tools of the tests' after them
+		// that write down what they see. With Mod Organizer closed at its end and with it kept open, stopped in the middle, and undone
+		void RealNight()
+		{
+			Rock();
+			TinyWorld(Path.Combine(mo2Dir, "mods", "Base Mod"), 0);
+			File.AppendAllText(Path.Combine(profile, "plugins.txt"), "*TinyWorld.esm\r\n");
+			var order = Path.Combine(profile, "loadorder.txt");
+			File.WriteAllText(order, File.ReadAllText(order).Replace("Base.esp", "TinyWorld.esm\r\nBase.esp", StringComparison.Ordinal));
+			var synthesis = Path.GetFullPath(a_synthesis!);
+			var pipeline = Path.Combine(synthesis, "PipelineSettings.json");
+			File.WriteAllText(pipeline, SynthesisSettings(("Synthesis", Path.Combine(Patcher(), "LivePatcher.exe"))).ToJsonString(new() { WriteIndented = true }));
+			File.WriteAllText(Path.Combine(synthesis, "GuiSettings.json"), new JsonObject { ["Version"] = 2, ["SelectedProfile"] = "live", ["HasSeenMo2Prompt"] = true }.ToJsonString());
+			var pg = Path.Combine(Path.GetFullPath(a_pgPatcher!), "PGPatcher.exe");
+			var pgSettings = Path.Combine(Path.GetDirectoryName(pg)!, "cfg", "settings.json");
+			Directory.CreateDirectory(Path.GetDirectoryName(pgSettings)!);
+			File.WriteAllBytes(pgSettings, Unpacked(LiveSettings));
+			var iniFile = Path.Combine(instance, "ModOrganizer.ini");
+			var listed = File.ReadAllText(iniFile);
+			foreach (var (title, exe) in new[] { ("Synthesis", Path.Combine(synthesis, "Synthesis.exe")), ("PGPatcher", pg), ("Pandora", Directory.GetFiles(Path.GetFullPath(a_pandora!), "Pandora Behaviour Engine*.exe").Single()) }) {
+				listed = ToolFinder.WithExecutable(listed, title, exe, "");
+			}
+			File.WriteAllText(iniFile, listed);
+			static JsonObject Step(string a_key, JsonObject a_settings) => new() { ["step"] = a_key, ["on"] = true, ["settings"] = a_settings };
+			setup["name"] = "Live night";
+			setup["steps"] = new JsonArray(
+				Step("synthesis", new() { ["executable"] = "Synthesis", ["output_mod"] = "Synthesis Output - Live", ["build_min"] = 4, ["deadline_min"] = 8 }),
+				Step("pgpatcher", new() { ["executable"] = "PGPatcher", ["args"] = "--autostart --consider-allmeshes", ["output_mod"] = "PG Patch - Live", ["deadline_min"] = 6 }),
+				Step("easylod", new() { ["exe"] = Path.Combine(Path.GetFullPath(a_easyLod!), "lodlite", "lodlite_cli.exe"), ["output_mod"] = EasyLod.UsualOutput, ["min_files"] = 10, ["deadline_min"] = 10 }),
+				Step("pandora", new() { ["executable"] = "Pandora", ["args"] = "--auto_run --auto_close", ["output_dir"] = Path.Combine(root, "Scratch", "Pandora"), ["output_mod"] = "Pandora Output - Live", ["deadline_min"] = 6 }),
+				setup["steps"]![0]!.DeepClone(), setup["steps"]![1]!.DeepClone());
+			void Night(bool a_keepOpen)
+			{
+				setup["keepMo2Open"] = a_keepOpen;
+				File.WriteAllText(Path.Combine(setups, "Live night.json"), setup.ToJsonString(new() { WriteIndented = true }));
+			}
+			var lod = Path.Combine(mo2Dir, "mods", EasyLod.UsualOutput, "meshes", "terrain", "tinyworld", "TinyWorld.4.0.0.btr");
+			void All(string a_when)
+			{
+				Check(File.Exists(Out("Synthesis Output - Live", "Synthesis.esp")) && File.Exists(Out("PG Patch - Live", @"meshes\t\rock.nif")) && File.Exists(lod) && File.Exists(Out(one, "One.esp")) && File.Exists(Out(two, "Two.esp")) &&
+					Directory.GetFiles(Path.Combine(mo2Dir, "mods", "Pandora Output - Live"), "*", SearchOption.AllDirectories).Length > 1, a_when + ": every tool's output in its mod");
+				Equal(0, Directory.GetFiles(Path.Combine(mo2Dir, "overwrite"), "*", SearchOption.AllDirectories).Length, a_when + ": files left in overwrite");
+				Check(!new[] { "ModOrganizer", "Synthesis", "LivePatcher", "PGPatcher", "lodlite_cli", "LiveTool", "LiveNetTool" }.Any(x => Process.GetProcessesByName(x).Length > 0) &&
+					!Process.GetProcesses().Any(x => x.ProcessName.StartsWith("Pandora Behaviour", StringComparison.Ordinal)), a_when + ": everything closed");
+				Check(File.ReadAllBytes(pgSettings).AsSpan().SequenceEqual(Unpacked(LiveSettings)) && !File.ReadAllText(pipeline).Contains(game.Replace("\\", "\\\\", StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase),
+					a_when + ": the tools' own settings as they were");
+			}
+			void Ran(string a_when)
+			{
+				All(a_when);
+				var lists = Lists();
+				foreach (var mod in new[] { "Synthesis Output - Live", "PG Patch - Live", EasyLod.UsualOutput, "Pandora Output - Live", one, two }) {
+					Check(lists.Contains("+" + mod, StringComparison.Ordinal), $"{a_when}: {mod} is on: " + lists);
+				}
+				var seen = File.ReadAllText(Out(two, "seen by Two.esp.txt"));
+				Check(seen.Contains("Synthesis.esp", StringComparison.Ordinal) && seen.Contains("One.esp", StringComparison.Ordinal) && !seen.Contains("Off.esp", StringComparison.Ordinal), a_when + ": the last tool saw what the ones before it made: " + seen);
+			}
+			Night(false);
+			Check(Ask("check --setup \"Live night\"").Exit == 0, "ready");
+			Check(Ask("run --setup \"Live night\"", 20).Exit == 0, "the whole night");
+			Ran("the whole night");
+			var settled = Lists();
+			Mo2MenuEntry.Add(Mo2Instance.Load(exePath, instance), a_program);
+			Night(true);
+			var kept = Ask("run --setup \"Live night\"", 20);
+			Check(kept.Exit == 0, "with Mod Organizer kept open");
+			Console.WriteLine($"(starts of Mod Organizer in it: {File.ReadAllText(Path.Combine(LastLog(), "log.txt")).Split("starting Mod Organizer").Length - 1})");
+			Ran("kept open");
+			Equal(settled, Lists(), "the lists as after the first");
+			var stopped = Ask("run --setup \"Live night\"", 12, p => {
+				Soon(() => p.HasExited || Process.GetProcesses().Any(x => x.ProcessName.StartsWith("Pandora Behaviour", StringComparison.Ordinal)) ? "" : null, "Pandora at work", 600);
+				Commands.Send(LastLog(), "stop");
+			});
+			Equal(2, stopped.Exit, "stopped at the fourth of six");
+			All("stopped");
+			Equal(settled, Lists(), "the lists after the Stop");
+			Check(Ask("undo --setup \"Live night\"").Exit == 0, "undone");
+			All("undone");
+			Equal(settled, Lists(), "the lists after the undo");
+		}
+		void RealTools()
+		{
+			Rock();
 			var pg = Path.Combine(Path.GetFullPath(a_pgPatcher!), "PGPatcher.exe");
 			var pandora = Directory.GetFiles(Path.GetFullPath(a_pandora!), "Pandora Behaviour Engine*.exe").Single();
 			var iniFile = Path.Combine(instance, "ModOrganizer.ini");
@@ -504,20 +602,12 @@ public static partial class Program
 		void RealSynthesis()
 		{
 			var home = Path.GetFullPath(a_synthesis!);
-			var patcher = Path.Combine(root, "Live patcher");
-			Directory.CreateDirectory(patcher);
-			foreach (var file in Directory.GetFiles(AppContext.BaseDirectory)) {
-				File.Copy(file, Path.Combine(patcher, Path.GetFileName(file)), true);
-			}
-			File.Copy(Environment.ProcessPath!, Path.Combine(patcher, "LivePatcher.exe"), true);
-			static JsonObject Group(string a_name, string a_patcher) => new() { ["On"] = true, ["Name"] = a_name, ["Expanded"] = true, ["BlacklistedMods"] = new JsonArray(),
-				["Patchers"] = new JsonArray(new JsonObject { ["$type"] = "Synthesis.Bethesda.Execution.Settings.CliPatcherSettings, Synthesis.Bethesda.Execution", ["PathToExecutable"] = a_patcher, ["On"] = true, ["Nickname"] = "Live patcher" }) };
+			var patcher = Patcher();
 			var pipeline = Path.Combine(home, "PipelineSettings.json");
 			var gui = Path.Combine(home, "GuiSettings.json");
 			void Settings(bool a_answered)
 			{
-				File.WriteAllText(pipeline, new JsonObject { ["Version"] = 2, ["Profiles"] = new JsonArray(new JsonObject { ["Nickname"] = "Live", ["ID"] = "live", ["TargetRelease"] = "SkyrimSE",
-					["Groups"] = new JsonArray(Group("Synthesis", Path.Combine(patcher, "LivePatcher.exe")), Group("Second", Path.Combine(patcher, "LivePatcher.exe"))) }) }.ToJsonString(new() { WriteIndented = true }));
+				File.WriteAllText(pipeline, SynthesisSettings(("Synthesis", Path.Combine(patcher, "LivePatcher.exe")), ("Second", Path.Combine(patcher, "LivePatcher.exe"))).ToJsonString(new() { WriteIndented = true }));
 				File.WriteAllText(gui, new JsonObject { ["Version"] = 2, ["SelectedProfile"] = "live", ["HasSeenMo2Prompt"] = a_answered }.ToJsonString());
 			}
 			var iniFile = Path.Combine(instance, "ModOrganizer.ini");
@@ -906,6 +996,11 @@ public static partial class Program
 			if (a_big > 0) {
 				Thousands();
 				Console.WriteLine("\n=== LIVE, THOUSANDS OF MODS: ALL AS IT SHOULD BE ===");
+				return 0;
+			}
+			if (a_night) {
+				RealNight();
+				Console.WriteLine("\n=== LIVE, A WHOLE NIGHT: ALL AS IT SHOULD BE ===");
 				return 0;
 			}
 			if (a_easyLod != null) {
