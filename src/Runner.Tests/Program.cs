@@ -7384,13 +7384,13 @@ public static partial class Program
 			File.WriteAllText(Path.Combine(tex, "a.dds"), "plain");
 			var elsewhere = (JsonObject)settings.DeepClone();
 			elsewhere["roads"] = "Elsewhere";
-			var ctx5 = StepContext(f, "acmos");
-			new AcmosStep().Run(ctx5, new StepSettings(elsewhere));
+			var ctxNone = StepContext(f, "acmos");
+			new AcmosStep().Run(ctxNone, new StepSettings(elsewhere));
 			Equal("plain", File.ReadAllText(Path.Combine(tex, "a.dds")), "left as it is");
-			Check(ctx5.Journal.Notes.Any(n => n.StartsWith("ACMOS painted no roads", StringComparison.Ordinal) && n.Contains("(blackreach, tamriel)", StringComparison.Ordinal)), "and the player hears of it: " + string.Join(" | ", ctx5.Journal.Notes));
-			Check(ctx5.PendingEnable.Contains("Terrain LOD Mod"), "the terrain LOD goes on");
+			Check(ctxNone.Journal.Notes.Any(n => n.StartsWith("ACMOS painted no roads", StringComparison.Ordinal) && n.Contains("(blackreach, tamriel)", StringComparison.Ordinal)), "and the player hears of it: " + string.Join(" | ", ctxNone.Journal.Notes));
+			Check(ctxNone.PendingEnable.Contains("Terrain LOD Mod"), "the terrain LOD goes on");
 			Check(!Directory.Exists(scratch + " roads"), "no empty folder is left");
-			ctx5.Log.Dispose();
+			ctxNone.Log.Dispose();
 
 			// an error it shows in a box: told at once in its own words, not when its time is over
 			var broken = (JsonObject)settings.DeepClone();
