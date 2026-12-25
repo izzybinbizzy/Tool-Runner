@@ -2395,6 +2395,42 @@ public static partial class Program
 
 	// A power cut leaves files as long as they were with nothing but zeros in them, or cut off. Of Mod Organizer's own: no run
 	// starts over one, and what is wrong is said
+	// Mod Organizer, its mods and its profiles on a network folder (a NAS), the backups on this PC or beside them: a run and an undo as anywhere. (This PC's own drive reached by its network name - where Windows lets this user)
+	static void T_AModOrganizerOnANetworkFolderIsRunLikeAny()
+	{
+		foreach (var backupsThere in new[] { true, false }) {
+			using var f = CutOffSetup();
+			var there = @"\\localhost\" + f.Root[0] + "$" + f.Root[2..];
+			if (OnWine() || !Directory.Exists(there)) {
+				Console.WriteLine("      (no network name for this PC's own drive: not looked at)");
+				return;
+			}
+			var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
+			var text = File.ReadAllText(ini);
+			foreach (var (from, to) in new[] { (f.Root.Replace(@"\", @"\\", StringComparison.Ordinal), there.Replace(@"\", @"\\", StringComparison.Ordinal)), (f.Root.Replace('\\', '/'), there.Replace('\\', '/')), (f.Root, there) }) {
+				text = text.Replace(from, to, StringComparison.OrdinalIgnoreCase);
+			}
+			File.WriteAllText(ini, text);
+			var setup = Setup.Load(f.SetupFile);
+			setup.Root["mo2"]!["exe"] = there + f.Exe[f.Root.Length..];
+			setup.Root["mo2"]!["instance"] = there + f.Instance[f.Root.Length..];
+			setup.Root["backups"] = (backupsThere ? there : f.Root) + @"\Backups";
+			setup.Save();
+			s_cutOld = CutOffFiles(f);
+			var order = CutOffOrder(f);
+			CutOffSteps();
+			Check(Files.SamePath(Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance).ModsDir, there + f.Mods[f.Root.Length..]), "its mods are on the network folder: " + Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance).ModsDir);
+			var issues = Preflight.Whole(Setup.Load(f.SetupFile));
+			Check(!issues.Any(i => i.Blocking), "nothing stops it: " + string.Join("; ", issues.Where(i => i.Blocking).Select(i => i.Text)));
+			var done = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+			Equal(RunState.Finished, done.State, done.Verdict);
+			s_cutNew = CutOffFiles(f);
+			CutOffWhole(f, order, "a run on a network folder");
+			Equal(RunState.Restored, Runner.Undo(Journal.Load(done.Folder!)).State, "undone");
+			CutOffWhole(f, order, "undone", true);
+		}
+	}
+
 	// a run that passes midnight, and an undo days later in the same log: each line's day can be told
 	static void T_ALogSaysWhenAnotherDayBegins()
 	{
