@@ -2306,8 +2306,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	// A Stop while a start was on its way. Mod Organizer has the request and may start the tool all the same, a moment from now:
 	// waited for that long, and ended as the run's own. (Not on its record, a tool that comes seconds after the Stop would pass for
-	// one of the player's, and Mod Organizer stay open for it)
-	// for one of the player's, and Mod Organizer stayed open for it for up to half an hour)
+	// one of the player's, and Mod Organizer would stay open for it)
 	// EasyLod's plugin may hold the start back just then. Its own way out, "Skip", starts the game all the same: so its builder is
 	// ended, and the plugin's question whether to start the game anyway is answered No. What was built so far stays, and its next
 	// look goes on from there (its source: _build)
