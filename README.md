@@ -54,10 +54,10 @@ Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLO
 
 ## Requirements
 
-- Windows 10 or 11, or Linux with Mod Organizer running under Proton or Wine ([below](#linux))
+- Windows 10 or 11
 - Skyrim SE / AE (Steam or GOG); not Skyrim VR
 - Mod Organizer 2.5
-- [.NET Desktop Runtime 10](https://dotnet.microsoft.com/download/dotnet/10.0) or a newer one (the download for Linux has it inside)
+- [.NET Desktop Runtime 10](https://dotnet.microsoft.com/download/dotnet/10.0) or a newer one
 - SKSE, for the steps that start the game
 - Each tool to run, in Mod Organizer's Executables list
 - Optional: [DevBench](https://www.nexusmods.com/skyrimspecialedition/mods/181326), so the in-game steps run by themselves
@@ -69,29 +69,6 @@ Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLO
 3. **New setup** (Ctrl+N): pick `ModOrganizer.exe`, its instance and a profile. The steps come from the Executables list.
 4. **Tools** (on the left): **Set it up** beside each tool, or **Set up each in turn**.
 5. **Check** (F5), **Dry run** (Ctrl+D), then **Start** (Ctrl+Enter).
-
-## Linux
-
-Mod Organizer and its tools run on Linux under Proton or Wine, in a folder of their own (a prefix). Tool Runner works from inside the same one. The download for Linux has a starter that finds it.
-
-1. Unpack the zip for Linux outside the game folder and outside the prefix.
-2. Start `./tool-runner.sh`. It takes the prefix Mod Organizer runs in now, or the one Steam, Heroic, Lutris, Bottles or plain Wine keeps for it. With several it asks once.
-3. Go on with step 3 of the quick start. Folders of Linux stand under the drive `Z:`.
-
-| | |
-|---|---|
-| `./tool-runner.sh --where` | shows what it would start with, and what else it found |
-| `./tool-runner.sh --choose` | asks again which prefix to use |
-| `./tool-runner.sh --menu` | puts it into the desktop's menu (`--menu-off` takes it out) |
-| `./tool-runner.sh run --setup <file>` | any command of the list below |
-
-`TOOL_RUNNER_PREFIX` and `TOOL_RUNNER_WINE` name the prefix and the Proton or Wine by hand.
-
-Where Steam, Bottles, Lutris or Heroic is a Flatpak app, it is started by way of that app (Flatpak 1.12 or newer), with Mod Organizer closed. It needs the Mod Organizer for Windows. A Mod Organizer made for Linux itself (Fluorine Manager) keeps its own window and folders outside the prefix, and is not supported.
-
-With plain Wine the prefix needs a font named Arial (`winetricks corefonts` puts one in; Proton brings one): without it the window closes at the first letter no other font has.
-
-Tested under Wine 9 with the offline tests and with stand-ins for the tools. The tools and the game through Proton are not tested yet.
 
 ## Command line
 
