@@ -627,4 +627,36 @@ public static partial class Program
 		Console.WriteLine($"      {runs} runs, {refusals} refused, {kept} old outputs used");
 		Check(runs > 5 && kept > 3, $"enough of them ran: {runs}, {kept}");
 	}
+
+	// A plugin built again that needs one further down goes right behind it, and what needs it goes along; the rest keep their places. Two that need
+	// each other come to rest, a master-flagged one never goes behind one that is not, and with nothing out of place nothing is written
+	static void T_ARebuiltPluginGoesBehindWhatItNeeds()
+	{
+		(string Order, string Moved, bool Written) After(params (string Plugin, bool Master, string[] Needs)[] a_plugins)
+		{
+			using var f = new FakeMo2();
+			f.Mod("Made", (a_plugins[0].Plugin, a_plugins[0].Master, a_plugins[0].Needs));
+			f.Mod("Rest", [.. a_plugins.Skip(1)]);
+			File.WriteAllLines(Path.Combine(f.ProfileDir, "modlist.txt"), ["+Rest", "+Made"]);
+			// (the list's order is the names' own)
+			var order = a_plugins.Select(p => p.Plugin).Order(StringComparer.Ordinal).ToList();
+			var (plugins, load) = (Path.Combine(f.ProfileDir, "plugins.txt"), Path.Combine(f.ProfileDir, "loadorder.txt"));
+			File.WriteAllLines(plugins, order.Select(p => "*" + p).Prepend("# comment"));
+			File.WriteAllLines(load, order.Prepend("Skyrim.esm"));
+			var written = false;
+			var moved = ProfileOf(f).BehindTheirMasters(["Made"], () => written = true);
+			var now = File.ReadAllLines(plugins);
+			Equal("# comment", now[0], "the comment stays on top");
+			Equal(string.Join(",", now.Skip(1).Select(l => l.TrimStart('*'))), string.Join(",", File.ReadAllLines(load).Skip(1)), "both lists alike");
+			Check(now.Skip(1).All(l => l.StartsWith('*')), "every tick kept");
+			return (string.Join(" ", now.Skip(1).Select(l => l[1..^4])), string.Join(" ", moved.Select(m => m[..^4])), written);
+		}
+		Equal(("a b c d", "", false), After(("c.esp", false, ["a.esp"]), ("a.esp", false, []), ("b.esp", false, []), ("d.esp", false, ["c.esp"])), "in place: nothing written");
+		Equal(("b c a d", "a", true), After(("a.esp", false, ["c.esp"]), ("b.esp", false, []), ("c.esp", false, []), ("d.esp", false, ["a.esp"])), "behind the one it needs, no further");
+		Equal(("c d a b", "a b", true), After(("a.esp", false, ["d.esp"]), ("b.esp", false, ["a.esp"]), ("c.esp", false, []), ("d.esp", false, [])), "and what needs it, behind it");
+		Equal(("b a c", "a", true), After(("a.esp", false, ["b.esp", "gone.esp"]), ("b.esp", false, []), ("c.esp", false, [])), "one that is not there moves nothing");
+		Equal(("a b c", "", false), After(("a.esm", true, ["b.esp"]), ("b.esp", false, []), ("c.esp", false, [])), "a master never goes behind a plugin that is none");
+		var round = After(("a.esp", false, ["b.esp"]), ("b.esp", false, ["a.esp"]), ("c.esp", false, []));
+		Equal("a b c", string.Join(" ", round.Order.Split(' ').Order(StringComparer.Ordinal)), "two that need each other: it ends, and none is lost");
+	}
 }
