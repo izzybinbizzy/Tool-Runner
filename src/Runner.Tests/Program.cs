@@ -11290,6 +11290,17 @@ public static partial class Program
 		Save("Save3_Lydia", "Lydia", t0.AddHours(2));
 		Save("Tool Runner - clean save", "Lydia", t0.AddHours(3));
 		Equal("Save3_Lydia", InGame.NewestPlayerSave(p), "no character picked: anyone's newest (never one the runner made)");
+		// a save that a power cut left empty or full of zeros is newer than all of them, and nothing to load; one that is only held is not skipped
+		foreach (var (left, bytes) in new[] { ("Save4_empty.ess", 0), ("Save5_zeros.ess", 5000) }) {
+			File.WriteAllBytes(Path.Combine(saves, left), new byte[bytes]);
+			Equal("Save3_Lydia", InGame.NewestPlayerSave(p), left + " is passed over");
+			File.Delete(Path.Combine(saves, left));
+		}
+		var newest = Path.Combine(saves, "Save3_Lydia.ess");
+		if (!OnWine()) {
+			using var held = new FileStream(newest, FileMode.Open, FileAccess.Read, FileShare.None);
+			Equal("Save3_Lydia", InGame.NewestPlayerSave(p), "a save another program holds for a moment is still the newest");
+		}
 		Equal("Save2_Bjorn", InGame.NewestPlayerSave(p, null, "björn"), "the picked character's newest, though another played since");
 		Equal("Lydia", InGame.OtherCharacter(p, "Save3_Lydia", "Björn"), "a save of another character is told apart");
 		Equal<string?>(null, InGame.OtherCharacter(p, "Save2_Bjorn", "BJÖRN"), "the picked character's own save, in any case");
