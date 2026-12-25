@@ -937,6 +937,8 @@ public static class Runner
 		a_ctx.Profile.ActivatePlugins(each, a_ctx.Setup.PlaceAfter);
 		// (the setup's own plugin places)
 		ApplyAfter(a_ctx, a_ctx.Cancel);
+		// (one a tool of this run built again may have moved past them meanwhile)
+		BehindMasters(a_ctx, each, a_ctx.Cancel);
 		// they are on: from here the put-back keeps them on, like what the run built. All marked in one change of the record,
 		// which a save on the box watch's thread never writes half of
 		a_ctx.Journal.SaveWith(() => {

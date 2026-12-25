@@ -2,11 +2,12 @@
 # was done and when goes into take.json beside the recording: the pointer, the pop-ups and the zooms are drawn from that in the cut, so they move smoothly
 # whatever this PC's own picture rate is. A scene that cannot be done leaves a picture and the names on the screen, and the next one goes on
 import ctypes, json, math, os, re, shutil, subprocess, sys, time, traceback, zipfile
-import uiautomation as ua
+import imageio_ffmpeg, uiautomation as ua
 
 program, out = sys.argv[1], sys.argv[2]
 os.makedirs(out, exist_ok=True)
 u = ctypes.windll.user32
+FF = imageio_ffmpeg.get_ffmpeg_exe()
 W, H = 1920, 1080
 home = os.path.expanduser("~")
 downloads = os.path.join(home, "Downloads")
@@ -29,7 +30,7 @@ def full_hd():
 
 
 def picture(name):
-	subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "gdigrab", "-draw_mouse", "0", "-i", "desktop", "-frames:v", "1", os.path.join(out, name + ".png")], check=False)
+	subprocess.run([FF, "-hide_banner", "-loglevel", "error", "-y", "-f", "gdigrab", "-draw_mouse", "0", "-i", "desktop", "-frames:v", "1", os.path.join(out, name + ".png")], check=False)
 
 
 def ease(x):
@@ -43,7 +44,7 @@ class Take:
 		os.makedirs(self.dir, exist_ok=True)
 		self.events, self.name = [], name
 		self.log = open(os.path.join(self.dir, "ffmpeg.txt"), "w", encoding="utf-8")
-		self.ff = subprocess.Popen(["ffmpeg", "-hide_banner", "-y", "-copyts", "-f", "gdigrab", "-framerate", "60", "-draw_mouse", "0", "-i", "desktop", "-vf", "showinfo,setpts=PTS-STARTPTS",
+		self.ff = subprocess.Popen([FF, "-hide_banner", "-y", "-copyts", "-f", "gdigrab", "-framerate", "60", "-draw_mouse", "0", "-i", "desktop", "-vf", "showinfo,setpts=PTS-STARTPTS",
 			"-fps_mode", "passthrough", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "10", "-pix_fmt", "yuv420p", os.path.join(self.dir, "take.mkv")], stdin=subprocess.PIPE, stdout=self.log, stderr=self.log)
 		time.sleep(2.5)
 		self.t0 = time.time()
