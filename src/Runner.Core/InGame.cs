@@ -1389,6 +1389,12 @@ public static partial class InGame
 		throw new StepFailedException($"the shaders were still compiling after {max.TotalMinutes:0} minutes");
 	}
 
+	// The cell the clean save is made in. It is typed into the game's console, so it is a cell's name and nothing else (the game's names for its cells
+	// are letters, digits and _)
+	public static string CellOf(StepSettings a_s) => a_s.Str("interior_cell")?.Trim() ?? "QASmoke";
+
+	public static bool IsCell(string a_name) => a_name.Length > 0 && a_name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
+
 	// how long a save may take to appear at all; one being written is never cut short by it
 	public static TimeSpan SaveWait { get; set; } = TimeSpan.FromMinutes(3);
 
@@ -1555,7 +1561,7 @@ public static partial class InGame
 		var outs = a_ctx.Setup.EnabledSteps.Concat(a_ctx.Setup.KeptSteps).Select(s => new StepSettings(s.Settings).OutputMod).OfType<string>().ToList();
 		a_ctx.CleanSaveExtraOff = a_ctx.Profile.Dependents(outs);
 		var dyn = a_s.Raw["dyndolod_off"] != null ? a_s.Bool("dyndolod_off", false) : HasDynDolod(a_ctx.Profile);
-		var cell = a_s.Str("interior_cell") ?? "QASmoke";
+		var cell = CellOf(a_s);
 		if (a_s.Str("save") is { Length: > 0 } namedSave) {
 			SameCharacter(a_ctx, namedSave, "the save the setup names");
 		}

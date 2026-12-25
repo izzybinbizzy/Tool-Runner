@@ -2465,6 +2465,19 @@ public static partial class Program
 		Check(run.State != RunState.Finished && File.Exists(Path.Combine(f.Mods, "DynDOLOD Resources SE", @"meshes\tree.nif")), "nothing moved: " + run.Verdict);
 	}
 
+	// the clean save's cell goes into the game's console: a name, never a second command
+	static void T_OnlyACellsNameIsTypedIntoTheGame()
+	{
+		foreach (var (name, good) in new[] { ("QASmoke", true), (" WhiterunBreezehome ", true), ("aaaMarkers_01", true), ("QASmoke; player.kill", false), ("QASmoke\nqqq", false), ("Riften 01", false), ("\"x\"", false), ("Weißlauf", false) }) {
+			Equal(good, InGame.IsCell(InGame.CellOf(new StepSettings(new JsonObject { ["interior_cell"] = name }))), name);
+		}
+		Equal("QASmoke", InGame.CellOf(new StepSettings([])), "none set");
+		using var f = new FakeMo2();
+		f.WriteSetup(("cleansave", new JsonObject { ["interior_cell"] = "QASmoke; player.kill" }));
+		var found = Preflight.Whole(Setup.Load(f.SetupFile)).Where(i => i.Blocking).Select(i => RunnerErrors.Find(i.Text)?.Code).ToList();
+		Check(found.Contains("TR-341"), "said before a start: " + string.Join(", ", found));
+	}
+
 	// a run that passes midnight, and an undo days later in the same log: each line's day can be told
 	static void T_ALogSaysWhenAnotherDayBegins()
 	{

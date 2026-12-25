@@ -190,6 +190,8 @@ public static class RunnerErrors
 			"In Mod Organizer, open the overwrite folder (the last row of the mod list) and create a mod from it, or delete the behaviour files in it, then start again."),
 		E("TR-340", "is another mod, downloaded from Nexus", "The output mod of a step is a mod from Nexus with none of the tool's files in it. A run moves what its output mod holds into the backup, so that mod would be gone from the game.",
 			"Give the step an output mod of its own, one that is not there yet, in Settings > Steps > Output mod. When that mod really is the tool's old output under a downloaded mod's name, move its files into a new mod and name that one."),
+		E("TR-341", "is no cell's name", "The clean save goes to a place by its cell's name, typed into the game's console, and the name set holds a character no cell's name has.",
+			"Open Settings > Steps > Clean save and set its cell to QASmoke (the usual one), or to another cell's name: letters, digits and _ only."),
 		E("TR-324", "have the same output mod", "Two steps are set to write into the same mod. A step moves what its output mod holds into the run's backup before it fills it, so the later one would put the earlier one's new output away.",
 			"Open Settings > Steps and give each of the two a separate output mod (a new setup names them \"<the tool's output> - <profile>\"), then start again."),
 		E("TR-312", "is not in this profile's mod list", "A mod this step names is not in this profile's mod list.",

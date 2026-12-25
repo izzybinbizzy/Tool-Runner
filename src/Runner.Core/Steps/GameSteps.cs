@@ -19,6 +19,9 @@ public sealed class CleanSaveStep : IStep
 		if (a_s.Str("save") is not { Length: > 0 } && InGame.NewestSave(a_c.Profile) == null) {
 			yield return new Issue(Key, true, "this profile has no save to start the clean save from");
 		}
+		if (!InGame.IsCell(InGame.CellOf(a_s))) {
+			yield return new Issue(Key, true, $"the cell the clean save is made in is no cell's name: {InGame.CellOf(a_s)}");
+		}
 	}
 
 	// phase 1 runs before the outputs go off (Runner); this is phase 2
