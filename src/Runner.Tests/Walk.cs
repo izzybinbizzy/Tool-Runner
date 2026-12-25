@@ -270,6 +270,16 @@ public static partial class Program
 			var ini = File.ReadAllText(Path.Combine(f.Instance, "ModOrganizer.ini"));
 			a_w.Is(ini.Contains("TexGenx64.exe", StringComparison.Ordinal) && ini.Contains("DynDOLODx64.exe", StringComparison.Ordinal) && ini.Contains("skse64_loader.exe", StringComparison.Ordinal), "written beside what stood there: " + ini);
 		}
+		// another Mod Organizer typed and Enter pressed in its field: never a setup of that one with the instance and profile read from the one before
+		using (var g = new FakeMo2()) {
+			Walker.Type(box, "Mod Organizer's program (ModOrganizer.exe)", g.Exe);
+			a_w.Press(box, "Make the setup");
+			a_w.Is(Walker.Until(() => Walker.Words(box).Contains("Found 1 profile(s)", StringComparison.Ordinal), 5) && Walker.On(() => box.IsVisible), "the one typed is read and shown first: " + Walker.Words(box));
+			a_w.Is(!Directory.Exists(a_w.Setups) || Directory.GetFiles(a_w.Setups, "*.json").Length == 0, "and no setup is made of the two");
+			Walker.Type(box, "Mod Organizer's program (ModOrganizer.exe)", f.Exe);
+			Walker.Leave(box, "Mod Organizer's program (ModOrganizer.exe)");
+			a_w.Is(Walker.Until(() => Walker.Words(box).Contains("Found 3 profile(s)", StringComparison.Ordinal)), "and back to the first");
+		}
 		// names no setup can have, and a pattern that would put every output into one mod: refused with a word, nothing written
 		foreach (var (name, pattern, words) in new[] { ("", "{output}", "a profile and a name"), ("con", "{output}", "cannot be a setup's name"), ("Fine", "All of it", "need {output} in them") }) {
 			Walker.Type(box, "Setup name", name);

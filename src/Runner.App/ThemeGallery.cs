@@ -145,8 +145,11 @@ public static class ThemeGallery
 			return b;
 		}
 		// the themes are read off the window's thread (a slow or huge theme file never freezes it); the cards are made on it
+		// (pressed again while it reads: only the newest look's cards are shown)
+		var looked = 0;
 		async void Fill2()
 		{
+			var look = ++looked;
 			var (looks, error) = await Task.Run(() => {
 				string? err = null;
 				try {
@@ -165,6 +168,9 @@ public static class ThemeGallery
 				var basis = Theme.DefaultLook();
 				return (list.Select(t => Theme.LookOf(t.Name, t.File, basis)).ToList(), err);
 			});
+			if (look != looked) {
+				return;
+			}
 			cards.Children.Clear();
 			marks.Clear();
 			foreach (var l in looks) {

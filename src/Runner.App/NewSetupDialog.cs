@@ -327,6 +327,13 @@ public static class NewSetupDialog
 		};
 
 		create.Click += async (_, _) => {
+			// (Enter in the program's field presses this button and leaves the field nowhere: the instance and profile shown are still the
+			// ones of the program before. This one's are read and shown first, and the next press makes the setup)
+			if (Typed() != loaded) {
+				FillInstances();
+				await Fill();
+				return;
+			}
 			if (profile.SelectedItem is not string p || name.Text.Trim() == "") {
 				note.Text = WindowWords.Word("Pick Mod Organizer, a profile and a name.");
 				note.Foreground = Brushes2.Get("Bad");
