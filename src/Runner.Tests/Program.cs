@@ -16157,6 +16157,9 @@ public static partial class Program
 	static void T_EveryRefusalIsInTheCatalog()
 	{
 		Equal(RunnerErrors.All.Count, RunnerErrors.All.Select(e => e.Code).Distinct().Count(), "one code per entry");
+		// The window shows what to do under the tool's message alone: it may not lean on the explanation, which stands in the wiki's table
+		var leans = new System.Text.RegularExpressions.Regex(@"^(Close|Open|Start|Update|Read|Stop) (it|that|them)\b|lines of that (file|log)|(reason|named|setting) after it\b|untick it, or|^(Its|Choose in its|Finish the work in it)\b");
+		Equal("", string.Join(", ", RunnerErrors.All.Where(e => leans.IsMatch(e.Todo)).Select(e => e.Code)), "what to do says by itself what it means");
 		Check(RunnerErrors.All.All(e => System.Text.RegularExpressions.Regex.IsMatch(e.Code, @"^TR-\d{3}$") && e.What.Length > 20 && e.Todo.Length > 20 && e.Any.All(a => a.Trim().Length >= 6)),
 			"each entry has its code, says what it means and what to do, and is found by real words");
 		// what the engine words elsewhere and hands on as a refusal: the plan, Mod Organizer, the setup's own problems, the last run's record
