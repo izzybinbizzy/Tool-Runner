@@ -559,6 +559,8 @@ public static partial class Program
 			File.WriteAllLines(Path.Combine(f.ProfileDir, "loadorder.txt"), on.Select(PluginOf).Prepend("Skyrim.esm"));
 			// (one in four has a tool that fails, half of its new output written)
 			var fails = r.Next(4) == 0 ? keys[r.Next(keys.Length)] : "";
+			// (and one in three has a tool whose output takes the place of a player's mod for good)
+			var (heir, replaced) = r.Next(3) == 0 ? (keys[r.Next(keys.Length)], $"Player {r.Next(6)}") : ("", "");
 			var wrong = new List<string>();
 			List<string> Loaded(Mo2Instance a_mo2)
 			{
@@ -590,10 +592,11 @@ public static partial class Program
 						throw new StepFailedException("made up: it fails here");
 					}
 					FakeMo2.Plugin(Path.Combine(ctx.Mo2.ModDir("Out " + key), PluginOf("Out " + key)), false, needs);
+					ctx.PendingRetire.AddRange(s.List("replaces"));
 					ctx.SetAfter("Out " + key);
 				}));
 			}
-			var setup = f.WriteSetup([.. keys.Select(k => (k, new JsonObject { ["output_mod"] = "Out " + k }))]);
+			var setup = f.WriteSetup([.. keys.Select(k => (k, k == heir ? new JsonObject { ["output_mod"] = "Out " + k, ["replaces"] = new JsonArray(replaced) } : new JsonObject { ["output_mod"] = "Out " + k }))]);
 			var uses = 0;
 			foreach (var step in ((JsonArray)setup.Root["steps"]!).OfType<JsonObject>()) {
 				switch (r.Next(5)) {
@@ -621,6 +624,7 @@ public static partial class Program
 			var all0 = Everything();
 			string Lists() => string.Join(" / ", new[] { "modlist.txt", "plugins.txt", "loadorder.txt" }.Select(n => string.Join(" ", File.ReadAllLines(Path.Combine(f.ProfileDir, n)).Skip(1))));
 			var lists0 = Lists();
+			var told = RunPreview.Build(setup, Mo2Instance.Load(f.Exe, f.Instance), setup.EnabledSteps).LeftOffWithThem.Select(m => PluginOf(m.Mod)).Order(StringComparer.Ordinal).ToList();
 			var went = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 			var failed = setup.EnabledSteps.Any(s => s.Key == fails);
 			Equal(failed ? RunState.Failed : RunState.Finished, went.State, $"seed {seed}: {went.Verdict}");
@@ -629,13 +633,24 @@ public static partial class Program
 			Look(mo2, "after the run");
 			Check(wrong.Count == 0, $"seed {seed}: " + string.Join("; ", wrong.Take(4)));
 			var after = Loaded(mo2);
-			Equal("", string.Join(", ", before.Except(after)), $"seed {seed}: what was on is on");
+			var goneFor = Journal.Load(went.Folder!).Step(heir)?.State == StepState.Done ? PluginOf(replaced) : "";
+			// (and off with it: what needs it, by way of others too)
+			var gone = goneFor == "" || !before.Contains(goneFor) ? [] : new HashSet<string> { goneFor };
+			for (var found = gone.Count > 0; found;) {
+				found = before.Where(p => p != "Skyrim.esm" && !gone.Contains(p) && Plugins.Masters(Path.Combine(f.Mods, p[..^4], p)).Any(gone.Contains)).ToList() is { Count: > 0 } more && more.Select(gone.Add).ToList().Count > 0;
+			}
+			Equal("", string.Join(", ", before.Except(after).Except(gone)), $"seed {seed}: what was on is on");
+			Equal("", string.Join(", ", gone.Except(before.Except(after))), $"seed {seed}: what needs a replaced one is off");
+			if (goneFor != "") {
+				Equal(string.Join(", ", told), string.Join(", ", gone.Where(p => p != goneFor).Order(StringComparer.Ordinal)), $"seed {seed}: and the preview had said so");
+			}
+			Check(goneFor == "" || !after.Contains(goneFor), $"seed {seed}: {replaced} is replaced, and off");
 			var fresh = setup.EnabledSteps.Select(s => PluginOf("Out " + s.Key)).ToHashSet();
 			// (and what needs one of them, by way of others too, moves behind it when it has to)
 			for (var found = true; found;) {
 				found = masters.Where(m => !fresh.Contains(PluginOf(m.Key)) && m.Value.Any(fresh.Contains)).Select(m => fresh.Add(PluginOf(m.Key))).ToList().Count > 0;
 			}
-			Equal(string.Join(", ", before.Where(p => !fresh.Contains(p))), string.Join(", ", after.Where(p => before.Contains(p) && !fresh.Contains(p))), $"seed {seed}: in the order it had");
+			Equal(string.Join(", ", before.Where(p => !fresh.Contains(p) && !gone.Contains(p))), string.Join(", ", after.Where(p => before.Contains(p) && !fresh.Contains(p))), $"seed {seed}: in the order it had");
 			var back = Runner.Undo(Journal.Load(went.Folder!));
 			// (its first tool failed: nothing to undo, and all as it was already)
 			Check(back.State == RunState.Restored || failed && back.Verdict == "this run built nothing to undo", $"seed {seed}: undone: {back.Verdict}");

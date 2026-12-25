@@ -61,6 +61,7 @@ public static class Reports
 			})]),
 			["offForTheRun"] = new JsonArray([.. a_p.OffForTheRun.Select(m => (JsonNode?)new JsonObject { ["mod"] = m.Mod, ["why"] = m.Why })]),
 			["replacedForGood"] = List(a_p.ReplacedForGood),
+			["leftOffWithThem"] = new JsonArray([.. a_p.LeftOffWithThem.Select(m => (JsonNode?)new JsonObject { ["mod"] = m.Mod, ["why"] = m.Why })]),
 			["startsTheGame"] = List(a_p.StartsTheGame),
 			["closesMo2"] = a_p.ClosesMo2,
 			["leftOutForNewGame"] = List(a_p.LeftOutForNewGame),

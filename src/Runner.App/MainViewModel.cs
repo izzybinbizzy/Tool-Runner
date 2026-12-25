@@ -406,7 +406,7 @@ public sealed partial class MainViewModel : Observable
 			cards.Add(new(WindowWords.Word("OLD OUTPUT USED"), string.Join(", ", a_p.UsesOld.Select(u => u.Name)), "warn"));
 		}
 		if (a_p.ReplacedForGood.Count > 0) {
-			cards.Add(new(WindowWords.Word("KEPT OFF AFTER THE RUN"), string.Join(", ", a_p.ReplacedForGood)));
+			cards.Add(new(WindowWords.Word("KEPT OFF AFTER THE RUN"), string.Join(", ", a_p.ReplacedForGood.Concat(a_p.LeftOffWithThem.Select(m => m.Mod)))));
 		}
 		if (a_p.CommandsBefore.Count + a_p.CommandsAfter.Count > 0) {
 			cards.Add(new(WindowWords.Word("COMMANDS"), WindowWords.F($"{a_p.CommandsBefore.Count + a_p.CommandsAfter.Count} command(s) of this setup run on this PC."), "warn",

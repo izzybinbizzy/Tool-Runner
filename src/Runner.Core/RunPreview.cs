@@ -16,6 +16,19 @@ public sealed class RunPreview
 	string ProfileName { get; init; } = "";
 	public List<(string Mod, string Why)> OffForTheRun { get; } = [];
 	public List<string> ReplacedForGood { get; } = [];
+	// the mods left off with those: each has a plugin that needs one of a replaced mod
+	public List<(string Mod, string Why)> LeftOffWithThem { get; } = [];
+
+	// The ticked mods that need a plugin only a mod replaced by this run holds: with it off for good, the game would not start with them on.
+	// (never an output the run builds or uses again: those are looked at where they are switched on)
+	public static List<(string Mod, string Why)> NeedTheReplaced(Mo2Instance a_mo2, IReadOnlyDictionary<string, char> a_states, IReadOnlyList<Setup.StepEntry> a_todo)
+	{
+		var replaced = a_todo.SelectMany(s => new StepSettings(s.Settings).List("replaces")).Where(m => a_states.TryGetValue(m, out var f) && f == '+').ToList();
+		var built = a_todo.Select(s => new StepSettings(s.Settings).OutputMod).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+		// (as if off: what stands in them now is not what the run makes, and is made without the replaced one)
+		var states = a_states.ToDictionary(s => s.Key, s => built.Contains(s.Key) ? '-' : s.Value, StringComparer.OrdinalIgnoreCase);
+		return replaced.Count == 0 ? [] : [.. Profile.DependentsOf(a_mo2, states, replaced).Select(d => (d.Key, d.Value))];
+	}
 	public List<string> StartsTheGame { get; } = [];
 	public bool ClosesMo2 { get; private init; }
 	// the ticked save steps a new game leaves out
@@ -58,6 +71,7 @@ public sealed class RunPreview
 		}
 		p.ReplacedForGood.AddRange(a_todo.SelectMany(s => new StepSettings(s.Settings).List("replaces"))
 			.Where(m => st.TryGetValue(m, out var f) && f == '+').Distinct(StringComparer.OrdinalIgnoreCase));
+		p.LeftOffWithThem.AddRange(NeedTheReplaced(a_mo2, st, a_todo));
 		try {
 			p.Forecast = DiskForecast.Build(a_setup, a_mo2, a_todo);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) {
@@ -104,6 +118,11 @@ public sealed class RunPreview
 			l.Add("");
 			l.Add("Kept off after the run (replaced by what it makes):");
 			l.AddRange(ReplacedForGood.Select(m => "  - " + m));
+			if (LeftOffWithThem.Count > 0) {
+				l.Add("");
+				l.Add("Left OFF with them, since the game would not start without the plugin each of these needs:");
+				l.AddRange(LeftOffWithThem.Select(m => $"  - {m.Mod} ({m.Why})"));
+			}
 		}
 		if (LeftOutForNewGame.Count > 0) {
 			l.Add("");

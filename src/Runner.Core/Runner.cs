@@ -1875,6 +1875,36 @@ public static class Runner
 		// (the setup's own plugin places; a Stop is often why this put-back runs: it never ends the wait for Mod Organizer here)
 		ApplyAfter(a_ctx, CancellationToken.None, a_finished ? null : on.SelectMany(m => Plugins.InMod(a_ctx.Mo2.ModDir(m))).ToHashSet(StringComparer.OrdinalIgnoreCase));
 		BehindMasters(a_ctx, on, CancellationToken.None);
+		LeaveOffWhatNeeds(a_ctx, [.. a_ctx.Journal.Retire.Where(m => was.TryGetValue(m, out var f) && f == '+').Distinct(byName)]);
+	}
+
+	// A mod of the player's that needs a plugin of one this run replaced for good: left on, the game would not start. It stays off, and that is
+	// said (the undo of the run brings both back). Looked at once everything else is on - the run's own output may hold that very plugin
+	static void LeaveOffWhatNeeds(RunContext a_ctx, List<string> a_retired)
+	{
+		if (a_retired.Count == 0) {
+			return;
+		}
+		var now = a_ctx.Profile.States();
+		// (as if they were still on, to see who would miss them)
+		foreach (var m in a_retired) {
+			now[m] = '+';
+		}
+		var without = Profile.DependentsOf(a_ctx.Mo2, now, a_retired);
+		if (without.Count == 0) {
+			return;
+		}
+		a_ctx.Control.Close(null, CancellationToken.None);
+		a_ctx.Profile.SetMods([], [.. without.Keys], a_ctx.Log);
+		a_ctx.Profile.DeactivatePlugins(without.Keys);
+		foreach (var (mod, why) in without) {
+			var said = $"\"{mod}\" is left switched off: {why}, which this run replaced - the game would not start with it. Undo brings both back";
+			a_ctx.Log.Warn(said);
+			if (!a_ctx.Journal.Notes.Contains(said)) {
+				a_ctx.Journal.Notes.Add(said);
+			}
+		}
+		a_ctx.Journal.TrySave();
 	}
 
 	// A mod that stood in the mods folder with no line in the mod list got one from the run before its first step (EnsureMod,

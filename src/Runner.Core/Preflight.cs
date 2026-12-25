@@ -185,6 +185,7 @@ public static class Preflight
 		var selected = a_setup.EnabledSteps.Where(s => a_steps.Contains(s.Key)).ToList();
 		if (selected.Any(s => s.Key is not "shaders" and not "playsave")) {
 			outList.AddRange(OldOutput.Check(a_setup, a_mo2, c.States, selected));
+			outList.AddRange(RunPreview.NeedTheReplaced(a_mo2, c.States, selected).Select(m => new Issue("", false, $"\"{m.Mod}\" stays off after this run: {m.Why}, which this run replaces")));
 		}
 		HashSet<string>? rivalsOff = null;
 		foreach (var key in a_steps) {
