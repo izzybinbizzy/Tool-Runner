@@ -2492,10 +2492,17 @@ public static partial class Program
 			var what = System.Text.Json.JsonSerializer.Serialize(end);
 			Equal(Of(before), Of(p.States()), what + ": the same mods, ticked as they are");
 			Equal(Of(before), Of(Profile.StatesOf(p.Snapshot())), what + ": and in a run's own copy of the list");
-			Check(Mo2Changes.Pane(Profile.ModLines(File.ReadAllText(list))).Any(m => m.Name == "Output B"), what + ": and in what changed since");
+			Check(Mo2Changes.Pane(File.ReadAllText(list).Split('\n')).Any(m => m.Name == "Output B"), what + ": and in what changed since");
 			var snap = p.Snapshot();
 			p.SetMods(["Replaced"], ["Output A", "Output B"]);
 			Equal(Of(before).Replace("+Output A", "-Output A", StringComparison.Ordinal).Replace("+Output B", "-Output B", StringComparison.Ordinal), Of(p.States()), what + ": those two switched, and no other");
+			p.SetMods(["Output A", "Output B"], []);
+			p.SetMods([], []);
+			p.EnsureMod("New one");
+			p.UnlistMod("New one");
+			Check(bytes.AsSpan().SequenceEqual(File.ReadAllBytes(list)), what + ": switched back and with the new line gone, byte for byte as it was");
+			p.SetMods(["Replaced"], ["Output A", "Base Mod"]);
+			Check(p.States()["Base Mod"] == '-' && p.States().Count == before.Count, what + ": a name with no sign gets one");
 			p.Restore(snap);
 			Check(bytes.AsSpan().SequenceEqual(File.ReadAllBytes(list)), what + ": put back byte for byte");
 		}

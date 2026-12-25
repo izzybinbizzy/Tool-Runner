@@ -32,8 +32,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	}
 
 	// the mods in modlist.txt's own order: the FIRST is the lowest in Mod Organizer's left pane, the one whose files win
-	public List<string> ModOrder() => ReadLines(ModList).Lines.Where(l => l.Length > 1 && l[0] is '+' or '-' or '*')
-		.Select(l => l[1..]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+	public List<string> ModOrder() => Mods(ReadLines(ModList).Lines).Select(m => m.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
 	// How: what the file is written in, its mark included (a mod list that begins with a UTF-8 mark keeps it, one in the PC's
 	// own code page stays in it) - every write below goes back the same way, so a line taken out again leaves the file's
@@ -59,18 +58,35 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		// mods came back as one line - and is written back in the kind most of its lines have. Mod Organizer writes one kind
 		var windows = a_text.AsSpan().Count("\r\n");
 		var plain = a_text.AsSpan().Count('\n') - windows;
-		return (ModLines(a_text).ToList(), windows > 0 && windows >= plain ? "\r\n" : "\n");
+		return (a_text.Replace("\r\n", "\n").Split('\n').ToList(), windows > 0 && windows >= plain ? "\r\n" : "\n");
 	}
 
 	static readonly char[] s_blanks = [' ', '\t', '\v', '\f', '\r'];
 
-	// The lines of a mod list as Mod Organizer reads them (its source, 2.5.2: Profile::refreshModStatus): the blanks round a line and round the mod's
-	// name go, and a name with no sign before it is a ticked mod. A list whose line endings were turned into Windows' twice ends each line in two
-	// carriage returns, and with one left on its name every mod was another one: "not in the mod list" for a mod that stands there
-	public static IEnumerable<string> ModLines(string a_text) => a_text.Split('\n').Select(raw => {
-		var line = raw.Trim(s_blanks);
-		return line.Length == 0 || line[0] == '#' ? line : line[0] is '+' or '-' or '*' ? (line.Length > 1 && s_blanks.Contains(line[1]) ? line[0] + line[1..].TrimStart(s_blanks) : line) : "+" + line;
-	});
+	// What a line of a mod list says, as Mod Organizer reads it (its source, 2.5.2: Profile::refreshModStatus): the blanks round the line and round the
+	// mod's name are no part of it, and a name with no sign before it is a ticked mod. Null: a line that names no mod. (A list whose line endings were
+	// turned into Windows' twice ends each line in two carriage returns, and with one left on its name every mod was another one.) The line itself is
+	// never changed for it: a list is written back byte for byte but for what was switched
+	public static (char Sign, string Name)? ModLine(string a_line)
+	{
+		var line = a_line.Trim(s_blanks);
+		if (line.Length == 0 || line[0] == '#') {
+			return null;
+		}
+		var name = line[0] is '+' or '-' or '*' ? line[1..].TrimStart(s_blanks) : line;
+		return name.Length == 0 ? null : (line[0] is '-' or '*' ? line[0] : '+', name);
+	}
+
+	public static IEnumerable<(char Sign, string Name)> Mods(IEnumerable<string> a_lines) => a_lines.Select(ModLine).OfType<(char Sign, string Name)>();
+
+	static bool Names(string a_line, string a_mod) => ModLine(a_line) is { } m && m.Name.Equals(a_mod, StringComparison.OrdinalIgnoreCase);
+
+	// the line with another sign, and nothing else of it changed
+	static string WithSign(string a_line, char a_sign)
+	{
+		var at = a_line.Length - a_line.TrimStart(s_blanks).Length;
+		return a_line[..at] + a_sign + a_line[(a_line[at] is '+' or '-' or '*' ? at + 1 : at)..];
+	}
 
 	static void WriteLines(string a_path, List<string> a_lines, string a_nl, Encoding a_how) => Files.WriteAtomic(a_path, Files.EncodeText(string.Join(a_nl, a_lines), a_how));
 
@@ -79,10 +95,8 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	{
 		var st = new Dictionary<string, char>(StringComparer.OrdinalIgnoreCase);
 		// (a mod listed twice, by a hand that edited the list: the first line counts, as Mod Organizer reads it)
-		foreach (var ln in ReadLines(ModList).Lines) {
-			if (ln.Length > 1 && ln[0] is '+' or '-' or '*') {
-				st.TryAdd(ln[1..], ln[0]);
-			}
+		foreach (var (sign, name) in Mods(ReadLines(ModList).Lines)) {
+			st.TryAdd(name, sign);
 		}
 		return st;
 	}
@@ -93,7 +107,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	// States(), without reading the file twice (a name listed twice counts once, by its first line, as States has it)
 	public List<string> TickedInOrder()
 	{
-		return [.. ReadLines(ModList).Lines.Where(l => l.Length > 1 && l[0] is '+' or '-' or '*').DistinctBy(l => l[1..], StringComparer.OrdinalIgnoreCase).Where(l => l[0] == '+').Select(l => l[1..])];
+		return [.. Mods(ReadLines(ModList).Lines).DistinctBy(m => m.Name, StringComparer.OrdinalIgnoreCase).Where(m => m.Sign == '+').Select(m => m.Name)];
 	}
 
 	// the plugin ticks a snapshot's plugins.txt holds, read as the live file is read: the same decoding, the same names
@@ -105,10 +119,8 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	{
 		var st = new Dictionary<string, char>(StringComparer.OrdinalIgnoreCase);
 		if (a_snap.TryGetValue("modlist.txt", out var b)) {
-			foreach (var ln in ModLines(Files.DecodeText(b))) {
-				if (ln.Length > 1 && ln[0] is '+' or '-' or '*') {
-					st.TryAdd(ln[1..], ln[0]);
-				}
+			foreach (var (sign, name) in Mods(Files.DecodeText(b).Split('\n'))) {
+				st.TryAdd(name, sign);
 			}
 		}
 		return st;
@@ -398,11 +410,10 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 		var changed = new Dictionary<string, char>(StringComparer.OrdinalIgnoreCase);
 		for (int i = 0; i < lines.Count; ++i) {
-			var ln = lines[i];
-			if (ln.Length < 2 || ln[0] is not ('+' or '-')) {
+			if (ModLine(lines[i]) is not ('+' or '-', _) line) {
 				continue;
 			}
-			var name = ln[1..];
+			var (sign, name) = line;
 			if (!en.Contains(name) && !dis.Contains(name)) {
 				continue;
 			}
@@ -411,9 +422,9 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 				continue;
 			}
 			var want = en.Contains(name) ? '+' : '-';
-			if (ln[0] != want) {
-				changed.TryAdd(name, ln[0]);
-				lines[i] = want + name;
+			if (sign != want) {
+				changed.TryAdd(name, sign);
+				lines[i] = WithSign(lines[i], want);
 			}
 		}
 		var missing = en.Concat(dis).Where(m => !seen.Contains(m)).ToList();
@@ -527,7 +538,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 			throw new IOException($"the mod list is written in this PC's code page ({how.WebName}), which cannot hold the name \"{a_mod}\" - " +
 				"rename that mod with letters it can hold, or let Mod Organizer write its mod list again (it writes UTF-8)");
 		}
-		var at = lines.FindIndex(l => l.Length > 1 && l[0] is '+' or '-' or '*');
+		var at = lines.FindIndex(l => ModLine(l) != null);
 		lines.Insert(at < 0 ? lines.Count : at, "-" + a_mod);
 		WriteLines(ModList, lines, nl, how);
 		a_log?.Detail($"{a_mod} added to the mod list (unticked)");
@@ -550,7 +561,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		}
 		MustBeClosed("the mod list");
 		var (lines, nl, how) = ReadLines(ModList);
-		lines.RemoveAll(l => l.Length > 1 && l[0] is '+' or '-' or '*' && l[1..].Equals(a_mod, StringComparison.OrdinalIgnoreCase));
+		lines.RemoveAll(l => Names(l, a_mod));
 		WriteLines(ModList, lines, nl, how);
 		Added.Remove(a_mod);
 		_ours?.Remove(a_mod);
@@ -592,7 +603,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 			Files.MoveDirectory(d, to);
 		}
 		var (lines, nl, how) = ReadLines(ModList);
-		var n = lines.RemoveAll(l => l.Length > 1 && l[0] is '+' or '-' or '*' && l[1..].Equals(a_mod, StringComparison.OrdinalIgnoreCase));
+		var n = lines.RemoveAll(l => Names(l, a_mod));
 		if (n > 0) {
 			WriteLines(ModList, lines, nl, how);
 		}
@@ -695,12 +706,12 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	public static byte[] KeepAdded(byte[] a_modlist, IReadOnlyDictionary<string, char> a_states, IEnumerable<string> a_added, IReadOnlyList<string>? a_now = null)
 	{
 		var (lines, nl) = Split(Files.DecodeText(a_modlist, out var how));
-		var have = lines.Where(l => l.Length > 1 && l[0] is '+' or '-' or '*').Select(l => l[1..]).ToHashSet(StringComparer.OrdinalIgnoreCase);
-		var at = lines.FindIndex(l => l.Length > 1 && l[0] is '+' or '-' or '*');
+		var have = Mods(lines).Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+		var at = lines.FindIndex(l => ModLine(l) != null);
 		if (at < 0) {
 			at = lines.Count;
 		}
-		static string? NameOf(string a_line) => a_line.Length > 1 && a_line[0] is '+' or '-' or '*' ? a_line[1..] : null;
+		static string? NameOf(string a_line) => ModLine(a_line)?.Name;
 		KeepPlaces(lines, a_now ?? [], a_added.Where(a => !have.Contains(a)).OrderDescending(StringComparer.Ordinal), NameOf,
 			name => (a_states.TryGetValue(name, out var c) && c is '+' or '-' ? c : '-') + name, at);
 		return Files.EncodeText(string.Join(nl, lines), how);
@@ -765,9 +776,8 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		}
 		var lines = ReadLines(ModList).Lines;
 		for (int i = lines.Count - 1; i >= 0; --i) {
-			var ln = lines[i];
-			if (ln.Length > 1 && ln[0] == '+') {
-				var dir = Mo2.ModDir(ln[1..]);
+			if (ModLine(lines[i]) is ('+', var name)) {
+				var dir = Mo2.ModDir(name);
 				foreach (var p in Plugins.InMod(dir)) {
 					idx[p] = Path.Combine(dir, p);
 				}
