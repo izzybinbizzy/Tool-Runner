@@ -43,7 +43,7 @@ public static class ToolsDialog
 	// what a tool's row says about it
 	public static string StateOf(ToolSettings.Learned? a_learned, bool a_commandLineOnly = false) => a_learned == null
 		? WindowWords.Word(a_commandLineOnly ? "not set up yet - runs with the step's command-line options only" : "not set up yet - runs with the settings the tool last saved")
-		: WindowWords.F($"set up {a_learned.At.ToLocalTime().ToString("MMM d HH:mm", InvariantCulture)} - every run uses those settings");
+		: WindowWords.F($"set up {Times.Stamp(a_learned.At.ToLocalTime(), false)} - every run uses those settings");
 
 	// what it says once its window has closed. a_error: why its settings were not kept (null: they were)
 	// a_commandLineOnly: a tool whose command line reads nothing of its window's file (FasterNGIO) - left as it is, a run gives it
@@ -57,8 +57,8 @@ public static class ToolsDialog
 
 	// what a tool's row says once its opening has ended, however it ended
 	public static string Outcome(string a_name, ToolOpen.Result a_r, bool a_commandLineOnly = false) => a_r.How switch {
-		ToolOpen.Ending.NotNow => WindowWords.F($"not opened: {a_r.Why} - close it, then set {a_name} up"),
-		ToolOpen.Ending.Stopped => a_r.Why ?? WindowWords.Word("stopped waiting"),
+		ToolOpen.Ending.NotNow => WindowWords.F($"not opened: {WindowWords.Reason(a_r.Why ?? "")} - close it, then set {a_name} up"),
+		ToolOpen.Ending.Stopped => a_r.Why is { } why ? WindowWords.Reason(why) : WindowWords.Word("stopped waiting"),
 		_ => AfterItsWindow(a_name, a_r.Learned, a_r.Why, a_commandLineOnly),
 	};
 
@@ -230,7 +230,7 @@ public static class ToolsDialog
 			// the main window stays until the tool is closed and its mod is switched off again (WorkInHand)
 			using (a_owner.Working(WindowWords.F($"{a_r.Name} is open to set it up"))) {
 				result = await o.Go(a_setup, a_r.Step,
-					why => Ask.Show(w, WindowWords.F($"{a_r.Name} cannot open yet"), $"{Capital(why)}.\n\n" +
+					why => Ask.Show(w, WindowWords.F($"{a_r.Name} cannot open yet"), $"{Capital(WindowWords.Reason(why))}.\n\n" +
 					                    WindowWords.F($"{a_r.Name} opens through Mod Organizer, and Mod Organizer is closed first - never while that is open. Close it and set the tool up again, or wait here: {a_r.Name} opens by itself once it has ended, and the waiting can be stopped at any time."),
 					                    "Wait for it", "Not now"),
 					line => w.Dispatcher.BeginInvoke(() => {

@@ -334,23 +334,22 @@ public partial class App : Application
 			var at = new DateTime(2026, 10, 27, 21, 2, 22);
 			foreach (var k in steps) {
 				var m = k == "shaders" ? 0 : MainViewModel.DemoMinutes.GetValueOrDefault(k, 5);
-				if (k == "shaders") {
-					full.Add($"{at:HH:mm:ss}  === Shader caches === skipped: the shader mods did not change");
-					continue;
-				}
 				full.Add($"{at:HH:mm:ss}  === {StepCatalog.Name(k)} ===");
-				at = at.AddMinutes(m);
-				full.Add($"{at:HH:mm:ss}  === {StepCatalog.Name(k)} done in {m.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} min ===");
+				if (k == "shaders") {
+					full.Add($"{at:HH:mm:ss}      the Community Shaders cache is current (nothing it depends on changed) - not rebuilt");
+				}
+				at = k == "shaders" ? at.AddSeconds(8) : at.AddMinutes(m);
+				full.Add($"{at:HH:mm:ss}  === {StepCatalog.Name(k)} done in {Times.Took(k == "shaders" ? TimeSpan.FromSeconds(8) : TimeSpan.FromMinutes(m))} ===");
 			}
 			// (its length the sum of its steps' times, so the log and its row say what they add up to)
 			var whole = (int)Math.Round((at - new DateTime(2026, 10, 27, 21, 2, 10)).TotalMinutes);
-			full.Add($"{at:HH:mm:ss}  ALL DONE: {RunSummary.Finished(steps.Count, TimeSpan.FromMinutes(whole))}");
+			full.Add($"{at:HH:mm:ss}  ALL DONE: {Verdicts.Finished(steps.Count, TimeSpan.FromMinutes(whole))}");
 			var rows = new List<HistoryRow>();
 			foreach (var (when, took, verdict, ok, log) in new[] {
-				("Tue Oct 27  21:02", $"{whole / 60}h {whole % 60:00}m", RunSummary.Finished(steps.Count, TimeSpan.FromMinutes(whole)), true, full),
-				("Mon Oct 26  23:15", "30m", "finished: 3 steps in 30 min", true,
+				(Times.Stamp(new DateTime(2026, 10, 27, 21, 2, 0), true), $"{whole / 60}h {whole % 60:00}m", Verdicts.Finished(steps.Count, TimeSpan.FromMinutes(whole)), true, full),
+				(Times.Stamp(new DateTime(2026, 10, 26, 23, 15, 0), true), "30m", "finished: 3 steps in 30 min", true,
 					new List<string> { "23:15:02  Tool Runner - " + name + " (profile " + name + "), from TexGen: 3 steps", "23:45:10  ALL DONE: finished: 3 steps in 30 min" }),
-				("Sun Oct 25  22:40", "48m", "stopped at DynDOLOD - the profile is back as it was, with this run's finished outputs on; carry on from DynDOLOD", false,
+				(Times.Stamp(new DateTime(2026, 10, 25, 22, 40, 0), true), "48m", "stopped at DynDOLOD - the profile is back as it was, with this run's finished outputs on; carry on from DynDOLOD", false,
 					new List<string> { "22:40:11  Tool Runner - " + name + " (profile " + name + "), " + steps.Count + " steps", "23:28:30  stopped on request" }),
 			}) {
 				var folder = Path.Combine(runs, rows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -403,7 +402,7 @@ public partial class App : Application
 		}
 		if (After("--language") is { } language) {
 			if (WindowWords.ShippedText(language) is { } text && WindowWords.Read(text, out _) is { } words) {
-				WindowWords.Use(words);
+				WindowWords.Use(words, language);
 				WindowWords.OnEveryWindow();
 			} else {
 				wrong = "no language " + language;
@@ -767,7 +766,7 @@ public partial class App : Application
 		// the window in a shipped language whose words run long: nothing may be cut off or overlap. Taken last: the labels it
 		// sets stay German, and no English picture or window word may come after it
 		if (WindowWords.ShippedText("Deutsch") is { } de && WindowWords.Read(de, out _) is { } german) {
-			WindowWords.Use(german);
+			WindowWords.Use(german, "Deutsch");
 			// the first start's picture emptied the step list: the setup's steps read again, as picking it does
 			(w.DataContext as MainViewModel)?.LoadSteps();
 			// (a text the code gives a button is worked out again: the old-output button's words - before the made-up run, since

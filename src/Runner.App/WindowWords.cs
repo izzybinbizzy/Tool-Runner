@@ -171,6 +171,13 @@ public static class WindowWords
 	public static string RowUsesOld => Word("not run: its old output is used");
 	public static string RowUsualTip => Word("its usual time");
 
+	// a reason the engine gives (Reasons.cs), in the language in use; one of another kind - what Windows or a file said - as it stands
+	public static string Reason(string a_text) => Engine(a_text, t => Reasons.In(F, t));
+
+	// a line the engine keeps in English, through the table that knows it (a_in); one the table has no form for is told of the
+	// player's mod manager all the same
+	public static string Engine(string a_text, Func<string, string> a_in) => !Translated && !Vortex.Spoken ? a_text : a_in(a_text) is var said && said != a_text ? said : Vortex.Own(a_text);
+
 	// a language other than English is in use
 	public static bool Translated => s_words.Count > 0;
 
@@ -203,8 +210,18 @@ public static class WindowWords
 	// a text as a player types it or a screen reader says it: without the joiners
 	public static string Plain(string a_text) => a_text.Contains(Joiner) ? a_text.Replace(Joiner.ToString(), "", StringComparison.Ordinal) : a_text;
 
-	public static void Use(IReadOnlyDictionary<string, string> a_words)
+	// whose days and months each shipped language writes
+	static readonly Dictionary<string, string> s_cultures = new(StringComparer.OrdinalIgnoreCase) {
+		["Deutsch"] = "de", ["Español"] = "es", ["Français"] = "fr", ["Italiano"] = "it", ["Polski"] = "pl", ["Português (Brasil)"] = "pt-BR", ["Türkçe"] = "tr",
+		["Русский"] = "ru", ["Українська"] = "uk", ["日本語"] = "ja", ["简体中文"] = "zh-Hans", ["한국어"] = "ko",
+	};
+
+	public static string? CultureOf(string a_language) => s_cultures.GetValueOrDefault(a_language);
+
+	// a_language: whose words these are; one a player added is taken to be the language Windows itself is in
+	public static void Use(IReadOnlyDictionary<string, string> a_words, string a_language = "")
 	{
+		Times.Reader = a_words.Count == 0 ? InvariantCulture : CultureOf(a_language) is { } c ? GetCultureInfo(c) : CurrentCulture;
 		s_words = a_words.Where(p => !string.IsNullOrWhiteSpace(p.Value)).ToDictionary(p => p.Key, p => KeepWordsWhole(p.Value), StringComparer.Ordinal);
 		s_english = new(StringComparer.Ordinal);
 		foreach (var (english, word) in s_words) {
@@ -255,7 +272,7 @@ public static class WindowWords
 					if (shipped == null) {
 						return $"the language file {name} does not read ({problem}): the window stays in English";
 					}
-					Use(words);
+					Use(words, name);
 					return $"the added language file {name} does not read ({problem}): the window uses the shipped {name}";
 				}
 				foreach (var (k, v) in own.Where(p => !string.IsNullOrWhiteSpace(p.Value))) {
@@ -268,10 +285,10 @@ public static class WindowWords
 			if (shipped == null) {
 				return $"the language file {name} could not be read ({e.Message}): the window stays in English";
 			}
-			Use(words);
+			Use(words, name);
 			return $"the language file {name} could not be read ({e.Message}): the window uses the shipped {name}";
 		}
-		Use(words);
+		Use(words, name);
 		return "";
 	}
 

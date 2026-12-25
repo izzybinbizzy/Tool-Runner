@@ -1296,7 +1296,7 @@ public partial class MainWindow : Window
 				try {
 					// it reads every run record: off the window's thread
 					if (await Task.Run(() => RunUndo.WhyNot(Journal.Load(row.Folder), Engine.Runs())).ConfigureAwait(true) is { } why) {
-						_vm.Say(WindowWords.Format("The run could not be undone: {0}", why), "bad");
+						_vm.Say(WindowWords.Format("The run could not be undone: {0}", MainViewModel.Ending(why)), "bad");
 						return;
 					}
 				} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or System.Text.Json.JsonException) {
@@ -1756,7 +1756,7 @@ public static partial class Ask
 		{
 			var look = ++looks;
 			var text = box.Text;
-			var said = await Task.Run(() => a_bad(text)) ?? "";
+			var said = WindowWords.Reason(await Task.Run(() => a_bad(text)) ?? "");
 			if (look == looks) {
 				why.Text = said;
 			}

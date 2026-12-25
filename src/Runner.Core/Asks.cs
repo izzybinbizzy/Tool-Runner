@@ -37,6 +37,11 @@ public static class Asks
 // a text found again by the form it was made from ("Load the save \"{0}\"."), its values numbered in the order they stand in it
 public static class TextForm
 {
+	// (each form's pattern made once: the History list asks for a hundred runs at a time)
+	static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Regex> s_shapes = new(StringComparer.Ordinal);
+
+	static Regex Shape(string a_form) => new("^" + string.Join("(.+?)", Regex.Split(a_form, @"\{\d\}").Select(Regex.Escape)) + "$", RegexOptions.Singleline | RegexOptions.CultureInvariant);
+
 	// (null: it was made from none of a_forms. The first that fits is it: one whose words another holds too stands after that one)
 	public static (string Form, string[] Values)? Of(string a_text, IReadOnlyList<string> a_forms)
 	{
@@ -44,7 +49,7 @@ public static class TextForm
 			return (a_text, []);
 		}
 		foreach (var form in a_forms.Where(f => f.Contains("{0}", StringComparison.Ordinal))) {
-			if (Regex.Match(a_text, "^" + string.Join("(.+?)", Regex.Split(form, @"\{\d\}").Select(Regex.Escape)) + "$") is { Success: true } m) {
+			if (s_shapes.GetOrAdd(form, Shape).Match(a_text) is { Success: true } m) {
 				return (form, [.. m.Groups.Cast<Group>().Skip(1).Select(g => g.Value)]);
 			}
 		}

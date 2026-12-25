@@ -6,6 +6,17 @@ public static class Times
 	// night run through the hour the clock repeats or skips); the same two instants in UTC are right
 	public static TimeSpan Between(DateTime a_from, DateTime a_to) => a_to.ToUniversalTime() - a_from.ToUniversalTime();
 
+	// whose names of days and months the window writes: its language's, English ones until another is in use
+	public static System.Globalization.CultureInfo Reader { get; set; } = InvariantCulture;
+
+	// a day and a time: "Fri Dec 25 18:05" in English and in the log, else in that language's own order ("Fr 25. Dez. 18:05")
+	public static string Stamp(DateTime a_t, bool a_weekday, System.Globalization.CultureInfo? a_reader = null)
+	{
+		var c = a_reader ?? Reader;
+		var day = c.Equals(InvariantCulture) ? "MMM d" : c.DateTimeFormat.MonthDayPattern.Replace("MMMM", "MMM", StringComparison.Ordinal);
+		return a_t.ToString((a_weekday ? "ddd " : "") + day + " HH:mm", c);
+	}
+
 	// whole minutes, never below nothing: 59.6 minutes are 60
 	public static long WholeMinutes(TimeSpan a_t) => (long)Math.Round(Math.Max(0, a_t.TotalMinutes), MidpointRounding.AwayFromZero);
 

@@ -76,6 +76,7 @@ public sealed partial class Vortex
 		("Mod Organizer cannot start cleanly beside it", "a second one cannot start cleanly beside it"),
 		("Mod Organizer closes once that window has", "the run goes on once that window has closed"),
 		("so that Mod Organizer can close", "so that the run can go on"),
+		("once Mod Organizer can close", "once Vortex is open again"),
 		("administrator - Mod Organizer, every tool", "administrator - every tool"),
 		("building its patchers outside Mod Organizer first", "building its patchers first"),
 		("wants a build inside Mod Organizer", "wants a build"),
