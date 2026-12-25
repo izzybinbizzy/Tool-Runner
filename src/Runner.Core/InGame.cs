@@ -1246,10 +1246,12 @@ public static partial class InGame
 	// cache on disk (null where it does not say that).
 	// Failed: shaders that would not compile. They count as dealt with, as the shader mod itself counts them: left out, one
 	// broken shader kept every game start of a run waiting its full five minutes
-	public sealed record ShaderPass(bool Compiling, long Total, long Done, long? FromCache, long Failed = 0)
+	// Beside: the shaders of its features, which Community Shaders compiles beside that queue from 2.1 on and says apart (its
+	// "standalonePending"): "compiling" is false while some are still to come, and a game closed then had them to do again
+	public sealed record ShaderPass(bool Compiling, long Total, long Done, long? FromCache, long Failed = 0, long Beside = 0)
 	{
 		// its pass ran and is over: nothing is left to wait for
-		public bool Over => !Compiling && Total > 0 && Done + Failed >= Total;
+		public bool Over => !Compiling && Beside <= 0 && Total > 0 && Done + Failed >= Total;
 
 		// how many shaders this start had to compile itself (0: every one came from the cache; null: it does not say)
 		public long? Compiled => FromCache is { } hits ? Math.Max(0, Total - Failed - hits) : null;
@@ -1268,7 +1270,7 @@ public static partial class InGame
 		    Number(a_state["completedTasks"]) is not { } done) {
 			return null;
 		}
-		return new ShaderPass(compiling, total, done, Number(a_state["diskHitTasks"]), Number(a_state["failedTasks"]) ?? 0);
+		return new ShaderPass(compiling, total, done, Number(a_state["diskHitTasks"]), Number(a_state["failedTasks"]) ?? 0, Number(a_state["standalonePending"]) ?? 0);
 	}
 
 	// Open Shaders answers as a part of DevBench's own "inspect", Community Shaders under a name of its own

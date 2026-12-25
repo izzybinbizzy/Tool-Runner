@@ -1700,6 +1700,9 @@ public static partial class Program
 		var broken = InGame.ReadShaderPass(JsonNode.Parse("""{"compiling":false,"totalTasks":3201,"completedTasks":3199,"diskHitTasks":3199,"failedTasks":2}""")!.AsObject())!;
 		Check(broken.Over && broken.Compiled == 0 && InGame.ShaderPassSaid(broken).Contains("2 would not compile", StringComparison.Ordinal), "two broken shaders: over all the same, and said - " + InGame.ShaderPassSaid(broken));
 		Equal<long?>(null, InGame.ReadShaderPass(JsonNode.Parse("""{"compiling":false,"totalTasks":12,"completedTasks":12}""")!.AsObject())!.Compiled, "a shader mod that does not say what came from its cache");
+		// as Community Shaders 2.1 answers (its DevBenchBridge.cpp): the shaders of its features apart from the others
+		static InGame.ShaderPass Now(int a_beside) => InGame.ReadShaderPass(Json($$"""{"compiling":false,"standalonePending":{{a_beside}},"completedTasks":3201,"totalTasks":3201,"failedTasks":0,"currentFailedCount":0,"frame_count":9}"""))!;
+		Check(!Now(12).Over && Now(0).Over && Now(0).Compiled == null, "not over while some of its features' shaders are still to come");
 		Equal<InGame.ShaderPass?>(null, InGame.ReadShaderPass(JsonNode.Parse("""{"cacheFiles":3201}""")!.AsObject()), "an answer that says nothing about a pass");
 	}
 
