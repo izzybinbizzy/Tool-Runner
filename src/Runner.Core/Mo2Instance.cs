@@ -176,7 +176,13 @@ public sealed partial class Mo2Instance
 		if (Files.Damage(bytes) is { } how) {
 			throw new IOException(DamagedText(ini, how));
 		}
-		return new Mo2Instance(Path.GetFullPath(a_mo2Exe), ini, ReadQtIni(Files.DecodeText(bytes)));
+		var sections = ReadQtIni(Files.DecodeText(bytes));
+		try {
+			return new Mo2Instance(Path.GetFullPath(a_mo2Exe), ini, sections);
+		} catch (ArgumentException e) {
+			// ("\0" is how the file writes a null character: in a path of its it is damage, and .NET names neither the file nor the path)
+			throw new IOException(DamagedText(ini, "a path in it holds a character that no path can have"), e);
+		}
 	}
 
 	// (read as it stands, a mod list of zeros is one without mods, and hours of LOD were built for that)

@@ -2535,6 +2535,24 @@ public static partial class Program
 		Check(Setup.Load(g.SetupFile).EnabledSteps.Count == 1, "a backslash and u0000 is no null character");
 	}
 
+	// (found with -fuzz on real Windows)
+	static void T_ANullCharacterInModOrganizersPathsIsDamage()
+	{
+		foreach (var key in new[] { "gamePath", "base_directory" }) {
+			using var f = new FakeMo2();
+			StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp")));
+			f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+			var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
+			var lines = File.ReadAllLines(ini).Select(l => l.StartsWith(key + "=", StringComparison.Ordinal) ? (key == "gamePath" ? l.Insert(l.Length - 1, "\\0") : l + "\\0") : l).ToList();
+			if (key == "base_directory" && !lines.Any(l => l.StartsWith(key, StringComparison.Ordinal))) {
+				lines.AddRange(["[Settings]", "base_directory=" + f.Instance.Replace('\\', '/') + "\\0"]);
+			}
+			File.WriteAllLines(ini, lines);
+			var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+			Check(r.State == RunState.Failed && r.Verdict.Contains("ModOrganizer.ini is damaged", StringComparison.Ordinal) && RunnerErrors.Find(r.Verdict)?.Code == "TR-122", $"{key}: refused with what to do: {r.Verdict}");
+		}
+	}
+
 	static void T_AFileThePowerCutEmptiedStopsAStart()
 	{
 		foreach (var name in new[] { "ModOrganizer.ini", "modlist.txt", "plugins.txt", "loadorder.txt" }) {
