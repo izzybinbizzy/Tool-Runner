@@ -17535,6 +17535,12 @@ public static partial class Program
 			j.Steps[3].Ended = j.Started.AddMinutes(20);
 			s = RunSummary.Of(j);
 			Equal("Synthesis 20 min, Landscape Fixer 5 min", Row("Took longest"), "the PC slept in the first one");
+			// a damaged record: a number that is no time is none, and the clock counts
+			foreach (var odd in new[] { 1e300, -5, double.MaxValue, 1e12 }) {
+				j.Steps[0].AwakeSeconds = odd;
+				Equal(TimeSpan.FromHours(9), j.Steps[0].Took!.Value, $"{odd} seconds");
+				_ = RunSummary.Of(j).Lines().ToList();
+			}
 			// a run that was cut off says what to press
 			j.State = RunState.Running;
 			Check(RunSummary.Of(j) is { Kind: "bad", Title: "Did not finish" } cutOff && cutOff.Rows.Any(x => x.Label == "Next" && x.Text.Contains("Put the profile back", StringComparison.Ordinal)), "a run that was cut off");

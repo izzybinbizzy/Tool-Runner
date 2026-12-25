@@ -36,7 +36,8 @@ public sealed class StepRecord
 	public double? AwakeSeconds { get; set; }
 	// what the step took: its work alone where that is known, by the clock otherwise (null: not started, or still at work)
 	[JsonIgnore]
-	public TimeSpan? Took => AwakeSeconds is { } awake ? TimeSpan.FromSeconds(awake) : Started is { } from && Ended is { } to ? Times.Between(from, to) : null;
+	// (a damaged record can hold any number: one that no step ever took is none)
+	public TimeSpan? Took => AwakeSeconds is >= 0 and < 366 * 86400.0 and var awake ? TimeSpan.FromSeconds(awake) : Started is { } from && Ended is { } to ? Times.Between(from, to) : null;
 	// the mod this run's step builds into (null: a step with no output mod)
 	public string? Output { get; set; }
 	// how big that mod was once the step had finished (null: not measured) - the run's summary and the next run's forecast
