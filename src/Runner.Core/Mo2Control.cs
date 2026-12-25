@@ -1203,6 +1203,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				a_ct.WaitHandle.WaitOne(Poll);
 				continue;
 			}
+			// (Wine says so in a box of its own, and nobody can answer it into going on)
+			if (s.Box?.Contains("mscoree", StringComparison.OrdinalIgnoreCase) == true) {
+				throw new StepFailedException("Mod Organizer cannot start in this Wine prefix: there is no .NET for its add-ons (Wine Mono)");
+			}
 			var busy = lastAt is not { } t || (s.Cpu - lastCpu).TotalMilliseconds > QuietShare * Math.Max(1, (now - t).TotalMilliseconds);
 			lastCpu = s.Cpu;
 			lastAt = now;

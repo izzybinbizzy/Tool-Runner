@@ -1059,6 +1059,18 @@ public static partial class Program
 	static string FindTrashed(string a_name) =>
 		Wine.Sh("f=$(find \"${XDG_DATA_HOME:-$HOME/.local/share}/Trash/info\" \"/dev/shm/.Trash-$(id -u)/info\" -name '*" + a_name[^8..] + ".trashinfo' 2>/dev/null | head -n 1); [ -n \"$f\" ] && cat \"$f\" && rm -f \"$f\"; true");
 
+	// A Mod Organizer in a Wine prefix without .NET stops at a box of Wine's: said at once and in words, not after five minutes
+	static void T_AWinePrefixWithoutNetIsSaid()
+	{
+		using var f = new FakeMo2();
+		var c = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) { RunningProbe = () => true, TheirsProbe = () => [],
+			ReadyProbe = () => new(false, false, TimeSpan.Zero, "Wine C++ Runtime Library | OK | Assertion failed! File: dlls/mscoree/corruntimehost.c Line: 1333") };
+		var clock = Stopwatch.StartNew();
+		var said = Thrown<StepFailedException>(() => c.WaitReady(default), "its box").Message;
+		Check(clock.Elapsed < TimeSpan.FromSeconds(20), "at once");
+		Equal("TR-453", RunnerErrors.Find(said)?.Code, said);
+	}
+
 	// WPF ends the program where it finds no "Arial" for a letter: a prefix just made has none, so a font that is there is named for it
 	static void T_AFreshPrefixIsGivenFonts()
 	{
