@@ -61,7 +61,7 @@ public sealed class RunSummary
 		foreach (var f in failed) {
 			s.Rows.Add(new Row(Say($"Why"), $"{f.Name}: {f.Note}"));
 			if (Explain.For(f.Key, f.Note) is { } why) {
-				s.Rows.Add(new Row(Say($"What to do"), why.Todo + (why.Help == null ? "" : " " + Say($"Help: {why.Help}"))));
+				s.Rows.Add(new Row(Say($"What to do"), Reasons.Plain(Say, why.Todo) + (why.Help == null ? "" : " " + Say($"Help: {why.Help}"))));
 			}
 		}
 		var from = Retry.FromStep(a_j) is { } key ? a_j.Step(key)?.Name ?? StepCatalog.Name(key) : null;

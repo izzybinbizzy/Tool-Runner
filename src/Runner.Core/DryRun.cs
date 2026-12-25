@@ -27,7 +27,7 @@ public sealed class DryRunReport
 		} else {
 			l.Add(Refusals.Count == 1 ? Say($"A start now would be REFUSED:") : Say($"A start now would be REFUSED, for {Refusals.Count} reasons:"));
 			foreach (var r in Refusals) {
-				var lines = Explain.Lines(r.Step, Said(r));
+				var lines = Explain.Lines(r.Step, Said(r), a_say);
 				l.Add("  - " + lines[0]);
 				l.AddRange(lines.Skip(1).Select(x => "    " + x));
 			}

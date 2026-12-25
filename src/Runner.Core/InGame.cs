@@ -431,7 +431,7 @@ public static partial class InGame
 			return Steps.StepKit.CheckExecutable(a_c, a_step, Launcher(a_s));
 		}
 		return a_c.Mo2.RootOnDisk(at.Rel) ? [] : [new Steps.Issue(a_step, true, $"the game's starter {Path.GetFileName(file)} is only in {at.Where}'s Root folder, and " +
-			(a_c.Mo2.RootBuilderOn ? "Root Builder is not set to copy or link it into the game folder" : "no Root Builder that builds by itself puts it into the game folder"))];
+			(a_c.Mo2.RootBuilderOn ? "what handles such folders in Mod Organizer is not set to copy or link it into the game folder" : "nothing in Mod Organizer puts it into the game folder by itself"))];
 	}
 
 	// the Root folder a file of the game folder lies in, and its place there (null: in none)

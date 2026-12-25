@@ -6383,15 +6383,22 @@ public static partial class Program
 		Check(keys.Count > 250, "the texts were found in the source: " + keys.Count);
 		// what the engine works out and the window shows in its own language
 		foreach (var (file, least, one) in new[] { ("RunSummary.cs", 30, "Finished in {0}"), ("RunPreview.cs", 18, "The game starts for: {0}."), ("DryRun.cs", 5, "A start now would go ahead."),
-			         ("DiskForecast.cs", 6, "{0} about {1} of {2} free"), ("LastRuns.cs", 35, "last run {0}: finished in {1}"), ("OldOutput.cs", 18, "It holds {0}.") }) {
+			         ("RunnerErrors.cs", 2, "What to do: {0}"), ("DiskForecast.cs", 6, "{0} about {1} of {2} free"), ("LastRuns.cs", 35, "last run {0}: finished in {1}"), ("OldOutput.cs", 18, "It holds {0}.") }) {
 			var said = SourceWindowWords(File.ReadAllText(Path.Combine(Path.GetDirectoryName(app)!, "Runner.Core", file)), file);
 			Check(said.Count >= least && said.ContainsKey(one), $"{file}'s texts: {string.Join(" | ", said.Keys)}");
 			foreach (var (key, where) in said) {
 				keys.TryAdd(key, where);
 			}
 		}
-		foreach (var key in Asks.Forms.Concat(Reasons.Forms).Concat(OldOutput.Meanings)) {
+		var advice = RunnerErrors.All.Select(e => e.Todo).Concat(ToolErrors.Advice).ToList();
+		foreach (var key in Asks.Forms.Concat(Reasons.Forms).Concat(OldOutput.Meanings).Concat(advice)) {
 			keys.TryAdd(key, "the engine's tables");
+		}
+		// (each is said through a format: one with a brace in it would throw as it is shown)
+		Equal("", string.Join(" | ", advice.Where(t => Reasons.Plain(Reasons.English, t) != t)), "what to do about each problem reads as it is written");
+		// a plugin of another author this program does not work with is named to no player
+		foreach (var e in RunnerErrors.All) {
+			Check(!(e.What + e.Todo).Contains("Root Builder", StringComparison.OrdinalIgnoreCase), $"{e.Code} names Root Builder");
 		}
 		foreach (var language in ToolRunner.App.WindowWords.Shipped()) {
 			var words = ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText(language)!, out _)!;
@@ -6408,7 +6415,7 @@ public static partial class Program
 		var comment = SourceCommentMask(a_code);
 		// (in its own file the calls stand without the class's name: the ones its properties make, never a method's own first line)
 		var own = a_name == "WindowWords.cs";
-		var engine = a_name is "RunSummary.cs" or "RunPreview.cs" or "DryRun.cs" or "DiskForecast.cs" or "LastRuns.cs" or "OldOutput.cs";
+		var engine = a_name is "RunnerErrors.cs" or "RunSummary.cs" or "RunPreview.cs" or "DryRun.cs" or "DiskForecast.cs" or "LastRuns.cs" or "OldOutput.cs";
 		foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(a_code, own ? @"(?<![A-Za-z_.])(Word|Format)\(" : engine ? @"(?<![A-Za-z_.])(Say)\((?=\$"")" : @"WindowWords\.(Word|Format|F)\(|(?<=vm\.|a_w\.|[ \t])(Say)\((?=\$?""|[A-Za-z_.]+ \? "")")) {
 			if (comment[m.Index] || own && a_code[Math.Max(0, m.Index - 30)..m.Index].TrimEnd().EndsWith("string", StringComparison.Ordinal)) {
 				continue;

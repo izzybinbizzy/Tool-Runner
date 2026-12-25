@@ -768,8 +768,8 @@ public static partial class Program
 		}
 		try {
 			Mo2Control.ReadyQuiet = TimeSpan.Zero;
-			// (in brackets: a rem takes what follows it on its line with it, the end code too)
-			const string passes = "(for /l %a in (1,1,600000) do @rem)";
+			// (no rem in it: a rem takes what follows it on its line with it, the bracket and the end code too)
+			const string passes = "(for /l %a in (1,1,60000) do @if 1==2 echo x)";
 			var sw = Stopwatch.StartNew();
 			var said = Fails(passes + " & exit 1", "-p:x \"-profile other\" -o:\"C:\\a b\"", TimeSpan.FromMinutes(1)).Message;
 			Check(sw.Elapsed < TimeSpan.FromSeconds(45), $"within moments: {sw.Elapsed}, {said}");

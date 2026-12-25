@@ -121,8 +121,8 @@ public static class RunnerErrors
 		E("TR-302", "is in (or holds)|is (or holds)|(the folder it writes into) holds a program",
 			"A tool's output folder is one of Mod Organizer's folders, the game's folder, the tool's program folder, a whole drive, or a folder that already holds other files (the player's or Windows').",
 			"Give the step a separate empty folder outside those (Settings > Steps > Tool output folder)."),
-		E("TR-344", "the game's starter", "The program that starts the game (SKSE's loader) lies in the Root folder of a mod, and Mod Organizer can only start it once it is in the game folder itself. Root Builder puts it there when its automatic build is on and it copies or links that file. One it only maps (its usvfs mode) is not there for Mod Organizer.",
-			"In Mod Organizer open Root Builder (Tools menu): switch Autobuild on, and let it copy or link the starter's files. Or put the starter's files into the game folder by hand. Then press Check (F5)."),
+		E("TR-344", "the game's starter", "The program that starts the game (SKSE's loader) lies in the Root folder of a mod, and Mod Organizer can only start it once it is in the game folder itself. The plugin of Mod Organizer that handles Root folders puts it there when it builds by itself and copies or links that file. One it only maps (usvfs) is not there for Mod Organizer.",
+			"Put the starter's files into the game folder by hand. Or, in the Mod Organizer plugin that handles Root folders (Tools menu), switch on that it builds by itself and let it copy or link those files. Then press Check (F5)."),
 		E("TR-303", "no Mod Organizer executable is set for this step|Mod Organizer has no executable called|which does not exist", "The tool is not in Mod Organizer's Executables list under the name the setup uses, or its entry points at a file that is gone.",
 			"Add or correct the tool in Mod Organizer (the gears button > Executables), or let the program add it: New setup > Find the tools. Then press Check (F5)."),
 		E("TR-304", "program is not found", "A tool this step starts directly is not where the setup says.",
@@ -369,15 +369,22 @@ public static class Explain
 	}
 
 	// one refusal as lines for a person: what was found, then what to do (and nothing more when nobody knows better)
-	public static List<string> Lines(string a_step, string a_text)
+	public static List<string> Lines(string a_step, string a_text, Func<FormattableString, string>? a_say = null)
 	{
 		var l = new List<string> { a_text };
 		if (For(a_step, a_text) is { } a) {
-			l.Add("  What to do: " + a.Todo + (a.Code == null ? "" : $" [{a.Code}]"));
+			l.Add("  " + ToDo(a, a_say) + (a.Code == null ? "" : $" [{a.Code}]"));
 			if (a.Help != null) {
-				l.Add("  Help: " + a.Help);
+				l.Add("  " + (a_say ?? Reasons.English)($"Help: {a.Help}"));
 			}
 		}
 		return l;
+	}
+
+	// a_say: the window's own words (RunSummary.Of). What was found stays as the log has it, what to do about it is the player's to read
+	public static string ToDo(Answer a_answer, Func<FormattableString, string>? a_say = null)
+	{
+		var Say = a_say ?? Reasons.English;
+		return Say($"What to do: {Reasons.Plain(Say, a_answer.Todo)}");
 	}
 }

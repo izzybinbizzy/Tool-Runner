@@ -1847,7 +1847,7 @@ public sealed partial class MainViewModel : Observable
 		: WindowWords.Word("The run did not start and gave no reason - nothing was changed. Press Check (F5) to see what is wrong.");
 
 	// a refusal with what to do about it, when the catalog knows
-	static string WithTodo(string a_why) => Explain.For("", a_why) is { } a ? $"{a_why}. What to do: {a.Todo}" : a_why;
+	static string WithTodo(string a_why) => Explain.For("", a_why) is { } a ? $"{a_why}. {Explain.ToDo(a, WindowWords.F)}" : a_why;
 
 	// the last run again, from the step it stopped at, to where it ended: the very steps previewed are the ones started
 	Task RunRetry()
@@ -2007,7 +2007,7 @@ public sealed partial class MainViewModel : Observable
 				return;
 			}
 			foreach (var i in found) {
-				var todo = i.Blocking && Explain.For(i.Step, i.Text) is { } a ? "\n      What to do: " + a.Todo : "";
+				var todo = i.Blocking && Explain.For(i.Step, i.Text) is { } a ? "\n      " + Explain.ToDo(a, WindowWords.F) : "";
 				Issues.Add($"{(i.Blocking ? Theme.Glyph("IssueBlocks") : Theme.Glyph("IssueNote"))}  {(i.Step == "" ? "" : StepCatalog.Name(i.Step) + ": ")}{i.Text}{todo}");
 			}
 			var blocks = found.Count(i => i.Blocking);

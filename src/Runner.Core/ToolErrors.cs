@@ -49,6 +49,8 @@ public static class ToolErrors
 			null)),
 	];
 
+	public static IEnumerable<string> Advice => Table.Select(k => k.Says.Todo);
+
 	// what a step's failure text means (any letter case), or null when no tool page names it
 	public static Explanation? Explain(string a_step, string a_text) =>
 		Table.FirstOrDefault(k => (k.Steps.Length == 0 || k.Steps.Contains(a_step)) && k.Any.Any(a => a_text.Contains(a, StringComparison.OrdinalIgnoreCase)))?.Says;
