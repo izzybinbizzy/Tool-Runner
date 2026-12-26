@@ -72,7 +72,7 @@ public static class SettingsPanel
 	};
 
 	// every label the step editor can show for a known setting (a shipped language must hold each)
-	public static IReadOnlyCollection<string> StepLabels => [.. Labels.Values.Append(AnvilPresetLabel).Append(ArriveLabel).Append(NoCleanSaveLabel).Distinct(StringComparer.Ordinal)];
+	public static IReadOnlyCollection<string> StepLabels => [.. Labels.Values.Append(AnvilPresetLabel).Append(UndersidePresetLabel).Append(ArriveLabel).Append(NoCleanSaveLabel).Distinct(StringComparer.Ordinal)];
 
 	// an edit not saved yet (the window asks before Settings closes over it)
 	public static bool HasChanges { get; private set; }
@@ -145,9 +145,9 @@ public static class SettingsPanel
 		["playsave"] = [("save", JsonValueKind.String, "none"), ("wait_s", JsonValueKind.Number, "60"), ("dyndolod_wait_s", JsonValueKind.Number, "30"), ("settle_s", JsonValueKind.Number, "10"), .. BeforeASaveLoads, .. OfferOfFasterArchives],
 		["grass"] = [("stall_min", JsonValueKind.Number, "10"), ("min_files", JsonValueKind.Number, "100"), ("fasterngio_args", JsonValueKind.String, "the window's choices, else --world all"),
 			("first_start_min", JsonValueKind.Number, "5"), ("stuck_min", JsonValueKind.Number, "20"), ("max_restarts", JsonValueKind.Number, "15"), ("max_idle_restarts", JsonValueKind.Number, "3"),
-			("disable_during", JsonValueKind.Array, "none"), .. OfferOfFasterArchives],
+			.. ModsWhileItRuns, .. OfferOfFasterArchives],
 		["pgpatcher"] = [("pglite_check", JsonValueKind.False, "off"), ("settings", JsonValueKind.String, "none"), ("live_settings", JsonValueKind.String, StepsOwn), ("pgpatcher_mod", JsonValueKind.String, StepsOwn),
-			("args", JsonValueKind.String, "--autostart"), ("disable_during", JsonValueKind.Array, "none")],
+			("args", JsonValueKind.String, "--autostart"), .. ModsWhileItRuns],
 		["xlodgen"] = [("min_files", JsonValueKind.Number, "100"), (ToolRunner.Steps.XLodGenStep.IntoModSetting, JsonValueKind.True, "on"), ("args", JsonValueKind.String, StepsOwn), .. ModsWhileItRuns],
 		["acmos"] = [("hidden", JsonValueKind.True, "on"), ("min_files", JsonValueKind.Number, "100"), ("roads", JsonValueKind.String, StepsOwn), ("exe", JsonValueKind.String, StepsOwn)],
 		["treelodgen"] = [("preset", JsonValueKind.String, "none"), ("extra_args", JsonValueKind.Array, "none"), .. ModsWhileItRuns],
@@ -159,7 +159,7 @@ public static class SettingsPanel
 		["landscapefixer"] = [("min_files", JsonValueKind.Number, "3"), ("args", JsonValueKind.String, "none"), .. ModsWhileItRuns],
 		["pandora"] = [("args", JsonValueKind.String, "--auto_run --auto_close"), .. ModsWhileItRuns],
 		["nemesis"] = [.. ModsWhileItRuns],
-		["synthesis"] = [("build_min", JsonValueKind.Number, "15"), ("exe_path", JsonValueKind.String, StepsOwn), ("disable_during", JsonValueKind.Array, "none")],
+		["synthesis"] = [("build_min", JsonValueKind.Number, "15"), ("exe_path", JsonValueKind.String, StepsOwn), .. ModsWhileItRuns],
 	};
 
 	// What a step's page offers beyond what its file lists: the step's own (Known), then what every step with a tool, an
@@ -343,6 +343,9 @@ public static class SettingsPanel
 	// AnvilLOD's "preset" is a word (its own low / medium / high), DynDOLOD's a file
 	const string AnvilPresetLabel = "AnvilLOD preset";
 
+	// (the DynDOLOD step reads the file for that one switch alone: DynDOLOD's window loads what was saved in it)
+	const string UndersidePresetLabel = "DynDOLOD preset file, for \"Never make a terrain underside\"";
+
 	// (in the two save steps the wait is the one after the player was moved, not one before the game closes)
 	const string ArriveLabel = "Wait after the teleport (seconds)";
 
@@ -350,6 +353,7 @@ public static class SettingsPanel
 	const string NoCleanSaveLabel = "Save to start from when the run made no clean save";
 
 	static string Label(string a_key, string a_step) => a_step == "anvillod" && a_key == "preset" ? AnvilPresetLabel :
+		a_step == "dyndolod" && a_key == "preset" ? UndersidePresetLabel :
 		a_key == "settle_s" && Setup.SaveSteps.Contains(a_step) ? ArriveLabel :
 		a_key == "save" && a_step == "playsave" ? NoCleanSaveLabel : Label(a_key);
 

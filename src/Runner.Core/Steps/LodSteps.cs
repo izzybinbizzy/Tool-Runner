@@ -17,7 +17,6 @@ public sealed class XLodGenStep : IStep
 		foreach (var i in StepKit.CheckExecutable(a_c, Key, a_s.Str("executable"))) yield return i;
 		if (a_s.Str("output_dir") is not { Length: > 0 }) yield return new Issue(Key, true, "no output folder is set");
 		foreach (var i in StepKit.CheckOutputDir(a_c, Key, a_s.Str("output_dir"))) yield return i;
-		foreach (var i in StepKit.CheckModsExist(a_c, Key, a_s.List("enable_during"))) yield return i;
 	}
 
 	public void Run(RunContext a_ctx, StepSettings a_s)
@@ -933,8 +932,12 @@ public sealed class DynDolodStep : DynDolodFamily
 	public override IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
 		foreach (var i in base.Check(a_c, a_s)) yield return i;
-		if (a_s.Bool("no_terrain_underside", false) && a_s.Str("preset") is { } preset && !File.Exists(preset)) {
-			yield return new Issue(Key, true, "DynDOLOD's preset file is not found: " + preset);
+		if (a_s.Bool("no_terrain_underside", false)) {
+			if (a_s.Str("preset") is not { } preset) {
+				yield return new Issue(Key, true, "\"Never make a terrain underside\" is on, but no DynDOLOD preset file is set - the underside is switched off in that file");
+			} else if (!File.Exists(preset)) {
+				yield return new Issue(Key, true, "DynDOLOD's preset file is not found: " + preset);
+			}
 		}
 	}
 

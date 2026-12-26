@@ -638,11 +638,14 @@ public static class StepKit
 			$"Mod Organizer cannot start {name} from inside a mod: its helper for that reads what the program is started with as options for itself, and gives up over \"{over}\" (it is the same by hand) - {Move}";
 	}
 
-	public static IEnumerable<Issue> CheckModsExist(CheckContext a_c, string a_step, IEnumerable<string> a_mods, bool a_blocking = false)
+	// The mods a step is to switch on or off while it runs that are not in the profile: the run passes over them (a name typed wrong, a mod
+	// renamed since). A mod the setup's runs make is none of them: it may not be built yet
+	public static IEnumerable<Issue> CheckModsExist(CheckContext a_c, string a_step, StepSettings a_s)
 	{
-		foreach (var m in a_mods.Where(m => !a_c.States.ContainsKey(m))) {
-			yield return new Issue(a_step, a_blocking, $"\"{m}\" is not in this profile's mod list{(a_blocking ? "" : " (skipped)")}");
-		}
+		var own = LastRuns.OwnMods(a_c.Setup);
+		return a_s.List("enable_during").Concat(a_s.List("disable_during")).Distinct(StringComparer.OrdinalIgnoreCase)
+			.Where(m => !a_c.States.ContainsKey(m) && !own.Contains(m))
+			.Select(m => new Issue(a_step, false, $"\"{m}\" is not in this profile's mod list (skipped)"));
 	}
 
 	// A button that belongs to a window that is there. On a busy PC the tool answers no question for a while, and that reads as "no such

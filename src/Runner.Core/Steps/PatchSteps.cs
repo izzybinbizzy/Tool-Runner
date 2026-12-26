@@ -542,7 +542,7 @@ public sealed class PgPatcherStep : IStep
 				Files.WriteAtomic(live, conf.ToJsonString(JsonWrite.Indented));
 				a_ctx.Log.Detail($"PGPatcher settings: {a_s.Str("settings") ?? "the ones saved in PGPatcher"} (output {mod})");
 			}
-			using (new Toggle(a_ctx, StepKit.ToolMods(a_ctx, a_s), [mod, .. a_s.List("disable_during")], "PGPatcher", a_ctx.Cancel)) {
+			using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], [mod, .. a_s.List("disable_during")], "PGPatcher", a_ctx.Cancel)) {
 				try {
 					// (one that does not take its settings is over within a moment: why is told below, never "started and ended at once")
 					using var proc = a_ctx.Control.RunToItsEnd(a_s.Req("executable"), image, a_s.Str("args") ?? "--autostart", a_ctx.Cancel);
@@ -697,7 +697,7 @@ public sealed class SynthesisStep : IStep
 		var asSet = Build(a_ctx, a_s, image, exePath);
 		var before = Runner.OverwriteFiles(a_ctx);
 		var tRun = DateTime.UtcNow;
-		using (new Toggle(a_ctx, StepKit.ToolMods(a_ctx, a_s), a_s.List("disable_during"), "Synthesis", a_ctx.Cancel)) {
+		using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], a_s.List("disable_during"), "Synthesis", a_ctx.Cancel)) {
 			try {
 				// (its logs folder is made where it is started in: Mod Organizer's entry may name another folder than the program's)
 				var logs = new[] { Path.GetDirectoryName(exePath), a_ctx.Mo2.Executable(a_s.Req("executable"))?.WorkingDirectory }.Where(d => !string.IsNullOrWhiteSpace(d)).Select(d => Path.Combine(d!, "logs")).ToList();

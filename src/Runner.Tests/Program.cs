@@ -254,9 +254,11 @@ public static partial class Program
 			s_held = "nothing yet";
 			// (one that never comes back says which it is and what of its own still runs, and ends the tests there: it sat for hours without a word)
 			using var hangs = new Timer(_ => {
-				Console.WriteLine($"HANGS  {t.Name[2..]}, after {sw.Elapsed.TotalMinutes:0} minutes; under it: " +
-					string.Join(", ", Procs.Tree(Environment.ProcessId).Where(p => p != Environment.ProcessId).Select(p => $"{Procs.Image(p)} ({p})")));
+				var under = Procs.Tree(Environment.ProcessId).Where(p => p != Environment.ProcessId).ToList();
+				Console.WriteLine($"HANGS  {t.Name[2..]}, after {sw.Elapsed.TotalMinutes:0} minutes; under it: " + string.Join(", ", under.Select(p => $"{Procs.Image(p)} ({p})")));
 				Console.WriteLine(WhereItWaits());
+				// (a stand-in left open would be taken for the real tool by the next tests)
+				under.ForEach(Procs.KillTree);
 				Console.WriteLine($"=== {t.Name[2..]} HANGS, {s_fail} failed, {s_pass} passed ===");
 				Environment.Exit(1);
 			}, null, TimeSpan.FromMinutes(12), Timeout.InfiniteTimeSpan);
@@ -8515,6 +8517,13 @@ public static partial class Program
 		File.WriteAllText(ini, "[DynDOLOD]\r\nExpert=1\r\n");
 		File.WriteAllBytes(preset, Encoding.Latin1.GetBytes("[Preset]\r\nName=Forêt\r\nDoTerrainUnderside= 1 \r\nUltraTreeLOD=0\r\n"));
 		Equal("", Found(new DynDolodStep(), settings), "Expert mode and the preset there: nothing to say");
+		var unnamed = (JsonObject)settings.DeepClone();
+		unnamed.Remove("preset");
+		var none = Found(new DynDolodStep(), unnamed);
+		Check(none.StartsWith("TR-315 ", StringComparison.Ordinal) && none.Contains("no DynDOLOD preset file is set", StringComparison.Ordinal), "never an underside, and no file to say so in: " + none);
+		unnamed["no_terrain_underside"] = false;
+		Equal("", Found(new DynDolodStep(), unnamed), "nothing asked, no file needed");
+		Check(ToolRunner.App.SettingsPanel.LabelOf("preset", "dyndolod").Contains(ToolRunner.App.SettingsPanel.LabelOf("no_terrain_underside", "dyndolod"), StringComparison.Ordinal), "its label says what the file is for");
 		var logs = Path.Combine(root, "Logs");
 		Directory.CreateDirectory(logs);
 		File.WriteAllText(Path.Combine(logs, "DynDOLOD_SSE_log.txt"), "an older version's");
@@ -13517,6 +13526,26 @@ public static partial class Program
 		var again = Setup.Load(f.SetupFile);
 		Check(again.EnabledSteps.Any(s => s.Key == "pandora"), "an old setup with both keys still loads, its step on");
 
+		// a mod named to be on or off during a step, and not in the profile: told by the check at every step that has the setting,
+		// each once - but no output of the setup, which may not be built yet
+		foreach (var key in new[] { "landscapefixer", "texgen", "pandora", "grass" }) {
+			var lists = f.WriteSetup((key, new JsonObject { ["output_mod"] = "Output B", ["enable_during"] = new JsonArray("A Mod That Is Gone", "Base Mod", "LOD Output"),
+				["disable_during"] = new JsonArray("a mod that is gone", "Output B", "Another That Is Gone") }));
+			lists.Root["lodOutputs"] = new JsonArray("LOD Output");
+			lists.Save();
+			Equal("\"A Mod That Is Gone\" is not in this profile's mod list (skipped)|\"Another That Is Gone\" is not in this profile's mod list (skipped)",
+				string.Join("|", Preflight.Run(Setup.Load(f.SetupFile), mo2, [key]).Where(i => !i.Blocking && i.Step == key && i.Text.Contains("mod list", StringComparison.Ordinal)).Select(i => i.Text)), key);
+		}
+
+		// the cache of a shader mod that is switched off is built only when asked for: only then does the check look at what starts the game
+		foreach (var asked in new[] { false, true }) {
+			var shaders = new JsonObject { ["caches"] = new JsonArray(new JsonObject { ["shader_mod"] = "Off Shaders", ["output_mod"] = "Off Cache" }), ["launch_executable"] = "No Such Entry", ["build_for_off"] = asked };
+			f.WriteSetup(("shaders", shaders));
+			var states = new Dictionary<string, char>(StringComparer.OrdinalIgnoreCase) { ["Off Shaders"] = '-' };
+			var said = new ShaderStep().Check(new CheckContext { Setup = Setup.Load(f.SetupFile), Mo2 = mo2, Profile = ProfileOf(f), States = states }, new StepSettings(shaders)).ToList();
+			Check(asked == said.Any(i => i.Text.Contains("No Such Entry", StringComparison.Ordinal)), $"asked for: {asked}: " + string.Join(" | ", said.Select(i => i.Text)));
+		}
+
 		Equal("Start|OK", string.Join("|", ToolRunner.Steps.DynDolodFamily.StartButtons(new StepSettings([]))), "the usual words");
 		Equal("Starten|Los|OK", string.Join("|", ToolRunner.Steps.DynDolodFamily.StartButtons(new StepSettings(new JsonObject { ["start_buttons"] = new JsonArray("Starten", "Los") }))), "a setup's words in their place");
 	}
@@ -17112,6 +17141,13 @@ public static partial class Program
 			var offered = ToolRunner.App.SettingsPanel.OfferedKeys(step);
 			var hidden = read.Where(k => !offered.Contains(k) && !basics.Contains(k)).Order(StringComparer.Ordinal).ToList();
 			Check(hidden.Count == 0, $"{step} reads {hidden.Count} setting(s) its page never offers: {string.Join(", ", hidden)}");
+		}
+		// ... and none is offered that nothing reads (outside the step's class: what its game starts, its launcher and the run read for it)
+		var elsewhere = Directory.GetFiles(SourceDir(), "*.cs").Append(Path.Combine(steps, "StepBase.cs")).SelectMany(p => KeysIn(File.ReadAllText(p))).Append("deadline_min").ToHashSet(StringComparer.Ordinal);
+		foreach (var (name, step) in stepOf) {
+			var read = keysOf[name].Concat(baseOf.TryGetValue(name, out var parent) ? keysOf.GetValueOrDefault(parent, []) : []).Concat(elsewhere).ToHashSet(StringComparer.Ordinal);
+			var idle = ToolRunner.App.SettingsPanel.OfferedKeys(step).Where(k => !read.Contains(k) && k != "replaces" && k != ToolRunner.Steps.XLodGenStep.IntoModSetting).Order(StringComparer.Ordinal).ToList();
+			Check(idle.Count == 0, $"{step}'s page offers {idle.Count} setting(s) nothing reads: {string.Join(", ", idle)}");
 		}
 		// What the game steps share: a game start that loads a save (InGame). Each save step is held to what IT reads - the
 		// InGame functions its own class calls, and the ones those call - on its own page: a setting both read is on both pages

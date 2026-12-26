@@ -199,6 +199,7 @@ public static class Preflight
 			(string? Exe, string Version)? yours = null;
 			try {
 				outList.AddRange(step.Check(c, s));
+				outList.AddRange(StepKit.CheckModsExist(c, key, s));
 				yours = ToolInfo.Yours(a_mo2, s);
 				// a note, never a stop
 				if (ToolProof.Newer(key, yours.Value.Version) is { } newer) {

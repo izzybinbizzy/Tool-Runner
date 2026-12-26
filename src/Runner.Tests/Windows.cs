@@ -295,7 +295,7 @@ public static partial class Program
 
 	// It reads what it is from "stand-in.txt" beside it: "mo2 mode" or "no mode", "busy" (inside Mod Organizer it does not answer for most of a minute), "asks" (its question at the first start inside
 	// Mod Organizer), "no game" (it finds none by itself, and blocks its groups while its settings name no data folder or it minds
-	// missing plugins, as 0.37.1 does), and "group <name>" for each group. "overwrite <folder>": where a plugin it makes lands
+	// missing plugins, as 0.37.1 does), "builds on" (its patchers are never built), and "group <name>" for each group. "overwrite <folder>": where a plugin it makes lands
 	static int FakeSynthesis()
 	{
 		// (a console of its own, titled with this program's path, is no window of Synthesis's)
@@ -377,7 +377,9 @@ public static partial class Program
 					all.IsEnabled = true;
 					status.Text = "Building complete.  Open in MO2 to run";
 				};
-				built.Start();
+				if (!what.Contains("builds on")) {
+					built.Start();
+				}
 			}
 			if (blocked != null) {
 				Directory.CreateDirectory(Path.Combine(here, "logs"));
@@ -844,9 +846,9 @@ public static partial class Program
 			File.Delete(Path.Combine(stage.Folder, "starts.txt"));
 			f.Mod("Synthesis Output", ("Old Group.esp", false, []));
 			Ticked(f, "Synthesis Output");
-			f.WriteSetup(("synthesis", new JsonObject { ["executable"] = "Synthesis", ["output_mod"] = "Synthesis Output", ["build_min"] = 3 }));
+			f.WriteSetup(("synthesis", new JsonObject { ["executable"] = "Synthesis", ["output_mod"] = "Synthesis Output", ["build_min"] = a_what.Contains("builds on") ? 1 : 3 }));
 			var failed = stage.Run(f, new SynthesisStep());
-			if (failed?.Contains("did not finish building", StringComparison.Ordinal) == true) {
+			if (failed?.Contains("did not finish building", StringComparison.Ordinal) == true && !a_what.Contains("builds on")) {
 				Console.WriteLine(LastStepLog(f));
 			}
 			var made = string.Join(",", Directory.GetFiles(Path.Combine(f.Mods, "Synthesis Output"), "*.esp").Select(Path.GetFileName).Order(StringComparer.Ordinal));
@@ -891,6 +893,9 @@ public static partial class Program
 		var asks = Step("mo2 mode", "asks", "group First");
 		Check(asks.Failed != null && RunnerErrors.Find(asks.Failed)?.Code == "TR-336", "its question at the first start is told as what it is: " + asks.Failed);
 		Equal("Old Group.esp", asks.Made, "and the old output is still there");
+		var long_ = Step("mo2 mode", "builds on", "group First");
+		Check(long_.Failed?.Contains("did not finish building within 1 minutes", StringComparison.Ordinal) == true && RunnerErrors.Find(long_.Failed)?.Code == "TR-408", "its patchers are waited for as long as the setting says: " + long_.Failed);
+		Check(long_.Starts == "outside" && long_.Made == "Old Group.esp", $"never run then, and the old output is still there: {long_.Starts}, {long_.Made}");
 	}
 
 	// asked before the run: its settings say whether its question has been answered

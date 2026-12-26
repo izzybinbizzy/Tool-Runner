@@ -66,7 +66,9 @@ public sealed class GrassStep : IStep
 		} else {
 			foreach (var i in InGame.CheckLauncher(a_c, Key, a_s)) yield return i;
 			if (GameBuildsNone(a_c.Profile) is { } none) yield return new Issue(Key, true, none);
-			if (WouldDelete(a_c.Mo2, a_c.States, Duplicates.Off(a_c.Setup, a_c.States).Append(a_s.OutputMod ?? "")) is { } others) yield return new Issue(Key, true, others);
+			if (WouldDelete(a_c.Mo2, a_c.States, Duplicates.Off(a_c.Setup, a_c.States).Append(a_s.OutputMod ?? "").Concat(a_s.List("disable_during")), a_s.List("enable_during")) is { } others) {
+				yield return new Issue(Key, true, others);
+			}
 		}
 		foreach (var note in NgioNotes(a_c.Profile, a_c.Setup.OnSteps.Any(s => s.Key == "dyndolod"))) {
 			yield return new Issue(Key, false, note);
@@ -100,7 +102,8 @@ public sealed class GrassStep : IStep
 
 	// As it begins a new cache in the game, No Grass In Objects deletes every cache file it sees in the game's Grass folder (its GidFileCache.cpp):
 	// through Mod Organizer that is out of whichever ticked mod holds it, for good. Null: none is there but what this run puts away
-	public static string? WouldDelete(Mo2Instance a_mo2, IReadOnlyDictionary<string, char> a_states, IEnumerable<string> a_off)
+	// (a_on: the mods switched on for the step, which stay on whatever else says off, as the step's switch has it)
+	public static string? WouldDelete(Mo2Instance a_mo2, IReadOnlyDictionary<string, char> a_states, IEnumerable<string> a_off, IReadOnlyList<string> a_on)
 	{
 		static bool Holds(string a_dir)
 		{
@@ -112,7 +115,7 @@ public sealed class GrassStep : IStep
 			}
 		}
 		var off = a_off.ToHashSet(StringComparer.OrdinalIgnoreCase);
-		var holding = a_states.Where(s => s.Value == '+' && !off.Contains(s.Key) && Holds(a_mo2.ModDir(s.Key))).Select(s => $"the mod \"{s.Key}\"").ToList();
+		var holding = a_states.Where(s => (a_on.Contains(s.Key, StringComparer.OrdinalIgnoreCase) || s.Value == '+' && !off.Contains(s.Key)) && Holds(a_mo2.ModDir(s.Key))).Select(s => $"the mod \"{s.Key}\"").ToList();
 		if (Holds(Path.Combine(a_mo2.GameDir, "Data"))) {
 			holding.Add("the game's Data folder");
 		}
@@ -356,7 +359,7 @@ public sealed class GrassStep : IStep
 		}
 		Files.WriteAtomic(cmd, WrapperText(exe, args, outFile), new System.Text.UTF8Encoding(false));
 		var image = Path.GetFileName(exe);
-		using (new Toggle(a_ctx, [], [mod], "the grass cache", a_ctx.Cancel)) {
+		using (new Toggle(a_ctx, a_s.List("enable_during"), [mod, .. a_s.List("disable_during")], "the grass cache", a_ctx.Cancel)) {
 			var sw = AwakeClock.Begin();
 			try {
 				var start = Quiet.For(cmd, a_ctx.Mo2);
@@ -402,20 +405,22 @@ public sealed class GrassStep : IStep
 		var off = a_ctx.Profile.Dependents([mod]).Keys.Concat(a_s.List("disable_during")).Append(mod).ToList();
 		var flag = Path.Combine(a_ctx.Mo2.GameDir, "PrecacheGrass.txt");
 		// (asked again: a mod can be ticked after the check)
-		if ((GameBuildsNone(a_ctx.Profile) ?? WouldDelete(a_ctx.Mo2, a_ctx.Profile.States(), off)) is { } refused) {
+		if ((GameBuildsNone(a_ctx.Profile) ?? WouldDelete(a_ctx.Mo2, a_ctx.Profile.States(), off, a_s.List("enable_during"))) is { } refused) {
 			throw new StepFailedException(refused);
 		}
 		var ow = OverwriteGrass(a_ctx);
 		if (Directory.Exists(ow) && Directory.EnumerateFileSystemEntries(ow).Any()) {
 			StepKit.ParkDir(a_ctx, ow, "overwrite grass (before)", Key);
 		}
-		using (new Toggle(a_ctx, [], off, "the grass cache", a_ctx.Cancel)) {
+		using (new Toggle(a_ctx, a_s.List("enable_during"), off, "the grass cache", a_ctx.Cancel)) {
 			// the flag in the game folder is in the run record first: a crash leaves no game that precaches at every start
 			StepKit.KeepFile(a_ctx, flag);
 			File.WriteAllText(flag, "");
 			var launches = 0;
 			var idle = 0;
 			var offers = 0;
+			// (this start's game stood still and was ended here: no crash)
+			var stuck = false;
 			var whole = AwakeClock.Begin();
 			try {
 				while (File.Exists(flag)) {
@@ -432,6 +437,7 @@ public sealed class GrassStep : IStep
 					using var g = Mo2Control.Open(a_ctx.Control.LaunchGame(InGame.Launcher(a_s), InGame.FreshGamePid(), a_ctx.Cancel), "the game");
 					var lastN = -1;
 					var still = AwakeClock.Begin();
+					stuck = false;
 					while (!g.HasExited) {
 						a_ctx.Cancel.ThrowIfCancellationRequested();
 						var n = Files.CountFiles(ow);
@@ -445,6 +451,7 @@ public sealed class GrassStep : IStep
 						}
 						if (File.Exists(flag) && still.Elapsed > TimeSpan.FromMinutes(Math.Max(1, a_s.Int("stuck_min", 20)))) {
 							a_ctx.Log.Detail($"no new grass file for {still.Elapsed.TotalMinutes:0} minutes - the game is stuck, starting it again");
+							stuck = true;
 							Procs.End(g);
 							break;
 						}
@@ -465,13 +472,13 @@ public sealed class GrassStep : IStep
 						continue;
 					}
 					if (File.Exists(flag)) {
-						if (launches == 1 && sw.Elapsed < TimeSpan.FromMinutes(a_s.Int("first_start_min", 5))) {
+						if (!stuck && launches == 1 && sw.Elapsed < TimeSpan.FromMinutes(a_s.Int("first_start_min", 5))) {
 							throw new StepFailedException($"the first start crashed after {sw.Elapsed.TotalMinutes:0.0} minutes - a broken setup, not a normal grass-cache crash" +
 								InGame.CrashNote(InGame.LogFolders(a_ctx.Setup, a_ctx.Mo2), a_ctx.Mo2.OverwriteDir, a_ctx.GameLaunched ?? a_ctx.Journal.Started));
 						}
 						idle = Files.CountFiles(ow) <= have ? idle + 1 : 0;
 						if (launches - 1 >= a_s.Int("max_restarts", 15)) {
-							throw new StepFailedException($"the game crashed {launches} times - more than is normal");
+							throw new StepFailedException($"the game was started {launches} times and the grass cache is still not whole - more starts than is normal");
 						}
 						// (none allowed means the first one that adds nothing stops the step - never a restart that added files)
 						if (idle >= Math.Max(1, a_s.Int("max_idle_restarts", 3))) {
