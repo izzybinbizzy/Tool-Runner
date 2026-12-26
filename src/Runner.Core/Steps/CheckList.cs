@@ -73,16 +73,32 @@ public static class CheckList
 		if (colored >= 3) {
 			return true;
 		}
-		// the middle of a box 13 points wide and more (it is that wide at 100 % and grows to the right and down), clear of its
-		// frame by two points and more on every side: a list that draws its boxes a point or two off is read all the same
+		// the middle of a box 11 points wide and more (it grows to the right and down with the scale), clear of its frame by two
+		// points and more on every side
+		var box = BoxAt(a_pic, Math.Max(0, a_left), a_y);
 		var (least, most) = (255 * 3, 0);
 		for (var y = Math.Max(0, a_y - 3); y <= Math.Min(a_pic.Height - 1, a_y + 3); ++y) {
-			for (var x = Math.Max(0, a_left + 5); x <= Math.Min(a_pic.Width - 1, a_left + 10); ++x) {
+			for (var x = box + 3; x <= Math.Min(a_pic.Width - 1, box + 8); ++x) {
 				var (r, g, b) = a_pic.At(x, y);
 				(least, most) = (Math.Min(least, r + g + b), Math.Max(most, r + g + b));
 			}
 		}
 		return most - least > 60 * 3;
+	}
+
+	// Where a row's box begins: at the first point that is not the row's own surface any more. Each toolkit leaves another gap before it
+	// (xLODGen's Delphi list five points, others one or none), and a box looked for at a fixed place had its frame read as a tick,
+	// so that every row counted as ticked. None within reach: the row begins inside its box
+	static int BoxAt(Picture a_pic, int a_left, int a_y)
+	{
+		static int Light((int R, int G, int B) a_c) => a_c.R + a_c.G + a_c.B;
+		var surface = Light(a_pic.At(Math.Min(a_left, a_pic.Width - 1), a_y));
+		for (var x = a_left + 1; x < Math.Min(a_pic.Width, a_left + 8); ++x) {
+			if (Math.Abs(Light(a_pic.At(x, a_y)) - surface) > 90) {
+				return x;
+			}
+		}
+		return a_left;
 	}
 
 	static Native.RECT ItemRect(nint a_list, int a_i)

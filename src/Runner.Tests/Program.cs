@@ -2465,6 +2465,24 @@ public static partial class Program
 			Check(CheckList.IsTicked(Row(White, 0x333333, White, (x, y) => Mark(x, y) ? 0x333333 : null), off, 7), "a tick drawn " + off + " off");
 			Check(!CheckList.IsTicked(Row(White, 0x333333, White), off, 7), "an empty box drawn " + off + " off");
 		}
+		// the rows of the real xLODGen (4.1.5, Windows 11, read off its list): a box of 11 five points in, its frame 160, its inside 243,
+		// filled with the accent and a white mark when it is ticked
+		static Picture RealRow(bool a_ticked)
+		{
+			var px = Enumerable.Repeat(White, 40 * 15).ToArray();
+			for (var y = 2; y < 13; ++y) {
+				for (var x = 5; x < 16; ++x) {
+					var (bx, by) = (x - 5, y - 2);
+					px[y * 40 + x] = bx is 0 or 10 || by is 0 or 10 ? 0xA0A0A0 : !a_ticked ? 0xF3F3F3 : (bx is >= 2 and <= 4 && by - bx is 3) || (bx is >= 4 and <= 8 && bx + by is 11) ? White : 0x005FB8;
+				}
+			}
+			for (var x = 18; x < 40; x += 3) {
+				px[7 * 40 + x] = Black;
+			}
+			return new Picture(40, 15, px);
+		}
+		Check(CheckList.IsTicked(RealRow(true), 0, 7), "xLODGen's own list, a ticked world");
+		Check(!CheckList.IsTicked(RealRow(false), 0, 7), "and one that is not: its box's frame is no tick");
 		// a grey accent: the same box in no color at all, on a white list and on a dark one - ticked by its fill, empty by its
 		// border alone, the check mark across the fill left uncounted
 		static Picture GreyRow(int a_back, int a_border, int a_fill, int a_mark)
@@ -16739,6 +16757,54 @@ public static partial class Program
 			Equal(3, ctx.Control.Started.Count, "each start is on record as the run's own");
 		} finally {
 			ctx.Log.Dispose();
+		}
+	}
+
+	// one that goes on past its step's limit is ended with what it started, the step says so, and what it printed until then is kept;
+	// a Stop in the middle of it ends both as well
+	static void T_ACommandLineToolPastItsLimitEndsWithWhatItStarted()
+	{
+		using var f = new FakeMo2();
+		f.WriteSetup(("landscapefixer", []));
+		var under = "under it " + Guid.NewGuid().ToString("N")[..8] + ".exe";
+		File.Copy(Path.Combine(Environment.SystemDirectory, "ping.exe"), Path.Combine(f.Root, under));
+		var file = Path.Combine(f.Root, "run.cmd");
+		File.WriteAllLines(file, ["@echo begun", $"@\"%~dp0{under}\" -n 600 127.0.0.1"]);
+		foreach (var stop in new[] { false, true }) {
+			using var cancel = new CancellationTokenSource();
+			using var over = new CancellationTokenSource();
+			var ctx = StepContext(f, "landscapefixer", a_cancel: cancel.Token);
+			var outFile = Path.Combine(f.Root, $"output {stop}.txt");
+			var limit = TimeSpan.FromSeconds(stop ? 300 : 15);
+			var seen = 0;
+			var watch = Task.Run(() => {
+				for (; !over.IsCancellationRequested; Thread.Sleep(50)) {
+					if (Procs.Pids(under).Count > 0 && Interlocked.Exchange(ref seen, 1) == 0 && stop) {
+						cancel.Cancel();
+					}
+				}
+			});
+			try {
+				void Go() => ToolRunner.Steps.Cli.Run(ctx, "landscapefixer", Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/d", "/c", file], limit, outFile);
+				var sw = Stopwatch.StartNew();
+				if (stop) {
+					Thrown<OperationCanceledException>(Go, "a Stop ends it");
+				} else {
+					var said = Thrown<StepFailedException>(Go, "its limit ends it").Message;
+					Check(said.Contains("minute limit", StringComparison.Ordinal) && said.Contains(StepCatalog.Name("landscapefixer"), StringComparison.Ordinal), "the step and its limit are named: " + said);
+					Check(sw.Elapsed >= limit, $"not before its limit: {sw.Elapsed.TotalSeconds:0.0} s");
+				}
+				Check(sw.Elapsed < TimeSpan.FromSeconds(120), $"long before it would have ended by itself: {sw.Elapsed.TotalSeconds:0.0} s");
+				Equal(1, Volatile.Read(ref seen), "(the program it started was at work)");
+				Check(ctx.Control.Started.Count > 0 && !ctx.Control.Started.Any(Procs.Alive), "the tool is gone");
+				Equal(0, Procs.Pids(under).Count, "and the program it had started");
+				Check(Files.ReadSharedText(outFile).Contains("begun", StringComparison.Ordinal), "what it printed until then is kept");
+			} finally {
+				over.Cancel();
+				watch.Wait();
+				ctx.Control.ReleaseOwned();
+				ctx.Log.Dispose();
+			}
 		}
 	}
 
