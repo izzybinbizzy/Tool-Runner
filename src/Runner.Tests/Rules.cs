@@ -2496,6 +2496,20 @@ public static partial class Program
 			c.Start(default);
 			c.ReleaseOwned();
 			Check(there && File.Exists(file) && File.ReadAllText(file) == "", "the player's own stays");
+			// where it cannot be held, nothing is started: the tools would run on another instance's lists
+			File.Delete(file);
+			Directory.CreateDirectory(file);
+			var (launched, refused) = (false, "");
+			var held = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
+				RunningProbe = () => running, LeftoverProbe = () => [], ReadyProbe = () => new(true, true, TimeSpan.Zero, null), Launch = (_, _) => { launched = true; return 1; },
+			};
+			try {
+				held.Start(default);
+			} catch (StepFailedException e) {
+				refused = e.Message;
+			}
+			Check(RunnerErrors.Find(refused)?.Code == "TR-334" && refused.Contains("Fallout 4", StringComparison.Ordinal), "told, with the instance it would open: " + refused);
+			Check(!launched, "and Mod Organizer is not started");
 		} finally {
 			Mo2Control.CurrentInstance = was;
 		}

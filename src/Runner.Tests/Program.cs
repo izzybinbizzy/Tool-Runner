@@ -17900,6 +17900,12 @@ public static partial class Program
 		}
 		Check(seen >= 120, $"the scan found the steps' failures ({seen})");
 		Check(missing.Count == 0, $"{missing.Count} failure(s) of a step with no catalog entry (RunnerErrors.cs) - " + string.Join(" || ", missing.Take(6)));
+		// ... and no entry waits for words the program does not say any more
+		var says = string.Concat(new[] { core, Path.Combine(Path.GetDirectoryName(core)!, "Runner.App") }.SelectMany(d => Directory.EnumerateFiles(d, "*.cs", SearchOption.AllDirectories))
+			.Where(p => !p.Contains(@"\obj\", StringComparison.Ordinal) && !p.Contains(@"\bin\", StringComparison.Ordinal) && Path.GetFileName(p) != "RunnerErrors.cs").Select(File.ReadAllText));
+		says = System.Text.RegularExpressions.Regex.Replace(says, @"(?<!\\)""\s*\+\s*[$@]*""", "").Replace("\\\"", "\"", StringComparison.Ordinal);
+		var unsaid = RunnerErrors.All.SelectMany(e => e.Any.Where(a => !says.Contains(a.Trim(), StringComparison.OrdinalIgnoreCase)).Select(a => $"{e.Code}: {a}")).ToList();
+		Check(unsaid.Count == 0, $"{unsaid.Count} phrase(s) of the catalog stand in no sentence of the program: " + string.Join(" || ", unsaid));
 		// the nearer entry wins: a limit before "the window did not come", an empty result before the tool's name
 		Equal("TR-408", RunnerErrors.Find("xLODGen's options did not appear within the step's 120 minute limit")?.Code, "the step's limit");
 		Equal("TR-433", RunnerErrors.Find("xLODGen's options did not appear, and the tool's log said nothing new for 15 minutes")?.Code, "a window that never came");
