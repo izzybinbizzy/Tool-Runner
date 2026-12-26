@@ -357,6 +357,10 @@ public static partial class Files
 			if (new FileInfo(a_dst).Length is var got && got < want && new FileInfo(a_src).Length >= want) {
 				throw new IOException(Reasons.Of(Reasons.NotWhole, Path.GetFileName(a_src), got, want));
 			}
+			// (Wine's copy goes without the read-only mark)
+			if (Wine.Here && File.GetAttributes(a_src) is var marks && marks.HasFlag(FileAttributes.ReadOnly)) {
+				File.SetAttributes(a_dst, marks);
+			}
 		} catch (IOException) when (!there) {
 			TryDelete(a_dst);
 			throw;

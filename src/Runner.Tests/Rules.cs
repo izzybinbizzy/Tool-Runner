@@ -785,7 +785,8 @@ public static partial class Program
 		try {
 			Mo2Control.ReadyQuiet = TimeSpan.Zero;
 			// (no rem in it: a rem takes what follows it on its line with it, the bracket and the end code too)
-			const string passes = "(for /l %a in (1,1,60000) do @if 1==2 echo x)";
+			// (Wine's command prompt is far slower at it)
+			var passes = $"(for /l %a in (1,1,{(OnWine() ? 3000 : 60000)}) do @if 1==2 echo x)";
 			// (that it gave up is what is said, never that the time a start is given was over)
 			var said = Fails(passes + " & exit 1", "-p:x \"-profile other\" -o:\"C:\\a b\"", TimeSpan.FromMinutes(3)).Message;
 			Check(said.Contains("ended with the code 1", StringComparison.Ordinal) && said.Contains("gives up over \"-profile other\"", StringComparison.Ordinal), said);

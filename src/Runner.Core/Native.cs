@@ -860,6 +860,9 @@ public static partial class Procs
 	// (0: gone, or closed to this user)
 	static long Bytes(int a_pid)
 	{
+		if (Wine.Here) {
+			return Wine.BytesOf(Image(a_pid));
+		}
 		using var h = new Microsoft.Win32.SafeHandles.SafeProcessHandle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)a_pid), true);
 		return !h.IsInvalid && GetProcessIoCounters(h.DangerousGetHandle(), out var io) ? (long)(io.ReadBytes + io.WrittenBytes) : 0;
 	}
