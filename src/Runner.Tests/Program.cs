@@ -6110,7 +6110,7 @@ public static partial class Program
 		var work = Path.Combine(Path.GetDirectoryName(Brand.WorkRoot)!, "ToolRunnerTests-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(work);
 		var wrapper = Path.Combine(work, "run.cmd");
-		File.WriteAllText(wrapper, "@ping -n 60 127.0.0.1 >nul\r\n");
+		File.WriteAllText(wrapper, "@ping -n 600 127.0.0.1 >nul\r\n");
 		var all = new List<Process>();
 		Process Add(Process a_p)
 		{
@@ -6124,16 +6124,17 @@ public static partial class Program
 				ReadyProbe = () => new(true, true, TimeSpan.FromSeconds(9), null),
 				Launch = (_, _) => {
 					byHand = Add(Started(cmd, "/c " + wrapper));
-					names = Add(Started(cmd, $"/d /c ping -n 60 127.0.0.1 >nul & rem {wrapper}"));
+					names = Add(Started(cmd, $"/d /c ping -n 600 127.0.0.1 >nul & rem {wrapper}"));
 					PingUnder(byHand);
 					PingUnder(names);
 					mo2 = Add(Started(f.Exe, $"/d /c \"{cmd} /c {wrapper}\""));
 					return mo2.Id;
 				},
 			};
+			var sw = Stopwatch.StartNew();
 			var pid = c.RunInside(cmd, "/c " + wrapper, "PING.EXE", default);
 			var tree = Procs.Tree(mo2!.Id);
-			Check(pid is { } tool && tree.Contains(tool), "the tool is the one Mod Organizer started");
+			Check(pid is { } tool && tree.Contains(tool), $"the tool is the one Mod Organizer started: {pid} after {sw.Elapsed.TotalSeconds:0} s; under it {string.Join(", ", tree.Select(p => $"{Procs.Image(p)} {p}"))}");
 			var shell = tree.First(p => p != mo2.Id && Procs.Image(p).Equals("cmd.exe", StringComparison.OrdinalIgnoreCase));
 			Equal<bool?>(true, Mo2Control.IsShellOf(byHand!.Id, "/c " + wrapper), "(the one run by hand has the very same arguments)");
 			Check(c.Started.Contains(shell), "and so is the interpreter it runs the command file with");
@@ -13926,12 +13927,14 @@ public static partial class Program
 			}
 		}
 		Equal(0, Directory.GetFiles(folder).Length, "the question taken back, nothing left behind");
-		// a Stop after the plugin took a switch: what it did is waited for and said, never thrown away
-		Task Plugin(string a_answer, int a_delayMs) => Task.Run(() => {
-			for (var i = 0; i < 400; ++i) {
+		// a Stop after the plugin took a switch: what it did is waited for and said, never thrown away (the Stop comes the moment
+		// it has taken it, however long that takes)
+		Task Plugin(string a_answer, int a_delayMs, CancellationTokenSource a_stop) => Task.Run(() => {
+			for (var i = 0; i < 1500; ++i) {
 				foreach (var ask in Directory.GetFiles(folder, "ask *.txt")) {
 					var id = Path.GetFileNameWithoutExtension(ask)["ask ".Length..];
 					File.Delete(ask);
+					a_stop.Cancel();
 					Thread.Sleep(a_delayMs);
 					if (a_answer != "") {
 						File.WriteAllText(Path.Combine(folder, $"done {id}.txt"), a_answer);
@@ -13941,16 +13944,16 @@ public static partial class Program
 				Thread.Sleep(10);
 			}
 		});
-		var late = Plugin("set 1 was 0", 600);
-		using (var stopped = new CancellationTokenSource(TimeSpan.FromMilliseconds(300))) {
+		using (var stopped = new CancellationTokenSource()) {
+			var late = Plugin("set 1 was 0", 600, stopped);
 			Check(Companion.Switch(mo2, "Test", "Mod A", true, TimeSpan.FromSeconds(20), stopped.Token, out var wasLate) && !wasLate, "the switch it made is said after the Stop");
+			late.Wait();
 		}
-		late.Wait();
-		var silent = Plugin("", 0);
-		using (var stopped = new CancellationTokenSource(TimeSpan.FromMilliseconds(300))) {
+		using (var stopped = new CancellationTokenSource()) {
+			var silent = Plugin("", 0, stopped);
 			Throws<Companion.UnansweredException>(() => Companion.Switch(mo2, "Test", "Mod A", true, TimeSpan.FromSeconds(20), stopped.Token, out _), "taken and never answered: unknown, and said so");
+			silent.Wait();
 		}
-		silent.Wait();
 		Equal(0, Directory.GetFiles(folder).Length, "and nothing left behind");
 		var entry = Mo2MenuEntry.Text(@"D:\Tools\Tool Runner.exe");
 		Check(entry.Contains("self._mine(base, profile)", StringComparison.Ordinal), "the plugin answers only for its own instance and profile");
