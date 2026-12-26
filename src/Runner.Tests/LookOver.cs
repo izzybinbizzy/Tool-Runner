@@ -92,6 +92,10 @@ public static partial class Program
 		shown.SetApartmentState(ApartmentState.STA);
 		shown.Start();
 		shown.Join();
+		// (WPF's own way round the window is not there any more: nothing was looked at, which is no pass)
+		if (windows > 0 && tabs == 0) {
+			Say("unreached the way of the Tab key could not be asked of WPF", "every window");
+		}
 		foreach (var (what, (times, first)) in found) {
 			Console.WriteLine($"{what}  [{times} x, first in: {first}]");
 		}
