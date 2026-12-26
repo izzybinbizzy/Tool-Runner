@@ -318,12 +318,17 @@ public static class RunWindows
 		// a box that stays open is read again only this often: its words do not change, and each read makes new elements
 		static readonly TimeSpan ReadAgain = TimeSpan.FromSeconds(30);
 
+		// ... but one without a button at each look while it is new: Windows may still be drawing it
+		static readonly TimeSpan StillDrawn = TimeSpan.FromSeconds(10);
+		readonly Dictionary<nint, DateTime> _met = [];
+
 		public List<BoxWatch.Open> Boxes(IReadOnlyDictionary<int, (bool Game, string Image)> a_family)
 		{
 			var found = new List<BoxWatch.Open>();
 			if (a_family.Count == 0) {
 				_qtIsBox.Clear();
 				_read.Clear();
+				_met.Clear();
 				return found;
 			}
 			var windows = Native.TopWindowsOf(a_family.Keys.ToHashSet());
@@ -332,6 +337,9 @@ public static class RunWindows
 			}
 			foreach (var closed in _read.Keys.Except(windows).ToList()) {
 				_read.Remove(closed);
+			}
+			foreach (var closed in _met.Keys.Except(windows).ToList()) {
+				_met.Remove(closed);
 			}
 			foreach (var h in windows) {
 				if (_read.TryGetValue(h, out var last) && DateTime.UtcNow - last.At < ReadAgain) {
@@ -360,8 +368,8 @@ public static class RunWindows
 							Uia.Press(buttons[at]);
 						}
 					});
-				// (one that is still being drawn has no button yet: it is read again at the next look)
-				if (names.Count > 0) {
+				_met.TryAdd(h, DateTime.UtcNow);
+				if (names.Count > 0 || DateTime.UtcNow - _met[h] >= StillDrawn) {
 					_read[h] = (DateTime.UtcNow, open);
 				}
 				found.Add(open);

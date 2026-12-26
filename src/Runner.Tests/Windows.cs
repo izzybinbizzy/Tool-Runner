@@ -52,6 +52,18 @@ public static partial class Program
 			case "own words":
 				// TexGen's last question: buttons of its own under the ids of Yes, No and Cancel
 				return OwnWords("TexGen completed successfully.", "TexGen", "Check log", "Restart", "Zip and Exit");
+			case "late button": {
+				// Windows' box as it stands for a moment while it is made: there, and its button not yet
+				const uint Child = 0x40000000, Shown = 0x10000000, Popup = 0x80000000;
+				var box = CreateWindowExW(0, "#32770", "Some Tool", Popup | Shown, 60, 60, 260, 120, 0, 0, 0, 0);
+				using var t = new System.Windows.Forms.Timer { Interval = 2000, Enabled = true };
+				t.Tick += (_, _) => {
+					t.Stop();
+					CreateWindowExW(0, "BUTTON", "OK", Child | Shown, 80, 40, 80, 26, box, 1, 0, 0);
+				};
+				System.Windows.Forms.Application.Run();
+				return 0;
+			}
 			case "ticks" or "late ticks" or "nothing yet" or "nothing ever": {
 				// every third row ticked at first; what is ticked at its end goes to its output
 				System.Windows.Forms.Application.EnableVisualStyles();
@@ -234,6 +246,21 @@ public static partial class Program
 			Check(Uia.Button(three.Element, "No") == null && Uia.Button(three.Element, "Cancel", "OK", "Yes") == null, "and none of them is taken for Windows' button");
 			Check(Uia.Button(three.Element, "Zip and Exit") is { } exit && Uia.Press(exit), "the one asked for is pressed");
 			Equal(2, EndOf(own), "by its own words");
+		}
+	}
+
+	// one met while Windows still draws it is read again at the next look, not half a minute later
+	static void T_ABoxStillBeingDrawnIsReadAgain()
+	{
+		using var p = ShowWindow("late button");
+		try {
+			var reader = new RunWindows.Reader();
+			var family = new Dictionary<int, (bool, string)> { [p.Id] = (false, "Some Tool.exe") };
+			string Seen() => reader.Boxes(family) is [var one] ? "a box with " + string.Join(",", one.Box.Buttons) : "";
+			Equal("a box with ", Soon(() => Seen() is { Length: > 0 } s ? s : null, "the box"), "there, without its button");
+			Soon(() => Seen() == "a box with OK" ? "" : null, "its button", 12);
+		} finally {
+			p.Kill();
 		}
 	}
 
