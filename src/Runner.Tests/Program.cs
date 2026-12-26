@@ -62,6 +62,9 @@ public static partial class Program
 		if (a_args.Length > 2 && a_args[0] == "-liveinstalled") {
 			return Live(a_args[1], a_args[2], a_installed: true);
 		}
+		if (a_args.Length > 2 && a_args[0] == "-livecommands") {
+			return Live(a_args[1], a_args[2], a_commands: true);
+		}
 		if (a_args.Length > 2 && a_args[0] == "-livebig") {
 			return Live(a_args[1], a_args[2], a_big: 3500);
 		}
@@ -223,6 +226,35 @@ public static partial class Program
 		return s_fail == 0 ? 0 : 1;
 	}
 
+	// what a test that hangs left behind: the work of Linux's it still waits for, and the last lines of the newest log it wrote
+	static string WhereItWaits()
+	{
+		var said = new List<string> { "      the last thing it found right: " + s_held };
+		using (var writes = new Mutex(false, @"Local\" + Brand.Name + " data writes")) {
+			try {
+				if (writes.WaitOne(0)) {
+					writes.ReleaseMutex();
+				} else {
+					said.Add("      somebody holds the turn to write into the data folder");
+				}
+			} catch (AbandonedMutexException) {
+				writes.ReleaseMutex();
+			}
+		}
+		try {
+			foreach (var f in Directory.GetFiles(Path.GetTempPath(), "tool runner sh *")) {
+				said.Add($"      {Path.GetExtension(f) switch { "" => "a shell's answer", var e => e }}, {(DateTime.UtcNow - File.GetLastWriteTimeUtc(f)).TotalMinutes:0} min old: {Files.ReadSharedText(f).Trim()}");
+			}
+			if (new DirectoryInfo(Path.Combine(Path.GetTempPath(), "Tool Runner tests")) is { Exists: true } all &&
+			    all.EnumerateFiles("*.txt", SearchOption.AllDirectories).Where(f => f.Name is "log.txt" or "steps.txt").MaxBy(f => f.LastWriteTimeUtc) is { } log) {
+				said.Add($"      {log.Name}, {(DateTime.UtcNow - log.LastWriteTimeUtc).TotalMinutes:0} min old: {string.Join(" | ", Files.ReadSharedText(log.FullName).TrimEnd().Split('\n').TakeLast(4).Select(l => l.Trim()))}");
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			said.Add("      (what it left could not be read: " + e.Message + ")");
+		}
+		return string.Join("\n", said);
+	}
+
 	static void RunAll(string filter, (int Of, int Mine) a_part)
 	{
 		var tests = typeof(Program).GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
@@ -231,10 +263,14 @@ public static partial class Program
 			var sw = Stopwatch.StartNew();
 			// every test begins with the program's own steps: a stand-in an earlier test put in is never this one's
 			StepRegistry.PutBackOwn();
+			s_held = "nothing yet";
 			// (one that never comes back says which it is and what of its own still runs, and ends the tests there: it sat for hours without a word)
 			using var hangs = new Timer(_ => {
-				Console.WriteLine($"HANGS  {t.Name[2..]}, after {sw.Elapsed.TotalMinutes:0} minutes; under it: " +
-					string.Join(", ", Procs.Tree(Environment.ProcessId).Where(p => p != Environment.ProcessId).Select(p => $"{Procs.Image(p)} ({p})")));
+				var under = Procs.Tree(Environment.ProcessId).Where(p => p != Environment.ProcessId).ToList();
+				Console.WriteLine($"HANGS  {t.Name[2..]}, after {sw.Elapsed.TotalMinutes:0} minutes; under it: " + string.Join(", ", under.Select(p => $"{Procs.Image(p)} ({p})")));
+				Console.WriteLine(WhereItWaits());
+				// (a stand-in left open would be taken for the real tool by the next tests)
+				under.ForEach(Procs.KillTree);
 				Console.WriteLine($"=== {t.Name[2..]} HANGS, {s_fail} failed, {s_pass} passed ===");
 				Environment.Exit(1);
 			}, null, TimeSpan.FromMinutes(12), Timeout.InfiniteTimeSpan);
@@ -281,11 +317,15 @@ public static partial class Program
 		}
 	}
 
+	// what the test on now last found right (one that hangs says so)
+	static volatile string s_held = "";
+
 	static void Check(bool a_ok, string a_what)
 	{
 		if (!a_ok) {
 			throw new InvalidOperationException(a_what);
 		}
+		s_held = a_what;
 	}
 
 	static void Equal<T>(T a_expected, T a_actual, string a_what)
@@ -293,6 +333,7 @@ public static partial class Program
 		if (!EqualityComparer<T>.Default.Equals(a_expected, a_actual)) {
 			throw new InvalidOperationException($"{a_what}: expected <{a_expected}>, got <{a_actual}>");
 		}
+		s_held = a_what;
 	}
 
 	// a run that finishes; one that does not says why
@@ -8155,11 +8196,17 @@ public static partial class Program
 		}
 		var met = new Dictionary<string, int>(StringComparer.Ordinal);
 		var inside = 0;
-		for (var i = 1; i <= many; ++i) {
+		// (the moments are shares of a whole run's time; where the PC has grown quicker since that was measured, a run that was over first
+		// says how long one takes now, and the moments are gone through again)
+		for (var n = 0; n < many || inside == 0 && n < many * 4; ++n) {
+			var i = n % many + 1;
 			using var f = CutOffSetup();
 			var order = CutOffOrder(f);
 			var at = s_cutWhole * ((double)i / (many + 1));
-			var (_, cut) = CutOff(f, "run", at);
+			var (took, cut) = CutOff(f, "run", at);
+			if (!cut && took < s_cutWhole) {
+				s_cutWhole = took;
+			}
 			var j = Journal.All(Runner.RunsDir(f.Data)).FirstOrDefault();
 			inside += cut && j?.Unfinished == true ? 1 : 0;
 			var during = !cut ? "by itself, the run done" : j == null ? "before the run had a record" : !j.Unfinished ? "after the run had finished"
@@ -9951,6 +9998,13 @@ public static partial class Program
 		File.WriteAllText(ini, "[DynDOLOD]\r\nExpert=1\r\n");
 		File.WriteAllBytes(preset, Encoding.Latin1.GetBytes("[Preset]\r\nName=Forêt\r\nDoTerrainUnderside= 1 \r\nUltraTreeLOD=0\r\n"));
 		Equal("", Found(new DynDolodStep(), settings), "Expert mode and the preset there: nothing to say");
+		var unnamed = (JsonObject)settings.DeepClone();
+		unnamed.Remove("preset");
+		var none = Found(new DynDolodStep(), unnamed);
+		Check(none.StartsWith("TR-315 ", StringComparison.Ordinal) && none.Contains("no DynDOLOD preset file is set", StringComparison.Ordinal), "never an underside, and no file to say so in: " + none);
+		unnamed["no_terrain_underside"] = false;
+		Equal("", Found(new DynDolodStep(), unnamed), "nothing asked, no file needed");
+		Check(ToolRunner.App.SettingsPanel.LabelOf("preset", "dyndolod").Contains(ToolRunner.App.SettingsPanel.LabelOf("no_terrain_underside", "dyndolod"), StringComparison.Ordinal), "its label says what the file is for");
 		var logs = Path.Combine(root, "Logs");
 		Directory.CreateDirectory(logs);
 		File.WriteAllText(Path.Combine(logs, "DynDOLOD_SSE_log.txt"), "an older version's");
@@ -13809,7 +13863,14 @@ public static partial class Program
 			// reads - and then what it kept is still there, with what was set since
 			File.WriteAllText(kept, """{ "test.width": 640, "test.font": "Cinzel" }""");
 			ToolRunner.App.UiState.FileForTests = kept;
-			using (File.Open(kept, FileMode.Open, FileAccess.Read, FileShare.None)) {
+			// (the write the last change asked for may be looking at it this moment)
+			using (Soon(() => {
+				try {
+					return File.Open(kept, FileMode.Open, FileAccess.Read, FileShare.None);
+				} catch (IOException) {
+					return null;
+				}
+			}, "the file is free")) {
 				Equal(null, ToolRunner.App.UiState.Number("test.width"), "a file that is held gives nothing");
 				ToolRunner.App.UiState.Set("test.width", 900);
 				ToolRunner.App.UiState.Save();
@@ -14949,6 +15010,26 @@ public static partial class Program
 		Check(File.ReadAllText(f.SetupFile).Contains("checkUpdates", StringComparison.Ordinal) && File.ReadAllText(f.SetupFile).Contains("nexus_id", StringComparison.Ordinal), "the file holds both old keys");
 		var again = Setup.Load(f.SetupFile);
 		Check(again.EnabledSteps.Any(s => s.Key == "pandora"), "an old setup with both keys still loads, its step on");
+
+		// a mod named to be on or off during a step, and not in the profile: told by the check at every step that has the setting,
+		// each once - but no output of the setup, which may not be built yet
+		foreach (var key in new[] { "landscapefixer", "texgen", "pandora", "grass" }) {
+			var lists = f.WriteSetup((key, new JsonObject { ["output_mod"] = "Output B", ["enable_during"] = new JsonArray("A Mod That Is Gone", "Base Mod", "LOD Output"),
+				["disable_during"] = new JsonArray("a mod that is gone", "Output B", "Another That Is Gone") }));
+			lists.Root["lodOutputs"] = new JsonArray("LOD Output");
+			lists.Save();
+			Equal("\"A Mod That Is Gone\" is not in this profile's mod list (skipped)|\"Another That Is Gone\" is not in this profile's mod list (skipped)",
+				string.Join("|", Preflight.Run(Setup.Load(f.SetupFile), mo2, [key]).Where(i => !i.Blocking && i.Step == key && i.Text.Contains("mod list", StringComparison.Ordinal)).Select(i => i.Text)), key);
+		}
+
+		// the cache of a shader mod that is switched off is built only when asked for: only then does the check look at what starts the game
+		foreach (var asked in new[] { false, true }) {
+			var shaders = new JsonObject { ["caches"] = new JsonArray(new JsonObject { ["shader_mod"] = "Off Shaders", ["output_mod"] = "Off Cache" }), ["launch_executable"] = "No Such Entry", ["build_for_off"] = asked };
+			f.WriteSetup(("shaders", shaders));
+			var states = new Dictionary<string, char>(StringComparer.OrdinalIgnoreCase) { ["Off Shaders"] = '-' };
+			var said = new ShaderStep().Check(new CheckContext { Setup = Setup.Load(f.SetupFile), Mo2 = mo2, Profile = ProfileOf(f), States = states }, new StepSettings(shaders)).ToList();
+			Check(asked == said.Any(i => i.Text.Contains("No Such Entry", StringComparison.Ordinal)), $"asked for: {asked}: " + string.Join(" | ", said.Select(i => i.Text)));
+		}
 
 		Equal("Start|OK", string.Join("|", ToolRunner.Steps.DynDolodFamily.StartButtons(new StepSettings([]))), "the usual words");
 		Equal("Starten|Los|OK", string.Join("|", ToolRunner.Steps.DynDolodFamily.StartButtons(new StepSettings(new JsonObject { ["start_buttons"] = new JsonArray("Starten", "Los") }))), "a setup's words in their place");
@@ -18546,6 +18627,13 @@ public static partial class Program
 			var hidden = read.Where(k => !offered.Contains(k) && !basics.Contains(k)).Order(StringComparer.Ordinal).ToList();
 			Check(hidden.Count == 0, $"{step} reads {hidden.Count} setting(s) its page never offers: {string.Join(", ", hidden)}");
 		}
+		// ... and none is offered that nothing reads (outside the step's class: what its game starts, its launcher and the run read for it)
+		var elsewhere = Directory.GetFiles(SourceDir(), "*.cs").Append(Path.Combine(steps, "StepBase.cs")).SelectMany(p => KeysIn(File.ReadAllText(p))).Append("deadline_min").ToHashSet(StringComparer.Ordinal);
+		foreach (var (name, step) in stepOf) {
+			var read = keysOf[name].Concat(baseOf.TryGetValue(name, out var parent) ? keysOf.GetValueOrDefault(parent, []) : []).Concat(elsewhere).ToHashSet(StringComparer.Ordinal);
+			var idle = ToolRunner.App.SettingsPanel.OfferedKeys(step).Where(k => !read.Contains(k) && k != "replaces" && k != ToolRunner.Steps.XLodGenStep.IntoModSetting).Order(StringComparer.Ordinal).ToList();
+			Check(idle.Count == 0, $"{step}'s page offers {idle.Count} setting(s) nothing reads: {string.Join(", ", idle)}");
+		}
 		// What the game steps share: a game start that loads a save (InGame). Each save step is held to what IT reads - the
 		// InGame functions its own class calls, and the ones those call - on its own page: a setting both read is on both pages
 		var inGameText = File.ReadAllText(Path.Combine(SourceDir(), "InGame.cs"));
@@ -20100,6 +20188,7 @@ public static partial class Program
 		Check(changes["watchedSince"]!.ToString() == "2026-01-02T03:04:05" && changes["newChanges"]!.GetValue<int>() == 2 && changes["changes"]![0]!["profiles"]![0]!.ToString() == "Test", "changes");
 		var refused = Reports.Outcome(new RunOutcome(RunState.Failed, "not started: the game is running (SkyrimSE.exe) - close it first", null), null);
 		Check(!refused["started"]!.GetValue<bool>() && refused["code"]!.ToString() == "TR-203" && refused["run"] == null, "a start that was refused");
+		Equal("retry", Reports.Outcome(new RunOutcome(RunState.Failed, "no", null), null, "retry")["command"]!.ToString(), "a retry answers as one");
 		var ended = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 		var outcome = JsonNode.Parse(Reports.Text(Reports.Outcome(ended, Journal.Load(ended.Folder!))))!;
 		Has(outcome, "state", "started", "verdict", "run", "summary");

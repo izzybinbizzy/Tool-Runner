@@ -9,14 +9,16 @@ namespace ToolRunner;
 // can be read after it has ended
 public sealed class Glimpses : IDisposable
 {
-	// Held: null when it was gone again already, or is not this user's to hold
+	// Held: null when it was gone again already, or is not this user's to hold. Image: "" for one that was gone before it had a name
 	public sealed record Seen(int Pid, int Parent, string Image, Process? Held);
 
 	// (close together while the program is due, then wider: Mod Organizer can take minutes over a request)
 	static readonly TimeSpan Often = TimeSpan.FromMilliseconds(10), Later = TimeSpan.FromMilliseconds(30), Due = TimeSpan.FromSeconds(30);
 
 	readonly ConcurrentQueue<Seen> _seen = new();
-	readonly HashSet<int> _known;
+	readonly HashSet<int> _known = [], _there = [];
+	// those listed without a name so far, each with what started it (under Wine one that has only just been started is)
+	readonly Dictionary<int, int> _unnamed = [];
 	readonly string _image;
 	readonly ManualResetEventSlim _over = new();
 	readonly Thread _eye;
@@ -25,12 +27,13 @@ public sealed class Glimpses : IDisposable
 
 	// a_image: the program's file; a_parents: what one of these starts is told too, whatever its name (from before the request on:
 	// a copy of Mod Organizer that gives up is over within the moment it takes to look whom the request went to). What runs
-	// already is nothing new
+	// already is nothing new, whatever it is under: Windows leaves a program the number of what started it when that one is long
+	// gone, and a new process can get that number
 	public Glimpses(string a_image, IEnumerable<int> a_parents)
 	{
 		_image = a_image;
 		_parents = a_parents.ToHashSet();
-		_known = [.. Procs.OfOrUnder(_image, _parents).Select(p => p.Pid)];
+		List(_image, _parents, _known);
 		_eye = new Thread(Look) { IsBackground = true, Name = "glimpses", Priority = ThreadPriority.AboveNormal };
 		_eye.Start();
 	}
@@ -47,13 +50,33 @@ public sealed class Glimpses : IDisposable
 	{
 		using var fine = new Native.FineClock();
 		do {
-			foreach (var (id, parent, image) in Procs.OfOrUnder(_image, _parents)) {
-				if (_known.Add(id)) {
-					_seen.Enqueue(new(id, parent, image, Hold(id)));
+			_there.Clear();
+			var found = List(_image, _parents, _there);
+			// (no list at all: nothing is known to be gone)
+			if (_there.Count > 0) {
+				_known.IntersectWith(_there);
+				foreach (var (id, parent) in _unnamed.Where(u => !_there.Contains(u.Key)).ToList()) {
+					_unnamed.Remove(id);
+					_seen.Enqueue(new(id, parent, "", null));
 				}
+			}
+			foreach (var (id, parent, image) in found) {
+				if (_known.Contains(id)) {
+					continue;
+				}
+				if (image == "") {
+					_unnamed.TryAdd(id, parent);
+					continue;
+				}
+				_unnamed.Remove(id);
+				_known.Add(id);
+				_seen.Enqueue(new(id, parent, image, Hold(id)));
 			}
 		} while (!_over.Wait(_since.Elapsed < Due ? Often : Later));
 	}
+
+	// the programs of a name and those under some others, every process of the look put into the set (a test's own list, where one is given)
+	public static Func<string, IReadOnlySet<int>, HashSet<int>, List<(int Pid, int Parent, string Image)>> List { get; set; } = Procs.OfOrUnder;
 
 	// (a test's own: one that is gone before it can be held cannot be made to come at will)
 	public static Func<int, Process?> Hold { get; set; } = HoldOpen;

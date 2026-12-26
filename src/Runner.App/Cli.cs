@@ -319,7 +319,7 @@ public static class Cli
 		if (!Json(a_args)) {
 			Console.WriteLine($"starting again from {StepCatalog.Name(req.From!)}");
 		}
-		return RunOne(req, Json(a_args));
+		return RunOne(req, Json(a_args), "retry");
 	}
 
 	// the run's record as it stands on disk at its end (null: a refused start made none, or it no longer reads)
@@ -332,14 +332,14 @@ public static class Cli
 		}
 	}
 
-	static int RunOne(RunRequest a_req, bool a_json = false)
+	static int RunOne(RunRequest a_req, bool a_json = false, string a_command = "run")
 	{
 		Speak(a_req.SetupFile);
 		// the run's log on the command line while it goes; a script that asked for JSON gets its one object and nothing else
 		var outcome = Runner.Run(a_json ? a_req : a_req with { Echo = Console.WriteLine });
 		var ended = Ended(outcome);
 		if (a_json) {
-			Console.WriteLine(Reports.Text(Reports.Outcome(outcome, ended)));
+			Console.WriteLine(Reports.Text(Reports.Outcome(outcome, ended, a_command)));
 		} else if (ended != null) {
 			// the verdict, then what the run did in a few lines
 			Console.WriteLine(outcome.Verdict);

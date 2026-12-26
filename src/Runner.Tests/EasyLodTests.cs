@@ -27,6 +27,8 @@ public static partial class Program
 		Directory.CreateDirectory(own);
 		File.AppendAllText(Path.Combine(own, "output"), "");
 		File.WriteAllText(Path.Combine(own, "told.txt"), string.Join("|", a_args));
+		// (how the mod list stood while it ran)
+		File.Copy(Path.Combine(After("--profile-dir"), "modlist.txt"), Path.Combine(own, "seen.txt"), true);
 		if (After("--sleep") is { Length: > 0 } ms) {
 			File.WriteAllText(Path.Combine(outDir, "half made.bto"), "half");
 			Thread.Sleep(int.Parse(ms, System.Globalization.CultureInfo.InvariantCulture));
@@ -137,7 +139,9 @@ public static partial class Program
 		var outDir = Path.Combine(f.Mods, mod);
 		f.Mod(mod);
 		File.WriteAllText(Path.Combine(f.ProfileDir, "settings.ini"), "[General]\r\nLocalSettings=true\r\n");
-		JsonObject Settings(params string[] a_extra) => new() { ["exe"] = standIn, ["output_mod"] = mod, ["min_files"] = 3, ["replaces"] = new JsonArray("Replaced"),
+		f.Mod("Off Mod");
+		File.WriteAllText(Path.Combine(f.ProfileDir, "modlist.txt"), f.Text("modlist.txt").Replace("-Other_separator", "-Off Mod\r\n-Other_separator", StringComparison.Ordinal));
+		JsonObject Settings(params string[] a_extra) => new() { ["exe"] = standIn, ["output_mod"] = mod, ["min_files"] = 3, ["replaces"] = new JsonArray("Replaced"), ["enable_during"] = new JsonArray("Off Mod"), ["disable_during"] = new JsonArray("Base Mod"),
 			["extra_args"] = new JsonArray([.. a_extra.Select(a => (JsonNode)JsonValue.Create(a)!)]) };
 		f.WriteSetup(("easylod", Settings()));
 		RunContext Ran(params string[] a_extra)
@@ -153,7 +157,11 @@ public static partial class Program
 		}
 		string Chunk(string a_in, string a_world) => Path.Combine(a_in, "meshes", "terrain", a_world, a_world + ".4.0.0.bto");
 
+		var listed = File.ReadAllBytes(Path.Combine(f.ProfileDir, "modlist.txt"));
 		var first = Ran();
+		Check(listed.SequenceEqual(File.ReadAllBytes(Path.Combine(f.ProfileDir, "modlist.txt"))), "the mod list is as it was, to the letter");
+		var seen = File.ReadAllLines(Path.Combine(outDir, "lodlite", "seen.txt"));
+		Check(seen.Contains("+Off Mod") && seen.Contains("-Base Mod") && !seen.Contains("+Base Mod"), "while it ran, the mods the step names stood on and off: " + string.Join(" | ", seen));
 		Equal(string.Join("|", "world", "--instance", f.Instance, "--profile", "Test", "--out", outDir, "--world", "all", "--mods", f.Mods, "--overwrite", f.Overwrite, "--profile-dir", f.ProfileDir,
 			"--game", f.Game, "--data", Path.Combine(f.Game, "Data"), "--skyrim-ini", Path.Combine(f.ProfileDir, "Skyrim.ini"), "--terrain-vertex-colors", "0"),
 			File.ReadAllText(Path.Combine(outDir, "lodlite", "told.txt")), "told what its own plugin tells it, the plugin's setting too");
@@ -283,7 +291,7 @@ public static partial class Program
 		f.Mod(EasyLod.UsualOutput);
 		string Failed(string a_what, params string[] a_extra)
 		{
-			var o = new JsonObject { ["exe"] = standIn, ["output_mod"] = EasyLod.UsualOutput, ["min_files"] = 3, ["extra_args"] = new JsonArray([.. a_extra.Select(a => (JsonNode)JsonValue.Create(a)!)]) };
+			var o = new JsonObject { ["exe"] = standIn, ["output_mod"] = EasyLod.UsualOutput, ["min_files"] = 3, ["deadline_min"] = 1, ["extra_args"] = new JsonArray([.. a_extra.Select(a => (JsonNode)JsonValue.Create(a)!)]) };
 			f.WriteSetup(("easylod", o));
 			var ctx = StepContext(f, "easylod");
 			try {
@@ -301,6 +309,10 @@ public static partial class Program
 		Equal(RunnerErrors.ToolsOwnWords, Explain.For("easylod", Failed("another error", "--fail", "cannot read archive Broken.bsa"))?.Code, "any other error of its own");
 		Equal("TR-450", Explain.For("easylod", Failed("no world", "--no-worlds"))?.Code, "it ends with 0 although it built nothing");
 		Equal("TR-450", Explain.For("easylod", Failed("no last line", "--no-end"))?.Code, "an end without its last line");
+		var began = Stopwatch.StartNew();
+		var late = Failed("its time limit", "--sleep", "600000");
+		Check(late.Contains("EasyLod passed its 1 minute limit", StringComparison.Ordinal) && began.Elapsed < TimeSpan.FromMinutes(3), $"ended at the step's limit, after {began.Elapsed.TotalSeconds:0} s: {late}");
+		Equal("TR-408", Explain.For("easylod", late)?.Code, "with what to do about it");
 		Check(Explain.For("easylod", "EasyLod reported an error: --out X holds other files and no lodlite output; use an empty or lodlite folder")?.Todo.Contains("name a separate mod as the output mod", StringComparison.Ordinal) == true, "a mod that is not its own");
 	}
 

@@ -147,6 +147,49 @@ public static partial class Program
 		Check(GameLetGo(), "the game is closed");
 	}
 
+	// A game that stands still while it makes the cache is ended and started again: never told as a crash of a broken setup, however soon after its
+	// start, and a start that added nothing counts as one. And how many starts are too many is the step's setting
+	static void T_AGrassCacheThatStandsStillIsStartedAgain()
+	{
+		using var stage = new ToolStage("SkyrimSE.exe");
+		using var f = new FakeMo2();
+		stage.Listed(f, "SkyrimSE", "");
+		string? Went(JsonObject a_settings, params string[] a_starts)
+		{
+			(a_settings["by"], a_settings["output_mod"], a_settings["min_files"]) = ("game", "Output A", 1);
+			f.WriteSetup(("grass", a_settings));
+			GamePlan(stage, f, a_starts);
+			var why = stage.Run(f, new GrassStep());
+			Check(!File.Exists(Path.Combine(f.Game, "PrecacheGrass.txt")) && GameLetGo(), "no flag left, and the game is closed");
+			return why;
+		}
+		var still = Went(new JsonObject { ["stuck_min"] = 1, ["first_start_min"] = 5, ["max_idle_restarts"] = 1 }, "nothing", "grass, whole");
+		Check(still?.Contains("1 restarts in a row built no new grass file", StringComparison.Ordinal) == true, "it stood still, and nothing came of it: " + still);
+		Check(LastStepLog(f).Contains("the game is stuck", StringComparison.Ordinal), "said in the log: " + LastStepLog(f));
+		Equal(5, File.ReadAllLines(Path.Combine(stage.Folder, "game.txt")).Length, "one start alone: the second was left");
+		var again = Went(new JsonObject { ["stuck_min"] = 1, ["first_start_min"] = 5, ["max_idle_restarts"] = 2 }, "nothing", "grass, whole");
+		Check(again == null, $"started again, it makes the cache: {again}\n{LastStepLog(f)}");
+		var often = Went(new JsonObject { ["first_start_min"] = 1, ["max_restarts"] = 0 }, "grass, crash later", "grass, whole");
+		Check(often?.Contains("the game was started 1 times and the grass cache is still not whole", StringComparison.Ordinal) == true, "no start more than the setting allows: " + often);
+		Equal("TR-419", RunnerErrors.Find(often!)?.Code, "with what to do about it");
+	}
+
+	// a game in which no shader mod shows a sign of life is waited for as long as the step's setting says, not longer
+	static void T_AShaderModThatSaysNothingIsTold()
+	{
+		using var stage = new ToolStage("SkyrimSE.exe");
+		using var f = new FakeMo2();
+		f.Mod("Community Shaders");
+		var list = Path.Combine(f.ProfileDir, "modlist.txt");
+		File.WriteAllText(list, File.ReadAllText(list).Replace("+Output A", "+Community Shaders\r\n+Output A", StringComparison.Ordinal));
+		f.WriteSetup(("shaders", new JsonObject { ["caches"] = new JsonArray(new JsonObject { ["shader_mod"] = "Community Shaders", ["output_mod"] = "Shader Cache" }), ["sanity_min"] = 1 }));
+		stage.Listed(f, "SkyrimSE", "");
+		GamePlan(stage, f, "nothing");
+		var why = stage.Run(f, new ShaderStep());
+		Check(why?.Contains("gave no sign of running in 1 minutes", StringComparison.Ordinal) == true, $"told after the minute the setting gives: {why}\n{LastStepLog(f)}");
+		Check(GameLetGo(), "the game is closed");
+	}
+
 	// FasterNGIO as a run starts it: a program of the command line, inside the small command file. (Handed "/c <file>" it stands in for the command
 	// processor Mod Organizer starts, and carries the file out)
 	static int FakeFasterNgio(string[] a_args)
@@ -159,6 +202,7 @@ public static partial class Program
 		var lines = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "ngio.txt"));
 		Console.WriteLine("FasterNGIO " + string.Join(" ", a_args));
 		Console.WriteLine("exit code 7 of a worker of its own");
+		File.Copy(lines[3], Path.Combine(AppContext.BaseDirectory, "seen.txt"), true);
 		for (var i = 0; i < int.Parse(lines[1], System.Globalization.CultureInfo.InvariantCulture); ++i) {
 			Directory.CreateDirectory(lines[0]);
 			File.WriteAllText(Path.Combine(lines[0], $"Tamriel.{i}.cgid"), "grass");
@@ -177,16 +221,19 @@ public static partial class Program
 		var letter = OnWine() ? "a" : "ä";
 		using var stage = new ToolStage("FasterNGIO.exe");
 		using var f = new FakeMo2();
-		f.WriteSetup(("grass", new JsonObject { ["output_mod"] = "Output A", ["fasterngio_exe"] = stage.Exe, ["fasterngio_args"] = $"--world Tamriel --note \"100% {letter}\"" }));
+		f.WriteSetup(("grass", new JsonObject { ["output_mod"] = "Output A", ["fasterngio_exe"] = stage.Exe, ["enable_during"] = new JsonArray("Off Mod"), ["disable_during"] = new JsonArray("Base Mod"), ["fasterngio_args"] = $"--world Tamriel --note \"100% {letter}\"" }));
 		stage.Listed(f, "FasterNGIO", "");
 		var grass = Path.Combine(f.Overwrite, "grass");
 		Directory.CreateDirectory(grass);
 		File.WriteAllText(Path.Combine(grass, "old.cgid"), "old");
+		// (one mod on and one off while it runs)
+		f.Mod("Off Mod");
+		File.WriteAllText(Path.Combine(f.ProfileDir, "modlist.txt"), f.Text("modlist.txt").Replace("-Other_separator", "-Off Mod\r\n-Other_separator", StringComparison.Ordinal));
 		// (no blank in its path, as ProgramData has none)
 		var work = Path.Combine(Path.GetPathRoot(AppContext.BaseDirectory)!, OnWine() ? "tmp" : "", "ToolRunnerTests-" + Guid.NewGuid().ToString("N")[..8]);
 		string? Step(int a_files, int a_exit)
 		{
-			File.WriteAllLines(Path.Combine(stage.Folder, "ngio.txt"), [grass, a_files.ToString(System.Globalization.CultureInfo.InvariantCulture), a_exit.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+			File.WriteAllLines(Path.Combine(stage.Folder, "ngio.txt"), [grass, a_files.ToString(System.Globalization.CultureInfo.InvariantCulture), a_exit.ToString(System.Globalization.CultureInfo.InvariantCulture), Path.Combine(f.ProfileDir, "modlist.txt")]);
 			Brand.WorkRootForTests = work;
 			try {
 				return stage.Run(f, new GrassStep());
@@ -200,6 +247,9 @@ public static partial class Program
 		var log = LastStepLog(f);
 		Check(why == null, $"built: {why}\n{log}");
 		Equal(120, Directory.GetFiles(made, "*.cgid").Length, "its files, and not the old one that lay in the overwrite");
+		var seen = File.ReadAllLines(Path.Combine(stage.Folder, "seen.txt"));
+		Check(seen.Contains("+Off Mod") && seen.Contains("-Base Mod") && seen.Contains("-Output A"), "while it ran, the mods the step names stood on and off: " + string.Join(" | ", seen));
+		Check(f.Text("modlist.txt").Contains("-Off Mod", StringComparison.Ordinal) && f.Text("modlist.txt").Contains("+Base Mod", StringComparison.Ordinal), "and as before after it: " + f.Text("modlist.txt"));
 		Check(log.Contains("| warning: a mesh was passed over", StringComparison.Ordinal), "its warning is in the log: " + log);
 		var printed = File.ReadAllText(Path.Combine(new DirectoryInfo(Runner.RunsDir(f.Data)).GetDirectories().OrderByDescending(d => d.CreationTimeUtc).First().FullName, "FasterNGIO output.txt"));
 		Check(printed.Contains("FasterNGIO --world Tamriel --note 100% " + letter, StringComparison.Ordinal), "a percent sign and a letter outside plain English reach it as they were set, and all it printed is kept: " + printed);
@@ -534,6 +584,19 @@ public static partial class Program
 			Check(Directory.GetFiles(Path.Combine(ctx.BackupFolder, InGame.SavesCopyFolder), "*.ess").Length >= 2, "and copied first");
 			Check(GameLetGo(), "the game is closed");
 
+			// a setup that leaves DynDOLOD on for its clean save
+			GamePlan(stage, f, "play");
+			var left = Begin();
+			using (left.Log) {
+				try {
+					InGame.Deactivate(left, new StepSettings(new JsonObject { ["wait_s"] = 1, ["settle_s"] = 1, ["dyndolod_off"] = false }));
+				} finally {
+					stage.EndAll();
+				}
+			}
+			Check(World(InGame.SaveOff)["dyndolod"]!.GetValue<bool>() && !File.ReadAllText(calls).Contains("SetMyActive", StringComparison.Ordinal), "left on, and never asked: " + File.ReadAllText(calls));
+			Check(GameLetGo(), "the game is closed");
+
 			// the game goes down as it is asked to save, and a DynDOLOD that will not switch off
 			foreach (var (act, words) in new[] { ("play, gone at the save", "while it was saving"), ("play, DynDOLOD stays on", "DynDOLOD did not switch off") }) {
 				File.Delete(Path.Combine(saves, InGame.SaveOff + ".ess"));
@@ -683,6 +746,10 @@ public static partial class Program
 			("play, shaders cached", false, "all 50 taken from its cache, none compiled"),
 			("play, shaders never", false, "still compiling after 1 minutes"),
 			("play, shaders, gone", false, "while its shaders compiled"),
+			// (it says nothing of its shaders at all: watched for as long as the setting says)
+			("play, no word", false, ""),
+			// (a game DevBench never answers in)
+			("nothing", false, "did not answer within 1 minutes"),
 		}) {
 			GamePlan(stage, f, act);
 			File.WriteAllText(calls, "");
@@ -694,7 +761,13 @@ public static partial class Program
 			var (got, why) = (false, "");
 			using (ctx.Log) {
 				try {
-					got = InGame.StartAndLoad(ctx, "playsave", new StepSettings(new JsonObject { ["compile_max_min"] = 1 }), "Save 1");
+					var settings = new JsonObject { ["compile_max_min"] = 1 };
+					if (act == "play, no word") {
+						settings["compile_watch_s"] = 5;
+					} else if (act == "nothing") {
+						settings["start_min"] = 1;
+					}
+					got = InGame.StartAndLoad(ctx, "playsave", new StepSettings(settings), "Save 1");
 				} catch (StepFailedException e) {
 					why = e.Message;
 				} finally {
@@ -703,7 +776,7 @@ public static partial class Program
 				}
 			}
 			var log = LastStepLog(f);
-			var fails = act is "play, shaders never" or "play, shaders, gone";
+			var fails = act is "play, shaders never" or "play, shaders, gone" or "nothing";
 			Check((why + log).Contains(words, StringComparison.Ordinal), $"{act}: {why}\n{log}");
 			Equal(fails, why != "", act + ": " + why);
 			Equal(compiled, got, act + ", compiled");

@@ -675,7 +675,9 @@ public static partial class Program
 		// What the run is held to begins then)
 		var over = Path.Combine(Path.GetDirectoryName(tool)!, "over.txt");
 		var since = Stopwatch.StartNew();
-		var control = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
+		using var log = new RunLog(Path.Combine(f.Data, "in a moment"));
+		string Kept() => " " + string.Join(" | ", Directory.GetFiles(Path.GetDirectoryName(log.TextPath)!, "* did not start.txt").SelectMany(File.ReadAllLines).Where(l => l.Trim() != ""));
+		var control = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", log) {
 			RunningProbe = () => true, ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
 			Launch = (_, _) => {
 				if (says == "") {
@@ -708,11 +710,14 @@ public static partial class Program
 			Check(ended.Message.Contains("started and ended at once", StringComparison.Ordinal), ended.Message);
 			Check(since.Elapsed < TimeSpan.FromMinutes(1), $"this one too: {since.Elapsed}");
 			Glimpses.Hold = hold;
-			// Mod Organizer gone (crashed) right after it started the tool: the tool is still the one it started
-			using (var open = Process.Start(new ProcessStartInfo(f.Exe) { ArgumentList = { "/d", "/q", "/k" }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, WorkingDirectory = Path.GetDirectoryName(tool)! })!) {
+			// Mod Organizer gone (crashed) right after it started the tool: the tool is still the one it started. Also while it stands in the
+			// list of what runs a moment more, ended
+			foreach (var listed in new[] { false, true }) {
+				using var open = Process.Start(new ProcessStartInfo(f.Exe) { ArgumentList = { "/d", "/q", "/k" }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, WorkingDirectory = Path.GetDirectoryName(tool)! })!;
 				started.Add(Process.GetProcessById(open.Id));
-				var through = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
-					RunningProbe = () => true, ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
+				File.Delete(Path.Combine(Path.GetDirectoryName(tool)!, "runs.txt"));
+				var through = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", log) {
+					RunningProbe = () => true, ReadyProbe = () => new(true, true, TimeSpan.Zero, null), TheirsProbe = listed ? () => [open.Id] : null, AllowCloseTheirs = true,
 					Launch = (_, _) => {
 						// (it is gone before the first look is made, and not before the tool runs: one whose starter ends while Windows
 						// is still making it ends with it)
@@ -728,8 +733,10 @@ public static partial class Program
 					// (a real one has stood open for seconds; under Wine this one's path cannot be read in its first moments)
 					Soon(() => through.Pids().Contains(open.Id) ? "" : null, "the stand-in is known", 60);
 					using var p = through.RunExecutable("Tool", image, null, default, TimeSpan.FromSeconds(20));
-					Check(open.HasExited && !p.HasExited, "what started it has ended, and it is the tool all the same");
+					Check(open.HasExited && !p.HasExited, $"what started it has ended (still listed: {listed}), and it is the tool all the same");
 					Procs.End(p);
+				} catch (StepFailedException e) {
+					Check(false, $"still listed: {listed}, the one asked was {open.Id}: {e.Message}{Kept()}");
 				} finally {
 					through.ReleaseOwned();
 				}
@@ -749,6 +756,86 @@ public static partial class Program
 		}
 	}
 
+	// What the watch for a tool tells as new: nothing that ran before it began, under whatever number (Windows leaves a program the number of a
+	// parent long gone, and Mod Organizer's second copy can get that one); one without a name only once it has one, or is gone;
+	// and a number that was given back and is another program's now
+	static void T_TheWatchForAToolTellsNewFromOld()
+	{
+		var list = Glimpses.List;
+		var hold = Glimpses.Hold;
+		var there = new List<(int Pid, int Parent, string Image)> { (10, 1, "one.exe"), (20, 99, "old.exe") };
+		var looks = 0;
+		try {
+			Glimpses.Hold = _ => null;
+			Glimpses.List = (image, parents, all) => {
+				var now = Volatile.Read(ref there);
+				all.UnionWith(now.Select(p => p.Pid));
+				Interlocked.Increment(ref looks);
+				return [.. now.Where(p => Procs.SameImage(p.Image, image) || parents.Contains(p.Parent))];
+			};
+			using var watch = new Glimpses("tool.exe", [5]);
+			// what the watch tells once it has looked at a_now
+			string After(params (int Pid, int Parent, string Image)[] a_now)
+			{
+				Volatile.Write(ref there, [.. a_now]);
+				var from = Volatile.Read(ref looks);
+				Soon(() => Volatile.Read(ref looks) > from + 2 ? "" : null, "it has looked");
+				var told = new List<string>();
+				while (watch.Next(out var one)) {
+					told.Add($"{one.Pid} {one.Parent} {one.Image}".Trim());
+				}
+				return string.Join(", ", told);
+			}
+			watch.Under([99]);
+			Equal("", After((10, 1, "one.exe"), (20, 99, "old.exe")), "one that ran before is not what the new 99 started");
+			Equal("", After((10, 1, "one.exe"), (20, 99, "old.exe"), (30, 99, "")), "one that has no name yet: not told, and not forgotten");
+			Equal("30 99 tool.exe", After((10, 1, "one.exe"), (20, 99, "old.exe"), (30, 99, "tool.exe"), (40, 99, "")), "told once it has its name");
+			Equal("40 99", After((10, 1, "one.exe"), (20, 99, "old.exe"), (30, 99, "tool.exe")), "gone before it had one: that is told too");
+			Equal("", After((20, 99, "old.exe"), (30, 99, "tool.exe")), "nothing new");
+			Equal("10 99 next.exe", After((10, 99, "next.exe"), (20, 99, "old.exe"), (30, 99, "tool.exe")), "a number given back and taken by a new one");
+			Equal("", After(), "a look that has no list says nothing");
+			Equal("", After((10, 99, "next.exe"), (20, 99, "old.exe"), (30, 99, "tool.exe")), "and forgets nobody");
+		} finally {
+			(Glimpses.List, Glimpses.Hold) = (list, hold);
+		}
+		// the same of real ones: this program is older than one it starts
+		using var young = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "PING.EXE"), "-n 30 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
+		try {
+			Check(Procs.OnlyItsNumber(Environment.ProcessId, young.Id) && !Procs.OnlyItsNumber(young.Id, Environment.ProcessId), "what began later started nothing that was there before");
+			Check(!Procs.OnlyItsNumber(young.Id, -4), "one that cannot be asked is taken at its word");
+		} finally {
+			Procs.End(young);
+		}
+	}
+
+	// when a process began, asked the very moment it stands in the list: the same as asked later, or not known yet - never another time (under Wine
+	// one that is still being loaded has the time of some earlier process)
+	static void T_AStartTimeIsOneFromTheFirstLookOn()
+	{
+		var had = Procs.Pids("PING.EXE").ToHashSet();
+		var (wrong, met) = (new List<string>(), 0);
+		for (var i = 0; i < 25; ++i) {
+			// (one at a time: Windows can give the number of one that has ended to the next)
+			var first = new Dictionary<int, DateTime?>();
+			var starting = Task.Run(() => Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "PING.EXE"), "-n 20 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!);
+			while (!starting.IsCompleted) {
+				foreach (var pid in Procs.Pids("PING.EXE").Where(p => !had.Contains(p) && !first.ContainsKey(p))) {
+					first[pid] = Procs.StartTime(pid);
+				}
+			}
+			using var p = starting.Result;
+			var then = Procs.StartTime(p.Id);
+			if (then == null || first.GetValueOrDefault(p.Id) is { } at && at != then) {
+				wrong.Add($"{first.GetValueOrDefault(p.Id):HH:mm:ss.fff}, then {then:HH:mm:ss.fff}");
+			}
+			met += first.GetValueOrDefault(p.Id) != null ? 1 : 0;
+			Procs.End(p);
+			had.Remove(p.Id);
+		}
+		Console.WriteLine($"      {met} of 25 met while they were being started");
+		Check(wrong.Count == 0, "another time at the first look: " + string.Join(" | ", wrong));
+	}
+
 	// A program inside a mod is started by a second copy of Mod Organizer. One that gives up (it reads the program's arguments as
 	// its own options, or Windows cannot start the program) says so nowhere: found in the real one, where a run waited out its
 	// three minutes and then asked whether the entry was right
@@ -764,13 +851,14 @@ public static partial class Program
 		// (beside it, to be asked for from there: the folder's own name has letters this window cannot take. ".\", since the name
 		// alone is not looked for in the current folder where NoDefaultCurrentDirectoryInExePath is set)
 		File.Copy(f.Exe, Path.Combine(f.Root, "tool", Path.GetFileName(f.Exe)));
-		var quiet = Mo2Control.ReadyQuiet;
+		var (quiet, hold) = (Mo2Control.ReadyQuiet, Glimpses.Hold);
+		using var log = new RunLog(Path.Combine(f.Data, "second copy"));
 		// the open Mod Organizer, and what its second copy does (nothing but pass some time, or start another program)
 		StepFailedException Fails(string a_does, string? a_args, TimeSpan a_limit) => Thrown<StepFailedException>(() => Asked(a_does, a_args, a_limit)?.Dispose(), a_does);
 		Process? Asked(string a_does, string? a_args, TimeSpan a_limit)
 		{
 			using var open = Process.Start(new ProcessStartInfo(f.Exe) { ArgumentList = { "/d", "/q", "/k" }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, WorkingDirectory = Path.GetDirectoryName(tool)! })!;
-			var control = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
+			var control = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", log) {
 				RunningProbe = () => true, ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
 				Launch = (_, _) => {
 					open.StandardInput.WriteLine($".\\{Path.GetFileName(f.Exe)} /d /c \"{a_does}\"");
@@ -790,20 +878,34 @@ public static partial class Program
 			// (no rem in it: a rem takes what follows it on its line with it, the bracket and the end code too)
 			// (Wine's command prompt is far slower at it)
 			var passes = $"(for /l %a in (1,1,{(OnWine() ? 3000 : 60000)}) do @if 1==2 echo x)";
+			var took = Stopwatch.StartNew();
+			using (var alone = Process.Start(new ProcessStartInfo(f.Exe, $"/d /c \"{passes}\"") { UseShellExecute = false, CreateNoWindow = true })!) {
+				Check(alone.WaitForExit(170_000), "the time passed is over by itself");
+			}
+			var passed = took.Elapsed;
+			// what the program kept of a start that never came, told with a failure
+			string Kept() => $" (the passes alone took {passed.TotalSeconds:0.0} s) " + string.Join(" | ", Directory.GetFiles(Path.GetDirectoryName(log.TextPath)!, "* did not start.txt").SelectMany(File.ReadAllLines).Where(l => l.Trim() != ""));
 			// (that it gave up is what is said, never that the time a start is given was over)
 			var said = Fails(passes + " & exit 1", "-p:x \"-profile other\" -o:\"C:\\a b\"", TimeSpan.FromMinutes(3)).Message;
-			Check(said.Contains("ended with the code 1", StringComparison.Ordinal) && said.Contains("gives up over \"-profile other\"", StringComparison.Ordinal), said);
+			Check(said.Contains("ended with the code 1", StringComparison.Ordinal) && said.Contains("gives up over \"-profile other\"", StringComparison.Ordinal), said + Kept());
 			Equal("TR-331", RunnerErrors.Find(said)?.Code, said);
+			// one that cannot be held at the first look is held at a later one
+			var refused = new System.Collections.Concurrent.ConcurrentDictionary<int, bool>();
+			Glimpses.Hold = p => refused.TryAdd(p, true) ? null : hold(p);
+			said = Fails(passes + " & exit 1", null, TimeSpan.FromMinutes(3)).Message;
+			Check(!refused.IsEmpty && said.Contains("ended with the code 1", StringComparison.Ordinal), said + Kept());
+			Glimpses.Hold = hold;
 			said = Fails(passes + " & exit 5", "-o:x", TimeSpan.FromMinutes(3)).Message;
 			Equal("TR-406", RunnerErrors.Find(said)?.Code, said);
-			Check(said.Contains("ended with the code 5", StringComparison.Ordinal) && !said.Contains("gives up over", StringComparison.Ordinal), said);
+			Check(said.Contains("ended with the code 5", StringComparison.Ordinal) && !said.Contains("gives up over", StringComparison.Ordinal), said + Kept());
 			// it ends with 0, and nothing it started was seen: the tool's own code, so the tool came and went
 			Equal<Process?>(null, Asked(passes + " & exit 0", null, TimeSpan.FromMinutes(3)), "never told as one that was not started");
 			// it did start something, and that was seen: what it starts in turn may still come
 			said = Fails(passes + " & ping -n 3 127.0.0.1 > nul", null, TimeSpan.FromSeconds(12)).Message;
 			Check(said.Contains("did not start within", StringComparison.Ordinal), said);
+			Check(Kept().Contains("it started something", StringComparison.Ordinal), Kept());
 		} finally {
-			Mo2Control.ReadyQuiet = quiet;
+			(Mo2Control.ReadyQuiet, Glimpses.Hold) = (quiet, hold);
 		}
 	}
 
@@ -2172,6 +2274,13 @@ public static partial class Program
 		Check(clock.Elapsed < TimeSpan.FromSeconds(3), "with no wait: " + clock.Elapsed);
 		looks = 0;
 		Equal(0, Mo2Control.StaysUnreadable(() => [100 + ++looks], known, TimeSpan.FromSeconds(1)).Count, "nor one that ends while others begin");
+		// the look after it meets the next one that is just starting: that one is waited for as well
+		looks = 0;
+		Equal(0, Mo2Control.Settled(() => ([], ++looks < 4 ? [100 + looks] : []), () => false).Unreadable.Count, "one after another, none of them stays");
+		Equal(4, looks, "looked at until there is none");
+		Equal(7, Mo2Control.Settled(() => ([], [7]), () => true).Unreadable.Single(), "one that stays counts as open");
+		looks = 0;
+		Equal(9, Mo2Control.Settled(() => ++looks == 1 ? ([], [7]) : ([9], []), () => false).Mine.Single(), "and this setup's own is found by the look after");
 	}
 
 	// Another Mod Organizer that starts and ends while a run writes its lists is not the run's: taken for it for the moment Windows does
@@ -2216,7 +2325,10 @@ public static partial class Program
 		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
 		var folder = Path.Combine(f.Instance, "plugins", "data", "ToolRunner");
 		Directory.CreateDirectory(folder);
-		Process Open() => Process.Start(new ProcessStartInfo(f.Exe) { Arguments = "/d /q /k", UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true })!;
+		Process Open() => Process.Start(new ProcessStartInfo(f.Exe) { Arguments = "/d /q /k", UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, WorkingDirectory = f.Root })!;
+		var image = $"held{Guid.NewGuid().ToString("N")[..8]}.exe";
+		var tool = Path.Combine(f.Root, image);
+		File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), tool);
 		using var open = Open();
 		using var over = new CancellationTokenSource();
 		var companion = new Thread(() => {
@@ -2248,6 +2360,23 @@ public static partial class Program
 			try {
 				// (Windows tells where a program is only a moment after it began)
 				Soon(() => c.TheirMo2().SequenceEqual([later.Id]) ? "" : null, "one the player opens later is theirs");
+				// what is asked goes to the one that was there first, the held one: what the later one starts is the player's
+				// (opened in the moment before the request goes out: one that is there sooner is waited for until the player closes it)
+				(c.ReadyProbe, c.AllowCloseTheirs) = (() => new(true, true, TimeSpan.Zero, null), true);
+				Process? AskedOf(Process a_mo2, TimeSpan a_limit)
+				{
+					c.Launch = (_, _) => {
+						a_mo2.StandardInput.WriteLine($".\\{image} -n 60 127.0.0.1 >nul");
+						return 1;
+					};
+					return c.RunThrough(tool, image, null, null, a_limit, true, default);
+				}
+				var said = Thrown<StepFailedException>(() => AskedOf(later, TimeSpan.FromSeconds(6))?.Dispose(), "the later one's tool is not the run's").Message;
+				Check(said.Contains("but not through Mod Organizer: it is left alone", StringComparison.Ordinal), said);
+				EndFrom(image, f.Root);
+				using var own = AskedOf(open, TimeSpan.FromSeconds(60));
+				Check(own is { HasExited: false }, "the held one's is");
+				Procs.End(own!);
 			} finally {
 				later.Kill();
 				later.WaitForExit();
