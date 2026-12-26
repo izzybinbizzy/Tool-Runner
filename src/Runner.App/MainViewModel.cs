@@ -1387,7 +1387,7 @@ public sealed partial class MainViewModel : Observable
 		WaitingInGame = !outside;
 		Waiting = act.StartsWith(Runner.WaitingPrefix, StringComparison.Ordinal) ? WindowWords.Asked(act[Runner.WaitingPrefix.Length..]) : "";
 		// a box the run does not answer itself is said beside what the step does (the run's watch names it)
-		var box = IsRunning && _run.Box != "" ? WindowWords.Format("ON SCREEN: {0}", WindowWords.Refusal(_run.Box)) : "";
+		var box = IsRunning && _run.Box != "" ? WindowWords.Format("ON SCREEN: {0}", WindowWords.Boxes(_run.Box)) : "";
 		var does = WindowWords.Translated ? Doings.In(WindowWords.F, act) : act;
 		NowActivity = Waiting != "" ? "" : box == "" ? does : does == "" ? box : does + " - " + box;
 		ProgressKnown = cur?.Progress != null;
