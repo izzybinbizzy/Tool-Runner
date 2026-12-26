@@ -9186,6 +9186,36 @@ public static partial class Program
 		Equal("SKSE's|SKSE's|a tool's", File.ReadAllText(there) + "|" + File.ReadAllText(own) + "|" + File.ReadAllText(Path.Combine(vortex.Overwrite, "Scripts", "Actor.pex")), "and SKSE's own is back in its place");
 	}
 
+	// a tool that runs as administrator only: the check says it before a run, a start that meets one says it too, and this program's own start as
+	// administrator is noted with Vortex as with Mod Organizer
+	static void T_AToolThatRunsAsAdministratorOnlyIsSaid()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		_ = v.SetupFor(("texgen", new JsonObject()));
+		File.WriteAllText(Path.Combine(f.Game, "skse64_loader.exe"), "");
+		var (self, flagged) = (SystemChecks.SelfAdmin, SystemChecks.AdminFlagged);
+		try {
+			foreach (var vortex in new[] { true, false }) {
+				var mo2 = vortex ? Mo2Instance.Load(v.Exe, v.DataDir) : Mo2Instance.Load(f.Exe, f.Instance);
+				var entry = mo2.Executables.First(e => File.Exists(e.Binary));
+				List<Issue> Found() => [.. StepKit.CheckExecutable(new CheckContext { Setup = Setup.Load(f.SetupFile), Mo2 = mo2, Profile = new Profile(mo2, "Test", () => false) }, "texgen", entry.Title)];
+				(SystemChecks.SelfAdmin, SystemChecks.AdminFlagged) = (() => false, _ => false);
+				Equal(0, Found().Count, $"{vortex}: nothing to say of {entry.Binary}");
+				SystemChecks.AdminFlagged = exe => Files.SamePath(exe, entry.Binary);
+				Check(Found() is [{ Blocking: true } i] && i.Text == SystemChecks.AdminOnly(entry.Binary) && RunnerErrors.Find(i.Text)?.Code == "TR-210", $"{vortex}: " + string.Join(" | ", Found().Select(x => x.Text)));
+				SystemChecks.SelfAdmin = () => true;
+				Equal(0, Found().Count, $"{vortex}: started as administrator too, it can start it");
+				var notes = SystemChecks.Run(mo2, new Profile(mo2, "Test", () => false), []);
+				Equal(1, notes.Count(i => i.Text.Contains("was started as administrator", StringComparison.Ordinal)), $"{vortex}: and that is noted: " + string.Join(" | ", notes.Select(x => x.Text)));
+			}
+		} finally {
+			(SystemChecks.SelfAdmin, SystemChecks.AdminFlagged) = (self, flagged);
+		}
+		Equal(SystemChecks.AdminOnly("xEdit.exe"), HiddenDesktop.NotStarted("\"C:\\My tools\\xEdit.exe\" -sse", 740).Message, "a start Windows refuses for it");
+		Equal("Windows could not start C:\\x.exe -a (error 2)", HiddenDesktop.NotStarted("C:\\x.exe -a", 2).Message, "any other reason by its number");
+	}
+
 	// a question of Vortex's own is told to the player and waited out, a Stop ends that wait, and so does a Vortex that was closed
 	static void T_VortexsOwnQuestionIsWaitedFor()
 	{

@@ -608,6 +608,8 @@ public static class StepKit
 			var other = a_c.Mo2.Executables.FirstOrDefault(o => string.Equals(Path.GetFileName(o.Binary), Path.GetFileName(e.Binary), StringComparison.OrdinalIgnoreCase) && File.Exists(o.Binary));
 			yield return new Issue(a_step, true, $"Mod Organizer's executable \"{a_title}\" points at {e.Binary}, which does not exist" +
 				(other == null ? "" : $" - its list has \"{other.Title}\" too, whose program is there: enter that name for this step (Settings > Steps > MO2 Executables entry)"));
+		} else if (SystemChecks.KeptFromStarting(e.Binary)) {
+			yield return new Issue(a_step, true, SystemChecks.AdminOnly(e.Binary));
 		} else if (HelperFails(a_c.Mo2, e.Binary, e.WorkingDirectory, a_args ?? e.Arguments) is { } why) {
 			yield return new Issue(a_step, true, why);
 		}

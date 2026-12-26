@@ -77,6 +77,14 @@ public sealed partial class HiddenDesktop : IDisposable
 		return p;
 	}
 
+	// why Windows did not start it: a program that runs as administrator only (set to, or made so) is told as that
+	public static Exception NotStarted(string a_commandLine, int a_error)
+	{
+		const int NeedsAdministrator = 740;
+		var program = a_commandLine.StartsWith('"') ? a_commandLine.Split('"')[1] : a_commandLine.Split(' ')[0];
+		return a_error == NeedsAdministrator ? new StepFailedException(SystemChecks.AdminOnly(program)) : new InvalidOperationException($"Windows could not start {a_commandLine} (error {a_error})");
+	}
+
 	// A program started as this one's own, on the desktop and with the user folder this one has (Windows' management service, which
 	// Mod Organizer is started through, gives a program neither). Out of the job this program sits in, where that job lets a program
 	// out, so it outlives it. Its window shows without taking the front. Returns its number
@@ -85,7 +93,7 @@ public sealed partial class HiddenDesktop : IDisposable
 		var si = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>(), dwFlags = 1, wShowWindow = 4 };
 		if (!CreateProcessW(null, (a_commandLine + "\0").ToCharArray(), 0, 0, false, CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB, 0, a_cwd, ref si, out var pi) &&
 		    !CreateProcessW(null, (a_commandLine + "\0").ToCharArray(), 0, 0, false, CREATE_NO_WINDOW, 0, a_cwd, ref si, out pi)) {
-			throw new InvalidOperationException($"Windows could not start {a_commandLine} (error {Marshal.GetLastWin32Error()})");
+			throw NotStarted(a_commandLine, Marshal.GetLastWin32Error());
 		}
 		CloseHandle(pi.hThread);
 		CloseHandle(pi.hProcess);

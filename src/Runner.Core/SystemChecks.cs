@@ -29,6 +29,8 @@ public static partial class SystemChecks
 			Guard("whether Mod Organizer is set to run as administrator", () => self ? [] : Admin(false, false, AdminFlagged(a_mo2.Exe)));
 			Guard("for another Mod Organizer", () => OtherMo2(Mo2Paths(), a_mo2.Exe));
 			Guard("whether Mod Organizer has questions to ask first", () => FirstQuestions(a_mo2, Mo2Version(a_mo2.Exe), Mo2HidesReminder(), Mo2Paths()));
+		} else if (self) {
+			Guard("how this program runs", () => Admin(true, false, false));
 		}
 		// (where each plugin lies takes a look into every mod's folder: once for both)
 		Dictionary<string, string>? paths = null;
@@ -169,6 +171,12 @@ public static partial class SystemChecks
 		}
 		return false;
 	};
+
+	// a tool with that box ticked: Windows starts it only from a program that runs as administrator itself
+	public static bool KeptFromStarting(string a_exe) => !SelfAdmin() && AdminFlagged(a_exe);
+
+	public static string AdminOnly(string a_exe) => $"{Path.GetFileName(a_exe)} is set to always run as administrator (its Properties > Compatibility tab) and Tool Runner is not - " +
+		"Windows does not start it from here; untick that box, or start Tool Runner as administrator too";
 
 	public static IEnumerable<Issue> Admin(bool a_self, bool a_mo2Unreadable, bool a_mo2Flagged)
 	{
