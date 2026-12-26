@@ -996,6 +996,43 @@ public static partial class Program
 		a_w.Is(Walker.Until(() => !Walker.On(() => model.Steps.Single(s => s.Key == "texgen").UsesOld), 10) && !WalkSetup(a_w).ToJsonString().Contains("\"useOld\":true", StringComparison.Ordinal), "built again: " + Walker.Message());
 	}
 
+	// What is on the clipboard now, every kind of it: it is the one of whoever sits at this PC, and is put back
+	static DataObject Clipped()
+	{
+		var (kept, theirs) = (new DataObject(), Clipboard.GetDataObject());
+		foreach (var kind in theirs?.GetFormats(false) ?? []) {
+			try {
+				if (theirs!.GetData(kind, false) is { } data) {
+					kept.SetData(kind, data);
+				}
+			} catch (System.Runtime.InteropServices.COMException) {
+				// (a kind the program it was copied in no longer gives)
+			}
+		}
+		return kept;
+	}
+
+	static void WalkCopies(Walker a_w, ToolRunner.App.MainViewModel a_model, Window a_box)
+	{
+		a_w.Press(a_box, "Copy all");
+		a_w.Is(Walker.Until(() => Walker.Message().Contains("clipboard", StringComparison.Ordinal), 5) && Walker.Until(() => Walker.On(() => Clipboard.GetText()).Length > 100, 5), "copied: " + Walker.Message());
+		// pressed in the very moment the log is switched, before the other one is read: the whole of the one asked for, never the old or half of one
+		var (copyAll, shownLog) = (Walker.Find<System.Windows.Controls.Button>(a_box, "Copy all"), Walker.Find<ToolRunner.App.LogView>(a_box, "Run log"));
+		foreach (var detailed in new[] { false, true, false, true }) {
+			Walker.On(() => {
+				Clipboard.SetText("nothing yet");
+				a_model.DetailedLog = detailed;
+				copyAll.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+			});
+			// (read until it is so: while another program of Windows holds the clipboard, it reads as empty)
+			var (got, shown) = ("", "");
+			a_w.Is(Walker.Until(() => {
+				(got, shown) = Walker.On(() => (Clipboard.GetText(), shownLog.Text));
+				return shown.Length > 100 && got.ReplaceLineEndings() == shown.ReplaceLineEndings();
+			}, 5), $"the {(detailed ? "detailed" : "simple")} log whole: {got.Length} of {shown.Length} characters");
+		}
+	}
+
 	static void WalkRecords(Walker a_w)
 	{
 		var model = Walker.Model();
@@ -1008,22 +1045,11 @@ public static partial class Program
 		a_w.Press(box, "Find next");
 		a_w.Is(Walker.Until(() => Walker.Words(box).Contains("Not in the log.", StringComparison.Ordinal), 5), "words that are not in it");
 		a_w.Press(box, "First problem");
-		a_w.Press(box, "Copy all");
-		a_w.Is(Walker.Until(() => Walker.Message().Contains("clipboard", StringComparison.Ordinal), 5) && Walker.Until(() => Walker.On(() => Clipboard.GetText()).Length > 100, 5), "copied: " + Walker.Message());
-		// pressed in the very moment the log is switched, before the other one is read: the whole of the one asked for, never the old or half of one
-		var (copyAll, shownLog) = (Walker.Find<System.Windows.Controls.Button>(box, "Copy all"), Walker.Find<ToolRunner.App.LogView>(box, "Run log"));
-		foreach (var detailed in new[] { false, true, false, true }) {
-			Walker.On(() => {
-				Clipboard.SetText("nothing yet");
-				model.DetailedLog = detailed;
-				copyAll.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-			});
-			// (read until it is so: while another program of Windows holds the clipboard, it reads as empty)
-			var (got, shown) = ("", "");
-			a_w.Is(Walker.Until(() => {
-				(got, shown) = Walker.On(() => (Clipboard.GetText(), shownLog.Text));
-				return shown.Length > 100 && got.ReplaceLineEndings() == shown.ReplaceLineEndings();
-			}, 5), $"the {(detailed ? "detailed" : "simple")} log whole: {got.Length} of {shown.Length} characters");
+		var clipped = Walker.On(Clipped);
+		try {
+			WalkCopies(a_w, model, box);
+		} finally {
+			Walker.On(() => Clipboard.SetDataObject(clipped, true));
 		}
 		a_w.Press(box, "Detailed");
 		a_w.Press(Walker.Home(), "Bring back");

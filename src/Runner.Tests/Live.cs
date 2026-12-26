@@ -114,6 +114,14 @@ public static partial class Program
 		}
 	}
 
+	// The Mod Organizer or the setups that are somebody's: a live run makes the lists and settings of the one anew, and the stage empties the other
+	static string? Somebodys(string a_instance, string a_setups, bool a_stage)
+	{
+		var ini = Path.Combine(a_instance, "ModOrganizer.ini");
+		return File.Exists(ini) && !File.ReadAllText(ini).Contains("selected_profile=@ByteArray(Live)", StringComparison.Ordinal) ? ini :
+			a_stage && Directory.Exists(a_setups) ? Directory.GetFiles(a_setups).FirstOrDefault(f => !Path.GetFileName(f).StartsWith("Live", StringComparison.Ordinal)) : null;
+	}
+
 	static int Live(string a_mo2, string a_program, string? a_pgPatcher = null, string? a_pandora = null, string? a_synthesis = null, string? a_rootBuilder = null, bool a_installed = false, string? a_easyLod = null, int a_big = 0, string? a_acmos = null, bool a_night = false, bool a_stage = false, bool a_commands = false)
 	{
 		// (it ends every program of these names: never on a PC where the player has one open)
@@ -128,6 +136,12 @@ public static partial class Program
 		var root = Path.GetDirectoryName(home)!;
 		var instance = a_installed ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ModOrganizer", "Live one") : home;
 		var mo2Dir = a_installed ? Path.Combine(root, "Live base") : home;
+		var programDir = Path.GetDirectoryName(Path.GetFullPath(a_program))!;
+		var setups = Path.Combine(programDir, Brand.Name + " Data", "Setups");
+		if (Somebodys(instance, setups, a_stage) is { } theirs) {
+			Console.WriteLine($"{theirs} is not of a live run - give it a Mod Organizer and a Tool Runner just unpacked");
+			return 1;
+		}
 		Directory.CreateDirectory(instance);
 		Directory.CreateDirectory(mo2Dir);
 		var game = Path.Combine(root, "Game");
@@ -193,8 +207,6 @@ public static partial class Program
 
 		// the setup: two add-ons of that mod, the second to see what the first made
 		var exePath = Path.Combine(home, "ModOrganizer.exe");
-		var programDir = Path.GetDirectoryName(Path.GetFullPath(a_program))!;
-		var setups = Path.Combine(programDir, Brand.Name + " Data", "Setups");
 		Directory.CreateDirectory(setups);
 		var addOns = Path.Combine(tools, "Tool Runner");
 		Directory.CreateDirectory(addOns);
@@ -1335,7 +1347,14 @@ public static partial class Program
 				return 0;
 			}
 			if (a_synthesis != null) {
-				RealSynthesis();
+				// (the list outside Mod Organizer is the one of this Windows' user)
+				var outside = Path.Combine(appData, "plugins.txt");
+				var before = File.ReadAllBytes(outside);
+				try {
+					RealSynthesis();
+				} finally {
+					File.WriteAllBytes(outside, before);
+				}
 				Console.WriteLine("\n=== LIVE, SYNTHESIS: ALL AS IT SHOULD BE ===");
 				return 0;
 			}
