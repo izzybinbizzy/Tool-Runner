@@ -15333,6 +15333,54 @@ public static partial class Program
 		}
 	}
 
+	// one that goes on past its step's limit is ended with what it started, the step says so, and what it printed until then is kept;
+	// a Stop in the middle of it ends both as well
+	static void T_ACommandLineToolPastItsLimitEndsWithWhatItStarted()
+	{
+		using var f = new FakeMo2();
+		f.WriteSetup(("landscapefixer", []));
+		var under = "under it " + Guid.NewGuid().ToString("N")[..8] + ".exe";
+		File.Copy(Path.Combine(Environment.SystemDirectory, "ping.exe"), Path.Combine(f.Root, under));
+		var file = Path.Combine(f.Root, "run.cmd");
+		File.WriteAllLines(file, ["@echo begun", $"@\"%~dp0{under}\" -n 600 127.0.0.1"]);
+		foreach (var stop in new[] { false, true }) {
+			using var cancel = new CancellationTokenSource();
+			using var over = new CancellationTokenSource();
+			var ctx = StepContext(f, "landscapefixer", a_cancel: cancel.Token);
+			var outFile = Path.Combine(f.Root, $"output {stop}.txt");
+			var limit = TimeSpan.FromSeconds(stop ? 300 : 15);
+			var seen = 0;
+			var watch = Task.Run(() => {
+				for (; !over.IsCancellationRequested; Thread.Sleep(50)) {
+					if (Procs.Pids(under).Count > 0 && Interlocked.Exchange(ref seen, 1) == 0 && stop) {
+						cancel.Cancel();
+					}
+				}
+			});
+			try {
+				void Go() => ToolRunner.Steps.Cli.Run(ctx, "landscapefixer", Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/d", "/c", file], limit, outFile);
+				var sw = Stopwatch.StartNew();
+				if (stop) {
+					Thrown<OperationCanceledException>(Go, "a Stop ends it");
+				} else {
+					var said = Thrown<StepFailedException>(Go, "its limit ends it").Message;
+					Check(said.Contains("minute limit", StringComparison.Ordinal) && said.Contains(StepCatalog.Name("landscapefixer"), StringComparison.Ordinal), "the step and its limit are named: " + said);
+					Check(sw.Elapsed >= limit, $"not before its limit: {sw.Elapsed.TotalSeconds:0.0} s");
+				}
+				Check(sw.Elapsed < TimeSpan.FromSeconds(120), $"long before it would have ended by itself: {sw.Elapsed.TotalSeconds:0.0} s");
+				Equal(1, Volatile.Read(ref seen), "(the program it started was at work)");
+				Check(ctx.Control.Started.Count > 0 && !ctx.Control.Started.Any(Procs.Alive), "the tool is gone");
+				Equal(0, Procs.Pids(under).Count, "and the program it had started");
+				Check(Files.ReadSharedText(outFile).Contains("begun", StringComparison.Ordinal), "what it printed until then is kept");
+			} finally {
+				over.Cancel();
+				watch.Wait();
+				ctx.Control.ReleaseOwned();
+				ctx.Log.Dispose();
+			}
+		}
+	}
+
 	// Mod Organizer keeps plugins.txt in the PC's own code page and loadorder.txt as UTF-8: a plugin whose name has an accent is
 	// read by its real name and keeps its line byte for byte when the file is written again (written as UTF-8 its line named no
 	// file any more, and Mod Organizer listed the plugin as new: unticked, at the end of the load order)
