@@ -25,6 +25,10 @@ public static partial class Program
 		if (a_args.Length > 0 && a_args[0] == "-autorun") {
 			return FakeAcmos(a_args);
 		}
+		// (by its name before its words: another stand-in takes the same ones)
+		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "TreeLODGen") {
+			return FakeTreeLodGen();
+		}
 		if (a_args.Length > 0 && a_args[0] is "generate" or "--data") {
 			return FakeLodTool(a_args);
 		}
@@ -130,9 +134,6 @@ public static partial class Program
 				.ToString(System.Globalization.CultureInfo.InvariantCulture));
 			return 0;
 		}
-		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "TreeLODGen") {
-			return FakeTreeLodGen();
-		}
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "LandscapeFixer") {
 			return FakeLauncher(a_args);
 		}
@@ -156,34 +157,14 @@ public static partial class Program
 		}
 		// (as the program itself does at its start: the tests open windows too)
 		Wine.GiveFonts(Path.Combine(ToolRunner.App.FontPick.Folder, "Jost.ttf"));
-		// a game that runs on this PC is not this test's business
-		Preflight.GameCheck = () => [];
+		NotThisPc();
 		// a real run of the program on this PC holds the real run lock
 		// (programs a test starts to run beside each other share one: it names it for them)
 		Runner.LockScope = Environment.GetEnvironmentVariable("ToolRunnerLockScope") ?? " tests " + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
-		Mo2Control.GameProbe = () => [];
-		Mo2Control.CurrentInstance = () => "";
 		// (a program with a console of its own would show it on the screen in use)
 		Mo2Control.StartInstead = StartUnseen;
 		// (what Mod Organizer is asked to start is these tests' own program then, not the one they test)
 		Quiet.Program = null;
-		// nor this PC's own state: its Mod Organizer, an update waiting, its battery, how it was started
-		SystemChecks.SelfAdmin = () => false;
-		SystemChecks.Mo2Unreadable = _ => false;
-		SystemChecks.AdminFlagged = _ => false;
-		SystemChecks.Mo2Paths = () => [];
-		SystemChecks.Mo2Version = _ => new Version(2, 5, 2);
-		SystemChecks.Mo2HidesReminder = () => false;
-		SystemChecks.RestartPending = () => false;
-		SystemChecks.Battery = () => null;
-		SystemChecks.MemoryProbe = () => (32, 16);
-		SystemChecks.ControlledFolderAccess = () => false;
-		SystemChecks.CloudFolders = () => [];
-		SystemChecks.ProgramFolders = () => [];
-		SystemChecks.IsNetwork = _ => false;
-		InGame.FreeBytes = _ => 1L << 50;
-		DiskForecast.Real = DiskForecast.Real with { Free = _ => 1L << 50 };
-		SystemChecks.SteamRunning = () => false;
 		if (a_args is [CutOffWord, var what, var setupFile, var dataDir]) {
 			// (an error out of it is told and ends it: left to Windows, or to Wine's debugger, the dead process stays and is waited for)
 			try {
@@ -671,7 +652,7 @@ public static partial class Program
 		File.WriteAllText(list, File.ReadAllText(list).Replace("+Base Mod", "+Copy A\r\n+Base Mod", StringComparison.Ordinal));
 		Equal(0, ProfileOf(f).Dependents(["Output A"]).Count, "another copy of its master stays on");
 		Check(ProfileOf(f).Dependents(["Output A", "Copy A"]).ContainsKey("Output B"), "every copy going off takes it along");
-		// a master the game's own Data folder ships too is never missing when the only mod that also ships it goes off
+		// a master the game's Data folder ships too is never missing when the only mod that also ships it goes off
 		f.Mod("Output C", ("Skyrim.esm", true, []));
 		f.Mod("Needs Sky", ("NeedsSky.esp", false, ["Skyrim.esm"]));
 		File.WriteAllText(list, File.ReadAllText(list).Replace("+Base Mod", "+Output C\r\n+Needs Sky\r\n+Base Mod", StringComparison.Ordinal));
@@ -6371,13 +6352,18 @@ public static partial class Program
 		var keys = new SortedDictionary<string, string>(StringComparer.Ordinal);
 		Equal("Fixture.cs:1 | Fixture.cs:2", string.Join(" | ", SourceSetInEnglish("\terrors.Text = \"Not saved: \" + e.Message;\n\tnote.ToolTip = $\"{a} did not open\";\n\terrors.Text = WindowWords.Format(\"Not saved: {0}\", \"x\");\n" +
 			"\ta.Text = \"\";\n\tw.Content = new Border { Background = Brushes2.Get(\"Panel\") };\n\tt.Text = at.ToString(\"HH:mm ddd\") + \" - \" + Named;\n", "Fixture.cs")), "a text set in English is found");
+		Equal("Fixture.cs:1 | Fixture.cs:3", string.Join(" | ", SourceRawReasons("\tSay(WindowWords.Format(\"Not read: {0}\", e.Message), \"bad\");\n\tSay(WindowWords.Format(\"Not read: {0}\", WindowWords.Reason(e.Message)), \"bad\");\n" +
+			"\tSay(WindowWords.F($\"Not open ({why}): {file}\"), \"warn\");\n\tif (Late(WindowWords.Word(\"Not changed\")) is { } why) {\n", "Fixture.cs")), "a reason put into a sentence as it came is found");
 		var english = new List<string>();
+		var raw = new List<string>();
 		foreach (var file in Directory.GetFiles(app, "*.cs")) {
 			foreach (var (key, where) in SourceWindowWords(File.ReadAllText(file), Path.GetFileName(file))) {
 				keys.TryAdd(key, where);
 			}
 			english.AddRange(SourceSetInEnglish(File.ReadAllText(file), Path.GetFileName(file)));
+			raw.AddRange(SourceRawReasons(File.ReadAllText(file), Path.GetFileName(file)));
 		}
+		Check(raw.Count == 0, "a reason inside a sentence of the window is looked up too (WindowWords.Reason): " + string.Join(" | ", raw));
 		Check(english.Count == 0, "a text set once the window stands goes through WindowWords: " + string.Join(" | ", english));
 		keys.TryAdd(DataRemoval.RunGoing, "DataRemoval.cs");
 		keys.TryAdd(DataRemoval.RunUnfinished, "DataRemoval.cs");
@@ -6449,6 +6435,12 @@ public static partial class Program
 		}
 		return keys;
 	}
+
+	// Where a C# file puts a reason into a sentence of the window as it came (an exception's message, the "why" of something that did not
+	// work): the sentence is then in the window's language and the reason in English
+	static List<string> SourceRawReasons(string a_code, string a_name) =>
+		[.. a_code.Split('\n').Select((line, i) => (Line: line, At: i + 1)).Where(l => l.Line.Contains("WindowWords.", StringComparison.Ordinal) && !l.Line.Contains("WithTodo(", StringComparison.Ordinal) &&
+			System.Text.RegularExpressions.Regex.IsMatch(l.Line.Split(" is { } why)")[0], @"(?<!Reason\(|Ending\()\b(e\.Message|why|failedWhy|notShown)(?=[)},])")).Select(l => $"{a_name}:{l.At}")];
 
 	// Where a C# file sets a control's words (errors.Text = "...") without the window's language: the walk that translates a window
 	// is past by then, so such a text stays English whatever language is picked. (A control made with its words is reached by the walk)
@@ -7044,6 +7036,8 @@ public static partial class Program
 		static string Marked(FormattableString a_t) => "[" + a_t.Format + "|" + string.Join("|", a_t.GetArguments()) + "]";
 		Equal("[" + Shares.TakenOut + "|[" + Shares.Mo2Started + "|]; [" + Shares.ProgramStarted + "|TexGen|exe]]",
 			Shares.In(Marked, Reasons.Of(Shares.TakenOut, Shares.Together([Shares.Mo2Started, Reasons.Of(Shares.ProgramStarted, "TexGen", "exe")]))), "each thing taken out in the same language");
+		Equal("[" + Reasons.Damaged + "|plugins.txt|[" + Reasons.Zeros + "|]|" + @"D:\MO2\profiles\One\plugins.txt]",
+			Reasons.In(Marked, Mo2Instance.DamagedText(@"D:\MO2\profiles\One\plugins.txt", Files.Damage(new byte[9])!)), "a damaged file, and how it looks, in the same language");
 		Equal("[" + Shares.BeforeRun + "|evil.exe (Mod Organizer's entry): xLODGen]", Shares.In(Marked, Reasons.Of(Shares.BeforeRun, "evil.exe (Mod Organizer's entry): xLODGen")),
 			"a command that reads like another line is told as the command it is");
 		foreach (var form in Doings.Forms) {
@@ -15919,9 +15913,18 @@ public static partial class Program
 		var full = On(_ => "X").Issues().ToList();
 		Check(full.Single() is { Blocking: true } stop && stop.Text.Contains("not enough room on", StringComparison.Ordinal) && stop.Text.Contains(DiskForecast.Size(30 * gb) + " is free", StringComparison.Ordinal), "a run that will not fit is stopped, with the numbers");
 		Check(On(_ => "X").Issues(false).All(i => !i.Blocking), "a setup that asks to be told only is not stopped");
+		// (35.2 GB with nothing packed: told below a quarter more than that, and no longer above it)
+		var packs = setup.Root["zipBackups"]?.DeepClone();
+		setup.Root["zipBackups"] = false;
 		free = 36 * gb;
-		Check(On(_ => "X").Issues().Any(i => !i.Blocking && i.Text.Contains("nearly full", StringComparison.Ordinal)) || On(_ => "X").Issues().Any(i => i.Text.Contains("leaves out", StringComparison.Ordinal)),
-			"a disk that only just holds the run is told");
+		Check(On(_ => "X").Issues().Single() is { Blocking: false } close && close.Text.Contains("will be nearly full during this run", StringComparison.Ordinal) && close.Text.Contains(DiskForecast.Size(36 * gb), StringComparison.Ordinal),
+			"a disk that only just holds the run is told: " + string.Join(" | ", On(_ => "X").Issues().Select(i => i.Text)));
+		free = 45 * gb;
+		Check(!On(_ => "X").Issues().Any(i => i.Text.Contains("nearly full", StringComparison.Ordinal)), "one with a quarter to spare is not: " + string.Join(" | ", On(_ => "X").Issues().Select(i => i.Text)));
+		setup.Root.Remove("zipBackups");
+		if (packs != null) {
+			setup.Root["zipBackups"] = packs;
+		}
 		free = 100 * gb;
 
 		// the backup on a disk of its own: the old outputs are copied there, and the mods' disk needs room only where a tool writes

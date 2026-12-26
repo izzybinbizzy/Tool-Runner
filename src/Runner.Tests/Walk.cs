@@ -186,6 +186,7 @@ public static partial class Program
 		}
 		// (the window starts its runs as its own program, which is this one: it is then the engine, with the tools of this walk)
 		Environment.SetEnvironmentVariable(WalkVariable, "1");
+		Environment.SetEnvironmentVariable("ToolRunnerLockScope", $" walk {Environment.ProcessId}");
 		WalkTools();
 		using var f = new FakeMo2();
 		foreach (var other in new[] { "Other", "Third" }.Select(p => Path.Combine(f.Instance, "profiles", p))) {
@@ -260,6 +261,12 @@ public static partial class Program
 			return Walker.Box("New setup");
 		}
 		var box = Box();
+		// another Mod Organizer first: the name of its profile is not the setup's once this one is typed over it
+		using var other = new FakeMo2();
+		Directory.Move(other.ProfileDir, Path.Combine(Path.GetDirectoryName(other.ProfileDir)!, "Elsewhere"));
+		Walker.Type(box, "Mod Organizer's program (ModOrganizer.exe)", other.Exe);
+		Walker.Leave(box, "Mod Organizer's program (ModOrganizer.exe)");
+		a_w.Is(Walker.Until(() => Walker.On(() => Walker.Find<TextBox>(box, "Setup name").Text) == "Elsewhere"), "named after the only profile there: " + Walker.On(() => Walker.Find<TextBox>(box, "Setup name").Text));
 		// (whatever Mod Organizer this PC has open or installed is the box's first guess: written over)
 		Walker.Type(box, "Mod Organizer's program (ModOrganizer.exe)", "\"" + f.Exe + "\"");
 		Walker.Leave(box, "Mod Organizer's program (ModOrganizer.exe)");
@@ -570,9 +577,36 @@ public static partial class Program
 
 	const string WalkVariable = "ToolRunnerWalk";
 
+	// What this PC is up to is no test's business: a game or a Mod Organizer that is open, an update waiting, its battery, how the
+	// test was started
+	static void NotThisPc()
+	{
+		Preflight.GameCheck = () => [];
+		Mo2Control.GameProbe = () => [];
+		Mo2Control.CurrentInstance = () => "";
+		SystemChecks.SelfAdmin = () => false;
+		SystemChecks.Mo2Unreadable = _ => false;
+		SystemChecks.AdminFlagged = _ => false;
+		SystemChecks.Mo2Paths = () => [];
+		SystemChecks.Mo2Version = _ => new Version(2, 5, 2);
+		SystemChecks.Mo2HidesReminder = () => false;
+		SystemChecks.RestartPending = () => false;
+		SystemChecks.Battery = () => null;
+		SystemChecks.MemoryProbe = () => (32, 16);
+		SystemChecks.ControlledFolderAccess = () => false;
+		SystemChecks.CloudFolders = () => [];
+		SystemChecks.ProgramFolders = () => [];
+		SystemChecks.IsNetwork = _ => false;
+		InGame.FreeBytes = _ => 1L << 50;
+		DiskForecast.Real = DiskForecast.Real with { Free = _ => 1L << 50 };
+		SystemChecks.SteamRunning = () => false;
+	}
+
 	// the tools of the walk: each writes thirty files into its output mod, in about two seconds
 	static void WalkTools()
 	{
+		NotThisPc();
+		Runner.LockScope = Environment.GetEnvironmentVariable("ToolRunnerLockScope") ?? "";
 		foreach (var key in new[] { "xlodgen", "texgen", "dyndolod", "pandora" }) {
 			StepRegistry.Replace(new FakeStep(key, (ctx, s) => {
 				var mod = s.OutputMod!;

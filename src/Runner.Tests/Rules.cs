@@ -2376,7 +2376,7 @@ public static partial class Program
 			},
 		};
 		Make(false).Start(default);
-		Check(own && said.Count == 2 && said[0].Contains("close the Mod Organizer opened meanwhile", StringComparison.Ordinal) && said[1] == "", "asked for, then its own: " + string.Join(" | ", said));
+		Check(own && said.Count == 2 && said[0].Contains(Asks.CloseTheirs, StringComparison.Ordinal) && said[1] == "", "asked for, then its own: " + string.Join(" | ", said));
 		// a tool the player opens from the tools box goes through the one that is open, as before
 		(theirs, own) = (3, false);
 		Make(true).Start(default);
@@ -3112,6 +3112,42 @@ public static partial class Program
 			}
 		}
 		Check(OnWine() && at.Count == 0 || at.LastOrDefault() == "modlist.txt", "the mod list last: " + string.Join(", ", at));
+	}
+
+	// A copy is written through to the disk before what it was made from may go: its bytes, its time and its mark are the file's own
+	static void T_ACopyOnTheDiskIsTheFileItWas()
+	{
+		var dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "copied " + Guid.NewGuid().ToString("N"))).FullName;
+		try {
+			var from = Path.Combine(dir, "from.ini");
+			var to = Path.Combine(dir, "to.ini");
+			foreach (var locked in new[] { false, true }) {
+				File.WriteAllText(from, "text");
+				var time = new DateTime(2021, 2, 3, 4, 5, 6, DateTimeKind.Utc);
+				File.SetLastWriteTimeUtc(from, time);
+				if (locked) {
+					File.SetAttributes(from, FileAttributes.ReadOnly);
+				}
+				Files.Copy(from, to, true);
+				Equal("text", File.ReadAllText(to), "its text");
+				Equal(time, File.GetLastWriteTimeUtc(to), "its time");
+				Equal(locked, File.GetAttributes(to).HasFlag(FileAttributes.ReadOnly), "its mark");
+				Files.OnDisk(to);
+				Equal(time, File.GetLastWriteTimeUtc(to), "its time, written through once more");
+				Equal(locked, File.GetAttributes(to).HasFlag(FileAttributes.ReadOnly), "its mark, written through once more");
+			}
+			// (held by another program, or gone: the copy is whole all the same, and nothing is thrown)
+			using (new FileStream(to, FileMode.Open, FileAccess.Read, FileShare.Read)) {
+				Files.OnDisk(to);
+			}
+			Equal(true, File.GetAttributes(to).HasFlag(FileAttributes.ReadOnly), "its mark, held by another program");
+			Files.OnDisk(Path.Combine(dir, "gone.ini"));
+		} finally {
+			foreach (var f in Directory.GetFiles(dir)) {
+				File.SetAttributes(f, FileAttributes.Normal);
+			}
+			Directory.Delete(dir, true);
+		}
 	}
 
 	// The backups on another drive: every old output is copied there and then deleted here, minutes of it for a big LOD output. A run

@@ -189,12 +189,6 @@ public static partial class Program
 
 		// whole runs, of EasyLod's step with its stand-in
 		var own = Path.Combine(AppContext.BaseDirectory, Path.GetFileNameWithoutExtension(typeof(Program).Assembly.Location) + ".exe");
-		foreach (var s in (JsonArray)made.Root["steps"]!) {
-			var set = (JsonObject)s!["settings"]!;
-			if ((string?)s["step"] == "easylod") {
-				set["exe"] = own;
-			}
-		}
 		made.Root["steps"] = new JsonArray(new JsonObject { ["step"] = "easylod", ["on"] = true, ["settings"] = new JsonObject { ["exe"] = own, ["output_mod"] = EasyLod.UsualOutput, ["min_files"] = 3 } });
 		made.Save();
 		var first = Timed("a whole run (EasyLod's step, its program a stand-in)", () => Runner.Run(new RunRequest(b.SetupFile, b.Data)));
