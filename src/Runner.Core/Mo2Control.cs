@@ -1831,8 +1831,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		using var glimpses = new Glimpses(a_image, open);
 		HashSet<int>? askedOf = null;
 		// for a program inside a mod Mod Organizer starts a second copy of itself, which starts the program and lives as long as it
-		// does. One that ends with nothing started has given up, without a box and without a line in the log
-		(Process Process, bool Started)? helper = null;
+		// does. One that ends with nothing started has given up, without a box and without a line in the log. Started: what it did start
+		(Process Process, string? Started)? helper = null;
 		// one seen before it was known whom the request went to, or before it could be held, with what it started: looked at again
 		var early = new List<Glimpses.Seen>();
 		var parents = new HashSet<int>();
@@ -1849,7 +1849,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			if (ours) {
 				untraced.Remove(a_one.Pid);
 			} else {
-				untraced.Add(a_one.Pid);
+				if (untraced.Add(a_one.Pid)) {
+					started.Add($"{DateTime.Now.ToString("HH:mm:ss.f", InvariantCulture)}  {a_one.Image} (process {a_one.Pid}, started by {a_one.Parent}) - the request went to {(askedOf.Count == 0 ? "one not known yet" : string.Join(", ", askedOf))}");
+				}
 				// (nor is it settled while nobody knows whom the request went to: a Mod Organizer that crashes as it starts the tool can
 				// stand in the list for a moment more, and is known for the one asked only once it has left it)
 				if (blind || askedOf.Count == 0) {
@@ -1903,7 +1905,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		{
 			if (helper is { } h && a_one.Parent == h.Process.Id) {
 				// (the window of a console program is no start of anything)
-				helper = (h.Process, h.Started || !Procs.SameImage(a_one.Image, "conhost.exe"));
+				helper = (h.Process, h.Started ?? (Procs.SameImage(a_one.Image, "conhost.exe") ? null : a_one.Image == "" ? "a program without a name" : a_one.Image));
 				a_one.Held?.Dispose();
 			} else if (helper == null && Procs.SameImage(a_one.Image, Mo2.Exe) && (askedOf!.Count == 0 || askedOf.Contains(a_one.Parent))) {
 				var second = a_one.Held ?? Glimpses.Hold(a_one.Pid);
@@ -1914,7 +1916,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 					early.Add(a_one with { Held = second });
 					return;
 				}
-				helper = (second, false);
+				helper = (second, null);
 				parents.Add(a_one.Pid);
 				glimpses.Under(parents);
 			} else if (helper == null && early.Exists(e => e.Pid == a_one.Parent)) {
@@ -1929,7 +1931,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			if (helper is not { } h) {
 				return early.Count == 0 ? "none was seen" : $"seen, but not known whose it is or not to be held (process {string.Join(", ", early.Select(e => e.Pid))})";
 			}
-			return $"process {h.Process.Id}, " + (h.Process.HasExited ? $"ended with the code {h.Process.ExitCode}" : "still running") + (h.Started ? ", it started something" : ", nothing it started was seen");
+			return $"process {h.Process.Id}, " + (h.Process.HasExited ? $"ended with the code {h.Process.ExitCode}" : "still running") + (h.Started != null ? $", it started something ({h.Started})" : ", nothing it started was seen");
 		}
 		int Watch()
 		{
@@ -1966,7 +1968,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			// That second copy waits for the program it starts and ends with that one's code (its source, 2.5.2:
 			// LaunchCommand::SpawnWaitProcess; -1 where Windows did not start it, 1 over its arguments): with 0 the tool was there
 			// and ended well, however short it was
-			if (helper is { Started: false } through && held.Count == 0 && through.Process.HasExited && through.Process.ExitCode == 0) {
+			if (helper is { Started: null } through && held.Count == 0 && through.Process.HasExited && through.Process.ExitCode == 0) {
 				flown = true;
 			}
 			if (flown && FreshPid(a_image, old) == 0) {
@@ -1980,7 +1982,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				return Environment.TickCount64 - madeAt >= (a_byPath ? QuickToolSettle : ComesBack).TotalMilliseconds ? OnlyItsWork : 0;
 			}
 			madeAt = null;
-			if (helper is { Started: false } gaveUp && held.Count == 0 && gaveUp.Process.HasExited && a_made?.Invoke() != true && !a_ct.IsCancellationRequested) {
+			if (helper is { Started: null } gaveUp && held.Count == 0 && gaveUp.Process.HasExited && a_made?.Invoke() != true && !a_ct.IsCancellationRequested) {
 				helperEndedAt ??= Environment.TickCount64;
 				if (Environment.TickCount64 - helperEndedAt >= ComesBack.TotalMilliseconds) {
 					throw new StepFailedException($"{a_image} was not started: for a program that lies inside a mod, Mod Organizer starts a second copy of itself, " +
@@ -2255,7 +2257,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		a_blind |= Procs.LookFailed;
 		var at = a_pid;
-		for (var up = 0; up < 8 && parents.TryGetValue(at, out var parent); ++up, at = parent) {
+		for (var up = 0; up < 8 && parents.TryGetValue(at, out var parent) && !Procs.OnlyItsNumber(at, parent); ++up, at = parent) {
 			// (a copy of itself Mod Organizer starts for a program it cannot start straight: whose that one is, its own parent says)
 			if (mo2.Contains(parent) && !others.Contains(parent)) {
 				return true;

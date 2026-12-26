@@ -686,12 +686,14 @@ public static partial class Procs
 		return outList;
 	}
 
-	// the same, and every process that one of a_parents started, whatever its name - from one look
-	public static List<(int Pid, int Parent, string Image)> OfOrUnder(string a_image, IReadOnlySet<int> a_parents)
+	// the same, and every process that one of a_parents started, whatever its name - from one look. a_all: takes in the number of every
+	// process there is
+	public static List<(int Pid, int Parent, string Image)> OfOrUnder(string a_image, IReadOnlySet<int> a_parents, HashSet<int> a_all)
 	{
 		var want = Path.GetFileNameWithoutExtension(a_image);
 		var outList = new List<(int, int, string)>();
 		Walk((pid, parent, image) => {
+			a_all.Add(pid);
 			if (Is(image, want) || a_parents.Contains(parent)) {
 				outList.Add((pid, parent, image.ToString()));
 			}
@@ -749,6 +751,9 @@ public static partial class Procs
 	// child processes through a snapshot of every process's parent (CIM is slow; the toolhelp snapshot is not). A child counts
 	// only when it started after its parent: Windows keeps a dead parent's PID in its children, and a new process can reuse it
 	public static List<int> Tree(int a_root) => Under(a_root, Snapshot(), Began);
+
+	// a_parent is not what started a_pid: it began later, and only has the number of the one that did
+	public static bool OnlyItsNumber(int a_pid, int a_parent) => Began(a_pid) is { } child && Began(a_parent) is { } parent && child < parent;
 
 	// a_parents: every process and the number of the one that started it. a_began: when one started, told of one that has ended
 	// too: with no answer for a tool that has just closed, every old process whose own parent, gone long since, had the same number
