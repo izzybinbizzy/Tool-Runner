@@ -2,8 +2,8 @@ using System.Windows.Automation;
 
 namespace ToolRunner;
 
-// UI Automation over the tools' own windows. Pressing = the control's Invoke pattern (no mouse, no focus); text = the
-// element names (and WM_GETTEXT for edit controls, which UIA cuts short).
+// UI Automation over the tools' own windows. Pressing = a click message posted to a Win32 button (no mouse, no focus), the
+// control's Invoke pattern for any other; text = the element names (and WM_GETTEXT for edit controls, which UIA cuts short).
 public static class Uia
 {
 	// Answers: those of a question of Mod Organizer's own making, in their order (IsMo2Question); empty for every other box
@@ -342,8 +342,9 @@ public static class Uia
 
 	// a Win32 button, under whatever class name, gets a posted click message. Invoke can wait inside a click handler that runs a
 	// modal loop, is refused on a hidden desktop, and first gives the button the focus: that takes the front from what the player
-	// does, and it can fail with "Hot key is already registered" (Windows forces the front with a hot key of its own). Any other
-	// button Invoke, else the message. Never the real mouse. False: there was nothing to press any more
+	// does, and it can fail with "Hot key is already registered" (Windows forces the front with a hot key of its own; TexGen's Start
+	// ended a run with it). Any other button Invoke, else the message. Never the real mouse. False: there was nothing to press any more
+	// (known by its class: Windows says of xLODGen's, TexGen's and DynDOLOD's TButton that it is made of no control of its own)
 	public static bool Press(AutomationElement a_e)
 	{
 		var pressed = false;
@@ -356,7 +357,7 @@ public static class Uia
 		nint handle = 0;
 		try {
 			var h = Ask(() => a_e.Current.NativeWindowHandle);
-			if (h != 0 && (Native.RealClassName(h).Equals("Button", StringComparison.OrdinalIgnoreCase) || Wine.Here && ControlOf(h) == ControlType.Button)) {
+			if (h != 0 && (Native.RealClassName(h).Equals("Button", StringComparison.OrdinalIgnoreCase) || ControlOf(h) == ControlType.Button)) {
 				// (false when its window is gone by now: UI Automation goes on naming a button that is no longer there)
 				return Native.PostMessage(h, Native.BM_CLICK, 0, 0);
 			}
@@ -388,7 +389,8 @@ public static class Uia
 			return true;
 		} catch (Exception gone) when (Gone(gone)) {
 			return false;
-		} catch (InvalidOperationException) {
+		} catch (Exception refused) when (refused is InvalidOperationException or System.ComponentModel.Win32Exception) {
+			// (Windows would not give it the focus: not pressed)
 		}
 		try {
 			var h = Ask(() => a_e.Current.NativeWindowHandle);

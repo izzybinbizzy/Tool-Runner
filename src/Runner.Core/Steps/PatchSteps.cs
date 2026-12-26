@@ -544,7 +544,8 @@ public sealed class PgPatcherStep : IStep
 			}
 			using (new Toggle(a_ctx, StepKit.ToolMods(a_ctx, a_s), [mod, .. a_s.List("disable_during")], "PGPatcher", a_ctx.Cancel)) {
 				try {
-					using var proc = a_ctx.Control.RunExecutable(a_s.Req("executable"), image, a_s.Str("args") ?? "--autostart", a_ctx.Cancel);
+					// (one that does not take its settings is over within a moment: why is told below, never "started and ended at once")
+					using var proc = a_ctx.Control.RunToItsEnd(a_s.Req("executable"), image, a_s.Str("args") ?? "--autostart", a_ctx.Cancel);
 					// PGPatcher.esp is written last, and only when the patches need new texture sets: a run that changed meshes alone,
 					// or records that go into PG_1.esp, has none (its source: PGMutagen's Finalize). So what says that it is over is
 					// that plugin, its own log or its last box - and that it worked, any new file in its output

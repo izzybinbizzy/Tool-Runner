@@ -464,7 +464,7 @@ public static partial class Native
 		return new string(buf, 0, Math.Max(n, 0));
 	}
 
-	// the control of Windows' own that a program's control is made of: Delphi's TButton and WinForms' buttons are a "Button"
+	// the control of Windows' own that a program's control is made of: WinForms' buttons are a "Button" (Delphi's TButton is not known as one)
 	public static string RealClassName(nint a_hwnd)
 	{
 		var buf = new char[256];

@@ -1497,18 +1497,18 @@ public sealed partial class MainViewModel : Observable
 		a_running ? (a_waiting ? System.Windows.Shell.TaskbarItemProgressState.Paused : System.Windows.Shell.TaskbarItemProgressState.Normal) :
 		a_needsLook ? System.Windows.Shell.TaskbarItemProgressState.Error : System.Windows.Shell.TaskbarItemProgressState.None;
 	DateTime _remindedAt;
-	(string Run, Setup? Setup)? _runsSetup;
+	(string Run, Setup Setup)? _runsSetup;
 
 	// the setup a run goes by, never the one picked in the window meanwhile (read once per run: it is not changed while one uses it)
 	Setup? SetupOf(Journal a_run)
 	{
 		if (_runsSetup is not { } r || !string.Equals(r.Run, a_run.Folder, StringComparison.OrdinalIgnoreCase)) {
-			Setup? its = null;
 			try {
-				its = Setup.Load(a_run.SetupFile);
+				_runsSetup = r = (a_run.Folder, Setup.Load(a_run.SetupFile));
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException) {
+				// (held this moment: the next look reads it)
+				return null;
 			}
-			_runsSetup = r = (a_run.Folder, its);
 		}
 		return r.Setup;
 	}

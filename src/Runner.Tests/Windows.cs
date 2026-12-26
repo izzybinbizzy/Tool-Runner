@@ -1079,6 +1079,46 @@ public static partial class Program
 		RegisterClassExW(ref its);
 	}
 
+	delegate nint WindowProc(nint a_window, uint a_message, nint a_w, nint a_l);
+
+	[DllImport("user32.dll")]
+	static extern nint DefWindowProcW(nint a_window, uint a_message, nint a_w, nint a_l);
+
+	// The LOD tools' buttons as Windows sees them (looked at in TexGen: class TButton, and made of no control of Windows' own): pressed by
+	// the posted message, never by UI Automation, which first takes the front for them and can fail at that. A tick box is none
+	static void T_AToolsButtonIsPressedByAMessage()
+	{
+		var got = new System.Collections.Concurrent.ConcurrentQueue<nint>();
+		WindowProc proc = (h, m, w, l) => {
+			if (m == Native.BM_CLICK) {
+				got.Enqueue(h);
+				return 0;
+			}
+			return DefWindowProcW(h, m, w, l);
+		};
+		var made = new TaskCompletionSource<(nint Start, nint Tick)>();
+		var ui = new Thread(() => {
+			const uint Child = 0x40000000, Shown = 0x10000000, TickBox = 0x3;
+			var its = new WindowClass { Size = (uint)Marshal.SizeOf<WindowClass>(), Proc = Marshal.GetFunctionPointerForDelegate(proc), Name = Marshal.StringToHGlobalUni("TButtonOfATool"),
+				Instance = Marshal.GetHINSTANCE(typeof(Program).Module) };
+			RegisterClassExW(ref its);
+			// (never shown: its parts are read and pressed all the same)
+			using var form = new System.Windows.Forms.Form();
+			made.SetResult((CreateWindowExW(0, "TButtonOfATool", "Start", Child | Shown, 10, 10, 90, 26, form.Handle, 0, 0, 0),
+				CreateWindowExW(0, "TButtonOfATool", "Tick", Child | Shown | TickBox, 10, 40, 90, 26, form.Handle, 0, 0, 0)));
+			System.Windows.Forms.Application.Run();
+		}) { IsBackground = true };
+		ui.SetApartmentState(ApartmentState.STA);
+		ui.Start();
+		var (start, tick) = made.Task.GetAwaiter().GetResult();
+		Check(start != 0 && !Native.RealClassName(start).Equals("Button", StringComparison.OrdinalIgnoreCase), "Windows does not know it for a button: " + Native.RealClassName(start));
+		Check(Uia.Press(System.Windows.Automation.AutomationElement.FromHandle(start)), "it is pressed");
+		Soon(() => got.IsEmpty ? null : "", "the press");
+		Equal(start, got.Single(), "once, and that button");
+		Check(!Native.IsPushButton(tick), "a tick box of that class is no button to press");
+		GC.KeepAlive(proc);
+	}
+
 	sealed class OptionsForm : System.Windows.Forms.Form
 	{
 		// (its number alone: the window that holds it lets it go)
