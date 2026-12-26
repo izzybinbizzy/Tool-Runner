@@ -360,7 +360,7 @@ public static class SettingsPanel
 	{
 		void Line(string a_text, string? a_style = null) => a_stack.Children.Add(new TextBlock { Text = a_text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
 			Style = a_style == null ? null : (Style)a_w.FindResource(a_style) });
-		Line(WindowWords.Format("The setup {0} does not read: {1}", a_setup.Name, a_fault));
+		Line(WindowWords.Format("The setup {0} does not read: {1}", a_setup.Name, WindowWords.Reason(a_fault)));
 		if (!a_vm.SetupDamaged) {
 			return;
 		}

@@ -265,6 +265,21 @@ public static partial class Program
 				var plain = ToolRunner.App.Ask.Body("Nothing has been changed yet.");
 				ToolRunner.App.WindowWords.Tree(plain);
 				Equal("Noch nichts geändert.", ((System.Windows.Controls.TextBlock)plain).Text, "a text with no list is put into the language whole");
+				// a folder's path is never written in one of the ornamental fonts
+				static string Fonts(System.Windows.FrameworkElement a_body)
+				{
+					var box = new System.Windows.Controls.Grid();
+					box.Resources["PlainFont"] = new System.Windows.Media.FontFamily("Plain");
+					box.Resources["UiFont"] = new System.Windows.Media.FontFamily("Picked");
+					box.Children.Add(a_body);
+					static IEnumerable<System.Windows.Controls.TextBlock> In(object a_o) => a_o is System.Windows.Controls.TextBlock b ? [b] :
+						((System.Windows.Controls.Panel)a_o).Children.Cast<object>().SelectMany(In);
+					return string.Join(",", In(a_body).Select(b => b.FontFamily.Source).Distinct());
+				}
+				Equal("Plain", Fonts(ToolRunner.App.Ask.Body("It is in C:/Backups.".Replace('/', Path.DirectorySeparatorChar))), "a text with a path");
+				Equal("Plain", Fonts(ToolRunner.App.Ask.Body("It goes:\n  - C:/Backups\nDone.".Replace('/', Path.DirectorySeparatorChar))), "a list with a path");
+				Equal("Picked", Fonts(ToolRunner.App.Ask.Body("It goes:\n  - nothing\nDone.")), "a list without one");
+				Equal("Picked", Fonts(ToolRunner.App.Ask.Body("Nothing.")), "a text without one");
 			} catch (Exception e) when (e is not OutOfMemoryException) {
 				failed = e;
 			} finally {

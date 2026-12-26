@@ -152,7 +152,8 @@ public sealed class DiskForecast
 		foreach (var b in OutputsOf(a_setup, a_todo).DistinctBy(o => o.Mod, StringComparer.OrdinalIgnoreCase)) {
 			var dir = a_mo2.ModDir(b.Mod);
 			long size;
-			var measured = known.TryGetValue(Path.GetFullPath(dir), out var was);
+			// (a size of nothing was kept for a step that left its output elsewhere: no size at all)
+			var measured = known.TryGetValue(Path.GetFullPath(dir), out var was) && was > 0;
 			try {
 				size = measured ? was : probes.SizeOf(dir);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {

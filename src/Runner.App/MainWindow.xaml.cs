@@ -1804,12 +1804,14 @@ public static partial class Ask
 	// under its mark: at the box's edge, a line broken before a dash read as one more entry
 	public static FrameworkElement Body(string a_text)
 	{
+		// (a text that names a folder keeps the plain font: some of the fonts on offer draw a path so that nobody can read it)
+		var font = a_text.Contains(Path.DirectorySeparatorChar) ? "PlainFont" : "UiFont";
 		// (of two runs: the window's words are put into its language whole, and a piece of a text that is not - a step's name
 		// alone in its line - never by itself)
-		static TextBlock Text(string a_t) => new() { TextWrapping = TextWrapping.Wrap, Inlines = { new System.Windows.Documents.Run(a_t), new System.Windows.Documents.Run() } };
+		TextBlock Text(string a_t) => new TextBlock { TextWrapping = TextWrapping.Wrap, Inlines = { new System.Windows.Documents.Run(a_t), new System.Windows.Documents.Run() } }.Live(TextBlock.FontFamilyProperty, font);
 		var lines = a_text.Split('\n');
 		if (!lines.Any(l => ListLine().IsMatch(l))) {
-			return new TextBlock { Text = a_text, TextWrapping = TextWrapping.Wrap };
+			return new TextBlock { Text = a_text, TextWrapping = TextWrapping.Wrap }.Live(TextBlock.FontFamilyProperty, font);
 		}
 		var all = new StackPanel();
 		var plain = new List<string>();

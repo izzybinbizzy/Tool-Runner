@@ -89,6 +89,9 @@ public static class OldOutput
 		public bool Usable => There && MissingMaster == null && OffInRun == null && Damaged == null;
 	}
 
+	// (xLODGen can be told to leave its terrain LOD in its output folder: then the mod it names is never made)
+	public static bool BuildsIntoMod(Setup.StepEntry a_s) => !(a_s.Key == "xlodgen" && Setup.Bool(a_s.Settings, ToolRunner.Steps.XLodGenStep.IntoModSetting) == false);
+
 	// their places in the order table are about the game and its saves, not about an output a tool reads
 	public static readonly IReadOnlySet<string> NoOutput = new HashSet<string>(StringComparer.Ordinal) { "cleansave", "shaders", "playsave" };
 
@@ -223,8 +226,6 @@ public static class OldOutput
 		// counts for none: its mod is off while the run works and, after it, only what the profile had ticked is on
 		IEnumerable<string> Built(Setup.StepEntry a_s) => !BuildsIntoMod(a_s) ? [] :
 			(Output(a_s) is { } om ? InMod(om) : []).Concat(Duplicates.Signatures.TryGetValue(a_s.Key, out var own) ? own.Where(Plugins.IsPlugin) : []);
-
-		static bool BuildsIntoMod(Setup.StepEntry a_s) => !(a_s.Key == "xlodgen" && Setup.Bool(a_s.Settings, ToolRunner.Steps.XLodGenStep.IntoModSetting) == false);
 
 		static bool Holds(IEnumerable<string> a_plugins, string a_plugin) => a_plugins.Contains(a_plugin, StringComparer.OrdinalIgnoreCase);
 

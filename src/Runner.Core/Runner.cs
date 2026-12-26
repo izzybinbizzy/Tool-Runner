@@ -1329,7 +1329,9 @@ public static class Runner
 	// later, never what decides a step that has finished: a folder that will not list is simply not measured
 	static void Measure(RunContext a_ctx, StepRecord a_r)
 	{
-		if (a_r.Output is not { } mod) {
+		// (a step that built nothing into its mod has no size to tell: remembered as nothing, gigabytes left elsewhere would be
+		// forecast as no room at all)
+		if (a_r.Output is not { } mod || !a_ctx.Journal.Built.Concat(a_ctx.Journal.BuiltOff).Contains(mod, StringComparer.OrdinalIgnoreCase)) {
 			return;
 		}
 		try {
