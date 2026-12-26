@@ -98,7 +98,7 @@ public static class SetupFiles
 					Files.DeleteDir(d);
 				}
 			} catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) {
-				throw new IOException($"{e.Message} - and the part of its learned settings already copied could not be removed ({learnedTo}): delete that folder, then copy again", e);
+				throw new IOException(Reasons.Of(Reasons.CopyStuck, e.Message, learnedTo), e);
 			}
 			throw;
 		}

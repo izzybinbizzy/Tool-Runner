@@ -309,10 +309,10 @@ public static class DataFolder
 			try {
 				whole = RemoveLeftCopy(a_copy);
 			} catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) {
-				throw new IOException($"the data could not be moved ({a_why.Message}), and the part already copied could not be removed again ({a_copy}) - delete that folder by hand; the data is still where it was", a_why);
+				throw new IOException(Reasons.Of(Reasons.MoveStuck, a_why.Message, a_copy), a_why);
 			}
 			throw new IOException(whole ? Reasons.Of(Reasons.MoveFailed, a_why.Message) :
-				$"the data could not be moved ({a_why.Message}) - it is still where it was; the part copied was taken away, and what another program put in {a_copy} stays there", a_why);
+				Reasons.Of(Reasons.MoveMixed, a_why.Message, a_copy), a_why);
 		}
 		try {
 			Directory.CreateDirectory(staging);

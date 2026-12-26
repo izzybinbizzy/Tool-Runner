@@ -1679,7 +1679,7 @@ public static class Runner
 	}
 
 	// the file in a run's backup folder that holds what the player changed when its record would not take it
-	const string TheirsFile = "your changes during the run.json";
+	const string TheirsFile = "changes made during the run.json";
 
 	// What an earlier put-back kept of the player's changes: the newer of the record's and the backup folder's. A file that is
 	// there but does not read may hold the newer of the two: the put-back stops before anything is written (the file and the

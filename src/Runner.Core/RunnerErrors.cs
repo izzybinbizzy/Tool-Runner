@@ -17,6 +17,12 @@ public static class RunnerErrors
 	// the entry for what a tool itself said, when nothing closer is known
 	public const string ToolsOwnWords = "TR-435";
 
+	// what is met under Wine alone: left out of the list a Windows PC is given
+	const string OfWine = "TR-453";
+
+	// the list as it is given out, by its codes (the guide's is made of the same)
+	public static IEnumerable<Entry> Listed => All.Where(e => Wine.Here || e.Code != OfWine).OrderBy(e => e.Code, StringComparer.Ordinal);
+
 	public static IReadOnlyList<Entry> All { get; } = [
 		// ---- a start that was refused: nothing was touched
 		E("TR-101", "another run is going|a run is going - learn", "Only one run, put-back or look at a tool goes at a time.",
@@ -111,7 +117,7 @@ public static class RunnerErrors
 		E("TR-218", "has Mod Organizer come up since", "A run asked Windows to start Mod Organizer and Windows never answered. Nothing on the PC can tell whether that start will still come, so the profile is put back only once it is confirmed to have settled.",
 			"Look whether Mod Organizer came up. Then press \"Put the profile back\" and answer its question (on the command line: restore --late-start-settled); a Mod Organizer that is open is closed before anything is written."),
 		E("TR-219", "the file that keeps what was changed in Mod Organizer during the run", "The changes made in Mod Organizer during a run were kept in a file in the run's backup folder, and that file does not read now (it is in use, locked by another program, or damaged). It may hold the newest changes, so the profile is left as it is, with those changes in it.",
-			"Close any program that has the file open (an editor, a backup or sync tool), then press the same button again (\"Put the profile back\" or \"Undo this run\"). When the message says the file was set aside, pressing again goes ahead without it. A damaged \"your changes during the run.json\" in the run's backup folder is never set aside: put a whole copy back in its place, or move it out of that folder to go ahead without it. Without the file, changes made in Mod Organizer during the run may be undone."),
+			"Close any program that has the file open (an editor, a backup or sync tool), then press the same button again (\"Put the profile back\" or \"Undo this run\"). When the message says the file was set aside, pressing again goes ahead without it. A damaged \"changes made during the run.json\" in the run's backup folder is never set aside: put a whole copy back in its place, or move it out of that folder to go ahead without it. Without the file, changes made in Mod Organizer during the run may be undone."),
 		E("TR-223", "and asks its first questions when it is|and asks about the categories when it is", "Mod Organizer asks a few questions the first time an instance is opened, and about the categories the first time 2.5 or newer opens an older one. It takes no tool before they are answered, and only the player can answer them.",
 			"Open Mod Organizer once by hand on this instance, answer what it asks, close it, and start again."),
 
@@ -265,7 +271,7 @@ public static class RunnerErrors
 			"Tick the xLODGen step before it (or run xLODGen once), make sure both name the same terrain LOD folder in Settings > Steps, then run again from the xLODGen step."),
 		E("TR-423", "preset still makes a terrain underside", "The step is set never to make a terrain underside, and the DynDOLOD preset it names could not be changed to say so.",
 			"Open DynDOLOD by hand, load that preset, switch the terrain underside off there and save the preset again - or switch \"Never make a terrain underside\" off on the step's page in Settings > Steps."),
-		E("TR-424", "PGPatcher's settings do not read|PGPatcher's settings have no output section|Settings.json in Mod Organizer's overwrite folder does not read|Pandora's Settings.json does not read|settings file is empty|settings file does not read as settings|settings file no longer holds",
+		E("TR-424", "PGPatcher's settings do not read|PGPatcher's settings have no output section|Pandora's Settings.json does not read|settings file is empty|settings file does not read as settings|settings file no longer holds",
 			"The tool's settings file is missing, is not valid, or lacks a part the step sets.",
 			"Open the tool once through Mod Organizer, set it up and close it, so it writes its settings again; then run again from this step. A settings file the message names as broken can be moved away first."),
 		E("TR-425", "which is switched off in this profile", "The tool's program is inside a mod that is switched off in this profile, and Mod Organizer cannot start a program from there.",

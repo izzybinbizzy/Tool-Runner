@@ -124,7 +124,7 @@ public static class Reports
 	public static JsonObject Catalog()
 	{
 		var o = Head("catalog");
-		o["entries"] = new JsonArray([.. RunnerErrors.All.OrderBy(e => e.Code, StringComparer.Ordinal).Select(e => (JsonNode?)new JsonObject { ["code"] = e.Code, ["means"] = e.What, ["todo"] = e.Todo })]);
+		o["entries"] = new JsonArray([.. RunnerErrors.Listed.Select(e => (JsonNode?)new JsonObject { ["code"] = e.Code, ["means"] = e.What, ["todo"] = e.Todo })]);
 		return o;
 	}
 

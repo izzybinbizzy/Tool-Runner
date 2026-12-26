@@ -80,6 +80,12 @@ public static partial class Program
 			Equal(App.Mcp.Protocols[0], Version("1999-01-01"), "one it does not speak is answered with its newest");
 			File.WriteAllText(Path.Combine(dir, "Mine.json"), $$"""{ "{{App.Mcp.Setting}}": true }""");
 			Check(Line("""{"id":3,"method":"tools/call","params":{"name":"check","arguments":{"setup":"Mine"}}}""")!.Contains("a record that does not read", StringComparison.Ordinal), "a command that breaks off is an answer too");
+			// a message of many megabytes, then a small one: each is answered, in its order
+			using var said = new StringWriter();
+			var big = $$$"""{"id":4,"method":"no such thing","params":{"text":"{{{new string('x', 20_000_000)}}}"}}""";
+			Equal(0, App.Mcp.Serve(new StringReader(big + "\n\n" + """{"id":5,"method":"ping"}""" + "\n"), said, dir, Run), "the app closed its end");
+			var answers = said.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+			Check(answers.Length == 2 && answers[0].Contains("-32601", StringComparison.Ordinal) && answers[1].Contains("\"id\":5", StringComparison.Ordinal), "the huge one and the one after it: " + string.Join(" | ", answers.Select(a => a[..Math.Min(a.Length, 90)])));
 		} finally {
 			Directory.Delete(Path.GetDirectoryName(dir)!, true);
 		}
@@ -162,6 +168,10 @@ public static partial class Program
 		using var f = new FakeMo2();
 		Check(!Files.IsSomeoneElses(f.Root), "a folder made here");
 		Check(!Files.IsSomeoneElses(Path.Combine(f.Root, "not there")), "a folder that is not there");
+		// (Windows' own folder is its installer's: neither this user's nor an administrator's)
+		if (!Wine.Here) {
+			Check(Files.IsSomeoneElses(Environment.GetFolderPath(Environment.SpecialFolder.Windows)), "a folder of another's");
+		}
 		Check(Files.UserNumber.Length > 0 && Files.UserNumber.All(char.IsAsciiDigit), "the user's number: " + Files.UserNumber);
 	}
 

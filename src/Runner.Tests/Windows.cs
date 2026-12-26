@@ -542,12 +542,19 @@ public static partial class Program
 					Thread.Sleep(2500);
 					var well = a_job();
 					// (its Warning Check comes a while after the other two)
-					window.Dispatcher.Invoke(() => (update.IsEnabled, launch.IsEnabled) = (true, true));
+					window.Dispatcher.Invoke(() => (update.IsEnabled, launch.IsEnabled) = (true, !what.Contains("locked")));
 					Thread.Sleep(3000);
 					window.Dispatcher.Invoke(() => check.IsEnabled = well && a_did == "launch");
 				});
 			}
-			update.Click += (_, _) => Work("update", "UpdateLog.txt", () => true);
+			update.Click += (_, _) => {
+				if (what.Contains("closes")) {
+					Environment.Exit(0);
+				}
+				if (!what.Contains("deaf")) {
+					Work("update", "UpdateLog.txt", () => true);
+				}
+			};
 			launch.Click += (_, _) => Work("launch", "PatchLog.txt", () => {
 				if (what.Contains("fails")) {
 					File.AppendAllText(Path.Combine(logs, "PatchLog.txt"), "[24-12-2026 08:09:37] ERROR(1027): Unable to open file\n");
@@ -626,6 +633,17 @@ public static partial class Program
 		Check(bad.Failed?.Contains("ERROR(1027)", StringComparison.Ordinal) == true && !bad.Built, "its own error is told: " + bad.Failed);
 		var mute = Step("fails without a word");
 		Check(mute.Failed?.Contains("ended without building", StringComparison.Ordinal) == true, "a build that failed is never taken for done: " + mute.Failed);
+		foreach (var (how, said, did) in new[] { ("closes", "Nemesis closed before it was done", ""), ("locked", "button not be pressed", "update"), ("deaf", "did nothing when its", "") }) {
+			var shows = NemesisStep.PressShows;
+			NemesisStep.PressShows = how == "deaf" ? TimeSpan.FromSeconds(2) : shows;
+			try {
+				var ran = Step(how);
+				Check(ran.Failed?.Contains(said, StringComparison.Ordinal) == true && RunnerErrors.Find(ran.Failed)?.Code == "TR-335" && !ran.Built, $"one that is \"{how}\": {ran.Failed}");
+				Equal(did, ran.Did, $"one that is \"{how}\": what it did");
+			} finally {
+				NemesisStep.PressShows = shows;
+			}
+		}
 	}
 
 	// PGPatcher as a run starts it (its 2.6 source: main.cpp, CompletionDialog.cpp): it builds into the folder its settings name, packs that into a
@@ -637,6 +655,9 @@ public static partial class Program
 		var here = AppContext.BaseDirectory;
 		var what = File.ReadAllLines(Path.Combine(here, "stand-in.txt"));
 		File.WriteAllText(Path.Combine(here, "did.txt"), string.Join(" ", a_args));
+		if (what.Contains("invalid")) {
+			return 0;
+		}
 		var log = Path.Combine(here, "log", "PGPatcher.log");
 		Directory.CreateDirectory(Path.GetDirectoryName(log)!);
 		void Log(string a_level, string a_line) => File.AppendAllText(log, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] [{a_level}] {a_line}\r\n");
@@ -714,6 +735,9 @@ public static partial class Program
 		Check(nothing.Failed != null && RunnerErrors.Find(nothing.Failed)?.Code == "TR-446", "nothing to patch is told as that: " + nothing.Failed);
 		var refuses = Step(plain, "refuses");
 		Check(refuses.Failed?.Contains("must be disabled prior to running", StringComparison.Ordinal) == true, "a refusal is told in its own words: " + refuses.Failed);
+		// (it closes with 0 and without a word when its settings do not pass: the log that stands there is the last run's)
+		var invalid = Step(plain, "invalid");
+		Check(invalid.Failed != null && RunnerErrors.Find(invalid.Failed)?.Code == "TR-448", "settings it does not take are told as that: " + invalid.Failed);
 	}
 
 	// A tool whose entry in Mod Organizer names its program under another of its names (Pandora's without the plus, the 32-bit
