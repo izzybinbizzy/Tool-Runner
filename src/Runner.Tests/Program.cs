@@ -8878,6 +8878,7 @@ public static partial class Program
 		Equal("the player's", File.ReadAllText(Path.Combine(v.GameData, "game.ini.vortex_backup")), "the file Vortex set aside is there for it to put back");
 		Check(File.Exists(Path.Combine(made, "__folder_managed_by_vortex")), "and its mark in the folder it made");
 		Equal("BaseMod.esp", string.Join(", ", vortex.WrittenInto), "the mod's file the tool wrote into");
+		Equal(0, vortex.Collect() + vortex.WrittenInto.Count, "told once, not again after every step");
 	}
 
 	static void T_AToolThatIsAModStartsFromData()

@@ -762,6 +762,8 @@ public sealed partial class Vortex
 	// and the mod's own file is put back in its place
 	public int Collect()
 	{
+		// (a look after no tool at all finds nothing: what the last tool wrote into was told then)
+		WrittenInto = [];
 		// (known from the disk alone: the start it was for was cut off, and what is new in Data is half a tool's work)
 		var aside = _before == null ? CutOffInto : null;
 		if (_before == null) {
