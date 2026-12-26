@@ -44,7 +44,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 			raw = Files.ReadPatiently(a_path);
 		} catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) {
 			// (said as what it is: the profile was renamed or deleted, or the setup names none)
-			throw new FileNotFoundException(string.IsNullOrWhiteSpace(Name) ? "the MO2 profile is not set" : $"Mod Organizer has no profile \"{Name}\"", a_path, e);
+			throw new FileNotFoundException(string.IsNullOrWhiteSpace(Name) ? Reasons.ProfileUnset : Reasons.Of(Reasons.NoProfile, Name), a_path, e);
 		}
 		var text = Files.DecodeText(raw, out var how);
 		var (lines, nl) = Split(text);

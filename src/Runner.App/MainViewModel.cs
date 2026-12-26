@@ -8,6 +8,8 @@ public sealed partial class StepRow : Observable
 {
 	public required string Key { get; init; }
 	public required string Name { get; init; }
+	// as the list writes it: a "+" never stands alone on a second line
+	public string Shown => Name.Replace("+", WindowWords.Joiner + "+", StringComparison.Ordinal);
 	public required string About { get; init; }
 	public bool On { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(Status)); } }
 	public StepState? State { get; set { if (Set(ref field, value)) { OnPropertyChanged(nameof(Glyph)); OnPropertyChanged(nameof(Status)); RowChanged(); } } }

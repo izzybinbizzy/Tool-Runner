@@ -253,7 +253,7 @@ public static class SetupFiles
 				} catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException) {
 					// A record that does not read may be an unfinished run's, whose put-back reads the setup by the file it names:
 					// nothing moves until it reads
-					throw new InvalidOperationException($"the run record in \"{d}\" could not be read ({e.Message}), so it is not known whether that run still needs this setup - close what holds it, then rename again", e);
+					throw new InvalidOperationException(Reasons.Of(Reasons.RenameUnsure, d, e.Message), e);
 				}
 			}
 		}
@@ -308,7 +308,7 @@ public static class SetupFiles
 				stuck = b;
 			}
 			if (stuck == null) {
-				throw new IOException($"it could not be renamed whole ({e.Message}) - the setup keeps its old name", e);
+				throw new IOException(Reasons.Of(Reasons.RenameNotWhole, e.Message), e);
 			}
 			// The way back failed too: the setup stands under its new name. Its learned settings go with it and the run records
 			// follow below, so the three are never left apart; what cannot follow is named with where each one is

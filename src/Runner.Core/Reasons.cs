@@ -68,13 +68,31 @@ public static class Reasons
 	public const string Damaged = "{0} is damaged: {1}, as a power cut leaves a file ({2})", Empty = "it is empty", Zeros = "it holds nothing but zeros",
 		SomeZeros = "a part of it holds nothing but zeros", BadPath = "a path in it holds a character that no path can have";
 
+	// what a setup names that is not there, and a file that is no setup
+	public const string Mo2Unset = "Mod Organizer's program is not set in this setup", Mo2NotThere = "Mod Organizer was not found at {0}",
+		NoIniIn = "No ModOrganizer.ini in the instance folder {0} - pick the instance folder again in the setup",
+		NoIni = "No ModOrganizer.ini beside Mod Organizer or in the instance folder - pick the instance folder in the setup",
+		ProfileUnset = "the MO2 profile is not set", NoProfile = "Mod Organizer has no profile \"{0}\"",
+		NoSetupFile = "not a setup file (no JSON object): {0}", SetupHoldsNull = "not a setup file (a text in it holds a null character, as damage leaves one): {0}",
+		RunsMo2Gone = "the Mod Organizer this run worked in is no longer where its record says ({0}) - put it back there to put the run's profile back; another Mod Organizer's profile is never written in its place";
+
+	// a folder picked for the data that cannot hold it, and a write that did not come through
+	public const string PickedLink = "{0} is a link to another folder - pick the folder itself",
+		PickedUnplaced = "where {0} really is could not be told apart from the data folder - pick a folder on this PC",
+		PickedSame = "the data is in that folder already", PickedInside = "{0} is inside the data folder, or holds it - pick a folder apart from it",
+		NotWhole = "{0} could not be written whole ({1} of {2} bytes) - is the disk full?",
+		RenameNotWhole = "it could not be renamed whole ({0}) - the setup keeps its old name",
+		RenameUnsure = "the run record in \"{0}\" could not be read ({1}), so it is not known whether that run still needs this setup - close what holds it, then rename again";
+
 	public static readonly IReadOnlyList<string> Forms = [NeedsGone, NeedsReplaced, NeedsBuiltLater, NeedsOldOutput, NeedsOffIn, NeedsOff, NeedsFrom, UsedAgain, MadeBy, ReplacedBy, LodOutput,
 		Fills, OldKept, NewWritten, NewMovedIn, NewBeforeMove, NewBeside, Packing, SavesCopied, NoSection, AddedOn, AddedOff, Removed, Ticked, Unticked, MovedWithin, MovedTo, Updated,
 		SetupChanged, RecordsUnread, DataMoved, DataMovedOut, DataGone, RenameInRun, RenameUnfinished, LearnedThere, CloseFirst, NameEmpty, NameLetters, NameWindows, NameOurs, NameTaken, NotThereYet,
 		Downloading, GameRuns, TheirsRuns, RepackOpen, NotListed, WaitEnded, WaitEndedOpen,
 		MoveLink, MoveHolds, MoveInWay, MoveOthers, MoveToNetwork, MoveFromNetwork, MoveStuck, MoveMixed, MoveFailed, CopyStuck, MoveUnmarked, MoveUnchosen, MoveLeft,
 		DataRemoval.RunGoing, DataRemoval.RunUnfinished, RemoveStarted, RemoveRecords, RemoveRecord, RemoveSetup, RemoveSetups, RemoveBackups,
-		KeptNetwork, KeptNoBin, KeptTooBig, KeptUnmeasured, KeptStill, Damaged, Empty, Zeros, SomeZeros, BadPath];
+		KeptNetwork, KeptNoBin, KeptTooBig, KeptUnmeasured, KeptStill, Damaged, Empty, Zeros, SomeZeros, BadPath,
+		Mo2Unset, Mo2NotThere, NoIniIn, NoIni, ProfileUnset, NoProfile, NoSetupFile, SetupHoldsNull, RunsMo2Gone,
+		PickedLink, PickedUnplaced, PickedSame, PickedInside, NotWhole, RenameNotWhole, RenameUnsure];
 
 	public static string Of(string a_form, params object[] a_values) => string.Format(InvariantCulture, a_form, a_values);
 
