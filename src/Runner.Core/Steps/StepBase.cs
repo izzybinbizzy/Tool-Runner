@@ -48,6 +48,15 @@ public static class StepRegistry
 	}
 }
 
+// The questions of a tool that a step has no answer for. One is there a moment before all of its words are, so it ends the step only
+// once it says the same at a second look (one that says something else each time: at the fourth)
+public sealed class OpenQuestions
+{
+	readonly HashSet<string> _seen = new(StringComparer.Ordinal);
+
+	public bool Stands(string a_text) => !_seen.Add(a_text) || _seen.Count > 3;
+}
+
 // what the steps share
 public static class StepKit
 {

@@ -2118,6 +2118,40 @@ public static partial class Program
 		Equal(0, Mo2Control.StaysUnreadable(() => [100 + ++looks], known, TimeSpan.FromSeconds(1)).Count, "nor one that ends while others begin");
 	}
 
+	// Another Mod Organizer that starts and ends while a run writes its lists is not the run's: taken for it for the moment Windows does
+	// not tell where it is, it would end the run
+	static void T_AnotherModOrganizerThatComesAndGoesIsNotTheRuns()
+	{
+		using var f = new FakeMo2();
+		var system = Environment.SystemDirectory;
+		File.Copy(Path.Combine(system, "PING.EXE"), f.Exe, true);
+		var other = Path.Combine(f.Root, "Another", "ModOrganizer.exe");
+		Directory.CreateDirectory(Path.GetDirectoryName(other)!);
+		File.Copy(Path.Combine(system, "PING.EXE"), other);
+		static Process Begin(string a_exe, int a_for) => Process.Start(new ProcessStartInfo(a_exe, $"-n {a_for} 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+		var c = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null);
+		var (looks, open, begun) = (0, 0, 0);
+		using var over = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+		var comes = Task.Run(() => {
+			while (!over.IsCancellationRequested) {
+				using var p = Begin(other, 60);
+				++begun;
+				Thread.Sleep(20);
+				Procs.End(p);
+				p.WaitForExit(5000);
+			}
+		});
+		while (!over.IsCancellationRequested) {
+			++looks;
+			open += c.Running ? 1 : 0;
+		}
+		comes.Wait();
+		Check(begun > 5 && looks > 20 && open == 0, $"never taken for the run's ({begun} started, {looks} looks, open at {open})");
+		using var own = Begin(f.Exe, 60);
+		using var end = new StandIn(own);
+		Check(c.Running, "its own is, from its first moment on");
+	}
+
 	// the player's own Mod Organizer, open at Start with "keep it open" on, is the run's from then on - never waited for
 	static void T_AModOrganizerHeldAtStartIsTheRuns()
 	{
@@ -2609,17 +2643,15 @@ public static partial class Program
 		}
 	});
 
-	// A power cut leaves files as long as they were with nothing but zeros in them, or cut off. Of Mod Organizer's own: no run
-	// starts over one, and what is wrong is said
-	// Mod Organizer, its mods and its profiles on a network folder (a NAS), the backups on this PC or beside them: a run and an undo as anywhere. (This PC's own drive reached by its network name - where Windows lets this user)
+	// Mod Organizer, its mods and its profiles on a network folder (a NAS), the backups on this PC or beside them: a run and an undo as
+	// anywhere. (This PC's own drive reached by its network name - where Windows lets this user)
 	static void T_AModOrganizerOnANetworkFolderIsRunLikeAny()
 	{
 		foreach (var backupsThere in new[] { true, false }) {
 			using var f = CutOffSetup();
 			var there = @"\\localhost\" + f.Root[0] + "$" + f.Root[2..];
 			if (OnWine() || !Directory.Exists(there)) {
-				Console.WriteLine("      (no network name for this PC's own drive: not looked at)");
-				return;
+				throw new NotNowException("this PC's own drive has no network name this user may open");
 			}
 			var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
 			var text = File.ReadAllText(ini);
@@ -2985,6 +3017,8 @@ public static partial class Program
 		}
 	}
 
+	// A power cut leaves files as long as they were with nothing but zeros in them, or cut off. Of Mod Organizer's own: no run
+	// starts over one, and what is wrong is said
 	static void T_AFileThePowerCutEmptiedStopsAStart()
 	{
 		foreach (var name in new[] { "ModOrganizer.ini", "modlist.txt", "plugins.txt", "loadorder.txt" }) {

@@ -1247,6 +1247,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			return probed;
 		}
 		var (mine, unreadable) = Mo2ProcessesBoth();
+		if (mine.Count == 0 && unreadable.Count > 0 && StaysUnreadable().Count == 0) {
+			// (it was just starting or ending, another one as like as not: where it is can be told by now)
+			(mine, unreadable) = Mo2ProcessesBoth();
+		}
 		return mine.Count > 0 || unreadable.Count > 0 || Procs.LookFailed || OwnStarting();
 	}
 

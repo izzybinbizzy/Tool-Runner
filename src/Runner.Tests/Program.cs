@@ -5390,7 +5390,7 @@ public static partial class Program
 	// a global instance (%LOCALAPPDATA%\ModOrganizer\<name>) is named on MO2's command line; a portable one is not
 	static void T_GlobalInstanceIsNamed() => FastReady(() => {
 		using var f = new FakeMo2();
-		Equal(null, Mo2Instance.Load(f.Exe, f.Instance).GlobalName, "portable: no -i");
+		Equal(null, Mo2Instance.Load(f.Exe, f.Instance).GlobalName, "portable: none");
 		string Started(Mo2Instance a_mo2)
 		{
 			var cmds = new List<string>();
@@ -5403,7 +5403,7 @@ public static partial class Program
 			}.Start(default);
 			return cmds.Single();
 		}
-		Check(!Started(Mo2Instance.Load(f.Exe, f.Instance)).Contains(" -i ", StringComparison.Ordinal), "and none on the command line");
+		Check(!Started(Mo2Instance.Load(f.Exe, f.Instance)).Contains("--instance", StringComparison.Ordinal), "and none on the command line");
 		var keep = Mo2Instance.GlobalRoot;
 		try {
 			// a global instance as Mod Organizer keeps one: its settings in a folder of the instance's name under the app-data root
@@ -5415,7 +5415,7 @@ public static partial class Program
 			File.Copy(Path.Combine(f.Instance, "ModOrganizer.ini"), Path.Combine(global, "ModOrganizer.ini"));
 			var mo2 = Mo2Instance.Load(f.Exe, global);
 			Equal("My Global", mo2.GlobalName, "its name, the root spelt in other letters and with a closing slash");
-			Check(Started(mo2).Contains(" -i \"My Global\" -p ", StringComparison.Ordinal), "named on Mod Organizer's command line, in quotes: " + Started(mo2));
+			Check(Started(mo2).Contains(" \"--instance=My Global\" --profile=", StringComparison.Ordinal), "named on Mod Organizer's command line, in quotes: " + Started(mo2));
 			var deeper = Path.Combine(global, "nested");
 			Directory.CreateDirectory(deeper);
 			File.Copy(Path.Combine(f.Instance, "ModOrganizer.ini"), Path.Combine(deeper, "ModOrganizer.ini"));

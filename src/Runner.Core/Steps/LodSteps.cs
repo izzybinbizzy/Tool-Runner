@@ -798,6 +798,7 @@ public abstract class DynDolodFamily : IStep
 				a_ctx.Activity(Key, Reasons.Of(Doings.ReadsLoadOrder, Tool));
 				var startedRun = false;
 				var logBox = new XLodGenStep.LogBox(Uia.WindowOf(main), 3000);
+				var open = new OpenQuestions();
 				Waits.Tool(a_ctx, Key, proc, a_s.Deadline(120), () => {
 					foreach (var box in Uia.Boxes(StepKit.PidsOf(image)())) {
 						if (Regex.IsMatch(box.Text, @"Installation Error|\bError\b") && !box.Text.Contains("PBR textures detected", StringComparison.Ordinal)) {
@@ -808,6 +809,9 @@ public abstract class DynDolodFamily : IStep
 							var answer = box.Text.Contains("PBR textures detected", StringComparison.Ordinal) ? "Yes" :
 								Regex.IsMatch(box.Text, "new version|update available|download", RegexOptions.IgnoreCase) ? "No" : null;
 							if (answer == null) {
+								if (!open.Stands(box.Text)) {
+									continue;
+								}
 								throw new StepFailedException($"{Tool} asks a question this step does not answer: {box.Text}");
 							}
 							// (not there in this look, in a window that is just coming or going: the next one finds it, or finds the box gone)

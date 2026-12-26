@@ -580,6 +580,7 @@ public sealed class PgPatcherStep : IStep
 					}
 					bool Made(bool a_fresh = false) => OutputWrote(a_fresh) > t0;
 					var counted = false;
+					var open = new OpenQuestions();
 					a_ctx.Activity(Key, Reasons.Of(Doings.Patches, "PGPatcher"));
 					Waits.Tool(a_ctx, Key, proc, a_s.Deadline(60), () => {
 						foreach (var box in Uia.Boxes(StepKit.PidsOf(image)())) {
@@ -602,6 +603,9 @@ public sealed class PgPatcherStep : IStep
 							}
 							// a notice gets OK; a question it does not know (Yes / No) stops the step with its text
 							if (Uia.Button(box.Element, "No") != null && !last) {
+								if (!open.Stands(box.Text)) {
+									continue;
+								}
 								throw new StepFailedException("PGPatcher asks a question this step does not answer: " + box.Text.Split("collapsiblePane")[0].Trim());
 							}
 							if (Uia.Button(box.Element, "OK", "Close") is { } ok) {

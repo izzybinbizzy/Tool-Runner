@@ -212,18 +212,26 @@ public static partial class Program
 		if (Asked("settings")) {
 			w.Section("every setting changed, saved and changed back", () => WalkSettings(w));
 		}
-		if (Asked("rest")) {
-			w.Section("settings not saved yet", () => WalkUnsaved(w));
-			w.Section("shared and brought in", () => WalkShare(w, f));
-			w.Section("looks, log, compact view, commands", () => WalkAround(w));
-			w.Section("the tools set up one after the other", () => WalkToolByTool(w));
-			w.Section("runs", () => WalkRuns(w, f));
-			w.Section("a run that waits, one that dies, parts of a run, an old output", () => WalkPartRuns(w, f));
-			w.Section("the log's own window, a bug report, old backups", () => WalkRecords(w));
-			w.Section("another profile, a damaged setup, a change in Mod Organizer", () => WalkOthers(w, f));
-			w.Section("an add-on, the Tools menu, language and font", () => WalkExtras(w, f));
-			w.Section("the program started again", () => WalkAgain(w, f));
+		var rest = Asked("rest");
+		void Part(string a_name, Action a_walk, bool a_files = false)
+		{
+			// (Windows opens its box to pick a file only where a screen belongs to it: "-walk files" there, the others anywhere)
+			if (a_files ? rest && Environment.UserInteractive || a_parts.Contains("files") : rest) {
+				w.Section(a_name, a_walk);
+			} else if (rest) {
+				Console.WriteLine($"NOT RUN  {a_name}: no file box opens here");
+			}
 		}
+		Part("settings not saved yet", () => WalkUnsaved(w));
+		Part("shared and brought in", () => WalkShare(w, f), true);
+		Part("looks, log, compact view, commands", () => WalkAround(w));
+		Part("the tools set up one after the other", () => WalkToolByTool(w));
+		Part("runs", () => WalkRuns(w, f));
+		Part("a run that waits, one that dies, parts of a run, an old output", () => WalkPartRuns(w, f));
+		Part("the log's own window, a bug report, old backups", () => WalkRecords(w));
+		Part("another profile, a damaged setup, a change in Mod Organizer", () => WalkOthers(w, f));
+		Part("an add-on, the Tools menu, language and font", () => WalkExtras(w, f), true);
+		Part("the program started again", () => WalkAgain(w, f));
 		// (each of these ends the program: asked for by its name)
 		if (a_parts.Contains("moves")) {
 			w.Section("the data kept in the user's app data", () => WalkDataMoves(w, shown));
