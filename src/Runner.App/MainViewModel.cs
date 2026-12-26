@@ -1293,8 +1293,8 @@ public sealed partial class MainViewModel : Observable
 	{
 		// the kind first: a screen reader hears the message as soon as it changes, and its urgency comes from the kind
 		MessageKind = a_kind;
-		// (a whole text of the program's is put into the window's language here; one with values in it comes from WindowWords)
-		Message = Vortex.Own(WindowWords.Word(a_text));
+		// (a text of the program's is put into the window's language here, whoever says it; one already in it stays)
+		Message = WindowWords.Reason(a_text);
 		Said?.Invoke();
 	}
 
@@ -1396,7 +1396,7 @@ public sealed partial class MainViewModel : Observable
 		WaitingInGame = !outside;
 		Waiting = act.StartsWith(Runner.WaitingPrefix, StringComparison.Ordinal) ? WindowWords.Asked(act[Runner.WaitingPrefix.Length..]) : "";
 		// a box the run does not answer itself is said beside what the step does (the run's watch names it)
-		var box = IsRunning && _run.Box != "" ? WindowWords.Format("ON SCREEN: {0}", _run.Box) : "";
+		var box = IsRunning && _run.Box != "" ? WindowWords.Format("ON SCREEN: {0}", WindowWords.Refusal(_run.Box)) : "";
 		var does = WindowWords.Engine(act, a => Doings.In(WindowWords.F, a));
 		NowActivity = Waiting != "" ? "" : box == "" ? does : does == "" ? box : does + " - " + box;
 		ProgressKnown = cur?.Progress != null;
@@ -1453,7 +1453,7 @@ public sealed partial class MainViewModel : Observable
 				var gone = rec != null && _run.Gone(rec);
 				row.State = gone ? StepState.Stopped : rec?.State;
 				row.IsCurrent = !gone && rec?.State == StepState.Running;
-				row.Note = gone ? WindowWords.Word("did not finish") : rec?.Note ?? "";
+				row.Note = gone ? WindowWords.Word("did not finish") : WindowWords.Reason(rec?.Note ?? "");
 				row.Elapsed = !gone && rec?.Started is { } st ? Short(rec.Took ?? Times.Between(st, DateTime.Now)) : "";
 			}
 		}
@@ -2483,7 +2483,7 @@ public sealed partial class MainViewModel : Observable
 			s.IsCurrent = false;
 			s.State = j.Steps[^1].State;
 			s.Elapsed = after ? "" : Short(took);
-			s.Note = j.Steps[^1].Note;
+			s.Note = WindowWords.Reason(j.Steps[^1].Note);
 		}
 		j.Ended = at;
 		j.Verdict = a_failed ? Verdicts.Stopped("DynDOLOD", null, "DynDOLOD's window said: Out of memory")

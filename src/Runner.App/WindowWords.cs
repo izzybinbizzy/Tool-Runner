@@ -216,12 +216,12 @@ public static class WindowWords
 	// player's mod manager all the same
 	public static string Engine(string a_text, Func<string, string> a_in) => !Translated && !Vortex.Spoken ? a_text : a_in(a_text) is var said && said != a_text ? said : Vortex.Own(a_text);
 
-	// Why a start was refused: one finding, or several with "; " between them, each behind its step's name. (A finding can hold a "; " of its own:
+	// Why a start was refused, or the boxes that stand open: one finding, or several with "; " between them, each behind its step's name. (A finding can hold a "; " of its own:
 	// the longest piece that is a sentence of the engine's is taken first)
 	public static string Refusal(string a_text)
 	{
 		if (!Translated) {
-			return a_text;
+			return Vortex.Own(a_text);
 		}
 		var (parts, said) = (a_text.Split("; "), new List<string>());
 		for (var i = 0; i < parts.Length;) {

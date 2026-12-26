@@ -1098,6 +1098,10 @@ public static partial class Program
 			Check(Uia.Gone(Thrown<TimeoutException>(() => Wine.InTime(() => { never.Wait(); return 0; }), "no answer")), "read as a window that says nothing now");
 			Check(sw.Elapsed < TimeSpan.FromSeconds(10), $"it ended: {sw.Elapsed.TotalSeconds:0.0} s");
 			Equal(8, Wine.InTime(() => 8), "the next question is heard");
+			// (a press: a limit of its own, whatever was given up before)
+			sw.Restart();
+			Throws<TimeoutException>(() => Wine.InTime(() => { never.Wait(); return 0; }, TimeSpan.FromSeconds(4)), "a press without an answer");
+			Check(sw.Elapsed > TimeSpan.FromSeconds(3.5) && sw.Elapsed < TimeSpan.FromSeconds(10), $"after its own limit: {sw.Elapsed.TotalSeconds:0.0} s");
 		} finally {
 			never.Set();
 			Wine.AnswerWait = wait;
