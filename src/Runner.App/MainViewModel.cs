@@ -2463,7 +2463,7 @@ public sealed partial class MainViewModel : Observable
 			var output = s.Key is "shaders" or "cleansave" or "playsave" ? null : s.Name + " Output";
 			j.Steps.Add(new StepRecord { Key = s.Key, Name = s.Name, State = after ? StepState.Skipped : failedHere ? StepState.Failed : StepState.Done, Started = after ? null : at,
 				Ended = after ? null : at + took, Output = output, OutputBytes = after || failedHere || output == null ? null : (long)(DemoMinutes.GetValueOrDefault(s.Key, 5) * 0.9 * (1L << 30)),
-				Note = failedHere ? "DynDOLOD's window said: Out of memory" : "" });
+				Note = failedHere ? "DynDOLOD reported an error: Out of memory" : "" });
 			if (!after && !failedHere && output != null) {
 				j.Built.Add(output);
 				j.Parked.Add(new ParkRecord { Step = s.Key, Mod = output, Replaced = true });
@@ -2477,7 +2477,7 @@ public sealed partial class MainViewModel : Observable
 			s.Note = WindowWords.Reason(j.Steps[^1].Note);
 		}
 		j.Ended = at;
-		j.Verdict = a_failed ? Verdicts.Stopped("DynDOLOD", null, "DynDOLOD's window said: Out of memory")
+		j.Verdict = a_failed ? Verdicts.Stopped("DynDOLOD", null, "DynDOLOD reported an error: Out of memory")
 			: Verdicts.Finished(j.Steps.Count, at - start);
 		IsRunning = false;
 		NowTitle = WindowWords.Word(a_failed ? "Stopped by a problem" : "Finished");
