@@ -146,7 +146,11 @@ public sealed class Mo2Watch : IDisposable
 			foreach (var f in a_files) {
 				w.Filters.Add(f);
 			}
-			void Seen(object a_s, FileSystemEventArgs a_e) => _settle.Dispatcher.BeginInvoke(() => {
+			void Seen(object? a_s, EventArgs a_e) => _settle.Dispatcher.BeginInvoke(() => {
+				// (a notice already on its way when the watch ended starts nothing)
+				if (_disposed) {
+					return;
+				}
 				// each write starts the wait again: the notice comes once Mod Organizer is done
 				_retries = 0;
 				_settle.Stop();
@@ -155,6 +159,8 @@ public sealed class Mo2Watch : IDisposable
 			w.Changed += Seen;
 			w.Created += Seen;
 			w.Renamed += (s, e) => Seen(s, e);
+			// Windows dropped notices (too many at once): the files are read as after a write, so none is missed
+			w.Error += (s, e) => Seen(s, e);
 			w.EnableRaisingEvents = true;
 			_watchers.Add(w);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) {

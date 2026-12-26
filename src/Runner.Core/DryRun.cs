@@ -14,33 +14,35 @@ public sealed class DryRunReport
 	public RunPreview? Preview { get; init; }
 	public bool Starts => Refusals.Count == 0;
 
-	static string Said((string Step, string Text) a_r) => a_r.Step == "" ? a_r.Text : $"{StepCatalog.Name(a_r.Step)}: {a_r.Text}";
+	static string Said((string Step, string Text) a_r, Func<FormattableString, string> a_say) => (a_r.Step == "" ? "" : StepCatalog.Name(a_r.Step) + ": ") + Reasons.In(a_say, a_r.Text);
 
-	// in plain words, for the window's box and the command line; a_usual gives a step's usual time when there is one
-	public List<string> Lines(Func<string, TimeSpan?> a_usual)
+	// in plain words, for the window's box and the command line; a_usual gives a step's usual time when there is one. a_say, a_span: the
+	// window's own words (RunSummary.Of)
+	public List<string> Lines(Func<string, TimeSpan?> a_usual, Func<FormattableString, string>? a_say = null, Func<TimeSpan, string>? a_span = null)
 	{
+		var Say = a_say ?? Reasons.English;
 		var l = new List<string>();
 		if (Starts) {
-			l.Add("A start now would go ahead.");
+			l.Add(Say($"A start now would go ahead."));
 		} else {
-			l.Add(Refusals.Count == 1 ? "A start now would be REFUSED:" : $"A start now would be REFUSED, for {Refusals.Count} reasons:");
+			l.Add(Refusals.Count == 1 ? Say($"A start now would be REFUSED:") : Say($"A start now would be REFUSED, for {Refusals.Count} reasons:"));
 			foreach (var r in Refusals) {
-				var lines = Explain.Lines(r.Step, Said(r));
+				var lines = Explain.Lines(r.Step, r.Text, a_say, Said(r, Say));
 				l.Add("  - " + lines[0]);
 				l.AddRange(lines.Skip(1).Select(x => "    " + x));
 			}
 		}
 		if (Notes.Count > 0) {
 			l.Add("");
-			l.Add("The check's notes (a run goes on with these):");
-			l.AddRange(Notes.Select(n => "  - " + Said(n)));
+			l.Add(Say($"The check's notes (a run goes on with these):"));
+			l.AddRange(Notes.Select(n => "  - " + Said(n, Say)));
 		}
 		if (Preview != null) {
 			l.Add("");
-			l.AddRange(Preview.Lines(a_usual));
+			l.AddRange(Preview.Lines(a_usual, a_say, a_span));
 		} else {
 			l.Add("");
-			l.Add("Nothing has been changed.");
+			l.Add(Say($"Nothing has been changed."));
 		}
 		return l;
 	}
@@ -50,6 +52,15 @@ public static class DryRun
 {
 	public static DryRunReport Make(RunRequest a_req)
 	{
+		// A setup that is not there or does not read is the request's own fault: said as that whatever else goes on, in the very
+		// words the start's own check uses (Runner.SetupUnread) - from this failure, never from a second read that may go through
+		try {
+			Setup.Load(a_req.SetupFile);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException) {
+			var unread = new DryRunReport { SetupFile = a_req.SetupFile };
+			unread.Refusals.Add(("", Runner.SetupUnread(e)));
+			return unread;
+		}
 		// The run lock as a start would take it: looked at and let go at once - a dry run changes nothing, so it needs no lock for
 		// its own sake, and a start made while it checks must not be refused because of it. While another run goes, that is the
 		// one answer - the rest of the check would only describe that run's own Mod Organizer and tools

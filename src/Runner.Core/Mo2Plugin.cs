@@ -44,7 +44,7 @@ public static class Mo2MenuEntry
 // while it is open and read back in by the plugin above before each tool. A file for each question and each answer, in the plugin's own data folder.
 public static class Companion
 {
-	static string Folder(Mo2Instance a_mo2) => Path.Combine(Path.GetDirectoryName(a_mo2.Exe)!, "plugins", "data", "ToolRunner");
+	public static string Folder(Mo2Instance a_mo2) => Path.Combine(Path.GetDirectoryName(a_mo2.Exe)!, "plugins", "data", "ToolRunner");
 
 	// true = answered; false = no answer within a_wait, and nothing is left behind. The question names the instance and profile: with several Mod Organizers
 	// open only the run's own may answer, or its lists would be read back into the wrong one
@@ -52,12 +52,14 @@ public static class Companion
 		Answer(a_mo2, a_profile, a_what, a_wait, a_ct) != null;
 
 	// what the plugin wrote as its answer (null: none within a_wait). A plugin from before an ask was known answers it "ok"
-	public static string? Answer(Mo2Instance a_mo2, string a_profile, string a_what, TimeSpan a_wait, CancellationToken a_ct)
+	// a_id: the question's own number, where the asker keeps it (a new one otherwise)
+	public static string? Answer(Mo2Instance a_mo2, string a_profile, string a_what, TimeSpan a_wait, CancellationToken a_ct, string? a_id = null)
 	{
 		var folder = Folder(a_mo2);
-		var id = Guid.NewGuid().ToString("N");
+		var id = a_id ?? Guid.NewGuid().ToString("N");
 		var ask = Path.Combine(folder, $"ask {id}.txt");
 		var done = Path.Combine(folder, $"done {id}.txt");
+		ClearOld(folder);
 		Files.WriteAtomic(ask, $"{a_what}\n{a_mo2.BaseDir}\n{a_profile}");
 		try {
 			var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -65,15 +67,15 @@ public static class Companion
 				if (File.Exists(done)) {
 					try {
 						return File.ReadAllText(done).Trim();
-					} catch (IOException) {
+					} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 						// (written by a rename: there and whole, or not there yet)
 					}
 				}
 				a_ct.WaitHandle.WaitOne(100);
 				if (a_ct.IsCancellationRequested) {
 					// A Stop: the question is taken back. One the plugin took already (it removes the question before it acts) is
-					// being acted on: its answer is waited for a moment longer, so what it changed is known and on record - thrown
-					// away, a mod it switched would be left on with nothing to put it back
+					// being acted on: its answer is waited for a moment longer, so what it changes is known and on record, and a
+					// mod it switches is put back
 					if (Withdraw(ask)) {
 						a_ct.ThrowIfCancellationRequested();
 					}
@@ -84,6 +86,33 @@ public static class Companion
 		} finally {
 			Files.TryDelete(ask);
 			Files.TryDelete(done);
+		}
+	}
+
+	// The copy of Mod Organizer's ticks the plugin made for one "refresh keep" (null: there is none - every tick was found on
+	// disk after it, or the plugin never took the question)
+	public static string? KeptCopy(Mo2Instance a_mo2, string a_id)
+	{
+		try {
+			return Directory.EnumerateFiles(Folder(a_mo2), "kept *.json").FirstOrDefault(f =>
+				Path.GetFileNameWithoutExtension(f) is var n && (n.EndsWith(" " + a_id, StringComparison.Ordinal) || n.EndsWith($" {a_id} back", StringComparison.Ordinal)));
+		} catch (DirectoryNotFoundException) {
+			return null;
+		}
+	}
+
+	// answers nobody came for (their run was cut off, or had given up waiting): no question is that old, so they are nobody's
+	static readonly TimeSpan Forgotten = TimeSpan.FromMinutes(15);
+
+	static void ClearOld(string a_folder)
+	{
+		try {
+			foreach (var f in Directory.Exists(a_folder) ? Directory.GetFiles(a_folder, "done *.txt") : []) {
+				if (DateTime.UtcNow - File.GetLastWriteTimeUtc(f) > Forgotten) {
+					Files.TryDelete(f);
+				}
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 		}
 	}
 
@@ -105,7 +134,9 @@ public static class Companion
 				return true;
 			} catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) {
 				return false;
-			} catch (IOException) {
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				// (Windows says "access denied" of one the plugin has just deleted while a virus scanner still holds it: let through,
+				// a Stop read as if the plugin had never taken the question, and a mod it switched stayed on with nobody told)
 				Thread.Sleep(50);
 			}
 		}
@@ -120,7 +151,7 @@ public static class Companion
 			if (File.Exists(a_done)) {
 				try {
 					return File.ReadAllText(a_done).Trim();
-				} catch (IOException) {
+				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 					// (written by a rename: there and whole, or not there yet)
 				}
 			}

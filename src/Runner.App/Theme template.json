@@ -7,7 +7,7 @@
     "Colors are #RRGGBB, or #AARRGGBB where AA is opacity (00 see-through ... FF solid). Fonts are Windows font names, a fallback after a comma.",
     "Each \"where\" line says where on screen the value shows, so a theme can be judged without running the program.",
     "Rules a theme must keep: Text and Muted readable on Bg, Panel and Panel2 (contrast 4.5 : 1 or more); Good, Warn and Bad told apart",
-    "without color alone being the only cue (each also has a glyph); Accent readable on Panel2 (outlined buttons); the primary button's",
+    "without color alone being the only cue (each also has a glyph); AccentLight readable on Panel2 and HoverFill (outlined buttons), Accent on Panel (setting labels); the primary button's",
     "text readable on its gradient. The window layout (where things sit) is not part of a theme - only how they look."
   ],
   "name": {
@@ -19,7 +19,7 @@
     "where": "shown beside the name"
   },
   "description": {
-    "value": "The default: white panels on a cool grey, blue accents.",
+    "value": "The default: white panels on a cool gray, blue accents.",
     "where": "one line under the name in Settings"
   },
   "windowsMode": {
@@ -44,8 +44,8 @@
       "where": "thin borders around cards, under the header, above the status bar"
     },
     "Accent": {
-      "value": "#1F6FD1",
-      "where": "section headings (STEPS, LOG, THIS SETUP ...), ticked check boxes, the progress bar's end"
+      "value": "#1B67C5",
+      "where": "section headings (STEPS, GETTING STARTED, DISK, LAST RUN ...), the shown tab's underline, ticked check boxes, the progress bar's end"
     },
     "AccentLight": {
       "value": "#0E4FA0",
@@ -72,7 +72,7 @@
       "where": "stopped runs, notes from the pre-check, 'a newer version is out'"
     },
     "Bad": {
-      "value": "#C2362B",
+      "value": "#BE352A",
       "where": "failed steps, refusals, errors, the Stop now button's text, the interrupted-run banner's edge"
     },
     "OnAccent": {
@@ -85,7 +85,7 @@
     },
     "BannerBad": {
       "value": "#FBE3E0",
-      "where": "the 'last run did not finish - Put my profile back' banner across the top"
+      "where": "the 'last run did not finish - Put the profile back' banner across the top"
     },
     "GuidedFill": {
       "value": "#E3EEFB",
@@ -109,15 +109,15 @@
         }
       ],
       "direction": "left to right",
-      "where": "the START / Save / Put my profile back buttons and the progress bar of a running step"
+      "where": "the START / Save / Put the profile back buttons and the progress bar of a running step"
     }
   },
   "windowsAccent": {
-    "where": "the color Windows' own controls use (focused text boxes, drop-down highlights, selected list rows) - lightest to darkest",
+    "where": "the color Windows' controls use (focused text boxes, drop-down highlights, selected list rows) - lightest to darkest",
     "Light3": "#7EB0EC",
     "Light2": "#5B9AE7",
     "Light1": "#3784E1",
-    "Base": "#1F6FD1",
+    "Base": "#1B67C5",
     "Dark1": "#1A5CAD",
     "Dark2": "#14498A",
     "Dark3": "#0F3666"
@@ -140,18 +140,19 @@
     "where": "text sizes in points",
     "Heading1": 20,
     "StepTitle": 24,
-    "Clock": 18,
+    "Ring": 22,
     "Heading2": 13,
     "Verdict": 15,
     "Body": 14,
     "Small": 12.5,
     "Log": 12.5,
     "PrimaryButton": 15,
-    "_note": "Heading1 is also the program's name in the header; Clock is the run's elapsed time at the top right of the running step"
+    "_note": "Heading1 is also the program's name in the header; Ring is the time inside the run's ring"
   },
   "shape": {
     "where": "roundness (corner radius) and edges",
     "CardCorner": 14,
+    "StepCorner": 9,
     "ButtonCorner": 12,
     "CheckBoxCorner": 5,
     "GuidedBoxCorner": 12,
@@ -175,11 +176,11 @@
   },
   "icon": {
     "value": "",
-    "where": "an .ico or .png file beside the theme file (empty = the program's own): the 30 x 30 logo left of the program's name and the window's taskbar / title-bar icon (the notification-area icon stays the program's own)"
+    "where": "an .ico or .png file beside the theme file (empty = the program's): the 30 x 30 logo left of the program's name and the window's taskbar / title-bar icon (the notification-area icon stays the program's)"
   },
   "_not_in_a_theme": [
-    "the layout: header, step list on the left, the running step and the log on the right, the status bar, the windows Settings, History and Themes open in",
+    "the layout: the header, the rail on the left, the step cards, the run's stage with its Log, Plan and Last runs tabs, the status bar, the windows Settings, History and Themes open in",
     "the words on screen (labels, messages, the readme)",
-    "sounds: the run-finished sound is Windows' own notification sound"
+    "sounds: the run-finished sound is Windows' notification sound"
   ]
 }

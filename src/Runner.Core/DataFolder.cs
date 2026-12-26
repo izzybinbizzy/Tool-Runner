@@ -4,6 +4,9 @@ using System.Text.Json.Nodes;
 
 namespace ToolRunner;
 
+// two folders may hold the data, and nothing says now which of them does: no start uses either on a guess
+public sealed class DataHeldException(string a_why) : Exception(a_why);
+
 // The program's data folder after the rename: one made under the old name is taken over by renaming it (same drive, nothing
 // copied), and every path inside its setups and run records that points into the old folder is pointed into the new one.
 public static class DataFolder
@@ -17,13 +20,27 @@ public static class DataFolder
 		var now = Path.Combine(a_parent, Brand.Name + a_suffix);
 		var pending = Path.Combine(now, Pending);
 		if (File.Exists(pending)) {
-			var source = File.ReadAllText(pending).Trim();
+			var source = "";
+			try {
+				Files.Retry(() => source = File.ReadAllText(pending).Trim());
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				// still held: the mark stays, and the next start finishes the repoint.
+				// (a copy keeps the move's list until the move has counted: this one may not have, and only the mark says where it came
+				// from - data beside this copy of the program may be another copy's)
+				if (File.Exists(Path.Combine(now, CopiedList))) {
+					throw new DataHeldException($"{now} is a copy of the program's data, and the file that says where it was copied from ({Pending}) cannot be read ({e.Message}). This start cannot tell which of the two folders holds the data, so it changed nothing");
+				}
+				return now;
+			}
 			// A copy made by a move that never counted (its source still holds the data, with no mark of a move): neither
 			// repointed nor used - the data is still where it came from, and the move can be made again from there
-			if (!Files.SamePath(source, now) && HasData(source) && MovedTo(source) == null) {
+			if (source.Length > 0 && !Files.SamePath(source, now) && HasData(source) && MovedTo(source) == null) {
 				return source;
 			}
-			Repoint(now, source);
+			// (a mark that names nothing has nothing to repoint from)
+			if (source.Length > 0) {
+				Repoint(now, source);
+			}
 		}
 		var olds = Brand.OldNames.Select(n => Path.Combine(a_parent, n + a_suffix)).Where(Directory.Exists).ToList();
 		if (olds.Count == 0) {
@@ -51,7 +68,7 @@ public static class DataFolder
 		}
 		try {
 			// one rename or nothing: moved file by file (an old folder that is a junction to another disk), a file held half way
-			// left the setups and the run records split over two folders, and no later start took up the rest
+			// would leave the setups and the run records split over two folders, and no later start take up the rest
 			for (var again = 0; ; ++again) {
 				try {
 					Directory.Move(old, now);
@@ -123,15 +140,23 @@ public static class DataFolder
 	// start goes to the new folder (AppPaths: MovedTo), and a start that finds the old folder still there removes it.
 	public const string MovedMark = ".moved to.txt";
 
-	// where the data of a_dir moved to (null: it did not move)
+	// where the data of a_dir moved to (null: it did not move). A mark that is there and cannot be read is a move all the same: the
+	// folder is never taken for the data then (what a start writes into it would be removed with it once the mark reads again)
 	public static string? MovedTo(string a_dir)
 	{
-		try {
-			var mark = Path.Combine(a_dir, MovedMark);
-			return File.Exists(mark) && File.ReadAllText(mark).Trim() is { Length: > 0 } to ? to : null;
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+		var mark = Path.Combine(a_dir, MovedMark);
+		if (!File.Exists(mark)) {
 			return null;
 		}
+		var to = "";
+		try {
+			Files.Retry(() => to = File.ReadAllText(mark).Trim());
+		} catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) {
+			return null;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			throw new DataHeldException($"the program's data moved out of {a_dir}, and the file that says where to ({MovedMark}) cannot be read ({e.Message}). This start cannot tell which of the two folders holds the data, so it changed nothing");
+		}
+		return to.Length > 0 ? to : null;
 	}
 
 	// a start found an old folder whose data moved: the new folder is marked the player's choice (a move cut off right after
@@ -145,6 +170,48 @@ public static class DataFolder
 			RemoveMoved(a_old);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 		}
+	}
+
+	// Where the data folder stood when the program last started from it
+	public const string PlaceMark = ".stands in.txt";
+
+	// A data folder that stands somewhere else than it did: the player moved the program's folder (it is no installed program, and
+	// a refusal may tell them to), or gave its drive another letter. Its records and setups name each other by full path: left
+	// alone, every run is gone from History, none can be undone, and the backups go on being made in the folder that was left. What
+	// they name inside the old folder is pointed at this one - a file held now is tried again at the next start, for the mark goes
+	// in last. A folder copied, with the old one still there, holds copies of the records: they are its own from here on
+	public static void Settle(string a_data)
+	{
+		try {
+			if (!HasData(a_data)) {
+				return;
+			}
+			var now = Path.TrimEndingDirectorySeparator(Path.GetFullPath(a_data));
+			var mark = Path.Combine(now, PlaceMark);
+			var marked = File.Exists(mark) ? File.ReadAllText(mark).Trim() : null;
+			var was = marked is { Length: > 0 } ? marked : StoodIn(now);
+			var here = was == null || !Path.IsPathFullyQualified(was) || Files.SamePath(was, now);
+			if (!here && !Repoint(now, was!, true)) {
+				return;
+			}
+			if (marked == null || !here) {
+				Files.WriteAtomic(mark, now);
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) {
+			// (never what keeps the program from starting: looked at again at the next start)
+		}
+	}
+
+	// where a folder from before the mark stood, read off its newest run: that run's setup was in the Setups folder of a data
+	// folder of the program's name, and stands in this one's. Null: no run says so
+	static string? StoodIn(string a_now)
+	{
+		if (Journal.All(Runner.RunsDir(a_now)).FirstOrDefault() is not { SetupFile.Length: > 0 } last || Path.GetDirectoryName(last.SetupFile) is not { } setups ||
+		    !Path.GetFileName(setups).Equals("Setups", StringComparison.OrdinalIgnoreCase) || Path.GetDirectoryName(setups) is not { } data ||
+		    !Brand.AllNames.Any(n => Path.GetFileName(data).Equals(n, StringComparison.OrdinalIgnoreCase) || Path.GetFileName(data).Equals(n + " Data", StringComparison.OrdinalIgnoreCase))) {
+			return null;
+		}
+		return File.Exists(Path.Combine(a_now, "Setups", Path.GetFileName(last.SetupFile))) ? data : null;
 	}
 
 	// two files hold the same bytes
@@ -181,27 +248,27 @@ public static class DataFolder
 		// (by where each one really is: a link, a junction or another name for the same disk can make a folder that looks apart
 		// from the data folder one inside it, which the copy would fill and the removal of the old folder empty again)
 		if (Directory.Exists(to) && Files.IsLink(to)) {
-			throw new InvalidOperationException($"{to} is a link to another folder - pick the folder itself");
+			throw new InvalidOperationException(Reasons.Of(Reasons.PickedLink, to));
 		}
 		// (a folder Windows will not name, or one on a network folder - another PC's share may be this data folder under
 		// another name - is no place whose relation to the data can be known: refused)
 		if (Physical(from) is not { } realFrom || Physical(to) is not { } realTo) {
-			throw new InvalidOperationException($"where {to} really is could not be told apart from the data folder - pick a folder on this PC");
+			throw new InvalidOperationException(Reasons.Of(Reasons.PickedUnplaced, to));
 		}
 		// (a network path can be a folder of this very PC - \\localhost\C$\... - under a name no comparison knows: neither side
 		// may be one)
 		if (realTo.StartsWith(@"\\", StringComparison.Ordinal)) {
-			throw new InvalidOperationException($"{to} is a network folder - pick a folder on this PC");
+			throw new InvalidOperationException(Reasons.Of(Reasons.MoveToNetwork, to));
 		}
 		if (realFrom.StartsWith(@"\\", StringComparison.Ordinal)) {
-			throw new InvalidOperationException($"the data is in a network folder ({from}) - its relation to {to} cannot be told; move it by hand");
+			throw new InvalidOperationException(Reasons.Of(Reasons.MoveFromNetwork, from, to));
 		}
 		if (Files.SamePath(from, to) || Files.SamePath(realFrom, realTo)) {
-			throw new InvalidOperationException("the data is in that folder already");
+			throw new InvalidOperationException(Reasons.PickedSame);
 		}
 		// a folder inside the data, or one that holds it, would be copied into itself and then removed with it
 		if (Files.IsUnder(to, from) || Files.IsUnder(from, to) || Files.IsUnder(realTo, realFrom) || Files.IsUnder(realFrom, realTo)) {
-			throw new InvalidOperationException($"{to} is inside the data folder, or holds it - pick a folder apart from it");
+			throw new InvalidOperationException(Reasons.Of(Reasons.PickedInside, to));
 		}
 		// a copy of this very move that was cut off before it counted holds nothing of the player's: it is made again
 		if (HasData(to) && !Chosen(to) && File.Exists(Path.Combine(to, Pending)) && Files.SamePath(File.ReadAllText(Path.Combine(to, Pending)).Trim(), from)) {
@@ -209,13 +276,13 @@ public static class DataFolder
 			RemoveLeftCopy(to);
 		}
 		if (HasData(to)) {
-			throw new InvalidOperationException($"{to} holds files already - move them away, then try again");
+			throw new InvalidOperationException(Reasons.Of(Reasons.MoveHolds, to));
 		}
 		// A folder inside the data that is a link to another folder would be copied as the folder it leads to (and that folder's
 		// files would then stand twice): not moved while one is there
 		var (dirs, files, links) = Tree(from);
 		if (links.Count > 0) {
-			throw new InvalidOperationException($"{links[0]} inside the data folder is a link to another folder - move it out of the data folder, then try again");
+			throw new InvalidOperationException(Reasons.Of(Reasons.MoveLink, links[0]));
 		}
 		// (an old rename's mark of the old folder is its own business: the copy carries this move's mark in its place)
 		var want = files.Where(f => !Files.SamePath(f, Path.Combine(from, Pending)))
@@ -228,24 +295,24 @@ public static class DataFolder
 			// (only a folder this move made goes: one whose mark names this data folder, or one that holds nothing but that mark
 			// half written - anything else in it is someone's, and the move waits for it to be moved away)
 			if (Files.IsLink(staging) || !LeftByThisMove(staging, from)) {
-				throw new InvalidOperationException($"{staging} is in the way - move it away, then try again");
+				throw new InvalidOperationException(Reasons.Of(Reasons.MoveInWay, staging));
 			}
 			if (!RemoveLeftCopy(staging)) {
-				throw new InvalidOperationException($"{staging} holds files that are not part of the data - move them away, then try again");
+				throw new InvalidOperationException(Reasons.Of(Reasons.MoveOthers, staging));
 			}
 		}
 		[System.Diagnostics.CodeAnalysis.DoesNotReturn]
-		void TakeBack(string a_copy, Exception a_why, string a_what)
+		void TakeBack(string a_copy, Exception a_why)
 		{
 			// (only what this move copied, by its own list: a file another program put there meanwhile stays)
 			bool whole;
 			try {
 				whole = RemoveLeftCopy(a_copy);
 			} catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) {
-				throw new IOException($"{a_what} ({a_why.Message}), and the part already copied could not be removed again ({a_copy}) - delete that folder yourself; your data is still where it was", a_why);
+				throw new IOException(Reasons.Of(Reasons.MoveStuck, a_why.Message, a_copy), a_why);
 			}
-			throw new IOException(whole ? $"{a_what} ({a_why.Message}) - it is still where it was" :
-				$"{a_what} ({a_why.Message}) - it is still where it was; the part copied was taken away, and what another program put in {a_copy} stays there", a_why);
+			throw new IOException(whole ? Reasons.Of(Reasons.MoveFailed, a_why.Message) :
+				Reasons.Of(Reasons.MoveMixed, a_why.Message, a_copy), a_why);
 		}
 		try {
 			Directory.CreateDirectory(staging);
@@ -291,7 +358,7 @@ public static class DataFolder
 			Directory.Move(staging, to);
 			AfterPublish?.Invoke(to);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			TakeBack(staging, e, "the data could not be moved");
+			TakeBack(staging, e);
 		}
 		// the move counts from here: one mark in the old folder
 		try {
@@ -302,9 +369,9 @@ public static class DataFolder
 			try {
 				RemoveLeftCopy(to);
 			} catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) {
-				throw new IOException($"the old folder could not be marked as moved ({e.Message}), and the copy could not all be removed again ({to}) - delete what is left of it yourself; your data is still where it was", e);
+				throw new IOException($"the old folder could not be marked as moved ({e.Message}), and the copy could not all be removed again ({to}) - delete what is left of it by hand; the data is still where it was", e);
 			}
-			throw new IOException($"the old folder could not be marked as moved ({e.Message}) - it is still where it was", e);
+			throw new IOException(Reasons.Of(Reasons.MoveUnmarked, e.Message), e);
 		}
 		// what is left after the mark never takes the move back: a start that finds the mark finishes both
 		try {
@@ -316,13 +383,13 @@ public static class DataFolder
 		try {
 			Choose(to);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return $"The new folder could not be marked yet ({e.Message}); the next start does it and removes {from}.";
+			return Reasons.Of(Reasons.MoveUnchosen, e.Message, from);
 		}
 		try {
 			RemoveMoved(from);
 			return null;
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return $"The old folder could not all be removed ({e.Message}); the next start removes what is left of {from}.";
+			return Reasons.Of(Reasons.MoveLeft, e.Message, from);
 		}
 	}
 
@@ -332,9 +399,14 @@ public static class DataFolder
 
 	// Why the data may not be written in a_data now (null: it may) - asked with HoldWrites held: a move that finished meanwhile
 	// left the move mark there, or removed the folder whole, mark and all. A write then would make the old folder again
-	public static string? WhyNotWritable(string a_data) =>
-		MovedTo(a_data) is { } moved ? $"the program's data has moved to {moved} - start Tool Runner again, then save there" :
-		!Directory.Exists(a_data) ? $"the program's data is no longer in {a_data} - start Tool Runner again" : null;
+	public static string? WhyNotWritable(string a_data)
+	{
+		try {
+			return MovedTo(a_data) is { } moved ? Reasons.Of(Reasons.DataMoved, moved) : !Directory.Exists(a_data) ? Reasons.Of(Reasons.DataGone, a_data) : null;
+		} catch (DataHeldException) {
+			return Reasons.Of(Reasons.DataMovedOut, a_data);
+		}
+	}
 
 	sealed class WriteHold : IDisposable
 	{
@@ -464,13 +536,13 @@ public static class DataFolder
 		Directory.Delete(going);
 	}
 
+	// Windows' own name for a folder that is there (Files.FinalPath); the offline tests give a network answer through it, since
+	// no share of this PC can be counted on to open
+	public static Func<string, string?> FinalPathOf { get; set; } = Wine.Here ? Wine.RealPath : Files.FinalPath;
+
 	// Where a path really is: its deepest part that is there named as Windows names it (junctions, links, SUBST drive letters
 	// and mapped network drives followed - Files.FinalPath), the parts not there yet added as written. Null when Windows will
 	// not name it: where the folder is cannot then be known
-	// Windows' own name for a folder that is there (Files.FinalPath); the offline tests give a network answer through it, since
-	// no share of this PC can be counted on to open
-	public static Func<string, string?> FinalPathOf { get; set; } = Files.FinalPath;
-
 	static string? Physical(string a_path)
 	{
 		var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(a_path));

@@ -33,14 +33,14 @@ public partial class MainWindow
 		// that setup's step is not the one double-clicked
 		if (_panels.ContainsKey("settings") && SettingsPanel.HasChanges && !SettingsPanel.IsFor(_vm.Setup)) {
 			ShowPanel("settings");
-			_vm.Say($"Settings shows another setup's changes, not saved yet - save them or undo them, then open {a_row.Name}'s settings again.", "warn");
+			_vm.Say(WindowWords.F($"Settings shows another setup's changes, not saved yet - save them or undo them, then open {a_row.Name}'s settings again."), "warn");
 			return;
 		}
 		ShowPanel("settings");
 		if (_vm.Renaming) {
-			_vm.Say($"The setup is being renamed - open {a_row.Name}'s settings again when that is done.", "warn");
+			_vm.Say(_vm.WhyNotWriting(WindowWords.Word("Not changed"))!, "warn");
 		} else if (!SettingsPanel.ShowStep(a_row.Key)) {
-			_vm.Say($"{a_row.Name}'s settings could not be shown: the step open in Settings has a value to fix first.", "warn");
+			_vm.Say(WindowWords.F($"{a_row.Name}'s settings could not be shown: the step open in Settings has a value to fix first."), "warn");
 		}
 	}
 
@@ -51,20 +51,20 @@ public partial class MainWindow
 		}
 		var mod = setup.Steps.FirstOrDefault(s => s.Key == row.Key) is { } entry ? new StepSettings(entry.Settings).OutputMod : null;
 		if (string.IsNullOrWhiteSpace(mod)) {
-			_vm.Say($"{row.Name} makes no output mod.", "warn");
+			_vm.Say(WindowWords.F($"{row.Name} makes no output mod."), "warn");
 			return;
 		}
 		try {
 			var dir = await Task.Run(() => Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance).ModDir(mod)).ConfigureAwait(true);
 			if (!Directory.Exists(dir)) {
-				_vm.Say($"{row.Name}'s output \"{mod}\" is not there yet - its first run makes it.", "warn");
+				_vm.Say(WindowWords.F($"{row.Name}'s output \"{mod}\" is not there yet - its first run makes it."), "warn");
 				return;
 			}
 			if (MainViewModel.OpenFolder(dir) is { } why) {
-				_vm.Say($"{row.Name}'s output folder did not open: {why}", "warn");
+				_vm.Say(WindowWords.Format("The folder did not open: {0}", WindowWords.Reason(why)), "warn");
 			}
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException) {
-			_vm.Say("Mod Organizer could not be read: " + e.Message, "bad");
+			_vm.Say(WindowWords.Format("Mod Organizer could not be read: {0}", WindowWords.Reason(e.Message)), "bad");
 		}
 	}
 
@@ -74,11 +74,11 @@ public partial class MainWindow
 			return;
 		}
 		if (SettingsPanel.HelpPage(row.Key) is not { } help) {
-			_vm.Say($"No page is known for {row.Name}'s tool.", "warn");
+			_vm.Say(WindowWords.F($"No page is known for {row.Name}'s tool."), "warn");
 			return;
 		}
 		if (MainViewModel.OpenPage(help.Url) is { } why) {
-			_vm.Say($"{help.What} did not open: {why}", "bad");
+			_vm.Say(WindowWords.Format("The page did not open: {0}", WindowWords.Reason(why)), "bad");
 		}
 	}
 
@@ -92,11 +92,11 @@ public partial class MainWindow
 			return;
 		}
 		if (_vm.IsRunning) {
-			_vm.Say("A run is going - copy the setup when it has ended.", "bad");
+			_vm.Say("A run is going - try again when it has ended.", "bad");
 			return;
 		}
 		if (_vm.MovingData) {
-			_vm.Say(_vm.WhyNotWriting("copied")!, "bad");
+			_vm.Say(_vm.WhyNotWriting(WindowWords.Word("Not copied"))!, "bad");
 			return;
 		}
 		// the name offered first is looked for on the disk too (a free "(copy n)"): on a worker, as every check of the name is
@@ -104,6 +104,9 @@ public partial class MainWindow
 		string offered;
 		try {
 			offered = await Task.Run(() => SetupFiles.FreeCopyName(item.File));
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) {
+			_vm.Say(WindowWords.Format("The copy could not be made: {0}", WindowWords.Reason(e.Message)), "bad");
+			return;
 		} finally {
 			_copying = false;
 		}
@@ -114,7 +117,7 @@ public partial class MainWindow
 		}
 		// (a data move may have begun while the name was typed: the copy never runs beside it)
 		if (_vm.MovingData) {
-			_vm.Say(_vm.WhyNotWriting("copied")!, "bad");
+			_vm.Say(_vm.WhyNotWriting(WindowWords.Word("Not copied"))!, "bad");
 			return;
 		}
 		_copying = true;
@@ -129,9 +132,9 @@ public partial class MainWindow
 				UiState.Set(MainViewModel.StartsAllowedKey(made), allowed);
 			}
 			_vm.LoadSetups(made);
-			_vm.Say($"\"{name.Trim()}\" made: a copy of \"{item.Name}\". It has no runs yet.", "good");
+			_vm.Say(WindowWords.F($"\"{name.Trim()}\" made: a copy of \"{item.Name}\". It has no runs yet."), "good");
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or System.Text.Json.JsonException) {
-			_vm.Say("The copy could not be made: " + e.Message, "bad");
+			_vm.Say(WindowWords.Format("The copy could not be made: {0}", WindowWords.Reason(e.Message)), "bad");
 		} finally {
 			_copying = false;
 			_vm.CopyingSetup = false;
@@ -146,11 +149,11 @@ public partial class MainWindow
 			return;
 		}
 		if (StillGoing() || _vm.IsRunning) {
-			_vm.Say("A run is going - rename the setup when it has ended.", "bad");
+			_vm.Say("A run is going - try again when it has ended.", "bad");
 			return;
 		}
 		if (_vm.MovingData) {
-			_vm.Say(_vm.WhyNotWriting("renamed")!, "bad");
+			_vm.Say(_vm.WhyNotWriting(WindowWords.Word("Not renamed"))!, "bad");
 			return;
 		}
 		// Settings stands open on the setup's old file: its Save would write there - it closes first, asked about what is typed
@@ -189,15 +192,15 @@ public partial class MainWindow
 				UiState.Set(MainViewModel.StartsAllowedKey(item.File), "");
 			}
 			_vm.LoadSetups(done.File);
-			_vm.Say(done.NotRepointed.Count == 0 ? $"Renamed to \"{name.Trim()}\"." :
-				$"Renamed to \"{name.Trim()}\". {done.NotRepointed.Count} run record(s) could not be written and show under no setup in History.", done.NotRepointed.Count == 0 ? "good" : "warn");
+			_vm.Say(WindowWords.F($"Renamed to \"{name.Trim()}\".") + (done.NotRepointed.Count == 0 ? "" :
+				" " + WindowWords.F($"{done.NotRepointed.Count} run record(s) could not be written and show under no setup in History.")), done.NotRepointed.Count == 0 ? "good" : "warn");
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or InvalidDataException or System.Text.Json.JsonException) {
 			_vm.LoadSetups(File.Exists(item.File) ? item.File : null);
-			_vm.Say("The setup was not renamed: " + e.Message, "bad");
+			_vm.Say(WindowWords.Format("The setup was not renamed: {0}", WindowWords.Reason(e.Message)), "bad");
 		} finally {
 			_vm.Renaming = false;
 			_renaming = false;
-			// Settings opened while the rename went showed only a notice: now it shows the setup as it is named
+			// Settings opened while the rename goes shows only a notice: now it shows the setup as it is named
 			if (_panels.ContainsKey("settings")) {
 				ShowPanel("settings", true, true);
 			}
@@ -277,8 +280,8 @@ public partial class MainWindow
 			return open;
 		}
 		var w = new Window {
-			Title = "Tool Runner - compact", Width = UiState.Fit(UiState.Number("compact.width"), 380, 300, SystemParameters.WorkArea.Width),
-			Height = UiState.Fit(UiState.Number("compact.height"), 190, 160, SystemParameters.WorkArea.Height), MinWidth = 300, MinHeight = 160,
+			Title = "Tool Runner - compact", Width = UiState.Fit(UiState.Number("compact.width"), 380, 300, Screens.WorkArea(this).Width),
+			SizeToContent = SizeToContent.Height, MinWidth = 300, MinHeight = 160,
 			WindowStartupLocation = WindowStartupLocation.CenterScreen, ResizeMode = ResizeMode.CanResize, DataContext = _vm, Icon = Icon,
 			FontFamily = (System.Windows.Media.FontFamily)FindResource("UiFont"), FontSize = (double)FindResource("SizeBody"),
 		};
@@ -287,21 +290,26 @@ public partial class MainWindow
 		var title = new TextBlock { FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
 		title.SetBinding(TextBlock.TextProperty, nameof(MainViewModel.HeadTitle));
 		title.SetResourceReference(TextBlock.ForegroundProperty, "AccentLight");
-		// (it wraps: in a small window the step count went off its right edge)
+		// (it wraps: in a small window the step count would go off its right edge)
 		var clock = new TextBlock { Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
 		clock.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
 		clock.SetBinding(TextBlock.TextProperty, new System.Windows.Data.MultiBinding {
 			Converter = new JoinNonEmpty(), Bindings = {
 				new System.Windows.Data.Binding(nameof(MainViewModel.Clock)), new System.Windows.Data.Binding(nameof(MainViewModel.Left)),
 				new System.Windows.Data.Binding(nameof(MainViewModel.FinishAt)), new System.Windows.Data.Binding(nameof(MainViewModel.StepOf)) } });
+		// (a run that ended has its time in the title: a bare "1 min" under "Undone" says nothing)
+		clock.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(MainViewModel.IsRunning)) { Converter = new BooleanToVisibilityConverter() });
 		var bar = new ProgressBar { Height = 8, Maximum = 1, Margin = new Thickness(0, 10, 0, 10) };
 		bar.SetBinding(System.Windows.Controls.Primitives.RangeBase.ValueProperty, nameof(MainViewModel.Progress));
 		bar.SetBinding(ProgressBar.IsIndeterminateProperty, nameof(MainViewModel.ProgressBusy));
 		bar.SetResourceReference(ForegroundProperty, "AccentBar");
+		bar.SetResourceReference(BackgroundProperty, "HoverFill");
+		// (no run, or one that waits: no bar, as in the main window)
+		bar.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(MainViewModel.ShowProgress)) { Converter = new BooleanToVisibilityConverter() });
 		System.Windows.Automation.AutomationProperties.SetName(bar, "Run progress");
-		// Stop is there only while a run goes: greyed out with no run, it read as a button that does nothing
+		// Stop is there only while a run goes: greyed out with no run, it reads as a button that does nothing
 		var stop = new Button { Content = "Stop _now", Style = (Style)FindResource("Danger"), HorizontalAlignment = HorizontalAlignment.Left, Command = _vm.StopNowCommand,
-			ToolTip = "Closes the tool at once and puts your profile back", Margin = new Thickness(0, 0, 8, 0) };
+			ToolTip = "Closes the tool at once and puts the profile back", Margin = new Thickness(0, 0, 8, 0) };
 		stop.SetBinding(IsEnabledProperty, nameof(MainViewModel.IsRunning));
 		stop.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(MainViewModel.IsRunning)) { Converter = new BooleanToVisibilityConverter() });
 		var main = new Button { Content = "Main window", Style = (Style)FindResource("Ghost"), ToolTip = "Closes the compact view and brings the main window back" };
@@ -309,14 +317,21 @@ public partial class MainWindow
 			w.Close();
 			Front(this);
 		};
-		var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+		var buttons = new ButtonRow(new Thickness(0));
 		buttons.Children.Add(stop);
 		buttons.Children.Add(main);
-		var body = new StackPanel { Margin = new Thickness(16, 12, 16, 12) };
-		foreach (var c in new UIElement[] { title, clock, bar, buttons }) {
-			body.Children.Add(c);
+		// (made lower by hand, the window gives up its words before its buttons)
+		var words = new StackPanel();
+		foreach (var c in new UIElement[] { title, clock, bar }) {
+			words.Children.Add(c);
 		}
-		w.Content = body;
+		var body = new DockPanel { Margin = new Thickness(16, 12, 16, 12) };
+		DockPanel.SetDock(buttons, Dock.Bottom);
+		body.Children.Add(buttons);
+		body.Children.Add(words);
+		var ground = new Border { Child = body };
+		ground.SetResourceReference(Border.BackgroundProperty, "Panel");
+		w.Content = ground;
 		w.PreviewKeyDown += OnKeys;
 		void MainGone(object? a_sender, EventArgs a_args) => w.Close();
 		Closed += MainGone;
@@ -331,9 +346,8 @@ public partial class MainWindow
 				Front(this);
 			}
 			SeenOrNot();
-			if (!App.Headless) {
+			if (!App.Headless && w.WindowState == WindowState.Normal) {
 				UiState.Set("compact.width", w.ActualWidth);
-				UiState.Set("compact.height", w.ActualHeight);
 			}
 		};
 		_compact = w;
@@ -351,7 +365,8 @@ public partial class MainWindow
 public sealed class JoinNonEmpty : System.Windows.Data.IMultiValueConverter
 {
 	public object Convert(object?[] a_values, Type a_type, object? a_parameter, System.Globalization.CultureInfo a_culture) =>
-		string.Join("  ·  ", a_values.OfType<string>().Where(v => v != ""));
+		// (each part stays on one line: "9:21 PM" and "step 6 of 13" never break in two)
+		string.Join("  ·  ", a_values.OfType<string>().Where(v => v != "").Select(v => v.Replace(' ', '\u00A0')));
 
 	public object[] ConvertBack(object? a_value, Type[] a_types, object? a_parameter, System.Globalization.CultureInfo a_culture) => throw new NotSupportedException();
 }

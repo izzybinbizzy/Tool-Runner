@@ -12,6 +12,8 @@ public sealed class PanelWindow : Window
 	readonly string _key;
 	readonly ContentControl _body = new() { Focusable = false };
 	readonly TextBlock _head;
+	readonly TextBlock _said = new() { TextWrapping = TextWrapping.Wrap };
+	readonly Border _strip = new() { Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 12, 0, 0), Visibility = Visibility.Collapsed };
 
 	public const double Least = 420;
 
@@ -22,7 +24,7 @@ public sealed class PanelWindow : Window
 		Owner = a_owner;
 		ShowInTaskbar = false;
 		ResizeMode = ResizeMode.CanResize;
-		var room = SystemParameters.WorkArea;
+		var room = Screens.WorkArea(a_owner);
 		MinWidth = Math.Min(Least, room.Width);
 		MinHeight = Math.Min(320, room.Height);
 		Width = UiState.Fit(UiState.Number(a_key + ".width"), a_width, MinWidth, room.Width);
@@ -53,6 +55,10 @@ public sealed class PanelWindow : Window
 		var dock = new DockPanel { Margin = new Thickness(20) };
 		DockPanel.SetDock(top, Dock.Top);
 		dock.Children.Add(top);
+		_strip.Child = _said;
+		_strip.SetResourceReference(Border.BackgroundProperty, "Panel2");
+		DockPanel.SetDock(_strip, Dock.Bottom);
+		dock.Children.Add(_strip);
 		dock.Children.Add(_body);
 		var root = new Border { Child = dock };
 		root.SetResourceReference(Border.BackgroundProperty, "Panel");
@@ -72,6 +78,41 @@ public sealed class PanelWindow : Window
 		};
 	}
 
+	// What the program says while this window is the one in front stands here as well. The main window's line lies behind it: a
+	// button of History that could not do its work answered where nobody looked, and seemed to do nothing
+	// (in front: the last of the program's windows the player was in. A question it asked counts as itself, and a look at
+	// another program changes nothing)
+	public void Hears(MainViewModel a_vm)
+	{
+		Activated += (_, _) => s_front = this;
+		var owner = Owner;
+		owner.Activated += OwnerInFront;
+		void Say()
+		{
+			var here = s_front == this && a_vm.Message != "";
+			_said.Text = here ? a_vm.Message : "";
+			if (here && new KindToBrush().Convert(a_vm.MessageKind, typeof(System.Windows.Media.Brush), null!, System.Globalization.CultureInfo.InvariantCulture) is System.Windows.Media.Brush brush) {
+				_said.Foreground = brush;
+			}
+			_strip.Visibility = here ? Visibility.Visible : Visibility.Collapsed;
+		}
+		a_vm.Said += Say;
+		Closed += (_, _) => {
+			a_vm.Said -= Say;
+			owner.Activated -= OwnerInFront;
+			if (s_front == this) {
+				s_front = null;
+			}
+		};
+	}
+
+	static PanelWindow? s_front;
+
+	static void OwnerInFront(object? a_s, EventArgs a_e) => s_front = null;
+
+	// what stands in that line now (the offline tests read it)
+	public string Heard => _strip.Visibility == Visibility.Visible ? _said.Text : "";
+
 	public FrameworkElement? Body
 	{
 		get => _body.Content as FrameworkElement;
@@ -87,37 +128,50 @@ public sealed class PanelWindow : Window
 		System.Windows.Automation.AutomationProperties.SetName(this, Title);
 	}
 
-	// the title bar in plain case: "HISTORY" -> "History", "MO2 CHANGES" -> "MO2 Changes" (a word with a digit in it stays whole)
+	// the title bar in plain case: "HISTORY" -> "History" (a word with a digit in it stays whole)
 	public static string Plain(string a_heading) =>
 		string.Join(' ', a_heading.Split(' ').Select(w => w.Length < 2 || w.Any(char.IsDigit) ? w : w[..1] + w[1..].ToLowerInvariant()));
 
-	// the keyboard into the panel: what a_first focuses, else the first thing in its own content, else its Close button
+	// the keyboard into the panel: what a_first focuses, else the first control in its own content, else its Close button. Tried
+	// again when the window is activated, in case it was not yet when this ran
 	public void TakeKeyboard(Action? a_first = null)
 	{
-		Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () => {
+		// (never for the off-screen pictures: a keyboard focus asks Windows for its own focus, which activates the window)
+		if (App.Headless) {
+			return;
+		}
+		void Take()
+		{
 			a_first?.Invoke();
-			if (!IsKeyboardFocusWithin && !_body.MoveFocus(new TraversalRequest(FocusNavigationDirection.First))) {
-				MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+			// (a window that opens takes the keyboard itself, so "focus within" is already true: only a control of the panel's
+			// counts)
+			if ((!IsKeyboardFocusWithin || IsKeyboardFocused) && (FirstStop(_body) ?? FirstStop(this)) is { } first) {
+				Keyboard.Focus(first);
 			}
-		});
+		}
+		Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, Take);
+		if (!IsActive) {
+			void Once(object? a_s, EventArgs a_e)
+			{
+				Activated -= Once;
+				Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, Take);
+			}
+			Activated += Once;
+		}
 	}
 
-	// the off-screen pictures only: the panel's own scroller at a_y (never the one inside a text box)
-	public void ScrollTo(double a_y)
+	// the first control in a_root that Tab stops on: focusable, switched on and shown (in the order the content is laid out)
+	public static IInputElement? FirstStop(DependencyObject a_root)
 	{
-		static ScrollViewer? Find(DependencyObject a_d)
-		{
-			for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(a_d); ++i) {
-				var c = System.Windows.Media.VisualTreeHelper.GetChild(a_d, i);
-				if (c is System.Windows.Controls.Primitives.TextBoxBase or ListBox) {
-					continue;
-				}
-				if ((c as ScrollViewer ?? Find(c)) is { } s) {
-					return s;
-				}
+		for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(a_root); ++i) {
+			var c = System.Windows.Media.VisualTreeHelper.GetChild(a_root, i);
+			if (c is UIElement { Focusable: true, IsEnabled: true, IsVisible: true } u && KeyboardNavigation.GetIsTabStop(u)) {
+				return u;
 			}
-			return null;
+			if (FirstStop(c) is { } inner) {
+				return inner;
+			}
 		}
-		Find(_body)?.ScrollToVerticalOffset(a_y);
+		return null;
 	}
 }

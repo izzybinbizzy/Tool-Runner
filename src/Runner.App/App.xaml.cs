@@ -6,10 +6,12 @@ namespace ToolRunner.App;
 
 //   "Tool Runner.exe"                       the window
 //   "Tool Runner.exe" run | check | ...     the command line (Cli.cs) - no window
-//   "Tool Runner.exe" --snapshot <folder>   the window drawn off screen into <folder>\*.png (nothing is shown)
+//   "Tool Runner.exe" --snapshot <folder>   the window drawn off screen into <folder>\*.png (nothing is shown); after the folder:
+//        --theme <name>, --language <name>, --font <name>, --text <1.15 | 1.3 | 1.5>: drawn in that look;
+//        --states: the main window alone, in every state it can be in, small, at its usual size and on a big screen
 public partial class App : Application
 {
-	// started for the command line or the off-screen pictures (no window of the player's): nothing goes online then
+	// started for the command line or the off-screen pictures (no window of the player's): what only a player's own window does is left out
 	public static bool Headless { get; internal set; }
 
 	static bool s_logging;
@@ -43,26 +45,51 @@ public partial class App : Application
 	public static void LogCrash(Exception a_e)
 	{
 		try {
-			Files.AppendCapped(Path.Combine(AppPaths.Data, "crash.txt"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {a_e}\r\n\r\n", CrashNotesMost);
+			Files.AppendCapped(Path.Combine(AppPaths.Data, "crash.txt"), $"{DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", InvariantCulture)}  {a_e}\r\n\r\n", CrashNotesMost);
 		} catch (IOException) {
 		} catch (UnauthorizedAccessException) {
 		}
 	}
 
+	// The arrows of the theme's lists and menus are letters of an icon font Windows brings along. Linux has none, and shows an
+	// empty box in their place: there the program's own drawing of them is used
+	public static void Symbols(ResourceDictionary a_into, bool a_linux)
+	{
+		if (a_linux) {
+			// (made when it is asked for: the "pack:" of an address is known only once WPF has begun, and a command begins none)
+			var own = new System.Windows.Media.FontFamily(new Uri("pack://application:,,,/Tool Runner;component/Linux/"), "./#Tool Runner Symbols");
+			a_into["SymbolThemeFontFamily"] = own;
+			a_into[Marks.Font] = own;
+			foreach (var key in new[] { "UiFont", "PlainFont", "HeadFont", "MonoFont" }) {
+				if (a_into[key] is System.Windows.Media.FontFamily font) {
+					a_into[key] = Family(font.Source, true);
+				}
+			}
+		}
+	}
+
+	// A font of the window by its names. Where none of them is there, WPF sends each kind of letter to the font Windows has for it: on Linux the
+	// blank that holds "53 min" together, and every Chinese, Japanese and Korean letter, was an empty box. There the fonts a Linux
+	// has stand behind the names
+	public static System.Windows.Media.FontFamily Family(string a_names, bool a_linux) => new(a_linux ? a_names + OnLinux : a_names);
+
+	const string OnLinux = ", Arial, Tahoma, Noto Sans CJK JP, Noto Sans CJK KR, Noto Sans CJK SC, Source Han Sans, WenQuanYi Micro Hei, WenQuanYi Zen Hei, NanumGothic, IPAGothic, TakaoPGothic, DejaVu Sans";
+
 	protected override void OnStartup(StartupEventArgs a_e)
 	{
 		base.OnStartup(a_e);
+		Symbols(Resources, Wine.Here);
 		// with no window of its own (the off-screen pictures; a command never comes this far - Program.Main) an error ends the
 		// program with exit code 1: a box there would sit on the player's screen with nothing behind it, and the program would
 		// wait on it forever
-		var headless = a_e.Args is ["--snapshot" or "--page", _];
+		var headless = a_e.Args is ["--snapshot", _, ..] or ["--page", _];
 		Headless = headless;
 		DispatcherUnhandledException += (_, e) => {
 			LogCrash(e.Exception);
 			e.Handled = true;
 			if (headless) {
 				// said where the command was started too (exit 1 alone reads like a plain refusal); --snapshot / --page never
-				// attached to that console, a command already did (a second attach changes nothing)
+				// attach to that console, a command already has (a second attach changes nothing)
 				ConsoleAttach.ToParent();
 				try {
 					Console.Error.WriteLine("Something went wrong: " + e.Exception.Message + " (written in crash.txt in the data folder)");
@@ -77,12 +104,12 @@ public partial class App : Application
 				return;
 			}
 			s_telling = true;
-			var text = "Something went wrong: " + e.Exception.Message + "\n\nIt is written in crash.txt in the data folder. A run that is going is not affected.";
+			var text = $"{WindowWords.Word("Something went wrong")}: {e.Exception.Message}\n\n{WindowWords.Word("It is written in crash.txt in the data folder. A run that is going is not affected.")}";
 			// the themed box over the window (every pop-up wears the theme); Windows' own box only when the window cannot carry one
 			var noWindow = MainWindow is not { IsLoaded: true };
 			try {
 				if (MainWindow is { IsLoaded: true } owner && Ask.Show(owner, "Something went wrong", text, "Open the data folder", "Close")) {
-					System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(AppPaths.Data) { UseShellExecute = true })?.Dispose();
+					_ = MainViewModel.OpenFolder(AppPaths.Data);
 				} else if (noWindow) {
 					MessageBox.Show(text, Brand.Name, MessageBoxButton.OK, MessageBoxImage.Warning);
 				}
@@ -99,12 +126,26 @@ public partial class App : Application
 		};
 		LogCrashes();
 		var args = a_e.Args;
-		if (args.Length == 2 && args[0] is "--snapshot" or "--page") {
-			// The pictures' own window is the first one made, so it is the program's main window, and closing a main window
-			// ends the program with exit code 0 before the Shutdown below can give its own: a drawing that found the layout
-			// broken (or no setup to draw) came back as a success. Here only Shutdown ends the program.
+		if (headless) {
+			// The pictures' own window is the first one made, so it is the program's main window, and closing a main window ends
+			// the program with exit code 0 before the Shutdown below can give its own: a drawing that finds the layout broken (or
+			// no setup to draw) would come back as a success. Here only Shutdown ends the program.
 			ShutdownMode = ShutdownMode.OnExplicitShutdown;
-			Shutdown(args[0] == "--snapshot" ? Snapshot(args[1]) : Page(args[1]));
+			// the folder comes first: "--snapshot --states" would draw into a folder called "--states"
+			if (args[1].StartsWith("--", StringComparison.Ordinal)) {
+				ConsoleAttach.ToParent();
+				try {
+					Console.Error.WriteLine(args[0] + " needs the folder to draw into first (" + args[0] + " <folder> ...)");
+				} catch (IOException) {
+				}
+				Shutdown(1);
+				return;
+			}
+			Shutdown(args[0] == "--page" ? Page(args[1]) : !Look(args) ? 1 : args.Contains("--states") ? States(args[1]) : Snapshot(args[1]));
+			return;
+		}
+		if (OneWindow.TakenOver(args)) {
+			Shutdown(0);
 			return;
 		}
 		// what moves in the window (the bar of a step whose share is not known) is drawn thirty times a second, not sixty: it
@@ -113,9 +154,19 @@ public partial class App : Application
 		// the theme picked last time, before the window is drawn (and the font picked in Settings over every theme's own)
 		Theme.Applied += FontPick.Apply;
 		Theme.ApplySaved();
+		// (what is kept for the window could not be read at the start and is known now: its font and text size are put on)
+		UiState.Recovered += () => Current?.Dispatcher.BeginInvoke(() => {
+			_ = Theme.ReapplyAsync();
+			(Current?.MainWindow?.DataContext as MainViewModel)?.TakeRecovered();
+		});
 		WindowFrame.PaintEveryWindowOnOpen();
+		A11y.NameScrollButtons();
+		A11y.HandFocusBackOnClose();
+		EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler(PanelLoaded));
 		var languageProblem = WindowWords.LoadPicked();
 		WindowWords.OnEveryWindow();
+		A11y.KeepTheKeyboard();
+		OnScreen.KeepEveryBox();
 		var w = new MainWindow();
 		if (Theme.Icon is { } icon) {
 			w.Icon = icon;
@@ -125,30 +176,53 @@ public partial class App : Application
 		if (languageProblem != "") {
 			w.Say(languageProblem);
 		}
-		// One full collection once the window is up and has settled. What starting it took (the markup read, the theme's first
-		// pass, the first look at every run record) is given back then; left alone it is held until memory runs short, which
-		// for an idle window is never (measured: about 6 MB less private memory for as long as the window stays open)
+		GiveBackSoon();
+		For(args);
+		OneWindow.Listen(async again => await w.Dispatcher.InvokeAsync(() => {
+			if (!w.ComeUp()) {
+				return false;
+			}
+			For(again);
+			return true;
+		}));
+
+		// started from Mod Organizer's Tools menu, on the profile it shows
+		void For(string[] a_args)
+		{
+			if (a_args.Length == 6 && a_args[0] == "--for-profile" && a_args[2] == "--mo2" && a_args[4] == "--base") {
+				w.ShowProfile(a_args[3], a_args[5], a_args[1]);
+			}
+		}
+	}
+
+	// One full collection once the window is up and has settled, and again once a panel was closed. What starting it took (the
+	// markup read, the theme's first pass, the first look at every run record) and what a panel held (its page, a run's log) is
+	// given back then; left alone it is held until memory runs short, which for an idle window is never (measured: about 6 MB
+	// less private memory after the start). Several panels closed in a row are one collection, after the last
+	static int s_giveBack;
+
+	static void GiveBackSoon()
+	{
+		var asked = Interlocked.Increment(ref s_giveBack);
 		_ = Task.Run(async () => {
 			await Task.Delay(TimeSpan.FromSeconds(8)).ConfigureAwait(false);
+			if (asked != Volatile.Read(ref s_giveBack)) {
+				return;
+			}
 			System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
 			GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
 		});
-		// started from Mod Organizer's Tools menu, on the profile it shows
-		if (args.Length == 6 && args[0] == "--for-profile" && args[2] == "--mo2" && args[4] == "--base") {
-			w.ShowProfile(args[3], args[5], args[1]);
-		}
-		// runs at a set time are gone: a task an older version made is cleared away, off the
-		// window's thread (a failure leaves it; it can start nothing that is not there)
-		_ = Task.Run(() => {
-			try {
-				// said once with every name: a message line shows only its last message
-				if (Schedule.RemoveLeftoversOnce(AppPaths.Data) is { Count: > 0 } left) {
-					w.Dispatcher.BeginInvoke(() => w.Say("Old timed runs' tasks could not be removed - delete them in Windows' Task Scheduler: " + string.Join(", ", left)));
-				}
-			} catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) {
-			}
-		});
 	}
+
+	static void PanelLoaded(object a_s, RoutedEventArgs a_e)
+	{
+		if (a_s is Window w && w != Current?.MainWindow) {
+			w.Closed -= PanelClosed;
+			w.Closed += PanelClosed;
+		}
+	}
+
+	static void PanelClosed(object? a_s, EventArgs a_e) => GiveBackSoon();
 
 	// What the window remembers is written before the process ends. A window that closes has done that already, away from
 	// its own thread and waited for (MainWindow.OnClosing): nothing is left here then, and nothing is written. Only an end
@@ -179,12 +253,22 @@ public partial class App : Application
 		}
 	}
 
+	// each window as it is drawn, and the picture's name (the tests look over its names, colors and sizes)
+	public static Action<Window, string>? Drawn { get; set; }
+
 	// a window's content drawn into <a_dir>\<a_name>.png (never shown on screen)
 	static void Picture(Window a_win, string a_dir, string a_name)
 	{
 		a_win.UpdateLayout();
+		Drawn?.Invoke(a_win, a_name);
 		var root = (FrameworkElement)a_win.Content;
 		var bmp = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+		// (the window's background first: a box whose content draws none comes out see-through)
+		var ground = new DrawingVisual();
+		using (var dc = ground.RenderOpen()) {
+			dc.DrawRectangle(a_win.Background, null, new Rect(0, 0, root.ActualWidth, root.ActualHeight));
+		}
+		bmp.Render(ground);
 		bmp.Render(root);
 		var png = new PngBitmapEncoder();
 		png.Frames.Add(BitmapFrame.Create(bmp));
@@ -194,7 +278,7 @@ public partial class App : Application
 
 	static Window ShowBox(MainWindow a_w, RunPreview a_preview)
 	{
-		var box = Ask.Make(a_w, "What this run will do", string.Join("\n", a_preview.Lines(k => MainViewModel.DemoMinutes.TryGetValue(k, out var m) ? TimeSpan.FromMinutes(m) : null)),
+		var box = Ask.Make(a_w, "What this run will do", string.Join("\n", a_preview.Lines(k => MainViewModel.DemoMinutes.TryGetValue(k, out var m) ? TimeSpan.FromMinutes(m) : null, WindowWords.F, MainViewModel.Took)),
 			"Start the run", "Not now", _ => { });
 		box.ShowActivated = false;
 		box.WindowStartupLocation = WindowStartupLocation.Manual;
@@ -206,7 +290,7 @@ public partial class App : Application
 	}
 
 	// the mod page's pictures, drawn off screen for the made-up setup the data folder holds: the steps, a run going (and its
-	// frames, a minute apart, for a GIF), a guided step, past runs with a log, what MO2 changed, the preview
+	// frames, a minute apart, for a GIF), a guided step, past runs with a log, the preview
 	static int Page(string a_dir)
 	{
 		Directory.CreateDirectory(a_dir);
@@ -217,7 +301,12 @@ public partial class App : Application
 		// the pictures show a setup's steps: with none in the data folder they would be empty
 		if ((w.DataContext as MainViewModel)?.SelectedSetup == null) {
 			w.Close();
-			Console.Error.WriteLine("no setup in the data folder - make one (New setup), then draw the pictures again");
+			// said where the command was started (--page never attached to that console before this line)
+			ConsoleAttach.ToParent();
+			try {
+				Console.Error.WriteLine("no setup in the data folder - make one (New setup), then draw the pictures again");
+			} catch (IOException) {
+			}
 			return 1;
 		}
 		var name = (w.DataContext as MainViewModel)!.SelectedSetup!.Name;
@@ -238,27 +327,29 @@ public partial class App : Application
 		// past runs: their logs written into a scratch folder for the history view to read, removed after
 		var runs = Path.Combine(Path.GetTempPath(), $"Tool Runner page runs {Guid.NewGuid():N}");
 		try {
-			var steps = StepCatalog.DefaultOrder.Where(k => k is not "anvillod").ToList();
+			// (a profile runs one of DynDOLOD, AnvilLOD and EasyLod, and one of Pandora and Nemesis: a run with both is refused)
+			var steps = StepCatalog.DefaultOrder.Where(k => k is not "anvillod" and not "easylod" and not "nemesis").ToList();
 			var full = new List<string> { "21:02:10  Tool Runner - " + name + " (profile " + name + "), " + steps.Count + " steps",
 				"21:02:10  every output switched off - each back on once its tool rebuilt it" };
 			var at = new DateTime(2026, 10, 27, 21, 2, 22);
 			foreach (var k in steps) {
 				var m = k == "shaders" ? 0 : MainViewModel.DemoMinutes.GetValueOrDefault(k, 5);
-				if (k == "shaders") {
-					full.Add($"{at:HH:mm:ss}  === Shader caches === skipped: the shader mods did not change");
-					continue;
-				}
 				full.Add($"{at:HH:mm:ss}  === {StepCatalog.Name(k)} ===");
-				at = at.AddMinutes(m);
-				full.Add($"{at:HH:mm:ss}  === {StepCatalog.Name(k)} done in {m.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} min ===");
+				if (k == "shaders") {
+					full.Add($"{at:HH:mm:ss}      the Community Shaders cache is current (nothing it depends on changed) - not rebuilt");
+				}
+				at = k == "shaders" ? at.AddSeconds(8) : at.AddMinutes(m);
+				full.Add($"{at:HH:mm:ss}  === {StepCatalog.Name(k)} done in {Times.Took(k == "shaders" ? TimeSpan.FromSeconds(8) : TimeSpan.FromMinutes(m))} ===");
 			}
-			full.Add($"{at:HH:mm:ss}  ALL DONE: finished: {steps.Count} step(s) in 101 min");
+			// (its length the sum of its steps' times, so the log and its row say what they add up to)
+			var whole = (int)Math.Round((at - new DateTime(2026, 10, 27, 21, 2, 10)).TotalMinutes);
+			full.Add($"{at:HH:mm:ss}  ALL DONE: {Verdicts.Finished(steps.Count, TimeSpan.FromMinutes(whole))}");
 			var rows = new List<HistoryRow>();
 			foreach (var (when, took, verdict, ok, log) in new[] {
-				("Tue Oct 27  21:02", "1h 41m", $"finished: {steps.Count} step(s) in 101 min", true, full),
-				("Mon Oct 26  23:15", "30m", "finished: 3 step(s) in 30 min", true,
-					new List<string> { "23:15:02  Tool Runner - " + name + " (profile " + name + "), from TexGen: 3 steps", "23:45:10  ALL DONE: finished: 3 step(s) in 30 min" }),
-				("Sun Oct 25  22:40", "48m", "stopped at DynDOLOD - the profile is back as it was, with this run's finished outputs on; carry on from DynDOLOD", false,
+				(Times.Stamp(new DateTime(2026, 10, 27, 21, 2, 0), true), $"{whole / 60}h {whole % 60:00}m", Verdicts.Finished(steps.Count, TimeSpan.FromMinutes(whole)), true, full),
+				(Times.Stamp(new DateTime(2026, 10, 26, 23, 15, 0), true), "30m", "finished: 3 steps in 30 min", true,
+					new List<string> { "23:15:02  Tool Runner - " + name + " (profile " + name + "), from TexGen: 3 steps", "23:45:10  ALL DONE: finished: 3 steps in 30 min" }),
+				(Times.Stamp(new DateTime(2026, 10, 25, 22, 40, 0), true), "48m", "stopped at DynDOLOD - the profile is back as it was, with this run's finished outputs on; carry on from DynDOLOD", false,
 					new List<string> { "22:40:11  Tool Runner - " + name + " (profile " + name + "), " + steps.Count + " steps", "23:28:30  stopped on request" }),
 			}) {
 				var folder = Path.Combine(runs, rows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -273,7 +364,7 @@ public partial class App : Application
 			Picture(past, a_dir, "4 past runs");
 		} finally {
 			try {
-				Directory.Delete(runs, true);
+				Files.DeleteDir(runs);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			}
 		}
@@ -294,24 +385,161 @@ public partial class App : Application
 		return 0;
 	}
 
+	// the look the pictures are asked for in, set before the window is made; false, said, when there is none of that name
+	static bool Look(string[] a_args)
+	{
+		string? After(string a_name) => Array.IndexOf(a_args, a_name) is > 0 and var i && i + 1 < a_args.Length ? a_args[i + 1] : null;
+		var wrong = "";
+		// an option named with nothing after it (or another option in its place) would draw the default look and call it the asked one
+		foreach (var name in new[] { "--theme", "--language", "--font", "--text" }) {
+			if (Array.IndexOf(a_args, name) is > 0 and var at && (at + 1 >= a_args.Length || a_args[at + 1].StartsWith("--", StringComparison.Ordinal))) {
+				wrong = name + " needs its value";
+			}
+		}
+		s_look = After("--theme") ?? Theme.Default;
+		if (After("--theme") is { } theme && theme != Theme.Default && !Theme.BuiltInNames.Contains(theme) && !Theme.List().Any(t => t.Name == theme)) {
+			wrong = "no theme " + theme;
+		}
+		if (After("--language") is { } language) {
+			if (WindowWords.ShippedText(language) is { } text && WindowWords.Read(text, out _) is { } words) {
+				WindowWords.Use(words, language);
+				WindowWords.OnEveryWindow();
+			} else {
+				wrong = "no language " + language;
+			}
+		}
+		if (After("--font") is { } font) {
+			// (a font that is not on offer would leave the theme's in place and call the pictures that font's)
+			if (font != FontPick.ThemesFont && !FontPick.Offered().Any(x => string.Equals(x.Name, font, StringComparison.OrdinalIgnoreCase))) {
+				wrong = "no font " + font;
+			}
+			FontPick.ForPictures = font;
+			Theme.Applied += FontPick.Apply;
+		}
+		if (After("--text") is { } size) {
+			if (double.TryParse(size, System.Globalization.CultureInfo.InvariantCulture, out var scale) && scale is >= 0.5 and <= 3) {
+				Theme.ScaleForPictures(scale);
+			} else {
+				wrong = "no text size " + size;
+			}
+		}
+		if (wrong == "") {
+			return true;
+		}
+		ConsoleAttach.ToParent();
+		try {
+			Console.Error.WriteLine(wrong);
+		} catch (IOException) {
+		}
+		return false;
+	}
+
+	static string s_look = Theme.Default;
+
+	// the main window in each of its states, at three sizes
+	static int States(string a_dir)
+	{
+		Directory.CreateDirectory(a_dir);
+		File.Delete(Path.Combine(a_dir, ThemeProblemsFile));
+		var themeProblems = Theme.Apply(s_look, false);
+		var w = new MainWindow { ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = -30000 };
+		w.Show();
+		Pump(w, 2500);
+		var vm = (MainViewModel)w.DataContext;
+		void Ready()
+		{
+			vm.Interrupted = "";
+			vm.LoadSteps();
+			w.DemoReady();
+			w.DemoTab("plan");
+		}
+		foreach (var (name, show) in new (string, Action)[] {
+			("a setup, never run", () => { }),
+			("a plan with all it can say", () => vm.DemoFullPlan()),
+			("a setup with no step on", () => {
+				foreach (var s in vm.Steps) {
+					s.On = false;
+				}
+				w.DemoReady();
+			}),
+			("a run going", () => w.Demo(false)),
+			("a run going, its log", () => {
+				w.Demo(false);
+				w.DemoTab("log");
+			}),
+			("a guided game step", () => w.Demo(true)),
+			("the run waits for the player's Mod Organizer", () => w.DemoWaitsOutside()),
+			("a run finished", () => w.DemoEnded(false)),
+			("a run stopped by a problem", () => w.DemoEnded(true)),
+			("an unfinished run found", () => vm.Interrupted = MainViewModel.CutOff(new DateTime(2026, 10, 27, 21, 2, 10), vm.SelectedSetup?.Name ?? "")),
+			("Mod Organizer changed", () => vm.Say(WindowWords.Word("Mod Organizer changed: the steps were read again."), "good")),
+			("every step hidden but one", () => {
+				foreach (var s in vm.Steps.Skip(1)) {
+					s.Hidden = true;
+				}
+				vm.DemoRefreshOld();
+			}),
+			("first start", () => w.DemoFirstStart()),
+		}) {
+			foreach (var (size, width, height) in new[] { ("small", w.MinWidth, w.MinHeight), ("usual", 1240.0, 800.0), ("big", 3840.0, 2100.0) }) {
+				Ready();
+				w.Width = width;
+				w.Height = height;
+				Pump(w, 200);
+				show();
+				Pump(w, 400);
+				Picture(w, a_dir, name + " - " + size);
+			}
+		}
+		w.Close();
+		return ThemeVerdict(a_dir, themeProblems);
+	}
+
+	const string ThemeProblemsFile = "theme problems.txt";
+
+	// A theme asked for that did not read is drawn as the player would see it (the built-in look, or the parts that read) and the
+	// pictures are kept - but they are not the look that was asked for: said, written beside them, and the drawing fails
+	static int ThemeVerdict(string a_dir, List<string> a_problems)
+	{
+		if (a_problems.Count == 0) {
+			return 0;
+		}
+		File.WriteAllLines(Path.Combine(a_dir, ThemeProblemsFile), a_problems);
+		ConsoleAttach.ToParent();
+		try {
+			Console.Error.WriteLine("The theme " + s_look + ": " + string.Join("; ", a_problems));
+		} catch (IOException) {
+		}
+		return 1;
+	}
+
 	static int Snapshot(string a_dir)
 	{
 		Directory.CreateDirectory(a_dir);
 		// (an earlier drawing's verdict on the layout is not this one's)
 		File.Delete(Path.Combine(a_dir, "layout problems.txt"));
+		File.Delete(Path.Combine(a_dir, ThemeProblemsFile));
 		// the built-in look exactly as a start with no theme picked lays it out (its accent brushes last, over the Fluent theme's)
-		Theme.Apply(Theme.Default, false);
+		var themeProblems = Theme.Apply(s_look, false);
 		var w = new MainWindow { ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = -30000 };
 		w.Show();
 		Pump(w, 2500);
 		// every text a drawing shows that no binding fills: the list a language is translated from ("window words.json")
 		var words = new SortedSet<string>(StringComparer.Ordinal);
+		var translated = WindowWords.Translated;
 		void Save(string a_name, Window? a_of = null)
 		{
 			Picture(a_of ?? w, a_dir, a_name);
 			words.UnionWith(WindowWords.Seen(a_of ?? w));
 		}
 		Save("1 dashboard");
+		w.DemoTab("last");
+		Pump(w, 300);
+		Save("1b dashboard, the last runs");
+		w.DemoTab("log");
+		Pump(w, 300);
+		Save("1c dashboard, the log");
+		w.DemoTab("plan");
 		var history = w.ShowPanel("history");
 		Pump(w, 600);
 		Save("2 history", history);
@@ -324,13 +552,9 @@ public partial class App : Application
 			Save($"3 settings {page + 1} {pageName.ToLowerInvariant()}", settings);
 		}
 		// the AI assistant's rows, below the fold of the Advanced page: found through the search, as a player would
-		SettingsPanel.Find("AI assistant");
+		SettingsPanel.Find(WindowWords.Word("AI ASSISTANT"));
 		Pump(w, 400);
 		Save("3 settings 11 find ai assistant", settings);
-		// DirAccess's switch, below the fold of the Advanced page too
-		SettingsPanel.Find("DirAccess");
-		Pump(w, 400);
-		Save("3 settings 12 find diraccess", settings);
 		SettingsPanel.Find("");
 		Pump(w, 200);
 		// the theme gallery: every look as its own card (its themes are read off the window's thread, so it gets a moment)
@@ -351,7 +575,7 @@ public partial class App : Application
 		demo.OffForTheRun.AddRange([("Synthesis Output", "made by Synthesis"), ("xLODGen Output", "made by xLODGen"), ("DynDOLOD Output", "made by DynDOLOD"),
 			("Some Patch", "SomePatch.esp needs Synthesis.esp from Synthesis Output")]);
 		demo.StartsTheGame.Add("Final save");
-		var box = Ask.Make(w, "What this run will do", string.Join("\n", demo.Lines(k => k == "dyndolod" ? TimeSpan.FromMinutes(24) : k == "synthesis" ? TimeSpan.FromMinutes(2) : null)),
+		var box = Ask.Make(w, "What this run will do", string.Join("\n", demo.Lines(k => k == "dyndolod" ? TimeSpan.FromMinutes(24) : k == "synthesis" ? TimeSpan.FromMinutes(2) : null, WindowWords.F, MainViewModel.Took)),
 			"Start the run", "Not now", _ => { });
 		box.ShowActivated = false;
 		box.WindowStartupLocation = WindowStartupLocation.Manual;
@@ -397,20 +621,14 @@ public partial class App : Application
 		Save("7e a step that uses its old output");
 		w.DemoUsesOld("dyndolod", false);
 		Pump(w, 200);
-		// a newer version of the program: the banner with "Download and install", and the box before the install
-		w.DemoNewVersion(true);
+		// a step the player hid: gone from the list, then greyed with "Show hidden steps" ticked
+		w.DemoHidden("synthesis", true, false);
 		Pump(w, 300);
-		Save("7f a new version is out");
-		var installBox = w.DemoInstallBox();
-		installBox.ShowActivated = false;
-		installBox.WindowStartupLocation = WindowStartupLocation.Manual;
-		installBox.Left = -30000;
-		installBox.Top = -30000;
-		installBox.Show();
-		Pump(installBox, 600);
-		Save("7g install a new version", installBox);
-		installBox.Close();
-		w.DemoNewVersion(false);
+		Save("7f a hidden step");
+		w.DemoHidden("synthesis", true, true);
+		Pump(w, 300);
+		Save("7g hidden steps shown");
+		w.DemoHidden("synthesis", false, false);
 		Pump(w, 200);
 		// the smallest window the program allows: nothing may be cut off there
 		w.Width = w.MinWidth;
@@ -421,17 +639,17 @@ public partial class App : Application
 		// in view, or one scroll away. Checked by measure too, not only by eye: a START squeezed out fails the whole job
 		var squeezed = new List<string>();
 		w.DemoFindings(16);
-		w.DemoLogHidden(true);
+		w.DemoTab("plan");
 		Pump(w, 600);
-		Save("4b smallest window, the log hidden, many findings");
+		Save("4b smallest window, many findings");
 		if (w.RunControlsProblem() is { } hidden) {
-			squeezed.Add("the smallest window, the log hidden, many findings: " + hidden);
+			squeezed.Add("the smallest window, the plan, many findings: " + hidden);
 		}
-		w.DemoLogHidden(false);
+		w.DemoTab("log");
 		Pump(w, 600);
-		Save("4c smallest window, many findings");
+		Save("4c smallest window, the log");
 		if (w.RunControlsProblem() is { } shown) {
-			squeezed.Add("the smallest window, many findings: " + shown);
+			squeezed.Add("the smallest window, the log: " + shown);
 		}
 		w.DemoFindings(0);
 		w.Width = 1240;
@@ -465,11 +683,11 @@ public partial class App : Application
 		// the same run in some of the shipped themes, a dark and a light one among them: what a theme reaches (drawn while the
 		// made-up setup still has its steps - the first start below has none)
 		foreach (var theme in new[] { Theme.BlackAndGold, "Midnight", "Paper", Theme.ColorBlind }) {
-			var themeProblems = Theme.Apply(theme, false);
+			var shownWith = Theme.Apply(theme, false);
 			Pump(w, 800);
-			Save("8 a run going - " + theme + (themeProblems.Count > 0 ? " - with problems" : ""));
+			Save("8 a run going - " + theme + (shownWith.Count > 0 ? " - with problems" : ""));
 		}
-		Theme.Apply(Theme.Default, false);
+		Theme.Apply(s_look, false);
 		Pump(w, 400);
 		w.Demo(true);
 		Pump(w, 300);
@@ -493,6 +711,7 @@ public partial class App : Application
 		}
 		// the first start, step by step, in the smallest window and at its usual size
 		w.DemoFirstStart();
+		w.DemoTab("plan");
 		Pump(w, 600);
 		Save("9e first start, smallest window");
 		w.Width = 1240;
@@ -502,9 +721,9 @@ public partial class App : Application
 		// a dry run that would be refused: each reason with what to do
 		var dry = new DryRunReport { SetupFile = "", SetupName = "My Profile", Preview = demo };
 		dry.Refusals.Add(("", "the game is running (SkyrimSE.exe) - close it first"));
-		dry.Refusals.Add(("dyndolod", "DynDOLOD is not in Expert mode (its settings file, Expert=1) - the runner needs its Expert window to start it"));
+		dry.Refusals.Add(("dyndolod", "DynDOLOD is not in Expert mode (its settings file, Expert=1) - Tool Runner needs its Expert window to start it"));
 		dry.Notes.Add(("", "Mod Organizer is open - the run will close it"));
-		var dryBox = Ask.Make(w, "Dry run - nothing is started", string.Join("\n", dry.Lines(k => k == "dyndolod" ? TimeSpan.FromMinutes(24) : null)), "Close", null, _ => { });
+		var dryBox = Ask.Make(w, "Dry run - nothing is started", string.Join("\n", dry.Lines(k => k == "dyndolod" ? TimeSpan.FromMinutes(24) : null, WindowWords.F, MainViewModel.Took)), "Close", null, _ => { });
 		dryBox.ShowActivated = false;
 		dryBox.WindowStartupLocation = WindowStartupLocation.Manual;
 		dryBox.Left = -30000;
@@ -538,7 +757,7 @@ public partial class App : Application
 		// the window in a shipped language whose words run long: nothing may be cut off or overlap. Taken last: the labels it
 		// sets stay German, and no English picture or window word may come after it
 		if (WindowWords.ShippedText("Deutsch") is { } de && WindowWords.Read(de, out _) is { } german) {
-			WindowWords.Use(german);
+			WindowWords.Use(german, "Deutsch");
 			// the first start's picture emptied the step list: the setup's steps read again, as picking it does
 			(w.DataContext as MainViewModel)?.LoadSteps();
 			// (a text the code gives a button is worked out again: the old-output button's words - before the made-up run, since
@@ -546,7 +765,7 @@ public partial class App : Application
 			w.DemoUsesOld("dyndolod", false);
 			w.Demo(false);
 			w.SayFooter();
-			// (the status lights' words are asked for again: a light whose state did not change kept its English words)
+			// (the status lights' words are asked for again: a light whose state does not change would keep its English words)
 			(w.DataContext as MainViewModel)?.Repaint();
 			WindowWords.Tree(w);
 			Pump(w, 600);
@@ -565,8 +784,12 @@ public partial class App : Application
 			WindowWords.Use(new Dictionary<string, string>());
 		}
 		w.Close();
-		File.WriteAllText(Path.Combine(a_dir, "window words.json"), System.Text.Json.JsonSerializer.Serialize(words.ToDictionary(k => k, _ => ""),
-			JsonWrite.IndentedLetters));
+		// (drawn in another language the texts seen are that language's, and some cannot be told back into English)
+		if (!translated) {
+			File.WriteAllText(Path.Combine(a_dir, "window words.json"), System.Text.Json.JsonSerializer.Serialize(words.ToDictionary(k => k, _ => ""),
+				JsonWrite.IndentedLetters));
+		}
+		var themeVerdict = ThemeVerdict(a_dir, themeProblems);
 		if (squeezed.Count > 0) {
 			File.WriteAllLines(Path.Combine(a_dir, "layout problems.txt"), squeezed);
 			ConsoleAttach.ToParent();
@@ -576,6 +799,6 @@ public partial class App : Application
 			}
 			return 1;
 		}
-		return 0;
+		return themeVerdict;
 	}
 }

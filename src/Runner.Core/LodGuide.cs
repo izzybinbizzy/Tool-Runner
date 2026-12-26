@@ -19,7 +19,7 @@ public static class LodGuide
 	// every worldspace mod has one, and listing them all would hide the grass mods
 	static readonly Dictionary<string, string[]> ForStep = new(StringComparer.Ordinal) {
 		["grass"] = ["GRAS", "LTEX"], ["texgen"] = ["GRAS", "TREE"], ["dyndolod"] = ["GRAS", "LTEX", "TREE"], ["anvillod"] = ["GRAS", "LTEX", "TREE"],
-		["treelodgen"] = ["TREE"], ["xlodgen"] = ["LTEX", "LAND"],
+		["treelodgen"] = ["TREE"], ["xlodgen"] = ["LTEX", "LAND"], ["easylod"] = ["LTEX", "LAND", "TREE"],
 	};
 
 	// the LOD tools' own documentation
@@ -30,6 +30,7 @@ public static class LodGuide
 			("DynDOLOD's help on tree LOD", "https://dyndolod.info/Help/Tree-LOD")],
 		["treelodgen"] = [("DynDOLOD's help on tree LOD", "https://dyndolod.info/Help/Tree-LOD"), ("TreeLODGen's page", "https://www.nexusmods.com/skyrimspecialedition/mods/195679")],
 		["xlodgen"] = [("DynDOLOD's help on xLODGen", "https://dyndolod.info/Help/xLODGen")],
+		["easylod"] = [("EasyLod's page", "https://www.nexusmods.com/skyrimspecialedition/mods/203500"), ("EasyLod's source and guide", "https://github.com/YoucefNabil/lodlite")],
 		["anvillod"] = [("AnvilLOD's page", "https://www.nexusmods.com/skyrimspecialedition/mods/194477"), ("DynDOLOD's help on tree LOD", "https://dyndolod.info/Help/Tree-LOD")],
 	};
 
@@ -39,7 +40,7 @@ public static class LodGuide
 	const string CsTitle = "DynDOLOD's page on Community Shaders (its grass LOD settings)";
 	const string CsNote = "This setup runs Community Shaders (or a fork of it). With its Grass Optimizations the far grass is made from DynDOLOD's grass " +
 		"assets, so DynDOLOD's grass brightness settings do not change it: DynDOLOD's Community Shaders page has the settings for this setup. " +
-		"Its Grass Lighting values change the near grass too - your look, set them in Community Shaders' menu.";
+		"Its Grass Lighting values change the near grass too - a matter of taste, set in Community Shaders' menu.";
 
 	// what a mod changes, as Find names it (several joined by this)
 	public const string KindsJoin = ", ";

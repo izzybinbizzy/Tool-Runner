@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace ToolRunner;
 
-// "Help me report a bug": one zip holding what a bug report needs - the run's record and both its logs, the
+// "Bug report" in the history: one zip holding what a bug report needs - the run's record and both its logs, the
 // setup it ran, the crash notes, and the versions of the program, Windows, Mod Organizer, the game and each step's tool - with the
 // player's own names masked (their Windows user name and the PC's name), ready to attach to an issue. Nothing is sent anywhere:
 // the zip is the player's to post or not.
@@ -29,29 +29,46 @@ public static class BugReport
 			}
 		}
 		Add(Environment.MachineName, "<this PC>");
-		Add(Path.GetFileName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), "<you>");
-		Add(Environment.UserName, "<you>");
+		Add(Path.GetFileName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), "<player>");
+		Add(Environment.UserName, "<player>");
+		// (root's is an ordinary word)
+		foreach (var home in LinuxHomes.Where(h => h != "/root")) {
+			Add(home[(home.LastIndexOf('/') + 1)..], "<player>");
+		}
 		return outList.OrderByDescending(o => o.Item1.Length).ToList();
 	}
 
 	// the player's own user folder, however short its name ("C:\Users\Li" too) - masked before the names
 	public static string UserFolder { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
+	// ... and on Linux the one that is really theirs ("/home/sam"): under Proton Windows' own is called "steamuser", and every path
+	// of the player's would go into the report with their name in it. As it is named, and where it really is ("/var/home/sam")
+	public static IReadOnlyList<string> LinuxHomes { get; set; } = Wine.Here ? Wine.Homes() : [];
+
+	static IEnumerable<string> UserFolders() => new[] { UserFolder, Files.ShortPath(UserFolder) }.OfType<string>()
+		.Concat(LinuxHomes.SelectMany(h => new[] { "Z:" + h.Replace('/', '\\'), h })).Where(f => f.Length > 3);
+
 	// every whole-word use of each name (any letter case) replaced by its mask - as written, and as a JSON file writes it (a run
-	// record escapes letters such as "é" as \u00E9); the user folder itself first, in any of the ways a path is written
+	// record escapes letters such as "é" as \u00E9); the user folder itself first, in any of the ways a path is written: as it
+	// is, as a JSON file writes it, with "/", as a web address has it (file:///C:/Users/Some%20One), and by the short name Windows keeps
+	// beside a long one (C:\Users\SOMEON~1). And the player's name on Nexus, which Mod Organizer has in its title bar
 	public static string Mask(string a_text, IEnumerable<(string Name, string Mask)> a_names)
 	{
-		if (UserFolder.Length > 3) {
-			foreach (var form in new[] { UserFolder, UserFolder.Replace(@"\", @"\\"), UserFolder.Replace('\\', '/') }.Distinct()) {
-				a_text = Regex.Replace(a_text, Regex.Escape(form) + @"(?![\p{L}\p{N}])", "<your user folder>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-			}
+		foreach (var form in UserFolders().SelectMany(p => new[] {
+			         p, p.Replace(@"\", @"\\"), System.Text.Json.JsonEncodedText.Encode(p).ToString(), p.Replace('\\', '/'),
+			         string.Join('/', p.Split('\\', '/').Select((part, i) => i == 0 ? part : Uri.EscapeDataString(part))) }).Distinct().OrderByDescending(f => f.Length)) {
+			// (a Linux path begins with its "/": the same letters further along in another path are not it)
+			a_text = Regex.Replace(a_text, (form[0] == '/' ? @"(?<![\p{L}\p{N}])" : "") + Regex.Escape(form) + @"(?![\p{L}\p{N}])", "<user folder>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 		}
 		foreach (var (name, mask) in a_names) {
-			foreach (var form in new[] { name, System.Text.Json.JsonEncodedText.Encode(name).ToString() }.Distinct()) {
-				a_text = Regex.Replace(a_text, @"(?<![\p{L}\p{N}])" + Regex.Escape(form) + @"(?![\p{L}\p{N}])", mask, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+			// (a player called "Tool" or "Runner": this program's own name says nothing of them, and has to stay readable)
+			var ours = Brand.Name.Contains(name, StringComparison.OrdinalIgnoreCase) ? Regex.Escape(Brand.Name) + @"(?![\p{L}\p{N}])|" : "";
+			foreach (var form in new[] { name, System.Text.Json.JsonEncodedText.Encode(name).ToString(), Uri.EscapeDataString(name) }.Distinct()) {
+				a_text = Regex.Replace(a_text, @"(?<![\p{L}\p{N}])(?:" + ours + "(?<theirs>" + Regex.Escape(form) + @")(?![\p{L}\p{N}]))", m => m.Groups["theirs"].Success ? mask : m.Value,
+					RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 			}
 		}
-		return a_text;
+		return Regex.Replace(a_text, @"(Mod Organizer v\d[\w.]*) \([^()\r\n]{1,80}\)", "$1 (<Nexus name>)", RegexOptions.CultureInvariant);
 	}
 
 	// only the last MaxBytes are read off the disk (a log of many gigabytes never comes into memory whole)
@@ -99,6 +116,9 @@ public static class BugReport
 			$".NET: {RuntimeInformation.FrameworkDescription}",
 			"Run as administrator: " + (Environment.IsPrivilegedProcess ? "yes" : "no"),
 		};
+		if (Wine.Here) {
+			lines.Insert(1, "Linux: " + Wine.About());
+		}
 		if (a_setup != null) {
 			// the setup file as it is now (a run keeps no copy of it): said so, since it may have been changed after the run
 			lines.Add($"Setup: {a_setup.Name} (profile {a_setup.Profile}) - as it is now; it may have been changed since the run");
@@ -106,10 +126,10 @@ public static class BugReport
 			try {
 				var mo2 = Mo2Instance.Load(a_setup.Mo2Exe, a_setup.Mo2Instance);
 				lines.Add($"Game: {FileVersion(Path.Combine(mo2.GameDir, "SkyrimSE.exe"))} ({(Mo2Control.IsSteamGame(mo2.GameDir) ? "Steam" : "not Steam - GOG or another copy")})");
-				lines.Add("Steps (on / off, the tool's version):");
+				lines.Add("Steps (on / off / hid = hidden, the tool's version):");
 				foreach (var s in a_setup.Steps) {
-					var (exe, version) = ToolUpdates.Yours(mo2, new StepSettings(s.Settings));
-					lines.Add($"  {(s.On ? "on " : "off")} {StepCatalog.Name(s.Key)}: {(exe == null ? "(its program is not found)" : version == "" ? "(no version)" : version)}");
+					var (exe, version) = ToolInfo.Yours(mo2, new StepSettings(s.Settings));
+					lines.Add($"  {(s.Hidden ? "hid" : s.On ? "on " : "off")} {StepCatalog.Name(s.Key)}: {(exe == null ? "(its program is not found)" : version == "" ? "(no version)" : version)}");
 				}
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException) {
 				lines.Add("Mod Organizer's instance could not be read: " + e.Message);
@@ -133,7 +153,7 @@ public static class BugReport
 		}
 		var entries = new List<(string Name, string Text)> { ("about.txt", About(a_version, setup)) };
 		if (a_run != null) {
-			foreach (var f in new[] { "journal.json", "log.txt", RunLog.SimpleName }) {
+			foreach (var f in new[] { "journal.json", "log.txt", RunLog.SimpleName }.Concat(ToolOutputs(a_run.Folder))) {
 				var p = Path.Combine(a_run.Folder, f);
 				if (File.Exists(p)) {
 					entries.Add(("run\\" + f, TailOrWhy(p)));
@@ -165,6 +185,19 @@ public static class BugReport
 		}
 		Tidy(a_outDir, zip);
 		return zip;
+	}
+
+	// how the run keeps what one of its tools printed: "TreeLODGen output.txt"
+	public const string ToolOutput = " output.txt";
+
+	// what the tools printed is what tells why one of them failed
+	static List<string> ToolOutputs(string a_folder)
+	{
+		try {
+			return [.. Directory.GetFiles(a_folder, "*" + ToolOutput).Select(f => Path.GetFileName(f)).Order(StringComparer.OrdinalIgnoreCase)];
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return [];
+		}
 	}
 
 	// how many of its own zips stay in the folder (each holds megabytes of log, and nobody empties a folder they never open)

@@ -25,7 +25,13 @@
     <Copyright>izzydoingit - GPL-3.0-or-later</Copyright>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
+    <!-- .NET 10 where it is there, else a newer one: who installs "the newest .NET", or has the one Synthesis brings (11), met only Microsoft's box
+         that asks for 10. (Every test and the whole window run on 11 too: "newer" in build.yml) -->
+    <RollForward>Major</RollForward>
     <PublishSingleFile>true</PublishSingleFile>
+    <!-- a .NET program built with it on ends with an access violation as it starts inside Mod Organizer 2.5.2. Many players add every
+         program to its list by habit: this one then never opened, with no word, and its own "start it by itself" was never seen -->
+    <CETCompat>false</CETCompat>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <!-- a small program that mostly waits: no second collector thread and no profile-guided re-compiling held in memory
          (measured: about 2.4 MB less private memory, nothing slower that can be seen) -->
@@ -33,8 +39,21 @@
     <TieredPGO>false</TieredPGO>
   </PropertyGroup>
 
+  <!-- the download for Linux (dotnet publish -p:ForLinux=true): with .NET inside, which a Wine or Proton prefix does not have, and the
+       starter that finds Mod Organizer's prefix -->
+  <PropertyGroup Condition="'$(ForLinux)' == 'true'">
+    <SelfContained>true</SelfContained>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ForLinux)' == 'true'">
+    <None Include="Linux\tool-runner.sh" Link="tool-runner.sh" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Include="Logo.png" Link="tool-runner.png" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
   <ItemGroup>
     <Resource Include="Logo.png" />
+    <Resource Include="Linux\Symbols.ttf" />
     <!-- the fonts on offer in Settings (open font licence, each licence beside its font): files beside the program, never inside it -->
     <None Include="Fonts\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <EmbeddedResource Include="Theme template.json" LogicalName="ThemeTemplate.json" />

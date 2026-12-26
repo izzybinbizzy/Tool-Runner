@@ -27,10 +27,38 @@ public sealed class ZeroToVisibility : IValueConverter
 	public object ConvertBack(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => throw new NotSupportedException();
 }
 
+// true while the count is above 0 (a button that needs something in the list)
+public sealed class AboveZero : IValueConverter
+{
+	public object Convert(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => a_v is > 0;
+
+	public object ConvertBack(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => throw new NotSupportedException();
+}
+
 public sealed class InvertBool : IValueConverter
 {
 	public object Convert(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => a_v is not true;
 	public object ConvertBack(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => a_v is not true;
+}
+
+// shown while the value is not true
+public sealed class HideWhenTrue : IValueConverter
+{
+	public object Convert(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => a_v is true ? Visibility.Collapsed : Visibility.Visible;
+	public object ConvertBack(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => throw new NotSupportedException();
+}
+
+// how the run stands -> the ring's color
+public sealed class KindToRing : IValueConverter
+{
+	public object Convert(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => Brushes2.Get((a_v as string) switch {
+		"good" => "Good",
+		"bad" => "Bad",
+		"warn" => "Warn",
+		_ => "Accent",
+	});
+
+	public object ConvertBack(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => throw new NotSupportedException();
 }
 
 static class Brushes2
@@ -47,6 +75,39 @@ static class Brushes2
 	}
 }
 
+public static class Switches
+{
+	// what a check box does when it changes, however it was changed: a click, Space, or a screen reader's toggle - which switches
+	// it without a Click
+	public static System.Windows.Controls.CheckBox OnSwitch(this System.Windows.Controls.CheckBox a_box, Action a_do)
+	{
+		a_box.Checked += (_, _) => a_do();
+		a_box.Unchecked += (_, _) => a_do();
+		return a_box;
+	}
+}
+
+// A check box in a list whose rows are heard by their Click (a value set by the program itself is none). A screen reader's toggle switches a
+// plain one without a Click: a step switched off that way looked off, and the setup still ran it. Here it is a click like any other
+public sealed class ClickedBox : System.Windows.Controls.CheckBox
+{
+	protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+	sealed class Peer(ClickedBox a_box) : System.Windows.Automation.Peers.CheckBoxAutomationPeer(a_box), System.Windows.Automation.Provider.IToggleProvider
+	{
+		void System.Windows.Automation.Provider.IToggleProvider.Toggle()
+		{
+			if (!IsEnabled()) {
+				throw new System.Windows.Automation.ElementNotEnabledException();
+			}
+			a_box.OnClick();
+		}
+
+		System.Windows.Automation.ToggleState System.Windows.Automation.Provider.IToggleProvider.ToggleState =>
+			a_box.IsChecked == true ? System.Windows.Automation.ToggleState.On : System.Windows.Automation.ToggleState.Off;
+	}
+}
+
 // "good" / "bad" / "warn" -> its color
 public sealed class KindToBrush : IValueConverter
 {
@@ -55,6 +116,7 @@ public sealed class KindToBrush : IValueConverter
 		"bad" => Brushes2.Get("Bad"),
 		"warn" => Brushes2.Get("Warn"),
 		"muted" => Brushes2.Get("Muted"),
+		"accent" => Brushes2.Get("AccentLight"),
 		_ => Brushes2.Get("Text"),
 	};
 

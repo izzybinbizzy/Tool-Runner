@@ -14,6 +14,10 @@ public static class UiState
 	static JsonObject? s_state;
 	// something is kept that the file does not hold yet / a write of it is on its way / a write is under way this moment
 	static bool s_unsaved, s_queued, s_writing;
+	// the file is there and another program held it when it was first read: what it keeps is not known yet
+	static bool s_unread;
+	// what this window changed since its last write
+	static readonly HashSet<string> s_changed = new(StringComparer.Ordinal);
 	// the closing window has made its last write, and its one more try (SaveAtClose)
 	static bool s_closed;
 	// a width and a height kept together are one write
@@ -67,8 +71,10 @@ public static class UiState
 				field = value;
 				s_state = null;
 				s_unsaved = false;
+				s_changed.Clear();
 				s_closed = false;
 				s_removed = false;
+				s_unread = false;
 			}
 		}
 	}
@@ -82,13 +88,55 @@ public static class UiState
 		if (App.Headless) {
 			return s_state;
 		}
-		try {
-			if (System.IO.File.Exists(File) && JsonNode.Parse(Files.ReadShared(File), documentOptions: JsonRead.Plain) is JsonObject read) {
-				s_state = read;
-			}
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) {
-		}
+		s_state = OnFile(out s_unread) ?? [];
 		return s_state;
+	}
+
+	// what the file holds now (null: there is none, or it does not read; a_held: another program holds it, so that is not known)
+	static JsonObject? OnFile(out bool a_held)
+	{
+		a_held = false;
+		try {
+			return System.IO.File.Exists(File) ? JsonNode.Parse(Files.ReadShared(File), documentOptions: JsonRead.Plain) as JsonObject : null;
+		} catch (JsonException) {
+			return null;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			a_held = true;
+			return null;
+		}
+	}
+
+	// what the file keeps was read after all, later than the start: what the window took from it then is asked for again
+	public static event Action? Recovered;
+
+	// What a file that was held at the start keeps, taken in before anything is written over it: the sizes, the font and
+	// the rest would be gone for good, replaced by the one thing that changed since. What was set since stands. False: still held
+	static bool TakeIn()
+	{
+		var took = false;
+		lock (Gate) {
+			if (!s_unread) {
+				return true;
+			}
+		}
+		var kept = OnFile(out var held);
+		if (held) {
+			return false;
+		}
+		lock (Gate) {
+			s_unread = false;
+			var state = State();
+			foreach (var (key, value) in kept ?? []) {
+				if (!state.ContainsKey(key)) {
+					state[key] = value?.DeepClone();
+					took = true;
+				}
+			}
+		}
+		if (took) {
+			Recovered?.Invoke();
+		}
+		return true;
 	}
 
 	public static double? Number(string a_key)
@@ -130,6 +178,7 @@ public static class UiState
 			if (App.Headless || s_removed) {
 				return;
 			}
+			s_changed.Add(a_key);
 			s_unsaved = true;
 			if (s_queued) {
 				return;
@@ -144,30 +193,44 @@ public static class UiState
 		});
 	}
 
-	// What is kept and not yet in the file goes there now: a moment after a change (Keep), and as the program closes, so the
-	// last change is not lost with the process.
+	// What is kept and not yet in the file goes there now: a moment after a change (Keep), and as the program closes, so the last
+	// change is not lost with the process.
+	// Only what this window changed is put into the file as it stands: the program can be open twice, and the window that closes
+	// last would write back all it had read at its start, over what the other one has kept meanwhile
 	public static void Save()
 	{
 		lock (Disk) {
 			byte[] text;
+			List<string> keys;
+			var known = TakeIn();
+			var now = OnFile(out var held);
 			lock (Gate) {
 				s_queued = false;
-				if (!s_unsaved) {
+				// (held this moment: what the other window kept is not known, so nothing is written over it - the next write takes this along)
+				if (!s_unsaved || !known || held) {
 					return;
 				}
 				s_unsaved = false;
 				s_writing = true;
-				text = System.Text.Encoding.UTF8.GetBytes(State().ToJsonString());
+				keys = [.. s_changed];
+				s_changed.Clear();
+				var state = State();
+				foreach (var (k, v) in now ?? []) {
+					if (!keys.Contains(k)) {
+						state[k] = v?.DeepClone();
+					}
+				}
+				text = System.Text.Encoding.UTF8.GetBytes(state.ToJsonString());
 			}
 			try {
 				var file = File;
 				Directory.CreateDirectory(Path.GetDirectoryName(file)!);
 				Files.WriteAtomic(file, text);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-				// not in the file after all: the next write - the next change, or the one as the program closes - takes it
-				// along (left as "written", a disk that was full for a moment lost the window's sizes for good)
+				// not in the file after all: the next write - the next change, or the one as the program closes - takes it along
 				lock (Gate) {
 					s_unsaved = true;
+					s_changed.UnionWith(keys);
 				}
 			} finally {
 				lock (Gate) {

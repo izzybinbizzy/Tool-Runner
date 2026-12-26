@@ -1,9 +1,9 @@
 namespace ToolRunner;
 
-// The run's one watch for boxes, from its first step to its last. A game start once sat 80 minutes under a mod's question and
-// the run's log never named it: each step looked only for the signals it knew (a log, a cache) and only where it thought a box
-// could come. So every few seconds, whatever the step in hand does, the windows of every process the run started (Mod
-// Organizer, the game, SKSE's loader, each tool and what they start) are looked at:
+// The run's one watch for boxes, from its first step to its last. A mod's question can hold a game start for good while the run's
+// log never names it, where each step looks only for the signals it knows (a log, a cache) and only where it expects a box. So
+// every few seconds, whatever the step in hand does, the windows of every process the run started (Mod Organizer, the game, SKSE's
+// loader, each tool and what they start) are looked at:
 // - a box is named in the log and in the window the moment it is seen;
 // - one the runner knows is answered (KnownBoxes);
 // - one of the game that nobody here can answer ends that game after Wait, and the step in hand stops with its text (Blocked);
@@ -65,7 +65,7 @@ public sealed class BoxWatch : IDisposable
 	public string? GameSaidWithin(TimeSpan a_span, DateTime? a_now = null)
 	{
 		lock (_saidGate) {
-			return _gameSaid is { } said && (a_now ?? DateTime.UtcNow) - said.At <= a_span ? said.Text : null;
+			return _gameSaid is { } said && (a_now ?? AwakeClock.Time) - said.At <= a_span ? said.Text : null;
 		}
 	}
 
@@ -92,7 +92,7 @@ public sealed class BoxWatch : IDisposable
 	{
 		while (!Gone) {
 			try {
-				LookOnce(DateTime.UtcNow);
+				LookOnce(AwakeClock.Time);
 			} catch (OutOfMemoryException) {
 				// no memory for this look (nor for a line about it): it is made again at the next beat. Left to leave this thread
 				// it would end the whole program, and a run that ends that way never puts the profile back
@@ -103,8 +103,8 @@ public sealed class BoxWatch : IDisposable
 					_log.Detail($"the watch for boxes could not look this time ({e.GetType().Name}: {e.Message}) - it looks again");
 				}
 			}
-			// nothing here is ever disposed under a look that is still out (a wait handle was, and the look that came back to it
-			// took the whole program down): the sleep is a wait on the gate, which the run's end pulses
+			// nothing here is ever disposed under a look that is still out (one that comes back to a wait handle that is gone takes
+			// the whole program down): the sleep is a wait on the gate, which the run's end pulses
 			lock (_gate) {
 				if (!Gone) {
 					Monitor.Wait(_gate, Every);
@@ -318,12 +318,17 @@ public static class RunWindows
 		// a box that stays open is read again only this often: its words do not change, and each read makes new elements
 		static readonly TimeSpan ReadAgain = TimeSpan.FromSeconds(30);
 
+		// ... but one without a button at each look while it is new: Windows may still be drawing it
+		static readonly TimeSpan StillDrawn = TimeSpan.FromSeconds(10);
+		readonly Dictionary<nint, DateTime> _met = [];
+
 		public List<BoxWatch.Open> Boxes(IReadOnlyDictionary<int, (bool Game, string Image)> a_family)
 		{
 			var found = new List<BoxWatch.Open>();
 			if (a_family.Count == 0) {
 				_qtIsBox.Clear();
 				_read.Clear();
+				_met.Clear();
 				return found;
 			}
 			var windows = Native.TopWindowsOf(a_family.Keys.ToHashSet());
@@ -332,6 +337,9 @@ public static class RunWindows
 			}
 			foreach (var closed in _read.Keys.Except(windows).ToList()) {
 				_read.Remove(closed);
+			}
+			foreach (var closed in _met.Keys.Except(windows).ToList()) {
+				_met.Remove(closed);
 			}
 			foreach (var h in windows) {
 				if (_read.TryGetValue(h, out var last) && DateTime.UtcNow - last.At < ReadAgain) {
@@ -360,7 +368,10 @@ public static class RunWindows
 							Uia.Press(buttons[at]);
 						}
 					});
-				_read[h] = (DateTime.UtcNow, open);
+				_met.TryAdd(h, DateTime.UtcNow);
+				if (names.Count > 0 || DateTime.UtcNow - _met[h] >= StillDrawn) {
+					_read[h] = (DateTime.UtcNow, open);
+				}
 				found.Add(open);
 			}
 			return found;

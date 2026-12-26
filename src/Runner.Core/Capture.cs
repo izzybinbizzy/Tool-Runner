@@ -17,6 +17,8 @@ public sealed class Picture(int a_width, int a_height, int[] a_pixels)
 	}
 
 	public bool Blank => _px.Distinct().Take(2).Count() < 2;
+
+	public bool Same(Picture a_other) => Width == a_other.Width && _px.AsSpan().SequenceEqual(a_other._px);
 }
 
 public static partial class Capture
@@ -58,9 +60,30 @@ public static partial class Capture
 	[DllImport("gdi32.dll")]
 	static extern int GetDIBits(nint a_dc, nint a_bmp, uint a_start, uint a_lines, [Out] int[] a_bits, ref BITMAPINFOHEADER a_info, uint a_usage);
 
+	[LibraryImport("gdi32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool BitBlt(nint a_to, int a_x, int a_y, int a_w, int a_h, nint a_from, int a_fromX, int a_fromY, uint a_how);
+
+	// Under Wine PrintWindow says yes and draws nothing of another program's window. What the window shows is copied off its surface
+	// there: Linux keeps that whole behind other windows too where a desktop composes them, as they do now
+	static bool CopySurface(nint a_hwnd, nint a_to, int a_width, int a_height)
+	{
+		const uint SRCCOPY = 0x00CC0020;
+		var from = GetDC(a_hwnd);
+		if (from == 0) {
+			return false;
+		}
+		try {
+			return BitBlt(a_to, 0, 0, a_width, a_height, from, 0, 0, SRCCOPY);
+		} finally {
+			_ = ReleaseDC(a_hwnd, from);
+		}
+	}
+
 	const uint PW_CLIENTONLY = 1, PW_RENDERFULLCONTENT = 2;
 
-	// the client area of a window, or null when it cannot be drawn
+	// The client area of a window, or null when it cannot be drawn: Windows' own finished picture of it (tried on Windows' two
+	// looks: asked to paint itself instead, a list of another program is refused)
 	public static Picture? Client(nint a_hwnd)
 	{
 		if (!Native.GetClientRect(a_hwnd, out var r) || r.Width <= 0 || r.Height <= 0) {
@@ -71,7 +94,7 @@ public static partial class Capture
 		var bmp = dc == 0 ? 0 : CreateCompatibleBitmap(screen, r.Width, r.Height);
 		var old = bmp == 0 ? 0 : SelectObject(dc, bmp);
 		try {
-			if (bmp == 0 || !Native.PrintWindow(a_hwnd, dc, PW_CLIENTONLY | PW_RENDERFULLCONTENT)) {
+			if (bmp == 0 || !(Wine.Here ? CopySurface(a_hwnd, dc, r.Width, r.Height) : Native.PrintWindow(a_hwnd, dc, PW_CLIENTONLY | PW_RENDERFULLCONTENT))) {
 				return null;
 			}
 			SelectObject(dc, old);

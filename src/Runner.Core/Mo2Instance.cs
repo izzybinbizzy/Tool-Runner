@@ -10,6 +10,8 @@ public sealed partial class Mo2Instance
 {
 	public string Exe { get; }
 	public string IniPath { get; }
+	// the instance's folder, where its ModOrganizer.ini is (the base folder holds the mods and can be another)
+	public string IniDir => Path.GetDirectoryName(IniPath)!;
 	public string BaseDir { get; }
 	public string ModsDir { get; }
 	public string ProfilesDir { get; }
@@ -22,17 +24,68 @@ public sealed partial class Mo2Instance
 	public string Language { get; }
 	// a global instance's name (its folder under %LOCALAPPDATA%\ModOrganizer) - passed to MO2 as -i; null for a portable one
 	public string? GlobalName { get; }
+	// where Mod Organizer keeps its global instances (the tests point it at a folder of their own)
+	public static Func<string> GlobalRoot { get; set; } = () => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ModOrganizer");
+	// Root Builder installed in this Mod Organizer and not switched off: it copies the ticked mods' Root folders into the game
+	// folder itself when Mod Organizer starts the game (a launcher in a Root folder is found that way)
+	public bool RootBuilderOn { get; }
+	// Whether it puts this file (by its place under a Root folder) into the game folder itself as a program starts: copied or linked. One it
+	// only maps is seen by the program that runs, never by Mod Organizer, which then cannot start it ("does not exist": asked of the real
+	// one). A file goes the way of the lowest number among those whose patterns hold it, copying before linking before mapping
+	// (its rootbuilder_data.py and rootbuilder_paths.py, 5.1.1)
+	public bool RootOnDisk(string a_rel)
+	{
+		if (!RootBuilderOn) {
+			return false;
+		}
+		int? Way(string a_files, string a_usual, string a_priority, int a_number) => (PluginSetting("RootBuilder", a_files) ?? a_usual).Split(',').Any(p => RootMatches(p, a_rel)) ?
+			int.TryParse(PluginSetting("RootBuilder", a_priority), out var n) ? n : a_number : null;
+		var best = new[] { Way("copyfiles", "**", "copypriority", 1), Way("linkfiles", "", "linkpriority", 2) }.OfType<int>().DefaultIfEmpty(int.MaxValue).Min();
+		return best != int.MaxValue && !(Way("usvfsfiles", "", "usvfspriority", 3) is { } mapped && mapped < best) && !(PluginSetting("RootBuilder", "exclusions") ?? "").Split(',').Any(p => RootMatches(p, a_rel));
+	}
+
+	// one of its patterns against a place: "**" any depth, "*" and "?" within a name, a folder all that is in it, or "r:" and a regular expression
+	public static bool RootMatches(string a_pattern, string a_rel)
+	{
+		var rel = a_rel.Replace('/', '\\');
+		try {
+			if (a_pattern.StartsWith("r:", StringComparison.Ordinal)) {
+				return Regex.IsMatch(rel, "^(?:" + a_pattern.Replace("r:", "", StringComparison.Ordinal) + ")", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+			}
+			var parts = a_pattern.Split('/', '\\').Where(p => p is not ("" or ".")).ToList();
+			if (parts.Count == 0) {
+				return false;
+			}
+			var last = parts[^1] == "**";
+			var said = string.Concat(parts.Take(last ? parts.Count - 1 : parts.Count).Select((p, i) => p == "**" ? @"(?:[^\\]+\\)*" :
+				Regex.Replace(Regex.Escape(p), @"\\\*|\\\?", m => m.Value == @"\*" ? @"[^\\]*" : @"[^\\]") + (last || i < parts.Count - 1 ? @"\\" : "")));
+			return Regex.IsMatch(rel, "^" + said + (last ? "" : @"(?:\\|$)"), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+		} catch (Exception e) when (e is ArgumentException or RegexMatchTimeoutException) {
+			return false;
+		}
+	}
+	// a plugin of Mod Organizer's is not switched off, nor its Python plugin loader (every plugin asked about here is a Python one)
+	public bool PluginOn(string a_plugin) => !Off(a_plugin) && !Off("Python Proxy");
+	// one setting of a plugin, as Mod Organizer keeps it (null: it stands as the plugin made it)
+	public string? PluginSetting(string a_plugin, string a_key) => _sections.TryGetValue("Plugins", out var s) ? s.GetValueOrDefault(a_plugin + "\\" + a_key) : null;
+	bool Off(string a_plugin) => _sections.TryGetValue("PluginPersistance", out var s) && s.GetValueOrDefault(a_plugin + @"\enabled") is { } v && v.Equals("false", StringComparison.OrdinalIgnoreCase);
+	readonly Dictionary<string, Dictionary<string, string>> _sections;
 	public IReadOnlyList<Mo2Executable> Executables { get; }
+
+	// never opened yet (Mod Organizer writes "false" once its first questions are answered; no word of it reads as true to it),
+	// and the version that opened this instance last ("": not said)
+	public bool NeverOpened { get; }
+	public string LastOpenedWith { get; }
 
 	Mo2Instance(string a_exe, string a_ini, Dictionary<string, Dictionary<string, string>> a_sections)
 	{
 		Exe = a_exe;
 		IniPath = a_ini;
+		_sections = a_sections;
 		string Get(string a_section, string a_key) =>
 			a_sections.TryGetValue(a_section, out var s) && s.TryGetValue(a_key, out var v) ? v : "";
 		var iniDir = Path.GetDirectoryName(a_ini)!;
-		var globalRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ModOrganizer");
-		GlobalName = string.Equals(Path.GetDirectoryName(Path.GetFullPath(iniDir)), globalRoot, StringComparison.OrdinalIgnoreCase) ? Path.GetFileName(iniDir) : null;
+		GlobalName = string.Equals(Path.GetDirectoryName(Path.GetFullPath(iniDir)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(GlobalRoot())), StringComparison.OrdinalIgnoreCase) ? Path.GetFileName(iniDir) : null;
 		var baseDir = Get("Settings", "base_directory");
 		BaseDir = Full(baseDir == "" ? iniDir : baseDir, iniDir);
 		string Dir(string a_key, string a_default)
@@ -49,6 +102,15 @@ public sealed partial class Mo2Instance
 		GameName = Get("General", "gameName");
 		SelectedProfile = Get("General", "selected_profile");
 		Language = Get("Settings", "language");
+		NeverOpened = !Get("General", "first_start").Equals("false", StringComparison.OrdinalIgnoreCase);
+		LastOpenedWith = Get("General", "version");
+		// A plugin switched off in Mod Organizer's plugin list is kept in [PluginPersistance] under its name (ReadQtIni undoes the
+		// %20); its own settings in [Plugins]. Root Builder's parts go by its main switch alone (Mod Organizer asks a plugin's master, never
+		// the part), and it puts files in at a start only with its "autobuild" on. Each asked of the real one: Runner.Tests/Live.cs
+		var plugins = Path.Combine(Path.GetDirectoryName(a_exe)!, "plugins");
+		bool Never(string a_setting) => Get("Plugins", @"RootBuilder\" + a_setting) is var v && (v == "0" || v.Equals("false", StringComparison.OrdinalIgnoreCase));
+		RootBuilderOn = (Directory.Exists(Path.Combine(plugins, "rootbuilder")) || File.Exists(Path.Combine(plugins, "rootbuilder.py"))) &&
+			PluginOn("RootBuilder") && !Never("enabled") && !Never("autobuild");
 		var exes = new List<Mo2Executable>();
 		if (a_sections.TryGetValue("customExecutables", out var ce)) {
 			_ = int.TryParse(ce.GetValueOrDefault("size"), out var n);
@@ -91,7 +153,8 @@ public sealed partial class Mo2Instance
 				var n = 0;
 				var any = false;
 				while (i + 1 < a_v.Length && Uri.IsHexDigit(a_v[i + 1])) {
-					n = (n << 4 | Convert.ToInt32(a_v[++i].ToString(), 16)) & 0xFFFF;
+					var d = a_v[++i];
+					n = (n << 4 | (d <= '9' ? d - '0' : (d | 0x20) - 'a' + 10)) & 0xFFFF;
 					any = true;
 				}
 				sb.Append(any ? (char)n : 'x');
@@ -125,7 +188,8 @@ public sealed partial class Mo2Instance
 	public static Mo2Instance Load(string a_mo2Exe, string? a_instanceDir = null)
 	{
 		if (!File.Exists(a_mo2Exe)) {
-			throw new FileNotFoundException("Mod Organizer was not found at " + a_mo2Exe);
+			// (a setup just brought in names none yet)
+			throw new FileNotFoundException(string.IsNullOrWhiteSpace(a_mo2Exe) ? Reasons.Mo2Unset : Reasons.Of(Reasons.Mo2NotThere, a_mo2Exe));
 		}
 		var exeDir = Path.GetDirectoryName(Path.GetFullPath(a_mo2Exe))!;
 		string? ini = null;
@@ -134,21 +198,47 @@ public sealed partial class Mo2Instance
 			// program is never read in its place - a profile of the same name there is another player's load order
 			ini = Path.Combine(a_instanceDir, "ModOrganizer.ini");
 			if (!File.Exists(ini)) {
-				throw new FileNotFoundException($"No ModOrganizer.ini in the instance folder {a_instanceDir} - pick the instance folder again in the setup");
+				throw new FileNotFoundException(Reasons.Of(Reasons.NoIniIn, a_instanceDir));
 			}
 		} else if (File.Exists(Path.Combine(exeDir, "ModOrganizer.ini"))) {
 			ini = Path.Combine(exeDir, "ModOrganizer.ini");
 		}
 		if (ini == null) {
-			throw new FileNotFoundException("No ModOrganizer.ini beside Mod Organizer or in the instance folder - pick the instance folder in the setup");
+			throw new FileNotFoundException(Reasons.NoIni);
 		}
-		return new Mo2Instance(Path.GetFullPath(a_mo2Exe), ini, ReadQtIni(Files.ReadSharedText(ini)));
+		var bytes = Files.ReadPatiently(ini);
+		if (Files.Damage(bytes) is { } how) {
+			throw new IOException(DamagedText(ini, how));
+		}
+		var sections = ReadQtIni(Files.DecodeText(bytes));
+		try {
+			return new Mo2Instance(Path.GetFullPath(a_mo2Exe), ini, sections);
+		} catch (ArgumentException e) {
+			// ("\0" is how the file writes a null character: in a path of its it is damage, and .NET names neither the file nor the path)
+			throw new IOException(DamagedText(ini, Reasons.BadPath), e);
+		}
+	}
+
+	// (read as it stands, a mod list of zeros is one without mods, and hours of LOD were built for that)
+	public static string DamagedText(string a_file, string a_how) => Reasons.Of(Reasons.Damaged, Path.GetFileName(a_file), a_how, a_file);
+
+	// the lists of a profile that are damaged, in words: nothing is built from them, and nothing written into them. (archives.txt and
+	// the others may well be empty: Mod Organizer puts its own line at the top of these three)
+	static readonly string[] s_lists = ["modlist.txt", "plugins.txt", "loadorder.txt"];
+
+	public IEnumerable<string> DamagedLists(string a_profile)
+	{
+		foreach (var file in s_lists.Select(n => Path.Combine(ProfileDir(a_profile), n)).Where(File.Exists)) {
+			if (Files.Damage(Files.ReadPatiently(file)) is { } how) {
+				yield return DamagedText(file, how);
+			}
+		}
 	}
 
 	// the global instances MO2 keeps under %LOCALAPPDATA%\ModOrganizer (for the setup's instance picker)
 	public static IEnumerable<string> GlobalInstances()
 	{
-		var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ModOrganizer");
+		var root = GlobalRoot();
 		try {
 			return Directory.Exists(root) ? Directory.GetDirectories(root).Where(d => File.Exists(Path.Combine(d, "ModOrganizer.ini"))).ToList() : [];
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
@@ -185,17 +275,21 @@ public sealed partial class Mo2Instance
 		return sections;
 	}
 
-	// Qt's escapes undone once, in one pass (a second pass turned an argument's \\server into \server). An @ByteArray holds
-	// bytes - each character written stands for one - and the text in it (the game's folder) is UTF-8
+	// A value as Qt reads it (its QSettings: iniEscapedString and variantToString). The quotes come off first: Qt puts them
+	// round the WHOLE value when it holds a comma, a semicolon or an equals sign, "@ByteArray(" included - looked for inside
+	// it, a game in "D:\Games, Mods" was read as a folder called "@ByteArray(D:". Then the escapes are undone once, in one pass
+	// (a second pass turned an argument's \\server into \server). An @ByteArray holds bytes - each character written stands
+	// for one - and the text in it (the game's folder) is UTF-8; "@Invalid()" is no value, and a text that begins with "@" was
+	// written with a second one before it
 	static string QtValue(string a_v)
 	{
-		var m = ByteArray().Match(a_v);
-		var v = m.Success ? m.Groups[1].Value : a_v;
-		if (v.Length >= 2 && v[0] == '"' && v[^1] == '"') {
-			v = v[1..^1];
+		var v = a_v.Length >= 2 && a_v[0] == '"' && a_v[^1] == '"' ? a_v[1..^1] : a_v;
+		var m = ByteArray().Match(v);
+		if (!m.Success) {
+			return v == "@Invalid()" ? "" : Unescape(v.StartsWith("@@", StringComparison.Ordinal) ? v[1..] : v);
 		}
-		var text = Unescape(v);
-		if (m.Success && text.Any(c => c > 0x7F) && text.All(c => c <= 0xFF)) {
+		var text = Unescape(m.Groups[1].Value);
+		if (text.Any(c => c > 0x7F) && text.All(c => c <= 0xFF)) {
 			try {
 				return new System.Text.UTF8Encoding(false, true).GetString(System.Text.Encoding.Latin1.GetBytes(text));
 			} catch (System.Text.DecoderFallbackException) {

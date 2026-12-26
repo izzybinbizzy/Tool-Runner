@@ -10,6 +10,8 @@ public static class DataRemoval
 {
 	public sealed record Plan(List<string> Remove, List<string> Kept, string? Refused, string DataDir = "");
 
+	public const string RunGoing = "a run is going - wait for it to end";
+	public const string RunUnfinished = "a run did not finish - put the profile back first, or its switched-off outputs stay off";
 	// why removal may not go ahead now (null = it may): a run going or not put back, or a record that does not read. One read
 	// of each record answers all of it and gives a_runs, so no record counts as finished in one look and unreadable in the next
 	static string? Busy(string a_dataDir, out List<Journal> a_runs)
@@ -19,12 +21,12 @@ public static class DataRemoval
 		try {
 			(a_runs, bad) = Journal.AllOrUnreadable(Runner.RunsDir(a_dataDir));
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return "the run records could not be listed: " + e.Message;
+			return Reasons.Of(Reasons.RemoveRecords, e.Message);
 		}
 		var all = a_runs;
-		return all.Any(j => j.Live && j.OwnerAlive) ? "a run is going - wait for it to end" :
-			all.Any(j => j.Unfinished) ? "a run did not finish - put your profile back first, or its switched-off outputs stay off" :
-			bad is { } b ? $"the run record in \"{Path.GetFileName(b.Folder)}\" could not be read ({b.Why.Message}) - it may be a run that still needs your profile put back" : null;
+		return all.Any(j => j.Live && j.OwnerAlive) ? RunGoing :
+			all.Any(j => j.Unfinished) ? RunUnfinished :
+			bad is { } b ? Reasons.Of(Reasons.RemoveRecord, Path.GetFileName(b.Folder), b.Why.Message) : null;
 	}
 
 	public static Plan Make(string a_dataDir, bool a_keepSetups)
@@ -37,25 +39,27 @@ public static class DataRemoval
 		// that cannot be read, or a folder that cannot be listed, refuses the removal: its backups would be left behind unseen
 		try {
 			if (Directory.Exists(setups)) {
-				foreach (var f in Directory.GetFiles(setups, "*.json")) {
+				// (the program's own files beside the setups are no setups: a damaged one names no backups)
+				foreach (var f in Directory.GetFiles(setups, "*.json").Where(f => !Setup.IsStore(f))) {
 					Setup s;
 					try {
 						s = Setup.Load(f);
 					} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException) {
-						refused ??= $"the setup \"{Path.GetFileName(f)}\" could not be read ({e.Message}) - its backups could not be found";
+						refused ??= Reasons.Of(Reasons.RemoveSetup, Path.GetFileName(f), e.Message);
 						continue;
 					}
 					remove.AddRange(BackupsOf(s.BackupDir, s.Name, ref refused));
 				}
 			}
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			refused ??= "the Setups folder could not be listed: " + e.Message;
+			refused ??= Reasons.Of(Reasons.RemoveSetups, e.Message);
 		}
 		// a setup deleted since still has its run records, and each names its own backup folder - taken only when that folder is
 		// named the way the runner names a run backup, so a record that points anywhere else removes nothing
 		remove.AddRange(runs.Select(RunBackup).OfType<string>());
 		// its work folder in ProgramData (FasterNGIO's wrapper), under the new and the old name
-		foreach (var work in WorkRoots.Where(Directory.Exists)) {
+		// (one another user of this PC has there is theirs)
+		foreach (var work in WorkRoots.Where(w => Directory.Exists(w) && !Files.IsSomeoneElses(w))) {
 			remove.Add(work);
 		}
 		if (Directory.Exists(a_dataDir)) {
@@ -109,7 +113,7 @@ public static class DataRemoval
 		try {
 			return Directory.GetDirectories(a_backupDir).Where(d => own.IsMatch(Path.GetFileName(d))).ToList();
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			a_problem ??= $"the backup folder \"{a_backupDir}\" could not be listed ({e.Message})";
+			a_problem ??= Reasons.Of(Reasons.RemoveBackups, a_backupDir, e.Message);
 			return [];
 		}
 	}
@@ -141,6 +145,10 @@ public static class DataRemoval
 	// holds no limit for yet is judged by Windows' own starting rule (a tenth of the first 40 GB and a twentieth of the rest).
 	// The offline tests answer for it.
 	public static Func<string, long> BinRoom { get; set; } = a_path => {
+		if (Wine.Here) {
+			// (Linux's trash has no size of its own; what a disk cannot take is said by Wine.Trash)
+			return long.MaxValue;
+		}
 		var full = Path.GetFullPath(a_path);
 		// The volume the path really stands on: a folder another disk is mounted in has that disk's bin and that disk's limit,
 		// never those of the drive letter in front. A volume with no drive letter of its own is judged by what Windows keeps
@@ -195,15 +203,15 @@ public static class DataRemoval
 		}
 		// the run lock through the whole removal, and the check made again under it: a run started from the command line while the
 		// list was on screen is never left without its record and backups
-		using var hold = a_plan.DataDir == "" ? null : Runner.HoldIfFree() ?? throw new InvalidOperationException("a run started - nothing was removed");
+		using var hold = a_plan.DataDir == "" ? null : Runner.HoldIfFree() ?? throw new InvalidOperationException(Reasons.RemoveStarted);
 		if (a_plan.DataDir != "" && Busy(a_plan.DataDir, out _) is { } now) {
-			throw new InvalidOperationException(now + " - nothing was removed");
+			throw new InvalidOperationException(now);
 		}
 		var recycle = a_recycle ?? Recycle;
 		var failed = new List<string>();
 		foreach (var p in a_plan.Remove.Where(p => File.Exists(p) || Directory.Exists(p))) {
 			if (OnNetwork(p)) {
-				failed.Add($"{p}: on a network drive, where Windows would delete it for good instead of recycling it - left in place");
+				failed.Add(Reasons.Of(Reasons.KeptNetwork, p));
 				continue;
 			}
 			// "to the Recycle Bin, never erased" holds only for what fits the bin: what does not is left where it is, and named
@@ -211,12 +219,11 @@ public static class DataRemoval
 				var (size, room) = (SizeOf(p), BinRoom(p));
 				// (a drive with no bin takes nothing, an empty file or folder included)
 				if (room == 0 || size > room) {
-					failed.Add(room == 0 ? $"{p}: its drive keeps no Recycle Bin, so Windows would delete it for good - left in place; delete it yourself when you are sure"
-						: $"{p}: {size / 1048576:#,0} MB is more than its drive's Recycle Bin takes ({room / 1048576:#,0} MB), so Windows would delete it for good - left in place; delete it yourself when you are sure");
+					failed.Add(room == 0 ? Reasons.Of(Reasons.KeptNoBin, p) : Reasons.Of(Reasons.KeptTooBig, p, $"{size / 1048576:#,0}", $"{room / 1048576:#,0}"));
 					continue;
 				}
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-				failed.Add($"{p}: it could not be measured ({e.Message}) - left in place");
+				failed.Add(Reasons.Of(Reasons.KeptUnmeasured, p, e.Message));
 				continue;
 			}
 			if (recycle(p) is { } why) {
@@ -226,10 +233,13 @@ public static class DataRemoval
 		return failed;
 	}
 
-	// to the Recycle Bin (never erased) through Windows' own file operation, as Microsoft.VisualBasic's FileSystem calls it - never a
-	// hand-rolled SHFileOperationW (one once renamed a file instead of recycling it); null = gone, else why not
+	// to the Recycle Bin (never erased) through Windows' own file operation, as Microsoft.VisualBasic's FileSystem calls it - never
+	// a hand-rolled SHFileOperationW; null = gone, else why not
 	static string? Recycle(string a_path)
 	{
+		if (Wine.Here) {
+			return Wine.Trash(a_path) ?? (File.Exists(a_path) || Directory.Exists(a_path) ? Reasons.Still : null);
+		}
 		try {
 			var full = Path.GetFullPath(a_path);
 			if (Directory.Exists(full)) {
@@ -240,6 +250,6 @@ public static class DataRemoval
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or OperationCanceledException or System.Security.SecurityException) {
 			return e.Message;
 		}
-		return File.Exists(a_path) || Directory.Exists(a_path) ? "it is still there" : null;
+		return File.Exists(a_path) || Directory.Exists(a_path) ? Reasons.Still : null;
 	}
 }

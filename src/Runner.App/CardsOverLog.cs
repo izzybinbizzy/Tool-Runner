@@ -3,14 +3,17 @@ using System.Windows.Controls;
 
 namespace ToolRunner.App;
 
-// The window's right column: the cards, the log's heading, the log - its three children, top to bottom. The heading is as
-// tall as it needs and never the part that gives way. The cards take what they need of the rest and no more than the rest
-// (what they hold beyond it scrolls), and the log gets what they leave; with the log hidden the cards get all of the rest.
-// A grid's rows cannot say this: a row "as tall as its content" takes that height even where the column does not have it,
-// and so pushed the heading - or, with the log hidden, the run's own card with Start and Stop - out of the window.
+// The window's stage: the run's card, the tabs' line, what the picked tab shows - its three children, top to bottom. The tabs'
+// line is as tall as it needs and never the part that gives way. The card takes what it needs of the rest (what it holds beyond
+// that scrolls), but leaves the tab a least height where the column is tall enough to give both some room.
 public sealed class CardsOverLog : Panel
 {
+	const double TabLeast = 130;
+
 	UIElement? At(int a_place) => a_place < InternalChildren.Count ? InternalChildren[a_place] : null;
+
+	// the most the card may take of what the tabs' line leaves
+	public static double CardMost(double a_rest) => Math.Max(a_rest - TabLeast, a_rest * 0.6);
 
 	protected override Size MeasureOverride(Size a_room)
 	{
@@ -18,7 +21,7 @@ public sealed class CardsOverLog : Panel
 		head?.Measure(new Size(a_room.Width, double.PositiveInfinity));
 		var headHigh = head?.DesiredSize.Height ?? 0;
 		var rest = Math.Max(0, a_room.Height - headHigh);
-		cards?.Measure(new Size(a_room.Width, rest));
+		cards?.Measure(new Size(a_room.Width, CardMost(rest)));
 		var cardsHigh = cards?.DesiredSize.Height ?? 0;
 		log?.Measure(new Size(a_room.Width, Math.Max(0, rest - cardsHigh)));
 		var wide = Math.Max(cards?.DesiredSize.Width ?? 0, Math.Max(head?.DesiredSize.Width ?? 0, log?.DesiredSize.Width ?? 0));
@@ -31,8 +34,7 @@ public sealed class CardsOverLog : Panel
 		var (cards, head, log) = (At(0), At(1), At(2));
 		var headHigh = Math.Min(head?.DesiredSize.Height ?? 0, a_size.Height);
 		var rest = a_size.Height - headHigh;
-		// the log hidden: all the room that is left is the cards' (the run's card grows into it)
-		var cardsHigh = log is { Visibility: Visibility.Visible } ? Math.Min(cards?.DesiredSize.Height ?? 0, rest) : rest;
+		var cardsHigh = Math.Min(cards?.DesiredSize.Height ?? 0, CardMost(rest));
 		cards?.Arrange(new Rect(0, 0, a_size.Width, cardsHigh));
 		head?.Arrange(new Rect(0, cardsHigh, a_size.Width, headHigh));
 		log?.Arrange(new Rect(0, cardsHigh + headHigh, a_size.Width, rest - cardsHigh));

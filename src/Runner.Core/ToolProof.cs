@@ -6,19 +6,20 @@ namespace ToolRunner;
 // pre-check says when a player's tool is newer.
 public static class ToolProof
 {
-	// the versions of the last real runs
+	// the versions of the last real runs (PGPatcher, Pandora, Synthesis and EasyLod: the live test, Runner.Tests/Live.cs)
 	public static readonly IReadOnlyDictionary<string, string> ProvenWith = new Dictionary<string, string>(StringComparer.Ordinal) {
-		["synthesis"] = "0.36.6",
-		["landscapefixer"] = "2.0.1",
-		["pgpatcher"] = "2.3.1",
+		["synthesis"] = "0.37.1",
+		["landscapefixer"] = "2.0.3.0",
+		["pgpatcher"] = "2.6.0",
 		["xlodgen"] = "4.1.5",
 		["texgen"] = "3.0.0.218",
 		["dyndolod"] = "3.0.0.218",
+		["easylod"] = "0.7.2",
 		["pandora"] = "5.0.0",
 		["grass"] = "1.6.0",
 	};
 
 	public static Issue? Newer(string a_step, string a_yours) =>
-		a_yours != "" && ProvenWith.TryGetValue(a_step, out var proven) && ToolUpdates.IsNewer(proven, a_yours) ?
-			new Issue(a_step, false, $"yours is {a_yours}, newer than the {proven} this version was proven with: if a run stops at its window, its newer version may have moved what the run presses") : null;
+		a_yours != "" && ProvenWith.TryGetValue(a_step, out var proven) && ToolInfo.IsNewer(proven, a_yours) ?
+			new Issue(a_step, false, $"the installed version is {a_yours}, newer than the {proven} this version was proven with: if a run stops at its window, its newer version may have moved what the run presses") : null;
 }

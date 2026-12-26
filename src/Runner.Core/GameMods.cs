@@ -5,19 +5,28 @@ using ToolRunner.Steps;
 namespace ToolRunner;
 
 // What is made ready before each game start of a run, in one place: the small quiet window, the two mods below, the game's
-// directory cache, and the ticked mods' Root files (DirAccess).
+// directory cache.
 public static class GameStart
 {
 	// The copy of a file the game reads: Mod Organizer's overwrite outranks every mod, then the ticked mods by their place (the
 	// first in the profile's mod order wins). The game's own Data folder is never looked at here: it is never written.
-	public static string? Winning(Profile a_profile, string a_rel)
+	public static string? Winning(Profile a_profile, string a_rel) => new Look(a_profile).Winning(a_rel);
+
+	// Several files of one profile asked for in a row: its mod list is read at most once, and only when the overwrite does not
+	// hold the file asked for
+	public sealed class Look(Profile a_profile)
 	{
-		var ow = Path.Combine(a_profile.Mo2.OverwriteDir, a_rel);
-		if (File.Exists(ow)) {
-			return ow;
+		List<string>? _ticked;
+
+		public string? Winning(string a_rel)
+		{
+			var ow = Path.Combine(a_profile.Mo2.OverwriteDir, a_rel);
+			if (File.Exists(ow)) {
+				return ow;
+			}
+			_ticked ??= a_profile.TickedInOrder();
+			return _ticked.Select(m => Path.Combine(a_profile.Mo2.ModDir(m), a_rel)).FirstOrDefault(File.Exists);
 		}
-		var states = a_profile.States();
-		return a_profile.ModOrder().Where(m => states.TryGetValue(m, out var f) && f == '+').Select(m => Path.Combine(a_profile.Mo2.ModDir(m), a_rel)).FirstOrDefault(File.Exists);
 	}
 
 	// (a file changed for the final save, which runs after the run's record says finished, is on record as "to put back"
@@ -27,15 +36,22 @@ public static class GameStart
 		QuietGame.Apply(a_ctx);
 		FasterArchives.Apply(a_ctx);
 		Crdw.Apply(a_ctx);
-		DirAccess.Apply(a_ctx);
 	}
 
 	// one setting of a mod's own file changed for this step's game starts; the file goes back when the step ends (StepKit.KeepFile)
 	public static bool Change(RunContext a_ctx, string a_file, string a_section, string a_key, string a_value, string a_why)
 	{
+		// (read before it is kept: one another program has locked whole is left alone and said, as one that cannot be written is)
+		string text;
+		System.Text.Encoding how;
+		try {
+			text = Files.DecodeText(Files.ReadShared(a_file), out how);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			a_ctx.Log.Warn($"{Path.GetFileName(a_file)} could not be changed for this game start ({e.Message})");
+			return false;
+		}
 		StepKit.KeepFile(a_ctx, a_file);
 		try {
-			var text = Files.DecodeText(Files.ReadShared(a_file), out var how);
 			Files.WriteAtomic(a_file, Files.EncodeText(QuietGame.Set(text, a_section, a_key, a_value), how));
 			a_ctx.Log.Detail(a_why);
 			return true;
@@ -50,19 +66,18 @@ public static class GameStart
 	}
 }
 
-// Faster Archives (Nexus 197523) repacks the game's archives. When it finds some it can repack, it closes the game by itself
-// right at its start and shows its choice in a program of its own (its log: "handed off to ...FasterArchivesTool.exe ...;
-// closing the game until it is done"); under Mod Organizer the player starts the game again afterwards. A run once took that
-// close for a crash. So: it is never a crash; the choice is the player's, made in that window, and the run waits for it and
-// then starts the game again - or, when the setup says "skip", the offer is switched off for the run's own game starts
-// (the mod's own bOfferRepack=0, put back after each step), and it asks again when the player next starts the game.
+// Faster Archives (Nexus 197523) repacks the game's archives. When it finds some it can repack, it closes the game by itself right
+// at its start and shows its choice in a program of its own (its log: "handed off to ...FasterArchivesTool.exe ...; closing the
+// game until it is done"); under Mod Organizer the player starts the game again afterwards. So: it is never a crash; the choice is
+// the player's, made in that window, and the run waits for it and then starts the game again - or, when the setup says "skip", the
+// offer is switched off for the run's own game starts (the mod's own bOfferRepack=0, put back after each step), and it asks again
+// when the player next starts the game.
 public static partial class FasterArchives
 {
 	public const string ToolImage = "FasterArchivesTool.exe";
 	public const string IniRel = @"SKSE\Plugins\FasterArchives.ini";
 	public const string SettingName = "fasterArchives";
 
-	public const string Asks = "Faster Archives asks what to do with the archives it can repack - choose in Faster Archives' window (Cancel there puts it off); the run goes on by itself when that window has closed";
 	public const string LeftAtStop = "Faster Archives' window is left open (a repack is never cut off) - choose Cancel in it, or let it finish; Mod Organizer closes once that window has";
 	const string What = "Faster Archives closed the game to ask what to do with the archives it can repack (this is no crash)";
 	const string HowToPass = "set this setup to pass its offer over during a run (Settings > Advanced > Faster Archives' repack offer)";
@@ -72,7 +87,11 @@ public static partial class FasterArchives
 	public static bool Skip(Setup a_setup) => (Setup.Str(a_setup.Root, SettingName) ?? "ask").Trim().Equals("skip", StringComparison.OrdinalIgnoreCase);
 
 	// the mod's winning settings file in this profile; null = the mod is not ticked there
-	public static string? Ini(Profile a_profile) => GameStart.Winning(a_profile, @"SKSE\Plugins\FasterArchives.dll") == null ? null : GameStart.Winning(a_profile, IniRel);
+	public static string? Ini(Profile a_profile)
+	{
+		var look = new GameStart.Look(a_profile);
+		return look.Winning(@"SKSE\Plugins\FasterArchives.dll") == null ? null : look.Winning(IniRel);
+	}
 
 	public static bool HandedOff(string a_log) =>
 		a_log.Contains("handed off to", StringComparison.OrdinalIgnoreCase) && a_log.Contains("closing the game", StringComparison.OrdinalIgnoreCase);
@@ -177,7 +196,7 @@ public static partial class FasterArchives
 		const string stillOpen = "its window is still open (the run could not tell that the run's game opened it, so it is left alone): choose Cancel there, so that Mod Organizer can close";
 		var cpu = tools.Keys.ToDictionary(p => p, p => Procs.CpuOrNull(p) ?? TimeSpan.Zero);
 		List<int> Live() => tools.Where(t => Procs.StartTime(t.Key) == t.Value).Select(t => t.Key).ToList();
-		var sampled = Stopwatch.StartNew();
+		var sampled = AwakeClock.Begin();
 		// Did its program work since the last look? Repacking takes a core or more; a window that waits for a choice next to
 		// nothing - a tenth of one core over the stretch between two looks tells them apart
 		bool Worked(List<int> a_live)
@@ -240,7 +259,7 @@ public static partial class FasterArchives
 		} else {
 			a_ctx.Log.Warn(What + ". Choose in its window; the run starts the game again when that window has closed.");
 		}
-		a_ctx.Log.Simple(repacking ? "Note: Faster Archives is repacking the game's archives - the run goes on when it has finished" : "Waiting for you: " + What + " - it waits for your choice in Faster Archives' window",
+		a_ctx.Log.Simple(repacking ? "Note: Faster Archives is repacking the game's archives - the run goes on when it has finished" : "Waiting for the player: " + What + " - it waits for a choice in Faster Archives' window",
 			repacking ? Level.Warn : Level.Error);
 		if (tools.Count == 0) {
 			a_ctx.Log.Detail("its window has closed already - starting the game again");
@@ -249,9 +268,9 @@ public static partial class FasterArchives
 		// (a part of a minute is a wait like any other; none at all is no wait, and the usual one stands)
 		var limit = TimeSpan.FromMinutes(a_s.Num("offer_wait_min", 30) is > 0 and var wait ? wait : 30);
 		// the band that says the run waits for the player, with no Done to press: the run goes on by itself
-		a_ctx.Activity(a_step, "Faster Archives asks for your choice in its window");
-		a_ctx.Control.WaitingForPlayer?.Invoke(Asks);
-		var quiet = Stopwatch.StartNew();
+		a_ctx.Activity(a_step, Doings.RepackAsks);
+		a_ctx.Control.WaitingForPlayer?.Invoke(Asks.Repack);
+		var quiet = AwakeClock.Begin();
 		try {
 			while (Live() is { Count: > 0 } live) {
 				// it works (repacking): nobody is being waited for
@@ -276,7 +295,7 @@ public static partial class FasterArchives
 		} finally {
 			a_ctx.Control.WaitingForPlayer?.Invoke("");
 		}
-		a_ctx.Activity(a_step, "starting the game again");
+		a_ctx.Activity(a_step, Doings.GameAgain);
 		a_ctx.Log.Detail("Faster Archives' window has closed - starting the game again");
 		const string repacked = "Faster Archives - Repacked";
 		if (Directory.Exists(a_ctx.Mo2.ModDir(repacked)) && !a_ctx.Profile.IsOn(repacked)) {
@@ -323,8 +342,8 @@ public static partial class FasterArchives
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			}
 		}
-		return Skip(a_setup) ? null : new Issue("", false, "Faster Archives is ticked: when it finds archives to repack it closes the game at its start and waits for your choice in its window - " +
-			"the run then waits for you. For a run nobody watches, let it repack once before the run, or " + HowToPass);
+		return Skip(a_setup) ? null : new Issue("", false, "Faster Archives is ticked: when it finds archives to repack it closes the game at its start and waits for a choice in its window - " +
+			"the run then waits for it. For a run nobody watches, let it repack once before the run, or " + HowToPass);
 	}
 }
 
@@ -368,11 +387,6 @@ public static partial class Crdw
 		return set == "" && (Setup.Str(a_setup.Root, OldSettingName) ?? "").Trim().Equals("refresh", StringComparison.OrdinalIgnoreCase) ? Renew.Always : Renew.Changed;
 	}
 
-	// The same as the word the setting holds for it: what the settings window shows, whatever the setup itself says - under
-	// the old key, with an empty value, or in a word it does not know. Shown any other way, the window's list fell back to
-	// its first choice and the next save wrote that as if the player had picked it.
-	public static string Word(Setup a_setup) => When(a_setup) switch { Renew.Always => "always", Renew.Never => "never", _ => "changed" };
-
 	public const string Answered = Name + " asked whether to make its cache again - answered Yes: a run changes the game's files, and its old cache would hide the new ones from the game";
 
 	public sealed record State(string? Ini, bool PopUp, string Mode);
@@ -394,10 +408,11 @@ public static partial class Crdw
 	// null = the mod is not ticked in this profile
 	public static State? Read(Profile a_profile)
 	{
-		if (GameStart.Winning(a_profile, @"SKSE\Plugins\CRDW.dll") == null) {
+		var look = new GameStart.Look(a_profile);
+		if (look.Winning(@"SKSE\Plugins\CRDW.dll") == null) {
 			return null;
 		}
-		var ini = GameStart.Winning(a_profile, IniRel);
+		var ini = look.Winning(IniRel);
 		try {
 			var (pop, mode) = ini == null ? (true, "LOAD") : Parse(Files.ReadSharedText(ini));
 			return new State(ini, pop, mode);
@@ -419,8 +434,7 @@ public static partial class Crdw
 		if (File.Exists(Path.Combine(a_profile.Mo2.OverwriteDir, dll))) {
 			return [];
 		}
-		var states = a_profile.States();
-		return [.. a_profile.ModOrder().Where(m => states.TryGetValue(m, out var f) && f == '+' && File.Exists(Path.Combine(a_profile.Mo2.ModDir(m), dll)))];
+		return [.. a_profile.TickedInOrder().Where(m => File.Exists(Path.Combine(a_profile.Mo2.ModDir(m), dll)))];
 	}
 
 	// the final save makes the list again; a setup that does not run it last is told what to do after the run
@@ -441,12 +455,12 @@ public static partial class Crdw
 			return When(a_setup) == Renew.Never && LoadsBlind(state)
 				? new Issue("", false, Name + " loads its old file list without asking, and this setup never lets the run make a new one (\"" + SettingName +
 					"\": \"never\" in the setup file): the Final save would load a list made before the run. Before the run, take that line out of the setup " +
-					"file, or switch on " + Name + "'s own question (ShowPopUp in its CRDW.ini).")
+					"file, or switch on " + Name + "'s question (ShowPopUp in its CRDW.ini).")
 				: null;
 		}
 		var off = File.Exists(Path.Combine(a_profile.Mo2.OverwriteDir, @"SKSE\Plugins\CRDW.dll")) ? InOverwrite : OffForTheRun;
 		return new Issue("", false, off + " The Final save makes its file list again, and this setup does not run the Final save as its last step: " +
-			"at your next game start, answer Yes to its question (or set its Mode to CACHE for that one start).");
+			"at the next game start, answer Yes to its question (or set its Mode to CACHE for that one start).");
 	}
 
 	// Before a game start of the step in hand: a new list at this step's game starts, when the setup asks for one at every
@@ -454,11 +468,11 @@ public static partial class Crdw
 	// The mod's own file goes back when the step ends (GameStart.Change)
 	public static void Apply(RunContext a_ctx)
 	{
-		// What the player switched in Mod Organizer since the run last looked is looked at HERE too, right before the game
-		// starts: no step's own switching may have ended since to count it (Toggle). A switch counts against the state the
-		// game's list is made from - so one that was made, counted, and taken back before this start is known as taken back
-		// now, and the same switch made again after this start counts again (left at the old count, it read as nothing new
-		// and the game kept a list made without that mod)
+		// What the player switched in Mod Organizer since the run last looked is looked at HERE too, right before the game starts:
+		// no step's own switching may have ended since to count it (Toggle). A switch counts against the state the game's list is
+		// made from - so one that was made, counted, and taken back before this start is known as taken back now, and the same
+		// switch made again after this start counts again (left at the old count, it would read as nothing new and the game keep a
+		// list made without that mod)
 		if (a_ctx.CountTheirs(a_ctx.Profile.ChangedByOthers())) {
 			++a_ctx.Journal.FilesChanged;
 		}
@@ -508,10 +522,10 @@ public static partial class Crdw
 				return null;
 			}
 			return a_commandOnly
-				? Name + ": this setup's command after the run ran after the game last made its cache, and the mod loads that cache without asking - if that command adds, moves or removes game files, set its Mode to CACHE for one game start before you play"
-				: Name + ": its cache is older than what this run changed, and it loads it without asking - set its Mode to CACHE for one game start before you play";
+				? Name + ": this setup's command after the run ran after the game last made its cache, and the mod loads that cache without asking - if that command adds, moves or removes game files, set its Mode to CACHE for one game start before playing on"
+				: Name + ": its cache is older than what this run changed, and it loads it without asking - set its Mode to CACHE for one game start before playing on";
 		}
 		// with its question on, the mod itself asks at the next game start: after a command of the player's own, the answer is theirs
-		return a_changed && s.PopUp && !a_lastWasGame ? Name + ": answer Yes to its question at your next game start - this run changed the game's files after the game last ran" : null;
+		return a_changed && s.PopUp && !a_lastWasGame ? Name + ": answer Yes to its question at the next game start - this run changed the game's files after the game last ran" : null;
 	}
 }

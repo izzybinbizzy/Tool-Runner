@@ -15,20 +15,20 @@ public static class SetupFiles
 	{
 		var n = a_name.Trim();
 		if (n.Length == 0) {
-			return "Type a name.";
+			return Reasons.NameEmpty;
 		}
 		if (n.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || n.EndsWith('.')) {
-			return "A name cannot hold \\ / : * ? \" < > | or end with a dot.";
+			return Reasons.NameLetters;
 		}
 		if (Setup.IsDeviceName(n)) {
-			return $"Windows keeps the name \"{n}\" for itself.";
+			return Reasons.Of(Reasons.NameWindows, n);
 		}
 		var file = Path.Combine(a_setups, n + ".json");
 		if (Setup.IsStore(file)) {
-			return "That name is one of Tool Runner's files.";
+			return Reasons.NameOurs;
 		}
 		if (File.Exists(file) && (a_self == null || !Files.SamePath(file, a_self))) {
-			return $"A setup named \"{n}\" is there already.";
+			return Reasons.Of(Reasons.NameTaken, n);
 		}
 		return null;
 	}
@@ -40,7 +40,8 @@ public static class SetupFiles
 		var stem = Path.GetFileNameWithoutExtension(a_file);
 		for (var i = 1; ; ++i) {
 			var n = i == 1 ? $"{stem} (copy)" : $"{stem} (copy {i})";
-			if (BadName(dir, n) == null) {
+			// (nor one whose learned settings still stand: a setup deleted by hand, a copy that was cut off)
+			if (BadName(dir, n) == null && !Directory.Exists(LearnedDir(Path.Combine(dir, n + ".json")))) {
 				return n;
 			}
 		}
@@ -64,29 +65,48 @@ public static class SetupFiles
 		// learned settings left under that name by a setup that is gone would be the copy's (they are found by the setup's file
 		// name alone), whether or not the first setup has learned any
 		if (Directory.Exists(learnedTo)) {
-			throw new ArgumentException($"learned tool settings for \"{a_name.Trim()}\" are there already ({learnedTo}) - pick another name");
+			throw new ArgumentException(Reasons.Of(Reasons.LearnedThere, a_name.Trim(), learnedTo));
 		}
-		File.Copy(a_file, to, false);
+		// The copy is a setup from its last step on: its learned settings are copied whole under a name of this copy's own and take
+		// their place in one rename, then the setup's file takes its own. The file first, a copy cut off part way (the PC switched
+		// off) would stand in the list with no learned settings or a part of them, and run its tools with that
+		var configs = Folder(learnedTo);
+		var staging = Path.Combine(configs, $"{Staging}{Guid.NewGuid():N}");
+		var file = Path.Combine(dir, $".{Path.GetFileName(to)}.{Guid.NewGuid():N}.copying");
+		var placed = false;
 		try {
-			NameInside(to, a_file, a_name.Trim());
-			if (Directory.Exists(learned)) {
-				CopyTree(learned, learnedTo);
+			foreach (var left in Directory.Exists(configs) ? Directory.GetDirectories(configs, "*").Where(d => Path.GetFileName(d).StartsWith(Staging, StringComparison.Ordinal)).ToList() : []) {
+				Files.DeleteDir(left);
 			}
+			foreach (var left in Directory.GetFiles(dir, "*.copying").Where(f => File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddHours(-1))) {
+				Files.TryDelete(left);
+			}
+			File.Copy(a_file, file, false);
+			NameInside(file, a_file, a_name.Trim());
+			if (Directory.Exists(learned)) {
+				CopyTree(learned, staging);
+				Files.MoveDirectory(staging, learnedTo);
+				placed = true;
+			}
+			File.Move(file, to, false);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) {
-			// a copy that did not come out whole is not left as a setup of its own - nor the part of its learned settings already
-			// copied (that folder was not there before this copy: refused above)
-			Files.TryDelete(to);
+			// a copy that did not come out whole is not left as a setup of its own - nor the learned settings already copied (that
+			// folder was not there before this copy: refused above)
+			Files.TryDelete(file);
 			try {
-				if (Directory.Exists(learnedTo)) {
-					Directory.Delete(learnedTo, true);
+				foreach (var d in new[] { staging, placed ? learnedTo : null }.OfType<string>().Where(Directory.Exists)) {
+					Files.DeleteDir(d);
 				}
 			} catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) {
-				throw new IOException($"{e.Message} - and the part of its learned settings already copied could not be removed ({learnedTo}): delete that folder, then copy again", e);
+				throw new IOException(Reasons.Of(Reasons.CopyStuck, e.Message, learnedTo), e);
 			}
 			throw;
 		}
 		return to;
 	}
+
+	// the folder a copy's learned settings are gathered in, before they take their place
+	const string Staging = ".copying in ";
 
 	// A setup file that carries a name of its own ("name") and called itself after its file keeps doing so under the new name;
 	// true when that name was changed
@@ -101,6 +121,18 @@ public static class SetupFiles
 		root["name"] = a_name;
 		Files.WriteAtomic(a_file, Setup.TextOf(root));
 		return true;
+	}
+
+	// a setup's file moved to another name, also to the same name in other letters. (Wine finds the file under the new name already,
+	// as it looks for names in any letters, and leaves it as it was: there it goes by way of another name)
+	static void MoveFile(string a_from, string a_to)
+	{
+		if (Wine.Here && Files.SamePath(a_from, a_to)) {
+			var between = a_from + ".renaming";
+			File.Move(a_from, between);
+			a_from = between;
+		}
+		File.Move(a_from, a_to);
 	}
 
 	// a folder moved to another name, also to the same name in other letters (Windows moves a folder onto itself only by way of
@@ -119,7 +151,7 @@ public static class SetupFiles
 	{
 		Directory.CreateDirectory(a_to);
 		foreach (var f in Directory.GetFiles(a_from)) {
-			File.Copy(f, Path.Combine(a_to, Path.GetFileName(f)), false);
+			Files.Copy(f, Path.Combine(a_to, Path.GetFileName(f)));
 		}
 		foreach (var d in Directory.GetDirectories(a_from)) {
 			CopyTree(d, Path.Combine(a_to, Path.GetFileName(d)));
@@ -127,6 +159,74 @@ public static class SetupFiles
 	}
 
 	public sealed record Renamed(string File, int Records, List<string> NotRepointed);
+
+	// A rename under way, on record from before its first move until its last: From and To are the setup's file
+	sealed record UnderWay(string From, string To);
+
+	// the copies each save of a setup keeps, beside the runs in the program's data
+	static string CopiesDir(string a_runsDir) => Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a_runsDir))) ?? a_runsDir, "Setup backups");
+
+	static string NoteOf(string a_runsDir) => Path.Combine(a_runsDir, "rename under way.json");
+
+	// A rename that was cut off (the PC switched off, the program ended) is finished: the setup's file had its new name already,
+	// and its learned settings, its own name inside or its run records had not. Left so, its tools would run without the settings
+	// they were set up with, and its runs stand under no setup. Asked at every start; nothing to do is one look at one file. Never
+	// while a run or another rename holds the run lock
+	public static void FinishRename(string a_runsDir)
+	{
+		var note = NoteOf(a_runsDir);
+		if (!File.Exists(note)) {
+			return;
+		}
+		using var held = Runner.HoldIfFree();
+		if (held != null) {
+			FinishUnderLock(a_runsDir);
+		}
+	}
+
+	static void FinishUnderLock(string a_runsDir)
+	{
+		var note = NoteOf(a_runsDir);
+		UnderWay? was;
+		try {
+			was = JsonSerializer.Deserialize<UnderWay>(Files.ReadShared(note));
+		} catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) {
+			return;
+		} catch (JsonException) {
+			was = null;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return;
+		}
+		try {
+			// (begun and not yet moved, or a setup made since under the old name: there is nothing that is surely this rename's)
+			if (was is { From.Length: > 0, To.Length: > 0 } && File.Exists(was.To) && (Files.SamePath(was.From, was.To) || !File.Exists(was.From))) {
+				var (from, to) = (LearnedDir(was.From), LearnedDir(was.To));
+				foreach (var d in new[] { from + " (renaming)", from }.Where(d => Directory.Exists(d) && !Files.SamePath(d, to) && !Directory.Exists(to))) {
+					Files.MoveDirectory(d, to);
+				}
+				NameInside(was.To, was.From, Path.GetFileNameWithoutExtension(was.To));
+				Setup.RenameCopies(was.From, was.To, CopiesDir(a_runsDir));
+				var all = true;
+				foreach (var d in Directory.GetDirectories(a_runsDir)) {
+					try {
+						var j = Journal.Load(d);
+						if (Files.SamePath(j.SetupFile, was.From) && !string.Equals(j.SetupFile, was.To, StringComparison.Ordinal)) {
+							j.SetupFile = was.To;
+							all &= j.TrySave();
+						}
+					} catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException) {
+						// (no run's folder, or a record that does not read: it names what it names)
+					}
+				}
+				if (!all) {
+					return;
+				}
+			}
+			Files.Delete(note);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) {
+			// what is held now is finished at the next start: the note stays
+		}
+	}
 
 	// The setup renamed to a_name, everything of it along. a_runsDir: the program's runs folder. Refused (nothing changed) while a
 	// run goes or one did not finish - a put-back still to be made reads the setup by the file its record names - and while
@@ -138,7 +238,8 @@ public static class SetupFiles
 		if (BadName(dir, a_name, a_file) is { } why) {
 			throw new ArgumentException(why);
 		}
-		using var held = Runner.HoldIfFree() ?? throw new InvalidOperationException("a run is going - rename the setup when it has ended");
+		using var held = Runner.HoldIfFree() ?? throw new InvalidOperationException(Reasons.RenameInRun);
+		FinishUnderLock(a_runsDir);
 		var runs = new List<Journal>();
 		if (Directory.Exists(a_runsDir)) {
 			foreach (var d in Directory.GetDirectories(a_runsDir)) {
@@ -152,25 +253,32 @@ public static class SetupFiles
 				} catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException) {
 					// A record that does not read may be an unfinished run's, whose put-back reads the setup by the file it names:
 					// nothing moves until it reads
-					throw new InvalidOperationException($"the run record in \"{d}\" could not be read ({e.Message}), so it is not known whether that run still needs this setup - close what holds it, then rename again", e);
+					throw new InvalidOperationException(Reasons.Of(Reasons.RenameUnsure, d, e.Message), e);
 				}
 			}
 		}
 		if (runs.FirstOrDefault(j => j.Unfinished) is { } open) {
-			throw new InvalidOperationException($"the run of {open.Started:MMM d HH:mm} did not finish - put the profile back first (the window's banner), then rename the setup");
+			throw new InvalidOperationException(Reasons.Of(Reasons.RenameUnfinished, open.Started.ToString("MMM d HH:mm", InvariantCulture)));
 		}
 		var to = Path.Combine(dir, a_name.Trim() + ".json");
 		var learned = LearnedDir(a_file);
 		var learnedTo = LearnedDir(to);
 		// (also when this setup has learned none: under the new name those leftovers would be taken for its own)
 		if (!Files.SamePath(learned, learnedTo) && Directory.Exists(learnedTo)) {
-			throw new InvalidOperationException($"a folder of learned tool settings for \"{a_name.Trim()}\" is there already ({learnedTo})");
+			throw new InvalidOperationException(Reasons.Of(Reasons.LearnedThere, a_name.Trim(), learnedTo));
 		}
-		File.Move(a_file, to);
+		// (a note that cannot be written stops nothing: it costs a cut-off rename its finish alone)
+		var note = NoteOf(a_runsDir);
+		try {
+			Files.WriteAtomic(note, JsonSerializer.SerializeToUtf8Bytes(new UnderWay(Path.GetFullPath(a_file), Path.GetFullPath(to))));
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+		}
+		using var noted = new Noted(a_runsDir);
+		MoveFile(a_file, to);
 		// its learned settings go with it and its own name inside follows, or the file and the folder go back to their old names:
-		// the setup never stands half renamed (a name inside that did not write left both moved)
-		// where its learned settings stood when the rename began: looked up once (a second lookup could move an older set
-		// elsewhere meanwhile, and the move and the way back would then name different folders)
+		// the setup never stands half renamed
+		// where its learned settings stood when the rename began: looked up once (a second lookup could move an older set elsewhere
+		// meanwhile, and the move and the way back would then name different folders)
 		var origin = learned;
 		var folderMoved = false;
 		var nameChanged = false;
@@ -195,12 +303,12 @@ public static class SetupFiles
 				} else if (!string.Equals(learned, origin, StringComparison.Ordinal) && Directory.Exists(learned) && !Directory.Exists(origin)) {
 					Directory.Move(learned, origin);
 				}
-				File.Move(to, a_file);
+				MoveFile(to, a_file);
 			} catch (Exception b) when (b is IOException or UnauthorizedAccessException) {
 				stuck = b;
 			}
 			if (stuck == null) {
-				throw new IOException($"it could not be renamed whole ({e.Message}) - the setup keeps its old name", e);
+				throw new IOException(Reasons.Of(Reasons.RenameNotWhole, e.Message), e);
 			}
 			// The way back failed too: the setup stands under its new name. Its learned settings go with it and the run records
 			// follow below, so the three are never left apart; what cannot follow is named with where each one is
@@ -233,6 +341,8 @@ public static class SetupFiles
 			}
 		}
 		if (failed == null) {
+			Setup.RenameCopies(a_file, to, CopiesDir(a_runsDir));
+			noted.Whole = true;
 			return new Renamed(to, matching.Count, []);
 		}
 		var back = true;
@@ -254,7 +364,7 @@ public static class SetupFiles
 				if (folderMoved && Directory.Exists(learnedTo) && !Directory.Exists(origin)) {
 					MoveFolder(learnedTo, origin);
 				}
-				File.Move(to, a_file);
+				MoveFile(to, a_file);
 				wentBack = true;
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) {
 				// the setup could not go back: the rename stands, its learned settings and its own name with it, and the records
@@ -289,6 +399,22 @@ public static class SetupFiles
 				(notRepointed.Count == 0 ? "" : $"; the run records in {string.Join(", ", notRepointed.Select(f => "\"" + Path.GetFileName(f) + "\""))} still name its old file"));
 		}
 		return new Renamed(to, matching.Count - notRepointed.Count, notRepointed);
+	}
+
+	// The note goes with the rename's end. One that ended with something left behind (a run record another program held) is
+	// finished as a cut-off one is: tried here once more, and at the next start while anything is still held
+	sealed class Noted(string a_runsDir) : IDisposable
+	{
+		public bool Whole { get; set; }
+
+		public void Dispose()
+		{
+			if (Whole) {
+				Files.TryDelete(NoteOf(a_runsDir));
+			} else {
+				FinishUnderLock(a_runsDir);
+			}
+		}
 	}
 
 	// the run record on disk in a_folder names a_setup (false: it names another, or does not read)

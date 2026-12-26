@@ -12,23 +12,32 @@ public static class OutputSizes
 
 	public static Dictionary<string, long> Load(Setup a_setup)
 	{
+		try {
+			return Read(a_setup, Files.ReadShared);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// a store that does not read is no store: the sizes are measured again
+			return new(StringComparer.OrdinalIgnoreCase);
+		}
+	}
+
+	static Dictionary<string, long> Read(Setup a_setup, Func<string, byte[]> a_read)
+	{
 		var known = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
 		var f = StoreFile(a_setup);
 		try {
-			if (File.Exists(f) && JsonSerializer.Deserialize<Dictionary<string, long>>(Files.ReadShared(f)) is { } read) {
-				foreach (var (k, v) in read) {
-					known[k] = v;
-				}
+			foreach (var (k, v) in File.Exists(f) ? JsonSerializer.Deserialize<Dictionary<string, long>>(a_read(f)) ?? [] : []) {
+				known[k] = v;
 			}
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) {
-			// a store that does not read is no store: the sizes are measured again
+		} catch (JsonException) {
+			// (a damaged one is made anew)
 		}
 		return known;
 	}
 
 	public static void Remember(Setup a_setup, string a_modDir, long a_bytes)
 	{
-		var known = Load(a_setup);
+		// (held by another program it is waited for, and then left as it is: written over unread, every other output's size was gone)
+		var known = Read(a_setup, Files.ReadPatiently);
 		known[Path.GetFullPath(a_modDir)] = a_bytes;
 		Files.WriteAtomic(StoreFile(a_setup), JsonSerializer.Serialize(known, JsonWrite.Indented));
 	}
@@ -54,13 +63,16 @@ public sealed class DiskForecast
 		// null: Windows would not say
 		public long? Free { get; init; }
 		public List<Part> Parts { get; } = [];
+		// the outputs written to it whose size nobody knows yet
+		public List<string> Unknown { get; } = [];
 		public long Needs => Parts.Where(p => p.Needed).Sum(p => p.Bytes);
 		public long Wants => Parts.Sum(p => p.Bytes);
 	}
 
 	public List<Disk> Disks { get; } = [];
-	// outputs never built here: nothing to go by, the setup's floor stands in for them
+	// outputs never built here: nothing to go by. They never stop a start; a disk they go to that has little room is told of
 	public List<string> NotKnown { get; } = [];
+	const long LittleRoom = 20L << 30;
 	// what could not be measured, in words (a folder that would not list): never a reason to stop
 	public List<string> NotMeasured { get; } = [];
 
@@ -108,20 +120,31 @@ public sealed class DiskForecast
 		}
 	}
 
+	// is there anything of an output (its meta.ini is Mod Organizer's)? One that cannot be listed counts as there
+	static bool Stands(string a_dir)
+	{
+		try {
+			return Directory.Exists(a_dir) && Directory.EnumerateFileSystemEntries(a_dir).Any(e => !Path.GetFileName(e).Equals("meta.ini", StringComparison.OrdinalIgnoreCase));
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return true;
+		}
+	}
+
 	public static DiskForecast Build(Setup a_setup, Mo2Instance a_mo2, IReadOnlyList<Setup.StepEntry> a_todo, Probes? a_probes = null)
 	{
 		var probes = a_probes ?? Real;
 		var f = new DiskForecast();
 		var disks = new Dictionary<string, Disk>(StringComparer.OrdinalIgnoreCase);
-		void Add(string a_place, Part a_part)
+		Disk On(string a_place)
 		{
 			var key = probes.Volume(a_place);
 			if (!disks.TryGetValue(key, out var d)) {
 				disks[key] = d = new Disk { Key = key, Shown = Path.GetPathRoot(Path.GetFullPath(a_place)) ?? a_place, Free = probes.Free(a_place) };
 				f.Disks.Add(d);
 			}
-			d.Parts.Add(a_part);
+			return d;
 		}
+		void Add(string a_place, Part a_part) => On(a_place).Parts.Add(a_part);
 		var known = OutputSizes.Load(a_setup);
 		var backup = a_setup.BackupDir;
 		long oldOutputs = 0;
@@ -129,15 +152,20 @@ public sealed class DiskForecast
 		foreach (var b in OutputsOf(a_setup, a_todo).DistinctBy(o => o.Mod, StringComparer.OrdinalIgnoreCase)) {
 			var dir = a_mo2.ModDir(b.Mod);
 			long size;
+			// (a size of nothing was kept for a step that left its output elsewhere: no size at all)
+			var measured = known.TryGetValue(Path.GetFullPath(dir), out var was) && was > 0;
 			try {
-				size = known.TryGetValue(Path.GetFullPath(dir), out var was) ? was : probes.SizeOf(dir);
+				size = measured ? was : probes.SizeOf(dir);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 				f.NotMeasured.Add($"{b.Mod} could not be measured ({e.Message})");
 				continue;
 			}
-			// its meta.ini alone is no output
-			if (size < 4096) {
+			// its meta.ini alone is no output (one a run has built and measured is one, however small: a patch of a few records)
+			if (!measured && size < 4096) {
 				f.NotKnown.Add(b.Mod);
+				foreach (var d in new[] { dir, b.Scratch }.OfType<string>().Select(On).Distinct()) {
+					d.Unknown.Add(b.Mod);
+				}
 				continue;
 			}
 			var grown = size + size * GrowthPercent / 100;
@@ -145,28 +173,36 @@ public sealed class DiskForecast
 			// most runs find the shader caches current and build none: their room is told, and never refuses a start
 			var surely = b.Step != "shaders" || a_setup.ShaderRebuild == ShaderRebuild.Always;
 			if (b is { FillsOnly: true, Scratch: { } fills }) {
-				Add(fills, new Part(b.Step, $"what {name} writes, about the size of {b.Mod}", grown, surely));
+				Add(fills, new Part(b.Step, Reasons.Of(Reasons.Fills, name, b.Mod), grown, surely));
 				continue;
 			}
 			var apart = backup != "" && probes.Volume(backup) != probes.Volume(dir);
-			oldOutputs += size;
+			// (the size is the last build's: an output emptied or deleted since, often to make this very room, leaves nothing to keep)
+			var kept = measured && !Stands(dir) ? 0 : size;
+			oldOutputs += kept;
+			void Keep(Output a_of)
+			{
+				if (kept > 0) {
+					Add(backup, new Part(a_of.Step, Reasons.Of(Reasons.OldKept, a_of.Mod), kept, surely));
+				}
+			}
 			if (b.Scratch is { } scratch) {
-				Add(scratch, new Part(b.Step, $"the new {b.Mod}, as {name} writes it", grown, surely));
+				Add(scratch, new Part(b.Step, Reasons.Of(Reasons.NewWritten, b.Mod, name), grown, surely));
 				if (apart) {
-					Add(backup, new Part(b.Step, $"the old {b.Mod}, kept in the run's backup", size, surely));
+					Keep(b);
 				} else if (probes.Volume(scratch) != probes.Volume(dir)) {
-					Add(dir, new Part(b.Step, $"the new {b.Mod}, moved in beside the old one in the run's backup", grown, surely));
+					Add(dir, new Part(b.Step, Reasons.Of(Reasons.NewMovedIn, b.Mod), grown, surely));
 				}
 			} else if (apart) {
-				Add(backup, new Part(b.Step, $"the old {b.Mod}, kept in the run's backup", size, surely));
+				Keep(b);
 				// whether the old one has left before the new one is written depends on the tool: wanted, never what stops a start
-				Add(dir, new Part(b.Step, $"the new {b.Mod}, for the moment before the old one has moved to the backup", grown, false));
+				Add(dir, new Part(b.Step, Reasons.Of(Reasons.NewBeforeMove, b.Mod), grown, false));
 			} else {
-				Add(dir, new Part(b.Step, $"the new {b.Mod}, beside the old one in the run's backup", grown, surely));
+				Add(dir, new Part(b.Step, Reasons.Of(Reasons.NewBeside, b.Mod), grown, surely));
 			}
 		}
 		if (backup != "" && oldOutputs > 0 && Setup.Bool(a_setup.Root, "zipBackups") != false) {
-			Add(backup, new Part("", "packing the old outputs into one file at the end", oldOutputs, false));
+			Add(backup, new Part("", Reasons.Packing, oldOutputs, false));
 		}
 		if (backup != "" && Setup.Bool(a_setup.Root, "copySaves") != false && a_todo.Any(s => Setup.SaveSteps.Contains(s.Key))) {
 			try {
@@ -174,10 +210,10 @@ public sealed class DiskForecast
 				var bytes = !Directory.Exists(saves) ? 0 : new DirectoryInfo(saves).EnumerateFiles()
 					.Where(x => x.Extension.Equals(".ess", StringComparison.OrdinalIgnoreCase) || x.Extension.Equals(".skse", StringComparison.OrdinalIgnoreCase)).Sum(x => x.Length);
 				if (bytes > 0) {
-					Add(backup, new Part("", "the copy of your saves made before the game starts", bytes, false));
+					Add(backup, new Part("", Reasons.SavesCopied, bytes, false));
 				}
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException) {
-				f.NotMeasured.Add($"your saves could not be measured ({e.Message})");
+				f.NotMeasured.Add($"the saves could not be measured ({e.Message})");
 			}
 		}
 		return f;
@@ -186,8 +222,8 @@ public sealed class DiskForecast
 	public static string Size(long a_bytes) =>
 		a_bytes >= 1L << 30 ? $"{a_bytes / (double)(1L << 30):0.0} GB" : $"{Math.Max(1, a_bytes / (1L << 20)):0} MB";
 
-	static string Biggest(IEnumerable<Part> a_parts) =>
-		string.Join("; ", a_parts.OrderByDescending(p => p.Bytes).Take(3).Select(p => $"{p.What} ({Size(p.Bytes)})"));
+	static string Biggest(IEnumerable<Part> a_parts, Func<FormattableString, string>? a_say = null) =>
+		string.Join("; ", a_parts.OrderByDescending(p => p.Bytes).Take(3).Select(p => $"{Reasons.In(a_say ?? Reasons.English, p.What)} ({Size(p.Bytes)})"));
 
 	// A disk that will not hold what the run needs stops the start (a_stops false: the setup asks to be told only); one that holds
 	// the run but not its extras, or only just holds it, is told
@@ -205,6 +241,8 @@ public sealed class DiskForecast
 					$"which it then leaves out: {Biggest(d.Parts.Where(p => !p.Needed))}");
 			} else if (d.Needs > 0 && free < d.Needs + d.Needs / 4) {
 				yield return new Steps.Issue("", false, $"{d.Shown} will be nearly full during this run: it needs about {Size(d.Needs)} of the {Size(free)} that is free");
+			} else if (d.Unknown.Count > 0 && free - d.Needs < LittleRoom) {
+				yield return new Steps.Issue("", false, $"{Size(free - d.Needs)} is left on {d.Shown} for what was never built here, so how much room that takes is not known ({string.Join(", ", d.Unknown)}) - LOD can take many gigabytes");
 			}
 		}
 		foreach (var n in NotMeasured) {
@@ -212,22 +250,24 @@ public sealed class DiskForecast
 		}
 	}
 
-	// in plain words, for the preview and the dry run ("" lines apart: the caller lays them out)
-	public List<string> Lines()
+	// in plain words, for the preview and the dry run ("" lines apart: the caller lays them out). a_say: the window's own words (RunSummary.Of)
+	public List<string> Lines(Func<FormattableString, string>? a_say = null)
 	{
+		var Say = a_say ?? Reasons.English;
 		var l = new List<string>();
 		foreach (var d in Disks.Where(d => d.Wants > 0)) {
-			var free = d.Free is { } fr ? $" of {Size(fr)} free" : "";
-			l.Add($"  - {d.Shown} about {Size(d.Needs)}{free}{(d.Needs > 0 ? ": " + Biggest(d.Parts.Where(p => p.Needed)) : "")}");
+			l.Add("  - " + (d.Free is { } free ? Say($"{d.Shown} about {Size(d.Needs)} of {Size(free)} free") : Say($"{d.Shown} about {Size(d.Needs)}")) +
+				(d.Needs > 0 ? ": " + Biggest(d.Parts.Where(p => p.Needed), Say) : ""));
 			foreach (var p in d.Parts.Where(p => !p.Needed)) {
-				l.Add($"      and up to {Size(p.Bytes)} more for {p.What} (left out by itself when there is no room)");
+				l.Add("      " + Say($"and up to {Size(p.Bytes)} more for {Reasons.In(Say, p.What)} (left out by itself when there is no room)"));
 			}
 		}
 		if (l.Count > 0) {
-			l.Insert(0, "Room on disk this run takes while it goes (from each output's size when it was last built):");
+			l.Insert(0, Say($"Room on disk this run takes while it goes (from each output's size when it was last built):"));
 		}
 		if (NotKnown.Count > 0) {
-			l.Add((l.Count == 0 ? "Room on disk: " : "  - ") + $"not known yet for {string.Join(", ", NotKnown)} (never built here) - the setup's own floor of free room stands in for {(NotKnown.Count == 1 ? "it" : "them")}.");
+			var them = string.Join(", ", NotKnown);
+			l.Add(l.Count == 0 ? Say($"Room on disk: not known yet for {them} (never built here) - leave some free room.") : "  - " + Say($"not known yet for {them} (never built here) - leave some free room."));
 		}
 		return l;
 	}

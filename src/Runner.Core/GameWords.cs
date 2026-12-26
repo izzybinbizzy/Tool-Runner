@@ -23,8 +23,17 @@ public sealed class GameWords
 
 	static string Low(string a_s) => a_s.Trim().ToLowerInvariant();
 
-	public bool AsksNo(string a_body) => _askNo.Exists(a => Low(a_body).Contains(a, StringComparison.Ordinal));
-	public bool AsksYes(string a_body) => _askYes.Exists(a => Low(a_body).Contains(a, StringComparison.Ordinal));
+	public bool AsksNo(string a_body) => Asks(_askNo, a_body);
+	public bool AsksYes(string a_body) => Asks(_askYes, a_body);
+
+	static bool Asks(List<string> a_asks, string a_body)
+	{
+		if (a_asks.Count == 0) {
+			return false;
+		}
+		var body = Low(a_body);
+		return a_asks.Exists(a => body.Contains(a, StringComparison.Ordinal));
+	}
 	public int HasAskYes => _askYes.Count;
 
 	// the place of the button for this answer among a box's labels (-1: none reads so)
@@ -84,6 +93,7 @@ public sealed class GameWords
 	const uint SizeMask = 0x3FFFFFFF;
 	const int LargestText = 4 * 1024 * 1024;
 	const int MostEntries = 1_000_000;
+	const int MostLanguages = 100;
 
 	// the translation files out of a game archive (version 105: Skyrim SE and AE). The game's own are stored unpacked; a packed one is
 	// passed over
@@ -127,7 +137,8 @@ public sealed class GameWords
 		var names = Encoding.Latin1.GetString(r.ReadBytes(namesLength)).Split('\0');
 		var packed = (flags & FlagPacked) != 0;
 		var embedded = (flags & FlagEmbeddedNames) != 0;
-		for (var i = 0; i < items.Count && i < names.Length; ++i) {
+		// (the game has ten languages: an archive that names thousands is damaged, and would be read into memory whole again and again)
+		for (var i = 0; i < items.Count && i < names.Length && outList.Count < MostLanguages; ++i) {
 			if (!names[i].StartsWith("translate_", StringComparison.OrdinalIgnoreCase) || !names[i].EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) {
 				continue;
 			}

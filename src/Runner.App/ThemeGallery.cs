@@ -13,6 +13,13 @@ public static class ThemeGallery
 	// three cards side by side
 	const double CardWidth = 162;
 
+	// a button that is only its content: read from its markup once and shared by every card (a template is sealed on its first
+	// use, and a sealed one serves any number of buttons)
+	static ControlTemplate? s_bare;
+
+	static ControlTemplate Bare => s_bare ??= (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
+		"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Button'><ContentPresenter/></ControlTemplate>");
+
 	static SolidColorBrush Fill(Color a_c)
 	{
 		var b = new SolidColorBrush(a_c);
@@ -75,17 +82,26 @@ public static class ThemeGallery
 	{
 		var note = new TextBlock { Text = "Pick a look: it is used at once and kept for the next start.", Style = (Style)a_w.FindResource("MutedText"),
 			TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
-		var cards = new WrapPanel { Margin = new Thickness(-6, 0, 0, 0) };
-		var marks = new Dictionary<string, (Border Frame, TextBlock InUse)>(StringComparer.Ordinal);
+		// (4 px in from the panel's edge, which would cut the frame that shows a card has the keyboard)
+		var cards = new WrapPanel { Margin = new Thickness(-2, 0, 0, 0) };
+		var marks = new Dictionary<string, (Border Frame, TextBlock InUse, TextBlock Kind)>(StringComparer.Ordinal);
 		void MarkCurrent()
 		{
-			foreach (var (name, (frame, inUse)) in marks) {
+			foreach (var (name, (frame, inUse, kind)) in marks) {
 				var current = name == Theme.Current;
 				frame.SetResourceReference(Border.BorderBrushProperty, current ? "Accent" : "Line");
 				frame.BorderThickness = new Thickness(current ? 2 : 1);
 				frame.Padding = new Thickness(current ? 9 : 10);
 				inUse.Visibility = current ? Visibility.Visible : Visibility.Collapsed;
+				// (one line for both: in some languages the words for "in use" need all of it)
+				kind.Visibility = current ? Visibility.Collapsed : Visibility.Visible;
 			}
+		}
+		void Applied(List<string> a_problems)
+		{
+			note.Text = a_problems.Count == 0 ? WindowWords.F($"\"{Theme.Current}\" is in use.") : WindowWords.Format("In use, with these values left as the default: {0}", string.Join("; ", a_problems.Select(WindowWords.Reason).Take(6)));
+			MarkCurrent();
+			A11y.Say(a_w, note.Text);
 		}
 		async void Use(string a_name)
 		{
@@ -98,21 +114,22 @@ public static class ThemeGallery
 			if (problems == null) {
 				return;
 			}
-			note.Text = problems.Count == 0 ? WindowWords.F($"\"{Theme.Current}\" is in use.") : WindowWords.Format("In use, with these values left as the default: {0}", string.Join("; ", problems.Take(6)));
-			MarkCurrent();
-			A11y.Say(a_w, note.Text);
+			Applied(problems);
 		}
 		Button Card(Theme.Look a_l)
 		{
 			var name = new TextBlock { Text = a_l.Name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 8, 0, 0) };
 			name.SetResourceReference(TextBlock.ForegroundProperty, "Text");
-			var kind = new TextBlock { Text = a_l.Problem ?? WindowWords.Word(a_l.Dark ? "Dark" : "Light") + (a_l.File == null ? "" : "  ·  " + WindowWords.Word("your file")), Style = (Style)a_w.FindResource("MutedText"),
-				TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
+			var kind = new TextBlock { Text = a_l.Problem ?? WindowWords.Word(a_l.Dark ? "Dark" : "Light") + (a_l.File == null ? "" : "  ·  " + WindowWords.Word("added file")), Style = (Style)a_w.FindResource("MutedText"),
+				TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, Margin = new Thickness(0, 0, 8, 0) };
 			var inUse = new TextBlock { Text = WindowWords.Word("In use"), FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Right, Visibility = Visibility.Collapsed };
+			inUse.SetResourceReference(TextBlock.FontSizeProperty, "SizeSmall");
 			inUse.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
-			var foot = new Grid();
-			foot.Children.Add(kind);
+			// ("In use" keeps its room, and what is left of the line is the other's)
+			var foot = new DockPanel();
+			DockPanel.SetDock(inUse, Dock.Right);
 			foot.Children.Add(inUse);
+			foot.Children.Add(kind);
 			var stack = new StackPanel { Width = CardWidth };
 			stack.Children.Add(Picture(a_l));
 			stack.Children.Add(name);
@@ -120,12 +137,10 @@ public static class ThemeGallery
 			var frame = new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(10), Child = stack, BorderThickness = new Thickness(1) };
 			frame.SetResourceReference(Border.BackgroundProperty, "Panel2");
 			frame.SetResourceReference(Border.BorderBrushProperty, "Line");
-			marks[a_l.Name] = (frame, inUse);
+			marks[a_l.Name] = (frame, inUse, kind);
 			// the card is its own picture: a plain button (keyboard, screen reader) with no chrome of its own
-			var b = new Button { Content = frame, Margin = new Thickness(6), Padding = new Thickness(0), Cursor = System.Windows.Input.Cursors.Hand, ToolTip = a_l.About == "" ? null : a_l.About,
-				Background = Brushes.Transparent, BorderThickness = new Thickness(0),
-				Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
-					"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Button'><ContentPresenter/></ControlTemplate>") };
+			var b = new Button { Content = frame, Margin = new Thickness(6), Padding = new Thickness(0), Cursor = System.Windows.Input.Cursors.Hand, ToolTip = a_l.About == "" ? a_l.Name : a_l.Name + "\n" + a_l.About,
+				Background = Brushes.Transparent, BorderThickness = new Thickness(0), Template = Bare };
 			System.Windows.Automation.AutomationProperties.SetName(b, WindowWords.Format(a_l.Dark ? "{0} theme, dark" : "{0} theme, light", a_l.Name));
 			System.Windows.Automation.AutomationProperties.SetHelpText(b, a_l.About);
 			b.GotKeyboardFocus += (_, _) => frame.SetResourceReference(Border.BorderBrushProperty, "AccentLight");
@@ -134,14 +149,17 @@ public static class ThemeGallery
 			return b;
 		}
 		// the themes are read off the window's thread (a slow or huge theme file never freezes it); the cards are made on it
+		// (pressed again while it reads: only the newest look's cards are shown)
+		var looked = 0;
 		async void Fill2()
 		{
+			var look = ++looked;
 			var (looks, error) = await Task.Run(() => {
 				string? err = null;
 				try {
 					Theme.EnsureFolder();
 				} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) {
-					err = "The Themes folder could not be made: " + e.Message;
+					err = WindowWords.Format("The Themes folder could not be made: {0}", WindowWords.Reason(e.Message));
 				}
 				List<(string Name, string? File)> list;
 				try {
@@ -149,10 +167,14 @@ public static class ThemeGallery
 				} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) {
 					// an unreadable folder still shows every built-in look, with why
 					list = [(Theme.Default, null), .. Theme.BuiltInNames.Select(b => (b, (string?)null))];
-					err = "The Themes folder could not be read: " + e.Message;
+					err = WindowWords.Format("The Themes folder could not be read: {0}", WindowWords.Reason(e.Message));
 				}
-				return (list.Select(t => Theme.LookOf(t.Name, t.File)).ToList(), err);
+				var basis = Theme.DefaultLook();
+				return (list.Select(t => Theme.LookOf(t.Name, t.File, basis)).ToList(), err);
 			});
+			if (look != looked) {
+				return;
+			}
 			cards.Children.Clear();
 			marks.Clear();
 			foreach (var l in looks) {
@@ -172,33 +194,46 @@ public static class ThemeGallery
 		cards.Unloaded += (_, _) => Theme.Changed -= OnChanged;
 
 		var copy = new Button { Content = "New theme from the one in use ...", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 8, 8),
-			ToolTip = "Makes a copy of the look in use as a theme file for you to change: every color, font, size and corner, each with where it shows" };
+			ToolTip = "Makes a copy of the look in use as a theme file to change: every color, font, size and corner, each with where it shows" };
 		copy.Click += async (_, _) => {
 			copy.IsEnabled = false;
 			try {
 				var current = Theme.Current;
-				var file = await Task.Run(() => Theme.CopyAs(current, Theme.List().FirstOrDefault(t => t.Name == current).File));
-				a_vm.Say($"Made: {System.IO.Path.GetFileName(file)}. Change its values in any text editor, then press Look again here.", "good");
-				System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{file}\"") { UseShellExecute = true })?.Dispose();
+				var file = await Task.Run(() => Theme.List().FirstOrDefault(t => t.Name == current) is { Name: not null } entry ? Theme.CopyAs(current, entry.File) : null);
+				// (the file of the look in use was taken out of the Themes folder since it was picked: nothing to copy it from)
+				if (file == null) {
+					a_vm.Say("The theme in use is no longer in the Themes folder - pick a look, then make the new theme from it.", "warn");
+					return;
+				}
+				a_vm.Say(WindowWords.F($"Made: {System.IO.Path.GetFileName(file)}. Change its values in any text editor, then press Look again here."), "good");
+				_ = MainViewModel.ShowFile(file);
 				Fill2();
-			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or System.ComponentModel.Win32Exception) {
-				a_vm.Say("The new theme could not be made: " + e.Message, "bad");
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException) {
+				a_vm.Say(WindowWords.Format("The new theme could not be made: {0}", WindowWords.Reason(e.Message)), "bad");
 			} finally {
 				copy.IsEnabled = true;
 			}
 		};
 		var open = new Button { Content = "Open the Themes folder", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 8, 8),
-			ToolTip = "A theme is one file: drop one here (yours or someone else's) and press Look again" };
+			ToolTip = "A theme is one file: drop one here and press Look again" };
 		open.Click += (_, _) => {
 			try {
 				Theme.EnsureFolder();
-				System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Theme.Folder) { UseShellExecute = true })?.Dispose();
-			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.ComponentModel.Win32Exception) {
-				a_vm.Say("The Themes folder could not be opened: " + e.Message, "bad");
+				if (MainViewModel.OpenFolder(Theme.Folder) is { } why) {
+					a_vm.Say(WindowWords.Format("The folder did not open: {0}", WindowWords.Reason(why)), "bad");
+				}
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) {
+				a_vm.Say(WindowWords.Format("The folder did not open: {0}", WindowWords.Reason(e.Message)), "bad");
 			}
 		};
 		var again = new Button { Content = "Look again", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 8, 8), ToolTip = "Reads the Themes folder again (a theme just added or changed)" };
-		again.Click += (_, _) => Fill2();
+		again.Click += async (_, _) => {
+			// (the look in use too: its cards alone would show the change, and its card is no pick)
+			if (await Theme.AgainAsync() is { } problems) {
+				Applied(problems);
+			}
+			Fill2();
+		};
 		var buttons = new WrapPanel { Margin = new Thickness(0, 14, 0, 0) };
 		buttons.Children.Add(copy);
 		buttons.Children.Add(open);

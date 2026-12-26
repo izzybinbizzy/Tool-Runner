@@ -5,30 +5,38 @@ namespace ToolRunner;
 // in the window, the last lines of the simple log, and what the command line prints after a run.
 public sealed class RunSummary
 {
-	public sealed record Row(string Label, string Text);
+	public sealed record Row(string Label, string Text)
+	{
+		// (what a screen reader says of the row)
+		public override string ToString() => Label == "" ? Text : $"{Label}: {Text}";
+	}
 
 	public string Title { get; private init; } = "";
 	// good, warn or bad: how the window colors the title
 	public string Kind { get; private init; } = "";
 	public List<Row> Rows { get; } = [];
 
-	public static string Span(TimeSpan a_t) => a_t.TotalMinutes < 1 ? "less than a minute" :
+	public static string Span(TimeSpan a_t) => a_t.TotalMinutes < 1 ? Verdicts.UnderAMinute :
 		Times.HoursAndMinutes(a_t);
+
+	public static string Steps(int a_n) => a_n == 1 ? "1 step" : $"{a_n} steps";
 
 	static string Names(IEnumerable<StepRecord> a_steps) => string.Join(", ", a_steps.Select(s => s.Name));
 
-	public static RunSummary Of(Journal a_j)
+	// a_say, a_span: the window's own words for its sentences and times (none: English, as the log and the command line have them).
+	// What a tool said of a failure stays as the log has it
+	public static RunSummary Of(Journal a_j, Func<FormattableString, string>? a_say = null, Func<TimeSpan, string>? a_span = null)
 	{
-		// the last moment the run itself wrote down, for a run that was cut off
-		var ended = a_j.Ended ?? a_j.Steps.Select(s => s.Ended ?? s.Started).Where(t => t != null).Max() ?? a_j.Started;
-		var took = Span(Times.Between(a_j.Started, ended));
+		var Say = a_say ?? (static t => t.ToString(System.Globalization.CultureInfo.CurrentCulture));
+		var Long = a_span ?? Span;
+		var took = Long(Times.Between(a_j.Started, a_j.LastKnown));
 		var cutOff = a_j.State == RunState.Running || a_j.NeedsRestore || a_j.Undoing;
 		var s = new RunSummary {
-			Title = cutOff ? "Did not finish" : a_j.State switch {
-				RunState.Finished => $"Finished in {took}",
-				RunState.Stopped => $"Stopped after {took}",
-				RunState.Restored => a_j.Undone ? "Undone" : "Put back",
-				_ => $"Stopped by a problem after {took}",
+			Title = cutOff ? Say($"Did not finish") : a_j.State switch {
+				RunState.Finished => Say($"Finished in {took}"),
+				RunState.Stopped => Say($"Stopped after {took}"),
+				RunState.Restored => a_j.Undone ? Say($"Undone") : Say($"Put back"),
+				_ => Say($"Stopped by a problem after {took}"),
 			},
 			Kind = cutOff ? "bad" : a_j.State switch { RunState.Finished or RunState.Restored => "good", RunState.Stopped => "warn", _ => "bad" },
 		};
@@ -36,61 +44,64 @@ public sealed class RunSummary
 		var failed = a_j.Steps.Where(x => x.State == StepState.Failed).ToList();
 		var stopped = a_j.Steps.Where(x => x.State == StepState.Stopped).ToList();
 		var notReached = a_j.Steps.Where(x => x.State is StepState.Pending or StepState.Running or StepState.Skipped).ToList();
-		var steps = $"{done.Count} of {a_j.Steps.Count} finished";
+		var steps = Say($"{done.Count} of {a_j.Steps.Count} finished");
 		if (failed.Count > 0) {
-			steps += $"; {Names(failed)} did not finish";
+			steps += "; " + Say($"{Names(failed)} did not finish");
 		}
 		if (stopped.Count > 0) {
-			steps += $"; {Names(stopped)} was stopped";
+			steps += "; " + Say($"{Names(stopped)} was stopped");
 		}
 		if (notReached.Count > 0) {
-			steps += $"; not reached: {Names(notReached)}";
+			steps += "; " + Say($"not reached: {Names(notReached)}");
 		}
-		s.Rows.Add(new Row("Steps", steps));
+		s.Rows.Add(new Row(Say($"Steps"), steps));
 		foreach (var f in failed) {
-			s.Rows.Add(new Row("Why", $"{f.Name}: {f.Note}"));
+			s.Rows.Add(new Row(Say($"Why"), $"{f.Name}: {Reasons.In(Say, f.Note)}"));
 			if (Explain.For(f.Key, f.Note) is { } why) {
-				s.Rows.Add(new Row("What to do", why.Todo + (why.Help == null ? "" : " Help: " + why.Help)));
+				s.Rows.Add(new Row(Say($"What to do"), Reasons.Plain(Say, why.Todo) + (why.Help == null ? "" : " " + Say($"Help: {why.Help}"))));
 			}
 		}
 		var from = Retry.FromStep(a_j) is { } key ? a_j.Step(key)?.Name ?? StepCatalog.Name(key) : null;
-		var next = cutOff ? (a_j.Undoing ? "Undo this run again (History) to finish what the undo began." : "Press \"Put my profile back\": outputs may still be switched off.") :
+		var next = cutOff ? (a_j.Undoing ? Say($"Undo this run again (History) to finish what the undo began.") : Say($"Press \"Put the profile back\": outputs may still be switched off.")) :
 			a_j.State switch {
-				RunState.Finished when a_j.Step("playsave")?.State == StepState.Done => $"Load the save \"{InGame.SaveReady}\" and play.",
-				RunState.Finished => "Nothing left to do: your profile is as it was, with the new outputs on.",
-				RunState.Restored => a_j.Undone ? "Your outputs and lists are as they were before this run." : "Your profile is as it was, with the outputs that finished on.",
-				_ when from != null => $"Fix what stopped it, then press \"Run again from {from}\": the steps that finished are not run again.",
-				_ => "Your profile is back as it was.",
+				RunState.Finished when a_j.Step("playsave")?.State == StepState.Done => Say($"Load the save \"{InGame.SaveReady}\" and play."),
+				RunState.Finished => Say($"Nothing left to do: the profile is as it was, with the new outputs on."),
+				RunState.Restored => a_j.Undone ? Say($"The outputs and lists are as they were before this run.") : Say($"The profile is as it was, with the outputs that finished on."),
+				// (the player's own Stop: there is nothing to fix)
+				RunState.Stopped when from != null && failed.Count == 0 => Say($"Press \"Run again from {from}\" to carry on: the steps that finished are not run again."),
+				_ when from != null => Say($"Fix what stopped it, then press \"Run again from {from}\": the steps that finished are not run again."),
+				_ => Say($"The profile is back as it was."),
 			};
-		s.Rows.Add(new Row("Next", next));
+		s.Rows.Add(new Row(Say($"Next"), next));
 		var sizes = a_j.Steps.Where(x => x.Output != null && x.OutputBytes != null).GroupBy(x => x.Output!, StringComparer.OrdinalIgnoreCase)
 			.ToDictionary(g => g.Key, g => g.Last().OutputBytes!.Value, StringComparer.OrdinalIgnoreCase);
 		if (a_j.Built.Count > 0 && !a_j.Undone) {
-			s.Rows.Add(new Row(a_j.Built.Count == 1 ? "New output" : "New outputs",
-				string.Join(", ", a_j.Built.Select(m => sizes.TryGetValue(m, out var b) ? $"{m} ({DiskForecast.Size(b)})" : m)) +
+			var built = string.Join(", ", a_j.Built.Select(m => sizes.TryGetValue(m, out var b) ? $"{m} ({DiskForecast.Size(b)})" : m));
+			s.Rows.Add(new Row(a_j.Built.Count == 1 ? Say($"New output") : Say($"New outputs"),
 				// a run cut off before its profile was put back has built them, but nothing has switched them on yet
-				(a_j.Undoing ? " - built; the undo that was cut off sets them aside when it is finished" :
-					cutOff ? " - built; switched on once your profile is put back" : " - on in Mod Organizer")));
+				a_j.Undoing ? Say($"{built} - built; the undo that was cut off sets them aside when it is finished") :
+					cutOff ? Say($"{built} - built; switched on once the profile is put back") : Say($"{built} - on in Mod Organizer")));
 		}
 		// (only the ones whose old output the run did switch on: one a Stop cut off before that is as the profile had it)
 		if (a_j.UsedOld.Any(u => u.Done) && !a_j.Undone) {
-			s.Rows.Add(new Row("Not built again", string.Join(", ", a_j.UsedOld.Where(u => u.Done).Select(u => $"{u.Name} ({u.Mod})")) + " - the old output is used, as this setup says"));
+			s.Rows.Add(new Row(Say($"Not built again"), Say($"{string.Join(", ", a_j.UsedOld.Where(u => u.Done).Select(u => $"{u.Name} ({u.Mod})"))} - the old output is used, as this setup says")));
 		}
 		if (a_j.Retire.Count > 0 && !a_j.Undone) {
-			s.Rows.Add(new Row("Kept off", string.Join(", ", a_j.Retire) + " - replaced by what this run made"));
+			s.Rows.Add(new Row(Say($"Kept off"), Say($"{string.Join(", ", a_j.Retire)} - replaced by what this run made")));
 		}
-		var timed = done.Where(x => x.Started != null && x.Ended != null).OrderByDescending(x => Times.Between(x.Started!.Value, x.Ended!.Value)).Take(3).ToList();
-		if (done.Count >= 4) {
-			s.Rows.Add(new Row("Took longest", string.Join(", ", timed.Select(x => $"{x.Name} {Span(Times.Between(x.Started!.Value, x.Ended!.Value))}"))));
+		// (a step of seconds is not what took long: three times "less than a minute" tells nobody anything)
+		var timed = done.Select(x => (x.Name, Took: x.Took ?? TimeSpan.Zero)).Where(x => x.Took.TotalMinutes >= 1).OrderByDescending(x => x.Took).Take(3).ToList();
+		if (done.Count >= 4 && timed.Count > 0) {
+			s.Rows.Add(new Row(Say($"Took longest"), string.Join(", ", timed.Select(x => $"{x.Name} {Long(x.Took)}"))));
 		}
 		foreach (var n in a_j.Notes.Take(5)) {
-			s.Rows.Add(new Row("Note", n));
+			s.Rows.Add(new Row(Say($"Note"), Reasons.In(Say, n)));
 		}
 		if (a_j.Notes.Count > 5) {
-			s.Rows.Add(new Row("Note", $"{a_j.Notes.Count - 5} more in the run's log"));
+			s.Rows.Add(new Row(Say($"Note"), Say($"{a_j.Notes.Count - 5} more in the run's log")));
 		}
 		if (a_j.Parked.Any(p => p.Replaced && !p.PutBack) && !a_j.Undone && a_j.BackupDir != "") {
-			s.Rows.Add(new Row("Old outputs", $"kept in this run's backup, {a_j.BackupDir} (History > Undo this run brings them back)"));
+			s.Rows.Add(new Row(Say($"Old outputs"), Say($"kept in this run's backup, {a_j.BackupDir} (History > Undo this run brings them back)")));
 		}
 		return s;
 	}
@@ -142,14 +153,14 @@ public static class RunStatus
 		var l = new List<string>();
 		if (a_s.Run is { } r) {
 			var n = r.Steps.Count(x => x.State is StepState.Done or StepState.Skipped);
-			l.Add($"{a_s.State}: {r.SetupName}, started {r.Started.ToString("MMM d HH:mm", InvariantCulture)} ({RunSummary.Span(Times.Between(r.Started, DateTime.Now))} ago), {n} of {r.Steps.Count} step(s) done");
+			l.Add($"{a_s.State}: {r.SetupName}, started {r.Started.ToString("MMM d HH:mm", InvariantCulture)} ({RunSummary.Span(Times.Between(r.Started, DateTime.Now))} ago), {n} of {RunSummary.Steps(r.Steps.Count)} done");
 			if (a_s.Step is { } step) {
 				l.Add($"  now: {step.Name}{(step.Progress is { } p ? $" {p * 100:0} %" : "")}{(a_s.Waiting == "" && step.Activity != "" ? " - " + step.Activity : "")}");
 			} else if (r.Doing != "" && a_s.Waiting == "") {
 				l.Add("  now: " + r.Doing);
 			}
 			if (a_s.Waiting != "") {
-				l.Add("  waits for you: " + a_s.Waiting);
+				l.Add("  waits: " + a_s.Waiting.Replace('\n', ' '));
 			}
 			if (r.StopAfterStep) {
 				l.Add("  asked to stop after this step");

@@ -61,13 +61,34 @@ public static class Theme
 			return JsonNode.Parse(ShippedText(a_name), documentOptions: JsonRead.Plain) as JsonObject ?? [];
 		}
 		if (a_name == ColorBlind) {
-			return new JsonObject { ["colors"] = Tokens(("Good", "#0072B2"), ("Warn", "#7A5C00"), ("Bad", "#B34E00"), ("BannerBad", "#FBE6D4")) };
+			return new JsonObject { ["colors"] = Tokens(("Good", "#0070AF"), ("Warn", "#7A5C00"), ("Bad", "#AB4B00"), ("BannerBad", "#FBE6D4")) };
 		}
-		var win = Hex(SystemColors.WindowColor);
-		var text = Hex(SystemColors.WindowTextColor);
-		var high = Hex(SystemColors.HighlightColor);
-		var onHigh = Hex(SystemColors.HighlightTextColor);
-		var w = SystemColors.WindowColor;
+		return FromWindows(SystemColors.WindowColor, SystemColors.WindowTextColor, SystemColors.HighlightColor, SystemColors.HighlightTextColor);
+	}
+
+	// how far apart two colors are for the eye, 1 to 21 (WCAG's measure: a text needs 4.5)
+	public static double Contrast(Color a_one, Color a_other)
+	{
+		static double Light(Color a_c)
+		{
+			static double Part(byte a_v) => a_v / 255.0 is var v && v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+			return 0.2126 * Part(a_c.R) + 0.7152 * Part(a_c.G) + 0.0722 * Part(a_c.B);
+		}
+		var (a, b) = (Light(a_one), Light(a_other));
+		return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+	}
+
+	// The look made of Windows' own contrast colors. Windows promises that its highlight can be read under its highlight text, not that
+	// it can be read on the window: in two of Windows 10's schemes it is a blue or a green on black, and every heading was
+	// written in it. There the window's own text color takes its place
+	public static JsonObject FromWindows(Color a_window, Color a_text, Color a_highlight, Color a_onHighlight)
+	{
+		var win = Hex(a_window);
+		var text = Hex(a_text);
+		var reads = Contrast(a_highlight, a_window) >= 4.5;
+		var high = reads ? Hex(a_highlight) : text;
+		var onHigh = reads ? Hex(a_onHighlight) : win;
+		var w = a_window;
 		var dark = 0.2126 * w.R + 0.7152 * w.G + 0.0722 * w.B < 128;
 		return new JsonObject {
 			["windowsMode"] = dark ? "Dark" : "Light",
@@ -85,6 +106,9 @@ public static class Theme
 	public static double TextScale { get; private set; } = 1;
 
 	public static readonly double[] TextScales = [1, 1.15, 1.3, 1.5];
+
+	// (the off-screen pictures: before the theme is applied, which lays the sizes out; nothing is kept)
+	public static void ScaleForPictures(double a_scale) => TextScale = a_scale;
 
 	public static void SetTextScale(double a_scale)
 	{
@@ -156,10 +180,16 @@ public static class Theme
 		["OnAccent"] = "OnAccent", ["HoverFill"] = "HoverFill", ["BannerBad"] = "BannerBad", ["GuidedFill"] = "GuidedFill", ["Shade"] = "Shade",
 	};
 
+	// the Fluent list row's brushes while it is selected, and how strongly each shows
+	public static readonly IReadOnlyDictionary<string, double> SelectedRow = new Dictionary<string, double>(StringComparer.Ordinal) {
+		["ListBoxItemSelectedBackgroundThemeBrush"] = 0.55, ["ListBoxItemSelectedBackgroundPointerOverThemeBrush"] = 0.7,
+		["ListBoxItemSelectedBackgroundPressedThemeBrush"] = 0.85, ["ListBoxItemBackgroundSelectedPressedThemeBrush"] = 0.85,
+	};
+
 	static readonly Dictionary<string, string> FontKeys = new(StringComparer.Ordinal) { ["Ui"] = "UiFont", ["Heading"] = "HeadFont", ["Mono"] = "MonoFont" };
 
 	static readonly Dictionary<string, string> CornerKeys = new(StringComparer.Ordinal) {
-		["CardCorner"] = "CardCorner", ["ButtonCorner"] = "ButtonCorner", ["CheckBoxCorner"] = "CheckBoxCorner", ["GuidedBoxCorner"] = "GuidedBoxCorner",
+		["CardCorner"] = "CardCorner", ["StepCorner"] = "StepCorner", ["ButtonCorner"] = "ButtonCorner", ["CheckBoxCorner"] = "CheckBoxCorner", ["GuidedBoxCorner"] = "GuidedBoxCorner",
 	};
 
 	static readonly Dictionary<string, string> AccentKeys = new(StringComparer.Ordinal) {
@@ -223,7 +253,7 @@ public static class Theme
 	}
 
 	// at start: the theme picked last time (gone or broken = the built-in one). It runs before the window is made, so nothing a
-	// theme does may escape here - one that did left the program with no window, every start
+	// theme does may escape here - one that did would leave the program with no window, every start
 	public static void ApplySaved()
 	{
 		try {
@@ -294,15 +324,20 @@ public static class Theme
 	static Color ColorOr(JsonObject? a_colors, string a_key, Color a_else) => ColorOf(Value(a_colors?[a_key])) ?? a_else;
 
 	// what a theme looks like, for its card in the gallery; a key it leaves out shows the default's value, as applying it would
-	public static Look LookOf(string a_name, string? a_file)
+	public static Look LookOf(string a_name, string? a_file) => LookOf(a_name, a_file, DefaultLook());
+
+	// the default theme's own file, parsed: a gallery parses it once for all its cards (only read from then on)
+	public static JsonObject DefaultLook() => JsonNode.Parse(ShippedText(Default), documentOptions: JsonRead.Plain) as JsonObject ?? [];
+
+	public static Look LookOf(string a_name, string? a_file, JsonObject a_default)
 	{
-		var basis = JsonNode.Parse(ShippedText(Default), documentOptions: JsonRead.Plain) as JsonObject ?? [];
+		var basis = a_default;
 		JsonObject? own = null;
 		string? problem = null;
 		try {
 			own = a_file != null ? JsonNode.Parse(Files.ReadSharedText(a_file), documentOptions: JsonRead.Plain) as JsonObject : a_name == Default ? basis : BuiltIn(a_name);
 		} catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or InvalidDataException) {
-			problem = "does not read: " + e.Message;
+			problem = WindowWords.Format("does not read: {0}", WindowWords.Reason(e.Message));
 		}
 		Color Pick(string a_key)
 		{
@@ -378,13 +413,13 @@ public static class Theme
 		if (Value(a_t["icon"]) is not { Length: > 0 } icon) {
 			return default;
 		}
-		// only a file beside the theme: a full path, a share or ".." would read (or reach) outside its folder
-		var dir = Path.GetFullPath(a_dir).TrimEnd('\\') + "\\";
-		var path = Path.GetFullPath(Path.Combine(dir, icon));
-		if (Path.IsPathRooted(icon) || !path.StartsWith(dir, StringComparison.OrdinalIgnoreCase)) {
-			return new(null, $"icon: \"{icon}\" must be a file beside the theme");
-		}
 		try {
+			// only a file beside the theme: a full path, a share or ".." would read (or reach) outside its folder
+			var dir = Path.GetFullPath(a_dir).TrimEnd('\\') + "\\";
+			var path = Path.GetFullPath(Path.Combine(dir, icon));
+			if (Path.IsPathRooted(icon) || !path.StartsWith(dir, StringComparison.OrdinalIgnoreCase)) {
+				return new(null, $"icon: \"{icon}\" must be a file beside the theme");
+			}
 			return new(IconFrom(path), null);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or NotSupportedException or ArgumentException or
 		                            InvalidOperationException or System.Runtime.InteropServices.ExternalException) {
@@ -448,6 +483,19 @@ public static class Theme
 		var read = a_name == Default ? null : await Task.Run(() => ReadTheme(a_name));
 		// the card picked last wins: an earlier pick whose file read slower never takes its place
 		return mine == s_asked ? Apply(a_name, read, true) : null;
+	}
+
+	// A theme file changed while its look is in use: read again and applied, with what did not read. Null: the look in use is no file's,
+	// or a pick took this one's place. The choice kept for the next start stays, also when the file does not read this moment
+	public static async Task<List<string>?> AgainAsync()
+	{
+		var name = Current;
+		if (name == Default || BuiltIns.Contains(name)) {
+			return null;
+		}
+		var mine = ++s_asked;
+		var read = await Task.Run(() => ReadTheme(name));
+		return mine == s_asked ? Apply(name, read, false) : null;
 	}
 
 	// every look applied, by any route (a pick, Windows' high contrast followed)
@@ -536,6 +584,17 @@ public static class Theme
 				res[key] = b;
 			}
 		}
+		// a selected list row in this theme's colors (App.xaml's brushes are fixed once drawn and would keep the default look's)
+		if (res["AccentDimColor"] is Color dim && res["TextColor"] is Color ink) {
+			foreach (var (k, part) in SelectedRow) {
+				var b = new SolidColorBrush(dim) { Opacity = part };
+				b.Freeze();
+				res[k] = b;
+			}
+			var words = new SolidColorBrush(ink);
+			words.Freeze();
+			res["ListBoxItemSelectedForegroundThemeBrush"] = words;
+		}
 		if (((a_t["gradients"] as JsonObject)?["PrimaryAndProgress"] as JsonObject)?["stops"] is JsonArray stops && stops.Count >= 2) {
 			var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
 			foreach (var s in stops.OfType<JsonObject>()) {
@@ -559,7 +618,7 @@ public static class Theme
 			foreach (var (name, key) in FontKeys) {
 				if (Value(fonts[name]) is { Length: > 0 } f) {
 					if (PlainFont(f)) {
-						res[key] = new FontFamily(f);
+						res[key] = App.Family(f, Wine.Here);
 					} else {
 						a_problems.Add($"fonts.{name}: \"{f}\" must be a font's name (Segoe UI), not a file, a folder or an address");
 					}
@@ -572,7 +631,7 @@ public static class Theme
 					if (d is >= 6 and <= 72) {
 						res["Size" + name] = d;
 					} else {
-						a_problems.Add($"sizes.{name}: {d} is outside 6 - 72");
+						a_problems.Add($"sizes.{name}: {d} is outside the range 6 - 72");
 					}
 				}
 			}
@@ -587,8 +646,12 @@ public static class Theme
 				} else if (name == "ProgressBarHeight" && d is >= 2 and <= 30) {
 					res["ProgressBarHeight"] = d;
 				} else if (CornerKeys.ContainsKey(name) || name == "ProgressBarHeight") {
-					a_problems.Add($"shape.{name}: {d} is out of range");
+					a_problems.Add($"shape.{name}: {d} is outside the range it can have");
 				}
+			}
+			// (a theme that names no roundness for the steps: never rounder than its cards)
+			if (shape["StepCorner"] == null && res["CardCorner"] is CornerRadius card && res["StepCorner"] is CornerRadius step) {
+				res["StepCorner"] = new CornerRadius(Math.Min(card.TopLeft, step.TopLeft));
 			}
 		}
 		if (a_t["highContrastPairs"] is JsonValue hc && hc.TryGetValue<bool>(out var pairs) && pairs) {
@@ -597,8 +660,7 @@ public static class Theme
 			var ht = new SolidColorBrush(SystemColors.HighlightTextColor);
 			hb.Freeze();
 			ht.Freeze();
-			foreach (var k in new[] { "ListBoxItemSelectedBackgroundThemeBrush", "ListBoxItemSelectedBackgroundPointerOverThemeBrush", "ListBoxItemSelectedBackgroundPressedThemeBrush",
-				         "ListBoxItemBackgroundSelectedPressedThemeBrush" }) {
+			foreach (var k in SelectedRow.Keys) {
 				res[k] = hb;
 			}
 			res["ListBoxItemSelectedForegroundThemeBrush"] = ht;
@@ -630,20 +692,22 @@ public static class Theme
 	// 4,000 pixels a side stays 64 MB in memory for as long as its theme is in use. The file is let go once it is read
 	public static BitmapSource IconFrom(string a_path)
 	{
+		// (read whole first: Wine's picture reader keeps the file open for as long as it likes)
+		var bytes = File.ReadAllBytes(a_path);
 		int wide, high;
-		using (var file = File.OpenRead(a_path)) {
+		using (var file = new MemoryStream(bytes, false)) {
 			var first = BitmapDecoder.Create(file, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
 			(wide, high) = (first.PixelWidth, first.PixelHeight);
 		}
 		if (Math.Max(wide, high) <= IconMost) {
-			var whole = BitmapFrame.Create(new Uri(a_path), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+			var whole = BitmapFrame.Create(new MemoryStream(bytes, false), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
 			whole.Freeze();
 			return whole;
 		}
 		var small = new BitmapImage();
 		small.BeginInit();
 		small.CacheOption = BitmapCacheOption.OnLoad;
-		small.UriSource = new Uri(a_path);
+		small.StreamSource = new MemoryStream(bytes, false);
 		if (wide >= high) {
 			small.DecodePixelWidth = IconMost;
 		} else {

@@ -57,10 +57,11 @@ public static class Reports
 			["usesOldOutput"] = new JsonArray([.. a_p.UsesOld.Select(u => (JsonNode?)new JsonObject {
 				["key"] = u.Step, ["name"] = u.Name, ["output"] = u.Mod, ["usable"] = u.Usable, ["made"] = u.Made is { } made ? Iso(made) : null,
 				["changesSince"] = u.ChangedSince?.Count, ["builtAgainBefore"] = List(u.BuiltAgainBefore), ["builtOnIt"] = List(u.BuiltOnIt), ["missingMaster"] = u.MissingMaster,
-				["masterOffInRun"] = u.OffInRun,
+				["masterOffInRun"] = u.OffInRun, ["damaged"] = u.Damaged,
 			})]),
 			["offForTheRun"] = new JsonArray([.. a_p.OffForTheRun.Select(m => (JsonNode?)new JsonObject { ["mod"] = m.Mod, ["why"] = m.Why })]),
 			["replacedForGood"] = List(a_p.ReplacedForGood),
+			["leftOffWithThem"] = new JsonArray([.. a_p.LeftOffWithThem.Select(m => (JsonNode?)new JsonObject { ["mod"] = m.Mod, ["why"] = m.Why })]),
 			["startsTheGame"] = List(a_p.StartsTheGame),
 			["closesMo2"] = a_p.ClosesMo2,
 			["leftOutForNewGame"] = List(a_p.LeftOutForNewGame),
@@ -96,16 +97,6 @@ public static class Reports
 		return o;
 	}
 
-	public static JsonObject Updates(Setup a_setup, IReadOnlyList<ToolUpdates.Result> a_rows)
-	{
-		var o = Head("updates", a_setup.Name);
-		o["anyNewer"] = a_rows.Any(r => r.Newer);
-		o["tools"] = new JsonArray([.. a_rows.Select(r => (JsonNode?)new JsonObject {
-			["step"] = r.Step, ["tool"] = r.Tool, ["yours"] = r.Yours, ["newest"] = r.Newest, ["newer"] = r.Newer, ["page"] = r.Page, ["problem"] = r.Problem,
-		})]);
-		return o;
-	}
-
 	// a_looked: how many new changes a look just noted (null = no look was asked for, or none could be made while a run goes)
 	public static JsonObject Changes(Setup a_setup, DateTime? a_since, int? a_looked, IEnumerable<Mo2Changes.Change> a_newestFirst)
 	{
@@ -133,7 +124,7 @@ public static class Reports
 	public static JsonObject Catalog()
 	{
 		var o = Head("catalog");
-		o["entries"] = new JsonArray([.. RunnerErrors.All.OrderBy(e => e.Code, StringComparer.Ordinal).Select(e => (JsonNode?)new JsonObject { ["code"] = e.Code, ["means"] = e.What, ["todo"] = e.Todo })]);
+		o["entries"] = new JsonArray([.. RunnerErrors.Listed.Select(e => (JsonNode?)new JsonObject { ["code"] = e.Code, ["means"] = e.What, ["todo"] = e.Todo })]);
 		return o;
 	}
 

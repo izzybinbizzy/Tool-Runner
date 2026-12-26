@@ -15,12 +15,6 @@ public sealed class RunContext
 	public GameWords? GameWords { get; set; }
 	// the settings files the small, muted game window changed for this step
 	public List<string> QuietFiles { get; } = [];
-	// DirAccess: the files of the ticked mods' Root folders put into the game folder for this step, and the game folder as it
-	// stood before (null: nothing put in)
-	public List<string> DirAccessFiles { get; } = [];
-	public SortedSet<string>? DirAccessBefore { get; set; }
-	// marks the record's time while the step's Root files are out (DirAccess.Beat)
-	public Timer? DirAccessBeat { get; set; }
 	public required Journal Journal { get; init; }
 	public required CancellationToken Cancel { get; init; }
 	public required string BackupFolder { get; init; }
@@ -88,9 +82,9 @@ public sealed class RunContext
 	public string? CleanSaveName { get; set; }
 
 	// when this run last started its game: a crash log is that start's only if written after it (an earlier start's crash, retried
-	// since, is never named as the cause of a later close). Set where a game start begins - and with it the texts of the
-	// boxes the watch answered during an earlier start are dropped: left there, each one cost the next start's load a wait
-	// for a box that was long gone. What the watch answers from here on is this start's
+	// since, is never named as the cause of a later close). Set where a game start begins - and with it the texts of the boxes the
+	// watch answered during an earlier start are dropped: left there, each one costs the next start's load a wait for a box that is
+	// long gone. What the watch answers from here on is this start's
 	public DateTime? GameLaunched
 	{
 		get;
@@ -99,10 +93,12 @@ public sealed class RunContext
 			lock (_fromWatch) {
 				_boxesAnswered.Clear();
 			}
+			// (on record too: after a crash, what the game rewrote of the player's in overwrite is told from what a tool made)
+			Journal.GameStarted = value;
+			Journal.TrySave();
 		}
 	}
 	public Dictionary<string, string> CleanSaveExtraOff { get; set; } = [];
-	public string Mo2Dir => Path.GetDirectoryName(Mo2.Exe)!;
 
 	// the step in hand starts the game with a mod set to list the game's files anew (Crdw.Apply): when it finishes, that list is current
 	public bool FreshList { get; set; }
@@ -138,22 +134,40 @@ public sealed class RunContext
 
 	public void SetAfter(params string[] a_mods) => PendingEnable.AddRange(a_mods);
 
+	// The mods the step's output takes the place of for good. They go on record as kept off only with that output, once the step is
+	// done: on record before it, a fault after the tool's work (its settings file held, the tool that would not close) would take
+	// the new output out again and leave the old rival off too
+	public List<string> PendingRetire { get; } = [];
+
 	// The step's output mod that the step in hand finished WITHOUT building into it (a tool's output left in its own folder, a
 	// shader cache that was current): never on record as this run's, and left as the profile had it - recorded as built, the
-	// put-back switched it on and an undo took the player's older output for the run's
+	// put-back would switch it on and an undo take the player's older output for the run's
 	public HashSet<string> NotBuiltInto { get; } = new(StringComparer.OrdinalIgnoreCase);
 
 	// one output of a step that makes several is complete: on record as built at once, so it stays - and is switched on at the
-	// put-back - even when a later part of the same step fails or is stopped (a step's failure used to lose its finished part)
-	public void Finished(string a_mod)
+	// put-back - even when a later part of the same step fails or is stopped (a_with: what else goes on record with it, in the same
+	// write)
+	public void Finished(string a_mod, Action? a_with = null)
 	{
-		// "built" and "its old output stays in the backup" go on record in ONE write (MarkReplaced saves): in two, a crash
-		// between them left a finished output that no record called this run's - never switched on, its old one never back
-		if (!Journal.Built.Contains(a_mod, StringComparer.OrdinalIgnoreCase)) {
-			Journal.Built.Add(a_mod);
-		}
-		Steps.StepKit.MarkReplaced(this, a_mod);
+		// "built" and "its old output stays in the backup" go on record in ONE write: in two, a crash between them left a
+		// finished output that no record called this run's - never switched on, its old one never back
+		Journal.SaveWith(() => {
+			if (!Journal.Built.Contains(a_mod, StringComparer.OrdinalIgnoreCase)) {
+				Journal.Built.Add(a_mod);
+			}
+			Replaced(a_mod);
+			a_with?.Invoke();
+		});
 		SetAfter(a_mod);
+	}
+
+	// a mod's new output is complete: its parked old output stays in the backup and is never put back (written by the caller,
+	// with whatever else goes on record with it)
+	public void Replaced(string a_mod)
+	{
+		foreach (var p in Journal.Parked.Where(p => p.Mod == a_mod && !p.PutBack)) {
+			p.Replaced = true;
+		}
 	}
 
 	// a step's own wait (a tool settling, a pause between two tries): a Stop ends it at once - never Thread.Sleep in a step
@@ -163,13 +177,16 @@ public sealed class RunContext
 	// "WAITING FOR YOU" text always at once. Only the run's own thread calls it.
 	public void Activity(string a_step, string a_text, double? a_progress = null)
 	{
+		// (a share of the work: a step's own reckoning never shows more than all of it)
+		a_progress = a_progress is { } p && double.IsFinite(p) ? Math.Clamp(p, 0, 1) : null;
 		var s = Journal.Step(a_step);
 		if (s != null && (s.Activity != a_text || s.Progress != a_progress)) {
 			s.Activity = a_text;
 			s.Progress = a_progress;
 			if (DateTime.UtcNow - _lastActivitySave > TimeSpan.FromSeconds(1) || a_text.StartsWith("WAITING", StringComparison.Ordinal)) {
 				_lastActivitySave = DateTime.UtcNow;
-				Journal.Save();
+				// (only what the window shows: a record the disk will not take this moment never fails the step that says it)
+				Journal.TrySave();
 			}
 		}
 	}
@@ -178,6 +195,10 @@ public sealed class RunContext
 
 	public void Note(string a_text)
 	{
+		// (the same words again say nothing new, and push other notes out of the summary)
+		if (Journal.Notes.LastOrDefault() == a_text) {
+			return;
+		}
 		Journal.Notes.Add(a_text);
 		Journal.Save();
 	}
@@ -193,7 +214,7 @@ public interface IGuide
 public sealed class NoGuide : IGuide
 {
 	public void Ask(string a_step, string a_text, CancellationToken a_ct) =>
-		throw new StepFailedException("this step needs your hands in the game and nobody can answer here: " + a_text);
+		throw new StepFailedException("this step needs a player in the game and nobody can answer here: " + a_text);
 }
 
 // the guide over the run's command file: the journal says what is asked, the window writes "continue"
@@ -204,7 +225,7 @@ public sealed class FileGuide(Journal a_journal, Func<bool> a_continued, Action 
 		a_clear();
 		var s = a_journal.Step(a_step);
 		if (s != null) {
-			s.Activity = "WAITING FOR YOU: " + a_text;
+			s.Activity = Runner.WaitingPrefix + a_text;
 			a_journal.Save();
 		}
 		while (!a_continued()) {
@@ -231,12 +252,12 @@ public sealed class StepSettings(JsonObject a_o)
 	// (the sign is read before the number is made whole: -0.5 would be 0, and as minutes taken for one)
 	public int Int(string a_key, int a_default) =>
 		Setup.Num(Raw, a_key) is { } d && d >= 0 && Setup.Int(Raw, a_key) is { } n ? (a_key.EndsWith("_min", StringComparison.Ordinal) ? Math.Max(1, n) : n) : a_default;
-	// (nor is one past what a whole number holds: as minutes it was more time than there is, and the step ended on that)
+	// (nor is one past what a whole number holds: as minutes it is more time than there is)
 	public double Num(string a_key, double a_default) => Setup.Num(Raw, a_key) is { } d && d >= 0 && d <= int.MaxValue ? d : a_default;
 	public bool Bool(string a_key, bool a_default) => Setup.Bool(Raw, a_key) ?? a_default;
 	public List<string> List(string a_key) => Setup.List(Raw, a_key);
 	public string? OutputMod => Str("output_mod") ?? Str("then_move_to_mod");
-	// (a setup written by hand may say 0 or less: a step then failed at once on "its -5 minute limit")
+	// (a setup written by hand may say 0 or less)
 	public TimeSpan Deadline(int a_defaultMin) => TimeSpan.FromMinutes(Math.Max(1, Int("deadline_min", a_defaultMin)));
 }
 
@@ -255,6 +276,7 @@ public sealed class Toggle : IDisposable
 		_label = a_label;
 		// a Stop already asked for: nothing is switched and nothing started
 		a_ct.ThrowIfCancellationRequested();
+		a_ctx.Profile.Mend(a_ctx.Log);
 		var st = a_ctx.Profile.States();
 		// (each list gone through once, whatever the caller handed in: one that is worked out as it is read was worked out
 		// three times)
@@ -269,7 +291,7 @@ public sealed class Toggle : IDisposable
 		_oursBefore = a_ctx.Profile.OursNow();
 		if (en.Count > 0 || dis.Count > 0) {
 			// A profile that already stands as the step needs it has nothing switched: nothing is said, and nothing counts as
-			// changed (a real run's log read "mods for TexGen:" with nothing under it, and counted a change that was none)
+			// changed
 			var now = Profile.StatesOf(_snap);
 			bool Stands(string a_mod, char a_as) => now.TryGetValue(a_mod, out var flag) && flag == a_as;
 			if (en.Any(m => Stands(m, '-')) || dis.Any(m => Stands(m, '+'))) {
@@ -280,10 +302,27 @@ public sealed class Toggle : IDisposable
 				switched = a_ctx.Profile.SetMods(en, dis, a_ctx.Log);
 				a_ctx.Profile.ActivatePlugins(en, a_ctx.Setup.PlaceAfter);
 			} catch {
-				// half switched: the order files back byte for byte at once, as the put-back promises
-				a_ctx.Profile.Restore(_snap);
-				a_ctx.Profile.OursBack(_oursBefore);
+				// half switched: the order files back at once, as the put-back promises - with what the player changed in Mod
+				// Organizer meanwhile kept over them, as every put-back of a step keeps it
+				PutBackAfterFailure();
 				throw;
+			}
+			// Under a Mod Organizer held open the switch is read in at once and looked at in the file after: a change the player made
+			// in Mod Organizer that very moment is written by Mod Organizer over the run's write, and the step would run without its
+			// mods. Switched again once; still undone, the step stops and says so
+			if (a_ctx.Control.HeldOpen && switched.Count > 0) {
+				a_ctx.Control.ReadBackInIfHeld(a_ct, true);
+				var undone = Undone(a_ctx, en, dis);
+				if (undone.Count > 0) {
+					a_ctx.Log.Warn($"Mod Organizer wrote its list over the switch for {a_label} ({string.Join(", ", undone)}) - switched again");
+					a_ctx.Profile.SetMods(en, dis, a_ctx.Log);
+					a_ctx.Control.ReadBackInIfHeld(a_ct, true);
+					if (Undone(a_ctx, en, dis) is { Count: > 0 } still) {
+						// (Mod Organizer's list may hold another change of the player's beside the undone switch: kept, never undone)
+						PutBackAfterFailure();
+						throw new StepFailedException($"Mod Organizer kept writing the mod list it held over the switch for {a_label} ({string.Join(", ", still)}) - leave Mod Organizer alone during the run, or switch off \"Keep MO2 open during a run\" in Settings > Run");
+					}
+				}
 			}
 			// With these mods switched the game finds other files than its last list names: a game start of this step makes
 			// the list anew (Crdw.Apply). Taken back in Dispose when no list was made while they were switched.
@@ -297,6 +336,26 @@ public sealed class Toggle : IDisposable
 	readonly Dictionary<string, char>? _oursBefore;
 	readonly bool _switched;
 
+	// The switch failed before the step had it: the same put-back as the step's end (what the player changed is kept first, the
+	// files go back, it is laid over them). A put-back that fails here leaves the profile to the run's own put-back at its end,
+	// which still holds every file as before the run; the step's own failure is the one reported
+	void PutBackAfterFailure()
+	{
+		try {
+			Dispose();
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or Mo2BusyException or Mo2OpenException or StepFailedException) {
+			_ctx.Log.Error($"the mods could not be put back after {_label} failed ({e.Message}) - the run's put-back takes them back");
+		}
+	}
+
+	// the mods of a switch that do not stand in the profile's file as switched (each with how it stands)
+	static List<string> Undone(RunContext a_ctx, List<string> a_on, List<string> a_off)
+	{
+		var now = a_ctx.Profile.States();
+		return [.. a_on.Where(m => !(now.TryGetValue(m, out var f) && f == '+')).Select(m => m + " off"),
+			.. a_off.Where(m => now.TryGetValue(m, out var f) && f == '+').Select(m => m + " on")];
+	}
+
 	public void Dispose()
 	{
 		try {
@@ -305,6 +364,7 @@ public sealed class Toggle : IDisposable
 			_ctx.Log.Error($"could not close Mod Organizer to put the mods back after {_label}: {e.Message}");
 			throw;
 		}
+		_ctx.Profile.Mend(_ctx.Log, _snap);
 		// what the player changed in Mod Organizer while the step's switches were on: read before the order
 		// files go back, laid back over them after, and still counted as the player's (the expectation goes back to before the
 		// step), so the run's final put-back sees and keeps it too
@@ -314,7 +374,7 @@ public sealed class Toggle : IDisposable
 			_ctx.Profile.Restore(_snap);
 		} catch (Mo2OpenException) {
 			// a Mod Organizer the step started a moment ago was not there for the close above and is there now (a Stop seen right
-			// after the start left the step FAILED on "Mod Organizer is open"): closed, then once more
+			// after the start): closed, then once more
 			_ctx.Log.Detail("Mod Organizer came up while the mods were being put back - closing it, then putting them back");
 			_ctx.Control.Close();
 			// looked at again: nothing was put back yet (the refusal comes before the first file is written), and the Mod
@@ -338,7 +398,7 @@ public sealed class Toggle : IDisposable
 		}
 		if (theirs.Count > 0) {
 			var expected = _ctx.Profile.OursNow();
-			_ctx.Log.Detail($"kept what you changed in Mod Organizer during {_label}: " + string.Join(", ", theirs.Select(p => (p.Value == '+' ? "on " : "off ") + p.Key)));
+			_ctx.Log.Detail($"kept what was changed in Mod Organizer during {_label}: " + string.Join(", ", theirs.Select(p => (p.Value == '+' ? "on " : "off ") + p.Key)));
 			_ctx.MarksLeft.Clear();
 			Runner.ReapplyTheirs(_ctx, theirs, marks);
 			_ctx.Profile.OursBack(expected);
@@ -347,14 +407,21 @@ public sealed class Toggle : IDisposable
 				Runner.LetGoOfTheirs(_ctx);
 			}
 		}
+		// under a Mod Organizer held open the files just put back are read in at once, so its lists hold them before anything else
+		// is switched there (a read-back that fails is said; the next one, before any tool starts, stops the run on it)
+		try {
+			_ctx.Control.ReadBackInIfHeld(CancellationToken.None, true);
+		} catch (StepFailedException e) {
+			_ctx.Log.Warn($"the mods put back after {_label} were not read in by Mod Organizer yet: {e.Message}");
+		}
 		// What the player switched in Mod Organizer changes the files the game finds, whatever was counted or taken back
 		// above for the step's own switches. Each such switch counts once, when it is first met here: by what the run has
 		// counted so far - never by this step's own snapshot, which already holds a switch made before the step began.
 		if (_ctx.CountTheirs(theirs)) {
 			if (_ctx.FreshList) {
-				// The game made its list during this step, and when the player switched cannot be told from here: counted
-				// when the step ends, after the finished step has called that list current (Crdw.StepEnded) - counted
-				// now, it was wiped by that very reset
+				// The game made its list during this step, and when the player switched cannot be told from here: counted when the
+				// step ends, after the finished step has called that list current (Crdw.StepEnded) - counted now, that very reset
+				// would wipe it
 				_ctx.SwitchedBack = true;
 			} else {
 				++_ctx.Journal.FilesChanged;
@@ -363,15 +430,40 @@ public sealed class Toggle : IDisposable
 	}
 }
 
-// A stopwatch of the time the PC was awake. A plain stopwatch goes on counting through a closed lid or the player's own
-// Sleep: a tool twenty minutes into its work then woke to a limit that had "run out" overnight
+// A stopwatch of the time the PC was awake. A plain stopwatch goes on counting through a closed lid or the player's own Sleep: a
+// tool twenty minutes into its work would wake to a limit that has "run out" overnight
 public sealed class AwakeClock
 {
-	readonly ulong _start = Native.AwakeTicks();
+	long _start = Now;
+	// what it had counted when it was stopped (null: it runs)
+	TimeSpan? _stopped;
 
-	public static AwakeClock StartNew() => new();
+	// the offline tests put the PC to sleep: how long it has been awake
+	public static Func<ulong>? AwakeProbe { get; set; }
 
-	public TimeSpan Elapsed => TimeSpan.FromTicks((long)(Native.AwakeTicks() - _start));
+	static long Now => (long)(AwakeProbe?.Invoke() ?? Native.AwakeTicks());
+
+	public static AwakeClock Begin() => new();
+
+	static readonly (DateTime At, AwakeClock Since) s_began = (DateTime.UtcNow, new());
+
+	// A time that stands still while the PC sleeps, and never goes back with its clock: for what is told how long ago something was
+	public static DateTime Time => s_began.At + s_began.Since.Elapsed;
+
+	public TimeSpan Elapsed => _stopped ?? TimeSpan.FromTicks(Now - _start);
+
+	public bool IsRunning => _stopped == null;
+
+	public void Restart() => (_start, _stopped) = (Now, null);
+
+	public void Stop() => _stopped ??= Elapsed;
+
+	public void Start()
+	{
+		if (_stopped is { } had) {
+			(_start, _stopped) = (Now - had.Ticks, null);
+		}
+	}
 }
 
 // waiting on a tool: its own "done" signal (poll), a deadline, and its whole process tree's CPU - a tool that uses no CPU for
@@ -385,8 +477,7 @@ public static class Waits
 	}
 
 	// the one wait of the engine's steps: it ends the moment a Stop is asked, and says so by throwing as every other look at Stop
-	// does (a Stop pressed during a wait that could not see it did nothing until that wait was over). The offline test
-	// NoStepWaitIsBlindToStop holds the steps to it.
+	// does. The offline test NoStepWaitIsBlindToStop holds the steps to it.
 	public static void Pause(TimeSpan a_for, CancellationToken a_ct)
 	{
 		if (a_for > TimeSpan.Zero) {
@@ -408,7 +499,7 @@ public static class Waits
 
 	// a_progress: for a tool driven through its window - what its window says; a change counts as work, and so does CPU its CHILD
 	// processes use (a long patcher shows nothing new for minutes), never the window process's own (a
-	// window drawing itself uses CPU while the tool does nothing - Synthesis sat 4 min on its main screen)
+	// window drawing itself uses CPU while the tool does nothing). Large files read or written are work whoever of them does it
 	// a_clock: the step's own clock, when an earlier wait of the step counts against the same limit
 	public static void Tool(RunContext a_ctx, string a_step, Process a_proc, TimeSpan a_deadline, Func<Poll> a_poll,
 		Func<bool>? a_onIdle = null, TimeSpan? a_every = null, Func<string>? a_progress = null, AwakeClock? a_clock = null)
@@ -417,11 +508,10 @@ public static class Waits
 		var every = a_every ?? TimeSpan.FromSeconds(2);
 		// time the PC was awake: a closed lid or the player's own Sleep in the middle of a long tool is not time the tool had,
 		// and on waking neither its limit nor the idle rule may have run out
-		var sw = a_clock ?? AwakeClock.StartNew();
+		var sw = a_clock ?? AwakeClock.Begin();
 		TimeSpan? goneAt = null;
 		var idleLimit = IdleForTests ?? TimeSpan.FromMinutes(Math.Max(1, a_ctx.Setup.IdleMinutes));
-		var lastCpu = TimeSpan.Zero;
-		IReadOnlyDictionary<int, TimeSpan> lastChildren = new Dictionary<int, TimeSpan>();
+		IReadOnlyDictionary<int, Procs.Used> lastUsed = new Dictionary<int, Procs.Used>();
 		var lastBusy = sw.Elapsed;
 		var lastSample = TimeSpan.FromSeconds(-10);
 		// a window's whole text is read at most every ProgressEvery: each read makes the tool walk its own window for UI Automation
@@ -445,8 +535,8 @@ public static class Waits
 					alive = false;
 				}
 				if (!alive) {
-					// closed (or crashed) and still not done by the step's own signs: a short while more, then said - it used to
-					// be waited for until the tool's whole limit
+					// closed (or crashed) and still not done by the step's own signs: a short while more, then said - not the
+					// tool's whole limit
 					goneAt ??= sw.Elapsed;
 					if (sw.Elapsed - goneAt > GoneGrace) {
 						throw new StepFailedException($"{StepCatalog.Name(a_step)} closed before it finished");
@@ -462,23 +552,16 @@ public static class Waits
 					} else if (a_progress != null) {
 						seen = lastSeen;
 					}
-					if (!string.IsNullOrEmpty(seen)) {
-						if (seen != lastSeen) {
-							lastSeen = seen;
-							lastBusy = sw.Elapsed;
-						}
-						var children = Procs.ChildCpu(a_proc.Id);
-						if (Procs.CpuGain(lastChildren, children) > TimeSpan.FromMilliseconds(300)) {
-							lastBusy = sw.Elapsed;
-						}
-						lastChildren = children;
-					} else {
-						var cpu = Procs.TreeCpu(a_proc.Id);
-						if (cpu - lastCpu > TimeSpan.FromMilliseconds(300)) {
-							lastBusy = sw.Elapsed;
-						}
-						lastCpu = cpu;
+					var windowed = !string.IsNullOrEmpty(seen);
+					if (windowed && seen != lastSeen) {
+						lastSeen = seen;
+						lastBusy = sw.Elapsed;
 					}
+					var used = Procs.TreeUsed(a_proc.Id);
+					if (Procs.Worked(lastUsed, used, windowed ? a_proc.Id : 0)) {
+						lastBusy = sw.Elapsed;
+					}
+					lastUsed = used;
 					if (sw.Elapsed - lastBusy > idleLimit) {
 						if (a_onIdle?.Invoke() == true) {
 							lastBusy = sw.Elapsed;

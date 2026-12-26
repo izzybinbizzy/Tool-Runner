@@ -7,7 +7,7 @@ namespace ToolRunner;
 
 // What Mod Organizer changed: every profile's left pane (modlist.txt) and the mods folder are kept as a look in the runner's data
 // folder, and the next look is compared with it - mods added to or removed from MO2, and per profile a mod added, removed,
-// ticked, unticked or moved (within its section or to another). Separators and MO2's own "*" lines (the base game, Creation
+// ticked, unticked or moved (within its section or to another), and a mod installed over with another download. Separators and MO2's own "*" lines (the base game, Creation
 // Club) are not mods. The same change in several profiles is one row naming them. A run looks before it starts (what changed
 // outside the runner) and after it ends (what the run changed); the window looks when its view opens.
 public static class Mo2Changes
@@ -23,7 +23,47 @@ public static class Mo2Changes
 		public DateTime Since { get; set; }
 		public SortedSet<string> Mods { get; } = new(StringComparer.OrdinalIgnoreCase);
 		public Dictionary<string, List<PaneMod>> Profiles { get; } = new(StringComparer.OrdinalIgnoreCase);
+		// the download each mod was installed from ("" = Mod Organizer names none), and its folder's time as that was read
+		public Dictionary<string, (long Stamp, string Download)> Installed { get; } = new(StringComparer.OrdinalIgnoreCase);
 	}
+
+	// The download a mod was installed from, as Mod Organizer wrote it into the mod's meta.ini. Every install writes it there, also one
+	// over a mod that is there (Replace, Merge: its installationmanager.cpp). The version beside it is no sign of an update: Mod Organizer
+	// writes that anew in its own spelling, and a player may set it by hand
+	static string DownloadOf(string a_modDir)
+	{
+		try {
+			var line = Files.ReadSharedText(Path.Combine(a_modDir, "meta.ini")).Split('\n').Select(l => l.Trim())
+				.FirstOrDefault(l => l.StartsWith("installationFile=", StringComparison.OrdinalIgnoreCase));
+			// (with its folder or without one: the same download)
+			return line == null ? "" : line["installationFile=".Length..].Trim().Trim('"').Replace(@"\\", "/", StringComparison.Ordinal).Split('/')[^1];
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return "";
+		}
+	}
+
+	// Every mod's download. A folder whose time has not changed since a_last is as it was then, and its file is not read again: thousands
+	// of them at every look would take a slow disk minutes
+	static void ReadInstalled(Look a_look, string a_modsDir, Look? a_last)
+	{
+		foreach (var d in new DirectoryInfo(a_modsDir).EnumerateDirectories().Where(d => !IsSeparator(d.Name))) {
+			var stamp = d.LastWriteTimeUtc.Ticks;
+			(long Stamp, string Download) had = (0, "");
+			if (a_last?.Installed.TryGetValue(d.Name, out had) == true && had.Stamp == stamp) {
+				a_look.Installed[d.Name] = had;
+				continue;
+			}
+			var download = DownloadOf(d.FullName);
+			// (none where there was one: Mod Organizer is in the middle of replacing it, or its file is held. What was known stays,
+			// and it is read again at the next look: "none" in its place would hide the update after it)
+			a_look.Installed[d.Name] = download == "" && had.Download != "" ? (0, had.Download) : (stamp, download);
+		}
+	}
+
+	// the mods installed over with another download since a_old (one that no look knew the download of says nothing)
+	static List<(string Mod, string What)> Updated(Look a_old, Look a_new) =>
+		[.. a_new.Installed.Where(m => m.Value.Download != "" && a_old.Installed.TryGetValue(m.Key, out var was) && was.Download != "" && !Names.Equals(was.Download, m.Value.Download))
+			.OrderBy(m => m.Key, Names).Select(m => (m.Key, Reasons.Of(Reasons.Updated, m.Value.Download)))];
 
 	public const string Outside = "outside the runner";
 	public const int KeepRows = 10_000;
@@ -39,9 +79,9 @@ public static class Mo2Changes
 		return Path.Combine(a_dataDir, "MO2 Changes", $"{name} {hash}");
 	}
 
-	static bool IsSeparator(string a_name) => a_name.EndsWith("_separator", StringComparison.OrdinalIgnoreCase);
+	public static bool IsSeparator(string a_name) => a_name.EndsWith("_separator", StringComparison.OrdinalIgnoreCase);
 
-	public static string Where(string a_section) => a_section == "" ? "no section" : a_section;
+	public static string Where(string a_section) => a_section == "" ? Reasons.NoSection : a_section;
 
 	// modlist.txt -> its mods top-down as MO2's left pane shows them (the file lists them bottom-up), each with the separator
 	// it sits under
@@ -49,22 +89,19 @@ public static class Mo2Changes
 	{
 		var pane = new List<PaneMod>();
 		var section = "";
-		foreach (var raw in a_lines.Reverse()) {
-			var line = raw.TrimEnd('\r');
-			if (line.Length < 2 || line[0] is not ('+' or '-')) {
-				continue;
-			}
-			var name = line[1..];
+		// (a name listed twice counts where the file names it first: Mod Organizer reads it so, and leaves the other out at its next write)
+		foreach (var (sign, name) in Profile.Mods(a_lines).DistinctBy(m => m.Name, Names).Where(m => m.Sign != '*').Reverse()) {
 			if (IsSeparator(name)) {
 				section = name[..^"_separator".Length];
 			} else {
-				pane.Add(new PaneMod(name, line[0] == '+', section));
+				pane.Add(new PaneMod(name, sign == '+', section));
 			}
 		}
 		return pane;
 	}
 
-	public static Look Take(Mo2Instance a_mo2, DateTime? a_now = null)
+	// a_last: the look before, for what need not be read again
+	public static Look Take(Mo2Instance a_mo2, DateTime? a_now = null, Look? a_last = null)
 	{
 		var look = new Look { Taken = a_now ?? DateTime.Now };
 		if (Directory.Exists(a_mo2.ModsDir)) {
@@ -74,6 +111,7 @@ public static class Mo2Changes
 					look.Mods.Add(n);
 				}
 			}
+			ReadInstalled(look, a_mo2.ModsDir, a_last);
 		}
 		foreach (var p in a_mo2.Profiles()) {
 			var file = Path.Combine(a_mo2.ProfileDir(p), "modlist.txt");
@@ -87,11 +125,18 @@ public static class Mo2Changes
 
 	// a mod list read while something rewrites it would report its missing mods as removed (and the next look as added): it
 	// counts only when two reads in a row agree and it is not empty (MO2 always writes its first line) - else no look at all
-	static byte[] ReadWhole(string a_file, string a_profile)
+	public static TimeSpan BetweenReads { get; set; } = TimeSpan.FromMilliseconds(60);
+
+	// the offline tests' writer, once the first read is made
+	public static Action? AfterFirstRead { get; set; }
+
+	public static byte[] ReadWhole(string a_file, string a_profile)
 	{
 		var last = Files.ReadShared(a_file);
+		AfterFirstRead?.Invoke();
 		for (var i = 0; i < 5; ++i) {
-			Thread.Sleep(i == 0 ? 0 : 200);
+			// (time between the first two reads as well: a list its writer is half way through reads the same twice at once)
+			Thread.Sleep(i == 0 ? BetweenReads : TimeSpan.FromMilliseconds(200));
 			var again = Files.ReadShared(a_file);
 			if (again.AsSpan().SequenceEqual(last) && again.Length > 0) {
 				return again;
@@ -104,7 +149,7 @@ public static class Mo2Changes
 	// one profile's pane before and now -> (mod, what changed)
 	public static List<(string Mod, string What)> Compare(IReadOnlyList<PaneMod> a_before, IReadOnlyList<PaneMod> a_now)
 	{
-		// a name MO2 lists twice counts once, where it first stands
+		// (a look kept by an older version can name a mod twice: once is enough)
 		static (List<PaneMod> List, Dictionary<string, PaneMod> ByName) Once(IReadOnlyList<PaneMod> a_pane)
 		{
 			var byName = new Dictionary<string, PaneMod>(Names);
@@ -114,13 +159,13 @@ public static class Mo2Changes
 		var (after, now) = Once(a_now);
 		var rows = new List<(string, string)>();
 		foreach (var m in after.Where(m => !was.ContainsKey(m.Name))) {
-			rows.Add((m.Name, $"added ({(m.On ? "ticked" : "unticked")}, under {Where(m.Section)})"));
+			rows.Add((m.Name, Reasons.Of(m.On ? Reasons.AddedOn : Reasons.AddedOff, Where(m.Section))));
 		}
 		foreach (var m in before.Where(m => !now.ContainsKey(m.Name))) {
-			rows.Add((m.Name, $"removed (was under {Where(m.Section)})"));
+			rows.Add((m.Name, Reasons.Of(Reasons.Removed, Where(m.Section))));
 		}
 		foreach (var m in after.Where(m => was.TryGetValue(m.Name, out var w) && w.On != m.On)) {
-			rows.Add((m.Name, m.On ? "ticked" : "unticked"));
+			rows.Add((m.Name, m.On ? Reasons.Ticked : Reasons.Unticked));
 		}
 		// a separator moved past mods changes their section, not their place among the other mods: only a mod whose place
 		// changed counts as moved
@@ -129,7 +174,7 @@ public static class Mo2Changes
 		var stayed = Stayed(kept, order);
 		foreach (var n in order.Where(n => !stayed.Contains(n))) {
 			var (from, to) = (was[n].Section, now[n].Section);
-			rows.Add((n, from == to ? $"moved within {Where(to)}" : $"moved from {Where(from)} to {Where(to)}"));
+			rows.Add((n, from == to ? Reasons.Of(Reasons.MovedWithin, Where(to)) : Reasons.Of(Reasons.MovedTo, Where(from), Where(to))));
 		}
 		return rows;
 	}
@@ -178,6 +223,9 @@ public static class Mo2Changes
 		rows.AddRange(a_old.Mods.Where(m => !a_new.Mods.Contains(m)).Select(m => new Change(when, a_who, m, "removed from Mod Organizer", [])));
 		rows.AddRange(a_new.Profiles.Keys.Where(p => !a_old.Profiles.ContainsKey(p)).Order(Names).Select(p => new Change(when, a_who, p, "profile added", [p])));
 		rows.AddRange(a_old.Profiles.Keys.Where(p => !a_new.Profiles.ContainsKey(p)).Order(Names).Select(p => new Change(when, a_who, p, "profile removed", [p])));
+		// (in the profiles that have it ticked: the others do not read it)
+		rows.AddRange(Updated(a_old, a_new).Select(u => new Change(when, a_who, u.Mod, u.What,
+			[.. a_new.Profiles.Where(p => p.Value.Any(m => m.On && Names.Equals(m.Name, u.Mod))).Select(p => p.Key).Order(Names)])));
 		// a mod spelt "PG Patch" in one profile and "PG patch" in another is one mod (one row, the first spelling)
 		var grouped = new Dictionary<(string Mod, string What), List<string>>(new ModAndWhat());
 		foreach (var (p, now) in a_new.Profiles.OrderBy(p => p.Key, Names)) {
@@ -206,7 +254,7 @@ public static class Mo2Changes
 		var nextFile = Path.Combine(dir, "next look.json");
 		Settle(dir, lookFile, nextFile);
 		var old = ReadLook(lookFile);
-		var now = Take(a_mo2);
+		var now = Take(a_mo2, null, old);
 		if (old != null) {
 			// a profile of the last look whose folder is there but whose mod list is not (MO2 replacing it) is not "removed"
 			if (old.Profiles.Keys.FirstOrDefault(p => !now.Profiles.ContainsKey(p) && Directory.Exists(a_mo2.ProfileDir(p))) is { } gone) {
@@ -257,7 +305,13 @@ public static class Mo2Changes
 		if (a_last == null || !a_last.Profiles.TryGetValue(a_profile, out var before) || !File.Exists(file)) {
 			return null;
 		}
-		return Compare(before, Pane(Files.DecodeText(ReadWhole(file, a_profile)).Split('\n')));
+		var pane = Pane(Files.DecodeText(ReadWhole(file, a_profile)).Split('\n'));
+		var now = new Look();
+		if (a_last.Installed.Count > 0 && Directory.Exists(a_mo2.ModsDir)) {
+			ReadInstalled(now, a_mo2.ModsDir, a_last);
+		}
+		var on = pane.Where(m => m.On).Select(m => m.Name).ToHashSet(Names);
+		return [.. Compare(before, pane), .. Updated(a_last, now).Where(u => on.Contains(u.Mod))];
 	}
 
 	// the kept rows, what is not kept yet in one profile, and since when Mod Organizer is watched - read together under the looks'
@@ -273,10 +327,15 @@ public static class Mo2Changes
 			using var gate = Gate.Take(dir);
 			// a kept file that does not read is no history at all: not known
 			var file = Path.Combine(dir, "changes.json");
-			if (File.Exists(file) && !Parses(file)) {
-				return ([], null, null);
+			// (read and parsed once: it holds up to 10,000 rows)
+			List<Change> rows = [];
+			if (File.Exists(file)) {
+				try {
+					rows = ParseRows(Files.ReadSharedText(file));
+				} catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) {
+					return ([], null, null);
+				}
 			}
-			var rows = Read(dir);
 			var next = ReadLook(Path.Combine(dir, "next look.json"));
 			var last = next != null && rows.Any(r => r.When == next.Taken) ? next : ReadLook(Path.Combine(dir, "last look.json"));
 			// one that was set aside (unreadable) started the kept history over: it is whole only since then
@@ -317,16 +376,6 @@ public static class Mo2Changes
 			return ParseRows(Files.ReadSharedText(file));
 		} catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) {
 			return [];
-		}
-	}
-
-	static bool Parses(string a_file)
-	{
-		try {
-			ParseRows(Files.ReadSharedText(a_file));
-			return true;
-		} catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) {
-			return false;
 		}
 	}
 
@@ -405,6 +454,7 @@ public static class Mo2Changes
 		return new JsonObject {
 			["taken"] = a_l.Taken.ToString("o", InvariantCulture), ["since"] = a_l.Since.ToString("o", InvariantCulture),
 			["mods"] = new JsonArray(a_l.Mods.Select(m => (JsonNode)JsonValue.Create(m)).ToArray()), ["profiles"] = profiles,
+			["installed"] = new JsonObject(a_l.Installed.Select(m => KeyValuePair.Create(m.Key, (JsonNode?)new JsonArray(m.Value.Stamp, m.Value.Download)))),
 		};
 	}
 
@@ -427,6 +477,12 @@ public static class Mo2Changes
 			foreach (var (p, node) in o["profiles"] as JsonObject ?? new JsonObject()) {
 				look.Profiles[p] = (node as JsonArray ?? new JsonArray()).OfType<JsonArray>().Where(a => a.Count == 3)
 					.Select(a => new PaneMod(a[0]?.ToString() ?? "", a[1]?.GetValue<bool>() == true, a[2]?.ToString() ?? "")).ToList();
+			}
+			// (a look an earlier version took has none: nothing is said of updates until the next one)
+			foreach (var (m, node) in o["installed"] as JsonObject ?? new JsonObject()) {
+				if (node is JsonArray { Count: 2 } a && a[0] is JsonValue s && s.TryGetValue<long>(out var stamp)) {
+					look.Installed[m] = (stamp, a[1]?.ToString() ?? "");
+				}
 			}
 			return look;
 		} catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) {

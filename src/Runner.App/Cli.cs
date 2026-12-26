@@ -1,30 +1,28 @@
 namespace ToolRunner.App;
 
 // The command line (for players who script):
-//   "Tool Runner.exe" run --setup <file> [--only <step> | --from <step> | --until <step>]   a run, no window
+//   "Tool Runner.exe" run --setup <file> [--only <step> | [--from <step>] [--until <step>]]  a run, no window
 //   "Tool Runner.exe" retry --setup <file>                                                  its last run again, from the step that did not finish
 //   "Tool Runner.exe" check --setup <file>                                                  the pre-check, printed
-//   "Tool Runner.exe" preview --setup <file> [--only | --from | --until <step>]              what a run would do (nothing changed)
-//   "Tool Runner.exe" dryrun --setup <file> [--only | --from | --until <step>]               everything a start would meet and then do: nothing started, nothing written
+//   "Tool Runner.exe" preview --setup <file> [the same steps]                                what a run would do (nothing changed)
+//   "Tool Runner.exe" dryrun --setup <file> [the same steps]                                 everything a start would meet and then do: nothing started, nothing written
 //   "Tool Runner.exe" status [--setup <file>]                                               what is going right now
 //   "Tool Runner.exe" catalog                                                               every refusal and failure of its own: its code, what it means, what to do
 //   "Tool Runner.exe" lod --setup <file> --step <step>                                      the mods a LOD step builds from, with their pages
 //   "Tool Runner.exe" restore [--setup <file>] [--late-start-settled]                       put back an interrupted run
 //   "Tool Runner.exe" undo --setup <file>                                                   the setup's last run undone: its outputs and lists as before it
 //   "Tool Runner.exe" import --file <setup file> [--name <setup name>]                      a setup from elsewhere brought into the Setups folder
-//   "Tool Runner.exe" stop | stop-after                                                     ask the running run to stop
-//   "Tool Runner.exe" updates --setup <file>                                                its tools' newest versions (asks their pages)
+//   "Tool Runner.exe" stop | stop-after [--run <folder>]                                    ask the running run (or only that one) to stop
 //   "Tool Runner.exe" changes --setup <file> [--look]                                       what Mod Organizer changed, newest first
 //   "Tool Runner.exe" tools --mo2 <ModOrganizer.exe> [--instance <folder>] [--add]          which tools it finds, where to get the rest; --add puts the found ones in Mod Organizer's list
 //   "Tool Runner.exe" addon-check <file>                                                    what is wrong with an add-on file, in plain words
 //   "Tool Runner.exe" bugreport [--setup <file>]                                            one zip for a bug report (the setup's last run), names masked
 //   "Tool Runner.exe" share --setup <file> [--out <folder>]                                 a copy of the setup to share: its paths and commands taken out
 //   "Tool Runner.exe" mcp                                                                   an AI assistant's connection (Mcp.cs): one JSON message a line, in and out
-// --json after run, retry, check, preview, dryrun, status, catalog, updates, changes or tools prints one JSON object and nothing else (Reports.cs)
+// --json after run, retry, check, preview, dryrun, status, catalog, changes or tools prints one JSON object and nothing else (Reports.cs)
 // exit 0 = finished / clean / would start / idle, 1 = failed / refused / a run was cut off, 2 = stopped, 3 = bad arguments
 //      (an unknown command, a missing option, one the command does not have or one without what it names, a file that is not
-//      there or is no setup), 4 = (updates) a tool has a newer version,
-//      5 = (status) a run is going
+//      there or is no setup), 5 = (status) a run is going (4 is not used)
 public static class Cli
 {
 	// What the window itself is started with (App.OnStartup): nothing, the off-screen pictures, a start from Mod Organizer's
@@ -63,7 +61,6 @@ public static class Cli
 		["stop"] = (["--run"], [], 0),
 		["stop-after"] = (["--run"], [], 0),
 		["import"] = (["--file", "--name"], [], 0),
-		["updates"] = (["--setup"], ["--json"], 0),
 		["changes"] = (["--setup"], ["--look", "--json"], 0),
 		["bugreport"] = (["--setup"], [], 0),
 		["tools"] = (["--mo2", "--instance"], ["--add", "--json"], 0),
@@ -72,9 +69,9 @@ public static class Cli
 		["mcp"] = ([], [], 0),
 	};
 
-	// What was typed that its command does not take, in words (null: all of it is the command's, or the word is no command).
-	// It was passed over without a word: "run --setup x --form texgen" (a slip for --from) and "run --setup x --only" (the
-	// step forgotten) both ran every step of the setup
+	// What was typed that its command does not take, in words (null: all of it is the command's, or the word is no command). Passed
+	// over without a word, "run --setup x --form texgen" (a slip for --from) and "run --setup x --only" (the step forgotten) would
+	// both run every step of the setup
 	public static string? NotTaken(string[] a_args)
 	{
 		if (a_args.Length == 0 || !Takes.TryGetValue(a_args[0], out var takes)) {
@@ -101,6 +98,10 @@ public static class Cli
 				return $"\"{a}\" is not expected there - what an option names goes right after the option, and a name or a path with a blank in it goes in quotes";
 			}
 		}
+		// (the one step alone was run, and the other option passed over without a word)
+		if (given.Contains("--only") && (given.Contains("--from") || given.Contains("--until"))) {
+			return "--only runs one step: it does not go with --from or --until";
+		}
 		return null;
 	}
 
@@ -123,6 +124,18 @@ public static class Cli
 		return code;
 	}
 
+	// a start that may not use its data folder: said as any refusal, exit 1 (the AI server too: its app reads the reason off its error stream)
+	public static int CannotStart(string[] a_args, string a_why)
+	{
+		if (a_args is ["mcp"]) {
+			Console.Error.WriteLine(a_why);
+			return 1;
+		}
+		ConsoleAttach.ToParent();
+		Said(a_args, a_why);
+		return 1;
+	}
+
 	static int Carry(string[] a_args)
 	{
 		ConsoleAttach.ToParent();
@@ -131,18 +144,13 @@ public static class Cli
 			Said(a_args, slip);
 			return 3;
 		}
-		// runs at a set time are gone: a task an older version left is cleared on the command line too (a player who never
-		// opens the window), before the command itself
-		// (never before a stop: Windows' task list can take half a minute, and a run is waiting on it)
 		try {
-			if (a_args[0] is not ("stop" or "stop-after" or "status" or "catalog")) {
-				foreach (var left in Schedule.RemoveLeftoversOnce(AppPaths.Data)) {
-					if (!Json(a_args)) {
-						Console.WriteLine("an old timed run's task could not be removed - delete it in Windows' Task Scheduler: " + left);
-					}
-				}
+			// (a setup named here may be the one a cut-off rename left without its tools' settings)
+			if (a_args[0] is "run" or "retry" or "check" or "preview" or "dryrun" or "restore" or "undo" or "changes" or "tools" or "lod") {
+				SetupFiles.FinishRename(AppPaths.Runs);
 			}
-		} catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) {
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// (the command goes on: it says itself what it finds missing)
 		}
 		try {
 			return a_args[0] switch {
@@ -158,22 +166,24 @@ public static class Cli
 				"undo" => UndoCmd(a_args),
 				"stop" or "stop-after" => Stop(a_args[0], Opt(a_args, "--run")),
 				"import" => Import(a_args),
-				"updates" => Updates(a_args),
 				"changes" => Changes(a_args),
 				"bugreport" => BugReportCmd(a_args),
 				"tools" => ToolsCmd(a_args),
 				"addon-check" => AddOnCheckCmd(a_args),
 				"share" => ShareCmd(a_args),
-				"--help" or "-h" or "/?" => Help(),
+				"--help" or "-h" or "/?" or "help" => Help(),
+				"--version" or "version" => Version(),
 				_ => Unknown(a_args),
 			};
 		} catch (ArgumentException e) {
 			// what was typed is wrong: an option left out, a file it names that is not there or is no setup (Named)
 			Said(a_args, e.Message);
+			// (the window that started a run whose setup is gone by now reads the reason here)
+			if (a_args[0] == "run") {
+				WriteRefusal(e.Message);
+			}
 			return 3;
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException) {
-			// the disk or Windows refused, or a file the command reads on its way is damaged (a run's record, Mod Organizer's own):
-			// its plain reason, and no crash note for what is no fault of the program
+		} catch (Exception e) when (Refused(e)) {
 			Said(a_args, e.Message);
 			return 1;
 		} catch (Exception e) {
@@ -184,14 +194,21 @@ public static class Cli
 		}
 	}
 
+	// the disk or Windows refused, a file the command reads on its way is damaged (a run's record, Mod Organizer's own), or the
+	// program itself says no (Mod Organizer is open): its plain reason, and no crash note for what is no fault of the program
+	public static bool Refused(Exception a_e) =>
+		a_e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or Mo2BusyException or Mo2OpenException or StepFailedException;
+
 	// a command that could not be carried out: in words, or as the one JSON object a script was promised
 	static void Said(string[] a_args, string a_error)
 	{
 		_refused = a_error;
+		var why = Explain.For("", a_error);
 		if (Json(a_args)) {
-			Console.WriteLine(Reports.Text(new System.Text.Json.Nodes.JsonObject { ["schema"] = Reports.Schema, ["program"] = Brand.Name, ["command"] = a_args[0], ["error"] = a_error }));
+			Console.WriteLine(Reports.Text(new System.Text.Json.Nodes.JsonObject { ["schema"] = Reports.Schema, ["program"] = Brand.Name, ["command"] = a_args[0], ["error"] = a_error,
+				["code"] = why?.Code, ["means"] = why?.What, ["todo"] = why?.Todo }));
 		} else {
-			Console.WriteLine("Tool Runner: " + a_error);
+			Console.WriteLine("Tool Runner: " + string.Join(Environment.NewLine, Explain.Lines("", a_error)));
 		}
 	}
 
@@ -206,16 +223,25 @@ public static class Cli
 
 	static int Help()
 	{
-		Console.WriteLine("Tool Runner - run | retry | check | preview | dryrun | status | catalog | lod | restore | undo | stop | stop-after | updates | changes | import | bugreport | share | tools | addon-check | mcp");
-		Console.WriteLine("  --json after run, retry, check, preview, dryrun, status, catalog, updates, changes or tools prints one JSON object (see the readme)");
+		Console.WriteLine("Tool Runner - run | retry | check | preview | dryrun | status | catalog | lod | restore | undo | stop | stop-after | changes | import | bugreport | share | tools | addon-check | mcp");
+		foreach (var (command, takes) in Takes.Where(t => t.Value.Named.Length + t.Value.Switches.Length + t.Value.Words > 0)) {
+			var options = takes.Named.Select(n => $"{n} <{n[2..] switch { "only" or "from" or "until" or "step" => "step", "setup" => "name or file", "run" or "instance" or "out" => "folder", "name" => "name", _ => "file" }}>");
+			Console.WriteLine($"  {command} {string.Join(" ", (takes.Words > 0 ? options.Append("<file>") : options).Concat(takes.Switches))}");
+		}
+		Console.WriteLine("  --json prints one JSON object. What each command does and the exit codes: https://github.com/izzybinbizzy/Tool-Runner/wiki");
+		return 0;
+	}
+
+	static int Version()
+	{
+		Console.WriteLine($"{Brand.Name} {MainWindow.AppVersion}");
 		return 0;
 	}
 
 	// a copy of the setup another player can import - paths of this PC and its commands taken out
 	static int ShareCmd(string[] a_args)
 	{
-		var file = Opt(a_args, "--setup") ?? throw new ArgumentException("--setup <file> is needed");
-		var setup = Named(() => Setup.Load(Path.GetFullPath(file)));
+		var setup = Named(() => Setup.Load(SetupArg(a_args)));
 		var (outFile, removed) = SetupShare.Write(setup, Opt(a_args, "--out") is { } o ? Path.GetFullPath(o) : Path.Combine(AppPaths.Data, "Shared setups"), MainWindow.AppVersion);
 		Console.WriteLine($"shared copy: {outFile}");
 		foreach (var r in removed) {
@@ -227,7 +253,7 @@ public static class Cli
 	// the newest run of the setup (or of any setup), zipped with its logs for a bug report; prints where the zip is
 	static int BugReportCmd(string[] a_args)
 	{
-		var setup = Opt(a_args, "--setup") is { } s ? Path.GetFullPath(s) : null;
+		var setup = Opt(a_args, "--setup") is { } s ? SetupNamed(s, AppPaths.Setups) : null;
 		var run = Journal.All(AppPaths.Runs).FirstOrDefault(j => setup == null || string.Equals(j.SetupFile, setup, StringComparison.OrdinalIgnoreCase));
 		var zip = BugReport.Make(AppPaths.Data, run, Path.Combine(AppPaths.Data, "Bug reports"), MainWindow.AppVersion);
 		Console.WriteLine($"bug report: {zip}");
@@ -235,8 +261,31 @@ public static class Cli
 		return 0;
 	}
 
-	static string SetupArg(string[] a_args) =>
-		Opt(a_args, "--setup") is { } s ? Path.GetFullPath(s) : throw new ArgumentException("--setup <setup file> is needed");
+	static string SetupArg(string[] a_args)
+	{
+		var typed = Opt(a_args, "--setup") ?? throw new ArgumentException("--setup <setup> is needed: a setup's name, or its file");
+		var file = SetupNamed(typed, AppPaths.Setups);
+		// (a file that is not there is each command's own to answer: a dry run's answer to a script names it as a refusal)
+		if (File.Exists(file) || !Setup.PlainName(typed)) {
+			return file;
+		}
+		// a name that is not there is said with those that are, never as a file that does not read
+		var there = Mcp.Setups(AppPaths.Setups).Select(s => s.Name).ToList();
+		throw new ArgumentException($"there is no setup \"{typed}\" - " +
+			(there.Count == 0 ? $"none is in {AppPaths.Setups}" : $"the setups are: {string.Join(", ", there)}; one that stands elsewhere is named by its file"));
+	}
+
+	// A setup as it was typed: a file, or the name the window shows, with or without ".json" - then the one in a_setups. What
+	// names neither comes back as the file it would be (a run's record still names a setup that is gone)
+	public static string SetupNamed(string a_typed, string a_setups)
+	{
+		var file = Path.GetFullPath(a_typed);
+		if (File.Exists(file) || !Setup.PlainName(a_typed)) {
+			return file;
+		}
+		var own = Path.GetFullPath(Path.Combine(a_setups, a_typed + ".json"));
+		return File.Exists(own) ? own : Path.Combine(a_setups, a_typed) is var with && File.Exists(with) ? Path.GetFullPath(with) : file;
+	}
 
 	// what the command line names, read: a file that is not there or is no setup is what was typed (exit 3), never a fault found
 	// while the command works (exit 1)
@@ -264,7 +313,7 @@ public static class Cli
 			return 1;
 		}
 		if (Retry.Request(last, AppPaths.Data) is not { } req) {
-			Said(a_args, last.Unfinished ? "its last run did not finish - put the profile back first (restore)" : "its last run finished - nothing to run again");
+			Said(a_args, last.Live && last.OwnerAlive ? "another run is going - wait for it, or stop it in the window" : last.Unfinished ? "its last run did not finish - put the profile back first (restore)" : "its last run finished - nothing to run again");
 			return 1;
 		}
 		if (!Json(a_args)) {
@@ -326,8 +375,7 @@ public static class Cli
 	static int Check(string[] a_args)
 	{
 		var setup = Named(() => Setup.Load(SetupArg(a_args)));
-		var mo2 = Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance);
-		var issues = Preflight.Run(setup, mo2, setup.EnabledSteps.Select(s => s.Key).ToList());
+		var issues = Preflight.Whole(setup);
 		var ready = !issues.Any(i => i.Blocking);
 		if (Json(a_args)) {
 			return Print(Reports.Check(setup, issues), ready ? 0 : 1);
@@ -336,7 +384,7 @@ public static class Cli
 			Console.WriteLine($"{(i.Blocking ? "BLOCKS" : "note  ")}  {(i.Step == "" ? "" : StepCatalog.Name(i.Step) + ": ")}{i.Text}");
 			// what stops a run comes with what to do about it
 			if (i.Blocking && Explain.For(i.Step, i.Text) is { } why) {
-				Console.WriteLine($"        what to do: {why.Todo}{(why.Code == null ? "" : $" [{why.Code}]")}");
+				Console.WriteLine($"        What to do: {why.Todo}{(why.Code == null ? "" : $" [{why.Code}]")}");
 			}
 		}
 		Console.WriteLine(ready ? "READY" : "NOT READY");
@@ -366,7 +414,7 @@ public static class Cli
 		if (Json(a_args)) {
 			return Print(Reports.Catalog(), 0);
 		}
-		foreach (var e in RunnerErrors.All.OrderBy(e => e.Code, StringComparer.Ordinal)) {
+		foreach (var e in RunnerErrors.Listed) {
 			Console.WriteLine($"{e.Code}  {e.What}");
 			Console.WriteLine($"        {e.Todo}");
 		}
@@ -376,7 +424,12 @@ public static class Cli
 	// what is going right now: exit 0 = nothing, 5 = a run is going, 1 = a run was cut off and its profile is not back
 	static int StatusCmd(string[] a_args)
 	{
-		var s = RunStatus.Take(AppPaths.Data, Opt(a_args, "--setup") is { } f ? Path.GetFullPath(f) : null);
+		var s = RunStatus.Take(AppPaths.Data, Opt(a_args, "--setup") is { } f ? SetupNamed(f, AppPaths.Setups) : null);
+		// (a setup that is gone and still has its runs is answered; a slip in its name read as "no run yet")
+		if (Opt(a_args, "--setup") is { } typed && s is { Run: null, Interrupted: null, Last: null } && !File.Exists(SetupNamed(typed, AppPaths.Setups))) {
+			SetupArg(a_args);
+			throw new ArgumentException($"there is no setup file {typed}");
+		}
 		var exit = s.Run != null ? 5 : s.Interrupted != null ? 1 : 0;
 		if (Json(a_args)) {
 			return Print(Reports.Status(s, MainWindow.AppVersion), exit);
@@ -405,7 +458,7 @@ public static class Cli
 	static int Lod(string[] a_args)
 	{
 		var setup = Named(() => Setup.Load(SetupArg(a_args)));
-		var step = Opt(a_args, "--step") ?? throw new ArgumentException("--step <step> is needed (grass, texgen, dyndolod, treelodgen, xlodgen, anvillod)");
+		var step = Opt(a_args, "--step") ?? throw new ArgumentException("--step <step> is needed (grass, texgen, dyndolod, treelodgen, xlodgen, anvillod, easylod)");
 		if (!LodGuide.Applies(step)) {
 			throw new ArgumentException($"\"{step}\" is not a LOD step");
 		}
@@ -422,20 +475,6 @@ public static class Cli
 		return 0;
 	}
 
-	static int Updates(string[] a_args)
-	{
-		var setup = Named(() => Setup.Load(SetupArg(a_args)));
-		var mo2 = Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance);
-		var res = Task.Run(() => ToolUpdates.Check(setup, mo2, CancellationToken.None)).GetAwaiter().GetResult();
-		if (Json(a_args)) {
-			return Print(Reports.Updates(setup, res), res.Any(r => r.Newer) ? 4 : 0);
-		}
-		foreach (var r in res) {
-			Console.WriteLine($"{(r.Newer ? "NEWER " : "      ")}  {r.Tool}: yours {r.Yours}, its page {r.Newest}{(r.Problem == null ? "" : " - " + r.Problem)}  {r.Page}");
-		}
-		return res.Any(r => r.Newer) ? 4 : 0;
-	}
-
 	// --look notes what changed since the last look first (refused while a run goes: its changes would read as made outside it)
 	static int Changes(string[] a_args)
 	{
@@ -445,7 +484,7 @@ public static class Cli
 		int? looked = null;
 		if (a_args.Contains("--look")) {
 			if (Mo2Changes.RecordOutside(mo2, AppPaths.Data) is not { } n) {
-				Said(a_args, "not looked: a run is going or did not finish - its changes would read as made outside the runner");
+				Said(a_args, "not looked: a run is going or did not finish - its changes would read as made outside Tool Runner");
 				return 1;
 			}
 			looked = n;
@@ -475,7 +514,7 @@ public static class Cli
 		// the mod's folder is the one above the add-on folder, when it sits in one
 		var parent = Path.GetDirectoryName(file);
 		var mod = AddOns.IsFolderInMod(Path.GetFileName(parent)) ? Path.GetDirectoryName(parent) : null;
-		var problems = AddOns.Problems(Files.ReadSharedText(file), mod);
+		var problems = AddOns.Problems(Named(() => Files.ReadSharedText(file)), mod);
 		Console.WriteLine(problems.Count == 0 ? "It is right." : string.Join(Environment.NewLine, problems));
 		return problems.Count == 0 ? 0 : 1;
 	}
@@ -487,7 +526,7 @@ public static class Cli
 			Said(a_args, "tools needs --mo2 <ModOrganizer.exe>");
 			return 3;
 		}
-		var mo2 = Mo2Instance.Load(exe, Opt(a_args, "--instance"));
+		var mo2 = Named(() => Mo2Instance.Load(exe, Opt(a_args, "--instance")));
 		var rows = ToolFinder.Find(mo2);
 		if (Json(a_args)) {
 			return Print(Reports.Tools(rows, a_args.Contains("--add") ? ToolFinder.AddFound(mo2, rows) : null), 0);
@@ -510,7 +549,7 @@ public static class Cli
 	static int UndoCmd(string[] a_args)
 	{
 		var setup = SetupArg(a_args);
-		var j = Journal.All(AppPaths.Runs).Where(j => !j.Undone && (j.Unfinished || RunUndo.LeftSomething(j)) && string.Equals(j.SetupFile, setup, StringComparison.OrdinalIgnoreCase)).OrderByDescending(j => j.Started).FirstOrDefault();
+		var j = Journal.All(AppPaths.Runs).Where(j => !j.Undone && (j.Unfinished || RunUndo.LeftSomething(j)) && string.Equals(j.SetupFile, setup, StringComparison.OrdinalIgnoreCase)).OrderByDescending(j => j.Place).FirstOrDefault();
 		if (j == null) {
 			Console.WriteLine("nothing to undo: this setup has no run that changed anything");
 			return 0;
@@ -522,7 +561,7 @@ public static class Cli
 
 	static int RestoreCmd(string[] a_args)
 	{
-		var setup = Opt(a_args, "--setup") is { } s ? Path.GetFullPath(s) : null;
+		var setup = Opt(a_args, "--setup") is { } s ? SetupNamed(s, AppPaths.Setups) : null;
 		var j = Journal.All(AppPaths.Runs).FirstOrDefault(j => j.Unfinished && !j.OwnerAlive && (setup == null || string.Equals(j.SetupFile, setup, StringComparison.OrdinalIgnoreCase)));
 		if (j == null) {
 			Console.WriteLine("nothing to put back: no run was interrupted");

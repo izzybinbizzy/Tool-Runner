@@ -3,7 +3,7 @@ namespace ToolRunner;
 // The first-start helper. Which of the tools a setup can run are in Mod Organizer's Executables list, which sit on the
 // PC without being listed, and which are missing, with where to get each and where to put it; the ones found are added to the list for the
 // player, with Mod Organizer closed (it writes its ini when it closes, over anything written meanwhile). A step exists only for a tool the
-// list holds, so this comes before a setup is made. FasterNGIO is left out: it is found in the mods without a list entry.
+// list holds, so this comes before a setup is made. FasterNGIO and EasyLod are left out: they are found without a list entry.
 public static class ToolFinder
 {
 	public sealed record Tool(string Step, string Name, IReadOnlyList<string> Binaries, string Arguments, string Page, string Where);
@@ -14,13 +14,13 @@ public static class ToolFinder
 
 	const string OwnFolder = "unpack it into a separate folder beside Mod Organizer - not inside Program Files, the game's folder or Mod Organizer's mods folder";
 	const string AsMod = "install it with Mod Organizer, as a mod";
-	const string InDynDolodsPlace = "only when you use it in place of DynDOLOD: unpack it into a separate folder beside Mod Organizer";
+	const string InDynDolodsPlace = "only when used in place of DynDOLOD: unpacked into a separate folder beside Mod Organizer";
 
 	// every "where it goes" a missing tool is told with (a shipped language must hold each)
 	public static IReadOnlyList<string> WhereTexts => [OwnFolder, AsMod, InDynDolodsPlace];
 	const string XLodGenPage = "https://stepmodifications.org/forum/topic/13451-xlodgen-terrain-lod-beta/";
 
-	static string PageOf(string a_step) => ToolUpdates.Known[a_step].Page;
+	static string PageOf(string a_step) => ToolInfo.Pages[a_step];
 
 	// in the order a run uses them; the xEdit family needs its game named on its command line
 	public static readonly IReadOnlyList<Tool> Tools = [
@@ -63,11 +63,11 @@ public static class ToolFinder
 	static Dictionary<string, string> OnDisk(IEnumerable<string> a_places)
 	{
 		var want = Tools.SelectMany(t => t.Binaries).ToHashSet(StringComparer.OrdinalIgnoreCase);
-		var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = LookDeep, IgnoreInaccessible = true };
+
 		var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 		foreach (var place in a_places.Where(Directory.Exists)) {
 			try {
-				foreach (var f in Directory.EnumerateFiles(place, "*.exe", options).Where(f => want.Contains(Path.GetFileName(f)))) {
+				foreach (var f in Files.Named(place, want, LookDeep, true)) {
 					var name = Path.GetFileName(f);
 					if (!found.TryGetValue(name, out var had) || File.GetLastWriteTimeUtc(f) > File.GetLastWriteTimeUtc(had)) {
 						found[name] = f;
@@ -174,13 +174,14 @@ public static class ToolFinder
 	// the tools found but not listed, into Mod Organizer's list; returns their titles. Its ini as it was is kept beside it
 	public static List<string> AddFound(Mo2Instance a_mo2, IEnumerable<Row> a_rows)
 	{
+		// every path read first (each process object let go), then asked: Any stops at the first match and would leave the rest held
 		var running = Procs.ByImage("ModOrganizer.exe").Select(p => {
 			using (p) {
 				return Procs.ExePath(p);
 			}
-		}).Any(p => p == null || Files.SamePath(p, a_mo2.Exe));
+		}).ToList().Any(p => p == null || Files.SamePlace(p, a_mo2.Exe));
 		if (running) {
-			throw new Mo2BusyException("close Mod Organizer first - it writes this list when it closes (one started as administrator counts too, its path cannot be read)");
+			throw new Mo2BusyException(Reasons.CloseFirst);
 		}
 		var taken = a_mo2.Executables.Select(e => e.Title).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		var text = Files.ReadSharedText(a_mo2.IniPath);

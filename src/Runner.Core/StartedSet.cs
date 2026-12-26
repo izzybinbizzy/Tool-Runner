@@ -31,10 +31,10 @@ public sealed class StartedSet : IEnumerable<int>
 	// by then is certainly its own; a later one may be the child of whoever had the number next.
 	readonly Dictionary<int, DateTime> _seen = [];
 	readonly Func<int, DateTime, IDisposable?>? _pin;
-	// One look at a time, and no hold is given up while a look is out. A look takes "this number is held" at its start and
-	// relies on it to its end (Sure): a second look on another thread - the watch's beat and a Stop's - that found the
-	// parent ended in between gave its hold up under the first, and from that moment the number could change hands while
-	// the first look still read every child under it as the run's own. Taken before _gate, never inside it.
+	// One look at a time, and no hold is given up while a look is out. A look takes "this number is held" at its start and relies
+	// on it to its end (Sure): a second look on another thread - the watch's beat and a Stop's - that finds the parent ended in
+	// between would give its hold up under the first, and from that moment the number can change hands while the first look still
+	// reads every child under it as the run's own. Taken before _gate, never inside it.
 	readonly Lock _sweeping = new();
 	// every hold was given up (Release): set once, under both locks - a look (under _sweeping) and Add (under _gate) each read
 	// it under the lock they hold
@@ -85,6 +85,9 @@ public sealed class StartedSet : IEnumerable<int>
 			lock (_sweeping) {
 				old.Dispose();
 			}
+		}
+		if (at is { } startedAt) {
+			Recorded?.Invoke(a_pid, startedAt, image, true);
 		}
 	}
 
@@ -258,10 +261,10 @@ public sealed class StartedSet : IEnumerable<int>
 		DateTime Sure(int a_pid) => held.Contains(a_pid) ? DateTime.MaxValue : seen.GetValueOrDefault(a_pid, DateTime.MinValue);
 		var starts = new Dictionary<int, DateTime?>();
 		DateTime? StartOf(int a_pid) => starts.TryGetValue(a_pid, out var t) ? t : starts[a_pid] = _startOf(a_pid);
-		// The clock is read BEFORE each list is taken, and a row counts only for a process that had started before that
-		// reading (Children). A row names whoever had the number when the list was taken, and a number can change hands the
-		// moment after: read after the list, the clock let through a newcomer that took an ended child's number in between.
-		// A child that started in the instant between the reading and the list is found by the next look.
+		// The clock is read BEFORE each list is taken, and a row counts only for a process that had started before that reading
+		// (Children). A row names whoever had the number when the list was taken, and a number can change hands the moment after:
+		// read after the list, the clock would let through a newcomer that took an ended child's number in between. A child that
+		// started in the instant between the reading and the list is found by the next look.
 		var before = a_clock();
 		var rows = a_list();
 		// Windows would not give its list this time: nothing is learned from that, least of all that an ended parent left no child
@@ -358,7 +361,14 @@ public sealed class StartedSet : IEnumerable<int>
 		foreach (var p in spare) {
 			p?.Dispose();
 		}
+		foreach (var (pid, at) in found) {
+			Recorded?.Invoke(pid, at, Procs.Image(pid), false);
+		}
 	}
+
+	// Told of each process put on record (its number, its start time, its program, whether the run itself started it), outside every lock of this set: the run
+	// keeps them in its record, for a put-back after the run itself was ended from outside
+	public Action<int, DateTime, string, bool>? Recorded { get; set; }
 
 	// Which of a_rows (process, its parent's number) are children of a_parents (each with its recorded start time), and of
 	// those children, and so on - each with its own start time. A process counts as a child only when

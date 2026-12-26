@@ -14,8 +14,8 @@ public static class WindowWords
 {
 	public const string English = "English";
 
-	// The shipped languages stand in the program as one packed file (as plain text they were a third of the program
-	// file). Its list of names is read without unpacking anything, and a language is unpacked only when it is asked for
+	// The shipped languages stand in the program as one packed file (as plain text they would be a third of the program file). Its
+	// list of names is read without unpacking anything, and a language is unpacked only when it is asked for
 	const string ShippedPack = "Languages.zip";
 
 	static System.IO.Compression.ZipArchive? Pack()
@@ -101,17 +101,123 @@ public static class WindowWords
 	// in a language file is the text with {0}, {1} ... where the values stand - with the values as they are
 	public static string F(FormattableString a_text) => Format(a_text.Format, a_text.GetArguments());
 
+	// what a run asks of the player or tells them while it waits: each line in the language in use (one that is no such line is the
+	// run's own word, and stays as the log has it)
+	public static string Asked(string a_text) => !Translated ? a_text :
+		string.Join("\n", a_text.Split('\n').Select(l => Asks.FormOf(l) is { } f ? Format(f.Form, [.. f.Values]) : l));
+
 	// what a row of the step list says of itself: a row is made from a template, which the walk over a window does not reach
 	public static string RowLeftOut => Word("left out: a new game has no save to keep clean");
 	public static string RowUsesOld => Word("not run: its old output is used");
 	public static string RowUsualTip => Word("its usual time");
 
-	public static void Use(IReadOnlyDictionary<string, string> a_words)
+	// The engine's sentences are keys of the language like any other text, and one that comes as plain text is found again by them. The key that
+	// holds the most words of it is the one it was made from; one that is little more than its places fits everything and is no sentence
+	static (string Form, string[] Values)? KeyOf(string a_text) => s_words.ContainsKey(a_text) ? (a_text, []) :
+		TextForm.Of(a_text, [.. s_forms.Value.Where(f => a_text.Contains(f.Longest, StringComparison.Ordinal)).Select(f => f.Key)]);
+
+	// (each with the longest piece between its places: a text without that piece is not looked at closer)
+	static Lazy<(string Key, string Longest)[]> s_forms = new([]);
+
+	static (string Key, string Longest)[] Sentences(IEnumerable<string> a_keys) => [.. a_keys.Where(k => k.Contains("{0}", StringComparison.Ordinal))
+		.Select(k => (Key: k, Pieces: System.Text.RegularExpressions.Regex.Split(k, "{[0-9]}"))).Select(k => (k.Key, Longest: k.Pieces.MaxBy(p => p.Length)!, Words: k.Pieces.Sum(p => p.Count(char.IsLetter))))
+		.Where(k => k.Words >= 12).OrderByDescending(k => k.Words).Select(k => (k.Key, k.Longest))];
+
+	// a reason the engine gives (Reasons.cs), in the language in use; one of another kind - what Windows or a file said - as it stands
+	public static string Reason(string a_text) => Translated ? Reasons.In(F, a_text) : a_text;
+
+	// the boxes the run's watch names (BoxWatch), one behind the other with "; " between them: a box's words can hold a "; " too
+	public static string Boxes(string a_text) => string.Join("; ", System.Text.RegularExpressions.Regex.Split(a_text, "; (?=a box is open - |Faster Archives asks )").Select(Reason));
+
+	// Why a start was refused: one finding, or several with "; " between them, each behind its step's name. (A finding can hold a "; " of its own:
+	// the longest piece that is a sentence of the engine's is taken first)
+	public static string Refusal(string a_text)
 	{
-		s_words = a_words.Where(p => !string.IsNullOrWhiteSpace(p.Value)).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+		if (!Translated) {
+			return a_text;
+		}
+		var (parts, said) = (a_text.Split("; "), new List<string>());
+		for (var i = 0; i < parts.Length;) {
+			var n = parts.Length - i;
+			var (piece, words) = Piece(string.Join("; ", parts, i, n));
+			while (n > 1 && words == null) {
+				(piece, words) = Piece(string.Join("; ", parts, i, --n));
+			}
+			said.Add(words ?? piece);
+			i += n;
+		}
+		return string.Join("; ", said);
+
+		static (string Text, string? Words) Piece(string a_piece)
+		{
+			var step = StepCatalog.DefaultOrder.Select(StepCatalog.Name).FirstOrDefault(n => a_piece.StartsWith(n + ": ", StringComparison.Ordinal)) is { } name ? name + ": " : "";
+			var words = Reason(a_piece[step.Length..]);
+			return (a_piece, words == a_piece[step.Length..] ? null : step + words);
+		}
+	}
+
+	// a line about what a setup starts, or what a shared or imported one leaves out (Shares.cs)
+	public static string Share(string a_text) => Translated ? Shares.In(F, a_text) : a_text;
+
+	// a language other than English is in use
+	public static bool Translated => s_words.Count > 0;
+
+	// Korean is written with spaces between its words and broken only there, but WPF breaks a line between any two Hangul letters
+	// ("실행/합니다"): a word joiner, which has no width, between the letters of a word that touch a Hangul letter keeps each word whole
+	// on its line. A word longer than its line still breaks (the window's texts wrap with TextWrapping.Wrap)
+	public const char Joiner = '⁠';
+
+	static bool Hangul(char a_c) => a_c is >= '가' and <= '힣' or >= 'ᄀ' and <= 'ᇿ' or >= '㄰' and <= '㆏';
+
+	// ('_' marks an access key: the letter after it must follow it at once)
+	static bool Joined(char a_left, char a_right) =>
+		(Hangul(a_left) || Hangul(a_right)) && !char.IsWhiteSpace(a_left) && !char.IsWhiteSpace(a_right) && a_left != '_' && a_left != Joiner && a_right != Joiner;
+
+	public static string KeepWordsWhole(string a_text)
+	{
+		if (!a_text.Any(Hangul)) {
+			return a_text;
+		}
+		var b = new System.Text.StringBuilder(a_text.Length * 2);
+		for (var i = 0; i < a_text.Length; ++i) {
+			// (and a tool's argument, "-memory", is no "-" at the end of one line and a word on the next)
+			if (i > 0 && (Joined(a_text[i - 1], a_text[i]) || a_text[i - 1] == '-' && char.IsAsciiLetter(a_text[i]) && (i == 1 || char.IsWhiteSpace(a_text[i - 2])))) {
+				b.Append(Joiner);
+			}
+			b.Append(a_text[i]);
+		}
+		return b.ToString();
+	}
+
+	// a text as a player types it or a screen reader says it: without the joiners
+	public static string Plain(string a_text) => a_text.Contains(Joiner) ? a_text.Replace(Joiner.ToString(), "", StringComparison.Ordinal) : a_text;
+
+	// whose days and months each shipped language writes
+	static readonly Dictionary<string, string> s_cultures = new(StringComparer.OrdinalIgnoreCase) {
+		["Deutsch"] = "de", ["Español"] = "es", ["Français"] = "fr", ["Italiano"] = "it", ["Polski"] = "pl", ["Português (Brasil)"] = "pt-BR", ["Türkçe"] = "tr",
+		["Русский"] = "ru", ["Українська"] = "uk", ["日本語"] = "ja", ["简体中文"] = "zh-Hans", ["한국어"] = "ko",
+	};
+
+	public static string? CultureOf(string a_language) => s_cultures.GetValueOrDefault(a_language);
+
+	// a_language: whose words these are; one a player added is taken to be the language Windows itself is in
+	public static void Use(IReadOnlyDictionary<string, string> a_words, string a_language = "")
+	{
+		try {
+			Times.Reader = a_words.Count == 0 ? InvariantCulture : CultureOf(a_language) is { } c ? GetCultureInfo(c) : CurrentCulture;
+		} catch (System.Globalization.CultureNotFoundException) {
+			// (a system without that language's dates - a bare Wine prefix, say: its words are used all the same)
+			Times.Reader = CurrentCulture;
+		}
+		s_words = a_words.Where(p => !string.IsNullOrWhiteSpace(p.Value)).ToDictionary(p => p.Key, p => KeepWordsWhole(p.Value), StringComparer.Ordinal);
+		var keys = s_words.Keys;
+		s_forms = new(() => Sentences(keys));
+		Reasons.Learned = s_words.Count == 0 ? null : KeyOf;
 		s_english = new(StringComparer.Ordinal);
 		foreach (var (english, word) in s_words) {
 			s_english.TryAdd(word, english);
+			// (a screen reader's name holds the words without their joiners)
+			s_english.TryAdd(Plain(word), english);
 		}
 	}
 
@@ -156,8 +262,8 @@ public static class WindowWords
 					if (shipped == null) {
 						return $"the language file {name} does not read ({problem}): the window stays in English";
 					}
-					Use(words);
-					return $"your language file {name} does not read ({problem}): the window uses the shipped {name} without it";
+					Use(words, name);
+					return $"the added language file {name} does not read ({problem}): the window uses the shipped {name}";
 				}
 				foreach (var (k, v) in own.Where(p => !string.IsNullOrWhiteSpace(p.Value))) {
 					words[k] = v;
@@ -166,9 +272,13 @@ public static class WindowWords
 				return $"the language {name} was not found: the window stays in English";
 			}
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return $"the language file {name} could not be read ({e.Message}): the window stays in English";
+			if (shipped == null) {
+				return $"the language file {name} could not be read ({e.Message}): the window stays in English";
+			}
+			Use(words, name);
+			return $"the language file {name} could not be read ({e.Message}): the window uses the shipped {name}";
 		}
-		Use(words);
+		Use(words, name);
 		return "";
 	}
 
@@ -214,12 +324,12 @@ public static class WindowWords
 				Do(tip, w => fe.ToolTip = w);
 			}
 			if (Free(AutomationProperties.NameProperty) && AutomationProperties.GetName(fe) is { Length: > 0 } name) {
-				Do(name, w => AutomationProperties.SetName(fe, w));
+				Do(name, w => AutomationProperties.SetName(fe, Plain(w)));
 			}
-			// what a screen reader says after the name (the Restore button's, a theme card's): left out, it stayed English
-			// in every language, though its translation stood in the language's file
+			// what a screen reader says after the name (the Restore button's, a theme card's): left out, it would stay English in
+			// every language
 			if (Free(AutomationProperties.HelpTextProperty) && AutomationProperties.GetHelpText(fe) is { Length: > 0 } help) {
-				Do(help, w => AutomationProperties.SetHelpText(fe, w));
+				Do(help, w => AutomationProperties.SetHelpText(fe, Plain(w)));
 			}
 			// a context menu is no logical child of what it opens on
 			if (fe.ContextMenu is { } menu) {
@@ -231,9 +341,9 @@ public static class WindowWords
 		}
 	}
 
-	// A text put together from several runs, or from a run a binding fills (the status bar's lights: a colored dot and the
-	// words beside it). Its Text reads as the runs' texts in a row; set, it would throw the runs away - and the light then
-	// stood at the words of the moment for good
+	// A text put together from several runs, or from a run a binding fills (the status bar's lights: a colored dot and the words
+	// beside it). Its Text reads as the runs' texts in a row; set, it would throw the runs away - and the light would then stand at
+	// the words of the moment for good
 	static bool MadeOfRuns(TextBlock a_t)
 	{
 		var runs = LogicalTreeHelper.GetChildren(a_t).OfType<System.Windows.Documents.Inline>().ToList();
@@ -262,7 +372,7 @@ public static class WindowWords
 		var words = new SortedDictionary<string, string>(StringComparer.Ordinal);
 		if (File.Exists(file)) {
 			// a translator's work is never replaced by an empty file
-			var had = Read(Files.ReadSharedText(file), out var problem) ?? throw new InvalidDataException($"{file} does not read ({problem}): fix it or move it first, so your work is kept");
+			var had = Read(Files.ReadSharedText(file), out var problem) ?? throw new InvalidDataException($"{file} does not read ({problem}): fix it or move it first, so nothing in it is lost");
 			foreach (var (k, v) in had) {
 				words[k] = v ?? "";
 			}

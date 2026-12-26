@@ -87,6 +87,9 @@ public sealed partial class HiddenDesktop : IDisposable
 
 	public static Func<IReadOnlyCollection<int>, List<nint>> OnPlayersDesktop { get; set; } = a_pids => Native.TopWindowsOf(a_pids, true);
 
+	// the offline tests only: how a process of a leaked tool is ended
+	public static Action<int, DateTime> End { get; set; } = (a_pid, a_at) => Procs.KillTree(a_pid, a_at);
+
 	public static TimeSpan GuardPoll { get; set; } = TimeSpan.FromMilliseconds(500);
 
 	readonly CancellationTokenSource _stop = new();
@@ -109,10 +112,11 @@ public sealed partial class HiddenDesktop : IDisposable
 						if (shown.Count > 0) {
 							_leak = "a window of the tool opened on the player's screen (" + string.Join(", ", shown.Select(h => "'" + Native.WindowText(h) + "'")) + ") - the tool was ended";
 							// each by its number AND the start time read through its hold, children first
+							// (and looked for again as long as it is there: an end that does not take would leave it on the
+							// player's screen, with nobody watching it any more)
 							foreach (var (pid, at, _) in tree.AsEnumerable().Reverse()) {
-								Procs.KillTree(pid, at);
+								End(pid, at);
 							}
-							return;
 						}
 					} finally {
 						foreach (var (_, _, hold) in tree) {
@@ -132,10 +136,6 @@ public sealed partial class HiddenDesktop : IDisposable
 		t.Start();
 	}
 
-	[LibraryImport("user32.dll", SetLastError = true)]
-	[return: MarshalAs(UnmanagedType.Bool)]
-	private static partial bool SetThreadDesktop(nint a_desk);
-
 	[LibraryImport("user32.dll")]
 	[return: MarshalAs(UnmanagedType.Bool)]
 	private static partial bool EnumDesktopWindows(nint a_desk, Native.EnumWindowsProc a_cb, nint a_param);
@@ -149,31 +149,6 @@ public sealed partial class HiddenDesktop : IDisposable
 			return true;
 		}, 0);
 		return outList;
-	}
-
-	// window lookups (EnumWindows, UI Automation) see only the calling thread's desktop: they run on a thread switched to this one
-	public T Run<T>(Func<T> a_body)
-	{
-		T? result = default;
-		Exception? error = null;
-		var t = new Thread(() => {
-			try {
-				if (!SetThreadDesktop(_desk)) {
-					throw new InvalidOperationException("Windows would not switch a thread to the hidden desktop (error " + Marshal.GetLastWin32Error() + ")");
-				}
-				result = a_body();
-			} catch (Exception e) {
-				error = e;
-			}
-		});
-		// MTA: an STA thread gets COM's hidden window at start, and a thread that owns a window cannot change desktop (error 170)
-		t.SetApartmentState(ApartmentState.MTA);
-		t.Start();
-		t.Join();
-		if (error != null) {
-			throw new InvalidOperationException("on the hidden desktop: " + error.Message, error);
-		}
-		return result!;
 	}
 
 	// Every guard thread (one per tool started here) is waited for before the stop request and the desktop go (it may be

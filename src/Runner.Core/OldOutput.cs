@@ -23,47 +23,56 @@ public static class OldOutput
 	public static bool CanKeep(string a_step, StepSettings a_s) => MakesOutput(a_step) && a_s.OutputMod != null;
 
 	// why a step has no old output to use, for the window (null = it has)
-	public static string? WhyNot(string a_step, StepSettings a_s) => a_step switch {
-		"shaders" => "The shader caches have a separate setting for this: Settings > Game steps > Rebuild shader caches (when the shader mod changed, every run, never).",
-		_ when s_never.Contains(a_step) => $"{StepCatalog.Name(a_step)} makes no output mod, so there is nothing old to use.",
-		_ when a_s.OutputMod == null => $"{StepCatalog.Name(a_step)} has no output mod set (Settings > Steps), so there is nothing old to use.",
-		_ => null,
-	};
+	public static string? WhyNot(string a_step, StepSettings a_s, Func<FormattableString, string>? a_say = null)
+	{
+		var Say = a_say ?? Reasons.English;
+		return a_step switch {
+			"shaders" => Say($"The shader caches have a separate setting for this: Settings > Game steps > Rebuild shader caches (when the shader mod changed, every run, never)."),
+			_ when s_never.Contains(a_step) => Say($"{StepCatalog.Name(a_step)} makes no output mod, so there is nothing old to use."),
+			_ when a_s.OutputMod == null => Say($"{StepCatalog.Name(a_step)} has no output mod set (Settings > Steps), so there is nothing old to use."),
+			_ => null,
+		};
+	}
 
 	// What an old output of a tool holds, and what a player sees in the game once it no longer fits their mods - written from
 	// what each tool's output is (StepCatalog, the tools' own pages named in the readme's credits)
 	public sealed record Meaning(string Holds, string WhenOld);
 
 	static readonly Dictionary<string, Meaning> s_meaning = new(StringComparer.Ordinal) {
-		["synthesis"] = new("the Synthesis patch, built from your plugins as they were then",
+		["synthesis"] = new("the Synthesis patch, built from the plugins as they were then",
 			"A mod added, updated or moved in the load order since then is not in the patch: its records stay unpatched, or the old patch still wins over them with what they held before. A patcher added to Synthesis since then has not run."),
-		["landscapefixer"] = new("one plugin with the snow and blend fixes for the objects and land your mods had then",
+		["landscapefixer"] = new("one plugin with the snow and blend fixes for the objects and land the mods had then",
 			"Objects and places a mod added or changed since then have no fix, and a fix made for an object as it was can win over what a mod changed on it since."),
-		["pgpatcher"] = new("the meshes (and its plugins) patched for parallax, complex material and PBR, made for the textures and meshes you had then",
+		["pgpatcher"] = new("the meshes (and its plugins) patched for parallax, complex material and PBR, made for the textures and meshes there were then",
 			"A texture or mesh mod added or updated since is not patched, so its surfaces stay flat where parallax or PBR should show; meshes patched for textures that are gone can be shaded wrong; and because the patched copies win over every mod, a mesh a mod updated since is still the old one in the game."),
-		["xlodgen"] = new("terrain LOD: the land in the distance, its shape and its ground textures, as your landscape was then",
-			"Where a mod changed the land's shape or its ground textures since then, the land far away no longer matches the land up close: it changes color or shape as you walk toward it."),
+		["xlodgen"] = new("terrain LOD: the land in the distance, its shape and its ground textures, as the landscape was then",
+			"Where a mod changed the land's shape or its ground textures since then, the land far away no longer matches the land up close: it changes color or shape on the way toward it."),
 		["acmos"] = new("the roads painted into the terrain LOD textures, as those textures were then",
-			"Its files are whole terrain LOD textures with the roads painted in, and they win over the terrain LOD's own: where the terrain LOD is newer than this, the distance still shows the old ground under the roads."),
-		["grass"] = new("the grass cache: where every tuft of grass stands, worked out from your grass mods and your landscape as they were then",
+			"Its files are whole terrain LOD textures with the roads painted in, and they win over the terrain LOD's: where the terrain LOD is newer than this, the distance still shows the old ground under the roads."),
+		["grass"] = new("the grass cache: where every tuft of grass stands, worked out from the grass mods and the landscape as they were then",
 			"Where a mod changed the land or the grass since then, grass floats, sinks into the ground or is missing, and grass kinds added since do not show. The grass LOD that DynDOLOD builds from this cache is as old as the cache."),
-		["treelodgen"] = new("the 3D tree LOD models, made from your tree mods as they were then",
+		["treelodgen"] = new("the 3D tree LOD models, made from the tree mods as they were then",
 			"Trees of a mod added or changed since then keep their old shape in the distance, or have no 3D LOD model at all."),
-		["texgen"] = new("the LOD textures and the tree and grass billboards, rendered from your textures as they were then",
-			"Where a texture, tree or grass mod changed since then, buildings, trees and grass in the distance still wear the old look and change as you come close."),
-		["dyndolod"] = new("the object, tree and grass LOD and DynDOLOD's own plugins, built from your load order as it was then",
+		["texgen"] = new("the LOD textures and the tree and grass billboards, rendered from the textures as they were then",
+			"Where a texture, tree or grass mod changed since then, buildings, trees and grass in the distance still wear the old look and change up close."),
+		["dyndolod"] = new("the object, tree and grass LOD and DynDOLOD's plugins, built from the load order as it was then",
 			"Where a mod added, moved or removed buildings, trees or objects since then, the distance shows things that are not there up close, misses things that are, or leaves LOD standing in front of the real object. DynDOLOD's plugins also name the plugins they were built from: with one of those gone the game does not start (looked for before every run)."),
-		["anvillod"] = new("the object, tree and grass LOD, built from your load order as it was then",
+		["anvillod"] = new("the object, tree and grass LOD, built from the load order as it was then",
 			"Where a mod added, moved or removed buildings, trees or objects since then, the distance no longer matches what stands there up close."),
-		["pandora"] = new("the behaviour files for your animation mods as they were then",
+		["easylod"] = new("the object, tree and terrain LOD, built from the load order as it was then",
+			"Where a mod changed the land or added, moved or removed buildings, trees or objects since then, the distance no longer matches what stands there up close. EasyLod's plugin in Mod Organizer brings it up to date at the next start of the game, unless it is switched off there."),
+		["pandora"] = new("the behaviour files for the animation mods as they were then",
 			"Animations of a mod added or updated since then do not play (the character stands stiff or uses the default move), and a mod removed since leaves the old files calling for animations that are gone."),
-		["nemesis"] = new("the behaviour files for your animation mods as they were then",
+		["nemesis"] = new("the behaviour files for the animation mods as they were then",
 			"Animations of a mod added or updated since then do not play (the character stands stiff or uses the default move), and a mod removed since leaves the old files calling for animations that are gone."),
 	};
 
-	static readonly Meaning s_any = new("what it made from your mods as they were then", "Whatever changed in your mods since then is not in it.");
+	static readonly Meaning s_any = new("what it made from the mods as they were then", "Whatever changed in the mods since then is not in it.");
 
 	public static Meaning Of(string a_step) => s_meaning.GetValueOrDefault(a_step, s_any);
+
+	// every text of the table (a shipped language must hold each)
+	public static IEnumerable<string> Meanings => s_meaning.Values.Append(s_any).SelectMany(m => new[] { m.Holds, m.WhenOld });
 
 	// One step that uses its old output, as things stand now. Made: when that output was built (ByRun: a run of this setup on
 	// record built it; else read off its files). ChangedSince null = not known. BuiltAgainBefore: the tools this run builds again
@@ -74,12 +83,17 @@ public static class OldOutput
 		IReadOnlyList<string> BuiltAgainBefore, IReadOnlyList<string> BuiltOnIt, string? MissingMaster)
 	{
 		public string? OffInRun { get; init; }
+		// a plugin of it whose file is not whole, in words
+		public string? Damaged { get; init; }
 
-		public bool Usable => There && MissingMaster == null && OffInRun == null;
+		public bool Usable => There && MissingMaster == null && OffInRun == null && Damaged == null;
 	}
 
+	// (xLODGen can be told to leave its terrain LOD in its output folder: then the mod it names is never made)
+	public static bool BuildsIntoMod(Setup.StepEntry a_s) => !(a_s.Key == "xlodgen" && Setup.Bool(a_s.Settings, ToolRunner.Steps.XLodGenStep.IntoModSetting) == false);
+
 	// their places in the order table are about the game and its saves, not about an output a tool reads
-	static readonly HashSet<string> s_noOutput = ["cleansave", "shaders", "playsave"];
+	public static readonly IReadOnlySet<string> NoOutput = new HashSet<string>(StringComparer.Ordinal) { "cleansave", "shaders", "playsave" };
 
 	// Every step of the setup that uses its old output (a_only: these ones), looked at for a run of a_todo. Reads only.
 	// a_masters false: its plugins' masters are not judged (a run at the step's place judges them by what is on right
@@ -103,8 +117,12 @@ public static class OldOutput
 			var byRun = there && last is { LastDone.Ended: not null, BuiltElsewhere: null } && (last.LastDone.Output == null || last.LastDone.Output.Equals(mod, StringComparison.OrdinalIgnoreCase));
 			string? missing = null;
 			string? offInRun = null;
+			string? damaged = null;
 			if (there && a_masters) {
 				foreach (var p in Plugins.InMod(dir)) {
+					if ((damaged = Plugins.Damage(Path.Combine(dir, p))) != null) {
+						break;
+					}
 					List<string> masters;
 					try {
 						masters = Plugins.Masters(Path.Combine(dir, p));
@@ -115,20 +133,19 @@ public static class OldOutput
 						continue;
 					}
 					plan ??= new Planned(a_setup, a_mo2, a_states, a_todo);
-					if (plan.GoneAfter(masters) is { } gone) {
-						missing = $"{p} needs {gone}";
+					if (plan.GoneAfter(p, masters) is { } gone) {
+						missing = gone;
 						break;
 					}
-					if (offInRun == null && plan.OffAt(k.Key, masters) is { } away) {
-						offInRun = $"{p} needs {away}";
-					}
+					offInRun ??= plan.OffAt(k.Key, p, masters);
 				}
 			}
 			looks.Add(new Look(k.Key, StepCatalog.Name(k.Key), mod, there, a_states.TryGetValue(mod, out var f) && f == '+',
 				byRun ? last!.LastDone!.Ended : there ? NewestIn(dir) : null, byRun, byRun ? last!.ChangedSince : null,
-				Names(StepCatalog.MustPrecede.Where(r => r.After == k.Key && runs.Contains(r.Before) && !s_noOutput.Contains(r.Before)).Select(r => r.Before)),
-				Names(StepCatalog.MustPrecede.Where(r => r.Before == k.Key && runs.Contains(r.After) && !s_noOutput.Contains(r.After)).Select(r => r.After)), missing) {
-				OffInRun = missing == null ? offInRun : null,
+				Names(StepCatalog.MustPrecede.Where(r => r.After == k.Key && runs.Contains(r.Before) && !NoOutput.Contains(r.Before)).Select(r => r.Before)),
+				Names(StepCatalog.MustPrecede.Where(r => r.Before == k.Key && runs.Contains(r.After) && !NoOutput.Contains(r.After)).Select(r => r.After)), missing) {
+				OffInRun = missing == null && damaged == null ? offInRun : null,
+				Damaged = damaged,
 			});
 		}
 		return looks;
@@ -136,8 +153,8 @@ public static class OldOutput
 
 	static List<string> Names(IEnumerable<string> a_keys) => a_keys.Distinct(StringComparer.Ordinal).Select(StepCatalog.Name).ToList();
 
-	// A mod folder that holds a file of its own: more than Mod Organizer's meta.ini, and more than folders with nothing in
-	// them (an output whose files were cleared away leaves its folders standing, and was taken for an output)
+	// A mod folder that holds a file of its own: more than Mod Organizer's meta.ini, and more than folders with nothing in them (an
+	// output whose files were cleared away leaves its folders standing)
 	static bool HoldsSomething(string a_dir)
 	{
 		try {
@@ -196,7 +213,7 @@ public static class OldOutput
 
 		List<string> InMod(string a_mod) => _inMod.TryGetValue(a_mod, out var l) ? l : _inMod[a_mod] = Plugins.InMod(_mo2.ModDir(a_mod));
 
-		// the game's own Data folder, and Mod Organizer's overwrite folder: what lies there is in the game's Data for every
+		// the game's Data folder, and Mod Organizer's overwrite folder: what lies there is in the game's Data for every
 		// tool and for the game, whatever is ticked (the check says so of the files it holds)
 		List<string> Data => _data ??= [.. Plugins.InMod(Path.Combine(_mo2.GameDir, "Data")), .. Plugins.InMod(_mo2.OverwriteDir)];
 
@@ -210,11 +227,9 @@ public static class OldOutput
 		IEnumerable<string> Built(Setup.StepEntry a_s) => !BuildsIntoMod(a_s) ? [] :
 			(Output(a_s) is { } om ? InMod(om) : []).Concat(Duplicates.Signatures.TryGetValue(a_s.Key, out var own) ? own.Where(Plugins.IsPlugin) : []);
 
-		static bool BuildsIntoMod(Setup.StepEntry a_s) => !(a_s.Key == "xlodgen" && Setup.Bool(a_s.Settings, ToolRunner.Steps.XLodGenStep.IntoModSetting) == false);
-
 		static bool Holds(IEnumerable<string> a_plugins, string a_plugin) => a_plugins.Contains(a_plugin, StringComparer.OrdinalIgnoreCase);
 
-		// once the run has ended: the game's own Data folder, every ticked mod but the ones a step of this run replaces
+		// once the run has ended: the game's Data folder, every ticked mod but the ones a step of this run replaces
 		// for good, what the run builds, and every old output that is used
 		HashSet<string> After()
 		{
@@ -264,21 +279,21 @@ public static class OldOutput
 			return _stay = there;
 		}
 
-		// the first of a_masters that the game does not find once the run has ended, in words (null: each one is there)
-		public string? GoneAfter(IReadOnlyList<string> a_masters)
+		// the first of a_plugin's masters that the game does not find once the run has ended, in words (null: each one is there)
+		public string? GoneAfter(string a_plugin, IReadOnlyList<string> a_masters)
 		{
 			var after = After();
 			if (a_masters.FirstOrDefault(m => !after.Contains(m)) is not { } gone) {
 				return null;
 			}
 			var replaced = Ticked.FirstOrDefault(m => _replaced.Contains(m) && Holds(InMod(m), gone));
-			return replaced == null ? $"{gone}, which is no longer in your load order" : $"{gone}, which is in \"{replaced}\" - a mod this run replaces and leaves switched off";
+			return replaced == null ? Reasons.Of(Reasons.NeedsGone, a_plugin, gone) : Reasons.Of(Reasons.NeedsReplaced, a_plugin, gone, replaced);
 		}
 
-		// The first of a_masters that is off while a tool of this run works after the place of a_kept, in words: that tool
+		// The first of a_plugin's masters that is off while a tool of this run works after the place of a_kept, in words: that tool
 		// would find the old output's plugin with a master missing. Null: each one is there by then - or no tool runs after
 		// that place (the final save starts the game once everything is back on)
-		public string? OffAt(string a_kept, IReadOnlyList<string> a_masters)
+		public string? OffAt(string a_kept, string a_plugin, IReadOnlyList<string> a_masters)
 		{
 			var at = _places.Where(p => p.Step.Key == a_kept).Select(p => (int?)p.At).FirstOrDefault() ?? _todo.Count;
 			if (!_todo.Skip(at).Any(s => s.Key != "playsave")) {
@@ -300,13 +315,13 @@ public static class OldOutput
 				return null;
 			}
 			if (_todo.Skip(at).FirstOrDefault(s => Holds(Built(s), away)) is { } later) {
-				return $"{away}: it is built again only later in this run, by {StepCatalog.Name(later.Key)}";
+				return Reasons.Of(Reasons.NeedsBuiltLater, a_plugin, away, StepCatalog.Name(later.Key));
 			}
 			if (_places.Where(p => p.At > at && Output(p.Step) is { } om && Holds(InMod(om), away)).Select(p => p.Step).FirstOrDefault() is { } after) {
-				return $"{away}: it is in the old output of {StepCatalog.Name(after.Key)}, which comes back on only later in the order";
+				return Reasons.Of(Reasons.NeedsOldOutput, a_plugin, away, StepCatalog.Name(after.Key));
 			}
 			var off = Off().FirstOrDefault(o => Holds(InMod(o.Key), away));
-			return off.Key == null ? $"{away}: it is switched off while the run's tools work" : $"{away}: it is in \"{off.Key}\", which is switched off while the run's tools work ({off.Value})";
+			return off.Key == null ? Reasons.Of(Reasons.NeedsOff, a_plugin, away) : Reasons.Of(Reasons.NeedsOffIn, a_plugin, away, off.Key, off.Value);
 		}
 	}
 
@@ -319,7 +334,7 @@ public static class OldOutput
 		MasterNotOn(a_mo2, a_states, a_active, a_mod, a_with) is { } m ? $"{m.Plugin} needs {m.Master}, which is not switched on at this point of the run" : null;
 
 	// The same as its two parts: a plugin of the mod, and the master of it that the game does not load. A master is loaded when
-	// it is in the game's own Data folder (the game's own plugins load with no line in the plugin list), or when a switched-on
+	// it is in the game's Data folder (the game's own plugins load with no line in the plugin list), or when a switched-on
 	// mod or Mod Organizer's overwrite folder holds it AND it is ticked in the plugin list (a_active) - a mod switched on with
 	// that plugin unticked loads no master - or when the switch at hand ticks it: a_with, whose plugins are ticked together with
 	// it, and the mod itself when a_ticksItself. At an old output's place the switch ticks every plugin of the mod; a put-back
@@ -362,8 +377,8 @@ public static class OldOutput
 		Planned? plan = null;
 		foreach (var (p, masters) in MastersIn(a_mo2, a_mod)) {
 			plan ??= new Planned(a_setup, a_mo2, a_before, a_todo);
-			if (plan.GoneAfter(masters) is { } gone) {
-				return $"{p} needs {gone}";
+			if (plan.GoneAfter(p, masters) is { } gone) {
+				return gone;
 			}
 		}
 		return null;
@@ -413,46 +428,45 @@ public static class OldOutput
 		return order;
 	}
 
-	static string When(DateTime a_t) => a_t.ToString("ddd MMM d HH:mm", InvariantCulture);
 
 	// What using this old output means, in plain lines: what it is, when it was made, what changed since, which of this run's
 	// tools it no longer fits, and what the player then sees in the game. The window's box, START's preview, the command line
-	// and the run's own log all say these same lines
-	public static List<string> Warning(Look a_l, string a_profile)
+	// and the run's own log all say these same lines (a_say: the window's own words, RunSummary.Of)
+	public static List<string> Warning(Look a_l, string a_profile, Func<FormattableString, string>? a_say = null)
 	{
+		var Say = a_say ?? Reasons.English;
 		var m = Of(a_l.Step);
-		var lines = new List<string> { $"It holds {m.Holds}." };
+		var lines = new List<string> { Say($"It holds {Reasons.Plain(Say, m.Holds)}.") };
 		if (!a_l.There) {
-			lines.Add($"There is no old output to use: \"{a_l.Mod}\" is missing or holds nothing. A run is refused until it has been built once.");
+			lines.Add(Say($"There is no old output to use: \"{a_l.Mod}\" is missing or holds nothing. A run is refused until it has been built once."));
 			return lines;
 		}
-		lines.Add(a_l.Made is not { } made ? "When it was made is not known."
-			: a_l.ByRun ? $"Made {When(made)} by a run of this setup."
-			: $"Its files are from about {When(made)} (no run of this setup on record built it).");
+		lines.Add(a_l.Made is not { } made ? Say($"When it was made is not known.")
+			: a_l.ByRun ? Say($"Made {LastRuns.When(made, a_say != null)} by a run of this setup.")
+			: Say($"Its files are from about {LastRuns.When(made, a_say != null)} (no run of this setup on record built it)."));
 		lines.Add(a_l.ChangedSince switch {
-			null => "What changed in your mods since then is not known - whatever did is not in it.",
-			{ Count: 0 } => $"Nothing changed in the profile {a_profile} since then, as far as Mod Organizer was watched.",
-			{ } c => $"{c.Count} change{(c.Count == 1 ? "" : "s")} in the profile {a_profile} since then ({LastRuns.Counted(c)}), e.g. " +
-			         string.Join("; ", c.Take(3).Select(x => $"{x.Mod} {x.What}")) + $" - {(c.Count == 1 ? "it is not" : "none of them is")} in it.",
+			null => Say($"What changed in the mods since then is not known - whatever did is not in it."),
+			{ Count: 0 } => Say($"No mod was installed, updated, removed, ticked, unticked or moved in the profile {a_profile} since then, as far as Mod Organizer was watched."),
+			{ } c => Say($"Changes in the profile {a_profile} since then: {LastRuns.Counted(c, Say)}, e.g. {LastRuns.Examples(c, Say)}. None of that is in it."),
 		});
 		if (a_l.BuiltAgainBefore.Count > 0) {
-			lines.Add($"Built again in this run before its place: {string.Join(", ", a_l.BuiltAgainBefore)}. This old output was made from what " +
-			          $"{(a_l.BuiltAgainBefore.Count == 1 ? "that tool" : "those tools")} made before, not from what {(a_l.BuiltAgainBefore.Count == 1 ? "it makes" : "they make")} now.");
+			lines.Add(Say($"Built again in this run before its place: {string.Join(", ", a_l.BuiltAgainBefore)}. This old output was made from what stood there before, not from what is built now."));
 		}
 		if (a_l.BuiltOnIt.Count > 0) {
-			lines.Add($"Built on top of it in this run: {string.Join(", ", a_l.BuiltOnIt)} - {(a_l.BuiltOnIt.Count == 1 ? "it reads" : "they read")} this old output, so what is old in it goes into {(a_l.BuiltOnIt.Count == 1 ? "its" : "their")} new output too.");
+			lines.Add(Say($"Built on top of it in this run: {string.Join(", ", a_l.BuiltOnIt)}. What is old in it goes into that new output too."));
 		}
-		lines.Add("In the game: " + m.WhenOld);
-		lines.Add("It was built with the settings its tool had then: a setting you changed in the tool since is not in it.");
+		lines.Add(Say($"In the game: {Reasons.Plain(Say, m.WhenOld)}"));
+		lines.Add(Say($"It was built with the settings its tool had then: a setting changed in the tool since is not in it."));
 		if (!a_l.On) {
-			lines.Add("It is switched off in Mod Organizer now: the run switches it on.");
+			lines.Add(Say($"It is switched off in Mod Organizer now: the run switches it on."));
 		}
-		if (a_l.MissingMaster is { } gone) {
-			lines.Add($"It cannot be used as it is: {gone}. The game would not start with it, so a run is refused until it is built again.");
+		if (a_l.Damaged is { } broken) {
+			lines.Add(Say($"It cannot be used as it is: {broken}. The game would be given a damaged plugin, so a run is refused until it is built again."));
+		} else if (a_l.MissingMaster is { } gone) {
+			lines.Add(Say($"It cannot be used as it is: {Reasons.In(Say, gone)}. The game would not start with it, so a run is refused until it is built again."));
 		}
 		if (a_l.OffInRun is { } away) {
-			lines.Add($"It cannot be used in this run: {away}. A tool that runs after its place would find that plugin with a master missing, so the run is refused " +
-			          "until it is built again, or until the tools after it are left out of the run.");
+			lines.Add(Say($"It cannot be used in this run: {Reasons.In(Say, away)}. A tool that runs after its place would find that plugin with a master missing, so the run is refused until it is built again, or until the tools after it are left out of the run."));
 		}
 		return lines;
 	}
@@ -463,6 +477,8 @@ public static class OldOutput
 		foreach (var l in LookAt(a_setup, a_mo2, a_states, a_todo)) {
 			if (!l.There) {
 				yield return new Issue(l.Step, true, $"it is set to use its old output, and there is none to use: \"{l.Mod}\" is missing or holds nothing - build it once (select the step and press \"Build it again\")");
+			} else if (l.Damaged is { } broken) {
+				yield return new Issue(l.Step, true, $"its old output cannot be used: {broken} - the game would be given a damaged plugin. Build it again (select the step and press \"Build it again\")");
 			} else if (l.MissingMaster is { } gone) {
 				yield return new Issue(l.Step, true, $"its old output cannot be used: {gone} - the game would not start with it. Build it again (select the step and press \"Build it again\")");
 			} else if (l.OffInRun is { } away) {
