@@ -301,7 +301,7 @@ public static partial class Program
 		Equal(RunnerErrors.ToolsOwnWords, Explain.For("easylod", Failed("another error", "--fail", "cannot read archive Broken.bsa"))?.Code, "any other error of its own");
 		Equal("TR-450", Explain.For("easylod", Failed("no world", "--no-worlds"))?.Code, "it ends with 0 although it built nothing");
 		Equal("TR-450", Explain.For("easylod", Failed("no last line", "--no-end"))?.Code, "an end without its last line");
-		Check(Explain.For("easylod", "EasyLod reported an error: --out X holds other files and no lodlite output; use an empty or lodlite folder")?.Todo.Contains("a mod of its own", StringComparison.Ordinal) == true, "a mod that is not its own");
+		Check(Explain.For("easylod", "EasyLod reported an error: --out X holds other files and no lodlite output; use an empty or lodlite folder")?.Todo.Contains("name a separate mod as the output mod", StringComparison.Ordinal) == true, "a mod that is not its own");
 	}
 
 	static void T_EasyLodIsHeldToWhatItsPluginDoes()

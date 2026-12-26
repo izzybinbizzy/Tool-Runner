@@ -547,11 +547,15 @@ public static partial class Native
 
 	static string Unpack(ReadOnlySpan<char> a_s) => Encoding.Latin1.GetString(MemoryMarshal.AsBytes(a_s)).Replace("\0", "");
 
+	// Windows 11 puts windows into a program that has had the keyboard: marks of the input language, "visible" though the program shows
+	// nothing. One that has put its window away would count as open for good
+	static bool IsInputMark(nint a_hwnd) => ClassName(a_hwnd) is "UAC_InputIndicatorOverlayWnd" or "UAC Input Indicator";
+
 	public static List<nint> TopWindowsOf(IReadOnlyCollection<int> a_pids, bool a_visibleOnly = true)
 	{
 		var outList = new List<nint>();
 		EnumWindows((h, _) => {
-			if ((!a_visibleOnly || IsWindowVisible(h)) && GetWindowThreadProcessId(h, out var pid) != 0 && a_pids.Contains((int)pid)) {
+			if ((!a_visibleOnly || IsWindowVisible(h)) && GetWindowThreadProcessId(h, out var pid) != 0 && a_pids.Contains((int)pid) && !(a_visibleOnly && IsInputMark(h))) {
 				outList.Add(h);
 			}
 			return true;
