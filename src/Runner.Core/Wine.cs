@@ -182,7 +182,7 @@ public static partial class Wine
 				}
 				if (sw.Elapsed - looked > TimeSpan.FromSeconds(1)) {
 					looked = sw.Elapsed;
-					if (Answer(said + ".by") is { Length: > 0 } by && Directory.Exists(@"Z:\proc") && !Directory.Exists(@"Z:\proc\" + by) && (answer = Answer(said)) == "") {
+					if (Answer(said + ".by") is { Length: > 0 } by && Directory.Exists(@"Z:\proc") && Over(by) && (answer = Answer(said)) == "") {
 						throw new IOException("Linux ended the shell before its work was done");
 					}
 					if (answer != "") {
@@ -199,6 +199,16 @@ public static partial class Wine
 			foreach (var left in new[] { said, said + ".part", said + ".by" }) {
 				File.Delete(left);
 			}
+		}
+	}
+
+	// that process of Linux's is no more: gone from its list, or still there by its number alone, waiting to be cleared away (state Z)
+	static bool Over(string a_pid)
+	{
+		try {
+			return !Directory.Exists(@"Z:\proc\" + a_pid) || File.ReadAllText(@"Z:\proc\" + a_pid + @"\stat").Contains(") Z ", StringComparison.Ordinal);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return !Directory.Exists(@"Z:\proc\" + a_pid);
 		}
 	}
 

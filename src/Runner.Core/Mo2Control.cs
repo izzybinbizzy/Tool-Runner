@@ -528,7 +528,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			throw new StepFailedException("Mod Organizer still runs an earlier version of Tool Runner's menu entry, which cannot keep its ticks before it reads its lists in, so nothing was read in - close Mod Organizer, then run again from this step");
 		}
 		if (said == null) {
-			throw new StepFailedException($"Mod Organizer's companion did not read the lists back in within {CompanionRefresh.TotalMinutes:0} minutes - put the profile back, then switch off \"Keep Mod Organizer open\" in Settings");
+			throw new StepFailedException($"Mod Organizer's companion did not read the lists back in within {CompanionRefresh.TotalMinutes:0} minutes - put the profile back, then switch off \"Keep MO2 open during a run\" in Settings > Run");
 		}
 		if (said == "unkept") {
 			throw new StepFailedException("Mod Organizer's companion could not keep its ticks on disk before reading its lists in, so nothing was read in - check that Mod Organizer's plugins folder can be written, or close Mod Organizer, then run again from this step");
@@ -1026,22 +1026,41 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// The player's Mod Organizer this run's requests go to, as one is handed over (null: the run's own takes them). Mod Organizer
 	// gives every request to the first one started; a second, opened beside it with --multiple, takes none
 	(int Pid, DateTime At)? _askedOf;
+	// the request went to one the player opened, before this moment: none of them could be read then, and it is asked again. Null: to the run's own
+	DateTime? _askedTheirs;
 
 	void NoteAsked()
 	{
-		_askedOf = null;
+		(_askedOf, _askedTheirs) = (null, null);
 		if (_lastStarted is { } own && _ownMo2.SameProcess(own)) {
 			return;
 		}
-		foreach (var p in TheirMo2()) {
-			if (Procs.StartTime(p) is { } at && (_askedOf is not { } first || at < first.At)) {
-				_askedOf = (p, at);
+		_askedTheirs = DateTime.UtcNow;
+		_askedOf = FirstOf(TheirMo2(), _askedTheirs.Value);
+	}
+
+	// the one opened first of those that ran before a_before
+	static (int Pid, DateTime At)? FirstOf(List<int> a_theirs, DateTime a_before)
+	{
+		(int Pid, DateTime At)? first = null;
+		foreach (var p in a_theirs) {
+			if (Procs.StartTime(p) is { } at && at <= a_before && (first is not { } f || at < f.At)) {
+				first = (p, at);
 			}
 		}
+		return first;
 	}
 
 	// the player's other Mod Organizers: what one of these starts is no tool of this run's
-	HashSet<int> NotAsked() => [.. TheirMo2().Where(p => _askedOf is not { } asked || asked.Pid != p || asked.At != Procs.StartTime(p))];
+	// (one that is just ending stands in the list for a moment without a start time: it is the one asked still)
+	HashSet<int> NotAsked()
+	{
+		var theirs = TheirMo2();
+		if (_askedOf == null && _askedTheirs is { } before) {
+			_askedOf = FirstOf(theirs, before);
+		}
+		return [.. theirs.Where(p => _askedOf is not { } asked || asked.Pid != p || Procs.StartTime(p) is { } at && at != asked.At)];
+	}
 
 	public bool AllowCloseTheirs { get; set; }
 
@@ -1254,12 +1273,19 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		if (RunningProbe?.Invoke() is { } probed) {
 			return probed;
 		}
-		var (mine, unreadable) = Mo2ProcessesBoth();
-		if (mine.Count == 0 && unreadable.Count > 0 && StaysUnreadable().Count == 0) {
-			// (it was just starting or ending, another one as like as not: where it is can be told by now)
-			(mine, unreadable) = Mo2ProcessesBoth();
-		}
+		var (mine, unreadable) = Settled(Mo2ProcessesBoth, () => StaysUnreadable().Count > 0);
 		return mine.Count > 0 || unreadable.Count > 0 || Procs.LookFailed || OwnStarting();
+	}
+
+	// One that cannot be read is just starting or ending, another one as like as not: looked at again once it can be told where it is -
+	// and again when that look meets the next such one. a_stays: one stays unreadable (it has waited for that)
+	public static (List<int> Mine, List<int> Unreadable) Settled(Func<(List<int> Mine, List<int> Unreadable)> a_look, Func<bool> a_stays)
+	{
+		var now = a_look();
+		for (var again = 0; again < 20 && now.Mine.Count == 0 && now.Unreadable.Count > 0 && !a_stays(); ++again) {
+			now = a_look();
+		}
+		return now;
 	}
 
 	// the run was asked to stop (the run's own cancellation): a close made for the put-back waits for nothing it can do without -
@@ -1802,6 +1828,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		// for a program inside a mod Mod Organizer starts a second copy of itself, which starts the program and lives as long as it
 		// does. One that ends with nothing started has given up, without a box and without a line in the log
 		(Process Process, bool Started)? helper = null;
+		// one seen before it was known whom the request went to, or before it could be held, with what it started: looked at again
+		var early = new List<Glimpses.Seen>();
 		var parents = new HashSet<int>();
 		long? helperEndedAt = null;
 		long? endedAt = null, madeAt = null;
@@ -1817,7 +1845,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				untraced.Remove(a_one.Pid);
 			} else {
 				untraced.Add(a_one.Pid);
-				if (blind) {
+				// (nor is it settled while nobody knows whom the request went to: a Mod Organizer that crashes as it starts the tool can
+				// stand in the list for a moment more, and is known for the one asked only once it has left it)
+				if (blind || askedOf.Count == 0) {
 					unsure.Add(a_one);
 				}
 			}
@@ -1852,22 +1882,49 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			foreach (var one in again) {
 				came |= OursNow(one);
 			}
+			var before = early.ToList();
+			early.Clear();
+			before.ForEach(OfItsOwn);
 			while (glimpses.Next(out var one)) {
 				if (Procs.SameImage(one.Image, a_image)) {
 					came |= OursNow(one);
-				} else if (helper is { } h && one.Parent == h.Process.Id) {
-					// (the window of a console program is no start of anything)
-					helper = (h.Process, h.Started || !Procs.SameImage(one.Image, "conhost.exe"));
-					one.Held?.Dispose();
-				} else if (helper == null && askedOf.Contains(one.Parent) && Procs.SameImage(one.Image, Mo2.Exe) && one.Held is { } second) {
-					helper = (second, false);
-					parents.Add(one.Pid);
-					glimpses.Under(parents);
 				} else {
-					one.Held?.Dispose();
+					OfItsOwn(one);
 				}
 			}
 			return came;
+		}
+		void OfItsOwn(Glimpses.Seen a_one)
+		{
+			if (helper is { } h && a_one.Parent == h.Process.Id) {
+				// (the window of a console program is no start of anything)
+				helper = (h.Process, h.Started || !Procs.SameImage(a_one.Image, "conhost.exe"));
+				a_one.Held?.Dispose();
+			} else if (helper == null && Procs.SameImage(a_one.Image, Mo2.Exe) && (askedOf!.Count == 0 || askedOf.Contains(a_one.Parent))) {
+				var second = a_one.Held ?? Glimpses.Hold(a_one.Pid);
+				if (second == null && Procs.StartTime(a_one.Pid) == null) {
+					return;
+				}
+				if (second == null || askedOf.Count == 0) {
+					early.Add(a_one with { Held = second });
+					return;
+				}
+				helper = (second, false);
+				parents.Add(a_one.Pid);
+				glimpses.Under(parents);
+			} else if (helper == null && early.Exists(e => e.Pid == a_one.Parent)) {
+				early.Add(a_one);
+			} else {
+				a_one.Held?.Dispose();
+			}
+		}
+		// for the file kept of a tool that never came
+		string SecondCopy()
+		{
+			if (helper is not { } h) {
+				return early.Count == 0 ? "none was seen" : $"seen, but not known whose it is or not to be held (process {string.Join(", ", early.Select(e => e.Pid))})";
+			}
+			return $"process {h.Process.Id}, " + (h.Process.HasExited ? $"ended with the code {h.Process.ExitCode}" : "still running") + (h.Started ? ", it started something" : ", nothing it started was seen");
 		}
 		int Watch()
 		{
@@ -1926,7 +1983,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 						(Mo2Words.HelperGivesUpOver(a_args ?? Mo2.Executable(a_title)?.Arguments ?? "") is { } over
 							? $" It reads the program's arguments as options for itself, and gives up over \"{over}\". Unpack the program into a separate folder outside Mod Organizer's mods, and start it from there."
 							: " Start it once from Mod Organizer's window to see whether it starts there.") +
-						KeepEvidence(a_title, logAt, asked, started));
+						KeepEvidence(a_title, logAt, asked, started, SecondCopy()));
 				}
 			}
 			return 0;
@@ -1946,7 +2003,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			var pid = LaunchTool(cmd, Watch, startLimit, a_ct, Look, a_image) ?? throw new StepFailedException(
 				$"{a_image} did not start within {startLimit.TotalMinutes:0} minutes - is MO2's executable \"{a_awaited ?? a_title}\" right?" +
 				(untraced.Count > 0 ? $" (a new {a_image} did start - process {string.Join(", ", untraced)} - but not through Mod Organizer: it is left alone)" : "") +
-				WhatMo2Said(a_title, a_image, logAt) + KeepEvidence(a_title, logAt, asked, started));
+				WhatMo2Said(a_title, a_image, logAt) + KeepEvidence(a_title, logAt, asked, started, SecondCopy()));
 			if (pid == OnlyItsWork) {
 				_log.Detail($"{a_image} was over before it could be looked at" + (a_made?.Invoke() == true ? "; what it wrote is there" : ""));
 				return null;
@@ -1963,6 +2020,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		} finally {
 			// (the holds go, all but the tool's own)
 			helper?.Process.Dispose();
+			early.ForEach(e => e.Held?.Dispose());
 			foreach (var (p, _) in held.Values.Where(h => h.Process != tool)) {
 				p.Dispose();
 			}
@@ -2057,7 +2115,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// a tool that never appeared: everything Mod Organizer did meanwhile, unfiltered, in a file of the run folder - the processes
 	// it started, its whole log since the request, and which processes its virtual folder was put into (the short message keeps
 	// only warnings and errors, which can leave a failed start without a cause)
-	string KeepEvidence(string a_title, long a_logFrom, DateTime a_asked, List<string> a_started)
+	string KeepEvidence(string a_title, long a_logFrom, DateTime a_asked, List<string> a_started, string a_second)
 	{
 		if (_log.TextPath is not { } logPath || Path.GetDirectoryName(logPath) is not { } folder) {
 			return "";
@@ -2065,7 +2123,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		try {
 			var lines = new List<string> { $"{a_title} was asked for at {a_asked:HH:mm:ss}; it never appeared.", "", "Mod Organizer's processes and their children seen while waiting (the first ones may be older than the request):" };
 			lines.AddRange(a_started.Count == 0 ? NoneSeen : a_started.Select(s => "  " + s));
-			lines.AddRange(["", "Mod Organizer's log since the request:"]);
+			lines.AddRange(["", "The second copy it starts for a program inside a mod: " + a_second, "", "Mod Organizer's log since the request:"]);
 			lines.AddRange(RawLinesSince(Mo2Log, a_logFrom).Select(s => "  " + s));
 			var logs = Path.GetDirectoryName(Mo2Log)!;
 			var vfs = Directory.Exists(logs)
