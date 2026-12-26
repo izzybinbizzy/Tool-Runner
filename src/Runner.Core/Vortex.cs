@@ -358,7 +358,7 @@ public sealed partial class Vortex
 				var kept = Files.FreeFile(Path.Combine(Folder, "set aside", f.Rel));
 				Directory.CreateDirectory(Path.GetDirectoryName(kept)!);
 				Files.Move(f.InData, kept);
-				a_log.Warn($"{f.Rel} was changed in the game's Data folder since Vortex's last deploy - the mod's own file is back in its place, the changed one is kept: {kept}");
+				a_log.Warn($"{f.Rel} was changed in the game's Data folder since Vortex's last deploy - the mod's file is back in its place, the changed one is kept: {kept}");
 			} else if (f.DataThere) {
 				TakeOut(f.InData);
 			}
