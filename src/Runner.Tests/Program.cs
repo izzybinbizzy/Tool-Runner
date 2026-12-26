@@ -7074,7 +7074,7 @@ public static partial class Program
 				"A.esp is a file with nothing in it (in \"Mod A\"); B.esp ends inside its header (in \"Mod B\") - the game or a tool can stop on them: install those mods again"), "several faults");
 			Equal(null, TextForm.Of("A loads after B - move C above B", ["{0} loads after {1} - move {0} above {1}"]), "one value said two ways is another text");
 			Equal("ein Fenster ist offen – TexGen.exe: \"TexGen\" – Weiter? [Yes / No] – beantworte es innerhalb von 60 Sekunden, sonst endet der Schritt hier; ein Fenster ist offen – x.exe: \"B\"",
-				ToolRunner.App.WindowWords.Refusal("a box is open - TexGen.exe: \"TexGen\" - Weiter? [Yes / No] - answer it within 60 seconds, or the step stops here; a box is open - x.exe: \"B\""), "what stands open while a run goes");
+				ToolRunner.App.WindowWords.Boxes("a box is open - TexGen.exe: \"TexGen\" - Weiter? [Yes / No] - answer it within 60 seconds, or the step stops here; a box is open - x.exe: \"B\""), "what stands open while a run goes");
 			const string words = "The grass needs a mod from its author";
 			Equal(words, ToolRunner.App.WindowWords.Reason(words), "a sentence of someone else's with \"needs\" and \"from\" in it is not taken for one about plugins");
 			Equal("P.esp braucht O.esp aus Old", ToolRunner.App.WindowWords.Reason("P.esp needs O.esp from Old"), "one about plugins is");
@@ -7514,6 +7514,7 @@ public static partial class Program
 			Check(ToolRunner.App.WindowWords.Word("_Check").Contains("(_C)"), "an access key's mark stays before its letter");
 			Equal("Einstellungen", ToolRunner.App.WindowWords.Word("Settings"), "another language is left as it is");
 			Equal(1, ToolRunner.App.CommandBox.Match([ToolRunner.App.WindowWords.Word("_Check"), "Start"], s => s, "확인").Count, "the command box finds a Korean word as typed");
+			Check(ToolRunner.App.WindowWords.KeepWordsWhole("TexGen은 -memory 인수도 받습니다").Contains(" -" + j + "memory ", StringComparison.Ordinal), "a tool's argument keeps its dash");
 			// a label of the window handed in as the query (the off-screen pictures look up the AI section by its heading)
 			var joined = ToolRunner.App.WindowWords.KeepWordsWhole("확인");
 			Equal(1, ToolRunner.App.CommandBox.Match([ToolRunner.App.WindowWords.Word("_Check"), "Start"], s => s, joined).Count, "... and by a label with its joiners");

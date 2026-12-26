@@ -1229,7 +1229,7 @@ public sealed partial class MainViewModel : Observable
 	string ReadyLine()
 	{
 		var on = Steps.Count(s => s.Runs);
-		var about = EstimateText == "" ? "" : ", " + EstimateText;
+		var about = EstimateText == "" ? "" : WindowWords.Format(", {0}", EstimateText);
 		return SelectedSetup == null ? WindowWords.Word("Make a setup first (New setup).") :
 			Setup == null ? "" :
 			on == 0 ? NothingRuns() :
@@ -1396,7 +1396,7 @@ public sealed partial class MainViewModel : Observable
 		WaitingInGame = !outside;
 		Waiting = act.StartsWith(Runner.WaitingPrefix, StringComparison.Ordinal) ? WindowWords.Asked(act[Runner.WaitingPrefix.Length..]) : "";
 		// a box the run does not answer itself is said beside what the step does (the run's watch names it)
-		var box = IsRunning && _run.Box != "" ? WindowWords.Format("ON SCREEN: {0}", WindowWords.Refusal(_run.Box)) : "";
+		var box = IsRunning && _run.Box != "" ? WindowWords.Format("ON SCREEN: {0}", WindowWords.Boxes(_run.Box)) : "";
 		var does = WindowWords.Engine(act, a => Doings.In(WindowWords.F, a));
 		NowActivity = Waiting != "" ? "" : box == "" ? does : does == "" ? box : does + " - " + box;
 		ProgressKnown = cur?.Progress != null;
@@ -2472,7 +2472,7 @@ public sealed partial class MainViewModel : Observable
 			var output = s.Key is "shaders" or "cleansave" or "playsave" ? null : s.Name + " Output";
 			j.Steps.Add(new StepRecord { Key = s.Key, Name = s.Name, State = after ? StepState.Skipped : failedHere ? StepState.Failed : StepState.Done, Started = after ? null : at,
 				Ended = after ? null : at + took, Output = output, OutputBytes = after || failedHere || output == null ? null : (long)(DemoMinutes.GetValueOrDefault(s.Key, 5) * 0.9 * (1L << 30)),
-				Note = failedHere ? "DynDOLOD's window said: Out of memory" : "" });
+				Note = failedHere ? "DynDOLOD reported an error: Out of memory" : "" });
 			if (!after && !failedHere && output != null) {
 				j.Built.Add(output);
 				j.Parked.Add(new ParkRecord { Step = s.Key, Mod = output, Replaced = true });
@@ -2486,7 +2486,7 @@ public sealed partial class MainViewModel : Observable
 			s.Note = WindowWords.Reason(j.Steps[^1].Note);
 		}
 		j.Ended = at;
-		j.Verdict = a_failed ? Verdicts.Stopped("DynDOLOD", null, "DynDOLOD's window said: Out of memory")
+		j.Verdict = a_failed ? Verdicts.Stopped("DynDOLOD", null, "DynDOLOD reported an error: Out of memory")
 			: Verdicts.Finished(j.Steps.Count, at - start);
 		IsRunning = false;
 		NowTitle = WindowWords.Word(a_failed ? "Stopped by a problem" : "Finished");

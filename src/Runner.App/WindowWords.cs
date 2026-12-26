@@ -216,7 +216,10 @@ public static class WindowWords
 	// player's mod manager all the same
 	public static string Engine(string a_text, Func<string, string> a_in) => !Translated && !Vortex.Spoken ? a_text : a_in(a_text) is var said && said != a_text ? said : Vortex.Own(a_text);
 
-	// Why a start was refused, or the boxes that stand open: one finding, or several with "; " between them, each behind its step's name. (A finding can hold a "; " of its own:
+	// the boxes the run's watch names (BoxWatch), one behind the other with "; " between them: a box's words can hold a "; " too
+	public static string Boxes(string a_text) => string.Join("; ", System.Text.RegularExpressions.Regex.Split(a_text, "; (?=a box is open - |Faster Archives asks )").Select(Reason));
+
+	// Why a start was refused: one finding, or several with "; " between them, each behind its step's name. (A finding can hold a "; " of its own:
 	// the longest piece that is a sentence of the engine's is taken first)
 	public static string Refusal(string a_text)
 	{
@@ -267,7 +270,8 @@ public static class WindowWords
 		}
 		var b = new System.Text.StringBuilder(a_text.Length * 2);
 		for (var i = 0; i < a_text.Length; ++i) {
-			if (i > 0 && Joined(a_text[i - 1], a_text[i])) {
+			// (and a tool's argument, "-memory", is no "-" at the end of one line and a word on the next)
+			if (i > 0 && (Joined(a_text[i - 1], a_text[i]) || a_text[i - 1] == '-' && char.IsAsciiLetter(a_text[i]) && (i == 1 || char.IsWhiteSpace(a_text[i - 2])))) {
 				b.Append(Joiner);
 			}
 			b.Append(a_text[i]);
