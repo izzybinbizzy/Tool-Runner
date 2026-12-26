@@ -258,7 +258,7 @@ public static class RunnerErrors
 			"The game took longer than the step allows to start, to load a save or to finish writing one, or it stopped answering.",
 			"Start the game by hand through Mod Organizer and load that save: a box, a crash or a very long load shows there. A game that is only slow gets more time on the step's page in Settings > Steps (the game start limit and the waits). Then run again from this step."),
 		E("TR-419", "the first start crashed|the grass cache is still not whole|restart(s) this step allows|built no new grass file|stood down at start|gave no sign of running|nobody answered for|the step stops here",
-			"The game crashed more often than the step allows, or the mod that does the step's work never started.",
+			"The game crashed or stood still more often than the step allows, or the mod that does the step's work never started.",
 			"Start the game by hand through Mod Organizer with the same mods ticked. A crash leaves a crash log beside the SKSE logs (crash-*.log) that names its cause; a grass cache needs NGIO and its grass mods set up as their Mod Pages say, a shader cache needs the shader mod ticked and loading. Then run again from this step."),
 		E("TR-449", "the game closed ",
 			"The game went down while the run worked in it: a crash, or it closed by itself. The step was not finished; the player's saves are untouched.",

@@ -114,7 +114,7 @@ public static partial class Program
 		}
 	}
 
-	static int Live(string a_mo2, string a_program, string? a_pgPatcher = null, string? a_pandora = null, string? a_synthesis = null, string? a_rootBuilder = null, bool a_installed = false, string? a_easyLod = null, int a_big = 0, string? a_acmos = null, bool a_night = false, bool a_stage = false)
+	static int Live(string a_mo2, string a_program, string? a_pgPatcher = null, string? a_pandora = null, string? a_synthesis = null, string? a_rootBuilder = null, bool a_installed = false, string? a_easyLod = null, int a_big = 0, string? a_acmos = null, bool a_night = false, bool a_stage = false, bool a_commands = false)
 	{
 		// (it ends every program of these names: never on a PC where the player has one open)
 		if (new[] { "ModOrganizer.exe", "SkyrimSE.exe" }.FirstOrDefault(n => Procs.Pids(n).Count > 0) is { } open) {
@@ -1029,6 +1029,161 @@ public static partial class Program
 			File.WriteAllText(iniFile, asItCame);
 			Check(wrong.Count == 0, "told wrong: " + string.Join(", ", wrong));
 		}
+		// Every command that starts, stops, repeats or takes back a run, with each of its options: its exit code, its words, the one JSON
+		// object it promises, and how Mod Organizer's lists stand after it. The same again while a run goes, from a second copy of the program
+		void EveryCommand()
+		{
+			var (first, second) = (setup["steps"]![0]!["step"]!.ToString(), setup["steps"]![1]!["step"]!.ToString());
+			// (every run is undone at the end: each keeps its backup)
+			setup["keepBackups"] = 0;
+			Save(false);
+			var untouched = Lists();
+			var runs = Path.Combine(programDir, Brand.Name + " Data", "Runs");
+			int Made() => Directory.Exists(runs) ? Directory.GetDirectories(runs, "2*").Length : 0;
+			// what it says, and never a stack trace
+			string Said(string a_line, int a_exit, string a_words)
+			{
+				var (exit, text) = Ask(a_line);
+				Check(exit == a_exit && text.Contains(a_words, StringComparison.OrdinalIgnoreCase), $"{a_line}: exit {a_exit} and \"{a_words}\"");
+				Check(!text.Contains("   at ", StringComparison.Ordinal) && !text.Contains("something went wrong", StringComparison.Ordinal), a_line + ": in plain words");
+				return text;
+			}
+			// one JSON object and nothing else
+			JsonObject Object(string a_line, int a_exit, Action<Process>? a_meanwhile = null)
+			{
+				var (exit, text) = Ask(a_line + " --json", 8, a_meanwhile);
+				var o = JsonNode.Parse(text)!.AsObject();
+				Check(exit == a_exit && o["schema"]!.GetValue<int>() == Reports.Schema && o["program"]!.ToString() == Brand.Name && o["command"]!.ToString() == a_line.Split(' ')[0], $"{a_line} --json: exit {a_exit}, one object of that command");
+				return o;
+			}
+			// a run that ended, and which of the two steps it did
+			void Ran(string a_line, params string[] a_done)
+			{
+				var o = Object(a_line, 0);
+				Equal(string.Join(",", a_done), string.Join(",", o["run"]!["steps"]!.AsArray().Where(s => s!["state"]!.ToString() == "done").Select(s => s!["key"]!.ToString())), a_line + ": the steps it did");
+				Equal("finished", o["state"]!.ToString(), a_line);
+			}
+
+			// nothing has run yet
+			Said("retry --setup Live", 1, "no run to start again");
+			Said("undo --setup Live", 0, "nothing to undo");
+			foreach (var line in new[] { "restore", "restore --setup Live", "restore --late-start-settled" }) {
+				Said(line, 0, "nothing to put back");
+			}
+			foreach (var line in new[] { "stop", "stop-after" }) {
+				Said(line, 0, "no run is going");
+				Said($"{line} --run \"{Path.Combine(runs, "20260101 000000")}\"", 0, "no longer going");
+			}
+			Said("status", 0, "");
+
+			// what is typed wrong starts nothing and changes nothing
+			File.WriteAllText(Path.Combine(setups, "Damaged.json"), "{ \"steps\": 5 ");
+			foreach (var line in new[] { "run", "run --setup", "run --setup --json", "run --setup \"Not There\"", $"run --setup \"{Path.Combine(root, "Größer & 'anders' дом", "x.json")}\"", "run --setup Live --only", "run --setup Live --only nothing",
+				$"run --setup Live --only {first} --from {second}", "run --setup Live --setup Live", "run --setup Live --look", "run Live", $"run --setup Live --from {second} --until {first}", "retry", "retry --setup \"Not There\"", "retry --setup Live --from x",
+				"undo", "undo --setup \"Not There\"", "undo --setup Live --json", "restore --setup", "restore --look", "stop now", "stop --run", "stop-after --run", "stop --setup Live", "--setup Live" }) {
+				var (exit, text) = Ask(line);
+				Check(exit is 1 or 3 && text.Trim().Length > 10 && !text.Contains("   at ", StringComparison.Ordinal), line + ": refused in words");
+			}
+			foreach (var line in new[] { "run --setup Damaged", "retry --setup Damaged" }) {
+				var (exit, text) = Ask(line);
+				Check(exit is 1 or 3 && text.Trim().Length > 10 && !text.Contains("   at ", StringComparison.Ordinal), line + ": refused in words");
+			}
+			Check(Object("run --setup \"Not There\"", 3)["error"]!.ToString().Length > 10 && Object("retry --setup Live", 1)["error"]!.ToString().Contains("no run", StringComparison.Ordinal), "a refusal as the one object too");
+			File.Delete(Path.Combine(setups, "Damaged.json"));
+			Check(Made() == 0 && Lists() == untouched, "nothing was started by any of it");
+
+			// each choice of steps, by a step's key and as the window names it; the setup by its name and by its file
+			Ran($"run --setup Live --only {first}", first);
+			Ran($"run --setup Live --only Two", second);
+			Ran($"run --setup Live --from {second}", second);
+			Ran($"run --setup Live --until {first}", first);
+			Ran($"run --setup Live --from {first} --until {second}", first, second);
+			Ran($"run --setup \"{Path.Combine(setups, "Live.json")}\"", first, second);
+			Whole("each choice of steps");
+			var settled = Lists();
+			Said("retry --setup Live", 1, "");
+			Equal(settled, Lists(), "a run that ended well is not run again");
+
+			// while a run goes: every other command answers, none gets in its way; and a stop by the folder of another run is none
+			void AtWork(string a_tool) => Soon(() => Process.GetProcessesByName(a_tool) is { Length: > 0 } ? "" : null, a_tool + " at work", 180);
+			var stopped = Ask("run --setup Live", 8, p => {
+				AtWork("LiveTool");
+				Equal(5, Ask("status").Exit, "status: a run is going");
+				Object("status", 5);
+				Said("run --setup Live", 1, "another run is going");
+				Check(!Object("run --setup Live", 1)["started"]!.GetValue<bool>(), "nor as JSON");
+				Said("retry --setup Live", 1, "another run is going");
+				Said("undo --setup Live", 1, "");
+				Said("restore", 0, "nothing to put back");
+				Said($"stop --run \"{Path.Combine(runs, "20260101 000000")}\"", 0, "no longer going");
+				Check(!p.HasExited, "and it goes on");
+				Said($"stop-after --run \"{LastLog()}\"", 0, "after the running step");
+			});
+			Check(stopped.Exit == 2, "stopped after the step in hand: exit 2");
+			Equal(settled, Lists(), "with the lists as they were");
+			// on from the step that did not come any more
+			Ran("retry --setup Live", second);
+			foreach (var (line, tool, steps) in new[] { ("stop", "LiveTool", 2), ("stop-after", "LiveTool", 1), ("stop --run", "LiveNetTool", 1) }) {
+				var ended = Object("run --setup Live", 2, _ => {
+					AtWork(tool);
+					Said(line.EndsWith("--run", StringComparison.Ordinal) ? $"{line} \"{LastLog()}\"" : line, 0, "asked to stop");
+				});
+				Equal("stopped", ended["state"]!.ToString(), line);
+				Equal(settled, Lists(), line + ": the lists as they were");
+				Ran("retry --setup Live", steps == 2 ? [first, second] : [second]);
+			}
+			Whole("after the stops");
+
+			// cut off: nothing starts over it, it is told, and either command puts the lists back
+			foreach (var back in new[] { "restore", "restore --setup Live --late-start-settled", "undo --setup Live" }) {
+				settled = Lists();
+				Ask("run --setup Live", 4, p => {
+					AtWork("LiveTool");
+					Thread.Sleep(1500);
+					p.Kill();
+					foreach (var m in Process.GetProcessesByName("ModOrganizer")) {
+						m.Kill();
+					}
+				});
+				Check(Lists() != settled, "(cut off with outputs switched off)");
+				Said("status", 1, "");
+				Said("run --setup Live", 1, "put the profile back first");
+				Said("retry --setup Live", 1, "put the profile back first");
+				Said(back, 0, "");
+				Equal(settled, Lists(), back + ": the lists as before it");
+				Said("status", 0, "");
+			}
+			// and every run taken back, the last one first, until none is left
+			for (var i = 0; ; ++i) {
+				var (exit, text) = Ask("undo --setup Live");
+				Check(exit == 0 && i < 40, "undone");
+				if (text.Contains("nothing to undo", StringComparison.Ordinal)) {
+					Console.WriteLine($"{i} runs undone");
+					break;
+				}
+			}
+			Equal(untouched, Lists(), "every run undone: the lists as before the first");
+
+			// the window, from the program alone; a second start brings that one up and ends; closed, it ends well
+			using (var window = Process.Start(new ProcessStartInfo(a_program) { UseShellExecute = false, WorkingDirectory = programDir })!) {
+				nint Shown() => Native.TopWindowsOf([window.Id]).FirstOrDefault(h => Native.WindowText(h).Contains(Brand.Name, StringComparison.Ordinal));
+				Soon(() => Shown() != 0 ? "" : null, "its window", 90);
+				Thread.Sleep(3000);
+				foreach (var line in new[] { "", $"--for-profile Live --mo2 \"{exePath}\" --base \"{instance}\"" }) {
+					using var again = Process.Start(new ProcessStartInfo(a_program, line) { UseShellExecute = false, WorkingDirectory = programDir })!;
+					Check(again.WaitForExit(60_000) && again.ExitCode == 0 && !window.HasExited, $"a second start ({line}) hands over to the first");
+				}
+				Native.PostMessage(Shown(), Native.WM_CLOSE, 0, 0);
+				Check(window.WaitForExit(60_000) && window.ExitCode == 0, "closed, it ends with 0");
+			}
+			Check(!File.Exists(Path.Combine(programDir, Brand.Name + " Data", "crash.txt")), "and no error of its own was written down");
+			// the page's pictures, drawn with no window: the folder named, or a refusal
+			var pictures = Path.Combine(root, "Page pictures");
+			Directory.CreateDirectory(pictures);
+			var drawn = Ask($"--page \"{pictures}\"");
+			Check(drawn.Exit == 0 && Directory.GetFiles(pictures, "*.png", SearchOption.AllDirectories).Length > 0, "the page's pictures are drawn: " + Directory.GetFiles(pictures).Length);
+			Check(Ask("--page --states").Exit == 1, "no folder named: refused");
+		}
 		// The same runs on an instance of an installed Mod Organizer: named on every start, whichever instance this Windows user
 		// opened last, its lists and outputs where its settings say
 		void Installed()
@@ -1151,6 +1306,11 @@ public static partial class Program
 			if (a_big > 0) {
 				Thousands();
 				Console.WriteLine("\n=== LIVE, THOUSANDS OF MODS: ALL AS IT SHOULD BE ===");
+				return 0;
+			}
+			if (a_commands) {
+				EveryCommand();
+				Console.WriteLine("\n=== LIVE, EVERY COMMAND: ALL AS IT SHOULD BE ===");
 				return 0;
 			}
 			if (a_night) {

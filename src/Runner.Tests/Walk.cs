@@ -950,6 +950,17 @@ public static partial class Program
 			verdict = WalkEnded();
 			a_w.Is(verdict.Contains($"finished: {steps} steps", StringComparison.Ordinal), $"{line}, {key}: {verdict}");
 		}
+		// the same from the box of commands: a run, and one step alone
+		foreach (var (typed, words) in new[] { ("Start", "finished"), ("Run only TexGen", "finished: 1 step") }) {
+			WalkStart(a_w, () => {
+				_ = Application.Current.Dispatcher.BeginInvoke(() => ((ToolRunner.App.MainWindow)home).ShowCommands());
+				var box = Walker.Box("Commands");
+				Walker.Type(box, "Type what to do", typed);
+				Walker.Key(Walker.Find<TextBox>(box, "Type what to do"), System.Windows.Input.Key.Enter);
+			});
+			verdict = WalkEnded();
+			a_w.Is(verdict.Contains(words, StringComparison.Ordinal), $"\"{typed}\" in the box of commands: {verdict}");
+		}
 		// the run's own program gone in the middle: said, nothing else starts, and the profile put back by the button
 		var lists = Lists();
 		WalkStart(a_w, () => a_w.Press(home, "Start"));

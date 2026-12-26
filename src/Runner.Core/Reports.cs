@@ -157,9 +157,10 @@ public static class Reports
 	}
 
 	// a run's end, as "run --json" prints it once the run is over (a refused start has no folder and no steps)
-	public static JsonObject Outcome(RunOutcome a_outcome, Journal? a_run)
+	// a_command: the one that was given (a retry is a run of its own)
+	public static JsonObject Outcome(RunOutcome a_outcome, Journal? a_run, string a_command = "run")
 	{
-		var o = Head("run", a_run?.SetupName);
+		var o = Head(a_command, a_run?.SetupName);
 		o["state"] = a_outcome.State.ToString().ToLowerInvariant();
 		o["started"] = a_outcome.Folder != null;
 		o["verdict"] = a_outcome.Verdict;

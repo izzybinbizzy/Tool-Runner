@@ -53,6 +53,9 @@ public static partial class Program
 		if (a_args.Length > 2 && a_args[0] == "-liveinstalled") {
 			return Live(a_args[1], a_args[2], a_installed: true);
 		}
+		if (a_args.Length > 2 && a_args[0] == "-livecommands") {
+			return Live(a_args[1], a_args[2], a_commands: true);
+		}
 		if (a_args.Length > 2 && a_args[0] == "-livebig") {
 			return Live(a_args[1], a_args[2], a_big: 3500);
 		}
@@ -18703,6 +18706,7 @@ public static partial class Program
 		Check(changes["watchedSince"]!.ToString() == "2026-01-02T03:04:05" && changes["newChanges"]!.GetValue<int>() == 2 && changes["changes"]![0]!["profiles"]![0]!.ToString() == "Test", "changes");
 		var refused = Reports.Outcome(new RunOutcome(RunState.Failed, "not started: the game is running (SkyrimSE.exe) - close it first", null), null);
 		Check(!refused["started"]!.GetValue<bool>() && refused["code"]!.ToString() == "TR-203" && refused["run"] == null, "a start that was refused");
+		Equal("retry", Reports.Outcome(new RunOutcome(RunState.Failed, "no", null), null, "retry")["command"]!.ToString(), "a retry answers as one");
 		var ended = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 		var outcome = JsonNode.Parse(Reports.Text(Reports.Outcome(ended, Journal.Load(ended.Folder!))))!;
 		Has(outcome, "state", "started", "verdict", "run", "summary");

@@ -15,7 +15,7 @@ on:
         type: boolean
         default: false
       only:
-        description: One part of the live checks alone, for work on it (tools, synthesis, rootbuilder, easylod, acmos, night, installed, thousands, window, linux, video, video-setup, video-run or video-extras)
+        description: One part of the live checks alone, for work on it (tools, synthesis, rootbuilder, easylod, acmos, night, installed, thousands, commands, window, linux, video, video-setup, video-run or video-extras)
         type: string
         default: ""
       tests:
@@ -200,7 +200,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        part: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["tools", "synthesis", "rootbuilder", "easylod", "acmos", "night", "installed", "thousands", "window"]') }}
+        part: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["tools", "synthesis", "rootbuilder", "easylod", "acmos", "night", "installed", "thousands", "commands", "window"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -272,6 +272,8 @@ jobs:
               $wrong += $LASTEXITCODE
             }
             exit $wrong
+          } elseif ('${{ matrix.part }}' -eq 'commands') {
+            dotnet run --project src/Runner.Tests -c Release --no-build -- -livecommands "$live\MO2" "$live\Tool Runner\Tool Runner.exe"
           } elseif ('${{ matrix.part }}' -eq 'thousands') {
             dotnet run --project src/Runner.Tests -c Release --no-build -- -livebig "$live\MO2" "$live\Tool Runner\Tool Runner.exe"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
