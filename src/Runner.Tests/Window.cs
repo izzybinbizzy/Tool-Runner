@@ -102,8 +102,7 @@ public static partial class Program
 	{
 		var app = Path.Combine(Path.GetDirectoryName(SourceDir())!, "Runner.App");
 		if (!Directory.Exists(app)) {
-			Console.WriteLine($"  (skipped: the source is not at {app})");
-			return;
+			throw new NotNowException($"the source is not at {app}");
 		}
 		var source = File.ReadAllText(Path.Combine(app, "SettingsPanel.cs"));
 		var pages = System.Text.RegularExpressions.Regex.Matches(source, @"(\w+Page) = Page\(""([^""]+)""\)").ToDictionary(m => m.Groups[1].Value, m => (Name: m.Groups[2].Value, Labels: new List<string>()));
@@ -172,8 +171,7 @@ public static partial class Program
 	{
 		var app = Path.Combine(Path.GetDirectoryName(SourceDir())!, "Runner.App");
 		if (!Directory.Exists(app)) {
-			Console.WriteLine($"  (skipped: the source is not at {app})");
-			return;
+			throw new NotNowException($"the source is not at {app}");
 		}
 		var colored = System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(app, "MainWindow.xaml")), @"\{Binding (\w+), Converter=\{StaticResource (?:KindBrush|StateBrush)\}").Select(m => m.Groups[1].Value).Distinct().ToList();
 		Check(colored.Count >= 8, "the colored values were found: " + string.Join(", ", colored));

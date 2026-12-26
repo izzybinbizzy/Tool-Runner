@@ -1112,7 +1112,7 @@ public static partial class Program
 	static void T_LinuxIsToldInItsOwnWay()
 	{
 		if (!OnWine()) {
-			return;
+			throw new NotNowException("Linux alone");
 		}
 		var dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "Tool Runner tests", "notify " + Guid.NewGuid().ToString("N")[..8])).FullName;
 		try {
@@ -1138,7 +1138,7 @@ public static partial class Program
 	static void T_NothingIsErasedOnLinux()
 	{
 		if (!OnWine()) {
-			return;
+			throw new NotNowException("Linux alone");
 		}
 		var name = "Tool Runner Data ü % " + Guid.NewGuid().ToString("N")[..8];
 		var home = Path.Combine(Path.GetTempPath(), "Tool Runner tests");
@@ -1294,7 +1294,7 @@ public static partial class Program
 	static void T_LinuxIsKeptAwake()
 	{
 		if (!OnWine()) {
-			return;
+			throw new NotNowException("Linux alone");
 		}
 		var dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "Tool Runner tests", "awake " + Guid.NewGuid().ToString("N")[..8])).FullName;
 		var was = Environment.GetEnvironmentVariable(Wine.AwakeFile);
@@ -1368,8 +1368,7 @@ public static partial class Program
 	static void T_LinuxsOwnSteamIsSeen()
 	{
 		if (Wine.Version == null) {
-			Console.WriteLine("      (Linux alone)");
-			return;
+			throw new NotNowException("Linux alone");
 		}
 		var home = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "Tool Runner tests", "a player's home " + Guid.NewGuid().ToString("N")[..8])).FullName;
 		try {
@@ -1390,7 +1389,7 @@ public static partial class Program
 	static void T_ALinuxLinkIsNeverWhatItPointsAt()
 	{
 		if (!OnWine()) {
-			return;
+			throw new NotNowException("Linux alone");
 		}
 		using var f = new FakeMo2();
 		var disk = Path.Combine(f.Root, "Other disk ü 'x' $y");
@@ -1623,8 +1622,7 @@ public static partial class Program
 		try {
 			Junction(linked, Path.GetDirectoryName(f.Exe)!);
 		} catch (IOException e) {
-			Console.WriteLine($"      (no junction could be made here: the link part is skipped - {e.Message})");
-			return;
+			throw new NotNowException($"no junction could be made here: the link part is skipped - {e.Message}");
 		}
 		var through = Path.Combine(linked, Path.GetFileName(f.Exe));
 		Check(File.Exists(through) && Files.SamePlace(through, f.Exe) && !Files.SamePath(through, f.Exe), "two paths, one file");
@@ -2780,8 +2778,7 @@ public static partial class Program
 		}
 		var core = Path.Combine(Path.GetDirectoryName(SourceDir())!, "Runner.Core");
 		if (!Directory.Exists(core)) {
-			Console.WriteLine($"  (skipped: the source is not at {core})");
-			return;
+			throw new NotNowException($"the source is not at {core}");
 		}
 		var plain = Directory.GetFiles(Path.Combine(core, "Steps"), "*.cs").Concat(new[] { "InGame.cs", "GameMods.cs", "Mo2Control.cs", "AddOns.cs" }.Select(n => Path.Combine(core, n)))
 			.Where(x => System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(x), @"\bStopwatch\b")).Select(Path.GetFileName).ToList();
@@ -3090,8 +3087,7 @@ public static partial class Program
 		var other = OnWine() ? @"Z:\dev\shm" : DriveInfo.GetDrives().Where(d => d is { DriveType: DriveType.Fixed, IsReady: true, AvailableFreeSpace: > 2L << 30 })
 			.Select(d => d.RootDirectory.FullName).FirstOrDefault(d => !d.Equals(Path.GetPathRoot(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase));
 		if (other == null) {
-			Console.WriteLine("      (this PC has one drive: not looked at)");
-			return;
+			throw new NotNowException("this PC has one drive: not looked at");
 		}
 		var backups = Path.Combine(other, "Tool Runner tests " + Guid.NewGuid().ToString("N"));
 		try {
