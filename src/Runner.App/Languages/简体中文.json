@@ -37,6 +37,7 @@
   "(no log)": "（无日志）",
   "(the start of this log is in its folder)": "（此日志的开头在它的文件夹中）",
   "({0} KB, last changed {1})": "（{0} KB，最后更改 {1}）",
+  ", {0}": "，{0}",
   "3D tree LOD models for DynDOLOD's ultra tree LOD.": "供 DynDOLOD 的 ultra 树木 LOD 使用的 3D 树木 LOD 模型。",
   "A copy is kept at every save. The damaged file is kept with the copies.": "每次保存都会保留一个副本。损坏的文件会与副本一起保留。",
   "A file with every text of the window, ready to translate.": "一个包含窗口全部文本的文件，可直接翻译。",

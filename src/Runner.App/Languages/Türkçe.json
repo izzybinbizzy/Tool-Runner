@@ -37,6 +37,7 @@
   "(no log)": "(günlük yok)",
   "(the start of this log is in its folder)": "(bu günlüğün başı kendi klasöründe)",
   "({0} KB, last changed {1})": "({0} KB, son değişiklik: {1})",
+  ", {0}": ", {0}",
   "3D tree LOD models for DynDOLOD's ultra tree LOD.": "DynDOLOD'un ultra ağaç LOD'u için 3B ağaç LOD modelleri.",
   "A copy is kept at every save. The damaged file is kept with the copies.": "Her kaydetmede bir kopya saklanır. Bozulan dosya da kopyalarla birlikte saklanır.",
   "A file with every text of the window, ready to translate.": "Pencerenin tüm metinlerini içeren, çevrilmeye hazır bir dosya.",

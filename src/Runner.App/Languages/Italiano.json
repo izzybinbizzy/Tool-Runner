@@ -37,6 +37,7 @@
   "(no log)": "(nessun log)",
   "(the start of this log is in its folder)": "(l'inizio di questo log è nella sua cartella)",
   "({0} KB, last changed {1})": "({0} KB, ultima modifica: {1})",
+  ", {0}": ", {0}",
   "3D tree LOD models for DynDOLOD's ultra tree LOD.": "Modelli 3D di LOD degli alberi per il LOD degli alberi ultra di DynDOLOD.",
   "A copy is kept at every save. The damaged file is kept with the copies.": "A ogni salvataggio viene conservata una copia. Il file danneggiato resta insieme alle copie.",
   "A file with every text of the window, ready to translate.": "Un file con tutti i testi della finestra, pronto da tradurre.",

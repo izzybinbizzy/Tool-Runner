@@ -37,6 +37,7 @@
   "(no log)": "(логу немає)",
   "(the start of this log is in its folder)": "(початок цього логу міститься в його теці)",
   "({0} KB, last changed {1})": "({0} КБ, остання зміна: {1})",
+  ", {0}": ", {0}",
   "3D tree LOD models for DynDOLOD's ultra tree LOD.": "3D-моделі LOD дерев для ультра-LOD дерев DynDOLOD.",
   "A copy is kept at every save. The damaged file is kept with the copies.": "Копія зберігається під час кожного збереження. Пошкоджений файл зберігається разом із копіями.",
   "A file with every text of the window, ready to translate.": "Файл з усіма текстами вікна, готовий до перекладу.",

@@ -37,6 +37,7 @@
   "(no log)": "(로그 없음)",
   "(the start of this log is in its folder)": "(이 로그의 앞부분은 해당 폴더에 있습니다)",
   "({0} KB, last changed {1})": "({0}KB, 마지막 변경 {1})",
+  ", {0}": ", {0}",
   "3D tree LOD models for DynDOLOD's ultra tree LOD.": "DynDOLOD의 울트라 나무 LOD를 위한 3D 나무 LOD 모델.",
   "A copy is kept at every save. The damaged file is kept with the copies.": "저장할 때마다 복사본이 보관됩니다. 손상된 파일도 복사본과 함께 보관됩니다.",
   "A file with every text of the window, ready to translate.": "창의 모든 텍스트가 담긴 파일로, 바로 번역할 수 있습니다.",

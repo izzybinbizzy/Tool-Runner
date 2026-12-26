@@ -1220,7 +1220,7 @@ public sealed partial class MainViewModel : Observable
 	string ReadyLine()
 	{
 		var on = Steps.Count(s => s.Runs);
-		var about = EstimateText == "" ? "" : ", " + EstimateText;
+		var about = EstimateText == "" ? "" : WindowWords.Format(", {0}", EstimateText);
 		return SelectedSetup == null ? WindowWords.Word("Make a setup first (New setup).") :
 			Setup == null ? "" :
 			on == 0 ? NothingRuns() :

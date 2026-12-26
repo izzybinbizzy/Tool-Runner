@@ -37,6 +37,7 @@
   "(no log)": "(ログなし)",
   "(the start of this log is in its folder)": "(このログの先頭はそのフォルダーにあります)",
   "({0} KB, last changed {1})": "({0} KB、最終更新 {1})",
+  ", {0}": "、{0}",
   "3D tree LOD models for DynDOLOD's ultra tree LOD.": "DynDOLOD のウルトラ ツリー LOD 向けの 3D ツリー LOD モデル。",
   "A copy is kept at every save. The damaged file is kept with the copies.": "保存のたびにコピーが残ります。破損したファイルもコピーと一緒に残ります。",
   "A file with every text of the window, ready to translate.": "ウィンドウのすべてのテキストを含むファイルで、そのまま翻訳できます。",
