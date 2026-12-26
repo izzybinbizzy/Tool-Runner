@@ -12,15 +12,15 @@ public static class CheckList
 		using var points = new Native.OwnPoints(a_list);
 		var outArr = new bool[a_count];
 		// (no row selected: a selected row is drawn in the selection's color, which reads as a ticked box)
-		Ask(a_list, Native.LB_SETCURSEL, -1);
-		var pic = Draw(a_list, a_ct);
+		Ask(a_list, Native.LB_SETCURSEL, -1, a_ct);
+		Waits.Pause(TimeSpan.FromMilliseconds(150), a_ct);
+		// (a press on a row has scrolled the list to it: what shows now begins wherever that left it)
+		var pic = Draw(a_list, (int)Ask(a_list, Native.LB_GETTOPINDEX, 0, a_ct), a_count, null, a_ct);
 		for (int i = 0; i < a_count; ++i) {
-			var r = ItemRect(a_list, i);
+			var r = ItemRect(a_list, i, a_ct);
 			if (r.Top < 0 || r.Bottom > pic.Height || r.Height <= 0) {
-				Ask(a_list, Native.LB_SETTOPINDEX, i);
-				Waits.Pause(TimeSpan.FromMilliseconds(150), a_ct);
-				pic = Draw(a_list, a_ct);
-				r = ItemRect(a_list, i);
+				pic = ScrollTo(a_list, i, a_count, pic, a_ct);
+				r = ItemRect(a_list, i, a_ct);
 			}
 			var cy = (r.Top + r.Bottom) / 2;
 			if (cy < 0 || cy >= pic.Height) {
@@ -28,33 +28,101 @@ public static class CheckList
 			}
 			outArr[i] = IsTicked(pic, r.Left, cy);
 		}
-		Ask(a_list, Native.LB_SETTOPINDEX, 0);
+		// (seen to be back at its top: the next look would else begin with a picture of the last page)
+		if (Ask(a_list, Native.LB_GETTOPINDEX, 0, a_ct) != 0) {
+			ScrollTo(a_list, 0, a_count, pic, a_ct);
+		}
 		return outArr;
+	}
+
+	static Picture ScrollTo(nint a_list, int a_row, int a_count, Picture a_before, CancellationToken a_ct)
+	{
+		var top = Ask(a_list, Native.LB_GETTOPINDEX, 0, a_ct);
+		Ask(a_list, Native.LB_SETTOPINDEX, a_row, a_ct);
+		Waits.Pause(TimeSpan.FromMilliseconds(150), a_ct);
+		return Draw(a_list, a_row, a_count, Ask(a_list, Native.LB_GETTOPINDEX, 0, a_ct) == top ? null : a_before, a_ct);
 	}
 
 	// the list as it looks now. A picture of one single color shows no list: read on, every row of it would be "not ticked" (Looked
 	// at again for a while before that is said: Windows gives no picture now and then on a busy PC, and a list that has just come
 	// up has drawn nothing yet. One such moment ended the step)
-	static Picture Draw(nint a_list, CancellationToken a_ct)
+	// The list paints row by row, and its picture can lag behind it: a row not painted yet reads as "not ticked", and the page from
+	// before a scroll as the one after it. So a picture counts once two in a row are alike, every row from a_first on is painted in it,
+	// and it is another one than a_before (what the list showed before it was scrolled; null: it was not)
+	static Picture Draw(nint a_list, int a_first, int a_count, Picture? a_before, CancellationToken a_ct)
 	{
 		var sw = AwakeClock.Begin();
-		while (true) {
-			if (Capture.Client(a_list) is { Blank: false } pic) {
+		Picture? last = null;
+		// (so many looks at the least: one that its window held up for longer than all of them together is not the last one)
+		for (var looks = 1;; ++looks) {
+			var pic = Capture.Client(a_list);
+			if (pic is not { Blank: false }) {
+				// (hidden with a window the player minimized it draws nothing)
+				Native.Unminimize(a_list);
+			} else if (last?.Same(pic) == true && a_before?.Same(pic) != true && Painted(a_list, a_first, a_count, pic, a_ct)) {
 				return pic;
 			}
-			// (hidden with a window the player minimized it draws nothing)
-			Native.Unminimize(a_list);
-			if (sw.Elapsed > Settles) {
+			last = pic;
+			if (sw.Elapsed > Settles && looks >= 10) {
 				throw new StepFailedException("could not draw the worldspace list to read its ticks");
 			}
-			Waits.Pause(TimeSpan.FromMilliseconds(250), a_ct);
+			Waits.Pause(TimeSpan.FromMilliseconds(pic is { Blank: false } ? 100 : 250), a_ct);
 		}
 	}
 
-	// one message to the tool's list, with Native's time limit: a tool whose window does not answer fails the step in words
-	// instead of holding it (and its deadline) for as long as the tool hangs
-	static nint Ask(nint a_list, uint a_msg, nint a_w) => Native.TrySend(a_list, a_msg, a_w, 0, out var answer) ? answer :
-		throw new StepFailedException("the tool's worldspace list does not answer - its window is not responding");
+	// is something drawn in each row that is read from this picture (its box, its name), or is one still plain surface?
+	static bool Painted(nint a_list, int a_first, int a_count, Picture a_pic, CancellationToken a_ct)
+	{
+		for (var i = a_first; i < a_count; ++i) {
+			var r = ItemRect(a_list, i, a_ct);
+			// (the next pages' rows, and one cut off at the bottom, are read from a later picture; a row taller than the list never is)
+			if (i > a_first && r.Bottom > a_pic.Height) {
+				break;
+			}
+			if (!Drawn(a_pic, r)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	static bool Drawn(Picture a_pic, Native.RECT a_row)
+	{
+		var (left, top) = (Math.Max(0, a_row.Left), Math.Max(0, a_row.Top));
+		var (right, bottom) = (Math.Min(a_pic.Width, a_row.Right), Math.Min(a_pic.Height, a_row.Bottom));
+		if (left >= right || top >= bottom) {
+			return false;
+		}
+		var surface = Light(a_pic.At(left, top));
+		for (var y = top; y < bottom; ++y) {
+			for (var x = left; x < right; ++x) {
+				if (Math.Abs(Light(a_pic.At(x, y)) - surface) > 90) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	static int Light((int R, int G, int B) a_c) => a_c.R + a_c.G + a_c.B;
+
+	// How long the tool's list is asked again before it counts as one that does not answer. A tool whose window hangs fails the step in
+	// words instead of holding it (and its deadline) for as long as it hangs; one that stood still for some seconds, on a PC short of
+	// memory, ended a run of hours at its first late answer
+	static readonly TimeSpan Answers = TimeSpan.FromSeconds(30);
+
+	// a question to the tool's list, or a setting of it that can be sent twice (never a press of a key)
+	static nint Ask(nint a_list, uint a_msg, nint a_w, CancellationToken a_ct)
+	{
+		for (var sw = AwakeClock.Begin();; Waits.Pause(TimeSpan.FromMilliseconds(250), a_ct)) {
+			if (Native.TrySend(a_list, a_msg, a_w, 0, out var answer)) {
+				return answer;
+			}
+			if (sw.Elapsed > Answers) {
+				throw new StepFailedException("the tool's worldspace list does not answer - its window is not responding");
+			}
+		}
+	}
 
 	// Is the box at the start of a row ticked? a_left: where the row begins, a_y: its middle. How a tick looks is this Windows'
 	// own: Windows 11 fills the box with the accent color, Windows 10 draws a dark tick on white, and an accent can be a grey. So
@@ -91,7 +159,6 @@ public static class CheckList
 	// so that every row counted as ticked. None within reach: the row begins inside its box
 	static int BoxAt(Picture a_pic, int a_left, int a_y)
 	{
-		static int Light((int R, int G, int B) a_c) => a_c.R + a_c.G + a_c.B;
 		var surface = Light(a_pic.At(Math.Min(a_left, a_pic.Width - 1), a_y));
 		for (var x = a_left + 1; x < Math.Min(a_pic.Width, a_left + 8); ++x) {
 			if (Math.Abs(Light(a_pic.At(x, a_y)) - surface) > 90) {
@@ -101,13 +168,17 @@ public static class CheckList
 		return a_left;
 	}
 
-	static Native.RECT ItemRect(nint a_list, int a_i)
+	static Native.RECT ItemRect(nint a_list, int a_i, CancellationToken a_ct)
 	{
-		var r = new Native.RECT();
-		if (!Native.TrySend(a_list, Native.LB_GETITEMRECT, a_i, ref r)) {
-			throw new StepFailedException("the tool's worldspace list does not answer - its window is not responding");
+		for (var sw = AwakeClock.Begin();; Waits.Pause(TimeSpan.FromMilliseconds(250), a_ct)) {
+			var r = new Native.RECT();
+			if (Native.TrySend(a_list, Native.LB_GETITEMRECT, a_i, ref r)) {
+				return r;
+			}
+			if (sw.Elapsed > Answers) {
+				throw new StepFailedException("the tool's worldspace list does not answer - its window is not responding");
+			}
 		}
-		return r;
 	}
 
 	// a row is "Tamriel [WRLD:0000003C]": the name a setup gives is what stands before the blank
@@ -160,7 +231,7 @@ public static class CheckList
 
 	public static int Set(RunContext a_ctx, nint hwnd, List<string> names, Func<string, bool> a_want)
 	{
-		var count = (int)Ask(hwnd, Native.LB_GETCOUNT, 0);
+		var count = (int)Ask(hwnd, Native.LB_GETCOUNT, 0, a_ctx.Cancel);
 		// (fewer names than rows: the list did not answer whole. Gone on with, the rows not named would keep whatever tick they
 		// have)
 		if (count > names.Count) {
@@ -174,10 +245,11 @@ public static class CheckList
 		// ticked still looks as it did before. So the list gets time to look right, and only one that stays wrong is set once more
 		for (var round = 0; bad.Count > 0 && round < 3; ++round) {
 			foreach (var i in bad) {
-				Ask(hwnd, Native.LB_SETCURSEL, i);
-				Ask(hwnd, Native.WM_KEYDOWN, Native.VK_SPACE);
-				Ask(hwnd, Native.WM_CHAR, Native.VK_SPACE);
-				Ask(hwnd, Native.WM_KEYUP, Native.VK_SPACE);
+				Ask(hwnd, Native.LB_SETCURSEL, i, a_ctx.Cancel);
+				// (sent once: one that got no answer in time may still be taken, and a second one would take it back. The look below says)
+				foreach (var press in new[] { Native.WM_KEYDOWN, Native.WM_CHAR, Native.WM_KEYUP }) {
+					Native.TrySend(hwnd, press, Native.VK_SPACE, 0, out _);
+				}
 				++changed;
 				a_ctx.Pause(TimeSpan.FromMilliseconds(80));
 			}

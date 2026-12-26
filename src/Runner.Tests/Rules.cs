@@ -3485,7 +3485,8 @@ public static partial class Program
 		var grace = Mo2Control.LeftoverGrace;
 		Mo2Control.LeftoverGrace = TimeSpan.FromSeconds(2);
 		try {
-			(bool Ended, string Said) Close(Func<TimeSpan?> a_noWindow, DateTime? a_began)
+			// (one that is to be ended gets a minute, over at once when it is: a pass of the wait takes a PC at its limit seconds)
+			(bool Ended, string Said) Close(Func<TimeSpan?> a_noWindow, DateTime? a_began, int a_seconds = 5)
 			{
 				var (running, ended) = (true, false);
 				var c = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
@@ -3493,14 +3494,14 @@ public static partial class Program
 					EndLeftoverProbe = () => { running = false; ended = true; },
 				};
 				try {
-					c.Close(TimeSpan.FromSeconds(5));
+					c.Close(TimeSpan.FromSeconds(a_seconds));
 					return (ended, "");
 				} catch (StepFailedException e) {
 					return (ended, e.Message);
 				}
 			}
 			var old = DateTime.UtcNow.AddMinutes(-10);
-			Equal((true, ""), Close(() => TimeSpan.FromSeconds(5), old), "idle, with no window");
+			Equal((true, ""), Close(() => TimeSpan.FromSeconds(5), old, 60), "idle, with no window");
 			Check(!Close(() => null, old).Ended, "it has a window");
 			var clock = Stopwatch.StartNew();
 			var (stays, said) = Close(() => clock.Elapsed, old);

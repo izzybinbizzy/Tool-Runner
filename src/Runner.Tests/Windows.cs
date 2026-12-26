@@ -64,10 +64,10 @@ public static partial class Program
 				System.Windows.Forms.Application.Run();
 				return 0;
 			}
-			case "ticks" or "late ticks" or "nothing yet" or "nothing ever": {
+			case "ticks" or "late ticks" or "nothing yet" or "nothing ever" or "last row late" or "old page" or "stands still": {
 				// every third row ticked at first; what is ticked at its end goes to its output
 				System.Windows.Forms.Application.EnableVisualStyles();
-				var list = new TickList(a_kind == "late ticks", a_kind switch { "nothing yet" => 4, "nothing ever" => 1000, _ => 0 }) { Dock = System.Windows.Forms.DockStyle.Fill };
+				var list = new TickList(a_kind == "late ticks", a_kind switch { "nothing yet" => 4, "nothing ever" => 1000, _ => 0 }) { Dock = System.Windows.Forms.DockStyle.Fill, Behind = a_kind is "last row late" or "old page" or "stands still" ? a_kind : "" };
 				for (var i = 0; i < 40; ++i) {
 					list.Add("World" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), i % 3 == 0);
 				}
@@ -127,6 +127,13 @@ public static partial class Program
 		HashSet<int> _shown = [];
 		int _presses;
 
+		// for most of a second after a scroll its last row is not painted yet ("last row late"), or it shows what it did before ("old page");
+		// or its window answers nothing for longer than one message is given, once ("stands still")
+		[System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+		public string Behind { get; init; } = "";
+		(int Was, int Is) _tops;
+		bool _behindNow;
+
 		public IEnumerable<string> Ticked => Items.Cast<string>().Where((_, i) => _on.Contains(i));
 
 		public void Add(string a_row, bool a_on)
@@ -145,9 +152,27 @@ public static partial class Program
 			if (_blind > 0) {
 				return;
 			}
+			if (Behind == "stands still" && TopIndex != 0 && !_behindNow) {
+				_behindNow = true;
+				Thread.Sleep(9000);
+			}
+			if (Behind is "last row late" or "old page" && TopIndex != _tops.Is) {
+				_tops = (_tops.Is, TopIndex);
+				_behindNow = true;
+				var t = new System.Windows.Forms.Timer { Interval = 700, Enabled = true };
+				t.Tick += (_, _) => {
+					t.Dispose();
+					_behindNow = false;
+					Invalidate();
+				};
+			}
+			if (_behindNow && Behind == "last row late" && e.Bounds.Bottom + ItemHeight > ClientSize.Height) {
+				return;
+			}
+			var row = _behindNow && Behind == "old page" ? Math.Clamp(e.Index - _tops.Is + _tops.Was, 0, Items.Count - 1) : e.Index;
 			System.Windows.Forms.CheckBoxRenderer.DrawCheckBox(e.Graphics, new System.Drawing.Point(e.Bounds.Left + 1, e.Bounds.Top + 1),
-				(_late ? _shown : _on).Contains(e.Index) ? System.Windows.Forms.VisualStyles.CheckBoxState.CheckedNormal : System.Windows.Forms.VisualStyles.CheckBoxState.UncheckedNormal);
-			System.Windows.Forms.TextRenderer.DrawText(e.Graphics, (string)Items[e.Index], Font, new System.Drawing.Point(e.Bounds.Left + 17, e.Bounds.Top), ForeColor);
+				(_late ? _shown : _on).Contains(row) ? System.Windows.Forms.VisualStyles.CheckBoxState.CheckedNormal : System.Windows.Forms.VisualStyles.CheckBoxState.UncheckedNormal);
+			System.Windows.Forms.TextRenderer.DrawText(e.Graphics, (string)Items[row], Font, new System.Drawing.Point(e.Bounds.Left + 17, e.Bounds.Top), ForeColor);
 		}
 
 		protected override void OnKeyPress(System.Windows.Forms.KeyPressEventArgs e)
@@ -919,6 +944,29 @@ public static partial class Program
 		}
 	}
 
+	// A list that is scrolled paints row by row, and on a busy PC its picture is behind it: a row not painted yet was read as not ticked,
+	// and the page from before the scroll as the one after it. Read twice: the second look begins where the first one left the list
+	static void T_ATickListBehindItsScrollIsReadRight()
+	{
+		var wrong = new List<string>();
+		foreach (var kind in new[] { "last row late", "old page", "stands still" }) {
+			using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { "-window", kind }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+			try {
+				var list = nint.Parse(Soon(() => Native.TopWindowsOf([p.Id]).SelectMany(Native.ChildWindows).Where(h => Native.ClassName(h).Contains("LISTBOX", StringComparison.OrdinalIgnoreCase))
+					.Select(h => h.ToString(System.Globalization.CultureInfo.InvariantCulture)).FirstOrDefault(), "the list", 170), System.Globalization.CultureInfo.InvariantCulture);
+				foreach (var look in new[] { "first", "second" }) {
+					var now = CheckList.Ticks(list, 40);
+					if (Enumerable.Range(0, 40).Where(i => now[i] != (i % 3 == 0)).ToList() is { Count: > 0 } rows) {
+						wrong.Add($"{kind}, the {look} look: {string.Join(",", rows)}");
+					}
+				}
+			} finally {
+				p.Kill();
+			}
+		}
+		Equal("", string.Join("; ", wrong), "rows read the wrong way round");
+	}
+
 	// A list that shows nothing when it is first looked at is looked at again, and set; one that never shows anything is said to be so, in
 	// about eight seconds, and not a row of it is touched
 	static void T_ATickListThatShowsNothingYetIsWaitedFor()
@@ -1128,7 +1176,12 @@ public static partial class Program
 					Asked("end " + OwnWords("TexGen completed successfully.", "TexGen", "Zip and Exit", "Restart", "Exit TexGen"));
 				} else {
 					Log("[00:05] Save DynDOLOD plugins, save plugins and zip output");
-					var end = OwnWords("DynDOLOD plugins generated successfully.", "DynDOLOD", "Save and Zip and Exit", "Save and Exit", "Exit");
+					int End() => OwnWords("DynDOLOD plugins generated successfully.", "DynDOLOD", "Save and Zip and Exit", "Save and Exit", "Exit");
+					if (small) {
+						// (the first press is lost: the same question stands there still)
+						End();
+					}
+					var end = End();
 					Asked("end " + end);
 					await Task.Delay(1000);
 					if (end == 7) {

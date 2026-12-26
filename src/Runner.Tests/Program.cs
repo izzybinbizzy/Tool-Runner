@@ -10517,6 +10517,30 @@ public static partial class Program
 				ToolRunner.App.Theme.Apply(ToolRunner.App.Theme.Default, false);
 				Equal("#FFE9EEF5", ((System.Windows.Media.Color)app.Resources["BgColor"]).ToString(), "the default is back after the others");
 				Equal("Light", ToolRunner.App.Theme.Mode, "and its mode");
+				// a theme file changed while its look is in use: "Look again" brings the change into the window; a look built in has no file
+				static List<string>? Again()
+				{
+					var here = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+					SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(here));
+					var frame = new System.Windows.Threading.DispatcherFrame();
+					var asked = ToolRunner.App.Theme.AgainAsync();
+					asked.ContinueWith(_ => frame.Continue = false, TaskScheduler.Default);
+					System.Windows.Threading.Dispatcher.PushFrame(frame);
+					return asked.GetAwaiter().GetResult();
+				}
+				Equal<List<string>?>(null, Again(), "the built-in look is no file's");
+				Directory.CreateDirectory(ToolRunner.App.Theme.Folder);
+				var mine = Path.Combine(ToolRunner.App.Theme.Folder, "Mine to change.json");
+				try {
+					File.WriteAllText(mine, """{ "colors": { "Bg": { "value": "#102030" } } }""");
+					Equal(0, ToolRunner.App.Theme.Apply("Mine to change", false).Count, "a player's own theme applies");
+					File.WriteAllText(mine, """{ "colors": { "Bg": { "value": "#405060" }, "Panel": { "value": "no color" } } }""");
+					Equal(1, Again()?.Count, "what does not read in it is said");
+					Equal("#FF405060", ((System.Windows.Media.Color)app.Resources["BgColor"]).ToString(), "the changed value is in the window");
+				} finally {
+					File.Delete(mine);
+					ToolRunner.App.Theme.Apply(ToolRunner.App.Theme.Default, false);
+				}
 				// each theme's card in the gallery reads its own file, never the look in use
 				var midnight = ToolRunner.App.Theme.LookOf("Midnight", null);
 				Check(midnight.Dark && midnight.Problem == null && midnight.Bg.ToString() == "#FF0B1220" && midnight.About.Length > 0, "the gallery reads a theme without applying it");

@@ -879,6 +879,7 @@ public abstract class DynDolodFamily : IStep
 	void FinalQuestion(RunContext a_ctx, string a_image, AutomationElement a_main)
 	{
 		var sw = AwakeClock.Begin();
+		var pressed = false;
 		while (sw.Elapsed < TimeSpan.FromMinutes(2)) {
 			a_ctx.Cancel.ThrowIfCancellationRequested();
 			Uia.Up(a_main);
@@ -890,12 +891,10 @@ public abstract class DynDolodFamily : IStep
 				if (hit != null) {
 					a_ctx.Log.Detail($"pressed {Uia.Name(hit)}");
 					Uia.Press(hit);
-					if (Tool == "DynDOLOD") {
-						// it now writes DynDOLOD.esm / .esp and Occlusion.esp before closing: Saved waits for them
-						return;
-					}
+					pressed = true;
 					// a press can land while the box is still busy (TexGen opens its summary page then): the same question still up 10 s
-					// later is answered again
+					// later is answered again. (One taken closes at once, and DynDOLOD then writes DynDOLOD.esm / .esp and
+					// Occlusion.esp: Saved waits for them)
 					a_ctx.Pause(TimeSpan.FromSeconds(10));
 					if (Uia.Boxes(StepKit.PidsOf(a_image)()).Any(b => b.Text == box.Text)) {
 						a_ctx.Log.Detail($"{Tool}'s last question is still up - pressing again");
@@ -908,6 +907,10 @@ public abstract class DynDolodFamily : IStep
 				}
 			}
 			a_ctx.Pause(TimeSpan.FromSeconds(2));
+		}
+		if (pressed) {
+			// (it has the button and was pressed: what the tool does now says how it went)
+			return;
 		}
 		throw new StepFailedException($"{Tool} finished but its last question has no {(Tool == "DynDOLOD" ? "save" : "Exit")} button");
 	}
