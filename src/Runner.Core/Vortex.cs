@@ -140,6 +140,9 @@ public sealed partial class Vortex
 				yield return new(step, true, $"the game's Data folder holds a loose {name} folder that is in no mod of Vortex - move it into a mod or delete it, the new one is built in its place");
 			}
 		}
+		if (!PluginsWritten(s)) {
+			yield return new("", true, "Vortex has not written its plugin list yet - wait until it has finished loading, then try again");
+		}
 		if (s.Downloading > 0) {
 			yield return new("", true, $"Vortex is downloading ({s.Downloading} file(s)) - wait for it");
 		}
@@ -263,6 +266,10 @@ public sealed partial class Vortex
 		[.. Files.ReadSharedText(a_file).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l[0] != '#' && (a_on == '*' || l[0] is '+' or '-'))
 			.Select(l => a_on == '*' ? (l.TrimStart('*').Trim(), l[0] == '*') : (l[1..], l[0] == a_on))];
 
+	// Vortex writes its plugin list a few seconds after it knows the game, and the file it writes always has a line of Vortex's at its top:
+	// one that is missing or empty is not written yet, and says nothing about the plugins
+	static bool PluginsWritten(State a_s) => new FileInfo(a_s.PluginsTxt) is { Exists: true, Length: > 0 };
+
 	static List<(string Name, bool On)> InVortex(State a_s) => [.. a_s.Mods.Where(m => m.Folder != "").DistinctBy(m => m.Folder, StringComparer.OrdinalIgnoreCase).Select(m => (m.Folder, m.On))];
 
 	string Dir(State a_s) => Path.Combine(Profiles, ProfileFolder(a_s.Profile));
@@ -276,20 +283,26 @@ public sealed partial class Vortex
 		Directory.CreateDirectory(dir);
 		var level = ReadLevel(a_s);
 		var (modlist, plugins) = (Path.Combine(dir, "modlist.txt"), Path.Combine(dir, "plugins.txt"));
-		var (mods, real) = (InVortex(a_s), Lines(a_s.PluginsTxt, '*'));
+		var (mods, real) = (InVortex(a_s), PluginsWritten(a_s) ? Lines(a_s.PluginsTxt, '*') : null);
 		// (the mod Vortex deploys last wins, and stands first in this list; one it does not hold yet stands before them all)
 		// (an output the run took away again - its folder and its line - stays out though Vortex still holds it: Push takes it out there)
 		var listed = Lines(modlist, '+').Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		var takenOut = TakenOut(a_s).Select(m => m.Folder).Where(m => !listed.Contains(m)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		var last = mods.Select((m, i) => (m.Name, i)).ToDictionary(m => m.Name, m => m.i, StringComparer.OrdinalIgnoreCase);
 		var nowMods = Merge(Lines(modlist, '+'), [.. mods.Where(m => !takenOut.Contains(m.Name))], level.Mods).OrderByDescending(m => last.GetValueOrDefault(m.Name, int.MaxValue));
-		Put(modlist, string.Concat(nowMods.Select(m => (m.On ? '+' : '-') + m.Name + "\r\n")), Files.Utf8);
+		// (an empty list gets a line too: a file with nothing in it is what a power cut leaves)
+		static string Text(IEnumerable<string> a_lines) => string.Concat(a_lines.DefaultIfEmpty("# none in Vortex").Select(l => l + "\r\n"));
+		Put(modlist, Text(nowMods.Select(m => (m.On ? '+' : '-') + m.Name)), Files.Utf8);
+		if (real == null) {
+			SaveLevel(a_s, mods, level.Plugins.Select(p => (p.Key, p.Value)));
+			return;
+		}
 		// the plugins stand in Vortex's order, with the ticks a run set and Vortex does not hold yet
 		var merged = Merge(Lines(plugins, '*'), real, level.Plugins);
 		var order = real.Select(r => r.Name).ToList();
 		var inOrder = merged.OrderBy(p => order.FindIndex(o => o.Equals(p.Name, StringComparison.OrdinalIgnoreCase)) is >= 0 and var i ? i : int.MaxValue).ToList();
-		Put(plugins, string.Concat(inOrder.Select(p => (p.On ? "*" : "") + p.Name + "\r\n")), Files.AnsiEncoding);
-		Put(Path.Combine(dir, "loadorder.txt"), string.Concat(inOrder.Select(p => p.Name + "\r\n")), Files.Utf8);
+		Put(plugins, Text(inOrder.Select(p => (p.On ? "*" : "") + p.Name)), Files.AnsiEncoding);
+		Put(Path.Combine(dir, "loadorder.txt"), Text(inOrder.Select(p => p.Name)), Files.Utf8);
 		SaveLevel(a_s, mods, real);
 	}
 
