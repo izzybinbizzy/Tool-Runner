@@ -8707,7 +8707,8 @@ public static partial class Program
 		}) {
 			Equal(vortex, Vortex.Words(mo2), "said of Vortex");
 		}
-		foreach (var part in RunnerErrors.All.SelectMany(e => e.Any)) {
+		// (but the one of a Mod Organizer that does not start: this program never starts Vortex, so nobody is told that of it)
+		foreach (var part in RunnerErrors.All.SelectMany(e => e.Any).Where(p => p != "could not start Mod Organizer: ")) {
 			var said = Vortex.Words(part);
 			Equal(RunnerErrors.Find(part)?.Code, RunnerErrors.Find(said)?.Code, $"the advice for \"{said}\"");
 		}
@@ -8924,10 +8925,11 @@ public static partial class Program
 		var told = new List<string>();
 		mo2.Vortex!.WaitsForPlayer = told.Add;
 		var (deploy, closed, open) = (Vortex.DeployWait, Vortex.ClosedWait, Vortex.OpenProbe);
-		(Vortex.DeployWait, Vortex.ClosedWait) = (TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(100));
+		// (the question stands longer than an answer is waited for; both long enough for a PC that works at its limit)
+		(Vortex.DeployWait, Vortex.ClosedWait) = (TimeSpan.FromSeconds(20), TimeSpan.FromMilliseconds(100));
 		try {
 			v.Question = "External Changes";
-			using (new Timer(_ => v.Question = "", null, 5000, Timeout.Infinite)) {
+			using (new Timer(_ => v.Question = "", null, 25000, Timeout.Infinite)) {
 				mo2.Vortex.Push("Test", RunLog.Null, CancellationToken.None);
 			}
 			Check(told.Count == 2 && told[0].Contains("\"External Changes\"", StringComparison.Ordinal) && told[1] == "", "the player is told what Vortex asks, and when it is over: " + string.Join(" | ", told));
