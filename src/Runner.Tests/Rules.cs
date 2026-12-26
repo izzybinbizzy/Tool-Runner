@@ -808,6 +808,34 @@ public static partial class Program
 		}
 	}
 
+	// when a process began, asked the very moment it stands in the list: the same as asked later, or not known yet - never another time (under Wine
+	// one that is still being loaded has the time of some earlier process)
+	static void T_AStartTimeIsOneFromTheFirstLookOn()
+	{
+		var had = Procs.Pids("PING.EXE").ToHashSet();
+		var (wrong, met) = (new List<string>(), 0);
+		for (var i = 0; i < 25; ++i) {
+			// (one at a time: Windows can give the number of one that has ended to the next)
+			var first = new Dictionary<int, DateTime?>();
+			var starting = Task.Run(() => Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "PING.EXE"), "-n 20 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!);
+			while (!starting.IsCompleted) {
+				foreach (var pid in Procs.Pids("PING.EXE").Where(p => !had.Contains(p) && !first.ContainsKey(p))) {
+					first[pid] = Procs.StartTime(pid);
+				}
+			}
+			using var p = starting.Result;
+			var then = Procs.StartTime(p.Id);
+			if (then == null || first.GetValueOrDefault(p.Id) is { } at && at != then) {
+				wrong.Add($"{first.GetValueOrDefault(p.Id):HH:mm:ss.fff}, then {then:HH:mm:ss.fff}");
+			}
+			met += first.GetValueOrDefault(p.Id) != null ? 1 : 0;
+			Procs.End(p);
+			had.Remove(p.Id);
+		}
+		Console.WriteLine($"      {met} of 25 met while they were being started");
+		Check(wrong.Count == 0, "another time at the first look: " + string.Join(" | ", wrong));
+	}
+
 	// A program inside a mod is started by a second copy of Mod Organizer. One that gives up (it reads the program's arguments as
 	// its own options, or Windows cannot start the program) says so nowhere: found in the real one, where a run waited out its
 	// three minutes and then asked whether the entry was right

@@ -829,7 +829,7 @@ public static partial class Procs
 	static (DateTime Started, IDisposable Hold)? Hold(int a_pid)
 	{
 		var h = new Microsoft.Win32.SafeHandles.SafeProcessHandle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, false, (uint)a_pid), true);
-		if (!h.IsInvalid && WaitForSingleObject(h.DangerousGetHandle(), 0) != 0 && GetProcessTimes(h.DangerousGetHandle(), out var created, out _, out _, out _) && Stamp(created) is { } at) {
+		if (!h.IsInvalid && WaitForSingleObject(h.DangerousGetHandle(), 0) != 0 && BeganOf(h.DangerousGetHandle()) is { } at) {
 			return (at, h);
 		}
 		h.Dispose();
@@ -1000,7 +1000,7 @@ public static partial class Procs
 		}
 		try {
 			// (a process that ended stays openable while anyone holds a handle to it: its handle is signalled)
-			return WaitForSingleObject(h, 0) != 0 && GetProcessTimes(h, out var created, out _, out _, out _) ? Stamp(created) : null;
+			return WaitForSingleObject(h, 0) != 0 ? BeganOf(h) : null;
 		} finally {
 			CloseHandle(h);
 		}
@@ -1010,7 +1010,28 @@ public static partial class Procs
 	static DateTime? Began(int a_pid)
 	{
 		using var h = new Microsoft.Win32.SafeHandles.SafeProcessHandle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)a_pid), true);
-		return !h.IsInvalid && GetProcessTimes(h.DangerousGetHandle(), out var created, out _, out _, out _) ? Stamp(created) : null;
+		return h.IsInvalid ? null : BeganOf(h.DangerousGetHandle());
+	}
+
+	// Wine lists a process before it is loaded, and what stands for its start until then is what an earlier one left in that memory (its source:
+	// the start is set together with the process block, in init_process_done). Taken then, the process would be another one a moment
+	// later: waited for, for the moments that takes. Null: not known
+	static DateTime? BeganOf(nint a_process)
+	{
+		for (var tries = 0; Wine.Here && !IsLoaded(a_process); ++tries) {
+			if (tries == 200) {
+				return null;
+			}
+			Thread.Sleep(5);
+		}
+		return GetProcessTimes(a_process, out var created, out _, out _, out _) ? Stamp(created) : null;
+	}
+
+	// it has its process block
+	static unsafe bool IsLoaded(nint a_process)
+	{
+		var basic = stackalloc byte[48];
+		return NtQueryInformationProcess(a_process, 0, basic, 48, out _) == 0 && *(nint*)(basic + 8) != 0;
 	}
 
 	[LibraryImport("kernel32.dll", SetLastError = true)]
