@@ -177,7 +177,8 @@ public static class WindowWords
 		}
 		var b = new System.Text.StringBuilder(a_text.Length * 2);
 		for (var i = 0; i < a_text.Length; ++i) {
-			if (i > 0 && Joined(a_text[i - 1], a_text[i])) {
+			// (and a tool's argument, "-memory", is no "-" at the end of one line and a word on the next)
+			if (i > 0 && (Joined(a_text[i - 1], a_text[i]) || a_text[i - 1] == '-' && char.IsAsciiLetter(a_text[i]) && (i == 1 || char.IsWhiteSpace(a_text[i - 2])))) {
 				b.Append(Joiner);
 			}
 			b.Append(a_text[i]);

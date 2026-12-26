@@ -7505,6 +7505,7 @@ public static partial class Program
 			Check(ToolRunner.App.WindowWords.Word("_Check").Contains("(_C)"), "an access key's mark stays before its letter");
 			Equal("Einstellungen", ToolRunner.App.WindowWords.Word("Settings"), "another language is left as it is");
 			Equal(1, ToolRunner.App.CommandBox.Match([ToolRunner.App.WindowWords.Word("_Check"), "Start"], s => s, "확인").Count, "the command box finds a Korean word as typed");
+			Check(ToolRunner.App.WindowWords.KeepWordsWhole("TexGen은 -memory 인수도 받습니다").Contains(" -" + j + "memory ", StringComparison.Ordinal), "a tool's argument keeps its dash");
 			// a label of the window handed in as the query (the off-screen pictures look up the AI section by its heading)
 			var joined = ToolRunner.App.WindowWords.KeepWordsWhole("확인");
 			Equal(1, ToolRunner.App.CommandBox.Match([ToolRunner.App.WindowWords.Word("_Check"), "Start"], s => s, joined).Count, "... and by a label with its joiners");
