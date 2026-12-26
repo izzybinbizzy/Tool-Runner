@@ -214,6 +214,35 @@ public static partial class Program
 		return s_fail == 0 ? 0 : 1;
 	}
 
+	// what a test that hangs left behind: the work of Linux's it still waits for, and the last lines of the newest log it wrote
+	static string WhereItWaits()
+	{
+		var said = new List<string> { "      the last thing it found right: " + s_held };
+		using (var writes = new Mutex(false, @"Local\" + Brand.Name + " data writes")) {
+			try {
+				if (writes.WaitOne(0)) {
+					writes.ReleaseMutex();
+				} else {
+					said.Add("      somebody holds the turn to write into the data folder");
+				}
+			} catch (AbandonedMutexException) {
+				writes.ReleaseMutex();
+			}
+		}
+		try {
+			foreach (var f in Directory.GetFiles(Path.GetTempPath(), "tool runner sh *")) {
+				said.Add($"      {Path.GetExtension(f) switch { "" => "a shell's answer", var e => e }}, {(DateTime.UtcNow - File.GetLastWriteTimeUtc(f)).TotalMinutes:0} min old: {Files.ReadSharedText(f).Trim()}");
+			}
+			if (new DirectoryInfo(Path.Combine(Path.GetTempPath(), "Tool Runner tests")) is { Exists: true } all &&
+			    all.EnumerateFiles("*.txt", SearchOption.AllDirectories).Where(f => f.Name is "log.txt" or "steps.txt").MaxBy(f => f.LastWriteTimeUtc) is { } log) {
+				said.Add($"      {log.Name}, {(DateTime.UtcNow - log.LastWriteTimeUtc).TotalMinutes:0} min old: {string.Join(" | ", Files.ReadSharedText(log.FullName).TrimEnd().Split('\n').TakeLast(4).Select(l => l.Trim()))}");
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			said.Add("      (what it left could not be read: " + e.Message + ")");
+		}
+		return string.Join("\n", said);
+	}
+
 	static void RunAll(string filter, (int Of, int Mine) a_part)
 	{
 		var tests = typeof(Program).GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
@@ -222,10 +251,12 @@ public static partial class Program
 			var sw = Stopwatch.StartNew();
 			// every test begins with the program's own steps: a stand-in an earlier test put in is never this one's
 			StepRegistry.PutBackOwn();
+			s_held = "nothing yet";
 			// (one that never comes back says which it is and what of its own still runs, and ends the tests there: it sat for hours without a word)
 			using var hangs = new Timer(_ => {
 				Console.WriteLine($"HANGS  {t.Name[2..]}, after {sw.Elapsed.TotalMinutes:0} minutes; under it: " +
 					string.Join(", ", Procs.Tree(Environment.ProcessId).Where(p => p != Environment.ProcessId).Select(p => $"{Procs.Image(p)} ({p})")));
+				Console.WriteLine(WhereItWaits());
 				Console.WriteLine($"=== {t.Name[2..]} HANGS, {s_fail} failed, {s_pass} passed ===");
 				Environment.Exit(1);
 			}, null, TimeSpan.FromMinutes(12), Timeout.InfiniteTimeSpan);
@@ -272,11 +303,15 @@ public static partial class Program
 		}
 	}
 
+	// what the test on now last found right (one that hangs says so)
+	static volatile string s_held = "";
+
 	static void Check(bool a_ok, string a_what)
 	{
 		if (!a_ok) {
 			throw new InvalidOperationException(a_what);
 		}
+		s_held = a_what;
 	}
 
 	static void Equal<T>(T a_expected, T a_actual, string a_what)
@@ -284,6 +319,7 @@ public static partial class Program
 		if (!EqualityComparer<T>.Default.Equals(a_expected, a_actual)) {
 			throw new InvalidOperationException($"{a_what}: expected <{a_expected}>, got <{a_actual}>");
 		}
+		s_held = a_what;
 	}
 
 	// a run that finishes; one that does not says why
@@ -12333,7 +12369,14 @@ public static partial class Program
 			// reads - and then what it kept is still there, with what was set since
 			File.WriteAllText(kept, """{ "test.width": 640, "test.font": "Cinzel" }""");
 			ToolRunner.App.UiState.FileForTests = kept;
-			using (File.Open(kept, FileMode.Open, FileAccess.Read, FileShare.None)) {
+			// (the write the last change asked for may be looking at it this moment)
+			using (Soon(() => {
+				try {
+					return File.Open(kept, FileMode.Open, FileAccess.Read, FileShare.None);
+				} catch (IOException) {
+					return null;
+				}
+			}, "the file is free")) {
 				Equal(null, ToolRunner.App.UiState.Number("test.width"), "a file that is held gives nothing");
 				ToolRunner.App.UiState.Set("test.width", 900);
 				ToolRunner.App.UiState.Save();

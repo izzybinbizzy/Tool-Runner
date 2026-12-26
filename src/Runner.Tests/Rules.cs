@@ -708,11 +708,14 @@ public static partial class Program
 			Check(ended.Message.Contains("started and ended at once", StringComparison.Ordinal), ended.Message);
 			Check(since.Elapsed < TimeSpan.FromMinutes(1), $"this one too: {since.Elapsed}");
 			Glimpses.Hold = hold;
-			// Mod Organizer gone (crashed) right after it started the tool: the tool is still the one it started
-			using (var open = Process.Start(new ProcessStartInfo(f.Exe) { ArgumentList = { "/d", "/q", "/k" }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, WorkingDirectory = Path.GetDirectoryName(tool)! })!) {
+			// Mod Organizer gone (crashed) right after it started the tool: the tool is still the one it started. Also while it stands in the
+			// list of what runs a moment more, ended
+			foreach (var listed in new[] { false, true }) {
+				using var open = Process.Start(new ProcessStartInfo(f.Exe) { ArgumentList = { "/d", "/q", "/k" }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, WorkingDirectory = Path.GetDirectoryName(tool)! })!;
 				started.Add(Process.GetProcessById(open.Id));
+				File.Delete(Path.Combine(Path.GetDirectoryName(tool)!, "runs.txt"));
 				var through = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
-					RunningProbe = () => true, ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
+					RunningProbe = () => true, ReadyProbe = () => new(true, true, TimeSpan.Zero, null), TheirsProbe = listed ? () => [open.Id] : null, AllowCloseTheirs = true,
 					Launch = (_, _) => {
 						// (it is gone before the first look is made, and not before the tool runs: one whose starter ends while Windows
 						// is still making it ends with it)
@@ -728,7 +731,7 @@ public static partial class Program
 					// (a real one has stood open for seconds; under Wine this one's path cannot be read in its first moments)
 					Soon(() => through.Pids().Contains(open.Id) ? "" : null, "the stand-in is known", 60);
 					using var p = through.RunExecutable("Tool", image, null, default, TimeSpan.FromSeconds(20));
-					Check(open.HasExited && !p.HasExited, "what started it has ended, and it is the tool all the same");
+					Check(open.HasExited && !p.HasExited, $"what started it has ended (still listed: {listed}), and it is the tool all the same");
 					Procs.End(p);
 				} finally {
 					through.ReleaseOwned();
@@ -764,13 +767,14 @@ public static partial class Program
 		// (beside it, to be asked for from there: the folder's own name has letters this window cannot take. ".\", since the name
 		// alone is not looked for in the current folder where NoDefaultCurrentDirectoryInExePath is set)
 		File.Copy(f.Exe, Path.Combine(f.Root, "tool", Path.GetFileName(f.Exe)));
-		var quiet = Mo2Control.ReadyQuiet;
+		var (quiet, hold) = (Mo2Control.ReadyQuiet, Glimpses.Hold);
+		using var log = new RunLog(Path.Combine(f.Data, "second copy"));
 		// the open Mod Organizer, and what its second copy does (nothing but pass some time, or start another program)
 		StepFailedException Fails(string a_does, string? a_args, TimeSpan a_limit) => Thrown<StepFailedException>(() => Asked(a_does, a_args, a_limit)?.Dispose(), a_does);
 		Process? Asked(string a_does, string? a_args, TimeSpan a_limit)
 		{
 			using var open = Process.Start(new ProcessStartInfo(f.Exe) { ArgumentList = { "/d", "/q", "/k" }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, WorkingDirectory = Path.GetDirectoryName(tool)! })!;
-			var control = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
+			var control = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", log) {
 				RunningProbe = () => true, ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
 				Launch = (_, _) => {
 					open.StandardInput.WriteLine($".\\{Path.GetFileName(f.Exe)} /d /c \"{a_does}\"");
@@ -790,20 +794,34 @@ public static partial class Program
 			// (no rem in it: a rem takes what follows it on its line with it, the bracket and the end code too)
 			// (Wine's command prompt is far slower at it)
 			var passes = $"(for /l %a in (1,1,{(OnWine() ? 3000 : 60000)}) do @if 1==2 echo x)";
+			var took = Stopwatch.StartNew();
+			using (var alone = Process.Start(new ProcessStartInfo(f.Exe, $"/d /c \"{passes}\"") { UseShellExecute = false, CreateNoWindow = true })!) {
+				Check(alone.WaitForExit(170_000), "the time passed is over by itself");
+			}
+			var passed = took.Elapsed;
+			// what the program kept of a start that never came, told with a failure
+			string Kept() => $" (the passes alone took {passed.TotalSeconds:0.0} s) " + string.Join(" | ", Directory.GetFiles(Path.GetDirectoryName(log.TextPath)!, "* did not start.txt").SelectMany(File.ReadAllLines).Where(l => l.Trim() != ""));
 			// (that it gave up is what is said, never that the time a start is given was over)
 			var said = Fails(passes + " & exit 1", "-p:x \"-profile other\" -o:\"C:\\a b\"", TimeSpan.FromMinutes(3)).Message;
-			Check(said.Contains("ended with the code 1", StringComparison.Ordinal) && said.Contains("gives up over \"-profile other\"", StringComparison.Ordinal), said);
+			Check(said.Contains("ended with the code 1", StringComparison.Ordinal) && said.Contains("gives up over \"-profile other\"", StringComparison.Ordinal), said + Kept());
 			Equal("TR-331", RunnerErrors.Find(said)?.Code, said);
+			// one that cannot be held at the first look is held at a later one
+			var refused = new System.Collections.Concurrent.ConcurrentDictionary<int, bool>();
+			Glimpses.Hold = p => refused.TryAdd(p, true) ? null : hold(p);
+			said = Fails(passes + " & exit 1", null, TimeSpan.FromMinutes(3)).Message;
+			Check(!refused.IsEmpty && said.Contains("ended with the code 1", StringComparison.Ordinal), said + Kept());
+			Glimpses.Hold = hold;
 			said = Fails(passes + " & exit 5", "-o:x", TimeSpan.FromMinutes(3)).Message;
 			Equal("TR-406", RunnerErrors.Find(said)?.Code, said);
-			Check(said.Contains("ended with the code 5", StringComparison.Ordinal) && !said.Contains("gives up over", StringComparison.Ordinal), said);
+			Check(said.Contains("ended with the code 5", StringComparison.Ordinal) && !said.Contains("gives up over", StringComparison.Ordinal), said + Kept());
 			// it ends with 0, and nothing it started was seen: the tool's own code, so the tool came and went
 			Equal<Process?>(null, Asked(passes + " & exit 0", null, TimeSpan.FromMinutes(3)), "never told as one that was not started");
 			// it did start something, and that was seen: what it starts in turn may still come
 			said = Fails(passes + " & ping -n 3 127.0.0.1 > nul", null, TimeSpan.FromSeconds(12)).Message;
 			Check(said.Contains("did not start within", StringComparison.Ordinal), said);
+			Check(Kept().Contains("it started something", StringComparison.Ordinal), Kept());
 		} finally {
-			Mo2Control.ReadyQuiet = quiet;
+			(Mo2Control.ReadyQuiet, Glimpses.Hold) = (quiet, hold);
 		}
 	}
 
@@ -2172,6 +2190,13 @@ public static partial class Program
 		Check(clock.Elapsed < TimeSpan.FromSeconds(3), "with no wait: " + clock.Elapsed);
 		looks = 0;
 		Equal(0, Mo2Control.StaysUnreadable(() => [100 + ++looks], known, TimeSpan.FromSeconds(1)).Count, "nor one that ends while others begin");
+		// the look after it meets the next one that is just starting: that one is waited for as well
+		looks = 0;
+		Equal(0, Mo2Control.Settled(() => ([], ++looks < 4 ? [100 + looks] : []), () => false).Unreadable.Count, "one after another, none of them stays");
+		Equal(4, looks, "looked at until there is none");
+		Equal(7, Mo2Control.Settled(() => ([], [7]), () => true).Unreadable.Single(), "one that stays counts as open");
+		looks = 0;
+		Equal(9, Mo2Control.Settled(() => ++looks == 1 ? ([], [7]) : ([9], []), () => false).Mine.Single(), "and this setup's own is found by the look after");
 	}
 
 	// Another Mod Organizer that starts and ends while a run writes its lists is not the run's: taken for it for the moment Windows does

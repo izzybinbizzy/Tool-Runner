@@ -15,7 +15,11 @@ on:
         type: boolean
         default: false
       only:
-        description: One part of the live checks alone, for work on it (tools, synthesis, rootbuilder, easylod, acmos, night, installed, thousands, window, video, video-setup, video-run or video-extras)
+        description: One part of the live checks alone, for work on it (tools, synthesis, rootbuilder, easylod, acmos, night, installed, thousands, window, linux, video, video-setup, video-run or video-extras)
+        type: string
+        default: ""
+      tests:
+        description: With "linux" above - only the tests with these names (commas between them), five times over
         type: string
         default: ""
       pictures:
@@ -92,11 +96,11 @@ jobs:
 
   # Linux: the starter against made-up homes, the download for Linux built and started under Wine; on request every offline test there too
   linux:
-    if: ${{ !inputs.only }}
+    if: ${{ !inputs.only || inputs.only == 'linux' }}
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.live && '[1, 2, 3]' || '[1]') }}
+        part: ${{ fromJSON((inputs.live || inputs.only == 'linux') && !inputs.tests && '[1, 2, 3]' || '[1]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -152,15 +156,24 @@ jobs:
           wine wineboot -k || true
           test "${ended:-0}" = 124 || { echo "the window ended by itself (${ended:-0})"; exit 1; }
       - name: Offline tests under Wine
-        if: inputs.live
+        if: inputs.live || inputs.only == 'linux'
+        env:
+          TESTS: ${{ inputs.tests }}
         run: |
           export WINEPREFIX="$RUNNER_TEMP/prefix"
           sudo apt-get install -qy --no-install-recommends fonts-dejavu-core fonts-liberation fonts-noto-core fonts-noto-cjk
           dotnet publish src/Runner.Tests -c Release -nologo -r win-x64 --self-contained true -p:PublishSingleFile=false -o tests
           cd tests
+          if [ -n "$TESTS" ]; then
+            for round in 1 2 3 4 5; do
+              echo "--- round $round"
+              xvfb-run -a -s "-screen 0 1920x1200x24" wine Runner.Tests.exe "$TESTS" || failed=1
+            done
+            exit "${failed:-0}"
+          fi
           xvfb-run -a -s "-screen 0 1920x1200x24" wine Runner.Tests.exe -part ${{ matrix.part }}/3
       - name: Every window looked over there, with the fonts a Linux has
-        if: inputs.live && matrix.part == 2 && !cancelled()
+        if: (inputs.live || inputs.only == 'linux') && matrix.part == 2 && !cancelled()
         run: |
           export WINEPREFIX="$RUNNER_TEMP/prefix"
           cd tests
@@ -170,7 +183,7 @@ jobs:
           done
       # (with a window manager, as every Linux desktop has one: without, Wine waits two seconds for each window that closes)
       - name: The window walked through under Wine
-        if: inputs.live && matrix.part == 3 && !cancelled()
+        if: (inputs.live || inputs.only == 'linux') && matrix.part == 3 && !cancelled()
         run: |
           export WINEPREFIX="$RUNNER_TEMP/prefix"
           cp -al tests walk
@@ -182,7 +195,7 @@ jobs:
   # own, and an instance of an installed Mod Organizer, with a made-up game and mods (Runner.Tests/Live.cs); "window" is the program's own window
   # walked through (Runner.Tests/Walk.cs)
   live:
-    if: ${{ inputs.live || (inputs.only && !startsWith(inputs.only, 'video')) }}
+    if: ${{ inputs.live || (inputs.only && inputs.only != 'linux' && !startsWith(inputs.only, 'video')) }}
     strategy:
       fail-fast: false
       matrix:
