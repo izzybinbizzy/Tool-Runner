@@ -126,6 +126,7 @@ public static class RunUndo
 					}
 				}
 			}
+			Files.OnDisk(part);
 			Files.Move(part, zip, true);
 		} catch (OperationCanceledException) {
 			Files.TryDelete(part);
@@ -176,6 +177,7 @@ public static class RunUndo
 				if (!file.StartsWith(root, StringComparison.OrdinalIgnoreCase) || !File.Exists(file)) {
 					continue;
 				}
+				Files.OnDisk(file);
 				if (long.TryParse(e.Comment, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var ticks) &&
 				    ticks >= DateTime.MinValue.Ticks && ticks <= DateTime.MaxValue.Ticks) {
 					File.SetLastWriteTimeUtc(file, new DateTime(ticks, DateTimeKind.Utc));

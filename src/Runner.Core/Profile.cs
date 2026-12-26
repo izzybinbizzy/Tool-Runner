@@ -1097,7 +1097,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		}
 	}
 
-	// the plugin files ticked mods other than a_except provide, the game's own Data folder and Mod Organizer's overwrite
+	// the plugin files ticked mods other than a_except provide, the game's Data folder and Mod Organizer's overwrite
 	HashSet<string> ProvidedElsewhere(IEnumerable<string> a_except)
 	{
 		var except = new HashSet<string>(a_except, StringComparer.OrdinalIgnoreCase);
@@ -1148,7 +1148,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	{
 		var st = a_states;
 		var off = new HashSet<string>(a_turningOff, StringComparer.OrdinalIgnoreCase);
-		// every ticked mod that ships each plugin, and the game's own Data folder: a master goes missing only when every copy of
+		// every ticked mod that ships each plugin, and the game's Data folder: a master goes missing only when every copy of
 		// it goes off (a second mod's copy, or the game's, keeps it there)
 		var providers = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
 		var data = Path.Combine(a_mo2.GameDir, "Data");

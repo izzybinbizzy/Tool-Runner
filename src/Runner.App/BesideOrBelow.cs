@@ -5,8 +5,7 @@ namespace ToolRunner.App;
 
 // A button at the right and the words that belong to it: beside it while there is room for a line of them, else above it. Beside a
 // long button (large text, a wide font, a language of long words) the words are left a few letters a line, and a hint of two lines
-// grows so tall that the step list above it has no room.
-// two lines grew so tall that the step list above it had no room at all. First child: the words; second: the button
+// grows so tall that the step list above it has no room. First child: the words; second: the button
 public sealed class BesideOrBelow : Panel
 {
 	// the least room for the words beside the button, in letters

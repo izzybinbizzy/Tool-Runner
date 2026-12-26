@@ -68,13 +68,13 @@ public sealed class ToolOpen : IDisposable
 		try {
 			busy = await Task.Run(() => BusyLook(a_setup, a_step, _stop.Token)).ConfigureAwait(true);
 		} catch (OperationCanceledException) when (_stop.IsCancellationRequested) {
-			return new Result(Ending.Stopped, null, "stopped waiting - it was not opened");
+			return new Result(Ending.Stopped, null, Reasons.WaitEnded);
 		} catch (Exception e) when (e is not OutOfMemoryException) {
 			return new Result(Ending.Failed, null, e.Message);
 		}
 		// stopped while it looked (the box closed): nothing is asked and nothing opened
 		if (_stop.IsCancellationRequested) {
-			return new Result(Ending.Stopped, null, "stopped waiting - it was not opened");
+			return new Result(Ending.Stopped, null, Reasons.WaitEnded);
 		}
 		if (busy != null && !a_askWait(busy)) {
 			return new Result(Ending.NotNow, null, busy);

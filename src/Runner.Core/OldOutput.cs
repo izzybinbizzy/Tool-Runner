@@ -60,7 +60,7 @@ public static class OldOutput
 		["anvillod"] = new("the object, tree and grass LOD, built from the load order as it was then",
 			"Where a mod added, moved or removed buildings, trees or objects since then, the distance no longer matches what stands there up close."),
 		["easylod"] = new("the object, tree and terrain LOD, built from the load order as it was then",
-			"Where a mod changed the land or added, moved or removed buildings, trees or objects since then, the distance no longer matches what stands there up close. EasyLod's own plugin in Mod Organizer brings it up to date at the next start of the game, unless it is switched off there."),
+			"Where a mod changed the land or added, moved or removed buildings, trees or objects since then, the distance no longer matches what stands there up close. EasyLod's plugin in Mod Organizer brings it up to date at the next start of the game, unless it is switched off there."),
 		["pandora"] = new("the behaviour files for the animation mods as they were then",
 			"Animations of a mod added or updated since then do not play (the character stands stiff or uses the default move), and a mod removed since leaves the old files calling for animations that are gone."),
 		["nemesis"] = new("the behaviour files for the animation mods as they were then",
@@ -210,7 +210,7 @@ public static class OldOutput
 
 		List<string> InMod(string a_mod) => _inMod.TryGetValue(a_mod, out var l) ? l : _inMod[a_mod] = Plugins.InMod(_mo2.ModDir(a_mod));
 
-		// the game's own Data folder, and Mod Organizer's overwrite folder: what lies there is in the game's Data for every
+		// the game's Data folder, and Mod Organizer's overwrite folder: what lies there is in the game's Data for every
 		// tool and for the game, whatever is ticked (the check says so of the files it holds)
 		List<string> Data => _data ??= [.. Plugins.InMod(Path.Combine(_mo2.GameDir, "Data")), .. Plugins.InMod(_mo2.OverwriteDir)];
 
@@ -228,7 +228,7 @@ public static class OldOutput
 
 		static bool Holds(IEnumerable<string> a_plugins, string a_plugin) => a_plugins.Contains(a_plugin, StringComparer.OrdinalIgnoreCase);
 
-		// once the run has ended: the game's own Data folder, every ticked mod but the ones a step of this run replaces
+		// once the run has ended: the game's Data folder, every ticked mod but the ones a step of this run replaces
 		// for good, what the run builds, and every old output that is used
 		HashSet<string> After()
 		{
@@ -333,7 +333,7 @@ public static class OldOutput
 		MasterNotOn(a_mo2, a_states, a_active, a_mod, a_with) is { } m ? $"{m.Plugin} needs {m.Master}, which is not switched on at this point of the run" : null;
 
 	// The same as its two parts: a plugin of the mod, and the master of it that the game does not load. A master is loaded when
-	// it is in the game's own Data folder (the game's own plugins load with no line in the plugin list), or when a switched-on
+	// it is in the game's Data folder (the game's own plugins load with no line in the plugin list), or when a switched-on
 	// mod or Mod Organizer's overwrite folder holds it AND it is ticked in the plugin list (a_active) - a mod switched on with
 	// that plugin unticked loads no master - or when the switch at hand ticks it: a_with, whose plugins are ticked together with
 	// it, and the mod itself when a_ticksItself. At an old output's place the switch ticks every plugin of the mod; a put-back

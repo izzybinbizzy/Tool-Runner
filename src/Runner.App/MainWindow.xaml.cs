@@ -605,7 +605,7 @@ public partial class MainWindow : Window
 				await _vm.SetUseOld(row, true);
 			}
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException) {
-			_vm.Say(WindowWords.Format("The old output could not be looked at: {0}", e.Message), "bad");
+			_vm.Say(WindowWords.Format("The old output could not be looked at: {0}", WindowWords.Reason(e.Message)), "bad");
 		} finally {
 			_oldAsked = false;
 		}
@@ -1268,14 +1268,14 @@ public partial class MainWindow : Window
 				    WindowWords.Word("To report the bug: open an issue on the program's GitHub page, say what happened and what was expected, and attach this zip."),
 				    "Show the zip and open the issue page", "Close")) {
 					if (MainViewModel.ShowFile(zip) is { } notShown) {
-						_vm.Say(WindowWords.F($"It is made, and its folder did not open ({notShown}): {zip}"), "warn");
+						_vm.Say(WindowWords.F($"It is made, and its folder did not open ({WindowWords.Reason(notShown)}): {zip}"), "warn");
 					}
 					if (MainViewModel.OpenPage(BugReport.Issues) is { } why) {
-						_vm.Say(WindowWords.Format("The page did not open: {0}", why), "bad");
+						_vm.Say(WindowWords.Format("The page did not open: {0}", WindowWords.Reason(why)), "bad");
 					}
 				}
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or System.ComponentModel.Win32Exception) {
-				_vm.Say(WindowWords.Format("The bug report could not be made: {0}", e.Message), "bad");
+				_vm.Say(WindowWords.Format("The bug report could not be made: {0}", WindowWords.Reason(e.Message)), "bad");
 			} finally {
 				report.IsEnabled = true;
 			}
@@ -1300,7 +1300,7 @@ public partial class MainWindow : Window
 						return;
 					}
 				} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or System.Text.Json.JsonException) {
-					_vm.Say(WindowWords.Format("The run could not be undone: {0}", e.Message), "bad");
+					_vm.Say(WindowWords.Format("The run could not be undone: {0}", WindowWords.Reason(e.Message)), "bad");
 					return;
 				}
 				if (!Ask.Show(Over("history"), "Undo this run?", WindowWords.Word("Each output goes back to what it was before this run, and the mod and plugin lists too. Mod Organizer closes for it. Mods ticked, unticked or installed since stay as they are; a change of order goes back with the lists. This run's outputs stay in its backup."), "Undo the run", "Keep it")) {
@@ -1343,7 +1343,7 @@ public partial class MainWindow : Window
 			if (list.SelectedItem is not HistoryRow r) {
 				_vm.Say("Pick a run first.", "warn");
 			} else if (MainViewModel.OpenFolder(r.Folder) is { } why) {
-				_vm.Say(WindowWords.Format("The folder did not open: {0}", why), "warn");
+				_vm.Say(WindowWords.Format("The folder did not open: {0}", WindowWords.Reason(why)), "warn");
 			}
 		};
 		if (_vm.History.Count == 0) {
@@ -1411,7 +1411,7 @@ public partial class MainWindow : Window
 			var tools = await Task.Run(() => ToolSettings.ToSetUp(asItIs));
 			ToolsDialog.Run(this, _vm, asItIs, tools, false);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) {
-			_vm.Say(WindowWords.Format("This setup's tools could not be read: {0}", e.Message), "bad");
+			_vm.Say(WindowWords.Format("This setup's tools could not be read: {0}", WindowWords.Reason(e.Message)), "bad");
 		} finally {
 			_toolsAsked = false;
 		}
@@ -1486,7 +1486,7 @@ public partial class MainWindow : Window
 			found = await Task.Run(() => MainViewModel.FindFor(setups, exe, Mo2Instance.Load(exe, instance).BaseDir, picked));
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException) {
 			if (Still()) {
-				_vm.Say(WindowWords.Format("Mod Organizer could not be read: {0}", e.Message), "bad");
+				_vm.Say(WindowWords.Format("Mod Organizer could not be read: {0}", WindowWords.Reason(e.Message)), "bad");
 				_vm.ShowSetupProfile();
 			}
 			RunOvertook();
@@ -1650,7 +1650,7 @@ public partial class MainWindow : Window
 					// it ended by itself while the question stood there: there is nothing to stop, and the window goes
 					ended = !NotPutBack();
 				} else if (run != null && MainViewModel.TrySend(run.Folder, "stop") is { } why) {
-					_vm.Say(WindowWords.Format("The run did not get the stop: {0} - the window stays open; close it again to try once more.", why), "bad");
+					_vm.Say(WindowWords.Format("The run did not get the stop: {0} - the window stays open; close it again to try once more.", WindowWords.Reason(why)), "bad");
 				} else {
 					_vm.Say("Stopping the run - the window closes once the profile is back.", "warn");
 					_stopping = true;

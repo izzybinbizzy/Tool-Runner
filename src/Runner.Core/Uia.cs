@@ -26,7 +26,6 @@ public static class Uia
 	// an element that went away while it was read: UI Automation says so with ElementNotAvailableException, or - while a window is
 	// being destroyed - with a raw COM error (E_UNEXPECTED from xLODGen's options window as it closes after Generate) - only the
 	// COM errors that mean "that window / element is gone"; any other provider failure is a real fault and is reported.
-	// - only the COM errors that mean "that window / element is gone"; any other provider failure is a real fault and is reported.
 	// One that does not answer in time (UI Automation waits up to 20 s) says as little as one that is gone: a tool at full load
 	// draws nothing and answers nothing for a while, and is asked again at the next look. Taken for a fault, it would end the step
 	public static bool Gone(Exception a_e) => a_e is ElementNotAvailableException || TimedOut(a_e) ||
@@ -513,7 +512,7 @@ public static class Uia
 		CancellationToken a_ct, Func<bool>? a_gone = null)
 	{
 		// a_gone: has the program whose window it is ended? Then nothing more is waited for
-		var waited = System.Diagnostics.Stopwatch.StartNew();
+		var waited = AwakeClock.Begin();
 		while (waited.Elapsed < a_timeout) {
 			a_ct.ThrowIfCancellationRequested();
 			if (a_gone?.Invoke() == true) {

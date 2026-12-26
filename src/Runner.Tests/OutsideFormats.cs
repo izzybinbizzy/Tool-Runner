@@ -157,7 +157,6 @@ public static partial class Program
 		Equal("Café", Setup.Parse(File.ReadAllBytes(file), file).Profile, "read off its bytes");
 	}
 
-	// the player's user folder in the way a JSON file writes a letter outside plain English, and a two-letter name in it
 	// On Linux the player's name stands in every path, and Windows' own name for them is another one
 	static void T_ThePlayersLinuxNameIsMasked()
 	{
@@ -179,6 +178,7 @@ public static partial class Program
 		}
 	}
 
+	// the player's user folder in the way a JSON file writes a letter outside plain English, and a two-letter name in it
 	static void T_AShortUserFolderIsMaskedInJsonToo()
 	{
 		var real = BugReport.UserFolder;
@@ -392,6 +392,16 @@ public static partial class Program
 		Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(pg)!, "cfg"));
 		File.WriteAllText(Path.Combine(Path.GetDirectoryName(pg)!, "cfg", "settings.json"), "{\"params\":{}}");
 		Equal(null, Row("pgpatcher").AsksFor, "with settings of its own: nothing to tell");
+	}
+
+	// A question no step knows ends the step once it stands: never at the first look, which can find its words half put in
+	static void T_AnUnknownQuestionIsLookedAtTwice()
+	{
+		var open = new OpenQuestions();
+		Check(!open.Stands("Yes | No | Cancel | Saved.") && !open.Stands("Save and Exit | Exit | Saved."), "each at its first look");
+		Check(open.Stands("Save and Exit | Exit | Saved."), "one that says the same again");
+		open = new OpenQuestions();
+		Equal("False False False True", string.Join(' ', Enumerable.Range(1, 4).Select(n => open.Stands($"Closes in {n}"))), "one that counts down ends it too");
 	}
 
 	// A tool opened to be set up is shown in front once, and only to a player who is still there waiting for it

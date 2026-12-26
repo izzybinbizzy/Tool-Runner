@@ -53,7 +53,7 @@ public static class ToolsDialog
 		a_error != null && a_error.Contains(ToolSettings.SavedNothing, StringComparison.Ordinal)
 			? a_commandLineOnly ? WindowWords.F($"{a_name} saved no settings: a run gives it the step's command-line options only")
 				: WindowWords.F($"nothing to keep: {a_name} keeps no settings file, so every run starts it with what its window last had") :
-		WindowWords.Format("not set up: {0}", a_error ?? WindowWords.Word("its window gave no settings"));
+		WindowWords.Format("not set up: {0}", a_error == null ? WindowWords.Word("its window gave no settings") : WindowWords.Reason(a_error));
 
 	// what a tool's row says once its opening has ended, however it ended
 	public static string Outcome(string a_name, ToolOpen.Result a_r, bool a_commandLineOnly = false) => a_r.How switch {

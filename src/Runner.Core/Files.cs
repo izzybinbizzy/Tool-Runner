@@ -117,9 +117,9 @@ public static partial class Files
 	// What a power cut or a full disk left of a text file: as long as it was and holding zeros, whole or from some point on, or nothing at
 	// all. Null: it is not damaged that way. (UTF-16 has zeros of its own, and its mark says so)
 	public static string? Damage(byte[] a_bytes) =>
-		a_bytes.Length == 0 ? "it is empty" :
+		a_bytes.Length == 0 ? Reasons.Empty :
 		a_bytes is [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..] || !a_bytes.AsSpan().Contains((byte)0) ? null :
-		a_bytes.AsSpan().ContainsAnyExcept((byte)0) ? "a part of it holds nothing but zeros" : "it holds nothing but zeros";
+		a_bytes.AsSpan().ContainsAnyExcept((byte)0) ? Reasons.SomeZeros : Reasons.Zeros;
 
 	public static string ReadSharedText(string a_path) => DecodeText(ReadShared(a_path));
 
@@ -246,7 +246,6 @@ public static partial class Files
 	// What a file is called on another drive for as long as it is not whole there. By itself Windows writes it under its own name
 	// from the first byte: a move cut off in the middle (a crash, a power cut, a full disk) leaves the stump of a file in the run's
 	// backup and the whole one where it was, and a put-back would then lay the stump over the whole one
-	// and the whole one where it was, and the put-back then laid the stump over the whole one
 	public const string Moving = ".tool runner is moving it";
 
 	[LibraryImport("kernel32.dll", EntryPoint = "MoveFileExW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
@@ -272,6 +271,28 @@ public static partial class Files
 	static string AnyLength(string a_path) => Path.GetFullPath(a_path) is var full && full.Length < 248 || full.StartsWith(@"\\?\", StringComparison.Ordinal) ? full :
 		full.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + full[2..] : @"\\?\" + full;
 
+	// A new copy written through to the disk itself, before what it was made from is deleted: until Windows gets round to it, only
+	// memory holds it, and a power cut would leave neither. One that cannot be written through is whole all the same
+	public static void OnDisk(string a_file)
+	{
+		try {
+			var marks = File.GetAttributes(a_file);
+			var locked = marks.HasFlag(FileAttributes.ReadOnly);
+			if (locked) {
+				File.SetAttributes(a_file, marks & ~FileAttributes.ReadOnly);
+			}
+			try {
+				using var f = new FileStream(a_file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, 1);
+				f.Flush(true);
+			} finally {
+				if (locked) {
+					File.SetAttributes(a_file, marks);
+				}
+			}
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+		}
+	}
+
 	// a move to another drive: whole there under its own name, or not there at all, and the one here deleted only then
 	static void CopiedOver(string a_src, string a_dst, bool a_overwrite)
 	{
@@ -283,6 +304,7 @@ public static partial class Files
 			}
 			TryDelete(part);
 			CopyWhole(a_src, part, true);
+			OnDisk(part);
 			File.Move(part, a_dst, a_overwrite);
 		} catch {
 			TryDelete(part);
@@ -320,7 +342,10 @@ public static partial class Files
 		Wine.Sh("to=$(readlink -f -- \"$1\") && ln -sfT -- \"$to\" \"$2\" && rm -- \"$1\"", a_link, a_to);
 	}
 
-	public static void Copy(string a_src, string a_dst, bool a_overwrite = false) => Retry(() => Over(a_dst, a_overwrite, () => CopyWhole(a_src, a_dst, a_overwrite)));
+	public static void Copy(string a_src, string a_dst, bool a_overwrite = false) => Retry(() => Over(a_dst, a_overwrite, () => {
+		CopyWhole(a_src, a_dst, a_overwrite);
+		OnDisk(a_dst);
+	}));
 
 	// a copy that is whole or not there: what a full disk leaves of one is taken away again
 	static void CopyWhole(string a_src, string a_dst, bool a_overwrite)
@@ -354,7 +379,7 @@ public static partial class Files
 				CopyTree(e.FullName, Path.Combine(a_to, e.Name), a_ct);
 			} else {
 				var to = Path.Combine(a_to, e.Name);
-				Copy(e.FullName, to);
+				Retry(() => CopyWhole(e.FullName, to, false));
 				if (e.Attributes.HasFlag(FileAttributes.ReadOnly)) {
 					File.SetAttributes(to, e.Attributes & ~FileAttributes.ReadOnly);
 				}

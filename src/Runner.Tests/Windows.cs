@@ -426,11 +426,20 @@ public static partial class Program
 				const string given = "--arguments=";
 				var at = cmd.IndexOf(given, StringComparison.Ordinal);
 				var args = at < 0 ? "" : cmd[(at + given.Length)..].Trim('"').Replace("\\\"", "\"", StringComparison.Ordinal);
+				// (put together again as Mod Organizer does: Mo2Control.Told)
+				args = System.Text.Encoding.UTF8.GetString(System.Text.Encoding.Latin1.GetBytes(args));
 				// (Wine's "start" is a program of its own, which is gone before the tool's parent is asked for. "/b": without it the tool gets a
 				// console of its own, and Windows Terminal opens that on the screen in use, whatever desktop the tests are on)
-				_mo2!.StandardInput.WriteLine($"cd /d \"{StartIn ?? Folder}\"");
-				_mo2!.StandardInput.WriteLine($"{(OnWine() ? "" : "start \"\" /b ")}\"{Exe}\" {args}");
-				return _mo2.Id;
+				string[] lines = [$"cd /d \"{StartIn ?? Folder}\"", $"{(OnWine() ? "" : "start \"\" /b ")}\"{Exe}\" {args}"];
+				if (OnWine()) {
+					lines.ToList().ForEach(_mo2!.StandardInput.WriteLine);
+				} else {
+					// (from a file it reads as UTF-8: what is typed to it goes through this PC's old code page, which lacks letters of the tests' folders)
+					var go = Path.Combine(Folder, "go.cmd");
+					File.WriteAllLines(go, ["@chcp 65001>nul", .. lines.Select(l => "@" + l.Replace("%", "%%", StringComparison.Ordinal))]);
+					_mo2!.StandardInput.WriteLine($"\"{go}\"");
+				}
+				return _mo2!.Id;
 		});
 
 		public void EndAll()

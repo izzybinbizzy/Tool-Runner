@@ -155,7 +155,7 @@ public static class ThemeGallery
 				try {
 					Theme.EnsureFolder();
 				} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) {
-					err = WindowWords.Format("The Themes folder could not be made: {0}", e.Message);
+					err = WindowWords.Format("The Themes folder could not be made: {0}", WindowWords.Reason(e.Message));
 				}
 				List<(string Name, string? File)> list;
 				try {
@@ -163,7 +163,7 @@ public static class ThemeGallery
 				} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) {
 					// an unreadable folder still shows every built-in look, with why
 					list = [(Theme.Default, null), .. Theme.BuiltInNames.Select(b => (b, (string?)null))];
-					err = WindowWords.Format("The Themes folder could not be read: {0}", e.Message);
+					err = WindowWords.Format("The Themes folder could not be read: {0}", WindowWords.Reason(e.Message));
 				}
 				var basis = Theme.DefaultLook();
 				return (list.Select(t => Theme.LookOf(t.Name, t.File, basis)).ToList(), err);
@@ -205,7 +205,7 @@ public static class ThemeGallery
 				_ = MainViewModel.ShowFile(file);
 				Fill2();
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException) {
-				a_vm.Say(WindowWords.Format("The new theme could not be made: {0}", e.Message), "bad");
+				a_vm.Say(WindowWords.Format("The new theme could not be made: {0}", WindowWords.Reason(e.Message)), "bad");
 			} finally {
 				copy.IsEnabled = true;
 			}
@@ -216,10 +216,10 @@ public static class ThemeGallery
 			try {
 				Theme.EnsureFolder();
 				if (MainViewModel.OpenFolder(Theme.Folder) is { } why) {
-					a_vm.Say(WindowWords.Format("The folder did not open: {0}", why), "bad");
+					a_vm.Say(WindowWords.Format("The folder did not open: {0}", WindowWords.Reason(why)), "bad");
 				}
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) {
-				a_vm.Say(WindowWords.Format("The folder did not open: {0}", e.Message), "bad");
+				a_vm.Say(WindowWords.Format("The folder did not open: {0}", WindowWords.Reason(e.Message)), "bad");
 			}
 		};
 		var again = new Button { Content = "Look again", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 8, 8), ToolTip = "Reads the Themes folder again (a theme just added or changed)" };

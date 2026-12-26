@@ -258,10 +258,10 @@ public static class DataFolder
 		// (a network path can be a folder of this very PC - \\localhost\C$\... - under a name no comparison knows: neither side
 		// may be one)
 		if (realTo.StartsWith(@"\\", StringComparison.Ordinal)) {
-			throw new InvalidOperationException($"{to} is a network folder - pick a folder on this PC");
+			throw new InvalidOperationException(Reasons.Of(Reasons.MoveToNetwork, to));
 		}
 		if (realFrom.StartsWith(@"\\", StringComparison.Ordinal)) {
-			throw new InvalidOperationException($"the data is in a network folder ({from}) - its relation to {to} cannot be told; move it by hand");
+			throw new InvalidOperationException(Reasons.Of(Reasons.MoveFromNetwork, from, to));
 		}
 		if (Files.SamePath(from, to) || Files.SamePath(realFrom, realTo)) {
 			throw new InvalidOperationException("the data is in that folder already");
@@ -276,13 +276,13 @@ public static class DataFolder
 			RemoveLeftCopy(to);
 		}
 		if (HasData(to)) {
-			throw new InvalidOperationException($"{to} holds files already - move them away, then try again");
+			throw new InvalidOperationException(Reasons.Of(Reasons.MoveHolds, to));
 		}
 		// A folder inside the data that is a link to another folder would be copied as the folder it leads to (and that folder's
 		// files would then stand twice): not moved while one is there
 		var (dirs, files, links) = Tree(from);
 		if (links.Count > 0) {
-			throw new InvalidOperationException($"{links[0]} inside the data folder is a link to another folder - move it out of the data folder, then try again");
+			throw new InvalidOperationException(Reasons.Of(Reasons.MoveLink, links[0]));
 		}
 		// (an old rename's mark of the old folder is its own business: the copy carries this move's mark in its place)
 		var want = files.Where(f => !Files.SamePath(f, Path.Combine(from, Pending)))
@@ -295,24 +295,24 @@ public static class DataFolder
 			// (only a folder this move made goes: one whose mark names this data folder, or one that holds nothing but that mark
 			// half written - anything else in it is someone's, and the move waits for it to be moved away)
 			if (Files.IsLink(staging) || !LeftByThisMove(staging, from)) {
-				throw new InvalidOperationException($"{staging} is in the way - move it away, then try again");
+				throw new InvalidOperationException(Reasons.Of(Reasons.MoveInWay, staging));
 			}
 			if (!RemoveLeftCopy(staging)) {
-				throw new InvalidOperationException($"{staging} holds files that are not part of the data - move them away, then try again");
+				throw new InvalidOperationException(Reasons.Of(Reasons.MoveOthers, staging));
 			}
 		}
 		[System.Diagnostics.CodeAnalysis.DoesNotReturn]
-		void TakeBack(string a_copy, Exception a_why, string a_what)
+		void TakeBack(string a_copy, Exception a_why)
 		{
 			// (only what this move copied, by its own list: a file another program put there meanwhile stays)
 			bool whole;
 			try {
 				whole = RemoveLeftCopy(a_copy);
 			} catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) {
-				throw new IOException($"{a_what} ({a_why.Message}), and the part already copied could not be removed again ({a_copy}) - delete that folder by hand; the data is still where it was", a_why);
+				throw new IOException($"the data could not be moved ({a_why.Message}), and the part already copied could not be removed again ({a_copy}) - delete that folder by hand; the data is still where it was", a_why);
 			}
-			throw new IOException(whole ? $"{a_what} ({a_why.Message}) - it is still where it was" :
-				$"{a_what} ({a_why.Message}) - it is still where it was; the part copied was taken away, and what another program put in {a_copy} stays there", a_why);
+			throw new IOException(whole ? Reasons.Of(Reasons.MoveFailed, a_why.Message) :
+				$"the data could not be moved ({a_why.Message}) - it is still where it was; the part copied was taken away, and what another program put in {a_copy} stays there", a_why);
 		}
 		try {
 			Directory.CreateDirectory(staging);
@@ -358,7 +358,7 @@ public static class DataFolder
 			Directory.Move(staging, to);
 			AfterPublish?.Invoke(to);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			TakeBack(staging, e, "the data could not be moved");
+			TakeBack(staging, e);
 		}
 		// the move counts from here: one mark in the old folder
 		try {
@@ -371,7 +371,7 @@ public static class DataFolder
 			} catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) {
 				throw new IOException($"the old folder could not be marked as moved ({e.Message}), and the copy could not all be removed again ({to}) - delete what is left of it by hand; the data is still where it was", e);
 			}
-			throw new IOException($"the old folder could not be marked as moved ({e.Message}) - it is still where it was", e);
+			throw new IOException(Reasons.Of(Reasons.MoveUnmarked, e.Message), e);
 		}
 		// what is left after the mark never takes the move back: a start that finds the mark finishes both
 		try {
@@ -383,13 +383,13 @@ public static class DataFolder
 		try {
 			Choose(to);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return $"The new folder could not be marked yet ({e.Message}); the next start does it and removes {from}.";
+			return Reasons.Of(Reasons.MoveUnchosen, e.Message, from);
 		}
 		try {
 			RemoveMoved(from);
 			return null;
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return $"The old folder could not all be removed ({e.Message}); the next start removes what is left of {from}.";
+			return Reasons.Of(Reasons.MoveLeft, e.Message, from);
 		}
 	}
 
