@@ -387,7 +387,7 @@ public static partial class Program
 		}
 		// a folder a step empties or moves away has to be a whole path, whoever wrote the setup
 		var reads = f.WriteSetup(("acmos", new JsonObject { ["reads"] = @"\Users\Public\Documents", ["then_move_to_mod"] = "X" }));
-		Check(reads.Problems().Any(p => p.Contains("acmos reads", StringComparison.Ordinal)), "ACMOS's folder too: " + string.Join(" | ", reads.Problems()));
+		Check(reads.Problems().Any(p => p.Contains(StepCatalog.Name("acmos") + " reads", StringComparison.Ordinal)), "ACMOS's folder too: " + string.Join(" | ", reads.Problems()));
 	}
 
 	sealed class NoLookStep(Exception a_why) : IStep
@@ -1318,6 +1318,19 @@ public static partial class Program
 		var list = Path.Combine(f.ProfileDir, "modlist.txt");
 		File.WriteAllText(list, "+Twice\r\n-Twice\r\n" + File.ReadAllText(list));
 		Equal('+', ProfileOf(f).States()["Twice"], "the first line of two");
+	}
+
+	// work of Linux's own that takes its time is waited for; a shell Linux ended in the middle of it is not
+	static void T_AShellLinuxEndedIsNotWaitedFor()
+	{
+		if (!OnWine()) {
+			throw new NotNowException("Linux alone");
+		}
+		Equal("done", Wine.Sh("sleep 3; echo done"), "work that takes its time");
+		var sw = Stopwatch.StartNew();
+		var gone = Thrown<IOException>(() => Wine.Sh("echo begun; kill -9 $$; sleep 1"), "ended in the middle of its work");
+		Check(gone.Message.Contains("before its work was done", StringComparison.Ordinal) && sw.Elapsed < TimeSpan.FromSeconds(15), $"said within seconds: {gone.Message} ({sw.Elapsed.TotalSeconds:0.0} s)");
+		Check(!Directory.EnumerateFiles(Path.GetTempPath(), "tool runner sh *").Any(), "and nothing of it is left");
 	}
 
 	// Linux's sleep is held off for as long as a run goes: by the starter's keeper where there is one, else by one of its own

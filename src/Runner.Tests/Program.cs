@@ -9,7 +9,7 @@ namespace ToolRunner.Tests;
 
 // The offline tests: every edge case proven against a fake Mod Organizer setup in a scratch folder (no real MO2, no game,
 // nothing of the PC's own touched). Exit 0 = every test passed.
-//   Runner.Tests.exe [<filter>]
+//   Runner.Tests.exe [<filter>]   (several names with a comma between them: "HungWindow,RealBoxes")
 public static partial class Program
 {
 	static int s_pass, s_fail, s_notRun;
@@ -217,7 +217,7 @@ public static partial class Program
 	static void RunAll(string filter, (int Of, int Mine) a_part)
 	{
 		var tests = typeof(Program).GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
-			.Where(m => m.Name.StartsWith("T_", StringComparison.Ordinal) && m.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)).OrderBy(m => m.MetadataToken).Where((_, i) => i % a_part.Of == a_part.Mine - 1);
+			.Where(m => m.Name.StartsWith("T_", StringComparison.Ordinal) && filter.Split(',').Any(n => m.Name.Contains(n, StringComparison.OrdinalIgnoreCase))).OrderBy(m => m.MetadataToken).Where((_, i) => i % a_part.Of == a_part.Mine - 1);
 		foreach (var t in tests) {
 			var sw = Stopwatch.StartNew();
 			// every test begins with the program's own steps: a stand-in an earlier test put in is never this one's
@@ -7077,6 +7077,10 @@ public static partial class Program
 				Equal(german, ToolRunner.App.WindowWords.Reason(said), "a stop");
 				Check(ToolRunner.App.MainViewModel.Ending(Verdicts.Stopped("xLODGen", null, said)).Contains(german, StringComparison.Ordinal), "and in the line it ended with: " + ToolRunner.App.MainViewModel.Ending(Verdicts.Stopped("xLODGen", null, said)));
 			}
+			Equal("das Spiel ist beim Kompilieren der Shader von Community Shaders ABGESTÜRZT (Start 1, 40 Shader bisher geschrieben) – sein Absturzbericht: C:\\crash.log – das letzte Fenster, das es zeigte: A - B",
+				ToolRunner.App.WindowWords.Reason("the game CRASHED while it compiled the Community Shaders shaders (start 1, 40 shader(s) written so far) - its crash report: C:\\crash.log - the last box it showed: A - B"), "a crash while shaders compile");
+			Equal("Windows konnte Mod Organizer nicht starten: \"D:\\MO2\\ModOrganizer.exe\" -p Test (Code 9: Das Programm oder sein Ordner ist nicht da)",
+				ToolRunner.App.WindowWords.Reason(Mo2Control.NotStarted("\"D:\\MO2\\ModOrganizer.exe\" -p Test") + $" ({Mo2Control.StartCode(9)})"), "a program Windows does not start");
 			Equal("etwas Unerwartetes ist schiefgegangen (X: y) – mehr steht im ausführlichen Log des Laufs", ToolRunner.App.WindowWords.Reason("something unexpected went wrong (X: y) - the run's detailed log has more"), "a fault of the program's");
 			// what a tool's box says is quoted whole, however many dashes and sentences it has, and found at once
 			var box = "The following files are damaged. - a.nif - b.nif" + string.Concat(Enumerable.Range(0, 200).Select(i => $" - meshes\\{i}.nif (not read). Next"));
@@ -8924,6 +8928,44 @@ public static partial class Program
 		}
 	}
 
+	// what the check only tells: none of it stops a start
+	static void T_TheChecksNotesSayWhatTheyFound()
+	{
+		using var f = new FakeMo2();
+		var tool = Path.Combine(f.Root, "Tools", "SomeTool");
+		Directory.CreateDirectory(tool);
+		var exe = Path.Combine(tool, "SomeTool.exe");
+		File.WriteAllText(exe, "x");
+		File.WriteAllText(Path.Combine(tool, "settings.json"), "{}");
+		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
+		File.WriteAllText(ini, File.ReadAllText(ini).Replace("[customExecutables]\r\nsize=1\r\n", "[customExecutables]\r\nsize=2\r\n" +
+			$"2\\title=SomeTool\r\n2\\binary={exe.Replace('\\', '/')}\r\n2\\arguments=\r\n", StringComparison.Ordinal));
+		var setup = f.WriteSetup(("pgpatcher", []), ("landscapefixer", new JsonObject { ["output_mod"] = "Output A", ["executable"] = "SomeTool" }), ("ourownidea", []));
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		ToolSettings.Keep(setup, "landscapefixer", "SomeTool", [Path.Combine(tool, "settings.json")]);
+		Directory.CreateDirectory(mo2.DownloadsDir);
+		File.WriteAllText(Path.Combine(mo2.DownloadsDir, "Done.zip"), "same bytes");
+		File.WriteAllText(Path.Combine(mo2.DownloadsDir, "Done.zip.unfinished"), "same bytes");
+		List<Issue> Look() => Preflight.Run(setup, mo2, ["pgpatcher", "landscapefixer"]);
+		const string Updated = "the tool was updated after its settings were kept";
+		Check(!Look().Any(i => i.Text.StartsWith(Updated, StringComparison.Ordinal)), "a tool as old as its settings is not told as updated");
+		File.SetLastWriteTimeUtc(exe, DateTime.UtcNow.AddHours(1));
+		var found = Look();
+		foreach (var said in new[] { "this setup names step(s) this version does not have, left out of the run: ourownidea", "Mod Organizer keeps 1 download(s) that already finished as \"unfinished\" (Done.zip.unfinished)",
+			"out of the recommended order: Landscape Fixer runs after PGPatcher", Updated }) {
+			Check(found.Any(i => !i.Blocking && i.Text.StartsWith(said, StringComparison.Ordinal)), said + ": " + string.Join(" | ", found.Select(i => i.Text)));
+		}
+		// an open Mod Organizer: closed by the run, or left open when the setup says so and the companion is there for it
+		const string Closes = "Mod Organizer is open - the run will close it", Stays = "Mod Organizer is open - it stays open during the run";
+		Equal(Closes, Preflight.OpenNote(setup, mo2).Text, "as every setup has it");
+		setup.Root["keepMo2Open"] = true;
+		Equal(Closes, Preflight.OpenNote(setup, mo2).Text, "asked to stay open, without the companion");
+		Mo2MenuEntry.Add(mo2, @"D:\Tools\Tool Runner.exe");
+		Equal(Stays, Preflight.OpenNote(setup, mo2).Text, "and with it");
+		setup.Root["keepMo2Open"] = false;
+		Equal(Closes, Preflight.OpenNote(setup, mo2).Text, "the companion alone keeps nothing open");
+	}
+
 	// a program still running from MO2's folders (a dead game's crash dumper) holds MO2's start: waited for, then named
 	static void T_LeftoverFromMo2FoldersHoldsTheStart()
 	{
@@ -9184,6 +9226,33 @@ public static partial class Program
 		var p = ProfileOf(f);
 		Check(!p.IsOn("Replaced"), "the replaced mod stays off");
 		Check(!f.Text("plugins.txt").Contains("*Old.esp", StringComparison.Ordinal), "its plugin unticked");
+	}
+
+	// a mod of the player's needs a plugin of the replaced one: on, the game would not start. It stays off and is named, and the undo brings both back
+	static void T_AModThatNeedsAReplacedOneStaysOffAndIsNamed()
+	{
+		using var f = new FakeMo2();
+		f.Mod("Needs Old", ("NeedsOld.esp", false, ["Old.esp"]));
+		foreach (var (file, line) in new[] { ("modlist.txt", "+Needs Old"), ("plugins.txt", "*NeedsOld.esp"), ("loadorder.txt", "NeedsOld.esp") }) {
+			var path = Path.Combine(f.ProfileDir, file);
+			var was = File.ReadAllText(path);
+			File.WriteAllText(path, file == "modlist.txt" ? was.Replace("+Needs B", line + "\r\n+Needs B", StringComparison.Ordinal) : was + line + "\r\n");
+		}
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+			WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp");
+			ctx.Journal.Retire.Add("Replaced");
+		}));
+		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A", ["replaces"] = new JsonArray("Replaced") }));
+		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Equal(RunState.Finished, r.State, r.Verdict);
+		var p = ProfileOf(f);
+		Check(!p.IsOn("Needs Old") && !f.Text("plugins.txt").Contains("*NeedsOld.esp", StringComparison.Ordinal), "off, its plugin with it");
+		Check(p.IsOn("Needs B") && p.IsOn("Base Mod"), "nothing else is");
+		var note = Journal.Load(r.Folder!).Notes.Single(n => n.StartsWith("\"Needs Old\" is left switched off", StringComparison.Ordinal));
+		Check(note.Contains("Old.esp", StringComparison.Ordinal), "said why: " + note);
+		var back = Runner.Undo(Journal.Load(r.Folder!));
+		p = ProfileOf(f);
+		Check(p.IsOn("Needs Old") && p.IsOn("Replaced") && f.Text("plugins.txt").Contains("*NeedsOld.esp", StringComparison.Ordinal), "both on again after the undo: " + back.Verdict);
 	}
 
 	// an old output that cannot come back (a file of it locked): the run says so (never "back as it was"), the mod stays off while

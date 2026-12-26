@@ -163,7 +163,7 @@ public static partial class Wine
 		try {
 			var psi = new System.Diagnostics.ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory, "start.exe")) {
 				UseShellExecute = false, CreateNoWindow = true,
-				ArgumentList = { "/unix", "/bin/sh", "-c", "into=$1; shift; { " + a_script + "; } >\"$into.part\" 2>&1; echo \"ended $?\" >>\"$into.part\"; mv -f -- \"$into.part\" \"$into\"", "sh" },
+				ArgumentList = { "/unix", "/bin/sh", "-c", "into=$1; shift; echo $$ >\"$into.by\"; { " + a_script + "; } >\"$into.part\" 2>&1; echo \"ended $?\" >>\"$into.part\"; mv -f -- \"$into.part\" \"$into\"", "sh" },
 			};
 			foreach (var path in a_paths.Prepend(said)) {
 				psi.ArgumentList.Add(UnixPath(path) ?? throw new IOException("Linux knows no such place: " + path));
@@ -171,12 +171,23 @@ public static partial class Wine
 			using (var p = System.Diagnostics.Process.Start(psi) ?? throw new IOException("Linux's shell did not start")) {
 				p.WaitForExit();
 			}
-			// (work without an end in sight is a big folder that goes to another disk. A shell that never came writes nothing at all)
+			// (work without an end in sight is a big folder that goes to another disk. A shell that never came writes nothing at all, and one
+			// that Linux ended in the middle - its memory was full - is gone from its list without an answer)
 			var sw = System.Diagnostics.Stopwatch.StartNew();
+			var looked = TimeSpan.Zero;
 			string answer;
 			while ((answer = Answer(said)) == "") {
 				if (sw.Elapsed > TimeSpan.FromSeconds(30) && !File.Exists(said + ".part")) {
 					throw new IOException("Linux's shell gave no answer");
+				}
+				if (sw.Elapsed - looked > TimeSpan.FromSeconds(1)) {
+					looked = sw.Elapsed;
+					if (Answer(said + ".by") is { Length: > 0 } by && Directory.Exists(@"Z:\proc") && !Directory.Exists(@"Z:\proc\" + by) && (answer = Answer(said)) == "") {
+						throw new IOException("Linux ended the shell before its work was done");
+					}
+					if (answer != "") {
+						break;
+					}
 				}
 				Thread.Sleep(20);
 			}
@@ -185,7 +196,9 @@ public static partial class Wine
 			}
 			return answer[..^"ended 0".Length].Trim();
 		} finally {
-			File.Delete(said);
+			foreach (var left in new[] { said, said + ".part", said + ".by" }) {
+				File.Delete(left);
+			}
 		}
 	}
 

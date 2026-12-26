@@ -121,7 +121,8 @@ public static class Reasons
 			}
 			return null;
 		}
-		if ((Two(true) ?? Whole(a_say, a_text) ?? Two(false)) is { } said) {
+		// (one the language has word for word is that one, however many sentences it is)
+		if (((Learned?.Invoke(a_text) is { Values.Length: 0 } ? Whole(a_say, a_text) : null) ?? Two(true) ?? Whole(a_say, a_text) ?? Two(false)) is { } said) {
 			return said;
 		}
 		if (Learned != null && a_text.EndsWith('.') && Whole(a_say, a_text[..^1]) is { } alone) {
@@ -151,7 +152,7 @@ public static class Reasons
 		return 0;
 	}
 
-	static string? InFront(Func<FormattableString, string> a_say, string a_text) => Bracket(a_text) is > 0 and var at ? Whole(a_say, a_text[..at]) + a_text[at..] : null;
+	static string? InFront(Func<FormattableString, string> a_say, string a_text) => Bracket(a_text) is > 0 and var at ? $"{Whole(a_say, a_text[..at])} ({Value(a_say, a_text[(at + 2)..^1])})" : null;
 
 	// A value can be such a sentence itself, one with a size or a path behind it in brackets, or several with "; " between them. A word or a name
 	// put in stays what it is
@@ -162,6 +163,10 @@ public static class Reasons
 		}
 		if (a_text.Length < 15 || !a_text.Contains(' ', StringComparison.Ordinal)) {
 			return a_text;
+		}
+		// (a program's path, and why it did not start in brackets behind it)
+		if (a_text.EndsWith(')') && a_text.LastIndexOf(" (", StringComparison.Ordinal) is > 0 and var at && Known(a_text[(at + 2)..^1])) {
+			return $"{Value(a_say, a_text[..at])} ({Value(a_say, a_text[(at + 2)..^1])})";
 		}
 		return Whole(a_say, a_text) ?? (a_text.Contains("; ", StringComparison.Ordinal) ? string.Join("; ", a_text.Split("; ").Select(p => Value(a_say, p))) : In(a_say, a_text));
 	}

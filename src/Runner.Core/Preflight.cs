@@ -157,7 +157,7 @@ public static class Preflight
 			("Mod Organizer's overwrite", a_mo2.OverwriteDir) }.Concat(a_setup.Folders(a_steps)),
 			[.. a_setup.EnabledSteps.Where(s => a_steps.Contains(s.Key)).Select(s => new StepSettings(s.Settings).OutputMod).OfType<string>()]);
 		if (control.Running && !pc.Any(i => i.Blocking && i.Text.StartsWith(SystemChecks.UnreadableText, StringComparison.Ordinal))) {
-			outList.Add(new Issue("", false, "Mod Organizer is open - the run will close it"));
+			outList.Add(OpenNote(a_setup, a_mo2));
 		}
 		outList.AddRange(pc);
 		// what the run is about to remake, added up per disk - the one look at the room a run needs (a flat floor knew nothing of
@@ -238,6 +238,10 @@ public static class Preflight
 	// its child, and runs as any other (its hook library is asked for by name. A list of everything this program has loaded takes
 	// over a second at every check with the window
 	// open, where Wine makes it)
+	// (what a run asks for with "Keep MO2 open during a run": Runner's CompanionOn)
+	public static Issue OpenNote(Setup a_setup, Mo2Instance a_mo2) => new("", false, Setup.Bool(a_setup.Root, "keepMo2Open") == true && Mo2MenuEntry.Present(a_mo2)
+		? "Mod Organizer is open - it stays open during the run" : "Mod Organizer is open - the run will close it");
+
 	static bool InsideMo2() => Native.HasLoaded("usvfs_x64.dll") || Native.HasLoaded("usvfs_x86.dll");
 }
 

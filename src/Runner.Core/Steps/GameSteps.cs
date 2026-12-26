@@ -1087,7 +1087,7 @@ public sealed class ShaderStep : IStep
 		what += InGame.LastBox(a_ctx);
 		a_ctx.Log.Warn(what);
 		a_ctx.Log.Simple("Note: " + what, Level.Warn);
-		a_ctx.Note("shaders: " + what);
+		a_ctx.Note(what);
 		var max = a_s.Int("max_restarts", 3);
 		if (a_start > max) {
 			throw new StepFailedException($"{what} - that is {a_start} times, more than the {max} restart(s) this step allows");
@@ -1247,7 +1247,7 @@ public sealed class ShaderStep : IStep
 									readWhole = InGame.ShaderPassSaid(pass);
 									result = readWhole;
 								} else {
-									(result, verified) = ($"{InGame.ShaderPassSaid(pass)} ({n} files)", true);
+									(result, verified) = ($"{InGame.ShaderPassSaid(pass)}; shader files made: {n}", true);
 								}
 								break;
 							}
@@ -1304,9 +1304,9 @@ public sealed class ShaderStep : IStep
 				// nothing to build: the cache the shader mod reads is whole. Its place is named; this step's output stays empty (an
 				// empty output is taken out of the mod list at the end of the run) and is never stamped as built
 				var holders = CacheHolders(a_ctx, c.OutputMod);
-				var where = holders.Count > 0 ? " in " + string.Join(", ", holders) : "";
+				var where = holders.Count > 0 ? ", in " + string.Join(", ", holders) : "";
 				a_ctx.Log.Say($"the {c.ShaderMod} cache is whole already{where}: {readWhole} - nothing to build");
-				a_ctx.Note($"shaders: the {c.ShaderMod} cache{where} is whole already - {c.OutputMod} was not needed");
+				a_ctx.Note($"the {c.ShaderMod} cache is whole already{where} - {c.OutputMod} was not needed");
 				// the cache that stood in the overwrite before this pass comes back: nothing replaces it (a pass that built marks
 				// its parks replaced in Keep before this one parked, so only this pass's own park is still out)
 				if (Runner.PutBackParked(a_ctx, "shaders", p => p.IsFolder && Files.SamePath(p.From, owCache)) is { Count: > 0 } notBack) {
@@ -1329,7 +1329,7 @@ public sealed class ShaderStep : IStep
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			a_ctx.Log.Warn($"the {c.ShaderMod} cache is built, but its record could not be written ({e.Message}) - the next run builds it again");
 		}
-		a_ctx.Note($"shaders ({c.OutputMod}): {result}");
+		a_ctx.Note($"the shader cache in {c.OutputMod}: {result}");
 		return true;
 	}
 }

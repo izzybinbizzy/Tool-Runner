@@ -829,7 +829,7 @@ public sealed class SynthesisStep : IStep
 			if (a_fresh.Count > 0 && missing.Count == 0) {
 				return (Quiet(3), null);
 			}
-			var none = missing.Count == 0 ? "no plugin" : "no plugin for " + (missing.Count == 1 ? "its group " : "its groups ") + string.Join(", ", missing.Select(m => $"\"{m}\""));
+			var none = missing.Count == 0 ? "no plugin at all" : "no plugin for " + (missing.Count == 1 ? "its group " : "its groups ") + string.Join(", ", missing.Select(m => $"\"{m}\""));
 			return (false, a_log.Failure is { } error ? $"Synthesis: {error} - it wrote {none}" : $"Synthesis ended its run and wrote {none}; its log names no error");
 		}
 		// (no log to read: a plugin that has stopped changing is all there is to go by)
