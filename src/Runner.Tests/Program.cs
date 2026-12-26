@@ -7073,6 +7073,9 @@ public static partial class Program
 				"das Spiel oder ein Tool kann daran stehen bleiben: Installiere diese Mods neu", ToolRunner.App.WindowWords.Reason("2 switched-on plugin(s) are damaged, as a power cut or a download that broke off leaves a file: " +
 				"A.esp is a file with nothing in it (in \"Mod A\"); B.esp ends inside its header (in \"Mod B\") - the game or a tool can stop on them: install those mods again"), "several faults");
 			Equal(null, TextForm.Of("A loads after B - move C above B", ["{0} loads after {1} - move {0} above {1}"]), "one value said two ways is another text");
+			const string words = "The grass needs a mod from its author";
+			Equal(words, ToolRunner.App.WindowWords.Reason(words), "a sentence of someone else's with \"needs\" and \"from\" in it is not taken for one about plugins");
+			Equal("P.esp braucht O.esp aus Old", ToolRunner.App.WindowWords.Reason("P.esp needs O.esp from Old"), "one about plugins is");
 			// why a run stopped: with what stands behind it, and inside the line a run ended with
 			foreach (var (said, german) in new[] {
 				("xLODGen closed before it finished (it ended with the code 5)", "xLODGen hat sich geschlossen, bevor es fertig war (es endete mit dem Code 5)"),
@@ -8816,6 +8819,19 @@ public static partial class Program
 		Check(ToolRunner.App.WindowWords.Word(undo, true).Contains("Vortex stays open", StringComparison.Ordinal), "the undo's question on Vortex");
 		Equal(undo, ToolRunner.App.WindowWords.Word(undo, false), "and on Mod Organizer");
 		Equal("Vortex open", ToolRunner.App.WindowWords.Word("Mod Organizer open", true), "a text of no sentence of its own has the name put in");
+		// a language that bends the name says the other one bent as well: no text of any language is left with a piece of the first
+		try {
+			foreach (var lang in ToolRunner.App.WindowWords.Shipped()) {
+				var words = ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText(lang)!, out _)!;
+				ToolRunner.App.WindowWords.Use(words, lang);
+				foreach (var key in words.Keys.Where(k => k.Contains("Mod Organizer", StringComparison.Ordinal) && !k.Contains('\\', StringComparison.Ordinal))) {
+					var said = ToolRunner.App.WindowWords.Word(key, true);
+					Check(!said.Contains("Organizer", StringComparison.Ordinal) && !said.Contains("Vortex'ı", StringComparison.Ordinal) && !said.Contains("Vortex'd", StringComparison.Ordinal), $"{lang}: {said}");
+				}
+			}
+		} finally {
+			ToolRunner.App.WindowWords.Use(new Dictionary<string, string>());
+		}
 	}
 
 	// what a check finds or a run stops with reaches the window in Vortex's words: each is found again and said in its language, of Vortex

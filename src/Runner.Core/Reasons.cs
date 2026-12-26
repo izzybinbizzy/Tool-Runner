@@ -132,10 +132,16 @@ public static class Reasons
 			step + ": " + In(a_say, a_text[(step.Length + 2)..]) : a_text);
 	}
 
-	static bool Known(string a_text) => TextForm.Of(a_text, Forms) != null || Learned?.Invoke(a_text) != null;
+	static bool Known(string a_text) => Kept(a_text) != null || Learned?.Invoke(a_text) != null;
+
+	// (three small words fit half of all sentences: "needs" and "from" count only between two plugins)
+	static readonly List<string> s_sure = [.. Forms.Where(f => f != NeedsFrom)];
+
+	static (string Form, string[] Values)? Kept(string a_text) => TextForm.Of(a_text, s_sure) ??
+		(TextForm.Of(a_text, [NeedsFrom]) is { } f && Plugins.IsPlugin(f.Values[0]) && Plugins.IsPlugin(f.Values[1]) ? f : null);
 
 	static string? Whole(Func<FormattableString, string> a_say, string a_text) =>
-		TextForm.Of(a_text, Forms) is not { } f ? Learned?.Invoke(a_text) is not { } l ? null :
+		Kept(a_text) is not { } f ? Learned?.Invoke(a_text) is not { } l ? null :
 			a_say(FormattableStringFactory.Create(l.Form, [.. l.Values.Select(v => Value(a_say, v))])) :
 		// (a mod's name stays a name, whatever it reads like: only these hold another reason, or no name at all)
 		a_say(FormattableStringFactory.Create(f.Form, [.. f.Values.Select((v, i) => f.Form == NeedsOffIn && i == 3 || f.Form == Damaged && i == 1 || f.Form == CopyStuck && i == 0 || v == NoSection ? In(a_say, v) : v)]));

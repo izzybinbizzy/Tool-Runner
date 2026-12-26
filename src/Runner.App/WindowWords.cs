@@ -94,12 +94,21 @@ public static class WindowWords
 			return word;
 		}
 		var said = OnVortex.GetValueOrDefault(a_english) ?? (Vortex.SaysElse(a_english) ? Vortex.Words(a_english) : null);
-		var shown = said != null ? s_words.GetValueOrDefault(said, said) : Vortex.Words(word);
+		var shown = said != null ? s_words.GetValueOrDefault(said, said) : Vortex.Words(Bent(word));
 		if (shown != word) {
 			s_own[shown] = word;
 		}
 		return shown;
 	}
+
+	// the name as Polish and Turkish bend it, the longer form first: the other name bends another way
+	static readonly (string Mo2, string Vortex)[] s_bent = [
+		("Mod Organizerowi", "Vortexowi"), ("Mod Organizerem", "Vortexem"), ("Mod Organizerze", "Vortexie"), ("Mod Organizera", "Vortexa"),
+		("Mod Organizer'daki", "Vortex'teki"), ("Mod Organizer'dan", "Vortex'ten"), ("Mod Organizer'da", "Vortex'te"), ("Mod Organizer'ını", "Vortex'ini"),
+		("Mod Organizer'ın", "Vortex'in"), ("Mod Organizer'ı", "Vortex'i"), ("Mod Organizer'a", "Vortex'e"), ("MO2'deki", "Vortex'teki"), ("MO2'nin", "Vortex'in"), ("MO2'yi", "Vortex'i"),
+	];
+
+	static string Bent(string a_word) => s_bent.Aggregate(a_word, (w, b) => w.Replace(b.Mo2, b.Vortex, StringComparison.Ordinal));
 
 	// What is not true of Vortex with its name alone put in: a run needs it open and never closes it, it has no list of programs with
 	// that name, and a tool found on the PC goes into this program's own
@@ -174,15 +183,12 @@ public static class WindowWords
 	// The engine's sentences are keys of the language like any other text, and one that comes as plain text is found again by them. The key that
 	// holds the most words of it is the one it was made from; one that is little more than its places fits everything and is no sentence
 	static (string Form, string[] Values)? KeyOf(string a_text) => s_words.ContainsKey(a_text) ? (a_text, []) :
-		TextForm.Of(a_text, [.. s_forms.Value.Where(f => a_text.Contains(f.Longest, StringComparison.Ordinal)).Select(f => f.Key)]) ?? (Vortex.Spoken ? OfVortex(a_text) : null);
+		// (one told of Vortex comes here in Vortex's words: found by them, and given as the key it was made from)
+		Vortex.Spoken && s_told.Value.Told.TryGetValue(a_text, out var key) ? (key, []) :
+		Fits(a_text, s_forms.Value) ?? (Vortex.Spoken && Fits(a_text, s_told.Value.Forms) is { } f ? (s_told.Value.Told[f.Form], f.Values) : null);
 
-	// (one told of Vortex comes here in Vortex's words: found by them, and given as the key it was made from)
-	static (string Form, string[] Values)? OfVortex(string a_text)
-	{
-		var (told, forms) = s_told.Value;
-		return told.TryGetValue(a_text, out var key) ? (key, []) :
-			TextForm.Of(a_text, [.. forms.Where(f => a_text.Contains(f.Longest, StringComparison.Ordinal)).Select(f => f.Key)]) is { } f ? (told[f.Form], f.Values) : null;
-	}
+	static (string Form, string[] Values)? Fits(string a_text, (string Key, string Longest)[] a_forms) =>
+		TextForm.Of(a_text, [.. a_forms.Where(f => a_text.Contains(f.Longest, StringComparison.Ordinal)).Select(f => f.Key)]);
 
 	// (each with the longest piece between its places: a text without that piece is not looked at closer)
 	static Lazy<(string Key, string Longest)[]> s_forms = new([]);

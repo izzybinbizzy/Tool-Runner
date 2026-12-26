@@ -78,6 +78,7 @@ public sealed partial class Vortex
 		("\"Don't offer these again\" there (Mod Organizer closes once that window has)", "\"Don't offer these again\" there"),
 		("Mod Organizer closes once that window has", "the run goes on once that window has closed"),
 		("MO2 Executables entry", "Tool on Vortex's dashboard"),
+		("(place it lower in Mod Organizer's left pane)", "(with a rule in Vortex: it loads after that one)"),
 		("so that Mod Organizer can close", "so that the run can go on"),
 		("once Mod Organizer can close", "once Vortex is open again"),
 		("administrator - Mod Organizer, every tool", "administrator - every tool"),
