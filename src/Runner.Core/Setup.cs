@@ -220,10 +220,10 @@ public sealed class Setup
 	static Setup FromText(string a_text, string a_file)
 	{
 		var node = JsonNode.Parse(a_text, documentOptions: ReadOptions) as JsonObject ??
-		           throw new InvalidDataException("not a setup file (no JSON object): " + a_file);
+		           throw new InvalidDataException(Reasons.Of(Reasons.NoSetupFile, a_file));
 		// (no path, name or command of Windows' can hold one: each place that opened such a path ended with an error of its own)
 		if (HoldsNull(node)) {
-			throw new InvalidDataException("not a setup file (a text in it holds a null character, as damage leaves one): " + a_file);
+			throw new InvalidDataException(Reasons.Of(Reasons.SetupHoldsNull, a_file));
 		}
 		return new Setup { File = a_file, Root = node, OnFile = a_text };
 	}
@@ -246,7 +246,7 @@ public sealed class Setup
 	{
 		var p = new List<string>();
 		if (Mo2Exe == "") p.Add("Mod Organizer's program is not set");
-		if (Profile == "") p.Add("the MO2 profile is not set");
+		if (Profile == "") p.Add(Reasons.ProfileUnset);
 		if (BackupDir == "") p.Add("the backup folder is not set");
 		// whole local paths only: a relative one would follow whatever folder the run was started from
 		// (and the folder ACMOS reads: what it holds is moved into a mod); a hidden step never runs: what it names is judged when it

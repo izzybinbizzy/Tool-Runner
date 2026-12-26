@@ -228,7 +228,7 @@
                 <TextBlock Grid.Column="1" Text="{Binding Number}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
                   <!-- a long name takes two lines (a bigger text, a narrow window): cut to "...", it was read whole nowhere -->
-                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  <TextBlock Text="{Binding Shown}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                   <TextBlock Text="{x:Static local:WindowWords.RowLeftOut}" Style="{StaticResource MutedText}" TextWrapping="Wrap"
                              Visibility="{Binding LeftOut, Converter={StaticResource Vis}}"/>
                   <TextBlock Text="{x:Static local:WindowWords.RowUsesOld}" Style="{StaticResource MutedText}" TextWrapping="Wrap"

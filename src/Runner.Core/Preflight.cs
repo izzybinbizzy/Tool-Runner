@@ -119,7 +119,7 @@ public static class Preflight
 		var control = new Mo2Control(a_mo2, a_setup.Profile, RunLog.Null);
 		var profile = new Profile(a_mo2, a_setup.Profile, () => control.Running);
 		if (!profile.Exists) {
-			outList.Add(new Issue("", true, $"Mod Organizer has no profile \"{a_setup.Profile}\""));
+			outList.Add(new Issue("", true, Reasons.Of(Reasons.NoProfile, a_setup.Profile)));
 			return outList;
 		}
 		if (a_mo2.DamagedLists(a_setup.Profile).ToList() is { Count: > 0 } damaged) {

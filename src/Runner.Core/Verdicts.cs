@@ -75,6 +75,8 @@ public static class Verdicts
 			One => Say(One, Time(f.Values[0], a_span)),
 			Many => Say(Many, f.Values[0], Time(f.Values[1], a_span)),
 			Early when f.Values[0] == StopPressed => Say(Early, Say(StopPressed)),
+			// (what stands behind these can be one of the program's own reasons: said in the same language)
+			Early or AtStartWhy or SetupUnread or NotPutBack or NothingUndone or UndoLeft or UndoLeftHalf => Say(f.Form, Reasons.In(a_say, f.Values[0])),
 			_ => Say(f.Form, [.. f.Values]),
 		};
 	}

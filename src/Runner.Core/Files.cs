@@ -54,7 +54,7 @@ public static partial class Files
 			// that ran full can answer so (not Windows' own disks; a network drive, Wine). A run's record cut at 4096 bytes was
 			// swapped in for the whole one, and nothing could be put back from it
 			if (new FileInfo(tmp).Length is var stored && stored != a_bytes.Length) {
-				throw new IOException($"{Path.GetFileName(a_path)} could not be written whole ({stored} of {a_bytes.Length} bytes) - is the disk full?");
+				throw new IOException(Reasons.Of(Reasons.NotWhole, Path.GetFileName(a_path), stored, a_bytes.Length));
 			}
 			Swap(tmp, a_path);
 		} catch {
@@ -355,7 +355,7 @@ public static partial class Files
 			var want = new FileInfo(a_src).Length;
 			File.Copy(a_src, a_dst, a_overwrite);
 			if (new FileInfo(a_dst).Length is var got && got < want && new FileInfo(a_src).Length >= want) {
-				throw new IOException($"{Path.GetFileName(a_src)} could not be written whole ({got} of {want} bytes) - is the disk full?");
+				throw new IOException(Reasons.Of(Reasons.NotWhole, Path.GetFileName(a_src), got, want));
 			}
 		} catch (IOException) when (!there) {
 			TryDelete(a_dst);

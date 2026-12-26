@@ -248,12 +248,12 @@ public static class DataFolder
 		// (by where each one really is: a link, a junction or another name for the same disk can make a folder that looks apart
 		// from the data folder one inside it, which the copy would fill and the removal of the old folder empty again)
 		if (Directory.Exists(to) && Files.IsLink(to)) {
-			throw new InvalidOperationException($"{to} is a link to another folder - pick the folder itself");
+			throw new InvalidOperationException(Reasons.Of(Reasons.PickedLink, to));
 		}
 		// (a folder Windows will not name, or one on a network folder - another PC's share may be this data folder under
 		// another name - is no place whose relation to the data can be known: refused)
 		if (Physical(from) is not { } realFrom || Physical(to) is not { } realTo) {
-			throw new InvalidOperationException($"where {to} really is could not be told apart from the data folder - pick a folder on this PC");
+			throw new InvalidOperationException(Reasons.Of(Reasons.PickedUnplaced, to));
 		}
 		// (a network path can be a folder of this very PC - \\localhost\C$\... - under a name no comparison knows: neither side
 		// may be one)
@@ -264,11 +264,11 @@ public static class DataFolder
 			throw new InvalidOperationException(Reasons.Of(Reasons.MoveFromNetwork, from, to));
 		}
 		if (Files.SamePath(from, to) || Files.SamePath(realFrom, realTo)) {
-			throw new InvalidOperationException("the data is in that folder already");
+			throw new InvalidOperationException(Reasons.PickedSame);
 		}
 		// a folder inside the data, or one that holds it, would be copied into itself and then removed with it
 		if (Files.IsUnder(to, from) || Files.IsUnder(from, to) || Files.IsUnder(realTo, realFrom) || Files.IsUnder(realFrom, realTo)) {
-			throw new InvalidOperationException($"{to} is inside the data folder, or holds it - pick a folder apart from it");
+			throw new InvalidOperationException(Reasons.Of(Reasons.PickedInside, to));
 		}
 		// a copy of this very move that was cut off before it counted holds nothing of the player's: it is made again
 		if (HasData(to) && !Chosen(to) && File.Exists(Path.Combine(to, Pending)) && Files.SamePath(File.ReadAllText(Path.Combine(to, Pending)).Trim(), from)) {

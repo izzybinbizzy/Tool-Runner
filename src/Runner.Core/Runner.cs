@@ -2088,8 +2088,7 @@ public static class Runner
 		}
 		var instance = string.IsNullOrWhiteSpace(a_j.Mo2Instance) ? null : a_j.Mo2Instance;
 		if (!File.Exists(a_j.Mo2Exe) || instance != null && !File.Exists(Path.Combine(instance, "ModOrganizer.ini"))) {
-			throw new IOException($"the Mod Organizer this run worked in is no longer where its record says ({a_j.Mo2Exe}{(instance != null ? ", instance " + instance : "")}) - " +
-				"put it back there to put the run's profile back; another Mod Organizer's profile is never written in its place");
+			throw new IOException(Reasons.Of(Reasons.RunsMo2Gone, a_j.Mo2Exe + (instance != null ? ", " + instance : "")));
 		}
 		return Mo2Instance.Load(a_j.Mo2Exe, a_j.Mo2Instance);
 	}

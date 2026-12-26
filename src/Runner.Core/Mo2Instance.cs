@@ -189,7 +189,7 @@ public sealed partial class Mo2Instance
 	{
 		if (!File.Exists(a_mo2Exe)) {
 			// (a setup just brought in names none yet)
-			throw new FileNotFoundException(string.IsNullOrWhiteSpace(a_mo2Exe) ? "Mod Organizer's program is not set in this setup" : "Mod Organizer was not found at " + a_mo2Exe);
+			throw new FileNotFoundException(string.IsNullOrWhiteSpace(a_mo2Exe) ? Reasons.Mo2Unset : Reasons.Of(Reasons.Mo2NotThere, a_mo2Exe));
 		}
 		var exeDir = Path.GetDirectoryName(Path.GetFullPath(a_mo2Exe))!;
 		string? ini = null;
@@ -198,13 +198,13 @@ public sealed partial class Mo2Instance
 			// program is never read in its place - a profile of the same name there is another player's load order
 			ini = Path.Combine(a_instanceDir, "ModOrganizer.ini");
 			if (!File.Exists(ini)) {
-				throw new FileNotFoundException($"No ModOrganizer.ini in the instance folder {a_instanceDir} - pick the instance folder again in the setup");
+				throw new FileNotFoundException(Reasons.Of(Reasons.NoIniIn, a_instanceDir));
 			}
 		} else if (File.Exists(Path.Combine(exeDir, "ModOrganizer.ini"))) {
 			ini = Path.Combine(exeDir, "ModOrganizer.ini");
 		}
 		if (ini == null) {
-			throw new FileNotFoundException("No ModOrganizer.ini beside Mod Organizer or in the instance folder - pick the instance folder in the setup");
+			throw new FileNotFoundException(Reasons.NoIni);
 		}
 		var bytes = Files.ReadPatiently(ini);
 		if (Files.Damage(bytes) is { } how) {

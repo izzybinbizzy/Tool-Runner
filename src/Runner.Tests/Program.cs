@@ -4289,10 +4289,11 @@ public static partial class Program
 		Equal("500,510,511", string.Join(",", Procs.Under(500, [(7, 500), (8, 7), (510, 500), (511, 510), (9, 1)], Began)), "its child and that one's, never the old one with its own");
 
 		// and with real processes: one that ends right away and leaves a child
-		using var first = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c start /b ping -n 20 127.0.0.1 > nul") { UseShellExecute = false, CreateNoWindow = true })!;
+		using var first = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c start /b ping -n 200 127.0.0.1 > nul") { UseShellExecute = false, CreateNoWindow = true })!;
 		var number = first.Id;
 		_ = first.SafeHandle;
-		Check(first.WaitForExit(20_000), "the first one ends");
+		// (right away on a quiet PC; one that works at its limit takes its time)
+		Check(first.WaitForExit(120_000), "the first one ends");
 		var left = Procs.Tree(number).Where(p => p != number && Procs.StartTime(p) != null).ToList();
 		try {
 			Check(left.Count > 0 || OnWine(), "what it left behind is still found under it");
@@ -7036,6 +7037,9 @@ public static partial class Program
 		Equal("[" + Verdicts.Many + "|12|<107>]", In("finished: 12 steps in 1 h 47 min"), "its time as the window writes one");
 		Equal("[" + Verdicts.One + "|<0.5>]", In("finished: 1 step in less than a minute"), "a short one");
 		Equal("[" + Verdicts.Early + "|[" + Verdicts.StopPressed + "|]]", In("stopped before anything was changed: Stop was pressed"), "Stop in its words");
+		Equal("[" + Verdicts.NotPutBack + "|[" + Reasons.RunsMo2Gone + "|D:/MO2/ModOrganizer.exe]]", In("could not put the profile back: " + Reasons.Of(Reasons.RunsMo2Gone, "D:/MO2/ModOrganizer.exe")),
+			"a reason of the program's own behind it, in the same language");
+		Equal("[" + Verdicts.SetupUnread + "|[" + Reasons.NoSetupFile + "|One.json]]", In("the setup does not read: " + Reasons.Of(Reasons.NoSetupFile, "One.json")), "and why a setup does not read");
 		Equal("[" + Verdicts.Many + "|2|<5>] - a warning - of the save", In("finished: 2 steps in 5 min - a warning - of the save"), "what was found of the last save stays as it was found");
 		Equal("a tool's own words", In("a tool's own words"), "what is made from no form stays");
 		foreach (var language in ToolRunner.App.WindowWords.Shipped()) {
@@ -7072,6 +7076,26 @@ public static partial class Program
 			Shares.In(Marked, Reasons.Of(Shares.TakenOut, Shares.Together([Shares.Mo2Started, Reasons.Of(Shares.ProgramStarted, "TexGen", "exe")]))), "each thing taken out in the same language");
 		Equal("[" + Reasons.Damaged + "|plugins.txt|[" + Reasons.Zeros + "|]|" + @"D:\MO2\profiles\One\plugins.txt]",
 			Reasons.In(Marked, Mo2Instance.DamagedText(@"D:\MO2\profiles\One\plugins.txt", Files.Damage(new byte[9])!)), "a damaged file, and how it looks, in the same language");
+		// what the window shows behind "could not be read", "does not read" and "not moved" comes from these, word for word
+		using (var there = new FakeMo2()) {
+			Directory.CreateDirectory(there.Data);
+			foreach (var (what, fails) in new (string, Action)[] {
+				("no Mod Organizer named", () => Mo2Instance.Load("")), ("one that is gone", () => Mo2Instance.Load(Path.Combine(there.Root, "Gone", "ModOrganizer.exe"))),
+				("an instance that is gone", () => Mo2Instance.Load(there.Exe, Path.Combine(there.Root, "Gone"))),
+				("a profile that is gone", () => new Profile(Mo2Instance.Load(there.Exe, there.Instance), "Gone", () => false).ModOrder()),
+				("no profile named", () => new Profile(Mo2Instance.Load(there.Exe, there.Instance), "", () => false).ModOrder()),
+				("a file that is no setup", () => Setup.Parse("[]"u8.ToArray(), "One.json")), ("a setup with a null character", () => Setup.Parse("{\"name\":\"a\\u0000\"}"u8.ToArray(), "One.json")),
+				("the data's own folder", () => DataFolder.MoveTo(there.Data, there.Data)), ("a folder inside the data", () => DataFolder.MoveTo(there.Data, Path.Combine(there.Data, "In it"))),
+			}) {
+				string? said = null;
+				try {
+					fails();
+				} catch (Exception e) {
+					said = e.Message;
+				}
+				Check(said != null && TextForm.Of(said, Reasons.Forms) != null, $"{what}: told in the window's language: {said}");
+			}
+		}
 		Equal("[" + Shares.BeforeRun + "|evil.exe (Mod Organizer's entry): xLODGen]", Shares.In(Marked, Reasons.Of(Shares.BeforeRun, "evil.exe (Mod Organizer's entry): xLODGen")),
 			"a command that reads like another line is told as the command it is");
 		foreach (var form in Doings.Forms) {
@@ -7413,6 +7437,12 @@ public static partial class Program
 				loose = Widest("問題のため1 時間 27 分", room);
 				joined = Widest(ToolRunner.App.MainViewModel.KeptWhole("問題のため1 時間 27 分"), room);
 				Check(loose > joined + 1, $"a time stays whole: {loose:0.0} wide without, {joined:0.0} with");
+				// a step's name with a "+" at its end, in a row just too narrow for that
+				var pandora = new ToolRunner.App.StepRow { Key = "pandora", Name = StepCatalog.Name("pandora"), About = "" };
+				room = Widest("Pandora Behaviour Engine", 10000) + 1;
+				loose = Widest(pandora.Name, room);
+				joined = Widest(pandora.Shown, room);
+				Check(loose > joined + 1, $"the plus goes down with its word: {loose:0.0} wide without, {joined:0.0} with");
 			} catch (Exception e) {
 				failed = e;
 			}
