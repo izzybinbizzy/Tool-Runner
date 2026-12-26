@@ -860,7 +860,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			// (it is not there any more: its window would be waited for in vain, five minutes each time)
 			if (attempt == 3) {
 				throw new StepFailedException($"Mod Organizer closed {attempt} times while it was starting - " + (CutOffAt() is { } plugin ?
-					$"each time as it loaded its plugin \"{plugin}\": start it by hand and let it skip that one, or take the plugin out" : "its own log (logs\\mo_interface.log) may say why"));
+					$"each time as it loaded its plugin \"{plugin}\": start it by hand and let it skip that one, or take the plugin out" : "its log (logs\\mo_interface.log) may say why"));
 			}
 			_log.Warn("Mod Organizer closed while it was starting (it crashed, or was closed by hand) - starting it again");
 		}
@@ -1713,7 +1713,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				_startFolders.Add(dir);
 			}
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			_log.Warn($"the folder the tool starts in could not be made in the game's Data ({e.Message}) - it may not find its own files");
+			_log.Warn($"the folder the tool starts in could not be made in the game's Data ({e.Message}) - it may not find its files");
 		}
 	}
 
@@ -1874,8 +1874,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 					throw new StepFailedException($"{a_image} was not started: for a program that lies inside a mod, Mod Organizer starts a second copy of itself, " +
 						$"and that copy ended without starting it (it ended with the code {Procs.CodeWords(gaveUp.Process.ExitCode)})." +
 						(Mo2Words.HelperGivesUpOver(a_args ?? Mo2.Executable(a_title)?.Arguments ?? "") is { } over
-							? $" It reads the program's arguments as options of its own, and gives up over \"{over}\". Unpack the program into a folder of its own outside Mod Organizer's mods, and start it from there."
-							: " Start it once from Mod Organizer's own window to see whether it starts there.") +
+							? $" It reads the program's arguments as options for itself, and gives up over \"{over}\". Unpack the program into a separate folder outside Mod Organizer's mods, and start it from there."
+							: " Start it once from Mod Organizer's window to see whether it starts there.") +
 						KeepEvidence(a_title, logAt, asked, started));
 				}
 			}
@@ -2279,7 +2279,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			EasyLodOver();
 			if (gone) {
 				if (attempt == 2) {
-					throw new StepFailedException($"Mod Organizer closed {attempt + 1} times before the tool started - its own log (logs\\mo_interface.log) may say why");
+					throw new StepFailedException($"Mod Organizer closed {attempt + 1} times before the tool started - its log (logs\\mo_interface.log) may say why");
 				}
 				_log.Warn("Mod Organizer closed before the tool started (it crashed, or was closed by hand) - starting it again and asking once more");
 				continue;

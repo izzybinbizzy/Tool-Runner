@@ -378,7 +378,7 @@ public sealed partial class MainViewModel : Observable
 			cards = await Task.Run(() => PlanOf(RunPreview.Build(asItIs, Mo2Instance.Load(asItIs.Mo2Exe, asItIs.Mo2Instance), [.. asItIs.EnabledSteps])));
 		} catch (Exception e) {
 			// (whatever stopped it is said: this work is watched by nobody else)
-			cards = [new(WindowWords.Word("PLAN"), WindowWords.Format("What the next run will do could not be worked out: {0}", e.Message), "warn")];
+			cards = [new(WindowWords.Word("PLAN"), WindowWords.Format("What the next run will do could not be worked out: {0}", WindowWords.Reason(e.Message)), "warn")];
 		}
 		if (asked == _planAsked && !IsRunning) {
 			Plan = cards;
@@ -595,7 +595,7 @@ public sealed partial class MainViewModel : Observable
 			files = Directory.GetFiles(AppPaths.Setups, "*.json");
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			files = [];
-			Say(WindowWords.Format("The setups could not be listed: {0}", e.Message), "bad");
+			Say(WindowWords.Format("The setups could not be listed: {0}", WindowWords.Reason(e.Message)), "bad");
 		}
 		Setups.Clear();
 		foreach (var f in files.Where(f => !ToolRunner.Setup.IsStore(f)).Order(StringComparer.OrdinalIgnoreCase)) {
@@ -842,7 +842,7 @@ public sealed partial class MainViewModel : Observable
 		} catch (Exception e) {
 			// a setup whose Mod Organizer does not read (Check says more): the card says so, never an empty "never run"
 			if (load == _lastLoad && ReferenceEquals(setup, Setup)) {
-				_outOfDate = WindowWords.Format("The last runs could not be worked out: {0}", e.Message);
+				_outOfDate = WindowWords.Format("The last runs could not be worked out: {0}", WindowWords.Reason(e.Message));
 				_lastUnread = true;
 				ShowLastCard();
 			}
@@ -1688,7 +1688,7 @@ public sealed partial class MainViewModel : Observable
 				setup = Setup.Parse(shown, file);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException) {
 				_previewing = false;
-				Say(WindowWords.Format("This setup does not read: {0}", e.Message), "bad");
+				Say(WindowWords.Format("This setup does not read: {0}", WindowWords.Reason(e.Message)), "bad");
 				return;
 			}
 			// (asked on the very bytes the preview is made from, which are the bytes the start is held to below)
@@ -1713,7 +1713,7 @@ public sealed partial class MainViewModel : Observable
 					return DryRun.Make(new RunRequest(file, AppPaths.Data, a_only, a_from, a_until));
 				});
 			} catch (Exception e) {
-				Say(WindowWords.Format("What the next run will do could not be worked out: {0}", e.Message), "bad");
+				Say(WindowWords.Format("What the next run will do could not be worked out: {0}", WindowWords.Reason(e.Message)), "bad");
 				return;
 			} finally {
 				_previewing = false;
@@ -1768,7 +1768,7 @@ public sealed partial class MainViewModel : Observable
 				return;
 			}
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException) {
-			Say(WindowWords.Format("This setup does not read: {0}", e.Message), "bad");
+			Say(WindowWords.Format("This setup does not read: {0}", WindowWords.Reason(e.Message)), "bad");
 			return;
 		}
 		if (!string.Equals(SelectedSetup?.File, pickedNow.File, StringComparison.OrdinalIgnoreCase)) {
@@ -1901,7 +1901,7 @@ public sealed partial class MainViewModel : Observable
 	bool Send(Journal a_run, string a_command)
 	{
 		if (TrySend(a_run.Folder, a_command) is { } why) {
-			Say(WindowWords.Format("The run did not get that: {0} - press it again.", why), "bad");
+			Say(WindowWords.Format("The run did not get that: {0} - press it again.", WindowWords.Reason(why)), "bad");
 			return false;
 		}
 		return true;
@@ -1958,7 +1958,7 @@ public sealed partial class MainViewModel : Observable
 			var r = await Task.Run(() => Runner.Restore(Journal.Load(j.Folder), settled));
 			Say(Ending(r.Verdict), r.State == RunState.Restored ? "good" : "bad");
 		} catch (Exception e) {
-			Say(WindowWords.Format("Could not finish putting it back: {0} - press the button again once the file is free.", e.Message), "bad");
+			Say(WindowWords.Format("Could not finish putting it back: {0} - press the button again once the file is free.", WindowWords.Reason(e.Message)), "bad");
 		} finally {
 			Restoring = false;
 		}
@@ -1980,7 +1980,7 @@ public sealed partial class MainViewModel : Observable
 			var r = await Task.Run(() => Runner.Undo(Journal.Load(a_folder))).ConfigureAwait(true);
 			Say(Ending(r.Verdict), r.State == RunState.Restored ? "good" : "bad");
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or InvalidDataException or System.Text.Json.JsonException) {
-			Say(WindowWords.Format("The run could not be undone: {0}", e.Message), "bad");
+			Say(WindowWords.Format("The run could not be undone: {0}", WindowWords.Reason(e.Message)), "bad");
 		} finally {
 			Restoring = false;
 		}
@@ -2020,7 +2020,7 @@ public sealed partial class MainViewModel : Observable
 			ShowGuide();
 			Say(blocks > 0 ? WindowWords.F($"{blocks} thing(s) would stop the run.") : found.Count > 0 ? WindowWords.Word("Ready - with notes.") : WindowWords.Word("Ready - everything checks out."), blocks > 0 ? "bad" : "good");
 		} catch (Exception e) {
-			Say(WindowWords.Format("The check could not finish: {0}", e.Message), "bad");
+			Say(WindowWords.Format("The check could not finish: {0}", WindowWords.Reason(e.Message)), "bad");
 		} finally {
 			_checking = false;
 		}
@@ -2254,7 +2254,7 @@ public sealed partial class MainViewModel : Observable
 				return InUse;
 			}
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return $"the run records could not be read ({e.Message}), so it is not known whether a run is using this setup - try again";
+			return Reasons.Of(Reasons.RecordsUnread, e.Message);
 		}
 		return WriteSetup(a_data, a_file, a_text, a_copies, a_changed);
 	}
@@ -2543,7 +2543,7 @@ public sealed partial class MainViewModel : Observable
 	public static string? OpenFolder(string a_dir)
 	{
 		if (!Directory.Exists(a_dir)) {
-			return "it is not there yet: " + a_dir;
+			return Reasons.Of(Reasons.NotThereYet, a_dir);
 		}
 		try {
 			if (Wine.Here) {

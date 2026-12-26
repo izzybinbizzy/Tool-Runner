@@ -114,7 +114,7 @@ public sealed class GrassStep : IStep
 		var off = a_off.ToHashSet(StringComparer.OrdinalIgnoreCase);
 		var holding = a_states.Where(s => s.Value == '+' && !off.Contains(s.Key) && Holds(a_mo2.ModDir(s.Key))).Select(s => $"the mod \"{s.Key}\"").ToList();
 		if (Holds(Path.Combine(a_mo2.GameDir, "Data"))) {
-			holding.Add("the game's own Data folder");
+			holding.Add("the game's Data folder");
 		}
 		return holding.Count == 0 ? null : $"the game would delete the grass cache in {string.Join(", ", holding)}: it clears every one it sees before it builds a new one";
 	}

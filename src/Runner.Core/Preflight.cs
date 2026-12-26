@@ -89,7 +89,7 @@ public static class Preflight
 			outList.Add(new Issue("", true, "EasyLod and AnvilLOD are both switched on - each makes the LOD the other makes: untick one of the two"));
 		}
 		if (a_steps.Contains("easylod") && ToolRunner.Steps.EasyLodStep.Doubles.Where(a_steps.Contains).Select(StepCatalog.Name).ToList() is { Count: > 0 } doubles) {
-			outList.Add(new Issue("easylod", false, $"EasyLod makes its own terrain LOD, tree LOD and LOD textures, and its files win - the work of {string.Join(" and ", doubles)} would not show in the game"));
+			outList.Add(new Issue("easylod", false, $"EasyLod makes terrain LOD, tree LOD and LOD textures too, and its files win - the work of {string.Join(" and ", doubles)} would not show in the game"));
 		}
 		// Pandora and Nemesis make the same behaviour files: the second would throw the first one's away. One set to use its old
 		// output counts too: that output is switched on at its place in the run, and Nemesis would read it as the game's own files.

@@ -215,12 +215,12 @@ public sealed partial class Mo2Instance
 			return new Mo2Instance(Path.GetFullPath(a_mo2Exe), ini, sections);
 		} catch (ArgumentException e) {
 			// ("\0" is how the file writes a null character: in a path of its it is damage, and .NET names neither the file nor the path)
-			throw new IOException(DamagedText(ini, "a path in it holds a character that no path can have"), e);
+			throw new IOException(DamagedText(ini, Reasons.BadPath), e);
 		}
 	}
 
 	// (read as it stands, a mod list of zeros is one without mods, and hours of LOD were built for that)
-	public static string DamagedText(string a_file, string a_how) => $"{Path.GetFileName(a_file)} is damaged: {a_how}, as a power cut leaves a file ({a_file})";
+	public static string DamagedText(string a_file, string a_how) => Reasons.Of(Reasons.Damaged, Path.GetFileName(a_file), a_how, a_file);
 
 	// the lists of a profile that are damaged, in words: nothing is built from them, and nothing written into them. (archives.txt and
 	// the others may well be empty: Mod Organizer puts its own line at the top of these three)

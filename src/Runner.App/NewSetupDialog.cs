@@ -161,7 +161,7 @@ public static class NewSetupDialog
 				return true;
 			} catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) {
 				if (asked == fills) {
-					note.Text = e.Message;
+					note.Text = WindowWords.Reason(e.Message);
 					note.Foreground = Brushes2.Get("Bad");
 				}
 				return false;
@@ -187,9 +187,11 @@ public static class NewSetupDialog
 				_ = Fill();
 			}
 		};
+		// (a name this box put there itself follows the profile, also one of another Mod Organizer picked before; a typed one stays)
+		string? ownName = null;
 		profile.SelectionChanged += (_, _) => {
-			if (profile.SelectedItem is string p && (name.Text == "" || profile.ItemsSource is IEnumerable<string> all && all.Contains(name.Text))) {
-				name.Text = p;
+			if (profile.SelectedItem is string p && (name.Text == "" || name.Text == ownName || profile.ItemsSource is IEnumerable<string> all && all.Contains(name.Text))) {
+				name.Text = ownName = p;
 			}
 		};
 		if (a_for is { } given && File.Exists(given.Exe)) {
@@ -274,7 +276,7 @@ public static class NewSetupDialog
 							try {
 								System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(r.Tool.Page) { UseShellExecute = true })?.Dispose();
 							} catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) {
-								note.Text = WindowWords.F($"{r.Tool.Name}'s page did not open ({e.Message}): {r.Tool.Page}");
+								note.Text = WindowWords.F($"{r.Tool.Name}'s page did not open ({WindowWords.Reason(e.Message)}): {r.Tool.Page}");
 								note.Foreground = Brushes2.Get("Bad");
 							}
 						};
@@ -321,7 +323,7 @@ public static class NewSetupDialog
 					toolRows.Children.Insert(0, add);
 				}
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) {
-				note.Text = e.Message;
+				note.Text = WindowWords.Reason(e.Message);
 				note.Foreground = Brushes2.Get("Bad");
 			} finally {
 				findTools.IsEnabled = true;
@@ -454,7 +456,7 @@ public static class NewSetupDialog
 					imported = got.Lines;
 				}
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or System.Text.Json.JsonException) {
-				note.Text = WindowWords.Format("Not imported: {0}", e.Message);
+				note.Text = WindowWords.Format("Not imported: {0}", WindowWords.Reason(e.Message));
 				note.Foreground = Brushes2.Get("Bad");
 			} finally {
 				making = false;

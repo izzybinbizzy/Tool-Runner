@@ -42,7 +42,7 @@ public static class ToolErrors
 			"Update the graphics card's driver, restart the PC and run again from this step. EasyLod needs a card with DirectX 11.",
 			EasyLodPage)),
 		new(["easylod"], ["holds other files and no lodlite output"], new("EasyLod builds only into an empty mod or one it built into before, and the step's output mod is another one.",
-			"Open Settings > Steps > EasyLod and name a mod of its own as the output mod (\"lodlite - Output\" is the one its plugin uses).",
+			"Open Settings > Steps > EasyLod and name a separate mod as the output mod (\"lodlite - Output\" is the one its plugin uses).",
 			EasyLodPage)),
 		new([], ["missing master", "requires master", "masters missing", "missing masters"], new("A plugin needs a master plugin that is not loaded.",
 			"Install and tick the missing master in Mod Organizer, or untick the plugin that needs it, then run the step again.",

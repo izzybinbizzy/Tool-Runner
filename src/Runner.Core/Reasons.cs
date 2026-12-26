@@ -32,9 +32,10 @@ public static class Reasons
 		RenameInRun = "a run is going - rename the setup when it has ended",
 		RenameUnfinished = "the run of {0} did not finish - put the profile back first (the window's banner), then rename the setup",
 		LearnedThere = "learned tool settings for \"{0}\" are there already ({1}) - pick another name",
+		RecordsUnread = "the run records could not be read ({0}), so it is not known whether a run is using this setup - try again",
 		CloseFirst = "close Mod Organizer first - it writes this list when it closes (one started as administrator counts too, its path cannot be read)",
 		NameEmpty = "Type a name.", NameLetters = "A name cannot hold \\ / : * ? \" < > | or end with a dot.", NameWindows = "Windows keeps the name \"{0}\" for itself.",
-		NameOurs = "That name is one of Tool Runner's files.", NameTaken = "A setup named \"{0}\" is there already.";
+		NameOurs = "That name is one of Tool Runner's files.", NameTaken = "A setup named \"{0}\" is there already.", NotThereYet = "it is not there yet: {0}";
 
 	// what keeps a tool from opening
 	public const string Downloading = "Mod Organizer is downloading ({0})", GameRuns = "the game is running ({0})", TheirsRuns = "a program started by hand runs under Mod Organizer ({0})",
@@ -42,18 +43,43 @@ public static class Reasons
 		NotListed = "Windows would not list the running programs, so a game, a repack or a program started by hand may run under Mod Organizer",
 		WaitEnded = "stopped waiting - it was not opened", WaitEndedOpen = "stopped waiting for it - its window stays open, and nothing it saves is kept with this setup";
 
+	// why the program's data was not moved or not removed, and what is left of it
+	public const string MoveLink = "{0} inside the data folder is a link to another folder - move it out of the data folder, then try again",
+		MoveHolds = "{0} holds files already - move them away, then try again", MoveInWay = "{0} is in the way - move it away, then try again",
+		MoveOthers = "{0} holds files that are not part of the data - move them away, then try again",
+		MoveToNetwork = "{0} is a network folder - pick a folder on this PC",
+		MoveFromNetwork = "the data is in a network folder ({0}) - its relation to {1} cannot be told; move it by hand",
+		MoveFailed = "the data could not be moved ({0}) - it is still where it was", MoveUnmarked = "the old folder could not be marked as moved ({0}) - it is still where it was",
+		MoveUnchosen = "The new folder could not be marked yet ({0}); the next start does it and removes {1}.",
+		MoveLeft = "The old folder could not all be removed ({0}); the next start removes what is left of {1}.";
+	public const string RemoveStarted = "a run started - nothing was removed", RemoveRecords = "the run records could not be listed: {0}",
+		RemoveRecord = "the run record in \"{0}\" could not be read ({1}) - it may be a run that still needs its profile put back",
+		RemoveSetup = "the setup \"{0}\" could not be read ({1}) - its backups could not be found", RemoveSetups = "the Setups folder could not be listed: {0}",
+		RemoveBackups = "the backup folder \"{0}\" could not be listed ({1})",
+		KeptNetwork = "{0}: on a network drive, where Windows would delete it for good instead of recycling it - left in place",
+		KeptNoBin = "{0}: its drive keeps no Recycle Bin, so Windows would delete it for good - left in place, to be deleted by hand",
+		KeptTooBig = "{0}: {1} MB is more than its drive's Recycle Bin takes ({2} MB), so Windows would delete it for good - left in place, to be deleted by hand",
+		KeptUnmeasured = "{0}: it could not be measured ({1}) - left in place", Still = "it is still there", KeptStill = "{0}: " + Still;
+
+	// a file of Mod Organizer's without what was in it, and how it looks
+	public const string Damaged = "{0} is damaged: {1}, as a power cut leaves a file ({2})", Empty = "it is empty", Zeros = "it holds nothing but zeros",
+		SomeZeros = "a part of it holds nothing but zeros", BadPath = "a path in it holds a character that no path can have";
+
 	public static readonly IReadOnlyList<string> Forms = [NeedsGone, NeedsReplaced, NeedsBuiltLater, NeedsOldOutput, NeedsOffIn, NeedsOff, NeedsFrom, UsedAgain, MadeBy, ReplacedBy, LodOutput,
 		Fills, OldKept, NewWritten, NewMovedIn, NewBeforeMove, NewBeside, Packing, SavesCopied, NoSection, AddedOn, AddedOff, Removed, Ticked, Unticked, MovedWithin, MovedTo, Updated,
-		SetupChanged, DataMoved, DataMovedOut, DataGone, RenameInRun, RenameUnfinished, LearnedThere, CloseFirst, NameEmpty, NameLetters, NameWindows, NameOurs, NameTaken,
-		Downloading, GameRuns, TheirsRuns, RepackOpen, NotListed, WaitEnded, WaitEndedOpen];
+		SetupChanged, RecordsUnread, DataMoved, DataMovedOut, DataGone, RenameInRun, RenameUnfinished, LearnedThere, CloseFirst, NameEmpty, NameLetters, NameWindows, NameOurs, NameTaken, NotThereYet,
+		Downloading, GameRuns, TheirsRuns, RepackOpen, NotListed, WaitEnded, WaitEndedOpen,
+		MoveLink, MoveHolds, MoveInWay, MoveOthers, MoveToNetwork, MoveFromNetwork, MoveFailed, MoveUnmarked, MoveUnchosen, MoveLeft,
+		DataRemoval.RunGoing, DataRemoval.RunUnfinished, RemoveStarted, RemoveRecords, RemoveRecord, RemoveSetup, RemoveSetups, RemoveBackups,
+		KeptNetwork, KeptNoBin, KeptTooBig, KeptUnmeasured, KeptStill, Damaged, Empty, Zeros, SomeZeros, BadPath];
 
 	public static string Of(string a_form, params object[] a_values) => string.Format(InvariantCulture, a_form, a_values);
 
 	// the text as a_say has it; one made from no form (a tool's own words) stays as it is
 	public static string In(Func<FormattableString, string> a_say, string a_text) =>
 		TextForm.Of(a_text, Forms) is not { } f ? a_text :
-		// (a mod's name stays a name, whatever it reads like: only these two hold another reason, or no name at all)
-		a_say(FormattableStringFactory.Create(f.Form, [.. f.Values.Select((v, i) => f.Form == NeedsOffIn && i == 3 || v == NoSection ? In(a_say, v) : v)]));
+		// (a mod's name stays a name, whatever it reads like: only these hold another reason, or no name at all)
+		a_say(FormattableStringFactory.Create(f.Form, [.. f.Values.Select((v, i) => f.Form == NeedsOffIn && i == 3 || f.Form == Damaged && i == 1 || v == NoSection ? In(a_say, v) : v)]));
 
 	// a sentence that holds no value, kept in a table
 	public static string Plain(Func<FormattableString, string> a_say, string a_text) => a_say(FormattableStringFactory.Create(a_text));

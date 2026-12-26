@@ -1295,7 +1295,7 @@ public static partial class InGame
 
 	// what a start's shader pass came to, in the log's words
 	public static string ShaderPassSaid(ShaderPass a_pass) => PassSaid(a_pass) +
-		(a_pass.Failed > 0 ? $"; {a_pass.Failed} would not compile (the shader mod's own log names them)" : "");
+		(a_pass.Failed > 0 ? $"; {a_pass.Failed} would not compile (the shader mod's log names them)" : "");
 
 	static string PassSaid(ShaderPass a_pass) => a_pass.Compiled switch {
 		0 when a_pass.Failed > 0 => $"the shader mod says its shaders are ready: {a_pass.Total - a_pass.Failed} of {a_pass.Total} taken from its cache, none compiled",

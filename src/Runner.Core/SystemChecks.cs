@@ -27,7 +27,7 @@ public static partial class SystemChecks
 		Guard("how Mod Organizer runs", () => self ? Admin(true, false, false) : Admin(false, Mo2Unreadable(a_mo2), false));
 		Guard("whether Mod Organizer is set to run as administrator", () => self ? [] : Admin(false, false, AdminFlagged(a_mo2.Exe)));
 		Guard("for another Mod Organizer", () => OtherMo2(Mo2Paths(), a_mo2.Exe));
-		Guard("whether Mod Organizer has questions of its own first", () => FirstQuestions(a_mo2, Mo2Version(a_mo2.Exe), Mo2HidesReminder(), Mo2Paths()));
+		Guard("whether Mod Organizer has questions to ask first", () => FirstQuestions(a_mo2, Mo2Version(a_mo2.Exe), Mo2HidesReminder(), Mo2Paths()));
 		// (where each plugin lies takes a look into every mod's folder: once for both)
 		Dictionary<string, string>? paths = null;
 		Guard("the plugin limit", () => PluginLimit(CountPlugins(a_profile, paths ??= a_profile.PluginPaths())));
@@ -278,7 +278,7 @@ public static partial class SystemChecks
 		var bad = a_profile.ActivePlugins().Distinct(StringComparer.OrdinalIgnoreCase).Where(paths.ContainsKey).Select(p => paths[p])
 			.Select(p => (Path: p, Why: Plugins.Damage(p))).Where(p => p.Why != null && !anew.Any(d => Files.IsUnder(p.Path, d))).ToList();
 		if (bad.Count > 0) {
-			// (the mod a file is in, by its folder's name; one of the game's own Data folder has "Data" there)
+			// (the mod a file is in, by its folder's name; one of the game's Data folder has "Data" there)
 			yield return new Issue("", false, $"{bad.Count} switched-on plugin(s) are damaged, as a power cut or a download that broke off leaves a file: " +
 				string.Join("; ", bad.Take(5).Select(b => $"{b.Why} (in \"{Path.GetFileName(Path.GetDirectoryName(b.Path))}\")")) + (bad.Count > 5 ? $"; and {bad.Count - 5} more" : "") +
 				" - the game or a tool can stop on them: install those mods again");

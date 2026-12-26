@@ -61,10 +61,10 @@ public partial class MainWindow
 				return;
 			}
 			if (MainViewModel.OpenFolder(dir) is { } why) {
-				_vm.Say(WindowWords.Format("The folder did not open: {0}", why), "warn");
+				_vm.Say(WindowWords.Format("The folder did not open: {0}", WindowWords.Reason(why)), "warn");
 			}
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException) {
-			_vm.Say(WindowWords.Format("Mod Organizer could not be read: {0}", e.Message), "bad");
+			_vm.Say(WindowWords.Format("Mod Organizer could not be read: {0}", WindowWords.Reason(e.Message)), "bad");
 		}
 	}
 
@@ -78,7 +78,7 @@ public partial class MainWindow
 			return;
 		}
 		if (MainViewModel.OpenPage(help.Url) is { } why) {
-			_vm.Say(WindowWords.Format("The page did not open: {0}", why), "bad");
+			_vm.Say(WindowWords.Format("The page did not open: {0}", WindowWords.Reason(why)), "bad");
 		}
 	}
 

@@ -344,7 +344,7 @@ public sealed class Toggle : IDisposable
 		try {
 			Dispose();
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or Mo2BusyException or Mo2OpenException or StepFailedException) {
-			_ctx.Log.Error($"the mods could not be put back after {_label} failed ({e.Message}) - the run's own put-back takes them back");
+			_ctx.Log.Error($"the mods could not be put back after {_label} failed ({e.Message}) - the run's put-back takes them back");
 		}
 	}
 

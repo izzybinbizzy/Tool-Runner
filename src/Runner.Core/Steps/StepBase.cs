@@ -623,8 +623,8 @@ public static class StepKit
 			return null;
 		}
 		var name = Path.GetFileName(a_program);
-		string Says(string a_what, string a_todo) => $"Mod Organizer cannot start {name} from inside a mod: {a_what} has letters its own helper for that does not read (it is the same by hand) - {a_todo}";
-		const string Move = "unpack the tool into a folder of its own outside Mod Organizer's mods, and point its entry in Mod Organizer there";
+		string Says(string a_what, string a_todo) => $"Mod Organizer cannot start {name} from inside a mod: {a_what} has letters its helper for that does not read (it is the same by hand) - {a_todo}";
+		const string Move = "unpack the tool into a separate folder outside Mod Organizer's mods, and point its entry in Mod Organizer there";
 		if (Odd(a_mo2.GameDir)) {
 			return Says($"the game's folder ({a_mo2.GameDir})", Move);
 		}
@@ -635,7 +635,7 @@ public static class StepKit
 		var word = System.Text.RegularExpressions.Regex.Matches(a_args ?? "", @"(?:[^\s""]|""[^""]*"")+").Select(m => m.Value.Trim('"')).FirstOrDefault(w => !w.StartsWith('-') && Odd(w));
 		return word != null ? Says($"what it is started with ({word})", Move) :
 			Mo2Words.HelperGivesUpOver(a_args ?? "") is not { } over ? null :
-			$"Mod Organizer cannot start {name} from inside a mod: its own helper for that reads what the program is started with as options of its own, and gives up over \"{over}\" (it is the same by hand) - {Move}";
+			$"Mod Organizer cannot start {name} from inside a mod: its helper for that reads what the program is started with as options for itself, and gives up over \"{over}\" (it is the same by hand) - {Move}";
 	}
 
 	public static IEnumerable<Issue> CheckModsExist(CheckContext a_c, string a_step, IEnumerable<string> a_mods, bool a_blocking = false)

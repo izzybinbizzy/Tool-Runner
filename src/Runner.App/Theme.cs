@@ -337,7 +337,7 @@ public static class Theme
 		try {
 			own = a_file != null ? JsonNode.Parse(Files.ReadSharedText(a_file), documentOptions: JsonRead.Plain) as JsonObject : a_name == Default ? basis : BuiltIn(a_name);
 		} catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or InvalidDataException) {
-			problem = WindowWords.Format("does not read: {0}", e.Message);
+			problem = WindowWords.Format("does not read: {0}", WindowWords.Reason(e.Message));
 		}
 		Color Pick(string a_key)
 		{
