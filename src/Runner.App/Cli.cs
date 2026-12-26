@@ -1,18 +1,18 @@
 namespace ToolRunner.App;
 
 // The command line (for players who script):
-//   "Tool Runner.exe" run --setup <file> [--only <step> | --from <step> | --until <step>]   a run, no window
+//   "Tool Runner.exe" run --setup <file> [--only <step> | [--from <step>] [--until <step>]]  a run, no window
 //   "Tool Runner.exe" retry --setup <file>                                                  its last run again, from the step that did not finish
 //   "Tool Runner.exe" check --setup <file>                                                  the pre-check, printed
-//   "Tool Runner.exe" preview --setup <file> [--only | --from | --until <step>]              what a run would do (nothing changed)
-//   "Tool Runner.exe" dryrun --setup <file> [--only | --from | --until <step>]               everything a start would meet and then do: nothing started, nothing written
+//   "Tool Runner.exe" preview --setup <file> [the same steps]                                what a run would do (nothing changed)
+//   "Tool Runner.exe" dryrun --setup <file> [the same steps]                                 everything a start would meet and then do: nothing started, nothing written
 //   "Tool Runner.exe" status [--setup <file>]                                               what is going right now
 //   "Tool Runner.exe" catalog                                                               every refusal and failure of its own: its code, what it means, what to do
 //   "Tool Runner.exe" lod --setup <file> --step <step>                                      the mods a LOD step builds from, with their pages
 //   "Tool Runner.exe" restore [--setup <file>] [--late-start-settled]                       put back an interrupted run
 //   "Tool Runner.exe" undo --setup <file>                                                   the setup's last run undone: its outputs and lists as before it
 //   "Tool Runner.exe" import --file <setup file> [--name <setup name>]                      a setup from elsewhere brought into the Setups folder
-//   "Tool Runner.exe" stop | stop-after                                                     ask the running run to stop
+//   "Tool Runner.exe" stop | stop-after [--run <folder>]                                    ask the running run (or only that one) to stop
 //   "Tool Runner.exe" changes --setup <file> [--look]                                       what Mod Organizer changed, newest first
 //   "Tool Runner.exe" tools --mo2 <ModOrganizer.exe> [--instance <folder>] [--add]          which tools it finds, where to get the rest; --add puts the found ones in Mod Organizer's list
 //   "Tool Runner.exe" addon-check <file>                                                    what is wrong with an add-on file, in plain words
