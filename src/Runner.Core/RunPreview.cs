@@ -30,14 +30,14 @@ public sealed class RunPreview
 		return replaced.Count == 0 ? [] : [.. Profile.DependentsOf(a_mo2, states, replaced).Select(d => (d.Key, d.Value))];
 	}
 	public List<string> StartsTheGame { get; } = [];
-	public bool ClosesMo2 { get; private init; }
+	public bool ClosesMo2 { get; init; }
 	// the ticked save steps a new game leaves out
 	public List<string> LeftOutForNewGame { get; } = [];
 	// the setup's own commands, as written: a setup file can come from anywhere, and what it runs on this PC is shown before it runs
 	public List<string> CommandsBefore { get; } = [];
 	public List<string> CommandsAfter { get; } = [];
 	// the room the run takes on each disk (null: it could not be worked out - the check says why)
-	public DiskForecast? Forecast { get; private set; }
+	public DiskForecast? Forecast { get; set; }
 
 	// a_last: each step's last runs (LastRuns.Build) when the caller has them - an old output that is used is then dated by the
 	// run that made it, with what changed in the profile since

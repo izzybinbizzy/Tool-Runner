@@ -96,11 +96,75 @@ public static class Reasons
 
 	public static string Of(string a_form, params object[] a_values) => string.Format(InvariantCulture, a_form, a_values);
 
+	// The window's: a sentence of the engine's found again among those its language has (what the check finds, why a start was refused).
+	// Null while the window speaks English
+	public static Func<string, (string Form, string[] Values)?>? Learned { get; set; }
+
+	const string Behind = "{0} - {1}", Next = "{0}. {1}";
+	// (longer than any reason of the engine's: a whole log or list a box shows)
+	const int LongestSaid = 1500;
+
 	// the text as a_say has it; one made from no form (a tool's own words) stays as it is
-	public static string In(Func<FormattableString, string> a_say, string a_text) =>
-		TextForm.Of(a_text, Forms) is not { } f ? a_text :
+	public static string In(Func<FormattableString, string> a_say, string a_text)
+	{
+		// (two sentences, or one with the last line of a log or what a window shows behind it, each found by itself. Two known ones go before
+		// one whose last value would hold the other. Each place is only looked at here: said is what was found, once)
+		string? Two(bool a_bothKnown)
+		{
+			foreach (var (mark, form) in Learned == null || a_text.Length > LongestSaid ? [] : new[] { (" - ", Behind), (". ", Next) }) {
+				for (var at = a_text.IndexOf(mark, StringComparison.Ordinal); at > 0; at = a_text.IndexOf(mark, at + 1, StringComparison.Ordinal)) {
+					var (head, tail) = (a_text[..at], a_text[(at + mark.Length)..]);
+					if ((Known(head) || Bracket(head) > 0) && (!a_bothKnown || Known(tail))) {
+						return a_say(FormattableStringFactory.Create(form, Whole(a_say, head) ?? InFront(a_say, head), In(a_say, tail)));
+					}
+				}
+			}
+			return null;
+		}
+		if ((Two(true) ?? Whole(a_say, a_text) ?? Two(false)) is { } said) {
+			return said;
+		}
+		if (Learned != null && a_text.EndsWith('.') && Whole(a_say, a_text[..^1]) is { } alone) {
+			return a_say(FormattableStringFactory.Create(Next, alone, "")).TrimEnd();
+		}
+		return InFront(a_say, a_text) ?? (Learned != null && StepCatalog.DefaultOrder.Select(StepCatalog.Name).FirstOrDefault(n => a_text.StartsWith(n + ": ", StringComparison.Ordinal)) is { } step ?
+			step + ": " + In(a_say, a_text[(step.Length + 2)..]) : a_text);
+	}
+
+	static bool Known(string a_text) => TextForm.Of(a_text, Forms) != null || Learned?.Invoke(a_text) != null;
+
+	static string? Whole(Func<FormattableString, string> a_say, string a_text) =>
+		TextForm.Of(a_text, Forms) is not { } f ? Learned?.Invoke(a_text) is not { } l ? null :
+			a_say(FormattableStringFactory.Create(l.Form, [.. l.Values.Select(v => Value(a_say, v))])) :
 		// (a mod's name stays a name, whatever it reads like: only these hold another reason, or no name at all)
 		a_say(FormattableStringFactory.Create(f.Form, [.. f.Values.Select((v, i) => f.Form == NeedsOffIn && i == 3 || f.Form == Damaged && i == 1 || f.Form == CopyStuck && i == 0 || v == NoSection ? In(a_say, v) : v)]));
+
+	// such a sentence with a size, a path or a code behind it in brackets: where they begin, 0 for none (a path may hold a bracket too: the
+	// first one with a sentence before it counts)
+	static int Bracket(string a_text)
+	{
+		for (var at = a_text.EndsWith(')') ? a_text.IndexOf(" (", StringComparison.Ordinal) : -1; at > 0; at = a_text.IndexOf(" (", at + 1, StringComparison.Ordinal)) {
+			if (Known(a_text[..at])) {
+				return at;
+			}
+		}
+		return 0;
+	}
+
+	static string? InFront(Func<FormattableString, string> a_say, string a_text) => Bracket(a_text) is > 0 and var at ? Whole(a_say, a_text[..at]) + a_text[at..] : null;
+
+	// A value can be such a sentence itself, one with a size or a path behind it in brackets, or several with "; " between them. A word or a name
+	// put in stays what it is
+	static string Value(Func<FormattableString, string> a_say, string a_text)
+	{
+		if (a_text.EndsWith(" min", StringComparison.Ordinal) && double.TryParse(a_text[..^4], System.Globalization.NumberStyles.AllowDecimalPoint, InvariantCulture, out _)) {
+			return a_say(FormattableStringFactory.Create("{0} min", a_text[..^4]));
+		}
+		if (a_text.Length < 15 || !a_text.Contains(' ', StringComparison.Ordinal)) {
+			return a_text;
+		}
+		return Whole(a_say, a_text) ?? (a_text.Contains("; ", StringComparison.Ordinal) ? string.Join("; ", a_text.Split("; ").Select(p => Value(a_say, p))) : In(a_say, a_text));
+	}
 
 	// a sentence that holds no value, kept in a table
 	public static string Plain(Func<FormattableString, string> a_say, string a_text) => a_say(FormattableStringFactory.Create(a_text));

@@ -107,6 +107,38 @@ public static partial class Wine
 		}
 	}
 
+	static readonly Lock s_bytesGate = new();
+	static readonly Dictionary<string, (long At, long Bytes)> s_bytes = new(StringComparer.Ordinal);
+
+	// The bytes the programs of this name have read and written. Wine answers zero for every program; Linux keeps count of each of its
+	// own processes. No number leads from one of Wine's to that, so it is told by its name, of which Linux keeps the first 15 bytes.
+	// Good for a second: a tool's whole tree is asked for one by one
+	public static long BytesOf(string a_image)
+	{
+		var name = System.Text.Encoding.UTF8.GetBytes(a_image) is var bytes && bytes.Length > 15 ? System.Text.Encoding.UTF8.GetString(bytes, 0, 15) : a_image;
+		lock (s_bytesGate) {
+			if (s_bytes.TryGetValue(name, out var had) && Environment.TickCount64 - had.At < 1000) {
+				return had.Bytes;
+			}
+			var sum = 0L;
+			try {
+				foreach (var p in Directory.EnumerateDirectories(@"Z:\proc").Where(d => int.TryParse(System.IO.Path.GetFileName(d), out _))) {
+					try {
+						if (File.ReadAllText(p + @"\comm").TrimEnd() == name) {
+							sum += File.ReadAllLines(p + @"\io").Where(l => l.StartsWith("rchar: ", StringComparison.Ordinal) || l.StartsWith("wchar: ", StringComparison.Ordinal))
+								.Sum(l => long.TryParse(l[7..], out var n) ? n : 0);
+						}
+					} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+						// (it ended meanwhile, or is another user's)
+					}
+				}
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			}
+			s_bytes[name] = (Environment.TickCount64, sum);
+			return sum;
+		}
+	}
+
 	[UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
 	delegate nint UnixFileName(string a_path);
 

@@ -242,7 +242,7 @@ public sealed class DiskForecast
 			} else if (d.Needs > 0 && free < d.Needs + d.Needs / 4) {
 				yield return new Steps.Issue("", false, $"{d.Shown} will be nearly full during this run: it needs about {Size(d.Needs)} of the {Size(free)} that is free");
 			} else if (d.Unknown.Count > 0 && free - d.Needs < LittleRoom) {
-				yield return new Steps.Issue("", false, $"{Size(free - d.Needs)} is left on {d.Shown} for {string.Join(", ", d.Unknown)}, never built here, so how much room {(d.Unknown.Count == 1 ? "it takes" : "they take")} is not known - LOD can take many gigabytes");
+				yield return new Steps.Issue("", false, $"{Size(free - d.Needs)} is left on {d.Shown} for what was never built here, so how much room that takes is not known ({string.Join(", ", d.Unknown)}) - LOD can take many gigabytes");
 			}
 		}
 		foreach (var n in NotMeasured) {

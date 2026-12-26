@@ -64,7 +64,7 @@ public static class Verdicts
 		string Say(string a_form, params object[] a_values) => a_say(System.Runtime.CompilerServices.FormattableStringFactory.Create(a_form, a_values));
 		foreach (var tail in Tails) {
 			if (TextForm.Of(a_verdict, [tail]) is { } t && Said(a_say, a_span, t.Values[0]) is { } head) {
-				return Say(tail, head, t.Values[1]);
+				return Say(tail, head, tail == Damaged ? Reasons.In(a_say, t.Values[1]) : t.Values[1]);
 			}
 		}
 		// (what a finished run says of its last save stands behind it, as it was found)
@@ -77,7 +77,7 @@ public static class Verdicts
 			Early when f.Values[0] == StopPressed => Say(Early, Say(StopPressed)),
 			// (what stands behind these can be one of the program's own reasons: said in the same language)
 			Early or AtStartWhy or SetupUnread or NotPutBack or NothingUndone or UndoLeft or UndoLeftHalf => Say(f.Form, Reasons.In(a_say, f.Values[0])),
-			_ => Say(f.Form, [.. f.Values]),
+			_ => Say(f.Form, [.. f.Values.Select(v => Reasons.In(a_say, v))]),
 		};
 	}
 

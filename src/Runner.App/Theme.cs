@@ -618,7 +618,7 @@ public static class Theme
 					if (d is >= 6 and <= 72) {
 						res["Size" + name] = d;
 					} else {
-						a_problems.Add($"sizes.{name}: {d} is outside 6 - 72");
+						a_problems.Add($"sizes.{name}: {d} is outside the range 6 - 72");
 					}
 				}
 			}
@@ -633,7 +633,7 @@ public static class Theme
 				} else if (name == "ProgressBarHeight" && d is >= 2 and <= 30) {
 					res["ProgressBarHeight"] = d;
 				} else if (CornerKeys.ContainsKey(name) || name == "ProgressBarHeight") {
-					a_problems.Add($"shape.{name}: {d} is out of range");
+					a_problems.Add($"shape.{name}: {d} is outside the range it can have");
 				}
 			}
 			// (a theme that names no roundness for the steps: never rounder than its cards)

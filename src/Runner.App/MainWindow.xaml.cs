@@ -64,6 +64,10 @@ public partial class MainWindow : Window
 		};
 		// the header drops the words "Setup" and "Profile" where the window is narrow
 		SizeChanged += (_, e) => _vm.Roomy = e.NewSize.Width >= 1100;
+		// (by the whole stage's width, which no scroll bar changes; the card's own size changes with the text's)
+		SizeChangedEventHandler tight = (_, _) => _vm.Tight = RightColumn.ActualWidth < 26 * (double)FindResource("SizeBody");
+		RightColumn.SizeChanged += tight;
+		NowCard.SizeChanged += tight;
 		// The stage's tabs: the plan while nothing runs, the log from the moment a run starts; what the check finds is in the plan
 		foreach (var tab in new[] { TabLog, TabPlan, TabLast }) {
 			tab.Checked += (_, _) => ShowTab();

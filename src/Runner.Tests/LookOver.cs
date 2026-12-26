@@ -18,6 +18,7 @@ namespace ToolRunner.Tests;
 //   beyond    a text or a control that reaches past what it stands in, sideways, where nothing scrolls to it
 //   over      two texts drawn over each other
 //   box       a letter its font has no drawing for: an empty box, or nothing at all
+//   parted    a word longer than its line, which WPF breaks wherever the line ends
 //   thin      a text a few letters wide and many lines high, which takes the room of everything beside it
 //   unreached a control the Tab key never comes to, from the window's first one round to it again
 //   small     a control to click that is smaller than 24 x 24 (WCAG 2.2, target size)
@@ -57,6 +58,9 @@ public static partial class Program
 					var said = words.Length > 60 ? words[..60] + "..." : words;
 					if (t.IsEnabled && Contrast(t) is var (ratio, fore, behind) && ratio < (Resting(t) || t.FontSize >= 24 || (t.FontSize >= 18.6 && t.FontWeight.ToOpenTypeWeight() >= 700) ? 3 : 4.5) - 0.05) {
 						Say($"faint    {ratio.ToString("0.0", CultureInfo.InvariantCulture)} to 1 ({fore} on {behind})  \"{said}\"  {Spot(t)}", name);
+					}
+					if (t.TextWrapping != TextWrapping.NoWrap && LongWord(t, words) is { } word) {
+						Say($"parted   \"{word}\" in {t.ActualWidth:0}  \"{said}\"  {Spot(t)}", name);
 					}
 					// (words left so little room that they stand a few letters a line)
 					if (t.TextWrapping != TextWrapping.NoWrap && words.Length > 20 && t.ActualWidth < 5 * t.FontSize && t.ActualHeight > 6 * t.FontSize) {
@@ -166,6 +170,23 @@ public static partial class Program
 		}
 		In(VisualTreeHelper.GetDrawing(a_t));
 		return string.Join(", ", fonts);
+	}
+
+	// the first word that is longer than its line (Chinese and Japanese part between any two signs; a path parts at its strokes)
+	static string? LongWord(TextBlock a_t, string a_words)
+	{
+		static bool OfAWord(char a_c) => a_c is (char)39 or (char)0x2019 or (char)0x2060 || char.IsLetter(a_c) && a_c is < (char)0x2000 or >= (char)0xAC00 and < (char)0xD7B0;
+		var from = 0;
+		for (var i = 0; i <= a_words.Length; ++i) {
+			if (i < a_words.Length && OfAWord(a_words[i])) {
+				continue;
+			}
+			if (i - from >= 5 && Wide(a_t, a_words[from..i]) > a_t.ActualWidth - a_t.Padding.Left - a_t.Padding.Right + 0.5) {
+				return a_words[from..i];
+			}
+			from = i + 1;
+		}
+		return null;
 	}
 
 	// how far something reaches past the nearest part that holds it, sideways (null: it does not)

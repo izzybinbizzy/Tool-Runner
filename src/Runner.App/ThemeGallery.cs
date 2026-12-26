@@ -108,7 +108,7 @@ public static class ThemeGallery
 			if (problems == null) {
 				return;
 			}
-			note.Text = problems.Count == 0 ? WindowWords.F($"\"{Theme.Current}\" is in use.") : WindowWords.Format("In use, with these values left as the default: {0}", string.Join("; ", problems.Take(6)));
+			note.Text = problems.Count == 0 ? WindowWords.F($"\"{Theme.Current}\" is in use.") : WindowWords.Format("In use, with these values left as the default: {0}", string.Join("; ", problems.Select(WindowWords.Reason).Take(6)));
 			MarkCurrent();
 			A11y.Say(a_w, note.Text);
 		}

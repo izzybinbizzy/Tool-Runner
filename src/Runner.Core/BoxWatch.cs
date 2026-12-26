@@ -360,7 +360,10 @@ public static class RunWindows
 							Uia.Press(buttons[at]);
 						}
 					});
-				_read[h] = (DateTime.UtcNow, open);
+				// (one that is still being drawn has no button yet: it is read again at the next look)
+				if (names.Count > 0) {
+					_read[h] = (DateTime.UtcNow, open);
+				}
 				found.Add(open);
 			}
 			return found;
