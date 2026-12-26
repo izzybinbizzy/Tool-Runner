@@ -620,18 +620,23 @@ public sealed partial class MainViewModel : Observable
 		// A Setups folder that cannot be made or listed (its disk gone, no permission) shows as no setups, with why: the window
 		// still opens and says it - at the first start this runs before there is a window to say anything
 		string[] files;
+		string? why = null;
 		try {
 			Directory.CreateDirectory(AppPaths.Setups);
 			files = Directory.GetFiles(AppPaths.Setups, "*.json");
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			files = [];
-			Say(WindowWords.Format("The setups could not be listed: {0}", WindowWords.Reason(e.Message)), "bad");
+			why = WindowWords.Format("The setups could not be listed: {0}", WindowWords.Reason(e.Message));
 		}
 		Setups.Clear();
 		foreach (var f in files.Where(f => !ToolRunner.Setup.IsStore(f)).Order(StringComparer.OrdinalIgnoreCase)) {
 			Setups.Add(new SetupItem(Path.GetFileNameWithoutExtension(f), f));
 		}
 		SelectedSetup = Setups.FirstOrDefault(s => string.Equals(s.File, keep, StringComparison.OrdinalIgnoreCase)) ?? Setups.FirstOrDefault();
+		// (last: a setup that is no longer the one picked takes what was said with it)
+		if (why != null) {
+			Say(why, "bad");
+		}
 	}
 
 
@@ -956,7 +961,19 @@ public sealed partial class MainViewModel : Observable
 	// The run records are read off the window's thread: on a slow runs folder that read would hold up the click. Whatever comes
 	// after the wait is judged then (a save begun meanwhile included); the caller checks that its setup and row are still the ones
 	// shown (a_not: what is then said not to have happened, "Not changed" in the window's language)
-	async Task<string?> NotNow(string a_not) => await RunUsesSetup() ? InUseText(a_not) : NotYetSaved(a_not);
+	async Task<string?> NotNow(string a_not) => await InUseNow(a_not) ?? NotYetSaved(a_not);
+
+	// why the setup shown is not changed while a run may be using it: one does, or the run records could not be read (null: none does)
+	public async Task<string?> InUseNow(string a_not)
+	{
+		try {
+			return await RunUsesSetup() ? InUseText(a_not) : null;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return RecordsUnread(a_not, e);
+		}
+	}
+
+	static string RecordsUnread(string a_not, Exception a_e) => $"{a_not}: {WindowWords.Reason(Reasons.Of(Reasons.RecordsUnread, a_e.Message))}";
 
 	public static string InUseText(string a_not) => WindowWords.Format("{0}: a run is using this setup right now.", a_not);
 
@@ -1480,21 +1497,25 @@ public sealed partial class MainViewModel : Observable
 		a_running ? (a_waiting ? System.Windows.Shell.TaskbarItemProgressState.Paused : System.Windows.Shell.TaskbarItemProgressState.Normal) :
 		a_needsLook ? System.Windows.Shell.TaskbarItemProgressState.Error : System.Windows.Shell.TaskbarItemProgressState.None;
 	DateTime _remindedAt;
-	(string File, double Minutes)? _reminder;
+	(string Run, Setup? Setup)? _runsSetup;
 
-	// the waiting run's own setup says how often (read once per setup file, not the setup picked in the window)
-	double ReminderMinutes(Journal a_run)
+	// the setup a run goes by, never the one picked in the window meanwhile (read once per run: it is not changed while one uses it)
+	Setup? SetupOf(Journal a_run)
 	{
-		if (_reminder is not { } r || !string.Equals(r.File, a_run.SetupFile, StringComparison.OrdinalIgnoreCase)) {
-			double min = 0;
+		if (_runsSetup is not { } r || !string.Equals(r.Run, a_run.Folder, StringComparison.OrdinalIgnoreCase)) {
+			Setup? its = null;
 			try {
-				min = Setup.Num(Setup.Load(a_run.SetupFile).Root, "guidedReminderMin") ?? 0;
+				its = Setup.Load(a_run.SetupFile);
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException) {
 			}
-			_reminder = r = (a_run.SetupFile, min);
+			_runsSetup = r = (a_run.Folder, its);
 		}
-		return r.Minutes;
+		return r.Setup;
 	}
+
+	// how often it reminds, and how it alerts
+	double ReminderMinutes(Journal a_run) => SetupOf(a_run) is { } its ? Setup.Num(its.Root, "guidedReminderMin") ?? 0 : 0;
+	public Setup? AlertSetup => (_run is { } r ? SetupOf(r) : null) ?? Setup;
 
 	// a reminder is due once every a_everyMin minutes (0 or less = never)
 	// (compared as minutes: a number of a setup file past every span of time is never due, and never an error)
@@ -1641,10 +1662,17 @@ public sealed partial class MainViewModel : Observable
 
 	// what stops any start. A change to a setup that is still on its way into its file stops one
 	// too: the run reads the file, and started in that moment it would run with the steps as they stood before the change
-	string? CannotStartAny() =>
-		Engine.Active() != null ? WindowWords.Word("A run is going already.") :
-		Engine.Interrupted() != null ? WindowWords.Word("The last run did not finish - put the profile back first (the button at the top).") :
-		NotYetSaved(WindowWords.Word("Not started"));
+	string? CannotStartAny()
+	{
+		try {
+			return Engine.Active() != null ? WindowWords.Word("A run is going already.") :
+				Engine.Interrupted() != null ? WindowWords.Word("The last run did not finish - put the profile back first (the button at the top).") :
+				NotYetSaved(WindowWords.Word("Not started"));
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			// (left to itself it ended the press of START with nothing said)
+			return RecordsUnread(WindowWords.Word("Not started"), e);
+		}
+	}
 
 	string? NotYetSaved(string a_not) =>
 		MovingData ? WindowWords.Format("{0}: the program's data is being moved - try again when that is done.", a_not) :
@@ -1816,6 +1844,8 @@ public sealed partial class MainViewModel : Observable
 
 	void StartNow(string a_file, string? a_only, string? a_from, string? a_until)
 	{
+		// (an answer to the start before this one, pressed again within seconds, is not this one's)
+		Files.TryDelete(Engine.RefusalFile);
 		var (ok, text) = Engine.StartRun(a_file, a_only, a_from, a_until);
 		if (!ok) {
 			Say(WindowWords.Format("Not started: {0}", text), "bad");
@@ -1963,7 +1993,13 @@ public sealed partial class MainViewModel : Observable
 
 	async Task Restore()
 	{
-		var j = Engine.Interrupted();
+		Journal? j;
+		try {
+			j = Engine.Interrupted();
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			Say(RecordsUnread(WindowWords.Word("Not changed"), e), "bad");
+			return;
+		}
 		if (j == null || Restoring) {
 			return;
 		}
@@ -2109,6 +2145,8 @@ public sealed partial class MainViewModel : Observable
 		// (a step that is off uses nothing: its "uses its old output" line goes with the tick and comes back with it)
 		MarkLeftOut();
 		Estimate();
+		// the last check's findings were for the other set of steps
+		Issues.Clear();
 	}
 
 	// the order the setup would have with a step at another place (a_to: its place in the list afterwards); the warnings it would break
@@ -2198,6 +2236,8 @@ public sealed partial class MainViewModel : Observable
 		Steps.Move(i, j);
 		Renumber();
 		SelectedStep = a_row;
+		// (nor do the last check's findings about the order stand)
+		Issues.Clear();
 		// (the plan names the steps in their order)
 		_ = LoadPlan();
 	}

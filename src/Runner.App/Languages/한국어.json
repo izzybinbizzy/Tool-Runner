@@ -390,6 +390,7 @@
   "It is open: the run closes it, and opens it again for each tool.": "열려 있습니다: 실행이 닫은 뒤 도구마다 다시 엽니다.",
   "It is ready: {0}": "준비되었습니다: {0}",
   "It is switched off in Mod Organizer now: the run switches it on.": "지금은 Mod Organizer에서 꺼져 있습니다: 실행이 켭니다.",
+  "It is written in crash.txt in the data folder. A run that is going is not affected.": "내용은 데이터 폴더의 crash.txt에 적혀 있습니다. 진행 중인 실행에는 영향이 없습니다.",
   "It reads the program's arguments as options for itself, and gives up over \"{0}\"": "프로그램의 인수를 자기 옵션으로 읽고 \"{0}\"에서 포기합니다",
   "It shows no question": "질문은 표시되지 않습니다",
   "It starts:  {0}": "시작하는 것:  {0}",

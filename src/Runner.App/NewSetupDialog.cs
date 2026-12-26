@@ -363,7 +363,8 @@ public static class NewSetupDialog
 				note.Foreground = Brushes2.Get("Bad");
 				return;
 			}
-			if (File.Exists(file) && !Ask.Show(w, "Replace that setup?", WindowWords.F($"A setup called {name.Text.Trim()} exists. Replace it?"), "Replace", "Keep it")) {
+			var replacing = File.Exists(file);
+			if (replacing && !Ask.Show(w, "Replace that setup?", WindowWords.F($"A setup called {name.Text.Trim()} exists. Replace it?"), "Replace", "Keep it")) {
 				return;
 			}
 			// (each tool's output mod is named by this pattern: without {output} every tool is given one and the same mod, and each
@@ -385,7 +386,6 @@ public static class NewSetupDialog
 				var s = await Task.Run(() => SetupMaker.Make(exeText, inst, p, setupName, AppPaths.Data, pat));
 				// the setup it replaces goes to the setups' earlier copies first, as with every save
 				var text = s.Text();
-				var replacing = File.Exists(file);
 				if (await Task.Run(() => {
 					// The data's write lock, which every save of a setup holds (here and in another copy of the program): a setup of
 					// this name made meanwhile is seen, and never replaced without the question above. A setup that is replaced is

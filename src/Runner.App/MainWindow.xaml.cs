@@ -496,7 +496,7 @@ public partial class MainWindow : Window
 	// ---------------------------------------------------------------- alerts (notification + sound on, flash off by default)
 	void Notify(string a_title, string a_text)
 	{
-		var s = _vm.Setup;
+		var s = _vm.AlertSetup;
 		var toast = s?.AlertNotification ?? true;
 		var sound = s?.AlertSound ?? true;
 		// Windows keeps 63 characters of a notification's title: the program's name goes only where the title still fits
@@ -1335,7 +1335,7 @@ public partial class MainWindow : Window
 				try {
 					text = await Task.Run(() => MainViewModel.LogFile(r.Folder, detailed) is var p && File.Exists(p) ? Tail(p, 150_000, cut) : noLog);
 				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-					text = e.Message;
+					text = WindowWords.Reason(e.Message);
 				}
 				if (ReferenceEquals(list.SelectedItem, r)) {
 					log.Text = text;

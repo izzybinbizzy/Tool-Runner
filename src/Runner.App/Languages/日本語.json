@@ -390,6 +390,7 @@
   "It is open: the run closes it, and opens it again for each tool.": "開いています: 実行時に閉じ、ツールごとに開き直します。",
   "It is ready: {0}": "準備できました: {0}",
   "It is switched off in Mod Organizer now: the run switches it on.": "今は Mod Organizer で無効です: 実行時に有効になります。",
+  "It is written in crash.txt in the data folder. A run that is going is not affected.": "内容はデータ フォルダーの crash.txt に書かれています。進行中の実行には影響しません。",
   "It reads the program's arguments as options for itself, and gives up over \"{0}\"": "プログラムの引数を自分のオプションとして読み、「{0}」で止まります",
   "It shows no question": "質問は出ていません",
   "It starts:  {0}": "起動するもの:  {0}",

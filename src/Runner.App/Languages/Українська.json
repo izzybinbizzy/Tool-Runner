@@ -390,6 +390,7 @@
   "It is open: the run closes it, and opens it again for each tool.": "Він відкритий: запуск закриє його й відкриватиме знову для кожного інструмента.",
   "It is ready: {0}": "Готово: {0}",
   "It is switched off in Mod Organizer now: the run switches it on.": "Зараз його вимкнено в Mod Organizer: запуск його ввімкне.",
+  "It is written in crash.txt in the data folder. A run that is going is not affected.": "Це записано в crash.txt у теці даних. На запуск, що триває, це не впливає.",
   "It reads the program's arguments as options for itself, and gives up over \"{0}\"": "Вона читає аргументи програми як власні параметри й здається на «{0}»",
   "It shows no question": "Воно не показує запитання",
   "It starts:  {0}": "Воно запускає:  {0}",

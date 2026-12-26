@@ -390,6 +390,7 @@
   "It is open: the run closes it, and opens it again for each tool.": "它已打开：运行会将其关闭，并为每个工具重新打开。",
   "It is ready: {0}": "已准备好：{0}",
   "It is switched off in Mod Organizer now: the run switches it on.": "它目前在 Mod Organizer 中处于停用状态：运行会将其启用。",
+  "It is written in crash.txt in the data folder. A run that is going is not affected.": "内容已写入数据文件夹中的 crash.txt。正在进行的运行不受影响。",
   "It reads the program's arguments as options for itself, and gives up over \"{0}\"": "它把程序的参数当作自己的选项读取，并在“{0}”处放弃",
   "It shows no question": "它没有显示问题",
   "It starts:  {0}": "它启动：  {0}",

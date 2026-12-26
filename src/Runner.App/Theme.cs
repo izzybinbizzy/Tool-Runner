@@ -485,6 +485,19 @@ public static class Theme
 		return mine == s_asked ? Apply(a_name, read, true) : null;
 	}
 
+	// A theme file changed while its look is in use: read again and applied, with what did not read. Null: the look in use is no file's,
+	// or a pick took this one's place. The choice kept for the next start stays, also when the file does not read this moment
+	public static async Task<List<string>?> AgainAsync()
+	{
+		var name = Current;
+		if (name == Default || BuiltIns.Contains(name)) {
+			return null;
+		}
+		var mine = ++s_asked;
+		var read = await Task.Run(() => ReadTheme(name));
+		return mine == s_asked ? Apply(name, read, false) : null;
+	}
+
 	// every look applied, by any route (a pick, Windows' high contrast followed)
 	static int s_applied;
 

@@ -390,6 +390,7 @@
   "It is open: the run closes it, and opens it again for each tool.": "Il est ouvert : le traitement le ferme et le rouvre pour chaque outil.",
   "It is ready: {0}": "C'est prêt : {0}",
   "It is switched off in Mod Organizer now: the run switches it on.": "Elle est désactivée dans Mod Organizer pour l'instant : le traitement l'active.",
+  "It is written in crash.txt in the data folder. A run that is going is not affected.": "C'est noté dans crash.txt, dans le dossier des données. Un traitement en cours n'est pas touché.",
   "It reads the program's arguments as options for itself, and gives up over \"{0}\"": "Elle lit les arguments du programme comme ses propres options et abandonne sur « {0} »",
   "It shows no question": "Il n'affiche aucune question",
   "It starts:  {0}": "Il lance :  {0}",

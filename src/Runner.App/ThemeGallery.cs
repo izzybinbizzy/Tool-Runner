@@ -97,6 +97,12 @@ public static class ThemeGallery
 				kind.Visibility = current ? Visibility.Collapsed : Visibility.Visible;
 			}
 		}
+		void Applied(List<string> a_problems)
+		{
+			note.Text = a_problems.Count == 0 ? WindowWords.F($"\"{Theme.Current}\" is in use.") : WindowWords.Format("In use, with these values left as the default: {0}", string.Join("; ", a_problems.Select(WindowWords.Reason).Take(6)));
+			MarkCurrent();
+			A11y.Say(a_w, note.Text);
+		}
 		async void Use(string a_name)
 		{
 			if (a_name == Theme.Current) {
@@ -108,9 +114,7 @@ public static class ThemeGallery
 			if (problems == null) {
 				return;
 			}
-			note.Text = problems.Count == 0 ? WindowWords.F($"\"{Theme.Current}\" is in use.") : WindowWords.Format("In use, with these values left as the default: {0}", string.Join("; ", problems.Select(WindowWords.Reason).Take(6)));
-			MarkCurrent();
-			A11y.Say(a_w, note.Text);
+			Applied(problems);
 		}
 		Button Card(Theme.Look a_l)
 		{
@@ -223,7 +227,13 @@ public static class ThemeGallery
 			}
 		};
 		var again = new Button { Content = "Look again", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 8, 8), ToolTip = "Reads the Themes folder again (a theme just added or changed)" };
-		again.Click += (_, _) => Fill2();
+		again.Click += async (_, _) => {
+			// (the look in use too: its cards alone would show the change, and its card is no pick)
+			if (await Theme.AgainAsync() is { } problems) {
+				Applied(problems);
+			}
+			Fill2();
+		};
 		var buttons = new WrapPanel { Margin = new Thickness(0, 14, 0, 0) };
 		buttons.Children.Add(copy);
 		buttons.Children.Add(open);

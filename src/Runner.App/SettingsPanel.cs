@@ -704,8 +704,8 @@ public static class SettingsPanel
 								return;
 							}
 							// the box can stay open while a run starts: a run's plan is what its preview showed
-							if (await a_vm.RunUsesSetup()) {
-								a_vm.Say(MainViewModel.InUseText(WindowWords.Word("Not added")), "warn");
+							if (await a_vm.InUseNow(WindowWords.Word("Not added")) is { } used) {
+								a_vm.Say(used, "warn");
 								return;
 							}
 							// (the setup shown may be another one by now: this add-on is this setup's; and a field typed meanwhile, or
@@ -1140,9 +1140,9 @@ public static class SettingsPanel
 				return;
 			}
 			pressed = true;
-			bool inUse;
+			string? inUse;
 			try {
-				inUse = await a_vm.RunUsesSetup();
+				inUse = await a_vm.InUseNow(WindowWords.Word("Not saved"));
 			} finally {
 				pressed = false;
 			}
@@ -1151,8 +1151,9 @@ public static class SettingsPanel
 			if (drawing != s_drawing) {
 				return;
 			}
-			if (inUse) {
-				errors.Text = WindowWords.Word("Not saved: a run is using this setup right now - save when it is done (what was typed stays here).");
+			if (inUse != null) {
+				errors.Text = inUse == MainViewModel.InUseText(WindowWords.Word("Not saved"))
+					? WindowWords.Word("Not saved: a run is using this setup right now - save when it is done (what was typed stays here).") : inUse;
 				return;
 			}
 			// (another setup picked while the runs were read)

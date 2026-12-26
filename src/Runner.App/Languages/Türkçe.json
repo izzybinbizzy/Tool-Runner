@@ -390,6 +390,7 @@
   "It is open: the run closes it, and opens it again for each tool.": "Açık: çalıştırma onu kapatır ve her araç için yeniden açar.",
   "It is ready: {0}": "Hazır: {0}",
   "It is switched off in Mod Organizer now: the run switches it on.": "Şu anda Mod Organizer'da kapalı: çalıştırma onu açar.",
+  "It is written in crash.txt in the data folder. A run that is going is not affected.": "Veri klasöründeki crash.txt dosyasına yazıldı. Süren bir çalıştırma bundan etkilenmez.",
   "It reads the program's arguments as options for itself, and gives up over \"{0}\"": "Programın argümanlarını kendi seçenekleri gibi okuyor ve \"{0}\" yüzünden vazgeçiyor",
   "It shows no question": "Bir soru göstermiyor",
   "It starts:  {0}": "Başlattığı:  {0}",
