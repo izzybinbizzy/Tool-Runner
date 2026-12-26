@@ -1149,6 +1149,19 @@ public static partial class Program
 		var home = Walker.Home();
 		var model = Walker.Model();
 		var profiles = Walker.On(() => (ComboBox)Application.Current.MainWindow!.FindName("ProfileBox"));
+		// (its setup is brought in by another half of the walk: without that one it is made here)
+		if (!Directory.GetFiles(a_w.Setups, "*.json").Any(x => Setup.Load(x).Profile == "Other")) {
+			Walker.On(() => profiles.SelectedItem = "Other");
+			a_w.Press(Walker.Box("No setup for this profile yet"), "Make a setup");
+			var make = Walker.Box("New setup");
+			a_w.Is(Walker.Until(() => Walker.On(() => Walker.Find<TextBox>(make, "Setup name").Text) == "Other", 10), "the box has the profile's name");
+			a_w.Press(make, "Make the setup");
+			a_w.Is(Walker.Gone(make) && Walker.Until(() => Walker.Model().Setup?.Name == "Other", 10), "a setup for it is made: " + Walker.Message());
+			Thread.Sleep(500);
+			Walker.On(() => profiles.SelectedItem = "Test");
+			_ = Walker.Until(() => Walker.Model().Setup?.Profile == "Test", 10);
+			Thread.Sleep(500);
+		}
 		// a profile that has a setup shows it, one that has none is offered one
 		Walker.On(() => profiles.SelectedItem = "Other");
 		a_w.Is(Walker.Until(() => Walker.Model().Setup?.Profile == "Other", 10), "the setup of the profile picked: " + Walker.Model().Setup?.Name);
@@ -1166,7 +1179,7 @@ public static partial class Program
 		var file = Walker.Model().Setup!.File;
 		var tick = Walker.All<CheckBox>(home).First(c => Walker.On(() => c.DataContext is ToolRunner.App.StepRow { Key: "texgen" }));
 		a_w.Press(tick);
-		_ = Walker.Until(() => File.ReadAllText(file).Contains("\"on\": false", StringComparison.Ordinal), 5);
+		a_w.Is(Walker.Until(() => Setup.Load(file).Steps.Any(s => s.Key == "texgen" && !s.On), 15), "TexGen's tick is saved: " + Walker.Message());
 		var good = Json(File.ReadAllText(file));
 		_ = WalkSetup(a_w);
 		File.WriteAllText(file, "{ \"steps\": [ { ");
