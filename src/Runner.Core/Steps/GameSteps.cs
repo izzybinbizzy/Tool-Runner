@@ -473,7 +473,7 @@ public sealed class GrassStep : IStep
 					}
 					if (File.Exists(flag)) {
 						if (!stuck && launches == 1 && sw.Elapsed < TimeSpan.FromMinutes(a_s.Int("first_start_min", 5))) {
-							throw new StepFailedException($"the first start crashed after {sw.Elapsed.TotalMinutes:0.0} minutes - a broken setup, not a normal grass-cache crash" +
+							throw new StepFailedException($"the first start crashed after {sw.Elapsed.TotalMinutes:0.0} minutes - the game or one of its mods is broken, this is not a normal grass-cache crash" +
 								InGame.CrashNote(InGame.LogFolders(a_ctx.Setup, a_ctx.Mo2), a_ctx.Mo2.OverwriteDir, a_ctx.GameLaunched ?? a_ctx.Journal.Started));
 						}
 						idle = Files.CountFiles(ow) <= have ? idle + 1 : 0;
