@@ -268,7 +268,7 @@
                 <ColumnDefinition Width="*"/>
               </Grid.ColumnDefinitions>
               <!-- the whole run's share done, the time left inside it -->
-              <Grid Width="122" Height="122" Margin="0,0,22,0" VerticalAlignment="Center">
+              <Grid Width="122" Height="122" Margin="0,0,22,0" VerticalAlignment="Center" Visibility="{Binding Tight, Converter={StaticResource HideWhen}}">
                 <local:Ring Value="{Binding RingValue}" Track="{DynamicResource HoverFill}" Fill="{Binding RingKind, Converter={StaticResource RingBrush}}" Thickness="11"
                             AutomationProperties.Name="Run progress"/>
                 <!-- each line made smaller by itself: a long time never takes the word under it below reading size -->
@@ -342,9 +342,21 @@
                         <ColumnDefinition Width="Auto" MinWidth="104" SharedSizeGroup="SummaryLabel"/>
                         <ColumnDefinition Width="*"/>
                       </Grid.ColumnDefinitions>
-                      <TextBlock Text="{Binding Label}" Style="{StaticResource MutedText}" FontSize="{DynamicResource SizeBody}" Margin="0,0,12,0"/>
-                      <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap"/>
+                      <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                      </Grid.RowDefinitions>
+                      <TextBlock x:Name="SaidOf" Text="{Binding Label}" Style="{StaticResource MutedText}" FontSize="{DynamicResource SizeBody}" Margin="0,0,12,0"/>
+                      <TextBlock x:Name="Said" Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap"/>
                     </Grid>
+                    <DataTemplate.Triggers>
+                      <DataTrigger Binding="{Binding DataContext.Tight, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                        <Setter TargetName="SaidOf" Property="Grid.ColumnSpan" Value="2"/>
+                        <Setter TargetName="Said" Property="Grid.Row" Value="1"/>
+                        <Setter TargetName="Said" Property="Grid.Column" Value="0"/>
+                        <Setter TargetName="Said" Property="Grid.ColumnSpan" Value="2"/>
+                      </DataTrigger>
+                    </DataTemplate.Triggers>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>

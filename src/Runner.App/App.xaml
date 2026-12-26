@@ -1,6 +1,7 @@
 ﻿<Application x:Class="ToolRunner.App.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:ToolRunner.App"
              ThemeMode="Light"
              xmlns:sys="clr-namespace:System;assembly=mscorlib"
              ShutdownMode="OnMainWindowClose">
@@ -269,16 +270,18 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
-              <Border x:Name="b" MinWidth="64" MaxWidth="104" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="2" CornerRadius="{DynamicResource StepCorner}" Padding="4,7,4,6">
+              <Border x:Name="b" MinWidth="64" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="2" CornerRadius="{DynamicResource StepCorner}" Padding="4,7,4,6">
                 <StackPanel>
                   <Path Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Width="24" Height="24" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.7"
                         StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center"/>
-                  <ContentPresenter Margin="0,3,0,0" HorizontalAlignment="Center" RecognizesAccessKey="True">
-                    <ContentPresenter.Resources>
-                      <Style TargetType="AccessText"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="TextAlignment" Value="Center"/></Style>
-                      <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="TextAlignment" Value="Center"/></Style>
-                    </ContentPresenter.Resources>
-                  </ContentPresenter>
+                  <local:WholeWords Most="92" Margin="0,3,0,0" HorizontalAlignment="Center">
+                    <ContentPresenter RecognizesAccessKey="True">
+                      <ContentPresenter.Resources>
+                        <Style TargetType="AccessText"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="TextAlignment" Value="Center"/></Style>
+                        <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="TextAlignment" Value="Center"/></Style>
+                      </ContentPresenter.Resources>
+                    </ContentPresenter>
+                  </local:WholeWords>
                 </StackPanel>
               </Border>
               <ControlTemplate.Triggers>

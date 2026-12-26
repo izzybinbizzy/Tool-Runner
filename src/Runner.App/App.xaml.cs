@@ -455,6 +455,7 @@ public partial class App : Application
 		}
 		foreach (var (name, show) in new (string, Action)[] {
 			("a setup, never run", () => { }),
+			("a plan with all it can say", () => vm.DemoFullPlan()),
 			("a setup with no step on", () => {
 				foreach (var s in vm.Steps) {
 					s.On = false;

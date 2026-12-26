@@ -358,7 +358,7 @@ public sealed partial class MainViewModel : Observable
 			return;
 		}
 		if (App.Headless) {
-			Plan = Steps.Count > 0 ? DemoPlan : [];
+			Plan = DemoPlan();
 			return;
 		}
 		// a run goes by the plan it started with
@@ -376,7 +376,7 @@ public sealed partial class MainViewModel : Observable
 		// with no step that runs (every one off or hidden) a start is refused before anything, its commands included: the plan
 		// says only that
 		if (asItIs.EnabledSteps.Count == 0) {
-			Plan = [new(WindowWords.Word("PLAN"), NothingRuns(), "warn")];
+			Plan = NoPlan();
 			return;
 		}
 		try {
@@ -421,11 +421,34 @@ public sealed partial class MainViewModel : Observable
 		return cards;
 	}
 
-	// the off-screen pictures' plan
-	static List<PlanCard> DemoPlan => [
-		new(WindowWords.Word("SWITCHED OFF FOR THE RUN"), WindowWords.F($"{11} mod(s). A remade output is back on as soon as its tool is done, the rest when the run ends.")),
-		new(WindowWords.Word("STARTS THE GAME"), "Shader caches, Clean save, Final save"),
-		new(WindowWords.Word("DISK"), Kept(WindowWords.F($"About {"41.0 GB"} needed on {"D:"}, {"212.0 GB"} free.")))];
+	List<PlanCard> NoPlan() => [new(WindowWords.Word("PLAN"), NothingRuns(), "warn")];
+
+	// the off-screen pictures' plan, of the listed steps as a run's is. a_full: with all that a plan can say
+	List<PlanCard> DemoPlan(bool a_full = false)
+	{
+		if (Steps.Count == 0) {
+			return [];
+		}
+		var on = Steps.Where(s => s.On && !s.Hidden && !s.LeftOut && !s.UsesOld).Select(s => (s.Name, Game: s.Key is "shaders" or "cleansave" or "playsave")).ToList();
+		if (on.Count == 0) {
+			return NoPlan();
+		}
+		var p = new RunPreview { ClosesMo2 = a_full, Forecast = new() };
+		p.OffForTheRun.AddRange(on.Where(s => !s.Game).Select(s => (s.Name + " Output", "")));
+		p.StartsTheGame.AddRange(on.Where(s => s.Game).Select(s => s.Name));
+		var disk = new DiskForecast.Disk { Key = "D:", Shown = "D:", Free = (a_full ? 12L : 212L) << 30 };
+		disk.Parts.Add(new("", "", 41L << 30, true));
+		p.Forecast.Disks.Add(disk);
+		if (a_full) {
+			p.UsesOld.Add(new("texgen", StepCatalog.Name("texgen"), "TexGen Output", true, true, null, true, null, [], [], null));
+			p.ReplacedForGood.AddRange(["Old terrain LOD", "Old grass LOD"]);
+			p.CommandsBefore.Add(@"""D:\Tools\before the run.cmd""");
+			p.CommandsAfter.Add(@"""D:\Tools\after the run.cmd""");
+		}
+		return PlanOf(p);
+	}
+
+	public void DemoFullPlan() => Plan = DemoPlan(true);
 	// what the taskbar draws: the share done, at least a visible piece while it waits, all of it when it is red
 	public double TaskbarValue { get; set => Set(ref field, value); }
 	public System.Windows.Shell.TaskbarItemProgressState TaskbarState { get; set => Set(ref field, value); }
@@ -471,6 +494,8 @@ public sealed partial class MainViewModel : Observable
 	public bool HasSummary => Summary != null;
 	// the header drops what it can spare in a narrow window (set by the window as it is sized)
 	public bool Roomy { get; set => Set(ref field, value); } = true;
+	// the stage holds few letters a line (a small window, large text): no ring, and what the run did in one column
+	public bool Tight { get; set => Set(ref field, value); }
 	Journal? _summaryOf;
 	// "step 6 of 13" beside the clock while a run goes
 	public string StepOf { get; set { if (Set(ref field, value)) OnPropertyChanged(nameof(RunLine)); } } = "";
@@ -2511,13 +2536,15 @@ public sealed partial class MainViewModel : Observable
 		Mo2Open = false;
 		GameRunning = false;
 		Message = "";
+		Plan = DemoPlan();
 		LogChanged?.Invoke("", true);
 	}
 
-	// the off-screen pictures changed a row's "uses its old output" by hand: the button's words and the estimate follow
+	// the off-screen pictures changed a row's "uses its old output" by hand: the button's words, the estimate and the plan follow
 	public void DemoRefreshOld()
 	{
 		OnPropertyChanged(nameof(UseOldLabel));
+		Plan = DemoPlan();
 		Estimate();
 		ShowReady();
 	}
