@@ -928,6 +928,8 @@ public static partial class Procs
 		} catch (ArgumentException) {
 		} catch (InvalidOperationException) {
 		} catch (Win32Exception) {
+		} catch (AggregateException) {
+			// the process itself is ended first; one of the programs under it would not go
 		}
 	}
 

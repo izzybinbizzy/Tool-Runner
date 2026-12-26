@@ -151,7 +151,7 @@ public static class SetupFiles
 	{
 		Directory.CreateDirectory(a_to);
 		foreach (var f in Directory.GetFiles(a_from)) {
-			File.Copy(f, Path.Combine(a_to, Path.GetFileName(f)), false);
+			Files.Copy(f, Path.Combine(a_to, Path.GetFileName(f)));
 		}
 		foreach (var d in Directory.GetDirectories(a_from)) {
 			CopyTree(d, Path.Combine(a_to, Path.GetFileName(d)));
