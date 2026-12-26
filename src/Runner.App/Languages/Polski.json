@@ -871,7 +871,7 @@
   "The run did not start and gave no reason - nothing was changed. Press Check (F5) to see what is wrong.": "Przebieg się nie uruchomił i nie podał powodu – nic nie zostało zmienione. Naciśnij Sprawdź (F5), aby zobaczyć, co jest nie tak.",
   "The run did not stop in 10 minutes, so the window stays open. Press Stop now again.": "Przebieg nie zatrzymał się w ciągu 10 minut, więc okno pozostaje otwarte. Naciśnij ponownie Zatrzymaj teraz.",
   "The run ended without putting the profile back, so the window stays open: press \"Put the profile back\" at the top.": "Przebieg zakończył się bez przywrócenia profilu, więc okno pozostaje otwarte: naciśnij „Przywróć profil” u góry.",
-  "The run of {0:ddd HH:mm} ({1}) did not finish - the profile may still have outputs switched off.": "Przebieg z {0:ddd HH:mm} ({1}) nie został ukończony – profil może wciąż mieć wyłączone wyniki.",
+  "The run of {0} ({1}) did not finish - the profile may still have outputs switched off.": "Przebieg z {0} ({1}) nie został ukończony – profil może wciąż mieć wyłączone wyniki.",
   "The run still waits": "Przebieg wciąż czeka",
   "The run waits": "Przebieg czeka",
   "The run's log": "Log przebiegu",

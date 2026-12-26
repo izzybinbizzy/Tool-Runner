@@ -257,8 +257,11 @@ public sealed partial class MainViewModel : Observable
 	// the blanks inside "1 h 27 min" and "3.6 GB", in the units of every shipped language: a line never breaks a time or a size in two
 	// (Japanese and Chinese write on without a blank: a letter after their unit is the next word)
 	public static string KeptWhole(string a_text) => Kept(a_text);
-	static string Kept(string a_text) => TimeGap().Replace(a_text, "\u00A0");
-	[System.Text.RegularExpressions.GeneratedRegex(@"(?<=\d) (?=(?:h|min|s|GB|MB|godz\.|sa|dk|sn|ч|мин|с|год|хв)(?![\p{L}\p{Nd}])|時間|分|秒|小时)|(?<=\d (?:h|min|s|GB|MB|godz\.|sa|dk|sn|ч|мин|с|год|хв|時間|分|秒|小时|分钟)) (?=\d)")]
+	static string Kept(string a_text) => UnitGap().Replace(TimeGap().Replace(a_text, "\u00A0"), WindowWords.Joiner.ToString());
+	// (between the two letters of a Japanese or Chinese unit: a line may break after any of theirs)
+	[System.Text.RegularExpressions.GeneratedRegex(@"(?<=\d\u00A0時)(?=間)|(?<=\d\u00A0小)(?=时)|(?<=\d\u00A0分)(?=钟)")]
+	private static partial System.Text.RegularExpressions.Regex UnitGap();
+	[System.Text.RegularExpressions.GeneratedRegex(@"(?<=\d) (?=(?:h|min|s|GB|MB|godz\.|sa|dk|sn|ч|мин|с|год|хв)(?![\p{L}\p{Nd}])|時間|分|秒|小时|分钟)|(?<=\d (?:h|min|s|GB|MB|godz\.|sa|dk|sn|ч|мин|с|год|хв|時間|分|秒|小时|分钟)) (?=\d)")]
 	private static partial System.Text.RegularExpressions.Regex TimeGap();
 	// the engine's own sentence under it: left out after a run that finished (the summary says it all), kept when it names what stopped a run
 	public string VerdictLine => Summary != null && VerdictKind == "good" ? "" : Verdict;
@@ -1248,7 +1251,7 @@ public sealed partial class MainViewModel : Observable
 	}
 
 	public static string CutOff(DateTime a_started, string a_setup) =>
-		WindowWords.F($"The run of {a_started:ddd HH:mm} ({a_setup}) did not finish - the profile may still have outputs switched off.");
+		WindowWords.F($"The run of {Times.Stamp(a_started, true)} ({a_setup}) did not finish - the profile may still have outputs switched off.");
 
 	public void Say(string a_text, string a_kind = "")
 	{

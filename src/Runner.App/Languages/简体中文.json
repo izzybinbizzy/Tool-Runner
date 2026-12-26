@@ -871,7 +871,7 @@
   "The run did not start and gave no reason - nothing was changed. Press Check (F5) to see what is wrong.": "运行未启动，也没有给出原因——未做任何更改。点击“检查”(F5) 查看问题所在。",
   "The run did not stop in 10 minutes, so the window stays open. Press Stop now again.": "运行在 10 分钟内未停止，因此窗口保持打开。请再次点击“立即停止”。",
   "The run ended without putting the profile back, so the window stays open: press \"Put the profile back\" at the top.": "运行结束时未恢复配置文件，因此窗口保持打开：请点击顶部的“恢复配置文件”。",
-  "The run of {0:ddd HH:mm} ({1}) did not finish - the profile may still have outputs switched off.": "{0:ddd HH:mm} 的运行（{1}）未完成——配置文件中可能仍有被关闭的输出。",
+  "The run of {0} ({1}) did not finish - the profile may still have outputs switched off.": "{0} 的运行（{1}）未完成——配置文件中可能仍有被关闭的输出。",
   "The run still waits": "运行仍在等待",
   "The run waits": "运行在等待",
   "The run's log": "运行的日志",

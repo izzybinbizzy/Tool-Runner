@@ -871,7 +871,7 @@
   "The run did not start and gave no reason - nothing was changed. Press Check (F5) to see what is wrong.": "Запуск не почався й не назвав причини — нічого не змінено. Натисніть «Перевірити» (F5), щоб побачити, що не так.",
   "The run did not stop in 10 minutes, so the window stays open. Press Stop now again.": "Запуск не зупинився за 10 хвилин, тому вікно залишається відкритим. Натисніть «Зупинити зараз» ще раз.",
   "The run ended without putting the profile back, so the window stays open: press \"Put the profile back\" at the top.": "Запуск закінчився, не відновивши профіль, тому вікно залишається відкритим: натисніть «Відновити профіль» угорі.",
-  "The run of {0:ddd HH:mm} ({1}) did not finish - the profile may still have outputs switched off.": "Запуск від {0:ddd HH:mm} ({1}) не завершився — у профілі можуть бути все ще вимкнені результати.",
+  "The run of {0} ({1}) did not finish - the profile may still have outputs switched off.": "Запуск від {0} ({1}) не завершився — у профілі можуть бути все ще вимкнені результати.",
   "The run still waits": "Запуск усе ще чекає",
   "The run waits": "Запуск чекає",
   "The run's log": "Лог запуску",

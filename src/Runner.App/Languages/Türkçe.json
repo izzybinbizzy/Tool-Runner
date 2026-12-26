@@ -871,7 +871,7 @@
   "The run did not start and gave no reason - nothing was changed. Press Check (F5) to see what is wrong.": "Çalıştırma başlamadı ve bir neden bildirmedi - hiçbir şey değiştirilmedi. Neyin yanlış olduğunu görmek için Denetle'ye (F5) basın.",
   "The run did not stop in 10 minutes, so the window stays open. Press Stop now again.": "Çalıştırma 10 dakikada durmadı, bu yüzden pencere açık kalıyor. Yeniden Şimdi durdur'a basın.",
   "The run ended without putting the profile back, so the window stays open: press \"Put the profile back\" at the top.": "Çalıştırma profili geri yüklemeden bitti, bu yüzden pencere açık kalıyor: üstteki \"Profili geri yükle\"ye basın.",
-  "The run of {0:ddd HH:mm} ({1}) did not finish - the profile may still have outputs switched off.": "{0:ddd HH:mm} çalıştırması ({1}) bitmedi - profilde hâlâ kapalı çıktılar olabilir.",
+  "The run of {0} ({1}) did not finish - the profile may still have outputs switched off.": "{0} çalıştırması ({1}) bitmedi - profilde hâlâ kapalı çıktılar olabilir.",
   "The run still waits": "Çalıştırma hâlâ bekliyor",
   "The run waits": "Çalıştırma bekliyor",
   "The run's log": "Çalıştırmanın günlüğü",

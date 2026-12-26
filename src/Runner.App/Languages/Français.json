@@ -871,7 +871,7 @@
   "The run did not start and gave no reason - nothing was changed. Press Check (F5) to see what is wrong.": "Le traitement n'a pas été lancé et n'a donné aucune raison – rien n'a été modifié. Appuyez sur Vérifier (F5) pour voir ce qui ne va pas.",
   "The run did not stop in 10 minutes, so the window stays open. Press Stop now again.": "Le traitement ne s'est pas arrêté en 10 minutes, la fenêtre reste donc ouverte. Appuyez de nouveau sur Arrêter maintenant.",
   "The run ended without putting the profile back, so the window stays open: press \"Put the profile back\" at the top.": "Le traitement s'est terminé sans remettre le profil en place, la fenêtre reste donc ouverte : appuyez sur « Remettre le profil en place » en haut.",
-  "The run of {0:ddd HH:mm} ({1}) did not finish - the profile may still have outputs switched off.": "Le traitement du {0:ddd HH:mm} ({1}) ne s'est pas terminé – le profil a peut-être encore des sorties désactivées.",
+  "The run of {0} ({1}) did not finish - the profile may still have outputs switched off.": "Le traitement du {0} ({1}) ne s'est pas terminé – le profil a peut-être encore des sorties désactivées.",
   "The run still waits": "Le traitement attend toujours",
   "The run waits": "Le traitement attend",
   "The run's log": "Le journal du traitement",

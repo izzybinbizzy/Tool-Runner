@@ -871,7 +871,7 @@
   "The run did not start and gave no reason - nothing was changed. Press Check (F5) to see what is wrong.": "Прогон не запустился и не назвал причины — ничего не изменено. Нажмите «Проверить» (F5), чтобы увидеть, что не так.",
   "The run did not stop in 10 minutes, so the window stays open. Press Stop now again.": "Прогон не остановился за 10 минут, поэтому окно остаётся открытым. Нажмите «Остановить сейчас» ещё раз.",
   "The run ended without putting the profile back, so the window stays open: press \"Put the profile back\" at the top.": "Прогон закончился, не восстановив профиль, поэтому окно остаётся открытым: нажмите «Восстановить профиль» вверху.",
-  "The run of {0:ddd HH:mm} ({1}) did not finish - the profile may still have outputs switched off.": "Прогон от {0:ddd HH:mm} ({1}) не завершился — в профиле могут быть всё ещё отключены результаты.",
+  "The run of {0} ({1}) did not finish - the profile may still have outputs switched off.": "Прогон от {0} ({1}) не завершился — в профиле могут быть всё ещё отключены результаты.",
   "The run still waits": "Прогон всё ещё ждёт",
   "The run waits": "Прогон ждёт",
   "The run's log": "Лог прогона",

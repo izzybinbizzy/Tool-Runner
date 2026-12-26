@@ -871,7 +871,7 @@
   "The run did not start and gave no reason - nothing was changed. Press Check (F5) to see what is wrong.": "実行は開始されず、理由も示されませんでした - 何も変更していません。「確認」(F5) を押すと問題がわかります。",
   "The run did not stop in 10 minutes, so the window stays open. Press Stop now again.": "実行が 10 分以内に停止しなかったため、ウィンドウは開いたままです。もう一度「今すぐ停止」を押してください。",
   "The run ended without putting the profile back, so the window stays open: press \"Put the profile back\" at the top.": "プロファイルを元に戻さずに実行が終わったため、ウィンドウは開いたままです。上の「プロファイルを元に戻す」を押してください。",
-  "The run of {0:ddd HH:mm} ({1}) did not finish - the profile may still have outputs switched off.": "{0:ddd HH:mm} の実行 ({1}) は完了しませんでした - プロファイルで出力が無効のままになっている可能性があります。",
+  "The run of {0} ({1}) did not finish - the profile may still have outputs switched off.": "{0} の実行 ({1}) は完了しませんでした - プロファイルで出力が無効のままになっている可能性があります。",
   "The run still waits": "実行はまだ待っています",
   "The run waits": "実行が待っています",
   "The run's log": "実行のログ",

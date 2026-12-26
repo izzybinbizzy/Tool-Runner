@@ -871,7 +871,7 @@
   "The run did not start and gave no reason - nothing was changed. Press Check (F5) to see what is wrong.": "실행이 시작되지 않았고 이유도 알려 주지 않았습니다 - 아무것도 바뀌지 않았습니다. 확인(F5)을 눌러 무엇이 문제인지 보세요.",
   "The run did not stop in 10 minutes, so the window stays open. Press Stop now again.": "실행이 10분 안에 멈추지 않아 창을 열어 둡니다. 지금 중지를 다시 누르세요.",
   "The run ended without putting the profile back, so the window stays open: press \"Put the profile back\" at the top.": "실행이 프로필을 복원하지 않고 끝나 창을 열어 둡니다: 위쪽의 \"프로필 복원\"을 누르세요.",
-  "The run of {0:ddd HH:mm} ({1}) did not finish - the profile may still have outputs switched off.": "{0:ddd HH:mm}의 실행({1})이 끝나지 않았습니다 - 프로필에 아직 꺼진 출력이 있을 수 있습니다.",
+  "The run of {0} ({1}) did not finish - the profile may still have outputs switched off.": "{0}의 실행({1})이 끝나지 않았습니다 - 프로필에 아직 꺼진 출력이 있을 수 있습니다.",
   "The run still waits": "실행이 아직 기다리고 있습니다",
   "The run waits": "실행이 기다리고 있습니다",
   "The run's log": "실행의 로그",

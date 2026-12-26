@@ -871,7 +871,7 @@
   "The run did not start and gave no reason - nothing was changed. Press Check (F5) to see what is wrong.": "La ejecución no se inició y no dio ningún motivo: no se cambió nada. Pulsa Comprobar (F5) para ver qué falla.",
   "The run did not stop in 10 minutes, so the window stays open. Press Stop now again.": "La ejecución no se detuvo en 10 minutos, así que la ventana sigue abierta. Pulsa Detener ahora de nuevo.",
   "The run ended without putting the profile back, so the window stays open: press \"Put the profile back\" at the top.": "La ejecución terminó sin restaurar el perfil, así que la ventana sigue abierta: pulsa «Restaurar el perfil» arriba.",
-  "The run of {0:ddd HH:mm} ({1}) did not finish - the profile may still have outputs switched off.": "La ejecución del {0:ddd HH:mm} ({1}) no terminó: el perfil puede tener todavía salidas desactivadas.",
+  "The run of {0} ({1}) did not finish - the profile may still have outputs switched off.": "La ejecución del {0} ({1}) no terminó: el perfil puede tener todavía salidas desactivadas.",
   "The run still waits": "La ejecución sigue esperando",
   "The run waits": "La ejecución espera",
   "The run's log": "El registro de la ejecución",

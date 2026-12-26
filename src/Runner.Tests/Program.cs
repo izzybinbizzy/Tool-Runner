@@ -2478,8 +2478,10 @@ public static partial class Program
 		Equal("1" + nb + "h" + nb + "27" + nb + "min, 3.6" + nb + "GB", ToolRunner.App.MainViewModel.KeptWhole("1 h 27 min, 3.6 GB"), "English");
 		Equal("1" + nb + "godz." + nb + "27" + nb + "min", ToolRunner.App.MainViewModel.KeptWhole("1 godz. 27 min"), "Polish");
 		Equal("28" + nb + "мин", ToolRunner.App.MainViewModel.KeptWhole("28 мин"), "Russian");
-		Equal("問題のため1" + nb + "時間" + nb + "27" + nb + "分で停止しました", ToolRunner.App.MainViewModel.KeptWhole("問題のため1 時間 27 分で停止しました"), "Japanese, the next word right behind it");
-		Equal("1" + nb + "小时" + nb + "27" + nb + "分钟 后", ToolRunner.App.MainViewModel.KeptWhole("1 小时 27 分钟 后"), "Chinese");
+		var wj = "\u2060";
+		Equal("問題のため1" + nb + "時" + wj + "間" + nb + "27" + nb + "分で停止しました", ToolRunner.App.MainViewModel.KeptWhole("問題のため1 時間 27 分で停止しました"), "Japanese, the next word right behind it");
+		Equal("1" + nb + "小" + wj + "时" + nb + "27" + nb + "分" + wj + "钟 后", ToolRunner.App.MainViewModel.KeptWhole("1 小时 27 分钟 后"), "Chinese");
+		Equal("時間がかかったもの", ToolRunner.App.MainViewModel.KeptWhole("時間がかかったもの"), "the same word with no number before it");
 		Equal("2 steps, 3 sizes", ToolRunner.App.MainViewModel.KeptWhole("2 steps, 3 sizes"), "no unit inside a word");
 	}
 
@@ -7406,6 +7408,11 @@ public static partial class Program
 				var loose = Widest("실행합니다 확인하세요", room);
 				var joined = Widest(ToolRunner.App.WindowWords.KeepWordsWhole("실행합니다 확인하세요"), room);
 				Check(loose > joined + 1, $"without joiners the first line takes a letter of the next word ({loose:0.0} wide), with them it ends at the space ({joined:0.0})");
+				// a time in Japanese: a line with room for the first letter of "hours" alone ends before the time
+				room = Widest("問題のため1 時", 10000) + 1;
+				loose = Widest("問題のため1 時間 27 分", room);
+				joined = Widest(ToolRunner.App.MainViewModel.KeptWhole("問題のため1 時間 27 分"), room);
+				Check(loose > joined + 1, $"a time stays whole: {loose:0.0} wide without, {joined:0.0} with");
 			} catch (Exception e) {
 				failed = e;
 			}
@@ -10685,12 +10692,13 @@ public static partial class Program
 			}
 			ToolRunner.App.WindowWords.Use(new Dictionary<string, string> { ["Start"] = "x" }, "Deutsch");
 			Check(Times.Stamp(at, false).StartsWith("25. Dez", StringComparison.Ordinal), "the day first where the language has it first: " + Times.Stamp(at, false));
+			Check(ToolRunner.App.MainViewModel.CutOff(at, "S").Contains(Times.Stamp(at, true), StringComparison.Ordinal), "the band of a run that did not finish: " + ToolRunner.App.MainViewModel.CutOff(at, "S"));
 		} finally {
 			ToolRunner.App.WindowWords.Use(new Dictionary<string, string>());
 		}
 		Equal("Fri Dec 25 18:05", Times.Stamp(at, true), "English again");
 		var app = Path.Combine(Path.GetDirectoryName(SourceDir())!, "Runner.App");
-		var own = Directory.GetFiles(app, "*.cs").Where(f => File.ReadAllText(f).Contains("(\"ddd ", StringComparison.Ordinal) || File.ReadAllText(f).Contains("(\"MMM ", StringComparison.Ordinal)).Select(Path.GetFileName).ToList();
+		var own = Directory.GetFiles(app, "*.cs").Where(f => System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(f), "[\":](ddd|MMM) ")).Select(Path.GetFileName).ToList();
 		Check(own.Count == 0, "no window file writes a day by itself: " + string.Join(", ", own));
 	}
 

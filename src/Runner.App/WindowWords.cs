@@ -123,7 +123,7 @@ public static class WindowWords
 	// Korean is written with spaces between its words and broken only there, but WPF breaks a line between any two Hangul letters
 	// ("실행/합니다"): a word joiner, which has no width, between the letters of a word that touch a Hangul letter keeps each word whole
 	// on its line. A word longer than its line still breaks (the window's texts wrap with TextWrapping.Wrap)
-	const char Joiner = '⁠';
+	public const char Joiner = '⁠';
 
 	static bool Hangul(char a_c) => a_c is >= '가' and <= '힣' or >= 'ᄀ' and <= 'ᇿ' or >= '㄰' and <= '㆏';
 
