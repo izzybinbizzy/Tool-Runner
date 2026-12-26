@@ -433,11 +433,12 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}).ToList();
 	}
 
-	static bool Hooked(int a_pid)
+	// (a_by: as InVfs')
+	static bool Hooked(int a_pid, string? a_by = null)
 	{
 		try {
 			using var p = Process.GetProcessById(a_pid);
-			return InVfs(p);
+			return InVfs(p, a_by);
 		} catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) {
 			return false;
 		}
@@ -1518,9 +1519,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 	}
 
-	// The programs that work on in Mod Organizer's virtual folder with no Mod Organizer above them any more, begun since a_since:
-	// what a run that was cut off had started, when Mod Organizer went with it. One under a Mod Organizer that is open is not
-	// among them (the caller has closed this setup's: any other belongs to another install)
+	// The programs that work on in this setup's Mod Organizer's virtual folder with no Mod Organizer above them any more, begun
+	// since a_since: what a run that was cut off had started, when Mod Organizer went with it. One in another install's virtual
+	// folder is not among them, whether that one is open or not: its hook library is another file. Nor is one under a Mod
+	// Organizer that is open (the caller has closed this setup's)
 	public static Func<DateTime, List<(int Pid, string Image)>>? OrphanProbe { get; set; }
 
 	List<(int Pid, string Image)> Orphans(DateTime a_since)
@@ -1538,10 +1540,11 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			}
 			return false;
 		}
+		var ours = Path.GetDirectoryName(Mo2.Exe);
 		var found = new List<(int, string)>();
 		foreach (var pid in up.Keys.Where(p => p != Environment.ProcessId)) {
 			if (Procs.StartTime(pid) is not { } began || began < a_since || Procs.Image(pid) is not { Length: > 0 } image || image.Equals("ModOrganizer.exe", StringComparison.OrdinalIgnoreCase) ||
-			    s_idlers.Contains(image, StringComparer.OrdinalIgnoreCase) || !Hooked(pid) || UnderMo2(pid)) {
+			    s_idlers.Contains(image, StringComparer.OrdinalIgnoreCase) || !Hooked(pid, ours) || UnderMo2(pid)) {
 				continue;
 			}
 			_met[pid] = began;
@@ -1890,6 +1893,12 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			if (held.LastOrDefault(h => h.Value.Ours) is { Value.Process: not null } last) {
 				endedAt ??= Environment.TickCount64;
 				return Environment.TickCount64 - endedAt >= ComesBack.TotalMilliseconds ? last.Key : 0;
+			}
+			// That second copy waits for the program it starts and ends with that one's code (its source, 2.5.2:
+			// LaunchCommand::SpawnWaitProcess; -1 where Windows did not start it, 1 over its arguments): with 0 the tool was there
+			// and ended well, however short it was
+			if (helper is { Started: false } through && held.Count == 0 && through.Process.HasExited && through.Process.ExitCode == 0) {
+				flown = true;
 			}
 			if (flown && FreshPid(a_image, old) == 0) {
 				endedAt ??= Environment.TickCount64;

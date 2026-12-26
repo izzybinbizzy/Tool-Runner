@@ -38,6 +38,9 @@ public static partial class Program
 		if (a_args.Length > 1 && a_args[0] == "-window") {
 			return StandInWindow(a_args[1]);
 		}
+		if (a_args.Length > 2 && a_args[0] == "-hooked") {
+			return StandInHooked(a_args[1], a_args[2]);
+		}
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "Synthesis") {
 			return FakeSynthesis();
 		}

@@ -671,35 +671,42 @@ public static partial class Program
 		// (over in some hundredths of a second, as a small patcher is that the real Mod Organizer starts: it hooks a program
 		// before it runs. Straight from this stand-in one that only ends lives a few thousandths, which nothing could see)
 		var says = "ping -n 1 127.0.0.1 > nul & exit 7";
+		// (written once the tool is over: how long that takes is the PC's affair, half a minute on one that works at its limit.
+		// What the run is held to begins then)
+		var over = Path.Combine(Path.GetDirectoryName(tool)!, "over.txt");
+		var since = Stopwatch.StartNew();
 		var control = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
 			RunningProbe = () => true, ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
 			Launch = (_, _) => {
 				if (says == "") {
 					return Environment.ProcessId;
 				}
-				var p = Process.Start(new ProcessStartInfo(f.Exe) { Arguments = $"/d /c .\\{image} /d /c \"{says}\" & ping -n 5 127.0.0.1 > nul", UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(tool)! })!;
+				File.Delete(over);
+				// (the last request's is gone: with two open, a request goes to the first)
+				started.ForEach(was => Procs.End(was));
+				var p = Process.Start(new ProcessStartInfo(f.Exe) { Arguments = $"/d /c .\\{image} /d /c \"{says}\" & echo x>over.txt & ping -n 90 127.0.0.1 > nul", UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(tool)! })!;
 				started.Add(p);
 				// (whoever asked is busy with something else while it comes and goes)
-				Thread.Sleep(1000);
+				Soon(() => File.Exists(over) ? "" : null, "the tool comes and goes", 170);
+				since.Restart();
 				return p.Id;
 			},
 		};
 		var (quiet, hold) = (Mo2Control.ReadyQuiet, Glimpses.Hold);
 		try {
 			Mo2Control.ReadyQuiet = TimeSpan.Zero;
-			var sw = Stopwatch.StartNew();
 			using (var p = control.RunThrough(tool, image, null, () => false, null, true, default)) {
 				Check(p != null && p.WaitForExit(20000), "it is handed back, whether it has ended by then or is about to");
 				Equal(7, p!.ExitCode, "with its exit code");
 			}
-			Check(sw.Elapsed < TimeSpan.FromMinutes(1), $"within moments, never after the three minutes a start is given: {sw.Elapsed}");
+			Check(since.Elapsed < TimeSpan.FromMinutes(1), $"within moments, never after the three minutes a start is given: {since.Elapsed}");
 			// seen, and gone again before it could be held: it came and went, and that is said at once too
 			Glimpses.Hold = _ => null;
-			sw.Restart();
 			Equal<Process?>(null, control.RunThrough(tool, image, null, () => false, null, true, default), "there is no exit code of it to be had");
+			Check(since.Elapsed < TimeSpan.FromMinutes(1), $"within moments: {since.Elapsed}");
 			var ended = Thrown<StepFailedException>(() => control.RunExecutable(tool, image, null, default).Dispose(), "where it was to stay open");
 			Check(ended.Message.Contains("started and ended at once", StringComparison.Ordinal), ended.Message);
-			Check(sw.Elapsed < TimeSpan.FromMinutes(1), $"both within moments: {sw.Elapsed}");
+			Check(since.Elapsed < TimeSpan.FromMinutes(1), $"this one too: {since.Elapsed}");
 			Glimpses.Hold = hold;
 			// Mod Organizer gone (crashed) right after it started the tool: the tool is still the one it started
 			using (var open = Process.Start(new ProcessStartInfo(f.Exe) { ArgumentList = { "/d", "/q", "/k" }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, WorkingDirectory = Path.GetDirectoryName(tool)! })!) {
@@ -707,11 +714,11 @@ public static partial class Program
 				var through = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
 					RunningProbe = () => true, ReadyProbe = () => new(true, true, TimeSpan.Zero, null),
 					Launch = (_, _) => {
-						// (it is gone before the first look is made)
-						open.StandardInput.WriteLine($".\\{image} /d /c \"ping -n 5 127.0.0.1 > nul\"");
-						for (var w = Stopwatch.StartNew(); Procs.Pids(image).Count == 0 && w.Elapsed < TimeSpan.FromSeconds(10);) {
-							Thread.Sleep(10);
-						}
+						// (it is gone before the first look is made, and not before the tool runs: one whose starter ends while Windows
+						// is still making it ends with it)
+						var runs = Path.Combine(Path.GetDirectoryName(tool)!, "runs.txt");
+						open.StandardInput.WriteLine($".\\{image} /d /c \"echo x>runs.txt & ping -n 90 127.0.0.1 > nul\"");
+						Soon(() => File.Exists(runs) ? "" : null, "the tool runs", 170);
 						open.Kill();
 						open.WaitForExit();
 						return Environment.ProcessId;
@@ -757,7 +764,8 @@ public static partial class Program
 		File.Copy(f.Exe, Path.Combine(f.Root, "tool", Path.GetFileName(f.Exe)));
 		var quiet = Mo2Control.ReadyQuiet;
 		// the open Mod Organizer, and what its second copy does (nothing but pass some time, or start another program)
-		StepFailedException Fails(string a_does, string? a_args, TimeSpan a_limit)
+		StepFailedException Fails(string a_does, string? a_args, TimeSpan a_limit) => Thrown<StepFailedException>(() => Asked(a_does, a_args, a_limit)?.Dispose(), a_does);
+		Process? Asked(string a_does, string? a_args, TimeSpan a_limit)
 		{
 			using var open = Process.Start(new ProcessStartInfo(f.Exe) { ArgumentList = { "/d", "/q", "/k" }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, WorkingDirectory = Path.GetDirectoryName(tool)! })!;
 			var control = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
@@ -768,7 +776,7 @@ public static partial class Program
 				},
 			};
 			try {
-				return Thrown<StepFailedException>(() => control.RunThrough(tool, image, a_args, () => false, a_limit, true, default)?.Dispose(), a_does);
+				return control.RunThrough(tool, image, a_args, () => false, a_limit, true, default);
 			} finally {
 				control.ReleaseOwned();
 				Procs.End(open);
@@ -778,16 +786,17 @@ public static partial class Program
 			Mo2Control.ReadyQuiet = TimeSpan.Zero;
 			// (no rem in it: a rem takes what follows it on its line with it, the bracket and the end code too)
 			const string passes = "(for /l %a in (1,1,60000) do @if 1==2 echo x)";
-			var sw = Stopwatch.StartNew();
-			var said = Fails(passes + " & exit 1", "-p:x \"-profile other\" -o:\"C:\\a b\"", TimeSpan.FromMinutes(1)).Message;
-			Check(sw.Elapsed < TimeSpan.FromSeconds(45), $"within moments: {sw.Elapsed}, {said}");
+			// (that it gave up is what is said, never that the time a start is given was over)
+			var said = Fails(passes + " & exit 1", "-p:x \"-profile other\" -o:\"C:\\a b\"", TimeSpan.FromMinutes(3)).Message;
 			Check(said.Contains("ended with the code 1", StringComparison.Ordinal) && said.Contains("gives up over \"-profile other\"", StringComparison.Ordinal), said);
 			Equal("TR-331", RunnerErrors.Find(said)?.Code, said);
-			said = Fails(passes + " & exit 5", "-o:x", TimeSpan.FromMinutes(1)).Message;
+			said = Fails(passes + " & exit 5", "-o:x", TimeSpan.FromMinutes(3)).Message;
 			Equal("TR-406", RunnerErrors.Find(said)?.Code, said);
 			Check(said.Contains("ended with the code 5", StringComparison.Ordinal) && !said.Contains("gives up over", StringComparison.Ordinal), said);
-			// it did start something: what that starts in turn may still come
-			said = Fails(passes + " & ping -n 1 127.0.0.1 > nul", null, TimeSpan.FromSeconds(12)).Message;
+			// it ends with 0, and nothing it started was seen: the tool's own code, so the tool came and went
+			Equal<Process?>(null, Asked(passes + " & exit 0", null, TimeSpan.FromMinutes(3)), "never told as one that was not started");
+			// it did start something, and that was seen: what it starts in turn may still come
+			said = Fails(passes + " & ping -n 3 127.0.0.1 > nul", null, TimeSpan.FromSeconds(12)).Message;
 			Check(said.Contains("did not start within", StringComparison.Ordinal), said);
 		} finally {
 			Mo2Control.ReadyQuiet = quiet;
@@ -2383,6 +2392,56 @@ public static partial class Program
 			Check(File.ReadAllText(Path.Combine(j.Folder, RunLog.SimpleName)).Contains("PGPatcher.exe, started by the run that was cut off, still works", StringComparison.Ordinal), "and it is said");
 		} finally {
 			(Mo2Control.BusyWait, Mo2Control.Poll, Mo2Control.OrphanProbe) = (wasWait, wasPoll, null);
+		}
+	}
+
+	// a program that holds a library, as one does that Mod Organizer started: a_ready is written once it is loaded
+	static int StandInHooked(string a_library, string a_ready)
+	{
+		System.Runtime.InteropServices.NativeLibrary.Load(a_library);
+		File.WriteAllText(a_ready, "");
+		Thread.Sleep(TimeSpan.FromMinutes(2));
+		return 0;
+	}
+
+	// ... and only for one in the virtual folder of the Mod Organizer the run worked in: a game or an editor another install
+	// started works on beside the put-back, though nothing is above it any more
+	static void T_APutBackLeavesAnotherInstallsProgramsAlone()
+	{
+		using var f = new FakeMo2();
+		var started = new List<Process>();
+		var (wasWait, wasPoll) = (Mo2Control.BusyWait, Mo2Control.Poll);
+		try {
+			(Mo2Control.BusyWait, Mo2Control.Poll) = (TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(20));
+			var control = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null);
+			void Hook(string a_folder)
+			{
+				Directory.CreateDirectory(a_folder);
+				var (library, ready) = (Path.Combine(a_folder, "usvfs_x64.dll"), Path.Combine(a_folder, "loaded.txt"));
+				File.Copy(Path.Combine(Environment.SystemDirectory, "version.dll"), library);
+				var ask = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true };
+				foreach (var word in new[] { "-hooked", library, ready }) {
+					ask.ArgumentList.Add(word);
+				}
+				started.Add(Process.Start(ask)!);
+				Soon(() => File.Exists(ready) ? "" : null, "the library is loaded");
+			}
+			var since = DateTime.UtcNow.AddMinutes(-1);
+			Hook(Path.Combine(f.Root, "Another Mod Organizer"));
+			control.WaitForOrphans(since, default);
+			Hook(Path.GetDirectoryName(f.Exe)!);
+			var said = Thrown<Mo2BusyException>(() => control.WaitForOrphans(since, default), "one of this Mod Organizer's").Message;
+			Check(said.Contains("started by the run that was cut off", StringComparison.Ordinal), "named: " + said);
+			control.WaitForOrphans(DateTime.UtcNow.AddMinutes(1), default);
+			Procs.End(started[1]);
+			control.WaitForOrphans(since, default);
+			Check(!started[0].HasExited, "the other install's was never touched");
+		} finally {
+			(Mo2Control.BusyWait, Mo2Control.Poll) = (wasWait, wasPoll);
+			started.ForEach(p => {
+				Procs.End(p);
+				p.Dispose();
+			});
 		}
 	}
 
