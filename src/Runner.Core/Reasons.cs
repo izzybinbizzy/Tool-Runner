@@ -49,7 +49,10 @@ public static class Reasons
 		MoveOthers = "{0} holds files that are not part of the data - move them away, then try again",
 		MoveToNetwork = "{0} is a network folder - pick a folder on this PC",
 		MoveFromNetwork = "the data is in a network folder ({0}) - its relation to {1} cannot be told; move it by hand",
-		MoveFailed = "the data could not be moved ({0}) - it is still where it was", MoveUnmarked = "the old folder could not be marked as moved ({0}) - it is still where it was",
+		MoveFailed = "the data could not be moved ({0}) - it is still where it was",
+		MoveStuck = "the data could not be moved ({0}), and the part already copied could not be removed again ({1}) - delete that folder by hand; the data is still where it was",
+		MoveMixed = "the data could not be moved ({0}) - it is still where it was; the part copied was taken away, and what another program put in {1} stays there",
+		CopyStuck = "{0} - and the part of its learned settings already copied could not be removed ({1}): delete that folder, then copy again", MoveUnmarked = "the old folder could not be marked as moved ({0}) - it is still where it was",
 		MoveUnchosen = "The new folder could not be marked yet ({0}); the next start does it and removes {1}.",
 		MoveLeft = "The old folder could not all be removed ({0}); the next start removes what is left of {1}.";
 	public const string RemoveStarted = "a run started - nothing was removed", RemoveRecords = "the run records could not be listed: {0}",
@@ -69,7 +72,7 @@ public static class Reasons
 		Fills, OldKept, NewWritten, NewMovedIn, NewBeforeMove, NewBeside, Packing, SavesCopied, NoSection, AddedOn, AddedOff, Removed, Ticked, Unticked, MovedWithin, MovedTo, Updated,
 		SetupChanged, RecordsUnread, DataMoved, DataMovedOut, DataGone, RenameInRun, RenameUnfinished, LearnedThere, CloseFirst, NameEmpty, NameLetters, NameWindows, NameOurs, NameTaken, NotThereYet,
 		Downloading, GameRuns, TheirsRuns, RepackOpen, NotListed, WaitEnded, WaitEndedOpen,
-		MoveLink, MoveHolds, MoveInWay, MoveOthers, MoveToNetwork, MoveFromNetwork, MoveFailed, MoveUnmarked, MoveUnchosen, MoveLeft,
+		MoveLink, MoveHolds, MoveInWay, MoveOthers, MoveToNetwork, MoveFromNetwork, MoveStuck, MoveMixed, MoveFailed, CopyStuck, MoveUnmarked, MoveUnchosen, MoveLeft,
 		DataRemoval.RunGoing, DataRemoval.RunUnfinished, RemoveStarted, RemoveRecords, RemoveRecord, RemoveSetup, RemoveSetups, RemoveBackups,
 		KeptNetwork, KeptNoBin, KeptTooBig, KeptUnmeasured, KeptStill, Damaged, Empty, Zeros, SomeZeros, BadPath];
 
@@ -79,7 +82,7 @@ public static class Reasons
 	public static string In(Func<FormattableString, string> a_say, string a_text) =>
 		TextForm.Of(a_text, Forms) is not { } f ? a_text :
 		// (a mod's name stays a name, whatever it reads like: only these hold another reason, or no name at all)
-		a_say(FormattableStringFactory.Create(f.Form, [.. f.Values.Select((v, i) => f.Form == NeedsOffIn && i == 3 || f.Form == Damaged && i == 1 || v == NoSection ? In(a_say, v) : v)]));
+		a_say(FormattableStringFactory.Create(f.Form, [.. f.Values.Select((v, i) => f.Form == NeedsOffIn && i == 3 || f.Form == Damaged && i == 1 || f.Form == CopyStuck && i == 0 || v == NoSection ? In(a_say, v) : v)]));
 
 	// a sentence that holds no value, kept in a table
 	public static string Plain(Func<FormattableString, string> a_say, string a_text) => a_say(FormattableStringFactory.Create(a_text));
