@@ -101,8 +101,9 @@ public static class WindowWords
 		return shown;
 	}
 
-	// the name as Polish and Turkish bend it, the longer form first: the other name bends another way
+	// the name as Polish and Turkish bend it, the longer form first (the other name bends another way), and inside a German word
 	static readonly (string Mo2, string Vortex)[] s_bent = [
+		("Mod-Organizer-", "Vortex-"),
 		("Mod Organizerowi", "Vortexowi"), ("Mod Organizerem", "Vortexem"), ("Mod Organizerze", "Vortexie"), ("Mod Organizera", "Vortexa"),
 		("Mod Organizer'daki", "Vortex'teki"), ("Mod Organizer'dan", "Vortex'ten"), ("Mod Organizer'da", "Vortex'te"), ("Mod Organizer'ını", "Vortex'ini"),
 		("Mod Organizer'ın", "Vortex'in"), ("Mod Organizer'ı", "Vortex'i"), ("Mod Organizer'a", "Vortex'e"), ("MO2'deki", "Vortex'teki"), ("MO2'nin", "Vortex'in"), ("MO2'yi", "Vortex'i"),

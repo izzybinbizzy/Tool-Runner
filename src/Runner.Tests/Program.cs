@@ -7073,7 +7073,7 @@ public static partial class Program
 				"das Spiel oder ein Tool kann daran stehen bleiben: Installiere diese Mods neu", ToolRunner.App.WindowWords.Reason("2 switched-on plugin(s) are damaged, as a power cut or a download that broke off leaves a file: " +
 				"A.esp is a file with nothing in it (in \"Mod A\"); B.esp ends inside its header (in \"Mod B\") - the game or a tool can stop on them: install those mods again"), "several faults");
 			Equal(null, TextForm.Of("A loads after B - move C above B", ["{0} loads after {1} - move {0} above {1}"]), "one value said two ways is another text");
-			Equal("ein Fenster ist offen – TexGen.exe: \"TexGen\" – Weiter? [Yes / No] – beantworte es innerhalb von 60 Sekunden, sonst endet der Schritt hier; ein Fenster ist offen – x.exe: \"B\"",
+			Equal("ein Fenster ist offen – TexGen.exe: \"TexGen\" - Weiter? [Yes / No] – beantworte es innerhalb von 60 Sekunden, sonst endet der Schritt hier; ein Fenster ist offen – x.exe: \"B\"",
 				ToolRunner.App.WindowWords.Boxes("a box is open - TexGen.exe: \"TexGen\" - Weiter? [Yes / No] - answer it within 60 seconds, or the step stops here; a box is open - x.exe: \"B\""), "what stands open while a run goes");
 			const string words = "The grass needs a mod from its author";
 			Equal(words, ToolRunner.App.WindowWords.Reason(words), "a sentence of someone else's with \"needs\" and \"from\" in it is not taken for one about plugins");
@@ -8901,6 +8901,7 @@ public static partial class Program
 		Equal("the program (ModOrganizer.exe or Vortex.exe)", Vortex.Words("the program (ModOrganizer.exe or Vortex.exe)"), "one that names both");
 		Equal("(or run it from Vortex) or Vortex, whichever", Vortex.Words("(or run it from Mod Organizer 2) or Mod Organizer 2, whichever"), "its full name");
 		Equal("it is not in Vortex's dashboard", Vortex.Words("it is not in Mod Organizer's Executables list"), "where Vortex keeps its tools");
+		Equal("Vortex를 닫으세요, 关闭Vortex后", Vortex.Words("Mod Organizer를 닫으세요, 关闭Mod Organizer后"), "with a letter that is not Latin right beside it");
 		foreach (var path in new[] { @"C:\Games\MO2\mods\A", @"C:\Mod Organizer 2\ModOrganizer.exe", @"D:\Mod Organizer\x.txt", "D:/MO2/x", "SOMO2 MO2x" }) {
 			Equal(path, Vortex.Words(path), "a path");
 		}

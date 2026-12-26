@@ -106,7 +106,8 @@ public sealed partial class Vortex
 		? InText().Replace(a_text, m => m.Value != "ModOrganizer.exe" ? "Vortex" : a_text.Contains(Program, StringComparison.Ordinal) ? m.Value : Program)
 			.Replace("Vortex's Executables list", "Vortex's dashboard", StringComparison.Ordinal) : a_text;
 
-	[System.Text.RegularExpressions.GeneratedRegex(@"(?<![\\/\w])(Mod Organizer(?: 2(?![\\\w.]))?|MO2|ModOrganizer\.exe)(?![\\/\w]|\.\w| 2\\)")]
+	// (Latin letters alone make it part of a longer name: a Chinese or Korean one can follow it with no blank between)
+	[System.Text.RegularExpressions.GeneratedRegex(@"(?<![\\/A-Za-z0-9_])(Mod Organizer(?: 2(?![\\A-Za-z0-9_.]))?|MO2|ModOrganizer\.exe)(?![\\/A-Za-z0-9_]|\.[A-Za-z0-9_]| 2\\)")]
 	private static partial System.Text.RegularExpressions.Regex InText();
 
 	// the setup in use is Vortex's: this program's own texts, its explanations and its messages speak of Vortex
