@@ -8827,7 +8827,8 @@ public static partial class Program
 				var words = ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText(lang)!, out _)!;
 				ToolRunner.App.WindowWords.Use(words, lang);
 				foreach (var key in words.Keys.Where(k => k.Contains("Mod Organizer", StringComparison.Ordinal) && !k.Contains('\\', StringComparison.Ordinal))) {
-					var said = ToolRunner.App.WindowWords.Word(key, true);
+					// (the file of that name is there with Vortex too: this program's own)
+					var said = ToolRunner.App.WindowWords.Word(key, true).Replace("ModOrganizer.ini", "", StringComparison.Ordinal);
 					Check(!said.Contains("Organizer", StringComparison.Ordinal) && !said.Contains("Vortex'ı", StringComparison.Ordinal) && !said.Contains("Vortex'd", StringComparison.Ordinal), $"{lang}: {said}");
 				}
 			}
