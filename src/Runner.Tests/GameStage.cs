@@ -634,7 +634,8 @@ public static partial class Program
 						}
 					}
 					var said = LastStepLog(f);
-					Check(why == "" ? got == "" : got.Contains(why, StringComparison.OrdinalIgnoreCase), $"{what} - {got}\n{said}");
+					Check(why == "" ? got == "" : got.Contains(why, StringComparison.OrdinalIgnoreCase), $"{what} - {got}\n{said}\nwhat it shows: " +
+						string.Join(" | ", Native.TopWindowsOf([mo2.Id]).Select(h => $"{Native.ClassName(h)} \"{Native.WindowText(h)}\"")) + $"; worked {Procs.Cpu(mo2.Id).TotalSeconds:0.0} s");
 					Check(log == "" || said.Contains(log, StringComparison.Ordinal), $"{what}, its log: {said}");
 					// (its own answer is on the disk a moment after the box has gone)
 					for (var i = 0; i < 40 && pressed != "" && File.ReadAllText(answers) == ""; ++i) {

@@ -179,6 +179,23 @@ public static partial class Program
 
 	static int EndOf(Process a_p) => a_p.WaitForExit(15_000) ? a_p.ExitCode : throw new InvalidOperationException("the box is still open");
 
+	// what Windows itself puts into a program is no window that program shows
+	static void T_WindowsInputMarksAreNoWindowOfTheProgram()
+	{
+		const uint Popup = 0x80000000, Shown = 0x10000000, NoActivate = 0x08000000, Tool = 0x80;
+		foreach (var (name, counts) in new[] { ("UAC_InputIndicatorOverlayWnd", false), ("UAC Input Indicator", false), ("A tool's window", true) }) {
+			DelphiClass("STATIC", name);
+			var h = CreateWindowExW(NoActivate | Tool, name, "", Popup | Shown, 0, 0, 8, 8, 0, 0, 0, 0);
+			try {
+				Check(h != 0 && Native.IsWindowVisible(h), name + " was made");
+				Equal(counts, Native.TopWindowsOf([Environment.ProcessId]).Contains(h), name);
+				Check(Native.TopWindowsOf([Environment.ProcessId], false).Contains(h), name + ", with the hidden ones");
+			} finally {
+				DestroyWindow(h);
+			}
+		}
+	}
+
 	// Windows' own boxes: read whole, their buttons told apart, the right one pressed
 	static void T_RealBoxesAreReadAndAnswered()
 	{
