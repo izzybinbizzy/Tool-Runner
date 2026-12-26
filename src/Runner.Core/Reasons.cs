@@ -180,5 +180,6 @@ public static class Reasons
 	// a sentence that holds no value, kept in a table
 	public static string Plain(Func<FormattableString, string> a_say, string a_text) => a_say(FormattableStringFactory.Create(a_text));
 
-	public static string English(FormattableString a_text) => a_text.ToString(System.Globalization.CultureInfo.CurrentCulture);
+	// (of the mod manager the setup in use has)
+	public static string English(FormattableString a_text) => Vortex.Own(a_text.ToString(System.Globalization.CultureInfo.CurrentCulture));
 }

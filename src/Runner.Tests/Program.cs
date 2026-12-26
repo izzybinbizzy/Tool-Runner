@@ -8974,6 +8974,15 @@ public static partial class Program
 			Equal(path, Vortex.Words(path), "a path");
 		}
 		Equal("no Mod Organizer here", Vortex.Own("no Mod Organizer here"), "said only for a Vortex setup");
+		// what the command line prints is said through this one: the warnings about old outputs, the plan, the check
+		var spoken = Vortex.Spoken;
+		try {
+			Vortex.Spoken = true;
+			var (mod, path) = ("Old Mod", @"C:\MO2\mods\A");
+			Equal(@"Old Mod is switched off in Vortex now (C:\MO2\mods\A)", Reasons.English($"{mod} is switched off in Mod Organizer now ({path})"), "on the command line");
+		} finally {
+			Vortex.Spoken = spoken;
+		}
 	}
 
 	// what stops a start with Vortex, in its own words, each with its entry
