@@ -1834,11 +1834,18 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		bool Look()
 		{
 			var came = false;
-			if (askedOf == null) {
+			if (askedOf is not { Count: > 0 }) {
+				var first = askedOf == null;
+				// (one just started cannot be read for a moment: with none known yet, it is asked for again)
+				if (!first) {
+					open.UnionWith(Pids());
+				}
 				askedOf = [.. open.Except(NotAsked())];
 				parents.UnionWith(askedOf);
 				glimpses.Under(parents);
-				glimpses.DueNow();
+				if (first) {
+					glimpses.DueNow();
+				}
 			}
 			var again = unsure.ToList();
 			unsure.Clear();
