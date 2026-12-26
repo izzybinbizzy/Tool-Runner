@@ -154,7 +154,7 @@ public static class LastRuns
 			// (in one run they stand in the setup's own order, which may be the player's: only another run builds one "again")
 			var again = r.LastDone is { Ended: { } made } last ? StepCatalog.MustPrecede.Where(p => p.After == s.Key && !OldOutput.NoOutput.Contains(p.Before) && !OldOutput.NoOutput.Contains(p.After) && of.GetValueOrDefault(p.Before).LastDone is { Ended: { } later } b &&
 				!Files.SamePath(b.RunFolder, last.RunFolder) && later.ToUniversalTime() > made.ToUniversalTime()).Select(p => StepCatalog.Name(p.Before)).Distinct().ToList() : [];
-			return new Section(s.Key, r.Latest, r.LastDone, since, now) { BuiltAgainBefore = again, OutputGone = r.LastDone != null && now != null && !Directory.Exists(a_mo2.ModDir(now)) };
+			return new Section(s.Key, r.Latest, r.LastDone, since, now) { BuiltAgainBefore = again, OutputGone = r.LastDone != null && now != null && OldOutput.BuildsIntoMod(s) && !Directory.Exists(a_mo2.ModDir(now)) };
 		}).ToList();
 	}
 

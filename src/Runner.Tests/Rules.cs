@@ -2043,6 +2043,10 @@ public static partial class Program
 		Equal(Save(In(f.Overwrite)), Live(), "and the overwrite over all");
 		s = new StepSettings(new JsonObject { ["executable"] = "PGPatcher", ["live_settings"] = @"D:\mine.json" });
 		Equal(@"D:\mine.json", Live(), "one the setup names is that one");
+		s = new StepSettings(new JsonObject { ["executable"] = "PGPatcher", ["live_settings"] = own });
+		Equal(In(f.Overwrite), Live(), "named in its own mod, the overwrite's is the one PGPatcher reads");
+		File.Delete(In(f.Overwrite));
+		Equal(In(f.Mods, "PG settings"), Live(), "and without that, the ticked mod's above it");
 	}
 
 	// when a run of PGPatcher is over, by its own log and its last box, in every language it comes in (its real words)

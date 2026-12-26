@@ -395,9 +395,10 @@ public sealed class PgPatcherStep : IStep
 
 	// PGPatcher reads <its exe folder>\cfg\settings.json as Mod Organizer shows it. It comes with no such file: the first one it
 	// saves goes to the overwrite, and a player who makes a mod of that has it there. Looked for in its own mod alone, it is not
-	// found, and PGPatcher would build into whatever folder the player has set in it
+	// found, and PGPatcher would build into whatever folder the player has set in it. (A file the setup names is asked for the same
+	// way: once PGPatcher's window has saved another copy, the named one in its mod is not the one it reads)
 	public static string LiveSettings(Mo2Instance a_mo2, Profile a_profile, StepSettings a_s) =>
-		a_s.Str("live_settings") ?? (BesideProgram(a_mo2, a_s) is { Length: > 0 } file ? StepKit.Shown(a_mo2, a_profile, file) : "");
+		(a_s.Str("live_settings") ?? BesideProgram(a_mo2, a_s)) is { Length: > 0 } file ? StepKit.Shown(a_mo2, a_profile, file) : "";
 
 	// PGPatcher's own log says when a run of it is over ("PGPatcher took 412 seconds to complete"), in English whatever language
 	// its window is in: its box says it in the player's (it comes in five), and "has completed generating output" is only one

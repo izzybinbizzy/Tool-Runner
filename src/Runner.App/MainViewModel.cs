@@ -778,7 +778,7 @@ public sealed partial class MainViewModel : Observable
 			LoadHistory(read.Runs);
 			_everRan = History.Count > 0;
 			ShowGuide();
-			Say(WindowWords.Format(SetupDamaged ? "This setup does not read: {0} - open Settings to bring back an earlier copy of it" : "This setup does not read: {0}", read.Error?.Message), "bad");
+			Say(WindowWords.Format(SetupDamaged ? "This setup does not read: {0} - open Settings to bring back an earlier copy of it" : "This setup does not read: {0}", WindowWords.Reason(read.Error?.Message ?? "")), "bad");
 			return;
 		}
 		Setup = read.Setup;

@@ -406,7 +406,15 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	static bool IsIdler((int Pid, string Image) a_p) => s_idlers.Contains(a_p.Image, StringComparer.OrdinalIgnoreCase) && Native.TopWindowsOf([a_p.Pid]).Count == 0;
 
-	readonly Dictionary<int, long> _windowless = [];
+	readonly Dictionary<(int Pid, DateTime? Began), long> _windowless = [];
+
+	// Is that program still to be waited for? Known by its number and when it began: Windows gives a number out again, and the next
+	// program with it would count as waited for already. a_since: when each was seen first; a_now: Windows' tick clock
+	public static bool StillWaitedFor(Dictionary<(int Pid, DateTime? Began), long> a_since, int a_pid, DateTime? a_began, long a_now)
+	{
+		var since = a_since.TryGetValue((a_pid, a_began), out var at) ? at : a_since[(a_pid, a_began)] = a_now;
+		return a_now - since < WindowlessWait.TotalMilliseconds;
+	}
 
 	// The programs of someone else's that Mod Organizer must not be closed under: each one with a window, and each one without
 	// that works in its virtual folder (a console patcher). It asks nothing about them: a close it is sent while a program runs
@@ -421,8 +429,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			if (IsIdler(p) || !Hooked(p.Pid)) {
 				return false;
 			}
-			var since = _windowless.TryGetValue(p.Pid, out var at) ? at : _windowless[p.Pid] = Environment.TickCount64;
-			return Environment.TickCount64 - since < WindowlessWait.TotalMilliseconds;
+			return StillWaitedFor(_windowless, p.Pid, Procs.StartTime(p.Pid), Environment.TickCount64);
 		}).ToList();
 	}
 

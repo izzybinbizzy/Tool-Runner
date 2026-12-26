@@ -2578,6 +2578,35 @@ public static partial class Program
 		var j = Journal.Load(r.Folder!);
 		Check(!j.Built.Contains("Output A"), "not on record as built: " + string.Join(", ", j.Built));
 		Check(!ProfileOf(f).IsOn("Output A"), "and left off, as the profile had it");
+		// nor is a size of it kept: remembered as nothing, the next forecast would count gigabytes of LOD as no room at all
+		Check(j.Step("landscapefixer")!.OutputBytes == null && OutputSizes.Load(Setup.Load(f.SetupFile)).Count == 0, "no size is remembered for it");
+		// xLODGen told to leave its LOD in its folder never makes the mod it names: that is no output gone, and its room stays unknown
+		var terrain = Path.Combine(f.Root, "terrain");
+		StepRegistry.Replace(new FakeStep("xlodgen", (ctx, _) => ctx.NotBuiltInto.Add("Terrain LOD")));
+		var s = f.WriteSetup(("xlodgen", new JsonObject { ["output_mod"] = "Terrain LOD", ["output_dir"] = terrain, ["into_mod"] = false }));
+		var x = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Equal(RunState.Finished, x.State, "finished: " + x.Verdict);
+		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
+		LastRuns.Section Terrain() => LastRuns.Build(s, mo2, Journal.All(Runner.RunsDir(f.Data)), f.Data).Single(l => l.Key == "xlodgen");
+		Check(!Directory.Exists(mo2.ModDir("Terrain LOD")) && Terrain() is { LastDone: not null, OutputGone: false }, "its mod was never made, and nothing is gone: " + LastRuns.Line(Terrain()));
+		Check(DiskForecast.Build(s, mo2, s.EnabledSteps).NotKnown.Contains("Terrain LOD"), "how much room it takes is still not known");
+		OutputSizes.Remember(s, mo2.ModDir("Terrain LOD"), 0);
+		Check(DiskForecast.Build(s, mo2, s.EnabledSteps).NotKnown.Contains("Terrain LOD"), "nor by a size of nothing, as one kept before");
+		s = f.WriteSetup(("xlodgen", new JsonObject { ["output_mod"] = "Terrain LOD", ["output_dir"] = terrain }));
+		Check(Terrain().OutputGone, "set to be moved into it, the mod is missed");
+	}
+
+	// a program without a window is waited for so long and no longer, and the next one that gets its number from the start
+	static void T_AProgramsWaitIsItsAlone()
+	{
+		var since = new Dictionary<(int Pid, DateTime? Began), long>();
+		var first = new DateTime(2026, 12, 26, 1, 0, 0, DateTimeKind.Utc);
+		var limit = (long)Mo2Control.WindowlessWait.TotalMilliseconds;
+		Check(Mo2Control.StillWaitedFor(since, 4412, first, 1000), "just seen: waited for");
+		Check(Mo2Control.StillWaitedFor(since, 4412, first, 1000 + limit - 1), "to the end of its time");
+		Check(!Mo2Control.StillWaitedFor(since, 4412, first, 1000 + limit), "then no longer");
+		Check(Mo2Control.StillWaitedFor(since, 4412, first.AddHours(2), 1000 + limit), "another program with that number has its own time");
+		Check(!Mo2Control.StillWaitedFor(since, 4412, first, 2000 + limit), "and the first one's stays over");
 	}
 
 	// A step may use the output its tool made before. Its tool does not run; the old output goes off with
@@ -6440,7 +6469,7 @@ public static partial class Program
 	// work): the sentence is then in the window's language and the reason in English
 	static List<string> SourceRawReasons(string a_code, string a_name) =>
 		[.. a_code.Split('\n').Select((line, i) => (Line: line, At: i + 1)).Where(l => l.Line.Contains("WindowWords.", StringComparison.Ordinal) && !l.Line.Contains("WithTodo(", StringComparison.Ordinal) &&
-			System.Text.RegularExpressions.Regex.IsMatch(l.Line.Split(" is { } why)")[0], @"(?<!Reason\(|Ending\()\b(e\.Message|why|failedWhy|notShown)(?=[)},])")).Select(l => $"{a_name}:{l.At}")];
+			System.Text.RegularExpressions.Regex.IsMatch(l.Line.Split(" is { } why)")[0], @"(?<!Reason\(|Ending\()\b(e\.Message|\w+\.Error\?\.Message|why|failedWhy|notShown|a_fault)(?=[)},])")).Select(l => $"{a_name}:{l.At}")];
 
 	// Where a C# file sets a control's words (errors.Text = "...") without the window's language: the walk that translates a window
 	// is past by then, so such a text stays English whatever language is picked. (A control made with its words is reached by the walk)
@@ -13755,6 +13784,7 @@ public static partial class Program
 		Equal<ToolRunner.Steps.Issue?>(null, ToolProof.Newer("playsave", "9"), "a step with no tool");
 		var newer = ToolProof.Newer("synthesis", "0.38.0");
 		Check(newer is { Blocking: false } && newer.Text.Contains("0.38.0", StringComparison.Ordinal) && newer.Text.Contains("0.37.1", StringComparison.Ordinal), "a newer one is said, and only said");
+		Check(ToolProof.Newer("landscapefixer", "2.0.7") != null, "a version only read about, never run, is not proven");
 		foreach (var k in ToolProof.ProvenWith.Keys) {
 			Check(StepCatalog.Known(k), k + " is a step");
 		}
