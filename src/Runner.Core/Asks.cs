@@ -35,8 +35,11 @@ public static class Asks
 }
 
 // a text found again by the form it was made from ("Load the save \"{0}\"."), its values numbered in the order they stand in it
-public static class TextForm
+public static partial class TextForm
 {
+	[GeneratedRegex(@"\{\d\}")]
+	private static partial Regex Holes();
+
 	// (each form's pattern made once: the History list asks for a hundred runs at a time)
 	static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Regex> s_shapes = new(StringComparer.Ordinal);
 
@@ -50,7 +53,11 @@ public static class TextForm
 		}
 		foreach (var form in a_forms.Where(f => f.Contains("{0}", StringComparison.Ordinal))) {
 			if (s_shapes.GetOrAdd(form, Shape).Match(a_text) is { Success: true } m) {
-				return (form, [.. m.Groups.Cast<Group>().Skip(1).Select(g => g.Value)]);
+				// (a value a form says twice is the same both times, and counts once)
+				var values = new SortedDictionary<int, string>();
+				if (Holes().Matches(form).Select((h, i) => values.TryAdd(h.Value[1] - '0', m.Groups[i + 1].Value) || values[h.Value[1] - '0'] == m.Groups[i + 1].Value).ToList().TrueForAll(same => same)) {
+					return (form, [.. values.Values]);
+				}
 			}
 		}
 		return null;

@@ -337,7 +337,7 @@ public static class Duplicates
 		// (a few are named one by one. A long modlist can have dozens, and a line for each hid every other finding)
 		if (rivals.Count > OneByOne) {
 			yield return new Issue(a_step, false, $"{rivals.Count} mods also hold files {StepCatalog.Name(a_step)} makes, like {rivals[0].File}: {string.Join(", ", rivals.Take(8).Select(r => $"\"{r.Mod}\""))}" +
-				$"{(rivals.Count > 8 ? $" and {rivals.Count - 8} more" : "")} - {wins}. Untick those that are old outputs, or add them to the step's \"Mods it replaces\" so every run keeps them off");
+				$"{(rivals.Count > 8 ? ", ..." : "")} - {wins}. Untick those that are old outputs, or add them to the step's \"Mods it replaces\" so every run keeps them off");
 			yield break;
 		}
 		foreach (var (mod, file) in rivals) {

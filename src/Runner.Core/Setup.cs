@@ -251,7 +251,7 @@ public sealed class Setup
 		// whole local paths only: a relative one would follow whatever folder the run was started from
 		// (and the folder ACMOS reads: what it holds is moved into a mod); a hidden step never runs: what it names is judged when it
 		// is shown again
-		foreach (var (what, dir) in Folders([.. Steps.Where(s => !s.Hidden).Select(s => s.Key)]).Concat(Steps.Where(s => !s.Hidden).Select(s => ($"the folder {s.Key} reads", Str(s.Settings, "reads") ?? "")))) {
+		foreach (var (what, dir) in Folders([.. Steps.Where(s => !s.Hidden).Select(s => s.Key)]).Concat(Steps.Where(s => !s.Hidden).Select(s => ($"the folder {StepCatalog.Name(s.Key)} reads", Str(s.Settings, "reads") ?? "")))) {
 			if (dir != "" && (!Path.IsPathFullyQualified(dir) || dir.StartsWith(@"\\", StringComparison.Ordinal))) {
 				p.Add($"{what} must be a whole path on this PC (starting with its drive, like D:\\...): {dir}");
 			}
@@ -323,7 +323,7 @@ public sealed class Setup
 					}
 					foreach (var one in value is JsonArray many ? many.ToList() : [value]) {
 						if (one is JsonValue v && v.TryGetValue<string>(out var name) && name != "") {
-							yield return ($"{a_step}'s \"{key}\"", name);
+							yield return ($"{StepCatalog.Name(a_step)}, \"{key}\"", name);
 						}
 					}
 				}
@@ -449,7 +449,7 @@ public sealed class Setup
 	// steps only)
 	public IEnumerable<(string What, string Dir)> Folders(IReadOnlyCollection<string>? a_steps = null) =>
 		new[] { ("the backup folder", BackupDir), ("the scratch folder", Str(Root, "scratch") ?? "") }
-			.Concat(Steps.Where(s => a_steps == null || a_steps.Contains(s.Key)).Select(s => ($"{s.Key}'s output folder", Str(s.Settings, "output_dir") ?? "")));
+			.Concat(Steps.Where(s => a_steps == null || a_steps.Contains(s.Key)).Select(s => ($"{StepCatalog.Name(s.Key)}'s output folder", Str(s.Settings, "output_dir") ?? "")));
 
 	public void Save(string? a_file = null)
 	{

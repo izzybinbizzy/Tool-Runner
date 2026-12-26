@@ -134,7 +134,7 @@ public static class AddOns
 			return ["it is not valid JSON: " + e.Message];
 		}
 		if (o == null) {
-			return ["it must be one JSON object, { ... }"];
+			return ["it must be one JSON object, in curly brackets"];
 		}
 		var p = new List<string>();
 		p.AddRange(o.Select(kv => kv.Key).Where(k => !AllowedKeys.Contains(k, StringComparer.Ordinal)).Select(k => $"\"{k}\" is not a key an add-on file has - a typing mistake?"));
@@ -145,7 +145,7 @@ public static class AddOns
 		var noText = TextKeys.Where(k => o[k] != null && Text(o, k) == null).ToList();
 		p.AddRange(noText.Select(k => $"\"{k}\" must be a text in quotes"));
 		foreach (var need in Needed.Where(k => string.IsNullOrEmpty(Text(o, k)) && !noText.Contains(k))) {
-			p.Add($"\"{need}\" is missing");
+			p.Add($"\"{need}\" is missing from the file");
 		}
 		// (what is shown before it is allowed is one line for each: a line break in the author's name would write lines of its own
 		// above the ones that say what starts, and a letter that turns the text round makes one ending read as another)

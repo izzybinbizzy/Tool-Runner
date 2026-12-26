@@ -111,8 +111,47 @@ public static class WindowWords
 	public static string RowUsesOld => Word("not run: its old output is used");
 	public static string RowUsualTip => Word("its usual time");
 
+	// The engine's sentences are keys of the language like any other text, and one that comes as plain text is found again by them. The key that
+	// holds the most words of it is the one it was made from; one that is little more than its places fits everything and is no sentence
+	static (string Form, string[] Values)? KeyOf(string a_text) => s_words.ContainsKey(a_text) ? (a_text, []) :
+		TextForm.Of(a_text, [.. s_forms.Value.Where(f => a_text.Contains(f.Longest, StringComparison.Ordinal)).Select(f => f.Key)]);
+
+	// (each with the longest piece between its places: a text without that piece is not looked at closer)
+	static Lazy<(string Key, string Longest)[]> s_forms = new([]);
+
+	static (string Key, string Longest)[] Sentences(IEnumerable<string> a_keys) => [.. a_keys.Where(k => k.Contains("{0}", StringComparison.Ordinal))
+		.Select(k => (Key: k, Pieces: System.Text.RegularExpressions.Regex.Split(k, "{[0-9]}"))).Select(k => (k.Key, Longest: k.Pieces.MaxBy(p => p.Length)!, Words: k.Pieces.Sum(p => p.Count(char.IsLetter))))
+		.Where(k => k.Words >= 12).OrderByDescending(k => k.Words).Select(k => (k.Key, k.Longest))];
+
 	// a reason the engine gives (Reasons.cs), in the language in use; one of another kind - what Windows or a file said - as it stands
 	public static string Reason(string a_text) => Translated ? Reasons.In(F, a_text) : a_text;
+
+	// Why a start was refused: one finding, or several with "; " between them, each behind its step's name. (A finding can hold a "; " of its own:
+	// the longest piece that is a sentence of the engine's is taken first)
+	public static string Refusal(string a_text)
+	{
+		if (!Translated) {
+			return a_text;
+		}
+		var (parts, said) = (a_text.Split("; "), new List<string>());
+		for (var i = 0; i < parts.Length;) {
+			var n = parts.Length - i;
+			var (piece, words) = Piece(string.Join("; ", parts, i, n));
+			while (n > 1 && words == null) {
+				(piece, words) = Piece(string.Join("; ", parts, i, --n));
+			}
+			said.Add(words ?? piece);
+			i += n;
+		}
+		return string.Join("; ", said);
+
+		static (string Text, string? Words) Piece(string a_piece)
+		{
+			var step = StepCatalog.DefaultOrder.Select(StepCatalog.Name).FirstOrDefault(n => a_piece.StartsWith(n + ": ", StringComparison.Ordinal)) is { } name ? name + ": " : "";
+			var words = Reason(a_piece[step.Length..]);
+			return (a_piece, words == a_piece[step.Length..] ? null : step + words);
+		}
+	}
 
 	// a line about what a setup starts, or what a shared or imported one leaves out (Shares.cs)
 	public static string Share(string a_text) => Translated ? Shares.In(F, a_text) : a_text;
@@ -167,6 +206,9 @@ public static class WindowWords
 			Times.Reader = CurrentCulture;
 		}
 		s_words = a_words.Where(p => !string.IsNullOrWhiteSpace(p.Value)).ToDictionary(p => p.Key, p => KeepWordsWhole(p.Value), StringComparer.Ordinal);
+		var keys = s_words.Keys;
+		s_forms = new(() => Sentences(keys));
+		Reasons.Learned = s_words.Count == 0 ? null : KeyOf;
 		s_english = new(StringComparer.Ordinal);
 		foreach (var (english, word) in s_words) {
 			s_english.TryAdd(word, english);

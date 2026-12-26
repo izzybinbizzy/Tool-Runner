@@ -127,7 +127,7 @@ public static class Plugins
 			using var fs = new FileStream(a_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
 			Span<byte> head = stackalloc byte[4];
 			var got = fs.ReadAtLeast(head, 4, false);
-			return got == 0 ? $"{name} is empty" : got == 4 && head.SequenceEqual("TES4"u8) ? null : head[..got].ContainsAnyExcept((byte)0) ? $"{name} does not begin as a plugin does" : $"{name} holds zeros where a plugin begins";
+			return got == 0 ? $"{name} is a file with nothing in it" : got == 4 && head.SequenceEqual("TES4"u8) ? null : head[..got].ContainsAnyExcept((byte)0) ? $"{name} does not begin as a plugin does" : $"{name} holds zeros where a plugin begins";
 		} catch (DamagedPluginException e) {
 			return e.Message;
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {

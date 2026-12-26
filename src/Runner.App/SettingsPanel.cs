@@ -749,7 +749,7 @@ public static class SettingsPanel
 							a_vm.LoadSetups(current.File);
 							a_w.ShowPanel("settings", true);
 							if (order != null) {
-								a_vm.Say(order, "warn");
+								a_vm.Say(WindowWords.Reason(order), "warn");
 							}
 						};
 						DockPanel.SetDock(allow, Dock.Right);
@@ -757,7 +757,7 @@ public static class SettingsPanel
 					}
 					row.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = hit.AddOn is { } a ?
 						WindowWords.F($"{a.Name}, by {a.Author}, in {hit.Mod}") + (AddOns.InSetup(current, a) ? WindowWords.Word(" - in this setup") : "") :
-						$"{hit.File}: {string.Join("; ", hit.Problems)}" });
+						$"{hit.File}: {string.Join("; ", hit.Problems.Select(WindowWords.Reason))}" });
 					addOnRows.Children.Add(row);
 				}
 				// (built after the window loaded: into its language like the rest of it)
@@ -776,7 +776,7 @@ public static class SettingsPanel
 			try {
 				var parent = Path.GetDirectoryName(d.FileName);
 				var problems = AddOns.Problems(Files.ReadSharedText(d.FileName), AddOns.IsFolderInMod(Path.GetFileName(parent)) ? Path.GetDirectoryName(parent) : null);
-				a_vm.Say(problems.Count == 0 ? WindowWords.Word("That add-on file is right.") : string.Join(" ", problems.Select(p => p + ".")), problems.Count == 0 ? "good" : "bad");
+				a_vm.Say(problems.Count == 0 ? WindowWords.Word("That add-on file is right.") : string.Join(" ", problems.Select(p => WindowWords.Reason(p).TrimEnd('.', '。', '?') + ".")), problems.Count == 0 ? "good" : "bad");
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 				a_vm.Say(WindowWords.Format("That file could not be read: {0}", WindowWords.Reason(e.Message)), "bad");
 			}
@@ -1172,7 +1172,7 @@ public static class SettingsPanel
 			var trial = Setup.FromJson(Setup.MergeEdits(opened, work, a_vm.Setup!.Root), a_vm.Setup!.File);
 			var p = trial.Problems();
 			if (p.Count > 0) {
-				errors.Text = WindowWords.Format("Not saved: {0}", string.Join("; ", p));
+				errors.Text = WindowWords.Format("Not saved: {0}", string.Join("; ", p.Select(WindowWords.Reason)));
 				return;
 			}
 			// the player reads what the save writes over before it does

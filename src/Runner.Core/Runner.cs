@@ -187,7 +187,7 @@ public static class Runner
 		}
 		// any setup's interrupted run (two setups can share a profile, and the window refuses the same way)
 		if (Journal.Interrupted(runs) is { } open) {
-			return c.No($"the run of {open.Started.ToString("MMM d HH:mm", InvariantCulture)} ({open.SetupName}) did not finish - put the profile back first (Restore)");
+			return c.No($"the run of {open.Started.ToString("MMM d HH:mm", InvariantCulture)} ({open.SetupName}) did not finish - put the profile back first");
 		}
 		try {
 			c.Todo = Plan(setup, a_req.Only, a_req.From, a_req.Until);
@@ -2599,7 +2599,7 @@ public static class Runner
 	public static TimeSpan HookLimit { get; set; } = TimeSpan.FromMinutes(10);
 	public static TimeSpan HookHurry { get; set; } = TimeSpan.FromSeconds(15);
 
-	static string Said(TimeSpan a_t) => a_t.TotalMinutes >= 1 ? a_t.TotalMinutes.ToString("0.#", InvariantCulture) + " minutes" : a_t.TotalSeconds.ToString("0", InvariantCulture) + " seconds";
+	static string Said(TimeSpan a_t) => a_t.TotalMinutes >= 1 ? a_t.TotalMinutes.ToString("0.#", InvariantCulture) + " min" : a_t.TotalSeconds.ToString("0", InvariantCulture) + " s";
 
 	// A setup's own command before / after a run; it must end with exit code 0, within its limit
 	// (then its whole tree is ended). What it printed is read as it comes and never waited for: a program the command left

@@ -24,7 +24,7 @@ public sealed class RunSummary
 	static string Names(IEnumerable<StepRecord> a_steps) => string.Join(", ", a_steps.Select(s => s.Name));
 
 	// a_say, a_span: the window's own words for its sentences and times (none: English, as the log and the command line have them).
-	// What a step itself said - why it stopped, a note - stays as the log has it
+	// What a tool said of a failure stays as the log has it
 	public static RunSummary Of(Journal a_j, Func<FormattableString, string>? a_say = null, Func<TimeSpan, string>? a_span = null)
 	{
 		var Say = a_say ?? (static t => t.ToString(System.Globalization.CultureInfo.CurrentCulture));
@@ -56,7 +56,7 @@ public sealed class RunSummary
 		}
 		s.Rows.Add(new Row(Say($"Steps"), steps));
 		foreach (var f in failed) {
-			s.Rows.Add(new Row(Say($"Why"), $"{f.Name}: {f.Note}"));
+			s.Rows.Add(new Row(Say($"Why"), $"{f.Name}: {Reasons.In(Say, f.Note)}"));
 			if (Explain.For(f.Key, f.Note) is { } why) {
 				s.Rows.Add(new Row(Say($"What to do"), Reasons.Plain(Say, why.Todo) + (why.Help == null ? "" : " " + Say($"Help: {why.Help}"))));
 			}
@@ -95,7 +95,7 @@ public sealed class RunSummary
 			s.Rows.Add(new Row(Say($"Took longest"), string.Join(", ", timed.Select(x => $"{x.Name} {Long(x.Took)}"))));
 		}
 		foreach (var n in a_j.Notes.Take(5)) {
-			s.Rows.Add(new Row(Say($"Note"), n));
+			s.Rows.Add(new Row(Say($"Note"), Reasons.In(Say, n)));
 		}
 		if (a_j.Notes.Count > 5) {
 			s.Rows.Add(new Row(Say($"Note"), Say($"{a_j.Notes.Count - 5} more in the run's log")));

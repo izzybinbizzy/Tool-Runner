@@ -2757,7 +2757,7 @@ public static partial class Program
 		var cut = Path.Combine(f.Mods, "Old Patch", "OldPatch.esp");
 		FakeMo2.Plugin(cut, false, "BaseMod.esp");
 		var wholePlugin = File.ReadAllBytes(cut);
-		foreach (var (bytes, words) in new[] { (Array.Empty<byte>(), "OldPatch.esp is empty"), (new byte[wholePlugin.Length], "OldPatch.esp holds zeros where a plugin begins"),
+		foreach (var (bytes, words) in new[] { (Array.Empty<byte>(), "OldPatch.esp is a file with nothing in it"), (new byte[wholePlugin.Length], "OldPatch.esp holds zeros where a plugin begins"),
 			(wholePlugin[..20], "OldPatch.esp ends inside its header"), (wholePlugin[..2], "OldPatch.esp ends inside its header"), ("<html>404"u8.ToArray(), "OldPatch.esp does not begin as a plugin does") }) {
 			File.WriteAllBytes(cut, bytes);
 			gate = Runner.CheckStart(new RunRequest(f.SetupFile, f.Data));
@@ -7032,6 +7032,59 @@ public static partial class Program
 		}
 	}
 
+	// what the check found, and why a start was refused, in the window's language: found again by the words of the language itself
+	static void T_WhatTheCheckFindsIsInTheWindowsLanguage()
+	{
+		const string game = "the game is running (SkyrimSE.exe) - close it first", old = "its old output cannot be used: Out.esp needs A.esm, which is no longer in the load order - the game would not start with it. " +
+			"Build it again (select the step and press \"Build it again\")";
+		Equal(game, ToolRunner.App.WindowWords.Refusal(game), "in English it reads as the log has it");
+		try {
+			ToolRunner.App.WindowWords.Use(ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText("Deutsch")!, out _)!, "Deutsch");
+			const string spiel = "das Spiel läuft (SkyrimSE.exe) – schließe es zuerst";
+			Equal(spiel, ToolRunner.App.WindowWords.Reason(game), "a finding");
+			Equal("seine alte Ausgabe ist nicht brauchbar: Out.esp braucht A.esm, das nicht mehr in der Ladereihenfolge ist – das Spiel würde damit nicht starten. Baue sie neu (Schritt auswählen und „Neu erstellen“ drücken)",
+				ToolRunner.App.WindowWords.Reason(old), "one with another in it");
+			Equal("DynDOLOD: keine Ausgabe-Mod ist festgelegt; " + spiel, ToolRunner.App.WindowWords.Refusal("DynDOLOD: no output mod is set; " + game), "a refusal of two, one behind its step's name");
+			// a value said twice, places with their folders behind them (one of those with a bracket too), several faults in one finding
+			var plugins = PluginPlaces.Check(["Late.esp", "Occlusion.esp", "DynDOLOD.esp"]).Select(i => ToolRunner.App.WindowWords.Reason(i.Text)).ToList();
+			Check(plugins.Contains("Occlusion.esp lädt vor DynDOLOD.esp, und laut der Hilfe von DynDOLOD gehört es direkt dahinter – verschiebe Occlusion.esp in der Plugin-Reihenfolge unter DynDOLOD.esp"), "a plugin's place: " + string.Join(" | ", plugins));
+			Equal(@"auf einem Netzlaufwerk: Mods von Mod Organizer (Z:\Mods (x86)\mods); Ausgabeordner von xLODGen (Z:\LOD) – die Tools lesen und schreiben dort Tausende Dateien, langsam und mit Sperren, die das Netzwerk halten kann; ein lokales Laufwerk ist sicherer",
+				ToolRunner.App.WindowWords.Reason(SystemChecks.TroubleFolders(new([("Mod Organizer's mods", @"Z:\Mods (x86)\mods"), ("xLODGen's output folder", @"Z:\LOD")], "", [], [], false, _ => true)).Single().Text), "places");
+			Equal("2 eingeschaltete(s) Plugin(s) beschädigt, wie es ein Stromausfall oder ein abgebrochener Download mit einer Datei macht: A.esp ist eine leere Datei (in \"Mod A\"); B.esp endet mitten im Kopf (in \"Mod B\") – " +
+				"das Spiel oder ein Tool kann daran stehen bleiben: Installiere diese Mods neu", ToolRunner.App.WindowWords.Reason("2 switched-on plugin(s) are damaged, as a power cut or a download that broke off leaves a file: " +
+				"A.esp is a file with nothing in it (in \"Mod A\"); B.esp ends inside its header (in \"Mod B\") - the game or a tool can stop on them: install those mods again"), "several faults");
+			Equal(null, TextForm.Of("A loads after B - move C above B", ["{0} loads after {1} - move {0} above {1}"]), "one value said two ways is another text");
+			// why a run stopped: with what stands behind it, and inside the line a run ended with
+			foreach (var (said, german) in new[] {
+				("xLODGen closed before it finished (it ended with the code 5)", "xLODGen hat sich geschlossen, bevor es fertig war (es endete mit dem Code 5)"),
+				("TexGen's window did not appear within 5 minutes - the last line of its log: Loading A - B.esp", "Fenster von TexGen erschien nicht innerhalb von 5 Minuten – die letzte Zeile seines Logs: Loading A - B.esp"),
+				("PGPatcher sat idle for 2 minutes without finishing. Its window shows: OK", "PGPatcher hat 2 Minuten lang nichts getan und wurde nicht fertig. Sein Fenster zeigt: OK"),
+				("PGPatcher sat idle for 2 minutes without finishing.", "PGPatcher hat 2 Minuten lang nichts getan und wurde nicht fertig."),
+				("the game closed while it was saving - it crashed; its crash report: a.log", "das Spiel hat sich geschlossen (beim Speichern) – es ist abgestürzt; der Absturzbericht: a.log"),
+				("the game closed while it was saving", "das Spiel hat sich geschlossen (beim Speichern)"),
+				("Mod Organizer did not close within 3 min - DynDOLODx64.exe still runs under it; let it finish or close it, then start again",
+					"Mod Organizer hat sich nicht innerhalb von 3 min geschlossen – DynDOLODx64.exe läuft noch darunter; lass es fertig werden oder schließe es und starte dann erneut") }) {
+				Equal(german, ToolRunner.App.WindowWords.Reason(said), "a stop");
+				Check(ToolRunner.App.MainViewModel.Ending(Verdicts.Stopped("xLODGen", null, said)).Contains(german, StringComparison.Ordinal), "and in the line it ended with: " + ToolRunner.App.MainViewModel.Ending(Verdicts.Stopped("xLODGen", null, said)));
+			}
+			// what a tool's box says is quoted whole, however many dashes and sentences it has, and found at once
+			var box = "The following files are damaged. - a.nif - b.nif" + string.Concat(Enumerable.Range(0, 200).Select(i => $" - meshes\\{i}.nif (not read). Next"));
+			var sw = Stopwatch.StartNew();
+			Equal("PGPatcher stellt eine Frage, die dieser Schritt nicht beantwortet: " + box, ToolRunner.App.WindowWords.Reason("PGPatcher asks a question this step does not answer: " + box), "a long box");
+			Check(sw.Elapsed < TimeSpan.FromSeconds(5), "and it took no time: " + sw.Elapsed);
+			foreach (var own in new[] { @"Access to the path 'D:\a.txt' is denied.", "DynDOLOD's window said: Out of memory", "Open Shaders", "" }) {
+				Equal(own, ToolRunner.App.WindowWords.Refusal(own), "words that are none of the program's stay");
+			}
+			var dry = new DryRunReport { SetupFile = "", Refusals = { ("dyndolod", "no output mod is set"), ("", game) }, Notes = { ("", "Mod Organizer is open - the run will close it") } };
+			var lines = string.Join("\n", dry.Lines(_ => null, ToolRunner.App.WindowWords.F, ToolRunner.App.MainViewModel.Took));
+			Check(lines.Contains("  - DynDOLOD: keine Ausgabe-Mod ist festgelegt\n", StringComparison.Ordinal) && lines.Contains("  - " + spiel + "\n", StringComparison.Ordinal) &&
+				lines.Contains("  - Mod Organizer ist offen – der Lauf schließt ihn\n", StringComparison.Ordinal) && !lines.Contains("close it", StringComparison.Ordinal), "the dry run: " + lines);
+		} finally {
+			ToolRunner.App.WindowWords.Use(new Dictionary<string, string>());
+		}
+		Equal(game, ToolRunner.App.WindowWords.Reason(game), "and English again");
+	}
+
 	// how a run, a put-back or an undo ended is kept in English with the run and shown in the window's language (History, the line at
 	// the end of a run, the notification): every form is found again by its words, whatever stands in it
 	static void T_HowARunEndedIsSaidInTheWindowsLanguage()
@@ -9865,7 +9918,7 @@ public static partial class Program
 		f.Mod("Off Mod", ("Unticked.esp", false, []));
 		File.WriteAllBytes(Path.Combine(f.Mods, "Off Mod", "Unticked.esp"), []);
 		var said = SystemChecks.DamagedPlugins(p, []).Single();
-		Check(!said.Blocking && said.Text.StartsWith("2 switched-on plugin(s) are damaged", StringComparison.Ordinal) && said.Text.Contains("BaseMod.esp is empty (in \"Base Mod\")", StringComparison.Ordinal) &&
+		Check(!said.Blocking && said.Text.StartsWith("2 switched-on plugin(s) are damaged", StringComparison.Ordinal) && said.Text.Contains("BaseMod.esp is a file with nothing in it (in \"Base Mod\")", StringComparison.Ordinal) &&
 			said.Text.Contains("OutA.esp holds zeros where a plugin begins (in \"Output A\")", StringComparison.Ordinal) && !said.Text.Contains("Unticked", StringComparison.Ordinal), said.Text);
 		Check(SystemChecks.DamagedPlugins(p, ["Output A"]).Single().Text.StartsWith("1 switched-on plugin(s)", StringComparison.Ordinal), "an output this run builds again is not looked at");
 		// and the check before a run says it
@@ -9948,22 +10001,22 @@ public static partial class Program
 	{
 		SystemChecks.TroubleInput In(string a_game = @"C:\Games\Skyrim", string a_base = @"C:\Modding\MO2", string a_mods = @"C:\Modding\MO2\mods",
 			string a_out = "", string a_docs = @"C:\Users\p\Documents", bool a_cfa = false, Func<string, bool>? a_net = null) =>
-			new([("the game", a_game), ("Mod Organizer's instance", a_base), ("Mod Organizer's mods", a_mods), ("xlodgen's output folder", a_out)], a_docs,
+			new([("the game", a_game), ("Mod Organizer's instance", a_base), ("Mod Organizer's mods", a_mods), ("xLODGen's output folder", a_out)], a_docs,
 				[@"C:\Program Files", @"C:\Program Files (x86)"], [@"C:\Users\p\OneDrive"], a_cfa, a_net ?? (_ => false));
 		Equal(0, SystemChecks.TroubleFolders(In()).Count(), "a clean setup: nothing");
 		var pf = SystemChecks.TroubleFolders(In(a_game: @"C:\Program Files (x86)\Steam\steamapps\common\Skyrim Special Edition")).Single();
-		Check(!pf.Blocking && pf.Text.StartsWith("the game (", StringComparison.Ordinal) && pf.Text.Contains(@"inside C:\Program Files (x86)", StringComparison.Ordinal),
+		Check(!pf.Blocking && pf.Text.StartsWith(@"in C:\Program Files (x86), a folder Windows guards: the game (", StringComparison.Ordinal),
 			"the game in Program Files warns");
 		Equal(0, SystemChecks.TroubleFolders(In(a_game: @"C:\Program Files Extra\Skyrim")).Count(), "a folder that only starts with the same letters is not inside");
 		Check(SystemChecks.TroubleFolders(In(a_docs: @"C:\Users\p\OneDrive\Documents")).Single().Text.Contains("Documents", StringComparison.Ordinal), "Documents in OneDrive warns");
 		// the instance in OneDrive with its mods inside it: one warning, naming the instance only
 		var one = SystemChecks.TroubleFolders(In(a_base: @"C:\Users\p\OneDrive\MO2", a_mods: @"C:\Users\p\OneDrive\MO2\mods")).Single();
 		Check(one.Text.Contains("Mod Organizer's instance", StringComparison.Ordinal) && !one.Text.Contains("mods (", StringComparison.Ordinal), "one cause told once");
-		Check(SystemChecks.TroubleFolders(In(a_out: @"C:\Users\p\OneDrive\LOD")).Single().Text.StartsWith("xlodgen's output folder", StringComparison.Ordinal), "a step's output in the cloud warns");
-		Check(SystemChecks.TroubleFolders(In(a_game: @"C:\Users\p\OneDrive\Skyrim")).Single().Text.StartsWith("the game", StringComparison.Ordinal), "the game in the cloud warns");
+		Check(SystemChecks.TroubleFolders(In(a_out: @"C:\Users\p\OneDrive\LOD")).Single().Text.StartsWith(@"in C:\Users\p\OneDrive, a folder a cloud app keeps in step with the internet: xLODGen's output folder (", StringComparison.Ordinal), "a step's output in the cloud warns");
+		Check(SystemChecks.TroubleFolders(In(a_game: @"C:\Users\p\OneDrive\Skyrim")).Single().Text.Contains("internet: the game (", StringComparison.Ordinal), "the game in the cloud warns");
 		var net = SystemChecks.TroubleFolders(In(a_net: d => d.StartsWith(@"C:\Modding", StringComparison.Ordinal))).Single();
 		Check(net.Text.Contains("Mod Organizer's instance (", StringComparison.Ordinal) && !net.Text.Contains("Mod Organizer's mods (", StringComparison.Ordinal) &&
-			net.Text.Contains(" is on a network drive", StringComparison.Ordinal), "the network named once for the instance and the mods inside it");
+			net.Text.StartsWith("on a network drive: ", StringComparison.Ordinal), "the network named once for the instance and the mods inside it");
 		Check(SystemChecks.TroubleFolders(In(a_cfa: true)).Single().Text.Contains("controlled folder access", StringComparison.Ordinal), "controlled folder access warns");
 		Check(SystemChecks.TroubleFolders(In(a_cfa: true, a_docs: @"C:\Users\p\OneDrive\Documents")).All(i => !i.Blocking), "every one only warns");
 		// the real network probe on local paths
@@ -14918,7 +14971,7 @@ public static partial class Program
 			try {
 				var sw = Stopwatch.StartNew();
 				var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
-				Check(r.State == RunState.Failed && r.Verdict.Contains("did not end within 2 seconds", StringComparison.Ordinal), "the limit ends it, named: " + r.Verdict);
+				Check(r.State == RunState.Failed && r.Verdict.Contains("did not end within 2 s", StringComparison.Ordinal), "the limit ends it, named: " + r.Verdict);
 				Check(sw.Elapsed < TimeSpan.FromSeconds(20), $"after {sw.Elapsed.TotalSeconds:0.0} s");
 			} finally {
 				Runner.HookLimit = keep;
@@ -18681,7 +18734,7 @@ public static partial class Program
 			Terrain("Terrain " + n, "Tamriel");
 		}
 		var many = Duplicates.Check(terrain, mo2, ProfileOf(f).States(), "xlodgen").Single().Text;
-		Check(many.StartsWith("12 mods also hold", StringComparison.Ordinal) && many.Contains("and 4 more", StringComparison.Ordinal), "a dozen of them are one finding: " + many);
+		Check(many.StartsWith("12 mods also hold", StringComparison.Ordinal) && many.Contains(", ... - with both ticked", StringComparison.Ordinal), "a dozen of them are one finding: " + many);
 	}
 
 	// the window knows a run is alive by its engine's process name: after a rename it knew only the old names, so every real run

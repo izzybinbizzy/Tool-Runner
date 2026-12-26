@@ -566,7 +566,7 @@ public sealed class TreeLodGenStep : IStep
 			} else {
 				var (code, text) = Cli.Run(a_ctx, Key, a_s.Req("exe"), args, a_s.Deadline(60), Path.Combine(a_ctx.Journal.Folder, "TreeLODGen" + BugReport.ToolOutput));
 				if (code != 0 || !text.Contains("Done in", StringComparison.Ordinal)) {
-					throw new StepFailedException($"TreeLODGen ended with exit code {Procs.CodeWords(code)} and no \"Done\" line");
+					throw new StepFailedException($"TreeLODGen ended with exit code {Procs.CodeWords(code)} without its last line");
 				}
 			}
 		}

@@ -1465,7 +1465,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		if (IsRunning()) {
 			// said with its cause: the box it shows that this run does not answer (the player's own work in it) holds it open
-			var limitSaid = limit.TotalMinutes >= 1 ? $"{limit.TotalMinutes:0.#} minutes" : $"{limit.TotalSeconds:0} seconds";
+			var limitSaid = limit.TotalMinutes >= 1 ? $"{limit.TotalMinutes:0.#} min" : $"{limit.TotalSeconds:0} s";
 			var open = RunningProbe == null ? Uia.Boxes(Pids()).Select(b => b.Text).FirstOrDefault(_leftAlone.Contains) : null;
 			var under = RunningProbe == null ? ForeignChildren(false).Select(t => t.Image).Distinct().ToList() : [];
 			throw new StepFailedException($"Mod Organizer did not close within {limitSaid} - " +

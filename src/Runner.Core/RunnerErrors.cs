@@ -374,11 +374,12 @@ public static class Explain
 		return own == null ? null : new Answer(own.Code, own.What, own.Todo, null);
 	}
 
-	// one refusal as lines for a person: what was found, then what to do (and nothing more when nobody knows better)
-	public static List<string> Lines(string a_step, string a_text, Func<FormattableString, string>? a_say = null)
+	// one refusal as lines for a person: what was found, then what to do (and nothing more when nobody knows better). a_shown: what was
+	// found as the window says it
+	public static List<string> Lines(string a_step, string a_text, Func<FormattableString, string>? a_say = null, string? a_shown = null)
 	{
 		var Say = a_say ?? Reasons.English;
-		var l = new List<string> { a_text };
+		var l = new List<string> { a_shown ?? a_text };
 		if (For(a_step, a_text) is { } a) {
 			l.Add("  " + ToDo(a, a_say) + (a.Code == null ? "" : $" [{a.Code}]"));
 			if (a.Help != null) {
@@ -388,7 +389,7 @@ public static class Explain
 		return l;
 	}
 
-	// a_say: the window's own words (RunSummary.Of). What was found stays as the log has it, what to do about it is the player's to read
+	// a_say: the window's own words (RunSummary.Of)
 	public static string ToDo(Answer a_answer, Func<FormattableString, string>? a_say = null)
 	{
 		var Say = a_say ?? Reasons.English;

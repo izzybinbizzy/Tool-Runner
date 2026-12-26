@@ -34,7 +34,7 @@ public static partial class SystemChecks
 		Guard("the plugins' files", () => DamagedPlugins(a_profile, a_rebuilt ?? [], paths ??= a_profile.PluginPaths()));
 		Guard("the output plugins' places", () => PluginPlaces.Check(a_profile.ActivePlugins()));
 		Guard("whether Windows waits to restart", () => Power(RestartPending(), null));
-		Guard("the battery", () => Power(false, Battery()));
+		Guard("the battery level", () => Power(false, Battery()));
 		Guard("whether Steam is updating the game", () => SteamUpdate(a_mo2.GameDir, SteamRunning()));
 		Guard("the folders' path lengths", () => LongPaths(folders.Select(f => f.Dir)));
 		Guard("the PC's memory", () => Memory(MemoryProbe()));
@@ -280,7 +280,7 @@ public static partial class SystemChecks
 		if (bad.Count > 0) {
 			// (the mod a file is in, by its folder's name; one of the game's Data folder has "Data" there)
 			yield return new Issue("", false, $"{bad.Count} switched-on plugin(s) are damaged, as a power cut or a download that broke off leaves a file: " +
-				string.Join("; ", bad.Take(5).Select(b => $"{b.Why} (in \"{Path.GetFileName(Path.GetDirectoryName(b.Path))}\")")) + (bad.Count > 5 ? $"; and {bad.Count - 5} more" : "") +
+				string.Join("; ", bad.Take(5).Select(b => $"{b.Why} (in \"{Path.GetFileName(Path.GetDirectoryName(b.Path))}\")")) + (bad.Count > 5 ? "; ..." : "") +
 				" - the game or a tool can stop on them: install those mods again");
 		}
 	}
@@ -455,25 +455,25 @@ public static partial class SystemChecks
 		{
 			var top = a_hits.Where(h => !a_hits.Any(o => !Files.SamePath(o.Dir, h.Dir) && Files.IsUnder(h.Dir, o.Dir)))
 				.GroupBy(h => h.Dir.TrimEnd('\\'), StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
-			return string.Join(", ", top.Select(h => $"{h.What} ({h.Dir})")) + (top.Count == 1 ? " is" : " are");
+			return string.Join("; ", top.Select(h => $"{h.What} ({h.Dir})"));
 		}
 		foreach (var pf in a_in.ProgramFolders) {
 			var hits = a_in.Places.Where(p => Under(p.Dir, pf)).ToList();
 			if (hits.Count > 0) {
-				yield return new Issue("", false, $"{Named(hits)} inside {pf} - Windows guards that folder, so a tool's writes there can be refused or " +
+				yield return new Issue("", false, $"in {pf}, a folder Windows guards: {Named(hits)} - a tool's writes there can be refused or " +
 					"quietly sent elsewhere; the tools' authors advise a separate folder, like C:\\Games");
 			}
 		}
 		foreach (var cloud in a_in.CloudFolders) {
 			var hits = a_in.Places.Where(p => Under(p.Dir, cloud)).ToList();
 			if (hits.Count > 0) {
-				yield return new Issue("", false, $"{Named(hits)} in a folder a cloud app keeps in step with the internet ({cloud}) - it locks and uploads " +
+				yield return new Issue("", false, $"in {cloud}, a folder a cloud app keeps in step with the internet: {Named(hits)} - it locks and uploads " +
 					"files while the tools write thousands of them; move it out, or pause the syncing for the run");
 			}
 		}
 		var net = a_in.Places.Where(p => !a_in.CloudFolders.Any(c => Under(p.Dir, c)) && a_in.IsNetwork(p.Dir)).ToList();
 		if (net.Count > 0) {
-			yield return new Issue("", false, $"{Named(net)} on a network drive - the tools read and write thousands of files there, slowly and with " +
+			yield return new Issue("", false, $"on a network drive: {Named(net)} - the tools read and write thousands of files there, slowly and with " +
 				"locks the network can hold; a local drive is safer");
 		}
 		if (a_in.CloudFolders.FirstOrDefault(c => Under(a_in.Documents, c)) is { } docs) {

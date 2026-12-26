@@ -443,7 +443,7 @@ public static partial class InGame
 		var rel = Path.GetRelativePath(game, full);
 		try {
 			// the overwrite's Root folder, then the ticked mods'
-			return a_c.Profile.TickedInOrder().Select(m => (Where: $"the mod \"{m}\"", Dir: a_c.Mo2.ModDir(m))).Prepend((Where: "Mod Organizer's overwrite", Dir: a_c.Mo2.OverwriteDir))
+			return a_c.Profile.TickedInOrder().Select(m => (Where: $"\"{m}\"", Dir: a_c.Mo2.ModDir(m))).Prepend((Where: "Mod Organizer's overwrite", Dir: a_c.Mo2.OverwriteDir))
 				.Where(r => File.Exists(Path.Combine(r.Dir, RootFolder, rel))).Select(r => ((string, string)?)(r.Where, rel)).FirstOrDefault();
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			return null;
