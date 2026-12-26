@@ -129,8 +129,19 @@ public static partial class Program
 			}
 			Thread.Sleep(2000);
 		}
+		// (the program starts nothing beside a game: one that is open on this PC, another test's as well, is waited for)
+		void NoGame()
+		{
+			for (var told = TimeSpan.Zero; InGame.AnyGame(); Thread.Sleep(5000), told -= TimeSpan.FromSeconds(5)) {
+				if (told <= TimeSpan.Zero) {
+					Say("a game is open: waiting for it to be closed");
+					told = TimeSpan.FromMinutes(5);
+				}
+			}
+		}
 		(int Exit, string Out) Ask(string a_line, Action<Process>? a_meanwhile = null, int a_minutes = 10)
 		{
+			NoGame();
 			Say(">>> " + a_line);
 			using var p = Process.Start(new ProcessStartInfo(a_program, a_line) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = programDir })!;
 			var (reading, errors) = (p.StandardOutput.ReadToEndAsync(), p.StandardError.ReadToEndAsync());
