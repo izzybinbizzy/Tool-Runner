@@ -6081,7 +6081,9 @@ public static partial class Program
 		using var f = new FakeMo2();
 		File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), f.Exe, true);
 		const string work = "/d /c \"ping -n 60 127.0.0.1 >nul\"";
-		using var first = Started(f.Exe, $"/d /c \"start /b ping -n 60 127.0.0.1 >nul & \"{f.Exe}\" /d /c ping -n 61 127.0.0.1 >nul\"");
+		// (Wine's "start" hands the program to a helper of its own, and nothing is left under the one that asked)
+		var copies = !OnWine();
+		using var first = Started(f.Exe, copies ? $"/d /c \"start /b ping -n 60 127.0.0.1 >nul & \"{f.Exe}\" /d /c ping -n 61 127.0.0.1 >nul\"" : work);
 		using var endFirst = new StandIn(first);
 		var underFirst = PingUnder(first);
 		using var second = Started(f.Exe, work);
@@ -6100,8 +6102,10 @@ public static partial class Program
 		Check(theirs.IsMo2s(underFirst, out _), "what the first one started - it takes the requests - starts is the tool");
 		Check(!theirs.IsMo2s(underSecond, out _), "what the second one starts is the player's");
 		// (a third, started by the first: the copy of itself Mod Organizer starts for a program it cannot start straight)
-		var underCopy = PingUnder(first, underFirst);
-		Check(theirs.IsMo2s(underCopy, out _), "and what a copy of itself that the first one started starts is the tool");
+		if (copies) {
+			var underCopy = PingUnder(first, underFirst);
+			Check(theirs.IsMo2s(underCopy, out _), "and what a copy of itself that the first one started starts is the tool");
+		}
 		Check(theirs.IsMo2s(underSecond, out _, true), "a close still waits for it");
 		// the run started its own: it takes the requests, whichever was there before it
 		var own = Control(second.Id, false);
@@ -13785,7 +13789,8 @@ public static partial class Program
 			var ran = Path.Combine(f.Root, "ran.txt");
 			var file = Path.Combine(Brand.WorkRootForTests, "add-on", "run.cmd");
 			Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-			File.WriteAllText(file, $"@chcp 65001 >nul\r\n@echo yes>\"{ran}\"\r\n@exit 7\r\n");
+			// (named from the file's own folder: Wine's command processor reads no letter outside its old code page, and this path has some)
+			File.WriteAllText(file, "@echo yes>\"%~dp0..\\..\\ran.txt\"\r\n@exit 7\r\n");
 			Equal(7, Quiet.Run(file), "its end code");
 			Check(File.Exists(ran), "it ran");
 			File.Delete(ran);

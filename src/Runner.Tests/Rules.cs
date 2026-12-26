@@ -3225,6 +3225,7 @@ public static partial class Program
 				if (locked) {
 					File.SetAttributes(from, FileAttributes.ReadOnly);
 				}
+				Equal(locked, File.GetAttributes(from).HasFlag(FileAttributes.ReadOnly), "(the mark the file itself has)");
 				Files.Copy(from, to, true);
 				Equal("text", File.ReadAllText(to), "its text");
 				Equal(time, File.GetLastWriteTimeUtc(to), "its time");
