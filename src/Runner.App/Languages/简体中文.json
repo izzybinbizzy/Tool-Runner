@@ -1269,6 +1269,7 @@
   "a LOD output of this setup": "此方案的 LOD 输出",
   "a Mod Organizer runs that this program cannot read (started as administrator, or by another Windows user) - Windows will not let Tool Runner close it or press its windows; close that Mod Organizer (or start both the same way), then start again": "有一个本程序无法读取的 Mod Organizer 正在运行（以管理员身份或由其他 Windows 用户启动）——Windows 不允许 Tool Runner 关闭它或操作其窗口；请关闭该 Mod Organizer（或以相同方式启动两者），然后重新开始",
   "a Mod Organizer runs that this program cannot read (started as administrator?) - close it by hand, then start again": "有一个本程序无法读取的 Mod Organizer 正在运行（以管理员身份启动？）——请手动关闭它，然后重新开始",
+  "a box is open": "有一个对话框打开着",
   "a command after each run: {0}": "每次运行后的命令：{0}",
   "a command before each run: {0}": "每次运行前的命令：{0}",
   "a folder's path is {0} letters long ({1}) - a tool writing deep inside it can pass Windows' 260-letter limit and fail; move it to a shorter path": "某个文件夹的路径长达 {0} 个字符（{1}）——在其深处写入的工具可能超出 Windows 的 260 字符限制而失败；请移到较短的路径",

@@ -1269,6 +1269,7 @@
   "a LOD output of this setup": "この構成の LOD 出力",
   "a Mod Organizer runs that this program cannot read (started as administrator, or by another Windows user) - Windows will not let Tool Runner close it or press its windows; close that Mod Organizer (or start both the same way), then start again": "このプログラムから読めない Mod Organizer が動いています (管理者として、または別の Windows ユーザーが起動) - Windows の制限で Tool Runner はそれを閉じることもウィンドウを操作することもできません。その Mod Organizer を閉じるか、両方を同じ方法で起動してから、もう一度開始してください",
   "a Mod Organizer runs that this program cannot read (started as administrator?) - close it by hand, then start again": "このプログラムから読めない Mod Organizer が動いています (管理者として起動?) - 手で閉じてから、もう一度開始してください",
+  "a box is open": "ボックスが開いています",
   "a command after each run: {0}": "毎回の実行後のコマンド: {0}",
   "a command before each run: {0}": "毎回の実行前のコマンド: {0}",
   "a folder's path is {0} letters long ({1}) - a tool writing deep inside it can pass Windows' 260-letter limit and fail; move it to a shorter path": "フォルダーのパスが {0} 文字あります ({1}) - その奥に書き込むツールが Windows の 260 文字制限を超えて失敗することがあります。もっと短いパスへ移してください",

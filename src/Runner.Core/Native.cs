@@ -36,6 +36,10 @@ public static partial class Native
 
 	[LibraryImport("user32.dll")]
 	[return: MarshalAs(UnmanagedType.Bool)]
+	public static partial bool IsWindow(nint a_hwnd);
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
 	private static partial bool IsIconic(nint a_hwnd);
 
 	[LibraryImport("user32.dll")]

@@ -126,7 +126,7 @@ public static class WindowWords
 	// a reason the engine gives (Reasons.cs), in the language in use; one of another kind - what Windows or a file said - as it stands
 	public static string Reason(string a_text) => Translated ? Reasons.In(F, a_text) : a_text;
 
-	// Why a start was refused: one finding, or several with "; " between them, each behind its step's name. (A finding can hold a "; " of its own:
+	// Why a start was refused, or the boxes that stand open: one finding, or several with "; " between them, each behind its step's name. (A finding can hold a "; " of its own:
 	// the longest piece that is a sentence of the engine's is taken first)
 	public static string Refusal(string a_text)
 	{

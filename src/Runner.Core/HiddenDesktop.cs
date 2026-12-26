@@ -136,10 +136,6 @@ public sealed partial class HiddenDesktop : IDisposable
 		t.Start();
 	}
 
-	[LibraryImport("user32.dll", SetLastError = true)]
-	[return: MarshalAs(UnmanagedType.Bool)]
-	private static partial bool SetThreadDesktop(nint a_desk);
-
 	[LibraryImport("user32.dll")]
 	[return: MarshalAs(UnmanagedType.Bool)]
 	private static partial bool EnumDesktopWindows(nint a_desk, Native.EnumWindowsProc a_cb, nint a_param);
@@ -153,31 +149,6 @@ public sealed partial class HiddenDesktop : IDisposable
 			return true;
 		}, 0);
 		return outList;
-	}
-
-	// window lookups (EnumWindows, UI Automation) see only the calling thread's desktop: they run on a thread switched to this one
-	public T Run<T>(Func<T> a_body)
-	{
-		T? result = default;
-		Exception? error = null;
-		var t = new Thread(() => {
-			try {
-				if (!SetThreadDesktop(_desk)) {
-					throw new InvalidOperationException("Windows would not switch a thread to the hidden desktop (error " + Marshal.GetLastWin32Error() + ")");
-				}
-				result = a_body();
-			} catch (Exception e) {
-				error = e;
-			}
-		});
-		// MTA: an STA thread gets COM's hidden window at start, and a thread that owns a window cannot change desktop (error 170)
-		t.SetApartmentState(ApartmentState.MTA);
-		t.Start();
-		t.Join();
-		if (error != null) {
-			throw new InvalidOperationException("on the hidden desktop: " + error.Message, error);
-		}
-		return result!;
 	}
 
 	// Every guard thread (one per tool started here) is waited for before the stop request and the desktop go (it may be

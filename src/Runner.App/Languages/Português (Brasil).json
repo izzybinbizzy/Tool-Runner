@@ -1269,6 +1269,7 @@
   "a LOD output of this setup": "uma saída de LOD desta predefinição",
   "a Mod Organizer runs that this program cannot read (started as administrator, or by another Windows user) - Windows will not let Tool Runner close it or press its windows; close that Mod Organizer (or start both the same way), then start again": "há um Mod Organizer em execução que este programa não consegue ler (iniciado como administrador ou por outro usuário do Windows) - o Windows não deixa o Tool Runner fechá-lo nem usar as janelas dele; feche esse Mod Organizer (ou inicie os dois do mesmo modo) e comece de novo",
   "a Mod Organizer runs that this program cannot read (started as administrator?) - close it by hand, then start again": "há um Mod Organizer em execução que este programa não consegue ler (iniciado como administrador?) - feche-o à mão e comece de novo",
+  "a box is open": "há uma caixa aberta",
   "a command after each run: {0}": "um comando depois de cada execução: {0}",
   "a command before each run: {0}": "um comando antes de cada execução: {0}",
   "a folder's path is {0} letters long ({1}) - a tool writing deep inside it can pass Windows' 260-letter limit and fail; move it to a shorter path": "o caminho de uma pasta tem {0} caracteres ({1}) - uma ferramenta que grave bem lá dentro pode passar do limite de 260 caracteres do Windows e falhar; mova-a para um caminho mais curto",

@@ -433,10 +433,11 @@ public static partial class Wine
 	static bool t_asks;
 	static readonly System.Collections.Concurrent.ConcurrentBag<Asker> s_askers = [];
 
-	// Wine's UI Automation can wait for another program's answer for good (seen: a program busy with its own window while it is asked),
-	// and nothing ends such a call from outside. It is made on a thread of its own, which is left behind when no answer comes: the look
+	// UI Automation can wait for another program's answer for good (Wine's: seen with a program busy with its own window while it is asked;
+	// Windows' own: a press on a button just gone), and nothing ends such a call from outside. It is made on a thread of its own, which is left behind when no answer comes: the look
 	// ends like any other that was not answered in time, and a Stop is heard
-	public static T InTime<T>(Func<T> a_ask)
+	// a_wait: a limit of its own for one question
+	public static T InTime<T>(Func<T> a_ask, TimeSpan? a_wait = null)
 	{
 		if (t_asks) {
 			return a_ask();
@@ -450,8 +451,10 @@ public static partial class Wine
 				} catch (Exception e) {
 					wrong = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e);
 				}
-			}, last != 0 && Environment.TickCount64 - last < s_remembered.TotalMilliseconds ? s_again : AnswerWait)) {
-			Interlocked.Exchange(ref s_givenUp, Environment.TickCount64);
+			}, a_wait ?? (last != 0 && Environment.TickCount64 - last < s_remembered.TotalMilliseconds ? s_again : AnswerWait))) {
+			if (a_wait == null) {
+				Interlocked.Exchange(ref s_givenUp, Environment.TickCount64);
+			}
 			throw new TimeoutException("the window gave no answer");
 		}
 		s_askers.Add(asker);

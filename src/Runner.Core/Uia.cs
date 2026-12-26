@@ -38,8 +38,12 @@ public static class Uia
 	// under Wine), RPC_E_SERVER_DIED, RPC_E_SERVER_DIED_DNE, CO_E_OBJNOTCONNECTED, ERROR_INVALID_WINDOW_HANDLE
 	static readonly HashSet<uint> GoneCodes = [0x8000FFFF, 0x80040201, 0x80010108, 0x800706BA, 0x800706BE, 0x800706BF, 0x80010007, 0x80010012, 0x800401FD, 0x80070578];
 
-	// Every question to another program's window goes through here. Windows ends one that is not answered after 20 s; Wine never does
-	static T Ask<T>(Func<T> a_ask) => Wine.Here ? Wine.InTime(a_ask) : a_ask();
+	// Every question to another program's window goes through here. Windows ends one that is not answered after 20 s, but not always (seen:
+	// a press that never came back); Wine never does. So each has a thread of its own, left behind when nothing comes
+	static T Ask<T>(Func<T> a_ask) => Wine.InTime(a_ask, Wine.Here ? null : AskLimit);
+
+	// longer than UI Automation's own limit for an answer
+	static readonly TimeSpan AskLimit = TimeSpan.FromSeconds(30);
 
 	public static AutomationElement? FromHandle(nint a_hwnd)
 	{
@@ -181,7 +185,7 @@ public static class Uia
 			return false;
 		}
 		try {
-			var parent = TreeWalker.ControlViewWalker.GetParent(a_e);
+			var parent = Ask(() => TreeWalker.ControlViewWalker.GetParent(a_e));
 			return parent != null && Type(parent) == ControlType.TitleBar;
 		} catch (Exception gone) when (Gone(gone)) {
 			return false;
@@ -349,33 +353,45 @@ public static class Uia
 
 	static bool PressIt(AutomationElement a_e)
 	{
+		nint handle = 0;
 		try {
 			var h = Ask(() => a_e.Current.NativeWindowHandle);
 			if (h != 0 && (Native.RealClassName(h).Equals("Button", StringComparison.OrdinalIgnoreCase) || Wine.Here && ControlOf(h) == ControlType.Button)) {
 				// (false when its window is gone by now: UI Automation goes on naming a button that is no longer there)
 				return Native.PostMessage(h, Native.BM_CLICK, 0, 0);
 			}
+			handle = h;
 		} catch (Exception gone) when (Gone(gone)) {
 			return false;
 		}
 		if (Wine.Here) {
 			return Click(a_e);
 		}
+		// (a button UI Automation still names though its window has gone: asked to press that one, it can wait for good)
+		if (handle != 0 && !Native.IsWindow(handle)) {
+			return false;
+		}
+		var pressing = false;
 		try {
-			if (a_e.TryGetCurrentPattern(InvokePattern.Pattern, out var p)) {
-				try {
-					((InvokePattern)p).Invoke();
-				} catch (Exception late) when (TimedOut(late)) {
-					// pressed: what it started (a question of its own, the work itself) keeps it from answering
+			if (Ask(() => {
+				if (!a_e.TryGetCurrentPattern(InvokePattern.Pattern, out var p)) {
+					return false;
 				}
+				pressing = true;
+				((InvokePattern)p).Invoke();
+				return true;
+			})) {
 				return true;
 			}
+		} catch (Exception late) when (pressing && TimedOut(late)) {
+			// pressed: what it started (a question of its own, the work itself) keeps it from answering
+			return true;
 		} catch (Exception gone) when (Gone(gone)) {
 			return false;
 		} catch (InvalidOperationException) {
 		}
 		try {
-			var h = a_e.Current.NativeWindowHandle;
+			var h = Ask(() => a_e.Current.NativeWindowHandle);
 			if (h != 0) {
 				// (false when its window is gone by now: UI Automation goes on naming a button that is no longer there)
 				return Native.PostMessage(h, Native.BM_CLICK, 0, 0);
@@ -439,7 +455,7 @@ public static class Uia
 			try {
 				// (under Wine as a property: asking for the pattern ends the program there, see Click)
 				var v = Wine.Here ? ControlOf(HandleOf(e)) == ControlType.Edit ? Native.FullText(HandleOf(e)) : Ask(() => e.GetCurrentPropertyValue(ValuePattern.ValueProperty)) as string :
-					e.TryGetCurrentPattern(ValuePattern.Pattern, out var p) ? ((ValuePattern)p).Current.Value : null;
+					Ask(() => e.TryGetCurrentPattern(ValuePattern.Pattern, out var p) ? ((ValuePattern)p).Current.Value : null);
 				if (v is { Length: > 0 }) {
 					outList.Add(v);
 				}

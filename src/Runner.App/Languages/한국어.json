@@ -1269,6 +1269,7 @@
   "a LOD output of this setup": "이 구성의 LOD 출력",
   "a Mod Organizer runs that this program cannot read (started as administrator, or by another Windows user) - Windows will not let Tool Runner close it or press its windows; close that Mod Organizer (or start both the same way), then start again": "이 프로그램이 읽을 수 없는 Mod Organizer가 실행 중입니다 (관리자로, 또는 다른 Windows 사용자가 시작함) - Windows는 Tool Runner가 그것을 닫거나 창을 조작하지 못하게 합니다. 그 Mod Organizer를 닫거나 둘을 같은 방식으로 시작한 뒤 다시 시작하세요",
   "a Mod Organizer runs that this program cannot read (started as administrator?) - close it by hand, then start again": "이 프로그램이 읽을 수 없는 Mod Organizer가 실행 중입니다 (관리자로 시작했나요?) - 직접 닫은 뒤 다시 시작하세요",
+  "a box is open": "창이 열려 있습니다",
   "a command after each run: {0}": "매 실행 후 명령: {0}",
   "a command before each run: {0}": "매 실행 전 명령: {0}",
   "a folder's path is {0} letters long ({1}) - a tool writing deep inside it can pass Windows' 260-letter limit and fail; move it to a shorter path": "폴더 경로가 {0}자입니다 ({1}) - 그 깊은 곳에 쓰는 도구가 Windows의 260자 제한을 넘어 실패할 수 있습니다. 더 짧은 경로로 옮기세요",
