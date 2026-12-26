@@ -17,6 +17,12 @@ public static class RunnerErrors
 	// the entry for what a tool itself said, when nothing closer is known
 	public const string ToolsOwnWords = "TR-435";
 
+	// what is met under Wine alone: left out of the list a Windows PC is given
+	const string OfWine = "TR-453";
+
+	// the list as it is given out, by its codes (the guide's is made of the same)
+	public static IEnumerable<Entry> Listed => All.Where(e => Wine.Here || e.Code != OfWine).OrderBy(e => e.Code, StringComparer.Ordinal);
+
 	public static IReadOnlyList<Entry> All { get; } = [
 		// ---- a start that was refused: nothing was touched
 		E("TR-101", "another run is going|a run is going - learn", "Only one run, put-back or look at a tool goes at a time.",

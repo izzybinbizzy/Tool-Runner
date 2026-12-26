@@ -55,7 +55,10 @@ public sealed class Glimpses : IDisposable
 		} while (!_over.Wait(_since.Elapsed < Due ? Often : Later));
 	}
 
-	static Process? Hold(int a_pid)
+	// (a test's own: one that is gone before it can be held cannot be made to come at will)
+	public static Func<int, Process?> Hold { get; set; } = HoldOpen;
+
+	static Process? HoldOpen(int a_pid)
 	{
 		Process? p = null;
 		try {

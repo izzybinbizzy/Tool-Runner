@@ -1802,6 +1802,32 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		var parents = new HashSet<int>();
 		long? helperEndedAt = null;
 		long? endedAt = null, madeAt = null;
+		// what no list of Windows' could be had to tell whose it is: asked again at every look
+		var unsure = new List<Glimpses.Seen>();
+		// one of Mod Organizer's came and had ended before it could be held: there is no exit code of it to be had, but it was there
+		var flown = false;
+		bool OursNow(Glimpses.Seen a_one)
+		{
+			var blind = false;
+			var ours = askedOf!.Contains(a_one.Parent) || held.TryGetValue(a_one.Parent, out var by) && by.Ours || IsMo2s(a_one.Pid, out blind, false, a_one.Parent);
+			if (ours) {
+				untraced.Remove(a_one.Pid);
+			} else {
+				untraced.Add(a_one.Pid);
+				if (blind) {
+					unsure.Add(a_one);
+				}
+			}
+			if (a_one.Held is { } p) {
+				held[a_one.Pid] = (p, ours);
+				if (ours) {
+					Ours(a_one.Pid);
+				}
+			} else {
+				flown |= ours;
+			}
+			return ours;
+		}
 		bool Look()
 		{
 			var came = false;
@@ -1811,17 +1837,14 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				glimpses.Under(parents);
 				glimpses.DueNow();
 			}
+			var again = unsure.ToList();
+			unsure.Clear();
+			foreach (var one in again) {
+				came |= OursNow(one);
+			}
 			while (glimpses.Next(out var one)) {
 				if (Procs.SameImage(one.Image, a_image)) {
-					// (gone already, or not to be held by this user: the slower look below tells what it can)
-					if (one.Held is { } p) {
-						var ours = askedOf.Contains(one.Parent) || held.TryGetValue(one.Parent, out var by) && by.Ours || IsMo2s(one.Pid, out _, false, one.Parent);
-						held[one.Pid] = (p, ours);
-						if (ours) {
-							Ours(one.Pid);
-							came = true;
-						}
-					}
+					came |= OursNow(one);
 				} else if (helper is { } h && one.Parent == h.Process.Id) {
 					// (the window of a console program is no start of anything)
 					helper = (h.Process, h.Started || !Procs.SameImage(one.Image, "conhost.exe"));
@@ -1868,6 +1891,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				endedAt ??= Environment.TickCount64;
 				return Environment.TickCount64 - endedAt >= ComesBack.TotalMilliseconds ? last.Key : 0;
 			}
+			if (flown && FreshPid(a_image, old) == 0) {
+				endedAt ??= Environment.TickCount64;
+				return Environment.TickCount64 - endedAt >= ComesBack.TotalMilliseconds ? OnlyItsWork : 0;
+			}
 			// none was seen that is surely it, none of its name runs (any more), and its work is there (and still is at a later look) -
 			// or, of a program by its path, Mod Organizer's log of its virtual folder names it: it was there
 			if (a_made != null && FreshPid(a_image, old) == 0 && (a_made() || a_byPath && (madeAt != null || Hooked(vfsAt, a_awaited ?? a_title)))) {
@@ -1905,7 +1932,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				(untraced.Count > 0 ? $" (a new {a_image} did start - process {string.Join(", ", untraced)} - but not through Mod Organizer: it is left alone)" : "") +
 				WhatMo2Said(a_title, a_image, logAt) + KeepEvidence(a_title, logAt, asked, started));
 			if (pid == OnlyItsWork) {
-				_log.Detail($"{a_image} was over before it could be looked at; what it wrote is there");
+				_log.Detail($"{a_image} was over before it could be looked at" + (a_made?.Invoke() == true ? "; what it wrote is there" : ""));
 				return null;
 			}
 			_log.Detail($"{a_image} started through Mod Organizer (process {pid})");
@@ -1926,7 +1953,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 	}
 
-	// what LaunchTool hands back for a tool no look has seen and whose work is there (never a process's number)
+	// what LaunchTool hands back for a tool that came and went and cannot be held: no look has seen it and its work is there, or one saw
+	// it end (never a process's number)
 	const int OnlyItsWork = -1;
 
 	static StepFailedException EndedAtOnce(string a_what, Process? a_p = null)

@@ -414,7 +414,7 @@ public static class Cli
 		if (Json(a_args)) {
 			return Print(Reports.Catalog(), 0);
 		}
-		foreach (var e in RunnerErrors.All.OrderBy(e => e.Code, StringComparer.Ordinal)) {
+		foreach (var e in RunnerErrors.Listed) {
 			Console.WriteLine($"{e.Code}  {e.What}");
 			Console.WriteLine($"        {e.Todo}");
 		}

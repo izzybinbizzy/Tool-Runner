@@ -684,7 +684,7 @@ public static partial class Program
 				return p.Id;
 			},
 		};
-		var quiet = Mo2Control.ReadyQuiet;
+		var (quiet, hold) = (Mo2Control.ReadyQuiet, Glimpses.Hold);
 		try {
 			Mo2Control.ReadyQuiet = TimeSpan.Zero;
 			var sw = Stopwatch.StartNew();
@@ -693,6 +693,14 @@ public static partial class Program
 				Equal(7, p!.ExitCode, "with its exit code");
 			}
 			Check(sw.Elapsed < TimeSpan.FromMinutes(1), $"within moments, never after the three minutes a start is given: {sw.Elapsed}");
+			// seen, and gone again before it could be held: it came and went, and that is said at once too
+			Glimpses.Hold = _ => null;
+			sw.Restart();
+			Equal<Process?>(null, control.RunThrough(tool, image, null, () => false, null, true, default), "there is no exit code of it to be had");
+			var ended = Thrown<StepFailedException>(() => control.RunExecutable(tool, image, null, default).Dispose(), "where it was to stay open");
+			Check(ended.Message.Contains("started and ended at once", StringComparison.Ordinal), ended.Message);
+			Check(sw.Elapsed < TimeSpan.FromMinutes(1), $"both within moments: {sw.Elapsed}");
+			Glimpses.Hold = hold;
 			// Mod Organizer gone (crashed) right after it started the tool: the tool is still the one it started
 			using (var open = Process.Start(new ProcessStartInfo(f.Exe) { ArgumentList = { "/d", "/q", "/k" }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, WorkingDirectory = Path.GetDirectoryName(tool)! })!) {
 				started.Add(Process.GetProcessById(open.Id));
@@ -723,7 +731,7 @@ public static partial class Program
 			var none = Thrown<StepFailedException>(() => control.RunThrough(tool, image, null, () => false, TimeSpan.FromSeconds(1), true, default)?.Dispose(), "one that never came");
 			Check(none.Message.Contains("did not start within", StringComparison.Ordinal), none.Message);
 		} finally {
-			Mo2Control.ReadyQuiet = quiet;
+			(Mo2Control.ReadyQuiet, Glimpses.Hold) = (quiet, hold);
 			control.ReleaseOwned();
 			foreach (var p in started) {
 				Procs.End(p);
@@ -1175,6 +1183,18 @@ public static partial class Program
 		var said = Thrown<StepFailedException>(() => c.WaitReady(default), "its box").Message;
 		Check(clock.Elapsed < TimeSpan.FromSeconds(20), "at once");
 		Equal("TR-453", RunnerErrors.Find(said)?.Code, said);
+		// the list of refusals a Windows PC is given does not hold it, the one under Wine does; every other code is in both
+		var was = Wine.Here;
+		try {
+			Wine.Here = false;
+			var windows = RunnerErrors.Listed.Select(e => e.Code).ToList();
+			Equal(string.Join(" ", windows), string.Join(" ", Reports.Catalog()["entries"]!.AsArray().Select(e => e!["code"]!.ToString())), "and what a script is given is that list");
+			Wine.Here = true;
+			Equal("TR-453", string.Join(" ", RunnerErrors.Listed.Select(e => e.Code).Except(windows)), "it alone");
+			Equal(RunnerErrors.All.Count, RunnerErrors.Listed.Count(), "all of them");
+		} finally {
+			Wine.Here = was;
+		}
 	}
 
 	// WPF ends the program where it finds no "Arial" for a letter: a prefix just made has none, so a font that is there is named for it
