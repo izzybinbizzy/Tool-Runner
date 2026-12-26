@@ -8526,6 +8526,8 @@ public static partial class Program
 		public string Refuses = "", Active = "Test";
 		public string? ToolAt;
 		public string ToolArgs = "";
+		// further tools on its dashboard
+		public readonly List<(string Name, string Path)> More = [];
 		public string DataDir => Path.Combine(_f.Root, "Vortex data");
 		public string Folder => Path.Combine(DataDir, "tool runner");
 		public string Exe => Path.Combine(_f.Root, "Vortex.exe");
@@ -8639,7 +8641,7 @@ public static partial class Program
 			Files.WriteAtomic(Path.Combine(Folder, "state.json"), new JsonObject {
 				["speaks"] = Vortex.Speaks, ["game"] = "skyrimse", ["gameDir"] = _f.Game, ["profile"] = Active, ["staging"] = _f.Mods, ["downloads"] = Path.Combine(_f.Root, "Downloads"), ["downloading"] = 0, ["pluginsTxt"] = PluginsTxt,
 				["mods"] = new JsonArray([.. Mods.Select(m => (JsonNode)new JsonObject { ["id"] = m.Id, ["folder"] = m.Id, ["name"] = m.Id, ["on"] = m.On, ["made"] = Made.Contains(m.Id) })]),
-				["tools"] = new JsonArray(new JsonObject { ["name"] = "The tool", ["path"] = ToolAt ?? Tool, ["args"] = ToolArgs }),
+				["tools"] = new JsonArray([.. More.Prepend(("The tool", ToolAt ?? Tool)).Select(t => (JsonNode)new JsonObject { ["name"] = t.Item1, ["path"] = t.Item2, ["args"] = ToolArgs })]),
 			}.ToJsonString());
 		}
 
@@ -8843,9 +8845,13 @@ public static partial class Program
 		var ini = Path.Combine(v.Folder, "ModOrganizer.ini");
 		File.WriteAllText(ini, ToolFinder.WithExecutable(File.ReadAllText(ini), "Other", Path.Combine(f.Root, "Other.exe"), ""));
 		Check(Mo2Instance.Load(v.Exe, v.DataDir) is var again && again.Executable("Other") != null && again.Executable("The tool") != null, "each tool stays");
+		// a plugin another program wrote into the list a second time is one plugin
+		v.Plugins.Add(("OLD.esp", false));
+		v.Write();
+		_ = Mo2Instance.Load(v.Exe, v.DataDir);
+		Equal(1, v.List("plugins.txt").Split(' ').Count(p => p.Contains("old.esp", StringComparison.OrdinalIgnoreCase)), "listed twice, it stands once: " + v.List("plugins.txt"));
 	}
 
-	// a text about the mod manager in a Vortex player's words, a path in it as it is
 	// the sentences that are not true of Vortex with its name put in have their own, in every language the program comes with
 	static void T_VortexHasItsOwnSentences()
 	{
@@ -8914,6 +8920,20 @@ public static partial class Program
 			}) {
 				Equal(german.Replace("MO2 one", Vortex.Words("MO2 one"), StringComparison.Ordinal), ToolRunner.App.WindowWords.Reason(Vortex.Words(mo2)), "with values in it");
 			}
+			// what the extension answers (AddOn\vortex\index.js) stands in the refusal, and is said in the language too
+			using (var js = new StreamReader(typeof(Vortex).Assembly.GetManifestResourceStream("VortexIndex")!)) {
+				var answers = System.Text.RegularExpressions.Regex.Matches(js.ReadToEnd(), @"return (['`])((?:not deployed|Vortex )(?:\\.|[^\n\\])*?)\1(?:\s*\+ '([^']*)')?").Select(m => (m.Groups[2].Value + m.Groups[3].Value)
+					.Replace("\\'", "'", StringComparison.Ordinal).Replace("${left.join(', ')}", "a.exe, b.exe", StringComparison.Ordinal)).Select(a => a.EndsWith(": ", StringComparison.Ordinal) ? a + "EBUSY" : a).ToList();
+				Check(answers.Count == 6 && answers.Contains("not deployed: Vortex still takes a.exe, b.exe for running") && answers.Contains("not deployed: EBUSY"), "each answer found in it: " + string.Join(" | ", answers));
+				foreach (var lang in ToolRunner.App.WindowWords.Shipped()) {
+					ToolRunner.App.WindowWords.Use(ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText(lang)!, out _)!, lang);
+					foreach (var a in answers) {
+						var (said, why) = (ToolRunner.App.WindowWords.Reason($"Vortex refused \"deploy\": {a}"), ToolRunner.App.WindowWords.Reason(a));
+						Check(why != a && !said.Contains(a, StringComparison.Ordinal) && said.EndsWith(why, StringComparison.Ordinal), $"{lang}: {said}");
+					}
+				}
+			}
+			ToolRunner.App.WindowWords.Use(ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText("Deutsch")!, out _)!, "Deutsch");
 			Equal("Vortex ist nicht offen –", ToolRunner.App.WindowWords.Reason("Vortex is not open - open it on Skyrim Special Edition: a run switches mods and deploys through it")[..24], "what only Vortex is told");
 			Equal("Vortex fragt etwas („A, b“) – antworte dort, der Lauf geht danach weiter", ToolRunner.App.WindowWords.Asked("Vortex asks something (\"A, b\") - answer it there, the run goes on after it"), "what a run waits for");
 		} finally {
@@ -8942,6 +8962,7 @@ public static partial class Program
 		}
 	}
 
+	// a text about the mod manager in a Vortex player's words, a path in it as it is
 	static void T_VortexWordsLeavePathsAlone()
 	{
 		Equal("close Vortex first (Vortex's list, Vortex.exe)", Vortex.Words("close Mod Organizer first (MO2's list, ModOrganizer.exe)"), "the words");
@@ -9071,9 +9092,6 @@ public static partial class Program
 		Equal(0, v.Boxes.Count, "and never asked: " + string.Join(" ", v.Boxes));
 	}
 
-	// a step that fails with Vortex, a deploy Vortex refuses, and a question of its own that waits: the run ends with its words, all put back
-	// SKSE and its like: Vortex deploys them beside the game's program, their files under Data included, and keeps a record of its own there.
-	// Such a file is that mod's like any other
 	// the player deploys while a tool runs: what Vortex itself puts into Data then is no work of the tool's. A tool that writes into a
 	// deployed file changes the mod's own, which is said
 	static void T_VortexsOwnFilesInDataAreLeftAlone()
@@ -9097,6 +9115,7 @@ public static partial class Program
 		Equal(0, vortex.Collect() + vortex.WrittenInto.Count, "told once, not again after every step");
 	}
 
+	// a tool that is a mod is listed by its mod and started from Data, where Vortex deployed it, with the settings it finds there
 	static void T_AToolThatIsAModStartsFromData()
 	{
 		using var f = new FakeMo2();
@@ -9141,6 +9160,8 @@ public static partial class Program
 		Equal(Path.Combine(f.Root, "Tools", "Settings.json"), PandoraStep.SettingsOf(mo2, "The tool"), "and its settings beside it");
 	}
 
+	// SKSE and its like: Vortex deploys them beside the game's program, their files under Data included, and keeps a record of its own there.
+	// Such a file is that mod's like any other
 	static void T_AFileOfSkseInDataIsItsMods()
 	{
 		using var f = new FakeMo2();
@@ -9165,6 +9186,7 @@ public static partial class Program
 		Equal("SKSE's|SKSE's|a tool's", File.ReadAllText(there) + "|" + File.ReadAllText(own) + "|" + File.ReadAllText(Path.Combine(vortex.Overwrite, "Scripts", "Actor.pex")), "and SKSE's own is back in its place");
 	}
 
+	// a question of Vortex's own is told to the player and waited out, a Stop ends that wait, and so does a Vortex that was closed
 	static void T_VortexsOwnQuestionIsWaitedFor()
 	{
 		using var f = new FakeMo2();
@@ -9198,6 +9220,7 @@ public static partial class Program
 		}
 	}
 
+	// a deploy Vortex refuses, and an answer that never comes: the step ends with the words, all put back
 	static void T_VortexRefusingStopsTheStep()
 	{
 		using var f = new FakeMo2();
@@ -9314,7 +9337,6 @@ public static partial class Program
 		Check(Thrown<StepFailedException>(() => mo2.Vortex!.Push("Test", RunLog.Null, CancellationToken.None), "the other profile").Message.Contains("switch to it", StringComparison.Ordinal), "a run of one never writes into another");
 	}
 
-	// Vortex on another game, or its record cut off: a start, a put-back and an undo say so, and none ends in an error of its own
 	// Vortex shared by all users of the PC keeps its data, and its extensions, in ProgramData
 	static void T_TheVortexInUseIsFound()
 	{
@@ -9331,6 +9353,7 @@ public static partial class Program
 		Equal(own, Vortex.InUse([own, shared]), "set back to this user's own");
 	}
 
+	// Vortex on another game, or its record cut off: a start, a put-back and an undo say so, and none ends in an error of its own
 	static void T_VortexOnAnotherGameIsSaidInWords()
 	{
 		using var f = new FakeMo2();
@@ -9442,17 +9465,20 @@ public static partial class Program
 		File.Delete(edited);
 		File.WriteAllText(edited, "edited in Data");
 		Directory.CreateDirectory(vortex.Overwrite);
-		foreach (var n in new[] { "mine.ini", "BaseMod.esp", "OutA.esp" }) {
+		Directory.CreateDirectory(Path.Combine(vortex.Overwrite, "a tool's", "deeper"));
+		foreach (var n in new[] { "mine.ini", "BaseMod.esp", "OutA.esp", @"a tool's\deeper\x.txt" }) {
 			File.WriteAllText(Path.Combine(vortex.Overwrite, n), "a tool's");
 		}
 		vortex.Look();
+		Equal("a tool's", File.ReadAllText(Path.Combine(v.GameData, "a tool's", "deeper", "x.txt")), "a file with folders of its own");
 		Equal("the player's", File.ReadAllText(mine), "a file no mod holds, for the start");
 		Equal("a tool's", File.ReadAllText(Path.Combine(v.GameData, "OutA.esp")), "a mod's file gives way");
 		vortex.Collect();
 		Equal("the player's", File.ReadAllText(mine), "and after it");
 		Equal("edited in Data", File.ReadAllText(edited), "a deployed file the player changed stays Vortex's question");
 		Check(File.ReadAllBytes(Path.Combine(v.GameData, "OutA.esp")).SequenceEqual(File.ReadAllBytes(Path.Combine(f.Mods, "Output A", "OutA.esp"))), "the mod's own is back");
-		Equal(3, Files.Under(vortex.Overwrite).Count(x => File.ReadAllText(x.FullName) == "a tool's"), "the overwrite holds what it held");
+		Equal(4, Files.Under(vortex.Overwrite).Count(x => File.ReadAllText(x.FullName) == "a tool's"), "the overwrite holds what it held");
+		Check(!Directory.Exists(Path.Combine(v.GameData, "a tool's")), "and the folders made in Data for it are gone with it");
 	}
 
 	// a tool Vortex starts from a new folder, one told a single folder, one started by a small command file, another game
@@ -9470,6 +9496,14 @@ public static partial class Program
 		var mo2 = Mo2Instance.Load(v.Exe, v.DataDir);
 		var entry = mo2.Executable("The tool")!;
 		Check(Files.SamePath(newer, entry.Binary) && mo2.Executables.Count(e => e.Title == "The tool") == 1 && Files.SamePath(Path.GetDirectoryName(newer)!, entry.WorkingDirectory), "a tool's new place is taken over: " + entry.Binary);
+		// two of one name on the dashboard: the first is the tool at every look, never the one and then the other
+		v.More.Add(("the tool", v.Tool));
+		v.Write();
+		for (var i = 0; i < 3; ++i) {
+			Equal(newer, Mo2Instance.Load(v.Exe, v.DataDir).Executable("The tool")!.Binary, "look " + i);
+		}
+		v.More.Clear();
+		v.Write();
 		// a program is started with this one's own surroundings, never through Windows' management service
 		var said = Path.Combine(f.Root, "surroundings.txt");
 		Environment.SetEnvironmentVariable("ToolRunnerTestWord", "heard");
@@ -9577,7 +9611,6 @@ public static partial class Program
 		Equal(0, v.Boxes.Count, "nothing for Vortex to ask: " + string.Join(" ", v.Boxes));
 	}
 
-	// the folder a shader mod writes its cache into is watched in the overwrite while the game runs, also across a second start
 	// FasterNGIO as its command line works (apps/FasterNGIO/CommandLine.cpp): the later of two options counts, and with no Mod Organizer
 	// around it the game and the output folder must be named
 	static int FakeNgioByItself(string[] a_args)
@@ -9710,6 +9743,7 @@ public static partial class Program
 		Equal("old.bin", string.Join(" ", Files.Under(there).Select(x => x.Name)), "the mod's own stays in Data");
 	}
 
+	// the folder a shader mod writes its cache into is watched in the overwrite while the game runs, also across a second start
 	static void T_VortexJoinsTheCacheFolderForAStart()
 	{
 		using var f = new FakeMo2();
@@ -9729,6 +9763,33 @@ public static partial class Program
 		vortex.Collect();
 		Check(!Directory.Exists(there) && !Directory.Exists(own), "an empty one leaves nothing");
 	}
+
+	// two names of one file are told from two files, also while another program holds it, and from a folder's list as from the file itself
+	static void T_OneFileIsKnownByBothItsNames()
+	{
+		using var f = new FakeMo2();
+		var deep = Directory.CreateDirectory(Path.Combine(f.Root, new string('d', 120), new string('e', 120))).FullName;
+		foreach (var dir in new[] { f.Root, deep }) {
+			var (one, two, copy) = (Path.Combine(dir, "one.txt"), Path.Combine(dir, "two.txt"), Path.Combine(dir, "copy.txt"));
+			File.WriteAllText(one, "x");
+			Check(CreateHardLink(AnyLength(two), AnyLength(one), 0), "a second name for it");
+			File.Copy(one, copy);
+			File.SetLastWriteTimeUtc(copy, File.GetLastWriteTimeUtc(one));
+			using (new FileStream(one, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
+				Check(Files.Id(one) is { } id && id == Files.Id(two) && id != Files.Id(copy) && Files.Id(copy) != null, $"one file: {Files.Id(one)} {Files.Id(two)}, another: {Files.Id(copy)}");
+			}
+			var list = Files.Numbers(dir);
+			foreach (var file in new[] { one, two, copy }) {
+				Equal(Files.Id(file)!.Value, list[Path.GetFileName(file)], "by its folder's list: " + Path.GetFileName(file));
+			}
+		}
+		Equal(null, Files.Id(Path.Combine(f.Root, "gone.txt")), "one that is not there");
+		static string AnyLength(string a_path) => a_path.Length < 248 ? a_path : @"\\?\" + a_path;
+	}
+
+	[System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW", CharSet = System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling = true)]
+	[return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+	static extern bool CreateHardLink(string a_new, string a_there, nint a_none);
 
 	// a link is made whatever its path holds, and none is left where it leads nowhere
 	static void T_AJunctionTakesAnyPath()

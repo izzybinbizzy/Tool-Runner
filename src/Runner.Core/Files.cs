@@ -758,9 +758,21 @@ public static partial class Files
 	[return: MarshalAs(UnmanagedType.Bool)]
 	private static partial bool GetFileInformationByHandleEx(nint a_handle, int a_class, byte[] a_out, int a_size);
 
-	[LibraryImport("kernel32.dll", SetLastError = true)]
-	[return: MarshalAs(UnmanagedType.Bool)]
-	private static partial bool GetFileInformationByHandle(nint a_handle, byte[] a_out);
+	// The file behind a name, by its disk and its number there (a link is followed): two names with one answer are one file. No right to
+	// read it is asked for, so one another program holds for itself answers too. Null: it is not there, or its disk numbers no files
+	public static (uint Disk, long Number)? Id(string a_file)
+	{
+		const uint ShareAll = 7, OpenExisting = 3, BackupSemantics = 0x02000000;
+		var h = CreateFile(AnyLength(a_file), 0, ShareAll, 0, OpenExisting, BackupSemantics, 0);
+		if (h == -1) {
+			return null;
+		}
+		try {
+			return GetFileInformationByHandle(h, out var info) && ((long)info.IndexHigh << 32 | info.IndexLow) is not 0 and var number ? (info.VolumeSerial, number) : null;
+		} finally {
+			CloseHandle(h);
+		}
+	}
 
 	// Which file stands behind each name of a folder: its disk and its number there, both 0 where the file system tells none. Two names
 	// with one number are one file (a hard link). From the folder's own list: no file is opened, which costs seconds for a hundred
@@ -770,13 +782,12 @@ public static partial class Files
 		const uint ReadData = 1, ShareAll = 7, OpenExisting = 3, BackupSemantics = 0x02000000;
 		const int FileIdBothDirectoryInfo = 10, Number = 96, Name = 104, NameLength = 60;
 		var found = new Dictionary<string, (uint, long)>(StringComparer.OrdinalIgnoreCase);
-		var h = CreateFile(Path.GetFullPath(a_dir), ReadData, ShareAll, 0, OpenExisting, BackupSemantics, 0);
+		var h = CreateFile(AnyLength(a_dir), ReadData, ShareAll, 0, OpenExisting, BackupSemantics, 0);
 		if (h == -1) {
 			return found;
 		}
 		try {
-			var own = new byte[52];
-			var disk = GetFileInformationByHandle(h, own) ? BinaryPrimitives.ReadUInt32LittleEndian(own.AsSpan(28)) : 0;
+			var disk = GetFileInformationByHandle(h, out var folder) ? folder.VolumeSerial : 0;
 			var list = new byte[64 * 1024];
 			while (GetFileInformationByHandleEx(h, FileIdBothDirectoryInfo, list, list.Length)) {
 				for (var at = 0; ;) {

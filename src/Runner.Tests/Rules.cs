@@ -3061,7 +3061,7 @@ public static partial class Program
 		if (!Directory.Exists(core)) {
 			throw new NotNowException($"the source is not at {core}");
 		}
-		var plain = Directory.GetFiles(Path.Combine(core, "Steps"), "*.cs").Concat(new[] { "InGame.cs", "GameMods.cs", "Mo2Control.cs", "AddOns.cs" }.Select(n => Path.Combine(core, n)))
+		var plain = Directory.GetFiles(Path.Combine(core, "Steps"), "*.cs").Concat(new[] { "InGame.cs", "GameMods.cs", "Mo2Control.cs", "AddOns.cs", "Vortex.cs" }.Select(n => Path.Combine(core, n)))
 			.Where(x => System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(x), @"\bStopwatch\b")).Select(Path.GetFileName).ToList();
 		Check(plain.Count == 0, "a wait counted by a plain stopwatch in: " + string.Join(", ", plain));
 	}

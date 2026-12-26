@@ -2,5 +2,5 @@
   "name": "Tool Runner",
   "author": "izzydoingit",
   "version": "1.0.0",
-  "description": "Lets Tool Runner switch mods, deploy and add its tools' output mods in Vortex. It answers only Tool Runner's own questions on this PC."
+  "description": "Lets Tool Runner switch mods, deploy and add its tools' output mods in Vortex. It answers Tool Runner alone, on this PC."
 }

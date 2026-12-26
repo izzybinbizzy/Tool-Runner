@@ -145,7 +145,7 @@ function programOf() {
 }
 
 // Rules for LOOT where its own list has no word on two plugins of ours. Vortex gives such a rule no room for a mark, so which ones came
-// from here is kept in a file; one the player made himself, either way round, stays
+// from here is kept in a file; one of the player's, either way round, stays
 async function setOrder(api, wanted) {
   const file = path.join(folderOf(), 'plugin rules.json');
   let had = [];
@@ -205,7 +205,7 @@ async function deploy(api) {
   // (Vortex names a running tool by its file name in small letters; Tool Runner itself never ends while it waits here)
   if (running(api).includes(path.win32.basename(programOf() || 'Tool Runner.exe').toLowerCase())) {
     return 'not deployed: Tool Runner was started from Vortex\'s dashboard, and Vortex deploys nothing while a tool of its dashboard runs - '
-      + 'close Tool Runner, open it with its own button in Vortex or from its folder, then run again from this step';
+      + 'close Tool Runner, open it with its button in Vortex or from its folder, then run again from this step';
   }
   const until = Date.now() + ENDED_WAIT;
   while (running(api).length > 0 && Date.now() < until) {
@@ -226,7 +226,7 @@ async function deploy(api) {
     return 'not deployed: ' + (err.message || String(err));
   }
   if (deployed === before) {
-    return 'not deployed: Vortex did not finish it, its own notice says why';
+    return 'not deployed: Vortex did not finish it, its notice says why';
   }
   await sorted(api, sortsBefore);
   await listRests(api);
@@ -355,7 +355,7 @@ async function answer(api, question) {
   }
   if (what === 'mod' && id) {
     if (!((state.persistent.mods || {})[GAME] || {})[id]) {
-      return 'no such mod';
+      return 'Vortex has no such mod any more';
     }
     api.store.dispatch(actions.setModEnabled(profile.id, id, on));
     return 'ok';

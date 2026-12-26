@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 
@@ -37,9 +36,8 @@ public sealed partial class Vortex
 
 	public static bool Is(string a_exe) => Path.GetFileName(a_exe).Equals(Program, StringComparison.OrdinalIgnoreCase);
 
-	// where Vortex keeps its data unless it was started with --user-data
-	// Vortex's own folder, the one of this Windows user or, once it is set to be shared by all of them, the one in ProgramData (its
-	// Application.ts, multiUserPath): the one whose database it wrote last
+	// Where Vortex keeps its data unless it was started with --user-data: in the folder of this Windows user or, once it is set to be
+	// shared by all of them, the one in ProgramData (its Application.ts, multiUserPath). The one whose database it wrote last
 	public static string DefaultData => InUse([Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vortex"),
 		Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "vortex")]);
 
@@ -225,13 +223,14 @@ public sealed partial class Vortex
 		var text = $"[General]\r\ngameName=Skyrim Special Edition\r\ngamePath={P(a_s.GameDir)}\r\nselected_profile={ProfileFolder(a_s.Profile)}\r\n\r\n" +
 			$"[Settings]\r\nmod_directory={P(a_s.Staging)}\r\nprofiles_directory={P(Profiles)}\r\noverwrite_directory={P(Overwrite)}\r\ndownload_directory={P(a_s.Downloads)}\r\n\r\n" +
 			(at >= 0 ? was[at..] : "[customExecutables]\r\nsize=0\r\n");
-		// Vortex's own tools and the game's starter, each once by its program
+		// Vortex's own tools and the game's starter, each once by its program and its name. (Of two with one name the first is the one
+		// a step names: taken in turn, each would take the place of the other at every look)
 		var listed = Mo2Instance.ReadQtIni(text).GetValueOrDefault("customExecutables") ?? [];
 		var have = listed.Where(kv => kv.Key.EndsWith(@"\binary", StringComparison.Ordinal)).Select(kv => kv.Value).ToList();
 		var titles = listed.Where(kv => kv.Key.EndsWith(@"\title", StringComparison.Ordinal)).DistinctBy(kv => kv.Value, StringComparer.OrdinalIgnoreCase)
 			.ToDictionary(kv => kv.Value, kv => kv.Key[..^@"\title".Length], StringComparer.OrdinalIgnoreCase);
 		foreach (var t in a_s.Tools.Select(t => t with { Path = OfItsMod(a_s, t.Path) }).Prepend(new Tool("SKSE", Path.Combine(a_s.GameDir, "skse64_loader.exe"), ""))
-			         .Where(t => File.Exists(t.Path) && !have.Any(h => Files.SamePath(h, t.Path)))) {
+			         .Where(t => File.Exists(t.Path)).DistinctBy(t => t.Name, StringComparer.OrdinalIgnoreCase).Where(t => !have.Any(h => Files.SamePath(h, t.Path)))) {
 			// (a tool moved to a new folder keeps its name on Vortex's dashboard, and its entry here takes the new place)
 			text = titles.TryGetValue(t.Name, out var at1) ? ToolFinder.WithPath(text, at1, t.Path) : ToolFinder.WithExecutable(text, t.Name, t.Path, t.Args);
 			titles.TryAdd(t.Name, "");
@@ -267,9 +266,10 @@ public sealed partial class Vortex
 				.Select(m => there.TryGetValue(m.Name, out var on) && !(a_level.TryGetValue(m.Name, out var was) && was == on) ? (m.Name, on) : m)];
 	}
 
+	// (each name once: another program can have written one twice)
 	static List<(string Name, bool On)> Lines(string a_file, char a_on) => !File.Exists(a_file) ? [] :
 		[.. Files.ReadSharedText(a_file).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l[0] != '#' && (a_on == '*' || l[0] is '+' or '-'))
-			.Select(l => a_on == '*' ? (l.TrimStart('*').Trim(), l[0] == '*') : (l[1..], l[0] == a_on))];
+			.Select(l => a_on == '*' ? (Name: l.TrimStart('*').Trim(), On: l[0] == '*') : (Name: l[1..], On: l[0] == a_on)).DistinctBy(l => l.Name, StringComparer.OrdinalIgnoreCase)];
 
 	// Vortex writes its plugin list a few seconds after it knows the game, and the file it writes always has a line of Vortex's at its top:
 	// one that is missing or empty is not written yet, and says nothing about the plugins
@@ -445,7 +445,7 @@ public sealed partial class Vortex
 		SayWhoWins(s, wanted.Where(m => m.On && ids.ContainsKey(m.Name)).ToDictionary(m => m.Name, m => ids[m.Name].Id, StringComparer.OrdinalIgnoreCase), a_log, a_ct);
 		Settle(s, a_log);
 		// always deployed: an output a tool wrote into its mod reaches the game folder only this way
-		var sw = Stopwatch.StartNew();
+		var sw = AwakeClock.Begin();
 		if (Asked("deploy", "deployed", DeployWait, a_ct) is { Length: > 0 } missed) {
 			a_log.Warn($"Vortex deployed {missed} - its notice says why; until it can place them, the game folder lacks them or holds an older copy");
 		}
@@ -460,15 +460,15 @@ public sealed partial class Vortex
 		}
 		OrderPlugins(s, a_ct);
 		var ticks = Lines(Path.Combine(dir, "plugins.txt"), '*');
-		var real = Lines(s.PluginsTxt, '*').DistinctBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(p => p.Name, p => p.On, StringComparer.OrdinalIgnoreCase);
+		var real = Lines(s.PluginsTxt, '*').ToDictionary(p => p.Name, p => p.On, StringComparer.OrdinalIgnoreCase);
 		var off = ticks.Where(p => (real.TryGetValue(p.Name, out var on) && on) != p.On && File.Exists(Path.Combine(s.GameDir, "Data", p.Name))).ToList();
 		foreach (var p in off) {
 			Asked($"plugin {(p.On ? 1 : 0)} {p.Name}", "ok", AnswerWait, a_ct);
 		}
 		// Vortex writes its plugin list a moment later
 		var now = real;
-		for (var w = Stopwatch.StartNew(); off.Count > 0 && w.Elapsed < PluginsWait;) {
-			now = Lines(s.PluginsTxt, '*').DistinctBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(p => p.Name, p => p.On, StringComparer.OrdinalIgnoreCase);
+		for (var w = AwakeClock.Begin(); off.Count > 0 && w.Elapsed < PluginsWait;) {
+			now = Lines(s.PluginsTxt, '*').ToDictionary(p => p.Name, p => p.On, StringComparer.OrdinalIgnoreCase);
 			off.RemoveAll(p => (now.TryGetValue(p.Name, out var on) && on) == p.On);
 			if (off.Count > 0 && a_ct.WaitHandle.WaitOne(500)) {
 				a_ct.ThrowIfCancellationRequested();
@@ -557,7 +557,7 @@ public sealed partial class Vortex
 		} catch (JsonException) {
 			had = [];
 		}
-		var place = Lines(a_s.PluginsTxt, '*').Select((p, i) => (p.Name, i)).DistinctBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(p => p.Name, p => p.i, StringComparer.OrdinalIgnoreCase);
+		var place = Lines(a_s.PluginsTxt, '*').Select((p, i) => (p.Name, i)).ToDictionary(p => p.Name, p => p.i, StringComparer.OrdinalIgnoreCase);
 		var ours = Outputs.SelectMany((o, i) => Plugins.InMod(Path.Combine(a_s.Staging, o)).Select(p => (Name: p, Step: i, File: Path.Combine(a_s.Staging, o, p))))
 			.DistinctBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
 		bool There(string a_name) => ours.Any(p => p.Name.Equals(a_name, StringComparison.OrdinalIgnoreCase));
@@ -590,19 +590,21 @@ public sealed partial class Vortex
 	// last sign: a big deploy may take as long as it needs while it moves on, and a question of Vortex's own is told to the player
 	string Asked(string a_what, string a_begins, TimeSpan a_wait, CancellationToken a_ct)
 	{
+		// (a list of rules is thousands of mods long, and no player reads it: its name says what was asked)
+		var told = a_what.IndexOf(" [", StringComparison.Ordinal) is > 0 and var list ? a_what[..list] : a_what;
 		var id = Guid.NewGuid().ToString("N")[..12];
 		var (ask, done, waits) = (Path.Combine(Folder, $"ask {id}.txt"), Path.Combine(Folder, $"done {id}.txt"), Path.Combine(Folder, $"wait {id}.txt"));
 		var (at, asks) = ("", "");
-		var open = Stopwatch.StartNew();
-		var look = Stopwatch.StartNew();
+		var open = AwakeClock.Begin();
+		var look = AwakeClock.Begin();
 		Files.WriteAtomic(ask, a_what);
 		try {
-			for (var sw = Stopwatch.StartNew(); sw.Elapsed < a_wait;) {
+			for (var sw = AwakeClock.Begin(); sw.Elapsed < a_wait;) {
 				if (File.Exists(done)) {
 					var said = Files.ReadSharedText(done).Trim();
 					Files.TryDelete(done);
 					return said.StartsWith(a_begins, StringComparison.Ordinal) ? said[a_begins.Length..].Trim() :
-						throw new StepFailedException($"Vortex refused \"{a_what}\": {said}");
+						throw new StepFailedException($"Vortex refused \"{told}\": {said}");
 				}
 				if (look.Elapsed > TimeSpan.FromSeconds(1)) {
 					look.Restart();
@@ -622,7 +624,7 @@ public sealed partial class Vortex
 					if (OpenProbe()) {
 						open.Restart();
 					} else if (open.Elapsed > ClosedWait) {
-						throw new StepFailedException($"Vortex was closed while the run waited for it (\"{a_what}\") - open it on Skyrim Special Edition, then run again from this step");
+						throw new StepFailedException($"Vortex was closed while the run waited for it (\"{told}\") - open it on Skyrim Special Edition, then run again from this step");
 					}
 				}
 				if (a_ct.WaitHandle.WaitOne(200)) {
@@ -636,7 +638,7 @@ public sealed partial class Vortex
 				WaitsForPlayer?.Invoke("");
 			}
 		}
-		throw new StepFailedException($"Vortex gave no answer for {(a_wait.TotalMinutes >= 1 ? $"{a_wait.TotalMinutes:0} minutes" : $"{a_wait.TotalSeconds:0} seconds")} (\"{a_what}\") - " +
+		throw new StepFailedException($"Vortex gave no answer for {(a_wait.TotalMinutes >= 1 ? $"{a_wait.TotalMinutes:0} minutes" : $"{a_wait.TotalSeconds:0} seconds")} (\"{told}\") - " +
 			(asks != "" ? $"it asks something (\"{asks}\"): answer it there" : "is it open, with Tool Runner's extension on?"));
 	}
 
@@ -688,6 +690,10 @@ public sealed partial class Vortex
 		var s = Read();
 		var data = DataOf(s);
 		Unjoin(data);
+		if (a_over) {
+			// (before a folder is made for what is given: that one goes again with it)
+			_dirsBefore = Directory.EnumerateDirectories(data, "*", SearchOption.AllDirectories).ToHashSet(StringComparer.OrdinalIgnoreCase);
+		}
 		if (Directory.Exists(Overwrite)) {
 			// (a watched folder stays here for a start: it is joined to Data whole)
 			var stay = !a_over ? [] : Watched.Where(w => !Holds(Path.Combine(data, w.Name))).Select(w => Path.Combine(Overwrite, w.Name)).ToList();
@@ -757,7 +763,6 @@ public sealed partial class Vortex
 		var data = DataOf(Read());
 		Directory.CreateDirectory(Overwrite);
 		_before = Stand(data);
-		_dirsBefore = Directory.EnumerateDirectories(data, "*", SearchOption.AllDirectories).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		SaveBefore();
 		foreach (var name in Watched.Select(w => w.Name)) {
 			var there = Path.Combine(data, name);
@@ -946,39 +951,18 @@ public sealed partial class Vortex
 	bool Joined(string a_data, string a_name) => Path.Combine(a_data, a_name) is var link && Directory.Exists(link) && Files.IsLink(link) &&
 		new DirectoryInfo(link).LinkTarget is { } to && Files.SamePath(to, Path.Combine(Overwrite, a_name));
 
-	[StructLayout(LayoutKind.Sequential)]
-	struct FileIds
-	{
-		public uint Attributes;
-		public long Created, Read, Written;
-		public uint Volume, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
-	}
-
-	[LibraryImport("kernel32.dll", SetLastError = true)]
-	[return: MarshalAs(UnmanagedType.Bool)]
-	private static partial bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle a_file, out FileIds a_ids);
-
 	[LibraryImport("kernel32.dll", EntryPoint = "CreateHardLinkW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
 	[return: MarshalAs(UnmanagedType.Bool)]
 	private static partial bool CreateHardLink(string a_new, string a_there, nint a_none);
 
-	// one file under two names (a hard link, or a link that leads to it)
+	// one file under two names (a hard link, or a link that leads to it); by size and time where the disk numbers no files
 	static bool SameFile(string a_a, string a_b)
 	{
-		try {
-			return OneFile(a_a, a_b);
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			// (one another program holds for itself: told by its size and time)
-			var (x, y) = (new FileInfo(a_a), new FileInfo(a_b));
-			return x.Exists && y.Exists && (x.Length, x.LastWriteTimeUtc) == (y.Length, y.LastWriteTimeUtc);
+		if (Files.Id(a_a) is { } one && Files.Id(a_b) is { } other) {
+			return one == other;
 		}
-	}
-
-	static bool OneFile(string a_a, string a_b)
-	{
-		using var a = File.OpenHandle(a_a, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-		using var b = File.OpenHandle(a_b, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-		return GetFileInformationByHandle(a, out var x) && GetFileInformationByHandle(b, out var y) && (x.Volume, x.IndexHigh, x.IndexLow) == (y.Volume, y.IndexHigh, y.IndexLow);
+		var (x, y) = (new FileInfo(a_a), new FileInfo(a_b));
+		return x.Exists && y.Exists && (x.Length, x.LastWriteTimeUtc) == (y.Length, y.LastWriteTimeUtc);
 	}
 
 	// ---- the extension itself, in Vortex's plugins folder
