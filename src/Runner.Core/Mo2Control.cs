@@ -1035,8 +1035,13 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		if (_lastStarted is { } own && _ownMo2.SameProcess(own)) {
 			return;
 		}
-		_askedTheirs = DateTime.UtcNow;
-		_askedOf = FirstOf(TheirMo2(), _askedTheirs.Value);
+		var now = DateTime.UtcNow;
+		var theirs = FirstOf(TheirMo2(), now);
+		// (one held open from the start on is the run's own by now, and was there before any the player opened beside it since)
+		if (FirstOf([.. Pids().Where(_ownMo2.SameProcess)], now) is { } held && (theirs is not { } t || held.At <= t.At)) {
+			return;
+		}
+		(_askedOf, _askedTheirs) = (theirs, now);
 	}
 
 	// the one opened first of those that ran before a_before

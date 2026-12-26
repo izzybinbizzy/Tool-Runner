@@ -2241,7 +2241,10 @@ public static partial class Program
 		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
 		var folder = Path.Combine(f.Instance, "plugins", "data", "ToolRunner");
 		Directory.CreateDirectory(folder);
-		Process Open() => Process.Start(new ProcessStartInfo(f.Exe) { Arguments = "/d /q /k", UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true })!;
+		Process Open() => Process.Start(new ProcessStartInfo(f.Exe) { Arguments = "/d /q /k", UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, WorkingDirectory = f.Root })!;
+		var image = $"held{Guid.NewGuid().ToString("N")[..8]}.exe";
+		var tool = Path.Combine(f.Root, image);
+		File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), tool);
 		using var open = Open();
 		using var over = new CancellationTokenSource();
 		var companion = new Thread(() => {
@@ -2273,6 +2276,23 @@ public static partial class Program
 			try {
 				// (Windows tells where a program is only a moment after it began)
 				Soon(() => c.TheirMo2().SequenceEqual([later.Id]) ? "" : null, "one the player opens later is theirs");
+				// what is asked goes to the one that was there first, the held one: what the later one starts is the player's
+				// (opened in the moment before the request goes out: one that is there sooner is waited for until the player closes it)
+				(c.ReadyProbe, c.AllowCloseTheirs) = (() => new(true, true, TimeSpan.Zero, null), true);
+				Process? AskedOf(Process a_mo2, TimeSpan a_limit)
+				{
+					c.Launch = (_, _) => {
+						a_mo2.StandardInput.WriteLine($".\\{image} -n 60 127.0.0.1 >nul");
+						return 1;
+					};
+					return c.RunThrough(tool, image, null, null, a_limit, true, default);
+				}
+				var said = Thrown<StepFailedException>(() => AskedOf(later, TimeSpan.FromSeconds(6))?.Dispose(), "the later one's tool is not the run's").Message;
+				Check(said.Contains("but not through Mod Organizer: it is left alone", StringComparison.Ordinal), said);
+				EndFrom(image, f.Root);
+				using var own = AskedOf(open, TimeSpan.FromSeconds(60));
+				Check(own is { HasExited: false }, "the held one's is");
+				Procs.End(own!);
 			} finally {
 				later.Kill();
 				later.WaitForExit();
