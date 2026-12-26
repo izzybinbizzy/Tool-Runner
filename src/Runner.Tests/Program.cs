@@ -8146,11 +8146,17 @@ public static partial class Program
 		}
 		var met = new Dictionary<string, int>(StringComparer.Ordinal);
 		var inside = 0;
-		for (var i = 1; i <= many; ++i) {
+		// (the moments are shares of a whole run's time; where the PC has grown quicker since that was measured, a run that was over first
+		// says how long one takes now, and the moments are gone through again)
+		for (var n = 0; n < many || inside == 0 && n < many * 4; ++n) {
+			var i = n % many + 1;
 			using var f = CutOffSetup();
 			var order = CutOffOrder(f);
 			var at = s_cutWhole * ((double)i / (many + 1));
-			var (_, cut) = CutOff(f, "run", at);
+			var (took, cut) = CutOff(f, "run", at);
+			if (!cut && took < s_cutWhole) {
+				s_cutWhole = took;
+			}
 			var j = Journal.All(Runner.RunsDir(f.Data)).FirstOrDefault();
 			inside += cut && j?.Unfinished == true ? 1 : 0;
 			var during = !cut ? "by itself, the run done" : j == null ? "before the run had a record" : !j.Unfinished ? "after the run had finished"
