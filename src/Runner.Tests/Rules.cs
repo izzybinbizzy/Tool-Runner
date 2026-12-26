@@ -1228,7 +1228,7 @@ public static partial class Program
 		File.WriteAllText(exe, "@echo off\r\necho %* > \"%~dp0asked.txt\"\r\n");
 		f.WriteSetup(("treelodgen", new JsonObject { ["exe"] = exe, ["output_mod"] = "Trees Out" }));
 		var beside = StepContext(f, "treelodgen");
-		Check(Thrown<StepFailedException>(() => new TreeLodGenStep().Run(beside, new StepSettings(beside.Setup.StepSettings("treelodgen")!)), "it did nothing").Message.Contains("Done", StringComparison.Ordinal), "asked by itself");
+		Check(Thrown<StepFailedException>(() => new TreeLodGenStep().Run(beside, new StepSettings(beside.Setup.StepSettings("treelodgen")!)), "it did nothing").Message.Contains("without its last line", StringComparison.Ordinal), "asked by itself");
 		Check(File.ReadAllText(Path.Combine(f.Root, "asked.txt")).Contains("--mo2", StringComparison.Ordinal), "with the instance: " + File.ReadAllText(Path.Combine(f.Root, "asked.txt")));
 
 		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");

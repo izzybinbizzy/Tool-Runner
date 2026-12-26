@@ -17,22 +17,21 @@ public sealed record AddOn(string File, string ModDir, string Name, string Autho
 	public string ProgramPath => Path.GetFullPath(Path.Combine(ModDir, Program));
 
 	// the program as it stands now, for the question: what is allowed is this very file (its size and day help a player tell)
-	string ProgramSaid
+	string ProgramSaid(Func<FormattableString, string> a_say)
 	{
-		get {
-			try {
-				var f = new FileInfo(ProgramPath);
-				return f.Exists ? $"  ({(f.Length / 1024.0).ToString("#,0", InvariantCulture)} KB, last changed {f.LastWriteTime.ToString("yyyy-MM-dd", InvariantCulture)})" : "";
-			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-				return "";
-			}
+		try {
+			var f = new FileInfo(ProgramPath);
+			return f.Exists ? "  " + a_say($"({(f.Length / 1024.0).ToString("#,0", InvariantCulture)} KB, last changed {f.LastWriteTime.ToString("yyyy-MM-dd", InvariantCulture)})") : "";
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return "";
 		}
 	}
 
 	// what the question to the player says
-	public string Says => $"{Name}, by {Author}.\n\nIt starts:  {ProgramPath}{ProgramSaid}" + (Arguments == "" ? "" : $"\nWith:  {Arguments}") +
-		$"\n\nWhat it writes goes into the add-on's output mod, {Output}. It runs as any program does: this program cannot stop one that writes somewhere else, so allow only an add-on that is trusted." +
-		(Page == "" ? "" : $"\n\nIts page: {Page}");
+	public string Says(Func<FormattableString, string> a_say) => a_say($"{Name}, by {Author}.") + "\n\n" + a_say($"It starts:  {ProgramPath}") + ProgramSaid(a_say) +
+		(Arguments == "" ? "" : "\n" + a_say($"With:  {Arguments}")) + "\n\n" +
+		a_say($"What it writes goes into the add-on's output mod, {Output}. It runs as any program does: this program cannot stop one that writes somewhere else, so allow only an add-on that is trusted.") +
+		(Page == "" ? "" : "\n\n" + a_say($"Its page: {Page}"));
 }
 
 public static class AddOns

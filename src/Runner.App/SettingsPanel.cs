@@ -700,7 +700,7 @@ public static class SettingsPanel
 								a_vm.Say(WindowWords.F($"{addOn.Name} would write into the mod {taken}, and a run replaces what its output holds. Rename that mod to use this add-on."), "bad");
 								return;
 							}
-							if (Setup.Bool(current.Root, AddOns.NoAskSetting) != true && !Ask.Show(a_w, "Add this add-on?", addOn.Says, "Allow it", "Not now")) {
+							if (Setup.Bool(current.Root, AddOns.NoAskSetting) != true && !Ask.Show(a_w, "Add this add-on?", addOn.Says(WindowWords.F), "Allow it", "Not now")) {
 								return;
 							}
 							// the box can stay open while a run starts: a run's plan is what its preview showed

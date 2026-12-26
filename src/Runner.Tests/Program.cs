@@ -786,6 +786,16 @@ public static partial class Program
 		Check(!Runner.PgLiteTicked(profile), "there but unticked: not counted");
 		File.WriteAllText(list, File.ReadAllText(list).Replace("-PG Lite 2.4 (my copy)", "+PG Lite 2.4 (my copy)", StringComparison.Ordinal));
 		Check(Runner.PgLiteTicked(profile), "ticked under another folder name: found by its plugin");
+		// a start applies it: a dry run says it and writes nothing, a start keeps it in the setup too, the next one has nothing more to say
+		var file = f.WriteSetup(("landscapefixer", []), ("pgpatcher", [])).File;
+		var before = File.ReadAllText(file);
+		foreach (var (keep, said) in new[] { (false, true), (true, true), (true, false) }) {
+			var gate = Runner.CheckStart(new RunRequest(file, f.Data), keep);
+			Equal("landscapefixer", string.Join(",", gate.Todo.Select(x => x.Key)), $"kept {keep}: PGPatcher does not run");
+			Equal(said, gate.Check.Exists(i => i.Step == "pgpatcher" && i.Text.StartsWith("PGLite is ticked", StringComparison.Ordinal)), $"kept {keep}: the notice");
+			Equal(!keep, File.ReadAllText(file) == before, $"kept {keep}: the setup's file");
+		}
+		Check(Setup.Load(file).Steps.Find(x => x.Key == "pgpatcher") is { On: false }, "it is switched off in the setup");
 	}
 
 	// every box of every process the run started is seen the whole run, named, answered when the
@@ -7067,6 +7077,7 @@ public static partial class Program
 				Equal(german, ToolRunner.App.WindowWords.Reason(said), "a stop");
 				Check(ToolRunner.App.MainViewModel.Ending(Verdicts.Stopped("xLODGen", null, said)).Contains(german, StringComparison.Ordinal), "and in the line it ended with: " + ToolRunner.App.MainViewModel.Ending(Verdicts.Stopped("xLODGen", null, said)));
 			}
+			Equal("etwas Unerwartetes ist schiefgegangen (X: y) – mehr steht im ausführlichen Log des Laufs", ToolRunner.App.WindowWords.Reason("something unexpected went wrong (X: y) - the run's detailed log has more"), "a fault of the program's");
 			// what a tool's box says is quoted whole, however many dashes and sentences it has, and found at once
 			var box = "The following files are damaged. - a.nif - b.nif" + string.Concat(Enumerable.Range(0, 200).Select(i => $" - meshes\\{i}.nif (not read). Next"));
 			var sw = Stopwatch.StartNew();
@@ -13730,7 +13741,8 @@ public static partial class Program
 		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);
 		var found = AddOns.Find(mo2, ProfileOf(f)).Single();
 		var addOn = found.AddOn ?? throw new InvalidOperationException(string.Join("; ", found.Problems));
-		Check(addOn.Says.Contains(addOn.ProgramPath, StringComparison.Ordinal) && addOn.Says.Contains("--auto", StringComparison.Ordinal) && addOn.Says.Contains("My Patcher Output", StringComparison.Ordinal), "the question says what it will start and where it writes");
+		var asks = addOn.Says(Reasons.English);
+		Check(asks.Contains(addOn.ProgramPath, StringComparison.Ordinal) && asks.Contains("--auto", StringComparison.Ordinal) && asks.Contains("My Patcher Output", StringComparison.Ordinal), "the question says what it will start and where it writes");
 		var setup = f.WriteSetup(("synthesis", new JsonObject()), ("pgpatcher", new JsonObject()), ("texgen", new JsonObject()), ("playsave", new JsonObject()));
 		AddOns.AddToSetup(setup.Root, addOn, "Test");
 		Equal("synthesis|addon:My Patcher|pgpatcher|texgen|playsave", string.Join("|", setup.Steps.Select(s => s.Key)), "after the step it names");
@@ -15960,7 +15972,7 @@ public static partial class Program
 		var file = Path.Combine(modDir, Brand.Name, "my patcher.json");
 		File.WriteAllText(file, """{ "schema": 1, "name": "My Patcher", "author": "A Modder", "program": "tools/MyPatcher.exe", "output": "My Patcher Output" }""");
 		var allowed = AddOns.Read(file, modDir)!;
-		Check(allowed.Says.Contains("KB, last changed", StringComparison.Ordinal), "the question shows the program's size and day: " + allowed.Says);
+		Check(allowed.Says(Reasons.English).Contains("KB, last changed", StringComparison.Ordinal), "the question shows the program's size and day: " + allowed.Says(Reasons.English));
 		File.WriteAllText(program, "another program under the same file");
 		Check(AddOns.Read(file, modDir)!.Hash != allowed.Hash, "a program swapped under an unchanged add-on file is not what was allowed");
 		File.WriteAllText(program, "the program the player allowed");
