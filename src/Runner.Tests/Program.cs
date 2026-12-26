@@ -8803,6 +8803,43 @@ public static partial class Program
 		Equal("Vortex open", ToolRunner.App.WindowWords.Word("Mod Organizer open", true), "a text of no sentence of its own has the name put in");
 	}
 
+	// what a check finds or a run stops with reaches the window in Vortex's words: each is found again and said in its language, of Vortex
+	static void T_WhatVortexIsToldIsInTheWindowsLanguage()
+	{
+		var spoken = Vortex.Spoken;
+		try {
+			foreach (var lang in ToolRunner.App.WindowWords.Shipped()) {
+				var words = ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText(lang)!, out _)!;
+				ToolRunner.App.WindowWords.Use(words, lang);
+				Vortex.Spoken = true;
+				var seen = 0;
+				foreach (var key in words.Keys.Where(k => k.Length > 14 && !k.Contains('\n', StringComparison.Ordinal) && !k.Contains("{0}", StringComparison.Ordinal) && Vortex.Words(k) != k)) {
+					// (what only the window itself says has its own words there: OnVortex)
+					if (ToolRunner.App.WindowWords.OnVortex.ContainsKey(key) || words.ContainsKey(Vortex.Words(key))) {
+						continue;
+					}
+					++seen;
+					var said = ToolRunner.App.WindowWords.Reason(Vortex.Words(key));
+					Equal(ToolRunner.App.WindowWords.Word(key), said, $"{lang}: {key}");
+					Check(said != Vortex.Words(key) && !said.Contains("Mod Organizer", StringComparison.Ordinal), $"{lang}: {said}");
+				}
+				Check(seen > 40, $"{lang}: {seen} looked at");
+			}
+			ToolRunner.App.WindowWords.Use(ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText("Deutsch")!, out _)!, "Deutsch");
+			foreach (var (mo2, german) in new[] {
+				("Mod Organizer's executable \"xLODGen\" points at C:\\Vortex\\x.exe, which does not exist", "das Tool „xLODGen“ in Vortex zeigt auf C:\\Vortex\\x.exe, das es nicht gibt"),
+				("Mod Organizer has no profile \"MO2 one\"", "Vortex hat kein Profil „MO2 one“"),
+			}) {
+				Equal(german.Replace("MO2 one", Vortex.Words("MO2 one"), StringComparison.Ordinal), ToolRunner.App.WindowWords.Reason(Vortex.Words(mo2)), "with values in it");
+			}
+			Equal("Vortex ist nicht offen –", ToolRunner.App.WindowWords.Reason("Vortex is not open - open it on Skyrim Special Edition: a run switches mods and deploys through it")[..24], "what only Vortex is told");
+			Equal("Vortex fragt etwas („A, b“) – antworte dort, der Lauf geht danach weiter", ToolRunner.App.WindowWords.Asked("Vortex asks something (\"A, b\") - answer it there, the run goes on after it"), "what a run waits for");
+		} finally {
+			Vortex.Spoken = spoken;
+			ToolRunner.App.WindowWords.Use(new Dictionary<string, string>());
+		}
+	}
+
 	// the engine's own messages: what is not true of Vortex is said another way, and each still finds its advice
 	static void T_VortexMessagesKeepTheirAdvice()
 	{

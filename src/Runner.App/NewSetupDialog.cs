@@ -82,7 +82,7 @@ public static class NewSetupDialog
 				note.Foreground = Brushes2.Get("Muted");
 				loaded = null;
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) {
-				note.Text = e.Message;
+				note.Text = WindowWords.Reason(e.Message);
 				note.Foreground = Brushes2.Get("Bad");
 			}
 		};

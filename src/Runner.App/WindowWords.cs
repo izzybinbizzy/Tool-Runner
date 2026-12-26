@@ -161,10 +161,10 @@ public static class WindowWords
 	// in a language file is the text with {0}, {1} ... where the values stand - with the values as they are
 	public static string F(FormattableString a_text) => Format(a_text.Format, a_text.GetArguments());
 
-	// what a run asks of the player or tells them while it waits: each line in the language in use (one that is no such line is the
-	// run's own word, and stays as the log has it)
+	// what a run asks of the player or tells them while it waits: each line in the language in use (one that is no such line is one of
+	// the engine's sentences, or stays as the log has it)
 	public static string Asked(string a_text) => !Translated ? Vortex.Own(a_text) :
-		string.Join("\n", a_text.Split('\n').Select(l => Asks.FormOf(l) is { } f ? Format(f.Form, [.. f.Values]) : Vortex.Own(l)));
+		string.Join("\n", a_text.Split('\n').Select(l => Asks.FormOf(l) is { } f ? Format(f.Form, [.. f.Values]) : Reason(l)));
 
 	// what a row of the step list says of itself: a row is made from a template, which the walk over a window does not reach
 	public static string RowLeftOut => Word("left out: a new game has no save to keep clean");
@@ -174,10 +174,30 @@ public static class WindowWords
 	// The engine's sentences are keys of the language like any other text, and one that comes as plain text is found again by them. The key that
 	// holds the most words of it is the one it was made from; one that is little more than its places fits everything and is no sentence
 	static (string Form, string[] Values)? KeyOf(string a_text) => s_words.ContainsKey(a_text) ? (a_text, []) :
-		TextForm.Of(a_text, [.. s_forms.Value.Where(f => a_text.Contains(f.Longest, StringComparison.Ordinal)).Select(f => f.Key)]);
+		TextForm.Of(a_text, [.. s_forms.Value.Where(f => a_text.Contains(f.Longest, StringComparison.Ordinal)).Select(f => f.Key)]) ?? (Vortex.Spoken ? OfVortex(a_text) : null);
+
+	// (one told of Vortex comes here in Vortex's words: found by them, and given as the key it was made from)
+	static (string Form, string[] Values)? OfVortex(string a_text)
+	{
+		var (told, forms) = s_told.Value;
+		return told.TryGetValue(a_text, out var key) ? (key, []) :
+			TextForm.Of(a_text, [.. forms.Where(f => a_text.Contains(f.Longest, StringComparison.Ordinal)).Select(f => f.Key)]) is { } f ? (told[f.Form], f.Values) : null;
+	}
 
 	// (each with the longest piece between its places: a text without that piece is not looked at closer)
 	static Lazy<(string Key, string Longest)[]> s_forms = new([]);
+	static Lazy<(Dictionary<string, string> Told, (string Key, string Longest)[] Forms)> s_told = new((new(StringComparer.Ordinal), []));
+
+	static (Dictionary<string, string> Told, (string Key, string Longest)[] Forms) Told(IEnumerable<string> a_keys)
+	{
+		var told = new Dictionary<string, string>(StringComparer.Ordinal);
+		foreach (var key in a_keys) {
+			if (Vortex.Words(key) is var said && said != key) {
+				told.TryAdd(said, key);
+			}
+		}
+		return (told, Sentences(told.Keys));
+	}
 
 	static (string Key, string Longest)[] Sentences(IEnumerable<string> a_keys) => [.. a_keys.Where(k => k.Contains("{0}", StringComparison.Ordinal))
 		.Select(k => (Key: k, Pieces: System.Text.RegularExpressions.Regex.Split(k, "{[0-9]}"))).Select(k => (k.Key, Longest: k.Pieces.MaxBy(p => p.Length)!, Words: k.Pieces.Sum(p => p.Count(char.IsLetter))))
@@ -272,6 +292,7 @@ public static class WindowWords
 		s_words = a_words.Where(p => !string.IsNullOrWhiteSpace(p.Value)).ToDictionary(p => p.Key, p => KeepWordsWhole(p.Value), StringComparer.Ordinal);
 		var keys = s_words.Keys;
 		s_forms = new(() => Sentences(keys));
+		s_told = new(() => Told(keys));
 		Reasons.Learned = s_words.Count == 0 ? null : KeyOf;
 		s_english = new(StringComparer.Ordinal);
 		foreach (var (english, word) in s_words) {

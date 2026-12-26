@@ -74,7 +74,10 @@ public sealed partial class Vortex
 		("Press F5 in Mod Organizer so it lists that mod again (or put the mod back in its mods folder)", "Restart Vortex so it lists that mod again (or install the mod again)"),
 		("Open Mod Organizer and let it find the game again (it asks at its start when the folder is gone), close it, then", "Open Vortex and let it find the game again on its Games page, then"),
 		("Mod Organizer cannot start cleanly beside it", "a second one cannot start cleanly beside it"),
+		// (a run that stopped there does not go on by itself)
+		("\"Don't offer these again\" there (Mod Organizer closes once that window has)", "\"Don't offer these again\" there"),
 		("Mod Organizer closes once that window has", "the run goes on once that window has closed"),
+		("MO2 Executables entry", "Tool on Vortex's dashboard"),
 		("so that Mod Organizer can close", "so that the run can go on"),
 		("once Mod Organizer can close", "once Vortex is open again"),
 		("administrator - Mod Organizer, every tool", "administrator - every tool"),
