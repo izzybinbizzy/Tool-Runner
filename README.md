@@ -130,6 +130,21 @@ The tools it runs belong to their authors. Tool Runner only starts the installed
 - DevBench - alandtse
 - Mod Organizer 2 - the Mod Organizer 2 team
 
+The source of Landscape Fixer, Nemesis, EasyLod, xEdit, ACMOS Road Generator, PGPatcher, Pandora, Synthesis and Mod Organizer 2 was read to learn how each works; none of their code is here.
+
+The fonts (SIL Open Font License 1.1, each with its licence beside it in `src/Runner.App/Fonts`):
+
+- Almendra - Ana Sanfelippo
+- Cinzel - The Cinzel Project Authors
+- Cinzel Decorative - Natanael Gama
+- Cormorant Garamond - the Cormorant Project Authors
+- EB Garamond - The EB Garamond Project Authors
+- IM Fell English - Igino Marini
+- Jost - The Jost Project Authors
+- MedievalSharp - wmk69
+- Uncial Antiqua - Brian J. Bonislawsky (Astigmatic)
+- UnifrakturMaguntia - j. 'mach' wust, Peter Wiegel
+
 Built on Microsoft .NET (MIT).
 
 ## License
