@@ -17,6 +17,8 @@ public sealed class Picture(int a_width, int a_height, int[] a_pixels)
 	}
 
 	public bool Blank => _px.Distinct().Take(2).Count() < 2;
+
+	public bool Same(Picture a_other) => Width == a_other.Width && _px.AsSpan().SequenceEqual(a_other._px);
 }
 
 public static partial class Capture

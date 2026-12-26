@@ -104,7 +104,7 @@ public partial class App : Application
 				return;
 			}
 			s_telling = true;
-			var text = "Something went wrong: " + e.Exception.Message + "\n\nIt is written in crash.txt in the data folder. A run that is going is not affected.";
+			var text = $"{WindowWords.Word("Something went wrong")}: {e.Exception.Message}\n\n{WindowWords.Word("It is written in crash.txt in the data folder. A run that is going is not affected.")}";
 			// the themed box over the window (every pop-up wears the theme); Windows' own box only when the window cannot carry one
 			var noWindow = MainWindow is not { IsLoaded: true };
 			try {

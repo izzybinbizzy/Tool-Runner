@@ -725,6 +725,8 @@ public static partial class Program
 					},
 				};
 				try {
+					// (a real one has stood open for seconds; under Wine this one's path cannot be read in its first moments)
+					Soon(() => through.Pids().Contains(open.Id) ? "" : null, "the stand-in is known", 60);
 					using var p = through.RunExecutable("Tool", image, null, default, TimeSpan.FromSeconds(20));
 					Check(open.HasExited && !p.HasExited, "what started it has ended, and it is the tool all the same");
 					Procs.End(p);
@@ -776,6 +778,7 @@ public static partial class Program
 				},
 			};
 			try {
+				Soon(() => control.Pids().Contains(open.Id) ? "" : null, "the stand-in is known", 60);
 				return control.RunThrough(tool, image, a_args, () => false, a_limit, true, default);
 			} finally {
 				control.ReleaseOwned();
@@ -1330,11 +1333,13 @@ public static partial class Program
 		if (!OnWine()) {
 			throw new NotNowException("Linux alone");
 		}
+		string[] Left() => Directory.GetFiles(Path.GetTempPath(), "tool runner sh *");
+		var before = Left();
 		Equal("done", Wine.Sh("sleep 3; echo done"), "work that takes its time");
 		var sw = Stopwatch.StartNew();
 		var gone = Thrown<IOException>(() => Wine.Sh("echo begun; kill -9 $$; sleep 1"), "ended in the middle of its work");
 		Check(gone.Message.Contains("before its work was done", StringComparison.Ordinal) && sw.Elapsed < TimeSpan.FromSeconds(15), $"said within seconds: {gone.Message} ({sw.Elapsed.TotalSeconds:0.0} s)");
-		Check(!Directory.EnumerateFiles(Path.GetTempPath(), "tool runner sh *").Any(), "and nothing of it is left");
+		Equal("", string.Join(", ", Left().Except(before)), "and nothing of it is left");
 	}
 
 	// Linux's sleep is held off for as long as a run goes: by the starter's keeper where there is one, else by one of its own
@@ -3480,7 +3485,8 @@ public static partial class Program
 		var grace = Mo2Control.LeftoverGrace;
 		Mo2Control.LeftoverGrace = TimeSpan.FromSeconds(2);
 		try {
-			(bool Ended, string Said) Close(Func<TimeSpan?> a_noWindow, DateTime? a_began)
+			// (one that is to be ended gets a minute, over at once when it is: a pass of the wait takes a PC at its limit seconds)
+			(bool Ended, string Said) Close(Func<TimeSpan?> a_noWindow, DateTime? a_began, int a_seconds = 5)
 			{
 				var (running, ended) = (true, false);
 				var c = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null) {
@@ -3488,14 +3494,14 @@ public static partial class Program
 					EndLeftoverProbe = () => { running = false; ended = true; },
 				};
 				try {
-					c.Close(TimeSpan.FromSeconds(5));
+					c.Close(TimeSpan.FromSeconds(a_seconds));
 					return (ended, "");
 				} catch (StepFailedException e) {
 					return (ended, e.Message);
 				}
 			}
 			var old = DateTime.UtcNow.AddMinutes(-10);
-			Equal((true, ""), Close(() => TimeSpan.FromSeconds(5), old), "idle, with no window");
+			Equal((true, ""), Close(() => TimeSpan.FromSeconds(5), old, 60), "idle, with no window");
 			Check(!Close(() => null, old).Ended, "it has a window");
 			var clock = Stopwatch.StartNew();
 			var (stays, said) = Close(() => clock.Elapsed, old);

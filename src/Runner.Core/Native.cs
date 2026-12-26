@@ -17,7 +17,7 @@ public static partial class Native
 
 	public const uint WM_CLOSE = 0x0010, WM_GETTEXT = 0x000D, WM_GETTEXTLENGTH = 0x000E, WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101,
 		WM_CHAR = 0x0102, BM_CLICK = 0x00F5;
-	public const uint LB_SETCURSEL = 0x0186, LB_SETTOPINDEX = 0x0197, LB_GETCOUNT = 0x018B, LB_GETITEMRECT = 0x0198;
+	public const uint LB_SETCURSEL = 0x0186, LB_SETTOPINDEX = 0x0197, LB_GETTOPINDEX = 0x018E, LB_GETCOUNT = 0x018B, LB_GETITEMRECT = 0x0198;
 	public const int VK_SPACE = 0x20;
 
 	public delegate bool EnumWindowsProc(nint a_hwnd, nint a_param);
@@ -464,7 +464,7 @@ public static partial class Native
 		return new string(buf, 0, Math.Max(n, 0));
 	}
 
-	// the control of Windows' own that a program's control is made of: Delphi's TButton and WinForms' buttons are a "Button"
+	// the control of Windows' own that a program's control is made of: WinForms' buttons are a "Button" (Delphi's TButton is not known as one)
 	public static string RealClassName(nint a_hwnd)
 	{
 		var buf = new char[256];
