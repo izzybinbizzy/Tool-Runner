@@ -101,6 +101,7 @@ public static partial class Program
 		}
 		// (the window opens in Windows' language until one is picked: no test goes by the PC it runs on)
 		ToolRunner.App.WindowWords.WindowsSpeaks = () => System.Globalization.CultureInfo.InvariantCulture;
+		ToolFinder.OnTheDrive = false;
 		if (a_args is ["--snapshot", _, ..]) {
 			return LookOver(a_args);
 		}

@@ -489,6 +489,23 @@ public static partial class Program
 			Equal("", Told(fresh), "a new game has no save to clean");
 			Equal("", Told(f.WriteSetup(("dyndolod", new JsonObject { ["output_mod"] = "Output A" }))), "another mod's old output is none of this step's");
 			Equal("note", Told(f.WriteSetup(("dyndolod", new JsonObject { ["output_mod"] = "Output A", ["replaces"] = new JsonArray("Output B") }))), "one the step replaces is");
+
+			// told by what the run did, not by what the setup could: DynDOLOD alone, with the clean save left out
+			f.WriteSetup(("cleansave", []), ("dyndolod", new JsonObject { ["output_mod"] = "Output B" }));
+			var alone = Runner.Run(new RunRequest(f.SetupFile, f.Data, "dyndolod"));
+			Equal(RunState.Finished, alone.State, alone.Verdict);
+			Check(RunSummary.Of(Journal.Load(alone.Folder!)).Rows.Single(x => x.Label == "Next").Text.Contains(save, StringComparison.Ordinal), "a run of DynDOLOD alone makes no clean save");
+			// ... and a run that goes on where one stopped has that one's clean save
+			var day = new DateTime(2026, 1, 1, 12, 0, 0);
+			Journal Made(int a_day, params (string Key, StepState State)[] a_steps) => new() { Id = $"2026-01-{a_day:00} 12-00-00", SetupFile = f.SetupFile, Started = day.AddDays(a_day - 1),
+				Steps = [.. a_steps.Select((s, i) => new StepRecord { Key = s.Key, Name = s.Key, State = s.State, Started = day.AddDays(a_day - 1).AddMinutes(i), Ended = day.AddDays(a_day - 1).AddMinutes(i + 1) })] };
+			var stopped = Made(3, ("cleansave", StepState.Done), ("dyndolod", StepState.Failed));
+			Check(LastRuns.SaveIsClean([stopped, Made(1, ("dyndolod", StepState.Done))], f.SetupFile), "the clean save of the run before, with no DynDOLOD built since");
+			Check(!LastRuns.SaveIsClean([Made(4, ("dyndolod", StepState.Done)), stopped], f.SetupFile), "one was built since: the save may have been played with it");
+			Check(!LastRuns.SaveIsClean([Made(1, ("cleansave", StepState.Done), ("dyndolod", StepState.Done))], f.SetupFile) && !LastRuns.SaveIsClean([Made(2, ("cleansave", StepState.Failed))], f.SetupFile) &&
+				!LastRuns.SaveIsClean([], f.SetupFile), "built in that very run, never made, or no run at all");
+			stopped.Undone = true;
+			Check(!LastRuns.SaveIsClean([stopped], f.SetupFile), "taken back");
 		} finally {
 			StepRegistry.Replace(real);
 		}

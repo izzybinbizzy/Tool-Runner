@@ -954,9 +954,15 @@ public static partial class Program
 		File.WriteAllText(dynPreset, "[DynDOLOD]\r\nOutputPath=somewhere\r\n");
 		Equal("", Said("dyndolod", Of("dyndolod", dynHere)), "a path that is not whole tells nothing");
 
-		// an -o: counts instead of every preset
+		// an -o: beside a preset that names another folder: which of the two counts is not known, and nothing is held up by a guess
+		Equal("", Said("texgen", Of("texgen", texHere, $"-sse -o:\"{texHere}\\\"")) + Said("texgen", Of("texgen", Path.Combine(old, "TexGen_Output"), $"-sse \"-o:{texHere}\"")), "two folders named, neither refused");
+		// both name one folder, or the preset names none: that is where it writes
+		File.WriteAllText(texPreset, $"[TexGen]\r\nOutputPath={texHere}\\\r\n");
+		Equal("", Said("texgen", Of("texgen", texHere, $"-sse -o:\"{texHere}\\\"")), "the folder both name is the step's");
+		Check(Said("texgen", Of("texgen", old, $"-sse \"-o:{texHere}\"")).Contains(texHere, StringComparison.Ordinal), "and refused where it is not");
+		File.Delete(texPreset);
 		Equal("", Said("texgen", Of("texgen", texHere, $"-sse -o:\"{texHere}\\\"")), "the folder on the command line is the step's");
-		Check(Said("texgen", Of("texgen", Path.Combine(old, "TexGen_Output"), $"-sse \"-o:{texHere}\"")).Contains(texHere, StringComparison.Ordinal), "and refused where it is not");
+		Check(Said("texgen", Of("texgen", old, $"-sse \"-o:{texHere}\"")).Contains(texHere, StringComparison.Ordinal), "and refused where it is not");
 
 		// the copy kept from the tool's window is what a run puts in place: it counts before the file that stands there
 		var setup = Setup.Load(f.SetupFile);

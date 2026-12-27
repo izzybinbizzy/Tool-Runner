@@ -39,6 +39,9 @@ public static class ToolFinder
 		new("nemesis", "Nemesis Unlimited Behavior Engine", ["Nemesis Unlimited Behavior Engine.exe"], "", PageOf("nemesis"), InPandorasPlace),
 	];
 
+	// the two folders a whole drive has for tools count too (never in the offline tests: what lies there is the PC's they run on)
+	public static bool OnTheDrive { get; set; } = true;
+
 	// where a player keeps tools: the mods, and the usual folders beside Mod Organizer
 	public static List<string> Places(Mo2Instance a_mo2)
 	{
@@ -52,9 +55,11 @@ public static class ToolFinder
 				// a folder that cannot be listed holds nothing it can name
 			}
 		}
-		var root = Path.GetPathRoot(exeDir)!;
-		places.Add(Path.Combine(root, "Tools"));
-		places.Add(Path.Combine(root, "Modding", "Tools"));
+		if (OnTheDrive) {
+			var root = Path.GetPathRoot(exeDir)!;
+			places.Add(Path.Combine(root, "Tools"));
+			places.Add(Path.Combine(root, "Modding", "Tools"));
+		}
 		return [.. places.Distinct(StringComparer.OrdinalIgnoreCase)];
 	}
 

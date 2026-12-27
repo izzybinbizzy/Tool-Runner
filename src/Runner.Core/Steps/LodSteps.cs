@@ -788,18 +788,16 @@ public abstract class DynDolodFamily : IStep
 		}
 	}
 
-	// Where TexGen or DynDOLOD writes: the folder an -o: on its command line names, else the OutputPath of its section in the preset its window saves - the
-	// copy kept from that window, which a run puts in place, before the file that stands there - else its folder beside the program. A preset carried over
-	// to a new folder still names the old one. Null: it cannot be told
+	// Where TexGen or DynDOLOD writes: the OutputPath of its section in the preset its window saves, which it loads as it opens (its debug log says both; the
+	// "Using Output Path" of its log comes before that and is no answer) - the copy kept from that window, which a run puts in place, before the file that
+	// stands there - else the folder an -o: on its command line names, else its folder beside the program. A preset carried over to a new folder still names
+	// the old one. Null: it cannot be told (an -o: and a preset that name two folders: no page of its author's says which one counts)
 	public static string? WritesInto(Setup a_setup, Mo2Instance a_mo2, Profile a_profile, string a_step, StepSettings a_s)
 	{
 		if (a_mo2.Executable(a_s.Str("executable") ?? "") is not { } entry || !File.Exists(entry.Binary)) {
 			return null;
 		}
 		static string? Whole(string a_dir) => Path.IsPathFullyQualified(a_dir) && !a_dir.Contains('\0') ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(a_dir)) : null;
-		if (XLodGenStep.OutputIn(a_s.Str("args") ?? entry.Arguments) is { } told) {
-			return Whole(told);
-		}
 		var (section, name) = a_step == "texgen" ? ("TexGen", "DynDOLOD_SSE_TexGen.ini") : ("DynDOLOD", "DynDOLOD_SSE_Default.ini");
 		var root = Path.GetDirectoryName(entry.Binary)!;
 		var preset = StepKit.Shown(a_mo2, a_profile, Path.Combine(root, "Edit Scripts", "DynDOLOD", "Presets", name));
@@ -809,7 +807,12 @@ public abstract class DynDolodFamily : IStep
 			preset = kept;
 		}
 		var named = File.Exists(preset) ? InSection(Files.ReadSharedText(preset), section, "OutputPath") : null;
-		return string.IsNullOrWhiteSpace(named) ? Path.Combine(root, section + "_Output") : Whole(named);
+		var told = XLodGenStep.OutputIn(a_s.Str("args") ?? entry.Arguments);
+		if (string.IsNullOrWhiteSpace(named)) {
+			return told == null ? Path.Combine(root, section + "_Output") : Whole(told);
+		}
+		var into = Whole(named);
+		return told == null || (into != null && Whole(told) is { } there && Files.SamePlace(into, there)) ? into : null;
 	}
 
 	static string? InSection(string a_ini, string a_section, string a_key)
@@ -997,11 +1000,12 @@ public sealed class DynDolodStep : DynDolodFamily
 	}
 
 	// A run builds DynDOLOD's plugins from scratch, and a save played with the ones it puts away needs DynDOLOD's clean save then (dyndolod.info/Help/Clean-Save:
-	// only plugins that are updated need none). True: such plugins are there to be put away, and this setup makes no clean save
-	public static bool LeavesTheSave(Setup a_setup, Mo2Instance a_mo2, IReadOnlyDictionary<string, char> a_states, StepSettings a_s)
+	// only plugins that are updated need none). True: such plugins are there to be put away, and no clean save is made. a_cleaned: whether one is, for a run
+	// that is known (null: whether the setup makes one)
+	public static bool LeavesTheSave(Setup a_setup, Mo2Instance a_mo2, IReadOnlyDictionary<string, char> a_states, StepSettings a_s, bool? a_cleaned = null)
 	{
 		bool Holds(string a_mod) => Duplicates.Holds(a_mo2.ModDir(a_mod), "dyndolod") != null;
-		return !a_setup.NewGame && a_setup.EnabledSteps.All(s => s.Key != "cleansave") &&
+		return !a_setup.NewGame && !(a_cleaned ?? a_setup.EnabledSteps.Any(s => s.Key == "cleansave")) &&
 			((a_s.OutputMod is { } own && Holds(own)) || a_s.Replaces.Any(m => a_states.TryGetValue(m, out var flag) && flag == '+' && Holds(m)));
 	}
 

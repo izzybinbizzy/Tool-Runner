@@ -48,6 +48,14 @@ public static class LastRuns
 		return found;
 	}
 
+	// The clean save an earlier run made still stands for a run that goes on without one ("Run again from DynDOLOD"): no DynDOLOD was finished after it, that
+	// the save could have been played with since
+	public static bool SaveIsClean(IEnumerable<Journal> a_runs, string a_setupFile)
+	{
+		var last = Of(a_runs, a_setupFile);
+		return last.GetValueOrDefault("cleansave").LastDone is { } clean && !(last.GetValueOrDefault("dyndolod").LastDone is { } built && built.Ended > clean.Ended);
+	}
+
 	// the mods a setup's own runs switch: every step's output and the mods it replaces, the LOD outputs, each shader cache
 	public static HashSet<string> OwnMods(Setup a_setup)
 	{

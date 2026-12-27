@@ -458,7 +458,8 @@ public static class Runner
 			var outputs = todo.Select(s => new StepSettings(s.Settings).OutputMod).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 			var listed = profile.States();
 			journal.Added = outputs.Where(m => !listed.ContainsKey(m)).ToList();
-			journal.SaveNotCleaned = todo.FirstOrDefault(s => s.Key == "dyndolod") is { } dyn && DynDolodStep.LeavesTheSave(setup, mo2, listed, new StepSettings(dyn.Settings));
+			journal.SaveNotCleaned = todo.FirstOrDefault(s => s.Key == "dyndolod") is { } dyn && DynDolodStep.LeavesTheSave(setup, mo2, listed, new StepSettings(dyn.Settings), todo.Any(s => s.Key == "cleansave")) &&
+				!LastRuns.SaveIsClean(Journal.All(RunsDir(a_req.DataDir)), journal.SetupFile);
 			// (the ones that are there as folders already and only lack their line: the player's, with whatever they hold)
 			journal.Listed = journal.Added.Where(m => Directory.Exists(mo2.ModDir(m))).ToList();
 			journal.Save();
