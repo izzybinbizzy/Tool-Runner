@@ -1771,7 +1771,7 @@
   "the setup's \"placement\" gives {0} the place \"{1}\" - a place is last_master, after:<plugin> or end": "\"placement\" набора даёт {0} место «{1}» — место бывает last_master, after:<plugin> или end",
   "the setup's \"placement\" holds an entry that is not [plugin, place]": "в \"placement\" набора есть запись, которая не вида [плагин, место]",
   "the setup's command after the run": "команда набора после прогона",
-  "the setup's command did not end within {0} of Stop and was ended: {1}": "команда набора не завершилась за {0} после остановки и была закрыта: {1}",
+  "the setup's command did not end within {0} of Stop and was ended: {1}": "команда набора не завершилась за {0} после остановки и была прервана: {1}",
   "the setup's command did not end within {0}: {1}": "команда набора не завершилась за {0}: {1}",
   "the setup's command ended with exit code {0}: {1}": "команда набора завершилась с кодом выхода {0}: {1}",
   "the setup's name is not a plain name": "имя набора не является простым именем",
