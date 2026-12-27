@@ -262,6 +262,9 @@ public static partial class Program
 		Check(w.Any(x => x.StartsWith("Landscape Fixer runs after xLODGen", StringComparison.Ordinal)), "Landscape Fixer after xLODGen is warned");
 		Equal(2, w.Count, "those two warnings and no other: " + string.Join(" | ", w));
 		Equal(0, StepCatalog.OrderWarnings(StepCatalog.DefaultOrder.ToList()).Count, "the default order is safe");
+		foreach (var lod in new[] { "xlodgen", "dyndolod", "anvillod", "easylod" }) {
+			Check(StepCatalog.OrderWarnings([lod, "cleansave"]) is [var late] && late.StartsWith("Clean save runs after " + StepCatalog.Name(lod), StringComparison.Ordinal), $"a clean save made with what {lod} just built switched on is warned about");
+		}
 		// AnvilLOD stands where DynDOLOD stands: before the patches it reads is warned about, as it is for DynDOLOD
 		var anvil = StepCatalog.OrderWarnings(["anvillod", "pgpatcher", "grass", "playsave"]);
 		Check(anvil.Count == 2 && anvil.Any(x => x.StartsWith("PGPatcher runs after AnvilLOD", StringComparison.Ordinal)) && anvil.Any(x => x.StartsWith("Grass cache runs after AnvilLOD", StringComparison.Ordinal)),
