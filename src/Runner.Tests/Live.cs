@@ -215,8 +215,10 @@ public static partial class Program
 			["schema"] = 2, ["name"] = "Live", ["mo2"] = new JsonObject { ["exe"] = exePath, ["instance"] = instance, ["profile"] = "Live" },
 			["backups"] = Path.Combine(root, "Backups"), ["minFreeGb"] = 0, ["idleMinutes"] = 2, ["steps"] = new JsonArray(), ["aiControl"] = true, ["keepMo2Open"] = false,
 		};
+		// (while this file is there, the first is at work for a minute longer: a dozen commands one after another, on a PC of any speed)
+		var longer = Path.Combine(root, "at work for longer.txt");
 		foreach (var (name, tool, plugin, arguments) in new[] {
-			("One", "LiveTool.exe", "One.esp", $"/d /c dir /b \"{data}\\*.es?\" > \"{data}\\seen by One.esp.txt\" & ping -n {(a_commands ? 25 : 4)} 127.0.0.1 > nul & copy /b \"{data}\\Base.esp\" \"{data}\\One.esp\""),
+			("One", "LiveTool.exe", "One.esp", $"/d /c dir /b \"{data}\\*.es?\" > \"{data}\\seen by One.esp.txt\" & ping -n {(a_commands ? 25 : 4)} 127.0.0.1 > nul & (if exist \"{longer}\" ping -n 65 127.0.0.1 > nul) & copy /b \"{data}\\Base.esp\" \"{data}\\One.esp\""),
 			("Two", "LiveNetTool.exe", "Two.esp", $"\"{data}\" Two.esp"),
 		}) {
 			var file = Path.Combine(addOns, name + ".json");
@@ -1119,6 +1121,7 @@ public static partial class Program
 
 			// while a run goes: every other command answers, none gets in its way; and a stop by the folder of another run is none
 			void AtWork(string a_tool) => Soon(() => Process.GetProcessesByName(a_tool) is { Length: > 0 } ? "" : null, a_tool + " at work", 180);
+			File.WriteAllText(longer, "");
 			var stopped = Ask("run --setup Live", 8, p => {
 				AtWork("LiveTool");
 				Equal(5, Ask("status").Exit, "status: a run is going");
@@ -1131,6 +1134,7 @@ public static partial class Program
 				Said($"stop --run \"{Path.Combine(runs, "20260101 000000")}\"", 0, "no longer going");
 				Check(!p.HasExited, "and it goes on");
 				Said($"stop-after --run \"{LastLog()}\"", 0, "after the running step");
+				File.Delete(longer);
 			});
 			Check(stopped.Exit == 2, "stopped after the step in hand: exit 2");
 			Equal(settled, Lists(), "with the lists as they were");

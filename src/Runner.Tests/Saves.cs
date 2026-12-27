@@ -1249,6 +1249,15 @@ public static partial class Program
 		Check(left.Contains("preset", StringComparison.Ordinal) && left.Contains("Pandora", StringComparison.Ordinal) && left.Split(';').Length == 2, "what is left to set, and no more: " + left);
 		Equal("Their Pandora", Setup.Str(s.StepSettings("pandora")!, "executable"), "a tool that is not here is left as it was named");
 		Check(got.Lines.Any(l => l.StartsWith("10 setting(s) of its steps", StringComparison.Ordinal)), "how many were set: " + string.Join(" | ", got.Lines));
+
+		// FasterNGIO is this PC's wherever the grass step uses it: named in any letters, or by nothing at all
+		var ngio = Path.Combine(f.Mods, "Base Mod", "FasterNGIO.exe");
+		File.WriteAllText(ngio, "");
+		foreach (var (by, set) in new[] { ("", ngio), ("\"by\": \"fasterngio\", ", ngio), ("\"by\": \" FasterNGIO \", ", ngio), ("\"by\": \"game\", ", (string?)null) }) {
+			File.WriteAllText(file, "{ \"name\": \"Grass\", \"steps\": [ { \"step\": \"grass\", \"on\": true, \"settings\": { " + by + "\"fasterngio_exe\": \"C:\\\\Theirs\\\\FasterNGIO.exe\", \"output_mod\": \"Grass Cache\" } } ] }");
+			got = SetupShare.BringIn(file, null, Path.Combine(f.Data, "Setups"), true, f.Data, new SetupShare.ForProfile(f.Exe, f.Instance, "Test"));
+			Equal<string?>(set, Setup.Str(Setup.Load(got.File!).StepSettings("grass")!, "fasterngio_exe"), $"with {(by == "" ? "nothing said of it" : by)}");
+		}
 	}
 
 	// The output a tool made before this setup, under its plain name: switched off by the step that makes it anew. A mod of another name that holds such files

@@ -1116,11 +1116,19 @@ public static partial class Program
 			Check(before.Has(ping.Id), "until it was looked at");
 			at = null;
 			Check(before.Has(ping.Id), "one that has ended since is nothing new");
-			before = new RanBefore("PING.EXE", _ => at);
+			before = new RanBefore("PING.EXE", _ => at, _ => false);
 			at = began;
 			Check(before.Has(ping.Id), "one whose beginning could not be read at first, and that began before the others were listed");
 			at = DateTime.UtcNow.AddMinutes(1);
 			Check(!before.Has(ping.Id), "one that was gone already as the others were listed: its number is another's now");
+			// (Wine sets the beginning once a program is loaded: later than a list it stood on already)
+			at = null;
+			before = new RanBefore("PING.EXE", _ => at, _ => true);
+			Check(before.Has(ping.Id), "one still being loaded as the others were listed");
+			at = DateTime.UtcNow.AddSeconds(1);
+			Check(before.Has(ping.Id) && before.Has(ping.Id), "and once it is loaded, by the beginning it has then");
+			at = at.Value.AddSeconds(1);
+			Check(!before.Has(ping.Id), "but not another one that got its number after it");
 			Check(new RanBefore("PING.EXE").Has(ping.Id) && new RanBefore("PING.EXE").Numbers.Contains(ping.Id), "read off Windows");
 			Check(Procs.CommandLine(ping.Id)?.TrimEnd().EndsWith("-n 30 127.0.0.1", StringComparison.Ordinal) == true, "a process is asked for its command line: " + Procs.CommandLine(ping.Id));
 			Equal<bool?>(true, Mo2Control.IsShellOf(ping.Id, "-n 30 127.0.0.1"), "an interpreter started with this request's arguments is this start's");

@@ -796,12 +796,15 @@ public static partial class ToolSettings
 		var (cmd, over) = Steps.GrassStep.StartFiles("window");
 		Files.WriteAtomic(cmd, $"@chcp 65001 >nul\r\n@start \"FasterNGIO\" \"{In(a_w.Exe)}\" --gui\r\n@ping -n 6 127.0.0.1 >nul\r\n@echo over> \"{In(over)}\"\r\n", new System.Text.UTF8Encoding(false));
 		var start = Quiet.For(cmd, a_control.Mo2);
+		var before = new RanBefore(a_w.Image);
 		int? pid = null;
 		try {
 			pid = a_control.RunInside(start.Program, start.Args, a_w.Image, a_ct, () => File.Exists(over));
-			// (one that runs and cannot be told as Mod Organizer's has not ended)
-			return pid ?? throw (File.Exists(over) && !Procs.Running(a_w.Image) ? Mo2Control.EndedAtOnce("FasterNGIO") : new StepFailedException(
-				$"Mod Organizer did not start FasterNGIO's window within {Mo2Control.ToolStart.TotalMinutes:0} minutes - look at Mod Organizer for a box it shows, then try again"));
+			// (one that came since and cannot be told as this Mod Organizer's has not ended; one that was open before says nothing of this start)
+			return pid ?? throw (Mo2Control.FreshPid(a_w.Image, before) != 0
+				? new StepFailedException("a FasterNGIO is open that was not started through this Mod Organizer - close it, then try again")
+				: File.Exists(over) ? Mo2Control.EndedAtOnce("FasterNGIO") : new StepFailedException(
+					$"Mod Organizer did not start FasterNGIO's window within {Mo2Control.ToolStart.TotalMinutes:0} minutes - look at Mod Organizer for a box it shows, then try again"));
 		} finally {
 			if (pid == null) {
 				// the wait was stopped or given up: a Mod Organizer that comes to the request later opens no window nobody waits for

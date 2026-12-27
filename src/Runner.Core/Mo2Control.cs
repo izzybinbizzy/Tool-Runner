@@ -2303,8 +2303,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	static string Unquoted(string a_text) => a_text.Replace("\"", "", StringComparison.Ordinal).Trim();
 
-	// how long a program asked of Mod Organizer may take to come: with many mods it puts its virtual folder together first
-	public static readonly TimeSpan ToolStart = TimeSpan.FromMinutes(3);
+	// how long a program asked of Mod Organizer may take to come: with many mods it puts its virtual folder together first (the offline
+	// tests shorten it)
+	public static TimeSpan ToolStart { get; set; } = TimeSpan.FromMinutes(3);
 
 	// how long no Mod Organizer may be there, the tool not come yet, before the request counts as gone with it
 	public static TimeSpan GoneGrace { get; set; } = TimeSpan.FromSeconds(8);

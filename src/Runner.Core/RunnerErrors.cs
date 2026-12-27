@@ -224,7 +224,7 @@ public static class RunnerErrors
 			"Open Mod Organizer once by hand and answer whatever it asks, close it, then run again from this step."),
 		E("TR-404", "the Mod Organizer opened meanwhile stayed open|Mod Organizer was in use for|Mod Organizer asked about downloads in progress|Mod Organizer asked to end programs that are still running",
 			"Mod Organizer was in use, and the run never closes it while it is in use.", "Finish what goes on in Mod Organizer, close it, and press \"Run again from\" this step."),
-		E("TR-405", "still runs from Mod Organizer's folders|is already running (process", "A program from an earlier start is still open (a tool, the game, a crash reporter), and Mod Organizer cannot start cleanly beside it.",
+		E("TR-405", "still runs from Mod Organizer's folders|is already running (process|was not started through this Mod Organizer", "A program from an earlier start is still open (a tool, the game, a crash reporter), and Mod Organizer cannot start cleanly beside it.",
 			"Close the program the message names, then run again from this step."),
 		E("TR-407", "Steam is not running and its program could not be found|Steam did not start within", "A Steam copy of the game needs Steam running first.",
 			"Start Steam, wait until it is signed in, then run again from this step."),

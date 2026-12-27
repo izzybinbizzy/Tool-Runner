@@ -34,7 +34,7 @@ permissions:
 jobs:
   # a part asked for by a name that none has would start nothing, and nothing would say so
   unknown:
-    if: ${{ inputs.only && !startsWith(inputs.only, 'video') && !contains(fromJSON('["tools", "synthesis", "rootbuilder", "easylod", "acmos", "night", "installed", "thousands", "commands", "window", "linux", "proton", "pictures"]'), inputs.only) }}
+    if: ${{ inputs.only && !contains(fromJSON('["tools", "synthesis", "rootbuilder", "easylod", "acmos", "night", "installed", "thousands", "commands", "window", "linux", "proton", "pictures", "video", "video-setup", "video-run", "video-extras"]'), inputs.only) }}
     runs-on: ubuntu-24.04
     steps:
       - run: echo "no part has that name"; exit 1
@@ -229,7 +229,7 @@ jobs:
           rm proton.tar.gz
           # (it is built for Steam's own runtime: what it asks of this Linux is told, should it not start)
           ldd --version | head -n 1
-          objdump -T "$steam/compatibilitytools.d/$PROTON/files/bin/wineserver" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1
+          find "$steam/compatibilitytools.d/$PROTON/files" -type f \( -name '*.so*' -o -path '*/bin/*' \) -exec objdump -T {} + 2>/dev/null | grep -o 'GLIBC_2[0-9.]*' | sort -uV | tail -n 1
           {
             echo "STEAM_COMPAT_CLIENT_INSTALL_PATH=$steam"
             echo "STEAM_COMPAT_DATA_PATH=$steam/steamapps/compatdata/489830"
@@ -269,7 +269,8 @@ jobs:
           while read -r name hash from; do
             curl -sSLf --retry 3 -o "$name.archive" "$from"
             echo "$hash  $name.archive" | sha256sum -c -
-            7z x "$name.archive" "-o$name" -y | tail -n 1
+            7z x "$name.archive" "-o$name" -y > unpacked.txt || { cat unpacked.txt; exit 1; }
+            tail -n 1 unpacked.txt
           done <<'PROGRAMS'
           MO2 e6376efd87fd5ddd95aee959405e8f067afa526ea6c2c0c5aa03c5108bf4a815 https://github.com/ModOrganizer2/modorganizer/releases/download/v2.5.2/Mod.Organizer-2.5.2.7z
           PG 8a9d964db4b2358adb4506e51367d71c9ab760aede6a37f64aab20cdbaea8ed3 https://github.com/hakasapl/PGPatcher/releases/download/2.6.0/PGPatcher-2.6.0.zip
@@ -461,7 +462,7 @@ jobs:
 
   # On request: the pictures the guide's video is cut from, taken on a real Windows desktop (src/Video)
   video:
-    if: ${{ startsWith(inputs.only, 'video') }}
+    if: ${{ contains(fromJSON('["video", "video-setup", "video-run", "video-extras"]'), inputs.only) }}
     runs-on: windows-2025
     timeout-minutes: 50
     steps:

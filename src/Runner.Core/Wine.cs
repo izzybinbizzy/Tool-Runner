@@ -252,7 +252,20 @@ public static partial class Wine
 		if (!Here || string.IsNullOrEmpty(Environment.GetEnvironmentVariable("STEAM_COMPAT_DATA_PATH")) || StandInUp() || !File.Exists(steam)) {
 			return false;
 		}
-		Start($"\"{steam}\" \"{Path.Combine(Environment.SystemDirectory, "cmd.exe")}\" /c exit", Environment.SystemDirectory, 0);
+		// (it stays only for a game, and knows one by its number at Steam. Everything Steam or the starter script starts has it; a script of
+		// the player's own may name the prefix alone)
+		if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SteamGameId"))) {
+			Environment.SetEnvironmentVariable("SteamGameId", "489830");
+		}
+		// (that program would get a console of its own on the screen)
+		const string hide = "PROTON_HIDE_PROCESS_WINDOW";
+		var was = Environment.GetEnvironmentVariable(hide);
+		Environment.SetEnvironmentVariable(hide, "1");
+		try {
+			Start($"\"{steam}\" \"{Path.Combine(Environment.SystemDirectory, "cmd.exe")}\" /c exit", Environment.SystemDirectory, 0);
+		} finally {
+			Environment.SetEnvironmentVariable(hide, was);
+		}
 		for (var sw = AwakeClock.Begin(); !StandInUp(); a_ct.WaitHandle.WaitOne(200)) {
 			a_ct.ThrowIfCancellationRequested();
 			if (sw.Elapsed > Mo2Control.SteamWait) {
