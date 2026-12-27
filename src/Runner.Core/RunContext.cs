@@ -170,7 +170,7 @@ public sealed class RunContext
 	public void Pause(TimeSpan a_for) => Waits.Pause(a_for, Cancel);
 
 	// what a step does now, for the window: saved at most once a second (a command-line tool prints thousands of lines); a
-	// "WAITING FOR YOU" text always at once. Only the run's own thread calls it.
+	// text that waits for the player always at once. Only the run's own thread calls it.
 	public void Activity(string a_step, string a_text, double? a_progress = null)
 	{
 		// (a share of the work: a step's own reckoning never shows more than all of it)

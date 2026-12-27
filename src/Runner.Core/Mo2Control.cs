@@ -1109,7 +1109,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	}
 
 	// Told what the run waits on the player for while it waits for their own Mod Organizer to close, and "" once it goes on: the
-	// run puts it in its record, where the window (another process) reads it and shows its waiting-for-you band.
+	// run puts it in its record, where the window (another process) reads it and shows its band for that.
 	public Action<string>? WaitingForPlayer { get; set; }
 
 	void WaitForTheirs(CancellationToken a_ct)

@@ -124,8 +124,8 @@ public static class Runner
 	static RunOutcome Refuse(string a_why) => new(RunState.Failed, "not started: " + a_why, null);
 
 	// how a step's activity (and the run's own "doing") begins while the run waits for the player: the window shows what follows
-	// in its waiting-for-you band
-	public const string WaitingPrefix = "WAITING FOR YOU: ";
+	// in its band for that
+	public const string WaitingPrefix = "WAITING FOR THE PLAYER: ";
 
 	// a run folder's log opened; null with why (a_why) when the folder cannot be written - said in words by the caller, never a crash
 	static RunLog? OpenLog(string a_folder, out string a_why)
