@@ -140,7 +140,12 @@ public partial class MainWindow : Window
 					}
 				});
 			}
+			if (e.PropertyName == nameof(MainViewModel.RetryFrom)) {
+				ShowStart();
+			}
 		};
+		// (the first setup's last run was read before this window listened)
+		ShowStart();
 		// (nothing is watched for the off-screen pictures: they show a made-up run)
 		WatchRuns(true);
 		SayFooter();
@@ -185,6 +190,17 @@ public partial class MainWindow : Window
 		};
 		Theme.Applied += _vm.Repaint;
 	}
+
+	// START leads, but for a run that can go on where it stopped: START builds everything again, hours of it, and "Run again from" leads then
+	void ShowStart()
+	{
+		var (style, words) = StartLooks(_vm.RetryFrom != "");
+		StartButton.SetResourceReference(StyleProperty, style);
+		StartWord.SetResourceReference(TextBlock.ForegroundProperty, words);
+	}
+
+	// START's style and the color of its word
+	public static (string Style, string Words) StartLooks(bool a_goesOn) => a_goesOn ? ("Ghost", "AccentLight") : ("Primary", "OnAccent");
 
 	public void Say(string a_text) => _vm.Say(a_text, "warn");
 
@@ -1533,7 +1549,7 @@ public partial class MainWindow : Window
 				MainViewModel.AllowStarts(own);
 			}
 			if (imported == null) {
-				_vm.Say("Setup made. Press Check (F5) to see that every tool is found, then Start.", "good");
+				_vm.Say("Setup made. Press Check (F5) to see that every tool is found, then Start. A tool added later gets a step when the setup is made again under the same name.", "good");
 			} else {
 				// what the file brought along that starts something was taken out: said once, with what the player sets now
 				_vm.Say(_vm.Setup?.Mo2Exe is { Length: > 0 } ? WindowWords.Word("Setup imported. Press Check (F5): it names what a step still needs on this PC.") :

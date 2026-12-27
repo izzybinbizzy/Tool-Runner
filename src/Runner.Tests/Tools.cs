@@ -920,6 +920,70 @@ public static partial class Program
 		Check(Thrown<StepFailedException>(() => Ran(new TreeLodGenStep(), Settings(("extra_args", new JsonArray("--quiet")))), "no report").Message.Contains("no new report", StringComparison.Ordinal), "no report of this run fails it");
 	}
 
+	// TexGen and DynDOLOD write where their preset says, and a preset carried over to a new folder still names the old one: a step that looks in another
+	// folder is refused before hours of LOD are built, by its check and again as it starts, before anything is moved away
+	static void T_ALodToolThatWritesElsewhereIsRefused()
+	{
+		using var f = new FakeMo2();
+		var root = Path.Combine(f.Root, "Tools", "DynDOLOD");
+		var presets = Path.Combine(root, "Edit Scripts", "DynDOLOD", "Presets");
+		Directory.CreateDirectory(presets);
+		foreach (var exe in new[] { "TexGenx64.exe", "DynDOLODx64.exe" }) {
+			File.WriteAllText(Path.Combine(root, exe), "");
+		}
+		ToolFinder.AddFound(Mo2Instance.Load(f.Exe, f.Instance), ToolFinder.Find(Mo2Instance.Load(f.Exe, f.Instance), [Path.Combine(f.Root, "Tools")]));
+		var (texPreset, dynPreset) = (Path.Combine(presets, "DynDOLOD_SSE_TexGen.ini"), Path.Combine(presets, "DynDOLOD_SSE_Default.ini"));
+		var (texHere, dynHere, old) = (Path.Combine(root, "TexGen_Output"), Path.Combine(root, "DynDOLOD_Output"), Path.Combine(f.Root, "Old DynDOLOD"));
+		JsonObject Of(string a_step, string a_from, string? a_args = null) => new() { ["executable"] = a_step == "texgen" ? "TexGen" : "DynDOLOD", ["output_mod"] = "Output A", ["output_dir"] = a_from, ["args"] = a_args };
+		string Said(string a_step, JsonObject a_settings)
+		{
+			f.WriteSetup((a_step, a_settings));
+			return string.Join(" | ", StepRegistry.For(a_step)!.Check(new CheckContext { Setup = Setup.Load(f.SetupFile), Mo2 = Mo2Instance.Load(f.Exe, f.Instance), Profile = ProfileOf(f) },
+				new StepSettings(a_settings)).Where(i => i.Blocking && RunnerErrors.Find(i.Text)?.Code == "TR-346").Select(i => i.Text));
+		}
+		Equal("", Said("texgen", Of("texgen", texHere)) + Said("dyndolod", Of("dyndolod", dynHere)), "no preset: the folders beside the program");
+		var away = Said("texgen", Of("texgen", old));
+		Check(away.Contains(texHere, StringComparison.Ordinal) && away.Contains(old, StringComparison.Ordinal), "another folder is refused, both of them named: " + away);
+
+		// (each tool's section in its preset: TexGen's holds one of DynDOLOD's below its own)
+		File.WriteAllText(texPreset, $"[TexGen]\r\nOutputPath={Path.Combine(old, "TexGen_Output")}\\\r\n[DynDOLOD]\r\nOutputPath={dynHere}\\\r\n");
+		File.WriteAllText(dynPreset, $"[Other]\r\nOutputPath=X:\\nowhere\r\n[DynDOLOD]\r\nOutputPath={Path.Combine(old, "DynDOLOD_Output")}\\\r\n");
+		Check(Said("texgen", Of("texgen", texHere)).Contains(Path.Combine(old, "TexGen_Output"), StringComparison.Ordinal), "TexGen's preset names the old folder");
+		Check(Said("dyndolod", Of("dyndolod", dynHere)).Contains(Path.Combine(old, "DynDOLOD_Output"), StringComparison.Ordinal), "and DynDOLOD's");
+		Equal("", Said("texgen", Of("texgen", Path.Combine(old, "TexGen_Output"))) + Said("dyndolod", Of("dyndolod", Path.Combine(old, "dyndolod_output"))), "a step that looks there is right (the ending separator and the letters' case are nothing)");
+		File.WriteAllText(dynPreset, "[DynDOLOD]\r\nOutputPath=somewhere\r\n");
+		Equal("", Said("dyndolod", Of("dyndolod", dynHere)), "a path that is not whole tells nothing");
+
+		// an -o: counts instead of every preset
+		Equal("", Said("texgen", Of("texgen", texHere, $"-sse -o:\"{texHere}\\\"")), "the folder on the command line is the step's");
+		Check(Said("texgen", Of("texgen", Path.Combine(old, "TexGen_Output"), $"-sse \"-o:{texHere}\"")).Contains(texHere, StringComparison.Ordinal), "and refused where it is not");
+
+		// the copy kept from the tool's window is what a run puts in place: it counts before the file that stands there
+		var setup = Setup.Load(f.SetupFile);
+		File.WriteAllText(texPreset, $"[TexGen]\r\nOutputPath={texHere}\r\n");
+		ToolSettings.Keep(setup, "texgen", "TexGen", [texPreset]);
+		File.WriteAllText(texPreset, $"[TexGen]\r\nOutputPath={old}\r\n");
+		Equal("", Said("texgen", Of("texgen", texHere)), "the kept copy names the step's folder");
+		Check(Said("texgen", Of("texgen", old)).Contains(texHere, StringComparison.Ordinal), "never the file of today");
+
+		// asked again as the step starts, before the folder it empties is touched
+		Directory.CreateDirectory(old);
+		File.WriteAllText(Path.Combine(old, "mine.txt"), "x");
+		f.WriteSetup(("texgen", Of("texgen", old)));
+		var ctx = StepContext(f, "texgen");
+		using (ctx.Log) {
+			var why = Thrown<StepFailedException>(() => new TexGenStep().Run(ctx, new StepSettings(Of("texgen", old))), "it starts all the same").Message;
+			Equal("TR-346", RunnerErrors.Find(why)?.Code, why);
+			Check(File.Exists(Path.Combine(old, "mine.txt")), "nothing was moved away");
+		}
+
+		// a new setup looks where the preset says
+		File.WriteAllText(texPreset, $"[TexGen]\r\nOutputPath={Path.Combine(old, "TexGen_Output")}\\\r\n");
+		var made = SetupMaker.Make(f.Exe, f.Instance, "Test", "New", f.Data);
+		Equal(Path.Combine(old, "TexGen_Output"), Setup.Str(made.StepSettings("texgen")!, "output_dir"), "TexGen's");
+		Equal(dynHere, Setup.Str(made.StepSettings("dyndolod")!, "output_dir"), "DynDOLOD's, whose preset tells nothing");
+	}
+
 	// what the DynDOLOD family can be told before a run: its window's mode, an old folder underneath, the preset
 	static void T_DynDolodsFolderAndPresetAreReadBeforeARun()
 	{

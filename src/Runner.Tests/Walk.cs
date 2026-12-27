@@ -305,6 +305,13 @@ public static partial class Program
 			Walker.Leave(box, "Mod Organizer's program (ModOrganizer.exe)");
 			a_w.Is(Walker.Until(() => Walker.Words(box).Contains("Found 3 profile(s)", StringComparison.Ordinal)), "and back to the first");
 		}
+		// no program named at all: the press says what is missing
+		Walker.Type(box, "Mod Organizer's program (ModOrganizer.exe)", "");
+		a_w.Press(box, "Make the setup");
+		a_w.Is(Walker.Until(() => Walker.Words(box).Contains("Pick Mod Organizer, a profile and a name", StringComparison.Ordinal), 5) && Walker.On(() => box.IsVisible), "an empty program: " + Walker.Words(box));
+		Walker.Type(box, "Mod Organizer's program (ModOrganizer.exe)", f.Exe);
+		Walker.Leave(box, "Mod Organizer's program (ModOrganizer.exe)");
+		_ = Walker.Until(() => Walker.On(() => Walker.Find<ComboBox>(box, "Profile").SelectedItem as string) == "Test");
 		// names no setup can have, and a pattern that would put every output into one mod: refused with a word, nothing written
 		foreach (var (name, pattern, words) in new[] { ("", "{output}", "a profile and a name"), ("con", "{output}", "cannot be a setup's name"), ("Fine", "All of it", "need {output} in them") }) {
 			Walker.Type(box, "Setup name", name);

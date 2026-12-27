@@ -1093,8 +1093,9 @@ public sealed class ShaderStep : IStep
 	}
 
 	// The game ended before the compile did. It is named for what it was, with the crash report the game wrote, and never restarted silently:
-	// the setup's "on_crash" is "ask" (the default: the player presses Done to carry on, or Stop; nobody there for "crash_wait_min"
-	// stops the step), "restart" (carry on at once, for a run nobody watches) or "stop".
+	// the setup's "on_crash" is "ask" (the default: the player presses Done to carry on, or Stop; with no answer for "crash_wait_min" the
+	// game starts again, since the shaders compiled so far are kept and a run at night has nobody to press), "restart" (carry on at once) or
+	// "stop". Each way is held by "max_restarts".
 	public static void GameEnded(RunContext a_ctx, StepSettings a_s, Cache a_c, int a_start, int a_files)
 	{
 		// the run's watch ended the game under a box nobody could answer: the step stops with that box, never as a crash
@@ -1123,13 +1124,18 @@ public sealed class ShaderStep : IStep
 		}
 		// (no minutes at all is the usual wait: a question cancelled the moment it is asked would end the step on the first crash)
 		var wait = TimeSpan.FromMinutes(a_s.Num("crash_wait_min", 30) is > 0 and var minutes ? minutes : 30);
-		a_ctx.Log.Warn($"waiting up to {wait.TotalMinutes:0} minutes for an answer: Done (the window's button, or the command \"continue\") starts the game again, Stop ends the run");
+		a_ctx.Log.Warn($"waiting up to {wait.TotalMinutes:0} minutes for an answer: Done (the window's button, or the command \"continue\") starts the game again, Stop ends the run; with no answer the game starts again");
 		using var asked = CancellationTokenSource.CreateLinkedTokenSource(a_ctx.Cancel);
 		asked.CancelAfter(wait);
 		try {
-			a_ctx.Guide.Ask("shaders", Asks.Lines(what + ".", Asks.ShadersKept, Asks.CarryOn), asked.Token);
+			a_ctx.Guide.Ask("shaders", Asks.Lines(what + ".", Asks.ShadersKept, Asks.CarryOn, Asks.Of(Asks.CarriesOn, wait.TotalMinutes.ToString("0", InvariantCulture))), asked.Token);
 		} catch (OperationCanceledException) when (!a_ctx.Cancel.IsCancellationRequested) {
-			throw new StepFailedException($"{what} - nobody answered for {wait.TotalMinutes:0} minutes, so the step stopped here; run again from this step");
+			// (the question is over: left standing, the window would go on asking it)
+			a_ctx.Activity("shaders", "");
+			var alone = $"nobody answered in {wait.TotalMinutes:0} minutes: the game starts again (start {a_start + 1})";
+			a_ctx.Log.Warn(alone);
+			a_ctx.Log.Simple("Note: " + alone, Level.Warn);
+			return;
 		}
 		a_ctx.Log.Detail($"carrying on, as asked - start {a_start + 1}");
 	}

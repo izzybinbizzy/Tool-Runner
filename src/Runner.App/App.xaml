@@ -131,7 +131,13 @@
             <ControlTemplate TargetType="Button">
               <Grid>
                 <Border x:Name="b" Background="{DynamicResource AccentBar}" CornerRadius="{DynamicResource ButtonCorner}" Padding="{TemplateBinding Padding}">
-                  <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                  <!-- (words wider than the room take two lines, as on the outlined button) -->
+                  <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True">
+                    <ContentPresenter.Resources>
+                      <Style TargetType="AccessText"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="TextAlignment" Value="Center"/></Style>
+                      <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="TextAlignment" Value="Center"/></Style>
+                    </ContentPresenter.Resources>
+                  </ContentPresenter>
                 </Border>
                 <Border x:Name="focus" CornerRadius="{DynamicResource ButtonCorner}" BorderBrush="{DynamicResource AccentLight}" BorderThickness="2" Margin="-3" Visibility="Collapsed"/>
               </Grid>

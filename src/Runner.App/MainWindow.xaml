@@ -292,19 +292,19 @@
                              Visibility="{Binding ShowProgress, Converter={StaticResource Vis}}"/>
                 <!-- the space sits right of and under each item, so a row that wraps starts flush left -->
                 <WrapPanel Orientation="Horizontal" Margin="0,12,0,-8">
-                  <Button x:Name="StartButton" Style="{StaticResource Primary}" Command="{Binding StartCommand}" IsEnabled="{Binding CanRun}" Margin="0,0,10,8"
+                  <!-- the last run failed or was stopped: run it again from the step it stopped at. It leads then (ShowStart) -->
+                  <Button x:Name="RetryButton" Content="{Binding RetryText}" Style="{StaticResource Primary}" Command="{Binding RetryCommand}" Margin="0,0,10,8"
+                          Visibility="{Binding RetryFrom, Converter={StaticResource NotEmpty}}"
+                          ToolTip="Starts the last run again at the step that did not finish; the steps before it are not run again"/>
+                  <Button x:Name="StartButton" Command="{Binding StartCommand}" IsEnabled="{Binding CanRun}" Margin="0,0,10,8"
                           Visibility="{Binding IsRunning, Converter={StaticResource HideWhen}}"
                           ToolTip="Run every ticked step (Ctrl+Enter)" AutomationProperties.Name="Start" AutomationProperties.AcceleratorKey="Ctrl+Enter">
-                    <TextBlock Text="START" Foreground="{DynamicResource OnAccent}"/>
+                    <TextBlock x:Name="StartWord" Text="START"/>
                   </Button>
                   <Button Content="Stop _after this step" Style="{StaticResource Ghost}" Command="{Binding StopAfterCommand}" Margin="0,0,8,8"
                           Visibility="{Binding IsRunning, Converter={StaticResource Vis}}" ToolTip="Lets the running step finish, then puts the profile back"/>
                   <Button Content="Stop _now" Style="{StaticResource Danger}" Command="{Binding StopNowCommand}" Margin="0,0,8,8"
                           Visibility="{Binding IsRunning, Converter={StaticResource Vis}}" ToolTip="Closes the tool at once and puts the profile back"/>
-              <!-- the last run failed or was stopped: run it again from the step it stopped at -->
-              <Button Content="{Binding RetryText}" Style="{StaticResource Ghost}" Command="{Binding RetryCommand}" Margin="0,0,8,8"
-                      Visibility="{Binding RetryFrom, Converter={StaticResource NotEmpty}}"
-                      ToolTip="Starts the last run again at the step that did not finish; the steps before it are not run again"/>
                   <Button Content="_Check" Style="{StaticResource Ghost}" Command="{Binding CheckCommand}" Margin="0,0,8,8" IsEnabled="{Binding CanStart}"
                           Visibility="{Binding IsRunning, Converter={StaticResource HideWhen}}" ToolTip="Checks every tool and setting before a run (F5)" AutomationProperties.AcceleratorKey="F5"/>
                   <Button Content="_Dry run" Style="{StaticResource Ghost}" Command="{Binding DryRunCommand}" Margin="0,0,8,8" IsEnabled="{Binding CanStart}"

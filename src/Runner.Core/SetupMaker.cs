@@ -1,5 +1,6 @@
 // Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
 using System.Text.Json.Nodes;
+using ToolRunner.Steps;
 
 namespace ToolRunner;
 
@@ -183,6 +184,17 @@ public static class SetupMaker
 		}
 		Add("playsave", false, new JsonObject { ["launch_executable"] = skse });
 
+		// An output of the same tool from before this setup, by the plain name the pattern is filled with (a modlist brings them so): left on, every tool of a run
+		// would read it. Told by that name and by what is in it. Any other mod that holds such files is the player's to judge, and the check names it
+		foreach (var (step, plain) in new[] { ("synthesis", "Synthesis"), ("pgpatcher", "PG Patch"), ("xlodgen", "xLODGen Output"), ("acmos", "xLODGen Output"), ("grass", "Grass Cache"),
+			         ("treelodgen", "TreeLODGen Output"), ("texgen", "TexGen Output"), ("dyndolod", "DynDOLOD Output") }) {
+			if (steps.OfType<JsonObject>().FirstOrDefault(s => Setup.Str(s, "step") == step)?["settings"] is JsonObject set && new StepSettings(set).OutputMod is { } own &&
+			    !own.Equals(plain, StringComparison.OrdinalIgnoreCase) && states.FirstOrDefault(s => s.Value == '+' && s.Key.Equals(plain, StringComparison.OrdinalIgnoreCase)).Key is { } older &&
+			    Duplicates.Holds(mo2.ModDir(older), step == "acmos" ? "xlodgen" : step) != null) {
+				set["replaces"] = new JsonArray([.. (set["replaces"] as JsonArray ?? []).Select(r => r!.DeepClone()), JsonValue.Create(older)]);
+			}
+		}
+
 		var root2 = new JsonObject {
 			["schema"] = Setup.Schema,
 			["name"] = a_name,
@@ -202,6 +214,17 @@ public static class SetupMaker
 			["afterRun"] = new JsonArray(),
 			["steps"] = steps,
 		};
-		return Setup.FromJson(root2, Path.Combine(a_dataDir, "Setups", a_name + ".json"));
+		var made = Setup.FromJson(root2, Path.Combine(a_dataDir, "Setups", a_name + ".json"));
+		// (where the tool's preset says it writes: the check refuses a step that takes its output from anywhere else)
+		foreach (var s in made.Steps.Where(s => s.Key is "texgen" or "dyndolod")) {
+			try {
+				if (DynDolodFamily.WritesInto(made, mo2, profile, s.Key, new StepSettings(s.Settings)) is { } into) {
+					s.Settings["output_dir"] = into;
+				}
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				// (a preset that is held right now: the folder beside the program stands, and the check looks again)
+			}
+		}
+		return made;
 	}
 }

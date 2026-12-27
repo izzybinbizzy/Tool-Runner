@@ -154,6 +154,7 @@ public static partial class Program
 	{
 		var game = Explain.For("", "the game is running (SkyrimSE.exe) - close it first");
 		Check(game is { Code: "TR-203", Help: null } && game.Todo.Contains("Close the game", StringComparison.Ordinal), "the runner's own");
+		Check(!game!.What.Contains("launcher", StringComparison.Ordinal), "only what is looked for is named: Skyrim's launcher holds no run back");
 		var memory = Explain.For("dyndolod", "DynDOLOD's log ended with: Out of memory");
 		Check(memory is { Code: null } && memory.Help == "https://dyndolod.info/FAQ" && memory.Todo.Contains("page file", StringComparison.Ordinal), "a tool's own, from its documentation");
 		Check(Explain.For("pandora", "something nobody has seen before") == null, "nothing is made up for what nobody knows");
@@ -443,6 +444,64 @@ public static partial class Program
 			StepRegistry.Replace(realDyndolod);
 			StepRegistry.Replace(realPandora);
 		}
+	}
+
+	// DynDOLOD built from scratch over an output a save may have been played with: the check and the summary say that such a save needs the clean save - never
+	// where nothing old was put away, a clean save is made, or the run is for a new game
+	static void T_AnOldSaveIsToldOfItsCleanSave()
+	{
+		const string save = "needs DynDOLOD's clean save";
+		using var f = new FakeMo2();
+		var real = StepRegistry.For("dyndolod")!;
+		try {
+			StepRegistry.Replace(new FakeStep("dyndolod", (ctx, s) => {
+				WriteOutput(ctx, "dyndolod", "Output B", "OutB.esp");
+				FakeMo2.Plugin(Path.Combine(ctx.Mo2.ModDir("Output B"), "DynDOLOD.esp"), false);
+			}));
+			f.WriteSetup(("dyndolod", new JsonObject { ["output_mod"] = "Output B" }));
+			(Journal J, string Next) Ran()
+			{
+				var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+				Equal(RunState.Finished, r.State, r.Verdict);
+				var j = Journal.Load(r.Folder!);
+				return (j, RunSummary.Of(j).Rows.Single(x => x.Label == "Next").Text);
+			}
+			Check(Ran().Next.StartsWith("Nothing left to do", StringComparison.Ordinal), "the first DynDOLOD of this profile: no save knows an older one");
+			var second = Ran();
+			Check(second.Next.Contains(save, StringComparison.Ordinal), "built again over it: " + second.Next);
+			// a run that got no further than DynDOLOD says it beside what is next, one that was undone says nothing of it
+			(second.J.State, second.J.Undone) = (RunState.Stopped, false);
+			second.J.Steps.Add(new StepRecord { Key = "pandora", Name = "Pandora", State = StepState.Stopped });
+			var rows = RunSummary.Of(second.J).Rows;
+			Check(rows.Any(x => x.Label == "Note" && x.Text.Contains(save, StringComparison.Ordinal)) && !rows.Single(x => x.Label == "Next").Text.Contains(save, StringComparison.Ordinal), "as a note: " + string.Join(" | ", rows));
+			second.J.Undone = true;
+			Check(RunSummary.Of(second.J).Rows.All(x => !x.Text.Contains(save, StringComparison.Ordinal)), "undone: the old output is back");
+			second.J.Undone = false;
+			second.J.Step("dyndolod")!.State = StepState.Failed;
+			Check(RunSummary.Of(second.J).Rows.All(x => !x.Text.Contains(save, StringComparison.Ordinal)), "DynDOLOD did not finish: its old output is back");
+
+			string Told(Setup a_setup) => string.Join(" | ", new DynDolodStep().Check(new CheckContext { Setup = a_setup, Mo2 = Mo2Instance.Load(f.Exe, f.Instance), Profile = ProfileOf(f), States = ProfileOf(f).States() },
+				new StepSettings(a_setup.StepSettings("dyndolod")!)).Where(i => i.Text.Contains(save, StringComparison.Ordinal)).Select(i => i.Blocking ? "stops" : "note"));
+			Equal("note", Told(Setup.Load(f.SetupFile)), "said before the run, and nothing is held back by it");
+			Equal("", Told(f.WriteSetup(("cleansave", []), ("dyndolod", new JsonObject { ["output_mod"] = "Output B" }))), "a clean save is made");
+			var fresh = f.WriteSetup(("dyndolod", new JsonObject { ["output_mod"] = "Output B" }));
+			fresh.Root["newGame"] = true;
+			Equal("", Told(fresh), "a new game has no save to clean");
+			Equal("", Told(f.WriteSetup(("dyndolod", new JsonObject { ["output_mod"] = "Output A" }))), "another mod's old output is none of this step's");
+			Equal("note", Told(f.WriteSetup(("dyndolod", new JsonObject { ["output_mod"] = "Output A", ["replaces"] = new JsonArray("Output B") }))), "one the step replaces is");
+		} finally {
+			StepRegistry.Replace(real);
+		}
+	}
+
+	// A setup has a step only for a tool Mod Organizer lists: one made without a tool that is on the PC, or with nothing to run, is asked about
+	static void T_ASetupWithoutItsToolsIsAskedAbout()
+	{
+		Setup Of(params string[] a_steps) => Setup.FromJson(new JsonObject { ["steps"] = new JsonArray([.. a_steps.Select(s => new JsonObject { ["step"] = s, ["on"] = true })]) });
+		Check(ToolRunner.App.NewSetupDialog.WithoutTools(Of("cleansave", "texgen"), []) == null, "every tool there is has its step");
+		Check(ToolRunner.App.NewSetupDialog.WithoutTools(Of("texgen"), ["DynDOLOD", "Synthesis"]) is { } two && two.Text.Contains("DynDOLOD, Synthesis", StringComparison.Ordinal), "the ones the list lacks are named");
+		Check(ToolRunner.App.NewSetupDialog.WithoutTools(Of("cleansave", "playsave"), []) is { } none && none.Text.Contains("nothing to run", StringComparison.Ordinal), "the save steps alone run no tool");
+		Check(ToolRunner.App.NewSetupDialog.WithoutTools(Of("pandora"), []) == null, "one tool is enough");
 	}
 
 	// "status": what is going right now, read off the records - idle, a step working, the run waiting for the player, a run cut off

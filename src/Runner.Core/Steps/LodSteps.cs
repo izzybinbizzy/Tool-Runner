@@ -125,6 +125,9 @@ public sealed class XLodGenStep : IStep
 		return Words(a_args).FirstOrDefault(w => IsSwitch(w, "o:", true)) is { } m ? a_args[..m.Index] + o + a_args[(m.Index + m.Length)..] : (o + " " + a_args).Trim();
 	}
 
+	// the folder an -o: among the arguments names (null: there is none)
+	public static string? OutputIn(string a_args) => Words(a_args).FirstOrDefault(w => IsSwitch(w, "o:", true)) is { } m ? m.Value.Replace("\"", "", StringComparison.Ordinal)[3..] : null;
+
 	// The words of a command line as the tool gets them: blanks part them, quotes hold blanks wherever they stand in a word. A
 	// player may put them round the folder (-o:"C:\My Output") or round the whole word ("-o:C:\My Output"): taken for the first
 	// alone, the second would be cut in its middle and xLODGen write into a folder nobody has named
@@ -765,6 +768,7 @@ public abstract class DynDolodFamily : IStep
 		if (a_s.Str("output_dir") is not { Length: > 0 }) yield return new Issue(Key, true, "no output folder is set");
 		if (a_s.OutputMod == null) yield return new Issue(Key, true, "no output mod is set");
 		foreach (var i in StepKit.CheckOutputDir(a_c, Key, a_s.Str("output_dir"))) yield return i;
+		if (WritesElsewhere(a_c.Setup, a_c.Mo2, a_c.Profile, Key, a_s) is { } elsewhere) yield return new Issue(Key, true, elsewhere);
 		var exe = a_c.Mo2.Executable(a_s.Str("executable") ?? "")?.Binary;
 		if (exe != null && File.Exists(exe)) {
 			var root = Path.GetDirectoryName(exe)!;
@@ -784,9 +788,56 @@ public abstract class DynDolodFamily : IStep
 		}
 	}
 
+	// Where TexGen or DynDOLOD writes: the folder an -o: on its command line names, else the OutputPath of its section in the preset its window saves - the
+	// copy kept from that window, which a run puts in place, before the file that stands there - else its folder beside the program. A preset carried over
+	// to a new folder still names the old one. Null: it cannot be told
+	public static string? WritesInto(Setup a_setup, Mo2Instance a_mo2, Profile a_profile, string a_step, StepSettings a_s)
+	{
+		if (a_mo2.Executable(a_s.Str("executable") ?? "") is not { } entry || !File.Exists(entry.Binary)) {
+			return null;
+		}
+		static string? Whole(string a_dir) => Path.IsPathFullyQualified(a_dir) && !a_dir.Contains('\0') ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(a_dir)) : null;
+		if (XLodGenStep.OutputIn(a_s.Str("args") ?? entry.Arguments) is { } told) {
+			return Whole(told);
+		}
+		var (section, name) = a_step == "texgen" ? ("TexGen", "DynDOLOD_SSE_TexGen.ini") : ("DynDOLOD", "DynDOLOD_SSE_Default.ini");
+		var root = Path.GetDirectoryName(entry.Binary)!;
+		var preset = StepKit.Shown(a_mo2, a_profile, Path.Combine(root, "Edit Scripts", "DynDOLOD", "Presets", name));
+		// (kept twice, for a tool inside a mod: the overwrite's is the one it reads)
+		if (ToolSettings.Load(a_setup, a_step)?.Files.Where(f => Path.GetFileName(f.Live).Equals(name, StringComparison.OrdinalIgnoreCase)).OrderBy(f => Files.IsUnder(f.Live, a_mo2.OverwriteDir) ? 0 : 1)
+			    .Select(f => Path.Combine(ToolSettings.Folder(a_setup, a_step), f.Stored)).FirstOrDefault(File.Exists) is { } kept) {
+			preset = kept;
+		}
+		var named = File.Exists(preset) ? InSection(Files.ReadSharedText(preset), section, "OutputPath") : null;
+		return string.IsNullOrWhiteSpace(named) ? Path.Combine(root, section + "_Output") : Whole(named);
+	}
+
+	static string? InSection(string a_ini, string a_section, string a_key)
+	{
+		var inside = false;
+		foreach (var line in a_ini.Split('\n').Select(l => l.Trim())) {
+			if (line.StartsWith('[')) {
+				inside = line.Equals($"[{a_section}]", StringComparison.OrdinalIgnoreCase);
+			} else if (inside && line.Split('=', 2) is [var key, var value] && key.Trim().Equals(a_key, StringComparison.OrdinalIgnoreCase)) {
+				return value.Trim();
+			}
+		}
+		return null;
+	}
+
+	// The tool is set to write into another folder than the step takes its output from: hours of LOD would be built and none of it found (null: it is not, or
+	// that cannot be told)
+	static string? WritesElsewhere(Setup a_setup, Mo2Instance a_mo2, Profile a_profile, string a_step, StepSettings a_s) =>
+		a_s.Str("output_dir") is { Length: > 0 } from && WritesInto(a_setup, a_mo2, a_profile, a_step, a_s) is { } into && !Files.SamePlace(into, from)
+			? $"{StepCatalog.Name(a_step)} writes into {into}, and this step takes its output from {from} - nothing it builds would be found" : null;
+
 	public virtual void Run(RunContext a_ctx, StepSettings a_s)
 	{
 		var outDir = a_s.Req("output_dir");
+		// (asked again: a command of the setup, or the tool opened by hand since the check, may have changed what it reads)
+		if (WritesElsewhere(a_ctx.Setup, a_ctx.Mo2, a_ctx.Profile, Key, a_s) is { } elsewhere) {
+			throw new StepFailedException(elsewhere);
+		}
 		var image = StepKit.Image(a_ctx.Mo2, a_s, Tool, Tool + "x64.exe");
 		StepKit.ParkDir(a_ctx, outDir, Tool + " output");
 		var began = DateTime.UtcNow;
@@ -933,6 +984,9 @@ public sealed class DynDolodStep : DynDolodFamily
 	public override IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
 		foreach (var i in base.Check(a_c, a_s)) yield return i;
+		if (LeavesTheSave(a_c.Setup, a_c.Mo2, a_c.States, a_s)) {
+			yield return new Issue(Key, false, "DynDOLOD's plugins are built from scratch, and a save played with the old ones needs DynDOLOD's clean save - tick Clean save and Final save, or \"New game\" beside START for a new character");
+		}
 		if (a_s.Bool("no_terrain_underside", false)) {
 			if (a_s.Str("preset") is not { } preset) {
 				yield return new Issue(Key, true, "\"Never make a terrain underside\" is on, but no DynDOLOD preset file is set - the underside is switched off in that file");
@@ -940,6 +994,15 @@ public sealed class DynDolodStep : DynDolodFamily
 				yield return new Issue(Key, true, "DynDOLOD's preset file is not found: " + preset);
 			}
 		}
+	}
+
+	// A run builds DynDOLOD's plugins from scratch, and a save played with the ones it puts away needs DynDOLOD's clean save then (dyndolod.info/Help/Clean-Save:
+	// only plugins that are updated need none). True: such plugins are there to be put away, and this setup makes no clean save
+	public static bool LeavesTheSave(Setup a_setup, Mo2Instance a_mo2, IReadOnlyDictionary<string, char> a_states, StepSettings a_s)
+	{
+		bool Holds(string a_mod) => Duplicates.Holds(a_mo2.ModDir(a_mod), "dyndolod") != null;
+		return !a_setup.NewGame && a_setup.EnabledSteps.All(s => s.Key != "cleansave") &&
+			((a_s.OutputMod is { } own && Holds(own)) || a_s.Replaces.Any(m => a_states.TryGetValue(m, out var flag) && flag == '+' && Holds(m)));
 	}
 
 	public override void Run(RunContext a_ctx, StepSettings a_s)

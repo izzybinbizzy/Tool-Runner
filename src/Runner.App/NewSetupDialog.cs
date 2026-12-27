@@ -169,7 +169,8 @@ public static class NewSetupDialog
 			}
 		}
 		exe.LostFocus += (_, _) => {
-			if (Typed() == loaded) {
+			// (an empty field left - on the way to Browse, say - has nothing to be read, and the note goes on saying what to do)
+			if (Typed() == loaded || Typed() == "") {
 				return;
 			}
 			FillInstances();
@@ -231,10 +232,11 @@ public static class NewSetupDialog
 			}
 			picking = PickGiven();
 		} else if (!App.Headless) {
-			// first guess: a Mod Organizer that runs now, else its usual install folder (every process object read is let go here).
+			// first guess: a Mod Organizer that runs now, else its usual install folders, the one its installer offers first (every process object read is let go here).
 			// Never for the off-screen pictures: they show the box as it opens where no Mod Organizer was found, on any PC
 			var running = Procs.ByImage("ModOrganizer.exe").Select(p => { using (p) { return Procs.ExePath(p); } }).OfType<string>().ToList();
-			foreach (var guess in running.Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Mod Organizer 2", "ModOrganizer.exe"))
+			foreach (var guess in running.Append(Path.Combine(Path.GetPathRoot(Environment.SystemDirectory)!, "Modding", "MO2", "ModOrganizer.exe"))
+				         .Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Mod Organizer 2", "ModOrganizer.exe"))
 				         .Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Mod Organizer", "ModOrganizer.exe"))) {
 				if (File.Exists(guess)) {
 					exe.Text = guess;
@@ -243,6 +245,10 @@ public static class NewSetupDialog
 					break;
 				}
 			}
+		}
+		if (exe.Text == "") {
+			note.Text = WindowWords.Word("No Mod Organizer was found. Press Browse and pick ModOrganizer.exe.");
+			note.Foreground = Brushes2.Get("Muted");
 		}
 
 		var create = new Button { Content = "_Make the setup", Style = (Style)a_owner.FindResource("Primary"), Margin = new Thickness(0, 0, 10, 0), IsDefault = true };
@@ -294,7 +300,7 @@ public static class NewSetupDialog
 				// (built after the window loaded: into its language like the rest of it)
 				WindowWords.Tree(toolRows);
 				var missing = rows.Count(r => r.State == ToolFinder.Found.Missing);
-				note.Text = missing == 0 ? WindowWords.Word("Every tool was found.") : WindowWords.F($"{missing} tool(s) not found. A run only needs the ones in use: a step is made for each tool the list holds.");
+				note.Text = missing == 0 ? WindowWords.Word("Every tool was found.") : WindowWords.F($"{missing} tool(s) not found. A run only needs the ones in use: a step is made for each tool the list holds. One that is in another folder of this PC: add it in Mod Organizer (the gears button > Executables), then press Find the tools again.");
 				var found = rows.Count(r => r.State == ToolFinder.Found.NotListed);
 				if (found > 0) {
 					var add = new Button { Content = WindowWords.F($"Add the {found} found tool(s) to Mod Organizer's list"), Style = (Style)a_owner.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
@@ -334,12 +340,12 @@ public static class NewSetupDialog
 		create.Click += async (_, _) => {
 			// (Enter in the program's field presses this button and leaves the field nowhere: the instance and profile shown are still the
 			// ones of the program before. This one's are read and shown first, and the next press makes the setup)
-			if (Typed() != loaded) {
+			if (Typed() != "" && Typed() != loaded) {
 				FillInstances();
 				await Fill();
 				return;
 			}
-			if (profile.SelectedItem is not string p || name.Text.Trim() == "") {
+			if (Typed() == "" || profile.SelectedItem is not string p || name.Text.Trim() == "") {
 				note.Text = WindowWords.Word("Pick Mod Organizer, a profile and a name.");
 				note.Foreground = Brushes2.Get("Bad");
 				return;
@@ -365,7 +371,7 @@ public static class NewSetupDialog
 				return;
 			}
 			var replacing = File.Exists(file);
-			if (replacing && !Ask.Show(w, "Replace that setup?", WindowWords.F($"A setup called {name.Text.Trim()} exists. Replace it?"), "Replace", "Keep it")) {
+			if (replacing && !Ask.Show(w, "Replace that setup?", WindowWords.F($"A setup called {name.Text.Trim()} exists. Replace it? Its steps are made anew. The settings kept from the tools stay, and a copy of the old setup is kept."), "Replace", "Keep it")) {
 				return;
 			}
 			// (each tool's output mod is named by this pattern: without {output} every tool is given one and the same mod, and each
@@ -384,7 +390,11 @@ public static class NewSetupDialog
 			note.Text = WindowWords.Word("Looking through the mods for the tools ...");
 			note.Foreground = Brushes2.Get("Muted");
 			try {
-				var s = await Task.Run(() => SetupMaker.Make(exeText, inst, p, setupName, AppPaths.Data, pat));
+				var (s, unlisted) = await Task.Run(() => (SetupMaker.Make(exeText, inst, p, setupName, AppPaths.Data, pat), ToolFinder.Unlisted(Mo2Instance.Load(exeText, inst))));
+				if (WithoutTools(s, unlisted) is { } lacks && !Ask.Show(w, lacks.Title, lacks.Text, WindowWords.Word("Make it all the same"), WindowWords.Word("Go back"))) {
+					note.Text = "";
+					return;
+				}
 				// the setup it replaces goes to the setups' earlier copies first, as with every save
 				var text = s.Text();
 				if (await Task.Run(() => {
@@ -498,6 +508,14 @@ public static class NewSetupDialog
 		};
 		return w;
 	}
+
+	// What is asked before a setup is made that lacks tools (null: nothing to ask). A setup gets its steps as it is made and no other later, so a tool that is on
+	// the PC and not in Mod Organizer's list would never be run, and nothing would say so
+	public static (string Title, string Text)? WithoutTools(Setup a_made, IReadOnlyList<string> a_unlisted) =>
+		a_unlisted.Count > 0 ? (WindowWords.Word("Tools that are not in the list"),
+			WindowWords.F($"On this PC, but not in Mod Organizer's list: {string.Join(", ", a_unlisted)}. A setup has a step only for a tool in that list. Go back and press Find the tools to add them.")) :
+		a_made.Steps.All(s => Setup.SaveSteps.Contains(s.Key)) ? (WindowWords.Word("No tool in the list"),
+			WindowWords.Word("Mod Organizer's list holds none of the tools, so this setup would have nothing to run. Go back and press Find the tools: it says where to get each one.")) : null;
 
 	static string Safe(string a_name) => string.Concat(a_name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c));
 }

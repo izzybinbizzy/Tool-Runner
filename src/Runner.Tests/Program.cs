@@ -99,6 +99,8 @@ public static partial class Program
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "LivePatcher") {
 			return LivePatcher(a_args);
 		}
+		// (the window opens in Windows' language until one is picked: no test goes by the PC it runs on)
+		ToolRunner.App.WindowWords.WindowsSpeaks = () => System.Globalization.CultureInfo.InvariantCulture;
 		if (a_args is ["--snapshot", _, ..]) {
 			return LookOver(a_args);
 		}

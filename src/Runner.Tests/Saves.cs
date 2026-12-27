@@ -1251,6 +1251,36 @@ public static partial class Program
 		Check(got.Lines.Any(l => l.StartsWith("10 setting(s) of its steps", StringComparison.Ordinal)), "how many were set: " + string.Join(" | ", got.Lines));
 	}
 
+	// The output a tool made before this setup, under its plain name: switched off by the step that makes it anew. A mod of another name that holds such files
+	// is the player's, and only named by the check
+	static void T_ANewSetupTakesOverThePlainOldOutputs()
+	{
+		using var f = new FakeMo2();
+		foreach (var exe in new[] { "DynDOLODx64.exe", "TexGenx64.exe", "Synthesis.exe" }) {
+			Directory.CreateDirectory(Path.Combine(f.Mods, "Tools"));
+			File.WriteAllText(Path.Combine(f.Mods, "Tools", exe), "");
+		}
+		ToolFinder.AddFound(Mo2Instance.Load(f.Exe, f.Instance), ToolFinder.Find(Mo2Instance.Load(f.Exe, f.Instance), [f.Mods]));
+		void Old(string a_mod, string a_file, char a_flag = '+')
+		{
+			f.Mod(a_mod);
+			File.WriteAllText(Path.Combine(f.Mods, a_mod, a_file), "x");
+			var list = Path.Combine(f.ProfileDir, "modlist.txt");
+			File.WriteAllText(list, a_flag + a_mod + "\r\n" + File.ReadAllText(list));
+		}
+		string Off(string a_step, string a_pattern = "{output} - {profile}") => string.Join(", ", Setup.List(SetupMaker.Make(f.Exe, f.Instance, "Test", "Mine", f.Data, a_pattern).StepSettings(a_step)!, "replaces"));
+		Old("My LOD", "DynDOLOD.esp");
+		Equal("", Off("dyndolod"), "a mod of another name is left to the player");
+		Old("DynDOLOD Output", "readme.txt");
+		Equal("", Off("dyndolod"), "so is one of that name with nothing of DynDOLOD in it");
+		File.WriteAllText(Path.Combine(f.Mods, "DynDOLOD Output", "DynDOLOD.esp"), "x");
+		Equal("DynDOLOD Output", Off("dyndolod"), "the plain old output is kept off");
+		Equal("", Off("texgen") + Off("synthesis"), "by the step that makes it, and by no other");
+		Equal("", Off("dyndolod", "{output}"), "a step's own output mod is never one it replaces");
+		Old("Synthesis", "Synthesis.esp", '-');
+		Equal("", Off("synthesis"), "one that is off already is nobody's business");
+	}
+
 	// Nemesis takes Pandora's place for a player who keeps it: found like any tool, its step made by New setup - switched off
 	// where Pandora is there too, each keeping the other's output off -, the two never run together; it builds the patches ticked
 	// in its window in the window's order, and what it wrote into the overwrite folder is told from what was there
