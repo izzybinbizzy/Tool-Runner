@@ -466,6 +466,7 @@
   "Load the newest save.": "Carga la partida guardada más reciente.",
   "Load the save \"{0}\" and play.": "Carga la partida guardada «{0}» y juega.",
   "Load the save \"{0}\".": "Carga la partida guardada «{0}».",
+  "Load the save the step started from in the game, change back or get off the mount, and save. Then run again from this step.": "Carga en el juego la partida con la que empezó el paso, vuelve a la forma normal o desmonta, y guarda. Después ejecuta de nuevo desde este paso.",
   "Log": "Registro",
   "Log back in the main window": "Registro de vuelta en la ventana principal",
   "Log in a separate window": "Registro en una ventana aparte",

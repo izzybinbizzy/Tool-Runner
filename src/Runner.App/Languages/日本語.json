@@ -466,6 +466,7 @@
   "Load the newest save.": "最新のセーブをロードします。",
   "Load the save \"{0}\" and play.": "セーブ「{0}」をロードしてプレイしてください。",
   "Load the save \"{0}\".": "セーブ「{0}」をロードします。",
+  "Load the save the step started from in the game, change back or get off the mount, and save. Then run again from this step.": "ゲームで、このステップが開始に使ったセーブをロードし、元の姿に戻るか乗り物から降りてから、セーブしてください。そのあと、このステップからもう一度実行してください。",
   "Log": "ログ",
   "Log back in the main window": "ログをメイン ウィンドウに戻す",
   "Log in a separate window": "ログを別ウィンドウで表示",
