@@ -265,7 +265,7 @@ public static class RunnerErrors
 		E("TR-449", "the game closed ",
 			"The game went down while the run worked in it: a crash, or it closed by itself. The step was not finished; the player's saves are untouched.",
 			"Open the crash report the message names: its first lines name the cause, most often one mod. With no report named, put a crash logger (Crash Logger SSE) into the profile and run again. A crash that comes back when the game is started by hand and loads the same save comes from the game or its mods, and has to be solved there first. Then run again from this step."),
-		E("TR-420", "has no save of|no new save was made|\" was not made", "There is no save for the step to load, or the game did not write the save it was asked for.",
+		E("TR-420", "has no save of|no save to load|no new save was made|\" was not made", "There is no save for the step to load, or the game did not write the save it was asked for.",
 			"With no save yet: tick \"New game\" beside START (the two save steps are then left out), or make a save in the game first. A save that was not written is usually blocked by a mod: switch on Settings > Advanced > \"Force the save\", then run again from this step."),
 		E("TR-421", "no DynDOLOD-off save|DynDOLOD did not switch off|DynDOLOD switched itself back on", "DynDOLOD could not be switched off in the game for the clean save, or this run has no save made with it off.",
 			"Make the clean save by hand once, as DynDOLOD's help describes (dyndolod.info/Help/Clean-Save), untick the clean save step, and run again from the step after it. A run that begins in the middle has no clean save made in that run: start it from the clean save step."),
@@ -314,7 +314,7 @@ public static class RunnerErrors
 			"The file the message names holds the ticks as they were before. Check them in Mod Organizer, set any that is missing, then run again from this step."),
 		E("TR-438", "the disk is full", "A disk ran out of room while the program or a tool wrote to it.",
 			"Make room on the disk the message names, then go on where it stopped: run again from this step, or press the same button once more."),
-		E("TR-433", "no Generate button|worldspace list|worldspace ticks|no Start button|its last question has no|no usable|did not appear|closed before|closed when|window closed|did not start working when|did not start its patchers",
+		E("TR-433", "no Generate button|worldspace list|worldspace ticks|no Start button|its last question has no|no usable|did not appear|closed before|closed when|window closed|window stopped answering|did not start working when|did not start its patchers",
 			"The tool's window did not show what this step looks for and presses.",
 			"The usual causes: a version of the tool newer or older than the step knows, a box the tool shows at its start, or (DynDOLOD) its Expert mode switched off. " +
 			"Close such a box or set the tool up once by hand, then run again from this step; a tool that works by hand and still fails in a run is worth a bug report (History > Bug report)."),

@@ -16423,12 +16423,14 @@ public static partial class Program
 
 	// ---- the catalog of the runner's own refusals and failures
 	// every piece of text in C# source from a_at (the first character of a call's arguments) to the bracket that closes the call:
-	// the call's arguments as written (strings left out), and each string in it with a gap where a value is put in
-	static (string Args, List<string> Strings, int End) ReadCall(string a_src, int a_at)
+	// the call's arguments as written (strings left out), and each string in it with a gap where a value is put in. a_sides: for each
+	// string, on which side of the call's own "? this : or that" it stands
+	static (string Args, List<string> Strings, int End) ReadCall(string a_src, int a_at, List<int>? a_sides = null)
 	{
 		var args = new StringBuilder();
 		var strings = new List<string>();
 		var depth = 1;
+		var side = 0;
 		var i = a_at;
 		// one string, from its opening quote on; a_hole: braces hold code
 		string Str(bool a_hole, bool a_verbatim)
@@ -16482,10 +16484,13 @@ public static partial class Program
 				var mark = a_src[i + 1] == '"' ? a_src.Substring(i, 1) : a_src.Substring(i, 2);
 				// on to the string's opening quote
 				i += mark.Length;
+				a_sides?.Add(side);
 				strings.Add(Str(mark.Contains('$'), mark.Contains('@')));
 			} else if (c == '"') {
+				a_sides?.Add(side);
 				strings.Add(Str(false, false));
 			} else {
+				side += depth == 1 && (c == ':' || (c == '?' && a_src[i - 1] != '?' && char.IsWhiteSpace(a_src[i + 1]))) ? 1 : 0;
 				depth += c == '(' ? 1 : c == ')' ? -1 : 0;
 				if (depth > 0) {
 					args.Append(c);
@@ -16493,6 +16498,14 @@ public static partial class Program
 			}
 		}
 		return (args.ToString(), strings, i);
+	}
+
+	// The sentences a call is given. One of two is two: read as one, the entry of the first would hide that the second has none
+	static List<string> Sentences(string a_src, int a_at, out string a_args)
+	{
+		var sides = new List<int>();
+		(a_args, var strings, _) = ReadCall(a_src, a_at, sides);
+		return [.. strings.Zip(sides).GroupBy(s => s.Second, s => s.First).Select(s => string.Join(" ", s.Where(t => t.Trim().Length > 0))).Where(t => t.Trim().Length >= 8)];
 	}
 
 	// every refusal of a start and every stopping finding of the check in a_core's source that the catalog has no entry for
@@ -16508,7 +16521,7 @@ public static partial class Program
 				if (src.AsSpan(line, call.Index - line).Contains("//", StringComparison.Ordinal)) {
 					continue;
 				}
-				var (args, strings, _) = ReadCall(src, call.Index + call.Length);
+				var sentences = Sentences(src, call.Index + call.Length, out var args);
 				if (call.Value.EndsWith("Issue(", StringComparison.Ordinal)) {
 					// only what stops a run: its second argument says so
 					var second = args.Split(',').Skip(1).FirstOrDefault()?.Trim();
@@ -16516,15 +16529,9 @@ public static partial class Program
 						continue;
 					}
 				}
-				// the declaration itself and a call that only hands a text on (an error's own message) hold no words of their own
-				var text = string.Join(" ", strings.Where(s => s.Trim().Length > 0)).Trim();
-				if (text.Length < 8) {
-					continue;
-				}
-				++a_seen;
-				if (RunnerErrors.Find(text) == null) {
-					missing.Add($"{Path.GetFileName(file)}: {text}");
-				}
+				// (the declaration itself and a call that only hands a text on - an error's own message - hold no words of their own)
+				a_seen += sentences.Count;
+				missing.AddRange(sentences.Where(s => RunnerErrors.Find(s) == null).Select(s => $"{Path.GetFileName(file)}: {s.Trim()}"));
 			}
 		}
 		return missing;
@@ -18242,10 +18249,7 @@ public static partial class Program
 				continue;
 			}
 			// (a failure that only hands on a text made elsewhere - a tool's own box, a check's finding - has no words of its own here)
-			var text = string.Join(" ", ReadCall(a_src, open).Strings);
-			if (text.Trim().Length >= 8) {
-				texts.Add(text);
-			}
+			texts.AddRange(Sentences(a_src, open, out _));
 		}
 		return texts;
 	}
@@ -18268,10 +18272,12 @@ public static partial class Program
 			static StepFailedException Gone() { return new("the fixture's other helper found nothing"); }
 			void A() { StepFailedException e = new("the fixture's local found nothing either"); throw e; }
 			void B() => throw new StepFailedException("the fixture's plain one");
+			void C(string? a) => throw new StepFailedException((a ?? "") == "" ? "the fixture's one side" : a == "b" ? $"the fixture's {a} side" :
+				"the fixture's " + "last side" + (a == "c" ? ", c" : ""));
 			// new StepFailedException("a comment is no failure")
 			""");
-		Equal("the fixture's helper found no usable input | the fixture's helper with a comment | the fixture's other helper found nothing | the fixture's local found nothing either | the fixture's plain one",
-			string.Join(" | ", fixture), "every form of a step's failure is found, a comment's is not");
+		Equal("the fixture's helper found no usable input | the fixture's helper with a comment | the fixture's other helper found nothing | the fixture's local found nothing either | the fixture's plain one | " +
+			"the fixture's one side | the fixture's  ...  side | the fixture's  last side c , c", string.Join(" | ", fixture), "every form of a step's failure is found, a comment's is not");
 		foreach (var file in Directory.EnumerateFiles(core, "*.cs", SearchOption.AllDirectories).Where(p => !p.Contains(@"\obj\", StringComparison.Ordinal) && !p.Contains(@"\bin\", StringComparison.Ordinal))) {
 			foreach (var text in StepFailureTexts(File.ReadAllText(file))) {
 				++seen;
