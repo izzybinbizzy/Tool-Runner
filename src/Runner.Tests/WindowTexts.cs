@@ -769,9 +769,9 @@ public static partial class Program
 		}
 		Equal(game, ToolRunner.App.WindowWords.Reason(game), "and English again");
 		// a folder a run may not empty is said in the language, however short its words are: every one that KeptFolder knows
-		var kept = System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(SourceDir(), "Steps", "StepBase.cs")), @"SpecialFolder\.\w+\)(?:, ""Downloads"")?\)?, ""([^""]+)""\)")
+		var kept = System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(SourceDir(), "Steps", "StepBase.cs")), @"\), ""((?:the|Windows') [^""]+)""\)")
 			.Select(m => m.Groups[1].Value).Append(StepKit.KeptFolder(Path.GetPathRoot(Environment.SystemDirectory)!)!).Distinct().ToList();
-		Check(kept.Count > 8, "found in the source: " + string.Join(", ", kept));
+		Check(kept.Count > 8 && kept.Contains("the Downloads folder"), "found in the source: " + string.Join(", ", kept));
 		foreach (var language in new[] { "Deutsch", "日本語" }) {
 			try {
 				ToolRunner.App.WindowWords.Use(ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText(language)!, out _)!, language);
