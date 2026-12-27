@@ -409,9 +409,13 @@ public static partial class InGame
 	public static DateTime? OldCleanSave(Profile a_profile, string? a_who) =>
 		OtherCharacter(a_profile, SaveClean, a_who) == null ? SaveTime(a_profile, SaveClean) : null;
 
+	// the save a step's setting names (null: none), with the ending its file shows in the folder or without it
+	internal static string? NamedSave(StepSettings a_s) =>
+		a_s.Str("save")?.Trim() is { Length: > 0 } s ? s.EndsWith(".ess", StringComparison.OrdinalIgnoreCase) ? s[..^4] : s : null;
+
 	// what the guided clean save asks the player to load
 	static string LoadWhat(RunContext a_ctx, StepSettings a_s) =>
-		a_s.Str("save") is { Length: > 0 } named ? Asks.Of(Asks.LoadNamed, named) :
+		NamedSave(a_s) is { } named ? Asks.Of(Asks.LoadNamed, named) :
 		Character(a_ctx) is { } who ? Asks.Of(Asks.LoadNewestOf, who) : Asks.LoadNewest;
 
 	// the steps that start the runner's own game (the clean save, the final save, the shader caches, the game-run grass cache)
@@ -1563,8 +1567,9 @@ public static partial class InGame
 		a_ctx.CleanSaveExtraOff = a_ctx.Profile.Dependents(outs);
 		var dyn = a_s.Raw["dyndolod_off"] != null ? a_s.Bool("dyndolod_off", false) : HasDynDolod(a_ctx.Profile);
 		var cell = CellOf(a_s);
-		if (a_s.Str("save") is { Length: > 0 } namedSave) {
-			SameCharacter(a_ctx, namedSave, "the save the setup names");
+		var named = NamedSave(a_s);
+		if (named != null) {
+			SameCharacter(a_ctx, named, "the save the setup names");
 		}
 		if (!Auto(a_ctx)) {
 			var made = GuidedSave(a_ctx, "cleansave", a_s, Asks.Lines(LoadWhat(a_ctx, a_s), Asks.Settle, dyn ? Asks.DynDolodOff : null, Asks.NotePlace, Asks.Of(Asks.GoToCell, cell), Asks.SaveThere));
@@ -1572,7 +1577,7 @@ public static partial class InGame
 			a_ctx.CleanSaveName = made;
 			return;
 		}
-		var save = a_s.Str("save") is { Length: > 0 } named ? named : NewestPlayerSave(a_ctx.Profile, OurRuns(a_ctx), Character(a_ctx)) ?? throw new StepFailedException(
+		var save = named ?? NewestPlayerSave(a_ctx.Profile, OurRuns(a_ctx), Character(a_ctx)) ?? throw new StepFailedException(
 			Character(a_ctx) is { } who ? $"the profile has no save of {who} (the character this setup picked) to load" : "the profile has no save to load");
 		a_ctx.Log.Detail($"the save it starts from: \"{save}\"");
 		try {
@@ -1755,9 +1760,10 @@ public static partial class InGame
 		CopySaves(a_ctx, true);
 		var player = a_ctx.CleanSaveName == null ? NewestPlayerSave(a_ctx.Profile, OurRuns(a_ctx), Character(a_ctx)) : null;
 		// a named save that is gone (deleted, renamed) is passed over for the fallbacks, never loaded and failed on
-		var named = a_s.Str("save") is { Length: > 0 } n && SaveTime(a_ctx.Profile, n) != null ? n : null;
-		if (named == null && a_s.Str("save") is { Length: > 0 } missing) {
-			a_ctx.Log.Warn($"the save the setup names (\"{missing}\") is not in the saves folder - another is used");
+		var named = NamedSave(a_s);
+		if (named != null && SaveTime(a_ctx.Profile, named) == null) {
+			a_ctx.Log.Warn($"the save the setup names (\"{named}\") is not in the saves folder - another is used");
+			named = null;
 		}
 		// with no clean save of this run, a named save or an earlier clean save must be the picked character's too
 		var oldClean = SaveTime(a_ctx.Profile, SaveClean);

@@ -13,10 +13,14 @@ public sealed class CleanSaveStep : IStep
 	{
 		if (!DevBench.InProfile(a_c.Profile)) {
 			yield return new Issue(Key, false, "DevBench is not in this profile - the clean save asks for its in-game part by hand");
-		} else {
-			foreach (var i in InGame.CheckLauncher(a_c, Key, a_s)) yield return i;
 		}
-		if (a_s.Str("save") is not { Length: > 0 } && InGame.NewestSave(a_c.Profile) == null) {
+		// (the run starts the game either way)
+		foreach (var i in InGame.CheckLauncher(a_c, Key, a_s)) yield return i;
+		if (InGame.NamedSave(a_s) is { } named) {
+			if (InGame.SaveTime(a_c.Profile, named) == null) {
+				yield return new Issue(Key, true, $"the save this step starts from (\"{named}\") is not in this profile's saves folder");
+			}
+		} else if (InGame.NewestSave(a_c.Profile) == null) {
 			yield return new Issue(Key, true, "this profile has no save to start the clean save from");
 		}
 		if (!InGame.IsCell(InGame.CellOf(a_s))) {
@@ -36,9 +40,8 @@ public sealed class PlaySaveStep : IStep
 	{
 		if (!DevBench.InProfile(a_c.Profile)) {
 			yield return new Issue(Key, false, "DevBench is not in this profile - the final save asks for the load and the save by hand");
-		} else {
-			foreach (var i in InGame.CheckLauncher(a_c, Key, a_s)) yield return i;
 		}
+		foreach (var i in InGame.CheckLauncher(a_c, Key, a_s)) yield return i;
 	}
 
 	public void Run(RunContext a_ctx, StepSettings a_s) => InGame.PlaySave(a_ctx, a_s);
