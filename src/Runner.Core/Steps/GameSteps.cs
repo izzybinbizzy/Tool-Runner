@@ -372,7 +372,8 @@ public sealed class GrassStep : IStep
 			var sw = AwakeClock.Begin();
 			try {
 				var start = Quiet.For(cmd, a_ctx.Mo2);
-				var started = a_ctx.Control.RunInside(start.Program, start.Args, image, a_ctx.Cancel);
+				var started = a_ctx.Control.RunInside(start.Program, start.Args, image, a_ctx.Cancel,
+					() => new FileInfo(outFile) is { Exists: true, Length: > 0 } && WrapperExit(Files.ReadSharedTailText(outFile, OutputEnd)) != null);
 				a_ctx.Activity(Key, Doings.GrassByTool);
 				WaitForWrapper(a_ctx, a_s, outFile, started != null);
 			} finally {

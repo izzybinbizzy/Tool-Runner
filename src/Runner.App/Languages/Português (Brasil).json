@@ -521,7 +521,7 @@
   "Mod Organizer did not close within {0} - {1} still runs under it; let it finish or close it, then start again": "o Mod Organizer não fechou em {0} - {1} ainda roda sob ele; deixe terminar ou feche-o, e comece de novo",
   "Mod Organizer did not close within {0} - {1}; close it by hand, then start again": "o Mod Organizer não fechou em {0} - {1}; feche-o à mão e comece de novo",
   "Mod Organizer did not start FasterNGIO (its wrapper never ran) - look at Mod Organizer for a box it shows, then run again": "o Mod Organizer não iniciou o FasterNGIO (o iniciador dele não rodou) - veja se o Mod Organizer mostra uma caixa e execute de novo",
-  "Mod Organizer did not start FasterNGIO's window within a minute - look at Mod Organizer for a box it shows, then try again": "o Mod Organizer não abriu a janela do FasterNGIO em um minuto - veja se o Mod Organizer mostra uma caixa e tente de novo",
+  "Mod Organizer did not start FasterNGIO's window within {0} minutes - look at Mod Organizer for a box it shows, then try again": "o Mod Organizer não abriu a janela do FasterNGIO em {0} minutos - veja se o Mod Organizer mostra uma caixa e tente de novo",
   "Mod Organizer has no executable called \"{0}\" (Executables list)": "o Mod Organizer não tem um executável chamado \"{0}\" (lista Executables)",
   "Mod Organizer has no profile \"{0}\"": "o Mod Organizer não tem o perfil \"{0}\"",
   "Mod Organizer has not been opened with this instance since its update to 2.5 or newer and asks about the categories when it is - open it once, answer that, close it": "o Mod Organizer não foi aberto com esta instância desde a atualização para a 2.5 ou mais recente e perguntará sobre as categorias quando for - abra-o uma vez, responda e feche-o",

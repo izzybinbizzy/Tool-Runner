@@ -521,7 +521,7 @@
   "Mod Organizer did not close within {0} - {1} still runs under it; let it finish or close it, then start again": "Mod Organizer가 {0} 안에 닫히지 않았습니다 - 그 아래에서 {1}이(가) 아직 실행 중입니다. 끝나기를 기다리거나 닫은 뒤 다시 시작하세요",
   "Mod Organizer did not close within {0} - {1}; close it by hand, then start again": "Mod Organizer가 {0} 안에 닫히지 않았습니다 - {1}. 직접 닫은 뒤 다시 시작하세요",
   "Mod Organizer did not start FasterNGIO (its wrapper never ran) - look at Mod Organizer for a box it shows, then run again": "Mod Organizer가 FasterNGIO를 시작하지 않았습니다 (시작 파일이 실행되지 않음) - Mod Organizer에 창이 떠 있는지 확인한 뒤 다시 실행하세요",
-  "Mod Organizer did not start FasterNGIO's window within a minute - look at Mod Organizer for a box it shows, then try again": "Mod Organizer가 1분 안에 FasterNGIO의 창을 열지 않았습니다 - Mod Organizer에 창이 떠 있는지 확인한 뒤 다시 시도하세요",
+  "Mod Organizer did not start FasterNGIO's window within {0} minutes - look at Mod Organizer for a box it shows, then try again": "Mod Organizer가 {0}분 안에 FasterNGIO의 창을 열지 않았습니다 - Mod Organizer에 창이 떠 있는지 확인한 뒤 다시 시도하세요",
   "Mod Organizer has no executable called \"{0}\" (Executables list)": "Mod Organizer에 \"{0}\"(이)라는 실행 파일이 없습니다 (Executables 목록)",
   "Mod Organizer has no profile \"{0}\"": "Mod Organizer에 \"{0}\" 프로필이 없습니다",
   "Mod Organizer has not been opened with this instance since its update to 2.5 or newer and asks about the categories when it is - open it once, answer that, close it": "Mod Organizer가 2.5 이상으로 업데이트된 뒤 이 인스턴스로 열린 적이 없어 열 때 카테고리에 대해 묻습니다 - 한 번 열어 답한 뒤 닫으세요",

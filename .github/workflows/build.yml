@@ -15,7 +15,7 @@ on:
         type: boolean
         default: false
       only:
-        description: One part of the live checks alone, for work on it (tools, synthesis, rootbuilder, easylod, acmos, night, installed, thousands, commands, window, linux, pictures, video, video-setup, video-run or video-extras)
+        description: One part of the live checks alone, for work on it (tools, synthesis, rootbuilder, easylod, acmos, night, installed, thousands, commands, window, linux, proton, pictures, video, video-setup, video-run or video-extras)
         type: string
         default: ""
       tests:
@@ -189,11 +189,95 @@ jobs:
           cd walk
           xvfb-run -a -s "-screen 0 1920x1200x24" sh -c 'openbox & sleep 1; wine Runner.Tests.exe -walk'
 
+  # On request ("proton"): the program as a Linux with Steam has it, in the game's prefix and under a Proton: found and started by its
+  # starter, its offline tests, and the real Mod Organizer, PGPatcher and Pandora with a made-up game
+  proton:
+    if: ${{ inputs.only == 'proton' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1", "2", "3", "tools"]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      EnableWindowsTargeting: true
+      DISPLAY: ":9"
+      PROTON: GE-Proton11-20-x86_64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: |
+          dotnet publish src/Runner.App -c Release -nologo -p:ForLinux=true -o "$HOME/live/Tool Runner"
+          dotnet publish src/Runner.Tests -c Release -nologo -r win-x64 --self-contained true -p:PublishSingleFile=false -o "$HOME/live/tests"
+      - name: Proton
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends xvfb openbox p7zip-full libgl1 libvulkan1 mesa-vulkan-drivers
+          steam="$HOME/.local/share/Steam"
+          mkdir -p "$steam/compatibilitytools.d" "$steam/steamapps/compatdata/489830"
+          curl -sSLf --retry 3 -o proton.tar.gz "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/${PROTON%-x86_64}/$PROTON.tar.gz"
+          echo "8cc9094e25aebf227393b50ebcc4810758f45b39c7361031a063e0c4f91d718b38d1738abbadf52cfd5e0efa50bbaedb349e360b05c4d6ed7f493d5af1a08e0f  proton.tar.gz" | sha512sum -c -
+          tar xzf proton.tar.gz -C "$steam/compatibilitytools.d"
+          rm proton.tar.gz
+          {
+            echo "STEAM_COMPAT_CLIENT_INSTALL_PATH=$steam"
+            echo "STEAM_COMPAT_DATA_PATH=$steam/steamapps/compatdata/489830"
+            echo "SteamAppId=489830"
+            echo "SteamGameId=489830"
+            echo "PROTON_USE_XALIA=0"
+            echo "RUN_WITH=$steam/compatibilitytools.d/$PROTON/proton"
+          } >> "$GITHUB_ENV"
+          nohup Xvfb :9 -screen 0 1920x1200x24 > /dev/null 2>&1 &
+          sleep 2
+          nohup openbox > /dev/null 2>&1 &
+      # (Steam makes the prefix the first time the game is started: here any program in it does)
+      - name: The download is found and starts there
+        run: |
+          end() { WINEPREFIX="$STEAM_COMPAT_DATA_PATH/pfx" "${RUN_WITH%/proton}/files/bin/wineserver" "$@" || true; }
+          "$RUN_WITH" run cmd /c exit
+          end -k; end -w
+          cd "$HOME/live/Tool Runner"
+          ./tool-runner.sh --where | tee where.txt
+          grep -qxF "$STEAM_COMPAT_DATA_PATH" where.txt
+          ./tool-runner.sh catalog --json > catalog.json
+          python3 -c "import json; print(len(json.load(open('catalog.json', encoding='utf-8-sig'))['entries']), 'entries')"
+          timeout -k 5 60 ./tool-runner.sh || ended=$?
+          end -k; end -w
+          test "${ended:-0}" = 124 || { echo "the window ended by itself (${ended:-0})"; exit 1; }
+      - name: Offline tests under Proton
+        if: matrix.part != 'tools' && !cancelled()
+        run: |
+          cd "$HOME/live/tests"
+          "$RUN_WITH" run "$PWD/Runner.Tests.exe" -part ${{ matrix.part }}/3
+      # each by the version and the content this test was written with
+      - name: The real programs
+        if: matrix.part == 'tools' && !cancelled()
+        run: |
+          cd "$HOME/live"
+          while read -r name hash from; do
+            curl -sSLf --retry 3 -o "$name.archive" "$from"
+            echo "$hash  $name.archive" | sha256sum -c -
+            7z x "$name.archive" "-o$name" -y | tail -n 1
+          done <<'PROGRAMS'
+          MO2 e6376efd87fd5ddd95aee959405e8f067afa526ea6c2c0c5aa03c5108bf4a815 https://github.com/ModOrganizer2/modorganizer/releases/download/v2.5.2/Mod.Organizer-2.5.2.7z
+          PG 8a9d964db4b2358adb4506e51367d71c9ab760aede6a37f64aab20cdbaea8ed3 https://github.com/hakasapl/PGPatcher/releases/download/2.6.0/PGPatcher-2.6.0.zip
+          Pandora 44e295ff246ae1f8f61918828a1114c0a477ccd926cfdd0d5ca10c1ab15b91e3 https://github.com/Monitor221hz/Pandora-Behaviour-Engine-Plus/releases/download/v5.0.0-beta/Pandora_Behaviour_Engine_v5.0.0-beta.zip
+          PROGRAMS
+      - name: The finished program against them
+        if: matrix.part == 'tools' && !cancelled()
+        run: |
+          at="Z:${HOME//\//\\}\\live"
+          cd "$HOME/live/tests"
+          "$RUN_WITH" run "$PWD/Runner.Tests.exe" -live "$at\\MO2" "$at\\Tool Runner\\Tool Runner.exe" "$at\\PG\\PGPatcher" "$at\\Pandora"
+
   # On request: the finished program against the real Mod Organizer, PGPatcher and Pandora ("tools"), Synthesis, Root Builder and EasyLod each on its
   # own, and an instance of an installed Mod Organizer, with a made-up game and mods (Runner.Tests/Live.cs); "window" is the program's own window
   # walked through (Runner.Tests/Walk.cs)
   live:
-    if: ${{ inputs.live || (inputs.only && inputs.only != 'linux' && inputs.only != 'pictures' && !startsWith(inputs.only, 'video')) }}
+    if: ${{ inputs.live || (inputs.only && inputs.only != 'linux' && inputs.only != 'proton' && inputs.only != 'pictures' && !startsWith(inputs.only, 'video')) }}
     strategy:
       fail-fast: false
       matrix:

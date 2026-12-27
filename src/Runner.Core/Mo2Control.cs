@@ -1816,7 +1816,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	// Vortex has no virtual folder: a program is started as it stands on the disk, on the game folder as just deployed. Null: it had
 	// ended before it was seen
-	Process? StartDirect(string a_title, string a_image, string? a_args, bool a_byPath, HashSet<int> a_old, TimeSpan a_limit, CancellationToken a_ct)
+	Process? StartDirect(string a_title, string a_image, string? a_args, bool a_byPath, RanBefore? a_old, TimeSpan a_limit, CancellationToken a_ct)
 	{
 		var entry = a_byPath ? new Mo2Executable(a_title, a_title, "", "") : Mo2.Executable(a_title) ??
 			throw new StepFailedException($"Mod Organizer has no executable called \"{a_title}\"");
@@ -1909,14 +1909,14 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	public Process? RunThrough(string a_title, string a_image, string? a_args, Func<bool>? a_made, TimeSpan? a_startTimeout, bool a_byPath, CancellationToken a_ct, string? a_awaited = null)
 	{
 		Start(a_ct);
-		var old = Procs.Pids(a_image).ToHashSet();
+		var old = new RanBefore(a_image);
 		// (Java is any Java program's: only a new process counts as the tool, below)
-		if (old.Count > 0 && !IsShared(a_image)) {
-			throw new StepFailedException($"{a_image} is already running (process {string.Join(", ", old)}) - close it first");
+		if (old.Numbers.Count > 0 && !IsShared(a_image)) {
+			throw new StepFailedException($"{a_image} is already running (process {string.Join(", ", old.Numbers)}) - close it first");
 		}
 		if (Mo2.Vortex != null) {
 			_log.Detail($"running {a_title}{(string.IsNullOrEmpty(a_args) ? "" : " with " + a_args)}");
-			return StartDirect(a_title, a_image, a_args, a_byPath, old, a_startTimeout ?? TimeSpan.FromMinutes(3), a_ct);
+			return StartDirect(a_title, a_image, a_args, a_byPath, old, a_startTimeout ?? ToolStart, a_ct);
 		}
 		_log.Detail($"running {a_title} through Mod Organizer{(string.IsNullOrEmpty(a_args) ? "" : " with " + a_args)}");
 		MakeStartFolder(a_byPath ? Path.GetDirectoryName(a_title) : Mo2.Executable(a_title) is { } entry ?
@@ -1932,7 +1932,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		// a new process of the tool's name that Mod Organizer did not start (the player's own copy, started in the same moment): never
 		// taken for the tool, so it is never closed or ended by this run - named if the tool itself never comes
 		var untraced = new HashSet<int>();
-		var shells = a_awaited == null || a_args == null ? null : Procs.Pids(Path.GetFileName(a_title)).ToHashSet();
+		var shells = a_awaited == null || a_args == null ? null : new RanBefore(Path.GetFileName(a_title));
 		// each new process of the tool's name, held from the look that found it; Ours: Mod Organizer started it, or one of these did
 		var held = new Dictionary<int, (Process Process, bool Ours)>();
 		// Mod Organizer's own process, known from before the request: one that crashes right after it has started the tool is
@@ -2115,7 +2115,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			untraced.Add(a_pid);
 			return false;
 		}
-		var startLimit = a_startTimeout ?? TimeSpan.FromMinutes(3);
+		var startLimit = a_startTimeout ?? ToolStart;
 		Process? tool = null;
 		try {
 			var pid = LaunchTool(cmd, Watch, startLimit, a_ct, Look, a_image) ?? throw new StepFailedException(
@@ -2149,7 +2149,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// it end (never a process's number)
 	const int OnlyItsWork = -1;
 
-	static StepFailedException EndedAtOnce(string a_what, Process? a_p = null)
+	public static StepFailedException EndedAtOnce(string a_what, Process? a_p = null)
 	{
 		var code = 0;
 		try {
@@ -2330,10 +2330,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// hand MO2 one request and wait for the tool's process; a request MO2 lost (its "secondary process" box) is asked again
 	// once MO2 is ready - at most twice more
 	// a_accept: a process of this image can also be somebody else's (Java), so being new is not enough
-	public static int FreshPid(string a_image, HashSet<int> a_old, Func<int, bool>? a_accept = null)
+	public static int FreshPid(string a_image, RanBefore? a_old, Func<int, bool>? a_accept = null)
 	{
 		var procs = Procs.ByImage(a_image);
-		var pid = procs.Select(p => p.Id).FirstOrDefault(id => !a_old.Contains(id) && (a_accept == null || a_accept(id)));
+		var pid = procs.Select(p => p.Id).FirstOrDefault(id => a_old?.Has(id) != true && (a_accept == null || a_accept(id)));
 		procs.ForEach(p => p.Dispose());
 		return pid;
 	}
@@ -2389,9 +2389,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// The command file a tool is started through runs before the tool does: its interpreter goes on the run's record as it appears,
 	// so a Stop in that moment ends it with whatever it starts (looked for once more as the tool is found: the two can come between
 	// one look for it and the look for the tool). a_seen: those judged already, the ones from before the start included
-	void HoldShell(string a_image, string a_args, HashSet<int> a_seen)
+	void HoldShell(string a_image, string a_args, RanBefore a_seen)
 	{
-		foreach (var pid in Procs.Pids(a_image).Where(p => !a_seen.Contains(p))) {
+		foreach (var pid in Procs.Pids(a_image).Where(p => !a_seen.Has(p))) {
 			// Mod Organizer's AND on this request: the player may open one through Mod Organizer, or run the file by hand
 			// (one that cannot be told yet, or not yet as Mod Organizer's, is looked at again)
 			var asked = IsShellOf(pid, a_args);
@@ -2409,6 +2409,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		Procs.CommandLine(a_pid) is { } line ? Unquoted(line).EndsWith(" " + Unquoted(a_args), StringComparison.OrdinalIgnoreCase) : null;
 
 	static string Unquoted(string a_text) => a_text.Replace("\"", "", StringComparison.Ordinal).Trim();
+
+	// how long a program asked of Mod Organizer may take to come: with many mods it puts its virtual folder together first
+	public static readonly TimeSpan ToolStart = TimeSpan.FromMinutes(3);
 
 	// how long no Mod Organizer may be there, the tool not come yet, before the request counts as gone with it
 	public static TimeSpan GoneGrace { get; set; } = TimeSpan.FromSeconds(8);
@@ -2637,7 +2640,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		var startLimit = TimeSpan.FromMinutes(5);
 		if (Mo2.Vortex != null) {
 			_log.Detail($"starting the game ({a_title})");
-			using (StartDirect(a_title, Path.GetFileName(Mo2.Executable(a_title)?.Binary ?? a_title), null, false, [], startLimit, a_ct)) {
+			using (StartDirect(a_title, Path.GetFileName(Mo2.Executable(a_title)?.Binary ?? a_title), null, false, null, startLimit, a_ct)) {
 			}
 			for (var sw = AwakeClock.Begin(); sw.Elapsed < startLimit;) {
 				if (a_gamePid() is var up && up != 0) {
@@ -2731,25 +2734,28 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	// run an arbitrary program inside MO2's virtual folder (MO2 cannot start some tools straight - FasterNGIO ends at once); its
 	// process (by its image, once it appears) is the run's own, so a stop ends it by PID. Only a process Mod Organizer started or
-	// hooked into its virtual folder is that tool: a copy the player opens in the same minute is never taken for it, nor ended
-	public int? RunInside(string a_program, string a_args, string a_image, CancellationToken a_ct)
+	// hooked into its virtual folder is that tool: a copy the player opens in the same minute is never taken for it, nor ended.
+	// a_over: it has come and gone, by what it left behind. Null: it did not come in time, or is over
+	public int? RunInside(string a_program, string a_args, string a_image, CancellationToken a_ct, Func<bool>? a_over = null)
 	{
 		Start(a_ct);
-		var old = Procs.Pids(a_image).ToHashSet();
+		var old = new RanBefore(a_image);
 		if (Mo2.Vortex != null) {
-			using var direct = StartDirect(a_program, a_image, a_args, true, old, TimeSpan.FromMinutes(1), a_ct);
+			using var direct = StartDirect(a_program, a_image, a_args, true, old, ToolStart, a_ct);
 			return direct?.Id;
 		}
 		var shell = Path.GetFileName(a_program);
-		var shells = Procs.Pids(shell).ToHashSet();
+		var shells = new RanBefore(shell);
 		var pid = LaunchTool(RunLine(a_program, true, a_args), () => {
 			HoldShell(shell, a_args, shells);
-			return FreshPid(a_image, old, IsMo2s);
-		}, TimeSpan.FromMinutes(1), a_ct, null, a_image);
-		if (pid is { } p) {
-			Ours(p);
-			HoldShell(shell, a_args, shells);
+			var came = FreshPid(a_image, old, IsMo2s);
+			return came == 0 && a_over?.Invoke() == true && FreshPid(a_image, old) == 0 ? OnlyItsWork : came;
+		}, ToolStart, a_ct, null, a_image);
+		if (pid is not { } p || p == OnlyItsWork) {
+			return null;
 		}
-		return pid;
+		Ours(p);
+		HoldShell(shell, a_args, shells);
+		return p;
 	}
 }

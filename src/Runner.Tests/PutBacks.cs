@@ -1103,8 +1103,23 @@ public static partial class Program
 		Check(Mo2Control.IsShared("javaw.exe") && Mo2Control.IsShared("CMD.EXE") && !Mo2Control.IsShared("TexGenx64.exe"), "which programs are anyone's");
 		using var ping = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "PING.EXE"), "-n 30 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!;
 		try {
-			Equal(0, Mo2Control.FreshPid("PING.EXE", [], _ => false), "somebody else's is not the tool");
-			Equal(ping.Id, Mo2Control.FreshPid("PING.EXE", [], id => id == ping.Id), "its own is");
+			Equal(0, Mo2Control.FreshPid("PING.EXE", null, _ => false), "somebody else's is not the tool");
+			Equal(ping.Id, Mo2Control.FreshPid("PING.EXE", null, id => id == ping.Id), "its own is");
+			// one that ran before is known by its number and by when it began: Windows gives the number of one that has ended to the next
+			var began = DateTime.UnixEpoch;
+			DateTime? at = began;
+			var before = new RanBefore("PING.EXE", _ => at);
+			Equal(0, Mo2Control.FreshPid("PING.EXE", before, id => id == ping.Id), "one that ran already is not the tool");
+			at = began.AddSeconds(1);
+			Equal(ping.Id, Mo2Control.FreshPid("PING.EXE", before, id => id == ping.Id), "one that began since is, whatever number it was given");
+			before.Add(ping.Id);
+			Check(before.Has(ping.Id), "until it was looked at");
+			at = null;
+			Check(before.Has(ping.Id), "one that has ended since is nothing new");
+			before = new RanBefore("PING.EXE", _ => at);
+			at = began;
+			Check(!before.Has(ping.Id), "one that was gone already as the others were listed: its number is another's now");
+			Check(new RanBefore("PING.EXE").Has(ping.Id) && new RanBefore("PING.EXE").Numbers.Contains(ping.Id), "read off Windows");
 			Check(Procs.CommandLine(ping.Id)?.TrimEnd().EndsWith("-n 30 127.0.0.1", StringComparison.Ordinal) == true, "a process is asked for its command line: " + Procs.CommandLine(ping.Id));
 			Equal<bool?>(true, Mo2Control.IsShellOf(ping.Id, "-n 30 127.0.0.1"), "an interpreter started with this request's arguments is this start's");
 			Equal<bool?>(false, Mo2Control.IsShellOf(ping.Id, "/c 127.0.0.1"), "one that only names the same file is not");
@@ -1225,6 +1240,11 @@ public static partial class Program
 			Check(c.Started.Contains(shell), "and so is the interpreter it runs the command file with");
 			Check(!c.Started.Contains(byHand.Id), "one the player runs on the same file stays the player's");
 			Check(!c.Started.Contains(names!.Id), "and one that only names the file");
+			// a program that has come and gone, by what it left, is not waited for till the limit - nor is one still there taken for gone
+			var asked = 0;
+			sw.Restart();
+			Equal<int?>(null, c.RunInside(cmd, "/c " + wrapper, "no such tool.exe", default, () => ++asked > 2), "over before it was seen");
+			Check(asked == 3 && sw.Elapsed < TimeSpan.FromMinutes(2), $"and told as soon as that is known: {asked} looks, {sw.Elapsed.TotalSeconds:0} s");
 			c.ReleaseOwned();
 		} finally {
 			foreach (var p in all) {
