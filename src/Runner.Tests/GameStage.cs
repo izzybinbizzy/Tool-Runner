@@ -421,6 +421,12 @@ public static partial class Program
 		{
 			world = (JsonObject)JsonNode.Parse(File.ReadAllText(Path.Combine(saves, a_name + ".ess")))!;
 			Did($"load {a_name}" + (Shaders()?["result"]?["compiling"]?.GetValue<bool>() == true ? " (while shaders compile)" : ""));
+			if (a_act == "play, compiles under the load") {
+				var cache = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "game.txt"))[1];
+				Directory.CreateDirectory(cache);
+				File.WriteAllText(Path.Combine(cache, "one.pso"), "made by the game");
+				return Ok(("ok", true));
+			}
 			boxes.Enqueue(("This save relies on content that is no longer present. Some of it may be lost. Continue loading?", ["Yes", "No"]));
 			boxes.Enqueue(("Start the survival mod now? It can be started later in its menu.", ["Start", "Not now"]));
 			there = up.Elapsed + TimeSpan.FromMilliseconds(800);
@@ -751,6 +757,8 @@ public static partial class Program
 			("play, no word", false, ""),
 			// (a game DevBench never answers in)
 			("nothing", false, "did not answer within 1 minutes"),
+			// (a compile that begins once the save loads, and a load that never ends; the last of them: what it leaves in the cache reads as a compile for two minutes)
+			("play, compiles under the load", false, "still compiling after 1 minutes"),
 		}) {
 			GamePlan(stage, f, act);
 			File.WriteAllText(calls, "");
@@ -763,9 +771,10 @@ public static partial class Program
 			using (ctx.Log) {
 				try {
 					var settings = new JsonObject { ["compile_max_min"] = 1 };
-					if (act == "play, no word") {
+					if (act is "play, no word" or "play, compiles under the load") {
 						settings["compile_watch_s"] = 5;
-					} else if (act == "nothing") {
+					}
+					if (act is "nothing" or "play, compiles under the load") {
 						settings["start_min"] = 1;
 					}
 					got = InGame.StartAndLoad(ctx, "playsave", new StepSettings(settings), "Save 1");
@@ -777,11 +786,11 @@ public static partial class Program
 				}
 			}
 			var log = LastStepLog(f);
-			var fails = act is "play, shaders never" or "play, shaders, gone" or "nothing";
+			var fails = act is "play, shaders never" or "play, shaders, gone" or "play, compiles under the load" or "nothing";
 			Check((why + log).Contains(words, StringComparison.Ordinal), $"{act}: {why}\n{log}");
 			Equal(fails, why != "", act + ": " + why);
 			Equal(compiled, got, act + ", compiled");
-			Equal(fails ? "" : "load Save 1", File.ReadAllLines(calls).FirstOrDefault() ?? "", act + ", loaded once they are ready");
+			Equal(fails && act != "play, compiles under the load" ? "" : "load Save 1", File.ReadAllLines(calls).FirstOrDefault() ?? "", act + ", loaded once they are ready");
 			Equal(compiled, ctx.Journal.Notes.Any(n => n.Contains("although this run's shader step had made the cache ready", StringComparison.Ordinal)), act + ", said in the run's notes");
 			Check(GameLetGo(), act + ": the game is closed");
 		}

@@ -2014,7 +2014,7 @@
   "{0} saved no settings: a run gives it the step's command-line options only": "{0} は設定を保存しませんでした: 実行ではステップのコマンド ライン オプションだけを渡します",
   "{0} saves": "セーブ {0} 件",
   "{0} setting(s) found.": "{0} 件の設定が見つかりました。",
-  "{0} setting(s) of its steps (folders, programs, Mod Organizer's entries) are set for this PC, as in a new setup": "手順の設定 {0} 個（フォルダー、プログラム、Mod Organizer の登録）を、新しい構成と同じようにこの PC に合わせました",
+  "{0} setting(s) of its steps (folders, programs, Mod Organizer's entries) are set for this PC, as in a new setup": "ステップの設定 {0} 個（フォルダー、プログラム、Mod Organizer の登録）を、新しい構成と同じようにこの PC に合わせました",
   "{0} showed a box this step does not know, so the step stopped without answering it (the tool is closed so the profile can be put back; run {0} by hand to see the box again). It said: {1}": "{0} がこのステップの知らないボックスを出したため、答えずに止まりました (プロファイルを元に戻せるようツールは閉じてあります。もう一度見るには {0} を手で起動してください)。内容: {1}",
   "{0} shows no usable {1} button": "{0} に使える {1} ボタンがありません",
   "{0} so far": "経過 {0}",

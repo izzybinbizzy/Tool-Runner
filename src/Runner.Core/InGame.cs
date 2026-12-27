@@ -1195,6 +1195,9 @@ public static partial class InGame
 			}
 		}
 		t.Restart();
+		// (a compile under the load ends at the limit of one before it: a shader mod whose compile never ends would hold the run for good)
+		var max = TimeSpan.FromMinutes(a_s.Int("compile_max_min", 90));
+		var whole = AwakeClock.Begin();
 		while (t.Elapsed < limit) {
 			a_ctx.Cancel.ThrowIfCancellationRequested();
 			goesOn = goesOn || GoOnBehind(a_ctx);
@@ -1221,6 +1224,9 @@ public static partial class InGame
 			a_ctx.Pause(TimeSpan.FromSeconds(3));
 			// a compile that started under the load is never cut off - the load clock waits while one runs
 			if (t.Elapsed > limit - TimeSpan.FromMinutes(1) && CompilingNow(a_ctx, LogFolders(a_ctx.Setup, a_ctx.Mo2), started)) {
+				if (whole.Elapsed > max) {
+					throw new StepFailedException($"the shaders were still compiling after {max.TotalMinutes:0} minutes");
+				}
 				a_ctx.Log.Detail("shaders still compiling under the load - waiting for them");
 				// counted as a compile at this start too (the final save reports a stale cache)
 				compiled = true;
