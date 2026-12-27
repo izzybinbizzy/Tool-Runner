@@ -201,6 +201,38 @@ public static partial class Program
 		return found;
 	}
 
+	// no text of the program speaks to its reader: read off everything between quotes in the source, comments left out (the names of the
+	// off-screen pictures are no texts)
+	static void T_NoTextSpeaksToItsReader()
+	{
+		static List<string> Speaking(string a_code, string a_name)
+		{
+			var code = a_code;
+			if (a_name.EndsWith(".cs", StringComparison.Ordinal)) {
+				var mask = SourceCommentMask(a_code);
+				code = string.Concat(a_code.Select((c, i) => mask[i] && c != '\n' ? ' ' : c));
+			} else {
+				code = System.Text.RegularExpressions.Regex.Replace(code, a_name.EndsWith(".xaml", StringComparison.Ordinal) ? "(?s)<!--.*?-->" : @"(?m)^\s*(?:#|//).*$", "");
+			}
+			code = System.Text.RegularExpressions.Regex.Replace(code, "\\bSave\\(\"[^\"]*\"", "");
+			// (a verbatim text, a text, a character, a text of Python or JavaScript)
+			return [.. System.Text.RegularExpressions.Regex.Matches(code, "@\"(?:[^\"]|\"\")*\"|\"(?:[^\"\\\\\\n]|\\\\.)*\"|'(?:[^'\\\\\\n]|\\\\.)*'").Select(m => m.Value)
+				.Where(t => System.Text.RegularExpressions.Regex.IsMatch(t, @"\b(?:you|your|yours|yourself|we|our)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).Select(t => $"{a_name}: {t}")];
+		}
+		Equal("a.cs: \"press Done when you are back\" | a.cs: @\"C:\\\"\" is your drive\" | b.py: 'Your profile'",
+			string.Join(" | ", Speaking("// you\nx = '\"'; Say(\"press Done when you are back\"); // your\nSave(\"7c set up your tools\"); y = @\"C:\\\"\" is your drive\";", "a.cs").Concat(Speaking("# you\ntell('Your profile')", "b.py"))),
+			"what the reader finds");
+		var src = Path.GetDirectoryName(SourceDir())!;
+		if (!Directory.Exists(src)) {
+			throw new NotNowException($"the source is not at {src}");
+		}
+		string[] kinds = [".cs", ".xaml", ".py", ".js", ".sh"];
+		var files = new[] { "Runner.Core", "Runner.App" }.SelectMany(p => Directory.EnumerateFiles(Path.Combine(src, p), "*", SearchOption.AllDirectories))
+			.Where(f => kinds.Contains(Path.GetExtension(f)) && !Path.GetRelativePath(src, f).Split(Path.DirectorySeparatorChar).Any(d => d is "obj" or "bin")).ToList();
+		Check(files.Count > 90, $"the files were found ({files.Count})");
+		Equal("", string.Join("\n", files.SelectMany(f => Speaking(File.ReadAllText(f), Path.GetFileName(f)))), "texts that speak to the reader");
+	}
+
 	// Which characters of a C# file stand inside a comment (// to the line's end, /* to */). Strings and characters are
 	// stepped over - a // inside a text is no comment - regular, verbatim (@"", with "" for a quote) and interpolated alike
 	static bool[] SourceCommentMask(string a_s)
