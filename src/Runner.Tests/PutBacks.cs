@@ -1118,6 +1118,8 @@ public static partial class Program
 			Check(before.Has(ping.Id), "one that has ended since is nothing new");
 			before = new RanBefore("PING.EXE", _ => at);
 			at = began;
+			Check(before.Has(ping.Id), "one whose beginning could not be read at first, and that began before the others were listed");
+			at = DateTime.UtcNow.AddMinutes(1);
 			Check(!before.Has(ping.Id), "one that was gone already as the others were listed: its number is another's now");
 			Check(new RanBefore("PING.EXE").Has(ping.Id) && new RanBefore("PING.EXE").Numbers.Contains(ping.Id), "read off Windows");
 			Check(Procs.CommandLine(ping.Id)?.TrimEnd().EndsWith("-n 30 127.0.0.1", StringComparison.Ordinal) == true, "a process is asked for its command line: " + Procs.CommandLine(ping.Id));

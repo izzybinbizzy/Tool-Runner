@@ -293,6 +293,18 @@ public sealed class GrassStep : IStep
 			throw new StepFailedException($"the folder FasterNGIO is started from ({work}) belongs to another user of this PC, who could change what runs - remove that folder, then run again");
 	}
 
+	// The command file of one start of FasterNGIO and the file it writes, under names no other start has: what an earlier one left, or
+	// still writes, is never read as this one's. What earlier ones left goes, and one of them that was not run yet starts nothing
+	public static (string Command, string Written) StartFiles(string a_what)
+	{
+		var work = WrapperFolder();
+		foreach (var left in Directory.GetFiles(work, a_what + "*")) {
+			Files.TryDelete(left);
+		}
+		var id = Guid.NewGuid().ToString("N")[..12];
+		return (Path.Combine(work, $"{a_what}-{id}.cmd"), Path.Combine(work, $"{a_what}-{id}.txt"));
+	}
+
 	// how much of the wrapper's output a look reads: its last lines, the wrapper's own last line among them
 	const int OutputEnd = 64 * 1024;
 
@@ -349,10 +361,7 @@ public sealed class GrassStep : IStep
 		if (Directory.Exists(ow) && Directory.EnumerateFileSystemEntries(ow).Any()) {
 			StepKit.ParkDir(a_ctx, ow, "overwrite grass (before)", Key);
 		}
-		var work = WrapperFolder();
-		var outFile = Path.Combine(work, "output.txt");
-		Files.TryDelete(outFile);
-		var cmd = Path.Combine(work, "run.cmd");
+		var (cmd, outFile) = StartFiles("run");
 		if (WrapperRefuses(exe, a_s.Str("fasterngio_args")) is { } refused) {
 			throw new StepFailedException(refused);
 		}

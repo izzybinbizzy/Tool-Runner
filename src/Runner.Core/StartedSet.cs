@@ -8,14 +8,16 @@ namespace ToolRunner;
 public sealed class RanBefore(string a_image, Func<int, DateTime?>? a_startOf = null)
 {
 	readonly Func<int, DateTime?> _startOf = a_startOf ?? Procs.StartTime;
+	// (read before the list is: one that began later was not on it)
+	readonly DateTime _listed = Procs.StartClock();
 	readonly Dictionary<int, DateTime?> _began = Procs.Pids(a_image).ToDictionary(p => p, a_startOf ?? Procs.StartTime);
 
 	public IReadOnlyCollection<int> Numbers => _began.Keys;
 
 	public void Add(int a_pid) => _began[a_pid] = _startOf(a_pid);
 
-	// (one that has ended since is nothing new either)
-	public bool Has(int a_pid) => _began.TryGetValue(a_pid, out var at) && (_startOf(a_pid) is not { } now || now == at);
+	// (one that has ended since is nothing new either; one whose beginning could not be read at first is told by the moment of the list)
+	public bool Has(int a_pid) => _began.TryGetValue(a_pid, out var at) && (_startOf(a_pid) is not { } now || (at == null ? now <= _listed : now == at));
 }
 
 // The processes a run started, each with the time it started. Thread-safe: Stop reads it on the command watcher's thread while
