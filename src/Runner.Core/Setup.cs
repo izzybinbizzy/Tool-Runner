@@ -225,7 +225,22 @@ public sealed class Setup
 		if (HoldsNull(node)) {
 			throw new InvalidDataException(Reasons.Of(Reasons.SetupHoldsNull, a_file));
 		}
+		TakeInFolders(node);
 		return new Setup { File = a_file, Root = node, OnFile = a_text };
+	}
+
+	// An older setup names in "tool_writes" the mod Landscape Fixer filled on its way to the output mod, emptied at every run - also
+	// where it was the output of another profile. It builds straight into the output mod now: what stands there is an old output, and
+	// off for this profile
+	static void TakeInFolders(JsonObject a_root)
+	{
+		foreach (var s in (a_root["steps"] as JsonArray ?? []).OfType<JsonObject>().Select(o => o["settings"]).OfType<JsonObject>().Where(s => s.ContainsKey("tool_writes"))) {
+			var (folder, off) = (Str(s, "tool_writes"), List(s, "replaces"));
+			s.Remove("tool_writes");
+			if (folder != null && !folder.Equals(new StepSettings(s).OutputMod, StringComparison.OrdinalIgnoreCase) && !off.Contains(folder, StringComparer.OrdinalIgnoreCase)) {
+				s["replaces"] = new JsonArray([.. off.Append(folder).Select(m => JsonValue.Create(m))]);
+			}
+		}
 	}
 
 	static bool HoldsNull(JsonNode? a_node) => a_node switch {
@@ -293,11 +308,11 @@ public sealed class Setup
 	}
 
 	// the settings whose value the engine takes as a mod's name (or, "settings", as a file's own name in a fixed folder)
-	static readonly string[] NameKeys = ["output_mod", "then_move_to_mod", "tool_writes", "pgpatcher_mod", "shader_mod", "settings_mod", "settings",
+	static readonly string[] NameKeys = ["output_mod", "then_move_to_mod", "pgpatcher_mod", "shader_mod", "settings_mod", "settings",
 		"replaces", "enable_during", "disable_during"];
 
 	// ... those of them a run builds into
-	static readonly string[] FilledKeys = ["output_mod", "then_move_to_mod", "tool_writes", "pgpatcher_mod"];
+	static readonly string[] FilledKeys = ["output_mod", "then_move_to_mod", "pgpatcher_mod"];
 
 	// A folder Mod Organizer reads as something else than a mod, by its name alone (its source, 2.5.2: ModInfo::isBackupName and
 	// isSeparatorName, letter case and all): it gets no line in the mod list, and one written there is taken out again

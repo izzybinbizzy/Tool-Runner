@@ -1447,8 +1447,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		// the put-back's - waits as before
 		while (IsRunning() && sw.Elapsed < limit) {
 			a_ct.ThrowIfCancellationRequested();
-			// (never while a program of someone else's has begun under it since: the time it takes is none of Mod Organizer's)
-			if (RunningProbe == null && ForeignAtWork() is { Count: > 0 } atWork) {
+			var began = sw.Elapsed;
+			// (never while a program of someone else's has begun under it since)
+			var atWork = RunningProbe == null ? ForeignAtWork() : [];
+			if (atWork.Count > 0) {
 				if (!heldTold) {
 					_log.Warn($"{string.Join(", ", atWork.Select(t => t.Image).Distinct())} runs under Mod Organizer - waiting for it to end before closing it");
 					heldTold = true;
@@ -1456,7 +1458,6 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				if (sw.Elapsed > BusyWait) {
 					throw new Mo2BusyException($"{Reasons.Of(Reasons.TheirsRuns, string.Join(", ", atWork.Select(t => t.Image).Distinct()))} for {BusyWait.TotalMinutes:0} minutes - Mod Organizer is never closed under it");
 				}
-				limit += TimeSpan.FromMilliseconds(700);
 			} else if (sw.Elapsed - lastPost > TimeSpan.FromSeconds(20)) {
 				// (still loading, it has no window yet: asked the moment it has one, not twenty seconds later)
 				var h = MainWindow();
@@ -1493,6 +1494,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			}
 			AnswerCloseBoxes();
 			Waits.Pause(TimeSpan.FromMilliseconds(700), a_ct);
+			// (the time such a program takes is none of Mod Organizer's: all of this look, on a busy PC far more than its pause)
+			limit += atWork.Count > 0 ? sw.Elapsed - began : TimeSpan.Zero;
 		}
 		if (IsRunning()) {
 			// said with its cause: the box it shows that this run does not answer (the player's own work in it) holds it open

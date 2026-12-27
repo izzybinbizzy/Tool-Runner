@@ -203,12 +203,11 @@ public static partial class Program
 			using var f = new FakeMo2();
 			StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
 				WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp");
-				ctx.PendingRetire.Add("Replaced");
 				if (fails) {
 					throw new IOException("a file held after the tool's work");
 				}
 			}));
-			f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+			f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A", ["replaces"] = new JsonArray("Replaced") }));
 			var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 			Equal(fails ? RunState.Failed : RunState.Finished, r.State, r.Verdict);
 			var p = ProfileOf(f);

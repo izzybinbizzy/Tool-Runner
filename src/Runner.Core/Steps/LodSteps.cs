@@ -927,7 +927,7 @@ public sealed class DynDolodStep : DynDolodFamily
 	public override string Key => "dyndolod";
 	protected override string Tool => "DynDOLOD";
 	protected override string DoneRx => "Save DynDOLOD plugins, save plugins and zip output";
-	protected override IEnumerable<string> ExtraOff(StepSettings a_s) => a_s.List("replaces");
+	protected override IEnumerable<string> ExtraOff(StepSettings a_s) => a_s.Replaces;
 
 	public override IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
@@ -948,7 +948,6 @@ public sealed class DynDolodStep : DynDolodFamily
 			UndersideOff(a_ctx, preset);
 		}
 		base.Run(a_ctx, a_s);
-		a_ctx.PendingRetire.AddRange(a_s.List("replaces"));
 	}
 
 	public static void UndersideOff(RunContext a_ctx, string a_preset)
@@ -1054,7 +1053,7 @@ public sealed class AnvilLodStep : IStep
 			args.AddRange(["--skse-dll", dll]);
 		}
 		args.AddRange(a_s.List("extra_args"));
-		using (new Toggle(a_ctx, a_s.List("enable_during"), [.. a_s.List("replaces"), .. a_s.List("disable_during")], "AnvilLOD", a_ctx.Cancel)) {
+		using (new Toggle(a_ctx, a_s.List("enable_during"), [.. a_s.Replaces, .. a_s.List("disable_during")], "AnvilLOD", a_ctx.Cancel)) {
 			StepKit.ParkMod(a_ctx, Key, mod);
 			var (code, text) = Cli.Run(a_ctx, Key, a_s.Req("exe"), args, a_s.Deadline(60), Path.Combine(a_ctx.Journal.Folder, "AnvilLOD" + BugReport.ToolOutput));
 			// (what it warns of at its end - no grass cache found, its SKSE plugin not put in - stands in that file alone)
@@ -1070,7 +1069,6 @@ public sealed class AnvilLodStep : IStep
 			throw new StepFailedException($"{mod} came out with {n} file(s)");
 		}
 		a_ctx.SetAfter(mod);
-		a_ctx.PendingRetire.AddRange(a_s.List("replaces"));
 	}
 }
 
@@ -1111,7 +1109,7 @@ public sealed class EasyLodStep : IStep
 		var args = EasyLod.Arguments(a_ctx.Mo2, a_ctx.Profile, dir);
 		args.AddRange(a_s.List("extra_args"));
 		EasyLod.Outcome went;
-		using (new Toggle(a_ctx, a_s.List("enable_during"), [.. a_s.List("replaces"), .. a_s.List("disable_during")], "EasyLod", a_ctx.Cancel)) {
+		using (new Toggle(a_ctx, a_s.List("enable_during"), [.. a_s.Replaces, .. a_s.List("disable_during")], "EasyLod", a_ctx.Cancel)) {
 			StepKit.ParkMod(a_ctx, Key, mod);
 			if (a_ctx.Journal.Parked.LastOrDefault(p => p.Step == Key && p.Mod.Equals(mod, StringComparison.OrdinalIgnoreCase)) is { } park && EasyLod.IsItsOutput(park.To)) {
 				a_ctx.Activity(Key, Doings.CopiesOld);
@@ -1140,6 +1138,5 @@ public sealed class EasyLodStep : IStep
 		}
 		a_ctx.Note(went.Built == 0 ? $"EasyLod: nothing had changed in its {went.Worlds} world(s)" : $"EasyLod: {went.Built} of {went.Worlds} world(s) built");
 		a_ctx.SetAfter(mod);
-		a_ctx.PendingRetire.AddRange(a_s.List("replaces"));
 	}
 }

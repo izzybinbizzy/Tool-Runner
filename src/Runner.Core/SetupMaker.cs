@@ -40,6 +40,7 @@ public static class SetupMaker
 	}
 
 	public const string IsAMod = " output";
+	const string LandscapesOwn = "LandscapeFixer Output";
 
 	public static Setup Make(string a_mo2Exe, string? a_instance, string a_profile, string a_name, string a_dataDir, string a_pattern = "{output} - {profile}")
 	{
@@ -76,7 +77,10 @@ public static class SetupMaker
 			Add("synthesis", true, new JsonObject { ["executable"] = syn.Title, ["output_mod"] = Out("Synthesis"), ["deadline_min"] = 90 });
 		}
 		if (ByBinary(mo2, "LandscapeFixer.exe") is { } lf) {
-			Add("landscapefixer", true, new JsonObject { ["executable"] = lf.Title, ["image"] = Path.GetFileName(lf.Binary), ["output_mod"] = Out("LandscapeFixer Output"), ["tool_writes"] = "LandscapeFixer Output", ["deadline_min"] = 60 });
+			var o = new JsonObject { ["executable"] = lf.Title, ["image"] = Path.GetFileName(lf.Binary), ["output_mod"] = Out("LandscapeFixer Output"), ["deadline_min"] = 60 };
+			// (the mod it builds into by itself, whatever the profile: one started by hand before is an old output here)
+			if (!Out(LandscapesOwn).Equals(LandscapesOwn, StringComparison.OrdinalIgnoreCase)) o["replaces"] = new JsonArray(LandscapesOwn);
+			Add("landscapefixer", true, o);
 		}
 		var dyn = ByBinary(mo2, "DynDOLODx64.exe", "DynDOLOD.exe");
 		var tex = ByBinary(mo2, "TexGenx64.exe", "TexGen.exe");

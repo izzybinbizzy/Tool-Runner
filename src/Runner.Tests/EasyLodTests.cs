@@ -165,7 +165,7 @@ public static partial class Program
 		Equal(string.Join("|", "world", "--instance", f.Instance, "--profile", "Test", "--out", outDir, "--world", "all", "--mods", f.Mods, "--overwrite", f.Overwrite, "--profile-dir", f.ProfileDir,
 			"--game", f.Game, "--data", Path.Combine(f.Game, "Data"), "--skyrim-ini", Path.Combine(f.ProfileDir, "Skyrim.ini"), "--terrain-vertex-colors", "0"),
 			File.ReadAllText(Path.Combine(outDir, "lodlite", "told.txt")), "told what its own plugin tells it, the plugin's setting too");
-		Check(first.PendingEnable.Contains(mod) && first.PendingRetire.Contains("Replaced"), "its output goes on, what it replaces stays off");
+		Check(first.PendingEnable.Contains(mod), "its output goes on");
 		Check(first.Journal.Notes.Any(n => n.Contains("2 of 2 world(s) built", StringComparison.Ordinal)), "how much it built is said: " + string.Join(" | ", first.Journal.Notes));
 		var log = File.ReadAllText(Path.Combine(first.Journal.Folder, "log.txt"));
 		Check(log.Contains("could not make 3 texture(s) or tree picture(s)", StringComparison.Ordinal), "what it could not make is no silent success: " + log);

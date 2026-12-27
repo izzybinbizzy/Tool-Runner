@@ -1296,12 +1296,17 @@ public static partial class Program
 		protected override string[] StartNames => ["Generate", "Start"];
 		protected override string? OutputPlugin => "LandscapeFixer.esp";
 		protected override string SettingsFile(RunContext a_ctx) => a_settings;
+		protected override string? FirstSettings => Path.Combine(Path.GetDirectoryName(a_settings)!, "all.json");
 	}
 
 	static int FakeLauncher(string[] a_args)
 	{
 		FreeConsole();
 		var here = AppContext.BaseDirectory;
+		// what it is given, and what stands in the mod list it reads (the settings go back as they were after it)
+		File.Copy(Path.Combine(here, "settings.json"), Path.Combine(here, "seen settings.txt"), true);
+		var told = JsonNode.Parse(File.ReadAllText(Path.Combine(here, "settings.json")))!;
+		File.Copy(Path.Combine(told["Mo2InstancePath"]!.ToString(), "profiles", told["Mo2ProfileName"]!.ToString(), "modlist.txt"), Path.Combine(here, "seen modlist.txt"), true);
 		if (a_args.Contains("--autostart")) {
 			var code = int.Parse(File.ReadAllText(Path.Combine(here, "ends with.txt")), System.Globalization.CultureInfo.InvariantCulture);
 			Thread.Sleep(3000);
@@ -1413,9 +1418,17 @@ public static partial class Program
 			stage.Listed(f, "Landscape Fixer", "--own");
 			f.Mod("Landscape Output", ("Old.esp", false, []));
 			Ticked(f, "Landscape Output");
+			// (as a run has it by then)
+			File.WriteAllText(Path.Combine(f.ProfileDir, "modlist.txt"), f.Text("modlist.txt").Replace("+Landscape Output", "-Landscape Output", StringComparison.Ordinal));
+			File.WriteAllText(Path.Combine(stage.Folder, "all.json"), code == 1 ? "{ no settings" : """{ "UiLanguage": "de", "OutputLocation": "C:\\Elsewhere" }""");
 			f.WriteSetup(("landscapefixer", new JsonObject { ["executable"] = "Landscape Fixer", ["output_mod"] = "Landscape Output", ["min_files"] = 2, ["deadline_min"] = 1 }));
 			var failed = stage.Run(f, new PaperLauncher(Path.Combine(stage.Folder, "settings.json"), true));
 			var log = File.ReadAllText(Directory.GetFiles(Runner.RunsDir(f.Data), "log.txt", SearchOption.AllDirectories).Single());
+			var given = JsonNode.Parse(File.ReadAllText(Path.Combine(stage.Folder, "seen settings.txt")))!;
+			Equal(Path.Combine(f.Mods, "Landscape Output"), given["OutputLocation"]!.ToString(), "it builds straight into the output mod");
+			Equal(code == 1 ? null : "de", given["UiLanguage"]?.ToString(), "with no settings for this Mod Organizer yet, the ones it kept for all of them carry over");
+			Check(File.ReadAllText(Path.Combine(stage.Folder, "seen modlist.txt")).Contains("-Landscape Output", StringComparison.Ordinal), "the output mod is off while it looks for meshes");
+			Check(!File.Exists(Path.Combine(stage.Folder, "settings.json")), "a settings file made for the run is gone after it");
 			if (code == 0) {
 				Check(failed == null, failed ?? "");
 				Check(log.Contains("! Landscape Fixer: ohne PBR generiert", StringComparison.Ordinal), "what it did without is told: " + log);

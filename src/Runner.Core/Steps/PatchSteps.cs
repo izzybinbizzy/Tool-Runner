@@ -4,14 +4,16 @@ using System.Text.RegularExpressions;
 
 namespace ToolRunner.Steps;
 
-// Landscape Fixer's launcher (Cl3mus): its settings are saved in the tool, one button starts it, a box says "complete". It
-// writes into a folder of its own (`tool_writes`) that is emptied first and moved into the output mod after.
+// Landscape Fixer's launcher (Cl3mus): its settings are saved in the tool, one button starts it, a box says "complete". Its settings
+// are pointed at the output mod for the run, emptied first (its folder "LandscapeFixer Output", which every profile shares, is left alone)
 public abstract class LauncherStep : IStep
 {
 	public abstract string Key { get; }
 	protected abstract string TitleRx { get; }
 	protected abstract string[] StartNames { get; }
 	protected abstract string SettingsFile(RunContext a_ctx);
+	// the settings the tool itself starts from where that file is not there yet
+	protected virtual string? FirstSettings => null;
 
 	// the tool keeps one Mod Organizer, profile and output in its own settings, whatever it was last pointed at: without this it
 	// builds from that other profile and writes into that other mods folder. The file goes back after the step
@@ -84,22 +86,27 @@ public abstract class LauncherStep : IStep
 	{
 		var file = SettingsFile(a_ctx);
 		// the instance is the folder that holds ModOrganizer.ini (its base folder can point elsewhere - a mods folder moved off it)
-		var text = PointedAt(File.Exists(file) ? File.ReadAllText(file) : null, Path.GetDirectoryName(a_ctx.Mo2.IniPath)!, a_ctx.Profile.Name, a_ctx.Mo2.GameDir, a_output);
+		var text = PointedAt(File.Exists(file) ? Files.ReadSharedText(file) : StartsFrom(FirstSettings), Path.GetDirectoryName(a_ctx.Mo2.IniPath)!, a_ctx.Profile.Name, a_ctx.Mo2.GameDir, a_output);
 		StepKit.KeepFile(a_ctx, file);
 		Directory.CreateDirectory(Path.GetDirectoryName(file)!);
 		Files.WriteAtomic(file, text);
 		a_ctx.Log.Detail($"{StepCatalog.Name(Key)}: pointed at this profile and {Path.GetFileName(a_output)}");
 	}
 
+	// (one that does not read is none to the tool either)
+	static string? StartsFrom(string? a_file)
+	{
+		try {
+			return a_file != null && File.Exists(a_file) && Files.ReadSharedText(a_file) is var text && JsonNode.Parse(text, documentOptions: JsonRead.Plain) is JsonObject ? text : null;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) {
+			return null;
+		}
+	}
+
 	public IEnumerable<Issue> Check(CheckContext a_c, StepSettings a_s)
 	{
 		foreach (var i in StepKit.CheckExecutable(a_c, Key, a_s.Str("executable"), a_s.Str("args"))) yield return i;
 		if (a_s.OutputMod == null) yield return new Issue(Key, true, "no output mod is set");
-		// its own write folder is emptied before the run: never the mod the tool itself is installed in
-		if (a_s.Str("tool_writes") is { Length: > 0 } tw && Directory.Exists(a_c.Mo2.ModDir(tw)) &&
-		    Directory.EnumerateFiles(a_c.Mo2.ModDir(tw), "*.exe", SearchOption.AllDirectories).Any()) {
-			yield return new Issue(Key, true, $"\"{tw}\" (the folder it writes into) holds a program - it must be the tool's output folder, not the tool itself");
-		}
 	}
 
 	// the folder beside its program that holds its translations (each a JSON file with its button's words), or null
@@ -166,27 +173,7 @@ public abstract class LauncherStep : IStep
 		var image = a_s.Str("image") ?? (a_ctx.Mo2.Executable(a_s.Req("executable"))?.Binary is { Length: > 0 } binary ? Path.GetFileName(binary) : a_s.Req("executable") + ".exe");
 		CheckSettings(a_ctx);
 		StepKit.ParkMod(a_ctx, Key, mod);
-		var tw = a_s.Str("tool_writes");
-		var toolDir = tw is { Length: > 0 } ? a_ctx.Mo2.ModDir(tw) : null;
-		if (toolDir != null && Directory.Exists(toolDir)) {
-			// its files to the backup (recorded, put back if the step does not finish); the folder and its meta.ini stay
-			StepKit.ParkMod(a_ctx, Key, tw!);
-		}
-		var outDir = toolDir ?? a_ctx.Mo2.ModDir(mod);
-		// a folder of its own the tool makes in the mods folder for this run: once its files are in the output mod it is gone again
-		// (left there empty, Mod Organizer lists it as a new mod of nothing)
-		var madeForThisRun = toolDir != null && !Directory.Exists(toolDir);
-		try {
-			RunAndCollect(a_ctx, a_s, mod, name, image, tw, toolDir, outDir);
-		} finally {
-			if (madeForThisRun) {
-				StepKit.RemoveIfEmpty(a_ctx, toolDir!);
-			}
-		}
-	}
-
-	void RunAndCollect(RunContext a_ctx, StepSettings a_s, string mod, string name, string image, string? tw, string? toolDir, string outDir)
-	{
+		var outDir = a_ctx.Mo2.ModDir(mod);
 		var t0 = DateTime.UtcNow;
 		PointAtThisRun(a_ctx, outDir);
 		var exeDir = a_ctx.Mo2.Executable(a_s.Req("executable"))?.Binary is { Length: > 0 } bin ? Path.GetDirectoryName(bin) : null;
@@ -194,7 +181,8 @@ public abstract class LauncherStep : IStep
 		var names = StartButtonNames(words, StartNames).ToArray();
 		var entry = a_ctx.Mo2.Executable(a_s.Req("executable"));
 		var alone = WorksAlone(entry?.Binary);
-		using (new Toggle(a_ctx, [mod, .. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], a_s.List("disable_during"), name, a_ctx.Cancel)) {
+		// (the output mod stays off meanwhile: the tool looks for every mesh in the mods that are on, and would find those it has just made)
+		using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], a_s.List("disable_during"), name, a_ctx.Cancel)) {
 			try {
 				if (alone != null) {
 					RunAlone(a_ctx, a_s, image, $"{a_s.Str("args") ?? entry?.Arguments} {alone}".Trim(), words, outDir, t0);
@@ -206,12 +194,7 @@ public abstract class LauncherStep : IStep
 				StepKit.CloseTool(a_ctx, image);
 			}
 		}
-		if (toolDir != null && Directory.Exists(toolDir)) {
-			// its files into the output mod; its own folder stays (empty, its meta.ini kept) - nothing in a mod folder is erased
-			Files.MoveContents(toolDir, a_ctx.Mo2.ModDir(mod), n => n.Equals("meta.ini", StringComparison.OrdinalIgnoreCase));
-			a_ctx.Log.Detail($"its files moved into {mod}");
-		}
-		var n = Files.CountFiles(a_ctx.Mo2.ModDir(mod));
+		var n = Files.CountFiles(outDir);
 		a_ctx.Log.Detail($"{mod} holds {n} file(s)");
 		if (n < a_s.Int("min_files", 3)) {
 			throw new StepFailedException($"{mod} came out empty");
@@ -338,14 +321,18 @@ public sealed class LandscapeFixerStep : LauncherStep
 
 	public static bool KnowsAutostart(string? a_version) => Version.TryParse(a_version, out var v) && v >= new Version(2, 0, 4);
 
-	protected override string? OwnLog => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LandscapeFixer", "autostart.log");
+	static string Settings => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LandscapeFixer");
+
+	protected override string? OwnLog => Path.Combine(Settings, "autostart.log");
 
 	// it keeps one settings file per Mod Organizer instance, named after the folder holding that instance's ModOrganizer.ini
 	protected override string SettingsFile(RunContext a_ctx) => SettingsFileOf(a_ctx.Mo2);
+	// (it begins an instance's file from the one it kept for all of them before: its lists and options carry over)
+	protected override string? FirstSettings => Path.Combine(Settings, "settings.json");
 
 	// (its window saves there too: what Set up the tools keeps of it)
 	public static string SettingsFileOf(Mo2Instance a_mo2) =>
-		Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LandscapeFixer", "instances", InstanceFile(a_mo2.IniPath));
+		Path.Combine(Settings, "instances", InstanceFile(a_mo2.IniPath));
 
 	public static string InstanceFile(string a_ini) =>
 		string.Concat(Path.GetFileName(Path.GetDirectoryName(Path.GetFullPath(a_ini)))!.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)) + ".json";
@@ -659,6 +646,7 @@ public sealed class SynthesisStep : IStep
 	{
 		foreach (var i in StepKit.CheckExecutable(a_c, Key, a_s.Str("executable"))) yield return i;
 		if (a_s.OutputMod == null) yield return new Issue(Key, true, "no output mod is set");
+		if (a_s.Str("exe_path") is { } own && !File.Exists(own)) yield return new Issue(Key, true, "Synthesis's program is not found: " + own);
 		if (AsksFirst(a_c.Mo2, a_c.Profile, a_s)) yield return new Issue(Key, true, Asks);
 	}
 
@@ -1371,7 +1359,6 @@ public sealed class PandoraStep : IStep
 		if (own != null && !File.Exists(keepSettings)) {
 			Files.WriteAtomic(keepSettings, own);
 		}
-		a_ctx.PendingRetire.AddRange(a_s.List("replaces"));
 		a_ctx.SetAfter(mod);
 	}
 }
@@ -1816,7 +1803,6 @@ public sealed class NemesisStep : IStep
 				StepKit.PutFilesBack(a_ctx, file);
 			}
 		}
-		a_ctx.PendingRetire.AddRange(a_s.List("replaces"));
 		a_ctx.SetAfter(mod);
 	}
 }

@@ -605,6 +605,10 @@ public static partial class Files
 	// returned: counting meant walking the whole target after every move, three walks around one terrain LOD output
 	public static void MoveContents(string a_src, string a_dst, Func<string, bool>? a_skip = null)
 	{
+		// (each folder moved into itself would be deleted after)
+		if (SamePath(a_src, a_dst)) {
+			return;
+		}
 		Directory.CreateDirectory(a_dst);
 		foreach (var entry in Directory.EnumerateFileSystemEntries(a_src)) {
 			var name = Path.GetFileName(entry);

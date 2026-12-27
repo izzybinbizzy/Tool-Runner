@@ -95,7 +95,7 @@ public sealed class DiskForecast
 		foreach (var step in a_todo) {
 			var s = new StepSettings(step.Settings);
 			var scratch = s.Str("output_dir") ?? s.Str("reads");
-			var mods = new List<string?> { s.OutputMod, s.Str("tool_writes") };
+			var mods = new List<string?> { s.OutputMod };
 			mods.AddRange((step.Settings["caches"] as JsonArray)?.OfType<JsonObject>().Select(c => Setup.Str(c, "output_mod")) ?? []);
 			var own = mods.OfType<string>().Where(Setup.PlainName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 			if (own.Count == 0 && s.Str("output_dir") is { } filled) {

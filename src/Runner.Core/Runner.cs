@@ -1054,7 +1054,7 @@ public static class Runner
 		}
 		foreach (var (key, name, s) in all) {
 			var inRun = a_todo == null || a_todo.Any(t => t.Key == key);
-			foreach (var m in s.List("replaces")) {
+			foreach (var m in s.Replaces) {
 				Add(m, Reasons.Of(Reasons.ReplacedBy, name), inRun);
 			}
 		}
@@ -1273,7 +1273,6 @@ public static class Runner
 			StepKit.PutFilesBack(a_ctx);
 			a_ctx.QuietFiles.Clear();
 			a_ctx.NotBuiltInto.Clear();
-			a_ctx.PendingRetire.Clear();
 			// overwrite could not even be listed before the step: nothing in it can be told as the step's, so nothing is moved
 			if (overwriteBefore != null) {
 				MoveNewOverwrite(a_ctx, overwriteBefore, stepBegan);
@@ -1283,7 +1282,11 @@ public static class Runner
 		}
 		// the step's output mod is this run's unless the step said it built nothing into it; what it switched on after it (SetAfter)
 		// always is
-		var single = new StepSettings(a_s.Settings).OutputMod is { } om && !a_ctx.NotBuiltInto.Contains(om) ? om : null;
+		var set = new StepSettings(a_s.Settings);
+		var single = set.OutputMod is { } om && !a_ctx.NotBuiltInto.Contains(om) ? om : null;
+		// The mods the setup names as replaced by it are kept off with the new output, whichever tool made it. On record before that, a
+		// fault after the tool's work would take the output out again and leave the old rival off too; one that built nothing replaces none
+		var replaced = single == null && set.OutputMod != null ? [] : set.Replaces;
 		a_ctx.NotBuiltInto.Clear();
 		// All a finished step means - its outputs built, their old ones left in the backup, the mods it takes the place of off, the
 		// step done - goes on record in the ONE write below. In two, a crash between them left a new output that no record called
@@ -1295,11 +1298,14 @@ public static class Runner
 		a_ctx.AddWatchNotes();
 		a_ctx.Journal.SaveWith(() => {
 			var j = a_ctx.Journal;
-			j.Built.AddRange(new[] { single }.OfType<string>().Concat(a_ctx.PendingEnable).Where(m => !j.Built.Contains(m)).Distinct().ToList());
+			var built = new[] { single }.OfType<string>().Concat(a_ctx.PendingEnable).Distinct().ToList();
+			j.Built.AddRange(built.Where(m => !j.Built.Contains(m)));
 			foreach (var p in j.Parked.Where(p => !p.PutBack && (p.Step == a_s.Key || p.Mod == single || a_ctx.PendingEnable.Contains(p.Mod)))) {
 				p.Replaced = true;
 			}
-			j.Retire.AddRange(a_ctx.PendingRetire.Where(m => !j.Retire.Contains(m)).Distinct().ToList());
+			// (one that an earlier step replaced and this one has built anew is on again)
+			j.Retire.RemoveAll(m => built.Contains(m, StringComparer.OrdinalIgnoreCase));
+			j.Retire.AddRange(replaced.Except(j.Retire, StringComparer.OrdinalIgnoreCase).ToList());
 			r.State = StepState.Done;
 			r.Ended = DateTime.Now;
 			r.AwakeSeconds = Math.Round(sw.Elapsed.TotalSeconds, 1);
@@ -1308,7 +1314,6 @@ public static class Runner
 			Crdw.StepEnded(a_ctx, true, Crdw.Writes(a_s.Key));
 		});
 		OverwriteRecord.Remove(a_ctx.Journal.Folder);
-		a_ctx.PendingRetire.Clear();
 		Measure(a_ctx, r);
 		a_ctx.Log.Say($"=== {StepCatalog.Name(a_s.Key)} done in {Times.Took(sw.Elapsed)} ===");
 		a_ctx.Log.Simple($"{StepCatalog.Name(a_s.Key)} finished in {Times.Took(sw.Elapsed)}");
@@ -1892,7 +1897,8 @@ public static class Runner
 		if (retire.Count > 0) {
 			a_ctx.Log.Detail("kept off (replaced by this run, or its old output not back in it): " + string.Join(", ", retire));
 			a_ctx.Profile.SetMods([], retire, a_ctx.Log);
-			a_ctx.Profile.DeactivatePlugins(retire);
+			// (an old output and the one that replaces it hold plugins of the same names: those of the new one stay ticked)
+			a_ctx.Profile.DeactivatePlugins(retire, true);
 		}
 		// a mod whose old output is not back in it is not switched on again a line later because an earlier step of this run had
 		// built it once
@@ -1934,7 +1940,7 @@ public static class Runner
 				if (final.TryGetValue(m, out var f) && f == '+') {
 					// (its line came back switched on: one the run itself had put into the mod list)
 					a_ctx.Profile.SetMods([], [m], a_ctx.Log);
-					active = [.. active.Except(a_ctx.Profile.DeactivatePlugins([m]), byName)];
+					active = [.. active.Except(a_ctx.Profile.DeactivatePlugins([m], true), byName)];
 				}
 				final[m] = '-';
 				var left = $"the old output \"{m}\" is left switched off: its {miss.Plugin} needs {miss.Master}, and no mod that is switched on holds it now (one switched off in Mod Organizer during the run?) - " +
@@ -1989,7 +1995,7 @@ public static class Runner
 		}
 		a_ctx.Control.Close(null, CancellationToken.None);
 		a_ctx.Profile.SetMods([], [.. without.Keys], a_ctx.Log);
-		a_ctx.Profile.DeactivatePlugins(without.Keys);
+		a_ctx.Profile.DeactivatePlugins(without.Keys, true);
 		foreach (var (mod, why) in without) {
 			var said = $"\"{mod}\" is left switched off: {why}, which this run replaced - the game would not start with it. Undo brings both back";
 			a_ctx.Log.Warn(said);
@@ -2654,8 +2660,8 @@ public static class Runner
 						// it had ended already, or one of the programs under it would not go
 					}
 					a_ct.ThrowIfCancellationRequested();
-					throw new StepFailedException(hurried ? $"the {a_when} command did not end within {Said(HookHurry)} of Stop and was ended: {a_command}"
-						: $"the {a_when} command did not end within {Said(HookLimit)}: {a_command}");
+					throw new StepFailedException(hurried ? $"the setup's command did not end within {Said(HookHurry)} of Stop and was ended: {a_command}"
+						: $"the setup's command did not end within {Said(HookLimit)}: {a_command}");
 				}
 			}
 		}
@@ -2670,7 +2676,7 @@ public static class Runner
 			a_ctx.Log.Detail("| " + ln.TrimEnd());
 		}
 		if (p.ExitCode != 0) {
-			throw new StepFailedException($"the {a_when} command ended with exit code {p.ExitCode}: {a_command}");
+			throw new StepFailedException($"the setup's command ended with exit code {p.ExitCode}: {a_command}");
 		}
 	}
 }

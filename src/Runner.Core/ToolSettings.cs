@@ -1110,6 +1110,12 @@ public static partial class ToolSettings
 		return a_learned.Files.FirstOrDefault(f => !roots.Any(r => Files.IsUnder(f.Live, r)))?.Live;
 	}
 
+	// a file of a learned set that is no longer in its folder (cleared away by hand, a data folder copied in part), or null
+	public static string? Gone(Setup a_setup, string a_step, Learned a_learned) =>
+		a_learned.Files.Select(f => Path.Combine(Folder(a_setup, a_step), f.Stored)).FirstOrDefault(f => !File.Exists(f));
+
+	public static string GoneText(string a_file) => $"its learned settings are no longer whole: {a_file} is gone - set the tool up again";
+
 	// a run: the learned settings in place before the tool starts (each live file in the run record first, so a crash puts the
 	// player's own back); returns the live files, which the step puts back after
 	public static List<string> Apply(RunContext a_ctx, string a_step)
@@ -1128,6 +1134,9 @@ public static partial class ToolSettings
 		if (Outside(l, a_ctx.Mo2, new StepSettings(a_ctx.Setup.StepSettings(a_step) ?? []), a_step) is { } outside) {
 			throw new StepFailedException($"its learned settings name a file outside their folder: {outside} is in none of the folders this tool's settings are learned from " +
 				"(has the tool moved?) - set the tool up again");
+		}
+		if (Gone(a_ctx.Setup, a_step, l) is { } gone) {
+			throw new StepFailedException(GoneText(gone));
 		}
 		foreach (var f in l.Files) {
 			StepKit.KeepFile(a_ctx, f.Live);

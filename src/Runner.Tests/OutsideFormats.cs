@@ -639,7 +639,6 @@ public static partial class Program
 						throw new StepFailedException("a Stop that nothing came of");
 					}
 					FakeMo2.Plugin(Path.Combine(ctx.Mo2.ModDir("Out " + key), PluginOf("Out " + key)), false, needs);
-					ctx.PendingRetire.AddRange(s.List("replaces"));
 					ctx.SetAfter("Out " + key);
 				}));
 			}

@@ -207,7 +207,11 @@ public sealed class Journal
 			}
 			_programsUnwritten = true;
 		}
-		TrySave();
+		try {
+			TrySave();
+		} catch (InvalidOperationException) {
+			// (told from the watch's thread, while the run's own put something into a list of the record: its next save holds the program too)
+		}
 	}
 
 	// a program put on record that no write has carried to disk yet
