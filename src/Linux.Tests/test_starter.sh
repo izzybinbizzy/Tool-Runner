@@ -46,10 +46,10 @@ stand_in "$S/compatibilitytools.d/GE-Proton9-20/proton"
 compat "$S/steamapps/compatdata/489830" "$S/compatibilitytools.d/GE-Proton9-20"
 compat "$S/steamapps/compatdata/22380" "$S/compatibilitytools.d/GE-Proton9-20"
 check "the game's prefix, by the Proton it was last used with, and every argument whole" \
-	"$S/compatibilitytools.d/GE-Proton9-20/proton|run $P/Tool Runner.exe run --setup My setup|data=$S/steamapps/compatdata/489830|prefix=|xalia=0|app=489830|client=$S" "$(start run --setup "My setup")"
-check "the window with a Steam beside it too" "run $P/Tool Runner.exe" "$(start | cut -d'|' -f2)"
-check "a command that answers here without one: Proton's own hands on nothing it prints" "runinprefix $P/Tool Runner.exe catalog --json" "$(start catalog --json | cut -d'|' -f2)"
-check "and an AI assistant's line to it" "runinprefix $P/Tool Runner.exe mcp" "$(start mcp | cut -d'|' -f2)"
+	"$S/compatibilitytools.d/GE-Proton9-20/proton|runinprefix $P/Tool Runner.exe run --setup My setup|data=$S/steamapps/compatdata/489830|prefix=|xalia=0|app=489830|client=$S" "$(start run --setup "My setup")"
+check "the window with Proton's Steam beside it" "run $P/Tool Runner.exe" "$(start | cut -d'|' -f2)"
+check "and the window for one profile" "run $P/Tool Runner.exe --for-profile Main" "$(start --for-profile Main | cut -d'|' -f2)"
+check "a command after a new choice of the prefix" "runinprefix $P/Tool Runner.exe catalog --json" "$(start --choose catalog --json | cut -d'|' -f2)"
 
 # ---- a Mod Organizer added to Steam as a game of its own, on another drive
 mkdir -p "$work/drive two/steamapps/compatdata"

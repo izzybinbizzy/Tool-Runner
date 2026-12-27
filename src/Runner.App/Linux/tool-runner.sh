@@ -417,12 +417,11 @@ other=$(elsewhere "$at")
 [ -z "$other" ] || { tell "Tool Runner is open already, in another prefix: $other. Close it there first (a run goes on after its window is closed)."; exit 1; }
 awake_on
 letters_on
-# How a Proton starts it. "run" sets a Steam of Proton's own beside it, which the game asks for, and hands on nothing it prints: for the window
-# and for what starts the game. Every other command answers here, so it starts without one.
-# ("run", never Steam's own "waitforexitandrun": that one waits until everything in the prefix has closed, an open Mod Organizer too)
+# How a Proton starts it. "run" sets Proton's own Steam beside it, hands on nothing it prints and comes back only once nothing in the prefix
+# runs any more, an open Mod Organizer too: for the window. A command answers here and ends when it is done; one that starts the game sets
+# that Steam beside it itself.
 case ${1:-} in
 	"" | --for-profile) verb=run ;;
-	run | retry) verb=run; [ "$kind" = wine ] || say "(what a run says under Proton is in its log, in the folder Tool Runner Data/Runs)" ;;
 	*) verb=runinprefix ;;
 esac
 

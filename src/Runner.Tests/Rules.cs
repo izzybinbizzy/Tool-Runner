@@ -1541,6 +1541,20 @@ public static partial class Program
 		}
 	}
 
+	// Proton's own Steam, which a game of Steam's asks: put beside a run that was started without one, and only once
+	static void T_ProtonsSteamStandsBesideTheGame()
+	{
+		if (Wine.Version == null || string.IsNullOrEmpty(Environment.GetEnvironmentVariable("STEAM_COMPAT_DATA_PATH"))) {
+			throw new NotNowException("a Proton alone");
+		}
+		var had = Procs.Pids("steam.exe").Count;
+		Equal(had == 0, Wine.StandInForSteam(default), "started where none stood");
+		Check(!Wine.StandInForSteam(default), "one is enough");
+		// (the program it was started with is over long since)
+		Thread.Sleep(3000);
+		Equal(Math.Max(had, 1), Procs.Pids("steam.exe").Count, "it stays");
+	}
+
 	// A link on Linux is only ever itself: deleted, it goes alone, deleted with the folder it is in it takes nothing behind it with it,
 	// and moved it still points where it did. (Wine, asked for each of these, does it to what the link points at)
 	static void T_ALinuxLinkIsNeverWhatItPointsAt()

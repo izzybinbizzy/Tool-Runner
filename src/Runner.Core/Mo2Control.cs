@@ -2572,7 +2572,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				try {
 					var here = p.SessionId == session;
 					// (Proton's own, in the system's folder: it says nothing of Steam itself)
-					var proton = Wine.Here && Procs.ExePath(p) is { } exe && Files.IsUnder(exe, Environment.SystemDirectory);
+					var proton = Wine.Here && Wine.IsStandIn(p);
 					(found, standIn) = (found || (here && !proton), standIn || (here && proton));
 				} catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) {
 				}
@@ -2590,6 +2590,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			return;
 		}
 		bool Up() => SteamRunningProbe?.Invoke() ?? SteamInMySession();
+		// (before the question: with Proton's there, no Steam for Windows is started, which Proton keeps a file of in the prefix)
+		if (SteamRunningProbe == null && Wine.StandInForSteam(a_ct)) {
+			_log.Detail("Proton's own Steam put beside the game");
+		}
 		if (Up()) {
 			return;
 		}

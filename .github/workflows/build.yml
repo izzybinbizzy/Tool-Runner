@@ -32,6 +32,13 @@ permissions:
   contents: read
 
 jobs:
+  # a part asked for by a name that none has would start nothing, and nothing would say so
+  unknown:
+    if: ${{ inputs.only && !startsWith(inputs.only, 'video') && !contains(fromJSON('["tools", "synthesis", "rootbuilder", "easylod", "acmos", "night", "installed", "thousands", "commands", "window", "linux", "proton", "pictures"]'), inputs.only) }}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "no part has that name"; exit 1
+
   windows:
     if: ${{ !inputs.only }}
     # the two looks the program runs under and reads off its tools' windows: 2022 draws them as Windows 10 does, 2025 as Windows 11
@@ -220,6 +227,9 @@ jobs:
           echo "8cc9094e25aebf227393b50ebcc4810758f45b39c7361031a063e0c4f91d718b38d1738abbadf52cfd5e0efa50bbaedb349e360b05c4d6ed7f493d5af1a08e0f  proton.tar.gz" | sha512sum -c -
           tar xzf proton.tar.gz -C "$steam/compatibilitytools.d"
           rm proton.tar.gz
+          # (it is built for Steam's own runtime: what it asks of this Linux is told, should it not start)
+          ldd --version | head -n 1
+          objdump -T "$steam/compatibilitytools.d/$PROTON/files/bin/wineserver" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1
           {
             echo "STEAM_COMPAT_CLIENT_INSTALL_PATH=$steam"
             echo "STEAM_COMPAT_DATA_PATH=$steam/steamapps/compatdata/489830"
@@ -270,13 +280,12 @@ jobs:
         run: |
           at="Z:${HOME//\//\\}\\live"
           cd "$HOME/live/tests"
-          "$RUN_WITH" runinprefix "$PWD/Runner.Tests.exe" -live"$at\\MO2" "$at\\Tool Runner\\Tool Runner.exe" "$at\\PG\\PGPatcher" "$at\\Pandora"
+          "$RUN_WITH" runinprefix "$PWD/Runner.Tests.exe" -live "$at\\MO2" "$at\\Tool Runner\\Tool Runner.exe" "$at\\PG\\PGPatcher" "$at\\Pandora"
 
   # On request: the finished program against the real Mod Organizer, PGPatcher and Pandora ("tools"), Synthesis, Root Builder and EasyLod each on its
   # own, and an instance of an installed Mod Organizer, with a made-up game and mods (Runner.Tests/Live.cs); "window" is the program's own window
   # walked through (Runner.Tests/Walk.cs)
   live:
-    # (a part asked for by a name that is none of these starts nothing)
     if: ${{ (inputs.live && !inputs.only) || contains(fromJSON('["tools", "synthesis", "rootbuilder", "easylod", "acmos", "night", "installed", "thousands", "commands", "window"]'), inputs.only) }}
     strategy:
       fail-fast: false

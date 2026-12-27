@@ -230,6 +230,38 @@ public static partial class Wine
 		}
 	}
 
+	// Proton's own steam.exe, in the system's folder
+	public static bool IsStandIn(System.Diagnostics.Process a_p) => Procs.ExePath(a_p) is { } exe && Files.IsUnder(exe, Environment.SystemDirectory);
+
+	static bool StandInUp()
+	{
+		var all = Procs.ByImage("steam.exe");
+		try {
+			return all.Any(IsStandIn);
+		} finally {
+			all.ForEach(p => p.Dispose());
+		}
+	}
+
+	// A game of Steam's asks the Steam beside it, and under Proton that is Proton's steam.exe, which passes the questions on to Linux's own.
+	// Proton starts it with a program it "runs"; a command that answers in the terminal, or to an AI assistant, is started without. Started
+	// here then, with a program that is over at once: it stays until nothing else of the prefix runs. True: it was started
+	public static bool StandInForSteam(CancellationToken a_ct)
+	{
+		var steam = Path.Combine(Environment.SystemDirectory, "steam.exe");
+		if (!Here || string.IsNullOrEmpty(Environment.GetEnvironmentVariable("STEAM_COMPAT_DATA_PATH")) || StandInUp() || !File.Exists(steam)) {
+			return false;
+		}
+		Start($"\"{steam}\" \"{Path.Combine(Environment.SystemDirectory, "cmd.exe")}\" /c exit", Environment.SystemDirectory, 0);
+		for (var sw = AwakeClock.Begin(); !StandInUp(); a_ct.WaitHandle.WaitOne(200)) {
+			a_ct.ThrowIfCancellationRequested();
+			if (sw.Elapsed > Mo2Control.SteamWait) {
+				throw new StepFailedException($"Steam did not start within {Mo2Control.SteamWait.TotalMinutes:0} minutes - start it, then start the run again");
+			}
+		}
+		return true;
+	}
+
 	// the player's home folder by its Linux name, and where that really is when it is a link (none: not told)
 	public static IReadOnlyList<string> Homes()
 	{
