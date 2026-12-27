@@ -398,7 +398,7 @@ public static class NewSetupDialog
 					if (!replacing && File.Exists(file)) {
 						return WindowWords.Word("a setup of that name was made meanwhile - nothing was replaced; make it again to be asked first");
 					}
-					return Setup.WriteKeepingACopy(file, text, Path.Combine(AppPaths.Data, "Setup backups"));
+					return DataFolder.WhyNotWritable(AppPaths.Data) ?? Setup.WriteKeepingACopy(file, text, Path.Combine(AppPaths.Data, "Setup backups"));
 				}) is { } notWritten) {
 					throw new IOException(notWritten);
 				}
@@ -445,6 +445,10 @@ public static class NewSetupDialog
 						} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) {
 							// (no Mod Organizer that reads is picked: the setup is brought in without one, and Settings takes it)
 						}
+					}
+					using var writes = DataFolder.HoldWrites();
+					if (DataFolder.WhyNotWritable(AppPaths.Data) is { } gone) {
+						throw new IOException(gone);
 					}
 					return SetupShare.BringIn(from, null, AppPaths.Setups, true, AppPaths.Data, mine);
 				});
