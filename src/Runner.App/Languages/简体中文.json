@@ -507,7 +507,7 @@
   "Mod Organizer did not close within {0} - {1} still runs under it; let it finish or close it, then start again": "Mod Organizer 未在 {0} 内关闭——{1} 仍在其下运行；请等它完成或将其关闭，然后重新开始",
   "Mod Organizer did not close within {0} - {1}; close it by hand, then start again": "Mod Organizer 未在 {0} 内关闭——{1}；请手动关闭它，然后重新开始",
   "Mod Organizer did not start FasterNGIO (its wrapper never ran) - look at Mod Organizer for a box it shows, then run again": "Mod Organizer 没有启动 FasterNGIO（其启动文件从未运行）——请查看 Mod Organizer 是否显示了对话框，然后重新运行",
-  "Mod Organizer did not start FasterNGIO's window within a minute - look at Mod Organizer for a box it shows, then try again": "Mod Organizer 未在一分钟内打开 FasterNGIO 的窗口——请查看 Mod Organizer 是否显示了对话框，然后重试",
+  "Mod Organizer did not start FasterNGIO's window within {0} minutes - look at Mod Organizer for a box it shows, then try again": "Mod Organizer 未在 {0} 分钟内打开 FasterNGIO 的窗口——请查看 Mod Organizer 是否显示了对话框，然后重试",
   "Mod Organizer has no executable called \"{0}\" (Executables list)": "Mod Organizer 中没有名为“{0}”的可执行程序（Executables 列表）",
   "Mod Organizer has no profile \"{0}\"": "Mod Organizer 中没有配置文件“{0}”",
   "Mod Organizer has not been opened with this instance since its update to 2.5 or newer and asks about the categories when it is - open it once, answer that, close it": "Mod Organizer 更新到 2.5 或更高版本后尚未用此实例打开过，打开时会询问类别问题——请打开一次，回答后关闭",

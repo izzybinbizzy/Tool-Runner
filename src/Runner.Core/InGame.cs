@@ -53,13 +53,8 @@ public static partial class InGame
 	// the PID of a Skyrim that did not run when this was asked (the one a launch is about to start)
 	public static Func<int> FreshGamePid()
 	{
-		var old = Procs.Pids(GameImage).ToHashSet();
-		return () => {
-			var ps = Procs.ByImage(GameImage);
-			var id = ps.Select(p => p.Id).FirstOrDefault(i => !old.Contains(i));
-			ps.ForEach(p => p.Dispose());
-			return id;
-		};
+		var old = new RanBefore(GameImage);
+		return () => Mo2Control.FreshPid(GameImage, old);
 	}
 
 	// the SKSE log folder: a setup may name it (a log redirector), else My Games\<game>\SKSE

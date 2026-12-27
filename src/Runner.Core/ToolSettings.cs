@@ -792,11 +792,15 @@ public static partial class ToolSettings
 		if (Steps.GrassStep.WrapperRefuses(a_w.Exe, null) is { } refused) {
 			throw new StepFailedException(refused);
 		}
+		static string In(string a_path) => Files.ForCommandFile(a_path).Replace("%", "%%", StringComparison.Ordinal);
 		var cmd = Path.Combine(Steps.GrassStep.WrapperFolder(), "window.cmd");
-		Files.WriteAtomic(cmd, $"@chcp 65001 >nul\r\n@start \"FasterNGIO\" \"{Files.ForCommandFile(a_w.Exe).Replace("%", "%%", StringComparison.Ordinal)}\" --gui\r\n@ping -n 6 127.0.0.1 >nul\r\n", new System.Text.UTF8Encoding(false));
+		var over = Path.Combine(Steps.GrassStep.WrapperFolder(), "window over.txt");
+		Files.TryDelete(over);
+		Files.WriteAtomic(cmd, $"@chcp 65001 >nul\r\n@start \"FasterNGIO\" \"{In(a_w.Exe)}\" --gui\r\n@ping -n 6 127.0.0.1 >nul\r\n@echo over> \"{In(over)}\"\r\n", new System.Text.UTF8Encoding(false));
 		var start = Quiet.For(cmd, a_control.Mo2);
-		return a_control.RunInside(start.Program, start.Args, a_w.Image, a_ct)
-			?? throw new StepFailedException("Mod Organizer did not start FasterNGIO's window within a minute - look at Mod Organizer for a box it shows, then try again");
+		return a_control.RunInside(start.Program, start.Args, a_w.Image, a_ct, () => File.Exists(over))
+			?? throw (File.Exists(over) ? Mo2Control.EndedAtOnce("FasterNGIO") : new StepFailedException(
+				$"Mod Organizer did not start FasterNGIO's window within {Mo2Control.ToolStart.TotalMinutes:0} minutes - look at Mod Organizer for a box it shows, then try again"));
 	}
 
 	// The tool's own window, opened through Mod Organizer for the player; once it is closed, every settings file it wrote is kept.

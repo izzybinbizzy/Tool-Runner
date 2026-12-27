@@ -507,7 +507,7 @@
   "Mod Organizer did not close within {0} - {1} still runs under it; let it finish or close it, then start again": "Mod Organizer no se cerró en {0} - {1} sigue en marcha bajo él; deja que termine o ciérralo, y empieza de nuevo",
   "Mod Organizer did not close within {0} - {1}; close it by hand, then start again": "Mod Organizer no se cerró en {0} - {1}; ciérralo a mano y empieza de nuevo",
   "Mod Organizer did not start FasterNGIO (its wrapper never ran) - look at Mod Organizer for a box it shows, then run again": "Mod Organizer no inició FasterNGIO (su iniciador no se ejecutó) - mira si Mod Organizer muestra un aviso y ejecuta de nuevo",
-  "Mod Organizer did not start FasterNGIO's window within a minute - look at Mod Organizer for a box it shows, then try again": "Mod Organizer no abrió la ventana de FasterNGIO en un minuto - mira si Mod Organizer muestra un aviso e inténtalo de nuevo",
+  "Mod Organizer did not start FasterNGIO's window within {0} minutes - look at Mod Organizer for a box it shows, then try again": "Mod Organizer no abrió la ventana de FasterNGIO en {0} minutos - mira si Mod Organizer muestra un aviso e inténtalo de nuevo",
   "Mod Organizer has no executable called \"{0}\" (Executables list)": "Mod Organizer no tiene ningún ejecutable llamado «{0}» (lista Executables)",
   "Mod Organizer has no profile \"{0}\"": "Mod Organizer no tiene ningún perfil «{0}»",
   "Mod Organizer has not been opened with this instance since its update to 2.5 or newer and asks about the categories when it is - open it once, answer that, close it": "Mod Organizer no se ha abierto con esta instancia desde su actualización a la 2.5 o posterior y preguntará por las categorías al abrirse - ábrelo una vez, responde y ciérralo",

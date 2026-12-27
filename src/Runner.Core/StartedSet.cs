@@ -3,6 +3,21 @@ using System.Collections;
 
 namespace ToolRunner;
 
+// The programs of a name that ran at one moment, and those put to them since. Each is known by its number and by when it began: Windows
+// gives the number of a program that has ended to one it starts later
+public sealed class RanBefore(string a_image, Func<int, DateTime?>? a_startOf = null)
+{
+	readonly Func<int, DateTime?> _startOf = a_startOf ?? Procs.StartTime;
+	readonly Dictionary<int, DateTime?> _began = Procs.Pids(a_image).ToDictionary(p => p, a_startOf ?? Procs.StartTime);
+
+	public IReadOnlyCollection<int> Numbers => _began.Keys;
+
+	public void Add(int a_pid) => _began[a_pid] = _startOf(a_pid);
+
+	// (one that has ended since is nothing new either)
+	public bool Has(int a_pid) => _began.TryGetValue(a_pid, out var at) && (_startOf(a_pid) is not { } now || now == at);
+}
+
 // The processes a run started, each with the time it started. Thread-safe: Stop reads it on the command watcher's thread while
 // a step adds to it (a HashSet copied mid-add throws); enumerating gives a copy. A PID Windows gave to
 // another process since is told apart by its start time (SameProcess), so Stop never ends a stranger that got a reused PID.

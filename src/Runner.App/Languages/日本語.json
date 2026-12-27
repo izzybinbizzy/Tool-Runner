@@ -507,7 +507,7 @@
   "Mod Organizer did not close within {0} - {1} still runs under it; let it finish or close it, then start again": "Mod Organizer が {0} 以内に閉じませんでした - その下で {1} がまだ動いています。終わるのを待つか閉じてから、もう一度開始してください",
   "Mod Organizer did not close within {0} - {1}; close it by hand, then start again": "Mod Organizer が {0} 以内に閉じませんでした - {1}。手で閉じてから、もう一度開始してください",
   "Mod Organizer did not start FasterNGIO (its wrapper never ran) - look at Mod Organizer for a box it shows, then run again": "Mod Organizer が FasterNGIO を起動しませんでした (起動用ファイルが実行されていません) - Mod Organizer にボックスが出ていないか確認し、もう一度実行してください",
-  "Mod Organizer did not start FasterNGIO's window within a minute - look at Mod Organizer for a box it shows, then try again": "Mod Organizer が 1 分以内に FasterNGIO のウィンドウを開きませんでした - Mod Organizer にボックスが出ていないか確認し、もう一度試してください",
+  "Mod Organizer did not start FasterNGIO's window within {0} minutes - look at Mod Organizer for a box it shows, then try again": "Mod Organizer が {0} 分以内に FasterNGIO のウィンドウを開きませんでした - Mod Organizer にボックスが出ていないか確認し、もう一度試してください",
   "Mod Organizer has no executable called \"{0}\" (Executables list)": "Mod Organizer に「{0}」という実行ファイルはありません (Executables の一覧)",
   "Mod Organizer has no profile \"{0}\"": "Mod Organizer にプロファイル「{0}」はありません",
   "Mod Organizer has not been opened with this instance since its update to 2.5 or newer and asks about the categories when it is - open it once, answer that, close it": "Mod Organizer は 2.5 以降への更新後、このインスタンスでまだ開かれておらず、開くとカテゴリについて尋ねます - 一度開いて答え、閉じてください",
