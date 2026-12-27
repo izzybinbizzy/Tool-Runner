@@ -15,17 +15,13 @@ on:
         type: boolean
         default: false
       only:
-        description: One part of the live checks alone, for work on it (tools, synthesis, rootbuilder, easylod, acmos, night, installed, thousands, commands, window, linux, video, video-setup, video-run or video-extras)
+        description: One part of the live checks alone, for work on it (tools, synthesis, rootbuilder, easylod, acmos, night, installed, thousands, commands, window, linux, pictures, video, video-setup, video-run or video-extras)
         type: string
         default: ""
       tests:
         description: With "linux" above - only the tests with these names (commas between them), five times over
         type: string
         default: ""
-      pictures:
-        description: Print pictures of the window into the log, as text (base64), to look at it on both looks of Windows
-        type: boolean
-        default: false
 
 concurrency:
   # (one part asked for alone does not end a full round, nor the other way round)
@@ -195,7 +191,7 @@ jobs:
   # own, and an instance of an installed Mod Organizer, with a made-up game and mods (Runner.Tests/Live.cs); "window" is the program's own window
   # walked through (Runner.Tests/Walk.cs)
   live:
-    if: ${{ inputs.live || (inputs.only && inputs.only != 'linux' && !startsWith(inputs.only, 'video')) }}
+    if: ${{ inputs.live || (inputs.only && inputs.only != 'linux' && inputs.only != 'pictures' && !startsWith(inputs.only, 'video')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -307,15 +303,16 @@ jobs:
           }
           exit $LASTEXITCODE
 
-  # On request: the window as each Windows draws it, printed as text (one picture is the lines "PIC <name> <base64>" put together)
+  # On request ("pictures"): the window in every look its settings offer, as each Windows draws it, to be looked at
   pictures:
-    if: ${{ inputs.pictures }}
+    if: ${{ inputs.only == 'pictures' }}
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
+        looks: [states, themes, languages, fonts]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -324,37 +321,47 @@ jobs:
       - name: Build
         run: dotnet publish src/Runner.App -c Release -nologo -o publish
       - name: Draw
-        shell: powershell
+        shell: pwsh
         run: |
-          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-          $to = Join-Path (Split-Path $env:GITHUB_WORKSPACE) pictures
-          $exe = Join-Path $env:GITHUB_WORKSPACE 'publish\Tool Runner.exe'
-          dotnet run --project src/Runner.Tests -c Release -- -setup (Join-Path $env:GITHUB_WORKSPACE 'publish\Tool Runner Data')
-          $drawn = Start-Process $exe -ArgumentList '--snapshot', "`"$to`"" -Wait -PassThru
-          "drawing ended with $($drawn.ExitCode)"
-          Get-ChildItem $to -Filter *.txt | ForEach-Object { $_.Name; Get-Content $_.FullName }
-          # and the real thing, on the real desktop
-          $window = Start-Process $exe -PassThru
-          Start-Sleep 15
-          $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $screen = New-Object System.Drawing.Bitmap $size.Width, $size.Height
-          [System.Drawing.Graphics]::FromImage($screen).CopyFromScreen(0, 0, 0, 0, $size.Size)
-          $screen.Save((Join-Path $to '0 desktop.png'))
-          Stop-Process $window
-          $jpeg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
-          $how = New-Object System.Drawing.Imaging.EncoderParameters 1
-          $how.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 72L
-          foreach ($file in Get-ChildItem $to -Filter *.png | Where-Object Name -match '^(0|1|2|3 settings|3d|4 |5 |5b|6b|7 |9 |9b|9f)') {
-            $picture = [System.Drawing.Image]::FromFile($file.FullName)
-            $scale = [Math]::Min(1, 1100 / $picture.Width)
-            $small = New-Object System.Drawing.Bitmap $picture, ([int]($picture.Width * $scale)), ([int]($picture.Height * $scale))
-            $bytes = New-Object System.IO.MemoryStream
-            $small.Save($bytes, $jpeg, $how)
-            $text = [Convert]::ToBase64String($bytes.ToArray())
-            for ($at = 0; $at -lt $text.Length; $at += 8000) {
-              "PIC $($file.BaseName -replace ' ', '_') " + $text.Substring($at, [Math]::Min(8000, $text.Length - $at))
+          $exe = "$env:GITHUB_WORKSPACE\publish\Tool Runner.exe"
+          $to = "$env:RUNNER_TEMP\pictures"
+          dotnet run --project src/Runner.Tests -c Release -- -setup "$env:GITHUB_WORKSPACE\publish\Tool Runner Data"
+          function Shipped($folder, $kind) { (Get-ChildItem "src/Runner.App/$folder/*.$kind").BaseName }
+          $looks = switch ('${{ matrix.looks }}') {
+            'themes' { @('High contrast', 'Color-blind safe') + (Shipped Themes json) | ForEach-Object { , @("theme $_", '--theme', $_) } }
+            'languages' { Shipped Languages json | ForEach-Object { , @("language $_", '--language', $_) } }
+            'fonts' {
+              Shipped Fonts ttf | ForEach-Object { , @("font $_", '--font', $_) }
+              , @('text 150', '--text', '1.5')
+            }
+            'states' {
+              , @('states usual', '--states')
+              , @('states dark', '--theme', 'Midnight', '--states')
+              , @('states high contrast', '--theme', 'High contrast', '--states')
+              , @('states Deutsch', '--language', 'Deutsch', '--states')
+              , @('states 日本語', '--language', '日本語', '--states')
+              , @('states text bigger', '--text', '1.5', '--states')
             }
           }
+          $wrong = 0
+          foreach ($look in $looks) {
+            $name, $how = $look
+            $drawn = Start-Process $exe -ArgumentList (@('--snapshot', "$to\$name") + $how | ForEach-Object { "`"$_`"" }) -Wait -PassThru
+            "$name - $((Get-ChildItem "$to\$name\*.png").Count) pictures, ended with $($drawn.ExitCode)"
+            if ($drawn.ExitCode) {
+              $wrong++
+              Get-ChildItem "$to\$name\*.txt" | ForEach-Object { $_.Name; Get-Content $_.FullName }
+            } else {
+              Get-Date > "$to\$name\drawn whole.txt"
+            }
+          }
+          exit $wrong
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: pictures ${{ matrix.looks }} ${{ matrix.os }}
+          path: ${{ runner.temp }}/pictures
+          retention-days: 3
 
   # On request: the pictures the guide's video is cut from, taken on a real Windows desktop (src/Video)
   video:
