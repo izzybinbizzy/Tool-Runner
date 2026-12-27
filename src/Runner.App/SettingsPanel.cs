@@ -40,7 +40,6 @@ public static class SettingsPanel
 		["preset"] = "DynDOLOD preset file",
 		["no_terrain_underside"] = "Never make a terrain underside",
 		["reads"] = "The terrain LOD folder it paints",
-		["tool_writes"] = "The mod the tool writes into",
 		["min_files"] = "Fewest files that counts as a result",
 		["hidden"] = "Hidden (the tool runs where it never shows on the screen)",
 		["caches"] = "Shader caches (each: its shader mod, its cache mod)",
@@ -1938,7 +1937,7 @@ public static class SettingsPanel
 	}
 
 	// which settings hold a folder, a file or a program (null: none of them; a step's "executable" is the NAME of its entry in
-	// Mod Organizer's Executables list and "tool_writes" a mod's name, no paths). a_step: the step the setting is one of
+	// Mod Organizer's Executables list, no path). a_step: the step the setting is one of
 	static PathPick? PathKind(string a_key, string? a_step = null) => a_key switch {
 		"exe" or "exe_path" => PathPick.Program,
 		_ when a_key.EndsWith("_exe", StringComparison.Ordinal) => PathPick.Program,

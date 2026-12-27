@@ -358,23 +358,6 @@ public static class StepKit
 		a_ctx.Journal.Save();
 	}
 
-	// a folder a tool made for its run and the step has emptied: taken away, so no empty mod is left in Mod Organizer's list. One
-	// that holds anything (a file the move left, the player's own) stays, as every mod folder does
-	public static bool RemoveIfEmpty(RunContext a_ctx, string a_dir)
-	{
-		try {
-			if (!Directory.Exists(a_dir) || Directory.EnumerateFileSystemEntries(a_dir).Any()) {
-				return false;
-			}
-			Directory.Delete(a_dir, false);
-			a_ctx.Log.Detail($"the folder the tool made for this run is empty and gone again: {Path.GetFileName(a_dir)}");
-			return true;
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			a_ctx.Log.Warn($"the empty folder the tool made for this run stays ({e.Message}): {a_dir}");
-			return false;
-		}
-	}
-
 	// an output mod made mid-run (the shader caches' mods): its line is recorded at once, so a Restore after a crash keeps it
 	public static void EnsureOutput(RunContext a_ctx, string a_mod)
 	{
@@ -399,8 +382,23 @@ public static class StepKit
 				yield return new Issue(a_step, true, $"{a_label} {a_dir} is in (or holds) {what} - use a separate empty folder");
 			}
 		}
-		if (KeptFolder(a_dir) is { } kept) {
+		if ((KeptFolder(a_dir) ?? (ProgramIn(a_c.Mo2, a_dir) is { } program ? $"the folder the program {program} is in" : null)) is { } kept) {
 			yield return new Issue(a_step, true, $"{a_label} {a_dir} is (or holds) {kept} - a run empties this folder into its backup: use a separate empty folder");
+		}
+	}
+
+	// A program that lies in there - one of Mod Organizer's list, or any near the top. The folder a tool is in, picked for what it
+	// makes, would go into the backup with the tool itself
+	static string? ProgramIn(Mo2Instance a_mo2, string a_dir)
+	{
+		if (a_mo2.Executables.Select(e => e.Binary).FirstOrDefault(b => Path.IsPathFullyQualified(b) && Files.IsUnder(b, a_dir)) is { } listed) {
+			return Path.GetFileName(listed);
+		}
+		try {
+			return Directory.Exists(a_dir)
+				? Directory.EnumerateFiles(a_dir, "*.exe", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2, IgnoreInaccessible = true }).Select(Path.GetFileName).FirstOrDefault() : null;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return null;
 		}
 	}
 
@@ -411,11 +409,11 @@ public static class StepKit
 	{
 		var full = Path.GetFullPath(a_dir);
 		if (Path.GetPathRoot(full) is { Length: > 0 } root && Files.SamePath(root, full)) {
-			return "a whole drive";
+			return "a drive as a whole";
 		}
 		var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 		(string Dir, string What)[] kept = [
-			(home, "the user folder"), (Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "the desktop"),
+			(home, "the user folder"), (Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "the Desktop folder"),
 			(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "the Documents folder"), (home == "" ? "" : Path.Combine(home, "Downloads"), "the Downloads folder"),
 			(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "the Pictures folder"), (Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), "the Music folder"),
 			(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "the Videos folder"), (Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Windows' folder"),

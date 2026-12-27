@@ -208,7 +208,7 @@ public static class OldOutput
 			_todo = a_todo;
 			_places = Places(a_setup, a_todo);
 			_kept = a_setup.KeptSteps;
-			_replaced = a_todo.SelectMany(s => new StepSettings(s.Settings).List("replaces")).ToHashSet(StringComparer.OrdinalIgnoreCase);
+			_replaced = a_todo.SelectMany(s => new StepSettings(s.Settings).Replaces).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		}
 
 		List<string> InMod(string a_mod) => _inMod.TryGetValue(a_mod, out var l) ? l : _inMod[a_mod] = Plugins.InMod(_mo2.ModDir(a_mod));

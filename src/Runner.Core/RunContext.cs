@@ -134,11 +134,6 @@ public sealed class RunContext
 
 	public void SetAfter(params string[] a_mods) => PendingEnable.AddRange(a_mods);
 
-	// The mods the step's output takes the place of for good. They go on record as kept off only with that output, once the step is
-	// done: on record before it, a fault after the tool's work (its settings file held, the tool that would not close) would take
-	// the new output out again and leave the old rival off too
-	public List<string> PendingRetire { get; } = [];
-
 	// The step's output mod that the step in hand finished WITHOUT building into it (a tool's output left in its own folder, a
 	// shader cache that was current): never on record as this run's, and left as the profile had it - recorded as built, the
 	// put-back would switch it on and an undo take the player's older output for the run's
@@ -257,6 +252,9 @@ public sealed class StepSettings(JsonObject a_o)
 	public bool Bool(string a_key, bool a_default) => Setup.Bool(Raw, a_key) ?? a_default;
 	public List<string> List(string a_key) => Setup.List(Raw, a_key);
 	public string? OutputMod => Str("output_mod") ?? Str("then_move_to_mod");
+	// The mods its new output takes the place of: off before the first tool, and kept off once that output stands. Its own output
+	// mod, named among them, is none of them (it would be kept off as well)
+	public List<string> Replaces => [.. List("replaces").Where(m => !m.Equals(OutputMod, StringComparison.OrdinalIgnoreCase))];
 	// (a setup written by hand may say 0 or less)
 	public TimeSpan Deadline(int a_defaultMin) => TimeSpan.FromMinutes(Math.Max(1, Int("deadline_min", a_defaultMin)));
 }

@@ -55,7 +55,7 @@ public static class LastRuns
 			if (s.OutputMod is { } om) {
 				own.Add(om);
 			}
-			own.UnionWith(s.List("replaces"));
+			own.UnionWith(s.Replaces);
 		}
 		if (a_setup.StepSettings("shaders") is { } sh) {
 			foreach (var c in ShaderStep.Caches(new StepSettings(sh))) {

@@ -2335,20 +2335,98 @@ public static partial class Program
 		Equal("From bytes", s.Name, "a setup read from its bytes (a BOM in front)");
 	}
 
-	// a tool's own folder made for its run goes again once the step emptied it; one that holds anything stays
-	static void T_AToolsEmptyFolderGoesAgain()
+	// the folder an older setup has Landscape Fixer fill first is another profile's output as often as not: it is an old output, off
+	// for this profile, and never emptied
+	static void T_AnOlderSetupsLandscapeFolderIsAnOldOutput()
 	{
 		using var f = new FakeMo2();
-		f.WriteSetup(("landscapefixer", []));
-		var ctx = StepContext(f, "landscapefixer");
-		using var log = ctx.Log;
-		var made = Path.Combine(f.Mods, "LandscapeFixer Output");
-		Directory.CreateDirectory(made);
-		Check(StepKit.RemoveIfEmpty(ctx, made) && !Directory.Exists(made), "an empty one is gone");
-		Directory.CreateDirectory(made);
-		File.WriteAllText(Path.Combine(made, "left.txt"), "x");
-		Check(!StepKit.RemoveIfEmpty(ctx, made) && File.Exists(Path.Combine(made, "left.txt")), "one that holds a file stays");
-		Check(!StepKit.RemoveIfEmpty(ctx, Path.Combine(f.Mods, "never made")), "one that is not there is nothing to do");
+		string Reads(string a_output, params string[] a_replaces)
+		{
+			f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = a_output, ["tool_writes"] = "LandscapeFixer Output", ["replaces"] = new JsonArray([.. a_replaces.Select(r => (JsonNode?)r)]) }), ("synthesis", []));
+			var set = Setup.Load(f.SetupFile).StepSettings("landscapefixer")!;
+			Check(!set.ContainsKey("tool_writes"), "the old setting is gone");
+			return string.Join("|", new StepSettings(set).Replaces);
+		}
+		Equal("LandscapeFixer Output", Reads("LandscapeFixer Output - Test"), "an old output");
+		Equal("Snow|LandscapeFixer Output", Reads("LandscapeFixer Output - Test", "Snow"), "behind those it named");
+		Equal("landscapefixer output", Reads("LandscapeFixer Output - Test", "landscapefixer output"), "once");
+		Equal("", Reads("landscapefixer Output"), "never where it is the output mod itself");
+		// a new setup names it as well, but where the output has that very name
+		Directory.CreateDirectory(Path.Combine(f.Root, "Tools"));
+		var exe = Path.Combine(f.Root, "Tools", "LandscapeFixer.exe");
+		File.WriteAllText(exe, "");
+		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
+		File.WriteAllText(ini, File.ReadAllText(ini).Replace("size=1\r\n", $"size=2\r\n2\\title=Landscape Fixer\r\n2\\binary={exe.Replace('\\', '/')}\r\n", StringComparison.Ordinal));
+		string New(string a_pattern) => string.Join("|", new StepSettings(SetupMaker.Make(f.Exe, f.Instance, "Test", "New", f.Data, a_pattern).StepSettings("landscapefixer")!).Raw.Select(s => s.Key == "replaces" ? "replaces " + s.Value![0] : s.Key));
+		Equal("executable|image|output_mod|deadline_min|replaces LandscapeFixer Output", New("{output} - {profile}"), "a new setup");
+		Equal("executable|image|output_mod|deadline_min", New("{output}"), "one whose outputs have the plain names");
+	}
+
+	// the watch puts a program on record from a thread of its own, whatever the run is doing to the record at that moment
+	static void T_AProgramGoesOnRecordWhileTheRunChangesIt()
+	{
+		using var f = new FakeMo2();
+		var j = new Journal { Folder = Path.Combine(f.Data, "Runs", "busy"), Notes = [.. Enumerable.Range(0, 20000).Select(i => "note " + i)] };
+		Directory.CreateDirectory(j.Folder);
+		using var over = new CancellationTokenSource();
+		var run = Task.Run(() => {
+			while (!over.IsCancellationRequested) {
+				j.Notes.Add("one more");
+				j.Notes.RemoveAt(j.Notes.Count - 1);
+			}
+		});
+		for (var pid = 1; pid <= 40; ++pid) {
+			j.AddProgram(pid, DateTime.UtcNow, "tool.exe");
+		}
+		over.Cancel();
+		run.Wait();
+		j.Save();
+		Equal(40, Journal.Load(j.Folder).Programs.Count, "each one is on record");
+	}
+
+	// what is moved into the place it is in stays there: each folder would be emptied into itself and deleted
+	static void T_AFolderMovedIntoItselfStays()
+	{
+		using var f = new FakeMo2();
+		var mod = Path.Combine(f.Mods, "Output A");
+		Directory.CreateDirectory(Path.Combine(mod, "meshes", "landscape"));
+		File.WriteAllText(Path.Combine(mod, "meshes", "landscape", "rock.nif"), "x");
+		Files.MoveContents(mod, mod.ToUpperInvariant() + "\\");
+		Check(File.Exists(Path.Combine(mod, "meshes", "landscape", "rock.nif")) && File.Exists(Path.Combine(mod, "OutA.esp")), "all of it");
+	}
+
+	// Picked for what a tool makes, the folder or the mod the tool is in would go into the backup with the tool. And the program file set for
+	// Synthesis is looked for like any other
+	static void T_AToolIsNeverMovedAwayForItsOutput()
+	{
+		using var f = new FakeMo2();
+		var tools = Path.Combine(f.Root, "Tools");
+		var ini = Path.Combine(f.Instance, "ModOrganizer.ini");
+		var list = "size=3\r\n";
+		foreach (var (i, title, exe) in new[] { (2, "xLODGen", Path.Combine(tools, "xLODGen", "xLODGenx64.exe")), (3, "PGPatcher", Path.Combine(f.Mods, "PGPatcher Tool", "PGPatcher", "PGPatcher.exe")) }) {
+			Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
+			File.WriteAllText(exe, "");
+			list += $"{i}\\title={title}\r\n{i}\\binary={exe.Replace('\\', '/')}\r\n";
+		}
+		File.WriteAllText(ini, File.ReadAllText(ini).Replace("size=1\r\n", list, StringComparison.Ordinal));
+		string Said(string a_step, JsonObject a_settings, string a_word)
+		{
+			f.WriteSetup((a_step, a_settings));
+			return Preflight.Whole(Setup.Load(f.SetupFile)).FirstOrDefault(i => i.Blocking && i.Text.Contains(a_word, StringComparison.Ordinal)) is { } i ? RunnerErrors.Find(i.Text)?.Code ?? "no code" : "";
+		}
+		string Folder(string a_dir) => Said("xlodgen", new JsonObject { ["executable"] = "xLODGen", ["output_dir"] = a_dir, ["output_mod"] = "Terrain" }, ".exe is in - ");
+		Equal("TR-302", Folder(Path.Combine(tools, "xLODGen")), "the tool's folder");
+		Equal("TR-302", Folder(tools), "one that holds it");
+		Equal("", Folder(Path.Combine(tools, "xLODGen", "Output")), "a folder in the tool's is fine");
+		var other = Path.Combine(f.Root, "Other");
+		Directory.CreateDirectory(Path.Combine(other, "Some Tool"));
+		Equal("", Folder(other), "a folder with no program");
+		File.WriteAllText(Path.Combine(other, "Some Tool", "some.exe"), "");
+		Equal("TR-302", Folder(other), "a program Mod Organizer does not list");
+		string Into(string a_step, string a_exe, string a_mod, bool a_moved = true) => Said(a_step, new JsonObject { ["executable"] = a_exe, ["output_dir"] = other, ["output_mod"] = a_mod, ["into_mod"] = a_moved }, "is the mod its program is in");
+		Equal("TR-340", Into("pgpatcher", "PGPatcher", "PGPatcher Tool"), "the mod a tool is in");
+		Equal("", Into("pgpatcher", "PGPatcher", "PG Patch") + Into("xlodgen", "PGPatcher", "PGPatcher Tool", false), "another one, and one nothing is moved into");
+		Equal("TR-304", Said("synthesis", new JsonObject { ["executable"] = "xLODGen", ["exe_path"] = @"X:\gone\Synthesis.exe", ["output_mod"] = "Synthesis" }, "Synthesis's program is not found"), "Synthesis's program file");
 	}
 
 	// A run ended from outside leaves what it started going; its record names each one (number and start time), and the put-back
@@ -5599,6 +5677,12 @@ public static partial class Program
 		using var lateLog = late.Log;
 		Throws<StepFailedException>(() => ToolSettings.Apply(late, "landscapefixer"), "the step refuses it too");
 		Equal("theirs, changed since", File.ReadAllText(elsewhere), "and the file elsewhere is as it was");
+		// a kept file cleared away is said before a run too, not at its step
+		var set = ToolSettings.Keep(setup, "landscapefixer", "SomeTool", [settings]);
+		File.Delete(Path.Combine(ToolSettings.Folder(setup, "landscapefixer"), set.Files[0].Stored));
+		found = Preflight.Run(setup, Mo2Instance.Load(f.Exe, f.Instance), ["landscapefixer"]);
+		Check(found.Any(i => i.Blocking && i.Text.Contains("no longer whole", StringComparison.Ordinal) && RunnerErrors.Find(i.Text)?.Code == "TR-413"), "a set with a file gone: " + string.Join(" | ", found.Select(i => i.Text)));
+		Throws<StepFailedException>(() => ToolSettings.Apply(late, "landscapefixer"), "and the step refuses it");
 	}
 
 	// With a game or another Mod Organizer open, what holds Mod Organizer is asked about before anything waits, the wait says
@@ -7161,6 +7245,23 @@ public static partial class Program
 			ToolRunner.App.WindowWords.Use(new Dictionary<string, string>());
 		}
 		Equal(game, ToolRunner.App.WindowWords.Reason(game), "and English again");
+		// a folder a run may not empty is said in the language, however short its words are: every one that KeptFolder knows
+		var kept = System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(SourceDir(), "Steps", "StepBase.cs")), @"SpecialFolder\.\w+\)(?:, ""Downloads"")?\)?, ""([^""]+)""\)")
+			.Select(m => m.Groups[1].Value).Append(StepKit.KeptFolder(Path.GetPathRoot(Environment.SystemDirectory)!)!).Distinct().ToList();
+		Check(kept.Count > 8, "found in the source: " + string.Join(", ", kept));
+		foreach (var language in new[] { "Deutsch", "日本語" }) {
+			try {
+				ToolRunner.App.WindowWords.Use(ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText(language)!, out _)!, language);
+				foreach (var what in kept.Append("the folder the program xLODGen.exe is in")) {
+					var said = ToolRunner.App.WindowWords.Reason($@"its output folder X:\LOD is (or holds) {what} - a run empties this folder into its backup: use a separate empty folder");
+					Check(!said.Contains(what, StringComparison.Ordinal) && !said.Contains("folder", StringComparison.Ordinal), said);
+				}
+				var place = ToolRunner.App.WindowWords.Reason(SystemChecks.TroubleFolders(new([("the game's folder", @"C:\Program Files\Skyrim")], "", [@"C:\Program Files"], [], false, _ => false)).Single().Text);
+				Check(!place.Contains("game", StringComparison.Ordinal), place);
+			} finally {
+				ToolRunner.App.WindowWords.Use(new Dictionary<string, string>());
+			}
+		}
 	}
 
 	// how a run, a put-back or an undo ended is kept in English with the run and shown in the window's language (History, the line at
@@ -7781,7 +7882,7 @@ public static partial class Program
 			// a folder a run empties into its backup is never a whole drive, nor a folder the player or Windows keeps other things in
 			var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 			if (home != "") {
-				Equal<string?>("a whole drive", StepKit.KeptFolder(Path.GetPathRoot(home)!), "a drive's own root");
+				Equal<string?>("a drive as a whole", StepKit.KeptFolder(Path.GetPathRoot(home)!), "a drive's own root");
 				Equal<string?>("the user folder", StepKit.KeptFolder(home + "\\"), "the player's own folder");
 				Check(StepKit.KeptFolder(Path.GetDirectoryName(home)!) != null, "a folder that holds it");
 				Equal<string?>("the Downloads folder", StepKit.KeptFolder(Path.Combine(home, "downloads")), "their downloads, however it is spelled");
@@ -8505,7 +8606,7 @@ public static partial class Program
 		Check(Told().StartsWith("generate|--mo2|" + f.Instance, StringComparison.OrdinalIgnoreCase) && Told().Contains("|--profile|Test|--dyndolod|" + Path.Combine(f.Root, "DynDOLOD") + "|--preset|high|", StringComparison.Ordinal),
 			"AnvilLOD is told the instance, the profile, the rules and its own usual preset: " + Told());
 		Check(!Told().Contains("--skse-dll", StringComparison.Ordinal), "which of its SKSE plugins goes in is AnvilLOD's to read off the game");
-		Check(anvil.PendingEnable.Contains("LOD Output") && anvil.PendingRetire.Contains("Replaced"), "its output goes on, the one it replaces stays off");
+		Check(anvil.PendingEnable.Contains("LOD Output"), "its output goes on");
 		Ran(new AnvilLodStep(), Settings(("skse_dll", "17"), ("preset", "low"), ("extra_args", new JsonArray("--candles"))));
 		Check(Told().Contains("|--preset|low|", StringComparison.Ordinal) && Told().Contains("|--skse-dll|17|--candles", StringComparison.Ordinal), "what the player set goes along, the extra arguments last: " + Told());
 		Check(Thrown<StepFailedException>(() => Ran(new AnvilLodStep(), Settings(("min_files", 50))), "too few files").Message.Contains("came out with", StringComparison.Ordinal), "fewer files than the step wants is a failure");
@@ -10873,19 +10974,54 @@ public static partial class Program
 		}
 	}
 
+	// what a setup names as replaced by a step stays off, whichever step it is: the setup's to say, no step's to remember
 	static void T_RetiredModsStayOffAfterTheRun()
 	{
+		foreach (var step in new[] { "synthesis", "landscapefixer", "pgpatcher", "xlodgen", "acmos", "grass", "treelodgen", "texgen", "dyndolod", "anvillod", "easylod", "pandora", "nemesis" }) {
+			using var f = new FakeMo2();
+			StepRegistry.Replace(new FakeStep(step, (ctx, s) => WriteOutput(ctx, step, "Output A", "OutA.esp")));
+			// (its own output named among them stays on)
+			f.WriteSetup((step, new JsonObject { ["output_mod"] = "Output A", ["replaces"] = new JsonArray("Replaced", "output a") }));
+			var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+			Equal(RunState.Finished, r.State, step + ": " + r.Verdict);
+			var p = ProfileOf(f);
+			Check(!p.IsOn("Replaced") && p.IsOn("Output A"), step + ": the replaced mod stays off, the output is on");
+			Check(!f.Text("plugins.txt").Contains("*Old.esp", StringComparison.Ordinal), step + ": its plugin unticked");
+		}
+	}
+
+	// an old output and the one that replaces it hold plugins of the same names: the new one's stays ticked, run after run
+	static void T_ARepeatedRunKeepsAPluginAReplacedModHoldsToo()
+	{
 		using var f = new FakeMo2();
-		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
-			WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp");
-			ctx.Journal.Retire.Add("Replaced");
-		}));
-		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A", ["replaces"] = new JsonArray("Replaced") }));
+		f.Mod("Older Output", ("OutA.esp", false, []));
+		var list = Path.Combine(f.ProfileDir, "modlist.txt");
+		File.WriteAllText(list, File.ReadAllText(list).Replace("+Output A", "+Output A\r\n+Older Output", StringComparison.Ordinal));
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp")));
+		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A", ["replaces"] = new JsonArray("Older Output") }));
+		foreach (var time in new[] { "first", "second" }) {
+			var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+			Equal(RunState.Finished, r.State, time + ": " + r.Verdict);
+			Check(ProfileOf(f).IsOn("Output A") && !ProfileOf(f).IsOn("Older Output"), time + " run: the mods");
+			Check(f.Text("plugins.txt").Contains("*OutA.esp", StringComparison.Ordinal), time + " run: the plugin is ticked");
+		}
+	}
+
+	// ... but where the step built nothing, or a later step has built that very mod
+	static void T_AModIsReplacedOnlyByWhatWasBuilt()
+	{
+		using var f = new FakeMo2();
+		StepRegistry.Replace(new FakeStep("xlodgen", (ctx, s) => ctx.NotBuiltInto.Add("Output A")));
+		f.WriteSetup(("xlodgen", new JsonObject { ["output_mod"] = "Output A", ["replaces"] = new JsonArray("Replaced") }));
 		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 		Equal(RunState.Finished, r.State, r.Verdict);
-		var p = ProfileOf(f);
-		Check(!p.IsOn("Replaced"), "the replaced mod stays off");
-		Check(!f.Text("plugins.txt").Contains("*Old.esp", StringComparison.Ordinal), "its plugin unticked");
+		Check(ProfileOf(f).IsOn("Replaced"), "a tool that left its output in its folder replaces nothing");
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp")));
+		StepRegistry.Replace(new FakeStep("pgpatcher", (ctx, s) => WriteOutput(ctx, "pgpatcher", "Replaced", "Old.esp")));
+		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A", ["replaces"] = new JsonArray("Replaced") }), ("pgpatcher", new JsonObject { ["output_mod"] = "Replaced" }));
+		r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+		Equal(RunState.Finished, r.State, r.Verdict);
+		Check(ProfileOf(f).IsOn("Replaced") && ProfileOf(f).IsOn("Output A"), "one a later step builds is on");
 	}
 
 	// a mod of the player's needs a plugin of the replaced one: on, the game would not start. It stays off and is named, and the undo brings both back
@@ -10898,10 +11034,7 @@ public static partial class Program
 			var was = File.ReadAllText(path);
 			File.WriteAllText(path, file == "modlist.txt" ? was.Replace("+Needs B", line + "\r\n+Needs B", StringComparison.Ordinal) : was + line + "\r\n");
 		}
-		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
-			WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp");
-			ctx.Journal.Retire.Add("Replaced");
-		}));
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp")));
 		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A", ["replaces"] = new JsonArray("Replaced") }));
 		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 		Equal(RunState.Finished, r.State, r.Verdict);
@@ -18729,7 +18862,7 @@ public static partial class Program
 		var keyAt = new System.Text.RegularExpressions.Regex(@"string Key => ""(\w+)""");
 		// what a new setup writes for the step, or the step cannot run without (the check names it)
 		string[] basics = ["executable", "output_mod", "then_move_to_mod", "output_dir", "launch_executable", "exe", "by", "fasterngio_exe", "reads", "dyndolod", "worldspaces",
-			"interior_cell", "wait_s", "dyndolod_wait_s", "dyndolod_off", "save", "shader_mod", "settings_mod", "tool_writes", "file", "sha", "image", "replaces"];
+			"interior_cell", "wait_s", "dyndolod_wait_s", "dyndolod_off", "save", "shader_mod", "settings_mod", "file", "sha", "image", "replaces"];
 		HashSet<string> KeysIn(string a_text) => [.. reads.Matches(a_text).Select(m => m.Groups[1].Value)];
 		var keysOf = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
 		var baseOf = new Dictionary<string, string>(StringComparer.Ordinal);

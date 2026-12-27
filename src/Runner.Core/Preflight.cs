@@ -159,7 +159,7 @@ public static class Preflight
 			outList.Add(new Issue("", false, $"Mod Organizer keeps {stale.Count} download(s) that already finished as \"unfinished\" (" + string.Join(", ", stale.Take(3)) +
 				") - each is the same as the finished file beside it; remove its row in Mod Organizer's Downloads tab, or MO2 resumes it at every start"));
 		}
-		var pc = SystemChecks.Run(a_mo2, profile, new[] { ("the game", a_mo2.GameDir), ("Mod Organizer's instance", a_mo2.BaseDir), ("Mod Organizer's mods", a_mo2.ModsDir),
+		var pc = SystemChecks.Run(a_mo2, profile, new[] { ("the game's folder", a_mo2.GameDir), ("Mod Organizer's instance", a_mo2.BaseDir), ("Mod Organizer's mods", a_mo2.ModsDir),
 			("Mod Organizer's overwrite", a_mo2.OverwriteDir) }.Concat(a_setup.Folders(a_steps)),
 			[.. a_setup.EnabledSteps.Where(s => a_steps.Contains(s.Key)).Select(s => new StepSettings(s.Settings).OutputMod).OfType<string>()]);
 		if (control.Running && !pc.Any(i => i.Blocking && i.Text.StartsWith(SystemChecks.UnreadableText, StringComparison.Ordinal))) {
@@ -220,7 +220,9 @@ public static class Preflight
 			outList.AddRange(ToolVersions.Check(a_setup, a_mo2, key, s));
 			rivalsOff ??= Duplicates.Off(a_setup, c.States, selected);
 			outList.AddRange(Duplicates.Check(a_setup, a_mo2, c.States, key, rivalsOff));
-			if (Duplicates.NotAnOutput(a_mo2, key, s) is { } another) {
+			if (Duplicates.HoldsTheTool(a_mo2, key, s, yours?.Exe) is { } itself) {
+				outList.Add(itself);
+			} else if (Duplicates.NotAnOutput(a_mo2, key, s) is { } another) {
 				outList.Add(another);
 			}
 			// the settings learned from the tool's own window: a tool updated since may have changed what they mean
@@ -229,6 +231,8 @@ public static class Preflight
 				if (ToolSettings.Outside(l, a_mo2, s, key) is { } outside) {
 					outList.Add(new Issue(key, true, $"its learned settings name a file outside their folder: {outside} is in none of the folders this tool's settings are " +
 						"learned from (has the tool moved?) - set the tool up again"));
+				} else if (ToolSettings.Gone(a_setup, key, l) is { } gone) {
+					outList.Add(new Issue(key, true, ToolSettings.GoneText(gone)));
 				} else if ((yours ?? ToolInfo.Yours(a_mo2, s)).Exe is { } exe && File.GetLastWriteTimeUtc(exe) > l.At) {
 					outList.Add(new Issue(key, false, "the tool was updated after its settings were kept - set the tool up again (Tools, on the left of the window) to check them"));
 				}
@@ -319,6 +323,11 @@ public static class Duplicates
 			? new Issue(a_step, true, $"{name}'s output mod \"{mod}\" is another mod, downloaded from Nexus ({page}), and nothing in it was made by {name} - a run would move all of it into the backup")
 			: new Issue(a_step, false, $"{name}'s output mod \"{mod}\" holds files, and none that {name} makes - a run moves all of it into the backup and puts {name}'s output in its place");
 	}
+
+	// the mod a tool is installed in named as its output mod: emptied into the backup, the program would be gone with the rest
+	public static Issue? HoldsTheTool(Mo2Instance a_mo2, string a_step, StepSettings a_s, string? a_program) =>
+		a_program != null && a_s.OutputMod is { } mod && !(a_step == "xlodgen" && !a_s.Bool(XLodGenStep.IntoModSetting, true)) && Files.IsUnder(a_program, a_mo2.ModDir(mod))
+			? new Issue(a_step, true, $"{StepCatalog.Name(a_step)}'s output mod \"{mod}\" is the mod its program is in - a run would move the program into the backup with all the rest") : null;
 
 	// the mods the run itself switches off are no rivals: every output of the setup, every mod a step replaces, its LOD outputs -
 	// the same for every step, so the pre-check works it out once
