@@ -834,6 +834,9 @@ public static partial class Program
 		}
 		Console.WriteLine($"      {met} of 25 met while they were being started");
 		Check(wrong.Count == 0, "another time at the first look: " + string.Join(" | ", wrong));
+		if (met == 0) {
+			throw new NotNowException("none of 25 programs was met while it was being started");
+		}
 	}
 
 	// A program inside a mod is started by a second copy of Mod Organizer. One that gives up (it reads the program's arguments as

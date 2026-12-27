@@ -417,6 +417,14 @@ other=$(elsewhere "$at")
 [ -z "$other" ] || { tell "Tool Runner is open already, in another prefix: $other. Close it there first (a run goes on after its window is closed)."; exit 1; }
 awake_on
 letters_on
+# How a Proton starts it. "run" sets a Steam of Proton's own beside it, which the game asks for, and hands on nothing it prints: for the window
+# and for what starts the game. Every other command answers here, so it starts without one.
+# ("run", never Steam's own "waitforexitandrun": that one waits until everything in the prefix has closed, an open Mod Organizer too)
+case ${1:-} in
+	"" | --for-profile) verb=run ;;
+	run | retry) verb=run; [ "$kind" = wine ] || say "(what a run says under Proton is in its log, in the folder Tool Runner Data/Runs)" ;;
+	*) verb=runinprefix ;;
+esac
 
 if [ -n "$app" ]; then
 	command -v flatpak >/dev/null 2>&1 || { tell "This prefix belongs to the Flatpak app $app, but there is no flatpak command to start it with."; exit 1; }
@@ -428,7 +436,7 @@ if [ -n "$app" ]; then
 	fi
 	# (no runtime of Steam's around it: the app is one already)
 	exec "${run[@]}" "--env=STEAM_COMPAT_DATA_PATH=$at" "--env=STEAM_COMPAT_CLIENT_INSTALL_PATH=$(steam_roots | grep -F "/.var/app/$app/" | head -n 1)" \
-		"--env=SteamAppId=$skyrim" "--env=SteamGameId=$skyrim" "--env=PROTON_USE_XALIA=0" "--command=$by/proton" "$app" run "$program" "$@"
+		"--env=SteamAppId=$skyrim" "--env=SteamGameId=$skyrim" "--env=PROTON_USE_XALIA=0" "--command=$by/proton" "$app" "$verb" "$program" "$@"
 fi
 
 if [ "$kind" = wine ]; then
@@ -447,7 +455,6 @@ if runtime=$(runtime_for "$by"); then
 	mounts=$by:$(steam_libraries | paste -sd :)
 	export STEAM_COMPAT_MOUNTS="$mounts${STEAM_COMPAT_MOUNTS:+:$STEAM_COMPAT_MOUNTS}"
 	export PRESSURE_VESSEL_FILESYSTEMS_RW="$here${PRESSURE_VESSEL_FILESYSTEMS_RW:+:$PRESSURE_VESSEL_FILESYSTEMS_RW}"
-	exec "$runtime" --verb=run -- "$by/proton" run "$program" "$@"
+	exec "$runtime" --verb=run -- "$by/proton" "$verb" "$program" "$@"
 fi
-# ("run", never Steam's own "waitforexitandrun": that one waits until everything in the prefix has closed, an open Mod Organizer too)
-exec "$by/proton" run "$program" "$@"
+exec "$by/proton" "$verb" "$program" "$@"

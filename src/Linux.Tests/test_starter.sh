@@ -47,6 +47,9 @@ compat "$S/steamapps/compatdata/489830" "$S/compatibilitytools.d/GE-Proton9-20"
 compat "$S/steamapps/compatdata/22380" "$S/compatibilitytools.d/GE-Proton9-20"
 check "the game's prefix, by the Proton it was last used with, and every argument whole" \
 	"$S/compatibilitytools.d/GE-Proton9-20/proton|run $P/Tool Runner.exe run --setup My setup|data=$S/steamapps/compatdata/489830|prefix=|xalia=0|app=489830|client=$S" "$(start run --setup "My setup")"
+check "the window with a Steam beside it too" "run $P/Tool Runner.exe" "$(start | cut -d'|' -f2)"
+check "a command that answers here without one: Proton's own hands on nothing it prints" "runinprefix $P/Tool Runner.exe catalog --json" "$(start catalog --json | cut -d'|' -f2)"
+check "and an AI assistant's line to it" "runinprefix $P/Tool Runner.exe mcp" "$(start mcp | cut -d'|' -f2)"
 
 # ---- a Mod Organizer added to Steam as a game of its own, on another drive
 mkdir -p "$work/drive two/steamapps/compatdata"
@@ -66,7 +69,7 @@ check "until it is gone" "$S/steamapps/compatdata/489830" "$(start status | sed 
 printf '"manifest"\n{\n  "version" "2"\n  "require_tool_appid" "1628350"\n}\n' >"$S/compatibilitytools.d/GE-Proton9-20/toolmanifest.vdf"
 printf '"AppState"\n{\n\t"appid"\t\t"1628350"\n\t"installdir"\t\t"SteamLinuxRuntime_sniper"\n}\n' >"$S/steamapps/appmanifest_1628350.acf"
 stand_in "$S/steamapps/common/SteamLinuxRuntime_sniper/_v2-entry-point"
-check "inside Steam's runtime" "$S/steamapps/common/SteamLinuxRuntime_sniper/_v2-entry-point|--verb=run -- $S/compatibilitytools.d/GE-Proton9-20/proton run $P/Tool Runner.exe check" "$(start check | cut -d'|' -f1,2)"
+check "inside Steam's runtime" "$S/steamapps/common/SteamLinuxRuntime_sniper/_v2-entry-point|--verb=run -- $S/compatibilitytools.d/GE-Proton9-20/proton runinprefix $P/Tool Runner.exe check" "$(start check | cut -d'|' -f1,2)"
 E=(TOOL_RUNNER_NO_RUNTIME=1); check "or not, when told so" "$S/compatibilitytools.d/GE-Proton9-20/proton" "$(start check | cut -d'|' -f1)"; E=()
 
 # ---- plain Wine, Lutris, Bottles, Heroic
@@ -97,7 +100,7 @@ new_home flat; W="$work/flat"; F="$H/.var/app/com.valvesoftware.Steam/.local/sha
 stand_in "$F/compatibilitytools.d/GE-Proton9-20/proton"; stand_in "$work/drive three/steamapps/common/Proton 9/proton"
 printf '\t\t"path"\t\t"%s"\n\t\t"path"\t\t"%s"\n' "$F" "$work/drive three" >"$F/steamapps/libraryfolders.vdf"
 compat "$F/steamapps/compatdata/489830" "$F/compatibilitytools.d/GE-Proton9-20"
-G="[run][--filesystem=$P][--filesystem=%s][--env=STEAM_COMPAT_DATA_PATH=%s][--env=STEAM_COMPAT_CLIENT_INSTALL_PATH=$F][--env=SteamAppId=489830][--env=SteamGameId=489830][--env=PROTON_USE_XALIA=0][--command=%s/proton][com.valvesoftware.Steam][run][$P/Tool Runner.exe][status]"
+G="[run][--filesystem=$P][--filesystem=%s][--env=STEAM_COMPAT_DATA_PATH=%s][--env=STEAM_COMPAT_CLIENT_INSTALL_PATH=$F][--env=SteamAppId=489830][--env=SteamGameId=489830][--env=PROTON_USE_XALIA=0][--command=%s/proton][com.valvesoftware.Steam][runinprefix][$P/Tool Runner.exe][status]"
 D="$F/steamapps/compatdata/489830"; check "its own prefix, by way of the app" "$(printf "$G" "$D" "$D" "$F/compatibilitytools.d/GE-Proton9-20")" "$(start status)"
 rm -rf "$D" "$H/.config"; D="$work/drive three/steamapps/compatdata/489830"; compat "$D" "$work/drive three/steamapps/common/Proton 9"
 check "one on a drive only that Steam knows" "$(printf "$G" "$D" "$D" "$work/drive three/steamapps/common/Proton 9")" "$(start status)"

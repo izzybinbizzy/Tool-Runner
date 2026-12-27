@@ -19,13 +19,13 @@ on:
         type: string
         default: ""
       tests:
-        description: With "linux" above - only the tests with these names (commas between them), five times over
+        description: Only with "linux" as the part above, unread with any other - the tests with these names alone (commas between them), five times over
         type: string
         default: ""
 
 concurrency:
-  # (one part asked for alone does not end a full round, nor the other way round)
-  group: build-${{ github.ref }}-${{ inputs.only }}
+  # (one part asked for alone does not end a full round, nor does a push, nor the other way round)
+  group: build-${{ github.ref }}-${{ inputs.only || (inputs.live && 'live') }}
   cancel-in-progress: true
 
 permissions:
@@ -66,7 +66,7 @@ jobs:
 
   # on request: the same tests on the .NET after the one the program is made for, which it takes where its own is not installed
   newer:
-    if: ${{ inputs.live }}
+    if: ${{ inputs.live && !inputs.only }}
     strategy:
       fail-fast: false
       matrix:
@@ -249,7 +249,8 @@ jobs:
         if: matrix.part != 'tools' && !cancelled()
         run: |
           cd "$HOME/live/tests"
-          "$RUN_WITH" run "$PWD/Runner.Tests.exe" -part ${{ matrix.part }}/3
+          # (under "run" Proton gives a console program a window of its own, and nothing it says is read here; its own Steam stands there too)
+          "$RUN_WITH" runinprefix "$PWD/Runner.Tests.exe" -part ${{ matrix.part }}/3
       # each by the version and the content this test was written with
       - name: The real programs
         if: matrix.part == 'tools' && !cancelled()
@@ -269,13 +270,14 @@ jobs:
         run: |
           at="Z:${HOME//\//\\}\\live"
           cd "$HOME/live/tests"
-          "$RUN_WITH" run "$PWD/Runner.Tests.exe" -live "$at\\MO2" "$at\\Tool Runner\\Tool Runner.exe" "$at\\PG\\PGPatcher" "$at\\Pandora"
+          "$RUN_WITH" runinprefix "$PWD/Runner.Tests.exe" -live"$at\\MO2" "$at\\Tool Runner\\Tool Runner.exe" "$at\\PG\\PGPatcher" "$at\\Pandora"
 
   # On request: the finished program against the real Mod Organizer, PGPatcher and Pandora ("tools"), Synthesis, Root Builder and EasyLod each on its
   # own, and an instance of an installed Mod Organizer, with a made-up game and mods (Runner.Tests/Live.cs); "window" is the program's own window
   # walked through (Runner.Tests/Walk.cs)
   live:
-    if: ${{ inputs.live || (inputs.only && inputs.only != 'linux' && inputs.only != 'proton' && inputs.only != 'pictures' && !startsWith(inputs.only, 'video')) }}
+    # (a part asked for by a name that is none of these starts nothing)
+    if: ${{ (inputs.live && !inputs.only) || contains(fromJSON('["tools", "synthesis", "rootbuilder", "easylod", "acmos", "night", "installed", "thousands", "commands", "window"]'), inputs.only) }}
     strategy:
       fail-fast: false
       matrix:
@@ -410,6 +412,7 @@ jobs:
           $exe = "$env:GITHUB_WORKSPACE\publish\Tool Runner.exe"
           $to = "$env:RUNNER_TEMP\pictures"
           dotnet run --project src/Runner.Tests -c Release -- -setup "$env:GITHUB_WORKSPACE\publish\Tool Runner Data"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           function Shipped($folder, $kind) { (Get-ChildItem "src/Runner.App/$folder/*.$kind").BaseName }
           $looks = switch ('${{ matrix.looks }}') {
             'themes' { @('High contrast', 'Color-blind safe') + (Shipped Themes json) | ForEach-Object { , @("theme $_", '--theme', $_) } }
