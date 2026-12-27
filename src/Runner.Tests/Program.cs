@@ -9203,12 +9203,22 @@ public static partial class Program
 		using var v = new FakeVortex(f);
 		_ = v.SetupFor(("texgen", new JsonObject()));
 		File.WriteAllText(Path.Combine(f.Game, "skse64_loader.exe"), "");
+		Directory.CreateDirectory(Path.Combine(f.Mods, "Base Mod", "SKSE", "Plugins"));
+		File.WriteAllText(Path.Combine(f.Mods, "Base Mod", "SKSE", "Plugins", "devbench.dll"), "");
+		var game = Path.Combine(f.Game, "SkyrimSE.exe");
 		var (self, flagged) = (SystemChecks.SelfAdmin, SystemChecks.AdminFlagged);
 		try {
 			foreach (var vortex in new[] { true, false }) {
 				var mo2 = vortex ? Mo2Instance.Load(v.Exe, v.DataDir) : Mo2Instance.Load(f.Exe, f.Instance);
 				var entry = mo2.Executables.First(e => File.Exists(e.Binary));
-				List<Issue> Found() => [.. StepKit.CheckExecutable(new CheckContext { Setup = Setup.Load(f.SetupFile), Mo2 = mo2, Profile = new Profile(mo2, "Test", () => false) }, "texgen", entry.Title)];
+				CheckContext Context() => new() { Setup = Setup.Load(f.SetupFile), Mo2 = mo2, Profile = new Profile(mo2, "Test", () => false) };
+				List<Issue> Found() => [.. StepKit.CheckExecutable(Context(), "texgen", entry.Title)];
+				// a step that starts the game: its starter, and the game's own program behind it
+				List<string> Held(string a_launcher) => [.. StepRegistry.For("playsave")!.Check(Context(), new StepSettings(new JsonObject { ["launch_executable"] = a_launcher })).Where(i => i.Blocking).Select(i => i.Text)];
+				(SystemChecks.SelfAdmin, SystemChecks.AdminFlagged) = (() => false, exe => Files.SamePath(exe, game));
+				Equal(SystemChecks.AdminOnly(game), string.Join(" | ", Held("SKSE")), $"{vortex}: the game's own program, which the starter starts");
+				SystemChecks.SelfAdmin = () => true;
+				Equal("", string.Join(" | ", Held("SKSE")), $"{vortex}: started as administrator too, nothing holds it back");
 				(SystemChecks.SelfAdmin, SystemChecks.AdminFlagged) = (() => false, _ => false);
 				Equal(0, Found().Count, $"{vortex}: nothing to say of {entry.Binary}");
 				SystemChecks.AdminFlagged = exe => Files.SamePath(exe, entry.Binary);

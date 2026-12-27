@@ -431,11 +431,17 @@ public static partial class InGame
 	internal static IEnumerable<Steps.Issue> CheckLauncher(Steps.CheckContext a_c, string a_step, StepSettings a_s)
 	{
 		var file = a_c.Mo2.Executable(Launcher(a_s))?.Binary;
-		if (file == null || File.Exists(file) || InRoot(a_c, file) is not { } at) {
-			return Steps.StepKit.CheckExecutable(a_c, a_step, Launcher(a_s));
+		// (the starter starts the game's own program in turn: Windows can hold back either)
+		var game = Path.Combine(a_c.Mo2.GameDir, GameImage);
+		if (SystemChecks.KeptFromStarting(game) && (file == null || !Files.SamePath(file, game))) {
+			yield return new Steps.Issue(a_step, true, SystemChecks.AdminOnly(game));
 		}
-		return a_c.Mo2.RootOnDisk(at.Rel) ? [] : [new Steps.Issue(a_step, true, $"the game's starter {Path.GetFileName(file)} is only in {at.Where}'s Root folder, and " +
-			(a_c.Mo2.RootBuilderOn ? "what handles such folders in Mod Organizer is not set to copy or link it into the game folder" : "nothing in Mod Organizer puts it into the game folder by itself"))];
+		if (file == null || File.Exists(file) || InRoot(a_c, file) is not { } at) {
+			foreach (var i in Steps.StepKit.CheckExecutable(a_c, a_step, Launcher(a_s))) yield return i;
+		} else if (!a_c.Mo2.RootOnDisk(at.Rel)) {
+			yield return new Steps.Issue(a_step, true, $"the game's starter {Path.GetFileName(file)} is only in {at.Where}'s Root folder, and " +
+				(a_c.Mo2.RootBuilderOn ? "what handles such folders in Mod Organizer is not set to copy or link it into the game folder" : "nothing in Mod Organizer puts it into the game folder by itself"));
+		}
 	}
 
 	// the Root folder a file of the game folder lies in, and its place there (null: in none)
