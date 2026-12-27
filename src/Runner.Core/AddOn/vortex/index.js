@@ -4,7 +4,9 @@
 // It keeps "state.json" in the "tool runner" folder of Vortex's data folder: the active game and profile, its mods, its tools and
 // where they are, written again whenever one of them changes. And it answers Tool Runner there: "ask <id>.txt" holds one
 // question, "done <id>.txt" gets its answer; until then "wait <id>.txt" says every two seconds what Vortex is at: "asks <title>" while a
-// question of its own is open, else "works <how far>".
+// question of its own is open, else "works <how far>". The first line of a question, "in <profile id>", names the profile it is about: with
+// another one active nothing is done.
+//   check                            asked whether it answers at all                    "ok"
 //   mod 1 <id> / mod 0 <id>          a mod switched in the active profile               "ok"
 //   plugin 1 <file> / plugin 0 <file>  a plugin switched                                "ok"
 //   deploy                           the active profile deployed, its plugins sorted    "deployed" and what it could not place, else the reason
@@ -20,7 +22,7 @@ const { actions, selectors, util } = require('vortex-api');
 
 const GAME = 'skyrimse';
 // goes up with every change of the questions: Tool Runner tells by it whether Vortex runs this file or an older one
-const SPEAKS = 2;
+const SPEAKS = 3;
 
 function folderOf() {
   return path.join(util.getVortexPath('userData'), 'tool runner');
@@ -34,12 +36,6 @@ function writeWhole(file, text) {
 function pluginsTxt(store) {
   const name = { gog: 'Skyrim Special Edition GOG', epic: 'Skyrim Special Edition EPIC' }[store] || 'Skyrim Special Edition';
   return path.join(util.getVortexPath('localAppData'), name, 'plugins.txt');
-}
-
-// two profiles of one name are told apart: a run on the one never reaches into the other
-function nameOf(state, profile) {
-  const twin = Object.values(state.persistent.profiles || {}).some((p) => p.id !== profile.id && p.gameId === GAME && (p.name || '').toLowerCase() === (profile.name || '').toLowerCase());
-  return twin ? `${profile.name} (${profile.id})` : profile.name;
 }
 
 // what Tool Runner reads (null while Vortex manages no game yet; another game alone is named)
@@ -64,7 +60,9 @@ async function stateOf(api) {
     speaks: SPEAKS,
     game: GAME,
     gameDir: found.path || '',
-    profile: nameOf(state, profile),
+    // (two profiles can have one name)
+    profile: profile.name,
+    profileId: profile.id,
     staging: selectors.installPathForGame(state, GAME),
     downloads: selectors.downloadPathForGame(state, GAME),
     downloading: downloads.filter((d) => d.state === 'started' || d.state === 'finalizing').length,
@@ -217,7 +215,19 @@ function atNow(api) {
   return box && stands && busyWith(api, 'mods').includes('deployment') ? 'asks ' + (box.title || 'a question') : work;
 }
 
-async function deploy(api) {
+// Another profile is active than the one a question is about ('' = the very one): a switch would land in a profile no put-back knows of.
+// (Asked again after each wait: the player can switch meanwhile)
+function elsewhere(api, meant) {
+  const state = api.getState();
+  const profile = selectors.activeProfile(state) || { name: '' };
+  if (profile.id === meant) {
+    return '';
+  }
+  const own = ((state.persistent.profiles || {})[meant] || {}).name || meant;
+  return `Vortex has the profile "${profile.name}" active, and this run works in "${own}" - switch to it in Vortex`;
+}
+
+async function deploy(api, meant) {
   // (Vortex names a running tool by its file name in small letters; Tool Runner itself never ends while it waits here)
   if (running(api).includes(path.win32.basename(programOf() || 'Tool Runner.exe').toLowerCase())) {
     return 'not deployed: Tool Runner was started from Vortex\'s dashboard, and Vortex deploys nothing while a tool of its dashboard runs - '
@@ -233,6 +243,10 @@ async function deploy(api) {
   const left = running(api);
   if (left.length > 0) {
     return `not deployed: Vortex still takes ${left.join(', ')} for running`;
+  }
+  const other = elsewhere(api, meant);
+  if (other) {
+    return other;
   }
   const before = deployed;
   const sortsBefore = sorts;
@@ -331,9 +345,20 @@ async function answer(api, question) {
   if (selectors.activeGameId(state) !== GAME || !profile) {
     return 'Vortex does not manage Skyrim Special Edition right now';
   }
-  const [what, ...rest] = question.trim().split(' ');
+  const [, meant, asked] = /^in ([^\r\n]*)\r?\n([^]*)$/.exec(question) || [];
+  if (asked === undefined) {
+    return 'unknown question';
+  }
+  const other = elsewhere(api, meant);
+  if (other) {
+    return other;
+  }
+  const [what, ...rest] = asked.trim().split(' ');
+  if (what === 'check') {
+    return 'ok';
+  }
   if (what === 'deploy') {
-    return deploy(api);
+    return deploy(api, meant);
   }
   if (what === 'rules') {
     return setRules(api, JSON.parse(rest.join(' ')));
@@ -403,16 +428,20 @@ function init(context) {
     const folder = folderOf();
     fs.mkdirSync(folder, { recursive: true });
     let last = '';
+    // (what could not be written is owed: nothing may change in Vortex for hours, and a run would read the old state as the player's)
+    let owed = false;
     const keepNow = async () => {
       try {
         const now = await stateOf(api);
         const text = now === null ? '' : JSON.stringify(now, null, 1);
         const file = path.join(folder, 'state.json');
         if (text !== '' && (text !== last || !fs.existsSync(file))) {
+          owed = true;
           fs.mkdirSync(folder, { recursive: true });
-          writeWhole(file, text);
+          await tell(file, text);
           last = text;
         }
+        owed = false;
       } catch (err) {
         api.sendNotification({ type: 'warning', id: 'tool-runner-state', message: 'Tool Runner could not be told of the mod list: ' + err.message });
       }
@@ -446,9 +475,10 @@ function init(context) {
     keep().catch(() => undefined);
 
     // what a run left that went down together with Vortex: nobody waits for it, and carried out now it would switch the player's mods
+    // (a "wait" is written here alone: one that stands now speaks of a question that ended with the Vortex before this one)
     for (const n of fs.readdirSync(folder).filter((f) => /^(ask|done|wait) \w+\.txt$/.test(f))) {
       try {
-        if (Date.now() - fs.statSync(path.join(folder, n)).mtimeMs > OLD_QUESTION) {
+        if (n.startsWith('wait ') || Date.now() - fs.statSync(path.join(folder, n)).mtimeMs > OLD_QUESTION) {
           fs.unlinkSync(path.join(folder, n));
         }
       } catch (err) {
@@ -479,7 +509,11 @@ function init(context) {
             said = 'failed: ' + err.message;
           } finally {
             clearInterval(life);
-            fs.rmSync(waits, { force: true });
+            try {
+              fs.rmSync(waits, { force: true });
+            } catch (err) {
+              // (held by another program for a moment: Tool Runner takes it away too, and the answer counts)
+            }
           }
           // (the lists first: whoever hears the answer reads them next)
           await keep();
@@ -517,6 +551,9 @@ function init(context) {
         } catch (err) {
           // (not to be made this moment: tried again)
         }
+      } else if (owed) {
+        owed = false;
+        keep().catch(() => undefined);
       }
       look().catch(() => undefined);
     }, 2000);

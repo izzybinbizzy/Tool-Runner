@@ -433,6 +433,9 @@ public static class Runner
 			// the one close of an MO2 the player opened that the player asked for: pressing Start (the preview says MO2 closes);
 			// from here on an MO2 the player opens is waited for, never closed (Mo2Control.WaitForTheirs)
 			control.AllowCloseTheirs = true;
+			// (what a run or a tool's set-up that ended early had noted of the files: with it, a mod's file the player has edited since reads as
+			// changed by this run. A run that still needs that note is put back before another starts)
+			mo2.Vortex?.Ended();
 			try {
 				// a Stop pressed while Mod Organizer is still closing ends the wait (nothing is changed yet)
 				control.Close(null, cts.Token);
@@ -543,13 +546,27 @@ public static class Runner
 				var ps = todo.First(t => t.Key == "playsave");
 				// still the running run to the window while its game is up (the profile is already back - nothing to restore)
 				journal.InGameAfter = true;
+				// (with Vortex the game folder holds the mods' files as this save had them changed, and lacks what the game wrote, until one more
+				// deploy after it: owed from here on, so a cut-off on the way is offered as a put-back)
+				journal.NeedsRestore |= mo2.Vortex != null;
 				journal.Save();
+				string? HandedBack()
+				{
+					try {
+						control.HandBack();
+						journal.NeedsRestore = journal.Kept.Any(k => !k.Done);
+						journal.TrySave();
+						return null;
+					} catch (Exception e) when (e is not OutOfMemoryException) {
+						return Reasons.Of(Verdicts.NotBack, Plain(e, log));
+					}
+				}
 				var made = false;
 				try {
 					made = RunStep(ctx, ps);
 				} finally {
 					journal.InGameAfter = false;
-					journal.NeedsRestore = journal.Kept.Any(k => !k.Done);
+					journal.NeedsRestore = mo2.Vortex != null || journal.Kept.Any(k => !k.Done);
 					journal.Save();
 				}
 				if (!made) {
@@ -558,10 +575,17 @@ public static class Runner
 					journal.State = RunState.Failed;
 					journal.Verdict = Reasons.Of(Verdicts.NoFinalSave, journal.Step("playsave")?.Note ?? "");
 					journal.TrySave();
-					try {
-						control.Close();
-					} catch (Exception e) when (e is not OperationCanceledException) {
-						log.Warn("Mod Organizer could not be closed after the final save failed: " + Plain(e, log));
+					if (mo2.Vortex != null) {
+						if (HandedBack() is { } notBack) {
+							log.Error(notBack);
+							journal.Notes.Add(notBack);
+						}
+					} else {
+						try {
+							control.Close();
+						} catch (Exception e) when (e is not OperationCanceledException) {
+							log.Warn("Mod Organizer could not be closed after the final save failed: " + Plain(e, log));
+						}
 					}
 					SaySummary(ctx);
 					log.Simple("Done, except the final save: " + journal.Verdict, Level.Error);
@@ -571,12 +595,24 @@ public static class Runner
 					PruneBackups(ctx);
 					return new RunOutcome(journal.State, journal.Verdict, journal.Folder);
 				}
-				// the run is finished and the profile back: a Stop ends this wait (a download can hold Mod Organizer open for
-				// half an hour), and Mod Organizer is then left open
-				try {
-					control.Close(null, cts.Token);
-				} catch (OperationCanceledException) {
-					log.Warn("Stop: Mod Organizer is left open - the run had finished and the profile is back");
+				if (mo2.Vortex != null) {
+					if (HandedBack() is { } notBack) {
+						journal.State = RunState.Failed;
+						journal.Verdict = notBack;
+						journal.Ended = DateTime.Now;
+						journal.TrySave();
+						log.Error(journal.Verdict);
+						log.Simple("Stopped: " + journal.Verdict, Level.Error);
+						return new RunOutcome(journal.State, journal.Verdict, journal.Folder);
+					}
+				} else {
+					// the run is finished and the profile back: a Stop ends this wait (a download can hold Mod Organizer open for
+					// half an hour), and Mod Organizer is then left open
+					try {
+						control.Close(null, cts.Token);
+					} catch (OperationCanceledException) {
+						log.Warn("Stop: Mod Organizer is left open - the run had finished and the profile is back");
+					}
 				}
 			}
 			// The run has finished and the profile is back. Each chore from here stands on its own: one that fails is a note on a
@@ -2188,7 +2224,10 @@ public static class Runner
 		};
 		log.Say("RESTORE: putting the profile back after the run that did not finish");
 		if (mo2.Vortex is { } vortex) {
-			vortex.CutOffInto = Path.Combine(a_j.BackupDir, "unfinished", "overwrite");
+			// (with no step on record as at work, nothing new in Data is known to be a tool's)
+			var cut = OverwriteRecord.Read(a_j.Folder);
+			vortex.CutOff = new(Path.Combine(a_j.BackupDir, "unfinished", "overwrite"), cut?.Record.Began.ToUniversalTime().AddSeconds(-2) ?? DateTime.MaxValue,
+				cut?.LastAlive + BoxWatch.Every + TimeSpan.FromSeconds(2) ?? DateTime.MinValue);
 		}
 		// (in the record before anything else is written to it. Not the moment of the put-back: a run that died within a minute and
 		// is put back the next morning would read as one of fourteen hours)
@@ -2332,6 +2371,10 @@ public static class Runner
 			log.Warn($"this run's setup does not read ({noSetup}) - the run is undone all the same, without the setup's plugin places");
 		}
 		try {
+			// (as before a run. An undo that was begun goes on with its own note)
+			if (!a_j.Undoing) {
+				mo2.Vortex?.Ended();
+			}
 			control.Close();
 			if (data != null) {
 				NoteChanges(mo2, data, Mo2Changes.Outside, log);

@@ -1831,9 +1831,16 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		Ours(pid);
 		var starter = pid;
 		if (!Path.GetFileName(entry.Binary).Equals(a_image, StringComparison.OrdinalIgnoreCase)) {
-			// a starter of the tool (a script host, a launcher): the tool itself is waited for by its image
+			// A starter of the tool (a script host, a launcher): the tool itself is waited for by its image. One the player opens meanwhile is not
+			// it: what the starter started is on the run's record. (A starter that was over before it got there has nothing on record)
+			var onRecord = Procs.StartTime(starter) != null;
+			bool Its(int a_pid)
+			{
+				Started.Sweep();
+				return Started.Owned().Contains(a_pid);
+			}
 			pid = 0;
-			for (var sw = AwakeClock.Begin(); pid == 0; pid = FreshPid(a_image, a_old)) {
+			for (var sw = AwakeClock.Begin(); pid == 0; pid = FreshPid(a_image, a_old, onRecord ? Its : null)) {
 				if (a_byPath && sw.Elapsed > QuickToolSettle && Procs.StartTime(starter) == null) {
 					// (its starter has ended and it is nowhere: done before it was seen)
 					return null;
@@ -1859,6 +1866,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		if (vortex.Collect() is > 0 and var n) {
 			_log.Detail($"{n} new file(s) of the game's Data folder collected");
+		}
+		if (vortex.LeftThere is { Count: > 0 } left) {
+			_log.Warn($"{left.Count} file(s) of the game's Data folder are not known to be the cut-off tool's and stay where they stand: {string.Join(", ", left.Take(5))}{(left.Count > 5 ? ", ..." : "")}");
 		}
 		// (as under Mod Organizer, and no undo brings the old ones back there either: said, so the player knows which mods to install anew)
 		if (vortex.WrittenInto is { Count: > 0 } into) {

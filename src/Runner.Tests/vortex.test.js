@@ -30,7 +30,7 @@ function vortex(a_deploy, a_left = {}) {
   const changes = [];
   const asyncs = [];
   const v = {
-    data, state, deploys: 0,
+    data, state, deploys: 0, active: { id: 'profile', name: 'Test' }, switched: [],
     set running(a_tools) {
       state.session.base.toolsRunning = a_tools;
       changes.filter((c) => c.at.join('.') === 'session.base.toolsRunning').forEach((c) => c.run());
@@ -88,7 +88,7 @@ function vortex(a_deploy, a_left = {}) {
     Debouncer: class { schedule() {} },
   };
   const selectors = {
-    activeProfile: () => ({ id: 'profile', name: 'Test', modState: Object.fromEntries(Object.keys(state.persistent.mods.skyrimse).map((id) => [id, { enabled: true }])) }), activeGameId: () => 'skyrimse',
+    activeProfile: () => ({ ...v.active, modState: Object.fromEntries(Object.keys(state.persistent.mods.skyrimse).map((id) => [id, { enabled: true }])) }), activeGameId: () => 'skyrimse',
     installPathForGame: () => data, downloadPathForGame: () => data,
   };
   const rulesNow = (a_mod, a_rules) => { state.persistent.mods.skyrimse = { ...state.persistent.mods.skyrimse, [a_mod]: { ...state.persistent.mods.skyrimse[a_mod], rules: a_rules } }; };
@@ -122,6 +122,7 @@ function vortex(a_deploy, a_left = {}) {
     addModRule: (game, mod, rule) => () => rulesNow(mod, [...(state.persistent.mods.skyrimse[mod].rules || []), rule]),
     forgetMod: () => () => undefined,
     removeMod: (game, mod) => () => { const { [mod]: gone, ...left } = state.persistent.mods.skyrimse; state.persistent.mods.skyrimse = left; },
+    setModEnabled: (profile, mod, on) => () => v.switched.push([profile, mod, on]),
     removeModRule: (game, mod, rule) => () => rulesNow(mod, state.persistent.mods.skyrimse[mod].rules.filter((r) => r !== rule)),
   };
   const load = Module._load;
@@ -130,10 +131,10 @@ function vortex(a_deploy, a_left = {}) {
   require(EXTENSION).default({ registerAction: () => undefined, once: (run) => run(), api });
   Module._load = load;
   let asked = 0;
-  v.ask = async (a_what) => {
+  v.ask = async (a_what, a_profile = 'profile') => {
     const id = `test${++asked}`;
     const folder = path.join(data, 'tool runner');
-    fs.writeFileSync(path.join(folder, `ask ${id}.txt`), a_what);
+    fs.writeFileSync(path.join(folder, `ask ${id}.txt`), `in ${a_profile}\n${a_what}`);
     for (;;) {
       if (fs.existsSync(path.join(folder, `done ${id}.txt`))) {
         return fs.readFileSync(path.join(folder, `done ${id}.txt`), 'utf8').trim();
@@ -311,7 +312,7 @@ test('an answer that cannot be written at once is written a moment later', async
   const folder = path.join(v.data, 'tool runner');
   fs.mkdirSync(path.join(folder, 'done held.txt.part'));
   setTimeout(() => fs.rmdirSync(path.join(folder, 'done held.txt.part')), 2500);
-  fs.writeFileSync(path.join(folder, 'ask held.txt'), 'deploy');
+  fs.writeFileSync(path.join(folder, 'ask held.txt'), 'in profile\ndeploy');
   for (const since = Date.now(); !fs.existsSync(path.join(folder, 'done held.txt')) && Date.now() - since < 10000;) {
     await new Promise((resolve) => { setTimeout(resolve, 20); });
   }
@@ -336,7 +337,9 @@ test('the shared folder taken away while Vortex runs is made again, and keeps no
 test.after(() => setTimeout(() => process.exit(process.exitCode ?? 0), 100));
 
 test('a question left by a run that went down is not carried out at the next start', async () => {
-  const v = vortex(goesThrough, { 'ask old1.txt': ['deploy', 3600], 'done old2.txt': ['ok', 3600], 'ask new1.txt': ['deploy', 5] });
+  // (a sign of a few seconds ago is of a question that ended with the Vortex before this one)
+  const v = vortex(goesThrough, { 'ask old1.txt': ['in profile\ndeploy', 3600], 'done old2.txt': ['ok', 3600], 'ask new1.txt': ['in profile\ndeploy', 5],
+    'wait new2.txt': ['asks External Changes', 5] });
   await new Promise((resolve) => { setTimeout(resolve, 1500); });
   assert.strictEqual(v.deploys, 1);
   assert.deepStrictEqual(fs.readdirSync(path.join(v.data, 'tool runner')).filter((n) => /^(ask|done|wait)/.test(n)), ['done new1.txt']);
@@ -352,8 +355,83 @@ test('two profiles of one name are told apart, and which mods are ours is told',
   };
   v.state.persistent.profiles = { profile: { id: 'profile', gameId: 'skyrimse', name: 'Test' }, other: { id: 'other', gameId: 'fallout4', name: 'Test' } };
   const alone = await told();
-  assert.strictEqual(alone.profile, 'Test');
+  assert.deepStrictEqual([alone.profile, alone.profileId], ['Test', 'profile']);
   assert.deepStrictEqual(alone.mods.map((m) => [m.id, m.made]).sort(), [['His', false], ['Ours', true]]);
+  // (a second one of the name changes nothing for the first: its lists stay where they are)
   v.state.persistent.profiles.twin = { id: 'twin', gameId: 'skyrimse', name: 'test' };
-  assert.strictEqual((await told()).profile, 'Test (profile)');
+  const beside = await told();
+  assert.deepStrictEqual([beside.profile, beside.profileId], ['Test', 'profile']);
+});
+
+test('a question about another profile changes nothing, and neither does one that names none', async () => {
+  const v = vortex(goesThrough);
+  modsOf(v, [['Meshes']]);
+  v.state.persistent.profiles = { profile: { id: 'profile', gameId: 'skyrimse', name: 'Test' }, other: { id: 'other', gameId: 'skyrimse', name: 'Mine' } };
+  const elsewhere = 'Vortex has the profile "Test" active, and this run works in "Mine" - switch to it in Vortex';
+  for (const question of ['mod 0 Meshes', 'plugin 0 a.esp', 'deploy', 'check']) {
+    assert.strictEqual(await v.ask(question, 'other'), elsewhere);
+  }
+  assert.deepStrictEqual([v.switched, v.deploys], [[], 0]);
+  assert.strictEqual(await v.ask('mod 0 Meshes'), 'ok');
+  assert.deepStrictEqual(v.switched, [['profile', 'Meshes', false]]);
+  const folder = path.join(v.data, 'tool runner');
+  fs.writeFileSync(path.join(folder, 'ask bare.txt'), 'mod 1 Meshes');
+  for (const since = Date.now(); !fs.existsSync(path.join(folder, 'done bare.txt')) && Date.now() - since < 10000;) {
+    await new Promise((resolve) => { setTimeout(resolve, 20); });
+  }
+  assert.strictEqual(fs.readFileSync(path.join(folder, 'done bare.txt'), 'utf8').trim(), 'unknown question');
+  assert.strictEqual(v.switched.length, 1);
+});
+
+test('a profile switched while a deploy waits for a game to be over is not deployed', async () => {
+  const v = vortex(goesThrough);
+  v.running = { 'skyrimse.exe': { pid: 1 } };
+  setTimeout(() => { v.active = { id: 'other', name: 'Mine' }; v.running = {}; }, 300);
+  assert.match(await v.ask('deploy'), /^Vortex has the profile "Mine" active/);
+  assert.strictEqual(v.deploys, 0);
+});
+
+test('it answers when it is asked whether it runs', async () => {
+  assert.strictEqual(await vortex(goesThrough).ask('check'), 'ok');
+});
+
+test('an answer counts though its sign cannot be taken away', async () => {
+  const v = vortex(goesThrough);
+  const folder = path.join(v.data, 'tool runner');
+  // (a folder of that name is not deleted as a file is)
+  fs.mkdirSync(path.join(folder, 'wait stuck.txt'));
+  fs.writeFileSync(path.join(folder, 'ask stuck.txt'), 'in profile\ndeploy');
+  for (const since = Date.now(); !fs.existsSync(path.join(folder, 'done stuck.txt')) && Date.now() - since < 10000;) {
+    await new Promise((resolve) => { setTimeout(resolve, 20); });
+  }
+  assert.strictEqual(fs.readFileSync(path.join(folder, 'done stuck.txt'), 'utf8').trim(), 'deployed');
+});
+
+// the state file cannot be written for a_ms: another program holds it
+const stateHeld = (v, a_ms) => {
+  const part = path.join(v.data, 'tool runner', 'state.json.part');
+  fs.mkdirSync(part);
+  setTimeout(() => fs.rmdirSync(part), a_ms);
+};
+const modsTold = (v) => JSON.parse(fs.readFileSync(path.join(v.data, 'tool runner', 'state.json'), 'utf8')).mods.map((m) => m.id);
+
+test('an answer is given once the state it changed is told', async () => {
+  const v = vortex(goesThrough);
+  await v.ask('check');
+  stateHeld(v, 2500);
+  modsOf(v, [['Meshes']]);
+  await v.ask('mod 1 Meshes');
+  assert.deepStrictEqual(modsTold(v), ['Meshes']);
+});
+
+test('a state that could not be written for long is written once it can be, with nothing new to tell', async () => {
+  const v = vortex(goesThrough);
+  await v.ask('check');
+  stateHeld(v, 7000);
+  modsOf(v, [['Meshes']]);
+  await v.ask('mod 1 Meshes');
+  for (const since = Date.now(); modsTold(v).length === 0 && Date.now() - since < 15000;) {
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+  }
+  assert.deepStrictEqual(modsTold(v), ['Meshes']);
 });

@@ -1,6 +1,8 @@
 // Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
+using System.IO.Enumeration;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Microsoft.Win32.SafeHandles;
 
 namespace ToolRunner;
 
@@ -18,10 +20,10 @@ public sealed partial class Vortex
 	// (Type: the kind of mod Vortex takes it for, "" for one whose files go into Data)
 	public sealed record Installed(string Id, string Folder, string Name, bool On, string? Type = null, bool Made = false);
 	public sealed record Tool(string Name, string Path, string Args);
-	public sealed record State(string Game, string GameDir, string Profile, string Staging, string Downloads, int Downloading, string PluginsTxt, List<Installed> Mods, List<Tool> Tools, int Speaks = 0);
+	public sealed record State(string Game, string GameDir, string Profile, string Staging, string Downloads, int Downloading, string PluginsTxt, List<Installed> Mods, List<Tool> Tools, int Speaks = 0, string ProfileId = "");
 
 	// which questions the extension answers; its own number for them stands in what it writes (AddOn\vortex\index.js, SPEAKS)
-	public const int Speaks = 2;
+	public const int Speaks = 3;
 
 	// how each mod and plugin stood in Vortex when the folder was last level with it
 	sealed record Level(Dictionary<string, bool> Mods, Dictionary<string, bool> Plugins);
@@ -124,16 +126,19 @@ public sealed partial class Vortex
 	public IEnumerable<Steps.Issue> Check(string a_profile, IReadOnlyList<string> a_steps)
 	{
 		var s = Read();
-		if (!Extension.IsCurrent(_data)) {
-			yield return new("", true, "Tool Runner's extension in Vortex is missing or from another version - add it again (New setup, Add to Vortex), then restart Vortex");
-		} else if (s.Speaks != Speaks) {
-			yield return new("", true, "Vortex still runs Tool Runner's extension as it was before - restart Vortex");
+		var (old, open, its) = (Outdated(s), OpenProbe(), FolderOf(s).Equals(a_profile, StringComparison.OrdinalIgnoreCase));
+		if (old != null) {
+			yield return new("", true, old);
 		}
-		if (!OpenProbe()) {
+		if (!open) {
 			yield return new("", true, "Vortex is not open - open it on Skyrim Special Edition: a run switches mods and deploys through it");
 		}
-		if (!ProfileFolder(s.Profile).Equals(a_profile, StringComparison.OrdinalIgnoreCase)) {
-			yield return new("", true, $"Vortex has the profile \"{s.Profile}\" active, and this setup is made for \"{a_profile}\" - switch to it in Vortex");
+		if (!its) {
+			yield return new("", true, $"Vortex has the profile \"{Shown(s, a_profile)}\" active, and this setup is made for \"{a_profile}\" - switch to it in Vortex");
+		}
+		// (what it wrote stays there when the extension is switched off in Vortex: only an answer tells that it runs)
+		if (old == null && open && its && Silent(s) is { } silent) {
+			yield return new("", true, silent);
 		}
 		if (Method(s) is "move_activator" or "symlink_activator_elevate") {
 			yield return new("", true, "Vortex deploys by moving files or asks Windows at each deploy - set its deployment method to Hardlink Deployment (Vortex, Settings, Mods; it needs the mod staging folder on the drive of the game) and deploy once");
@@ -152,14 +157,61 @@ public sealed partial class Vortex
 		}
 	}
 
+	// the extension Vortex runs is not this program's (null: it is)
+	string? Outdated(State a_s) => !Extension.IsCurrent(_data) ? "Tool Runner's extension in Vortex is missing or from another version - add it again (New setup, Add to Vortex), then restart Vortex" :
+		a_s.Speaks != Speaks ? "Vortex still runs Tool Runner's extension as it was before - restart Vortex" : null;
+
+	// why the extension gives no answer (null: it does)
+	string? Silent(State a_s)
+	{
+		try {
+			Asked(a_s, "check", "ok", AnswerWait, CancellationToken.None);
+			return null;
+		} catch (StepFailedException e) {
+			return e.Message;
+		}
+	}
+
 	// what a_exe's instance folder holds once it is one: Mod Organizer's ini, or what the extension wrote
 	public static string MarkOf(string a_exe) => Is(a_exe) ? Path.Combine("tool runner", "state.json") : "ModOrganizer.ini";
 
-	// the lists of one profile go into that profile alone: Vortex switches mods in its active one
-	State ReadOf(string a_profile) => Read() is var s && ProfileFolder(s.Profile).Equals(a_profile, StringComparison.OrdinalIgnoreCase) ? s :
-		throw new StepFailedException($"Vortex has the profile \"{s.Profile}\" active, and this run works in \"{a_profile}\" - switch to it in Vortex");
+	// The lists of one profile go into that profile alone: Vortex switches mods in its active one. (A put-back and an undo are not checked
+	// as a run is: an extension that knows other questions is told here, before anything is changed)
+	State ReadOf(string a_profile)
+	{
+		var s = Read();
+		if (s.Speaks != Speaks) {
+			throw new StepFailedException(Outdated(s)!);
+		}
+		return FolderOf(s).Equals(a_profile, StringComparison.OrdinalIgnoreCase) ? s :
+			throw new StepFailedException($"Vortex has the profile \"{Shown(s, a_profile)}\" active, and this run works in \"{a_profile}\" - switch to it in Vortex");
+	}
 
-	// a profile's name as the folder it gets here
+	// the active profile by its name, or by its folder where another one of that name is asked for
+	string Shown(State a_s, string a_asked) => a_s.Profile.Equals(a_asked, StringComparison.OrdinalIgnoreCase) ? FolderOf(a_s) : a_s.Profile;
+
+	// The folder a profile has here. Two names can make one folder ("A/B" and "A:B", two profiles of one name), so each folder holds the id of
+	// its profile, and stays its own when that one gets another name. One without an id is of an earlier build: the first whose name fits has it
+	string FolderOf(State a_s)
+	{
+		var name = ProfileFolder(a_s.Profile);
+		if (a_s.ProfileId == "") {
+			return name;
+		}
+		if (Directory.Exists(Profiles) && Directory.GetDirectories(Profiles).FirstOrDefault(d => OwnerOf(d) == a_s.ProfileId) is { } known) {
+			return Path.GetFileName(known);
+		}
+		// (that build named two of one name so)
+		var apart = ProfileFolder($"{a_s.Profile} ({a_s.ProfileId})");
+		return OwnerOf(Path.Combine(Profiles, name)) != "" || Directory.Exists(Path.Combine(Profiles, apart)) ? apart : name;
+	}
+
+	static string OwnerFile(string a_folder) => Path.Combine(a_folder, "vortex profile.txt");
+
+	// ("" for a folder that names none, one whose file a power cut left empty or full of zeros included)
+	static string OwnerOf(string a_folder) => File.Exists(OwnerFile(a_folder)) ? Files.ReadSharedText(OwnerFile(a_folder)).Trim('\0', '\r', '\n', ' ') : "";
+
+	// a profile's name as a folder can be called
 	public static string ProfileFolder(string a_name)
 	{
 		var bad = Path.GetInvalidFileNameChars();
@@ -195,7 +247,7 @@ public sealed partial class Vortex
 		v.WriteIni(s);
 		// what is switched under a run is the run's own to bring level: a look from another window never writes its lists
 		using var free = Runner.HoldIfFree();
-		if (free != null || !File.Exists(Path.Combine(v.Profiles, ProfileFolder(s.Profile), "modlist.txt"))) {
+		if (free != null || !File.Exists(Path.Combine(v.Dir(s), "modlist.txt"))) {
 			v.Pull(s);
 		}
 		return (v, v.Ini);
@@ -221,7 +273,7 @@ public sealed partial class Vortex
 		static string P(string a_path) => a_path.Replace('\\', '/');
 		var was = File.Exists(Ini) ? Files.ReadSharedText(Ini) : "";
 		var at = was.IndexOf("[customExecutables]", StringComparison.Ordinal);
-		var text = $"[General]\r\ngameName=Skyrim Special Edition\r\ngamePath={P(a_s.GameDir)}\r\nselected_profile={ProfileFolder(a_s.Profile)}\r\n\r\n" +
+		var text = $"[General]\r\ngameName=Skyrim Special Edition\r\ngamePath={P(a_s.GameDir)}\r\nselected_profile={FolderOf(a_s)}\r\n\r\n" +
 			$"[Settings]\r\nmod_directory={P(a_s.Staging)}\r\nprofiles_directory={P(Profiles)}\r\noverwrite_directory={P(Overwrite)}\r\ndownload_directory={P(a_s.Downloads)}\r\n\r\n" +
 			(at >= 0 ? was[at..] : "[customExecutables]\r\nsize=0\r\n");
 		// Vortex's own tools and the game's starter, each once by its program and its name. (Of two with one name the first is the one
@@ -278,22 +330,26 @@ public sealed partial class Vortex
 
 	static List<(string Name, bool On)> InVortex(State a_s) => [.. a_s.Mods.Where(m => m.Folder != "").DistinctBy(m => m.Folder, StringComparer.OrdinalIgnoreCase).Select(m => (m.Folder, m.On))];
 
-	string Dir(State a_s) => Path.Combine(Profiles, ProfileFolder(a_s.Profile));
+	string Dir(State a_s) => Path.Combine(Profiles, FolderOf(a_s));
 
 	// the output mods Tool Runner made and took away again, their folder with them, which Vortex still holds
 	static IEnumerable<Installed> TakenOut(State a_s) => a_s.Mods.Where(m => m.Made && m.Folder != "" && !Directory.Exists(Path.Combine(a_s.Staging, m.Folder)));
 
-	void Pull(State a_s)
+	// a_final: the lists here are about to go to Vortex, so a line one of them has lost since both were level was taken out for good
+	void Pull(State a_s, bool a_final = false)
 	{
 		var dir = Dir(a_s);
 		Directory.CreateDirectory(dir);
+		if (a_s.ProfileId != "" && OwnerOf(dir) == "") {
+			Files.WriteAtomic(OwnerFile(dir), a_s.ProfileId);
+		}
 		var level = ReadLevel(a_s);
 		var (modlist, plugins) = (Path.Combine(dir, "modlist.txt"), Path.Combine(dir, "plugins.txt"));
 		var (mods, real) = (InVortex(a_s), PluginsWritten(a_s) ? Lines(a_s.PluginsTxt, '*') : null);
 		// (the mod Vortex deploys last wins, and stands first in this list; one it does not hold yet stands before them all)
 		// (an output the run took away again - its folder and its line - stays out though Vortex still holds it: Push takes it out there)
 		var listed = Lines(modlist, '+').Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-		var takenOut = TakenOut(a_s).Select(m => m.Folder).Where(m => !listed.Contains(m)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+		var takenOut = TakenOut(a_s).Select(m => m.Folder).Concat(level.Mods.Keys.Where(_ => a_final)).Where(m => !listed.Contains(m)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		var last = mods.Select((m, i) => (m.Name, i)).ToDictionary(m => m.Name, m => m.i, StringComparer.OrdinalIgnoreCase);
 		var nowMods = Merge(Lines(modlist, '+'), [.. mods.Where(m => !takenOut.Contains(m.Name))], level.Mods).OrderByDescending(m => last.GetValueOrDefault(m.Name, int.MaxValue));
 		// (an empty list gets a line too: a file with nothing in it is what a power cut leaves)
@@ -304,7 +360,9 @@ public sealed partial class Vortex
 			return;
 		}
 		// the plugins stand in Vortex's order, with the ticks a run set and Vortex does not hold yet
-		var merged = Merge(Lines(plugins, '*'), real, level.Plugins);
+		var ticks = Lines(plugins, '*');
+		var known = ticks.Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+		var merged = Merge(ticks, [.. real.Where(p => !a_final || known.Contains(p.Name) || !level.Plugins.ContainsKey(p.Name))], level.Plugins);
 		var order = real.Select(r => r.Name).ToList();
 		var inOrder = merged.OrderBy(p => order.FindIndex(o => o.Equals(p.Name, StringComparison.OrdinalIgnoreCase)) is >= 0 and var i ? i : int.MaxValue).ToList();
 		Put(plugins, Text(inOrder.Select(p => (p.On ? "*" : "") + p.Name)), Files.AnsiEncoding);
@@ -366,14 +424,15 @@ public sealed partial class Vortex
 		if (changed.Count == 0) {
 			return;
 		}
-		var times = new Dictionary<string, DateTime?>(StringComparer.OrdinalIgnoreCase);
-		foreach (var (rel, _, at) in record) {
-			times[rel] = at;
-		}
-		var deploy = File.GetLastWriteTimeUtc(Path.Combine(DataOf(a_s), "vortex.deployment.json"));
+		var (times, deploy) = (Times(record), DeployedAt(a_s));
 		foreach (var f in changed) {
+			var replaced = f.DataThere && Replaced(f.InData, times.GetValueOrDefault(f.Rel), deploy);
+			if (replaced && NotOfTheStep(new FileInfo(f.InData), true)) {
+				// (put there once the run was cut off: Vortex's question too)
+				continue;
+			}
 			// (another file than the one deployed may be the player's own, and stands nowhere else)
-			if (f.DataThere && Replaced(f.InData, times.GetValueOrDefault(f.Rel), deploy)) {
+			if (replaced) {
 				var kept = Files.FreeFile(Path.Combine(Folder, "set aside", f.Rel));
 				Directory.CreateDirectory(Path.GetDirectoryName(kept)!);
 				Files.Move(f.InData, kept);
@@ -399,22 +458,33 @@ public sealed partial class Vortex
 		return a_recorded is { } at ? (f.LastWriteTimeUtc - at).Duration() >= TimeSpan.FromSeconds(1) : f.LastWriteTimeUtc > a_deploy;
 	}
 
-	// (some mods ship files marked read-only, and Windows refuses to delete one)
+	static Dictionary<string, DateTime?> Times(List<(string Rel, string Own, DateTime? At)> a_record)
+	{
+		var times = new Dictionary<string, DateTime?>(StringComparer.OrdinalIgnoreCase);
+		foreach (var (rel, _, at) in a_record) {
+			times[rel] = at;
+		}
+		return times;
+	}
+
+	static DateTime DeployedAt(State a_s) => File.GetLastWriteTimeUtc(Path.Combine(DataOf(a_s), "vortex.deployment.json"));
+
 	static void TakeOut(string a_file)
 	{
-		var f = new FileInfo(a_file);
-		if (f.Exists) {
-			f.IsReadOnly = false;
-			f.Delete();
+		if (File.Exists(a_file)) {
+			Files.Delete(a_file);
 		}
 	}
 
 	static void PutLink(string a_new, string a_own)
 	{
-		if (!CreateHardLink(a_new, a_own, 0)) {
+		if (!CreateHardLink(Long(a_new), Long(a_own), 0)) {
 			Files.Copy(a_own, a_new, true);
 		}
 	}
+
+	// (Windows' own calls take a path of 260 characters and more only in this form)
+	static string Long(string a_path) => a_path.StartsWith(@"\\", StringComparison.Ordinal) ? a_path : @"\\?\" + Path.GetFullPath(a_path);
 
 	// the run's end: the next one looks at the files anew, and an answer nobody waited for any more goes
 	public void Ended()
@@ -429,31 +499,33 @@ public sealed partial class Vortex
 	public void Push(string a_profile, RunLog a_log, CancellationToken a_ct)
 	{
 		var s = ReadOf(a_profile);
+		// (Vortex stays open: what the player switched there since both were level is no difference to be sent)
+		Pull(s, true);
 		var dir = Dir(s);
 		var ids = s.Mods.Where(m => m.Folder != "").DistinctBy(m => m.Folder, StringComparer.OrdinalIgnoreCase).ToDictionary(m => m.Folder, m => (m.Id, m.On), StringComparer.OrdinalIgnoreCase);
 		var wanted = Lines(Path.Combine(dir, "modlist.txt"), '+');
 		foreach (var m in wanted.Where(m => !ids.ContainsKey(m.Name) && Directory.Exists(Path.Combine(s.Staging, m.Name)))) {
-			ids[m.Name] = (Asked("add " + m.Name, "added ", AnswerWait, a_ct), false);
+			ids[m.Name] = (Asked(s, "add " + m.Name, "added ", AnswerWait, a_ct), false);
 			a_log.Detail($"Vortex: the output mod {m.Name} added");
 		}
 		// (one Vortex had when both were level and the list has lost - an undo took its line out - is off)
 		var gone = ReadLevel(s).Mods.Keys.Where(n => ids.ContainsKey(n) && !wanted.Any(w => w.Name.Equals(n, StringComparison.OrdinalIgnoreCase))).Select(n => (Name: n, On: false)).ToList();
 		var switched = 0;
 		foreach (var (name, on) in wanted.Concat(gone).Where(m => ids.TryGetValue(m.Name, out var v) && v.On != m.On)) {
-			Asked($"mod {(on ? 1 : 0)} {ids[name].Id}", "ok", AnswerWait, a_ct);
+			Asked(s, $"mod {(on ? 1 : 0)} {ids[name].Id}", "ok", AnswerWait, a_ct);
 			++switched;
 		}
 		SayWhoWins(s, wanted.Where(m => m.On && ids.ContainsKey(m.Name)).ToDictionary(m => m.Name, m => ids[m.Name].Id, StringComparer.OrdinalIgnoreCase), a_log, a_ct);
 		Settle(s, a_log);
 		// always deployed: an output a tool wrote into its mod reaches the game folder only this way
 		var sw = AwakeClock.Begin();
-		if (Asked("deploy", "deployed", DeployWait, a_ct) is { Length: > 0 } missed) {
+		if (Asked(s, "deploy", "deployed", DeployWait, a_ct) is { Length: > 0 } missed) {
 			a_log.Warn($"Vortex deployed {missed} - its notice says why; until it can place them, the game folder lacks them or holds an older copy");
 		}
 		a_log.Detail($"Vortex: {switched} mod(s) switched, deployed in {sw.Elapsed.TotalSeconds:0} s");
 		// an output mod the undo took away again: out of Vortex's list too, now that its files are out of the game folder
 		foreach (var name in TakenOut(s).Select(m => m.Folder).Where(n => ids.ContainsKey(n) && !wanted.Any(w => w.Name.Equals(n, StringComparison.OrdinalIgnoreCase)))) {
-			var said = Asked("drop " + ids[name].Id, "", AnswerWait, a_ct);
+			var said = Asked(s, "drop " + ids[name].Id, "", AnswerWait, a_ct);
 			a_log.Detail(said == "ok" ? $"Vortex: {name} taken out of its list" : $"Vortex: {name} stays in its list, switched off ({said})");
 			if (said == "ok") {
 				ids.Remove(name);
@@ -464,7 +536,7 @@ public sealed partial class Vortex
 		var real = Lines(s.PluginsTxt, '*').ToDictionary(p => p.Name, p => p.On, StringComparer.OrdinalIgnoreCase);
 		var off = ticks.Where(p => (real.TryGetValue(p.Name, out var on) && on) != p.On && File.Exists(Path.Combine(s.GameDir, "Data", p.Name))).ToList();
 		foreach (var p in off) {
-			Asked($"plugin {(p.On ? 1 : 0)} {p.Name}", "ok", AnswerWait, a_ct);
+			Asked(s, $"plugin {(p.On ? 1 : 0)} {p.Name}", "ok", AnswerWait, a_ct);
 		}
 		// Vortex writes its plugin list a moment later
 		var now = real;
@@ -538,7 +610,7 @@ public sealed partial class Vortex
 				.Where(m => tree.Shares(new DirectoryInfo(Path.Combine(a_s.Staging, m)))).Select(m => a_on[m])]));
 		}
 		if (wins.Count > 0) {
-			Asked("rules " + JsonSerializer.Serialize(wins, Json), "ok", AnswerWait, a_ct);
+			Asked(a_s, "rules " + JsonSerializer.Serialize(wins, Json), "ok", AnswerWait, a_ct);
 			a_log.Detail($"Vortex: {wins.Count} output(s) win over {wins.Sum(w => w.Over.Count)} mod(s) with the same files");
 		}
 	}
@@ -570,7 +642,7 @@ public sealed partial class Vortex
 			}
 		}
 		if (want.Count != had.Count || want.Count > want.Intersect(had).Count()) {
-			Asked("order " + JsonSerializer.Serialize(want.Distinct(), Json), "ok", DeployWait, a_ct);
+			Asked(a_s, "order " + JsonSerializer.Serialize(want.Distinct(), Json), "ok", DeployWait, a_ct);
 		}
 	}
 
@@ -587,18 +659,23 @@ public sealed partial class Vortex
 	// how long Vortex may be gone from the list of programs before a wait for it ends (its update starts it anew)
 	public static TimeSpan ClosedWait { get; set; } = TimeSpan.FromSeconds(10);
 
+	// how long a question of Vortex's own counts as open with no new sign of it (a sign comes every two seconds)
+	public static TimeSpan SignWait { get; set; } = TimeSpan.FromSeconds(30);
+
 	// the answer without a_begins in front; any other answer, or none in time, ends the step with its words. The time counts from Vortex's
-	// last sign: a big deploy may take as long as it needs while it moves on, and a question of Vortex's own is told to the player
-	string Asked(string a_what, string a_begins, TimeSpan a_wait, CancellationToken a_ct)
+	// last sign: a big deploy may take as long as it needs while it moves on, and a question of Vortex's own is told to the player. a_s: the
+	// state the question was worked out from - with another profile active by now the extension does nothing
+	string Asked(State a_s, string a_what, string a_begins, TimeSpan a_wait, CancellationToken a_ct)
 	{
 		// (a list of rules is thousands of mods long, and no player reads it: its name says what was asked)
 		var told = a_what.IndexOf(" [", StringComparison.Ordinal) is > 0 and var list ? a_what[..list] : a_what;
 		var id = Guid.NewGuid().ToString("N")[..12];
 		var (ask, done, waits) = (Path.Combine(Folder, $"ask {id}.txt"), Path.Combine(Folder, $"done {id}.txt"), Path.Combine(Folder, $"wait {id}.txt"));
-		var (at, asks) = ("", "");
+		var (at, asks, written) = ("", "", DateTime.MinValue);
 		var open = AwakeClock.Begin();
 		var look = AwakeClock.Begin();
-		Files.WriteAtomic(ask, a_what);
+		var lives = AwakeClock.Begin();
+		Files.WriteAtomic(ask, $"in {a_s.ProfileId}\n{a_what}");
 		try {
 			for (var sw = AwakeClock.Begin(); sw.Elapsed < a_wait;) {
 				if (File.Exists(done)) {
@@ -609,14 +686,24 @@ public sealed partial class Vortex
 				}
 				if (look.Elapsed > TimeSpan.FromSeconds(1)) {
 					look.Restart();
-					if (Sign(waits) is { Length: > 0 } now && now != at) {
-						at = now;
-						sw.Restart();
-						var said = now.StartsWith("asks ", StringComparison.Ordinal) ? now[5..] : "";
-						if (said != asks) {
-							asks = said;
-							WaitsForPlayer?.Invoke(said == "" ? "" : $"Vortex asks something (\"{said}\") - answer it there, the run goes on after it");
+					var (now, stamp) = Sign(waits);
+					if (now != "" && stamp != written) {
+						written = stamp;
+						lives.Restart();
+						if (now != at) {
+							at = now;
+							sw.Restart();
+							var said = now.StartsWith("asks ", StringComparison.Ordinal) ? now[5..] : "";
+							if (said != asks) {
+								asks = said;
+								WaitsForPlayer?.Invoke(said == "" ? "" : $"Vortex asks something (\"{said}\") - answer it there, the run goes on after it");
+							}
 						}
+					}
+					if (asks != "" && lives.Elapsed > SignWait) {
+						// (Vortex was started anew: the question is gone with the one that asked it, and what is open there now is no answer to it)
+						(at, asks) = ("", "");
+						WaitsForPlayer?.Invoke("");
 					}
 					if (asks != "") {
 						// (nothing else goes on in Vortex until it is answered, a put-back neither)
@@ -643,13 +730,14 @@ public sealed partial class Vortex
 			(asks != "" ? $"it asks something (\"{asks}\"): answer it there" : "is it open, with Tool Runner's extension on?"));
 	}
 
-	static string Sign(string a_file)
+	// what the extension says it is at, and when it said so: written anew every two seconds, the same words too
+	static (string Text, DateTime At) Sign(string a_file)
 	{
 		try {
-			return File.Exists(a_file) ? Files.ReadSharedText(a_file).Trim() : "";
+			return File.Exists(a_file) ? (Files.ReadSharedText(a_file).Trim(), File.GetLastWriteTimeUtc(a_file)) : ("", default);
 		} catch (IOException) {
 			// (written this moment)
-			return "";
+			return ("", default);
 		}
 	}
 
@@ -674,8 +762,18 @@ public sealed partial class Vortex
 	static bool IsVortexs(string a_name) => a_name.StartsWith("vortex.deployment", StringComparison.OrdinalIgnoreCase) || a_name.Equals(Placeholder, StringComparison.OrdinalIgnoreCase) ||
 		a_name.EndsWith(".vortex_backup", StringComparison.OrdinalIgnoreCase);
 
-	// set for a put-back: where the files of a tool that was cut off go. In the overwrite they would end up as loose files in Data
-	public string? CutOffInto { get; set; }
+	// Set for a put-back. Into: where the files of a tool that was cut off go - in the overwrite they would end up as loose files in Data. From,
+	// Until: when the step began and when the run was last alive. Any program writes into Data, so what is older or later is not known to be the
+	// tool's and stays where it stands (Mod Organizer's overwrite has the same bounds: Runner.MoveNewOverwrite)
+	public sealed record CutOffStep(string Into, DateTime From, DateTime Until);
+	public CutOffStep? CutOff { get; set; }
+
+	// the files of Data the last put-back left where they stand for that
+	public IReadOnlyList<string> LeftThere { get; private set; } = [];
+
+	// (a file that stood there before counts by when it was changed alone: a copy put in its place can carry an old date)
+	bool NotOfTheStep(FileInfo a_file, bool a_known) => CutOff is { } c && (a_file.LastWriteTimeUtc > c.Until || a_file.CreationTimeUtc > c.Until ||
+		(!a_known && a_file.LastWriteTimeUtc < c.From && a_file.CreationTimeUtc < c.From));
 
 	// the deployed files the last tool wrote into where they stand: Data and the mod hold one file, so the mod's own is changed
 	public IReadOnlyList<string> WrittenInto { get; private set; } = [];
@@ -693,7 +791,7 @@ public sealed partial class Vortex
 		Unjoin(data);
 		if (a_over) {
 			// (before a folder is made for what is given: that one goes again with it)
-			_dirsBefore = Directory.EnumerateDirectories(data, "*", SearchOption.AllDirectories).ToHashSet(StringComparer.OrdinalIgnoreCase);
+			_dirsBefore = FoldersUnder(data).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		}
 		if (Directory.Exists(Overwrite)) {
 			// (a watched folder stays here for a start: it is joined to Data whole)
@@ -721,6 +819,12 @@ public sealed partial class Vortex
 			}
 		}
 	}
+
+	// (a link of the player's to another folder is named and not gone into, as Files.Under does: one to a folder above itself would never end)
+	static FileSystemEnumerable<string> FoldersUnder(string a_dir) => new(a_dir, (ref FileSystemEntry a_e) => a_e.ToFullPath(), new() { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false }) {
+		ShouldIncludePredicate = (ref FileSystemEntry a_e) => a_e.IsDirectory,
+		ShouldRecursePredicate = (ref FileSystemEntry a_e) => (a_e.Attributes & FileAttributes.ReparsePoint) == 0,
+	};
 
 	static Dictionary<string, (long Length, DateTime At)> Stand(string a_data) =>
 		Files.Under(a_data).ToDictionary(f => Path.GetRelativePath(a_data, f.FullName), f => (f.Length, f.LastWriteTimeUtc), StringComparer.OrdinalIgnoreCase);
@@ -788,9 +892,11 @@ public sealed partial class Vortex
 	{
 		// (a look after no tool at all finds nothing: what the last tool wrote into was told then)
 		WrittenInto = [];
+		LeftThere = [];
 		// (known from the disk alone: the start it was for was cut off, and what is new in Data is half a tool's work)
-		var aside = _before == null ? CutOffInto : null;
-		if (_before == null) {
+		var alone = _before == null;
+		var aside = alone ? CutOff?.Into : null;
+		if (alone) {
 			LoadBefore();
 		}
 		if (_before is not { } before) {
@@ -799,25 +905,39 @@ public sealed partial class Vortex
 		var s = Read();
 		var data = DataOf(s);
 		Unjoin(data);
-		var deployed = Deployed(s);
+		var record = Record(s);
+		var (deployed, times, deploy) = (ByPlace(record), Times(record), DeployedAt(s));
 		var moved = 0;
-		var into = new List<string>();
+		var (into, left) = (new List<string>(), new List<string>());
 		var from = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 		foreach (var f in Files.Under(data).ToList()) {
 			var rel = Path.GetRelativePath(data, f.FullName);
 			var known = before.TryGetValue(rel, out var was);
-			if (IsVortexs(f.Name) || (known && !_given.Contains(rel) && was == (f.Length, f.LastWriteTimeUtc))) {
+			var same = known && was == (f.Length, f.LastWriteTimeUtc);
+			if (IsVortexs(f.Name) || (same && !_given.Contains(rel))) {
 				continue;
 			}
 			if (deployed.TryGetValue(rel, out var own)) {
 				if (!File.Exists(own) || SameFile(own, f.FullName)) {
-					if (known && was != (f.Length, f.LastWriteTimeUtc)) {
+					// (one that stands as Vortex recorded it was deployed anew meanwhile, by the player)
+					if (known && !same && Replaced(f.FullName, times.GetValueOrDefault(rel), deploy)) {
 						into.Add(rel);
 					}
 					continue;
 				}
 			} else if (known && !_given.Contains(rel)) {
 				// a file of the game's or the player's that no mod holds: written where it stands under either manager
+				continue;
+			}
+			// A deploy of the player's that is not over: Vortex writes its record after the last link. What a program makes has one name on the
+			// disk, a deployed file two at least - more where the player gave the mod's file further names. (A copy that stands for a link that
+			// could not be made has one as well, and is in the list of before as it stands)
+			if (!same && Names(f.FullName) > 1) {
+				continue;
+			}
+			// (with no put-back asked for, a mod's file replaced since a start nobody saw the end of can be the player's work: Vortex's question)
+			if (!same && (aside != null ? NotOfTheStep(f, known) : alone && own != null)) {
+				left.Add(rel);
 				continue;
 			}
 			var to = aside == null || _given.Contains(rel) ? Path.Combine(Overwrite, rel) : Files.FreeFile(Path.Combine(aside, rel));
@@ -829,7 +949,7 @@ public sealed partial class Vortex
 			from.Add(Path.GetDirectoryName(f.FullName)!);
 			++moved;
 		}
-		WrittenInto = into;
+		(WrittenInto, LeftThere) = (into, left);
 		_before = null;
 		_given.Clear();
 		// the folders it made go with their files, deepest first and only while empty
@@ -924,12 +1044,17 @@ public sealed partial class Vortex
 					var under = f.TryGetProperty("target", out var target) ? target.GetString() ?? "" : "";
 					var at = f.TryGetProperty("time", out var time) && time.ValueKind == JsonValueKind.Number && time.TryGetDouble(out var ms) && ms is > 0 and < 253402300799000 ?
 						DateTime.UnixEpoch.AddMilliseconds(ms) : (DateTime?)null;
-					found.Add((Path.Combine(under, r), Path.Combine(a_s.Staging, m, r), at));
+					// (what a run brings level it deletes and moves: a name that leads out of the game's folder or the staging folder is none of Vortex's)
+					if (Inside(Path.Combine(under, r)) && Inside(Path.Combine(m, r))) {
+						found.Add((Path.Combine(under, r), Path.Combine(a_s.Staging, m, r), at));
+					}
 				}
 			}
 		}
 		return found;
 	}
+
+	static bool Inside(string a_rel) => !Path.IsPathRooted(a_rel) && !(a_rel.Contains("..", StringComparison.Ordinal) && a_rel.Split('\\', '/').Contains(".."));
 
 	// the copy of a file the game reads: the mod Vortex deployed it from (null: no mod's)
 	public string? Winning(string a_rel) => Deployed(Read()).GetValueOrDefault(a_rel);
@@ -955,6 +1080,23 @@ public sealed partial class Vortex
 	[LibraryImport("kernel32.dll", EntryPoint = "CreateHardLinkW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
 	[return: MarshalAs(UnmanagedType.Bool)]
 	private static partial bool CreateHardLink(string a_new, string a_there, nint a_none);
+
+	[LibraryImport("kernel32.dll", SetLastError = true)]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool GetFileInformationByHandle(SafeFileHandle a_file, uint[] a_out);
+
+	// under how many names a file stands on its disk (1 where the disk does not tell)
+	static uint Names(string a_file)
+	{
+		// (BY_HANDLE_FILE_INFORMATION: 13 numbers, the names' count is the eleventh)
+		var info = new uint[13];
+		var told = false;
+		Files.Retry(() => {
+			using var h = File.OpenHandle(a_file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+			told = GetFileInformationByHandle(h, info);
+		});
+		return told ? info[10] : 1;
+	}
 
 	// one file under two names (a hard link, or a link that leads to it); by size and time where the disk numbers no files
 	static bool SameFile(string a_a, string a_b)

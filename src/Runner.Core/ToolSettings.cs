@@ -603,10 +603,12 @@ public static partial class ToolSettings
 
 		public void Dispose()
 		{
-			if (!On) {
-				return;
-			}
 			try {
+				if (!On) {
+					// (what was noted of the files as the window opened says nothing of those the player edits until the next run)
+					a_control.Mo2.Vortex?.Ended();
+					return;
+				}
 				a_control.HandBack();
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) {
 				a_log.Warn("Vortex could not be brought level after the tool closed (" + e.Message + ") - deploy there once");
