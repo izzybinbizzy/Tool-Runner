@@ -1565,6 +1565,32 @@ public static partial class Program
 			// (this stand-in saves no settings)
 		}
 		Equal("Master Mod Base Mod Needs B", v.OnNow, "a mod switched off while the tool's window was open stays off");
+
+		// a send that ended between the deploy and the ticks: the plugin stands in Vortex by now, unticked as each new one does
+		void Plugin(bool? a_on)
+		{
+			lock (v.Asked) {
+				v.Plugins.RemoveAll(p => p.Name == "OutB.esp");
+				if (a_on is { } on) {
+					v.Plugins.Add(("OutB.esp", on));
+				}
+				v.Write();
+			}
+			vortex.Pull("Test");
+		}
+		Plugin(null);
+		File.AppendAllText(Path.Combine(v.ProfileDir, "plugins.txt"), "*OutB.esp\r\n");
+		Plugin(false);
+		Check(v.List("plugins.txt").Contains("*OutB.esp", StringComparison.Ordinal), "the run's tick is still to be sent: " + v.List("plugins.txt"));
+		Plugin(true);
+		Plugin(false);
+		Check(!v.List("plugins.txt").Contains("*OutB.esp", StringComparison.Ordinal), "ticked off by the player after both knew it: off");
+		// (a power cut took the note of how both stood)
+		Plugin(null);
+		File.AppendAllText(Path.Combine(v.ProfileDir, "plugins.txt"), "*OutB.esp\r\n");
+		File.Delete(Path.Combine(v.ProfileDir, "level.json"));
+		Plugin(false);
+		Check(!v.List("plugins.txt").Contains("*OutB.esp", StringComparison.Ordinal), "with nothing to compare with, Vortex is right");
 	}
 
 	// After a crash only what was written while the run was alive goes with the cut-off tool's files. What the player made since stays, also over a

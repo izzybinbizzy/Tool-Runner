@@ -309,14 +309,16 @@ public sealed partial class Vortex
 	}
 
 	// One list brought level: a line Vortex changed since both were level is taken from Vortex, one a run changed stays; a mod new
-	// in Vortex is added, one gone from Vortex goes, one the run made stays
+	// in Vortex is added, one gone from Vortex goes, one the run made stays. One that Vortex got since (an output just added, a plugin just deployed) comes
+	// switched off there, and that is nobody's choice: a run's tick on it was not sent yet. (With no level at all nothing tells, and Vortex is right)
 	static List<(string Name, bool On)> Merge(List<(string Name, bool On)> a_mine, List<(string Name, bool On)> a_vortex, Dictionary<string, bool> a_level)
 	{
+		bool Now(bool a_here, bool a_there, string a_name) => a_level.TryGetValue(a_name, out var was) ? (was == a_there ? a_here : a_there) : a_there || (a_here && a_level.Count > 0);
 		var there = a_vortex.ToDictionary(v => v.Name, v => v.On, StringComparer.OrdinalIgnoreCase);
 		var mine = a_mine.Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		return [.. a_vortex.Where(v => !mine.Contains(v.Name)),
 			.. a_mine.Where(m => there.ContainsKey(m.Name) || !a_level.ContainsKey(m.Name))
-				.Select(m => there.TryGetValue(m.Name, out var on) && !(a_level.TryGetValue(m.Name, out var was) && was == on) ? (m.Name, on) : m)];
+				.Select(m => there.TryGetValue(m.Name, out var on) ? (m.Name, Now(m.On, on, m.Name)) : m)];
 	}
 
 	// (each name once: another program can have written one twice)
@@ -1083,7 +1085,7 @@ public sealed partial class Vortex
 
 	[LibraryImport("kernel32.dll", SetLastError = true)]
 	[return: MarshalAs(UnmanagedType.Bool)]
-	private static partial bool GetFileInformationByHandle(SafeFileHandle a_file, uint[] a_out);
+	private static partial bool GetFileInformationByHandle(SafeFileHandle a_file, [Out] uint[] a_out);
 
 	// under how many names a file stands on its disk (1 where the disk does not tell)
 	static uint Names(string a_file)
