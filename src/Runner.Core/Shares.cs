@@ -23,6 +23,7 @@ public static class Shares
 		ProgramStarted = "the program {0} starts ({1})", Approval = "the approval of the add-on {0} (allow it again in Settings > Tools > ADD-ONS)",
 		Written = "setup written: {0}", RunsHere = "it runs this Mod Organizer ({0}) and the profile {1}",
 		Renamed = "{0} output mod name(s) made for the profile \"{1}\" are named after {2} now",
+		SetHere = "{0} setting(s) of its steps (folders, programs, Mod Organizer's entries) are set for this PC, as in a new setup",
 		KeptIn = "its backups and its scratch folder are kept where a new setup keeps them: {0}",
 		CommandsOut = "the setup's {0} command(s) to run before or after a run were taken out - a setup from elsewhere runs no command on this PC; add any wanted in Settings",
 		TakenOut = "taken out - set them in Settings: {0}";
@@ -34,7 +35,7 @@ public static class Shares
 
 	// (one that begins with a value of its own stands after those that begin with their words: a value never passes for another line)
 	public static readonly IReadOnlyList<string> Forms = [BeforeRun, AfterRun, AddOnsUnasked, Assistant, Mo2, Mo2Instance, Backups, CommandsBefore, CommandsAfter, PgSettings, PathHere, PathThere, Mo2Started,
-		Unasked, AssistantAllowed, ProgramStarted, Approval, Written, RunsHere, KeptIn, CommandsOut, TakenOut, NoSetup, NoName, OursName, NameThere, NoModNames, Renamed, AddOnAllowed, Entry];
+		Unasked, AssistantAllowed, ProgramStarted, Approval, Written, RunsHere, KeptIn, CommandsOut, TakenOut, NoSetup, NoName, OursName, NameThere, NoModNames, Renamed, SetHere, AddOnAllowed, Entry];
 
 	const string Between = "; ";
 

@@ -1943,6 +1943,7 @@
   "{0} saved no settings: a run gives it the step's command-line options only": "{0} no guardó ajustes: una ejecución solo le da las opciones de línea de comandos del paso",
   "{0} saves": "{0} partidas",
   "{0} setting(s) found.": "{0} ajuste(s) encontrado(s).",
+  "{0} setting(s) of its steps (folders, programs, Mod Organizer's entries) are set for this PC, as in a new setup": "{0} ajuste(s) de sus pasos (carpetas, programas, entradas de Mod Organizer) quedan puestos para este PC, como en una configuración nueva",
   "{0} showed a box this step does not know, so the step stopped without answering it (the tool is closed so the profile can be put back; run {0} by hand to see the box again). It said: {1}": "{0} mostró un aviso que este paso no conoce, así que se detuvo sin responderlo (la herramienta se cerró para poder restaurar el perfil; inicia {0} a mano para volver a verlo). Decía: {1}",
   "{0} shows no usable {1} button": "{0} no muestra ningún botón {1} utilizable",
   "{0} so far": "{0} hasta ahora",

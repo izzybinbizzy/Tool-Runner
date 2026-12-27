@@ -1943,6 +1943,7 @@
   "{0} saved no settings: a run gives it the step's command-line options only": "{0} ayar kaydetmedi: bir çalıştırma ona yalnızca adımın komut satırı seçeneklerini verir",
   "{0} saves": "{0} kayıt",
   "{0} setting(s) found.": "{0} ayar bulundu.",
+  "{0} setting(s) of its steps (folders, programs, Mod Organizer's entries) are set for this PC, as in a new setup": "adımlarının {0} ayarı (klasörler, programlar, Mod Organizer girişleri), yeni bir kurulumdaki gibi bu bilgisayara göre yapıldı",
   "{0} showed a box this step does not know, so the step stopped without answering it (the tool is closed so the profile can be put back; run {0} by hand to see the box again). It said: {1}": "{0} bu adımın bilmediği bir kutu gösterdi, bu yüzden adım onu yanıtlamadan durdu (profil geri yüklenebilsin diye araç kapatıldı; kutuyu yeniden görmek için {0} programını elle başlatın). Yazan: {1}",
   "{0} shows no usable {1} button": "{0} kullanılabilir bir {1} düğmesi göstermiyor",
   "{0} so far": "şu ana dek {0}",

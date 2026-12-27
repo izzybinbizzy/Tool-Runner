@@ -1943,6 +1943,7 @@
   "{0} saved no settings: a run gives it the step's command-line options only": "{0} 没有保存设置：运行时只给它步骤的命令行选项",
   "{0} saves": "{0} 个存档",
   "{0} setting(s) found.": "找到 {0} 项设置。",
+  "{0} setting(s) of its steps (folders, programs, Mod Organizer's entries) are set for this PC, as in a new setup": "其步骤的 {0} 项设置（文件夹、程序、Mod Organizer 的条目）已像新方案那样按本机设好",
   "{0} showed a box this step does not know, so the step stopped without answering it (the tool is closed so the profile can be put back; run {0} by hand to see the box again). It said: {1}": "{0} 显示了此步骤不认识的对话框，因此该步骤未作回答便停止了（工具已关闭以便恢复配置文件；手动运行 {0} 可再次看到它）。其内容为：{1}",
   "{0} shows no usable {1} button": "{0} 没有显示可用的 {1} 按钮",
   "{0} so far": "已用 {0}",

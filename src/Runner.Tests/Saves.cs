@@ -1215,6 +1215,40 @@ public static partial class Program
 		Check(!Preflight.Run(both, mo2, ["dyndolod"]).Any(i => i.Text.Contains("both switched on", StringComparison.Ordinal)), "one of them is not");
 	}
 
+	// a setup from another PC runs here as it is: its folders, programs and entries are this PC's, and what it says to set by hand is only what is left to set
+	static void T_ABroughtInSetupIsSetForThisPc()
+	{
+		using var f = new FakeMo2();
+		foreach (var (mod, exe) in new[] { ("DynDOLOD Tool", "DynDOLODx64.exe"), ("DynDOLOD Tool", "TexGenx64.exe"), ("xLODGen Tool", "xLODGenx64.exe"), ("ACMOS Tool", "ACMOS Road Generator.exe"), ("Trees Tool", "TreeLODGen.exe") }) {
+			Directory.CreateDirectory(Path.Combine(f.Mods, mod));
+			File.WriteAllText(Path.Combine(f.Mods, mod, exe), "");
+		}
+		ToolFinder.AddFound(Mo2Instance.Load(f.Exe, f.Instance), ToolFinder.Find(Mo2Instance.Load(f.Exe, f.Instance), [f.Mods]));
+		var file = Path.Combine(f.Root, "theirs.json");
+		File.WriteAllText(file, """
+			{ "name": "Theirs", "mo2": { "exe": "C:\\Theirs\\ModOrganizer.exe", "instance": "C:\\Theirs", "profile": "Default" }, "backups": "C:\\Theirs\\Backups", "scratch": "C:\\Theirs\\Scratch",
+			  "steps": [ { "step": "xlodgen", "on": true, "settings": { "executable": "Their xLODGen", "output_dir": "C:\\Theirs\\Terrain LOD" } },
+			             { "step": "acmos", "on": true, "settings": { "executable": "Their ACMOS", "reads": "C:\\Theirs\\Terrain LOD", "then_move_to_mod": "xLODGen Output" } },
+			             { "step": "treelodgen", "on": true, "settings": { "exe": "C:\\Theirs\\TreeLODGen.exe", "dyndolod": "C:\\Theirs\\DynDOLOD", "output_mod": "Trees" } },
+			             { "step": "texgen", "on": true, "settings": { "executable": "Their TexGen", "output_dir": "C:\\Theirs\\TexGen_Output", "output_mod": "TexGen Output" } },
+			             { "step": "dyndolod", "on": true, "settings": { "executable": "Their DynDOLOD", "output_dir": "C:\\Theirs\\DynDOLOD_Output", "output_mod": "DynDOLOD Output", "preset": "C:\\Theirs\\high.ini" } },
+			             { "step": "pandora", "on": true, "settings": { "executable": "Their Pandora", "output_dir": "C:\\Theirs\\Pandora", "output_mod": "Pandora Output" } } ] }
+			""");
+		var got = SetupShare.BringIn(file, null, Path.Combine(f.Data, "Setups"), true, f.Data, new SetupShare.ForProfile(f.Exe, f.Instance, "Test"));
+		var (s, own) = (Setup.Load(got.File!), SetupMaker.Make(f.Exe, f.Instance, "Test", "Theirs", f.Data));
+		foreach (var (step, keys) in new[] { ("xlodgen", "executable output_dir"), ("acmos", "executable reads"), ("treelodgen", "exe dyndolod"), ("texgen", "executable output_dir"), ("dyndolod", "executable output_dir") }) {
+			foreach (var key in keys.Split(' ')) {
+				Equal(Setup.Str(own.StepSettings(step)!, key), Setup.Str(s.StepSettings(step)!, key), $"{step} {key}");
+			}
+		}
+		var issues = Preflight.Run(s, Mo2Instance.Load(f.Exe, f.Instance), ["xlodgen", "acmos", "treelodgen", "texgen"]);
+		Check(!issues.Any(i => i.Blocking && RunnerErrors.Find(i.Text)?.Code is "TR-301" or "TR-303"), "nothing of them is left to set: " + string.Join(" | ", issues.Where(i => i.Blocking).Select(i => i.Text)));
+		var left = got.Lines.Single(l => l.StartsWith("taken out", StringComparison.Ordinal));
+		Check(left.Contains("preset", StringComparison.Ordinal) && left.Contains("Pandora", StringComparison.Ordinal) && left.Split(';').Length == 2, "what is left to set, and no more: " + left);
+		Equal("Their Pandora", Setup.Str(s.StepSettings("pandora")!, "executable"), "a tool that is not here is left as it was named");
+		Check(got.Lines.Any(l => l.StartsWith("10 setting(s) of its steps", StringComparison.Ordinal)), "how many were set: " + string.Join(" | ", got.Lines));
+	}
+
 	// Nemesis takes Pandora's place for a player who keeps it: found like any tool, its step made by New setup - switched off
 	// where Pandora is there too, each keeping the other's output off -, the two never run together; it builds the patches ticked
 	// in its window in the window's order, and what it wrote into the overwrite folder is told from what was there

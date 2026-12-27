@@ -51,11 +51,23 @@ public static class SetupFiles
 
 	static string LearnedDir(string a_file) => ToolSettings.SetupConfigs(a_file);
 
+	// the lock every save of a setup holds, in every copy of the program: never written into a data folder that is being moved, or has moved away
+	static IDisposable HoldWrites(string a_setups)
+	{
+		var held = DataFolder.HoldWrites();
+		if (Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(a_setups)) is { } data && DataFolder.WhyNotWritable(data) is { } why) {
+			held.Dispose();
+			throw new IOException(why);
+		}
+		return held;
+	}
+
 	// A copy of the setup under a_name, beside it, with the settings its tools had learned; returns the new file. Never writes
 	// over a file that is there (a name taken a moment ago is refused)
 	public static string Duplicate(string a_file, string a_name)
 	{
 		var dir = Folder(a_file);
+		using var writes = HoldWrites(dir);
 		if (BadName(dir, a_name) is { } why) {
 			throw new ArgumentException(why);
 		}
@@ -239,6 +251,7 @@ public static class SetupFiles
 			throw new ArgumentException(why);
 		}
 		using var held = Runner.HoldIfFree() ?? throw new InvalidOperationException(Reasons.RenameInRun);
+		using var writes = HoldWrites(dir);
 		FinishUnderLock(a_runsDir);
 		var runs = new List<Journal>();
 		if (Directory.Exists(a_runsDir)) {

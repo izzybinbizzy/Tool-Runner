@@ -221,6 +221,38 @@ public static partial class SetupShare
 		return a_setup.Steps.Sum(s => Under(s.Settings)) + lodOutputs;
 	}
 
+	// what a new setup works out for this PC, a step at a time: the folders a step works in, the programs that are no entry of Mod Organizer's list
+	static readonly string[] OfThisPc = ["output_dir", "reads", "exe", "fasterngio_exe", "dyndolod"];
+
+	// The other PC's folders and programs went, and its names for Mod Organizer's entries need not be the names here: each step gets
+	// what a new setup would have given it, or the start stops on one step after another. Returns the settings it set
+	static List<(string Step, string Key)> SetForThisPc(Setup a_setup, ForProfile a_for, string a_data)
+	{
+		var set = new List<(string, string)>();
+		Setup here;
+		Mo2Instance mo2;
+		try {
+			mo2 = Mo2Instance.Load(a_for.Mo2Exe, a_for.Instance);
+			here = SetupMaker.Make(a_for.Mo2Exe, a_for.Instance, a_for.Profile, a_setup.Name, a_data);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or InvalidOperationException) {
+			// (one that does not read: the check before a run says so, and names what is not set)
+			return set;
+		}
+		foreach (var s in a_setup.Steps) {
+			if (here.StepSettings(s.Key) is not { } its) {
+				continue;
+			}
+			foreach (var key in OfThisPc.Where(k => Setup.Str(s.Settings, k) == null && (k != "fasterngio_exe" || Setup.Str(s.Settings, "by") == "fasterngio"))
+				         .Concat(new[] { "executable", "launch_executable" }.Where(k => Setup.Str(s.Settings, k) is { } title && mo2.Executable(title) == null))) {
+				if (Setup.Str(its, key) is { Length: > 0 } value) {
+					s.Settings[key] = value;
+					set.Add((s.Key, key));
+				}
+			}
+		}
+		return set;
+	}
+
 	// What bringing a setup in came to. File: where it was written (null: it was not brought in); Lines: what to tell the
 	// player; NoName: the name it was to take is no setup's name; NotASetup: the file itself is no setup that can be brought in
 	// (what was named is wrong, not something found on this PC - the command line tells the two apart by its exit code)
@@ -241,7 +273,7 @@ public static partial class SetupShare
 	// ("Name (2)") - the window, which asks for no name; else that is said and nothing is written. a_data: the program's
 	// data folder - the setup's backups and scratch are kept in it, where a new setup keeps them (the other PC's folders
 	// were taken out, and without a backup folder no run of it starts). a_for: the Mod Organizer and profile the player
-	// picked for it - the setup is made for them, and its outputs are named after that profile
+	// picked for it - the setup is made for them, its outputs are named after that profile, and its steps get this PC's folders
 	public static Brought BringIn(string a_file, string? a_name, string a_setups, bool a_freeName = false, string? a_data = null, ForProfile? a_for = null)
 	{
 		var s = Setup.Load(Path.GetFullPath(a_file));
@@ -283,10 +315,18 @@ public static partial class SetupShare
 			s.Root["scratch"] = Path.Combine(a_data, "Scratch");
 		}
 		var (was, renamed) = (s.Profile, 0);
+		List<(string Step, string Key)> set = [];
 		if (a_for != null) {
 			renamed = NameOutputsFor(s, a_for.Profile);
 			s.Root["mo2"] = new JsonObject { ["exe"] = a_for.Mo2Exe, ["instance"] = a_for.Instance, ["profile"] = a_for.Profile };
+			programs.RemoveAll(p => p == Shares.Mo2Started || p == Reasons.Of(Shares.PathThere, "mo2.instance"));
+			if (a_data != null) {
+				set = SetForThisPc(s, a_for, a_data);
+			}
 		}
+		// (what is set again is nothing the player has to set)
+		programs.RemoveAll(p => a_data != null && (p == Reasons.Of(Shares.PathThere, "backups") || p == Reasons.Of(Shares.PathThere, "scratch")) ||
+			set.Exists(x => p == Reasons.Of(Shares.PathThere, $"{StepCatalog.Name(x.Step)}: {x.Key}") || p == Reasons.Of(Shares.ProgramStarted, StepCatalog.Name(x.Step), x.Key)));
 		Directory.CreateDirectory(a_setups);
 		s.Save(dst);
 		var lines = new List<string> { Reasons.Of(Shares.Written, dst) };
@@ -295,6 +335,9 @@ public static partial class SetupShare
 		}
 		if (renamed > 0) {
 			lines.Add(Reasons.Of(Shares.Renamed, renamed, was, a_for!.Profile));
+		}
+		if (set.Count > 0) {
+			lines.Add(Reasons.Of(Shares.SetHere, set.Count));
 		}
 		if (a_data != null) {
 			lines.Add(Reasons.Of(Shares.KeptIn, a_data));

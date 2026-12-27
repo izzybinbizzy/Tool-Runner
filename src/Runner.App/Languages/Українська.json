@@ -1943,6 +1943,7 @@
   "{0} saved no settings: a run gives it the step's command-line options only": "{0} не зберіг налаштувань: запуск передає йому лише параметри командного рядка кроку",
   "{0} saves": "збережень: {0}",
   "{0} setting(s) found.": "Знайдено налаштувань: {0}.",
+  "{0} setting(s) of its steps (folders, programs, Mod Organizer's entries) are set for this PC, as in a new setup": "налаштування його кроків (теки, програми, записи Mod Organizer), задані для цього комп'ютера, як у новому наборі: {0}",
   "{0} showed a box this step does not know, so the step stopped without answering it (the tool is closed so the profile can be put back; run {0} by hand to see the box again). It said: {1}": "{0} показує вікно, невідоме цьому кроку, тому крок зупинився, не відповідаючи (інструмент закрито, щоб відновити профіль; запустіть {0} вручну, щоб побачити вікно знову). У ньому було: {1}",
   "{0} shows no usable {1} button": "{0} не показує робочої кнопки {1}",
   "{0} so far": "минуло {0}",
