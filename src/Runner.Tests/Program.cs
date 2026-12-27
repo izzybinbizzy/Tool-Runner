@@ -16508,14 +16508,14 @@ public static partial class Program
 		return [.. strings.Zip(sides).GroupBy(s => s.Second, s => s.First).Select(s => string.Join(" ", s.Where(t => t.Trim().Length > 0))).Where(t => t.Trim().Length >= 8)];
 	}
 
-	// every refusal of a start and every stopping finding of the check in a_core's source that the catalog has no entry for
+	// every refusal of a start, every stopping finding of the check and every problem of a setup in a_core's source that the catalog has no entry for
 	static List<string> RefusalsNotInTheCatalog(string a_core, out int a_seen)
 	{
 		var missing = new List<string>();
 		a_seen = 0;
 		foreach (var file in Directory.EnumerateFiles(a_core, "*.cs", SearchOption.AllDirectories).Where(p => !p.Contains(@"\obj\", StringComparison.Ordinal) && !p.Contains(@"\bin\", StringComparison.Ordinal))) {
 			var src = File.ReadAllText(file);
-			foreach (System.Text.RegularExpressions.Match call in System.Text.RegularExpressions.Regex.Matches(src, @"\bnew (?:Steps\.)?Issue\(|\bRefuse\(|\.No\(")) {
+			foreach (System.Text.RegularExpressions.Match call in System.Text.RegularExpressions.Regex.Matches(src, @"\bnew (?:Steps\.)?Issue\(|\bRefuse\(|\.No\(" + (Path.GetFileName(file) == "Setup.cs" ? @"|\bp\.Add\(" : ""))) {
 				// a call named in a comment is no call
 				var line = src.LastIndexOf('\n', call.Index) + 1;
 				if (src.AsSpan(line, call.Index - line).Contains("//", StringComparison.Ordinal)) {

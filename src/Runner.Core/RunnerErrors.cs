@@ -84,7 +84,7 @@ public static class RunnerErrors
 		E("TR-205", "not enough room on", "A disk the run writes to has less room than the run needs for its new outputs and for the old ones it keeps.",
 			"Free room on that disk, or remove old run backups (Settings > Backups > Keep only the newest now), or point the backups or a tool's output folder at a roomier disk. " +
 			"With \"Do not start a run that will not fit on the disk\" switched off in Settings > Run, this is only told."),
-		E("TR-206", "this step is not available in this version", "The setup names a step this version of the program does not have.",
+		E("TR-206", "this step is not available in this version|switched on is one this version has", "The setup names a step this version of the program does not have.",
 			"Update Tool Runner, or untick the step the message names."),
 		E("TR-207", "its check could not read a file|its check found a setting of the wrong kind", "A file the step's check needs is locked or missing, or one of its settings holds the wrong kind of value.",
 			"The message names the file or the setting: close the program that holds the file, or correct the setting in Settings > Steps."),
@@ -268,7 +268,7 @@ public static class RunnerErrors
 		E("TR-420", "has no save of|no save to load|no new save was made|\" was not made", "There is no save for the step to load, or the game did not write the save it was asked for.",
 			"With no save yet: tick \"New game\" beside START (the two save steps are then left out), or make a save in the game first. A save that was not written is usually blocked by a mod: switch on Settings > Advanced > \"Force the save\", then run again from this step."),
 		E("TR-456", "load a save where that is not so", "The save was made in a state the step cannot take its character away from (in werewolf or vampire lord form, or on a mount), and that did not pass in the minutes the step waited.",
-			"Load that save in the game, change back or get off the mount, and save. Then run again from this step."),
+			"Load the save the step started from in the game, change back or get off the mount, and save. Then run again from this step."),
 		E("TR-421", "no DynDOLOD-off save|DynDOLOD did not switch off|DynDOLOD switched itself back on", "DynDOLOD could not be switched off in the game for the clean save, or this run has no save made with it off.",
 			"Make the clean save by hand once, as DynDOLOD's help describes (dyndolod.info/Help/Clean-Save), untick the clean save step, and run again from the step after it. A run that begins in the middle has no clean save made in that run: start it from the clean save step."),
 		E("TR-422", "no terrain LOD to paint", "ACMOS paints roads into the terrain LOD xLODGen makes, and found none.",
