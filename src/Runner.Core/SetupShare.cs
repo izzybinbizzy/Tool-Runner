@@ -224,6 +224,7 @@ public static partial class SetupShare
 
 	// what a new setup works out for this PC, a step at a time: the folders a step works in, the programs that are no entry of Mod Organizer's list
 	static readonly string[] OfThisPc = ["output_dir", "reads", "exe", "fasterngio_exe", "dyndolod"];
+	static readonly string[] EntryKeys = ["executable", "launch_executable"];
 
 	// The other PC's folders and programs went, and its names for Mod Organizer's entries need not be the names here: each step gets
 	// what a new setup would have given it, or the start stops on one step after another. Returns the settings it set
@@ -244,7 +245,7 @@ public static partial class SetupShare
 				continue;
 			}
 			foreach (var key in OfThisPc.Where(k => Setup.Str(s.Settings, k) == null && (k != "fasterngio_exe" || Setup.Str(s.Settings, "by") == "fasterngio"))
-				         .Concat(new[] { "executable", "launch_executable" }.Where(k => Setup.Str(s.Settings, k) is { } title && mo2.Executable(title) == null))) {
+				         .Concat(EntryKeys.Where(k => Setup.Str(s.Settings, k) is { } title && mo2.Executable(title) == null))) {
 				if (Setup.Str(its, key) is { Length: > 0 } value) {
 					s.Settings[key] = value;
 					set.Add((s.Key, key));
