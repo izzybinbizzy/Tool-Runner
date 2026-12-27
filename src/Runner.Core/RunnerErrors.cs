@@ -135,6 +135,8 @@ public static class RunnerErrors
 			"Open Settings > Steps and set the path of the tool's program; download the tool from its Mod Page if it is not installed (the Mod Page button on its step in Settings > Steps opens it)."),
 		E("TR-305", "this profile has no save to start the clean save from", "The clean save needs a save of this profile, and it has none.",
 			"Tick \"New game\" beside START for a new character, or make a save in the game first."),
+		E("TR-345", "is not in this profile's saves folder", "The clean save is set to start from a save of a certain name, and no save of that name is there any more (renamed, deleted, or in another profile).",
+			"Open Settings > Steps > Clean save and name a save that is there, or leave it empty for the newest one."),
 		E("TR-306", "the game route needs NGIO's PrecacheGrass.txt", "Making the grass cache with the game itself needs a file in the game folder, and this setup does not allow writing there.",
 			"Use FasterNGIO for the grass step (Settings > Steps > Grass cache), or switch on Settings > Advanced > \"Allow writing into the game folder\"."),
 		E("TR-308", "\"on_crash\" is|\"by\" is", "A step's setting holds a word it does not know.",

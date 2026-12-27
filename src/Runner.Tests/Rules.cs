@@ -2975,6 +2975,25 @@ public static partial class Program
 		Check(found.Contains("TR-341"), "said before a start: " + string.Join(", ", found));
 	}
 
+	// the save a clean save is set to start from is looked for before the run: gone, the game would be started and try to load it until the step gives up
+	static void T_ANamedSaveThatIsGoneIsSaidBeforeTheRun()
+	{
+		using var f = new FakeMo2();
+		var saves = Path.Combine(f.ProfileDir, "saves");
+		File.WriteAllText(Path.Combine(f.ProfileDir, "settings.ini"), "[General]\r\nLocalSaves=true\r\n");
+		Directory.CreateDirectory(saves);
+		string Said(string a_named) => string.Join(",", StepRegistry.For("cleansave")!.Check(new CheckContext { Setup = f.WriteSetup(("cleansave", [])), Mo2 = Mo2Instance.Load(f.Exe, f.Instance), Profile = ProfileOf(f) },
+			new StepSettings(new JsonObject { ["save"] = a_named })).Where(i => i.Blocking).Select(i => RunnerErrors.Find(i.Text)?.Code).Where(c => c is "TR-305" or "TR-345"));
+		Equal("TR-305", Said(""), "no save at all, none named");
+		File.WriteAllText(Path.Combine(saves, "Save 1.ess"), "save");
+		foreach (var named in new[] { "", "  ", "Save 1", " Save 1 ", "Save 1.ess", "save 1.ESS" }) {
+			Equal("", Said(named), $"\"{named}\" is there");
+		}
+		foreach (var named in new[] { "Save 2", "Save 1.skse", "Save 1.ess.ess" }) {
+			Equal("TR-345", Said(named), $"\"{named}\" is not");
+		}
+	}
+
 	// a mod list whose line endings were turned into Windows' twice, or with blanks round its names: its mods are the ones Mod Organizer reads there
 	static void T_BlanksRoundAModsNameAreNoPartOfIt()
 	{

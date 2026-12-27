@@ -8006,7 +8006,11 @@ public static partial class Program
 			var context = new CheckContext { Setup = s, Mo2 = mo2(f), Profile = ProfileOf(f), States = ProfileOf(f).States() };
 			var found = StepRegistry.For(a_key)!.Check(context, new StepSettings([])).Where(i => i.Blocking).ToList();
 			if (a_key is "cleansave" or "playsave") {
-				Check(found.Count == 0 && StepRegistry.For(a_key)!.Check(context, new StepSettings([])).Any(i => i.Text.Contains("by hand", StringComparison.Ordinal)), $"{a_key}: without DevBench the save is the player's, step by step");
+				Check(StepRegistry.For(a_key)!.Check(context, new StepSettings([])).Any(i => !i.Blocking && i.Text.Contains("by hand", StringComparison.Ordinal)), $"{a_key}: without DevBench the save is the player's, step by step");
+				Equal("TR-303", RunnerErrors.Find(found.Single().Text)?.Code, "the run starts the game for them all the same: its starter gone is said before the run");
+				File.WriteAllText(Path.Combine(f.Game, "skse64_loader.exe"), "");
+				Check(StepRegistry.For(a_key)!.Check(context, new StepSettings([])).All(i => !i.Blocking), "and with the starter there nothing holds it back");
+				File.Delete(Path.Combine(f.Game, "skse64_loader.exe"));
 				f.Mod("DevBench");
 				Directory.CreateDirectory(Path.Combine(f.Mods, "DevBench", "SKSE", "Plugins"));
 				File.WriteAllText(Path.Combine(f.Mods, "DevBench", "SKSE", "Plugins", "DevBench.dll"), "");
