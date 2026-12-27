@@ -241,14 +241,16 @@ test('deployed is said once the plugins are sorted, which Vortex does after it',
   assert.ok(sorted);
 });
 
-test('asked to rest, it answers once the deploy under way is over', async () => {
+test('asked to rest, it answers once the deploy or purge under way is over', async () => {
   const v = vortex(goesThrough);
   assert.strictEqual(await v.ask('rest'), 'ok');
-  v.busy('mods', 'deployment', true);
-  const since = Date.now();
-  setTimeout(() => v.busy('mods', 'deployment', false), 600);
-  assert.strictEqual(await v.ask('rest'), 'ok');
-  assert.ok(Date.now() - since >= 550);
+  for (const work of ['deployment', 'purging']) {
+    v.busy('mods', work, true);
+    const since = Date.now();
+    setTimeout(() => v.busy('mods', work, false), 600);
+    assert.strictEqual(await v.ask('rest'), 'ok');
+    assert.ok(Date.now() - since >= 550, work);
+  }
   v.busy('mods', 'deployment', true);
   setTimeout(() => {
     v.active = { id: 'another', name: 'Other' };

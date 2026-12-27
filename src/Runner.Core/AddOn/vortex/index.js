@@ -7,8 +7,8 @@
 // question of its own is open, else "works <how far>". The first line of a question, "in <profile id>", names the profile it is about: with
 // another one active nothing is done.
 //   check                            asked whether it answers at all                    "ok"
-//   rest                             asked to answer once no deploy is under way         "ok"
-//   mod 1 <id> / mod 0 <id>        a mod switched in the active profile               "ok"
+//   rest                             asked to answer once no deploy or purge is under way   "ok"
+//   mod 1 <id> / mod 0 <id>          a mod switched in the active profile               "ok"
 //   plugin 1 <file> / plugin 0 <file>  a plugin switched                                "ok"
 //   deploy                           the active profile deployed, its plugins sorted    "deployed" and what it could not place, else the reason
 //   add <folder>                     an output mod made for that folder of the staging folder   "added <id>"
@@ -228,11 +228,11 @@ function elsewhere(api, meant) {
   return `Vortex has the profile "${profile.name}" active, and this run works in "${own}" - switch to it in Vortex`;
 }
 
-// a deploy of the player's own is waited out: what it deployed is on record only at its end
+// a deploy or a purge of the player's own is waited out: what it did is on record only at its end
 const REST_WAIT = 1800000;
 
 async function rests(api, meant) {
-  for (const until = Date.now() + REST_WAIT; busyWith(api, 'mods').includes('deployment');) {
+  for (const until = Date.now() + REST_WAIT; busyWith(api, 'mods').some((at) => at === 'deployment' || at === 'purging');) {
     if (Date.now() > until) {
       return 'Vortex still deploys';
     }
