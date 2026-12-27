@@ -113,9 +113,11 @@ public static partial class ToolSettings
 	public const string OtherConfigsName = "Setup Configs";
 	const string OldConfigsName = "learned settings";
 
-	public static string ConfigsDir(string a_setupsDir) =>
-		Path.GetFileName(Path.TrimEndingDirectorySeparator(a_setupsDir)).Equals("Setups", StringComparison.OrdinalIgnoreCase) && Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(a_setupsDir)) is { } data
-			? Path.Combine(data, ConfigsName) : Path.Combine(a_setupsDir, OtherConfigsName);
+	public static string ConfigsDir(string a_setupsDir) => DataOf(a_setupsDir) is { } data ? Path.Combine(data, ConfigsName) : Path.Combine(a_setupsDir, OtherConfigsName);
+
+	// the program's data folder a Setups folder stands in (null: the setup is kept somewhere else)
+	static string? DataOf(string a_setupsDir) => Path.GetFileName(Path.TrimEndingDirectorySeparator(a_setupsDir)).Equals("Setups", StringComparison.OrdinalIgnoreCase)
+		? Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(a_setupsDir)) : null;
 
 	// A setup's own folder in Configs. One kept by an older version ("learned settings" beside the setups) moves in the first
 	// time it is asked for; one that cannot move is used where it is, so nothing kept is ever lost
@@ -813,14 +815,24 @@ public static partial class ToolSettings
 			throw new StepFailedException(refused);
 		}
 		static string In(string a_path) => Files.ForCommandFile(a_path).Replace("%", "%%", StringComparison.Ordinal);
-		var cmd = Path.Combine(Steps.GrassStep.WrapperFolder(), "window.cmd");
-		var over = Path.Combine(Steps.GrassStep.WrapperFolder(), "window over.txt");
-		Files.TryDelete(over);
+		var (cmd, over) = Steps.GrassStep.StartFiles("window");
 		Files.WriteAtomic(cmd, $"@chcp 65001 >nul\r\n@start \"FasterNGIO\" \"{In(a_w.Exe)}\" --gui\r\n@ping -n 6 127.0.0.1 >nul\r\n@echo over> \"{In(over)}\"\r\n", new System.Text.UTF8Encoding(false));
 		var start = Quiet.For(cmd, a_control.Mo2);
-		return a_control.RunInside(start.Program, start.Args, a_w.Image, a_ct, () => File.Exists(over))
-			?? throw (File.Exists(over) ? Mo2Control.EndedAtOnce("FasterNGIO") : new StepFailedException(
-				$"Mod Organizer did not start FasterNGIO's window within {Mo2Control.ToolStart.TotalMinutes:0} minutes - look at Mod Organizer for a box it shows, then try again"));
+		var before = new RanBefore(a_w.Image);
+		int? pid = null;
+		try {
+			pid = a_control.RunInside(start.Program, start.Args, a_w.Image, a_ct, () => File.Exists(over));
+			// (one that came since and cannot be told as this Mod Organizer's has not ended; one that was open before says nothing of this start)
+			return pid ?? throw (Mo2Control.FreshPid(a_w.Image, before) != 0
+				? new StepFailedException("a FasterNGIO is open that was not started through this Mod Organizer - close it, then try again")
+				: File.Exists(over) ? Mo2Control.EndedAtOnce("FasterNGIO") : new StepFailedException(
+					$"Mod Organizer did not start FasterNGIO's window within {Mo2Control.ToolStart.TotalMinutes:0} minutes - look at Mod Organizer for a box it shows, then try again"));
+		} finally {
+			if (pid == null) {
+				// the wait was stopped or given up: a Mod Organizer that comes to the request later opens no window nobody waits for
+				Files.TryDelete(cmd);
+			}
+		}
 	}
 
 	// The tool's own window, opened through Mod Organizer for the player; once it is closed, every settings file it wrote is kept.
@@ -830,6 +842,10 @@ public static partial class ToolSettings
 	public static Learned Learn(Setup a_setup, string a_step, RunLog a_log, CancellationToken a_ct, Action<string>? a_stillOn = null, Action? a_opened = null)
 	{
 		using var hold = Runner.HoldIfFree() ?? throw new StepFailedException("a run is going - learn a tool's settings when it is done");
+		// (as a start: the tool would see a profile left half switched, and what the cut-off tool left behind would pass for this one's)
+		if (DataOf(Path.GetDirectoryName(a_setup.File) ?? "") is { } data && Runner.NotPutBack(data) is { } unfinished) {
+			throw new StepFailedException(unfinished);
+		}
 		var s = new StepSettings(a_setup.StepSettings(a_step) ?? throw new StepFailedException("this setup has no such step"));
 		var mo2 = Mo2Instance.Load(a_setup.Mo2Exe, a_setup.Mo2Instance).Making(a_setup);
 		var window = WindowOf(mo2, s) ?? throw new StepFailedException("this step's tool has no window to set it up in - its settings are on the step's settings page");

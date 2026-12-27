@@ -108,6 +108,9 @@ public static partial class Program
 		if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "LivePatcher") {
 			return LivePatcher(a_args);
 		}
+		// (the window opens in Windows' language until one is picked: no test goes by the PC it runs on)
+		ToolRunner.App.WindowWords.WindowsSpeaks = () => System.Globalization.CultureInfo.InvariantCulture;
+		ToolFinder.OnTheDrive = false;
 		if (a_args is ["--snapshot", _, ..]) {
 			return LookOver(a_args);
 		}
@@ -224,7 +227,8 @@ public static partial class Program
 		}
 		var notRun = s_notRun > 0 ? $", {s_notRun} NOT RUN" : "";
 		Console.WriteLine(s_fail == 0 && s_notRun == 0 ? $"=== ALL {s_pass} TESTS PASS ===" : $"=== {s_fail} FAILED, {s_pass} passed{notRun} ===");
-		return s_fail == 0 ? 0 : 1;
+		// (nor is a round in which none of them could run)
+		return s_fail == 0 && s_pass > 0 ? 0 : 1;
 	}
 
 	// what a test that hangs left behind: the work of Linux's it still waits for, and the last lines of the newest log it wrote

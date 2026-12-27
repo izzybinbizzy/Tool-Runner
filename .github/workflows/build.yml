@@ -19,19 +19,26 @@ on:
         type: string
         default: ""
       tests:
-        description: With "linux" above - only the tests with these names (commas between them), five times over
+        description: Only with "linux" as the part above, unread with any other - the tests with these names alone (commas between them), five times over
         type: string
         default: ""
 
 concurrency:
-  # (one part asked for alone does not end a full round, nor the other way round)
-  group: build-${{ github.ref }}-${{ inputs.only }}
+  # (one part asked for alone does not end a full round, nor does a push, nor the other way round)
+  group: build-${{ github.ref }}-${{ inputs.only || (inputs.live && 'live') }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
+  # a part asked for by a name that none has would start nothing, and nothing would say so
+  unknown:
+    if: ${{ inputs.only && !contains(fromJSON('["tools", "synthesis", "rootbuilder", "easylod", "acmos", "night", "installed", "thousands", "commands", "window", "linux", "proton", "pictures", "video", "video-setup", "video-run", "video-extras"]'), inputs.only) }}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "no part has that name"; exit 1
+
   windows:
     if: ${{ !inputs.only }}
     # the two looks the program runs under and reads off its tools' windows: 2022 draws them as Windows 10 does, 2025 as Windows 11
@@ -68,7 +75,7 @@ jobs:
 
   # on request: the same tests on the .NET after the one the program is made for, which it takes where its own is not installed
   newer:
-    if: ${{ inputs.live }}
+    if: ${{ inputs.live && !inputs.only }}
     strategy:
       fail-fast: false
       matrix:
@@ -222,6 +229,9 @@ jobs:
           echo "8cc9094e25aebf227393b50ebcc4810758f45b39c7361031a063e0c4f91d718b38d1738abbadf52cfd5e0efa50bbaedb349e360b05c4d6ed7f493d5af1a08e0f  proton.tar.gz" | sha512sum -c -
           tar xzf proton.tar.gz -C "$steam/compatibilitytools.d"
           rm proton.tar.gz
+          # (it is built for Steam's own runtime: what it asks of this Linux is told, should it not start)
+          ldd --version | head -n 1
+          find "$steam/compatibilitytools.d/$PROTON/files" -type f \( -name '*.so*' -o -path '*/bin/*' \) -exec objdump -T {} + 2>/dev/null | grep -o 'GLIBC_2[0-9.]*' | sort -uV | tail -n 1
           {
             echo "STEAM_COMPAT_CLIENT_INSTALL_PATH=$steam"
             echo "STEAM_COMPAT_DATA_PATH=$steam/steamapps/compatdata/489830"
@@ -251,7 +261,8 @@ jobs:
         if: matrix.part != 'tools' && !cancelled()
         run: |
           cd "$HOME/live/tests"
-          "$RUN_WITH" run "$PWD/Runner.Tests.exe" -part ${{ matrix.part }}/3
+          # (under "run" Proton gives a console program a window of its own, and nothing it says is read here; its own Steam stands there too)
+          "$RUN_WITH" runinprefix "$PWD/Runner.Tests.exe" -part ${{ matrix.part }}/3
       # each by the version and the content this test was written with
       - name: The real programs
         if: matrix.part == 'tools' && !cancelled()
@@ -260,7 +271,8 @@ jobs:
           while read -r name hash from; do
             curl -sSLf --retry 3 -o "$name.archive" "$from"
             echo "$hash  $name.archive" | sha256sum -c -
-            7z x "$name.archive" "-o$name" -y | tail -n 1
+            7z x "$name.archive" "-o$name" -y > unpacked.txt || { cat unpacked.txt; exit 1; }
+            tail -n 1 unpacked.txt
           done <<'PROGRAMS'
           MO2 e6376efd87fd5ddd95aee959405e8f067afa526ea6c2c0c5aa03c5108bf4a815 https://github.com/ModOrganizer2/modorganizer/releases/download/v2.5.2/Mod.Organizer-2.5.2.7z
           PG 8a9d964db4b2358adb4506e51367d71c9ab760aede6a37f64aab20cdbaea8ed3 https://github.com/hakasapl/PGPatcher/releases/download/2.6.0/PGPatcher-2.6.0.zip
@@ -271,13 +283,13 @@ jobs:
         run: |
           at="Z:${HOME//\//\\}\\live"
           cd "$HOME/live/tests"
-          "$RUN_WITH" run "$PWD/Runner.Tests.exe" -live "$at\\MO2" "$at\\Tool Runner\\Tool Runner.exe" "$at\\PG\\PGPatcher" "$at\\Pandora"
+          "$RUN_WITH" runinprefix "$PWD/Runner.Tests.exe" -live "$at\\MO2" "$at\\Tool Runner\\Tool Runner.exe" "$at\\PG\\PGPatcher" "$at\\Pandora"
 
   # On request: the finished program against the real Mod Organizer, PGPatcher and Pandora ("tools"), Synthesis, Root Builder and EasyLod each on its
   # own, and an instance of an installed Mod Organizer, with a made-up game and mods (Runner.Tests/Live.cs); "window" is the program's own window
   # walked through (Runner.Tests/Walk.cs)
   live:
-    if: ${{ inputs.live || (inputs.only && inputs.only != 'linux' && inputs.only != 'proton' && inputs.only != 'pictures' && !startsWith(inputs.only, 'video')) }}
+    if: ${{ (inputs.live && !inputs.only) || contains(fromJSON('["tools", "synthesis", "rootbuilder", "easylod", "acmos", "night", "installed", "thousands", "commands", "window"]'), inputs.only) }}
     strategy:
       fail-fast: false
       matrix:
@@ -412,6 +424,7 @@ jobs:
           $exe = "$env:GITHUB_WORKSPACE\publish\Tool Runner.exe"
           $to = "$env:RUNNER_TEMP\pictures"
           dotnet run --project src/Runner.Tests -c Release -- -setup "$env:GITHUB_WORKSPACE\publish\Tool Runner Data"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           function Shipped($folder, $kind) { (Get-ChildItem "src/Runner.App/$folder/*.$kind").BaseName }
           $looks = switch ('${{ matrix.looks }}') {
             'themes' { @('High contrast', 'Color-blind safe') + (Shipped Themes json) | ForEach-Object { , @("theme $_", '--theme', $_) } }
@@ -451,7 +464,7 @@ jobs:
 
   # On request: the pictures the guide's video is cut from, taken on a real Windows desktop (src/Video)
   video:
-    if: ${{ startsWith(inputs.only, 'video') }}
+    if: ${{ contains(fromJSON('["video", "video-setup", "video-run", "video-extras"]'), inputs.only) }}
     runs-on: windows-2025
     timeout-minutes: 50
     steps:

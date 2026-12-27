@@ -20,13 +20,14 @@ public static class Asks
 		QuitAndDone = "Quit the game, then press Done.",
 		ShadersKept = "The shaders compiled so far are kept.",
 		CarryOn = "Press Done to start the game again and carry on, or Stop to end the run.",
+		CarriesOn = "With no answer in {0} minutes the game starts again by itself.",
 		CloseTheirs = "Close the Mod Organizer opened meanwhile: the run goes on by itself.",
 		CloseGame = "The game is running ({0}). Close it, and the run goes on by itself.",
 		CloseProgram = "A program started by hand runs under Mod Organizer ({0}). Close it, and the run goes on by itself.",
 		Repack = "Faster Archives asks what to do with the archives it can repack. Choose in Faster Archives' window (Cancel there puts it off): the run goes on by itself once that window has closed.";
 
 	public static readonly IReadOnlyList<string> Forms = [LoadNamed, LoadNewestOf, LoadNewest, MissingFiles, Settle, DynDolodOff, NotePlace, GoToCell, SaveThere, GoBack, DynDolodOn, Save, QuitAndDone,
-		ShadersKept, CarryOn, CloseTheirs, CloseGame, CloseProgram, Repack];
+		ShadersKept, CarryOn, CarriesOn, CloseTheirs, CloseGame, CloseProgram, Repack];
 
 	public static string Of(string a_form, params object[] a_values) => string.Format(InvariantCulture, a_form, a_values);
 

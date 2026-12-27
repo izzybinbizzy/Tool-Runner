@@ -834,6 +834,9 @@ public static partial class Program
 		}
 		Console.WriteLine($"      {met} of 25 met while they were being started");
 		Check(wrong.Count == 0, "another time at the first look: " + string.Join(" | ", wrong));
+		if (met == 0) {
+			throw new NotNowException("none of 25 programs was met while it was being started");
+		}
 	}
 
 	// A program inside a mod is started by a second copy of Mod Organizer. One that gives up (it reads the program's arguments as
@@ -1536,6 +1539,20 @@ public static partial class Program
 		} finally {
 			Directory.Delete(home, true);
 		}
+	}
+
+	// Proton's own Steam, which a game of Steam's asks: put beside a run that was started without one, and only once
+	static void T_ProtonsSteamStandsBesideTheGame()
+	{
+		if (Wine.Version == null || string.IsNullOrEmpty(Environment.GetEnvironmentVariable("STEAM_COMPAT_DATA_PATH"))) {
+			throw new NotNowException("a Proton alone");
+		}
+		var had = Procs.Pids("steam.exe").Count;
+		Equal(had == 0, Wine.StandInForSteam(default), "started where none stood");
+		Check(!Wine.StandInForSteam(default), "one is enough");
+		// (the program it was started with is over long since)
+		Thread.Sleep(3000);
+		Equal(Math.Max(had, 1), Procs.Pids("steam.exe").Count, "it stays");
 	}
 
 	// A link on Linux is only ever itself: deleted, it goes alone, deleted with the folder it is in it takes nothing behind it with it,

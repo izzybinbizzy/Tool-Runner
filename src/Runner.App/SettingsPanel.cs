@@ -49,7 +49,7 @@ public static class SettingsPanel
 		["idle_s"] = "Done when the game has gone quiet for (seconds)",
 		["build_for_off"] = "Also build the cache of a shader mod that is switched off",
 		["on_crash"] = "When the game crashes while compiling: ask, restart or stop",
-		["crash_wait_min"] = "Wait for an answer after a crash (minutes)",
+		["crash_wait_min"] = "Wait for an answer after a crash, then start the game again (minutes)",
 		["max_restarts"] = "Restarts allowed",
 		["build_min"] = "Patcher build limit (minutes)",
 		["extra_args"] = "Extra arguments (one per line)",
@@ -1698,6 +1698,7 @@ public static class SettingsPanel
 		var text = WindowWords.Word("These go to the Recycle Bin (they can be brought back from there):") + "\n" + string.Join("\n", lines) +
 			(plan.Kept.Count > 0 ? "\n\n" + WindowWords.Word("These stay:") + "\n" + string.Join("\n", plan.Kept.Select(p => "• " + p)) : "") +
 			"\n\n" + WindowWords.Word("The mods the tools made (the outputs) stay in Mod Organizer - they are part of the load order and can be removed there.") +
+			"\n\n" + WindowWords.Word("After this no run can be undone. To get the old outputs back, undo the runs first (History).") +
 			"\n\n" + WindowWords.Word("The window closes afterwards. The program file itself stays where it is and can be deleted by hand.");
 		if (!Ask.Show(a_w, "Remove the program's data", text, "Send them to the Recycle Bin", "Keep everything")) {
 			return;

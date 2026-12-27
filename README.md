@@ -6,7 +6,7 @@ Runs the generators of a Mod Organizer 2 setup for Skyrim Special Edition / Anni
 
 Shader caches, DynDOLOD's clean save, Synthesis, Landscape Fixer, PGPatcher, xLODGen with ACMOS roads, the grass cache, TreeLODGen, TexGen, DynDOLOD or AnvilLOD, EasyLod in the place of all of these LOD tools, Pandora or Nemesis, and a final save at the end.
 
-- **Download:** the Nexus page (the zip holds the program, its fonts, its readme, its changelog and the licence).
+- **Download:** the Nexus page (the zip holds the program, its fonts, its readme, its changelog, the license, the credit term and the notices).
 - **The full guide:** [the wiki](https://github.com/izzybinbizzy/Tool-Runner/wiki).
 
 ## What it does
@@ -111,7 +111,7 @@ dotnet run --project src/Runner.Tests -c Release
 - `src/Runner.Tests` - the offline tests, against a fake Mod Organizer folder in a scratch directory, with no MO2 and no game needed.
 - `src/AddOn.Tests` - the same for the entry it can add to Mod Organizer's Tools menu (`python src/AddOn.Tests/test_plugin.py`, any Python 3.10 or newer).
 
-The release is one framework-dependent, single-file exe and the `Fonts` folder beside it (the fonts Settings offers, each with its licence): `dotnet publish src/Runner.App -c Release`.
+The release is one framework-dependent, single-file exe and the `Fonts` folder beside it (the fonts Settings offers, each with its license): `dotnet publish src/Runner.App -c Release`.
 
 ## Credits
 
@@ -130,9 +130,9 @@ The tools it runs belong to their authors. Tool Runner only starts the installed
 - DevBench - alandtse
 - Mod Organizer 2 - the Mod Organizer 2 team
 
-The source of Landscape Fixer, Nemesis, EasyLod, xEdit, ACMOS Road Generator, PGPatcher, Pandora, Synthesis and Mod Organizer 2 was read to learn how each works; none of their code is here.
+The source of Landscape Fixer, Nemesis, EasyLod, xEdit, ACMOS Road Generator, PGPatcher, Pandora, Synthesis, TreeLODGen, Faster NGIO Grass Cache, No Grass In Objects, DevBench, Community Shaders and Mod Organizer 2 was read to learn how each works; none of their code is here.
 
-The fonts (SIL Open Font License 1.1, each with its licence beside it in `src/Runner.App/Fonts`):
+The fonts (SIL Open Font License 1.1, each with its license beside it in `src/Runner.App/Fonts`):
 
 - Almendra - Ana Sanfelippo
 - Cinzel - The Cinzel Project Authors
@@ -145,7 +145,7 @@ The fonts (SIL Open Font License 1.1, each with its licence beside it in `src/Ru
 - Uncial Antiqua - Brian J. Bonislawsky (Astigmatic)
 - UnifrakturMaguntia - j. 'mach' wust, Peter Wiegel
 
-Built on Microsoft .NET (MIT).
+Built on Microsoft .NET (MIT). The window's accent colors come from WPF's Fluent theme files (MIT, Copyright (c) .NET Foundation and Contributors).
 
 ## License
 

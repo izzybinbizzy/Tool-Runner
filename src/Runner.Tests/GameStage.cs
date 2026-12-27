@@ -263,6 +263,136 @@ public static partial class Program
 		Equal(120, Directory.GetFiles(made, "*.cgid").Length, "and the cache from before stands");
 	}
 
+	// A FasterNGIO asked of Mod Organizer that does not come: which of three it was - none came, it was over at once, or the one that is open is
+	// somebody else's - and no command file is left that would start it later
+	static void T_AFasterNgioThatDoesNotComeIsToldAsWhatItIs()
+	{
+		using var stage = new ToolStage("FasterNGIO.exe");
+		using var f = new FakeMo2();
+		f.WriteSetup(("grass", new JsonObject { ["output_mod"] = "Output A", ["fasterngio_exe"] = stage.Exe }));
+		stage.Listed(f, "FasterNGIO", "");
+		var work = Path.Combine(Path.GetPathRoot(AppContext.BaseDirectory)!, OnWine() ? "tmp" : "", "ToolRunnerTests-" + Guid.NewGuid().ToString("N")[..8]);
+		string[] Left() => Directory.GetFiles(Path.Combine(work, "fasterngio"), "*.cmd");
+		// Mod Organizer, which starts nothing it is asked for: a_asked is told the command file it was handed
+		(Func<Mo2Control.ReadySignals> Ready, Func<string, string, int> Launch) Hand(Action<string> a_asked)
+		{
+			var (ready, launch) = stage.Hand(f);
+			var mo2 = 0;
+			return (ready, (cmd, folder) => {
+				if (!cmd.Contains(" run ", StringComparison.Ordinal)) {
+					return mo2 = launch(cmd, folder);
+				}
+				var file = System.Text.RegularExpressions.Regex.Match(cmd, @"[^\s""]+-[0-9a-f]{12}\.cmd").Value;
+				Check(File.Exists(file), "handed a command file that is there: " + cmd);
+				a_asked(file);
+				return mo2;
+			});
+		}
+		string SetUp(Action<string> a_asked, CancellationToken a_ct = default)
+		{
+			Mo2Control.StandIn = Hand(a_asked);
+			try {
+				ToolSettings.Learn(Setup.Load(f.SetupFile), "grass", RunLog.Null, a_ct);
+				return "";
+			} catch (Exception e) when (e is StepFailedException or OperationCanceledException) {
+				return e.Message;
+			} finally {
+				Mo2Control.StandIn = null;
+				stage.EndAll();
+			}
+		}
+		// a FasterNGIO that has nothing to do with this start
+		Process Theirs()
+		{
+			var exe = Path.Combine(f.Root, "theirs", "FasterNGIO.exe");
+			Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
+			File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), exe, true);
+			return Started(exe, "-n 60 127.0.0.1");
+		}
+		void Over(string a_cmd) => File.WriteAllText(Path.ChangeExtension(a_cmd, ".txt"), "over");
+
+		var was = (Mo2Control.ToolStart, Mo2Control.LateTool);
+		(Mo2Control.ToolStart, Mo2Control.LateTool) = (TimeSpan.FromSeconds(4), TimeSpan.FromMilliseconds(300));
+		Brand.WorkRootForTests = work;
+		try {
+			var why = SetUp(_ => { });
+			Check(why.Contains("did not start FasterNGIO's window within", StringComparison.Ordinal), "none came: " + why);
+			Equal(0, Left().Length, "given up: no command file left");
+			using (var stop = new CancellationTokenSource()) {
+				SetUp(_ => stop.Cancel(), stop.Token);
+				Check(stop.IsCancellationRequested, "stopped while it was awaited");
+				Equal(0, Left().Length, "stopped: no command file left");
+			}
+			using (var theirs = Theirs()) {
+				using var end = new StandIn(theirs);
+				why = SetUp(Over);
+				Check(why.Contains("started and ended at once", StringComparison.Ordinal), "over at once, beside one that was open before: " + why);
+				Check(!theirs.HasExited, "which stays open");
+			}
+			Process? late = null;
+			try {
+				why = SetUp(cmd => {
+					late = Theirs();
+					Over(cmd);
+				});
+				Check(why.Contains("was not started through this Mod Organizer", StringComparison.Ordinal) && RunnerErrors.Find(why)?.Code == "TR-405", "one that came meanwhile, by another hand: " + why);
+			} finally {
+				if (late != null) {
+					new StandIn(late).Dispose();
+					late.Dispose();
+				}
+			}
+
+			// the step of a run: a Stop before Mod Organizer comes to it
+			using (var stop = new CancellationTokenSource()) {
+				var ctx = StepContext(f, "grass", a_cancel: stop.Token);
+				(ctx.Control.ReadyProbe, ctx.Control.Launch) = Hand(_ => {
+					// (what stands in for Mod Organizer has no window to close)
+					stage.EndAll();
+					stop.Cancel();
+				});
+				using (ctx.Log) {
+					try {
+						Thrown<OperationCanceledException>(() => new GrassStep().Run(ctx, new StepSettings(ctx.Setup.StepSettings("grass")!)), "a Stop while it is awaited");
+					} finally {
+						stage.EndAll();
+					}
+				}
+				Equal(0, Left().Length, "stopped in a run: no command file left");
+			}
+		} finally {
+			Brand.WorkRootForTests = null;
+			(Mo2Control.ToolStart, Mo2Control.LateTool) = was;
+			Files.DeleteDir(work);
+		}
+	}
+
+	// What one start of FasterNGIO writes is never read as another's: names of its own, and what is left of earlier ones goes where it can
+	static void T_EachStartOfFasterNgioHasItsOwnFiles()
+	{
+		var work = Path.Combine(Path.GetPathRoot(AppContext.BaseDirectory)!, OnWine() ? "tmp" : "", "ToolRunnerTests-" + Guid.NewGuid().ToString("N")[..8]);
+		Brand.WorkRootForTests = work;
+		try {
+			var folder = GrassStep.WrapperFolder();
+			var (command, written, other) = (Path.Combine(folder, "run-old.cmd"), Path.Combine(folder, "run-old.txt"), Path.Combine(folder, "window-old.cmd"));
+			foreach (var file in new[] { command, written, other }) {
+				File.WriteAllText(file, "exit code 0");
+			}
+			(string Command, string Written) first, second;
+			// (an earlier FasterNGIO still writes)
+			using (new FileStream(written, FileMode.Open, FileAccess.ReadWrite, FileShare.Read)) {
+				(first, second) = (GrassStep.StartFiles("run"), GrassStep.StartFiles("run"));
+				Check(!File.Exists(command) && File.Exists(written), "a command file left behind goes, a file still written to is passed over");
+			}
+			Check(File.Exists(other), "the window's files are not the run's");
+			Equal(4, new[] { first.Command, first.Written, second.Command, second.Written }.Except([command, written], StringComparer.OrdinalIgnoreCase).Count(), "four names, none used before");
+			Check(first.Command.EndsWith(".cmd", StringComparison.Ordinal) && Files.IsUnder(first.Command, folder) && !File.Exists(first.Written), "in that folder, nothing written yet");
+		} finally {
+			Brand.WorkRootForTests = null;
+			Files.DeleteDir(work);
+		}
+	}
+
 	// a tool whose window the player sets up: open for a while, it writes what "saves.txt" beside it says ("file|text"; "wait": it stays open) and
 	// how the mod list stood meanwhile
 	static int ToolToSetUp()
@@ -349,6 +479,14 @@ public static partial class Program
 		Check(next.Kept != null, $"the next one: {next.Why} {All()}");
 		Equal(before, File.ReadAllText(list), "and the mod list is byte for byte as it was, the mod left on by the Stop too");
 		Equal("quality=low", File.ReadAllText(Path.Combine(ToolSettings.Folder(Setup.Load(f.SetupFile), "texgen"), next.Kept!.Files[0].Stored)), "with what it saved last");
+
+		// a run that was cut off still waits for its put-back: refused as a start is, nothing opened and nothing switched
+		var cut = new Journal { Id = "cut off", Folder = Path.Combine(Runner.RunsDir(f.Data), "cut off"), SetupFile = f.SetupFile, SetupName = "Test", Started = new DateTime(2026, 1, 1), State = RunState.Running, Pid = 0 };
+		Directory.CreateDirectory(cut.Folder);
+		cut.Save();
+		var refused = SetUp(default, @"Settings\mine.ini|quality=none");
+		Check(refused.Why?.Contains("did not finish - put the profile back first", StringComparison.Ordinal) == true && RunnerErrors.Find(refused.Why)?.Code == "TR-105" && !said.Contains("opened"), $"refused: {refused.Why} {All()}");
+		Equal(before, File.ReadAllText(list), "and nothing was switched");
 	}
 
 	// The game with DevBench in it, as its source answers (1.43), for a world of one character, one follower and DynDOLOD's switch: a save is that
@@ -424,7 +562,12 @@ public static partial class Program
 			if (a_act == "play, compiles under the load") {
 				var cache = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "game.txt"))[1];
 				Directory.CreateDirectory(cache);
-				File.WriteAllText(Path.Combine(cache, "one.pso"), "made by the game");
+				// (one shader after another, for as long as it is open)
+				_ = Task.Run(() => {
+					for (; ; Thread.Sleep(TimeSpan.FromSeconds(20))) {
+						File.WriteAllText(Path.Combine(cache, "one.pso"), "made by the game");
+					}
+				});
 				return Ok(("ok", true));
 			}
 			boxes.Enqueue(("This save relies on content that is no longer present. Some of it may be lost. Continue loading?", ["Yes", "No"]));
@@ -775,7 +918,8 @@ public static partial class Program
 						settings["compile_watch_s"] = 5;
 					}
 					if (act is "nothing" or "play, compiles under the load") {
-						settings["start_min"] = 1;
+						// (two for the load: the compile is first seen a minute into it, and has its own minute from there)
+						settings["start_min"] = act == "nothing" ? 1 : 2;
 					}
 					got = InGame.StartAndLoad(ctx, "playsave", new StepSettings(settings), "Save 1");
 				} catch (StepFailedException e) {
@@ -789,6 +933,7 @@ public static partial class Program
 			var fails = act is "play, shaders never" or "play, shaders, gone" or "play, compiles under the load" or "nothing";
 			Check((why + log).Contains(words, StringComparison.Ordinal), $"{act}: {why}\n{log}");
 			Equal(fails, why != "", act + ": " + why);
+			Equal(act == "play, compiles under the load", log.Contains("shaders still compiling under the load - waiting for them", StringComparison.Ordinal), act + ", waited for before it is given up: " + log);
 			Equal(compiled, got, act + ", compiled");
 			Equal(fails && act != "play, compiles under the load" ? "" : "load Save 1", File.ReadAllLines(calls).FirstOrDefault() ?? "", act + ", loaded once they are ready");
 			Equal(compiled, ctx.Journal.Notes.Any(n => n.Contains("although this run's shader step had made the cache ready", StringComparison.Ordinal)), act + ", said in the run's notes");

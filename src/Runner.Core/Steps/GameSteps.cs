@@ -298,6 +298,18 @@ public sealed class GrassStep : IStep
 			throw new StepFailedException($"the folder FasterNGIO is started from ({work}) belongs to another user of this PC, who could change what runs - remove that folder, then run again");
 	}
 
+	// The command file of one start of FasterNGIO and the file it writes, under names no other start has: what an earlier one left, or
+	// still writes, is never read as this one's. What earlier ones left goes, and one of them that was not run yet starts nothing
+	public static (string Command, string Written) StartFiles(string a_what)
+	{
+		var work = WrapperFolder();
+		foreach (var left in Directory.GetFiles(work, a_what + "*")) {
+			Files.TryDelete(left);
+		}
+		var id = Guid.NewGuid().ToString("N")[..12];
+		return (Path.Combine(work, $"{a_what}-{id}.cmd"), Path.Combine(work, $"{a_what}-{id}.txt"));
+	}
+
 	// how much of the wrapper's output a look reads: its last lines, the wrapper's own last line among them
 	const int OutputEnd = 64 * 1024;
 
@@ -354,10 +366,7 @@ public sealed class GrassStep : IStep
 		if (Directory.Exists(ow) && Directory.EnumerateFileSystemEntries(ow).Any()) {
 			StepKit.ParkDir(a_ctx, ow, "overwrite grass (before)", Key);
 		}
-		var work = WrapperFolder();
-		var outFile = Path.Combine(work, "output.txt");
-		Files.TryDelete(outFile);
-		var cmd = Path.Combine(work, "run.cmd");
+		var (cmd, outFile) = StartFiles("run");
 		if (WrapperRefuses(exe, a_s.Str("fasterngio_args")) is { } refused) {
 			throw new StepFailedException(refused);
 		}
@@ -1092,8 +1101,9 @@ public sealed class ShaderStep : IStep
 	}
 
 	// The game ended before the compile did. It is named for what it was, with the crash report the game wrote, and never restarted silently:
-	// the setup's "on_crash" is "ask" (the default: the player presses Done to carry on, or Stop; nobody there for "crash_wait_min"
-	// stops the step), "restart" (carry on at once, for a run nobody watches) or "stop".
+	// the setup's "on_crash" is "ask" (the default: the player presses Done to carry on, or Stop; with no answer for "crash_wait_min" the
+	// game starts again, since the shaders compiled so far are kept and a run at night has nobody to press), "restart" (carry on at once) or
+	// "stop". Each way is held by "max_restarts".
 	public static void GameEnded(RunContext a_ctx, StepSettings a_s, Cache a_c, int a_start, int a_files)
 	{
 		// the run's watch ended the game under a box nobody could answer: the step stops with that box, never as a crash
@@ -1122,13 +1132,18 @@ public sealed class ShaderStep : IStep
 		}
 		// (no minutes at all is the usual wait: a question cancelled the moment it is asked would end the step on the first crash)
 		var wait = TimeSpan.FromMinutes(a_s.Num("crash_wait_min", 30) is > 0 and var minutes ? minutes : 30);
-		a_ctx.Log.Warn($"waiting up to {wait.TotalMinutes:0} minutes for an answer: Done (the window's button, or the command \"continue\") starts the game again, Stop ends the run");
+		a_ctx.Log.Warn($"waiting up to {wait.TotalMinutes:0} minutes for an answer: Done (the window's button, or the command \"continue\") starts the game again, Stop ends the run; with no answer the game starts again");
 		using var asked = CancellationTokenSource.CreateLinkedTokenSource(a_ctx.Cancel);
 		asked.CancelAfter(wait);
 		try {
-			a_ctx.Guide.Ask("shaders", Asks.Lines(what + ".", Asks.ShadersKept, Asks.CarryOn), asked.Token);
+			a_ctx.Guide.Ask("shaders", Asks.Lines(what + ".", Asks.ShadersKept, Asks.CarryOn, Asks.Of(Asks.CarriesOn, wait.TotalMinutes.ToString("0", InvariantCulture))), asked.Token);
 		} catch (OperationCanceledException) when (!a_ctx.Cancel.IsCancellationRequested) {
-			throw new StepFailedException($"{what} - nobody answered for {wait.TotalMinutes:0} minutes, so the step stopped here; run again from this step");
+			// (the question is over: left standing, the window would go on asking it)
+			a_ctx.Activity("shaders", "");
+			var alone = $"nobody answered in {wait.TotalMinutes:0} minutes: the game starts again (start {a_start + 1})";
+			a_ctx.Log.Warn(alone);
+			a_ctx.Log.Simple("Note: " + alone, Level.Warn);
+			return;
 		}
 		a_ctx.Log.Detail($"carrying on, as asked - start {a_start + 1}");
 	}

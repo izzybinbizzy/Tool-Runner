@@ -362,6 +362,8 @@ public static partial class Program
 		Equal(ToolFinder.Found.NotListed, Of(rows, "pgpatcher").State, "a tool in a mod's sub folder too");
 		Equal(ToolFinder.Found.Missing, Of(rows, "pandora").State, "not on the PC");
 		Check(Of(rows, "pandora").Tool.Page.StartsWith("https://", StringComparison.Ordinal) && Of(rows, "pandora").Tool.Where != "", "says where to get it and where it goes");
+		Equal("Synthesis, PGPatcher, DynDOLOD", string.Join(", ", ToolFinder.Unlisted(mo2, [f.Mods])), "the ones a setup made now has no step for, by their names");
+		Check(Of(rows, "nemesis").Tool.Where.Contains("in place of Pandora", StringComparison.Ordinal), "Nemesis is only for who keeps it instead of Pandora");
 		Equal(3, ToolFinder.AddFound(mo2, rows).Count, "the found ones added");
 		Check(File.ReadAllText(ToolFinder.BackupOf(mo2)) == iniBefore, "the list as it was is kept beside it");
 		var after = Mo2Instance.Load(f.Exe, f.Instance);
@@ -371,6 +373,7 @@ public static partial class Program
 		Check(File.ReadAllText(after.IniPath).Contains("[Settings]", StringComparison.Ordinal), "and the sections after it");
 		var again = ToolFinder.Find(after, [f.Mods]);
 		Equal(ToolFinder.Found.Listed, Of(again, "dyndolod").State, "now in the list");
+		Equal(0, ToolFinder.Unlisted(after, [f.Mods]).Count, "and none is missing from it");
 		Equal(0, ToolFinder.AddFound(after, again).Count, "nothing to add twice");
 		// a title already taken by something else; a list with no section yet
 		Directory.CreateDirectory(Path.Combine(f.Mods, "Other"));

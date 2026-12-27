@@ -195,6 +195,34 @@ public static partial class Program
 		Check(left.Count == 0, "a new look leaves these in the old one's color: " + string.Join(", ", left));
 	}
 
+	// After a run that stopped, going on where it stopped leads: START builds everything again, and it stood there as the one bright button
+	static void T_GoingOnLeadsAfterARunThatStopped()
+	{
+		Equal("Primary, OnAccent", string.Join(", ", ToolRunner.App.MainWindow.StartLooks(false).Style, ToolRunner.App.MainWindow.StartLooks(false).Words), "nothing to go on with: START leads");
+		Equal("Ghost, AccentLight", string.Join(", ", ToolRunner.App.MainWindow.StartLooks(true).Style, ToolRunner.App.MainWindow.StartLooks(true).Words), "a run to go on with: START steps back");
+		var window = Path.Combine(Path.GetDirectoryName(SourceDir())!, "Runner.App", "MainWindow.xaml");
+		if (!File.Exists(window)) {
+			throw new NotNowException($"the source is not at {window}");
+		}
+		var xaml = File.ReadAllText(window);
+		var (again, start) = (xaml.IndexOf("x:Name=\"RetryButton\"", StringComparison.Ordinal), xaml.IndexOf("x:Name=\"StartButton\"", StringComparison.Ordinal));
+		Check(again > 0 && again < start, "\"Run again from\" stands first, for the eye and for the Tab key");
+		Check(xaml[again..xaml.IndexOf("/>", again, StringComparison.Ordinal)].Contains("{StaticResource Primary}", StringComparison.Ordinal), "and is the bright one");
+	}
+
+	// What stays after the program's data went, and how to be rid of the entry in Mod Organizer's menu, is said where it matters
+	static void T_WhatIsLeftBehindIsSaid()
+	{
+		var src = Path.GetDirectoryName(SourceDir())!;
+		if (!Directory.Exists(Path.Combine(src, "Runner.App"))) {
+			throw new NotNowException($"the source is not at {src}");
+		}
+		var box = File.ReadAllText(Path.Combine(src, "Runner.App", "SettingsPanel.cs"));
+		var (warned, asked) = (box.IndexOf("After this no run can be undone.", StringComparison.Ordinal), box.IndexOf("\"Send them to the Recycle Bin\"", StringComparison.Ordinal));
+		Check(warned > 0 && warned < asked, "the runs that can no longer be undone, before the question is answered");
+		Check(File.ReadAllText(Path.Combine(src, "Runner.Core", "AddOn", "menu.py")).Contains("delete toolrunner.py from Mod Organizer's plugins folder", StringComparison.Ordinal), "an entry whose program is gone says which file it is");
+	}
+
 	// Space on a step: a list keeps that key for its own choosing, so it reaches the window only when it is heard on its way down.
 	// Heard on its way up, as it was, it did nothing on a step that had been clicked
 	static void T_SpaceReachesTheStepsBeforeTheirList()

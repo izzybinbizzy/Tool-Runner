@@ -1068,6 +1068,33 @@ public static partial class Program
 		}
 	}
 
+	// Until a language is picked the window speaks the one Windows does, where it is shipped; nothing is written down by that, and a pick - English too - counts
+	static void T_TheFirstStartSpeaksWindowsLanguage()
+	{
+		foreach (var (windows, language) in new[] { ("de-DE", "Deutsch"), ("de-AT", "Deutsch"), ("fr-CA", "Français"), ("es-MX", "Español"), ("pt-BR", "Português (Brasil)"), ("pt-PT", "Português (Brasil)"), ("ja-JP", "日本語"),
+			         ("zh-CN", "简体中文"), ("zh-SG", "简体中文"), ("zh-TW", "English"), ("zh-HK", "English"), ("uk-UA", "Українська"), ("en-GB", "English"), ("nl-NL", "English"), ("", "English") }) {
+			Equal(language, ToolRunner.App.WindowWords.ShippedFor(System.Globalization.CultureInfo.GetCultureInfo(windows)), $"Windows in \"{windows}\"");
+		}
+		Check(ToolRunner.App.WindowWords.Shipped().All(l => ToolRunner.App.WindowWords.CultureOf(l) is { } c && ToolRunner.App.WindowWords.ShippedFor(System.Globalization.CultureInfo.GetCultureInfo(c)) == l), "every shipped language is found from Windows'");
+		var picked = Path.Combine(ToolRunner.App.AppPaths.Data, "language.txt");
+		var (was, speaks) = (File.Exists(picked) ? File.ReadAllBytes(picked) : null, ToolRunner.App.WindowWords.WindowsSpeaks);
+		try {
+			File.Delete(picked);
+			ToolRunner.App.WindowWords.WindowsSpeaks = () => System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+			Equal("Deutsch", ToolRunner.App.WindowWords.Picked(), "none picked: Windows'");
+			Check(!File.Exists(picked), "and that is written nowhere");
+			Directory.CreateDirectory(Path.GetDirectoryName(picked)!);
+			File.WriteAllText(picked, "English");
+			Equal("English", ToolRunner.App.WindowWords.Picked(), "English picked on a German Windows stays English");
+		} finally {
+			ToolRunner.App.WindowWords.WindowsSpeaks = speaks;
+			File.Delete(picked);
+			if (was != null) {
+				File.WriteAllBytes(picked, was);
+			}
+		}
+	}
+
 	static void T_SmallTextRulesOfTheWindow()
 	{
 		Check(ToolRunner.App.PanelWindow.Plain("HISTORY") == "History" && ToolRunner.App.PanelWindow.Plain("MO2 CHANGES") == "MO2 Changes", "a heading as a window title");

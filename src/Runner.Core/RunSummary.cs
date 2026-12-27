@@ -63,10 +63,13 @@ public sealed class RunSummary
 				s.Rows.Add(new Row(Say($"What to do"), Explain.Advice(why, a_say) + (why.Help == null ? "" : " " + Say($"Help: {why.Help}"))));
 			}
 		}
+		var clean = a_j.SaveNotCleaned && a_j.Step("dyndolod")?.State == StepState.Done
+			? Say($"A save played with the old DynDOLOD output needs DynDOLOD's clean save before it goes on (dyndolod.info/Help/Clean-Save). A new game needs none.") : null;
 		var from = Retry.FromStep(a_j) is { } key ? a_j.Step(key)?.Name ?? StepCatalog.Name(key) : null;
 		var next = cutOff ? (a_j.Undoing ? Say($"Undo this run again (History) to finish what the undo began.") : Say($"Press \"Put the profile back\": outputs may still be switched off.")) :
 			a_j.State switch {
 				RunState.Finished when a_j.Step("playsave")?.State == StepState.Done => Say($"Load the save \"{InGame.SaveReady}\" and play."),
+				RunState.Finished when clean != null => clean,
 				RunState.Finished => Say($"Nothing left to do: the profile is as it was, with the new outputs on."),
 				RunState.Restored => a_j.Undone ? Say($"The outputs and lists are as they were before this run.") : Say($"The profile is as it was, with the outputs that finished on."),
 				// (the player's own Stop: there is nothing to fix)
@@ -95,6 +98,9 @@ public sealed class RunSummary
 		var timed = done.Select(x => (x.Name, Took: x.Took ?? TimeSpan.Zero)).Where(x => x.Took.TotalMinutes >= 1).OrderByDescending(x => x.Took).Take(3).ToList();
 		if (done.Count >= 4 && timed.Count > 0) {
 			s.Rows.Add(new Row(Say($"Took longest"), string.Join(", ", timed.Select(x => $"{x.Name} {Long(x.Took)}"))));
+		}
+		if (clean != null && next != clean && !a_j.Undone) {
+			s.Rows.Add(new Row(Say($"Note"), clean));
 		}
 		foreach (var n in a_j.Notes.Take(5)) {
 			s.Rows.Add(new Row(Say($"Note"), Reasons.In(Say, n)));

@@ -227,8 +227,9 @@ public static partial class SetupShare
 	static readonly string[] EntryKeys = ["executable", "launch_executable"];
 
 	// The other PC's folders and programs went, and its names for Mod Organizer's entries need not be the names here: each step gets
-	// what a new setup would have given it, or the start stops on one step after another. Returns the settings it set
-	static List<(string Step, string Key)> SetForThisPc(Setup a_setup, ForProfile a_for, string a_data)
+	// what a new setup would have given it, or the start stops on one step after another. Returns the settings it set.
+	// a_out: what was taken out (an entry named like a program file, "DynDOLODx64.exe", went as a program)
+	static List<(string Step, string Key)> SetForThisPc(Setup a_setup, ForProfile a_for, string a_data, List<string> a_out)
 	{
 		var set = new List<(string, string)>();
 		Setup here;
@@ -244,8 +245,8 @@ public static partial class SetupShare
 			if (here.StepSettings(s.Key) is not { } its) {
 				continue;
 			}
-			foreach (var key in OfThisPc.Where(k => Setup.Str(s.Settings, k) == null && (k != "fasterngio_exe" || Setup.Str(s.Settings, "by") == "fasterngio"))
-				         .Concat(EntryKeys.Where(k => Setup.Str(s.Settings, k) is { } title && mo2.Executable(title) == null))) {
+			foreach (var key in OfThisPc.Where(k => Setup.Str(s.Settings, k) == null && (k != "fasterngio_exe" || Steps.GrassStep.ByFasterNgio(new StepSettings(s.Settings))))
+				         .Concat(EntryKeys.Where(k => Setup.Str(s.Settings, k) is { } title ? mo2.Executable(title) == null : a_out.Contains(Reasons.Of(Shares.ProgramStarted, StepCatalog.Name(s.Key), k))))) {
 				if (Setup.Str(its, key) is { Length: > 0 } value) {
 					s.Settings[key] = value;
 					set.Add((s.Key, key));
@@ -289,6 +290,10 @@ public static partial class SetupShare
 		// program, the command line's included), is held from here until the setup is written - two imports of one name never
 		// both find it free
 		using var writes = DataFolder.HoldWrites();
+		// (a move of the data that was waited for: nothing is written where it stood)
+		if (a_data != null && DataFolder.WhyNotWritable(a_data) is { } gone) {
+			throw new IOException(gone);
+		}
 		var name = given;
 		var dst = Path.Combine(a_setups, name + ".json");
 		for (var n = 2; a_freeName && (File.Exists(dst) || Setup.IsStore(dst)); ++n) {
@@ -323,9 +328,11 @@ public static partial class SetupShare
 			s.Root["mo2"] = new JsonObject { ["exe"] = a_for.Mo2Exe, ["instance"] = a_for.Instance, ["profile"] = a_for.Profile };
 			programs.RemoveAll(p => p == Shares.Mo2Started || p == Reasons.Of(Shares.PathThere, "mo2.instance"));
 			if (a_data != null) {
-				set = SetForThisPc(s, a_for, a_data);
+				set = SetForThisPc(s, a_for, a_data, programs);
 			}
 		}
+		// (nor is the name a tool runs under anything to set: without one it is the name of the step's program)
+		programs.RemoveAll(p => s.Steps.Any(x => p == Reasons.Of(Shares.ProgramStarted, StepCatalog.Name(x.Key), "image")));
 		// (what is set again is nothing the player has to set)
 		programs.RemoveAll(p => a_data != null && (p == Reasons.Of(Shares.PathThere, "backups") || p == Reasons.Of(Shares.PathThere, "scratch")) ||
 			set.Exists(x => p == Reasons.Of(Shares.PathThere, $"{StepCatalog.Name(x.Step)}: {x.Key}") || p == Reasons.Of(Shares.ProgramStarted, StepCatalog.Name(x.Step), x.Key)));

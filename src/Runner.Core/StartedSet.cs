@@ -5,17 +5,51 @@ namespace ToolRunner;
 
 // The programs of a name that ran at one moment, and those put to them since. Each is known by its number and by when it began: Windows
 // gives the number of a program that has ended to one it starts later
-public sealed class RanBefore(string a_image, Func<int, DateTime?>? a_startOf = null)
+public sealed class RanBefore
 {
-	readonly Func<int, DateTime?> _startOf = a_startOf ?? Procs.StartTime;
-	readonly Dictionary<int, DateTime?> _began = Procs.Pids(a_image).ToDictionary(p => p, a_startOf ?? Procs.StartTime);
+	readonly Func<int, DateTime?> _startOf;
+	readonly Func<int, bool> _loads;
+	// (read before the list is: one that began later was not on it)
+	readonly DateTime _listed = Procs.StartClock();
+	readonly Dictionary<int, DateTime?> _began = [];
+	// Those that were still being loaded. Wine sets a program's beginning at the end of that, so it reads as later than the list
+	readonly HashSet<int> _loading = [];
+
+	// a_startOf, a_loads: when a program began, and whether one without an answer to that is there (the offline tests give their own)
+	public RanBefore(string a_image, Func<int, DateTime?>? a_startOf = null, Func<int, bool>? a_loads = null)
+	{
+		_startOf = a_startOf ?? Procs.StartTime;
+		_loads = a_loads ?? (pid => Wine.Here && Procs.Alive(pid));
+		Procs.Pids(a_image).ForEach(Add);
+	}
 
 	public IReadOnlyCollection<int> Numbers => _began.Keys;
 
-	public void Add(int a_pid) => _began[a_pid] = _startOf(a_pid);
+	public void Add(int a_pid)
+	{
+		var at = _began[a_pid] = _startOf(a_pid);
+		if (at == null && _loads(a_pid)) {
+			_loading.Add(a_pid);
+		} else {
+			_loading.Remove(a_pid);
+		}
+	}
 
-	// (one that has ended since is nothing new either)
-	public bool Has(int a_pid) => _began.TryGetValue(a_pid, out var at) && (_startOf(a_pid) is not { } now || now == at);
+	// (one that has ended since is nothing new either; one whose beginning could not be read at first is told by the moment of the list,
+	// and one that was being loaded by the first beginning it has)
+	public bool Has(int a_pid)
+	{
+		if (!_began.TryGetValue(a_pid, out var at)) {
+			return false;
+		}
+		if (_startOf(a_pid) is not { } now) {
+			return true;
+		}
+		if (_loading.Remove(a_pid)) {
+			_began[a_pid] = at = now;
+		}
+		return at == null ? now <= _listed : now == at;
+	}
 }
 
 // The processes a run started, each with the time it started. Thread-safe: Stop reads it on the command watcher's thread while

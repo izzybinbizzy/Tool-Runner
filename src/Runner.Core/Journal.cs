@@ -183,6 +183,8 @@ public sealed class Journal
 	public int FilesChanged { get; set; }
 	// the run switched mods off before its first tool: its put-back switches them on again, which changes those files once more
 	public bool SwitchedOff { get; set; }
+	// DynDOLOD plugins a save may have been played with are put away, and this run makes no clean save (DynDolodStep.LeavesTheSave), nor did the one it goes on from
+	public bool SaveNotCleaned { get; set; }
 	public List<string> Notes { get; set; } = [];
 	// when the run last started its game (local time); null: it has not
 	public DateTime? GameStarted { get; set; }

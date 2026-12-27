@@ -141,7 +141,7 @@ public static partial class Program
 	}
 
 	// A crash while compiling is named as a crash with its report (Tullius CTD Logger's, in overwrite), and the game is
-	// never started again silently: asked (the default), restarted or stopped as the setup says
+	// never started again silently: asked (the default, and carried on where nobody answers), restarted or stopped as the setup says
 	static void T_ACrashWhileCompilingIsNamedNeverRestartedSilently()
 	{
 		using var f = new FakeMo2();
@@ -169,23 +169,29 @@ public static partial class Program
 
 		ShaderStep.GameEnded(ctx, S("ask"), cache, 2, 900);
 		Check(asked.Count == 1 && asked[0].Contains("CRASHED", StringComparison.Ordinal) && asked[0].Contains("Press Done", StringComparison.Ordinal), "the default asks, and Done carries on");
+		Check(asked[0].Split('\n')[^1] == Asks.Of(Asks.CarriesOn, "30"), "and says what happens with no answer: " + asked[0]);
 		try {
 			ShaderStep.GameEnded(ctx, S("stop"), cache, 1, 800);
 			Check(false, "\"stop\" went on");
 		} catch (StepFailedException e) {
 			Check(e.Message.Contains(report, StringComparison.Ordinal), "\"stop\" ends the step naming the report");
 		}
-		var nobody = StepContext(f, "shaders", a_guide: new FakeGuide((_, ct) => {
+		RunContext? asks = null;
+		var nobody = asks = StepContext(f, "shaders", a_guide: new FakeGuide((t, ct) => {
+			asks!.Activity("shaders", "WAITING FOR THE PLAYER: " + t);
 			ct.WaitHandle.WaitOne(TimeSpan.FromSeconds(20));
 			ct.ThrowIfCancellationRequested();
 		}));
 		nobody.GameLaunched = ctx.GameLaunched;
 		var sw = Stopwatch.StartNew();
+		ShaderStep.GameEnded(nobody, S("ask", 0.005), cache, 1, 800);
+		Check(sw.Elapsed < TimeSpan.FromSeconds(10) && Files.ReadSharedText(nobody.Log.TextPath!).Contains("the game starts again (start 2)", StringComparison.Ordinal), "nobody there: a run at night goes on by itself, and its log says so");
+		Check(!(nobody.Journal.Step("shaders")!.Activity ?? "").Contains("WAITING", StringComparison.Ordinal), "and the question is not left standing");
 		try {
-			ShaderStep.GameEnded(nobody, S("ask", 0.005), cache, 1, 800);
-			Check(false, "nobody answered and it went on");
+			ShaderStep.GameEnded(nobody, S("ask", 0.005), cache, 4, 900);
+			Check(false, "a fourth crash went on with nobody there");
 		} catch (StepFailedException e) {
-			Check(e.Message.Contains("nobody answered", StringComparison.Ordinal) && sw.Elapsed < TimeSpan.FromSeconds(10), "nobody there: the step stops, it never starts the game by itself");
+			Check(e.Message.Contains("4 times", StringComparison.Ordinal), "held by the restarts the step allows");
 		}
 		using var stop = new CancellationTokenSource();
 		var stopped = StepContext(f, "shaders", a_guide: new FakeGuide((_, ct) => { stop.Cancel(); ct.ThrowIfCancellationRequested(); }), a_cancel: stop.Token);

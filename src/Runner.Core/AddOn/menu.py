@@ -307,7 +307,7 @@ class Entry(mobase.IPluginTool):
 
     def display(self):
         if not os.path.exists(PROGRAM):
-            QMessageBox.warning(None, NAME, self.tr("The program was moved or removed. Add this entry again from its Settings."))
+            QMessageBox.warning(None, NAME, self.tr("The program was moved or removed. Add this entry again from its Settings, or delete toolrunner.py from Mod Organizer's plugins folder."))
             return
         args = [PROGRAM, "--for-profile", self._org.profileName(), "--mo2", QCoreApplication.applicationFilePath(), "--base", self._org.basePath()]
         try:

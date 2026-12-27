@@ -57,10 +57,27 @@ public static class WindowWords
 	public static string Folder => Path.Combine(AppPaths.Data, "Languages");
 	static string PickedFile => Path.Combine(AppPaths.Data, "language.txt");
 
+	// the language Windows shows its words in (the tests name one: none of them goes by the PC it runs on)
+	public static Func<System.Globalization.CultureInfo> WindowsSpeaks { get; set; } = () => CurrentUICulture;
+
+	// The shipped language of a language of Windows', English where none is shipped. (Portuguese is shipped as Brazil writes it, and read in Portugal all the
+	// same; Chinese is written with two sets of letters, and only the simplified ones are shipped)
+	public static string ShippedFor(System.Globalization.CultureInfo a_windows)
+	{
+		for (var c = a_windows; c.Name != ""; c = c.Parent) {
+			if (s_cultures.FirstOrDefault(p => p.Value.Equals(c.Name, StringComparison.OrdinalIgnoreCase)).Key is { } shipped) {
+				return shipped;
+			}
+		}
+		return a_windows.TwoLetterISOLanguageName == "pt" ? "Português (Brasil)" : English;
+	}
+
+	// The language picked in Settings; until one is, Windows' where it is shipped. That is not written down: a Windows set to another language takes the
+	// window along. (The off-screen pictures are drawn in the language they are asked for, in English with none named)
 	public static string Picked()
 	{
 		try {
-			return File.Exists(PickedFile) ? File.ReadAllText(PickedFile).Trim() : English;
+			return File.Exists(PickedFile) ? File.ReadAllText(PickedFile).Trim() : App.Headless ? English : ShippedFor(WindowsSpeaks());
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			return English;
 		}

@@ -16,9 +16,10 @@ public static class ToolFinder
 	const string OwnFolder = "unpack it into a separate folder beside Mod Organizer - not inside Program Files, the game's folder or Mod Organizer's mods folder";
 	const string AsMod = "install it with Mod Organizer, as a mod";
 	const string InDynDolodsPlace = "only when used in place of DynDOLOD: unpacked into a separate folder beside Mod Organizer";
+	const string InPandorasPlace = "only when used in place of Pandora: installed with Mod Organizer, as a mod";
 
 	// every "where it goes" a missing tool is told with (a shipped language must hold each)
-	public static IReadOnlyList<string> WhereTexts => [OwnFolder, AsMod, InDynDolodsPlace];
+	public static IReadOnlyList<string> WhereTexts => [OwnFolder, AsMod, InDynDolodsPlace, InPandorasPlace];
 	const string XLodGenPage = "https://stepmodifications.org/forum/topic/13451-xlodgen-terrain-lod-beta/";
 
 	static string PageOf(string a_step) => ToolInfo.Pages[a_step];
@@ -35,8 +36,11 @@ public static class ToolFinder
 		new("dyndolod", "DynDOLOD", ["DynDOLODx64.exe", "DynDOLOD.exe"], "-sse", PageOf("dyndolod"), OwnFolder),
 		new("anvillod", "AnvilLOD", ["AnvilLOD.exe"], "", PageOf("anvillod"), InDynDolodsPlace),
 		new("pandora", "Pandora Behaviour Engine", ["Pandora Behaviour Engine+.exe", "Pandora Behaviour Engine.exe"], "", PageOf("pandora"), AsMod),
-		new("nemesis", "Nemesis Unlimited Behavior Engine", ["Nemesis Unlimited Behavior Engine.exe"], "", PageOf("nemesis"), AsMod),
+		new("nemesis", "Nemesis Unlimited Behavior Engine", ["Nemesis Unlimited Behavior Engine.exe"], "", PageOf("nemesis"), InPandorasPlace),
 	];
+
+	// the two folders a whole drive has for tools count too (never in the offline tests: what lies there is the PC's they run on)
+	public static bool OnTheDrive { get; set; } = true;
 
 	// where a player keeps tools: the mods, and the usual folders beside Mod Organizer
 	public static List<string> Places(Mo2Instance a_mo2)
@@ -51,9 +55,11 @@ public static class ToolFinder
 				// a folder that cannot be listed holds nothing it can name
 			}
 		}
-		var root = Path.GetPathRoot(exeDir)!;
-		places.Add(Path.Combine(root, "Tools"));
-		places.Add(Path.Combine(root, "Modding", "Tools"));
+		if (OnTheDrive) {
+			var root = Path.GetPathRoot(exeDir)!;
+			places.Add(Path.Combine(root, "Tools"));
+			places.Add(Path.Combine(root, "Modding", "Tools"));
+		}
 		return [.. places.Distinct(StringComparer.OrdinalIgnoreCase)];
 	}
 
@@ -93,6 +99,9 @@ public static class ToolFinder
 			return there != null ? new Row(t, Found.NotListed, there) : new Row(t, Found.Missing, null);
 		})];
 	}
+
+	// the tools that are on this PC and not in Mod Organizer's list, by their names: a setup made now gets no step for them
+	public static List<string> Unlisted(Mo2Instance a_mo2, IEnumerable<string>? a_places = null) => [.. Find(a_mo2, a_places).Where(r => r.State == Found.NotListed).Select(r => r.Tool.Name)];
 
 	// A Qt ini value: backslashes and quotes escaped, quoted where Qt would read it as a list, and every character outside plain
 	// ASCII written as \x and its number in hex - which every Mod Organizer reads back the same (written as it is, a path with
