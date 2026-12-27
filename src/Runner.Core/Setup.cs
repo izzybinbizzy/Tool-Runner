@@ -166,7 +166,7 @@ public sealed class Setup
 
 	// A number read from a file answers as any kind of number; one put into a setup in memory answers only as the kind it was made
 	// with. Settings keeps a whole number typed there as a long: asked for as an int or a double alone it reads as not set, and the
-	// window works with the default until the setup is loaded again A setup file is also written by hand: a number or a switch in
+	// window works with the default until the setup is loaded again. A setup file is also written by hand: a number or a switch in
 	// quotes ("90", "false") says what it says without them, and one name where a list is read is a list of that one. Read as not
 	// set, the step runs with its default while Settings shows what the file says
 	// (a number past what a number holds - 1e400 - reads as endless: none)

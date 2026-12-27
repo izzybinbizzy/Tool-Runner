@@ -36,7 +36,11 @@ public static class StepCatalog
 
 	// steps that must come before another for the outputs to be right - a setup that breaks one gets the warning window
 	public static readonly IReadOnlyList<(string Before, string After, string Why)> MustPrecede = [
+		// (a new DynDOLOD.esp switched on before it would be in the save that is to be clean of the old one)
 		("cleansave", "xlodgen", "the clean save is made before any output is rebuilt"),
+		("cleansave", "dyndolod", "the clean save is made before any output is rebuilt"),
+		("cleansave", "anvillod", "the clean save is made before any output is rebuilt"),
+		("cleansave", "easylod", "the clean save is made before any output is rebuilt"),
 		("synthesis", "dyndolod", "DynDOLOD should be generated after every other patch (dyndolod.info)"),
 		("landscapefixer", "pgpatcher", "Landscape Fixer's author: run it before PGPatcher, xLODGen, TexGen and DynDOLOD"),
 		("landscapefixer", "dyndolod", "Landscape Fixer's author: run it before PGPatcher, xLODGen, TexGen and DynDOLOD"),

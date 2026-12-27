@@ -382,10 +382,7 @@ public static class SettingsPanel
 			Style = (Style)a_w.FindResource("Primary"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 8) };
 		back.Click += async (_, _) => {
 			back.IsEnabled = false;
-			var why = await Task.Run(() => {
-				using var writes = DataFolder.HoldWrites();
-				return Setup.WriteKeepingACopy(a_setup.File, copy.Text, copies);
-			}).ConfigureAwait(true);
+			var why = await Task.Run(() => MainViewModel.WriteSetup(AppPaths.Data, a_setup.File, copy.Text, copies)).ConfigureAwait(true);
 			if (why != null) {
 				a_vm.Say(WindowWords.Format("The copy could not be brought back: {0}", WindowWords.Reason(why)), "bad");
 				back.IsEnabled = true;
@@ -725,18 +722,11 @@ public static class SettingsPanel
 								a_vm.Say(notNow, "warn");
 								return;
 							}
-							if (current.ChangedOutside()) {
-								a_vm.LoadSetups(current.File);
-								a_vm.Say(WindowWords.Format("Not added: {0}", WindowWords.Reason(Setup.ChangedOutsideText)), "warn");
-								return;
-							}
 							// (allowed right here: a setup whose programs were the player's own stays theirs, and is not asked about again)
 							var known = MainViewModel.StartsKnown(current);
 							var before = (JsonObject)current.Root.DeepClone();
 							var order = AddOns.AddToSetup(current.Root, addOn, current.Profile);
-							try {
-								current.Save();
-							} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+							if (!await a_vm.SaveSetup()) {
 								// the setup shown goes back to what its file holds
 								foreach (var k in current.Root.Select(x => x.Key).ToList()) {
 									current.Root.Remove(k);
@@ -744,14 +734,19 @@ public static class SettingsPanel
 								foreach (var (k, v) in before.ToList()) {
 									current.Root[k] = v?.DeepClone();
 								}
-								a_vm.Say(WindowWords.Format("Not added: {0}", WindowWords.Reason(e.Message)), "bad");
 								return;
 							}
 							if (known) {
 								MainViewModel.AllowStarts(current);
 							}
+							// (another setup picked while it was written keeps the window, and so does what was typed here meanwhile)
+							if (!MainViewModel.StillShown(current.File, a_vm.Setup?.File)) {
+								return;
+							}
 							a_vm.LoadSetups(current.File);
-							a_w.ShowPanel("settings", true);
+							if (drawing == s_drawing && !HasChanges) {
+								a_w.ShowPanel("settings", true);
+							}
 							if (order != null) {
 								a_vm.Say(WindowWords.Reason(order), "warn");
 							}

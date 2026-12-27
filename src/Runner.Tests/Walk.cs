@@ -1338,9 +1338,13 @@ public static partial class Program
 		a_w.Press(asked, "Not now");
 		Thread.Sleep(300);
 		a_w.Is(!WalkSetup(a_w).ToJsonString().Contains("My Patcher", StringComparison.Ordinal), "not taken");
+		var copies = Path.Combine(Path.GetDirectoryName(a_w.Setups)!, "Setup backups");
+		HashSet<string> Copies() => Directory.Exists(copies) ? [.. Directory.GetFiles(copies)] : [];
+		var had = Copies();
 		a_w.Press(settings, "Add it");
 		a_w.Press(Walker.Box("Add this add-on?"), "Allow it");
 		a_w.Is(Walker.Until(() => Walker.On(() => Walker.Model().Steps.Any(s => s.Name == "My Patcher")), 10), "a step of its own: " + Walker.Message());
+		a_w.Is(Copies().Except(had).Any(), "the setup as it was before it is kept, as at every save");
 		// the entry in Mod Organizer's Tools menu
 		Turn("Tools");
 		a_w.Press(settings, "Add it to the Tools menu");

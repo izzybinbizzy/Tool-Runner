@@ -270,7 +270,6 @@ public static partial class Native
 	[DllImport("winmm.dll", EntryPoint = "timeEndPeriod")]
 	static extern uint TimeEndPeriod(uint a_ms);
 
-	// the process that owns the window in front (0 when none)
 	[LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", StringMarshalling = StringMarshalling.Utf16)]
 	private static partial nint GetModuleHandle(string a_name);
 
@@ -302,6 +301,7 @@ public static partial class Native
 	public static bool MayShow(int a_front, int a_self, IReadOnlyCollection<int> a_tool, IReadOnlyCollection<int> a_mo2) =>
 		!a_tool.Contains(a_front) && (a_front == 0 || a_front == a_self || a_mo2.Contains(a_front));
 
+	// the process that owns the window in front (0 when none)
 	public static int ForegroundPid() => GetWindowThreadProcessId(GetForegroundWindow(), out var pid) == 0 ? 0 : (int)pid;
 
 	[DllImport("user32.dll", EntryPoint = "GetWindowTextW", CharSet = CharSet.Unicode)]
