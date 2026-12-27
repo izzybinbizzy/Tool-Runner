@@ -305,6 +305,32 @@ test('a plugin rule of ours stands where LOOT has no word, and goes when it is n
   assert.deepStrictEqual(list(), ['His.esp: Mine.esp']);
 });
 
+test('an answer that cannot be written at once is written a moment later', async () => {
+  const v = vortex(goesThrough);
+  const folder = path.join(v.data, 'tool runner');
+  fs.mkdirSync(path.join(folder, 'done held.txt.part'));
+  setTimeout(() => fs.rmdirSync(path.join(folder, 'done held.txt.part')), 2500);
+  fs.writeFileSync(path.join(folder, 'ask held.txt'), 'deploy');
+  for (const since = Date.now(); !fs.existsSync(path.join(folder, 'done held.txt')) && Date.now() - since < 10000;) {
+    await new Promise((resolve) => { setTimeout(resolve, 20); });
+  }
+  assert.strictEqual(fs.readFileSync(path.join(folder, 'done held.txt'), 'utf8').trim(), 'deployed');
+  assert.strictEqual(v.deploys, 1);
+});
+
+test('the shared folder taken away while Vortex runs is made again, and keeps no processor busy', async () => {
+  const v = vortex(goesThrough);
+  const folder = path.join(v.data, 'tool runner');
+  await v.ask('deploy');
+  const before = process.cpuUsage();
+  fs.rmSync(folder, { recursive: true, force: true });
+  await new Promise((resolve) => { setTimeout(resolve, 4000); });
+  const { user, system } = process.cpuUsage(before);
+  assert.ok(user + system < 1500000, `${(user + system) / 1000} ms of processor time in 4 seconds`);
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(folder, 'state.json'), 'utf8')).profile, 'Test');
+  assert.strictEqual(await v.ask('deploy'), 'deployed');
+});
+
 // (the extension looks at its folder for as long as Vortex runs)
 test.after(() => setTimeout(() => process.exit(process.exitCode ?? 0), 100));
 

@@ -91,6 +91,21 @@ let deployed = 0;
 const busyWith = (api, part) => util.getSafe(api.getState(), ['session', 'base', 'activity', part], []);
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
+// an answer is waited for, and no second one is given: a virus scanner that holds the new file for a moment is waited out
+async function tell(file, text) {
+  for (let tries = 0; ; tries += 1) {
+    try {
+      writeWhole(file, text);
+      return;
+    } catch (err) {
+      if (tries === 50) {
+        throw err;
+      }
+      await sleep(100);
+    }
+  }
+}
+
 // Vortex calls a deploy done and sorts the plugins after it, once nothing else of its own works on the mods; its plugin list is written
 // a moment later still. Whoever reads that list before then reads it while it turns
 const SORT_BEGINS = 15000, SORT_WAIT = 300000, LIST_RESTS = 1000;
@@ -391,8 +406,10 @@ function init(context) {
       try {
         const now = await stateOf(api);
         const text = now === null ? '' : JSON.stringify(now, null, 1);
-        if (text !== last && text !== '') {
-          writeWhole(path.join(folder, 'state.json'), text);
+        const file = path.join(folder, 'state.json');
+        if (text !== '' && (text !== last || !fs.existsSync(file))) {
+          fs.mkdirSync(folder, { recursive: true });
+          writeWhole(file, text);
           last = text;
         }
       } catch (err) {
@@ -465,7 +482,7 @@ function init(context) {
           }
           // (the lists first: whoever hears the answer reads them next)
           await keep();
-          writeWhole(path.join(folder, n.replace(/^ask /, 'done ')), said + '\n');
+          await tell(path.join(folder, n.replace(/^ask /, 'done ')), said + '\n');
         } catch (err) {
           // the question went back, or is still being written: the next notice of the folder finds it
         } finally {
@@ -473,9 +490,35 @@ function init(context) {
         }
       }
     };
-    fs.watch(folder, () => { look().catch(() => undefined); });
+    // (of a folder that was taken away the watch tells without end, by the folder's own whole name, and keeps a processor busy with it: it
+    // is given up then, and the folder and its watch are made again)
+    let watch = null;
+    const heed = () => {
+      fs.mkdirSync(folder, { recursive: true });
+      const own = fs.watch(folder, (what, name) => {
+        if (!path.isAbsolute(name || '') && fs.existsSync(folder)) {
+          look().catch(() => undefined);
+        } else if (watch === own) {
+          own.close();
+          watch = null;
+        }
+      });
+      own.on('error', () => { watch = null; });
+      watch = own;
+    };
+    heed();
     // (Windows can lose a notice)
-    setInterval(() => { look().catch(() => undefined); }, 2000);
+    setInterval(() => {
+      if (watch === null) {
+        try {
+          heed();
+          keep().catch(() => undefined);
+        } catch (err) {
+          // (not to be made this moment: tried again)
+        }
+      }
+      look().catch(() => undefined);
+    }, 2000);
     look().catch(() => undefined);
   });
   return true;
