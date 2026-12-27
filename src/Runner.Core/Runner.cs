@@ -28,6 +28,10 @@ public static class Runner
 
 	public static string RunsDir(string a_dataDir) => Path.Combine(a_dataDir, "Runs");
 
+	// an earlier run that was cut off and still waits for its put-back (null: none does)
+	public static string? NotPutBack(string a_dataDir) => Journal.Interrupted(RunsDir(a_dataDir)) is { } open
+		? $"the run of {open.Started.ToString("MMM d HH:mm", InvariantCulture)} ({open.SetupName}) did not finish - put the profile back first" : null;
+
 	// A step as the command line or an AI assistant names it: by its key ("texgen"), or by the name the window shows ("Clean save")
 	static string? KeyOf(Setup a_setup, string? a_named) => a_named == null || a_setup.Steps.Any(s => s.Key == a_named) ? a_named :
 		a_setup.Steps.Select(s => s.Key).FirstOrDefault(k => k.Equals(a_named, StringComparison.OrdinalIgnoreCase)) ??
@@ -187,8 +191,8 @@ public static class Runner
 				: $"the record of the last run ({Path.GetFileName(dim.Folder)}) cannot be read right now ({dim.Why.Message}) - try again in a moment");
 		}
 		// any setup's interrupted run (two setups can share a profile, and the window refuses the same way)
-		if (Journal.Interrupted(runs) is { } open) {
-			return c.No($"the run of {open.Started.ToString("MMM d HH:mm", InvariantCulture)} ({open.SetupName}) did not finish - put the profile back first");
+		if (NotPutBack(a_req.DataDir) is { } open) {
+			return c.No(open);
 		}
 		try {
 			c.Todo = Plan(setup, a_req.Only, a_req.From, a_req.Until);

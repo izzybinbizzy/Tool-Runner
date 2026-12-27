@@ -113,9 +113,11 @@ public static partial class ToolSettings
 	public const string OtherConfigsName = "Setup Configs";
 	const string OldConfigsName = "learned settings";
 
-	public static string ConfigsDir(string a_setupsDir) =>
-		Path.GetFileName(Path.TrimEndingDirectorySeparator(a_setupsDir)).Equals("Setups", StringComparison.OrdinalIgnoreCase) && Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(a_setupsDir)) is { } data
-			? Path.Combine(data, ConfigsName) : Path.Combine(a_setupsDir, OtherConfigsName);
+	public static string ConfigsDir(string a_setupsDir) => DataOf(a_setupsDir) is { } data ? Path.Combine(data, ConfigsName) : Path.Combine(a_setupsDir, OtherConfigsName);
+
+	// the program's data folder a Setups folder stands in (null: the setup is kept somewhere else)
+	static string? DataOf(string a_setupsDir) => Path.GetFileName(Path.TrimEndingDirectorySeparator(a_setupsDir)).Equals("Setups", StringComparison.OrdinalIgnoreCase)
+		? Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(a_setupsDir)) : null;
 
 	// A setup's own folder in Configs. One kept by an older version ("learned settings" beside the setups) moves in the first
 	// time it is asked for; one that cannot move is used where it is, so nothing kept is ever lost
@@ -820,6 +822,10 @@ public static partial class ToolSettings
 	public static Learned Learn(Setup a_setup, string a_step, RunLog a_log, CancellationToken a_ct, Action<string>? a_stillOn = null, Action? a_opened = null)
 	{
 		using var hold = Runner.HoldIfFree() ?? throw new StepFailedException("a run is going - learn a tool's settings when it is done");
+		// (as a start: the tool would see a profile left half switched, and what the cut-off tool left behind would pass for this one's)
+		if (DataOf(Path.GetDirectoryName(a_setup.File) ?? "") is { } data && Runner.NotPutBack(data) is { } unfinished) {
+			throw new StepFailedException(unfinished);
+		}
 		var s = new StepSettings(a_setup.StepSettings(a_step) ?? throw new StepFailedException("this setup has no such step"));
 		var mo2 = Mo2Instance.Load(a_setup.Mo2Exe, a_setup.Mo2Instance);
 		var window = WindowOf(mo2, s) ?? throw new StepFailedException("this step's tool has no window to set it up in - its settings are on the step's settings page");

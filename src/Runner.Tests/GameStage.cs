@@ -479,6 +479,14 @@ public static partial class Program
 		Check(next.Kept != null, $"the next one: {next.Why} {All()}");
 		Equal(before, File.ReadAllText(list), "and the mod list is byte for byte as it was, the mod left on by the Stop too");
 		Equal("quality=low", File.ReadAllText(Path.Combine(ToolSettings.Folder(Setup.Load(f.SetupFile), "texgen"), next.Kept!.Files[0].Stored)), "with what it saved last");
+
+		// a run that was cut off still waits for its put-back: refused as a start is, nothing opened and nothing switched
+		var cut = new Journal { Id = "cut off", Folder = Path.Combine(Runner.RunsDir(f.Data), "cut off"), SetupFile = f.SetupFile, SetupName = "Test", Started = new DateTime(2026, 1, 1), State = RunState.Running, Pid = 0 };
+		Directory.CreateDirectory(cut.Folder);
+		cut.Save();
+		var refused = SetUp(default, @"Settings\mine.ini|quality=none");
+		Check(refused.Why?.Contains("did not finish - put the profile back first", StringComparison.Ordinal) == true && RunnerErrors.Find(refused.Why)?.Code == "TR-105" && !said.Contains("opened"), $"refused: {refused.Why} {All()}");
+		Equal(before, File.ReadAllText(list), "and nothing was switched");
 	}
 
 	// The game with DevBench in it, as its source answers (1.43), for a world of one character, one follower and DynDOLOD's switch: a save is that
