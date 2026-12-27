@@ -12767,9 +12767,9 @@ public static partial class Program
 			var reads = 0;
 			Equal<string?>(null, InGame.WaitUntilFree(() => S(a_mounted: ++reads == 1), Dismount, RunLog.Null, CancellationToken.None), "off the mount: go on");
 			Equal(1, asked, "asked to get off once");
-			Check(InGame.WaitUntilFree(() => S(a_beast: true), Dismount, RunLog.Null, CancellationToken.None)?.Contains("werewolf", StringComparison.Ordinal) == true, "a form that does not end: the step stops, named");
+			Check(InGame.WaitUntilFree(() => S(a_beast: true), Dismount, RunLog.Null, CancellationToken.None) is { } form && form.Contains("werewolf", StringComparison.Ordinal) && RunnerErrors.Find(form)?.Code == "TR-456", "a form that does not end: the step stops, named, with what to do");
 			asked = 0;
-			Check(InGame.WaitUntilFree(() => S(a_mounted: true), Dismount, RunLog.Null, CancellationToken.None)?.Contains("mount", StringComparison.Ordinal) == true, "a mount that cannot be left: the same");
+			Check(InGame.WaitUntilFree(() => S(a_mounted: true), Dismount, RunLog.Null, CancellationToken.None) is { } mount && mount.Contains("mount", StringComparison.Ordinal) && RunnerErrors.Find(mount)?.Code == "TR-456", "a mount that cannot be left: the same");
 			Equal(1, asked, "and it is not asked again and again");
 			Equal<string?>(null, InGame.WaitUntilFree(() => S(a_menu: true), Dismount, RunLog.Null, CancellationToken.None), "a menu that does not close: waited out, then on");
 			// holds that keep taking turns end too
