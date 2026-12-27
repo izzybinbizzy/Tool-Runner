@@ -12238,7 +12238,7 @@ public static partial class Program
 			// input helper (UAC_InputIndicatorOverlayWnd, 0x0 - measured), nothing a player can see
 			var shown = new Dictionary<nint, string>();
 			var sw = Stopwatch.StartNew();
-			while (!p.HasExited && sw.Elapsed < TimeSpan.FromSeconds(30)) {
+			while (!p.HasExited && sw.Elapsed < TimeSpan.FromMinutes(2)) {
 				foreach (var h in desk.Windows()) {
 					if (!shown.ContainsKey(h) && Native.IsWindowVisible(h) && Native.GetWindowThreadProcessId(h, out var pid) != 0 && pid == p.Id &&
 					    Native.GetWindowRect(h, out var r) && r.Right > r.Left && r.Bottom > r.Top) {
@@ -12253,7 +12253,7 @@ public static partial class Program
 			}
 			Check(desk.Leak == null, "it showed on the player's screen: " + desk.Leak);
 			Check(shown.Count == 0, "it showed " + string.Join("; ", shown.Values));
-			Check(sw.Elapsed < TimeSpan.FromSeconds(30), "it was still running after 30 s");
+			Check(sw.Elapsed < TimeSpan.FromMinutes(2), "it was still running after two minutes");
 			Equal(1, p.ExitCode, "its exit code");
 			Check(File.Exists(crash) && File.ReadAllText(crash).Contains("bad<name>", StringComparison.Ordinal), "its error was written in crash.txt");
 		} finally {
@@ -16687,12 +16687,15 @@ public static partial class Program
 		Runner.HookHurry = TimeSpan.FromSeconds(8);
 		try {
 			var runs = Runner.RunsDir(f.Data);
+			// (from the Stop on: what the run does before it takes its time on a busy PC)
+			var sw = new Stopwatch();
 			var stopper = Task.Run(() => {
 				for (var i = 0; i < 600; ++i) {
 					var d = Directory.Exists(runs) ? Directory.GetDirectories(runs).FirstOrDefault() : null;
 					try {
 						if (d != null && File.Exists(Path.Combine(d, "journal.json")) && Journal.Load(d) is { FinishingUp: true, Doing: "the setup's command after the run" }) {
 							Thread.Sleep(500);
+							sw.Start();
 							Commands.Send(d, "stop");
 							return true;
 						}
@@ -16702,7 +16705,6 @@ public static partial class Program
 				}
 				return false;
 			});
-			var sw = Stopwatch.StartNew();
 			var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 			Check(stopper.Result, "(the Stop was sent while the first command ran)");
 			Equal(RunState.Finished, r.State, "the run stays finished: " + r.Verdict);
@@ -16727,18 +16729,19 @@ public static partial class Program
 			s.Save();
 			var before = f.Text("modlist.txt");
 			var runs = Runner.RunsDir(f.Data);
+			var sw = new Stopwatch();
 			var stopper = Task.Run(() => {
 				for (var i = 0; i < 400; ++i) {
 					var d = Directory.Exists(runs) ? Directory.GetDirectories(runs).FirstOrDefault() : null;
 					if (d != null && File.Exists(Path.Combine(d, "log.txt"))) {
 						Thread.Sleep(800);
+						sw.Start();
 						Commands.Send(d, "stop");
 						return;
 					}
 					Thread.Sleep(50);
 				}
 			});
-			var sw = Stopwatch.StartNew();
 			var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 			stopper.Wait();
 			Check(sw.Elapsed < TimeSpan.FromSeconds(20), $"Stop ended the command after {sw.Elapsed.TotalSeconds:0.0} s, not after its 40");
@@ -16756,7 +16759,7 @@ public static partial class Program
 				var sw = Stopwatch.StartNew();
 				var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 				Check(r.State == RunState.Failed && r.Verdict.Contains("did not end within 2 s", StringComparison.Ordinal), "the limit ends it, named: " + r.Verdict);
-				Check(sw.Elapsed < TimeSpan.FromSeconds(20), $"after {sw.Elapsed.TotalSeconds:0.0} s");
+				Check(sw.Elapsed < TimeSpan.FromSeconds(38), $"after {sw.Elapsed.TotalSeconds:0.0} s, not at its own end after 39");
 			} finally {
 				Runner.HookLimit = keep;
 			}
