@@ -543,7 +543,7 @@ public static class Cli
 	static int ToolsCmd(string[] a_args)
 	{
 		if (Opt(a_args, "--mo2") is not { } exe) {
-			Said(a_args, "tools needs --mo2 <ModOrganizer.exe>");
+			Said(a_args, "tools needs --mo2 <ModOrganizer.exe or Vortex.exe>");
 			return 3;
 		}
 		var mo2 = Named(() => Mo2Instance.Load(exe, Opt(a_args, "--instance")));
@@ -560,7 +560,7 @@ public static class Cli
 		}
 		if (a_args.Contains("--add")) {
 			var added = ToolFinder.AddFound(mo2, rows);
-			Console.WriteLine(added.Count == 0 ? "nothing to add" : "added to Mod Organizer's list: " + string.Join(", ", added));
+			Console.WriteLine(added.Count == 0 ? "nothing to add" : $"added to {(mo2.Vortex == null ? "Mod Organizer's" : "this program's")} list: {string.Join(", ", added)}");
 		}
 		return 0;
 	}

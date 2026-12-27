@@ -53,7 +53,8 @@ public static class NewSetupDialog
 
 		void Row(string a_label, FrameworkElement a_edit, FrameworkElement? a_extra = null)
 		{
-			stack.Children.Add(new TextBlock { Text = a_label, Foreground = Brushes2.Get("Accent"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 4) });
+			var label = new TextBlock { Text = a_label, Foreground = Brushes2.Get("Accent"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 4) };
+			stack.Children.Add(label);
 			var d = new DockPanel();
 			if (a_extra != null) {
 				DockPanel.SetDock(a_extra, Dock.Right);
@@ -61,7 +62,8 @@ public static class NewSetupDialog
 				A11y.TabOrder(d, a_edit, a_extra);
 			}
 			d.Children.Add(a_edit);
-			System.Windows.Automation.AutomationProperties.SetName(a_edit, a_label);
+			// (a screen reader says the box by the words over it, and they change with the mod manager picked)
+			a_edit.SetBinding(System.Windows.Automation.AutomationProperties.NameProperty, new System.Windows.Data.Binding(nameof(TextBlock.Text)) { Source = label });
 			stack.Children.Add(d);
 		}
 		Row(WindowWords.Word("The mod manager's program (ModOrganizer.exe or Vortex.exe)"), exe, browse);

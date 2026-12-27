@@ -1862,7 +1862,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		// (as under Mod Organizer, and no undo brings the old ones back there either: said, so the player knows which mods to install anew)
 		if (vortex.WrittenInto is { Count: > 0 } into) {
-			_log.Warn($"{into.Count} file(s) of your mods were written into where they stand, so the mods' own copies are changed: {string.Join(", ", into.Take(5))}{(into.Count > 5 ? ", ..." : "")}");
+			_log.Warn($"{into.Count} file(s) of installed mods were written into where they stand, so the mods hold the changed files now: {string.Join(", ", into.Take(5))}{(into.Count > 5 ? ", ..." : "")}");
 		}
 	}
 
