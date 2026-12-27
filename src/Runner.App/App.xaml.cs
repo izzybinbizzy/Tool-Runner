@@ -1,4 +1,5 @@
-﻿using System.Windows;
+﻿// Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 

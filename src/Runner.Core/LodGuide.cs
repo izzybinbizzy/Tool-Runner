@@ -1,3 +1,4 @@
+// Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
 namespace ToolRunner;
 
 // The right LOD settings differ from mod to mod, and each mod's own page says them (LOD built with the wrong ones comes out too

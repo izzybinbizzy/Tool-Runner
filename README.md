@@ -149,4 +149,8 @@ Built on Microsoft .NET (MIT).
 
 ## License
 
-GPL-3.0-or-later.
+GPL-3.0-or-later, with one additional term (section 7(b) of that license): whoever uses this code, or a part of it, keeps the credit
+
+> Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner
+
+in the source and in the notices the work shows. In full: [CREDIT.txt](CREDIT.txt).

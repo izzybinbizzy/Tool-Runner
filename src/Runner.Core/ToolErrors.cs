@@ -1,3 +1,4 @@
+// Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
 namespace ToolRunner;
 
 // A tool's known error turned into what it means and what to do, with the tool's own help page. Read off each tool's own

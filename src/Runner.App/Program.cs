@@ -1,3 +1,4 @@
+// Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
 namespace ToolRunner.App;
 
 // Where the program starts. A command (run, check, stop ...) is carried out before any window machinery exists: a run's engine is

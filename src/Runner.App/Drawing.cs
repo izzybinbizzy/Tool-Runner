@@ -1,3 +1,4 @@
+// Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
 namespace ToolRunner.App;
 
 // How the window is drawn: always without the graphics card. A page of text and a few bars gains nothing from one, and WPF's

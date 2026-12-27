@@ -1,3 +1,4 @@
+# Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
 """Tool Runner's entry in Mod Organizer's Tools menu. Author: izzydoingit.
 
 Opens the program's window on the profile Mod Organizer shows. The program writes the line below when it adds this file; to take the entry

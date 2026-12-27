@@ -1,3 +1,4 @@
+// Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
 using System.Diagnostics;
 using System.IO;
 using System.Text;
@@ -766,6 +767,25 @@ public static partial class Program
 		}
 		Equal(Brand.Name, typeof(ToolRunner.App.App).Assembly.GetName().Name, "the program's name is its exe's name");
 		Check(Journal.IsRunner(Environment.ProcessId), "this process (the tests) counts as the program");
+	}
+
+	// the credit whoever uses this code has to keep can only be kept where it stands: at the top of each source file (the two made from WPF's
+	// own are not this program's to claim), in CREDIT.txt, in the program's own file and at the window's foot
+	static void T_EverySourceFileCarriesTheCredit()
+	{
+		var src = Path.GetDirectoryName(SourceDir())!;
+		if (!Directory.Exists(src)) {
+			throw new NotNowException($"the source is not at {src}");
+		}
+		string[] kinds = [".cs", ".xaml", ".py", ".js", ".sh"], theirs = ["Accent.xaml", "AccentLight.xaml"];
+		var files = Directory.EnumerateFiles(src, "*", SearchOption.AllDirectories).Where(f => kinds.Contains(Path.GetExtension(f)) && !theirs.Contains(Path.GetFileName(f)) &&
+			!Path.GetRelativePath(src, f).Split(Path.DirectorySeparatorChar).Any(d => d is "obj" or "bin")).ToList();
+		Check(files.Count > 140, $"the files were found ({files.Count})");
+		Equal("", string.Join(", ", files.Where(f => !File.ReadLines(f).Take(2).Any(l => l.Contains(Brand.Notice, StringComparison.Ordinal))).Select(Path.GetFileName)), "without it");
+		if (Path.Combine(Path.GetDirectoryName(src)!, "CREDIT.txt") is var credit && File.Exists(credit)) {
+			Check(File.ReadAllText(credit).Contains("    " + Brand.Credit, StringComparison.Ordinal), "CREDIT.txt says the same line");
+		}
+		Equal(Brand.Notice, FileVersionInfo.GetVersionInfo(Path.Combine(AppContext.BaseDirectory, Brand.Name + ".exe")).LegalCopyright, "and so does the program's file");
 	}
 
 	// every look at the process list by name is one walk of it: found by an image's name in any case and with or without ".exe", a

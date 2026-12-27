@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
 # Tool Runner on Linux.
 #
 # Mod Organizer and its tools run there under Wine or Proton, each set up in a folder of its own (a "prefix"). Tool Runner can

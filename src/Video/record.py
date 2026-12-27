@@ -1,3 +1,4 @@
+# Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
 # record.py <folder with the program> <where the takes go> [setup | run | extras]: installs the program on this desktop as a player does, with the real mouse, and records it. What
 # was done and when goes into take.json beside the recording: the pointer, the pop-ups and the zooms are drawn from that in the cut, so they move smoothly
 # whatever this PC's own picture rate is. A scene that cannot be done leaves a picture and the names on the screen, and the next one goes on.

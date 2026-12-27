@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
 # The Linux starter (Runner.App/Linux/tool-runner.sh) against made-up homes: each way Mod Organizer is set up on Linux, with
 # stand-ins for Proton and Wine that say how they were called. No Wine, no Steam and no Proton is needed
 set -u

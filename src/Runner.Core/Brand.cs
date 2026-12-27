@@ -1,3 +1,4 @@
+// Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
 namespace ToolRunner;
 
 // The program's name, and the names it had before: a save, a cache stamp, a data folder, a run lock, an add-on folder or a Windows task made
@@ -6,6 +7,10 @@ namespace ToolRunner;
 public static class Brand
 {
 	public const string Name = "Tool Runner";
+
+	// what whoever uses this code keeps (CREDIT.txt); the window says it too, so a work made from it goes on saying it
+	public const string Author = "izzydoingit", Credit = Name + " by " + Author + " - https://github.com/izzybinbizzy/Tool-Runner",
+		Notice = Credit + " - GPL-3.0-or-later";
 
 	// newest first. The name now is the tail of the oldest one ("MO2 Tool Runner"): every match below is on a whole name or a whole
 	// start, never a part, so a thing made under that old name is taken as its old self
