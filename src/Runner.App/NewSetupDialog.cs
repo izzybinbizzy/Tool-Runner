@@ -447,10 +447,6 @@ public static class NewSetupDialog
 							// (no Mod Organizer that reads is picked: the setup is brought in without one, and Settings takes it)
 						}
 					}
-					using var writes = DataFolder.HoldWrites();
-					if (DataFolder.WhyNotWritable(AppPaths.Data) is { } gone) {
-						throw new IOException(gone);
-					}
 					return SetupShare.BringIn(from, null, AppPaths.Setups, true, AppPaths.Data, mine);
 				});
 				if (got.File == null) {

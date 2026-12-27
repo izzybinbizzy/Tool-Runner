@@ -551,6 +551,11 @@ public static partial class Program
 			File.WriteAllText(from, """{ "steps": "none" }""");
 			Check(SetupShare.BringIn(from, null, setups).Lines[0].StartsWith("not a setup file", StringComparison.Ordinal), "a file that is no setup");
 			Equal("Example", ToolRunner.App.Cli.ImportName("Example. "), "the command line's name for it is the same one");
+			// the data moved away while the import waited for its turn to write: refused, and the folder it stood in is not made again
+			File.WriteAllText(from, """{ "name": "Late", "mo2": {}, "steps": [] }""");
+			var left = Path.Combine(dir, "left", "Tool Runner Data");
+			Check(Thrown<IOException>(() => SetupShare.BringIn(from, null, Path.Combine(left, "Setups"), true, left), "an import into a data folder that is gone").Message.Contains("no longer in", StringComparison.Ordinal) && !Directory.Exists(left),
+				"nothing is written where the data stood");
 		} finally {
 			Directory.Delete(dir, true);
 		}

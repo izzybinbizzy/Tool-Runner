@@ -1231,7 +1231,8 @@ public static partial class Program
 			  "steps": [ { "step": "xlodgen", "on": true, "settings": { "executable": "Their xLODGen", "output_dir": "C:\\Theirs\\Terrain LOD" } },
 			             { "step": "acmos", "on": true, "settings": { "executable": "Their ACMOS", "reads": "C:\\Theirs\\Terrain LOD", "then_move_to_mod": "xLODGen Output" } },
 			             { "step": "treelodgen", "on": true, "settings": { "exe": "C:\\Theirs\\TreeLODGen.exe", "dyndolod": "C:\\Theirs\\DynDOLOD", "output_mod": "Trees" } },
-			             { "step": "texgen", "on": true, "settings": { "executable": "Their TexGen", "output_dir": "C:\\Theirs\\TexGen_Output", "output_mod": "TexGen Output" } },
+			             { "step": "landscapefixer", "on": true, "settings": { "executable": "Their Landscape Fixer", "image": "LandscapeFixer.exe", "output_mod": "LandscapeFixer Output" } },
+			             { "step": "texgen", "on": true, "settings": { "executable": "Texgen.exe", "output_dir": "C:\\Theirs\\TexGen_Output", "output_mod": "TexGen Output" } },
 			             { "step": "dyndolod", "on": true, "settings": { "executable": "Their DynDOLOD", "output_dir": "C:\\Theirs\\DynDOLOD_Output", "output_mod": "DynDOLOD Output", "preset": "C:\\Theirs\\high.ini" } },
 			             { "step": "pandora", "on": true, "settings": { "executable": "Their Pandora", "output_dir": "C:\\Theirs\\Pandora", "output_mod": "Pandora Output" } } ] }
 			""");
