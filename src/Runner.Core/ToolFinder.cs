@@ -1,3 +1,4 @@
+// Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
 namespace ToolRunner;
 
 // The first-start helper. Which of the tools a setup can run are in Mod Organizer's Executables list, which sit on the

@@ -1,3 +1,4 @@
+// Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
 // Tool Runner's extension inside Vortex. Author: izzydoingit. GPL-3.0-or-later.
 //
 // It keeps "state.json" in the "tool runner" folder of Vortex's data folder: the active game and profile, its mods, its tools and

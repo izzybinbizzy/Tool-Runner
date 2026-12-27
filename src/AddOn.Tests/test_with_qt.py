@@ -1,3 +1,4 @@
+# Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
 """The companion (Runner.Core/AddOn/menu.py) with the real Qt - its watcher of the questions' folder, its timer, the menu's icon - and a
 stand-in for Mod Organizer. Needs PyQt6 (pip install PyQt6).
 

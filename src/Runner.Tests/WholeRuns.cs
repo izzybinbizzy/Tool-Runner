@@ -1,3 +1,4 @@
+// Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
 using System.Diagnostics;
 using System.IO;
 using System.Text;
@@ -1154,6 +1155,13 @@ public static partial class Program
 			"the learned settings are copied, the first keeps its own");
 		Equal("Test (copy 2)", SetupFiles.FreeCopyName(f.SetupFile), "a second copy takes the next name");
 		Throws<ArgumentException>(() => SetupFiles.Duplicate(f.SetupFile, "Test (copy)"), "a copy never writes over a setup that is there");
+		// another copy of the program has moved the data meanwhile: nothing is written into the folder that is left
+		var moved = Path.Combine(f.Data, DataFolder.MovedMark);
+		File.WriteAllText(moved, @"D:\Elsewhere");
+		Check(Thrown<IOException>(() => SetupFiles.Duplicate(f.SetupFile, "Too Late"), "a copy").Message.Contains(@"D:\Elsewhere", StringComparison.Ordinal), "where the data is now is said");
+		Throws<IOException>(() => SetupFiles.Rename(f.SetupFile, "Too Late", Runner.RunsDir(f.Data)), "a rename");
+		Check(File.Exists(f.SetupFile) && !File.Exists(Path.Combine(setups, "Too Late.json")), "nothing was written there");
+		File.Delete(moved);
 		// a setup that carries a name of its own after its file keeps doing so
 		var named = Path.Combine(setups, "Named.json");
 		File.WriteAllText(named, "{ \"name\": \"Named\" }");

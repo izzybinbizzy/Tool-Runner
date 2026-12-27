@@ -1,3 +1,4 @@
+// Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
 namespace ToolRunner;
 
 // What a step is doing right now, in one line: the window shows it the whole run in its own language, the log and the command line

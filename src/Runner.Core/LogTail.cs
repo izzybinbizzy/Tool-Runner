@@ -1,3 +1,4 @@
+// Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
 namespace ToolRunner;
 
 // Follows a growing log for the window: each look hands over only the new whole lines (a letter is never cut in two), a big old

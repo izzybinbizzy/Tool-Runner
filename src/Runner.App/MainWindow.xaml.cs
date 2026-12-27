@@ -1,4 +1,5 @@
-﻿using System.Media;
+﻿// Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
+using System.Media;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Windows;
@@ -210,8 +211,8 @@ public partial class MainWindow : Window
 
 	public void SayFooter()
 	{
-		Footer.Text = WindowWords.Format(FooterText, AppVersion);
-		Footer.ToolTip = WindowWords.Format("Data folder: {0}", AppPaths.Data);
+		Footer.Text = Brand.Author + "  \u00b7  " + WindowWords.Format(FooterText, AppVersion);
+		Footer.ToolTip = Brand.Notice + "\n" + WindowWords.Format("Data folder: {0}", AppPaths.Data);
 	}
 
 	// ---------------------------------------------------------------- Mod Organizer changed while the window is open

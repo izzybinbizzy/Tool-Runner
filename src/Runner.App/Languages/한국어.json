@@ -2014,6 +2014,7 @@
   "{0} saved no settings: a run gives it the step's command-line options only": "{0}이(가) 설정을 저장하지 않았습니다: 실행은 단계의 명령줄 옵션만 전달합니다",
   "{0} saves": "저장 {0}개",
   "{0} setting(s) found.": "설정 {0}개를 찾았습니다.",
+  "{0} setting(s) of its steps (folders, programs, Mod Organizer's entries) are set for this PC, as in a new setup": "단계 설정 {0}개(폴더, 프로그램, Mod Organizer 항목)를 새 구성처럼 이 PC에 맞췄습니다",
   "{0} showed a box this step does not know, so the step stopped without answering it (the tool is closed so the profile can be put back; run {0} by hand to see the box again). It said: {1}": "{0}이(가) 이 단계가 모르는 창을 띄워 답하지 않고 멈췄습니다 (프로필을 복원할 수 있도록 도구를 닫았습니다. 창을 다시 보려면 {0}을(를) 직접 실행하세요). 내용: {1}",
   "{0} shows no usable {1} button": "{0}에 쓸 수 있는 {1} 버튼이 없습니다",
   "{0} so far": "{0} 경과",

@@ -2014,6 +2014,7 @@
   "{0} saved no settings: a run gives it the step's command-line options only": "{0} non ha salvato impostazioni: un'esecuzione gli dà solo le opzioni della riga di comando del passo",
   "{0} saves": "{0} salvataggi",
   "{0} setting(s) found.": "{0} impostazione/i trovata/e.",
+  "{0} setting(s) of its steps (folders, programs, Mod Organizer's entries) are set for this PC, as in a new setup": "{0} impostazione/i dei suoi passaggi (cartelle, programmi, voci di Mod Organizer) sono impostate per questo PC, come in una configurazione nuova",
   "{0} showed a box this step does not know, so the step stopped without answering it (the tool is closed so the profile can be put back; run {0} by hand to see the box again). It said: {1}": "{0} ha mostrato una finestra che questo passo non conosce, quindi si è fermato senza rispondere (lo strumento è chiuso perché il profilo possa essere ripristinato; avvia {0} a mano per rivederla). Diceva: {1}",
   "{0} shows no usable {1} button": "{0} non mostra nessun pulsante {1} utilizzabile",
   "{0} so far": "{0} finora",

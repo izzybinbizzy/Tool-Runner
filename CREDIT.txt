@@ -1,0 +1,12 @@
+Tool Runner - Copyright (C) 2026 izzydoingit
+
+Tool Runner is free software under the GNU General Public License, version 3 or any later version (the file LICENSE), with this one
+additional term, which section 7(b) of that license allows:
+
+CREDIT. Whoever uses this code, or a part of it, changed or not, keeps this credit
+
+    Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner
+
+in the source files the code stands in and in the notices the work shows (its credits, its about page or its readme).
+
+There is no warranty: see sections 15 and 16 of the license.

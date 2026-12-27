@@ -2014,6 +2014,7 @@
   "{0} saved no settings: a run gives it the step's command-line options only": "{0} не сохранил настроек: прогон передаёт ему только параметры командной строки шага",
   "{0} saves": "сохранений: {0}",
   "{0} setting(s) found.": "Найдено настроек: {0}.",
+  "{0} setting(s) of its steps (folders, programs, Mod Organizer's entries) are set for this PC, as in a new setup": "настройки его шагов (папки, программы, записи Mod Organizer), заданные для этого компьютера, как в новом наборе: {0}",
   "{0} showed a box this step does not know, so the step stopped without answering it (the tool is closed so the profile can be put back; run {0} by hand to see the box again). It said: {1}": "{0} показывает окно, неизвестное этому шагу, поэтому шаг остановился, не отвечая (инструмент закрыт, чтобы восстановить профиль; запустите {0} вручную, чтобы увидеть окно снова). В нём было: {1}",
   "{0} shows no usable {1} button": "{0} не показывает рабочей кнопки {1}",
   "{0} so far": "прошло {0}",

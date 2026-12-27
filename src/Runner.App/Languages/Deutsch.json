@@ -2014,6 +2014,7 @@
   "{0} saved no settings: a run gives it the step's command-line options only": "{0} hat keine Einstellungen gespeichert: Ein Lauf gibt ihm nur die Befehlszeilenoptionen des Schritts",
   "{0} saves": "{0} Spielstände",
   "{0} setting(s) found.": "{0} Einstellung(en) gefunden.",
+  "{0} setting(s) of its steps (folders, programs, Mod Organizer's entries) are set for this PC, as in a new setup": "{0} Einstellung(en) seiner Schritte (Ordner, Programme, Einträge von Mod Organizer) sind wie bei einem neuen Setup für diesen PC gesetzt",
   "{0} showed a box this step does not know, so the step stopped without answering it (the tool is closed so the profile can be put back; run {0} by hand to see the box again). It said: {1}": "{0} zeigte ein Fenster, das dieser Schritt nicht kennt, also hielt er an, ohne es zu beantworten (das Tool ist geschlossen, damit das Profil wiederhergestellt werden kann; starte {0} von Hand, um es noch einmal zu sehen). Darin stand: {1}",
   "{0} shows no usable {1} button": "{0} zeigt keine benutzbare Schaltfläche {1}",
   "{0} so far": "{0} bisher",

@@ -1,3 +1,4 @@
+# Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
 """The companion's Mod Organizer side (Runner.Core/AddOn/menu.py: the Tools menu entry that answers a run) against a stand-in for
 Mod Organizer and Qt.
 

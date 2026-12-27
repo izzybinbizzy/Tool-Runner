@@ -1,3 +1,4 @@
+# Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
 # symbols.py <out.ttf> : the few symbols WPF's Fluent theme takes from "Segoe Fluent Icons", and the marks the window itself writes, drawn anew as
 # plain strokes and shapes
 import sys,math

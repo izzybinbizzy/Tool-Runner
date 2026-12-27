@@ -1,3 +1,4 @@
+// Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
 // Tool Runner's extension inside Vortex, asked through its folder as the program asks it, on a stand-in for Vortex.
 //   node --test src/Runner.Tests/vortex.test.js
 const { test } = require('node:test');

@@ -22,7 +22,7 @@
     <Authors>izzydoingit</Authors>
     <Product>Tool Runner</Product>
     <Description>Runs Mod Organizer 2's generators in the right order, unattended, and puts the profile back.</Description>
-    <Copyright>izzydoingit - GPL-3.0-or-later</Copyright>
+    <Copyright>Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later</Copyright>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <!-- .NET 10 where it is there, else a newer one: who installs "the newest .NET", or has the one Synthesis brings (11), met only Microsoft's box
