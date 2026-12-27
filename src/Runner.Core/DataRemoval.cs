@@ -6,6 +6,7 @@ namespace ToolRunner;
 // Clean removal: everything the program keeps of its own goes to the Recycle Bin - its data folder (setups,
 // run records, learned tool settings, themes, the change history) and the run backups it made in each setup's backup folder.
 // The output mods the tools made stay in Mod Organizer: they are part of the player's load order, and Mod Organizer removes them.
+// With Vortex its extension there and the lists beside it go too - or stay with the setups, whose tools are listed in them.
 // Refused while a run goes, and while a run still needs its profile put back.
 public static class DataRemoval
 {
@@ -35,6 +36,7 @@ public static class DataRemoval
 		var remove = new List<string>();
 		var kept = new List<string>();
 		var refused = Busy(a_dataDir, out var runs);
+		var vortex = runs.Where(j => Vortex.Is(j.Mo2Exe)).Select(j => j.Mo2Instance).ToList();
 		var setups = Path.Combine(a_dataDir, "Setups");
 		// each setup's own run backups, by the run-folder name the runner gives them; nothing else in that folder is touched. A setup
 		// that cannot be read, or a folder that cannot be listed, refuses the removal: its backups would be left behind unseen
@@ -50,6 +52,9 @@ public static class DataRemoval
 						continue;
 					}
 					remove.AddRange(BackupsOf(s.BackupDir, s.Name, ref refused));
+					if (Vortex.Is(s.Mo2Exe)) {
+						vortex.Add(s.Mo2Instance);
+					}
 				}
 			}
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
@@ -62,6 +67,14 @@ public static class DataRemoval
 		// (one another user of this PC has there is theirs)
 		foreach (var work in WorkRoots.Where(w => Directory.Exists(w) && !Files.IsSomeoneElses(w))) {
 			remove.Add(work);
+		}
+		if (!a_keepSetups) {
+			var there = vortex.Select(v => string.IsNullOrWhiteSpace(v) ? Vortex.DefaultData : v).Distinct(StringComparer.OrdinalIgnoreCase)
+				.SelectMany(v => Vortex.Extension.ToRemove(v, kept)).ToList();
+			if (there.Count > 0 && Vortex.OpenProbe()) {
+				refused ??= Reasons.RemoveVortexOpen;
+			}
+			remove.AddRange(there);
 		}
 		if (Directory.Exists(a_dataDir)) {
 			if (a_keepSetups && Directory.Exists(setups)) {

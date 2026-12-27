@@ -7,7 +7,8 @@
 // question of its own is open, else "works <how far>". The first line of a question, "in <profile id>", names the profile it is about: with
 // another one active nothing is done.
 //   check                            asked whether it answers at all                    "ok"
-//   mod 1 <id> / mod 0 <id>          a mod switched in the active profile               "ok"
+//   rest                             asked to answer once no deploy is under way         "ok"
+//   mod 1 <id> / mod 0 <id>        a mod switched in the active profile               "ok"
 //   plugin 1 <file> / plugin 0 <file>  a plugin switched                                "ok"
 //   deploy                           the active profile deployed, its plugins sorted    "deployed" and what it could not place, else the reason
 //   add <folder>                     an output mod made for that folder of the staging folder   "added <id>"
@@ -22,7 +23,7 @@ const { actions, selectors, util } = require('vortex-api');
 
 const GAME = 'skyrimse';
 // goes up with every change of the questions: Tool Runner tells by it whether Vortex runs this file or an older one
-const SPEAKS = 3;
+const SPEAKS = 4;
 
 function folderOf() {
   return path.join(util.getVortexPath('userData'), 'tool runner');
@@ -227,6 +228,19 @@ function elsewhere(api, meant) {
   return `Vortex has the profile "${profile.name}" active, and this run works in "${own}" - switch to it in Vortex`;
 }
 
+// a deploy of the player's own is waited out: what it deployed is on record only at its end
+const REST_WAIT = 1800000;
+
+async function rests(api, meant) {
+  for (const until = Date.now() + REST_WAIT; busyWith(api, 'mods').includes('deployment');) {
+    if (Date.now() > until) {
+      return 'Vortex still deploys';
+    }
+    await sleep(100);
+  }
+  return elsewhere(api, meant) || 'ok';
+}
+
 async function deploy(api, meant) {
   // (Vortex names a running tool by its file name in small letters; Tool Runner itself never ends while it waits here)
   if (running(api).includes(path.win32.basename(programOf() || 'Tool Runner.exe').toLowerCase())) {
@@ -356,6 +370,9 @@ async function answer(api, question) {
   const [what, ...rest] = asked.trim().split(' ');
   if (what === 'check') {
     return 'ok';
+  }
+  if (what === 'rest') {
+    return rests(api, meant);
   }
   if (what === 'deploy') {
     return deploy(api, meant);

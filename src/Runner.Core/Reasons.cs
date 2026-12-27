@@ -60,6 +60,7 @@ public static class Reasons
 		RemoveRecord = "the run record in \"{0}\" could not be read ({1}) - it may be a run that still needs its profile put back",
 		RemoveSetup = "the setup \"{0}\" could not be read ({1}) - its backups could not be found", RemoveSetups = "the Setups folder could not be listed: {0}",
 		RemoveBackups = "the backup folder \"{0}\" could not be listed ({1})",
+		RemoveVortexOpen = "Vortex is open, and Tool Runner's extension in it writes its files anew - close Vortex first",
 		KeptNetwork = "{0}: on a network drive, where Windows would delete it for good instead of recycling it - left in place",
 		KeptNoBin = "{0}: its drive keeps no Recycle Bin, so Windows would delete it for good - left in place, to be deleted by hand",
 		KeptTooBig = "{0}: {1} MB is more than its drive's Recycle Bin takes ({2} MB), so Windows would delete it for good - left in place, to be deleted by hand",
@@ -90,7 +91,7 @@ public static class Reasons
 		SetupChanged, RecordsUnread, DataMoved, DataMovedOut, DataGone, RenameInRun, RenameUnfinished, LearnedThere, CloseFirst, NameEmpty, NameLetters, NameWindows, NameOurs, NameTaken, NotThereYet,
 		Downloading, GameRuns, TheirsRuns, RepackOpen, NotListed, WaitEnded, WaitEndedOpen,
 		MoveLink, MoveHolds, MoveInWay, MoveOthers, MoveToNetwork, MoveFromNetwork, MoveStuck, MoveMixed, MoveFailed, CopyStuck, MoveUnmarked, MoveUnchosen, MoveLeft,
-		DataRemoval.RunGoing, DataRemoval.RunUnfinished, RemoveStarted, RemoveRecords, RemoveRecord, RemoveSetup, RemoveSetups, RemoveBackups,
+		DataRemoval.RunGoing, DataRemoval.RunUnfinished, RemoveStarted, RemoveRecords, RemoveRecord, RemoveSetup, RemoveSetups, RemoveBackups, RemoveVortexOpen,
 		KeptNetwork, KeptNoBin, KeptTooBig, KeptUnmeasured, KeptStill, Damaged, Empty, Zeros, SomeZeros, BadPath,
 		Mo2Unset, Mo2NotThere, NoIniIn, NoIni, ProfileUnset, NoProfile, NoSetupFile, SetupHoldsNull, RunsMo2Gone,
 		PickedLink, PickedUnplaced, PickedSame, PickedInside, NotWhole, RenameNotWhole, RenameUnsure];

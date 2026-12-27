@@ -23,7 +23,7 @@ public sealed partial class Vortex
 	public sealed record State(string Game, string GameDir, string Profile, string Staging, string Downloads, int Downloading, string PluginsTxt, List<Installed> Mods, List<Tool> Tools, int Speaks = 0, string ProfileId = "");
 
 	// which questions the extension answers; its own number for them stands in what it writes (AddOn\vortex\index.js, SPEAKS)
-	public const int Speaks = 3;
+	public const int Speaks = 4;
 
 	// how each mod and plugin stood in Vortex when the folder was last level with it
 	sealed record Level(Dictionary<string, bool> Mods, Dictionary<string, bool> Plugins);
@@ -90,6 +90,9 @@ public sealed partial class Vortex
 		("In Mod Organizer, open the overwrite folder (the last row of the mod list) and create a mod from it, or delete the behaviour files in it", "Open that folder and move the behaviour files out of it, or delete them"),
 		("in Mod Organizer, move them out of overwrite into a separate mod (or delete them)", "move them out of that folder (or delete them)"),
 		("Mod Organizer's overwrite folder", "Tool Runner's overwrite folder (tool runner\\overwrite in Vortex's data folder)"),
+		// (at a run's end all else in it has gone back into Data: GiveBack)
+		("Mod Organizer's overwrite holds", "Tool Runner's overwrite folder (tool runner\\overwrite in Vortex's data folder) holds"),
+		(" file(s) after the run (", " file(s) that differ from the ones in the game's Data folder - later runs use them, the game started from Vortex does not ("),
 	];
 
 	// a message of this program about the mod manager, for a player whose mod manager is Vortex
@@ -415,11 +418,14 @@ public sealed partial class Vortex
 	}
 
 	// what the run changed is brought level here, by the mod's own copy; what was so before the run stays Vortex's question
-	void Settle(State a_s, RunLog a_log)
+	void Settle(State a_s, RunLog a_log, CancellationToken a_ct)
 	{
 		if (!File.Exists(ChangedFile)) {
 			return;
 		}
+		// (a deploy of the player's writes its record last: read before that, a mod just switched off still has its files in it, and each would be
+		// linked into Data again, where no record names it)
+		Asked(a_s, "rest", "ok", DeployWait, a_ct);
 		var before = (JsonSerializer.Deserialize<List<string>>(Files.ReadShared(ChangedFile)) ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		var record = Record(a_s);
 		var changed = Unlevel(a_s, record).Where(f => !before.Contains(f.Rel)).ToList();
@@ -518,7 +524,7 @@ public sealed partial class Vortex
 			++switched;
 		}
 		SayWhoWins(s, wanted.Where(m => m.On && ids.ContainsKey(m.Name)).ToDictionary(m => m.Name, m => ids[m.Name].Id, StringComparer.OrdinalIgnoreCase), a_log, a_ct);
-		Settle(s, a_log);
+		Settle(s, a_log, a_ct);
 		// always deployed: an output a tool wrote into its mod reaches the game folder only this way
 		var sw = AwakeClock.Begin();
 		if (Asked(s, "deploy", "deployed", DeployWait, a_ct) is { Length: > 0 } missed) {
@@ -1142,6 +1148,28 @@ public sealed partial class Vortex
 			var folder = Path.Combine(a_data, "tool runner");
 			Directory.CreateDirectory(folder);
 			Files.WriteAtomic(Path.Combine(folder, "program.txt"), a_program ?? "");
+		}
+
+		// What of this program's stands in a data folder of Vortex's and can go with the program's own data. What holds files of the player's stays
+		// (a_kept): the ones no output took, and the edited ones set aside. An extension whose button opens another program is that one's
+		public static List<string> ToRemove(string a_data, List<string> a_kept)
+		{
+			var folder = Path.Combine(a_data, "tool runner");
+			var named = Path.Combine(folder, "program.txt");
+			var opens = File.Exists(named) ? Files.ReadSharedText(named).Trim() : "";
+			if (opens != "" && File.Exists(opens) && !(Environment.ProcessPath is { } own && Files.SamePath(opens, own))) {
+				return [];
+			}
+			var found = new List<string>();
+			if (Directory.Exists(There(a_data))) {
+				found.Add(There(a_data));
+			}
+			if (Directory.Exists(folder)) {
+				var stay = new[] { "overwrite", "set aside" }.Select(n => Path.Combine(folder, n)).Where(Holds).ToList();
+				a_kept.AddRange(stay);
+				found.AddRange(stay.Count == 0 ? [folder] : Directory.EnumerateFileSystemEntries(folder).Where(e => !stay.Contains(e, StringComparer.OrdinalIgnoreCase)));
+			}
+			return found;
 		}
 	}
 }

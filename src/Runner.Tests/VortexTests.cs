@@ -33,6 +33,8 @@ public static partial class Program
 		public string? Id, SwitchesTo;
 		public int Speaks = Vortex.Speaks;
 		public volatile bool Deaf;
+		// a deploy of the player's is under way: over once Vortex is asked to rest
+		public volatile bool UnderWay;
 		public string ActiveId => Id ?? "id" + string.Concat(Active.Select(c => ((int)c).ToString("x", System.Globalization.CultureInfo.InvariantCulture)));
 		public string? ToolAt;
 		public string ToolArgs = "";
@@ -113,6 +115,12 @@ public static partial class Program
 			var w = a_q.Split(' ', 3);
 			switch (w[0]) {
 			case "check":
+				return "ok";
+			case "rest":
+				if (UnderWay) {
+					Deploy();
+					UnderWay = false;
+				}
 				return "ok";
 			case "deploy":
 				Deploy();
@@ -1667,6 +1675,62 @@ public static partial class Program
 		Equal(1, vortex.Collect(), "the tool's file alone");
 		Equal(@"textures\b.dds", string.Join(" ", Files.Under(vortex.Overwrite).Select(x => Path.GetRelativePath(vortex.Overwrite, x.FullName))), "is in the overwrite");
 		Equal("the mod's|the other mod's", File.ReadAllText(Path.Combine(v.GameData, "textures", "a.dds")) + "|" + File.ReadAllText(Path.Combine(v.GameData, "Old.esp")), "the links stand");
+	}
+
+	// The player switches a mod off and deploys, and a run hands back meanwhile: the record of before still names the mod's files, gone from
+	// Data already. None of them is linked there again
+	static void T_ADeployUnderWayIsWaitedFor()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		var vortex = Mo2Instance.Load(v.Exe, v.DataDir).Vortex!;
+		vortex.Pull("Test");
+		v.Mods[v.Mods.FindIndex(m => m.Id == "Needs B")] = ("Needs B", false);
+		v.Write();
+		var there = Path.Combine(v.GameData, "NeedsB.esp");
+		File.Delete(there);
+		v.UnderWay = true;
+		vortex.Push("Test", RunLog.Null, CancellationToken.None);
+		lock (v.Asked) {
+			var (rest, deploy) = (v.Asked.IndexOf("rest"), v.Asked.IndexOf("deploy"));
+			Check(rest >= 0 && rest < deploy, "the player's deploy is waited for before the run's own: " + string.Join(" | ", v.Asked));
+		}
+		Check(!File.Exists(there) && !v.UnderWay, "the file of the mod just switched off is not in Data again");
+		// (the stand-in asks about every file of its record that stands otherwise in Data)
+		Equal("NeedsB.esp", string.Join(" ", v.Boxes), "the player's own deploy found it gone, the run's found nothing");
+		Check(!v.OnNow.Contains("Needs B", StringComparison.Ordinal), "and the switch stands: " + v.OnNow);
+	}
+
+	// Clean removal with Vortex: the extension and what stands beside it go, the player's files there stay. Nothing goes while Vortex is open,
+	// with the setups kept, or where the extension opens another program
+	static void T_CleanRemovalWithVortex()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		_ = v.SetupFor(("pandora", new JsonObject()));
+		var extension = Path.Combine(v.DataDir, "plugins", "tool-runner");
+		static bool Goes(DataRemoval.Plan a_p, string a_path) => a_p.Remove.Any(p => Files.SamePath(p, a_path));
+		Equal(Reasons.RemoveVortexOpen, DataRemoval.Make(f.Data, false).Refused, "Vortex open: it would write them anew");
+		var keep = DataRemoval.Make(f.Data, true);
+		Check(keep.Refused == null && !keep.Remove.Any(p => Files.IsUnder(p, v.DataDir)), "the setups kept: Vortex's side stays with them, open or not");
+		var open = Vortex.OpenProbe;
+		try {
+			Vortex.OpenProbe = () => false;
+			var all = DataRemoval.Make(f.Data, false);
+			Check(all.Refused == null && Goes(all, extension) && Goes(all, v.Folder), "both go: " + string.Join(" | ", all.Remove));
+			var aside = Path.Combine(v.Folder, "set aside");
+			Directory.CreateDirectory(aside);
+			Directory.CreateDirectory(Path.Combine(v.Folder, "overwrite"));
+			File.WriteAllText(Path.Combine(aside, "BaseMod.esp"), "hours of work");
+			var some = DataRemoval.Make(f.Data, false);
+			Check(Goes(some, extension) && Goes(some, Path.Combine(v.Folder, "state.json")) && Goes(some, Path.Combine(v.Folder, "overwrite")) && !Goes(some, v.Folder) && !Goes(some, aside),
+				"all but the player's file: " + string.Join(" | ", some.Remove));
+			Check(some.Kept.Any(p => Files.SamePath(p, aside)), "which is named as kept");
+			File.WriteAllText(Path.Combine(v.Folder, "program.txt"), v.Tool);
+			Check(!DataRemoval.Make(f.Data, false).Remove.Any(p => Files.IsUnder(p, v.DataDir)), "the extension of another copy of the program: left alone");
+		} finally {
+			Vortex.OpenProbe = open;
+		}
 	}
 
 	// Vortex is started anew while a question of its own stands: nobody can answer it any more, so the wait ends, and says so

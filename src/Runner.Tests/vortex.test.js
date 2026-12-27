@@ -241,6 +241,22 @@ test('deployed is said once the plugins are sorted, which Vortex does after it',
   assert.ok(sorted);
 });
 
+test('asked to rest, it answers once the deploy under way is over', async () => {
+  const v = vortex(goesThrough);
+  assert.strictEqual(await v.ask('rest'), 'ok');
+  v.busy('mods', 'deployment', true);
+  const since = Date.now();
+  setTimeout(() => v.busy('mods', 'deployment', false), 600);
+  assert.strictEqual(await v.ask('rest'), 'ok');
+  assert.ok(Date.now() - since >= 550);
+  v.busy('mods', 'deployment', true);
+  setTimeout(() => {
+    v.active = { id: 'another', name: 'Other' };
+    v.busy('mods', 'deployment', false);
+  }, 300);
+  assert.match(await v.ask('rest'), /switch to it in Vortex$/);
+});
+
 test('a question of its own and its progress are told while it works', async () => {
   let done;
   const v = vortex(async (a_v, callback) => { await a_v.didDeploy(); done = () => callback(null); });
