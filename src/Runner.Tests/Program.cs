@@ -255,8 +255,16 @@ public static partial class Program
 			// every test begins with the program's own steps: a stand-in an earlier test put in is never this one's
 			StepRegistry.PutBackOwn();
 			s_held = "nothing yet";
-			// (one that never comes back says which it is and what of its own still runs, and ends the tests there: it sat for hours without a word)
+			// (one that never comes back says which it is and what of its own still runs, and ends the tests there: it sat for hours without a word.
+			// One that a PC busy with other work gives little of its processor goes on with what it gets, for three quarters of an hour)
+			var used = new Dictionary<int, Procs.Used>();
 			using var hangs = new Timer(_ => {
+				var before = used;
+				used = Procs.TreeUsed(Environment.ProcessId);
+				if (sw.Elapsed < TimeSpan.FromMinutes(45) && Procs.Worked(before, used)) {
+					Console.WriteLine($"      {t.Name[2..]} goes on, for {sw.Elapsed.TotalMinutes:0} minutes now");
+					return;
+				}
 				var under = Procs.Tree(Environment.ProcessId).Where(p => p != Environment.ProcessId).ToList();
 				Console.WriteLine($"HANGS  {t.Name[2..]}, after {sw.Elapsed.TotalMinutes:0} minutes; under it: " + string.Join(", ", under.Select(p => $"{Procs.Image(p)} ({p})")));
 				Console.WriteLine(WhereItWaits());
@@ -264,7 +272,7 @@ public static partial class Program
 				under.ForEach(Procs.KillTree);
 				Console.WriteLine($"=== {t.Name[2..]} HANGS, {s_fail} failed, {s_pass} passed ===");
 				Environment.Exit(1);
-			}, null, TimeSpan.FromMinutes(12), Timeout.InfiniteTimeSpan);
+			}, null, TimeSpan.FromMinutes(12), TimeSpan.FromMinutes(1));
 			try {
 				t.Invoke(null, null);
 				++s_pass;
