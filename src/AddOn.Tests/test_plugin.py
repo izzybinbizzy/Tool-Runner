@@ -161,6 +161,7 @@ class Companion(Case):
         self.entry.display()
         self.assertEqual(2, len(tries), "one that is gone is not tried")
         self.assertIn("moved or removed", said[-1])
+        self.assertIn("delete toolrunner.py from Mod Organizer's plugins folder", said[-1], "and how to be rid of the entry")
 
     def test_nothing_a_question_holds_ends_the_plugin(self):
         import random
