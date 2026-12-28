@@ -2329,9 +2329,18 @@ public static partial class Program
 		}
 		comes.Wait();
 		Check(begun > 5 && looks > 20 && open == 0, $"never taken for the run's ({begun} started, {looks} looks, open at {open})");
+		// (each start has that first moment anew)
+		for (var i = 0; i < 40; ++i) {
+			using var one = Begin(f.Exe, 60);
+			using var ends = new StandIn(one);
+			Check(c.Running, $"its own is, from its first moment on (start {i})");
+		}
 		using var own = Begin(f.Exe, 60);
 		using var end = new StandIn(own);
 		Check(c.Running, "its own is, from its first moment on");
+		Equal(null, Procs.OfTheProgram(Path.Combine(system, "NTDLL.DLL")), "what Windows names while a program is only starting is no place of its own");
+		Equal(f.Exe, Procs.OfTheProgram(f.Exe), "and the program's file is");
+		Equal(null, Procs.OfTheProgram(null), "nor is nothing");
 	}
 
 	// the player's own Mod Organizer, open at Start with "keep it open" on, is the run's from then on - never waited for

@@ -738,16 +738,22 @@ public static partial class Procs
 		return outList;
 	}
 
+	// where a program is (null: Windows does not say, or not yet)
 	public static string? ExePath(Process a_p)
 	{
 		try {
-			return a_p.MainModule?.FileName;
+			return OfTheProgram(a_p.MainModule?.FileName);
 		} catch (Win32Exception) {
 			return null;
 		} catch (InvalidOperationException) {
 			return null;
 		}
 	}
+
+	// In a program's very first moment Windows names its own ntdll.dll, the first thing it loads, in the program's place (measured: 36 looks over
+	// 500 starts). That is no answer yet: taken for one, a Mod Organizer that just starts was another one's, and the lists were written under it
+	public static string? OfTheProgram(string? a_first) =>
+		a_first != null && Path.GetFileName(a_first).Equals("ntdll.dll", StringComparison.OrdinalIgnoreCase) ? null : a_first;
 
 	// child processes through a snapshot of every process's parent (CIM is slow; the toolhelp snapshot is not). A child counts
 	// only when it started after its parent: Windows keeps a dead parent's PID in its children, and a new process can reuse it
