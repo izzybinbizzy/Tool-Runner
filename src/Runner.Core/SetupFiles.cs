@@ -251,7 +251,7 @@ public static class SetupFiles
 		if (BadName(dir, a_name, a_file) is { } why) {
 			throw new ArgumentException(why);
 		}
-		using var held = Runner.HoldIfFree() ?? throw new InvalidOperationException(Reasons.RenameInRun);
+		using var held = Runner.HoldSoon(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a_runsDir)))!) ?? throw new InvalidOperationException(Reasons.RenameInRun);
 		using var writes = HoldWrites(dir);
 		FinishUnderLock(a_runsDir);
 		var runs = new List<Journal>();
