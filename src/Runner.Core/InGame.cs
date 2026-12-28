@@ -346,16 +346,15 @@ public static partial class InGame
 	public static string SavesDir(Profile a_profile)
 	{
 		var ini = Path.Combine(a_profile.Dir, "settings.ini");
-		List<string> iniLines = File.Exists(ini) ? Files.ReadSharedText(ini).Split('\n').Select(l => l.Trim()).ToList() : [];
-		var local = iniLines.Any(l => l.Equals("LocalSaves=true", StringComparison.OrdinalIgnoreCase));
-		if (local) {
+		List<string> iniLines = File.Exists(ini) ? [.. Files.ReadSharedText(ini).Split('\n')] : [];
+		if (iniLines.Any(l => QuietGame.IsOn(l, "LocalSaves"))) {
 			return Path.Combine(a_profile.Dir, "saves");
 		}
 		var docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
 		var gog = QuietGame.IsGog(a_profile.Mo2.GameDir);
 		var myGames = Path.Combine(docs, "My Games", gog ? "Skyrim Special Edition GOG" : "Skyrim Special Edition");
 		// the game's INIs: the profile's own when it keeps them (LocalSettings), else My Games'; SkyrimCustom.ini wins
-		var localInis = iniLines.Any(l => l.Equals("LocalSettings=true", StringComparison.OrdinalIgnoreCase));
+		var localInis = iniLines.Any(QuietGame.IsLocalSettings);
 		var iniDir = localInis ? a_profile.Dir : myGames;
 		var savePath = GameInis.Select(n => Path.Combine(iniDir, n)).Where(File.Exists)
 			.Select(f => SavePathLine().Match(Files.ReadSharedText(f))).FirstOrDefault(m => m.Success)?.Groups[1].Value.Trim().Trim('"');

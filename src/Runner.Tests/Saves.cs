@@ -1068,6 +1068,9 @@ public static partial class Program
 		Equal<string?>(null, DevBench.DecideBox("Dieser Spielstand braucht fehlende Inhalte. Weiter laden?", ["Oui", "Non"], 2, w).Answer, "nor one whose buttons it cannot read");
 		Equal(("answered NO", 1), DevBench.DecideBox("Some content is missing, search the Creations menu?", ["Yes", "No"], 2, w), "English still reads");
 		Equal(0, GameWords.Of([], []).HasAskYes, "nothing read: nothing known");
+		var chinese = GameWords.Of(["$Yes\t是\n$No\t否\n$SaveGameMissingContentActivate\t现在启用吗？\n$SaveGameInactiveContent\t启用？\n"], []);
+		Equal(("answered NO", 1), DevBench.DecideBox("现在启用吗？", ["是", "否"], 2, chinese), "a question of six letters is a whole one in Chinese");
+		Check(!chinese.AsksNo("启用？"), "one of three could stand inside any box");
 		var dir = Path.Combine(Path.GetTempPath(), "Tool Runner test words " + Guid.NewGuid().ToString("N"));
 		try {
 			Directory.CreateDirectory(Path.Combine(dir, "Data"));

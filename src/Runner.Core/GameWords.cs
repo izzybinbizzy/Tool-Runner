@@ -16,8 +16,11 @@ public sealed class GameWords
 	// answered Yes
 	public static readonly IReadOnlyList<string> YesSettings = ["sSaveGameContentIsMissing", "sLoadVanillaSaveWithMods"];
 
-	// a shorter text could stand inside any box
+	// a shorter text could stand inside any box. (A letter of Chinese, Japanese or Korean says as much as two or more of ours: their questions are
+	// short and whole)
 	const int ShortestAsk = 8;
+
+	static bool LongEnough(string a_text) => a_text.Sum(c => c >= '\u2E80' ? 2 : 1) >= ShortestAsk;
 
 	readonly HashSet<string> _yes = [], _no = [];
 	readonly List<string> _askNo = [], _askYes = [];
@@ -67,11 +70,11 @@ public sealed class GameWords
 				w._yes.Add(value);
 			} else if (key.Equals("$No", StringComparison.OrdinalIgnoreCase)) {
 				w._no.Add(value);
-			} else if (value.Length >= ShortestAsk && NoKeys.Contains(key, StringComparer.OrdinalIgnoreCase)) {
+			} else if (LongEnough(value) && NoKeys.Contains(key, StringComparer.OrdinalIgnoreCase)) {
 				w._askNo.Add(value);
 			}
 		}
-		w._askYes.AddRange(a_askYes.Select(Low).Where(a => a.Length >= ShortestAsk));
+		w._askYes.AddRange(a_askYes.Select(Low).Where(LongEnough));
 		return w;
 	}
 
