@@ -5,7 +5,11 @@ namespace ToolRunner;
 
 public sealed class Mo2BusyException(string a_message) : Exception(a_message);
 
-public sealed class StepFailedException(string a_message) : Exception(a_message);
+public sealed class StepFailedException(string a_message) : Exception(a_message)
+{
+	// a program that was gone before it could be held: the code it ended with (0 too where Windows does not say)
+	public int? AtOnce { get; init; }
+}
 
 // Mod Organizer itself: started detached (WMI - a child of a job-limited process makes MO2 fail to start SKSE), closed with
 // its own window message and its own questions answered, never while it downloads or the game runs, and its executables run
@@ -2049,7 +2053,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			code = a_p?.ExitCode ?? 0;
 		} catch (InvalidOperationException) {
 		}
-		return new($"{a_what} started and ended at once - start it once by hand to see what it says" + (code == 0 ? "" : $" (it ended with the code {Procs.CodeWords(code)})"));
+		return new($"{a_what} started and ended at once - start it once by hand to see what it says" + (code == 0 ? "" : $" (it ended with the code {Procs.CodeWords(code)})")) { AtOnce = code };
 	}
 
 	// Mod Organizer's logs of its virtual folder as they stand, each with its length - asked of the file itself: the folder's own

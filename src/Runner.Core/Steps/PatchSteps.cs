@@ -532,8 +532,6 @@ public sealed class PgPatcherStep : IStep
 			}
 			using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], [mod, .. a_s.List("disable_during")], "PGPatcher", a_ctx.Cancel)) {
 				try {
-					// (one that does not take its settings is over within a moment: why is told below, never "started and ended at once")
-					using var proc = a_ctx.Control.RunToItsEnd(a_s.Req("executable"), image, a_s.Str("args") ?? "--autostart", a_ctx.Cancel);
 					// PGPatcher.esp is written last, and only when the patches need new texture sets: a run that changed meshes alone,
 					// or records that go into PG_1.esp, has none (its source: PGMutagen's Finalize). So what says that it is over is
 					// that plugin, its own log or its last box - and that it worked, any new file in its output
@@ -569,6 +567,23 @@ public sealed class PgPatcherStep : IStep
 						}
 					}
 					bool Made(bool a_fresh = false) => OutputWrote(a_fresh) > t0;
+					// what it left when it closed with nothing made (a_how: how it ended, "" for no fault)
+					StepFailedException Closed(string a_how)
+					{
+						var last = StepKit.LastLine(log == "" ? "" : StepKit.Shown(a_ctx.Mo2, a_ctx.Profile, log), t0);
+						return new(Over() ? "PGPatcher finished and found nothing to patch - it wrote no file" : log != "" && a_how == "" && last == "" ? Invalid : "PGPatcher closed before it finished" + a_how + last);
+					}
+					// (one that does not take its settings is over within a moment, on a busy PC before it was seen: why is told all the same, never
+					// "started and ended at once")
+					System.Diagnostics.Process Begun()
+					{
+						try {
+							return a_ctx.Control.RunToItsEnd(a_s.Req("executable"), image, a_s.Str("args") ?? "--autostart", a_ctx.Cancel);
+						} catch (StepFailedException e) when (e.AtOnce == 0 && log != "") {
+							throw Closed("");
+						}
+					}
+					using var proc = Begun();
 					var counted = false;
 					var open = new OpenQuestions();
 					a_ctx.Activity(Key, Reasons.Of(Doings.Patches, "PGPatcher"));
@@ -611,9 +626,7 @@ public sealed class PgPatcherStep : IStep
 							if (Plugin() || (Over() && Made(true))) {
 								return Waits.Poll.Done;
 							}
-							var (how, last) = (StepKit.EndedWith(proc), StepKit.LastLine(log == "" ? "" : StepKit.Shown(a_ctx.Mo2, a_ctx.Profile, log), t0));
-							throw new StepFailedException(Over() ? "PGPatcher finished and found nothing to patch - it wrote no file" : log != "" && how == "" && last == "" ? Invalid :
-								"PGPatcher closed before it finished" + how + last);
+							throw Closed(StepKit.EndedWith(proc));
 						}
 						// quiet by the last walk: walked once more before it counts as done, so only a full quiet minute ends the step
 						var quiet = TimeSpan.FromSeconds(60);

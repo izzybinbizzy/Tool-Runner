@@ -793,6 +793,7 @@ public static partial class Program
 		Check(nothing.Failed != null && RunnerErrors.Find(nothing.Failed)?.Code == "TR-446", "nothing to patch is told as that: " + nothing.Failed);
 		var refuses = Step(plain, "refuses");
 		Check(refuses.Failed?.Contains("must be disabled prior to running", StringComparison.Ordinal) == true, "a refusal is told in its own words: " + refuses.Failed);
+		Equal(0, Mo2Control.EndedAtOnce("a tool").AtOnce, "one that was gone before it was seen is known as that");
 		// (it closes with 0 and without a word when its settings do not pass: the log that stands there is the last run's)
 		var invalid = Step(plain, "invalid");
 		Check(invalid.Failed != null && RunnerErrors.Find(invalid.Failed)?.Code == "TR-448", "settings it does not take are told as that: " + invalid.Failed);
