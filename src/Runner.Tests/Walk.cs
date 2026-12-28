@@ -265,12 +265,12 @@ public static partial class Program
 		// another Mod Organizer first: the name of its profile is not the setup's once this one is typed over it
 		using var other = new FakeMo2();
 		Directory.Move(other.ProfileDir, Path.Combine(Path.GetDirectoryName(other.ProfileDir)!, "Elsewhere"));
-		Walker.Type(box, "Mod Organizer's program (ModOrganizer.exe)", other.Exe);
-		Walker.Leave(box, "Mod Organizer's program (ModOrganizer.exe)");
+		Walker.Type(box, "The mod manager's program (ModOrganizer.exe or Vortex.exe)", other.Exe);
+		Walker.Leave(box, "The mod manager's program (ModOrganizer.exe or Vortex.exe)");
 		a_w.Is(Walker.Until(() => Walker.On(() => Walker.Find<TextBox>(box, "Setup name").Text) == "Elsewhere"), "named after the only profile there: " + Walker.On(() => Walker.Find<TextBox>(box, "Setup name").Text));
 		// (whatever Mod Organizer this PC has open or installed is the box's first guess: written over)
-		Walker.Type(box, "Mod Organizer's program (ModOrganizer.exe)", "\"" + f.Exe + "\"");
-		Walker.Leave(box, "Mod Organizer's program (ModOrganizer.exe)");
+		Walker.Type(box, "The mod manager's program (ModOrganizer.exe or Vortex.exe)", "\"" + f.Exe + "\"");
+		Walker.Leave(box, "The mod manager's program (ModOrganizer.exe or Vortex.exe)");
 		a_w.Is(Walker.Until(() => Walker.Words(box).Contains("Found 3 profile(s)", StringComparison.Ordinal)), "its profiles are read: " + Walker.Words(box));
 		var profile = Walker.Find<ComboBox>(box, "Profile");
 		a_w.Is(Walker.On(() => profile.SelectedItem as string) == "Test", "the profile Mod Organizer shows is picked");
@@ -297,20 +297,20 @@ public static partial class Program
 		}
 		// another Mod Organizer typed and Enter pressed in its field: never a setup of that one with the instance and profile read from the one before
 		using (var g = new FakeMo2()) {
-			Walker.Type(box, "Mod Organizer's program (ModOrganizer.exe)", g.Exe);
+			Walker.Type(box, "The mod manager's program (ModOrganizer.exe or Vortex.exe)", g.Exe);
 			a_w.Press(box, "Make the setup");
 			a_w.Is(Walker.Until(() => Walker.Words(box).Contains("Found 1 profile(s)", StringComparison.Ordinal), 5) && Walker.On(() => box.IsVisible), "the one typed is read and shown first: " + Walker.Words(box));
 			a_w.Is(!Directory.Exists(a_w.Setups) || Directory.GetFiles(a_w.Setups, "*.json").Length == 0, "and no setup is made of the two");
-			Walker.Type(box, "Mod Organizer's program (ModOrganizer.exe)", f.Exe);
-			Walker.Leave(box, "Mod Organizer's program (ModOrganizer.exe)");
+			Walker.Type(box, "The mod manager's program (ModOrganizer.exe or Vortex.exe)", f.Exe);
+			Walker.Leave(box, "The mod manager's program (ModOrganizer.exe or Vortex.exe)");
 			a_w.Is(Walker.Until(() => Walker.Words(box).Contains("Found 3 profile(s)", StringComparison.Ordinal)), "and back to the first");
 		}
 		// no program named at all: the press says what is missing
-		Walker.Type(box, "Mod Organizer's program (ModOrganizer.exe)", "");
+		Walker.Type(box, "The mod manager's program (ModOrganizer.exe or Vortex.exe)", "");
 		a_w.Press(box, "Make the setup");
 		a_w.Is(Walker.Until(() => Walker.Words(box).Contains("Pick Mod Organizer, a profile and a name", StringComparison.Ordinal), 5) && Walker.On(() => box.IsVisible), "an empty program: " + Walker.Words(box));
-		Walker.Type(box, "Mod Organizer's program (ModOrganizer.exe)", f.Exe);
-		Walker.Leave(box, "Mod Organizer's program (ModOrganizer.exe)");
+		Walker.Type(box, "The mod manager's program (ModOrganizer.exe or Vortex.exe)", f.Exe);
+		Walker.Leave(box, "The mod manager's program (ModOrganizer.exe or Vortex.exe)");
 		_ = Walker.Until(() => Walker.On(() => Walker.Find<ComboBox>(box, "Profile").SelectedItem as string) == "Test");
 		// names no setup can have, and a pattern that would put every output into one mod: refused with a word, nothing written
 		foreach (var (name, pattern, words) in new[] { ("", "{output}", "a profile and a name"), ("con", "{output}", "cannot be a setup's name"), ("Fine", "All of it", "need {output} in them") }) {
@@ -333,8 +333,8 @@ public static partial class Program
 		foreach (var (answer, same) in new[] { ("Keep it", true), ("Replace", false) }) {
 			// (what the setup was made for is what the box starts with)
 			box = Box();
-			Walker.Type(box, "Mod Organizer's program (ModOrganizer.exe)", f.Exe);
-			Walker.Leave(box, "Mod Organizer's program (ModOrganizer.exe)");
+			Walker.Type(box, "The mod manager's program (ModOrganizer.exe or Vortex.exe)", f.Exe);
+			Walker.Leave(box, "The mod manager's program (ModOrganizer.exe or Vortex.exe)");
 			_ = Walker.Until(() => Walker.Words(box).Contains("Found 3 profile(s)", StringComparison.Ordinal));
 			Walker.Type(box, "Setup name", "First");
 			a_w.Press(box, "Make the setup");
@@ -737,8 +737,8 @@ public static partial class Program
 		var before = Directory.GetFiles(a_w.Setups, "*.json");
 		a_w.Press(Walker.Home(), "New setup");
 		box = Walker.Box("New setup");
-		Walker.Type(box, "Mod Organizer's program (ModOrganizer.exe)", f.Exe);
-		Walker.Leave(box, "Mod Organizer's program (ModOrganizer.exe)");
+		Walker.Type(box, "The mod manager's program (ModOrganizer.exe or Vortex.exe)", f.Exe);
+		Walker.Leave(box, "The mod manager's program (ModOrganizer.exe or Vortex.exe)");
 		_ = Walker.Until(() => Walker.Words(box).Contains("Found 3 profile(s)", StringComparison.Ordinal));
 		Walker.On(() => Walker.Find<ComboBox>(box, "Profile").SelectedItem = "Other");
 		// a file that is no setup first
