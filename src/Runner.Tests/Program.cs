@@ -121,6 +121,10 @@ public static partial class Program
 			WalkTools();
 			return ToolRunner.App.Program.Main(a_args);
 		}
+		// (a stand-in for a tool started with nothing to do would run the tests themselves, and wait for this very run to end)
+		if (a_args.Length == 0 && Path.GetFileName(Environment.ProcessPath)?.StartsWith("Vortex test tool", StringComparison.Ordinal) == true) {
+			return 3;
+		}
 		if (a_args is ["-walk", .. var parts]) {
 			return Walk(parts);
 		}
