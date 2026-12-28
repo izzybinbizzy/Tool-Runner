@@ -2091,19 +2091,31 @@ public sealed partial class MainViewModel : Observable
 			if (edits != _setupEdits || !StillShown(setup.File, Setup?.File)) {
 				return;
 			}
-			foreach (var i in found) {
-				var todo = i.Blocking && Explain.For(i.Step, i.Text) is { } a ? "\n      " + Explain.ToDo(a, WindowWords.F) : "";
-				Issues.Add($"{(i.Blocking ? Theme.Glyph("IssueBlocks") : Theme.Glyph("IssueNote"))}  {(i.Step == "" ? "" : StepCatalog.Name(i.Step) + ": ")}{WindowWords.Reason(i.Text)}{todo}");
-			}
-			var blocks = found.Count(i => i.Blocking);
-			_checkedClean = blocks == 0;
-			ShowGuide();
-			Say(blocks > 0 ? WindowWords.F($"{blocks} thing(s) would stop the run.") : found.Count > 0 ? WindowWords.Word("Ready - with notes.") : WindowWords.Word("Ready - everything checks out."), blocks > 0 ? "bad" : "good");
+			ShowFound(found);
 		} catch (Exception e) {
 			Say(WindowWords.Format("The check could not finish: {0}", WindowWords.Reason(e.Message)), "bad");
 		} finally {
 			_checking = false;
 		}
+	}
+
+	void ShowFound(IReadOnlyCollection<ToolRunner.Steps.Issue> a_found)
+	{
+		foreach (var i in a_found) {
+			var todo = i.Blocking && Explain.For(i.Step, i.Text) is { } a ? "\n      " + Explain.ToDo(a, WindowWords.F) : "";
+			Issues.Add($"{(i.Blocking ? Theme.Glyph("IssueBlocks") : Theme.Glyph("IssueNote"))}  {(i.Step == "" ? "" : StepCatalog.Name(i.Step) + ": ")}{WindowWords.Reason(i.Text)}{todo}");
+		}
+		var blocks = a_found.Count(i => i.Blocking);
+		_checkedClean = blocks == 0;
+		ShowGuide();
+		Say(blocks > 0 ? WindowWords.F($"{blocks} thing(s) would stop the run.") : a_found.Count > 0 ? WindowWords.Word("Ready - with notes.") : WindowWords.Word("Ready - everything checks out."), blocks > 0 ? "bad" : "good");
+	}
+
+	// the page's pictures: what a check of the made-up setup found
+	public void DemoCheck(params ToolRunner.Steps.Issue[] a_found)
+	{
+		Issues.Clear();
+		ShowFound(a_found);
 	}
 
 	// Is the setup something was asked or edited for still the one the window shows? (by its file: the same setup read

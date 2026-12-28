@@ -291,7 +291,7 @@ public partial class App : Application
 	}
 
 	// the mod page's pictures, drawn off screen for the made-up setup the data folder holds: the steps, a run going (and its
-	// frames, a minute apart, for a GIF), a guided step, past runs with a log, the preview
+	// frames, a minute apart, for a GIF), a guided step, past runs with a log, the preview, and the page's features one by one
 	static int Page(string a_dir)
 	{
 		Directory.CreateDirectory(a_dir);
@@ -325,6 +325,44 @@ public partial class App : Application
 		w.Demo(true);
 		Pump(w, 600);
 		Picture(w, a_dir, "3 a guided step");
+		// the page's features one by one: a few frames each ("<its name> frame <n>"), made into its GIF by whoever asked for them
+		void Frames(string a_name, params Action[] a_frames)
+		{
+			for (var i = 0; i < a_frames.Length; ++i) {
+				a_frames[i]();
+				Pump(w, 500);
+				Picture(w, a_dir, $"{a_name} frame {i:00}");
+			}
+		}
+		var vm = (MainViewModel)w.DataContext;
+		w.DemoReady();
+		w.DemoTab("plan");
+		Frames("steps hidden", () => { }, () => w.DemoHidden("synthesis", true, false), () => w.DemoHidden("pandora", true, false), () => {
+			w.DemoHidden("synthesis", true, true);
+			w.DemoHidden("pandora", true, true);
+		});
+		w.DemoHidden("synthesis", false, false);
+		w.DemoHidden("pandora", false, false);
+		Frames("a check before a run", () => { }, () => vm.DemoCheck(new ToolRunner.Steps.Issue("xlodgen", true, "Mod Organizer has no executable called \"xLODGen\" (Executables list)"),
+			new ToolRunner.Steps.Issue("", false, "Mod Organizer's overwrite folder holds 3 file(s) - the tools will read them as part of the load order")), () => vm.DemoCheck());
+		w.DemoTab("log");
+		Frames("a failed step", () => w.Demo(false, 9), () => w.DemoEnded(true), () => w.DemoEnded(false));
+		w.DemoTab("last");
+		Pump(w, 600);
+		Picture(w, a_dir, "6 a run finished");
+		w.DemoReady();
+		w.DemoTab("plan");
+		for (var kept = 0; kept <= 3; ++kept) {
+			var tools = w.DemoToolsKept(kept);
+			tools.ShowActivated = false;
+			tools.WindowStartupLocation = WindowStartupLocation.Manual;
+			tools.Left = -30000;
+			tools.Top = -30000;
+			tools.Show();
+			Pump(tools, 600);
+			Picture(tools, a_dir, $"tools set up once frame {kept:00}");
+			tools.Close();
+		}
 		// past runs: their logs written into a scratch folder for the history view to read, removed after
 		var runs = Path.Combine(Path.GetTempPath(), $"Tool Runner page runs {Guid.NewGuid():N}");
 		try {
@@ -381,6 +419,11 @@ public partial class App : Application
 		var box = ShowBox(w, demo);
 		Picture(box, a_dir, "5 preview before a run");
 		box.Close();
+		// (last: it takes the steps out of the list)
+		w.DemoFirstStart();
+		w.DemoTab("plan");
+		Pump(w, 600);
+		Picture(w, a_dir, "7 the first start");
 		// no settings picture: its foot names the data folder, wherever this copy of the program sits
 		w.Close();
 		return 0;
