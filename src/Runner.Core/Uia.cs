@@ -322,12 +322,17 @@ public static class Uia
 	}
 
 	// can it be pressed, wherever its window is (minimized, behind others)
-	public static bool Enabled(AutomationElement a_e)
+	public static bool Enabled(AutomationElement a_e) => CanBePressed(a_e) == true;
+
+	// (null: no answer in time. Its tool is busy, and that is not a button gone grey)
+	public static bool? CanBePressed(AutomationElement a_e) => Answered(() => Ask(() => a_e.Current.IsEnabled));
+
+	public static bool? Answered(Func<bool> a_ask)
 	{
 		try {
-			return Ask(() => a_e.Current.IsEnabled);
+			return a_ask();
 		} catch (Exception gone) when (Gone(gone)) {
-			return false;
+			return TimedOut(gone) ? null : false;
 		}
 	}
 
