@@ -3449,8 +3449,7 @@ public static partial class Program
 	// ended in the middle of that left the stump of a file in the backup, and the put-back laid it over the whole one
 	static void T_ABackupOnAnotherDriveLosesNothing()
 	{
-		var other = OnWine() ? @"Z:\dev\shm" : DriveInfo.GetDrives().Where(d => d is { DriveType: DriveType.Fixed, IsReady: true, AvailableFreeSpace: > 2L << 30 })
-			.Select(d => d.RootDirectory.FullName).FirstOrDefault(d => !d.Equals(Path.GetPathRoot(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase));
+		var other = AnotherDrive();
 		if (other == null) {
 			throw new NotNowException("this PC has one drive: not looked at");
 		}

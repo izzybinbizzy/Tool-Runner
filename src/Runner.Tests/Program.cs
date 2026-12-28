@@ -194,6 +194,7 @@ public static partial class Program
 		} catch (AbandonedMutexException) {
 			// the run before was stopped without letting go: the turn is this run's
 		}
+		ClearEarlier();
 		var testData = Path.Combine(AppContext.BaseDirectory, Brand.Name + " Data");
 		var madeData = !Directory.Exists(testData);
 		Directory.CreateDirectory(testData);
@@ -314,6 +315,49 @@ public static partial class Program
 		var beside = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))!;
 		return Files.IsUnder(beside, Path.GetTempPath()) ? throw new NotNowException("the tests were built under the temporary folder, and a copy of the program there writes into the player's data folder") :
 			Path.Combine(beside, $"Tool Runner test {a_what} {Guid.NewGuid():N}");
+	}
+
+	// a folder on another drive than the temp folder's (null: this PC has one drive): where these tests stand, when that is one, and a drive's
+	// root only where there is no other place
+	static string? AnotherDrive()
+	{
+		if (OnWine()) {
+			return @"Z:\dev\shm";
+		}
+		bool Apart(string a_path) => !string.Equals(Path.GetPathRoot(a_path), Path.GetPathRoot(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase);
+		var beside = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))!;
+		var with = DriveInfo.GetDrives().Where(d => d is { DriveType: DriveType.Fixed, IsReady: true, AvailableFreeSpace: > 2L << 30 }).Select(d => d.RootDirectory.FullName).Where(Apart).ToList();
+		return with.Any(d => d.Equals(Path.GetPathRoot(beside), StringComparison.OrdinalIgnoreCase)) ? beside : with.FirstOrDefault();
+	}
+
+	// a folder with no blank in its path, as the program's own work folder has none
+	static string PlaceWithNoBlank() => Path.Combine(OnWine() ? Path.Combine(Path.GetPathRoot(AppContext.BaseDirectory)!, "tmp") : Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+		"ToolRunnerTests-" + Guid.NewGuid().ToString("N")[..8]);
+
+	// what a run that was stopped, and could take nothing away, left a day ago and longer: these tests' own names, and nothing else, where they work
+	// and where earlier versions of them did
+	static void ClearEarlier()
+	{
+		var own = new System.Text.RegularExpressions.Regex("^(Tool Runner tests?( tool| json| windowless)?|Tool Runner released) [0-9a-f]{32}$|^ToolRunnerTests-[0-9a-f]{8}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+		var scratch = Path.Combine(Path.GetTempPath(), "Tool Runner tests");
+		var places = new List<string> { Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))!, Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), scratch };
+		places.AddRange(DriveInfo.GetDrives().Where(d => d is { DriveType: DriveType.Fixed, IsReady: true }).Select(d => d.RootDirectory.FullName));
+		foreach (var place in places.Where(Directory.Exists)) {
+			try {
+				foreach (var old in new DirectoryInfo(place).EnumerateDirectories().Where(d => (place == scratch || own.IsMatch(d.Name)) && d.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-1)).ToList()) {
+					try {
+						foreach (var f in Files.Under(old.FullName).Where(f => f.IsReadOnly)) {
+							f.IsReadOnly = false;
+						}
+						Files.DeleteDir(old.FullName);
+					} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+						Console.WriteLine($"left of an earlier run, and still there: {old.FullName} ({e.Message})");
+					}
+				}
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				// (a place that does not list)
+			}
+		}
 	}
 
 	// ends the programs of this name that were started from a_folder, and no other: the player's own Skyrim or tool has the same name

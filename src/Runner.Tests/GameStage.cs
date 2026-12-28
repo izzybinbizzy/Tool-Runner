@@ -231,7 +231,7 @@ public static partial class Program
 		f.Mod("Off Mod");
 		File.WriteAllText(Path.Combine(f.ProfileDir, "modlist.txt"), f.Text("modlist.txt").Replace("-Other_separator", "-Off Mod\r\n-Other_separator", StringComparison.Ordinal));
 		// (no blank in its path, as ProgramData has none)
-		var work = Path.Combine(Path.GetPathRoot(AppContext.BaseDirectory)!, OnWine() ? "tmp" : "", "ToolRunnerTests-" + Guid.NewGuid().ToString("N")[..8]);
+		var work = PlaceWithNoBlank();
 		string? Step(int a_files, int a_exit)
 		{
 			File.WriteAllLines(Path.Combine(stage.Folder, "ngio.txt"), [grass, a_files.ToString(System.Globalization.CultureInfo.InvariantCulture), a_exit.ToString(System.Globalization.CultureInfo.InvariantCulture), Path.Combine(f.ProfileDir, "modlist.txt")]);
@@ -271,7 +271,7 @@ public static partial class Program
 		using var f = new FakeMo2();
 		f.WriteSetup(("grass", new JsonObject { ["output_mod"] = "Output A", ["fasterngio_exe"] = stage.Exe }));
 		stage.Listed(f, "FasterNGIO", "");
-		var work = Path.Combine(Path.GetPathRoot(AppContext.BaseDirectory)!, OnWine() ? "tmp" : "", "ToolRunnerTests-" + Guid.NewGuid().ToString("N")[..8]);
+		var work = PlaceWithNoBlank();
 		string[] Left() => Directory.GetFiles(Path.Combine(work, "fasterngio"), "*.cmd");
 		// Mod Organizer, which starts nothing it is asked for: a_asked is told the command file it was handed
 		(Func<Mo2Control.ReadySignals> Ready, Func<string, string, int> Launch) Hand(Action<string> a_asked)
@@ -370,7 +370,7 @@ public static partial class Program
 	// What one start of FasterNGIO writes is never read as another's: names of its own, and what is left of earlier ones goes where it can
 	static void T_EachStartOfFasterNgioHasItsOwnFiles()
 	{
-		var work = Path.Combine(Path.GetPathRoot(AppContext.BaseDirectory)!, OnWine() ? "tmp" : "", "ToolRunnerTests-" + Guid.NewGuid().ToString("N")[..8]);
+		var work = PlaceWithNoBlank();
 		Brand.WorkRootForTests = work;
 		try {
 			var folder = GrassStep.WrapperFolder();
