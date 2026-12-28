@@ -1150,6 +1150,12 @@ public partial class MainWindow : Window
 		_vm.Demo(a_waiting, a_frame);
 	}
 
+	public void DemoAt(string a_step)
+	{
+		StopLooking();
+		_vm.DemoAt(a_step);
+	}
+
 	// the off-screen pictures only: the made-up run ended (its summary), and the window as a first start shows it
 	public void DemoEnded(bool a_failed, string? a_from = null)
 	{
