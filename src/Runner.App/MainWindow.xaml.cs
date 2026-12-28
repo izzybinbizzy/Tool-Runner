@@ -1447,7 +1447,8 @@ public partial class MainWindow : Window
 	public Window DemoToolsKept(int a_kept)
 	{
 		var at = new DateTime(2026, 10, 27, 20, 14, 0, DateTimeKind.Local);
-		return ToolsDialog.Make(this, _vm, _vm.Setup ?? Setup.FromJson([], "My Profile.json"), [.. new[] { "xlodgen", "texgen", "dyndolod" }
+		string[] three = ["xlodgen", "texgen", "dyndolod"];
+		return ToolsDialog.Make(this, _vm, _vm.Setup ?? Setup.FromJson([], "My Profile.json"), [.. three
 			.Select((key, i) => new ToolSettings.ToSet(key, StepCatalog.Name(key), i < a_kept ? new ToolSettings.Learned { At = at.AddMinutes(i * 3), Files = [new()] } : null))], false, out _);
 	}
 
