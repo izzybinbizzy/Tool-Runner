@@ -217,14 +217,17 @@ public static class ThemeGallery
 		};
 		var open = new Button { Content = "Open the Themes folder", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 8, 8),
 			ToolTip = "A theme is one file: drop one here and press Look again" };
-		open.Click += (_, _) => {
+		open.Click += async (_, _) => {
+			open.IsEnabled = false;
 			try {
-				Theme.EnsureFolder();
+				await Task.Run(Theme.EnsureFolder);
 				if (MainViewModel.OpenFolder(Theme.Folder) is { } why) {
 					a_vm.Say(WindowWords.Format("The folder did not open: {0}", WindowWords.Reason(why)), "bad");
 				}
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) {
 				a_vm.Say(WindowWords.Format("The folder did not open: {0}", WindowWords.Reason(e.Message)), "bad");
+			} finally {
+				open.IsEnabled = true;
 			}
 		};
 		var again = new Button { Content = "Look again", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 8, 8), ToolTip = "Reads the Themes folder again (a theme just added or changed)" };

@@ -114,13 +114,20 @@ public static class Theme
 	public static void SetTextScale(double a_scale)
 	{
 		TextScale = TextScales.Contains(a_scale) ? a_scale : 1;
-		try {
-			Files.WriteAtomic(TextSizeFile, TextScale.ToString(InvariantCulture));
-		} catch (IOException) {
-		} catch (UnauthorizedAccessException) {
-		}
+		var text = TextScale.ToString(InvariantCulture);
+		// (off the window's thread, each after the one before it: of two quick picks the last one stays)
+		SizeKept = SizeKept.ContinueWith(_ => {
+			try {
+				Files.WriteAtomic(TextSizeFile, text);
+			} catch (IOException) {
+			} catch (UnauthorizedAccessException) {
+			}
+		}, TaskScheduler.Default);
 		ApplyScale();
 	}
+
+	// the text size picked last is in its file: waited for as the window closes
+	public static Task SizeKept { get; private set; } = Task.CompletedTask;
 
 	// the "Size..." values as the theme set them (before the text size), taken each time a theme is applied
 	static Dictionary<string, double> s_sizes = [];

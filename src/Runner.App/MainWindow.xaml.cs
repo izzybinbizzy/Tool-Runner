@@ -1627,6 +1627,7 @@ public partial class MainWindow : Window
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) {
 				// (the write says by itself why it failed; nothing of it holds the window open)
 			}
+			await Theme.SizeKept;
 			await Task.Run(UiState.SaveAtClose);
 		} finally {
 			_keeping = false;
@@ -1687,7 +1688,7 @@ public partial class MainWindow : Window
 			// its panel windows now, so that their sizes are kept before the write below (closed only as this window goes, they
 			// would be kept in memory alone)
 			ClosePanels();
-			if (UiState.Unsaved || !MainViewModel.PendingSetupSave.IsCompleted || !MainViewModel.PendingEdits.IsCompleted) {
+			if (UiState.Unsaved || !Theme.SizeKept.IsCompleted || !MainViewModel.PendingSetupSave.IsCompleted || !MainViewModel.PendingEdits.IsCompleted) {
 				// What the window remembers goes into its file before the program ends, and never on this thread: the window is out
 				// of sight at once and closes when the write is done (on a slow disk it would stand there frozen) - and so does a
 				// setup that is still on its way into its file. An end that cannot be put off - Windows logging off - is covered by
