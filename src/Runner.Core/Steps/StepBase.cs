@@ -425,6 +425,21 @@ public static class StepKit
 		return kept.FirstOrDefault(k => k.Dir != "" && Files.IsUnder(k.Dir, full)).What;
 	}
 
+	// What the game has written of a folder this step builds anew, in Mod Organizer's overwrite or (with Vortex) in Data itself, to the backup
+	// until the step is done; false: nothing was there
+	public static bool ParkWritten(RunContext a_ctx, string a_folder, string a_label, string a_step)
+	{
+		if (a_ctx.Mo2.Vortex?.TakeIn(a_folder) is > 0 and var n) {
+			a_ctx.Log.Detail($"{n} file(s) of the game's {a_folder} folder are in no mod of Vortex: they go to the backup, the folder is built anew");
+		}
+		var there = Path.Combine(a_ctx.Mo2.OverwriteDir, a_folder);
+		if (!Directory.Exists(there) || !Directory.EnumerateFileSystemEntries(there).Any()) {
+			return false;
+		}
+		ParkDir(a_ctx, there, a_label, a_step);
+		return true;
+	}
+
 	// A tool's own output folder emptied (so the tool writes into an empty one); its old content to the backup.
 	// a_comesBackFor: the step whose failure brings the old content back. For a folder the PLAYER uses - the shader cache and the
 	// grass cache in Mod Organizer's overwrite - a step that fails or is stopped puts it back like a mod's old output: left in the
@@ -621,6 +636,10 @@ public static class StepKit
 	// own list of options first. Null: it is not used, or can read it all
 	public static string? HelperFails(Mo2Instance a_mo2, string a_program, string? a_cwd, string? a_args)
 	{
+		if (a_mo2.Vortex != null) {
+			// (there is no such helper: a program is started as it stands on the disk)
+			return null;
+		}
 		static bool Odd(string a_text) => a_text.Any(c => c > '\u00FF');
 		string? Inside(string? a_path) => string.IsNullOrWhiteSpace(a_path) || !Files.IsUnder(a_path, a_mo2.ModsDir) ? null :
 			Path.GetRelativePath(a_mo2.ModsDir, a_path).Split(Path.DirectorySeparatorChar, 2) is [_, var inside] ? inside : "";

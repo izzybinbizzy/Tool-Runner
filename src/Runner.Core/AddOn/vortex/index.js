@@ -39,6 +39,12 @@ function pluginsTxt(store) {
   return path.join(util.getVortexPath('localAppData'), name, 'plugins.txt');
 }
 
+// where a mod came from on Nexus: the game as Vortex names it and the mod's number there ('' = from elsewhere)
+function nexusOf(mod) {
+  const { source, modId, downloadGame } = mod.attributes || {};
+  return source === 'nexus' && modId ? `${[].concat(downloadGame || GAME)[0]}/${modId}` : '';
+}
+
 // what Tool Runner reads (null while Vortex manages no game yet; another game alone is named)
 async function stateOf(api) {
   const state = api.getState();
@@ -75,6 +81,7 @@ async function stateOf(api) {
       name: util.renderModName(mods[id]),
       on: !!util.getSafe(profile, ['modState', id, 'enabled'], false),
       made: (mods[id].attributes || {}).author === OURS,
+      nexus: nexusOf(mods[id]),
     })),
     tools: Object.values(found.tools || {}).filter((t) => t && t.path).map((t) => ({
       name: t.name || path.basename(t.path, '.exe'), path: t.path, args: (t.parameters || []).join(' '),

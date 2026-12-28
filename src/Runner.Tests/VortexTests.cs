@@ -177,7 +177,7 @@ public static partial class Program
 			}
 			Files.WriteAtomic(Path.Combine(Folder, "state.json"), new JsonObject {
 				["speaks"] = Speaks, ["game"] = "skyrimse", ["gameDir"] = _f.Game, ["profile"] = Active, ["profileId"] = ActiveId, ["staging"] = _f.Mods, ["downloads"] = Path.Combine(_f.Root, "Downloads"), ["downloading"] = 0, ["pluginsTxt"] = PluginsTxt,
-				["mods"] = new JsonArray([.. Mods.Select(m => (JsonNode)new JsonObject { ["id"] = m.Id, ["folder"] = m.Id, ["name"] = m.Id, ["on"] = m.On, ["made"] = Made.Contains(m.Id) })]),
+				["mods"] = new JsonArray([.. Mods.Select(m => (JsonNode)new JsonObject { ["id"] = m.Id, ["folder"] = m.Id, ["name"] = m.Id, ["on"] = m.On, ["made"] = Made.Contains(m.Id), ["nexus"] = From.GetValueOrDefault(m.Id, "") })]),
 				["tools"] = new JsonArray([.. More.Prepend(("The tool", ToolAt ?? Tool)).Select(t => (JsonNode)new JsonObject { ["name"] = t.Item1, ["path"] = t.Item2, ["args"] = ToolArgs })]),
 			}.ToJsonString());
 		}
@@ -215,6 +215,8 @@ public static partial class Program
 		// it is started anew while that question stands
 		public volatile bool StartsAnew;
 		public readonly List<string> Orders = [], Made = [];
+		// the mods downloaded from Nexus: "<game>/<number>" by their names
+		public readonly Dictionary<string, string> From = [];
 
 		// the mods it asks about at its next start, "Mods changed on disk" (mod_management/util/refreshMods.ts)
 		public List<string> ChangedOnDisk() => [.. Mods.Select(m => m.Id).Where(m => !Directory.Exists(Path.Combine(_f.Mods, m))),
@@ -599,8 +601,11 @@ public static partial class Program
 		Directory.CreateDirectory(Path.Combine(v.GameData, "ShaderCache"));
 		Equal(0, Found().Count, "an empty folder is no cache");
 		File.WriteAllText(Path.Combine(v.GameData, "ShaderCache", "a.bin"), "x");
-		Says("loose ShaderCache", "TR-454");
+		Equal(0, Found().Count, "nor does what the game wrote there as it was played stop a run");
 		Directory.Delete(Path.Combine(v.GameData, "ShaderCache"), true);
+		Junction(Path.Combine(v.GameData, "ShaderCache"), Directory.CreateDirectory(Path.Combine(f.Root, "Other disk")).FullName);
+		Says("loose ShaderCache", "TR-454");
+		Directory.Delete(Path.Combine(v.GameData, "ShaderCache"));
 		File.WriteAllText(Path.Combine(v.GameData, "vortex.deployment.json"), "{\"deploymentMethod\":\"move_activator\",\"files\":[]}");
 		Says("moving files", "TR-454");
 		// just started, Vortex has written no plugin list yet: that is waited for, no plugin is lost by it and nothing is called damaged
@@ -734,6 +739,9 @@ public static partial class Program
 		v.Write();
 		var mo2 = Mo2Instance.Load(v.Exe, v.DataDir);
 		Equal(own, mo2.Executable("The tool")!.Binary, "it is listed by its mod, where its settings are");
+		// (the game's folder has a letter in it that Mod Organizer's helper for a tool in a mod does not read)
+		var context = new CheckContext { Setup = v.SetupFor(("nemesis", new JsonObject())), Mo2 = mo2, Profile = new Profile(mo2, "Test", () => false) };
+		Check(f.Game.Any(c => c > '\u00FF') && !StepKit.CheckExecutable(context, "nemesis", "The tool", "-p:x -p:y").Any(), "no check stops it for a helper Vortex does not have");
 		string Started()
 		{
 			var said = "";
@@ -857,7 +865,7 @@ public static partial class Program
 			Vortex.OpenProbe = () => false;
 			var sw = Stopwatch.StartNew();
 			var why = Thrown<StepFailedException>(() => mo2.Vortex.Push("Test", RunLog.Null, CancellationToken.None), "Vortex closed").Message;
-			Check(sw.Elapsed < TimeSpan.FromSeconds(20) && why.Contains("Vortex was closed", StringComparison.Ordinal) && RunnerErrors.Find(why)?.Code == "TR-455", $"{sw.Elapsed.TotalSeconds:0} s: {why}");
+			Check(sw.Elapsed < Vortex.DeployWait / 2 && why.Contains("Vortex was closed", StringComparison.Ordinal) && RunnerErrors.Find(why)?.Code == "TR-455", $"{sw.Elapsed.TotalSeconds:0} s: {why}");
 		} finally {
 			v.Question = "";
 			(Vortex.DeployWait, Vortex.ClosedWait, Vortex.OpenProbe) = (deploy, closed, open);
@@ -1168,9 +1176,7 @@ public static partial class Program
 		Environment.SetEnvironmentVariable("ToolRunnerTestWord", "heard");
 		try {
 			var pid = HiddenDesktop.StartBeside($"\"{Path.Combine(Environment.SystemDirectory, "cmd.exe")}\" /c echo %ToolRunnerTestWord%> \"{said}\"", f.Root);
-			for (var sw = Stopwatch.StartNew(); sw.Elapsed < TimeSpan.FromSeconds(10) && Procs.StartTime(pid) != null;) {
-				Thread.Sleep(50);
-			}
+			_ = Soon(() => Procs.StartTime(pid) == null ? said : null, "the command's end");
 			Equal("heard", File.ReadAllText(said).Trim(), "what this program was given");
 		} finally {
 			Environment.SetEnvironmentVariable("ToolRunnerTestWord", null);
@@ -1322,10 +1328,57 @@ public static partial class Program
 		using var f = new FakeMo2(a_folder: "A player's game & mods");
 		using var v = new FakeVortex(f);
 		v.SetupFor(("grass", new JsonObject { ["output_mod"] = "Made Here", ["fasterngio_exe"] = v.Tool }));
+		// (what the game has written there since the last run stands in no mod)
+		var played = Path.Combine(v.GameData, "Grass", "Tamriel x900y900.cgid");
+		Directory.CreateDirectory(Path.GetDirectoryName(played)!);
+		File.WriteAllText(played, "of an older build");
 		var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 		Equal(RunState.Finished, r.State, r.Verdict + " | " + string.Join(" ", File.ReadLines(Path.Combine(r.Folder!, "log.txt")).Where(l => l.Contains("| ", StringComparison.Ordinal))));
 		Equal("6 plugins", File.ReadAllText(Path.Combine(f.Mods, "Made Here", "Grass", "Tamriel x7y1.cgid")), "built from the plugins the game has on, into the output mod");
 		Check(File.Exists(Path.Combine(v.GameData, "Grass", "Tamriel x7y1.cgid")), "and deployed");
+		Check(!File.Exists(played) && !File.Exists(Path.Combine(f.Mods, "Made Here", "Grass", Path.GetFileName(played))), "an older build's file is not read with the new one");
+		Check(Runner.Undo(Journal.Load(r.Folder!)) is var undone && Journal.Load(r.Folder!).Undone, "undone: " + undone.Verdict);
+		Equal("Tamriel x900y900.cgid of an older build", string.Join(", ", Files.Under(Path.Combine(v.GameData, "Grass")).Select(x => x.Name + " " + File.ReadAllText(x.FullName))), "and what stood there is back");
+	}
+
+	// a mod downloaded from Nexus and named as a tool's output is refused before a run empties it, as with Mod Organizer
+	static void T_AModFromNexusIsNoOutputOnVortexEither()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		var its = new StepSettings(new JsonObject { ["output_mod"] = "Needs B" });
+		(Issue? Said, string? Page) Now(string a_from)
+		{
+			v.From["Needs B"] = a_from;
+			v.Write();
+			var mo2 = Mo2Instance.Load(v.Exe, v.DataDir);
+			return (Duplicates.NotAnOutput(mo2, "dyndolod", its), LodGuide.NexusPage(mo2, "Needs B"));
+		}
+		const string page = "https://www.nexusmods.com/skyrimspecialedition/mods/52897";
+		foreach (var game in new[] { "skyrimse", "skyrimspecialedition" }) {
+			var (said, at) = Now(game + "/52897");
+			Check(said is { Blocking: true } && said.Text.Contains(page, StringComparison.Ordinal) && at == page, $"{game}: {at} {said?.Text}");
+		}
+		Equal("https://www.nexusmods.com/skyrim/mods/12", Now("skyrim/12").Page, "one made for the older game keeps its page");
+		foreach (var from in new[] { "", "fallout4/3", "skyrimse/", "skyrimse" }) {
+			var (said, at) = Now(from);
+			Check(said is { Blocking: false } && at == null, $"<{from}>: only said: {at} {said?.Text}");
+		}
+	}
+
+	// a mod's folder Windows does not let anyone read is named, by a fault every caller knows
+	static void T_AModThatCannotBeReadIsNamedToVortexsPlayer()
+	{
+		using var f = new FakeMo2();
+		using var v = new FakeVortex(f);
+		var vortex = Mo2Instance.Load(v.Exe, v.DataDir).Vortex!;
+		vortex.Outputs = ["Output A"];
+		vortex.Pull("Test");
+		var shut = new DirectoryInfo(Path.Combine(f.Mods, "Base Mod"));
+		using (Unlisted(shut)) {
+			Check(Thrown<UnauthorizedAccessException>(() => vortex.Push("Test", RunLog.Null, CancellationToken.None), "it is no such fault").Message.Contains(shut.Name, StringComparison.Ordinal), "and names the folder");
+		}
+		vortex.Push("Test", RunLog.Null, CancellationToken.None);
 	}
 
 	// Landscape Fixer's kind, told to work alone: its code and its output's folder come first in the setting, its log lies beside its settings
@@ -1351,7 +1404,7 @@ public static partial class Program
 		foreach (var code in new[] { 0, 1, 2 }) {
 			using var f = new FakeMo2();
 			using var v = new FakeVortex(f);
-			v.SetupFor(("landscapefixer", new JsonObject { ["executable"] = "The tool", ["output_mod"] = "Made Here", ["min_files"] = 2, ["deadline_min"] = 1 }));
+			v.SetupFor(("landscapefixer", new JsonObject { ["executable"] = "The tool", ["output_mod"] = "Made Here", ["min_files"] = 2, ["deadline_min"] = 10 }));
 			var ctx = StepContext(f, "landscapefixer");
 			Environment.SetEnvironmentVariable("ToolRunnerFakeLauncher", code + f.Root);
 			try {
@@ -1381,9 +1434,9 @@ public static partial class Program
 	{
 		using var f = new FakeMo2();
 		using var v = new FakeVortex(f);
-		Directory.CreateDirectory(Path.Combine(f.Mods, "His Cache", "ShaderCache"));
-		File.WriteAllText(Path.Combine(f.Mods, "His Cache", "ShaderCache", "old.bin"), "1");
-		v.Mods.Add(("His Cache", true));
+		Directory.CreateDirectory(Path.Combine(f.Mods, "Player's Cache", "ShaderCache"));
+		File.WriteAllText(Path.Combine(f.Mods, "Player's Cache", "ShaderCache", "old.bin"), "1");
+		v.Mods.Add(("Player's Cache", true));
 		v.Write();
 		var mo2 = Mo2Instance.Load(v.Exe, v.DataDir);
 		var (vortex, there) = (mo2.Vortex!, Path.Combine(v.GameData, "ShaderCache"));
@@ -1716,7 +1769,7 @@ public static partial class Program
 	}
 
 	// a tool ends while a deploy of the player's is under way: the links made so far stand in no record yet, and are Vortex's all the same - also of
-	// a file the player gave another name of his own
+	// a file the player gave a further name
 	static void T_ADeployUnderWayIsNotTheTools()
 	{
 		using var f = new FakeMo2();
@@ -1856,6 +1909,7 @@ public static partial class Program
 			v.Write();
 			return Mo2Instance.Load(v.Exe, v.DataDir).SelectedProfile;
 		}
+		Equal("-Aux|-con.old|Console", Vortex.ProfileFolder("Aux") + "|" + Vortex.ProfileFolder("con.old") + "|" + Vortex.ProfileFolder("Console"), "a name Windows keeps for a device");
 		Equal("A-B|A-B (two)|A-B", In("A/B", "one") + "|" + In("A:B", "two") + "|" + In("A/B", "one"), "two names that make one folder");
 		Equal("Main|Main|Main (four)|Main", In("Main", "three") + "|" + In("Main, renamed", "three") + "|" + In("Main", "four") + "|" + In("Main", "three"), "a new name, and another one of the old name");
 		// (as an earlier build left them: no id in either, the second of two of one name)

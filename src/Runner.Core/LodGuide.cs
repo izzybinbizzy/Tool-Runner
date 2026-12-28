@@ -104,11 +104,14 @@ public static class LodGuide
 			}
 		}
 		return byMod.Select(kv => (Mod: kv.Key, What: wanted.Where(kv.Value.Contains).Select(k => Kinds[k]).ToList()))
-			.Where(x => x.What.Count > 0).Select(x => new Hit(x.Mod, string.Join(KindsJoin, x.What), NexusPage(a_mo2.ModDir(x.Mod))))
+			.Where(x => x.What.Count > 0).Select(x => new Hit(x.Mod, string.Join(KindsJoin, x.What), NexusPage(a_mo2, x.Mod)))
 			.OrderBy(h => h.Mod, StringComparer.OrdinalIgnoreCase).ToList();
 	}
 
-	// the mod's Nexus page off MO2's own record of where it came from (meta.ini: modid, gameName)
+	// the mod's Nexus page, by its mod manager's record of where it came from
+	public static string? NexusPage(Mo2Instance a_mo2, string a_mod) => a_mo2.Vortex is { } vortex ? vortex.NexusPage(a_mod) : NexusPage(a_mo2.ModDir(a_mod));
+
+	// (Mod Organizer's: meta.ini, its modid and gameName)
 	public static string? NexusPage(string a_modDir)
 	{
 		var meta = Path.Combine(a_modDir, "meta.ini");
@@ -120,12 +123,17 @@ public static class LodGuide
 		}
 		string? Value(string a_key) => lines
 			.FirstOrDefault(l => l.StartsWith(a_key + "=", StringComparison.OrdinalIgnoreCase))?[(a_key.Length + 1)..];
-		if (!int.TryParse(Value("modid"), System.Globalization.NumberStyles.None, InvariantCulture, out var id) || id <= 0) {
+		return PageOf(Value("gameName") ?? "SkyrimSE", Value("modid"));
+	}
+
+	// a_game: as either mod manager names it
+	public static string? PageOf(string a_game, string? a_number)
+	{
+		if (!int.TryParse(a_number, System.Globalization.NumberStyles.None, InvariantCulture, out var id) || id <= 0) {
 			return null;
 		}
-		var game = Value("gameName") ?? "SkyrimSE";
-		var domain = game.Equals("SkyrimSE", StringComparison.OrdinalIgnoreCase) || game.Equals("Skyrim Special Edition", StringComparison.OrdinalIgnoreCase) ? "skyrimspecialedition" :
-			game.Equals("Skyrim", StringComparison.OrdinalIgnoreCase) ? "skyrim" : null;
+		var domain = new[] { "SkyrimSE", "Skyrim Special Edition", "skyrimspecialedition" }.Contains(a_game, StringComparer.OrdinalIgnoreCase) ? "skyrimspecialedition" :
+			a_game.Equals("Skyrim", StringComparison.OrdinalIgnoreCase) ? "skyrim" : null;
 		return domain == null ? null : $"https://www.nexusmods.com/{domain}/mods/{id}";
 	}
 }

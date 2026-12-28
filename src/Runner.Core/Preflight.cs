@@ -320,7 +320,7 @@ public static class Duplicates
 			return null;
 		}
 		var name = StepCatalog.Name(a_step);
-		return LodGuide.NexusPage(dir) is { } page
+		return LodGuide.NexusPage(a_mo2, mod) is { } page
 			? new Issue(a_step, true, $"{name}'s output mod \"{mod}\" is another mod, downloaded from Nexus ({page}), and nothing in it was made by {name} - a run would move all of it into the backup")
 			: new Issue(a_step, false, $"{name}'s output mod \"{mod}\" holds files, and none that {name} makes - a run moves all of it into the backup and puts {name}'s output in its place");
 	}

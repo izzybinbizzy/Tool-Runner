@@ -9,6 +9,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+// something that has to come: minutes, for a PC whose other programs leave this next to nothing
+const SOON = 180000;
+
 const EXTENSION = path.join(__dirname, '..', 'Runner.Core', 'AddOn', 'vortex', 'index.js');
 
 // a_deploy(vortex, callback, options): what Vortex does when it is told to deploy
@@ -42,7 +45,7 @@ function vortex(a_deploy, a_left = {}) {
       state.session.base.activity = now;
       changes.filter((c) => c.at.join('.') === 'session.base.activity').forEach((c) => c.run(was, now));
     },
-    rulesOf: (a_id) => (state.persistent.mods.skyrimse[a_id].rules || []).map((r) => `${r.type} ${r.reference.id}${r.comment === 'Tool Runner' ? '' : ' (his)'}`).sort(),
+    rulesOf: (a_id) => (state.persistent.mods.skyrimse[a_id].rules || []).map((r) => `${r.type} ${r.reference.id}${r.comment === 'Tool Runner' ? '' : ' (theirs)'}`).sort(),
     didDeploy: () => Promise.all(asyncs.filter((a) => a.name === 'did-deploy').map((a) => a.run('profile', {}))),
   };
   const events = new EventEmitter();
@@ -135,12 +138,13 @@ function vortex(a_deploy, a_left = {}) {
     const id = `test${++asked}`;
     const folder = path.join(data, 'tool runner');
     fs.writeFileSync(path.join(folder, `ask ${id}.txt`), `in ${a_profile}\n${a_what}`);
-    for (;;) {
+    for (const since = Date.now(); Date.now() - since < SOON;) {
       if (fs.existsSync(path.join(folder, `done ${id}.txt`))) {
         return fs.readFileSync(path.join(folder, `done ${id}.txt`), 'utf8').trim();
       }
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
+    throw new Error(`no answer to "${a_what}"`);
   };
   return v;
 }
@@ -165,7 +169,8 @@ test('Tool Runner started from the dashboard is told at once, with the way out',
   v.running = { 'tool runner.exe': { pid: 1 } };
   const since = Date.now();
   assert.match(await v.ask('deploy'), /^not deployed: Tool Runner was started from Vortex's dashboard/);
-  assert.ok(Date.now() - since < 5000);
+  // (a game that runs is waited for half a minute)
+  assert.ok(Date.now() - since < 25000);
   assert.strictEqual(v.deploys, 0);
 });
 
@@ -201,11 +206,11 @@ test('an output wins by rules of its own, sent again with another build', async 
 
 test("the player's rules stay and win, straight or over another mod", async () => {
   const v = vortex(goesThrough);
-  const his = (type, id) => ({ type, reference: { id } });
-  modsOf(v, [['Output'], ['Last word', [his('after', 'Output')]], ['After the last word', [his('after', 'Last word')]], ['Under it'], ['Told already']]);
-  v.state.persistent.mods.skyrimse.Output.rules = [his('after', 'Told already')];
+  const theirs = (type, id) => ({ type, reference: { id } });
+  modsOf(v, [['Output'], ['Last word', [theirs('after', 'Output')]], ['After the last word', [theirs('after', 'Last word')]], ['Under it'], ['Told already']]);
+  v.state.persistent.mods.skyrimse.Output.rules = [theirs('after', 'Told already')];
   await wins(v, { Output: ['Last word', 'After the last word', 'Under it', 'Told already'] });
-  assert.deepStrictEqual(v.rulesOf('Output'), ['after Told already (his)', 'after Under it', 'before After the last word']);
+  assert.deepStrictEqual(v.rulesOf('Output'), ['after Told already (theirs)', 'after Under it', 'before After the last word']);
   assert.deepStrictEqual(v.order.filter((m) => m !== 'Told already' && m !== 'Under it'), ['Output', 'Last word', 'After the last word']);
 });
 
@@ -275,16 +280,19 @@ test('a question of its own and its progress are told while it works', async () 
   const answer = v.ask('deploy');
   const at = (text, percent) => { v.state.session.base.progress = { mods: { deployment: { text, percent } } }; };
   const after = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+  const says = async (said) => { for (const since = Date.now(); heard[heard.length - 1] !== said && Date.now() - since < SOON;) { await after(20); } };
   at('Deploying', 10);
-  await after(2500);
+  await says('works Deploying 10');
   // a box that hinders nothing, then one that does
   v.state.session.notifications = { dialogs: [{ title: 'Some news' }] };
   at('Deploying', 20);
-  await after(4000);
+  await says('works Deploying 20');
+  // (its next sign, two seconds on, says the same)
+  await after(3000);
   v.busy('mods', 'deployment', true);
-  await after(2000);
+  await says('asks Some news');
   v.state.session.mods = { changes: [{ filePath: 'a.nif' }] };
-  await after(2000);
+  await says('asks External Changes');
   v.state.session.mods = {};
   v.state.session.notifications = {};
   done();
@@ -297,32 +305,32 @@ test('a question of its own and its progress are told while it works', async () 
 test('an output whose folder is gone leaves the list, no other mod does', async () => {
   const v = vortex(goesThrough);
   const by = (id, author) => [id, { id, state: 'installed', installationPath: id, attributes: { name: id, author } }];
-  v.state.persistent.mods.skyrimse = Object.fromEntries([by('Gone', 'Tool Runner'), by('There', 'Tool Runner'), by('His', 'somebody')]);
+  v.state.persistent.mods.skyrimse = Object.fromEntries([by('Gone', 'Tool Runner'), by('There', 'Tool Runner'), by('Theirs', 'somebody')]);
   fs.mkdirSync(path.join(v.data, 'There'));
   assert.strictEqual(await v.ask('drop Gone'), 'ok');
   assert.strictEqual(await v.ask('drop There'), 'not taken out');
-  assert.strictEqual(await v.ask('drop His'), 'not taken out');
+  assert.strictEqual(await v.ask('drop Theirs'), 'not taken out');
   assert.strictEqual(await v.ask('drop never there'), 'not taken out');
-  assert.deepStrictEqual(Object.keys(v.state.persistent.mods.skyrimse), ['There', 'His']);
+  assert.deepStrictEqual(Object.keys(v.state.persistent.mods.skyrimse), ['There', 'Theirs']);
 });
 
 test('a plugin rule of ours stands where LOOT has no word, and goes when it is not wanted', async () => {
   const v = vortex(goesThrough);
   v.state.settings.plugins.autoSort = true;
-  v.state.userlist.plugins = [{ name: 'His.esp', after: ['Mine.esp'] }];
+  v.state.userlist.plugins = [{ name: 'Theirs.esp', after: ['Mine.esp'] }];
   const order = (a_list) => v.ask('order ' + JSON.stringify(a_list.map(([plugin, after]) => ({ plugin, after }))));
   const list = () => v.state.userlist.plugins.filter((p) => p.after.length > 0).map((p) => `${p.name}: ${p.after.join(', ')}`);
-  assert.strictEqual(await order([['PG_1.esp', 'Synthesis.esp'], ['Mine.esp', 'His.esp'], ['His.esp', 'Mine.esp']]), 'ok');
-  assert.deepStrictEqual(list(), ['His.esp: Mine.esp', 'pg_1.esp: synthesis.esp']);
+  assert.strictEqual(await order([['PG_1.esp', 'Synthesis.esp'], ['Mine.esp', 'Theirs.esp'], ['Theirs.esp', 'Mine.esp']]), 'ok');
+  assert.deepStrictEqual(list(), ['Theirs.esp: Mine.esp', 'pg_1.esp: synthesis.esp']);
   assert.strictEqual(await order([['PG_1.esp', 'Synthesis.esp'], ['DynDOLOD.esp', 'Occlusion.esp']]), 'ok');
-  assert.deepStrictEqual(list(), ['His.esp: Mine.esp', 'pg_1.esp: synthesis.esp']);
+  assert.deepStrictEqual(list(), ['Theirs.esp: Mine.esp', 'pg_1.esp: synthesis.esp']);
   assert.strictEqual(await order([]), 'ok');
-  assert.deepStrictEqual(list(), ['His.esp: Mine.esp']);
+  assert.deepStrictEqual(list(), ['Theirs.esp: Mine.esp']);
   const sorts = v.sortCalls();
   v.state.settings.plugins.autoSort = false;
   await order([['PG_1.esp', 'Synthesis.esp']]);
   assert.strictEqual(v.sortCalls(), sorts);
-  assert.deepStrictEqual(list(), ['His.esp: Mine.esp']);
+  assert.deepStrictEqual(list(), ['Theirs.esp: Mine.esp']);
 });
 
 test('an answer that cannot be written at once is written a moment later', async () => {
@@ -331,7 +339,7 @@ test('an answer that cannot be written at once is written a moment later', async
   fs.mkdirSync(path.join(folder, 'done held.txt.part'));
   setTimeout(() => fs.rmdirSync(path.join(folder, 'done held.txt.part')), 2500);
   fs.writeFileSync(path.join(folder, 'ask held.txt'), 'in profile\ndeploy');
-  for (const since = Date.now(); !fs.existsSync(path.join(folder, 'done held.txt')) && Date.now() - since < 10000;) {
+  for (const since = Date.now(); !fs.existsSync(path.join(folder, 'done held.txt')) && Date.now() - since < SOON;) {
     await new Promise((resolve) => { setTimeout(resolve, 20); });
   }
   assert.strictEqual(fs.readFileSync(path.join(folder, 'done held.txt'), 'utf8').trim(), 'deployed');
@@ -358,6 +366,9 @@ test('a question left by a run that went down is not carried out at the next sta
   // (a sign of a few seconds ago is of a question that ended with the Vortex before this one)
   const v = vortex(goesThrough, { 'ask old1.txt': ['in profile\ndeploy', 3600], 'done old2.txt': ['ok', 3600], 'ask new1.txt': ['in profile\ndeploy', 5],
     'wait new2.txt': ['asks External Changes', 5] });
+  for (const since = Date.now(); !fs.existsSync(path.join(v.data, 'tool runner', 'done new1.txt')) && Date.now() - since < SOON;) {
+    await new Promise((resolve) => { setTimeout(resolve, 20); });
+  }
   await new Promise((resolve) => { setTimeout(resolve, 1500); });
   assert.strictEqual(v.deploys, 1);
   assert.deepStrictEqual(fs.readdirSync(path.join(v.data, 'tool runner')).filter((n) => /^(ask|done|wait)/.test(n)), ['done new1.txt']);
@@ -366,7 +377,7 @@ test('a question left by a run that went down is not carried out at the next sta
 test('two profiles of one name are told apart, and which mods are ours is told', async () => {
   const v = vortex(goesThrough);
   const by = (id, author) => [id, { id, state: 'installed', installationPath: id, attributes: { name: id, author } }];
-  v.state.persistent.mods.skyrimse = Object.fromEntries([by('Ours', 'Tool Runner'), by('His', 'somebody')]);
+  v.state.persistent.mods.skyrimse = Object.fromEntries([by('Ours', 'Tool Runner'), by('Theirs', 'somebody')]);
   const told = async () => {
     await v.ask('deploy');
     return JSON.parse(fs.readFileSync(path.join(v.data, 'tool runner', 'state.json'), 'utf8'));
@@ -374,11 +385,22 @@ test('two profiles of one name are told apart, and which mods are ours is told',
   v.state.persistent.profiles = { profile: { id: 'profile', gameId: 'skyrimse', name: 'Test' }, other: { id: 'other', gameId: 'fallout4', name: 'Test' } };
   const alone = await told();
   assert.deepStrictEqual([alone.profile, alone.profileId], ['Test', 'profile']);
-  assert.deepStrictEqual(alone.mods.map((m) => [m.id, m.made]).sort(), [['His', false], ['Ours', true]]);
+  assert.deepStrictEqual(alone.mods.map((m) => [m.id, m.made]).sort(), [['Ours', true], ['Theirs', false]]);
   // (a second one of the name changes nothing for the first: its lists stay where they are)
   v.state.persistent.profiles.twin = { id: 'twin', gameId: 'skyrimse', name: 'test' };
   const beside = await told();
   assert.deepStrictEqual([beside.profile, beside.profileId], ['Test', 'profile']);
+});
+
+test('where a mod was downloaded is told', async () => {
+  const v = vortex(goesThrough);
+  const by = (id, attributes) => [id, { id, state: 'installed', installationPath: id, attributes }];
+  v.state.persistent.mods.skyrimse = Object.fromEntries([by('A', { source: 'nexus', modId: 52897, downloadGame: 'skyrimse' }), by('B', { source: 'nexus', modId: '12', downloadGame: ['skyrim', 'skyrimse'] }),
+    by('C', { source: 'nexus', modId: 7 }), by('D', { source: 'user-generated', modId: 7 }), by('E', { source: 'nexus' }), by('F')]);
+  await v.ask('check');
+  await v.ask('deploy');
+  const { mods } = JSON.parse(fs.readFileSync(path.join(v.data, 'tool runner', 'state.json'), 'utf8'));
+  assert.deepStrictEqual(mods.map((m) => m.nexus), ['skyrimse/52897', 'skyrim/12', 'skyrimse/7', '', '', '']);
 });
 
 test('a question about another profile changes nothing, and neither does one that names none', async () => {
@@ -394,7 +416,7 @@ test('a question about another profile changes nothing, and neither does one tha
   assert.deepStrictEqual(v.switched, [['profile', 'Meshes', false]]);
   const folder = path.join(v.data, 'tool runner');
   fs.writeFileSync(path.join(folder, 'ask bare.txt'), 'mod 1 Meshes');
-  for (const since = Date.now(); !fs.existsSync(path.join(folder, 'done bare.txt')) && Date.now() - since < 10000;) {
+  for (const since = Date.now(); !fs.existsSync(path.join(folder, 'done bare.txt')) && Date.now() - since < SOON;) {
     await new Promise((resolve) => { setTimeout(resolve, 20); });
   }
   assert.strictEqual(fs.readFileSync(path.join(folder, 'done bare.txt'), 'utf8').trim(), 'unknown question');
@@ -419,7 +441,7 @@ test('an answer counts though its sign cannot be taken away', async () => {
   // (a folder of that name is not deleted as a file is)
   fs.mkdirSync(path.join(folder, 'wait stuck.txt'));
   fs.writeFileSync(path.join(folder, 'ask stuck.txt'), 'in profile\ndeploy');
-  for (const since = Date.now(); !fs.existsSync(path.join(folder, 'done stuck.txt')) && Date.now() - since < 10000;) {
+  for (const since = Date.now(); !fs.existsSync(path.join(folder, 'done stuck.txt')) && Date.now() - since < SOON;) {
     await new Promise((resolve) => { setTimeout(resolve, 20); });
   }
   assert.strictEqual(fs.readFileSync(path.join(folder, 'done stuck.txt'), 'utf8').trim(), 'deployed');
@@ -448,7 +470,7 @@ test('a state that could not be written for long is written once it can be, with
   stateHeld(v, 7000);
   modsOf(v, [['Meshes']]);
   await v.ask('mod 1 Meshes');
-  for (const since = Date.now(); modsTold(v).length === 0 && Date.now() - since < 15000;) {
+  for (const since = Date.now(); modsTold(v).length === 0 && Date.now() - since < SOON;) {
     await new Promise((resolve) => { setTimeout(resolve, 50); });
   }
   assert.deepStrictEqual(modsTold(v), ['Meshes']);

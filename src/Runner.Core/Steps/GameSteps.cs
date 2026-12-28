@@ -363,9 +363,7 @@ public sealed class GrassStep : IStep
 		var exe = a_s.Req("fasterngio_exe");
 		var mod = a_s.OutputMod!;
 		var ow = OverwriteGrass(a_ctx);
-		if (Directory.Exists(ow) && Directory.EnumerateFileSystemEntries(ow).Any()) {
-			StepKit.ParkDir(a_ctx, ow, "overwrite grass (before)", Key);
-		}
+		StepKit.ParkWritten(a_ctx, "grass", "overwrite grass (before)", Key);
 		var (cmd, outFile) = StartFiles("run");
 		if (WrapperRefuses(exe, a_s.Str("fasterngio_args")) is { } refused) {
 			throw new StepFailedException(refused);
@@ -428,9 +426,7 @@ public sealed class GrassStep : IStep
 			throw new StepFailedException(refused);
 		}
 		var ow = OverwriteGrass(a_ctx);
-		if (Directory.Exists(ow) && Directory.EnumerateFileSystemEntries(ow).Any()) {
-			StepKit.ParkDir(a_ctx, ow, "overwrite grass (before)", Key);
-		}
+		StepKit.ParkWritten(a_ctx, "grass", "overwrite grass (before)", Key);
 		using (new Toggle(a_ctx, a_s.List("enable_during"), off, "the grass cache", a_ctx.Cancel)) {
 			// the flag in the game folder is in the run record first: a crash leaves no game that precaches at every start
 			StepKit.KeepFile(a_ctx, flag);
@@ -1153,8 +1149,7 @@ public sealed class ShaderStep : IStep
 		a_ctx.Cancel.ThrowIfCancellationRequested();
 		var c = a_b.Cache;
 		var owCache = Path.Combine(a_ctx.Mo2.OverwriteDir, "ShaderCache");
-		if (Directory.Exists(owCache) && Directory.EnumerateFileSystemEntries(owCache).Any()) {
-			StepKit.ParkDir(a_ctx, owCache, "overwrite ShaderCache (before)", "shaders");
+		if (StepKit.ParkWritten(a_ctx, "ShaderCache", "overwrite ShaderCache (before)", "shaders")) {
 			Files.DeleteDir(owCache);
 		}
 		var logs = InGame.LogFolders(a_ctx.Setup, a_ctx.Mo2);

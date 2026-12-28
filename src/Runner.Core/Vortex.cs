@@ -17,8 +17,8 @@ public sealed partial class Vortex
 {
 	public const string Program = "Vortex.exe";
 
-	// (Type: the kind of mod Vortex takes it for, "" for one whose files go into Data)
-	public sealed record Installed(string Id, string Folder, string Name, bool On, string? Type = null, bool Made = false);
+	// (Type: the kind of mod Vortex takes it for, "" for one whose files go into Data; Nexus: "<game>/<number>" of one downloaded there)
+	public sealed record Installed(string Id, string Folder, string Name, bool On, string? Type = null, bool Made = false, string? Nexus = null);
 	public sealed record Tool(string Name, string Path, string Args);
 	public sealed record State(string Game, string GameDir, string Profile, string Staging, string Downloads, int Downloading, string PluginsTxt, List<Installed> Mods, List<Tool> Tools, int Speaks = 0, string ProfileId = "");
 
@@ -146,11 +146,9 @@ public sealed partial class Vortex
 		if (Method(s) is "move_activator" or "symlink_activator_elevate") {
 			yield return new("", true, "Vortex deploys by moving files or asks Windows at each deploy - set its deployment method to Hardlink Deployment (Vortex, Settings, Mods; it needs the mod staging folder on the drive of the game) and deploy once");
 		}
-		foreach (var (step, name) in Watched.Where(w => a_steps.Contains(w.Step) && Directory.Exists(Path.Combine(DataOf(s), w.Name)) && !Joined(DataOf(s), w.Name))) {
-			var deployed = Deployed(s);
-			if (Files.IsLink(Path.Combine(DataOf(s), name)) || Files.Under(Path.Combine(DataOf(s), name)).Any(f => f.Name != Placeholder && !deployed.ContainsKey(Path.GetRelativePath(DataOf(s), f.FullName)))) {
-				yield return new(step, true, $"the game's Data folder holds a loose {name} folder that is in no mod of Vortex - move it into a mod or delete it, the new one is built in its place");
-			}
+		// (behind a link of the player's: what is written there is not found again. Files of the game's own are taken in by the step: TakeIn)
+		foreach (var (step, name) in Watched.Where(w => a_steps.Contains(w.Step) && Theirs(DataOf(s), w.Name))) {
+			yield return new(step, true, $"the game's Data folder holds a loose {name} folder that is in no mod of Vortex - move it into a mod or delete it, the new one is built in its place");
 		}
 		if (!PluginsWritten(s)) {
 			yield return new("", true, "Vortex has not written its plugin list yet - wait until it has finished loading, then try again");
@@ -219,7 +217,7 @@ public sealed partial class Vortex
 	{
 		var bad = Path.GetInvalidFileNameChars();
 		var name = string.Concat(a_name.Select(c => bad.Contains(c) ? '-' : c)).Trim().TrimEnd('.');
-		return name == "" ? "Default" : name;
+		return name == "" ? "Default" : Setup.IsDeviceName(name) ? "-" + name : name;
 	}
 
 	public State Read()
@@ -618,8 +616,13 @@ public sealed partial class Vortex
 		for (var i = 0; i < outs.Count; ++i) {
 			var tree = Tree.Of(new DirectoryInfo(Path.Combine(a_s.Staging, outs[i])));
 			var notOver = outs.Skip(i).ToHashSet(StringComparer.OrdinalIgnoreCase);
-			wins.Add(new(a_on[outs[i]], [.. there.Where(m => !notOver.Contains(m)).AsParallel().AsOrdered()
-				.Where(m => tree.Shares(new DirectoryInfo(Path.Combine(a_s.Staging, m)))).Select(m => a_on[m])]));
+			try {
+				wins.Add(new(a_on[outs[i]], [.. there.Where(m => !notOver.Contains(m)).AsParallel().AsOrdered()
+					.Where(m => tree.Shares(new DirectoryInfo(Path.Combine(a_s.Staging, m)))).Select(m => a_on[m])]));
+			} catch (AggregateException e) {
+				// (a mod's folder that cannot be read is said as that: whoever asked knows such a fault, and not the wrapping it comes in)
+				System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e.Flatten().InnerExceptions[0]);
+			}
 		}
 		if (wins.Count > 0) {
 			Asked(a_s, "rules " + JsonSerializer.Serialize(wins, Json), "ok", AnswerWait, a_ct);
@@ -680,7 +683,7 @@ public sealed partial class Vortex
 	string Asked(State a_s, string a_what, string a_begins, TimeSpan a_wait, CancellationToken a_ct)
 	{
 		// (a list of rules is thousands of mods long, and no player reads it: its name says what was asked)
-		var told = a_what.IndexOf(" [", StringComparison.Ordinal) is > 0 and var list ? a_what[..list] : a_what;
+		var told = a_what.IndexOf(" [{", StringComparison.Ordinal) is > 0 and var list ? a_what[..list] : a_what;
 		var id = Guid.NewGuid().ToString("N")[..12];
 		var (ask, done, waits) = (Path.Combine(Folder, $"ask {id}.txt"), Path.Combine(Folder, $"done {id}.txt"), Path.Combine(Folder, $"wait {id}.txt"));
 		var (at, asks, written) = ("", "", DateTime.MinValue);
@@ -858,6 +861,34 @@ public sealed partial class Vortex
 		return [.. a_folders.Select(f => Path.Combine(data, f)).Where(Directory.Exists).SelectMany(Files.Under).Select(f => f.FullName)
 			.Concat(a_files.Select(f => Path.Combine(data, f)).Where(File.Exists))
 			.Select(f => (f, Path.GetRelativePath(data, f))).Where(f => !IsVortexs(Path.GetFileName(f.f)) && !deployed.ContainsKey(f.Item2))];
+	}
+
+	// The files of a folder of Data that are in no mod (the game wrote them as it was played), into the overwrite: a step that builds the
+	// folder anew keeps them with the run, as it does with Mod Organizer's. Left in Data, they would stand beside the new build and be read
+	// with it. How many there were
+	public int TakeIn(string a_folder)
+	{
+		var data = DataOf(Read());
+		if (!Directory.Exists(Path.Combine(data, a_folder)) || Files.IsLink(Path.Combine(data, a_folder))) {
+			return 0;
+		}
+		var loose = Loose([a_folder]);
+		foreach (var (file, rel) in loose) {
+			var to = Path.Combine(Overwrite, rel);
+			Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+			Files.Move(file, to, true);
+		}
+		return loose.Count;
+	}
+
+	// a mod's page on Nexus (null: it came from elsewhere, or nothing can be told now)
+	public string? NexusPage(string a_mod)
+	{
+		try {
+			return Read().Mods.Find(m => m.Folder.Equals(a_mod, StringComparison.OrdinalIgnoreCase))?.Nexus?.Split('/') is [var game, var id] ? LodGuide.PageOf(game, id) : null;
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) {
+			return null;
+		}
 	}
 
 	// the plugin list the game reads, which Vortex keeps
@@ -1088,6 +1119,9 @@ public sealed partial class Vortex
 	// Data's folder of that name is the run's own link into the overwrite (one the player made is never touched)
 	bool Joined(string a_data, string a_name) => Path.Combine(a_data, a_name) is var link && Directory.Exists(link) && Files.IsLink(link) &&
 		new DirectoryInfo(link).LinkTarget is { } to && Files.SamePath(to, Path.Combine(Overwrite, a_name));
+
+	// ... and the one they did make there
+	bool Theirs(string a_data, string a_name) => Path.Combine(a_data, a_name) is var link && Directory.Exists(link) && Files.IsLink(link) && !Joined(a_data, a_name);
 
 	[LibraryImport("kernel32.dll", EntryPoint = "CreateHardLinkW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
 	[return: MarshalAs(UnmanagedType.Bool)]
