@@ -256,7 +256,7 @@ public abstract class LauncherStep : IStep
 		// it started = its button goes grey while it works. Landscape Fixer refuses a run it cannot do (no game, no profile)
 		// only on its status line - never a box - so that line is what the step names
 		// (enabled is what tells it, not on screen: in a window the player has minimized a finished run never looked done)
-		for (var sw = AwakeClock.Begin(); Uia.Enabled(go); a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
+		for (var wait = new StepKit.Patience(StepKit.Says(w), TimeSpan.FromSeconds(30)); Uia.CanBePressed(go) != false; a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
 			a_ctx.Cancel.ThrowIfCancellationRequested();
 			UnknownBox(name, a_image);
 			// a run so short its button went grey and back between two looks has still written its output
@@ -266,7 +266,7 @@ public abstract class LauncherStep : IStep
 			if (Exited(proc)) {
 				throw new StepFailedException($"{name} closed when {Uia.Name(go)} was pressed");
 			}
-			if (sw.Elapsed > TimeSpan.FromSeconds(30)) {
+			if (wait.Over()) {
 				throw new StepFailedException($"{name} did not start working when {Uia.Name(go)} was pressed. Its window shows: {WindowSays(w)}." + OursToFix(name));
 			}
 		}
@@ -1671,16 +1671,19 @@ public sealed class NemesisStep : IStep
 			if (Button(a_image, UpdateButton) is not { } update) {
 				return Waits.Poll.Wait;
 			}
-			var idle = Uia.Enabled(update);
+			// (no answer is no grey button: taken for one, a job that has not begun would be called over at the next look)
+			if (Uia.CanBePressed(update) is not { } idle) {
+				return Waits.Poll.Wait;
+			}
 			// (a job can be over between two looks: its log, begun anew, shows that it was done)
 			working |= presses > 0 && (!idle || a_log() is { } log && File.GetLastWriteTimeUtc(log) >= pressedAt);
 			if (working) {
 				return idle ? Waits.Poll.Done : Waits.Poll.Wait;
 			}
-			if (DateTime.UtcNow - pressedAt < PressShows || Button(a_image, a_button) is not { } button) {
+			if (DateTime.UtcNow - pressedAt < PressShows || Button(a_image, a_button) is not { } button || Uia.CanBePressed(button) is not { } free) {
 				return Waits.Poll.Wait;
 			}
-			if (!Uia.Enabled(button)) {
+			if (!free) {
 				throw new StepFailedException($"Nemesis lets its \"{Uia.Name(button)}\" button not be pressed - start it once by hand, press Update Engine and then Launch, and see what it says");
 			}
 			if (presses == PressTries) {
@@ -1763,8 +1766,14 @@ public sealed class NemesisStep : IStep
 					// language)
 					// (it lets its buttons go one by one, and answers nothing for a while on a busy PC: looked at for as long as a
 					// press may take to show. One look that comes too early would call a build that went well a failed one)
-					for (var sw = AwakeClock.Begin(); Button(image, CheckButton) is not { } check || !Uia.Enabled(check); a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
-						if (proc.HasExited || sw.Elapsed > PressShows) {
+					AwakeClock? grey = null;
+					for (var sw = AwakeClock.Begin();; a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
+						var free = Button(image, CheckButton) is { } check ? Uia.CanBePressed(check) : null;
+						if (free == true) {
+							break;
+						}
+						grey ??= free == false ? AwakeClock.Begin() : null;
+						if (proc.HasExited || grey?.Elapsed > PressShows || sw.Elapsed > TimeSpan.FromMinutes(10)) {
 							throw new StepFailedException("Nemesis ended without building its behaviour files, and wrote no error line - start it once by hand and press Launch to see what it says");
 						}
 					}

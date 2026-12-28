@@ -126,6 +126,10 @@ public static partial class Program
 		Check(Uia.Gone(new System.Runtime.InteropServices.COMException("RPC call failed and did not execute.", unchecked((int)0x800706BF))), "RPC_S_CALL_FAILED_DNE (seen under Wine) = gone");
 		Check(Uia.Gone(new System.Windows.Automation.ElementNotAvailableException()), "not available = gone");
 		Check(Uia.Gone(new System.Runtime.InteropServices.COMException("Operation timed out.", unchecked((int)0x80131505))) && Uia.Gone(new TimeoutException()), "no answer in time: nothing learned, asked again");
+		// (a button of a tool that has no time to answer is not grey: a job read as begun by that was called over at the next look)
+		Equal<bool?>(null, Uia.Answered(() => throw new TimeoutException()), "no answer");
+		Equal<bool?>(false, Uia.Answered(() => throw new System.Windows.Automation.ElementNotAvailableException()), "gone: nothing to press");
+		Check(Uia.Answered(() => true) == true && Uia.Answered(() => false) == false, "and what it says, when it says something");
 		Check(!Uia.Gone(new System.Runtime.InteropServices.COMException("Unspecified error", unchecked((int)0x80004005))), "E_FAIL is a real fault");
 		Check(!Uia.Gone(new InvalidOperationException()), "anything else is a real fault");
 	}
