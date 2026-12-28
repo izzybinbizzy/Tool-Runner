@@ -1652,7 +1652,7 @@ public static class SettingsPanel
 			// folder lets go first, and comes back if the move is refused)
 			a_w.WatchRuns(false);
 			leftOver = await Task.Run(() => {
-				using var hold = Runner.HoldIfFree() ?? throw new InvalidOperationException(WindowWords.Word("a run is going - move the data when it has ended"));
+				using var hold = Runner.HoldSoon(AppPaths.Data) ?? throw new InvalidOperationException(WindowWords.Word("a run is going - move the data when it has ended"));
 				// (a setup save of any copy of the program waits for the move, and finds the data moved when it goes on)
 				using var writes = DataFolder.HoldWrites();
 				string? left = null;
