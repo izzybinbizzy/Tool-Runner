@@ -1444,12 +1444,10 @@ public partial class MainWindow : Window
 		new("dyndolod", "DynDOLOD", null, false, ["xLODGen"]), new("pandora", "Pandora", null)], a_beforeFirstRun, out _);
 
 	// the page's pictures: that box later on, so many of its tools set up
-	internal static readonly string[] DemoTools = ["landscapefixer", "pgpatcher", "xlodgen", "texgen", "dyndolod"];
-
 	public Window DemoToolsKept(int a_kept)
 	{
 		var at = new DateTime(2026, 10, 27, 20, 14, 0, DateTimeKind.Local);
-		return ToolsDialog.Make(this, _vm, _vm.Setup ?? Setup.FromJson([], "My Profile.json"), [.. DemoTools
+		return ToolsDialog.Make(this, _vm, _vm.Setup ?? Setup.FromJson([], "My Profile.json"), [.. MainViewModel.DemoTools
 			.Select((key, i) => new ToolSettings.ToSet(key, StepCatalog.Name(key), i < a_kept ? new ToolSettings.Learned { At = at.AddMinutes(i * 3), Files = [new()] } : null))], false, out _);
 	}
 

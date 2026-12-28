@@ -352,7 +352,7 @@ public partial class App : Application
 		Picture(w, a_dir, "6 a run finished");
 		w.DemoReady();
 		w.DemoTab("plan");
-		for (var kept = 0; kept <= MainWindow.DemoTools.Length; ++kept) {
+		for (var kept = 0; kept <= MainViewModel.DemoTools.Length; ++kept) {
 			var tools = w.DemoToolsKept(kept);
 			tools.ShowActivated = false;
 			tools.WindowStartupLocation = WindowStartupLocation.Manual;

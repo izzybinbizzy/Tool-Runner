@@ -2418,7 +2418,8 @@ public sealed partial class MainViewModel : Observable
 	// when the made-up run began, and how long each of its steps took (a cache that is current is looked at and left as it is: seconds)
 	internal static readonly DateTime DemoStart = new(2026, 10, 27, 21, 2, 10);
 	internal static TimeSpan DemoTook(string a_step) => a_step == "shaders" ? TimeSpan.FromSeconds(8) : TimeSpan.FromMinutes(a_step == "xlodgen" ? 17.2 : DemoMinutes.GetValueOrDefault(a_step, 5));
-	internal const string DemoCurrent = "    the Community Shaders cache is current (nothing it depends on changed) - not rebuilt";
+	internal static readonly string[] DemoTools = ["landscapefixer", "pgpatcher", "xlodgen", "texgen", "dyndolod"];
+	internal const string DemoCurrent ="    the Community Shaders cache is current (nothing it depends on changed) - not rebuilt";
 
 	// a made-up run for the off-screen pictures (--snapshot, --page): a guided in-game step, or a run in progress that a_frame
 	// moves on a minute at a time (xLODGen working; from frame 6 it is done and ACMOS works)
