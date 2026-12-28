@@ -346,13 +346,13 @@ public partial class App : Application
 		Frames("a check before a run", () => { }, () => vm.DemoCheck(new ToolRunner.Steps.Issue("xlodgen", true, "Mod Organizer has no executable called \"xLODGen\" (Executables list)"),
 			new ToolRunner.Steps.Issue("", false, "Mod Organizer's overwrite folder holds 3 file(s) - the tools will read them as part of the load order")), () => vm.DemoCheck());
 		w.DemoTab("log");
-		Frames("a failed step", () => w.Demo(false, 9), () => w.DemoEnded(true), () => w.DemoEnded(false));
-		w.DemoTab("last");
+		Frames("a failed step", () => w.Demo(false, 9), () => w.DemoEnded(true), () => w.DemoEnded(false, "dyndolod"));
+		w.DemoEnded(false);
 		Pump(w, 600);
 		Picture(w, a_dir, "6 a run finished");
 		w.DemoReady();
 		w.DemoTab("plan");
-		for (var kept = 0; kept <= 3; ++kept) {
+		for (var kept = 0; kept <= MainWindow.DemoTools.Length; ++kept) {
 			var tools = w.DemoToolsKept(kept);
 			tools.ShowActivated = false;
 			tools.WindowStartupLocation = WindowStartupLocation.Manual;
@@ -370,18 +370,18 @@ public partial class App : Application
 			var steps = StepCatalog.DefaultOrder.Where(k => k is not "anvillod" and not "easylod" and not "nemesis").ToList();
 			var full = new List<string> { "21:02:10  Tool Runner - " + name + " (profile " + name + "), " + steps.Count + " steps",
 				"21:02:10  every output switched off - each back on once its tool rebuilt it" };
-			var at = new DateTime(2026, 10, 27, 21, 2, 22);
+			var at = MainViewModel.DemoStart.AddMinutes(0.2);
 			foreach (var k in steps) {
-				var m = k == "shaders" ? 0 : MainViewModel.DemoMinutes.GetValueOrDefault(k, 5);
+				var took = MainViewModel.DemoTook(k);
 				full.Add($"{at:HH:mm:ss}  === {StepCatalog.Name(k)} ===");
 				if (k == "shaders") {
-					full.Add($"{at:HH:mm:ss}      the Community Shaders cache is current (nothing it depends on changed) - not rebuilt");
+					full.Add($"{at:HH:mm:ss}  {MainViewModel.DemoCurrent}");
 				}
-				at = k == "shaders" ? at.AddSeconds(8) : at.AddMinutes(m);
-				full.Add($"{at:HH:mm:ss}  === {StepCatalog.Name(k)} done in {Times.Took(k == "shaders" ? TimeSpan.FromSeconds(8) : TimeSpan.FromMinutes(m))} ===");
+				at += took;
+				full.Add($"{at:HH:mm:ss}  === {StepCatalog.Name(k)} done in {Times.Took(took)} ===");
 			}
 			// (its length the sum of its steps' times, so the log and its row say what they add up to)
-			var whole = (int)Math.Round((at - new DateTime(2026, 10, 27, 21, 2, 10)).TotalMinutes);
+			var whole = (int)Math.Round((at - MainViewModel.DemoStart).TotalMinutes);
 			full.Add($"{at:HH:mm:ss}  ALL DONE: {Verdicts.Finished(steps.Count, TimeSpan.FromMinutes(whole))}");
 			var rows = new List<HistoryRow>();
 			foreach (var (when, took, verdict, ok, log) in new[] {

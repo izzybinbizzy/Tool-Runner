@@ -447,7 +447,7 @@ public sealed partial class MainViewModel : Observable
 		p.OffForTheRun.AddRange(on.Where(s => !s.Game).Select(s => (s.Name + " Output", "")));
 		p.StartsTheGame.AddRange(on.Where(s => s.Game).Select(s => s.Name));
 		var disk = new DiskForecast.Disk { Key = "D:", Shown = "D:", Free = (a_full ? 12L : 212L) << 30 };
-		disk.Parts.Add(new("", "", 41L << 30, true));
+		disk.Parts.Add(new("", "", 60L << 30, true));
 		p.Forecast.Disks.Add(disk);
 		if (a_full) {
 			p.UsesOld.Add(new("texgen", StepCatalog.Name("texgen"), "TexGen Output", true, true, null, true, null, [], [], null));
@@ -2424,6 +2424,11 @@ public sealed partial class MainViewModel : Observable
 		["pandora"] = 0.5, ["nemesis"] = 1.5, ["playsave"] = 7,
 	};
 
+	// when the made-up run began, and how long each of its steps took (a cache that is current is looked at and left as it is: seconds)
+	internal static readonly DateTime DemoStart = new(2026, 10, 27, 21, 2, 10);
+	internal static TimeSpan DemoTook(string a_step) => a_step == "shaders" ? TimeSpan.FromSeconds(8) : TimeSpan.FromMinutes(a_step == "xlodgen" ? 17.2 : DemoMinutes.GetValueOrDefault(a_step, 5));
+	internal const string DemoCurrent = "    the Community Shaders cache is current (nothing it depends on changed) - not rebuilt";
+
 	// a made-up run for the off-screen pictures (--snapshot, --page): a guided in-game step, or a run in progress that a_frame
 	// moves on a minute at a time (xLODGen working; from frame 6 it is done and ACMOS works)
 	public void Demo(bool a_waiting, int a_frame = 0)
@@ -2435,9 +2440,8 @@ public sealed partial class MainViewModel : Observable
 		// a setup without that step shows nothing running (never another step under its text)
 		var cur = Steps.ToList().FindIndex(s => s.Key == current);
 		double Usual(StepRow a_s) => DemoMinutes.GetValueOrDefault(a_s.Key, 5);
-		var start = new DateTime(2026, 10, 27, 21, 2, 10);
 		var log = new List<string>();
-		void Line(double a_min, string a_text) => log.Add($"{start.AddMinutes(a_min).ToString("HH:mm:ss", InvariantCulture)}  {a_text}");
+		void Line(double a_min, string a_text) => log.Add($"{DemoStart.AddMinutes(a_min).ToString("HH:mm:ss", InvariantCulture)}  {a_text}");
 		Line(0, $"Tool Runner - {SelectedSetup?.Name} (profile {Setup?.Profile}), {Steps.Count(s => s.On)} steps");
 		Line(0.1, "every output switched off - each back on once its tool rebuilt it");
 		double spent = 0.2, now = 0, left = 0;
@@ -2447,24 +2451,19 @@ public sealed partial class MainViewModel : Observable
 			s.Note = "";
 			s.Elapsed = "";
 			s.IsCurrent = i == cur;
-			if (s.Key == "shaders") {
-				// (a cache that is current is looked at and left as it is: done in seconds)
+			if (i < cur) {
+				var took = DemoTook(s.Key);
 				s.State = StepState.Done;
-				s.Elapsed = Short(TimeSpan.FromSeconds(8));
+				s.Elapsed = Short(took);
 				Line(spent, $"=== {s.Name} ===");
-				Line(spent, "    the Community Shaders cache is current (nothing it depends on changed) - not rebuilt");
-				Line(spent, $"=== {s.Name} done in {Times.Took(TimeSpan.FromSeconds(8))} ===");
-			} else if (i < cur) {
-				var took = s.Key == "xlodgen" ? 17.2 : Usual(s);
-				s.State = StepState.Done;
-				s.Elapsed = Short(TimeSpan.FromMinutes(took));
-				Line(spent, $"=== {s.Name} ===");
-				if (s.Key == "cleansave") {
+				if (s.Key == "shaders") {
+					Line(spent, DemoCurrent);
+				} else if (s.Key == "cleansave") {
 					// a warning as the log shows one (the pictures show its color)
 					Line(spent + 2.1, RunLog.MarkOf(Level.Warn) + "the followers could not be read before the teleport: DevBench did not answer in time");
 				}
-				spent += took;
-				Line(spent, $"=== {s.Name} done in {took.ToString("0.0", InvariantCulture)} min ===");
+				spent += took.TotalMinutes;
+				Line(spent, $"=== {s.Name} done in {Times.Took(took)} ===");
 			} else if (i == cur) {
 				now = a_waiting ? 1.2 : current == "xlodgen" ? 9 + a_frame : 0.3 + (a_frame - 6) * 0.5;
 				s.State = StepState.Running;
@@ -2493,7 +2492,7 @@ public sealed partial class MainViewModel : Observable
 		LeftShort = Long(TimeSpan.FromMinutes(left));
 		LeftAtLeast = false;
 		RunProgress = cur < 0 ? 0 : (cur + Progress) / Steps.Count;
-		FinishAt = DoneAbout(new DateTime(2026, 10, 27, 20, 0, 0, DateTimeKind.Local).AddMinutes(spent + left));
+		FinishAt = DoneAbout(DemoStart.AddMinutes(spent + left));
 		Verdict = "";
 		Mo2Open = a_waiting || current == "xlodgen";
 		GameRunning = a_waiting;
@@ -2515,17 +2514,36 @@ public sealed partial class MainViewModel : Observable
 		NowActivity = "";
 	}
 
-	// the off-screen pictures: the made-up run ended - finished, or stopped by a problem at DynDOLOD - with its summary
-	public void DemoEnded(bool a_failed)
+	// the off-screen pictures: the made-up run ended - finished, or stopped by a problem at DynDOLOD - with its summary. a_from: the
+	// run after that one, begun again from this step
+	public void DemoEnded(bool a_failed, string? a_from = null)
 	{
 		Demo(false, 9);
-		var start = new DateTime(2026, 10, 27, 21, 2, 10);
-		var at = start;
-		var j = new Journal { SetupName = SelectedSetup?.Name ?? "", Started = start, State = a_failed ? RunState.Failed : RunState.Finished, BackupDir = @"D:\Backups\2026-10-27 21-02-10 " + (SelectedSetup?.Name ?? "") };
-		foreach (var s in Steps.Where(s => s.On)) {
+		var start = a_from == null ? DemoStart : DemoStart.AddMinutes(75);
+		var at = start.AddMinutes(0.2);
+		var j = new Journal { SetupName = SelectedSetup?.Name ?? "", Started = start, State = a_failed ? RunState.Failed : RunState.Finished,
+			BackupDir = $@"D:\Backups\{start.ToString("yyyy-MM-dd HH-mm-ss", InvariantCulture)} {SelectedSetup?.Name}" };
+		var ran = Steps.Where(s => s.On).SkipWhile(s => a_from != null && s.Key != a_from).ToList();
+		var log = new List<string>();
+		void Line(DateTime a_at, string a_text) => log.Add($"{a_at.ToString("HH:mm:ss", InvariantCulture)}  {a_text}");
+		Line(start, $"Tool Runner - {SelectedSetup?.Name} (profile {Setup?.Profile}), {(a_from == null ? "" : $"from {StepCatalog.Name(a_from)}: ")}{ran.Count} steps");
+		if (a_from == null) {
+			Line(start.AddMinutes(0.1), "every output switched off - each back on once its tool rebuilt it");
+		}
+		foreach (var s in Steps.Except(ran)) {
+			(s.State, s.IsCurrent, s.Elapsed) = (null, false, "");
+		}
+		foreach (var s in ran) {
 			var failedHere = a_failed && s.Key == "dyndolod";
 			var after = a_failed && j.Steps.Any(r => r.State == StepState.Failed);
-			var took = TimeSpan.FromMinutes(DemoMinutes.GetValueOrDefault(s.Key, 5) * (failedHere ? 0.4 : 1));
+			var took = DemoTook(s.Key) * (failedHere ? 0.4 : 1);
+			if (!after) {
+				Line(at, $"=== {s.Name} ===");
+				if (s.Key == "shaders") {
+					Line(at, DemoCurrent);
+				}
+				Line(at + took, failedHere ? RunLog.MarkOf(Level.Error) + "DynDOLOD reported an error: Out of memory" : $"=== {s.Name} done in {Times.Took(took)} ===");
+			}
 			var output = s.Key is "shaders" or "cleansave" or "playsave" ? null : s.Name + " Output";
 			j.Steps.Add(new StepRecord { Key = s.Key, Name = s.Name, State = after ? StepState.Skipped : failedHere ? StepState.Failed : StepState.Done, Started = after ? null : at,
 				Ended = after ? null : at + took, Output = output, OutputBytes = after || failedHere || output == null ? null : (long)(DemoMinutes.GetValueOrDefault(s.Key, 5) * 0.9 * (1L << 30)),
@@ -2561,7 +2579,10 @@ public sealed partial class MainViewModel : Observable
 		Guide = [];
 		ShowClose();
 		// written as the run's own log writes it: each line after its time, with its mark
-		LogChanged?.Invoke(string.Join("\n", RunSummary.Of(j).Marked().Select(l => $"{at:HH:mm}  {RunLog.MarkOf(l.Level)}{l.Text}")) + "\n", false);
+		foreach (var l in RunSummary.Of(j).Marked()) {
+			Line(at, RunLog.MarkOf(l.Level) + l.Text);
+		}
+		LogChanged?.Invoke(string.Join("\n", log) + "\n", true);
 	}
 
 	// the off-screen pictures: the window as a first start shows it (no setup made yet)
@@ -2603,6 +2624,8 @@ public sealed partial class MainViewModel : Observable
 		GameRunning = false;
 		Message = "";
 		Plan = DemoPlan();
+		ShowGuide();
+		ShowClose();
 		LogChanged?.Invoke("", true);
 	}
 
