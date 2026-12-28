@@ -530,14 +530,22 @@ public static partial class Program
 
 		public void Dispose()
 		{
-			try {
-				// a test's read-only files would stop the delete
-				foreach (var f in new DirectoryInfo(Top).EnumerateFiles("*", SearchOption.AllDirectories).Where(f => f.IsReadOnly)) {
-					f.IsReadOnly = false;
+			// (Windows lets go of a program that was just ended a moment later)
+			var why = "";
+			for (var i = 0; i < 12 && Directory.Exists(Top); ++i) {
+				try {
+					// a test's read-only files would stop the delete
+					foreach (var f in new DirectoryInfo(Top).EnumerateFiles("*", SearchOption.AllDirectories).Where(f => f.IsReadOnly)) {
+						f.IsReadOnly = false;
+					}
+					Directory.Delete(Top, true);
+				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+					why = e.Message;
+					Thread.Sleep(250);
 				}
-				Directory.Delete(Top, true);
-			} catch (IOException) {
-			} catch (UnauthorizedAccessException) {
+			}
+			if (Directory.Exists(Top)) {
+				Console.WriteLine($"      left behind: {Top} ({why})");
 			}
 		}
 	}
