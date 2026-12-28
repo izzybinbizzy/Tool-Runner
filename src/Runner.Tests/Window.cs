@@ -258,6 +258,52 @@ public static partial class Program
 		}
 	}
 
+	// What the program says reaches Windows as a screen reader hears it: a listener of Windows' own on a window nobody sees, and
+	// the program's one way of saying things with nothing in its place
+	static void T_WhatIsSaidReachesAScreenReader()
+	{
+		if (Wine.Here) {
+			throw new NotNowException("Windows alone: Wine hands nothing on to a screen reader");
+		}
+		var (at, anchor, failed) = ((nint)0, (System.Windows.Controls.TextBlock?)null, (Exception?)null);
+		using var up = new ManualResetEventSlim(false);
+		var t = new Thread(() => {
+			try {
+				anchor = new System.Windows.Controls.TextBlock { Text = "a line" };
+				using var source = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("a line nobody sees") { WindowStyle = 0 }) { RootVisual = anchor };
+				at = source.Handle;
+				up.Set();
+				System.Windows.Threading.Dispatcher.Run();
+			} catch (Exception e) when (e is not OutOfMemoryException) {
+				failed = e;
+				up.Set();
+			}
+		}) { IsBackground = true };
+		t.SetApartmentState(ApartmentState.STA);
+		t.Start();
+		Check(up.Wait(TimeSpan.FromSeconds(20)) && failed == null, "the window is there: " + failed?.Message);
+		using var heard = new ManualResetEventSlim(false);
+		var said = "";
+		System.Windows.Automation.AutomationEventHandler listen = (_, e) => {
+			if (e is System.Windows.Automation.NotificationEventArgs n) {
+				said = $"{n.NotificationProcessing}: {n.DisplayString}";
+				heard.Set();
+			}
+		};
+		var window = System.Windows.Automation.AutomationElement.FromHandle(at);
+		var saying = System.Windows.Automation.AutomationElement.NotificationEvent;
+		System.Windows.Automation.Automation.AddAutomationEventHandler(saying, window, System.Windows.Automation.TreeScope.Subtree, listen);
+		try {
+			anchor!.Dispatcher.Invoke(() => ToolRunner.App.A11y.Say(anchor, "To do in the game", true));
+			Check(heard.Wait(TimeSpan.FromSeconds(20)), "Windows hands it on to who listens");
+			Equal("ImportantMostRecent: To do in the game", said, "with its words, as an important one");
+		} finally {
+			System.Windows.Automation.Automation.RemoveAutomationEventHandler(saying, window, listen);
+			anchor!.Dispatcher.InvokeShutdown();
+			t.Join(TimeSpan.FromSeconds(20));
+		}
+	}
+
 	// The grass cache's two ways, read one way everywhere: the step, its check, the preview and the tool's own window. Any word
 	// but the exact "fasterngio" used to start the game for hours, unsaid by the preview
 	static void T_TheGrassRouteIsReadOneWay()

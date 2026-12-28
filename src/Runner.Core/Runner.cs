@@ -1161,6 +1161,7 @@ public static class Runner
 		var undoable = mine.FindLastIndex(j => Standing(j) && Directory.Exists(j.BackupDir));
 		foreach (var j in mine.Where((j, i) => i >= a_keep && !(i <= undoable && Standing(j)) && !j.Unfinished && (a_current == null || !Files.SamePath(j.Folder, a_current)))) {
 			try {
+				InGame.KeepTimes(a_runsDir, j);
 				var d = new DirectoryInfo(j.Folder);
 				foreach (var f in Files.Under(d.FullName).Where(f => f.IsReadOnly)) {
 					f.IsReadOnly = false;

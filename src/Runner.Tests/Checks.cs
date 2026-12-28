@@ -603,7 +603,7 @@ public static partial class Program
 		// a copy of the built program in a scratch folder of this test's own: its data folder (and the crash.txt it writes) is the
 		// copy's, removed after - nothing is left in a folder that outlives the test
 		// never under the temp folder: a program there keeps its data in local app data (AppPaths), so its crash.txt would be elsewhere
-		var scratch = Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))!, "Tool Runner test windowless " + Guid.NewGuid().ToString("N"));
+		var scratch = CopyPlace("windowless");
 		var exe = Path.Combine(scratch, Brand.Name + ".exe");
 		var crash = Path.Combine(scratch, Brand.Name + " Data", "crash.txt");
 		var keep = HiddenDesktop.GuardPoll;

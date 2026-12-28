@@ -121,13 +121,13 @@ public static partial class Program
 		});
 		f.WriteSetup(("cleansave", new JsonObject()));
 		var ctx = StepContext(f, "cleansave", new DevBench($"http://127.0.0.1:{port}/api/tool/"), cts.Token);
+		using var ctxLog = ctx.Log;
 		Action teleport = () => InGame.MoveWithFollowers(ctx, () => { lock (order) { order.Add("move"); } }, () => { lock (order) { order.Add("wait"); } });
 		if (a_stopAfterRead) {
 			Throws<OperationCanceledException>(teleport, "a stop during the follower read ends the teleport");
 		} else {
 			teleport();
 		}
-		ctx.Log.Dispose();
 		http.Stop();
 		serve.Wait(TimeSpan.FromSeconds(5));
 		lock (order) {
