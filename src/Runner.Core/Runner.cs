@@ -122,15 +122,14 @@ public static class Runner
 	// waited for, never named as a run to stop. A run that does go is not waited for
 	public static IDisposable? HoldSoon(string a_dataDir, CancellationToken a_ct = default)
 	{
-		for (var sw = AwakeClock.Begin();; Thread.Sleep(200)) {
+		var sw = AwakeClock.Begin();
+		var hold = HoldIfFree();
+		while (hold == null && sw.Elapsed < LastChores && JustEnded(a_dataDir)) {
 			a_ct.ThrowIfCancellationRequested();
-			if (HoldIfFree() is { } hold) {
-				return hold;
-			}
-			if (sw.Elapsed >= LastChores || !JustEnded(a_dataDir)) {
-				return null;
-			}
+			Thread.Sleep(200);
+			hold = HoldIfFree();
 		}
+		return hold;
 	}
 
 	static bool JustEnded(string a_dataDir)
