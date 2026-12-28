@@ -1579,7 +1579,7 @@
   "only when used in place of Pandora: installed with Mod Organizer, as a mod": "仅在用它代替 Pandora 时：用 Mod Organizer 作为模组安装",
   "only {0} GB of memory is free right now - close what is not needed before a run (the LOD tools are the usual ones to run out)": "当前仅有 {0} GB 可用内存——请在运行前关闭不需要的程序（内存不足通常发生在 LOD 工具上）",
   "opening {0} ...": "正在打开 {0} ...",
-  "out of the recommended order: {0}": "不符合推荐顺序：{0}",
+  "out of the recommended order: {0} runs after {1} - {2}.": "不符合推荐顺序：{0} 在 {1} 之后运行——{2}。",
   "packing the old outputs into one file": "正在将旧输出打包成一个文件",
   "packing the old outputs into one file at the end": "最后将旧输出打包成一个文件",
   "packing the old outputs into one file: {0} %": "正在将旧输出打包成一个文件：{0} %",

@@ -818,6 +818,21 @@ public static partial class Program
 				ToolRunner.App.WindowWords.Use(new Dictionary<string, string>());
 			}
 		}
+		// ... and so is every step that stands where it should not, with its reason, and what a Mod Organizer that is not ready shows
+		foreach (var language in ToolRunner.App.WindowWords.Shipped()) {
+			try {
+				ToolRunner.App.WindowWords.Use(ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText(language)!, out _)!, language);
+				foreach (var (before, after, why) in StepCatalog.MustPrecede) {
+					var said = ToolRunner.App.WindowWords.Reason("out of the recommended order: " + StepCatalog.OrderWarnings([after, before]).Single());
+					Check(said.Contains(ToolRunner.App.WindowWords.Word(why), StringComparison.Ordinal) && !said.Contains(why, StringComparison.Ordinal) && !said.Contains("recommended", StringComparison.Ordinal) &&
+						!said.Contains(" runs after ", StringComparison.Ordinal) && said.Contains(StepCatalog.Name(before), StringComparison.Ordinal) && said.Contains(StepCatalog.Name(after), StringComparison.Ordinal), $"{language}: {said}");
+				}
+				var shows = ToolRunner.App.WindowWords.Reason("Mod Organizer was not ready after 5 minutes - it shows a box: Weiter - oder nicht?");
+				Check(shows.EndsWith("Weiter - oder nicht?", StringComparison.Ordinal) && !shows.Contains("ready", StringComparison.Ordinal) && !shows.Contains("it shows", StringComparison.Ordinal), $"{language}: {shows}");
+			} finally {
+				ToolRunner.App.WindowWords.Use(new Dictionary<string, string>());
+			}
+		}
 	}
 
 	// how a run, a put-back or an undo ended is kept in English with the run and shown in the window's language (History, the line at

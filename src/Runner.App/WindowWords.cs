@@ -230,7 +230,8 @@ public static class WindowWords
 	public static string RowUsualTip => Word("its usual time");
 
 	// The engine's sentences are keys of the language like any other text, and one that comes as plain text is found again by them. The key that
-	// holds the most words of it is the one it was made from; one that is little more than its places fits everything and is no sentence
+	// holds the most words of it is the one it was made from; one that is little more than its places fits everything and is no sentence, but for
+	// one with its value behind a colon ("it shows a box: {0}"), which the words in front of it tell
 	static (string Form, string[] Values)? KeyOf(string a_text) => s_words.ContainsKey(a_text) ? (a_text, []) :
 		// (one told of Vortex comes here in Vortex's words: found by them, and given as the key it was made from)
 		Vortex.Spoken && s_told.Value.Told.TryGetValue(a_text, out var key) ? (key, []) :
@@ -256,7 +257,7 @@ public static class WindowWords
 
 	static (string Key, string Longest)[] Sentences(IEnumerable<string> a_keys) => [.. a_keys.Where(k => k.Contains("{0}", StringComparison.Ordinal))
 		.Select(k => (Key: k, Pieces: System.Text.RegularExpressions.Regex.Split(k, "{[0-9]}"))).Select(k => (k.Key, Longest: k.Pieces.MaxBy(p => p.Length)!, Words: k.Pieces.Sum(p => p.Count(char.IsLetter))))
-		.Where(k => k.Words >= 12).OrderByDescending(k => k.Words).Select(k => (k.Key, k.Longest))];
+		.Where(k => k.Words >= (k.Key.EndsWith(": {0}", StringComparison.Ordinal) ? 8 : 12)).OrderByDescending(k => k.Words).Select(k => (k.Key, k.Longest))];
 
 	// a reason the engine gives (Reasons.cs), in the language in use; one of another kind - what Windows or a file said - as it stands
 	public static string Reason(string a_text) => Engine(a_text, t => Reasons.In(F, t));
