@@ -400,7 +400,8 @@ public static partial class Program
 		var here = AppContext.BaseDirectory;
 		var saves = File.ReadAllLines(Path.Combine(here, "saves.txt"));
 		File.Copy(saves[0], Path.Combine(Path.GetDirectoryName(saves[0])!, "seen by the tool.txt"), true);
-		Thread.Sleep(2500);
+		// (longer than two looks on a PC that has no time for them)
+		Thread.Sleep(7000);
 		foreach (var save in saves.Skip(1)) {
 			if (save == "wait") {
 				Thread.Sleep(TimeSpan.FromMinutes(3));
