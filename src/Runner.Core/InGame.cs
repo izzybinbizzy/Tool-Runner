@@ -668,7 +668,8 @@ public static partial class InGame
 			if (answer == null) {
 				// a game in another language; read again until the game settings answer, a load may not serve them yet
 				if (a_ctx.GameWords is not { HasAskYes: > 0 }) {
-					a_ctx.GameWords = GameWords.Read(a_ctx.Mo2.GameDir, s => GameSetting(a_ctx, s));
+					a_ctx.GameWords = GameWords.Read(a_ctx.Mo2.GameDir, s => GameSetting(a_ctx, s),
+						a_ctx.Profile.States().Where(s => s.Value == '+').Select(s => a_ctx.Mo2.ModDir(s.Key)).Append(a_ctx.Mo2.OverwriteDir));
 				}
 				(answer, idx) = DevBench.DecideBox(box.Body, box.Labels, box.Count, a_ctx.GameWords);
 			}

@@ -1108,6 +1108,12 @@ public static partial class Program
 			var read = GameWords.Read(dir, s => s == "sSaveGameContentIsMissing" ? "Dieser Spielstand braucht fehlende Inhalte. Weiter laden?" : null);
 			Equal(1, read.HasAskYes, "the game setting that answered");
 			Equal(("answered NO", 1), DevBench.DecideBox("Jetzt aktivieren?", ["Ja", "Nein"], 2, read), "read out of the archive");
+			var mod = Path.Combine(dir, "a mod");
+			Directory.CreateDirectory(Path.Combine(mod, "Interface"));
+			File.WriteAllText(Path.Combine(mod, "Interface", "translate_german.txt"), "$SaveGameMissingContentActivate\tFehlendes jetzt suchen?\r\n", System.Text.Encoding.Unicode);
+			var withMod = GameWords.Read(dir, _ => null, [mod, Path.Combine(dir, "not there")]);
+			Equal(("answered NO", 1), DevBench.DecideBox("Fehlendes jetzt suchen?", ["Ja", "Nein"], 2, withMod), "a mod's own words for the question");
+			Equal(("answered NO", 1), DevBench.DecideBox("Jetzt aktivieren?", ["Ja", "Nein"], 2, withMod), "beside the game's");
 			Equal(0, GameWords.Read(Path.Combine(dir, "none"), _ => null).HasAskYes, "a game folder with no archive is no failure");
 			File.WriteAllBytes(Path.Combine(dir, "Data", "Skyrim - Interface.bsa"), [1, 2, 3]);
 			Equal(0, GameWords.Read(dir, _ => null).HasAskYes, "nor one that does not read");

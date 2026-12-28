@@ -394,14 +394,14 @@ public partial class MainWindow : Window
 		}
 	}
 
-	public void ShowProfile(string a_mo2Exe, string a_base, string a_profile)
+	public async void ShowProfile(string a_mo2Exe, string a_base, string a_profile)
 	{
 		// (asked of an open window: the run it shows stays the one shown)
 		if (_vm.IsRunning) {
 			_vm.Say("A run is going - its setup stays shown until it has ended.", "warn");
 			return;
 		}
-		if (!_vm.SelectFor(a_mo2Exe, a_base, a_profile)) {
+		if (!await _vm.SelectFor(a_mo2Exe, a_base, a_profile)) {
 			_vm.Say(WindowWords.F($"No setup for the profile {a_profile} yet: press New setup."), "warn");
 		}
 	}

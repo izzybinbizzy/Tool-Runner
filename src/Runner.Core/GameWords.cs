@@ -79,12 +79,22 @@ public sealed class GameWords
 	}
 
 	// nothing readable leaves the English words alone at work, and a box they do not know stops its step as it always did
-	public static GameWords Read(string a_gameDir, Func<string, string?> a_setting)
+	// a_over: the folders laid over the game's Data (the ticked mods, the overwrite): a mod can bring the game's texts anew as loose files. The words
+	// of every copy count, whichever of them wins
+	public static GameWords Read(string a_gameDir, Func<string, string?> a_setting, IEnumerable<string>? a_over = null)
 	{
 		var texts = new List<string>();
 		try {
 			texts = TranslationsIn(Path.Combine(a_gameDir, "Data", "Skyrim - Interface.bsa"));
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or OverflowException) {
+		}
+		foreach (var dir in (a_over ?? []).Append(Path.Combine(a_gameDir, "Data")).Select(d => Path.Combine(d, "Interface")).Where(Directory.Exists)) {
+			try {
+				texts.AddRange(new DirectoryInfo(dir).EnumerateFiles("translate_*.txt").Where(f => f.Length is > 0 and <= LargestText).Take(MostLanguages)
+					.Select(f => Files.ReadSharedText(f.FullName)));
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				// (one that does not read leaves the game's own)
+			}
 		}
 		return Of(texts, YesSettings.Select(a_setting).OfType<string>());
 	}
