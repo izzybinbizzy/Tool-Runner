@@ -455,8 +455,8 @@ public static partial class Program
 				$"size=2\r\n2\\title={a_title}\r\n2\\binary={Exe.Replace('\\', '/')}\r\n2\\arguments={ToolFinder.QtText(a_arguments)}\r\n{(StartIn == null ? "" : $"2\\workingDirectory={StartIn.Replace('\\', '/')}\r\n")}", StringComparison.Ordinal));
 		}
 
-		// null: the step went through; else why it failed
-		public string? Run(FakeMo2 a_f, IStep a_step)
+		// null: the step went through; else why it failed. a_after: with what the run does behind a step, its files put back
+		public string? Run(FakeMo2 a_f, IStep a_step, bool a_after = false)
 		{
 			var ctx = StepContext(a_f, a_step.Key);
 			(ctx.Control.ReadyProbe, ctx.Control.Launch) = Hand(a_f);
@@ -467,6 +467,9 @@ public static partial class Program
 				return e.Message;
 			} finally {
 				EndAll();
+				if (a_after) {
+					StepKit.PutFilesBack(ctx);
+				}
 				ctx.Log.Dispose();
 			}
 		}
@@ -1423,7 +1426,7 @@ public static partial class Program
 			File.WriteAllText(Path.Combine(f.ProfileDir, "modlist.txt"), f.Text("modlist.txt").Replace("+Landscape Output", "-Landscape Output", StringComparison.Ordinal));
 			File.WriteAllText(Path.Combine(stage.Folder, "all.json"), code == 1 ? "{ no settings" : """{ "UiLanguage": "de", "OutputLocation": "C:\\Elsewhere" }""");
 			f.WriteSetup(("landscapefixer", new JsonObject { ["executable"] = "Landscape Fixer", ["output_mod"] = "Landscape Output", ["min_files"] = 2, ["deadline_min"] = 1 }));
-			var failed = stage.Run(f, new PaperLauncher(Path.Combine(stage.Folder, "settings.json"), true));
+			var failed = stage.Run(f, new PaperLauncher(Path.Combine(stage.Folder, "settings.json"), true), true);
 			var log = File.ReadAllText(Directory.GetFiles(Runner.RunsDir(f.Data), "log.txt", SearchOption.AllDirectories).Single());
 			var given = JsonNode.Parse(File.ReadAllText(Path.Combine(stage.Folder, "seen settings.txt")))!;
 			Equal(Path.Combine(f.Mods, "Landscape Output"), given["OutputLocation"]!.ToString(), "it builds straight into the output mod");
