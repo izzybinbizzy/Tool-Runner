@@ -475,8 +475,7 @@ public static partial class Program
 	// said - that is what a start is refused by -, nor is what was said far over the peak
 	static void T_TheForecastHoldsForARealRun()
 	{
-		var other = OnWine() ? @"Z:\dev\shm" : DriveInfo.GetDrives().Where(d => d is { DriveType: DriveType.Fixed, IsReady: true, AvailableFreeSpace: > 2L << 30 })
-			.Select(d => d.RootDirectory.FullName).FirstOrDefault(d => !d.Equals(Path.GetPathRoot(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase));
+		var other = AnotherDrive();
 		if (other == null) {
 			Console.WriteLine("      (this PC has one drive: only that one is looked at)");
 		}
