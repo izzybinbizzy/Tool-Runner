@@ -52,7 +52,7 @@ public static partial class Program
 
 		public static bool Until(Func<bool> a_so, double a_seconds = 20)
 		{
-			for (var sw = System.Diagnostics.Stopwatch.StartNew(); sw.Elapsed.TotalSeconds < a_seconds; Thread.Sleep(40)) {
+			for (var sw = System.Diagnostics.Stopwatch.StartNew(); InTime(sw.Elapsed, TimeSpan.FromSeconds(a_seconds)); Thread.Sleep(40)) {
 				if (a_so()) {
 					return true;
 				}

@@ -18,6 +18,7 @@ public static partial class Program
 
 	public static int Main(string[] a_args)
 	{
+		CountTheTimeHad();
 		// The regional settings of another player's Windows ("tr-TR": an "i" whose capital is another letter; "ar-SA", "th-TH": another
 		// calendar; "de-DE": a comma in numbers), for the tests and every program they start: ToolRunnerCulture names them
 		if (Environment.GetEnvironmentVariable("ToolRunnerCulture") is { Length: > 0 } culture) {
@@ -254,7 +255,6 @@ public static partial class Program
 
 	static void RunAll(string filter, (int Of, int Mine) a_part)
 	{
-		CountTheTimeHad();
 		var tests = typeof(Program).GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
 			.Where(m => m.Name.StartsWith("T_", StringComparison.Ordinal) && filter.Split(',').Any(n => m.Name.Contains(n, StringComparison.OrdinalIgnoreCase))).OrderBy(m => m.MetadataToken).Where((_, i) => i % a_part.Of == a_part.Mine - 1);
 		foreach (var t in tests) {
