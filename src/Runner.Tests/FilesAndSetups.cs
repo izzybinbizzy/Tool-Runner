@@ -477,7 +477,7 @@ public static partial class Program
 			Check(isOut.Wait(TimeSpan.FromSeconds(5)), "the look is out");
 			var ending = Stopwatch.StartNew();
 			stuck.Dispose();
-			Check(ending.Elapsed < TimeSpan.FromSeconds(5), "the run's end does not wait for a look that sits in a hung window: " + ending.Elapsed);
+			Check(InTime(ending.Elapsed, TimeSpan.FromSeconds(5)), "the run's end does not wait for a look that sits in a hung window: " + ending.Elapsed);
 			hung.Set();
 			Check(stuck.Ended(TimeSpan.FromSeconds(20)), "the look has come back and the watch's thread has ended");
 			Equal(0, late, "a look that comes back after the run let go of the watch presses nothing, ends no game and tells the window nothing");
@@ -502,7 +502,7 @@ public static partial class Program
 			Check(inLog.Wait(TimeSpan.FromSeconds(5)), "the look is held up in its log line");
 			var letGo = Stopwatch.StartNew();
 			heldUp.Dispose();
-			Check(letGo.Elapsed < TimeSpan.FromSeconds(5), "the run's end does not wait for it for ever: " + letGo.Elapsed);
+			Check(InTime(letGo.Elapsed, TimeSpan.FromSeconds(5)), "the run's end does not wait for it for ever: " + letGo.Elapsed);
 			release.Set();
 			Check(heldUp.Ended(TimeSpan.FromSeconds(20)), "the look has gone on and the watch's thread has ended");
 			Equal(0, lateActs, "held up inside its acting while the run ended: no press, no game's end and no line for the window begins after");

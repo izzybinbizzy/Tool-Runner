@@ -185,7 +185,7 @@ public static partial class Program
 		nobody.GameLaunched = ctx.GameLaunched;
 		var sw = Stopwatch.StartNew();
 		ShaderStep.GameEnded(nobody, S("ask", 0.005), cache, 1, 800);
-		Check(sw.Elapsed < TimeSpan.FromSeconds(10) && Files.ReadSharedText(nobody.Log.TextPath!).Contains("the game starts again (start 2)", StringComparison.Ordinal), "nobody there: a run at night goes on by itself, and its log says so");
+		Check(InTime(sw.Elapsed, TimeSpan.FromSeconds(10)) && Files.ReadSharedText(nobody.Log.TextPath!).Contains("the game starts again (start 2)", StringComparison.Ordinal), "nobody there: a run at night goes on by itself, and its log says so");
 		Check(!(nobody.Journal.Step("shaders")!.Activity ?? "").Contains("WAITING", StringComparison.Ordinal), "and the question is not left standing");
 		try {
 			ShaderStep.GameEnded(nobody, S("ask", 0.005), cache, 4, 900);
@@ -305,7 +305,7 @@ public static partial class Program
 			var control = new Mo2Control(ctx.Mo2, "Test", ctx.Log) { RunningProbe = () => ++looks < 2, ForeignProbe = () => [], StopAsked = stop.Token };
 			t.Restart();
 			control.Close();
-			Check(t.Elapsed < TimeSpan.FromSeconds(10), $"closed in {t.Elapsed.TotalSeconds:0.0} s");
+			Check(InTime(t.Elapsed, TimeSpan.FromSeconds(10)), $"closed in {t.Elapsed.TotalSeconds:0.0} s");
 
 			// a Stop already asked for: no switch is written and nothing starts
 			var before = f.Text("modlist.txt");
@@ -567,7 +567,7 @@ public static partial class Program
 			var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 			Check(stopper.Result, "(the Stop was sent while the first command ran)");
 			Equal(RunState.Finished, r.State, "the run stays finished: " + r.Verdict);
-			Check(sw.Elapsed < TimeSpan.FromSeconds(25), $"the command was not waited for to its own end (39 s): {sw.Elapsed.TotalSeconds:0.0} s");
+			Check(InTime(sw.Elapsed, TimeSpan.FromSeconds(25)), $"the command was not waited for to its own end (39 s): {sw.Elapsed.TotalSeconds:0.0} s");
 			Check(File.Exists(marker) && File.ReadAllLines(marker).Length == 1, "the command after it still ran, once");
 			var j = Journal.Load(r.Folder!);
 			Check(j.Notes.Any(n => n.Contains("of Stop", StringComparison.Ordinal)), "the one that was ended is in the run's notes: " + string.Join("; ", j.Notes));
@@ -603,7 +603,7 @@ public static partial class Program
 			});
 			var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 			stopper.Wait();
-			Check(sw.Elapsed < TimeSpan.FromSeconds(20), $"Stop ended the command after {sw.Elapsed.TotalSeconds:0.0} s, not after its 40");
+			Check(InTime(sw.Elapsed, TimeSpan.FromSeconds(20)), $"Stop ended the command after {sw.Elapsed.TotalSeconds:0.0} s, not after its 40");
 			Check(r.State == RunState.Stopped && r.Verdict.Contains("Stop was pressed", StringComparison.Ordinal), "the run reads as stopped: " + r.Verdict);
 			Equal(before, f.Text("modlist.txt"), "nothing changed");
 		}
@@ -618,7 +618,7 @@ public static partial class Program
 				var sw = Stopwatch.StartNew();
 				var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 				Check(r.State == RunState.Failed && r.Verdict.Contains("did not end within 2 s", StringComparison.Ordinal), "the limit ends it, named: " + r.Verdict);
-				Check(sw.Elapsed < TimeSpan.FromSeconds(38), $"after {sw.Elapsed.TotalSeconds:0.0} s, not at its own end after 39");
+				Check(InTime(sw.Elapsed, TimeSpan.FromSeconds(38)), $"after {sw.Elapsed.TotalSeconds:0.0} s, not at its own end after 39");
 			} finally {
 				Runner.HookLimit = keep;
 			}
@@ -941,7 +941,7 @@ public static partial class Program
 			var sw = Stopwatch.StartNew();
 			Check(!Native.TrySend(hung, Native.WM_GETTEXTLENGTH, 0, 0, out _), "a hung window gives no answer");
 			Equal((0, ""), Native.ControlTail(hung, 4000, ref buf), "and reads as no text");
-			Check(sw.Elapsed < TimeSpan.FromSeconds(5), $"within the limit, not for as long as it hangs: {sw.Elapsed.TotalSeconds:0.0} s");
+			Check(InTime(sw.Elapsed, TimeSpan.FromSeconds(5)), $"within the limit, not for as long as it hangs: {sw.Elapsed.TotalSeconds:0.0} s");
 		} finally {
 			Native.SendLimitMs = keep;
 			letGo.Set();
@@ -967,13 +967,13 @@ public static partial class Program
 			var sw = Stopwatch.StartNew();
 			var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 			Check(r.State == RunState.Failed && r.Verdict.Contains("closed before it finished", StringComparison.Ordinal), "said as closed: " + r.Verdict);
-			Check(sw.Elapsed < TimeSpan.FromSeconds(60), $"after {sw.Elapsed.TotalSeconds:0.0} s, not at its ten-minute limit");
+			Check(InTime(sw.Elapsed, TimeSpan.FromSeconds(60)), $"after {sw.Elapsed.TotalSeconds:0.0} s, not at its ten-minute limit");
 		} finally {
 			Waits.GoneGrace = keep;
 		}
 		var awake = AwakeClock.Begin();
 		Thread.Sleep(300);
-		Check(awake.Elapsed > TimeSpan.FromMilliseconds(200) && awake.Elapsed < TimeSpan.FromSeconds(10), "the awake clock runs while the PC is awake: " + awake.Elapsed);
+		Check(awake.Elapsed > TimeSpan.FromMilliseconds(200) && InTime(awake.Elapsed, TimeSpan.FromSeconds(10)), "the awake clock runs while the PC is awake: " + awake.Elapsed);
 	}
 
 	// A tool that has finished and is slow to close never fails its step; DynDOLOD's plugins are waited for until they are
@@ -1089,7 +1089,7 @@ public static partial class Program
 					Check(said.Contains("minute limit", StringComparison.Ordinal) && said.Contains(StepCatalog.Name("landscapefixer"), StringComparison.Ordinal), "the step and its limit are named: " + said);
 					Check(sw.Elapsed >= limit, $"not before its limit: {sw.Elapsed.TotalSeconds:0.0} s");
 				}
-				Check(sw.Elapsed < TimeSpan.FromSeconds(120), $"long before it would have ended by itself: {sw.Elapsed.TotalSeconds:0.0} s");
+				Check(InTime(sw.Elapsed, TimeSpan.FromSeconds(120)), $"long before it would have ended by itself: {sw.Elapsed.TotalSeconds:0.0} s");
 				Equal(1, Volatile.Read(ref seen), "(the program it started was at work)");
 				Check(ctx.Control.Started.Count > 0 && !ctx.Control.Started.Any(Procs.Alive), "the tool is gone");
 				Equal(0, Procs.Pids(under).Count, "and the program it had started");

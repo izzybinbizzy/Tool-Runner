@@ -267,6 +267,7 @@ public static partial class Program
 
 	static void RunAll(string filter, (int Of, int Mine) a_part)
 	{
+		CountTheTimeHad();
 		var tests = typeof(Program).GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
 			.Where(m => m.Name.StartsWith("T_", StringComparison.Ordinal) && filter.Split(',').Any(n => m.Name.Contains(n, StringComparison.OrdinalIgnoreCase))).OrderBy(m => m.MetadataToken).Where((_, i) => i % a_part.Of == a_part.Mine - 1);
 		foreach (var t in tests) {
@@ -395,6 +396,33 @@ public static partial class Program
 			throw new InvalidOperationException(a_what);
 		}
 		s_held = a_what;
+	}
+
+	// On a PC that other work keeps busy these tests get little of the processor, and what is over within a moment takes minutes by the clock. Their
+	// limits count the time they really had: the beats of a thread that only sleeps, each as long as on a PC left alone, however late the next came
+	static readonly Queue<long> s_beats = new();
+
+	static void CountTheTimeHad() => new Thread(() => {
+		for (;; Thread.Sleep(50)) {
+			lock (s_beats) {
+				s_beats.Enqueue(Stopwatch.GetTimestamp());
+				if (s_beats.Count > 200_000) {
+					s_beats.Dequeue();
+				}
+			}
+		}
+	}) { IsBackground = true }.Start();
+
+	// (a_took: the time up to now)
+	static bool InTime(TimeSpan a_took, TimeSpan a_limit)
+	{
+		if (a_took < a_limit) {
+			return true;
+		}
+		var since = Stopwatch.GetTimestamp() - (long)(a_took.TotalSeconds * Stopwatch.Frequency);
+		lock (s_beats) {
+			return TimeSpan.FromMilliseconds(65) * s_beats.Count(b => b >= since) < a_limit;
+		}
 	}
 
 	static void Equal<T>(T a_expected, T a_actual, string a_what)

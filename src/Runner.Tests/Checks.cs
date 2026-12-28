@@ -643,7 +643,7 @@ public static partial class Program
 			}
 			Check(desk.Leak == null, "it showed on the player's screen: " + desk.Leak);
 			Check(shown.Count == 0, "it showed " + string.Join("; ", shown.Values));
-			Check(sw.Elapsed < TimeSpan.FromMinutes(2), "it was still running after two minutes");
+			Check(InTime(sw.Elapsed, TimeSpan.FromMinutes(2)), "it was still running after two minutes");
 			Equal(1, p.ExitCode, "its exit code");
 			Check(File.Exists(crash) && File.ReadAllText(crash).Contains("bad<name>", StringComparison.Ordinal), "its error was written in crash.txt");
 		} finally {

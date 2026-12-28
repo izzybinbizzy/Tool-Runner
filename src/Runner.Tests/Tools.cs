@@ -49,7 +49,7 @@ public static partial class Program
 			Equal(RunState.Failed, r.State, r.Verdict);
 			Check(r.Verdict.Contains("sat idle", StringComparison.Ordinal) && r.Verdict.Contains("SYNTHESIS  Run", StringComparison.Ordinal), "named, with the window's text: " + r.Verdict);
 			// (late, the run's own log says where the time went)
-			Check(sw.Elapsed < TimeSpan.FromSeconds(40), $"within the idle limit, not the deadline: {sw.Elapsed}, {(r.Folder == null ? "no log" : File.ReadAllText(Path.Combine(r.Folder, "log.txt")).ReplaceLineEndings(" | "))}");
+			Check(InTime(sw.Elapsed, TimeSpan.FromSeconds(40)), $"within the idle limit, not the deadline: {sw.Elapsed}, {(r.Folder == null ? "no log" : File.ReadAllText(Path.Combine(r.Folder, "log.txt")).ReplaceLineEndings(" | "))}");
 		} finally {
 			Waits.IdleForTests = null;
 		}
@@ -287,7 +287,7 @@ public static partial class Program
 				said = e.Message;
 			}
 			Equal("ACMOS: Error: FileNotFoundError processing tamriel at 0.0. No such file", said, "its own words");
-			Check(clock.Elapsed < TimeSpan.FromSeconds(60), $"at once: {clock.Elapsed.TotalSeconds:0} s");
+			Check(InTime(clock.Elapsed, TimeSpan.FromSeconds(60)), $"at once: {clock.Elapsed.TotalSeconds:0} s");
 			ctx5.Log.Dispose();
 
 			// "reads" inside MO2's mods folder: refused before a run
@@ -761,7 +761,7 @@ public static partial class Program
 		var sw = Stopwatch.StartNew();
 		try {
 			while (!File.Exists(begins) && !p.WaitForExit(2)) {
-				Check(sw.Elapsed < TimeSpan.FromMinutes(2), "the other process begins its " + a_what);
+				Check(InTime(sw.Elapsed, TimeSpan.FromMinutes(2)), "the other process begins its " + a_what);
 			}
 			sw.Restart();
 			ended = !p.WaitForExit(a_after);

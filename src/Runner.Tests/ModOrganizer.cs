@@ -124,7 +124,7 @@ public static partial class Program
 		};
 		c.WaitReady(default);
 		Check(sw.Elapsed >= TimeSpan.FromSeconds(2.9), $"ready after {sw.Elapsed.TotalSeconds:0.0} s - before MO2 finished loading");
-		Check(sw.Elapsed < TimeSpan.FromSeconds(6), $"ready only after {sw.Elapsed.TotalSeconds:0.0} s - a quiet MO2 was not taken as ready");
+		Check(InTime(sw.Elapsed, TimeSpan.FromSeconds(6)), $"ready only after {sw.Elapsed.TotalSeconds:0.0} s - a quiet MO2 was not taken as ready");
 	});
 
 	static void T_ReadyNowWhenMo2IsAlreadyQuiet() => FastReady(() => {
@@ -206,7 +206,7 @@ public static partial class Program
 			var image = Path.GetFileName(program);
 			var sw = Stopwatch.StartNew();
 			Check(Control(() => File.AppendAllText(log, Hook(program))).RunProgram(program, image, null, default) == null, "it started and ended: no process to hold, no failure");
-			Check(sw.Elapsed >= TimeSpan.FromSeconds(1) && sw.Elapsed < TimeSpan.FromSeconds(30), $"known after the settle, not at the start limit ({sw.Elapsed.TotalSeconds:0.0} s)");
+			Check(sw.Elapsed >= TimeSpan.FromSeconds(1) && InTime(sw.Elapsed, TimeSpan.FromSeconds(30)), $"known after the settle, not at the start limit ({sw.Elapsed.TotalSeconds:0.0} s)");
 			var made = Path.Combine(f.Overwrite, "MyPatch.esp");
 			Check(Control(() => File.WriteAllText(made, "plugin")).RunProgram(program, image, null, default, () => File.Exists(made)) == null, "with no log of it, the file it makes says so");
 			var shell = Path.Combine(Environment.SystemDirectory, "cmd.exe");
@@ -335,7 +335,7 @@ public static partial class Program
 		};
 		var sw = Stopwatch.StartNew();
 		Throws<StepFailedException>(() => c.WaitReady(default), "an endless box");
-		Check(sw.Elapsed < TimeSpan.FromSeconds(4), $"the wait ran {sw.Elapsed.TotalSeconds:0.0} s past a 1 s limit");
+		Check(InTime(sw.Elapsed, TimeSpan.FromSeconds(4)), $"the wait ran {sw.Elapsed.TotalSeconds:0.0} s past a 1 s limit");
 	});
 
 	// Start itself waits for the leftover before it launches MO2

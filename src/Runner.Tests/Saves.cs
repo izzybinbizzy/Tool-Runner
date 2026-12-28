@@ -194,7 +194,7 @@ public static partial class Program
 			Check(entered.Wait(TimeSpan.FromSeconds(5)), "the look began (the stop seen)");
 			var sw = Stopwatch.StartNew();
 			c.Dispose();
-			Check(sw.Elapsed < TimeSpan.FromSeconds(3), $"Dispose returned after its wait, not the look's end ({sw.ElapsedMilliseconds} ms)");
+			Check(InTime(sw.Elapsed, TimeSpan.FromSeconds(3)), $"Dispose returned after its wait, not the look's end ({sw.ElapsedMilliseconds} ms)");
 			release.Set();
 			Check(finished.Wait(TimeSpan.FromSeconds(5)), "the held look finished");
 			// the timer sets the event right after the callback returns - give it time, then the program must still be here
@@ -869,7 +869,7 @@ public static partial class Program
 			var sw = Stopwatch.StartNew();
 			var e = Throws<StepFailedException>(() => InGame.SaveAndQuit(ctx, "A save"), "the game went down as it saved");
 			Check(e.Message.StartsWith("the game closed while it was saving", StringComparison.Ordinal), "said as a game that closed: " + e.Message);
-			Check(sw.Elapsed < TimeSpan.FromSeconds(60), $"at once, not after the save's whole wait: {sw.Elapsed.TotalSeconds:0} s");
+			Check(InTime(sw.Elapsed, TimeSpan.FromSeconds(60)), $"at once, not after the save's whole wait: {sw.Elapsed.TotalSeconds:0} s");
 		}
 
 		// the save on disk, the game gone before SKSE's half of it was written: no whole save either

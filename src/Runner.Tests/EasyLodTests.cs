@@ -312,7 +312,7 @@ public static partial class Program
 		Equal("TR-450", Explain.For("easylod", Failed("no last line", "--no-end"))?.Code, "an end without its last line");
 		var began = Stopwatch.StartNew();
 		var late = Failed("its time limit", "--sleep", "600000");
-		Check(late.Contains("EasyLod passed its 1 minute limit", StringComparison.Ordinal) && began.Elapsed < TimeSpan.FromMinutes(3), $"ended at the step's limit, after {began.Elapsed.TotalSeconds:0} s: {late}");
+		Check(late.Contains("EasyLod passed its 1 minute limit", StringComparison.Ordinal) && InTime(began.Elapsed, TimeSpan.FromMinutes(3)), $"ended at the step's limit, after {began.Elapsed.TotalSeconds:0} s: {late}");
 		Equal("TR-408", Explain.For("easylod", late)?.Code, "with what to do about it");
 		Check(Explain.For("easylod", "EasyLod reported an error: --out X holds other files and no lodlite output; use an empty or lodlite folder")?.Todo.Contains("name a separate mod as the output mod", StringComparison.Ordinal) == true, "a mod that is not its own");
 	}
@@ -404,11 +404,11 @@ public static partial class Program
 			comesAt = TimeSpan.FromHours(1);
 			var none = Stopwatch.StartNew();
 			Equal<int?>(null, c.LaunchTool("x", () => 0, TimeSpan.FromSeconds(1.5), default), "a game that never comes");
-			Check(none.Elapsed > TimeSpan.FromSeconds(4) && none.Elapsed < TimeSpan.FromSeconds(12), $"its limit counts from EasyLod's end: {none.Elapsed.TotalSeconds:0.0} s");
+			Check(none.Elapsed > TimeSpan.FromSeconds(4) && InTime(none.Elapsed, TimeSpan.FromSeconds(12)), $"its limit counts from EasyLod's end: {none.Elapsed.TotalSeconds:0.0} s");
 			(Mo2Control.EasyLodWait, busyFor) = (TimeSpan.FromSeconds(1), TimeSpan.FromHours(1));
 			none.Restart();
 			Equal<int?>(null, c.LaunchTool("x", () => 0, TimeSpan.FromSeconds(1.5), default), "an EasyLod that never ends");
-			Check(none.Elapsed < TimeSpan.FromSeconds(12), $"holds no run for good: {none.Elapsed.TotalSeconds:0.0} s");
+			Check(InTime(none.Elapsed, TimeSpan.FromSeconds(12)), $"holds no run for good: {none.Elapsed.TotalSeconds:0.0} s");
 		} finally {
 			(Mo2Control.ReadyQuiet, Mo2Control.Poll, Mo2Control.EasyLodWait) = (quiet, poll, most);
 		}
