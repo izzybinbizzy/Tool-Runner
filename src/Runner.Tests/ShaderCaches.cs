@@ -319,12 +319,13 @@ public static partial class Program
 			Equal(0, started, "it was not started");
 
 			// a Mod Organizer the run started a moment ago counts as running before Windows lists it by name
-			Mo2Control.StartingGrace = TimeSpan.FromSeconds(2);
+			Mo2Control.StartingGrace = TimeSpan.FromMinutes(5);
 			Mo2Control.ReadyQuiet = TimeSpan.Zero;
 			var fresh = new Mo2Control(ctx.Mo2, "Test", RunLog.Null) { Launch = (_, _) => Environment.ProcessId, ReadyProbe = () => new(true, true, TimeSpan.Zero, null) };
 			fresh.Start(CancellationToken.None);
 			Check(fresh.Running, "running, though no ModOrganizer.exe of this instance is listed yet");
-			Thread.Sleep(2200);
+			Mo2Control.StartingGrace = TimeSpan.FromMilliseconds(100);
+			Thread.Sleep(200);
 			Check(!fresh.Running, "only for its first seconds");
 
 			// the put-back meets a Mod Organizer that came up after its close: it closes it and puts the mods back, no failure

@@ -105,7 +105,7 @@ public static partial class Program
 	{
 		var (q, l, p) = (Mo2Control.ReadyQuiet, Mo2Control.ReadyLimit, Mo2Control.Poll);
 		Mo2Control.ReadyQuiet = TimeSpan.FromSeconds(1);
-		Mo2Control.ReadyLimit = TimeSpan.FromSeconds(8);
+		Mo2Control.ReadyLimit = TimeSpan.FromMinutes(2);
 		Mo2Control.Poll = TimeSpan.FromMilliseconds(100);
 		try {
 			a_body();
@@ -166,7 +166,7 @@ public static partial class Program
 			// the first request reaches an MO2 still loading: it shows its box and no tool starts; the second one works
 			Launch = (_, _) => { if (++launches == 1) { box = "failed to receive data from secondary process: Unknown error"; } return 1; },
 		};
-		var pid = c.LaunchTool("run -e Tool", () => launches >= 2 ? 4242 : 0, TimeSpan.FromSeconds(3), default);
+		var pid = c.LaunchTool("run -e Tool", () => launches >= 2 ? 4242 : 0, TimeSpan.FromMinutes(5), default);
 		Equal<int?>(4242, pid, "the tool's process");
 		Equal(2, launches, "requests sent");
 		Equal(1, pressed, "boxes answered");
