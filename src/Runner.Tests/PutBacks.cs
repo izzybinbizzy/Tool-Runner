@@ -898,6 +898,46 @@ public static partial class Program
 		Equal(RunState.Finished, first.Result.State, "the first finishes");
 	}
 
+	// a run that was stopped or failed is over for the window while its last chores still go: what is asked for then waits for them
+	static void T_AStartWaitsForTheLastChoresOfARun()
+	{
+		using var f = new FakeMo2();
+		var fails = true;
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+			if (fails) {
+				throw new StepFailedException("the tool said no");
+			}
+		}));
+		var s = f.WriteSetup(("landscapefixer", []));
+		var go = Path.Combine(f.Root, "go on.txt");
+		s.Root["afterRun"] = new JsonArray($"for /l %i in (1,1,600) do @if not exist \"{go}\" ping -n 2 127.0.0.1 >nul");
+		s.Save();
+		var req = new RunRequest(f.SetupFile, f.Data);
+		Journal? Newest() => Journal.All(Runner.RunsDir(f.Data)).FirstOrDefault();
+		var usual = Runner.LastChores;
+		var first = Task.Run(() => Runner.Run(req));
+		try {
+			for (var sw = Stopwatch.StartNew(); Newest() is not { Live: false, Ended: not null, Pid: 0 } && InTime(sw.Elapsed, TimeSpan.FromMinutes(5));) {
+				Thread.Sleep(50);
+			}
+			Check(Newest() is { Live: false, State: RunState.Failed } && !first.IsCompleted, "on record as ended, and still at its command after the run");
+			Runner.LastChores = TimeSpan.Zero;
+			Check(DryRun.Make(req).Refusals.Single().Text.Contains("another run is going", StringComparison.Ordinal), "not waited for without end");
+			Runner.LastChores = TimeSpan.FromMinutes(10);
+			var asked = Task.Run(() => DryRun.Make(req));
+			Thread.Sleep(1500);
+			Check(!asked.IsCompleted, "a start waits for it");
+			File.WriteAllText(go, "");
+			Check(asked.Result.Starts, "then it goes on: " + string.Join("; ", asked.Result.Refusals.Select(r => r.Text)));
+			fails = false;
+			Equal(RunState.Finished, Runner.Run(req).State, "the next run finishes");
+		} finally {
+			Runner.LastChores = usual;
+			File.WriteAllText(go, "");
+			first.Wait();
+		}
+	}
+
 	static void T_GuidedStepWaitsForContinue()
 	{
 		using var f = new FakeMo2();

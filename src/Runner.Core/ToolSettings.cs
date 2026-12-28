@@ -821,9 +821,10 @@ public static partial class ToolSettings
 	// a_ct ends the wait at once; after it, a cancel stops waiting for the tool and keeps nothing of it)
 	public static Learned Learn(Setup a_setup, string a_step, RunLog a_log, CancellationToken a_ct, Action<string>? a_stillOn = null, Action? a_opened = null)
 	{
-		using var hold = Runner.HoldIfFree() ?? throw new StepFailedException("a run is going - learn a tool's settings when it is done");
+		var data = DataOf(Path.GetDirectoryName(a_setup.File) ?? "");
+		using var hold = (data == null ? Runner.HoldIfFree() : Runner.HoldSoon(data, a_ct)) ?? throw new StepFailedException("a run is going - learn a tool's settings when it is done");
 		// (as a start: the tool would see a profile left half switched, and what the cut-off tool left behind would pass for this one's)
-		if (DataOf(Path.GetDirectoryName(a_setup.File) ?? "") is { } data && Runner.NotPutBack(data) is { } unfinished) {
+		if (data != null && Runner.NotPutBack(data) is { } unfinished) {
 			throw new StepFailedException(unfinished);
 		}
 		var s = new StepSettings(a_setup.StepSettings(a_step) ?? throw new StepFailedException("this setup has no such step"));
