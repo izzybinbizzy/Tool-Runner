@@ -1263,7 +1263,7 @@ public static partial class Program
 		var ngio = Path.Combine(f.Mods, "Base Mod", "FasterNGIO.exe");
 		File.WriteAllText(ngio, "");
 		foreach (var (by, set) in new[] { ("", ngio), ("\"by\": \"fasterngio\", ", ngio), ("\"by\": \" FasterNGIO \", ", ngio), ("\"by\": \"game\", ", (string?)null) }) {
-			File.WriteAllText(file, "{ \"name\": \"Grass\", \"steps\": [ { \"step\": \"grass\", \"on\": true, \"settings\": { " + by + "\"fasterngio_exe\": \"C:\\\\Theirs\\\\FasterNGIO.exe\", \"output_mod\": \"Grass Cache\" } } ] }");
+			File.WriteAllText(file, "{ \"name\": \"Grass\", \"mo2\": { \"exe\": \"C:\\\\Theirs\\\\ModOrganizer.exe\", \"instance\": \"C:\\\\Theirs\", \"profile\": \"Default\" }, \"steps\": [ { \"step\": \"grass\", \"on\": true, \"settings\": { " + by + "\"fasterngio_exe\": \"C:\\\\Theirs\\\\FasterNGIO.exe\", \"output_mod\": \"Grass Cache\" } } ] }");
 			got = SetupShare.BringIn(file, null, Path.Combine(f.Data, "Setups"), true, f.Data, new SetupShare.ForProfile(f.Exe, f.Instance, "Test"));
 			Equal<string?>(set, Setup.Str(Setup.Load(got.File!).StepSettings("grass")!, "fasterngio_exe"), $"with {(by == "" ? "nothing said of it" : by)}");
 		}
