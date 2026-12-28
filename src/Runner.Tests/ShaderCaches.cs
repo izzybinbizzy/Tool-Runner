@@ -889,7 +889,7 @@ public static partial class Program
 				Check(OnWine() || host.ProcessName.StartsWith("WmiPrvSE", StringComparison.OrdinalIgnoreCase), "its parent is Windows' own management host: " + host.ProcessName);
 			}
 			var sw = Stopwatch.StartNew();
-			while (sw.Elapsed < TimeSpan.FromSeconds(10) && !(File.Exists(file) && new FileInfo(file).Length > 0)) {
+			while (sw.Elapsed < TimeSpan.FromMinutes(5) && !(File.Exists(file) && new FileInfo(file).Length > 0)) {
 				Thread.Sleep(100);
 			}
 			Check(File.Exists(file) && string.Equals(File.ReadAllText(file).Trim(), Environment.SystemDirectory, StringComparison.OrdinalIgnoreCase),

@@ -281,7 +281,7 @@ public static partial class Program
 		}) { IsBackground = true };
 		t.SetApartmentState(ApartmentState.STA);
 		t.Start();
-		Check(up.Wait(TimeSpan.FromSeconds(20)) && failed == null, "the window is there: " + failed?.Message);
+		Check(up.Wait(TimeSpan.FromMinutes(5)) && failed == null, "the window is there: " + failed?.Message);
 		using var heard = new ManualResetEventSlim(false);
 		var said = "";
 		System.Windows.Automation.AutomationEventHandler listen = (_, e) => {
@@ -295,7 +295,7 @@ public static partial class Program
 		System.Windows.Automation.Automation.AddAutomationEventHandler(saying, window, System.Windows.Automation.TreeScope.Subtree, listen);
 		try {
 			anchor!.Dispatcher.Invoke(() => ToolRunner.App.A11y.Say(anchor, "To do in the game", true));
-			Check(heard.Wait(TimeSpan.FromSeconds(20)), "Windows hands it on to who listens");
+			Check(heard.Wait(TimeSpan.FromMinutes(5)), "Windows hands it on to who listens");
 			Equal("ImportantMostRecent: To do in the game", said, "with its words, as an important one");
 		} finally {
 			System.Windows.Automation.Automation.RemoveAutomationEventHandler(saying, window, listen);

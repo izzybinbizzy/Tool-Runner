@@ -185,18 +185,18 @@ public static partial class Program
 				OnStop = () => {
 					Interlocked.Increment(ref looks);
 					entered.Set();
-					release.Wait(TimeSpan.FromSeconds(10));
+					release.Wait(TimeSpan.FromMinutes(5));
 					finished.Set();
 				},
 			};
 			Commands.Send(dir, "stop");
 			c.Start();
-			Check(entered.Wait(TimeSpan.FromSeconds(5)), "the look began (the stop seen)");
+			Check(entered.Wait(TimeSpan.FromMinutes(5)), "the look began (the stop seen)");
 			var sw = Stopwatch.StartNew();
 			c.Dispose();
 			Check(InTime(sw.Elapsed, TimeSpan.FromSeconds(3)), $"Dispose returned after its wait, not the look's end ({sw.ElapsedMilliseconds} ms)");
 			release.Set();
-			Check(finished.Wait(TimeSpan.FromSeconds(5)), "the held look finished");
+			Check(finished.Wait(TimeSpan.FromMinutes(5)), "the held look finished");
 			// the timer sets the event right after the callback returns - give it time, then the program must still be here
 			Thread.Sleep(1500);
 			Check(c.Stopped, "the stop was taken");

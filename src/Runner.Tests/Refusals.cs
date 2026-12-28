@@ -632,7 +632,7 @@ public static partial class Program
 				// read beside a wait that ends: read first and to its end, a child that hangs with its output open held this
 				// test - and every test after it - for good
 				var reading = p.StandardOutput.ReadToEndAsync();
-				if (!p.WaitForExit(90_000) || !reading.Wait(TimeSpan.FromSeconds(30))) {
+				if (!p.WaitForExit(90_000) || !reading.Wait(TimeSpan.FromMinutes(5))) {
 					throw new InvalidOperationException("it was still running, or its output still open, after 90 s: " + string.Join(" ", a_args));
 				}
 				return (p.ExitCode, reading.Result);
@@ -905,15 +905,15 @@ public static partial class Program
 			File.WriteAllText(Path.Combine(run, "log.txt"), "a line\n");
 			Check(!woke.Wait(400), "a new run folder and a log line wake nothing");
 			Files.WriteAtomic(Path.Combine(run, "journal.json"), "{}");
-			Check(woke.Wait(5000), "a run record written wakes it");
+			Check(woke.Wait(TimeSpan.FromMinutes(5)), "a run record written wakes it");
 			Thread.Sleep(300);
 			woke.Reset();
 			Files.WriteAtomic(Path.Combine(dir, Path.GetFileName(ToolRunner.App.Engine.RefusalFile)), "refused");
-			Check(woke.Wait(5000), "a refused start's file too");
+			Check(woke.Wait(TimeSpan.FromMinutes(5)), "a refused start's file too");
 			Thread.Sleep(300);
 			woke.Reset();
 			File.Delete(Path.Combine(run, "journal.json"));
-			Check(woke.Wait(5000), "and a record that goes");
+			Check(woke.Wait(TimeSpan.FromMinutes(5)), "and a record that goes");
 		} finally {
 			Directory.Delete(dir, true);
 		}

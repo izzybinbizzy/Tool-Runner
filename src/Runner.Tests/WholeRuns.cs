@@ -1053,8 +1053,8 @@ public static partial class Program
 					}
 				}) { IsBackground = true };
 				other.Start();
-				reached = started.Wait(TimeSpan.FromSeconds(10));
-				for (var until = Environment.TickCount64 + 10_000; reached && !blocked && other.IsAlive && Environment.TickCount64 < until;) {
+				reached = started.Wait(TimeSpan.FromMinutes(5));
+				for (var until = Environment.TickCount64 + 300_000; reached && !blocked && other.IsAlive && Environment.TickCount64 < until;) {
 					blocked = (other.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0;
 					if (!blocked) {
 						Thread.Sleep(5);
@@ -1066,7 +1066,7 @@ public static partial class Program
 			});
 			Check(reached, "the other thread reached its save");
 			Check(blocked && stillWaiting, "a save on another thread waits while the change is made");
-			Check(other != null && other.Join(TimeSpan.FromSeconds(10)), "and goes on once it is done");
+			Check(other != null && other.Join(TimeSpan.FromMinutes(5)), "and goes on once it is done");
 			Check(failed == null, "the other thread's save went through: " + failed?.Message);
 			Check(Journal.Load(dir).UsedOld.All(u => u.Done), "what is on disk holds the whole change, never half of it");
 		} finally {

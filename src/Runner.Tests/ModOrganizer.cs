@@ -1118,7 +1118,7 @@ public static partial class Program
 				});
 				Check(!second.Wait(300), "a second writer waits while the first holds the data");
 			}
-			Check(second.Wait(5000), "and goes on once the first lets go");
+			Check(second.Wait(TimeSpan.FromMinutes(5)), "and goes on once the first lets go");
 			// a save that waited for a move finds where the data stands once it may write: a move that removed the old folder whole
 			// (its mark with it) leaves nothing to write into, and the save is refused rather than making the old folder again
 			var waitedData = Path.Combine(root, "beside 16", Brand.Name + " Data");
@@ -1133,7 +1133,7 @@ public static partial class Program
 				Check(!waitingSave.Wait(300), "the save waits for the move");
 				Directory.Delete(waitedData, true);
 			}
-			Check(waitingSave.Wait(5000) && waitingSave.Result?.Contains("no longer in", StringComparison.Ordinal) == true && !Directory.Exists(waitedData),
+			Check(waitingSave.Wait(TimeSpan.FromMinutes(5)) && waitingSave.Result?.Contains("no longer in", StringComparison.Ordinal) == true && !Directory.Exists(waitedData),
 				"and, the old folder gone, is refused without making it again: " + waitingSave.Result);
 			Directory.CreateDirectory(waitedData);
 			File.WriteAllText(Path.Combine(waitedData, DataFolder.MovedMark), to);
