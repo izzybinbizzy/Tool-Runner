@@ -1508,7 +1508,7 @@
   "only when used in place of Pandora: installed with Mod Organizer, as a mod": "solo se usato al posto di Pandora: installato con Mod Organizer, come una mod",
   "only {0} GB of memory is free right now - close what is not needed before a run (the LOD tools are the usual ones to run out)": "in questo momento ci sono solo {0} GB di memoria libera - chiudi ciò che non serve prima di un'esecuzione (di solito è agli strumenti LOD che non basta)",
   "opening {0} ...": "apertura di {0} ...",
-  "out of the recommended order: {0}": "fuori dall'ordine consigliato: {0}",
+  "out of the recommended order: {0} runs after {1} - {2}.": "fuori dall'ordine consigliato: {0} viene eseguito dopo {1} - {2}.",
   "packing the old outputs into one file": "i vecchi output vengono raccolti in un unico file",
   "packing the old outputs into one file at the end": "l'impacchettamento finale dei vecchi output in un file",
   "packing the old outputs into one file: {0} %": "i vecchi output vengono raccolti in un unico file: {0} %",

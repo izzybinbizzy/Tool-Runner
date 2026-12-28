@@ -1508,7 +1508,7 @@
   "only when used in place of Pandora: installed with Mod Organizer, as a mod": "Pandora の代わりに使う場合のみ: Mod Organizer で MOD としてインストールしたもの",
   "only {0} GB of memory is free right now - close what is not needed before a run (the LOD tools are the usual ones to run out)": "今空いているメモリは {0} GB だけです - 実行の前に不要なものを閉じてください (足りなくなりやすいのは LOD ツールです)",
   "opening {0} ...": "{0} を開いています ...",
-  "out of the recommended order: {0}": "推奨の順序と違います: {0}",
+  "out of the recommended order: {0} runs after {1} - {2}.": "推奨の順序と違います: {0} が {1} より後に実行されます - {2}。",
   "packing the old outputs into one file": "古い出力を 1 つのファイルにまとめています",
   "packing the old outputs into one file at the end": "最後に古い出力を 1 つのファイルにまとめる処理",
   "packing the old outputs into one file: {0} %": "古い出力を 1 つのファイルにまとめています: {0} %",

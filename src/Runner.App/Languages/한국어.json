@@ -1508,7 +1508,7 @@
   "only when used in place of Pandora: installed with Mod Organizer, as a mod": "Pandora 대신 쓸 때만: Mod Organizer로 모드처럼 설치한 것",
   "only {0} GB of memory is free right now - close what is not needed before a run (the LOD tools are the usual ones to run out)": "지금 비어 있는 메모리가 {0}GB뿐입니다 - 실행 전에 필요 없는 것을 닫으세요 (보통 LOD 도구에서 메모리가 모자랍니다)",
   "opening {0} ...": "{0}을(를) 여는 중 ...",
-  "out of the recommended order: {0}": "권장 순서와 다릅니다: {0}",
+  "out of the recommended order: {0} runs after {1} - {2}.": "권장 순서와 다릅니다: {0}이(가) {1}보다 나중에 실행됩니다 - {2}.",
   "packing the old outputs into one file": "이전 출력을 한 파일로 묶는 중",
   "packing the old outputs into one file at the end": "마지막에 이전 출력을 한 파일로 묶는 작업",
   "packing the old outputs into one file: {0} %": "이전 출력을 한 파일로 묶는 중: {0} %",

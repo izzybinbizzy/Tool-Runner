@@ -1508,7 +1508,7 @@
   "only when used in place of Pandora: installed with Mod Organizer, as a mod": "yalnızca Pandora yerine kullanıldığında: Mod Organizer ile, bir mod olarak kurulmuş",
   "only {0} GB of memory is free right now - close what is not needed before a run (the LOD tools are the usual ones to run out)": "şu anda yalnızca {0} GB bellek boş - bir çalıştırmadan önce gerekmeyenleri kapatın (genellikle LOD araçlarına yetmez)",
   "opening {0} ...": "{0} açılıyor ...",
-  "out of the recommended order: {0}": "önerilen sıranın dışında: {0}",
+  "out of the recommended order: {0} runs after {1} - {2}.": "önerilen sıranın dışında: {0}, {1} adımından sonra çalışıyor - {2}.",
   "packing the old outputs into one file": "eski çıktılar tek dosyada paketleniyor",
   "packing the old outputs into one file at the end": "eski çıktıların sonda tek dosyada paketlenmesi",
   "packing the old outputs into one file: {0} %": "eski çıktılar tek dosyada paketleniyor: %{0}",
