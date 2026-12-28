@@ -1150,6 +1150,9 @@ public sealed partial class Vortex
 			Files.WriteAtomic(Path.Combine(folder, "program.txt"), a_program ?? "");
 		}
 
+		// the folders of its data that can hold files of the player's
+		static readonly string[] s_playersToo = ["overwrite", "set aside"];
+
 		// What of this program's stands in a data folder of Vortex's and can go with the program's own data. What holds files of the player's stays
 		// (a_kept): the ones no output took, and the edited ones set aside. An extension whose button opens another program is that one's
 		public static List<string> ToRemove(string a_data, List<string> a_kept)
@@ -1165,7 +1168,7 @@ public sealed partial class Vortex
 				found.Add(There(a_data));
 			}
 			if (Directory.Exists(folder)) {
-				var stay = new[] { "overwrite", "set aside" }.Select(n => Path.Combine(folder, n)).Where(Holds).ToList();
+				var stay = s_playersToo.Select(n => Path.Combine(folder, n)).Where(Holds).ToList();
 				a_kept.AddRange(stay);
 				found.AddRange(stay.Count == 0 ? [folder] : Directory.EnumerateFileSystemEntries(folder).Where(e => !stay.Contains(e, StringComparer.OrdinalIgnoreCase)));
 			}
