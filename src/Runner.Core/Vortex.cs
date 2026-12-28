@@ -286,9 +286,13 @@ public sealed partial class Vortex
 		var titles = listed.Where(kv => kv.Key.EndsWith(@"\title", StringComparison.Ordinal)).DistinctBy(kv => kv.Value, StringComparer.OrdinalIgnoreCase)
 			.ToDictionary(kv => kv.Value, kv => kv.Key[..^@"\title".Length], StringComparer.OrdinalIgnoreCase);
 		foreach (var t in a_s.Tools.Select(t => t with { Path = OfItsMod(a_s, t.Path) }).Prepend(new Tool("SKSE", Path.Combine(a_s.GameDir, "skse64_loader.exe"), ""))
-			         .Where(t => File.Exists(t.Path)).DistinctBy(t => t.Name, StringComparer.OrdinalIgnoreCase).Where(t => !have.Any(h => Files.SamePath(h, t.Path)))) {
-			// (a tool moved to a new folder keeps its name on Vortex's dashboard, and its entry here takes the new place)
-			text = titles.TryGetValue(t.Name, out var at1) ? ToolFinder.WithPath(text, at1, t.Path) : ToolFinder.WithExecutable(text, t.Name, t.Path, t.Args);
+			         .Where(t => File.Exists(t.Path)).DistinctBy(t => t.Name, StringComparer.OrdinalIgnoreCase)) {
+			var its = titles.GetValueOrDefault(t.Name);
+			if (have.Any(h => Files.SamePath(h, t.Path)) && !(its != null && listed.TryGetValue(its + @"\binary", out var at1) && Files.SamePath(at1, t.Path))) {
+				continue;
+			}
+			// (a tool moved to a new folder, or given another command line, keeps its name on Vortex's dashboard, and its entry here follows)
+			text = its != null ? ToolFinder.WithStart(text, its, t.Path, t.Args) : ToolFinder.WithExecutable(text, t.Name, t.Path, t.Args);
 			titles.TryAdd(t.Name, "");
 			have.Add(t.Path);
 		}

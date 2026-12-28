@@ -129,13 +129,14 @@ public static class ToolFinder
 
 	const string Section = "[customExecutables]";
 
-	// the ini's text with the entry of that number started from another place
-	public static string WithPath(string a_ini, string a_entry, string a_binary)
+	// the ini's text with the entry of that number started from this place, with these arguments
+	public static string WithStart(string a_ini, string a_entry, string a_binary, string a_arguments)
 	{
 		var binary = Path.GetFullPath(a_binary).Replace('\\', '/');
 		var nl = a_ini.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
 		return string.Join(nl, a_ini.Split(nl).Select(l => l.StartsWith($@"{a_entry}\binary=", StringComparison.Ordinal) ? $@"{a_entry}\binary={QtText(binary)}" :
-			l.StartsWith($@"{a_entry}\workingDirectory=", StringComparison.Ordinal) ? $@"{a_entry}\workingDirectory={QtText(Path.GetDirectoryName(binary)!.Replace('\\', '/'))}" : l));
+			l.StartsWith($@"{a_entry}\workingDirectory=", StringComparison.Ordinal) ? $@"{a_entry}\workingDirectory={QtText(Path.GetDirectoryName(binary)!.Replace('\\', '/'))}" :
+			l.StartsWith($@"{a_entry}\arguments=", StringComparison.Ordinal) ? $@"{a_entry}\arguments={QtText(a_arguments)}" : l));
 	}
 
 	// the ini's text with one more executable at the end of its list, every other line as it was

@@ -1090,6 +1090,18 @@ public static partial class Program
 		var mo2 = Mo2Instance.Load(v.Exe, v.DataDir);
 		var entry = mo2.Executable("The tool")!;
 		Check(Files.SamePath(newer, entry.Binary) && mo2.Executables.Count(e => e.Title == "The tool") == 1 && Files.SamePath(Path.GetDirectoryName(newer)!, entry.WorkingDirectory), "a tool's new place is taken over: " + entry.Binary);
+		// another command line given to it there is the one it starts with, and nothing else of the list moves
+		v.ToolArgs = "-sse -o:\"" + f.Root + "\" ü";
+		v.Write();
+		var again = Mo2Instance.Load(v.Exe, v.DataDir);
+		Equal(v.ToolArgs, again.Executable("The tool")!.Arguments, "the command line it has in Vortex now");
+		Equal(mo2.Executables.Count, again.Executables.Count, "no entry more for it");
+		var ini = File.ReadAllText(Path.Combine(v.Folder, "ModOrganizer.ini"));
+		_ = Mo2Instance.Load(v.Exe, v.DataDir);
+		Equal(ini, File.ReadAllText(Path.Combine(v.Folder, "ModOrganizer.ini")), "and a look with nothing new writes nothing");
+		v.ToolArgs = "";
+		v.Write();
+		Equal("", Mo2Instance.Load(v.Exe, v.DataDir).Executable("The tool")!.Arguments, "taken away there, taken away here");
 		// two of one name on the dashboard: the first is the tool at every look, never the one and then the other
 		v.More.Add(("the tool", v.Tool));
 		v.Write();
