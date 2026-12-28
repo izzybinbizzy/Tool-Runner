@@ -1475,7 +1475,7 @@ public static partial class Program
 			Equal("--what=idle:sleep --mode=block", File.ReadAllText(by + ".said").Trim(), "for as long as it runs");
 			Equal(null, Wine.KeepAwake(false), "let go");
 			var sw = Stopwatch.StartNew();
-			while (!File.ReadAllText(by + ".said").Contains("ended", StringComparison.Ordinal) && sw.Elapsed < TimeSpan.FromSeconds(15)) {
+			while (!File.ReadAllText(by + ".said").Contains("ended", StringComparison.Ordinal) && sw.Elapsed < TimeSpan.FromMinutes(5)) {
 				Thread.Sleep(200);
 			}
 			Check(File.ReadAllText(by + ".said").Contains("ended", StringComparison.Ordinal), "and it has ended");

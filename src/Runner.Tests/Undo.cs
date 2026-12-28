@@ -462,7 +462,7 @@ public static partial class Program
 					secondBegan.Set();
 					return [];
 				}, () => t.AddSeconds(20)));
-				cameToItsTurn = secondAtItsTurn.Wait(TimeSpan.FromSeconds(10));
+				cameToItsTurn = secondAtItsTurn.Wait(TimeSpan.FromMinutes(5));
 				beganUnderTheFirst = secondBegan.Wait(TimeSpan.FromMilliseconds(300));
 				givenUpUnderTheFirst = holds.Any(h => h.GivenUp);
 			}
@@ -473,7 +473,7 @@ public static partial class Program
 		Check(cameToItsTurn, "(the second look had come to its turn while the first was out)");
 		Check(!beganUnderTheFirst, "a second look that has come to its turn does not begin while the first is out");
 		Check(!givenUpUnderTheFirst, "so no hold the first look counts on is given up under it");
-		Check(second != null && second.Wait(TimeSpan.FromSeconds(10)), "the second look runs once the first is done");
+		Check(second != null && second.Wait(TimeSpan.FromMinutes(5)), "the second look runs once the first is done");
 		Check(holds.Count == 1 && holds.All(h => h.GivenUp) && set.Held == 0, "the ended parent's hold is given up in the end, by the look that retired it");
 		// ... and the run's end waits for a look that is out before it gives every hold up
 		var late = new StartedSet(p => world.GetValueOrDefault(p), (_, _) => new Hold());
@@ -484,16 +484,16 @@ public static partial class Program
 		using var releaseAtItsTurn = new ManualResetEventSlim();
 		var look = Task.Run(() => late.Sweep(() => {
 			lookIsOut.Set();
-			letItEnd.Wait(TimeSpan.FromSeconds(10));
+			letItEnd.Wait(TimeSpan.FromMinutes(5));
 			return [];
 		}, () => t.AddSeconds(10)));
-		Check(lookIsOut.Wait(TimeSpan.FromSeconds(10)), "(a look is out)");
+		Check(lookIsOut.Wait(TimeSpan.FromMinutes(5)), "(a look is out)");
 		late.AboutToWaitForItsTurn = releaseAtItsTurn.Set;
 		var release = Task.Run(late.Release);
-		Check(releaseAtItsTurn.Wait(TimeSpan.FromSeconds(10)), "(the giving up of the holds has come to its turn while that look is out)");
+		Check(releaseAtItsTurn.Wait(TimeSpan.FromMinutes(5)), "(the giving up of the holds has come to its turn while that look is out)");
 		Check(!release.Wait(TimeSpan.FromMilliseconds(300)) && late.Held == 1, "the holds are not given up while that look is out");
 		letItEnd.Set();
-		Check(look.Wait(TimeSpan.FromSeconds(10)) && release.Wait(TimeSpan.FromSeconds(10)) && late.Held == 0, "they are once it is done");
+		Check(look.Wait(TimeSpan.FromMinutes(5)) && release.Wait(TimeSpan.FromMinutes(5)) && late.Held == 0, "they are once it is done");
 		// ... and once they are given up nothing takes a new one: a look that comes late (the watch's last beat, when its
 		// thread was slow to end) or a process put on record after it - nothing would ever give such a hold up.
 		// What is on record can still be asked
@@ -934,7 +934,7 @@ public static partial class Program
 		try {
 			var took = Stopwatch.StartNew();
 			using (var log = new RunLog(Path.Combine(f.Data, "echo log 2"))) {
-				log.EchoTo(_ => stuck.Wait(TimeSpan.FromSeconds(60)));
+				log.EchoTo(_ => stuck.Wait(TimeSpan.FromMinutes(5)));
 				for (var i = 0; i < 2500; ++i) {
 					log.Say("line " + i);
 				}

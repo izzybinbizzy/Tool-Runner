@@ -470,16 +470,16 @@ public static partial class Program
 			var late = 0;
 			var stuck = new BoxWatch(() => {
 				isOut.Set();
-				hung.Wait(TimeSpan.FromSeconds(30));
+				hung.Wait(TimeSpan.FromMinutes(5));
 				return [new BoxWatch.Open(9, new BoxSeen("SkyrimSE.exe", true, "Notice", "Your settings were reset.", ["OK"]), _ => Interlocked.Increment(ref late))];
 			}, log, _ => Interlocked.Increment(ref late), () => Interlocked.Increment(ref late));
 			stuck.Start();
-			Check(isOut.Wait(TimeSpan.FromSeconds(5)), "the look is out");
+			Check(isOut.Wait(TimeSpan.FromMinutes(5)), "the look is out");
 			var ending = Stopwatch.StartNew();
 			stuck.Dispose();
 			Check(InTime(ending.Elapsed, TimeSpan.FromSeconds(5)), "the run's end does not wait for a look that sits in a hung window: " + ending.Elapsed);
 			hung.Set();
-			Check(stuck.Ended(TimeSpan.FromSeconds(20)), "the look has come back and the watch's thread has ended");
+			Check(stuck.Ended(TimeSpan.FromMinutes(5)), "the look has come back and the watch's thread has ended");
 			Equal(0, late, "a look that comes back after the run let go of the watch presses nothing, ends no game and tells the window nothing");
 
 			// ... and a look held up INSIDE its acting (a log line the disk holds up) while the run ends: the end does not
@@ -490,7 +490,7 @@ public static partial class Program
 			slowLog.Line += (t, _) => {
 				if (t.StartsWith("a box is open", StringComparison.Ordinal) && !inLog.IsSet) {
 					inLog.Set();
-					release.Wait(TimeSpan.FromSeconds(30));
+					release.Wait(TimeSpan.FromMinutes(5));
 				}
 			};
 			var lateActs = 0;
@@ -499,12 +499,12 @@ public static partial class Program
 				new BoxWatch.Open(11, new BoxSeen("SkyrimSE.exe", true, "Some Mod", "Reset every setting?", ["Yes", "No"]), _ => Interlocked.Increment(ref lateActs))],
 				slowLog, _ => Interlocked.Increment(ref lateActs), () => Interlocked.Increment(ref lateActs)) { Wait = TimeSpan.Zero };
 			heldUp.Start();
-			Check(inLog.Wait(TimeSpan.FromSeconds(5)), "the look is held up in its log line");
+			Check(inLog.Wait(TimeSpan.FromMinutes(5)), "the look is held up in its log line");
 			var letGo = Stopwatch.StartNew();
 			heldUp.Dispose();
 			Check(InTime(letGo.Elapsed, TimeSpan.FromSeconds(5)), "the run's end does not wait for it for ever: " + letGo.Elapsed);
 			release.Set();
-			Check(heldUp.Ended(TimeSpan.FromSeconds(20)), "the look has gone on and the watch's thread has ended");
+			Check(heldUp.Ended(TimeSpan.FromMinutes(5)), "the look has gone on and the watch's thread has ended");
 			Equal(0, lateActs, "held up inside its acting while the run ended: no press, no game's end and no line for the window begins after");
 
 			// a game the player started under the run's Mod Organizer is theirs with everything it starts

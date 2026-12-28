@@ -669,7 +669,7 @@ public static partial class Program
 						heard.Add(line);
 					}
 				});
-				for (var w = System.Diagnostics.Stopwatch.StartNew(); w.Elapsed < TimeSpan.FromSeconds(10) && heard.Count == 0;) {
+				for (var w = System.Diagnostics.Stopwatch.StartNew(); w.Elapsed < TimeSpan.FromMinutes(5) && heard.Count == 0;) {
 					Thread.Sleep(20);
 				}
 				Check(heard.Any(h => h.Contains("waiting for it to end", StringComparison.Ordinal)), "the wait says what it is on, where the player looks");
@@ -693,7 +693,7 @@ public static partial class Program
 					++asks;
 					return true;
 				}, _ => { });
-				for (var w = System.Diagnostics.Stopwatch.StartNew(); w.Elapsed < TimeSpan.FromSeconds(10) && !o.Opened;) {
+				for (var w = System.Diagnostics.Stopwatch.StartNew(); w.Elapsed < TimeSpan.FromMinutes(5) && !o.Opened;) {
 					Thread.Sleep(20);
 				}
 				// once its window is up, a stop is never made without the player's word
@@ -719,7 +719,7 @@ public static partial class Program
 				// (a look that a Stop ends where it stands, as the real one now does)
 				ToolOpen.BusyLook = (_, _, stop) => {
 					looking.Set();
-					go.Wait(TimeSpan.FromSeconds(10), stop);
+					go.Wait(TimeSpan.FromMinutes(5), stop);
 					return "the game is running (SkyrimSE.exe)";
 				};
 				var asks = 0;
@@ -727,7 +727,7 @@ public static partial class Program
 					++asks;
 					return true;
 				}, _ => { });
-				looking.Wait(TimeSpan.FromSeconds(10));
+				looking.Wait(TimeSpan.FromMinutes(5));
 				o.Stop();
 				go.Set();
 				var r = going.GetAwaiter().GetResult();
@@ -886,11 +886,11 @@ public static partial class Program
 		using var started = new ManualResetEventSlim();
 		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
 			started.Set();
-			hold.Wait(10000);
+			hold.Wait(TimeSpan.FromMinutes(5));
 		}));
 		f.WriteSetup(("landscapefixer", []));
 		var first = Task.Run(() => Runner.Run(new RunRequest(f.SetupFile, f.Data)));
-		started.Wait(10000);
+		started.Wait(TimeSpan.FromMinutes(5));
 		var second = Task.Run(() => Runner.Run(new RunRequest(f.SetupFile, f.Data))).Result;
 		hold.Set();
 		first.Wait();

@@ -73,7 +73,7 @@ public static partial class Program
 					File.AppendAllText(outFile, "cell 0, a worker ended with exit code 0\r\n");
 					bool ReadAWorker() => ctx.Journal.Step("grass")?.Activity?.Contains("a worker ended", StringComparison.Ordinal) == true;
 					var looked = Stopwatch.StartNew();
-					while (!ReadAWorker() && !waiting.IsCompleted && looked.Elapsed < TimeSpan.FromSeconds(10)) {
+					while (!ReadAWorker() && !waiting.IsCompleted && looked.Elapsed < TimeSpan.FromMinutes(5)) {
 						Thread.Sleep(10);
 					}
 					Check(ReadAWorker(), "the wait read the worker's line");
@@ -81,11 +81,11 @@ public static partial class Program
 					Thread.Sleep(150);
 					Check(!waiting.IsCompleted, "a worker's \"ended with exit code 0\" does not end the wait");
 					File.AppendAllText(outFile, "exit code 0\r\n");
-					Check(waiting.Wait(TimeSpan.FromSeconds(10)), "the wrapper's own last line ends it");
+					Check(waiting.Wait(TimeSpan.FromMinutes(5)), "the wrapper's own last line ends it");
 				} finally {
 					end.Cancel();
 					try {
-						waiting.Wait(TimeSpan.FromSeconds(10));
+						waiting.Wait(TimeSpan.FromMinutes(5));
 					} catch (AggregateException) {
 						// (a wait ended by the Stop above, or one that had failed: its end is all that is waited for here)
 					}

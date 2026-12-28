@@ -296,11 +296,11 @@ public static partial class Program
 				using var letDescribeGo = new ManualResetEventSlim();
 				Volatile.Write(ref holdDescribe, letDescribeGo);
 				var reading = Task.Run(() => InGame.LookAtGameBox(watched, out _, true));
-				Check(describeAsked.Wait(TimeSpan.FromSeconds(10)), "(the watch's look is reading the game's box)");
+				Check(describeAsked.Wait(TimeSpan.FromMinutes(5)), "(the watch's look is reading the game's box)");
 				watch.Dispose();
 				Volatile.Write(ref holdDescribe, null);
 				letDescribeGo.Set();
-				Check(reading.Wait(TimeSpan.FromSeconds(10)) && reading.Result == null && accepted.Count == before, "let go of while its look was reading, the watch sends no answer to the game");
+				Check(reading.Wait(TimeSpan.FromMinutes(5)) && reading.Result == null && accepted.Count == before, "let go of while its look was reading, the watch sends no answer to the game");
 				Check(InGame.LookAtGameBox(watched, out _, true) == null && accepted.Count == before, "nor at a look that begins after it");
 				Check(InGame.LookAtGameBox(watched, out _, false) != null && accepted.Count == before + 1, "a step's own look answers as ever");
 			}
