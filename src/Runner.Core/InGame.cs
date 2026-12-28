@@ -827,7 +827,12 @@ public static partial class InGame
 		return parts.Count == 0 ? "" : string.Join("; ", parts);
 	}
 
-	// the boxes of THIS run's game and of an SKSE loader started since its launch - a game the player starts is never touched
+	// The SKSE loaders of the run's own start: begun since its launch, and started by the run or its Mod Organizer. One the player starts in those
+	// minutes is theirs. (One that cannot be told yet is asked about again at the next look)
+	public static List<int> OwnLoaders(IEnumerable<int> a_loaders, DateTime a_launched, Func<int, DateTime?> a_began, Func<int, bool> a_own) =>
+		[.. a_loaders.Where(p => a_began(p) is { } t && t >= a_launched.ToUniversalTime().AddSeconds(-2) && a_own(p))];
+
+	// the boxes of THIS run's game and of its SKSE loader - a game the player starts is never touched
 	static List<NativeBox> RunBoxes(RunContext a_ctx, DateTime a_launched)
 	{
 		var pids = new List<int>();
@@ -836,13 +841,7 @@ public static partial class InGame
 				pids.Add(g.Id);
 			}
 		}
-		foreach (var p in Procs.ByImage("skse64_loader.exe")) {
-			using (p) {
-				if (Procs.StartTime(p.Id) is { } t && t >= a_launched.ToUniversalTime().AddSeconds(-2)) {
-					pids.Add(p.Id);
-				}
-			}
-		}
+		pids.AddRange(OwnLoaders(Procs.Pids("skse64_loader.exe"), a_launched, Procs.StartTime, pid => a_ctx.Control.IsMo2s(pid, out _)));
 		var outList = new List<NativeBox>();
 		// only Windows' own dialog windows: UI Automation on the loading game's main window can wait for its timeout each time
 		if (pids.Count == 0) {

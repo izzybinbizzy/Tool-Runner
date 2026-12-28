@@ -231,6 +231,11 @@ public static partial class Program
 		try {
 			SystemChecks.AdminFlagged = _ => true;
 			Check(SystemChecks.Run(mo2, ProfileOf(f), []).Single(i => i.Blocking).Text.Contains("always run as administrator", StringComparison.Ordinal), "the flag stops the run");
+			// (the run itself, not its check alone: refused before it writes or starts anything)
+			var list = File.ReadAllBytes(ProfileOf(f).ModList);
+			var refused = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+			Check(refused.State != RunState.Finished && refused.Verdict.Contains("always run as administrator", StringComparison.Ordinal), "a run is refused with that reason: " + refused.Verdict);
+			Check(refused.Folder == null && File.ReadAllBytes(ProfileOf(f).ModList).SequenceEqual(list), "no record of a run, and the mod list as it was");
 			SystemChecks.Mo2Unreadable = _ => throw new System.ComponentModel.Win32Exception(5);
 			Check(SystemChecks.Run(mo2, ProfileOf(f), []).Any(i => i.Blocking && i.Text.Contains("always run as administrator", StringComparison.Ordinal)),
 				"a failing process probe does not hide the flag");

@@ -1007,6 +1007,30 @@ public static partial class Procs
 		}
 	}
 
+	// whether a process runs as this Windows user (null: Windows would not say, or it is gone)
+	public static bool? Mine(int a_pid)
+	{
+		using var h = new Microsoft.Win32.SafeHandles.SafeProcessHandle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)a_pid), true);
+		if (h.IsInvalid || !OpenProcessToken(h.DangerousGetHandle(), TOKEN_QUERY, out var token)) {
+			return null;
+		}
+		try {
+			using var its = new System.Security.Principal.WindowsIdentity(token);
+			using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+			return its.User == me.User;
+		} catch (Exception e) when (e is ArgumentException or System.Security.SecurityException or UnauthorizedAccessException) {
+			return null;
+		} finally {
+			CloseHandle(token);
+		}
+	}
+
+	const uint TOKEN_QUERY = 0x0008;
+
+	[LibraryImport("advapi32.dll", SetLastError = true)]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool OpenProcessToken(nint a_process, uint a_access, out nint a_token);
+
 	// when a process started, one that has ended too for as long as anyone holds it open (its number is nobody else's till then)
 	static DateTime? Began(int a_pid)
 	{

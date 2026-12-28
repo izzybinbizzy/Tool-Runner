@@ -2560,6 +2560,13 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// the last look saw Proton's stand-in for Steam and no Windows Steam: from in here no Steam can be started
 	static bool s_protonAlone;
 
+	// A Steam another Windows user was given in this session ("Run as") serves that user's games alone. a_mine: whether it runs as this user
+	// (null: Windows would not say, as of one started as administrator); a_noted: the one Steam has on record for this user, by which the
+	// game's own steam_api64.dll finds it
+	public static bool ServesThisUser(int a_pid, bool? a_mine, int a_noted) => a_mine ?? a_noted == a_pid;
+
+	static int SteamOnRecord() => Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam\ActiveProcess", "pid", 0) as int? ?? 0;
+
 	// a Steam of another Windows account on this PC does not serve this user's game
 	static bool SteamInMySession()
 	{
@@ -2571,7 +2578,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		foreach (var p in Procs.ByImage("steam.exe")) {
 			using (p) {
 				try {
-					var here = p.SessionId == session;
+					var here = p.SessionId == session && (Wine.Here || ServesThisUser(p.Id, Procs.Mine(p.Id), SteamOnRecord()));
 					// (Proton's own, in the system's folder: it says nothing of Steam itself)
 					var proton = Wine.Here && Wine.IsStandIn(p);
 					(found, standIn) = (found || (here && !proton), standIn || (here && proton));

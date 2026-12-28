@@ -707,7 +707,7 @@
   "Open Settings and give the setup a plain name, or bring a setup file from someone else in with New setup > Import a setup file (or the import command), which gives it one.": "打开设置，为方案起一个普通名称，或通过“新方案”>“导入方案文件”（或 import 命令）导入他人的文件，它会为其命名。",
   "Open Settings and give the step a plain mod name there (one folder name, no \\ / : or \"..\"). A setup file from someone else is brought in with New setup > Import a setup file (or the import command), which checks this.": "打开设置，为该步骤填写普通的模组名（一个文件夹名，不含 \\ / : 或“..”）。他人的方案文件请通过“新方案”>“导入方案文件”（或 import 命令）导入，它会检查这一点。",
   "Open Settings and set Mod Organizer's program and its instance folder again, or make a new setup (New setup).": "打开设置，重新指定 Mod Organizer 的程序及其实例文件夹，或创建新方案（新方案）。",
-  "Open Settings, fill it in with a whole path (a program like D:\\Modding\\MO2\\ModOrganizer.exe, a folder like D:\\Skyrim Backups), and save.": "打开设置，填入完整路径（程序如 D:\\Modding\\MO2\\ModOrganizer.exe，文件夹如 D:\\Skyrim Backups），然后保存。",
+  "Open Settings, fill it in with a whole path (a program like D:\\Games\\MO2\\ModOrganizer.exe, a folder like D:\\Skyrim Backups), and save.": "打开设置，填入完整路径（程序如 D:\\Games\\MO2\\ModOrganizer.exe，文件夹如 D:\\Skyrim Backups），然后保存。",
   "Open Synthesis, read that patcher's error, then update it or switch it off, and run the step again.": "打开 Synthesis，阅读该修补器的错误，更新或关闭它，然后重新运行该步骤。",
   "Open _settings": "打开设置(_S)",
   "Open folder": "打开文件夹",

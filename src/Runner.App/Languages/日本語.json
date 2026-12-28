@@ -707,7 +707,7 @@
   "Open Settings and give the setup a plain name, or bring a setup file from someone else in with New setup > Import a setup file (or the import command), which gives it one.": "設定を開いて構成に普通の名前を付けるか、他の人のファイルを「新しい構成」>「構成ファイルを取り込む」(または import コマンド) で取り込んでください。取り込み時に名前が付きます。",
   "Open Settings and give the step a plain mod name there (one folder name, no \\ / : or \"..\"). A setup file from someone else is brought in with New setup > Import a setup file (or the import command), which checks this.": "設定を開き、ステップに普通の MOD 名 (フォルダー名 1 つ、\\ / : や「..」は不可) を付けてください。他の人の構成ファイルは「新しい構成」>「構成ファイルを取り込む」(または import コマンド) で取り込みます。その際にこれが確認されます。",
   "Open Settings and set Mod Organizer's program and its instance folder again, or make a new setup (New setup).": "設定を開いて Mod Organizer のプログラムとインスタンス フォルダーを指定し直すか、新しい構成を作成してください (新しい構成)。",
-  "Open Settings, fill it in with a whole path (a program like D:\\Modding\\MO2\\ModOrganizer.exe, a folder like D:\\Skyrim Backups), and save.": "設定を開き、完全なパス (D:\\Modding\\MO2\\ModOrganizer.exe のようなプログラム、D:\\Skyrim Backups のようなフォルダー) を入力して保存してください。",
+  "Open Settings, fill it in with a whole path (a program like D:\\Games\\MO2\\ModOrganizer.exe, a folder like D:\\Skyrim Backups), and save.": "設定を開き、完全なパス (D:\\Games\\MO2\\ModOrganizer.exe のようなプログラム、D:\\Skyrim Backups のようなフォルダー) を入力して保存してください。",
   "Open Synthesis, read that patcher's error, then update it or switch it off, and run the step again.": "Synthesis を開いてそのパッチャーのエラーを読み、更新するかオフにしてから、ステップをもう一度実行してください。",
   "Open _settings": "設定を開く(_S)",
   "Open folder": "フォルダーを開く",

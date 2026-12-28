@@ -707,7 +707,7 @@
   "Open Settings and give the setup a plain name, or bring a setup file from someone else in with New setup > Import a setup file (or the import command), which gives it one.": "설정을 열어 구성에 평범한 이름을 지정하거나, 다른 사람의 파일을 새 구성 > 구성 파일 가져오기(또는 import 명령)로 가져오세요. 그러면 이름이 붙습니다.",
   "Open Settings and give the step a plain mod name there (one folder name, no \\ / : or \"..\"). A setup file from someone else is brought in with New setup > Import a setup file (or the import command), which checks this.": "설정을 열어 그 단계에 평범한 모드 이름(폴더 이름 하나, \\ / : 나 \"..\" 없이)을 지정하세요. 다른 사람의 구성 파일은 이를 검사하는 새 구성 > 구성 파일 가져오기(또는 import 명령)로 가져옵니다.",
   "Open Settings and set Mod Organizer's program and its instance folder again, or make a new setup (New setup).": "설정을 열어 Mod Organizer 프로그램과 인스턴스 폴더를 다시 지정하거나 새 구성을 만드세요(새 구성).",
-  "Open Settings, fill it in with a whole path (a program like D:\\Modding\\MO2\\ModOrganizer.exe, a folder like D:\\Skyrim Backups), and save.": "설정을 열고 전체 경로(D:\\Modding\\MO2\\ModOrganizer.exe 같은 프로그램, D:\\Skyrim Backups 같은 폴더)를 적은 뒤 저장하세요.",
+  "Open Settings, fill it in with a whole path (a program like D:\\Games\\MO2\\ModOrganizer.exe, a folder like D:\\Skyrim Backups), and save.": "설정을 열고 전체 경로(D:\\Games\\MO2\\ModOrganizer.exe 같은 프로그램, D:\\Skyrim Backups 같은 폴더)를 적은 뒤 저장하세요.",
   "Open Synthesis, read that patcher's error, then update it or switch it off, and run the step again.": "Synthesis를 열어 그 패처의 오류를 읽고, 업데이트하거나 끈 뒤 단계를 다시 실행하세요.",
   "Open _settings": "설정 열기(_S)",
   "Open folder": "폴더 열기",

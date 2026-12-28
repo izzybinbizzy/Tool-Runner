@@ -61,6 +61,18 @@ public static partial class Program
 		Equal(1, got.Split("New One").Length - 1, "one line of the new one");
 	}
 
+	// A saved mod list in the PC's own code page, and a mod installed since whose name that page cannot hold: both names stand in the list put back
+	static void T_AListPutBackHoldsEveryName()
+	{
+		byte[] saved = [.. Encoding.ASCII.GetBytes("+First\r\n-M"), 0xF3, .. Encoding.ASCII.GetBytes("d\r\n")];
+		var its = Files.DecodeText(saved).Split("\r\n")[1];
+		var got = Files.DecodeText(Profile.KeepAdded(saved, new Dictionary<string, char> { ["日本語 Mod"] = '+' }, ["日本語 Mod"]));
+		Check(got.Contains("+日本語 Mod", StringComparison.Ordinal) && got.Contains(its, StringComparison.Ordinal), "both as they are: " + got);
+		// (one the page holds changes nothing of how the list is written)
+		var plain = Profile.KeepAdded(saved, new Dictionary<string, char>(), ["Plain Mod"]);
+		Check(plain.AsSpan().EndsWith(saved) && plain.Length == saved.Length + "-Plain Mod\r\n".Length, "the list's own bytes stand");
+	}
+
 	// A plugin in Mod Organizer's overwrite is in the game's Data folder, over every mod's copy of it
 	static void T_APluginInOverwriteCounts()
 	{

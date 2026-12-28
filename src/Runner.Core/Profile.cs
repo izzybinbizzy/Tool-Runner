@@ -725,7 +725,10 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		static string? NameOf(string a_line) => ModLine(a_line)?.Name;
 		KeepPlaces(lines, a_now ?? [], a_added.Where(a => !have.Contains(a)).OrderDescending(StringComparer.Ordinal), NameOf,
 			name => (a_states.TryGetValue(name, out var c) && c is '+' or '-' ? c : '-') + name, at);
-		return Files.EncodeText(string.Join(nl, lines), how);
+		// (a list in the PC's own code page that cannot hold one of these names is written as Mod Organizer writes and reads it: a "?" in a name
+		// is another mod, and a put-back refuses nothing)
+		var text = string.Join(nl, lines);
+		return Files.EncodeText(text, how.GetString(how.GetBytes(text)) == text ? how : Files.Utf8);
 	}
 
 	// a saved plugin list with the lines, as they are now, of these plugins of mods installed since, each where it stands now (all
