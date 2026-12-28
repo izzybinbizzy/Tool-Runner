@@ -244,11 +244,11 @@ public abstract class LauncherStep : IStep
 			throw new StepFailedException($"{name}'s window did not appear within 3 minutes." + OursToFix(name));
 		// its button, once its window has finished laying itself out (usable, on screen)
 		System.Windows.Automation.AutomationElement? go = null;
-		for (var sw = AwakeClock.Begin(); go == null; a_ctx.Pause(TimeSpan.FromSeconds(1))) {
+		for (var wait = new StepKit.Patience(StepKit.Says(w), TimeSpan.FromMinutes(1)); go == null; a_ctx.Pause(TimeSpan.FromSeconds(1))) {
 			a_ctx.Cancel.ThrowIfCancellationRequested();
 			Uia.Up(w);
 			go = Uia.Button(w, a_names) is { } b && Uia.Usable(b) ? b : null;
-			if (go == null && (Exited(proc) || sw.Elapsed > TimeSpan.FromMinutes(1))) {
+			if (go == null && (Exited(proc) || wait.Over())) {
 				throw new StepFailedException($"{name} shows no usable {StartNames[0]} button. Its window shows: {WindowSays(w)}." + OursToFix(name));
 			}
 		}
@@ -947,7 +947,8 @@ public sealed class SynthesisStep : IStep
 	static void Press(RunContext a_ctx, Func<System.Windows.Automation.AutomationElement> a_w, System.Diagnostics.Process a_proc)
 	{
 		var idle = TimeSpan.FromMinutes(Math.Max(1, a_ctx.Setup.IdleMinutes));
-		var sw = AwakeClock.Begin();
+		var txt = "";
+		var wait = new StepKit.Patience(() => txt, idle);
 		List<System.Windows.Automation.AutomationElement> Buttons()
 		{
 			var w = a_w();
@@ -968,14 +969,14 @@ public sealed class SynthesisStep : IStep
 			a_ctx.Cancel.ThrowIfCancellationRequested();
 			StillOpen("before its Run button showed");
 			// the whole window is searched; only the message is cut short
-			var txt = Uia.TextOf(a_w(), int.MaxValue);
+			txt = Uia.TextOf(a_w(), int.MaxValue);
 			if (txt.Contains("Detected Mod Organizer 2", StringComparison.Ordinal)) {
 				throw new StepFailedException(Asks);
 			}
 			if (StillBlocked(ref blockedSince, Regex.IsMatch(txt, "Build required|Blocking Error"), DateTime.UtcNow)) {
 				throw new StepFailedException("Synthesis still wants a build inside Mod Organizer: " + Short(txt));
 			}
-			if (sw.Elapsed > idle) {
+			if (wait.Over()) {
 				throw new StepFailedException($"Synthesis showed no usable Run button within {idle.TotalMinutes:0} minutes. Its window shows: {Short(txt)}");
 			}
 			a_ctx.Pause(TimeSpan.FromSeconds(2));

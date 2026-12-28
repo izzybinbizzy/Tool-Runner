@@ -647,16 +647,45 @@ public static class StepKit
 			.Select(m => new Issue(a_step, false, $"\"{m}\" is not in this profile's mod list (skipped)"));
 	}
 
+	// How long something in a tool's window is waited for. One that says nothing at all is not laid out yet, or its tool gets nothing of a
+	// busy PC: that takes minutes, and it is no window without its button. The usual time is for one that speaks, and a moment from when it
+	// first does
+	public sealed class Patience(Func<string> a_says, TimeSpan a_usual)
+	{
+		static readonly TimeSpan s_silent = TimeSpan.FromMinutes(10), s_moment = TimeSpan.FromSeconds(10);
+		readonly AwakeClock _since = AwakeClock.Begin();
+		AwakeClock? _speaks;
+
+		public bool Over()
+		{
+			if (_since.Elapsed <= a_usual) {
+				return false;
+			}
+			if (_speaks == null && a_says() == "") {
+				return _since.Elapsed > s_silent;
+			}
+			_speaks ??= AwakeClock.Begin();
+			return _speaks.Elapsed > s_moment;
+		}
+	}
+
+	// what a window says, for the wait above: one that is gone has said all it will
+	public static Func<string> Says(AutomationElement a_window)
+	{
+		var h = Uia.HandleOf(a_window);
+		return () => h != 0 && !Native.IsWindow(h) ? "gone" : Uia.TextOf(a_window);
+	}
+
 	// A button that belongs to a window that is there. On a busy PC the tool answers no question for a while, and that reads as "no such
 	// button": it is looked for as long as a tool may take to lay its window out, never once
 	public static AutomationElement? WaitButton(RunContext a_ctx, AutomationElement a_window, params string[] a_names)
 	{
-		for (var sw = AwakeClock.Begin();; a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
+		for (var wait = new Patience(Says(a_window), TimeSpan.FromSeconds(30));; a_ctx.Pause(TimeSpan.FromMilliseconds(500))) {
 			Uia.Up(a_window);
 			if (Uia.Button(a_window, a_names) is { } b) {
 				return b;
 			}
-			if (sw.Elapsed > TimeSpan.FromSeconds(30)) {
+			if (wait.Over()) {
 				return null;
 			}
 		}
