@@ -347,15 +347,17 @@ public static partial class Program
 	static string PlaceWithNoBlank() => Path.Combine(OnWine() ? Path.Combine(Path.GetPathRoot(AppContext.BaseDirectory)!, "tmp") : Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
 		"ToolRunnerTests-" + Guid.NewGuid().ToString("N")[..8]);
 
-	// what a run that was stopped, and could take nothing away, left a day ago and longer: these tests' own names, and nothing else, where they work
-	// and where earlier versions of them did
+	// what a run that was stopped, and could take nothing away, left a day ago and longer: these tests' own names, and nothing else, and
+	// only where they work
 	static void ClearEarlier()
 	{
 		var own = new System.Text.RegularExpressions.Regex("^(Tool Runner tests?( tool| json| windowless)?|Tool Runner released) [0-9a-f]{32}$|^ToolRunnerTests-[0-9a-f]{8}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 		var scratch = Path.Combine(Path.GetTempPath(), "Tool Runner tests");
 		var places = new List<string> { Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))!, Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), scratch };
-		places.AddRange(DriveInfo.GetDrives().Where(d => d is { DriveType: DriveType.Fixed, IsReady: true }).Select(d => d.RootDirectory.FullName));
-		foreach (var place in places.Where(Directory.Exists)) {
+		if (AnotherDrive() is { } other) {
+			places.Add(other);
+		}
+		foreach (var place in places.Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists)) {
 			try {
 				foreach (var old in new DirectoryInfo(place).EnumerateDirectories().Where(d => (place == scratch || own.IsMatch(d.Name)) && d.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-1)).ToList()) {
 					try {
