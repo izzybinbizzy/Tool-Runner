@@ -837,7 +837,7 @@ public static partial class Procs
 	public static DateTime? Stamp(long a_time) => a_time > 0 && a_time <= DateTime.MaxValue.ToFileTimeUtc() ? DateTime.FromFileTimeUtc(a_time) : null;
 
 	// a process held open with its start time read through the hold (null: gone, ended, or closed to this user)
-	static (DateTime Started, IDisposable Hold)? Hold(int a_pid)
+	static (DateTime Started, Microsoft.Win32.SafeHandles.SafeProcessHandle Hold)? Hold(int a_pid)
 	{
 		var h = new Microsoft.Win32.SafeHandles.SafeProcessHandle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, false, (uint)a_pid), true);
 		if (!h.IsInvalid && WaitForSingleObject(h.DangerousGetHandle(), 0) != 0 && BeganOf(h.DangerousGetHandle()) is { } at) {
@@ -907,10 +907,29 @@ public static partial class Procs
 		return cpu > WorkCpu || bytes >= WorkBytes;
 	}
 
-	// A process and all it started. .NET ends it first and then goes through every process of the PC for its children by when each
+	// how long what was ended is waited for
+	const int GoesWithin = 30000;
+
+	// A process and all it started, gone when this returns. .NET waits for none of them, and one that was ended is there until it has had
+	// the processor for it, its files held: on a full PC a child was still there 8.5 seconds later (measured)
+	public static void KillWhole(Process a_p)
+	{
+		var all = Tree(a_p.Id).Select(Hold).OfType<(DateTime Started, Microsoft.Win32.SafeHandles.SafeProcessHandle Hold)>().Select(h => h.Hold).ToList();
+		try {
+			EndWhole(a_p);
+			var sw = Stopwatch.StartNew();
+			foreach (var h in all) {
+				_ = WaitForSingleObject(h.DangerousGetHandle(), (uint)Math.Max(0, GoesWithin - sw.ElapsedMilliseconds));
+			}
+		} finally {
+			all.ForEach(h => h.Dispose());
+		}
+	}
+
+	// .NET ends the process first and then goes through every process of the PC for its children by when each
 	// began; one that is just going can answer with a time that is none, and .NET throws on it half way ("Not a valid Win32
 	// FileTime"), with children left running. Gone through again then
-	public static void KillWhole(Process a_p)
+	static void EndWhole(Process a_p)
 	{
 		for (var tries = 1;; ++tries) {
 			try {
@@ -930,7 +949,6 @@ public static partial class Procs
 	{
 		try {
 			KillWhole(a_p);
-			a_p.WaitForExit(10000);
 		} catch (InvalidOperationException) {
 		} catch (Win32Exception) {
 		} catch (AggregateException) {
@@ -951,7 +969,6 @@ public static partial class Procs
 		try {
 			using var p = Process.GetProcessById(a_root);
 			KillWhole(p);
-			p.WaitForExit(10000);
 		} catch (ArgumentException) {
 		} catch (InvalidOperationException) {
 		} catch (Win32Exception) {
