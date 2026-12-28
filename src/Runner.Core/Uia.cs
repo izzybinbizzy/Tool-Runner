@@ -137,7 +137,7 @@ public static class Uia
 	public static nint WindowOf(AutomationElement a_e) => Ask(() => (nint)a_e.Current.NativeWindowHandle);
 
 	// 0: it has no window of its own, or is gone
-	static nint HandleOf(AutomationElement a_e)
+	internal static nint HandleOf(AutomationElement a_e)
 	{
 		try {
 			return Ask(() => (nint)a_e.Current.NativeWindowHandle);

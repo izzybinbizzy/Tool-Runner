@@ -1351,6 +1351,43 @@ public static partial class Program
 		return 0;
 	}
 
+	// a window that says nothing yet is waited for, for minutes; one that speaks and has no such button for the usual time alone
+	static void T_AWindowThatSaysNothingYetIsWaitedFor()
+	{
+		var awake = 1_000_000_000UL;
+		AwakeClock.AwakeProbe = () => awake;
+		void Later(double a_seconds) => awake += (ulong)TimeSpan.FromSeconds(a_seconds).Ticks;
+		try {
+			var (says, asked) = ("Options | Cancel", 0);
+			StepKit.Patience Waits() => new(() => {
+				++asked;
+				return says;
+			}, TimeSpan.FromMinutes(1));
+			var speaks = Waits();
+			Check(!speaks.Over() && asked == 0, "within its time nothing is asked");
+			Later(61);
+			Check(!speaks.Over(), "one that speaks: a moment more");
+			Later(11);
+			Check(speaks.Over(), "and no longer");
+			says = "";
+			var silent = Waits();
+			Later(9 * 60);
+			Check(!silent.Over(), "one that says nothing is waited for");
+			says = "Generate";
+			Check(!silent.Over(), "it speaks: its button may come now");
+			says = "";
+			Later(5);
+			Check(!silent.Over(), "(no answer for once is not the first silence again)");
+			Later(6);
+			Check(silent.Over(), "a moment from its first word on");
+			var never = Waits();
+			Later(10 * 60 + 1);
+			Check(never.Over(), "and one that never speaks not for good");
+		} finally {
+			AwakeClock.AwakeProbe = null;
+		}
+	}
+
 	// started, seen to work and seen to end - its window as it is, and minimized by the player
 	static void T_ALauncherIsStartedAndItsEndSeen()
 	{
