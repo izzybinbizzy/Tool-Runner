@@ -1151,10 +1151,10 @@ public partial class MainWindow : Window
 	}
 
 	// the off-screen pictures only: the made-up run ended (its summary), and the window as a first start shows it
-	public void DemoEnded(bool a_failed)
+	public void DemoEnded(bool a_failed, string? a_from = null)
 	{
 		StopLooking();
-		_vm.DemoEnded(a_failed);
+		_vm.DemoEnded(a_failed, a_from);
 	}
 
 	public void DemoFirstStart()
@@ -1443,12 +1443,13 @@ public partial class MainWindow : Window
 		new("xlodgen", "xLODGen", null), new("texgen", "TexGen", new ToolSettings.Learned { At = new DateTime(2026, 10, 27, 20, 14, 0, DateTimeKind.Local), Files = [new()] }),
 		new("dyndolod", "DynDOLOD", null, false, ["xLODGen"]), new("pandora", "Pandora", null)], a_beforeFirstRun, out _);
 
-	// the page's pictures: that box later on, so many of three tools set up
+	// the page's pictures: that box later on, so many of its tools set up
+	internal static readonly string[] DemoTools = ["landscapefixer", "pgpatcher", "xlodgen", "texgen", "dyndolod"];
+
 	public Window DemoToolsKept(int a_kept)
 	{
 		var at = new DateTime(2026, 10, 27, 20, 14, 0, DateTimeKind.Local);
-		string[] three = ["xlodgen", "texgen", "dyndolod"];
-		return ToolsDialog.Make(this, _vm, _vm.Setup ?? Setup.FromJson([], "My Profile.json"), [.. three
+		return ToolsDialog.Make(this, _vm, _vm.Setup ?? Setup.FromJson([], "My Profile.json"), [.. DemoTools
 			.Select((key, i) => new ToolSettings.ToSet(key, StepCatalog.Name(key), i < a_kept ? new ToolSettings.Learned { At = at.AddMinutes(i * 3), Files = [new()] } : null))], false, out _);
 	}
 
