@@ -672,6 +672,16 @@ public static partial class InGame
 	// how often the same box is answered before it is taken for one that does not close
 	const int GameBoxTries = 5;
 
+	// the folders laid over the game's Data. A mod list that does not read right now (Mod Organizer writes it) never keeps a box unanswered
+	static List<string> LaidOver(RunContext a_ctx)
+	{
+		try {
+			return [.. a_ctx.Profile.States().Where(s => s.Value == '+').Select(s => a_ctx.Mo2.ModDir(s.Key)), a_ctx.Mo2.OverwriteDir];
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return [a_ctx.Mo2.OverwriteDir];
+		}
+	}
+
 	// One look at the game's own message box. One the run knows is answered by its text and labels (DecideBox). One it
 	// does not know is closed all the same, by the button that takes nothing on (DevBench.CloseIndex) - whatever the box
 	// is, it is found and closed at once - and named in the log and the run's notes; a setup may say such a box is the
@@ -708,8 +718,7 @@ public static partial class InGame
 			if (answer == null) {
 				// a game in another language; read again until the game settings answer, a load may not serve them yet
 				if (a_ctx.GameWords is not { HasAskYes: > 0 }) {
-					a_ctx.GameWords = GameWords.Read(a_ctx.Mo2.GameDir, s => GameSetting(a_ctx, s),
-						a_ctx.Profile.States().Where(s => s.Value == '+').Select(s => a_ctx.Mo2.ModDir(s.Key)).Append(a_ctx.Mo2.OverwriteDir));
+					a_ctx.GameWords = GameWords.Read(a_ctx.Mo2.GameDir, s => GameSetting(a_ctx, s), LaidOver(a_ctx));
 				}
 				(answer, idx) = DevBench.DecideBox(box.Body, box.Labels, box.Count, a_ctx.GameWords);
 			}
