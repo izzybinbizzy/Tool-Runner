@@ -48,9 +48,8 @@ public static class NewSetupDialog
 		var pattern = new TextBox { Text = "{output} - {profile}" }.Live(Control.FontFamilyProperty, "PlainFont");
 		var note = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
 
-		// a text the code puts here, of the mod manager picked
-		string Word(string a_english) => WindowWords.Word(a_english, WindowWords.OfVortex(w));
-		string F(FormattableString a_text) => WindowWords.F(a_text, WindowWords.OfVortex(w));
+		// the mod manager picked is Vortex: a text the code puts here is said of that one
+		bool OfVortex() => WindowWords.OfVortex(w);
 
 		// the program's path as typed or pasted (the quotes of Explorer's "Copy as path" taken off)
 		string Typed() => SettingsPanel.TypedPath(exe.Text);
@@ -291,7 +290,7 @@ public static class NewSetupDialog
 		findTools.Click += async (_, _) => {
 			findTools.IsEnabled = false;
 			toolRows.Children.Clear();
-			note.Text = Word("Looking through the mods and the folders beside Mod Organizer ...");
+			note.Text = WindowWords.Word("Looking through the mods and the folders beside Mod Organizer ...", OfVortex());
 			note.Foreground = Brushes2.Get("Muted");
 			try {
 				var (exeText, inst) = (Typed(), InstanceDir());
@@ -318,7 +317,7 @@ public static class NewSetupDialog
 						line.Children.Add(page);
 					}
 					line.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes2.Get(r.State == ToolFinder.Found.Missing ? "Muted" : "Text"), Text = r.State switch {
-						ToolFinder.Found.Listed => F($"{r.Tool.Name}: in Mod Organizer's list"),
+						ToolFinder.Found.Listed => WindowWords.F($"{r.Tool.Name}: in Mod Organizer's list", OfVortex()),
 						ToolFinder.Found.NotListed => WindowWords.F($"{r.Tool.Name}: found, not in the list yet - {r.Binary}"),
 						_ => WindowWords.F($"{r.Tool.Name}: not found - {WindowWords.Word(r.Tool.Where)}"),
 					} });
@@ -327,10 +326,10 @@ public static class NewSetupDialog
 				// (built after the window loaded: into its language like the rest of it)
 				WindowWords.Tree(toolRows);
 				var missing = rows.Count(r => r.State == ToolFinder.Found.Missing);
-				note.Text = missing == 0 ? WindowWords.Word("Every tool was found.") : F($"{missing} tool(s) not found. A run only needs the ones in use: a step is made for each tool the list holds. One that is in another folder of this PC: add it in Mod Organizer (the gears button > Executables), then press Find the tools again.");
+				note.Text = missing == 0 ? WindowWords.Word("Every tool was found.") : WindowWords.F($"{missing} tool(s) not found. A run only needs the ones in use: a step is made for each tool the list holds. One that is in another folder of this PC: add it in Mod Organizer (the gears button > Executables), then press Find the tools again.", OfVortex());
 				var found = rows.Count(r => r.State == ToolFinder.Found.NotListed);
 				if (found > 0) {
-					var add = new Button { Content = F($"Add the {found} found tool(s) to Mod Organizer's list"), Style = (Style)a_owner.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
+					var add = new Button { Content = WindowWords.F($"Add the {found} found tool(s) to Mod Organizer's list", OfVortex()), Style = (Style)a_owner.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
 					add.Click += async (_, _) => {
 						if (making) {
 							return;
@@ -343,7 +342,7 @@ public static class NewSetupDialog
 							var added = await Task.Run(() => ToolFinder.AddFound(Mo2Instance.Load(exeText, inst), rows));
 							// the list is read again only while the box still shows the Mod Organizer the tools went into
 							if (w.IsVisible && Typed() == exeText && InstanceDir() == inst) {
-								_ = Fill(F($"Added to Mod Organizer's list: {string.Join(", ", added)}."));
+								_ = Fill(WindowWords.F($"Added to Mod Organizer's list: {string.Join(", ", added)}.", OfVortex()));
 							}
 						} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or Mo2BusyException) {
 							add.IsEnabled = true;
@@ -373,7 +372,7 @@ public static class NewSetupDialog
 				return;
 			}
 			if (Typed() == "" || profile.SelectedItem is not string p || name.Text.Trim() == "") {
-				note.Text = Word("Pick Mod Organizer, a profile and a name.");
+				note.Text = WindowWords.Word("Pick Mod Organizer, a profile and a name.", OfVortex());
 				note.Foreground = Brushes2.Get("Bad");
 				return;
 			}
@@ -428,11 +427,12 @@ public static class NewSetupDialog
 					// The data's write lock, which every save of a setup holds (here and in another copy of the program): a setup of
 					// this name made meanwhile is seen, and never replaced without the question above. A setup that is replaced is
 					// written with the run lock held too: a run begun since the checks above never has its setup changed under it
-					using var writes = DataFolder.HoldWrites();
-					using var hold = replacing ? Runner.HoldIfFree() : null;
+					// (the run lock first: it may wait for a run's last chores, and no save waits with it)
+					using var hold = replacing ? Runner.HoldSoon(AppPaths.Data) : null;
 					if (replacing && hold == null) {
 						return WindowWords.Word("a run has started - the setup was not replaced; do it again once the run has ended");
 					}
+					using var writes = DataFolder.HoldWrites();
 					if (!replacing && File.Exists(file)) {
 						return WindowWords.Word("a setup of that name was made meanwhile - nothing was replaced; make it again to be asked first");
 					}

@@ -99,7 +99,7 @@
   "Added. It shows the next time Mod Organizer starts.": "Aggiunto. Compare al prossimo avvio di Mod Organizer.",
   "Added. Restart Vortex on Skyrim Special Edition, then pick its program here again.": "Aggiunta. Riavvia Vortex su Skyrim Special Edition, poi scegli di nuovo qui il suo programma.",
   "Advanced": "Avanzate",
-  "After this no run can be undone. To get the old outputs back, undo the runs first (History).": "Dopo di questo nessuna esecuzione può essere annullata. Per riavere i vecchi output, annulla prima le esecuzioni (Cronologia).",
+  "After this no run can be undone. To get the old outputs back, undo the runs first (History).": "Dopo questo nessuna esecuzione può essere annullata. Per riavere i vecchi output, annulla prima le esecuzioni (Cronologia).",
   "Alerts": "Avvisi",
   "All but the newest {0} of this setup's run backups are deleted for good (they are copies of outputs and settings from runs that finished long ago). A backup an unfinished run still needs is kept.": "Tutti i backup delle esecuzioni di questa configurazione, tranne i {0} più recenti, vengono eliminati per sempre (sono copie di output e impostazioni di esecuzioni terminate da tempo). Un backup che serve ancora a un'esecuzione non terminata viene conservato.",
   "All files": "Tutti i file",

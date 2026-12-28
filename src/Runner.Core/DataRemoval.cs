@@ -217,7 +217,7 @@ public static class DataRemoval
 		}
 		// the run lock through the whole removal, and the check made again under it: a run started from the command line while the
 		// list was on screen is never left without its record and backups
-		using var hold = a_plan.DataDir == "" ? null : Runner.HoldIfFree() ?? throw new InvalidOperationException(Reasons.RemoveStarted);
+		using var hold = a_plan.DataDir == "" ? null : Runner.HoldSoon(a_plan.DataDir) ?? throw new InvalidOperationException(Reasons.RemoveStarted);
 		if (a_plan.DataDir != "" && Busy(a_plan.DataDir, out _) is { } now) {
 			throw new InvalidOperationException(now);
 		}

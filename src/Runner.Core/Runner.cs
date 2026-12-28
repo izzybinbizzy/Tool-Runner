@@ -195,10 +195,10 @@ public static class Runner
 		}
 	}
 
-	// a_keep false = the dry run: a change the PG Lite rule makes is planned with, never written
 	// a start's refusal of a setup that does not read (its file not there, held, or not a setup)
 	public static string SetupUnread(Exception a_e) => "the setup does not read: " + a_e.Message;
 
+	// a_keep false = the dry run: a change the PG Lite rule makes is planned with, never written
 	public static StartCheck CheckStart(RunRequest a_req, bool a_keep = true)
 	{
 		var c = new StartCheck();

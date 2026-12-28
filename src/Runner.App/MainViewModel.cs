@@ -2428,7 +2428,7 @@ public sealed partial class MainViewModel : Observable
 	internal static readonly DateTime DemoStart = new(2026, 10, 27, 21, 2, 10);
 	internal static TimeSpan DemoTook(string a_step) => a_step == "shaders" ? TimeSpan.FromSeconds(8) : TimeSpan.FromMinutes(a_step == "xlodgen" ? 17.2 : DemoMinutes.GetValueOrDefault(a_step, 5));
 	internal static readonly string[] DemoTools = ["landscapefixer", "pgpatcher", "xlodgen", "texgen", "dyndolod"];
-	internal const string DemoCurrent ="    the Community Shaders cache is current (nothing it depends on changed) - not rebuilt";
+	internal const string DemoCurrent = "    the Community Shaders cache is current (nothing it depends on changed) - not rebuilt";
 
 	// a made-up run for the off-screen pictures (--snapshot, --page): a guided in-game step, or a run in progress that a_frame
 	// moves on a minute at a time (xLODGen working; from frame 6 it is done and ACMOS works)
@@ -2483,7 +2483,7 @@ public sealed partial class MainViewModel : Observable
 				if (s.Key == "shaders") {
 					Line(spent, DemoCurrent);
 				} else if (s.Key == "xlodgen") {
-					Line(spent + 0.2,"    running xLODGenx64 through Mod Organizer");
+					Line(spent + 0.2, "    running xLODGenx64 through Mod Organizer");
 					Line(spent + 0.8, "    the worldspace list: 17 worldspace(s) offered");
 					Line(spent + 0.9, "    worldspaces: 17 of 17 ticked");
 				}

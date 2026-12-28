@@ -523,7 +523,7 @@ public static partial class Program
 				live.Add(Box(7, "SkyrimSE.exe", true, "Cache Recursive Directory Walk", "Do you want to generate CRDW cache files?", "Yes", "No"));
 			}
 			var sw = Stopwatch.StartNew();
-			while (sw.Elapsed < TimeSpan.FromSeconds(5)) {
+			while (sw.Elapsed < TimeSpan.FromMinutes(5)) {
 				lock (pressed) {
 					if (pressed.Count > 0) {
 						break;

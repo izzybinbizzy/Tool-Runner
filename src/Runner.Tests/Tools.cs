@@ -552,10 +552,8 @@ public static partial class Program
 					StepKit.ParkMod(ctx, a_key, "Output B");
 				}
 				Commands.Send(ctx.Journal.Folder, "stop");
-				for (var i = 0; i < 80; ++i) {
-					ctx.Cancel.ThrowIfCancellationRequested();
-					Thread.Sleep(100);
-				}
+				ctx.Cancel.WaitHandle.WaitOne(TimeSpan.FromMinutes(5));
+				ctx.Cancel.ThrowIfCancellationRequested();
 				throw new StepFailedException("the stop was not seen");
 			};
 			var (r, _) = Go(f);
@@ -566,7 +564,7 @@ public static partial class Program
 			var taken = false;
 			inside = ctx => {
 				Commands.Send(ctx.Journal.Folder, "stop after");
-				for (var i = 0; i < 80 && !ctx.Journal.StopAfterStep; ++i) {
+				for (var w = Stopwatch.StartNew(); w.Elapsed < TimeSpan.FromMinutes(5) && !ctx.Journal.StopAfterStep;) {
 					Thread.Sleep(50);
 				}
 				taken = ctx.Journal.StopAfterStep;

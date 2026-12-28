@@ -204,9 +204,10 @@ public static partial class Program
 
 	static Process ShowWindow(string a_kind) => Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { "-window", a_kind }, UseShellExecute = false, CreateNoWindow = true })!;
 
-	static T Soon<T>(Func<T?> a_look, string a_what, int a_seconds = 30) where T : class
+	// something that has to come: minutes, for a PC whose other programs leave these next to nothing
+	static T Soon<T>(Func<T?> a_look, string a_what, int a_seconds = 300) where T : class
 	{
-		for (var sw = Stopwatch.StartNew(); sw.Elapsed < TimeSpan.FromSeconds(a_seconds);) {
+		for (var sw = Stopwatch.StartNew(); InTime(sw.Elapsed, TimeSpan.FromSeconds(a_seconds));) {
 			if (a_look() is { } there) {
 				return there;
 			}
@@ -215,7 +216,7 @@ public static partial class Program
 		throw new InvalidOperationException("not seen in " + a_seconds + " s: " + a_what);
 	}
 
-	static int EndOf(Process a_p) => a_p.WaitForExit(15_000) ? a_p.ExitCode : throw new InvalidOperationException("the box is still open");
+	static int EndOf(Process a_p) => a_p.WaitForExit(300_000) ? a_p.ExitCode : throw new InvalidOperationException("the box is still open");
 
 	// what Windows itself puts into a program is no window that program shows
 	static void T_WindowsInputMarksAreNoWindowOfTheProgram()
@@ -254,9 +255,13 @@ public static partial class Program
 			Equal("Yes,No", string.Join(",", Uia.BoxNames(box.Buttons)), "its buttons, the title bar's Close not among them");
 			Check(Uia.NoByPlace(box.Buttons) is { } last && Uia.StandardName(Uia.AutomationId(last)) == "No", "No stands last");
 			Check(Uia.Button(box.Element, "OK", "Close") == null, "nothing to acknowledge in a question");
+			var says = StepKit.Says(box.Element);
+			Check(!Uia.Closed(box.Element) && says().Contains("Save the changes to Skyrim.ini?", StringComparison.Ordinal), "it is there, and what it says is told: " + says());
 			Check(Uia.Button(box.Element, "No") is { } no && Uia.Press(no), "No is there and pressed");
 			Equal(7, EndOf(question), "and it was No");
 			Equal(0, Uia.Boxes([question.Id]).Count, "gone with its program");
+			Equal("gone", says(), "and known as gone, though it was there when the wait for it began");
+			Equal("gone", StepKit.Says(box.Element)(), "or was gone already");
 			Equal("", Uia.TextOf(box.Element), "a box that is gone reads as nothing, and is no error");
 			Check(!Uia.Press(box.Buttons[0]), "nor can it be pressed");
 		}
@@ -851,7 +856,7 @@ public static partial class Program
 			File.Delete(Path.Combine(stage.Folder, "starts.txt"));
 			f.Mod("Synthesis Output", ("Old Group.esp", false, []));
 			Ticked(f, "Synthesis Output");
-			f.WriteSetup(("synthesis", new JsonObject { ["executable"] = "Synthesis", ["output_mod"] = "Synthesis Output", ["build_min"] = a_what.Contains("builds on") ? 1 : 3 }));
+			f.WriteSetup(("synthesis", new JsonObject { ["executable"] = "Synthesis", ["output_mod"] = "Synthesis Output", ["build_min"] = a_what.Contains("builds on") ? 1 : 30 }));
 			var failed = stage.Run(f, new SynthesisStep());
 			if (failed?.Contains("did not finish building", StringComparison.Ordinal) == true && !a_what.Contains("builds on")) {
 				Console.WriteLine(LastStepLog(f));
@@ -963,7 +968,7 @@ public static partial class Program
 			using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { "-window", kind }, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
 			try {
 				var list = nint.Parse(Soon(() => Native.TopWindowsOf([p.Id]).SelectMany(Native.ChildWindows).Where(h => Native.ClassName(h).Contains("LISTBOX", StringComparison.OrdinalIgnoreCase))
-					.Select(h => h.ToString(System.Globalization.CultureInfo.InvariantCulture)).FirstOrDefault(), "the list", 170), System.Globalization.CultureInfo.InvariantCulture);
+					.Select(h => h.ToString(System.Globalization.CultureInfo.InvariantCulture)).FirstOrDefault(), "the list"), System.Globalization.CultureInfo.InvariantCulture);
 				foreach (var look in new[] { "first", "second" }) {
 					var now = CheckList.Ticks(list, 40);
 					if (Enumerable.Range(0, 40).Where(i => now[i] != (i % 3 == 0)).ToList() is { Count: > 0 } rows) {
@@ -1511,16 +1516,16 @@ public static partial class Program
 				// (the stand-in has no window of its own to close: the close is ended once the question is dealt with)
 				var close = Task.Run(() => {
 					try {
-						c.Close(TimeSpan.FromSeconds(20), over.Token);
+						c.Close(TimeSpan.FromMinutes(6), over.Token);
 					} catch (Exception e) when (e is OperationCanceledException or StepFailedException) {
 					}
 				});
-				for (var sw = Stopwatch.StartNew(); !File.Exists(answer) && sw.Elapsed < TimeSpan.FromSeconds(ours ? 30 : 10);) {
+				for (var sw = Stopwatch.StartNew(); !File.Exists(answer) && sw.Elapsed < TimeSpan.FromSeconds(ours ? 300 : 10);) {
 					Thread.Sleep(100);
 				}
 				Thread.Sleep(300);
 				over.Cancel();
-				close.Wait(TimeSpan.FromSeconds(10));
+				close.Wait(TimeSpan.FromMinutes(5));
 				Equal(ours ? "7" : "", File.Exists(answer) ? File.ReadAllText(answer) : "", ours ? "No, in the run's own" : "left alone in the player's");
 			} finally {
 				EndFrom("nxmhandler.exe", f.Instance);

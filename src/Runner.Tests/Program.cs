@@ -354,7 +354,7 @@ public static partial class Program
 	// only where they work; nothing at a drive's root is ever erased here
 	static void ClearEarlier()
 	{
-		var own = new System.Text.RegularExpressions.Regex("^(Tool Runner tests?( tool| json| windowless)?|Tool Runner released) [0-9a-f]{32}$|^ToolRunnerTests-[0-9a-f]{8}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+		var own = new System.Text.RegularExpressions.Regex("^(Tool Runner tests?( tool| json| windowless)?|Tool Runner released) [0-9a-f]{32}$|^ToolRunnerTests-[0-9a-f]{8}([0-9a-f]{24})?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 		var scratch = Path.Combine(Path.GetTempPath(), "Tool Runner tests");
 		var places = new List<string> { Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))!, Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), scratch };
 		foreach (var place in places.Where(p => Directory.Exists(p) && !string.Equals(p, Path.GetPathRoot(p), StringComparison.OrdinalIgnoreCase))) {
