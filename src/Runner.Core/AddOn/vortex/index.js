@@ -234,7 +234,7 @@ const REST_WAIT = 1800000;
 async function rests(api, meant) {
   for (const until = Date.now() + REST_WAIT; busyWith(api, 'mods').some((at) => at === 'deployment' || at === 'purging');) {
     if (Date.now() > until) {
-      return 'Vortex still deploys';
+      return 'Vortex still deploys after half an hour - let it finish, then start again';
     }
     await sleep(100);
   }

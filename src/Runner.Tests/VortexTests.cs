@@ -464,7 +464,7 @@ public static partial class Program
 				var answers = System.Text.RegularExpressions.Regex.Matches(js.ReadToEnd(), @"return (['`])((?:not deployed|Vortex )(?:\\.|[^\n\\])*?)\1(?:\s*\+ '([^']*)')?").Select(m => (m.Groups[2].Value + m.Groups[3].Value)
 					.Replace("\\'", "'", StringComparison.Ordinal).Replace("${left.join(', ')}", "a.exe, b.exe", StringComparison.Ordinal).Replace("${profile.name}", "First", StringComparison.Ordinal).Replace("${own}", "Second", StringComparison.Ordinal))
 					.Select(a => a.EndsWith(": ", StringComparison.Ordinal) ? a + "EBUSY" : a).ToList();
-				Check(answers.Count == 7 && answers.Contains("not deployed: Vortex still takes a.exe, b.exe for running") && answers.Contains("not deployed: EBUSY"), "each answer found in it: " + string.Join(" | ", answers));
+				Check(answers.Count == 8 && answers.Contains("not deployed: Vortex still takes a.exe, b.exe for running") && answers.Contains("not deployed: EBUSY"), "each answer found in it: " + string.Join(" | ", answers));
 				foreach (var lang in ToolRunner.App.WindowWords.Shipped()) {
 					ToolRunner.App.WindowWords.Use(ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText(lang)!, out _)!, lang);
 					foreach (var a in answers) {

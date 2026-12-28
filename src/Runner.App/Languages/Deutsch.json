@@ -1256,6 +1256,7 @@
   "Vortex is open, and Tool Runner's extension in it writes its files anew - close Vortex first": "Vortex ist offen, und die Erweiterung von Tool Runner darin schreibt ihre Dateien neu – schließe zuerst Vortex",
   "Vortex manages no Skyrim Special Edition right now - open it and pick the game and a profile": "Vortex verwaltet gerade kein Skyrim Special Edition – öffne es und wähle das Spiel und ein Profil",
   "Vortex refused \"{0}\": {1}": "Vortex hat „{0}“ abgelehnt: {1}",
+  "Vortex still deploys after half an hour - let it finish, then start again": "Vortex stellt nach einer halben Stunde immer noch bereit – lass es fertig werden und starte dann erneut",
   "Vortex still runs Tool Runner's extension as it was before - restart Vortex": "in Vortex läuft noch die frühere Erweiterung von Tool Runner – starte Vortex neu",
   "Vortex was closed while the run waited for it (\"{0}\") - open it on Skyrim Special Edition, then run again from this step": "Vortex wurde geschlossen, während der Lauf darauf wartete („{0}“) – öffne es mit Skyrim Special Edition und führe den Lauf dann ab diesem Schritt erneut aus",
   "Vortex's dashboard has no tool called \"{0}\"": "im Dashboard von Vortex gibt es kein Tool namens „{0}“",

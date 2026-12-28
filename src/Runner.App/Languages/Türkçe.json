@@ -1256,6 +1256,7 @@
   "Vortex is open, and Tool Runner's extension in it writes its files anew - close Vortex first": "Vortex açık ve içindeki Tool Runner uzantısı dosyalarını yeniden yazıyor - önce Vortex'i kapatın",
   "Vortex manages no Skyrim Special Edition right now - open it and pick the game and a profile": "Vortex şu anda bir Skyrim Special Edition yönetmiyor - onu açıp oyunu ve bir profili seçin",
   "Vortex refused \"{0}\": {1}": "Vortex \"{0}\" isteğini reddetti: {1}",
+  "Vortex still deploys after half an hour - let it finish, then start again": "Vortex yarım saat sonra hâlâ dağıtıyor - bitirmesini bekleyin, sonra yeniden başlatın",
   "Vortex still runs Tool Runner's extension as it was before - restart Vortex": "Vortex hâlâ Tool Runner'ın önceki uzantısını çalıştırıyor - Vortex'i yeniden başlatın",
   "Vortex was closed while the run waited for it (\"{0}\") - open it on Skyrim Special Edition, then run again from this step": "Vortex, çalıştırma onu beklerken kapatıldı (\"{0}\") - Skyrim Special Edition ile açın, sonra bu adımdan yeniden çalıştırın",
   "Vortex's dashboard has no tool called \"{0}\"": "Vortex panosunda \"{0}\" adında bir araç yok",
