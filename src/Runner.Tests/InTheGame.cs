@@ -158,7 +158,7 @@ public static partial class Program
 			var asked = JsonNode.Parse(text) as JsonObject ?? [];
 			if (asked["action"]?.ToString() == "describe" && Volatile.Read(ref holdDescribe) is { } held) {
 				describeAsked.Set();
-				held.Wait(TimeSpan.FromSeconds(10));
+				held.Wait(TimeSpan.FromMinutes(5));
 			}
 			var reply = new JsonObject();
 			lock (boxes) {

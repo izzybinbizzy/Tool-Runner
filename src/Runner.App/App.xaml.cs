@@ -290,8 +290,8 @@ public partial class App : Application
 		return box;
 	}
 
-	// the mod page's pictures, drawn off screen for the made-up setup the data folder holds: the steps, a run going (and its
-	// frames, a minute apart, for a GIF), a guided step, past runs with a log, the preview, and the page's features one by one
+	// the mod page's pictures, drawn off screen for the made-up setup the data folder holds: the steps, a run going (and the whole of it,
+	// a frame for each step, for a GIF), a guided step, past runs with a log, the preview, and the page's features one by one
 	static int Page(string a_dir)
 	{
 		Directory.CreateDirectory(a_dir);

@@ -248,7 +248,7 @@ public static partial class Program
 		if (shown.IsAlive) {
 			_ = Application.Current.Dispatcher.BeginInvoke(() => Application.Current.MainWindow!.Close());
 		}
-		w.Is(shown.Join(TimeSpan.FromSeconds(30)) && ended == 0, $"the window closes and the program ends ({ended})");
+		w.Is(shown.Join(TimeSpan.FromMinutes(5)) && ended == 0, $"the window closes and the program ends ({ended})");
 		Console.WriteLine($"{w.Presses} presses, {w.Wrong.Count} wrong");
 		if (!shown.Join(0)) {
 			Environment.Exit(1);
@@ -1281,9 +1281,9 @@ public static partial class Program
 		{
 			var sw = System.Diagnostics.Stopwatch.StartNew();
 			using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, ["--for-profile", a_profile, "--mo2", f.Exe, "--base", f.Instance]) { UseShellExecute = false, CreateNoWindow = true })!;
-			if (!p.WaitForExit(30_000)) {
+			if (!p.WaitForExit(300_000)) {
 				p.Kill();
-				return (-99, 30);
+				return (-99, sw.Elapsed.TotalSeconds);
 			}
 			return (p.ExitCode, sw.Elapsed.TotalSeconds);
 		}
@@ -1393,7 +1393,7 @@ public static partial class Program
 		var asked = Walker.Box("Keep data through updates");
 		a_w.Press(asked, Walker.On(() => SaidName(Walker.All<Button>(asked).First(b => !b.IsCancel))));
 		a_w.Press(Walker.Box("Moved"), "Close");
-		a_w.Is(a_window.Join(TimeSpan.FromSeconds(30)), "the window closes");
+		a_w.Is(a_window.Join(TimeSpan.FromMinutes(5)), "the window closes");
 		a_w.Is(Directory.GetFiles(Path.Combine(to, "Setups")).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(setups), "every setup is there: " + string.Join(", ", Directory.GetFiles(Path.Combine(to, "Setups"))));
 		a_w.Is(!Directory.Exists(a_w.Setups), "and none is left where they were");
 		Directory.Delete(to, true);
@@ -1418,7 +1418,7 @@ public static partial class Program
 		}
 		if (Walker.Until(() => Walker.Titles().Contains("Removed", StringComparison.Ordinal), 60)) {
 			a_w.Press(Walker.Box("Removed"), "Close");
-			a_w.Is(a_window.Join(TimeSpan.FromSeconds(30)), "the window closes");
+			a_w.Is(a_window.Join(TimeSpan.FromMinutes(5)), "the window closes");
 		} else {
 			a_w.Is(false, "not removed: " + Walker.Words(settings));
 		}

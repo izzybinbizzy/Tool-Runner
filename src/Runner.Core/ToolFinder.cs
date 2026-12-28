@@ -100,8 +100,17 @@ public static class ToolFinder
 		})];
 	}
 
-	// the tools that are on this PC and not in Mod Organizer's list, by their names: a setup made now gets no step for them
-	public static List<string> Unlisted(Mo2Instance a_mo2, IEnumerable<string>? a_places = null) => [.. Find(a_mo2, a_places).Where(r => r.State == Found.NotListed).Select(r => r.Tool.Name)];
+	// two tools for one job: a setup needs one of them
+	static readonly (string One, string Other)[] s_either = [("dyndolod", "anvillod"), ("pandora", "nemesis")];
+
+	// the tools that are on this PC and not in Mod Organizer's list, by their names: a setup made now gets no step for them. One whose job a
+	// listed tool does is not missed
+	public static List<string> Unlisted(Mo2Instance a_mo2, IEnumerable<string>? a_places = null)
+	{
+		var rows = Find(a_mo2, a_places);
+		var listed = rows.Where(r => r.State == Found.Listed).Select(r => r.Tool.Step).ToHashSet(StringComparer.Ordinal);
+		return [.. rows.Where(r => r.State == Found.NotListed && !s_either.Any(e => e.One == r.Tool.Step && listed.Contains(e.Other) || e.Other == r.Tool.Step && listed.Contains(e.One))).Select(r => r.Tool.Name)];
+	}
 
 	// A Qt ini value: backslashes and quotes escaped, quoted where Qt would read it as a list, and every character outside plain
 	// ASCII written as \x and its number in hex - which every Mod Organizer reads back the same (written as it is, a path with

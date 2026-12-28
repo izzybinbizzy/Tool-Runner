@@ -670,11 +670,7 @@ public static class StepKit
 	}
 
 	// what a window says, for the wait above: one that is gone has said all it will
-	public static Func<string> Says(AutomationElement a_window)
-	{
-		var h = Uia.HandleOf(a_window);
-		return () => h != 0 && !Native.IsWindow(h) ? "gone" : Uia.TextOf(a_window);
-	}
+	public static Func<string> Says(AutomationElement a_window) => () => Uia.Closed(a_window) ? "gone" : Uia.TextOf(a_window);
 
 	// A button that belongs to a window that is there. On a busy PC the tool answers no question for a while, and that reads as "no such
 	// button": it is looked for as long as a tool may take to lay its window out, never once

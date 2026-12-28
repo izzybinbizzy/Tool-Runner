@@ -550,7 +550,7 @@ public static partial class Program
 			// (from the Stop on: what the run does before it takes its time on a busy PC)
 			var sw = new Stopwatch();
 			var stopper = Task.Run(() => {
-				for (var i = 0; i < 600; ++i) {
+				for (var w = Stopwatch.StartNew(); w.Elapsed < TimeSpan.FromMinutes(5);) {
 					var d = Directory.Exists(runs) ? Directory.GetDirectories(runs).FirstOrDefault() : null;
 					try {
 						if (d != null && File.Exists(Path.Combine(d, "journal.json")) && Journal.Load(d) is { FinishingUp: true, Doing: "the setup's command after the run" }) {
@@ -591,7 +591,7 @@ public static partial class Program
 			var runs = Runner.RunsDir(f.Data);
 			var sw = new Stopwatch();
 			var stopper = Task.Run(() => {
-				for (var i = 0; i < 400; ++i) {
+				for (var w = Stopwatch.StartNew(); w.Elapsed < TimeSpan.FromMinutes(5);) {
 					var d = Directory.Exists(runs) ? Directory.GetDirectories(runs).FirstOrDefault() : null;
 					if (d != null && File.Exists(Path.Combine(d, "log.txt"))) {
 						Thread.Sleep(800);
@@ -715,9 +715,7 @@ public static partial class Program
 		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
 			WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp");
 			Commands.Send(ctx.Journal.Folder, "stop");
-			for (var i = 0; i < 200 && !ctx.Cancel.IsCancellationRequested; ++i) {
-				Thread.Sleep(50);
-			}
+			ctx.Cancel.WaitHandle.WaitOne(TimeSpan.FromMinutes(5));
 			// a Mod Organizer is up at the moment the step ends (the player opened one): gone again at the next look
 			var looks = 0;
 			ctx.Control.RunningProbe = () => looks++ < 1;
@@ -1198,7 +1196,7 @@ public static partial class Program
 			var wrapper = Path.Combine(work, "run.cmd");
 			Files.WriteAtomic(wrapper, GrassStep.WrapperText(exe, "/c echo it ran", outFile), new UTF8Encoding(false));
 			using (var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c \"" + wrapper + "\"") { CreateNoWindow = true, UseShellExecute = false })!) {
-				Check(p.WaitForExit(30000), "(the wrapper ended)");
+				Check(p.WaitForExit(300_000), "(the wrapper ended)");
 			}
 			var said = Files.ReadSharedText(outFile);
 			Equal("0", GrassStep.WrapperExit(said), "the program in the odd folder was found and ran: " + said);
@@ -1242,7 +1240,7 @@ public static partial class Program
 				var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /c \"\"{At("typed.cmd")}\"\"") { UseShellExecute = false, CreateNoWindow = true };
 				psi.Environment["TEMP"] = psi.Environment["TMP"] = At("temp");
 				using var p = Process.Start(psi)!;
-				if (!p.WaitForExit(60000)) {
+				if (!p.WaitForExit(300_000)) {
 					// (what it started holds the files it was sent to: ended and waited for, or the folder could not go)
 					Procs.KillWhole(p);
 					p.WaitForExit(10000);

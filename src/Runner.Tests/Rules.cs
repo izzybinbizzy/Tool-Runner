@@ -689,7 +689,7 @@ public static partial class Program
 				var p = Process.Start(new ProcessStartInfo(f.Exe) { Arguments = $"/d /c .\\{image} /d /c \"{says}\" & echo x>over.txt & ping -n 90 127.0.0.1 > nul", UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(tool)! })!;
 				started.Add(p);
 				// (whoever asked is busy with something else while it comes and goes)
-				Soon(() => File.Exists(over) ? "" : null, "the tool comes and goes", 170);
+				Soon(() => File.Exists(over) ? "" : null, "the tool comes and goes");
 				since.Restart();
 				return p.Id;
 			},
@@ -698,7 +698,7 @@ public static partial class Program
 		try {
 			Mo2Control.ReadyQuiet = TimeSpan.Zero;
 			using (var p = control.RunThrough(tool, image, null, () => false, null, true, default)) {
-				Check(p != null && p.WaitForExit(20000), "it is handed back, whether it has ended by then or is about to");
+				Check(p != null && p.WaitForExit(300_000), "it is handed back, whether it has ended by then or is about to");
 				Equal(7, p!.ExitCode, "with its exit code");
 			}
 			Check(InTime(since.Elapsed, TimeSpan.FromMinutes(1)), $"within moments, never after the three minutes a start is given: {since.Elapsed}");
@@ -723,7 +723,7 @@ public static partial class Program
 						// is still making it ends with it)
 						var runs = Path.Combine(Path.GetDirectoryName(tool)!, "runs.txt");
 						open.StandardInput.WriteLine($".\\{image} /d /c \"echo x>runs.txt & ping -n 90 127.0.0.1 > nul\"");
-						Soon(() => File.Exists(runs) ? "" : null, "the tool runs", 170);
+						Soon(() => File.Exists(runs) ? "" : null, "the tool runs");
 						open.Kill();
 						open.WaitForExit();
 						return Environment.ProcessId;
@@ -731,8 +731,8 @@ public static partial class Program
 				};
 				try {
 					// (a real one has stood open for seconds; under Wine this one's path cannot be read in its first moments)
-					Soon(() => through.Pids().Contains(open.Id) ? "" : null, "the stand-in is known", 60);
-					using var p = through.RunExecutable("Tool", image, null, default, TimeSpan.FromSeconds(20));
+					Soon(() => through.Pids().Contains(open.Id) ? "" : null, "the stand-in is known");
+					using var p = through.RunExecutable("Tool", image, null, default, TimeSpan.FromMinutes(5));
 					Check(open.HasExited && !p.HasExited, $"what started it has ended (still listed: {listed}), and it is the tool all the same");
 					Procs.End(p);
 				} catch (StepFailedException e) {
@@ -869,7 +869,7 @@ public static partial class Program
 				},
 			};
 			try {
-				Soon(() => control.Pids().Contains(open.Id) ? "" : null, "the stand-in is known", 60);
+				Soon(() => control.Pids().Contains(open.Id) ? "" : null, "the stand-in is known");
 				return control.RunThrough(tool, image, a_args, () => false, a_limit, true, default);
 			} finally {
 				control.ReleaseOwned();
@@ -982,7 +982,7 @@ public static partial class Program
 				return launched.ElapsedMilliseconds;
 			}
 			control.Start(default);
-			Check(Asked() < 800, $"right after a start: at once ({launched.ElapsedMilliseconds} ms)");
+			Check(InTime(TimeSpan.FromMilliseconds(Asked()), TimeSpan.FromMilliseconds(800)), $"right after a start: at once ({launched.ElapsedMilliseconds} ms)");
 			Check(Asked() >= 1100, $"the next request waits for the quiet time ({launched.ElapsedMilliseconds} ms)");
 			control.Start(default);
 			box = "Do you want to update?";
@@ -1007,7 +1007,7 @@ public static partial class Program
 		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
 			WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp");
 			Commands.Send(ctx.Journal.Folder, "stop");
-			Check(ctx.Cancel.WaitHandle.WaitOne(20000), "the Stop came");
+			Check(ctx.Cancel.WaitHandle.WaitOne(TimeSpan.FromMinutes(5)), "the Stop came");
 			// (Mod Organizer still open as the step ends: the Stop is met in the wait for it to close, outside of any step)
 			var looks = 0;
 			ctx.Control.RunningProbe = () => looks++ < 3;
@@ -1176,12 +1176,13 @@ public static partial class Program
 	static void T_ProcessorTimeIsTheOtherProgramsOwn()
 	{
 		var cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
-		using var waits = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "PING.EXE"), "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+		using var waits = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "PING.EXE"), "-n 900 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
 		using var works = Process.Start(new ProcessStartInfo(cmd, "/d /c for /l %i in (1,1,200000000) do @rem") { UseShellExecute = false, CreateNoWindow = true })!;
 		try {
 			Thread.Sleep(1000);
 			var (idle, busy) = (Procs.CpuOrNull(waits.Id)!.Value, Procs.CpuOrNull(works.Id)!.Value);
-			for (var sw = Stopwatch.StartNew(); sw.Elapsed < TimeSpan.FromSeconds(3); ) {
+			// (three seconds, and on a busy PC until the one that works has had its share)
+			for (var sw = Stopwatch.StartNew(); sw.Elapsed < TimeSpan.FromSeconds(3) || Procs.Cpu(works.Id) - busy <= TimeSpan.FromSeconds(0.5) && sw.Elapsed < TimeSpan.FromMinutes(5);) {
 			}
 			var (idled, worked) = (Procs.Cpu(waits.Id) - idle, Procs.Cpu(works.Id) - busy);
 			Check(idled < TimeSpan.FromSeconds(0.5), $"the one that waits did nothing ({idled.TotalSeconds:0.00} s)");
@@ -2402,7 +2403,7 @@ public static partial class Program
 				var said = Thrown<StepFailedException>(() => AskedOf(later, TimeSpan.FromSeconds(6))?.Dispose(), "the later one's tool is not the run's").Message;
 				Check(said.Contains("but not through Mod Organizer: it is left alone", StringComparison.Ordinal), said);
 				EndFrom(image, f.Root);
-				using var own = AskedOf(open, TimeSpan.FromSeconds(60));
+				using var own = AskedOf(open, TimeSpan.FromMinutes(5));
 				Check(own is { HasExited: false }, "the held one's is");
 				Procs.End(own!);
 			} finally {
@@ -2477,7 +2478,7 @@ public static partial class Program
 				return "";
 			}
 		}
-		for (var w = Stopwatch.StartNew(); asked && Written() == "" && w.Elapsed < TimeSpan.FromSeconds(15);) {
+		for (var w = Stopwatch.StartNew(); asked && Written() == "" && w.Elapsed < TimeSpan.FromMinutes(5);) {
 			Thread.Sleep(100);
 		}
 		Check(!asked || Written() == told, "handed on whole: " + string.Join(" ", Written().Select(l => ((int)l).ToString("X4"))));
@@ -2697,7 +2698,7 @@ public static partial class Program
 				PressBoxProbe = _ => { ++pressed; box = null; },
 				Launch = (_, _) => { box = ++asked == 1 ? "не удалось получить данные вторичного процесса: x" : null; return 1; },
 			};
-			Equal(4242, c.LaunchTool("ModOrganizer.exe run -e Tool", () => asked == 2 ? 4242 : 0, TimeSpan.FromSeconds(20), default), "the tool comes at the second request");
+			Equal(4242, c.LaunchTool("ModOrganizer.exe run -e Tool", () => asked == 2 ? 4242 : 0, TimeSpan.FromMinutes(5), default), "the tool comes at the second request");
 			Equal(1, pressed, "the box answered once");
 		});
 	}

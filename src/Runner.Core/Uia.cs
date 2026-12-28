@@ -137,12 +137,23 @@ public static class Uia
 	public static nint WindowOf(AutomationElement a_e) => Ask(() => (nint)a_e.Current.NativeWindowHandle);
 
 	// 0: it has no window of its own, or is gone
-	internal static nint HandleOf(AutomationElement a_e)
+	static nint HandleOf(AutomationElement a_e)
 	{
 		try {
 			return Ask(() => (nint)a_e.Current.NativeWindowHandle);
 		} catch (Exception gone) when (Gone(gone)) {
 			return 0;
+		}
+	}
+
+	// a window that is no longer there; one that gives no answer in time may be
+	public static bool Closed(AutomationElement a_window)
+	{
+		try {
+			var h = Ask(() => (nint)a_window.Current.NativeWindowHandle);
+			return h != 0 && !Native.IsWindow(h);
+		} catch (Exception gone) when (Gone(gone)) {
+			return !TimedOut(gone);
 		}
 	}
 

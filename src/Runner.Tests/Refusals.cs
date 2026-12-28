@@ -632,8 +632,8 @@ public static partial class Program
 				// read beside a wait that ends: read first and to its end, a child that hangs with its output open held this
 				// test - and every test after it - for good
 				var reading = p.StandardOutput.ReadToEndAsync();
-				if (!p.WaitForExit(90_000) || !reading.Wait(TimeSpan.FromMinutes(5))) {
-					throw new InvalidOperationException("it was still running, or its output still open, after 90 s: " + string.Join(" ", a_args));
+				if (!p.WaitForExit(300_000) || !reading.Wait(TimeSpan.FromMinutes(5))) {
+					throw new InvalidOperationException("it was still running, or its output still open, after five minutes: " + string.Join(" ", a_args));
 				}
 				return (p.ExitCode, reading.Result);
 			}

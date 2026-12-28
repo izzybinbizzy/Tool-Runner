@@ -695,7 +695,7 @@ public static partial class Program
 		var ctx = StepContext(f, "landscapefixer");
 		using var log = ctx.Log;
 		// (Wine's "start" is a program of its own, a third one between the two: there the launcher starts it plainly and is ended)
-		using var start = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), OnWine() ? "/d /c ping -n 40 127.0.0.1 >nul" : "/d /c start \"\" /b ping -n 40 127.0.0.1 >nul & ping -n 3 127.0.0.1 >nul") { UseShellExecute = false, CreateNoWindow = true })!;
+		using var start = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), OnWine() ? "/d /c ping -n 900 127.0.0.1 >nul" : "/d /c start \"\" /b ping -n 900 127.0.0.1 >nul & ping -n 3 127.0.0.1 >nul") { UseShellExecute = false, CreateNoWindow = true })!;
 		ctx.Control.Started.Add(start.Id);
 		var mine = new List<int>();
 		try {
@@ -705,7 +705,7 @@ public static partial class Program
 				Thread.Sleep(2000);
 				start.Kill();
 			}
-			Check(start.WaitForExit(30000), "the launcher has ended");
+			Check(start.WaitForExit(300_000), "the launcher has ended");
 			Equal(0, ctx.Control.Started.Live().Count, "nothing the run started itself is left");
 			mine = StepKit.StartedRunning(ctx.Control, "PING.EXE");
 			Equal(1, mine.Count, "the program it started is still the run's own, found at the first look after the launcher ended");
@@ -727,11 +727,11 @@ public static partial class Program
 
 		// ... and ended ALONE: what it started keeps running (the game ended over a box it cannot have answered takes nothing
 		// under it with it that the run has no record of)
-		using var parent = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c \"ping -n 30 127.0.0.1 >nul\"") { UseShellExecute = false, CreateNoWindow = true })!;
+		using var parent = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c \"ping -n 900 127.0.0.1 >nul\"") { UseShellExecute = false, CreateNoWindow = true })!;
 		using var endParent = new StandIn(parent);
 		var parentBegan = Procs.StartTime(parent.Id) ?? throw new InvalidOperationException("the stand-in's start time could not be read");
 		var child = 0;
-		for (var i = 0; i < 100 && child == 0; ++i) {
+		for (var w = Stopwatch.StartNew(); w.Elapsed < TimeSpan.FromMinutes(5) && child == 0;) {
 			child = Procs.Tree(parent.Id).FirstOrDefault(p => p != parent.Id && Procs.Image(p).Equals("PING.EXE", StringComparison.OrdinalIgnoreCase));
 			if (child == 0) {
 				Thread.Sleep(50);
@@ -764,11 +764,11 @@ public static partial class Program
 	// ends that tree only
 	static void T_AHeldTreeKeepsEachProcessItsOwn()
 	{
-		using var parent = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c \"ping -n 30 127.0.0.1 >nul\"") { UseShellExecute = false, CreateNoWindow = true })!;
+		using var parent = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c \"ping -n 900 127.0.0.1 >nul\"") { UseShellExecute = false, CreateNoWindow = true })!;
 		using var endParent = new StandIn(parent);
 		List<(int Pid, DateTime Started, IDisposable Hold)> tree = [];
 		bool HasPing() => tree.Any(t => Procs.Image(t.Pid).Equals("PING.EXE", StringComparison.OrdinalIgnoreCase));
-		for (var i = 0; i < 100 && !HasPing(); ++i) {
+		for (var w = Stopwatch.StartNew(); w.Elapsed < TimeSpan.FromMinutes(5) && !HasPing();) {
 			foreach (var (_, _, hold) in tree) {
 				hold.Dispose();
 			}

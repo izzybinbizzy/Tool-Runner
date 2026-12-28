@@ -374,6 +374,18 @@ public static partial class Program
 		var again = ToolFinder.Find(after, [f.Mods]);
 		Equal(ToolFinder.Found.Listed, Of(again, "dyndolod").State, "now in the list");
 		Equal(0, ToolFinder.Unlisted(after, [f.Mods]).Count, "and none is missing from it");
+		// of two tools for one job the other is not missed once one of them is listed; with neither in the list both are named
+		foreach (var exe in new[] { "AnvilLOD.exe", "Pandora Behaviour Engine+.exe", "Nemesis Unlimited Behavior Engine.exe" }) {
+			File.WriteAllText(Path.Combine(f.Mods, "Tool Mod", exe), "");
+		}
+		Equal("Pandora Behaviour Engine, Nemesis Unlimited Behavior Engine", string.Join(", ", ToolFinder.Unlisted(after, [f.Mods])), "AnvilLOD beside a listed DynDOLOD is none that is missing");
+		var listed = File.ReadAllText(after.IniPath);
+		File.WriteAllText(after.IniPath, ToolFinder.WithExecutable(listed, "Nemesis", Path.Combine(f.Mods, "Tool Mod", "Nemesis Unlimited Behavior Engine.exe"), ""));
+		Equal(0, ToolFinder.Unlisted(Mo2Instance.Load(f.Exe, f.Instance), [f.Mods]).Count, "nor is Pandora beside a listed Nemesis");
+		File.WriteAllText(after.IniPath, listed);
+		File.Delete(Path.Combine(f.Mods, "Tool Mod", "Pandora Behaviour Engine+.exe"));
+		File.Delete(Path.Combine(f.Mods, "Tool Mod", "Nemesis Unlimited Behavior Engine.exe"));
+		File.Delete(Path.Combine(f.Mods, "Tool Mod", "AnvilLOD.exe"));
 		Equal(0, ToolFinder.AddFound(after, again).Count, "nothing to add twice");
 		// a title already taken by something else; a list with no section yet
 		Directory.CreateDirectory(Path.Combine(f.Mods, "Other"));

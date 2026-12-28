@@ -401,11 +401,12 @@ public static class NewSetupDialog
 					// The data's write lock, which every save of a setup holds (here and in another copy of the program): a setup of
 					// this name made meanwhile is seen, and never replaced without the question above. A setup that is replaced is
 					// written with the run lock held too: a run begun since the checks above never has its setup changed under it
-					using var writes = DataFolder.HoldWrites();
-					using var hold = replacing ? Runner.HoldIfFree() : null;
+					// (the run lock first: it may wait for a run's last chores, and no save waits with it)
+					using var hold = replacing ? Runner.HoldSoon(AppPaths.Data) : null;
 					if (replacing && hold == null) {
 						return WindowWords.Word("a run has started - the setup was not replaced; do it again once the run has ended");
 					}
+					using var writes = DataFolder.HoldWrites();
 					if (!replacing && File.Exists(file)) {
 						return WindowWords.Word("a setup of that name was made meanwhile - nothing was replaced; make it again to be asked first");
 					}
