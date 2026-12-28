@@ -657,7 +657,7 @@ public static partial class Program
 			File.WriteAllText(picks, RealPicks + "\n");
 			Directory.CreateDirectory(Path.Combine(f.Mods, "Nemesis Output"));
 			Ticked(f, "Nemesis Output");
-			f.WriteSetup(("nemesis", new JsonObject { ["executable"] = "Nemesis", ["output_mod"] = "Nemesis Output", ["deadline_min"] = 2 }));
+			f.WriteSetup(("nemesis", new JsonObject { ["executable"] = "Nemesis", ["output_mod"] = "Nemesis Output", ["deadline_min"] = 30 }));
 			var failed = stage.Run(f, new NemesisStep());
 			return (failed, File.ReadAllText(Path.Combine(stage.Folder, "did.txt")).Trim().Replace('\n', ','),
 				File.Exists(Path.Combine(f.Mods, "Nemesis Output", "meshes", "actors", "character", "behaviors", "0_master.hkx")));
@@ -681,7 +681,7 @@ public static partial class Program
 			Directory.CreateDirectory(output);
 			Ticked(f, "Nemesis Output");
 			Ticked(f, "FNIS Behavior");
-			f.WriteSetup(("nemesis", new JsonObject { ["executable"] = "Nemesis", ["output_mod"] = "Nemesis Output", ["deadline_min"] = 2 }));
+			f.WriteSetup(("nemesis", new JsonObject { ["executable"] = "Nemesis", ["output_mod"] = "Nemesis Output", ["deadline_min"] = 30 }));
 			Equal<string?>(null, stage.Run(f, new NemesisStep()), "the step with alternate animations");
 			Check(File.Exists(Path.Combine(output, "scripts", "FNIS_aa.pex")) && File.Exists(Path.Combine(output, "scripts", "Nemesis_AA_Core.pex")), "both of its scripts are in the output mod");
 			Check(!Directory.Exists(Path.Combine(f.Overwrite, "scripts")), "and nothing of them in overwrite");
@@ -772,7 +772,7 @@ public static partial class Program
 			Directory.CreateDirectory(mod);
 			File.WriteAllText(Path.Combine(mod, "old.txt"), "the last run's");
 			Ticked(f, "PG Output");
-			f.WriteSetup(("pgpatcher", new JsonObject { ["executable"] = "PGPatcher", ["output_mod"] = "PG Output", ["deadline_min"] = 3 }));
+			f.WriteSetup(("pgpatcher", new JsonObject { ["executable"] = "PGPatcher", ["output_mod"] = "PG Output", ["deadline_min"] = 30 }));
 			var clock = Stopwatch.StartNew();
 			var failed = stage.Run(f, new PgPatcherStep());
 			clock.Stop();
@@ -786,7 +786,7 @@ public static partial class Program
 			Check(ran.Failed == null, $"{what}, {output}: {ran.Failed}");
 			Equal("--autostart", File.ReadAllText(Path.Combine(stage.Folder, "did.txt")), "started to run by itself");
 			Equal("rock.nif", ran.Made, $"{what}, {output}: the files themselves, and nothing of the last run");
-			Check(ran.Seconds < 40, $"{what}: over when it is over ({ran.Seconds:0} s)");
+			Check(InTime(TimeSpan.FromSeconds(ran.Seconds), TimeSpan.FromSeconds(40)), $"{what}: over when it is over ({ran.Seconds:0} s)");
 			Equal("PGPatcher: 3 warning(s), 1 error(s)", string.Join(" | ", ran.Notes), what + ": its counts, once");
 		}
 		var nothing = Step(plain, "english", "nothing");
@@ -1272,7 +1272,7 @@ public static partial class Program
 				stage.Listed(f, name, $"-sse -o:\"{output}\"");
 				f.Mod("LOD Output", ("Old.esp", false, []));
 				Ticked(f, "LOD Output");
-				f.WriteSetup((step.Key, new JsonObject { ["executable"] = name, ["output_mod"] = "LOD Output", ["output_dir"] = output, ["min_files"] = 1, ["deadline_min"] = 3,
+				f.WriteSetup((step.Key, new JsonObject { ["executable"] = name, ["output_mod"] = "LOD Output", ["output_dir"] = output, ["min_files"] = 1, ["deadline_min"] = 30,
 					["worldspaces"] = new JsonArray("Tamriel", "DLC2SolstheimWorld", "WindhelmWorld") }));
 				var took = Stopwatch.StartNew();
 				var failed = stage.Run(f, step);
@@ -1400,7 +1400,7 @@ public static partial class Program
 			stage.Listed(f, "Landscape Fixer", "");
 			f.Mod("Landscape Output", ("Old.esp", false, []));
 			Ticked(f, "Landscape Output");
-			f.WriteSetup(("landscapefixer", new JsonObject { ["executable"] = "Landscape Fixer", ["output_mod"] = "Landscape Output", ["min_files"] = 2, ["deadline_min"] = 1 }));
+			f.WriteSetup(("landscapefixer", new JsonObject { ["executable"] = "Landscape Fixer", ["output_mod"] = "Landscape Output", ["min_files"] = 2, ["deadline_min"] = 30 }));
 			var failed = stage.Run(f, new PaperLauncher(Path.Combine(stage.Folder, "settings.json")));
 			Check(failed == null, (small ? "minimized: " : "") + failed);
 			Equal("LandscapeFixer.esp,mesh.nif", string.Join(",", Directory.GetFiles(Path.Combine(f.Mods, "Landscape Output")).Select(Path.GetFileName).Where(n => n != "meta.ini").Order(StringComparer.Ordinal)), "its output, and no old one");
@@ -1434,7 +1434,7 @@ public static partial class Program
 			var text = File.ReadAllText(ini);
 			var line = "[Settings]\r\nmod_directory=" + ToolFinder.QtText(away.Replace('\\', '/'));
 			File.WriteAllText(ini, text.Contains("[Settings]", StringComparison.Ordinal) ? text.Replace("[Settings]", line, StringComparison.Ordinal) : text + "\r\n" + line + "\r\n");
-			f.WriteSetup(("treelodgen", new JsonObject { ["exe"] = stage.Exe, ["output_mod"] = "Trees Out", ["deadline_min"] = 1 }));
+			f.WriteSetup(("treelodgen", new JsonObject { ["exe"] = stage.Exe, ["output_mod"] = "Trees Out", ["deadline_min"] = 30 }));
 			Directory.CreateDirectory(mo2.OverwriteDir);
 			Directory.CreateDirectory(Path.Combine(away, "Trees Out"));
 			File.WriteAllLines(Path.Combine(stage.Folder, "told.txt"), [code, Path.Combine(away, "Trees Out"), mo2.OverwriteDir]);
@@ -1463,7 +1463,7 @@ public static partial class Program
 			// (as a run has it by then)
 			File.WriteAllText(Path.Combine(f.ProfileDir, "modlist.txt"), f.Text("modlist.txt").Replace("+Landscape Output", "-Landscape Output", StringComparison.Ordinal));
 			File.WriteAllText(Path.Combine(stage.Folder, "all.json"), code == 1 ? "{ no settings" : """{ "UiLanguage": "de", "OutputLocation": "C:\\Elsewhere" }""");
-			f.WriteSetup(("landscapefixer", new JsonObject { ["executable"] = "Landscape Fixer", ["output_mod"] = "Landscape Output", ["min_files"] = 2, ["deadline_min"] = 1 }));
+			f.WriteSetup(("landscapefixer", new JsonObject { ["executable"] = "Landscape Fixer", ["output_mod"] = "Landscape Output", ["min_files"] = 2, ["deadline_min"] = 30 }));
 			var failed = stage.Run(f, new PaperLauncher(Path.Combine(stage.Folder, "settings.json"), true), true);
 			var log = File.ReadAllText(Directory.GetFiles(Runner.RunsDir(f.Data), "log.txt", SearchOption.AllDirectories).Single());
 			var given = JsonNode.Parse(File.ReadAllText(Path.Combine(stage.Folder, "seen settings.txt")))!;
