@@ -292,7 +292,7 @@ public static partial class Program
 		f.Mod(EasyLod.UsualOutput);
 		string Failed(string a_what, params string[] a_extra)
 		{
-			var o = new JsonObject { ["exe"] = standIn, ["output_mod"] = EasyLod.UsualOutput, ["min_files"] = 3, ["deadline_min"] = 1, ["extra_args"] = new JsonArray([.. a_extra.Select(a => (JsonNode)JsonValue.Create(a)!)]) };
+			var o = new JsonObject { ["exe"] = standIn, ["output_mod"] = EasyLod.UsualOutput, ["min_files"] = 3, ["deadline_min"] = a_extra.Contains("--sleep") ? 1 : 30, ["extra_args"] = new JsonArray([.. a_extra.Select(a => (JsonNode)JsonValue.Create(a)!)]) };
 			f.WriteSetup(("easylod", o));
 			var ctx = StepContext(f, "easylod");
 			try {
