@@ -307,6 +307,15 @@ public static partial class Program
 	// a test that cannot run beside what is open on this PC: said so, never counted as passed
 	sealed class NotNowException(string a_message) : Exception(a_message);
 
+	// where a test puts a copy of the program with a data folder of its own. Under the temp folder the program would keep its data in
+	// the player's app data instead (AppPaths), whatever stands beside it
+	static string CopyPlace(string a_what)
+	{
+		var beside = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))!;
+		return Files.IsUnder(beside, Path.GetTempPath()) ? throw new NotNowException("the tests were built under the temporary folder, and a copy of the program there writes into the player's data folder") :
+			Path.Combine(beside, $"Tool Runner test {a_what} {Guid.NewGuid():N}");
+	}
+
 	// ends the programs of this name that were started from a_folder, and no other: the player's own Skyrim or tool has the same name
 	static void EndFrom(string a_image, string a_folder)
 	{

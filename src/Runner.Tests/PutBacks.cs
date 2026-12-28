@@ -245,6 +245,32 @@ public static partial class Program
 		Check(File.Exists(Path.Combine(f.Mods, "Output A", "OutA.esp")), "the parked output is back");
 	}
 
+	// what the player switches and installs in Mod Organizer while a step works stands after the run as they left it, whether the
+	// run finished or failed
+	static void T_ThePlayersChangesStandAfterARun()
+	{
+		foreach (var fails in new[] { false, true }) {
+			using var f = new FakeMo2();
+			StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+				WriteOutput(ctx, "landscapefixer", "Output A", "OutA.esp");
+				f.Mod("Players New", ("PlayersNew.esp", false, []));
+				var list = Path.Combine(f.ProfileDir, "modlist.txt");
+				File.WriteAllText(list, "+Players New\r\n" + File.ReadAllText(list).Replace("+Base Mod", "-Base Mod", StringComparison.Ordinal));
+				if (fails) {
+					throw new StepFailedException("the tool crashed");
+				}
+			}));
+			f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+			var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
+			var how = fails ? "failed: " : "finished: ";
+			Equal(fails ? RunState.Failed : RunState.Finished, r.State, how + r.Verdict);
+			var p = ProfileOf(f);
+			Check(!p.IsOn("Base Mod"), how + "the mod the player unticked stays off");
+			Check(p.IsOn("Players New"), how + "the mod they installed and ticked stays on");
+			Check(p.IsOn("Output A") && p.IsOn("Output B") && p.IsOn("Needs B") && p.IsOn("Master Mod"), how + "everything else as it was");
+		}
+	}
+
 	// a file a step changed (a tool's settings): put back by the step's failure, and after a crash by Restore
 	static void T_KeptFilesComeBackAfterAFailureAndACrash()
 	{

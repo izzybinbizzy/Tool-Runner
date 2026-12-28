@@ -459,10 +459,38 @@ public static partial class InGame
 		try {
 			// only THIS run's open step runs until now; another run's open step (it died) ends when its record was last written
 			return Journal.All(Path.GetDirectoryName(a_ctx.Journal.Folder)!).Where(j => j.Profile.Equals(a_ctx.Profile.Name, StringComparison.OrdinalIgnoreCase))
-				.SelectMany(j => GameTimes(j.Steps, j.Id == a_ctx.Journal.Id ? DateTime.Now : j.Ended ?? File.GetLastWriteTime(j.File))).ToList();
+				.SelectMany(j => GameTimes(j.Steps, j.Id == a_ctx.Journal.Id ? DateTime.Now : j.Ended ?? File.GetLastWriteTime(j.File)))
+				.Concat(KeptTimes(Path.GetDirectoryName(a_ctx.Journal.Folder)!, a_ctx.Profile.Name)).ToList();
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			return [];
 		}
+	}
+
+	// The game times of the run records that were removed since, a line each: a save such a run's game made can still be the newest
+	const string TimesFile = "game times.txt";
+
+	public static void KeepTimes(string a_runsDir, Journal a_run)
+	{
+		var file = Path.Combine(a_runsDir, TimesFile);
+		var had = File.Exists(file) ? Files.ReadSharedText(file).Split('\n', StringSplitOptions.RemoveEmptyEntries) : [];
+		var all = had.Union(GameTimes(a_run.Steps, a_run.Ended ?? File.GetLastWriteTime(a_run.File)).Select(t => $"{t.From:O}|{t.To:O}|{a_run.Profile}")).ToList();
+		if (all.Count > had.Length) {
+			Files.WriteAtomic(file, string.Join('\n', all) + "\n");
+		}
+	}
+
+	public static List<(DateTime From, DateTime To)> KeptTimes(string a_runsDir, string a_profile)
+	{
+		var file = Path.Combine(a_runsDir, TimesFile);
+		var times = new List<(DateTime From, DateTime To)>();
+		foreach (var part in File.Exists(file) ? Files.ReadSharedText(file).Split('\n').Select(l => l.TrimEnd('\r').Split('|', 3)) : []) {
+			if (part.Length == 3 && part[2].Equals(a_profile, StringComparison.OrdinalIgnoreCase) &&
+			    DateTime.TryParse(part[0], InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var from) &&
+			    DateTime.TryParse(part[1], InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var to)) {
+				times.Add((from.ToUniversalTime(), to.ToUniversalTime()));
+			}
+		}
+		return times;
 	}
 
 	// a_openEnd: where a step with no end stops (now for the run going; its record's last write for a run that died)

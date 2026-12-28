@@ -610,7 +610,7 @@ public static partial class Program
 	{
 		Check(File.Exists(Path.Combine(AppContext.BaseDirectory, Brand.Name + ".exe")), "the program sits beside the tests");
 		// a copy with a data folder of its own beside it (never under the temp folder: there its data would be elsewhere - AppPaths)
-		var scratch = Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))!, "Tool Runner test json " + Guid.NewGuid().ToString("N"));
+		var scratch = CopyPlace("json");
 		try {
 			foreach (var file in Directory.GetFiles(AppContext.BaseDirectory, "*", SearchOption.AllDirectories)) {
 				var rel = Path.GetRelativePath(AppContext.BaseDirectory, file);
@@ -1006,8 +1006,18 @@ public static partial class Program
 			Make(i, 0, f.SetupFile, RunState.Finished);
 		}
 		var other = Make(0, 30, @"C:\Other.json", RunState.Finished);
+		// the oldest one's game made a save: when its game ran stays known without the record
+		var oldest = Journal.All(runs).Last(j => j.SetupFile == f.SetupFile && !j.Unfinished);
+		var ran = new DateTime(2026, 1, 2, 10, 5, 0, DateTimeKind.Utc);
+		oldest.Profile = "Test | ü";
+		oldest.Steps = [new StepRecord { Key = "cleansave", Started = ran, Ended = ran.AddMinutes(5) }, new StepRecord { Key = "dyndolod", Started = ran.AddMinutes(5), Ended = ran.AddMinutes(30) }];
+		oldest.Save();
 		var removed = Runner.PruneRunRecords(runs, f.SetupFile, null, 100, RunLog.Null);
 		Equal(4, removed.Count, "105 records of this setup, 100 kept, the unfinished one kept too");
+		Check(!Directory.Exists(oldest.Folder) && InGame.KeptTimes(runs, "test | Ü") is [var kept] && kept == (ran, ran.AddMinutes(5)), "the removed run's game step, and only that, is still known");
+		Equal(0, InGame.KeptTimes(runs, "Another").Count, "for its own profile alone");
+		InGame.KeepTimes(runs, oldest);
+		Equal(1, InGame.KeptTimes(runs, "Test | ü").Count, "kept twice, it stands there once");
 		Check(Directory.Exists(oldestUnfinished.Folder), "the run that did not finish stays (its put-back needs it)");
 		Check(Directory.Exists(other.Folder), "another setup's record stays");
 		Equal(101, Journal.All(runs).Count(j => j.SetupFile == f.SetupFile), "100 + the unfinished one");
