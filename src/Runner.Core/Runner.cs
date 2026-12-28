@@ -76,7 +76,7 @@ public static class Runner
 
 	public static RunOutcome Run(RunRequest a_req, Func<Journal, IGuide>? a_guide = null)
 	{
-		using var hold = HoldIfFree();
+		using var hold = HoldSoon(a_req.DataDir);
 		return hold == null ? new RunOutcome(RunState.Failed, "another run is going - wait for it, or stop it in the window", null) : RunLocked(a_req, a_guide);
 	}
 
@@ -113,6 +113,37 @@ public static class Runner
 		}
 		return new Held(held);
 	}
+
+	// how long a run that has ended is waited for at its last chores
+	public static TimeSpan LastChores { get; set; } = TimeSpan.FromMinutes(1);
+
+	// The run lock for what the player asks for right after a run. One that was stopped or failed is on record as ended while it still
+	// holds the lock: the setup's commands after the run, a look at what changed in Mod Organizer. No window shows a run then, so it is
+	// waited for, never named as a run to stop. A run that does go is not waited for
+	public static IDisposable? HoldSoon(string a_dataDir, CancellationToken a_ct = default)
+	{
+		for (var sw = AwakeClock.Begin();; Thread.Sleep(200)) {
+			a_ct.ThrowIfCancellationRequested();
+			if (HoldIfFree() is { } hold) {
+				return hold;
+			}
+			if (sw.Elapsed >= LastChores || !JustEnded(a_dataDir)) {
+				return null;
+			}
+		}
+	}
+
+	static bool JustEnded(string a_dataDir)
+	{
+		try {
+			return Journal.All(RunsDir(a_dataDir)).FirstOrDefault() is { Ended: { } at } last && !(last.Live && last.OwnerAlive) &&
+				Times.Between(at, DateTime.Now).Duration() < TimeSpan.FromMinutes(10);
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return false;
+		}
+	}
+
+	static string DataOf(Journal a_j) => Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(a_j.Folder)))!;
 
 	sealed class Held(List<Mutex> a_m) : IDisposable
 	{
@@ -2102,7 +2133,7 @@ public static class Runner
 			return Undo(a_j);
 		}
 		// one put-back at a time, never beside a run
-		using var hold = HoldIfFree();
+		using var hold = HoldSoon(DataOf(a_j));
 		return hold == null ? new RunOutcome(a_j.State, Verdicts.OtherGoing, a_j.Folder) : RestoreLocked(a_j, a_lateStartSettled);
 	}
 
@@ -2340,11 +2371,11 @@ public static class Runner
 	// (an undo that stops before it began is a failed undo, whatever the run's own record says: the record is left as it is)
 	public static RunOutcome Undo(Journal a_j)
 	{
-		using var hold = HoldIfFree();
+		var data = DataOf(a_j);
+		using var hold = HoldSoon(data);
 		if (hold == null) {
 			return new RunOutcome(RunState.Failed, Verdicts.AnyGoing, a_j.Folder);
 		}
-		var data = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(a_j.Folder)));
 		if (RunUndo.WhyNot(a_j, Journal.All(Path.GetDirectoryName(Path.GetFullPath(a_j.Folder))!).ToList()) is { } why) {
 			return new RunOutcome(RunState.Failed, why, a_j.Folder);
 		}

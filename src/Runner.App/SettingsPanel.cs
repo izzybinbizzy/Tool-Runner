@@ -301,7 +301,7 @@ public static class SettingsPanel
 			try {
 				var removed = await Task.Run(() => {
 					// one at a time with runs and put-backs (the run lock, taken and given back on this thread)
-					using var hold = Runner.HoldIfFree();
+					using var hold = Runner.HoldSoon(AppPaths.Data);
 					return hold == null ? null : Runner.PruneBackupsOf(setup, AppPaths.Runs, null, keep, RunLog.Null);
 				});
 				a_vm.Say(removed == null ? WindowWords.Word("Not removed: a run or a put-back is going - try again when it is done.") : WindowWords.F($"{removed.Count} old backup(s) removed."), removed == null ? "bad" : "good");

@@ -50,9 +50,11 @@ public static partial class Program
 			}
 		}
 
+		// (five seconds and more are for something that has to come: the runs this window starts are programs of their own, and on a full PC
+		// they get next to nothing of it for minutes. Less is for something that may well not)
 		public static bool Until(Func<bool> a_so, double a_seconds = 20)
 		{
-			for (var sw = System.Diagnostics.Stopwatch.StartNew(); InTime(sw.Elapsed, TimeSpan.FromSeconds(a_seconds)); Thread.Sleep(40)) {
+			for (var sw = System.Diagnostics.Stopwatch.StartNew(); InTime(sw.Elapsed, TimeSpan.FromSeconds(a_seconds < 5 ? a_seconds : 300)); Thread.Sleep(40)) {
 				if (a_so()) {
 					return true;
 				}
@@ -842,7 +844,7 @@ public static partial class Program
 		// nothing of the setup is changed under it
 		var tick = Walker.All<CheckBox>(home).First(c => Walker.On(() => c.DataContext is ToolRunner.App.StepRow { Key: "texgen" }));
 		a_w.Is(!Walker.On(() => tick.IsEnabled), "the steps' ticks are off while it runs");
-		_ = Walker.Until(() => Walker.On(() => model.NowTitle).Contains("TexGen", StringComparison.Ordinal), 30);
+		_ = Walker.Until(() => Walker.On(() => model.NowTitle).Contains("TexGen", StringComparison.Ordinal) || !Walker.Model().IsRunning, 30);
 		// (these tools tell no share of their work: the step's bar only says that something is done - where Windows shows motion at all - and the
 		// run's own goes on with every step)
 		a_w.Is(Walker.On(() => model.ProgressBusy == ToolRunner.App.Drawing.Motion), "the step is at work");
@@ -857,7 +859,7 @@ public static partial class Program
 		a_w.Is(verdict.Contains("finished", StringComparison.OrdinalIgnoreCase) && finished.Contains("dyndolod 29.txt", StringComparison.Ordinal), "a whole run: " + verdict);
 		// stopped in the middle, and run again from there
 		Start("Start");
-		_ = Walker.Until(() => Walker.On(() => model.NowTitle).Contains("DynDOLOD", StringComparison.Ordinal), 60);
+		_ = Walker.Until(() => Walker.On(() => model.NowTitle).Contains("DynDOLOD", StringComparison.Ordinal) || !Walker.Model().IsRunning, 60);
 		Thread.Sleep(400);
 		a_w.Press(home, "Stop now");
 		verdict = Ended();
@@ -877,7 +879,10 @@ public static partial class Program
 			a_w.Is(Walker.Until(() => Walker.On(() => Walker.Find<TextBox>(history, "The run's log").Text).Length > 100, 8), $"run {row + 1}'s log is shown");
 			Walker.On(() => model.Say("", ""));
 			a_w.Press(history, "Undo this run ...");
-			if (!Walker.Until(() => Walker.Titles().Contains("Undo this run?", StringComparison.Ordinal), 6)) {
+			// (asked, or refused with a word on it)
+			bool Asks() => Walker.Titles().Contains("Undo this run?", StringComparison.Ordinal);
+			_ = Walker.Until(() => Asks() || Walker.Message() != "");
+			if (!Asks()) {
 				Console.WriteLine($"       run {row + 1}: {Walker.Message()}");
 				continue;
 			}
@@ -972,7 +977,7 @@ public static partial class Program
 		// the run's own program gone in the middle: said, nothing else starts, and the profile put back by the button
 		var lists = Lists();
 		WalkStart(a_w, () => a_w.Press(home, "Start"));
-		_ = Walker.Until(() => Walker.On(() => model.NowTitle).Contains("TexGen", StringComparison.Ordinal), 60);
+		_ = Walker.Until(() => Walker.On(() => model.NowTitle).Contains("TexGen", StringComparison.Ordinal) || !Walker.Model().IsRunning, 60);
 		var going = ToolRunner.App.Engine.Active()!;
 		using (var engine = System.Diagnostics.Process.GetProcessById(going.Pid)) {
 			engine.Kill();

@@ -185,6 +185,8 @@ public static partial class Program
 		// a real run of the program on this PC holds the real run lock
 		// (programs a test starts to run beside each other share one: it names it for them)
 		Runner.LockScope = Environment.GetEnvironmentVariable("ToolRunnerLockScope") ?? " tests " + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+		// (a test that holds the lock beside a run just ended wants its answer at once; the one about that wait sets it itself)
+		Runner.LastChores = TimeSpan.Zero;
 		// (a program with a console of its own would show it on the screen in use)
 		Mo2Control.StartInstead = StartUnseen;
 		// (what Mod Organizer is asked to start is these tests' own program then, not the one they test)

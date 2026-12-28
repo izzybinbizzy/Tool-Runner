@@ -65,7 +65,7 @@ public static class DryRun
 		// The run lock as a start would take it: looked at and let go at once - a dry run changes nothing, so it needs no lock for
 		// its own sake, and a start made while it checks must not be refused because of it. While another run goes, that is the
 		// one answer - the rest of the check would only describe that run's own Mod Organizer and tools
-		using (var hold = Runner.HoldIfFree()) {
+		using (var hold = Runner.HoldSoon(a_req.DataDir)) {
 			if (hold == null) {
 				var busy = new DryRunReport { SetupFile = a_req.SetupFile };
 				busy.Refusals.Add(("", "another run is going - wait for it, or stop it in the window"));
