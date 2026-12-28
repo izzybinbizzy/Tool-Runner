@@ -1000,7 +1000,7 @@ public static partial class Program
 				}
 				ctx.Log.Dispose();
 				Equal(kind == "nothing ever" ? "could not draw the worldspace list to read its ticks" : null, said, kind);
-				Check(sw.Elapsed < TimeSpan.FromSeconds(60), $"{kind}: {sw.Elapsed.TotalSeconds:0} s");
+				Check(InTime(sw.Elapsed, TimeSpan.FromSeconds(60)), $"{kind}: {sw.Elapsed.TotalSeconds:0} s");
 				foreach (var h in Native.TopWindowsOf([p.Id])) {
 					Native.PostMessage(h, Native.WM_CLOSE, 0, 0);
 				}

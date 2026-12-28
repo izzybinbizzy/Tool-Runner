@@ -381,7 +381,7 @@ public static partial class Program
 			var sw = Stopwatch.StartNew();
 			Throws<OperationCanceledException>(() => c.Close(null, cts.Token), "a Stop while Mod Organizer will not close");
 			Check(looks >= 2, $"the Stop came inside the close's own wait ({looks} look(s))");
-			Check(sw.Elapsed < TimeSpan.FromSeconds(10), $"and it ended the wait at once ({sw.Elapsed.TotalSeconds:0.0} s)");
+			Check(InTime(sw.Elapsed, TimeSpan.FromSeconds(10)), $"and it ended the wait at once ({sw.Elapsed.TotalSeconds:0.0} s)");
 		} finally {
 			Mo2Control.GameProbe = game;
 		}
@@ -676,7 +676,7 @@ public static partial class Program
 				var clock = System.Diagnostics.Stopwatch.StartNew();
 				o.Stop();
 				var r = going.GetAwaiter().GetResult();
-				Check(r.How == ToolOpen.Ending.Stopped && !o.Opened && clock.Elapsed < TimeSpan.FromSeconds(5), $"the wait stopped at once ({clock.Elapsed.TotalSeconds:0.0} s)");
+				Check(r.How == ToolOpen.Ending.Stopped && !o.Opened && InTime(clock.Elapsed, TimeSpan.FromSeconds(5)), $"the wait stopped at once ({clock.Elapsed.TotalSeconds:0.0} s)");
 				Check(r.Why!.Contains("not opened", StringComparison.Ordinal), "and says nothing was opened: " + r.Why);
 			}
 			// the tool's window already up, the wait stopped on the player's word: it ends, and says the window stays open
@@ -1280,7 +1280,7 @@ public static partial class Program
 			var asked = 0;
 			sw.Restart();
 			Equal<int?>(null, c.RunInside(cmd, "/c " + wrapper, "no such tool.exe", default, () => ++asked > 2), "over before it was seen");
-			Check(asked == 3 && sw.Elapsed < TimeSpan.FromMinutes(2), $"and told as soon as that is known: {asked} looks, {sw.Elapsed.TotalSeconds:0} s");
+			Check(asked == 3 && InTime(sw.Elapsed, TimeSpan.FromMinutes(2)), $"and told as soon as that is known: {asked} looks, {sw.Elapsed.TotalSeconds:0} s");
 			c.ReleaseOwned();
 		} finally {
 			foreach (var p in all) {

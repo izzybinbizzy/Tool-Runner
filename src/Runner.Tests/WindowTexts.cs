@@ -789,7 +789,7 @@ public static partial class Program
 			var box = "The following files are damaged. - a.nif - b.nif" + string.Concat(Enumerable.Range(0, 200).Select(i => $" - meshes\\{i}.nif (not read). Next"));
 			var sw = Stopwatch.StartNew();
 			Equal("PGPatcher stellt eine Frage, die dieser Schritt nicht beantwortet: " + box, ToolRunner.App.WindowWords.Reason("PGPatcher asks a question this step does not answer: " + box), "a long box");
-			Check(sw.Elapsed < TimeSpan.FromSeconds(5), "and it took no time: " + sw.Elapsed);
+			Check(InTime(sw.Elapsed, TimeSpan.FromSeconds(5)), "and it took no time: " + sw.Elapsed);
 			foreach (var own in new[] { @"Access to the path 'D:\a.txt' is denied.", "DynDOLOD's window said: Out of memory", "Open Shaders", "" }) {
 				Equal(own, ToolRunner.App.WindowWords.Refusal(own), "words that are none of the program's stay");
 			}

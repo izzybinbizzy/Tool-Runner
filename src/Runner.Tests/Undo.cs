@@ -939,7 +939,7 @@ public static partial class Program
 					log.Say("line " + i);
 				}
 			}
-			Check(took.Elapsed < TimeSpan.FromSeconds(30), "2500 lines written and the log closed while nothing reads the output: " + took.Elapsed);
+			Check(InTime(took.Elapsed, TimeSpan.FromSeconds(30)), "2500 lines written and the log closed while nothing reads the output: " + took.Elapsed);
 			Equal(2500, File.ReadAllLines(Path.Combine(f.Data, "echo log 2", "log.txt")).Length, "and the log file has every line");
 		} finally {
 			stuck.Set();

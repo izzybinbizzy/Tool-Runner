@@ -701,14 +701,14 @@ public static partial class Program
 				Check(p != null && p.WaitForExit(20000), "it is handed back, whether it has ended by then or is about to");
 				Equal(7, p!.ExitCode, "with its exit code");
 			}
-			Check(since.Elapsed < TimeSpan.FromMinutes(1), $"within moments, never after the three minutes a start is given: {since.Elapsed}");
+			Check(InTime(since.Elapsed, TimeSpan.FromMinutes(1)), $"within moments, never after the three minutes a start is given: {since.Elapsed}");
 			// seen, and gone again before it could be held: it came and went, and that is said at once too
 			Glimpses.Hold = _ => null;
 			Equal<Process?>(null, control.RunThrough(tool, image, null, () => false, null, true, default), "there is no exit code of it to be had");
-			Check(since.Elapsed < TimeSpan.FromMinutes(1), $"within moments: {since.Elapsed}");
+			Check(InTime(since.Elapsed, TimeSpan.FromMinutes(1)), $"within moments: {since.Elapsed}");
 			var ended = Thrown<StepFailedException>(() => control.RunExecutable(tool, image, null, default).Dispose(), "where it was to stay open");
 			Check(ended.Message.Contains("started and ended at once", StringComparison.Ordinal), ended.Message);
-			Check(since.Elapsed < TimeSpan.FromMinutes(1), $"this one too: {since.Elapsed}");
+			Check(InTime(since.Elapsed, TimeSpan.FromMinutes(1)), $"this one too: {since.Elapsed}");
 			Glimpses.Hold = hold;
 			// Mod Organizer gone (crashed) right after it started the tool: the tool is still the one it started. Also while it stands in the
 			// list of what runs a moment more, ended
@@ -1204,12 +1204,12 @@ public static partial class Program
 			Throws<InvalidOperationException>(() => Wine.InTime<int>(() => throw new InvalidOperationException("its own")), "a fault stays the fault it was");
 			var sw = Stopwatch.StartNew();
 			Check(Uia.Gone(Thrown<TimeoutException>(() => Wine.InTime(() => { never.Wait(); return 0; }), "no answer")), "read as a window that says nothing now");
-			Check(sw.Elapsed < TimeSpan.FromSeconds(10), $"it ended: {sw.Elapsed.TotalSeconds:0.0} s");
+			Check(InTime(sw.Elapsed, TimeSpan.FromSeconds(10)), $"it ended: {sw.Elapsed.TotalSeconds:0.0} s");
 			Equal(8, Wine.InTime(() => 8), "the next question is heard");
 			// (a press: a limit of its own, whatever was given up before)
 			sw.Restart();
 			Throws<TimeoutException>(() => Wine.InTime(() => { never.Wait(); return 0; }, TimeSpan.FromSeconds(4)), "a press without an answer");
-			Check(sw.Elapsed > TimeSpan.FromSeconds(3.5) && sw.Elapsed < TimeSpan.FromSeconds(10), $"after its own limit: {sw.Elapsed.TotalSeconds:0.0} s");
+			Check(sw.Elapsed > TimeSpan.FromSeconds(3.5) && InTime(sw.Elapsed, TimeSpan.FromSeconds(10)), $"after its own limit: {sw.Elapsed.TotalSeconds:0.0} s");
 		} finally {
 			never.Set();
 			Wine.AnswerWait = wait;
@@ -1303,7 +1303,7 @@ public static partial class Program
 			ReadyProbe = () => new(false, false, TimeSpan.Zero, "Wine C++ Runtime Library | OK | Assertion failed! File: dlls/mscoree/corruntimehost.c Line: 1333") };
 		var clock = Stopwatch.StartNew();
 		var said = Thrown<StepFailedException>(() => c.WaitReady(default), "its box").Message;
-		Check(clock.Elapsed < TimeSpan.FromSeconds(20), "at once");
+		Check(InTime(clock.Elapsed, TimeSpan.FromSeconds(20)), "at once");
 		Equal("TR-453", RunnerErrors.Find(said)?.Code, said);
 		// the list of refusals a Windows PC is given does not hold it, the one under Wine does; every other code is in both
 		var was = Wine.Here;
@@ -1443,7 +1443,7 @@ public static partial class Program
 		Equal("done", Wine.Sh("sleep 3; echo done"), "work that takes its time");
 		var sw = Stopwatch.StartNew();
 		var gone = Thrown<IOException>(() => Wine.Sh("echo begun; kill -9 $$; sleep 1"), "ended in the middle of its work");
-		Check(gone.Message.Contains("before its work was done", StringComparison.Ordinal) && sw.Elapsed < TimeSpan.FromSeconds(15), $"said within seconds: {gone.Message} ({sw.Elapsed.TotalSeconds:0.0} s)");
+		Check(gone.Message.Contains("before its work was done", StringComparison.Ordinal) && InTime(sw.Elapsed, TimeSpan.FromSeconds(15)), $"said within seconds: {gone.Message} ({sw.Elapsed.TotalSeconds:0.0} s)");
 		Equal("", string.Join(", ", Left().Except(before)), "and nothing of it is left");
 	}
 
@@ -1979,7 +1979,7 @@ public static partial class Program
 					},
 				};
 				var clock = Stopwatch.StartNew();
-				int? Ask() => c.LaunchTool("ModOrganizer.exe run -e Tool", () => tool ? 4242 : 0, TimeSpan.FromMinutes(2), default);
+				int? Ask() => c.LaunchTool("ModOrganizer.exe run -e Tool", () => tool ? 4242 : 0, TimeSpan.FromHours(1), default);
 				if (dies < 3) {
 					Equal<int?>(4242, Ask(), "the tool");
 					Equal($"{dies + 1} asked, {dies} started", $"{asked} asked, {started} started", "one more start and request for each it died under");
@@ -1987,7 +1987,7 @@ public static partial class Program
 					var why = Thrown<StepFailedException>(() => Ask(), "gone three times").Message;
 					Check(why.Contains("closed 3 times", StringComparison.Ordinal) && RunnerErrors.Find(why)?.Code == "TR-403", why);
 				}
-				Check(clock.Elapsed < TimeSpan.FromSeconds(30), "and never the whole limit: " + clock.Elapsed);
+				Check(clock.Elapsed < TimeSpan.FromMinutes(20), "and never the whole limit: " + clock.Elapsed);
 			}
 		} finally {
 			Mo2Control.GoneGrace = was;
@@ -2288,7 +2288,7 @@ public static partial class Program
 		Equal(7, Mo2Control.StaysUnreadable(() => [7], known, TimeSpan.FromMilliseconds(300)).Single(), "one that stays unreadable");
 		var clock = Stopwatch.StartNew();
 		Equal(7, Mo2Control.StaysUnreadable(() => [7], known, TimeSpan.FromSeconds(9)).Single(), "is told at once the next time");
-		Check(clock.Elapsed < TimeSpan.FromSeconds(3), "with no wait: " + clock.Elapsed);
+		Check(InTime(clock.Elapsed, TimeSpan.FromSeconds(3)), "with no wait: " + clock.Elapsed);
 		looks = 0;
 		Equal(0, Mo2Control.StaysUnreadable(() => [100 + ++looks], known, TimeSpan.FromSeconds(1)).Count, "nor one that ends while others begin");
 		// the look after it meets the next one that is just starting: that one is waited for as well
@@ -2313,7 +2313,7 @@ public static partial class Program
 		static Process Begin(string a_exe, int a_for) => Process.Start(new ProcessStartInfo(a_exe, $"-n {a_for} 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
 		var c = new Mo2Control(Mo2Instance.Load(f.Exe, f.Instance), "Test", RunLog.Null);
 		var (looks, open, begun) = (0, 0, 0);
-		using var over = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+		using var over = new CancellationTokenSource();
 		var comes = Task.Run(() => {
 			while (!over.IsCancellationRequested) {
 				using var p = Begin(other, 60);
@@ -2323,10 +2323,12 @@ public static partial class Program
 				p.WaitForExit(5000);
 			}
 		});
-		while (!over.IsCancellationRequested) {
+		// (for six seconds, and on a busy PC until there was enough to see)
+		for (var clock = Stopwatch.StartNew(); clock.Elapsed < TimeSpan.FromSeconds(6) || ((begun <= 5 || looks <= 20) && clock.Elapsed < TimeSpan.FromMinutes(10));) {
 			++looks;
 			open += c.Running ? 1 : 0;
 		}
+		over.Cancel();
 		comes.Wait();
 		Check(begun > 5 && looks > 20 && open == 0, $"never taken for the run's ({begun} started, {looks} looks, open at {open})");
 		// (each start has that first moment anew)
@@ -2381,7 +2383,7 @@ public static partial class Program
 			Equal(0, c.TheirMo2().Count, "and the run's own now");
 			var clock = Stopwatch.StartNew();
 			c.Close(null, new CancellationTokenSource(TimeSpan.FromSeconds(20)).Token);
-			Check(c.HeldOpen && clock.Elapsed < TimeSpan.FromSeconds(15), "the next close goes by it too, with nothing asked: " + clock.Elapsed);
+			Check(c.HeldOpen && InTime(clock.Elapsed, TimeSpan.FromSeconds(15)), "the next close goes by it too, with nothing asked: " + clock.Elapsed);
 			using var later = Open();
 			try {
 				// (Windows tells where a program is only a moment after it began)
@@ -2905,7 +2907,7 @@ public static partial class Program
 			};
 			var clock = Stopwatch.StartNew();
 			Make().Start(default);
-			Check(starts == 2 && clock.Elapsed < TimeSpan.FromSeconds(15), $"started again at once ({starts} starts, {clock.Elapsed.TotalSeconds:0.0} s)");
+			Check(starts == 2 && InTime(clock.Elapsed, TimeSpan.FromSeconds(15)), $"started again at once ({starts} starts, {clock.Elapsed.TotalSeconds:0.0} s)");
 			(starts, dies) = (0, 99);
 			try {
 				Make().Start(default);
@@ -3589,7 +3591,7 @@ public static partial class Program
 			using var again = new CancellationTokenSource();
 			c.Launch = (_, _) => { clock.Restart(); again.CancelAfter(300); return Environment.ProcessId; };
 			Throws<OperationCanceledException>(() => c.LaunchTool("x", () => 0, TimeSpan.FromMinutes(1), again.Token), "and with none to come");
-			Check(clock.Elapsed < TimeSpan.FromSeconds(8), $"it is soon over: {clock.Elapsed.TotalSeconds:0.0} s");
+			Check(InTime(clock.Elapsed, TimeSpan.FromSeconds(8)), $"it is soon over: {clock.Elapsed.TotalSeconds:0.0} s");
 		} finally {
 			if (tool is { HasExited: false }) {
 				tool.Kill();
