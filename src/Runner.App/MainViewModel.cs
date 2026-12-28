@@ -530,7 +530,7 @@ public sealed partial class MainViewModel : Observable
 	{
 		var next = !a_hasSetup ? 0 : !a_checked ? 1 : !a_dried ? 2 : 3;
 		(string Title, string Text)[] steps = [
-			(WindowWords.Word("Make a setup"), WindowWords.Word("Press New setup and pick Mod Organizer and the profile to play. Its steps are found from Mod Organizer's Executables list, and Find the tools names any tool that is missing.")),
+			(WindowWords.Word("Make a setup"), WindowWords.Word("Press New setup and pick the mod manager and the profile to play. Its steps are found from the mod manager's list of tools, and Find the tools names any tool that is missing.")),
 			(WindowWords.Word("Check it"), WindowWords.Word("Press Check (F5). Every tool and setting is looked at, and whatever would stop a run is named with what to do about it.")),
 			(WindowWords.Word("Try a dry run"), WindowWords.Word("Press Dry run to see what a run would switch off, what it would build and the room it needs on disk. Nothing is started and nothing is changed.")),
 			(WindowWords.Word("Start"), WindowWords.Word("Press START. Before a setup's first run it lists the tools, each to set up once (Tools, on the left, any time later). The rest needs nobody at the PC: the tools run in order, each output is switched on as it is built, and the profile is put back when the run ends - after a Stop or a failure too.")),

@@ -175,7 +175,7 @@ public partial class MainWindow : Window
 			await _vm.LoadLastRunsIfStale();
 		};
 		if (_vm.Setups.Count == 0) {
-			_vm.Say("No setup yet: press New setup and pick Mod Organizer and the profile.", "warn");
+			_vm.Say("No setup yet: press New setup and pick the mod manager and the profile.", "warn");
 		}
 		// what changes on its own is said to a screen reader - once the window is up, so the first look at the
 		// last run is not read out as news

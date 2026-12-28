@@ -136,7 +136,7 @@
                   ToolTip="The selected step is not run and the output its tool made before stays in the game. A box says first exactly what that means for this tool. Pressed again, the step is built anew."/>
         </local:BesideOrBelow>
         <Grid>
-        <TextBlock Text="No steps yet: press New setup at the top and pick Mod Organizer and the profile - the steps are found from its Executables list."
+        <TextBlock Text="No steps yet: press New setup at the top and pick the mod manager and the profile - the steps are found from its list of tools."
                    Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="16" Panel.ZIndex="1" IsHitTestVisible="False"
                    Visibility="{Binding Steps.Count, Converter={StaticResource ZeroVis}}"/>
         <ListBox x:Name="StepList" KeyboardNavigation.TabIndex="0" ItemsSource="{Binding Steps}" SelectedItem="{Binding SelectedStep}" Background="Transparent" Padding="0"
