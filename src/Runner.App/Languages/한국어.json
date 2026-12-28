@@ -1240,6 +1240,8 @@
   "Use o_ld output": "이전 출력 사용(_L)",
   "Use the old output": "이전 출력 사용",
   "Use {0}'s old output?": "{0}의 이전 출력을 사용할까요?",
+  "VORTEX": "VORTEX",
+  "VORTEX CHANGES": "VORTEX 변경 사항",
   "Vertical scroll bar": "세로 스크롤 막대",
   "Vortex asks something (\"{0}\") - answer it there, the run goes on after it": "Vortex가 묻고 있습니다 (\"{0}\") - 그곳에서 답하면 실행이 이어집니다",
   "Vortex deploys by moving files or asks Windows at each deploy - set its deployment method to Hardlink Deployment (Vortex, Settings, Mods; it needs the mod staging folder on the drive of the game) and deploy once": "Vortex가 파일을 옮기는 방식으로 배포하거나 배포할 때마다 Windows에 묻습니다 - 배포 방식을 Hardlink Deployment로 바꾸고 (Vortex, Settings, Mods. 모드 폴더가 게임과 같은 드라이브에 있어야 함) 한 번 배포하세요",

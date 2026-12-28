@@ -1240,6 +1240,8 @@
   "Use o_ld output": "_Eski çıktıyı kullan",
   "Use the old output": "Eski çıktıyı kullan",
   "Use {0}'s old output?": "{0} için eski çıktı kullanılsın mı?",
+  "VORTEX": "VORTEX",
+  "VORTEX CHANGES": "VORTEX DEĞİŞİKLİKLERİ",
   "Vertical scroll bar": "Dikey kaydırma çubuğu",
   "Vortex asks something (\"{0}\") - answer it there, the run goes on after it": "Vortex bir şey soruyor (\"{0}\") - orada yanıtlayın, çalıştırma ondan sonra sürer",
   "Vortex deploys by moving files or asks Windows at each deploy - set its deployment method to Hardlink Deployment (Vortex, Settings, Mods; it needs the mod staging folder on the drive of the game) and deploy once": "Vortex dosyaları taşıyarak dağıtıyor ya da her seferinde Windows'a soruyor - dağıtım yöntemini Hardlink Deployment yapın (Vortex, Settings, Mods; mod klasörü oyunun sürücüsünde olmalı) ve bir kez dağıtın",

@@ -1240,6 +1240,8 @@
   "Use o_ld output": "使用旧输出(_L)",
   "Use the old output": "使用旧输出",
   "Use {0}'s old output?": "使用 {0} 的旧输出？",
+  "VORTEX": "VORTEX",
+  "VORTEX CHANGES": "VORTEX 更改",
   "Vertical scroll bar": "垂直滚动条",
   "Vortex asks something (\"{0}\") - answer it there, the run goes on after it": "Vortex 正在询问（“{0}”）——请在那里回答，之后运行会继续",
   "Vortex deploys by moving files or asks Windows at each deploy - set its deployment method to Hardlink Deployment (Vortex, Settings, Mods; it needs the mod staging folder on the drive of the game) and deploy once": "Vortex 以移动文件的方式部署，或每次部署都要询问 Windows——请将其部署方式设为 Hardlink Deployment（Vortex，Settings，Mods；模组暂存文件夹需与游戏在同一驱动器）并部署一次",

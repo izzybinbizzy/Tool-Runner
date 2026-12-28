@@ -145,6 +145,8 @@ public static class WindowWords
 		["The grass cache NGIO and DynDOLOD read: made by FasterNGIO in seconds, or by NGIO in the game, as its Mod Organizer button does."] =
 			"The grass cache NGIO and DynDOLOD read: made by FasterNGIO in seconds, or by NGIO in the game.",
 		["MO2 Executables entry"] = "Tool on Vortex's dashboard",
+		["MOD ORGANIZER"] = "VORTEX",
+		["MO2 CHANGES"] = "VORTEX CHANGES",
 		["Game launcher (MO2 Executables entry)"] = "Game launcher (tool on Vortex's dashboard)",
 		["MO2 instance"] = "Vortex's data folder",
 		["MO2 instance folder"] = "Vortex's data folder",

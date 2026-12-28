@@ -1240,6 +1240,8 @@
   "Use o_ld output": "Użyj starego w_yniku",
   "Use the old output": "Użyj starego wyniku",
   "Use {0}'s old output?": "Użyć starego wyniku {0}?",
+  "VORTEX": "VORTEX",
+  "VORTEX CHANGES": "ZMIANY W VORTEXIE",
   "Vertical scroll bar": "Pionowy pasek przewijania",
   "Vortex asks something (\"{0}\") - answer it there, the run goes on after it": "Vortex o coś pyta („{0}”) – odpowiedz tam, przebieg pójdzie potem dalej",
   "Vortex deploys by moving files or asks Windows at each deploy - set its deployment method to Hardlink Deployment (Vortex, Settings, Mods; it needs the mod staging folder on the drive of the game) and deploy once": "Vortex wdraża, przenosząc pliki, albo za każdym razem pyta Windows – ustaw jego metodę wdrażania na Hardlink Deployment (Vortex, Settings, Mods; folder modów musi być na dysku gry) i wdróż raz",

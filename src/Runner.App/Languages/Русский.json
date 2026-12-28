@@ -1240,6 +1240,8 @@
   "Use o_ld output": "Старый _результат",
   "Use the old output": "Использовать старый результат",
   "Use {0}'s old output?": "Использовать старый результат {0}?",
+  "VORTEX": "VORTEX",
+  "VORTEX CHANGES": "ИЗМЕНЕНИЯ В VORTEX",
   "Vertical scroll bar": "Вертикальная полоса прокрутки",
   "Vortex asks something (\"{0}\") - answer it there, the run goes on after it": "Vortex что-то спрашивает («{0}») — ответьте там, после этого прогон продолжится",
   "Vortex deploys by moving files or asks Windows at each deploy - set its deployment method to Hardlink Deployment (Vortex, Settings, Mods; it needs the mod staging folder on the drive of the game) and deploy once": "Vortex развёртывает моды перемещением файлов или каждый раз спрашивает Windows — выберите способ развёртывания Hardlink Deployment (Vortex, Settings, Mods; папка модов должна быть на диске игры) и разверните один раз",
