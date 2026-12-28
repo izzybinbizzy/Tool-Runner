@@ -40,7 +40,8 @@ public static partial class PluginPlaces
 				outList.Add(new Issue("", false, a_text));
 			}
 		}
-		bool LastOnes(string a_p) => Is(a_p, DynEsp) || Is(a_p, Occlusion);
+		// (AnvilLOD stands in DynDOLOD's place, and what it writes with it: after the plugins that change worldspaces, says its readme)
+		bool LastOnes(string a_p) => Is(a_p, DynEsp) || Is(a_p, Occlusion) || a_p.StartsWith("AnvilLOD", StringComparison.OrdinalIgnoreCase);
 
 		var dyn = At(DynEsp);
 		var occ = At(Occlusion);

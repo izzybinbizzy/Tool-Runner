@@ -1019,6 +1019,7 @@ public static partial class Program
 		Check(late.Single().Text.Contains("Late Mod.esp", StringComparison.Ordinal) && !late[0].Blocking, "a plugin after DynDOLOD.esp is named, and only warned about");
 		Check(C("PG_1.esp", "Late Mod.esp").Single().Text.Contains("PGPatcher", StringComparison.Ordinal), "a plugin after PG_1.esp");
 		Equal(0, C("PG_1.esp", "PG_2.esp", "DynDOLOD.esp", "Occlusion.esp").Count, "PG plugins and the DynDOLOD outputs after them are fine");
+		Equal(0, C("PG_1.esp", "AnvilLOD.esp", "AnvilLOD Effects.esp", "Occlusion.esp").Count, "and AnvilLOD's in their place");
 		Check(C("PG_1.esp", "PG_2.esp", "Merged Patch.esp").Single().Text.StartsWith("Merged Patch.esp", StringComparison.Ordinal), "a plugin after every PG plugin that must load last: named once");
 		Check(C("DynDOLOD.esm", "Late.esm").Single().Text.Contains("Late.esm", StringComparison.Ordinal), "a master after DynDOLOD.esm");
 		Check(C("DynDOLOD.esm", "Late.esl").Single().Text.Contains("Late.esl", StringComparison.Ordinal), "a light master after it too");
