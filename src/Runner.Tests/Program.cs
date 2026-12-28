@@ -348,16 +348,13 @@ public static partial class Program
 		"ToolRunnerTests-" + Guid.NewGuid().ToString("N")[..8]);
 
 	// what a run that was stopped, and could take nothing away, left a day ago and longer: these tests' own names, and nothing else, and
-	// only where they work
+	// only where they work; nothing at a drive's root is ever erased here
 	static void ClearEarlier()
 	{
 		var own = new System.Text.RegularExpressions.Regex("^(Tool Runner tests?( tool| json| windowless)?|Tool Runner released) [0-9a-f]{32}$|^ToolRunnerTests-[0-9a-f]{8}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 		var scratch = Path.Combine(Path.GetTempPath(), "Tool Runner tests");
 		var places = new List<string> { Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))!, Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), scratch };
-		if (AnotherDrive() is { } other) {
-			places.Add(other);
-		}
-		foreach (var place in places.Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists)) {
+		foreach (var place in places.Where(p => Directory.Exists(p) && !string.Equals(p, Path.GetPathRoot(p), StringComparison.OrdinalIgnoreCase))) {
 			try {
 				foreach (var old in new DirectoryInfo(place).EnumerateDirectories().Where(d => (place == scratch || own.IsMatch(d.Name)) && d.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-1)).ToList()) {
 					try {
