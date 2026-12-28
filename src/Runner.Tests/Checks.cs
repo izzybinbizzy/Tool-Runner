@@ -232,6 +232,8 @@ public static partial class Program
 			SystemChecks.AdminFlagged = _ => true;
 			Check(SystemChecks.Run(mo2, ProfileOf(f), []).Single(i => i.Blocking).Text.Contains("always run as administrator", StringComparison.Ordinal), "the flag stops the run");
 			// (the run itself, not its check alone: refused before it writes or starts anything)
+			StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => { }));
+			f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
 			var list = File.ReadAllBytes(ProfileOf(f).ModList);
 			var refused = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 			Check(refused.State != RunState.Finished && refused.Verdict.Contains("always run as administrator", StringComparison.Ordinal), "a run is refused with that reason: " + refused.Verdict);

@@ -48,7 +48,8 @@ public static partial class Program
 			var r = Runner.Run(new RunRequest(f.SetupFile, f.Data));
 			Equal(RunState.Failed, r.State, r.Verdict);
 			Check(r.Verdict.Contains("sat idle", StringComparison.Ordinal) && r.Verdict.Contains("SYNTHESIS  Run", StringComparison.Ordinal), "named, with the window's text: " + r.Verdict);
-			Check(sw.Elapsed < TimeSpan.FromSeconds(40), "within the idle limit, not the deadline: " + sw.Elapsed);
+			// (late, the run's own log says where the time went)
+			Check(sw.Elapsed < TimeSpan.FromSeconds(40), $"within the idle limit, not the deadline: {sw.Elapsed}, {(r.Folder == null ? "no log" : File.ReadAllText(Path.Combine(r.Folder, "log.txt")).ReplaceLineEndings(" | "))}");
 		} finally {
 			Waits.IdleForTests = null;
 		}
