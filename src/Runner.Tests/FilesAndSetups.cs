@@ -799,8 +799,6 @@ public static partial class Program
 			try {
 				if (!a_p.HasExited) {
 					Procs.KillWhole(a_p);
-					// (an end is asked of Windows, not waited for: its program may still be held when the test's folder goes)
-					a_p.WaitForExit(10_000);
 				}
 			} catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException or NotSupportedException) {
 			}

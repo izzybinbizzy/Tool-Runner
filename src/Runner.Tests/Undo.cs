@@ -796,6 +796,29 @@ public static partial class Program
 		Equal(0, Procs.HeldTree(parent.Id).Count, "a tree whose root has ended holds nothing");
 	}
 
+	// A program ended with all it started is gone, not only told to go: on a full PC a child that gets next to no processor is still there
+	// seconds later
+	static void T_WhatIsEndedIsGoneWithAllItStarted()
+	{
+		static Process Start(string a_line) => Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /c \"{a_line}\"") { UseShellExecute = false, CreateNoWindow = true })!;
+		using var parent = Start("ping -n 900 127.0.0.1 >nul");
+		using var endParent = new StandIn(parent);
+		var pid = 0;
+		for (var w = Stopwatch.StartNew(); w.Elapsed < TimeSpan.FromMinutes(5) && pid == 0; Thread.Sleep(50)) {
+			pid = Procs.Tree(parent.Id).FirstOrDefault(p => p != parent.Id && Procs.Image(p).Equals("PING.EXE", StringComparison.OrdinalIgnoreCase));
+		}
+		Check(pid != 0, "(the stand-in started its child)");
+		using var child = Process.GetProcessById(pid);
+		using var busy = Start("for /l %i in (0,0,1) do @rem");
+		using var endBusy = new StandIn(busy);
+		// (the two on one core, where the busy one goes first)
+		child.ProcessorAffinity = busy.ProcessorAffinity = 1;
+		(busy.PriorityClass, child.PriorityClass) = (ProcessPriorityClass.BelowNormal, ProcessPriorityClass.Idle);
+		Procs.End(parent);
+		Check(!Procs.Alive(pid), "the child is gone too");
+		Check(!busy.HasExited, "(and a program beside them goes on)");
+	}
+
 	// what a run's backup holds is never written over: not by a put-back that is tried again, not by a second failed step
 	static void T_NothingInARunsBackupIsWrittenOver()
 	{

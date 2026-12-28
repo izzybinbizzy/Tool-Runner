@@ -153,7 +153,7 @@ public sealed partial class HiddenDesktop : IDisposable
 	}
 
 	// Every guard thread (one per tool started here) is waited for before the stop request and the desktop go (it may be
-	// mid-look). A guard still inside a look after that wait (ending a leaked tree takes ten seconds a process) keeps the stop
+	// mid-look). A guard still inside a look after that wait (ending a leaked tree can take half a minute) keeps the stop
 	// request alive: let go under it, its next wait would throw on a thread of its own and end the whole program mid-run
 	public void Dispose()
 	{
