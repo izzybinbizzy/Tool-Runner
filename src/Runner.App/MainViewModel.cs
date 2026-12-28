@@ -2423,14 +2423,24 @@ public sealed partial class MainViewModel : Observable
 
 	// a made-up run for the off-screen pictures (--snapshot, --page): a guided in-game step, or a run in progress that a_frame
 	// moves on a minute at a time (xLODGen working; from frame 6 it is done and ACMOS works)
-	public void Demo(bool a_waiting, int a_frame = 0)
+	public void Demo(bool a_waiting, int a_frame = 0) =>
+		DemoAt(a_waiting ? "cleansave" : a_frame >= 6 ? "acmos" : "xlodgen", a_waiting ? 1.2 : a_frame >= 6 ? 0.3 + (a_frame - 6) * 0.5 : 9 + a_frame, a_waiting);
+
+	// what that run says a step is at (game steps and a cache that is current say nothing of their own here)
+	static string DemoDoing(StepRow a_s) => a_s.Key switch {
+		"synthesis" => WindowWords.Word(Doings.SynthesisRuns), "xlodgen" => WindowWords.Word(Doings.Terrain), "acmos" => WindowWords.Word(Doings.Roads),
+		"grass" => WindowWords.Word(Doings.GrassByTool), "treelodgen" => WindowWords.Word(Doings.Trees), "pgpatcher" => WindowWords.Format(Doings.Patches, a_s.Name),
+		"texgen" or "dyndolod" => WindowWords.Format(Doings.Generates, a_s.Name), "pandora" => WindowWords.Format(Doings.Behaviours, a_s.Name),
+		"landscapefixer" => WindowWords.Format(Doings.Works, a_s.Name), _ => "" };
+
+	// that run with this step at work, so many minutes into it (null: half way)
+	public void DemoAt(string a_step, double? a_minutes = null, bool a_waiting = false)
 	{
 		IsRunning = true;
 		Message = "";
 		ClearLastRuns();
-		var current = a_waiting ? "cleansave" : a_frame >= 6 ? "acmos" : "xlodgen";
 		// a setup without that step shows nothing running (never another step under its text)
-		var cur = Steps.ToList().FindIndex(s => s.Key == current);
+		var cur = Steps.ToList().FindIndex(s => s.Key == a_step);
 		double Usual(StepRow a_s) => DemoMinutes.GetValueOrDefault(a_s.Key, 5);
 		var log = new List<string>();
 		void Line(double a_min, string a_text) => log.Add($"{DemoStart.AddMinutes(a_min).ToString("HH:mm:ss", InvariantCulture)}  {a_text}");
@@ -2457,27 +2467,29 @@ public sealed partial class MainViewModel : Observable
 				spent += took.TotalMinutes;
 				Line(spent, $"=== {s.Name} done in {Times.Took(took)} ===");
 			} else if (i == cur) {
-				now = a_waiting ? 1.2 : current == "xlodgen" ? 9 + a_frame : 0.3 + (a_frame - 6) * 0.5;
+				now = a_minutes ?? DemoTook(s.Key).TotalMinutes / 2;
 				s.State = StepState.Running;
 				s.Elapsed = Short(TimeSpan.FromMinutes(now));
 				Line(spent, $"=== {(a_waiting ? "the clean save, first half: to QASmoke with the profile as it is" : s.Name)} ===");
-				if (current == "xlodgen") {
-					Line(spent + 0.2, "    running xLODGenx64 through Mod Organizer");
+				if (s.Key == "shaders") {
+					Line(spent, DemoCurrent);
+				} else if (s.Key == "xlodgen") {
+					Line(spent + 0.2,"    running xLODGenx64 through Mod Organizer");
 					Line(spent + 0.8, "    the worldspace list: 17 worldspace(s) offered");
 					Line(spent + 0.9, "    worldspaces: 17 of 17 ticked");
 				}
-				left += Math.Max(0.5, Usual(s) - now);
+				left += Math.Max(0, DemoTook(s.Key).TotalMinutes - now);
 				spent += now;
 			} else {
 				s.State = StepState.Pending;
-				left += s.On ? Usual(s) : 0;
+				left += s.On ? DemoTook(s.Key).TotalMinutes : 0;
 			}
 		}
 		NowTitle = cur >= 0 ? Steps[cur].Name : WindowWords.Word("Getting ready");
 		Waiting = a_waiting ? WindowWords.Asked(Asks.Lines(Asks.LoadNewest, Asks.Settle, Asks.DynDolodOff, Asks.NotePlace, Asks.Of(Asks.GoToCell, "QASmoke"), Asks.SaveThere, Asks.QuitAndDone)) : "";
-		NowActivity = a_waiting || cur < 0 ? "" : WindowWords.Word(current == "xlodgen" ? Doings.Terrain : Doings.Roads);
+		NowActivity = a_waiting || cur < 0 ? "" : DemoDoing(Steps[cur]);
 		ProgressKnown = !a_waiting && cur >= 0;
-		Progress = current == "xlodgen" ? Math.Min(0.97, now / 17.5) : Math.Min(0.95, now / 1.5);
+		Progress = Math.Min(0.97, now / DemoTook(a_step).TotalMinutes);
 		Clock = Took(TimeSpan.FromMinutes(spent));
 		// (in the window's words, as a run says them: the pictures in another language show what a player sees)
 		Left = WindowWords.Format("about {0} left", Long(TimeSpan.FromMinutes(left)));
@@ -2486,8 +2498,9 @@ public sealed partial class MainViewModel : Observable
 		RunProgress = cur < 0 ? 0 : (cur + Progress) / Steps.Count;
 		FinishAt = DoneAbout(DemoStart.AddMinutes(spent + left));
 		Verdict = "";
-		Mo2Open = a_waiting || current == "xlodgen";
-		GameRunning = a_waiting;
+		// (those four are started beside Mod Organizer, or not at all)
+		Mo2Open = a_step is not ("shaders" or "acmos" or "grass" or "treelodgen");
+		GameRunning = a_step is "cleansave" or "playsave";
 		Summary = null;
 		RetryFrom = "";
 		WaitingInGame = true;

@@ -314,8 +314,17 @@ public partial class App : Application
 		w.DemoReady();
 		Pump(w, 600);
 		Picture(w, a_dir, "1 the steps");
-		for (var frame = 0; frame < 10; ++frame) {
-			w.Demo(false, frame);
+		// the whole run, step by step: ready, each step at work, finished
+		w.DemoTab("log");
+		var order = (w.DataContext as MainViewModel)!.Steps.Where(s => s.On).Select(s => s.Key).ToList();
+		for (var frame = 0; frame < order.Count + 2; ++frame) {
+			if (frame == 0) {
+				w.DemoReady();
+			} else if (frame <= order.Count) {
+				w.DemoAt(order[frame - 1]);
+			} else {
+				w.DemoEnded(false);
+			}
 			Pump(w, 400);
 			Picture(w, a_dir, $"run frame {frame:00}");
 		}
