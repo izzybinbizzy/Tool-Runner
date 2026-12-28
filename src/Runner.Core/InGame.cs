@@ -352,16 +352,15 @@ public static partial class InGame
 	public static string SavesDir(Profile a_profile)
 	{
 		var ini = Path.Combine(a_profile.Dir, "settings.ini");
-		List<string> iniLines = File.Exists(ini) ? Files.ReadSharedText(ini).Split('\n').Select(l => l.Trim()).ToList() : [];
-		var local = iniLines.Any(l => l.Equals("LocalSaves=true", StringComparison.OrdinalIgnoreCase));
-		if (local) {
+		List<string> iniLines = File.Exists(ini) ? [.. Files.ReadSharedText(ini).Split('\n')] : [];
+		if (iniLines.Any(l => QuietGame.IsOn(l, "LocalSaves"))) {
 			return Path.Combine(a_profile.Dir, "saves");
 		}
 		var docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
 		var gog = QuietGame.IsGog(a_profile.Mo2.GameDir);
 		var myGames = Path.Combine(docs, "My Games", gog ? "Skyrim Special Edition GOG" : "Skyrim Special Edition");
 		// the game's INIs: the profile's own when it keeps them (LocalSettings), else My Games'; SkyrimCustom.ini wins
-		var localInis = iniLines.Any(l => l.Equals("LocalSettings=true", StringComparison.OrdinalIgnoreCase));
+		var localInis = iniLines.Any(QuietGame.IsLocalSettings);
 		var iniDir = localInis ? a_profile.Dir : myGames;
 		var savePath = GameInis.Select(n => Path.Combine(iniDir, n)).Where(File.Exists)
 			.Select(f => SavePathLine().Match(Files.ReadSharedText(f))).FirstOrDefault(m => m.Success)?.Groups[1].Value.Trim().Trim('"');
@@ -681,7 +680,8 @@ public static partial class InGame
 			if (answer == null) {
 				// a game in another language; read again until the game settings answer, a load may not serve them yet
 				if (a_ctx.GameWords is not { HasAskYes: > 0 }) {
-					a_ctx.GameWords = GameWords.Read(a_ctx.Mo2.GameDir, s => GameSetting(a_ctx, s));
+					a_ctx.GameWords = GameWords.Read(a_ctx.Mo2.GameDir, s => GameSetting(a_ctx, s),
+						a_ctx.Profile.States().Where(s => s.Value == '+').Select(s => a_ctx.Mo2.ModDir(s.Key)).Append(a_ctx.Mo2.OverwriteDir));
 				}
 				(answer, idx) = DevBench.DecideBox(box.Body, box.Labels, box.Count, a_ctx.GameWords);
 			}
@@ -839,7 +839,12 @@ public static partial class InGame
 		return parts.Count == 0 ? "" : string.Join("; ", parts);
 	}
 
-	// the boxes of THIS run's game and of an SKSE loader started since its launch - a game the player starts is never touched
+	// The SKSE loaders of the run's own start: begun since its launch, and started by the run or its Mod Organizer. One the player starts in those
+	// minutes is theirs. (One that cannot be told yet is asked about again at the next look)
+	public static List<int> OwnLoaders(IEnumerable<int> a_loaders, DateTime a_launched, Func<int, DateTime?> a_began, Func<int, bool> a_own) =>
+		[.. a_loaders.Where(p => a_began(p) is { } t && t >= a_launched.ToUniversalTime().AddSeconds(-2) && a_own(p))];
+
+	// the boxes of THIS run's game and of its SKSE loader - a game the player starts is never touched
 	static List<NativeBox> RunBoxes(RunContext a_ctx, DateTime a_launched)
 	{
 		var pids = new List<int>();
@@ -848,13 +853,7 @@ public static partial class InGame
 				pids.Add(g.Id);
 			}
 		}
-		foreach (var p in Procs.ByImage("skse64_loader.exe")) {
-			using (p) {
-				if (Procs.StartTime(p.Id) is { } t && t >= a_launched.ToUniversalTime().AddSeconds(-2)) {
-					pids.Add(p.Id);
-				}
-			}
-		}
+		pids.AddRange(OwnLoaders(Procs.Pids("skse64_loader.exe"), a_launched, Procs.StartTime, pid => a_ctx.Control.IsMo2s(pid, out _)));
 		var outList = new List<NativeBox>();
 		// only Windows' own dialog windows: UI Automation on the loading game's main window can wait for its timeout each time
 		if (pids.Count == 0) {

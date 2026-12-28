@@ -424,6 +424,7 @@ public static partial class Program
 		Check(tweaks.Contains("[Other]\nResolution=keep\n", StringComparison.Ordinal), "only in its own section");
 		Equal("[X]\nk=1\n", QuietGame.Set("[X]\nk=0\n", "X", "k", "1"), "an active line is set");
 		Equal("[X]\na=b\n[Y]\nk=1\n", QuietGame.Set("[X]\na=b\n", "Y", "k", "1"), "a section that was not there");
+		Equal("[X]\nk=1\na=b\nk=1\n#k=2\n[Y]\nk=0\n", QuietGame.Set("[X]\nk=0\na=b\nK = 5\n#k=2\n[Y]\nk=0\n", "X", "k", "1"), "one that stands twice is set in both places, in its section alone");
 
 		using var f = new FakeMo2();
 		var prefs = Path.Combine(f.ProfileDir, "skyrimprefs.ini");
@@ -460,6 +461,10 @@ public static partial class Program
 			Check(QuietGame.IsLocalSettings(on), "the setting however it is spaced: " + on);
 		}
 		Check(!QuietGame.IsLocalSettings("LocalSettings=false") && !QuietGame.IsLocalSettings("NotLocalSettings=true") && !QuietGame.IsLocalSettings("[General]"), "and no other line");
+		// (the saves are looked for by the same file)
+		File.WriteAllText(Path.Combine(f.ProfileDir, "settings.ini"), "[General]\r\nLocalSaves = true\r\nLocalSettings=true\r\n");
+		Equal(Path.Combine(f.ProfileDir, "saves"), InGame.SavesDir(ProfileOf(f)), "the profile's own saves, however the line is spaced");
+		File.WriteAllText(Path.Combine(f.ProfileDir, "settings.ini"), "[General]\r\nLocalSettings=true\r\n");
 		Check(!QuietGame.IsGog(f.Game), "a game with no GOG library is not GOG's, whatever its folder");
 		File.WriteAllText(Path.Combine(f.Game, "Galaxy64.dll"), "");
 		Check(QuietGame.IsGog(f.Game), "one with it is, whatever its folder");

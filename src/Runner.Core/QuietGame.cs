@@ -20,7 +20,8 @@ public static class QuietGame
 
 	public static bool On(Setup a_setup) => Setup.Bool(a_setup.Root, SettingName) == true;
 
-	// a_key set in a_section, every other line as it was: an active line first, else one commented out, else a new line under the section
+	// a_key set in a_section, every other line as it was: its active line (each of them where it stands twice: some readers take the first, some
+	// the last), else one commented out, else a new line under the section
 	public static string Set(string a_ini, string a_section, string a_key, string a_value)
 	{
 		var nl = a_ini.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
@@ -38,11 +39,12 @@ public static class QuietGame
 		var end = next < 0 ? lines.Count : next;
 		var active = new Regex(@"^\s*" + Regex.Escape(a_key) + @"\s*=", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 		var commented = new Regex(@"^\s*[#;]\s*" + Regex.Escape(a_key) + @"\s*=", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-		var at = lines.FindIndex(head + 1, end - head - 1, active.IsMatch);
-		at = at >= 0 ? at : lines.FindIndex(head + 1, end - head - 1, commented.IsMatch);
-		if (at >= 0) {
-			lines[at] = line;
-		} else {
+		var set = Enumerable.Range(head + 1, end - head - 1).Where(i => active.IsMatch(lines[i])).ToList();
+		if (set.Count == 0 && lines.FindIndex(head + 1, end - head - 1, commented.IsMatch) is >= 0 and var off) {
+			set.Add(off);
+		}
+		set.ForEach(i => lines[i] = line);
+		if (set.Count == 0) {
 			lines.Insert(head + 1, line);
 		}
 		return string.Join(nl, lines);
@@ -70,10 +72,13 @@ public static class QuietGame
 		return scale.Replace(a_ini, "$1#ResolutionScale$2");
 	}
 
-	public static bool IsLocalSettings(string a_line)
+	public static bool IsLocalSettings(string a_line) => IsOn(a_line, "LocalSettings");
+
+	// a line of a profile's settings.ini that switches a_key on, however it is spaced
+	public static bool IsOn(string a_line, string a_key)
 	{
 		var parts = a_line.Split('=', 2);
-		return parts.Length == 2 && parts[0].Trim().Equals("LocalSettings", StringComparison.OrdinalIgnoreCase) && parts[1].Trim().Equals("true", StringComparison.OrdinalIgnoreCase);
+		return parts.Length == 2 && parts[0].Trim().Equals(a_key, StringComparison.OrdinalIgnoreCase) && parts[1].Trim().Equals("true", StringComparison.OrdinalIgnoreCase);
 	}
 
 	// GOG's own library ships in its copy of the game, wherever that was installed

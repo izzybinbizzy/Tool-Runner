@@ -651,12 +651,16 @@ public sealed partial class MainViewModel : Observable
 
 
 	// the setup of this Mod Organizer and profile, selected; false when there is none
-	public bool SelectFor(string a_mo2Exe, string a_base, string a_profile)
+	public async Task<bool> SelectFor(string a_mo2Exe, string a_base, string a_profile)
 	{
-		if (FindFor(Setups, a_mo2Exe, a_base, a_profile) is not { } item) {
+		var all = Setups.ToList();
+		if (await Task.Run(() => FindFor(all, a_mo2Exe, a_base, a_profile)) is not { } found) {
 			return false;
 		}
-		SelectedSetup = item;
+		// (the list may have been read again meanwhile, and a run that began keeps its setup shown)
+		if (!IsRunning && Setups.FirstOrDefault(s => Files.SamePath(s.File, found.File)) is { } item) {
+			SelectedSetup = item;
+		}
 		return true;
 	}
 

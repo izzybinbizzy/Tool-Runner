@@ -16,8 +16,11 @@ public sealed class GameWords
 	// answered Yes
 	public static readonly IReadOnlyList<string> YesSettings = ["sSaveGameContentIsMissing", "sLoadVanillaSaveWithMods"];
 
-	// a shorter text could stand inside any box
+	// a shorter text could stand inside any box. (A letter of Chinese, Japanese or Korean says as much as two or more of ours: their questions are
+	// short and whole)
 	const int ShortestAsk = 8;
+
+	static bool LongEnough(string a_text) => a_text.Sum(c => c >= '\u2E80' ? 2 : 1) >= ShortestAsk;
 
 	readonly HashSet<string> _yes = [], _no = [];
 	readonly List<string> _askNo = [], _askYes = [];
@@ -67,21 +70,31 @@ public sealed class GameWords
 				w._yes.Add(value);
 			} else if (key.Equals("$No", StringComparison.OrdinalIgnoreCase)) {
 				w._no.Add(value);
-			} else if (value.Length >= ShortestAsk && NoKeys.Contains(key, StringComparer.OrdinalIgnoreCase)) {
+			} else if (LongEnough(value) && NoKeys.Contains(key, StringComparer.OrdinalIgnoreCase)) {
 				w._askNo.Add(value);
 			}
 		}
-		w._askYes.AddRange(a_askYes.Select(Low).Where(a => a.Length >= ShortestAsk));
+		w._askYes.AddRange(a_askYes.Select(Low).Where(LongEnough));
 		return w;
 	}
 
 	// nothing readable leaves the English words alone at work, and a box they do not know stops its step as it always did
-	public static GameWords Read(string a_gameDir, Func<string, string?> a_setting)
+	// a_over: the folders laid over the game's Data (the ticked mods, the overwrite): a mod can bring the game's texts anew as loose files. The words
+	// of every copy count, whichever of them wins
+	public static GameWords Read(string a_gameDir, Func<string, string?> a_setting, IEnumerable<string>? a_over = null)
 	{
 		var texts = new List<string>();
 		try {
 			texts = TranslationsIn(Path.Combine(a_gameDir, "Data", "Skyrim - Interface.bsa"));
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or OverflowException) {
+		}
+		foreach (var dir in (a_over ?? []).Append(Path.Combine(a_gameDir, "Data")).Select(d => Path.Combine(d, "Interface")).Where(Directory.Exists)) {
+			try {
+				texts.AddRange(new DirectoryInfo(dir).EnumerateFiles("translate_*.txt").Where(f => f.Length is > 0 and <= LargestText).Take(MostLanguages)
+					.Select(f => Files.ReadSharedText(f.FullName)));
+			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				// (one that does not read leaves the game's own)
+			}
 		}
 		return Of(texts, YesSettings.Select(a_setting).OfType<string>());
 	}

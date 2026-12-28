@@ -475,6 +475,26 @@ public static partial class Program
 		}
 	});
 
+	// a Steam another Windows user was given in this session is not the player's: told by whose it is, else by the one Steam has on record
+	static void T_ASteamOfAnotherUserIsNotThePlayers()
+	{
+		Check(Mo2Control.ServesThisUser(7, true, 0), "it runs as the player, whatever Steam has on record");
+		Check(!Mo2Control.ServesThisUser(7, false, 7), "it runs as somebody else");
+		Check(Mo2Control.ServesThisUser(7, null, 7), "Windows does not say (started as administrator), and it is the one on record");
+		Check(!Mo2Control.ServesThisUser(7, null, 0) && !Mo2Control.ServesThisUser(7, null, 8), "Windows does not say, and none or another one is on record");
+		Equal<bool?>(true, Procs.Mine(Environment.ProcessId), "this very program runs as the player");
+		Check(Procs.Mine(int.MaxValue - 3) == null, "one that is not there: not known");
+	}
+
+	// the boxes of a loader the player starts in the minutes of the run's own start are the player's
+	static void T_ALoaderThePlayerStartsIsTheirs()
+	{
+		var launched = DateTime.UtcNow;
+		var began = new Dictionary<int, DateTime?> { [1] = launched.AddSeconds(3), [2] = launched.AddSeconds(4), [3] = launched.AddMinutes(-9), [4] = null };
+		Equal("1", string.Join(" ", InGame.OwnLoaders([1, 2, 3, 4], launched.ToLocalTime(), p => began[p], p => p != 2)),
+			"the run's own; not the player's (2), one of an earlier start (3) or one Windows says nothing of (4)");
+	}
+
 	// LaunchGame starts Steam BEFORE it asks MO2 for the game
 	static void T_LaunchGameStartsSteamFirst() => FastReady(() => {
 		using var f = new FakeMo2();
