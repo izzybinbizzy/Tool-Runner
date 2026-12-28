@@ -1443,6 +1443,14 @@ public partial class MainWindow : Window
 		new("xlodgen", "xLODGen", null), new("texgen", "TexGen", new ToolSettings.Learned { At = new DateTime(2026, 10, 27, 20, 14, 0, DateTimeKind.Local), Files = [new()] }),
 		new("dyndolod", "DynDOLOD", null, false, ["xLODGen"]), new("pandora", "Pandora", null)], a_beforeFirstRun, out _);
 
+	// the page's pictures: that box later on, so many of three tools set up
+	public Window DemoToolsKept(int a_kept)
+	{
+		var at = new DateTime(2026, 10, 27, 20, 14, 0, DateTimeKind.Local);
+		return ToolsDialog.Make(this, _vm, _vm.Setup ?? Setup.FromJson([], "My Profile.json"), [.. new[] { "xlodgen", "texgen", "dyndolod" }
+			.Select((key, i) => new ToolSettings.ToSet(key, StepCatalog.Name(key), i < a_kept ? new ToolSettings.Learned { At = at.AddMinutes(i * 3), Files = [new()] } : null))], false, out _);
+	}
+
 	// ---------------------------------------------------------------- what a new version brings
 	// The first start of another version than the last one started here: its own lines of the changelog, and every setup key it
 	// reads differently, in one box - once. A first start ever shows nothing (there is no version before to compare with).
