@@ -430,6 +430,59 @@ public static partial class Program
 		}
 	}
 
+	// New setup is made for the mod manager picked in it, whatever the setup in use has: its words name that one, and so does what it asks
+	static void T_NewSetupSpeaksOfTheModManagerPicked()
+	{
+		var spoken = Vortex.Spoken;
+		Exception? failed = null;
+		var t = new Thread(() => {
+			try {
+				Vortex.Spoken = false;
+				foreach (var lang in new[] { "", "Deutsch", "Polski" }) {
+					ToolRunner.App.WindowWords.Use(lang == "" ? [] : ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText(lang)!, out _)!, lang);
+					const string Tip = "Says which tools Mod Organizer's list holds, which are on this PC but not listed, and where to get the rest";
+					var label = new System.Windows.Controls.TextBlock { Text = "MO2 instance" };
+					var button = new System.Windows.Controls.Button { Content = "Find the tools ...", ToolTip = Tip };
+					var panel = new System.Windows.Controls.StackPanel { Children = { label, button } };
+					var box = new System.Windows.Window { Content = panel };
+					(string, string?) Said() => (label.Text, button.ToolTip as string);
+					(string, string?) Words(bool a_vortex) => (ToolRunner.App.WindowWords.Word("MO2 instance", a_vortex), ToolRunner.App.WindowWords.Word(Tip, a_vortex));
+					ToolRunner.App.WindowWords.Tree(box);
+					var mo2 = Said();
+					Equal(Words(false), mo2, $"{lang}: as the setup in use has it");
+					ToolRunner.App.WindowWords.SpeakIn(box, @"C:\Program Files\Vortex\Vortex.exe");
+					var vortex = Said();
+					Equal(Words(true), vortex, $"{lang}: with Vortex picked");
+					Check(vortex.Item1 != mo2.Item1 && vortex.Item2 != mo2.Item2 && ToolRunner.App.WindowWords.OfVortex(button), $"{lang}: {vortex}");
+					// (the box is put into its words again as it opens)
+					ToolRunner.App.WindowWords.Tree(box);
+					Equal(vortex, Said(), $"{lang}: and it stays so");
+					Check(!ToolRunner.App.WindowWords.OfVortex(new System.Windows.Window()) && !Vortex.Spoken, $"{lang}: no other window does");
+					ToolRunner.App.WindowWords.SpeakIn(box, @"C:\MO2\ModOrganizer.exe");
+					Equal(mo2, Said(), $"{lang}: and back, with Mod Organizer picked after it");
+					// what is asked before a setup is made: of the setup's own mod manager
+					string Asks(string a_program, string a_step, params string[] a_unlisted) => ToolRunner.App.NewSetupDialog.WithoutTools(Setup.FromJson(new JsonObject {
+						["mo2"] = new JsonObject { ["exe"] = a_program }, ["steps"] = new JsonArray(new JsonObject { ["step"] = a_step, ["on"] = true }) }), a_unlisted)?.Text ?? "";
+					foreach (var (step, unlisted) in new[] { ("texgen", new[] { "DynDOLOD" }), ("cleansave", Array.Empty<string>()) }) {
+						var (its, other) = (Asks(@"C:\Vortex\Vortex.exe", step, unlisted), Asks(@"C:\MO2\ModOrganizer.exe", step, unlisted));
+						Check(its != "" && !its.Contains("Organizer", StringComparison.Ordinal) && !its.Contains("Vortex", StringComparison.Ordinal) && other.Contains("Mod Organizer", StringComparison.Ordinal), $"{lang}: {its} | {other}");
+					}
+				}
+			} catch (Exception e) when (e is not OutOfMemoryException) {
+				failed = e;
+			} finally {
+				Vortex.Spoken = spoken;
+				ToolRunner.App.WindowWords.Use(new Dictionary<string, string>());
+			}
+		});
+		t.SetApartmentState(ApartmentState.STA);
+		t.Start();
+		t.Join();
+		if (failed != null) {
+			throw new InvalidOperationException("New setup's words: " + failed.Message, failed);
+		}
+	}
+
 	// what a check finds or a run stops with reaches the window in Vortex's words: each is found again and said in its language, of Vortex
 	static void T_WhatVortexIsToldIsInTheWindowsLanguage()
 	{

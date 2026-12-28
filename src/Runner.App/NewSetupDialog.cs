@@ -48,6 +48,10 @@ public static class NewSetupDialog
 		var pattern = new TextBox { Text = "{output} - {profile}" }.Live(Control.FontFamilyProperty, "PlainFont");
 		var note = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
 
+		// a text the code puts here, of the mod manager picked
+		string Word(string a_english) => WindowWords.Word(a_english, WindowWords.OfVortex(w));
+		string F(FormattableString a_text) => WindowWords.F(a_text, WindowWords.OfVortex(w));
+
 		// the program's path as typed or pasted (the quotes of Explorer's "Copy as path" taken off)
 		string Typed() => SettingsPanel.TypedPath(exe.Text);
 
@@ -122,16 +126,8 @@ public static class NewSetupDialog
 			var list = new List<KeyValuePair<string, string?>>();
 			var vortex = Vortex.Is(loaded);
 			addVortex.Visibility = vortex ? Visibility.Visible : Visibility.Collapsed;
-			// the box's own words name the mod manager picked (kept in the Tag as they were, for another one picked after)
-			foreach (var t in stack.Children.OfType<TextBlock>().Where(t => t != note)) {
-				if (vortex && t.Tag == null) {
-					var english = t.Text;
-					t.Tag = WindowWords.Word(english);
-					t.Text = WindowWords.Word(english, true);
-				} else if (!vortex && t.Tag is string was) {
-					(t.Text, t.Tag) = (was, null);
-				}
-			}
+			// the box's own words name the mod manager picked
+			WindowWords.SpeakIn(w, loaded);
 			var dir = !vortex && File.Exists(loaded) ? Path.GetDirectoryName(Path.GetFullPath(loaded)) : null;
 			if (dir != null && File.Exists(Path.Combine(dir, "ModOrganizer.ini"))) {
 				list.Add(new(WindowWords.Word("Portable (beside Mod Organizer)"), null));
@@ -263,12 +259,12 @@ public static class NewSetupDialog
 			}
 			picking = PickGiven();
 		} else if (!App.Headless) {
-			// first guess: a Mod Organizer that runs now, else its usual install folders, the one its installer offers first (every process object read is let go here).
+			// first guess: a Mod Organizer or a Vortex that runs now, else their usual install folders, the one Mod Organizer's installer offers first (every process object read is let go here).
 			// Never for the off-screen pictures: they show the box as it opens where no Mod Organizer was found, on any PC
-			var running = Procs.ByImage("ModOrganizer.exe").Select(p => { using (p) { return Procs.ExePath(p); } }).OfType<string>().ToList();
-			foreach (var guess in running.Append(Path.Combine(Path.GetPathRoot(Environment.SystemDirectory)!, "Modding", "MO2", "ModOrganizer.exe"))
-				         .Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Mod Organizer 2", "ModOrganizer.exe"))
-				         .Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Mod Organizer", "ModOrganizer.exe"))) {
+			static List<string> Running(string a_image) => [.. Procs.ByImage(a_image).Select(p => { using (p) { return Procs.ExePath(p); } }).OfType<string>()];
+			var programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+			foreach (var guess in (List<string>)[.. Running("ModOrganizer.exe"), .. Running(Vortex.Program), Path.Combine(Path.GetPathRoot(Environment.SystemDirectory)!, "Modding", "MO2", "ModOrganizer.exe"),
+				         Path.Combine(programs, "Mod Organizer 2", "ModOrganizer.exe"), Path.Combine(programs, "Mod Organizer", "ModOrganizer.exe"), Path.Combine(programs, "Vortex", Vortex.Program), Path.Combine(programs, "Black Tree Gaming Ltd", "Vortex", Vortex.Program)]) {
 				if (File.Exists(guess)) {
 					exe.Text = guess;
 					FillInstances();
@@ -278,7 +274,7 @@ public static class NewSetupDialog
 			}
 		}
 		if (exe.Text == "") {
-			note.Text = WindowWords.Word("No Mod Organizer was found. Press Browse and pick ModOrganizer.exe.");
+			note.Text = WindowWords.Word("No mod manager was found. Press Browse and pick ModOrganizer.exe or Vortex.exe.");
 			note.Foreground = Brushes2.Get("Muted");
 		}
 
@@ -295,7 +291,7 @@ public static class NewSetupDialog
 		findTools.Click += async (_, _) => {
 			findTools.IsEnabled = false;
 			toolRows.Children.Clear();
-			note.Text = WindowWords.Word("Looking through the mods and the folders beside Mod Organizer ...");
+			note.Text = Word("Looking through the mods and the folders beside Mod Organizer ...");
 			note.Foreground = Brushes2.Get("Muted");
 			try {
 				var (exeText, inst) = (Typed(), InstanceDir());
@@ -322,7 +318,7 @@ public static class NewSetupDialog
 						line.Children.Add(page);
 					}
 					line.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes2.Get(r.State == ToolFinder.Found.Missing ? "Muted" : "Text"), Text = r.State switch {
-						ToolFinder.Found.Listed => WindowWords.F($"{r.Tool.Name}: in Mod Organizer's list"),
+						ToolFinder.Found.Listed => F($"{r.Tool.Name}: in Mod Organizer's list"),
 						ToolFinder.Found.NotListed => WindowWords.F($"{r.Tool.Name}: found, not in the list yet - {r.Binary}"),
 						_ => WindowWords.F($"{r.Tool.Name}: not found - {WindowWords.Word(r.Tool.Where)}"),
 					} });
@@ -331,10 +327,10 @@ public static class NewSetupDialog
 				// (built after the window loaded: into its language like the rest of it)
 				WindowWords.Tree(toolRows);
 				var missing = rows.Count(r => r.State == ToolFinder.Found.Missing);
-				note.Text = missing == 0 ? WindowWords.Word("Every tool was found.") : WindowWords.F($"{missing} tool(s) not found. A run only needs the ones in use: a step is made for each tool the list holds. One that is in another folder of this PC: add it in Mod Organizer (the gears button > Executables), then press Find the tools again.");
+				note.Text = missing == 0 ? WindowWords.Word("Every tool was found.") : F($"{missing} tool(s) not found. A run only needs the ones in use: a step is made for each tool the list holds. One that is in another folder of this PC: add it in Mod Organizer (the gears button > Executables), then press Find the tools again.");
 				var found = rows.Count(r => r.State == ToolFinder.Found.NotListed);
 				if (found > 0) {
-					var add = new Button { Content = WindowWords.F($"Add the {found} found tool(s) to Mod Organizer's list"), Style = (Style)a_owner.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
+					var add = new Button { Content = F($"Add the {found} found tool(s) to Mod Organizer's list"), Style = (Style)a_owner.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
 					add.Click += async (_, _) => {
 						if (making) {
 							return;
@@ -347,7 +343,7 @@ public static class NewSetupDialog
 							var added = await Task.Run(() => ToolFinder.AddFound(Mo2Instance.Load(exeText, inst), rows));
 							// the list is read again only while the box still shows the Mod Organizer the tools went into
 							if (w.IsVisible && Typed() == exeText && InstanceDir() == inst) {
-								_ = Fill(WindowWords.F($"Added to Mod Organizer's list: {string.Join(", ", added)}."));
+								_ = Fill(F($"Added to Mod Organizer's list: {string.Join(", ", added)}."));
 							}
 						} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or Mo2BusyException) {
 							add.IsEnabled = true;
@@ -377,7 +373,7 @@ public static class NewSetupDialog
 				return;
 			}
 			if (Typed() == "" || profile.SelectedItem is not string p || name.Text.Trim() == "") {
-				note.Text = WindowWords.Word("Pick Mod Organizer, a profile and a name.");
+				note.Text = Word("Pick Mod Organizer, a profile and a name.");
 				note.Foreground = Brushes2.Get("Bad");
 				return;
 			}
@@ -544,9 +540,9 @@ public static class NewSetupDialog
 	// the PC and not in Mod Organizer's list would never be run, and nothing would say so
 	public static (string Title, string Text)? WithoutTools(Setup a_made, IReadOnlyList<string> a_unlisted) =>
 		a_unlisted.Count > 0 ? (WindowWords.Word("Tools that are not in the list"),
-			WindowWords.F($"On this PC, but not in Mod Organizer's list: {string.Join(", ", a_unlisted)}. A setup has a step only for a tool in that list. Go back and press Find the tools to add them.")) :
+			WindowWords.F($"On this PC, but not in Mod Organizer's list: {string.Join(", ", a_unlisted)}. A setup has a step only for a tool in that list. Go back and press Find the tools to add them.", Vortex.Is(a_made.Mo2Exe))) :
 		a_made.Steps.All(s => Setup.SaveSteps.Contains(s.Key)) ? (WindowWords.Word("No tool in the list"),
-			WindowWords.Word("Mod Organizer's list holds none of the tools, so this setup would have nothing to run. Go back and press Find the tools: it says where to get each one.")) : null;
+			WindowWords.Word("Mod Organizer's list holds none of the tools, so this setup would have nothing to run. Go back and press Find the tools: it says where to get each one.", Vortex.Is(a_made.Mo2Exe))) : null;
 
 	static string Safe(string a_name) => string.Concat(a_name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c));
 }

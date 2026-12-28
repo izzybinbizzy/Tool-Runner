@@ -153,12 +153,36 @@ public static class WindowWords
 			"Add the {0} found tool(s) to this program's list",
 		["Added to Mod Organizer's list: {0}."] = "Added to this program's list: {0}.",
 		["{0}: in Mod Organizer's list"] = "{0}: in this program's list",
+		["On this PC, but not in Mod Organizer's list: {0}. A setup has a step only for a tool in that list. Go back and press Find the tools to add them."] =
+			"On this PC, but not in this program's list: {0}. A setup has a step only for a tool in that list. Go back and press Find the tools to add them.",
+		["Mod Organizer's list holds none of the tools, so this setup would have nothing to run. Go back and press Find the tools: it says where to get each one."] =
+			"This program's list holds none of the tools, so this setup would have nothing to run. Go back and press Find the tools: it says where to get each one.",
 		["Says which tools Mod Organizer's list holds, which are on this PC but not listed, and where to get the rest"] =
 			"Says which tools are on Vortex's dashboard or in this program's list, which are on this PC but in neither, and where to get the rest",
 	};
 
 	// the texts shown with the setup's own mod manager in them, by what is shown: another setup's window reads them as they were
 	static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> s_own = new(StringComparer.Ordinal);
+
+	// the mod manager a window speaks of where it is not the setup's: New setup's is the one picked in it
+	static readonly DependencyProperty s_ofVortex = DependencyProperty.RegisterAttached("OfVortex", typeof(bool?), typeof(WindowWords));
+
+	// (a box opened from such a window speaks of the same)
+	public static bool OfVortex(DependencyObject a_root)
+	{
+		for (var w = a_root as Window ?? Window.GetWindow(a_root); w != null; w = w.Owner) {
+			if (w.GetValue(s_ofVortex) is bool its) {
+				return its;
+			}
+		}
+		return Vortex.Spoken;
+	}
+
+	public static void SpeakIn(Window a_w, string a_program)
+	{
+		a_w.SetValue(s_ofVortex, Vortex.Is(a_program));
+		Tree(a_w);
+	}
 
 	// the setup in use is of this mod manager: every open window's texts say so
 	public static void Speak(string a_mo2Exe)
@@ -176,10 +200,12 @@ public static class WindowWords
 
 	// a text with names put into it ("Run only {0}"): the language's own form of it, the names as they are; a translation whose
 	// places do not fit falls back to the English form
-	public static string Format(string a_english, params object?[] a_args)
+	public static string Format(string a_english, params object?[] a_args) => Filled(a_english, Vortex.Spoken, a_args);
+
+	static string Filled(string a_english, bool a_vortex, object?[] a_args)
 	{
 		try {
-			return string.Format(System.Globalization.CultureInfo.CurrentCulture, Word(a_english), a_args);
+			return string.Format(System.Globalization.CultureInfo.CurrentCulture, Word(a_english, a_vortex), a_args);
 		} catch (FormatException) {
 			return string.Format(System.Globalization.CultureInfo.CurrentCulture, a_english, a_args);
 		}
@@ -187,7 +213,9 @@ public static class WindowWords
 
 	// a text with values put into it, as the code writes it ($"Use {name}'s old output?"): the language's own form of it - its key
 	// in a language file is the text with {0}, {1} ... where the values stand - with the values as they are
-	public static string F(FormattableString a_text) => Format(a_text.Format, a_text.GetArguments());
+	public static string F(FormattableString a_text) => F(a_text, Vortex.Spoken);
+
+	public static string F(FormattableString a_text, bool a_vortex) => Filled(a_text.Format, a_vortex, a_text.GetArguments());
 
 	// what a run asks of the player or tells them while it waits: each line in the language in use (one that is no such line is one of
 	// the engine's sentences, or stays as the log has it)
@@ -398,7 +426,8 @@ public static class WindowWords
 		EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((a_s, _) => Tree((Window)a_s)));
 
 	// every piece of text under a_root that no binding fills: each one seen is given to a_seen, and put in the language when one is in use
-	static void Walk(DependencyObject a_root, Action<string>? a_seen)
+	// (a_vortex: the mod manager its window speaks of)
+	static void Walk(DependencyObject a_root, Action<string>? a_seen, bool a_vortex)
 	{
 		// written only where a translation differs: a value set here would end a theme's resource, a style's value or a text's inlines
 		void Do(string a_text, Action<string> a_set)
@@ -406,7 +435,7 @@ public static class WindowWords
 			var text = s_own.GetValueOrDefault(a_text, a_text);
 			var english = s_english.GetValueOrDefault(text, text);
 			a_seen?.Invoke(english);
-			if (Word(english) is var word && word != a_text) {
+			if (Word(english, a_vortex) is var word && word != a_text) {
 				a_set(word);
 			}
 		}
@@ -445,11 +474,11 @@ public static class WindowWords
 			}
 			// a context menu is no logical child of what it opens on
 			if (fe.ContextMenu is { } menu) {
-				Walk(menu, a_seen);
+				Walk(menu, a_seen, a_vortex);
 			}
 		}
 		foreach (var child in LogicalTreeHelper.GetChildren(a_root).OfType<DependencyObject>().ToList()) {
-			Walk(child, a_seen);
+			Walk(child, a_seen, a_vortex);
 		}
 	}
 
@@ -464,15 +493,15 @@ public static class WindowWords
 
 	public static void Tree(DependencyObject a_root)
 	{
-		if (s_words.Count > 0 || Vortex.Spoken || !s_own.IsEmpty) {
-			Walk(a_root, null);
+		if (OfVortex(a_root) is var vortex && (vortex || s_words.Count > 0 || !s_own.IsEmpty)) {
+			Walk(a_root, null, vortex);
 		}
 	}
 
 	public static List<string> Seen(DependencyObject a_root)
 	{
 		var seen = new HashSet<string>(StringComparer.Ordinal);
-		Walk(a_root, s => seen.Add(s));
+		Walk(a_root, s => seen.Add(s), OfVortex(a_root));
 		return [.. seen.Order(StringComparer.Ordinal)];
 	}
 
