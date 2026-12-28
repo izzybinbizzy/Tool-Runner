@@ -377,8 +377,7 @@ public static class Cli
 	static int Check(string[] a_args)
 	{
 		var setup = Loaded(SetupArg(a_args));
-		var mo2 = Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance);
-		var issues = Preflight.Whole(setup, mo2);
+		var issues = Preflight.Whole(setup);
 		var ready = !issues.Any(i => i.Blocking);
 		if (Json(a_args)) {
 			return Print(Reports.Check(setup, issues), ready ? 0 : 1);
