@@ -938,26 +938,77 @@ public sealed partial class MainViewModel : Observable
 
 	async Task SetNewGame(bool a_on)
 	{
-		using var editing = Editing();
-		if (Setup is not { } setup || a_on == setup.NewGame) {
+		if (a_on == NewGame) {
 			return;
 		}
-		if (await NotNow(WindowWords.Word("Not changed")) is { } why) {
-			Say(why, "bad");
-		} else if (ReferenceEquals(Setup, setup) && a_on != setup.NewGame) {
+		if (await Edit(null, WindowWords.Word("Not changed"), null, setup => {
+			var changes = a_on != setup.NewGame;
 			setup.Root["newGame"] = a_on;
-			if (!await SaveSetup()) {
-				setup.Root["newGame"] = !a_on;
-			}
-			if (ReferenceEquals(Setup, setup)) {
-				MarkLeftOut();
-				Estimate();
-				// the last check's findings were for the other set of steps
-				Issues.Clear();
-				ShowReady();
-			}
+			return changes;
+		})) {
+			StepsChanged();
+			ShowReady();
 		}
 		OnPropertyChanged(nameof(NewGame));
+	}
+
+	// An edit of the setup shown, saved at once; where the file would not take it, the setup shown is again what the file holds, and so
+	// is its plan. a_row: the row it is for (null: the setup itself). a_gone: said where another setup was picked meanwhile (null: nothing):
+	// a step of the same name in the one shown now is never changed in its place. a_change: false where there is nothing to change after all
+	// -> true: it is in the file, and that setup is still the one shown
+	async Task<bool> Edit(StepRow? a_row, string a_not, string? a_gone, Func<Setup, bool> a_change)
+	{
+		using var editing = Editing();
+		if (Setup is not { } setup) {
+			return false;
+		}
+		bool Shown() => ReferenceEquals(Setup, setup) && (a_row == null || Steps.Contains(a_row));
+		if (Shown() && await NotNow(a_not) is { } why) {
+			Say(why, "bad");
+			return false;
+		}
+		if (!Shown()) {
+			if (a_gone != null) {
+				Say(a_gone, "warn");
+			}
+			return false;
+		}
+		var was = setup.Root.DeepClone().AsObject();
+		if (!a_change(setup)) {
+			return false;
+		}
+		if (!await SaveSetup()) {
+			setup.Become(was);
+			_ = LoadPlan();
+			return false;
+		}
+		return Shown();
+	}
+
+	const string AnotherPicked = "Not changed: another setup was picked meanwhile - select the step again.";
+
+	// the entries of a step in the setup's file (one that lists it twice has two)
+	static List<JsonObject> EntriesOf(Setup a_setup, StepRow a_row) =>
+		[.. (a_setup.Root["steps"] as JsonArray ?? []).OfType<JsonObject>().Where(o => Setup.Str(o, "step") == a_row.Key)];
+
+	// a mark of a step that is there or is not
+	Task<bool> SetMark(StepRow a_row, string a_key, bool a_on) => Edit(a_row, WindowWords.Word("Not changed"), AnotherPicked, setup => {
+		foreach (var o in EntriesOf(setup, a_row)) {
+			if (a_on) {
+				o[a_key] = true;
+			} else {
+				o.Remove(a_key);
+			}
+		}
+		return true;
+	});
+
+	// other steps run now than a moment ago: the rows and the time say so, and the last check's findings were for the other set
+	void StepsChanged()
+	{
+		MarkLeftOut();
+		Estimate();
+		Issues.Clear();
 	}
 
 	// why the setup shown is not changed at this moment, in words (null: it may be) - a run uses it, or the change before this one
@@ -1032,7 +1083,7 @@ public sealed partial class MainViewModel : Observable
 			return (null, no);
 		}
 		var with = setup.Clone();
-		foreach (var o in (with.Root["steps"] as JsonArray)?.OfType<JsonObject>().Where(o => Setup.Str(o, "step") == a_row.Key) ?? []) {
+		foreach (var o in EntriesOf(with, a_row)) {
 			o["on"] = true;
 			o[OldOutput.Key] = true;
 		}
@@ -1056,103 +1107,22 @@ public sealed partial class MainViewModel : Observable
 	// a step set to use its old output, or back to being built (saved at once; the row shows it once it is saved)
 	public async Task SetUseOld(StepRow a_row, bool a_use)
 	{
-		using var editing = Editing();
-		if (Setup is not { } setup || setup.Root["steps"] is not JsonArray arr) {
+		if (!await SetMark(a_row, OldOutput.Key, a_use)) {
 			return;
 		}
-		// the row of a setup that is no longer the one shown (another was picked while its box was worked out): a step of
-		// the same name in the setup shown now is never switched in its place
-		if (!Steps.Contains(a_row)) {
-			Say("Not changed: another setup was picked meanwhile - select the step again.", "warn");
-			return;
-		}
-		if (await NotNow(WindowWords.Word("Not changed")) is { } why) {
-			Say(why, "bad");
-			return;
-		}
-		if (!ReferenceEquals(Setup, setup) || !Steps.Contains(a_row)) {
-			Say("Not changed: another setup was picked meanwhile - select the step again.", "warn");
-			return;
-		}
-		var steps = arr.OfType<JsonObject>().Where(o => Setup.Str(o, "step") == a_row.Key).ToList();
-		var before = steps.Select(o => o[OldOutput.Key]?.DeepClone()).ToList();
-		foreach (var o in steps) {
-			if (a_use) {
-				o[OldOutput.Key] = true;
-			} else {
-				o.Remove(OldOutput.Key);
-			}
-		}
-		if (!await SaveSetup()) {
-			for (var i = 0; i < steps.Count; ++i) {
-				if (before[i] != null) {
-					steps[i][OldOutput.Key] = before[i];
-				} else {
-					steps[i].Remove(OldOutput.Key);
-				}
-			}
-			// (a plan worked out from the change while it stood in memory is not shown: it is asked for again)
-			_ = LoadPlan();
-			return;
-		}
-		// (another setup picked while this one was being written: its file is saved, and nothing shown is its)
-		if (!ReferenceEquals(Setup, setup) || !Steps.Contains(a_row)) {
-			return;
-		}
-		MarkLeftOut();
-		Estimate();
-		// the last check's findings were for the other set of steps
-		Issues.Clear();
+		StepsChanged();
 		ShowReady();
 		Say(a_use ? WindowWords.F($"{a_row.Name} is not run from now on: its old output is used. START's preview says what that means each time.") : WindowWords.F($"{a_row.Name} is built again in the next run."), a_use ? "warn" : "good");
 		_ = LoadLastRuns();
 	}
 
-	// a step hidden from the list (it runs no more) or shown again; saved at once, put back as it was when the save fails
+	// a step hidden from the list (it runs no more) or shown again
 	public async Task SetHidden(StepRow a_row, bool a_hidden)
 	{
-		using var editing = Editing();
-		if (Setup is not { } setup || setup.Root["steps"] is not JsonArray arr) {
+		if (!await SetMark(a_row, Setup.HiddenKey, a_hidden)) {
 			return;
 		}
-		if (!Steps.Contains(a_row)) {
-			Say("Not changed: another setup was picked meanwhile - select the step again.", "warn");
-			return;
-		}
-		if (await NotNow(WindowWords.Word("Not changed")) is { } why) {
-			Say(why, "bad");
-			return;
-		}
-		if (!ReferenceEquals(Setup, setup) || !Steps.Contains(a_row)) {
-			Say("Not changed: another setup was picked meanwhile - select the step again.", "warn");
-			return;
-		}
-		var mine = arr.OfType<JsonObject>().Where(o => Setup.Str(o, "step") == a_row.Key).ToList();
-		var before = mine.Select(o => o[Setup.HiddenKey]?.DeepClone()).ToList();
-		foreach (var o in mine) {
-			if (a_hidden) {
-				o[Setup.HiddenKey] = true;
-			} else {
-				o.Remove(Setup.HiddenKey);
-			}
-		}
-		if (!await SaveSetup()) {
-			for (var i = 0; i < mine.Count; ++i) {
-				if (before[i] != null) {
-					mine[i][Setup.HiddenKey] = before[i];
-				} else {
-					mine[i].Remove(Setup.HiddenKey);
-				}
-			}
-			_ = LoadPlan();
-			return;
-		}
-		if (!ReferenceEquals(Setup, setup) || !Steps.Contains(a_row)) {
-			return;
-		}
-		MarkLeftOut();
-		Estimate();
-		Issues.Clear();
+		StepsChanged();
 		ShowReady();
 		Say(a_hidden ? WindowWords.F($"{a_row.Name} is hidden and left out of every run. Right-click the step list and tick \"Show hidden steps\" to see it again.")
 			: WindowWords.F($"{a_row.Name} is shown again and runs when it is ticked."), "good");
@@ -1161,54 +1131,31 @@ public sealed partial class MainViewModel : Observable
 	// a step taken out of the setup: only its line in the setup goes - its output mod, its tool and the tool's settings stay
 	public async Task Delete(StepRow a_row)
 	{
-		using var editing = Editing();
-		if (Setup is not { } setup || setup.Root["steps"] is not JsonArray arr) {
-			return;
-		}
 		if (!Setup.CanDelete(a_row.Key)) {
 			Say("Steps that come with Tool Runner can be hidden, not deleted.", "bad");
 			return;
 		}
-		if (!Steps.Contains(a_row)) {
-			Say("Not changed: another setup was picked meanwhile - select the step again.", "warn");
+		if (!await Edit(a_row, WindowWords.Word("Not changed"), AnotherPicked, setup => {
+			EntriesOf(setup, a_row).ForEach(o => o.Parent!.AsArray().Remove(o));
+			return true;
+		})) {
 			return;
 		}
-		if (await NotNow(WindowWords.Word("Not changed")) is { } why) {
-			Say(why, "bad");
-			return;
+		var (setup, shown) = (Setup!, SelectedSetup);
+		// (read again off the window's thread; a run begun meanwhile keeps the steps as they are, without the one that went)
+		if (!await LoadStepsOffThread() && ReferenceEquals(Setup, setup)) {
+			Steps.Remove(a_row);
+			Renumber();
+			Estimate();
 		}
-		if (!ReferenceEquals(Setup, setup) || !Steps.Contains(a_row)) {
-			Say("Not changed: another setup was picked meanwhile - select the step again.", "warn");
-			return;
+		// a finding of the check about the step that went no longer stands (SetHidden clears them the same way); the setup
+		// read again is a new object of the same file
+		if (StillShown(setup.File, Setup?.File)) {
+			Issues.Clear();
 		}
-		var taken = arr.Select((n, i) => (n, i)).Where(p => p.n is JsonObject o && Setup.Str(o, "step") == a_row.Key).ToList();
-		foreach (var (_, i) in taken.OrderByDescending(p => p.i)) {
-			arr.RemoveAt(i);
-		}
-		if (!await SaveSetup()) {
-			foreach (var (n, i) in taken.OrderBy(p => p.i)) {
-				arr.Insert(i, n);
-			}
-			_ = LoadPlan();
-			return;
-		}
-		if (ReferenceEquals(Setup, setup)) {
-			var shown = SelectedSetup;
-			// (read again off the window's thread; a run begun meanwhile keeps the steps as they are, without the one that went)
-			if (!await LoadStepsOffThread() && ReferenceEquals(Setup, setup)) {
-				Steps.Remove(a_row);
-				Renumber();
-				Estimate();
-			}
-			// a finding of the check about the step that went no longer stands (SetHidden clears them the same way); the setup
-			// read again is a new object of the same file
-			if (StillShown(setup.File, Setup?.File)) {
-				Issues.Clear();
-			}
-			// (another setup picked meanwhile: the words would be read as that one's)
-			if (ReferenceEquals(SelectedSetup, shown)) {
-				Say(WindowWords.F($"{a_row.Name} was deleted from this setup."), "good");
-			}
+		// (another setup picked meanwhile: the words would be read as that one's)
+		if (ReferenceEquals(SelectedSetup, shown)) {
+			Say(WindowWords.F($"{a_row.Name} was deleted from this setup."), "good");
 		}
 	}
 
@@ -2115,54 +2062,21 @@ public sealed partial class MainViewModel : Observable
 	// a step switched on / off for the setup (saved at once)
 	public async Task SetOn(StepRow a_row, bool a_on)
 	{
-		using var editing = Editing();
-		if (Setup is not { } setup || setup.Root["steps"] is not JsonArray arr) {
-			return;
-		}
 		// a hidden step listed by "Show hidden steps" is out of every run: its switch is not the way to change that
 		if (a_row.Hidden) {
 			a_row.On = !a_on;
 			Say(WindowWords.F($"{a_row.Name} is hidden: show it again first (right-click it)."), "warn");
 			return;
 		}
-		if (await NotNow(WindowWords.Word("Not changed")) is { } why) {
+		if (await Edit(a_row, WindowWords.Word("Not changed"), null, setup => {
+			EntriesOf(setup, a_row).ForEach(o => o["on"] = a_on);
+			return true;
+		})) {
+			// (a step that is off uses nothing: its "uses its old output" line goes with the tick and comes back with it)
+			StepsChanged();
+		} else {
 			a_row.On = !a_on;
-			Say(why, "bad");
-			return;
 		}
-		// (another setup picked meanwhile: its rows are other rows, and nothing of this click lands in it)
-		if (!ReferenceEquals(Setup, setup) || !Steps.Contains(a_row)) {
-			return;
-		}
-		var mine = arr.OfType<JsonObject>().Where(o => Setup.Str(o, "step") == a_row.Key).ToList();
-		var before = mine.Select(o => o["on"]?.DeepClone()).ToList();
-		foreach (var o in mine) {
-			o["on"] = a_on;
-		}
-		if (!await SaveSetup()) {
-			// the file holds the step as it was: so does the setup shown again, and its row
-			for (var i = 0; i < mine.Count; ++i) {
-				if (before[i] != null) {
-					mine[i]["on"] = before[i];
-				} else {
-					mine[i].Remove("on");
-				}
-			}
-			if (Steps.Contains(a_row)) {
-				a_row.On = !a_on;
-			}
-			// (a plan worked out while the save was on its way holds the switch that was not kept)
-			_ = LoadPlan();
-			return;
-		}
-		if (!ReferenceEquals(Setup, setup)) {
-			return;
-		}
-		// (a step that is off uses nothing: its "uses its old output" line goes with the tick and comes back with it)
-		MarkLeftOut();
-		Estimate();
-		// the last check's findings were for the other set of steps
-		Issues.Clear();
 	}
 
 	// the order the setup would have with a step at another place (a_to: its place in the list afterwards); the warnings it would break
@@ -2194,62 +2108,32 @@ public sealed partial class MainViewModel : Observable
 		}
 	}
 
-	public Task Move(StepRow a_row, int a_delta) => MoveTo(a_row, Steps.IndexOf(a_row) + a_delta);
-
 	public async Task MoveTo(StepRow a_row, int a_to)
 	{
-		using var editing = Editing();
-		if (Setup is not { } setup || setup.Root["steps"] is not JsonArray arr) {
-			return;
-		}
-		if (await NotNow(WindowWords.Word("Not moved")) is { } why) {
-			Say(why, "bad");
-			return;
-		}
-		if (!ReferenceEquals(Setup, setup)) {
-			return;
-		}
-		var i = Steps.IndexOf(a_row);
-		var j = a_to;
-		if (i < 0 || j < 0 || j >= Steps.Count || j == i) {
-			return;
-		}
-		// the file's own places of the rows, in the list's order (the list shows exactly the entries that name a step; one that
-		// names none keeps its place, and a step listed twice moves the very entry its row shows)
-		var items = arr.ToList();
-		var shown = Enumerable.Range(0, items.Count).Where(x => items[x] is JsonObject o && Setup.Str(o, "step") != null).ToList();
-		if (shown.Count != Steps.Count) {
-			return;
-		}
-		// the step entries in their new order, written back into the very places step entries stood in
-		var entries = shown.Select(x => items[x]).ToList();
-		var entry = entries[i];
-		entries.RemoveAt(i);
-		entries.Insert(j, entry);
-		for (var k = 0; k < shown.Count; ++k) {
-			items[shown[k]] = entries[k];
-		}
-		// the setup's own order as it stood, to go back to when the new one cannot be saved
-		var asItWas = arr.ToList();
-		arr.Clear();
-		foreach (var it in items) {
-			arr.Add(it);
-		}
-		if (!await SaveSetup()) {
-			// The file holds the old order, and a run reads the file: the setup shown goes back to it and the list stays
-			// as it is drawn - never a list in one order over a file in another
-			arr.Clear();
-			foreach (var it in asItWas) {
-				arr.Add(it);
+		var i = -1;
+		if (!await Edit(a_row, WindowWords.Word("Not moved"), null, setup => {
+			i = Steps.IndexOf(a_row);
+			// the file's own places of the rows, in the list's order (the list shows exactly the entries that name a step; one that
+			// names none keeps its place, and a step listed twice moves the very entry its row shows)
+			var steps = setup.Root["steps"] as JsonArray ?? [];
+			var places = Enumerable.Range(0, steps.Count).Where(x => steps[x] is JsonObject o && Setup.Str(o, "step") != null).ToList();
+			if (a_to < 0 || a_to >= Steps.Count || a_to == i || places.Count != Steps.Count) {
+				return false;
 			}
-			_ = LoadPlan();
+			// (each entry between the two places goes one on, and the moved one into the place that frees)
+			var entry = steps[places[i]];
+			for (var (at, by) = (i, Math.Sign(a_to - i)); at != a_to; at += by) {
+				var next = steps[places[at + by]];
+				steps[places[at + by]] = null;
+				steps[places[at]] = next;
+			}
+			steps[places[a_to]] = entry;
+			return true;
+		}) || Steps.IndexOf(a_row) != i || a_to >= Steps.Count) {
 			return;
 		}
-		// the rows move once the new order is in the file (another setup picked meanwhile shows its own rows: nothing moves)
-		if (!ReferenceEquals(Setup, setup) || Steps.IndexOf(a_row) != i || j >= Steps.Count) {
-			return;
-		}
-		Steps.Move(i, j);
+		// the rows move once the new order is in the file
+		Steps.Move(i, a_to);
 		Renumber();
 		SelectedStep = a_row;
 		// (nor do the last check's findings about the order stand)

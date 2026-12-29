@@ -721,12 +721,7 @@ public static class SettingsPanel
 							var order = AddOns.AddToSetup(current.Root, addOn, current.Profile);
 							if (!await a_vm.SaveSetup()) {
 								// the setup shown goes back to what its file holds
-								foreach (var k in current.Root.Select(x => x.Key).ToList()) {
-									current.Root.Remove(k);
-								}
-								foreach (var (k, v) in before.ToList()) {
-									current.Root[k] = v?.DeepClone();
-								}
+								current.Become(before);
 								return;
 							}
 							if (known) {
@@ -1178,13 +1173,7 @@ public static class SettingsPanel
 			// (what the setup started before this change, allowed or not: a change made here to a setup whose programs and
 			// commands were the player's own leaves them the player's own - one never looked at stays to be asked about)
 			var known = MainViewModel.StartsKnown(a_vm.Setup);
-			var merged = Setup.MergeEdits(opened, work, a_vm.Setup.Root);
-			foreach (var k in a_vm.Setup.Root.Select(x => x.Key).ToList()) {
-				a_vm.Setup.Root.Remove(k);
-			}
-			foreach (var k in merged.Select(x => x.Key).ToList()) {
-				a_vm.Setup.Root[k] = merged[k]?.DeepClone();
-			}
+			a_vm.Setup.Become(Setup.MergeEdits(opened, work, a_vm.Setup.Root));
 			// Written away from the window's thread. Until it is done the button waits (a second press cannot start a second
 			// save) and nothing in the settings can be changed: a field changed after its text was taken would be gone when
 			// the settings are drawn again below - unsaved, and never asked about. After a save that failed everything is

@@ -562,6 +562,15 @@ public sealed class Setup
 		}
 	}
 
+	// every setting as a_from has it, and none besides
+	public void Become(JsonObject a_from)
+	{
+		Root.Clear();
+		foreach (var (key, value) in a_from) {
+			Root[key] = value?.DeepClone();
+		}
+	}
+
 	public Setup Clone() => FromJson((JsonObject)Root.DeepClone(), File);
 
 	// What an editor changed (a_edited, opened on a_base) laid over the setup as it is now (a_now): a value the editor changed
