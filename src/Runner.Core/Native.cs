@@ -48,6 +48,13 @@ public static partial class Native
 	[return: MarshalAs(UnmanagedType.Bool)]
 	private static partial bool ShowWindowAsync(nint a_hwnd, int a_how);
 
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool ShowWindow(nint a_hwnd, int a_how);
+
+	// a window of this program's own back from the taskbar, to what it was before (Windows' SW_RESTORE)
+	public static void Restore(nint a_hwnd) => ShowWindow(a_hwnd, 9);
+
 	// A minimized window back at its place, behind whatever the player works in (Windows' SW_SHOWNOACTIVATE). True: it was one.
 	// Asked for, never waited for: a window that hangs holds nothing up here. A dialog, or a part of one, brings back the window it
 	// belongs to: it is that one the player minimized, and Windows hid the dialog with it

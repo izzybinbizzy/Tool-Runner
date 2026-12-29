@@ -1306,7 +1306,7 @@ public static partial class Program
 		for (var round = 0; round < 7; ++round) {
 			var to = round % 2 == 0 ? "Other" : "Test";
 			Walker.On(() => home.WindowState = WindowState.Minimized);
-			Thread.Sleep(100 * round);
+			Thread.Sleep(300 - 50 * round);
 			(exit, took) = Again(to);
 			var up = exit == 0 && Walker.Until(() => Walker.On(() => home.WindowState) != WindowState.Minimized && Walker.Model().Setup?.Profile == to, 5);
 			a_w.Is(up, $"the open window comes up on that profile, and the second start ends (time {round + 1}): {exit}, {took:0.0} s, {Walker.Model().Setup?.Profile}, {Walker.On(() => home.WindowState)}");

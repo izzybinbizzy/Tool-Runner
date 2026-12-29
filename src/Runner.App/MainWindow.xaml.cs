@@ -1078,8 +1078,9 @@ public partial class MainWindow : Window
 			return;
 		}
 		if (a_w.WindowState == WindowState.Minimized) {
-			// (as it was before: one that filled the screen fills it again)
-			SystemCommands.RestoreWindow(a_w);
+			// (as it was before: one that filled the screen fills it again. At once, before it is activated: only asked for with a message, as
+			// WPF's own SystemCommands does, it stayed minimized now and then)
+			Native.Restore(new System.Windows.Interop.WindowInteropHelper(a_w).Handle);
 		}
 		a_w.Activate();
 	}
