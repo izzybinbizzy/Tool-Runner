@@ -269,7 +269,14 @@ public sealed class Journal
 	{
 		lock (_gate) {
 			a_change();
-			Files.WriteAtomic(File, JsonSerializer.SerializeToUtf8Bytes(this, Options));
+			byte[] text;
+			try {
+				text = JsonSerializer.SerializeToUtf8Bytes(this, Options);
+			} catch (ArgumentOutOfRangeException e) {
+				// (.NET writes a list by its numbers: one that got shorter under it on another thread is no error of a changed list, as it is elsewhere)
+				throw new InvalidOperationException("the run's record changed while it was written", e);
+			}
+			Files.WriteAtomic(File, text);
 			Interlocked.Increment(ref s_writes);
 			_programsUnwritten = false;
 		}
