@@ -53,14 +53,8 @@ public static class LodGuide
 	public static bool RunsCommunityShaders(Setup a_setup, Mo2Instance a_mo2) =>
 		new Profile(a_mo2, a_setup.Profile, () => false).States().Any(kv => kv.Value == '+' && HasShaderDll(Path.Combine(a_mo2.ModDir(kv.Key), "SKSE", "Plugins")));
 
-	static bool HasShaderDll(string a_dir)
-	{
-		try {
-			return Directory.Exists(a_dir) && Directory.EnumerateFiles(a_dir, "*.dll").Any(f => InGame.IsShaderDll(Path.GetFileName(f)));
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return false;
-		}
-	}
+	static bool HasShaderDll(string a_dir) =>
+		Files.Or(false, () => Directory.Exists(a_dir) && Directory.EnumerateFiles(a_dir, "*.dll").Any(f => InGame.IsShaderDll(Path.GetFileName(f))));
 
 	// the step's help pages for THIS setup: on a Community Shaders setup DynDOLOD's own page for it comes first (there the
 	// far grass is made from DynDOLOD's Grass Optimizations assets, not grass LOD billboards)

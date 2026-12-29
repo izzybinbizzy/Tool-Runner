@@ -128,14 +128,8 @@ public sealed class GrassStep : IStep
 
 	// What the game does with the cache this step builds is set in No Grass In Objects' file, not here: with the cache switched
 	// off there the game never reads it, and grass LOD shows only in its DynDOLOD mode. Said, never changed
-	static List<string> NgioNotes(Profile a_profile, bool a_dynDolod)
-	{
-		try {
-			return GameStart.Winning(a_profile, NgioIni) is { } file ? NgioNotes(Files.ReadSharedText(file), a_dynDolod) : [];
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return [];
-		}
-	}
+	static List<string> NgioNotes(Profile a_profile, bool a_dynDolod) =>
+		Files.Or([], () => GameStart.Winning(a_profile, NgioIni) is { } file ? NgioNotes(Files.ReadSharedText(file), a_dynDolod) : []);
 
 	public static List<string> NgioNotes(string a_ini, bool a_dynDolod)
 	{

@@ -277,11 +277,7 @@ public static class SettingsPanel
 		async void Measure()
 		{
 			var all = await Task.Run(() => {
-				try {
-					return Runner.BackupsOf(setup, AppPaths.Runs);
-				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-					return [];
-				}
+				return Files.Or([], () => Runner.BackupsOf(setup, AppPaths.Runs));
 			});
 			var keep = Setup.Int(setup.Root, "keepBackups") ?? 5;
 			say.Text = all.Count == 0 ? WindowWords.Word("This setup has no run backups yet.") :

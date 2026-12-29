@@ -36,11 +36,7 @@ public static partial class ToolInfo
 		if (Mo2Control.IsJava(Path.GetFileName(exe))) {
 			return (exe, "");
 		}
-		try {
-			return (exe, VersionOf(a_mo2, exe));
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return (exe, "");
-		}
+		return Files.Or((exe, ""), () => (exe, VersionOf(a_mo2, exe)));
 	}
 
 	static string VersionOf(Mo2Instance a_mo2, string exe)

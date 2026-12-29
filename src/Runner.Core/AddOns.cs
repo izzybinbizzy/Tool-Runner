@@ -244,13 +244,9 @@ public static class AddOns
 		}
 		var name = SetupMaker.OutputName(Setup.Str(a_setup.Root, "outputPattern") ?? "{output} - {profile}", a_addOn.Output, a_setup.Profile);
 		var dir = a_mo2.ModDir(name);
-		try {
-			return Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any(e => !Path.GetFileName(e).Equals("meta.ini", StringComparison.OrdinalIgnoreCase)) ? name : null;
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			// a folder of that name that will not list may hold the player's files: taken, as one that holds them is (the click that
-			// asks never ends in an error box)
-			return name;
-		}
+		// a folder of that name that will not list may hold the player's files: taken, as one that holds them is (the click that
+		// asks never ends in an error box)
+		return Files.Or(name, () => Files.InMod(dir).Any() ? name : null);
 	}
 
 	// the add-on as a step of the setup, where its file says it goes (before texgen, where the LOD tools start, when it says nothing);

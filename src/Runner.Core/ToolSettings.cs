@@ -313,7 +313,7 @@ public static partial class ToolSettings
 	public static string? UsedSettingsFile(string a_log)
 	{
 		try {
-			using var fs = new FileStream(a_log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+			using var fs = Files.Open(a_log);
 			// its first 64 KB at most (a log with no line breaks is never read whole)
 			var head = new byte[(int)Math.Min(fs.Length, 1 << 16)];
 			var got = fs.ReadAtLeast(head, head.Length, false);
@@ -332,7 +332,7 @@ public static partial class ToolSettings
 	// Mod Organizer's own record of a mod (meta.ini right inside a mod's folder) is never a tool's setting: Mod Organizer rewrites
 	// it at its update checks while the tool is open, and put back by a run it would undo what Mod Organizer wrote since
 	public static bool IsModRecord(Mo2Instance a_mo2, string a_file) =>
-		Path.GetFileName(a_file).Equals("meta.ini", StringComparison.OrdinalIgnoreCase) &&
+		Files.IsModRecord(a_file) &&
 		Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(a_file))) is { } parent && Files.SamePath(parent, a_mo2.ModsDir);
 
 	// what Learn says of a tool whose window closed with nothing new written, and no settings file of it known
@@ -437,14 +437,8 @@ public static partial class ToolSettings
 	}
 
 	// whether a mod's folder holds a plugin (one that cannot be listed counts as holding one: it is never switched on blind)
-	static bool HoldsPlugin(Mo2Instance a_mo2, string a_mod)
-	{
-		try {
-			return Directory.EnumerateFiles(a_mo2.ModDir(a_mod)).Any(f => Plugins.IsPlugin(Path.GetFileName(f)));
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return true;
-		}
-	}
+	static bool HoldsPlugin(Mo2Instance a_mo2, string a_mod) =>
+		Files.Or(true, () => Directory.EnumerateFiles(a_mo2.ModDir(a_mod)).Any(f => Plugins.IsPlugin(Path.GetFileName(f))));
 
 	// The earlier tools' outputs that are there and switched off now, holding no plugin: switched on while a tool's window is open,
 	// so the window sees what the step sees in a run (DynDOLOD offers Grass LOD only with a grass cache and TexGen's grass
@@ -488,15 +482,7 @@ public static partial class ToolSettings
 	}
 
 	// a mod folder that holds more than its meta.ini (one that cannot be listed counts as built: it is said nothing of)
-	static bool Built(Mo2Instance a_mo2, string a_mod)
-	{
-		try {
-			var dir = a_mo2.ModDir(a_mod);
-			return Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any(e => !Path.GetFileName(e).Equals("meta.ini", StringComparison.OrdinalIgnoreCase));
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return true;
-		}
-	}
+	static bool Built(Mo2Instance a_mo2, string a_mod) => Files.Or(true, () => Files.InMod(a_mo2.ModDir(a_mod)).Any());
 
 	// the tool a player sets up, by its own name: FasterNGIO for the grass step it builds, else the step's
 	public static string ToolName(string a_step, StepSettings a_s) => IsFasterNgio(a_s) ? "FasterNGIO" : StepCatalog.Name(a_step);

@@ -1463,16 +1463,14 @@ public static class Runner
 				// (a mod whose park was cut off part way - Parking - is the same case: the rest of the player's old output)
 				// (and a put-back that was cut off - Returning: the part of it that is back already)
 				if (Directory.Exists(p.From) && (p.IsFolder ? p.Moved : !p.Parking) && !p.Returning) {
-					var moved = Directory.EnumerateFileSystemEntries(p.From).Any(e => !Path.GetFileName(e).Equals("meta.ini", StringComparison.OrdinalIgnoreCase));
-					if (moved) {
+					if (Files.InMod(p.From).Any()) {
 						// into a folder of its own: a put-back that is tried again (its record could not be written, then the
 						// program died) takes what the first try brought back for half-written too, and in the same folder it would
 						// write over what is kept there
 						var half = StepKit.FreeFolder(Path.Combine(a_ctx.BackupFolder, "unfinished", p.Mod));
-						Files.MoveContents(p.From, half, n => n.Equals("meta.ini", StringComparison.OrdinalIgnoreCase));
+						Files.MoveContents(p.From, half, Files.IsModRecord);
 						// nothing in a mod folder is ever erased: what could not be moved stops the put-back, named
-						var left = Directory.EnumerateFileSystemEntries(p.From).Where(e => !Path.GetFileName(e).Equals("meta.ini", StringComparison.OrdinalIgnoreCase)).ToList();
-						if (left.Count > 0) {
+						if (Files.InMod(p.From).ToList() is { Count: > 0 } left) {
 							throw new IOException($"{left.Count} half-written file(s) could not be moved out, e.g. {Path.GetFileName(left[0])}");
 						}
 					}

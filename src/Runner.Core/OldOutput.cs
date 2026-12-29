@@ -171,15 +171,8 @@ public static class OldOutput
 	}
 
 	// about when a mod's files were last written: the newest of what stands at its top (Mod Organizer rewrites meta.ini itself)
-	static DateTime? NewestIn(string a_dir)
-	{
-		try {
-			var times = new DirectoryInfo(a_dir).EnumerateFileSystemInfos().Where(e => !e.Name.Equals("meta.ini", StringComparison.OrdinalIgnoreCase)).Select(e => e.LastWriteTime).ToList();
-			return times.Count > 0 ? times.Max() : null;
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return null;
-		}
-	}
+	static DateTime? NewestIn(string a_dir) =>
+		Files.Or(null, () => new DirectoryInfo(a_dir).EnumerateFileSystemInfos().Where(e => !Files.IsModRecord(e.Name)).Max(e => (DateTime?)e.LastWriteTime));
 
 	// What a run of a_todo does to the plugin files the game and the tools find, worked out once for a look and only as far
 	// as it is asked (by file name: a plugin that is there is never called gone because of where it stands in the order).

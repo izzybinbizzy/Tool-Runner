@@ -74,14 +74,8 @@ public static class WindowWords
 
 	// The language picked in Settings; until one is, Windows' where it is shipped. That is not written down: a Windows set to another language takes the
 	// window along. (The off-screen pictures are drawn in the language they are asked for, in English with none named)
-	public static string Picked()
-	{
-		try {
-			return File.Exists(PickedFile) ? File.ReadAllText(PickedFile).Trim() : App.Headless ? English : ShippedFor(WindowsSpeaks());
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return English;
-		}
-	}
+	public static string Picked() =>
+		Files.Or(English, () => File.Exists(PickedFile) ? File.ReadAllText(PickedFile).Trim() : App.Headless ? English : ShippedFor(WindowsSpeaks()));
 
 	public static List<string> Available()
 	{

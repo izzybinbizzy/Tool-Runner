@@ -240,12 +240,8 @@ public sealed partial class Mo2Instance
 	public static IEnumerable<string> GlobalInstances()
 	{
 		var root = GlobalRoot();
-		try {
-			return Directory.Exists(root) ? Directory.GetDirectories(root).Where(d => File.Exists(Path.Combine(d, "ModOrganizer.ini"))).ToList() : [];
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			// a folder that cannot be listed holds no instance this program could use
-			return [];
-		}
+		// a folder that cannot be listed holds no instance this program could use
+		return Files.Or([], () => Directory.Exists(root) ? Directory.GetDirectories(root).Where(d => File.Exists(Path.Combine(d, "ModOrganizer.ini"))).ToList() : []);
 	}
 
 	// Qt's INI flavour: [section], key=value, values may be @ByteArray(...) with backslashes doubled, keys may hold %20
@@ -290,14 +286,8 @@ public sealed partial class Mo2Instance
 			return v == "@Invalid()" ? "" : Unescape(v.StartsWith("@@", StringComparison.Ordinal) ? v[1..] : v);
 		}
 		var text = Unescape(m.Groups[1].Value);
-		if (text.Any(c => c > 0x7F) && text.All(c => c <= 0xFF)) {
-			try {
-				return new System.Text.UTF8Encoding(false, true).GetString(System.Text.Encoding.Latin1.GetBytes(text));
-			} catch (System.Text.DecoderFallbackException) {
-				// bytes that are no UTF-8 text (a window's saved place): as they were read
-			}
-		}
-		return text;
+		// (bytes that are no UTF-8 text - a window's saved place - stay as they were read)
+		return text.All(c => c <= 0xFF) ? Files.DecodeName(System.Text.Encoding.Latin1.GetBytes(text), System.Text.Encoding.Latin1) : text;
 	}
 
 	[GeneratedRegex(@"^@ByteArray\((.*)\)$")]

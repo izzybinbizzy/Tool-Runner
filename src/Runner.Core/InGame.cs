@@ -139,14 +139,7 @@ public static partial class InGame
 		return found.Where(HoldsALog).ToList();
 	}
 
-	static bool HoldsALog(string a_dir)
-	{
-		try {
-			return Directory.EnumerateFiles(a_dir, "*.log").Any();
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return false;
-		}
-	}
+	static bool HoldsALog(string a_dir) => Files.Or(false, () => Directory.EnumerateFiles(a_dir, "*.log").Any());
 
 	// the game closed under a step - the crash report written since that start is named (Crash Logger writes
 	// SKSE\crash-<time>.log, Trainwreck SKSE\Crashlogs\crash-<time>.log, .NET Script Framework NetScriptFramework\Crash\Crash_<time>.txt
@@ -257,14 +250,7 @@ public static partial class InGame
 	}
 
 	// the newest "remaining=N" a shader log holds (null: it has no ShaderTiming lines - Open Shaders, an older Community Shaders)
-	public static int? LastRemaining(string a_log)
-	{
-		try {
-			return RemainingIn(Files.ReadSharedText(a_log));
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return null;
-		}
-	}
+	public static int? LastRemaining(string a_log) => Files.Or(null, () => RemainingIn(Files.ReadSharedText(a_log)));
 
 	// the same, of a log's text - the whole of it, however many lines follow the count. Bottled Shaders writes the line only for
 	// a SLOW shader, so a last count above 0 says nothing about now; only 0 is a verdict (its last line
@@ -307,11 +293,7 @@ public static partial class InGame
 		if (log == null || File.GetLastWriteTimeUtc(log) < a_since.ToUniversalTime()) {
 			return false;
 		}
-		try {
-			return BootPassOver(LastLines(Files.ReadSharedTailText(log, LogTailBytes), 300), a_since);
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return false;
-		}
+		return Files.Or(false, () => BootPassOver(LastLines(Files.ReadSharedTailText(log, LogTailBytes), 300), a_since));
 	}
 
 	// a text's last a_n lines, as Split('\n') gives them (the empty one after a last line end counts as one): only that end is split
@@ -663,11 +645,7 @@ public static partial class InGame
 	// the folders laid over the game's Data. A mod list that does not read right now (Mod Organizer writes it) never keeps a box unanswered
 	static List<string> LaidOver(RunContext a_ctx)
 	{
-		try {
-			return [.. a_ctx.Profile.States().Where(s => s.Value == '+').Select(s => a_ctx.Mo2.ModDir(s.Key)), a_ctx.Mo2.OverwriteDir];
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return [a_ctx.Mo2.OverwriteDir];
-		}
+		return [.. Files.Or([], () => a_ctx.Profile.States().Where(s => s.Value == '+').Select(s => a_ctx.Mo2.ModDir(s.Key)).ToList()), a_ctx.Mo2.OverwriteDir];
 	}
 
 	// One look at the game's own message box. One the run knows is answered by its text and labels (DecideBox). One it

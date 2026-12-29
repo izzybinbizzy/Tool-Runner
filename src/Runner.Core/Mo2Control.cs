@@ -181,14 +181,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	string PortableLock => Path.Combine(Path.GetDirectoryName(Mo2.Exe)!, "portable.txt");
 	const string OurLock = "Made by Tool Runner for the length of a run, so that Mod Organizer opens this portable instance. It goes with the run; if it is still here and no run is going, delete it.";
 
-	bool LockIsOurs()
-	{
-		try {
-			return File.Exists(PortableLock) && Files.ReadSharedText(PortableLock) == OurLock;
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return false;
-		}
-	}
+	bool LockIsOurs() => Files.Or(false, () => File.Exists(PortableLock) && Files.ReadSharedText(PortableLock) == OurLock);
 
 	// A portable instance cannot be named on Mod Organizer's command line. With another one entered as the current (the player
 	// uses a global instance too, in this copy or another), a start opened that one, and the tools ran on its lists. So its lock
@@ -611,11 +604,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		if (DateTime.UtcNow - File.GetLastWriteTimeUtc(a_stub) > TimeSpan.FromMinutes(1)) {
 			return false;
 		}
-		try {
-			return !Files.ReadSharedText(a_stub + ".meta").Split('\n').Any(l => l.Trim().Equals("paused=true", StringComparison.OrdinalIgnoreCase));
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return true;
-		}
+		return Files.Or(true, () => !Files.ReadSharedText(a_stub + ".meta").Split('\n').Any(l => l.Trim().Equals("paused=true", StringComparison.OrdinalIgnoreCase)));
 	}
 
 	// a download MO2 finished but whose "<file>.unfinished" stayed beside it, byte for byte the same: MO2 cannot finish it and
@@ -890,14 +879,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// unattended start stands there for good. Without the note it loads them all, as that last answer would
 	string CutOffNote => Path.Combine(Path.GetDirectoryName(Mo2.IniPath)!, "plugin_loadcheck.tmp");
 
-	string? CutOffAt()
-	{
-		try {
-			return File.Exists(CutOffNote) ? File.ReadAllLines(CutOffNote).Select(l => l.Trim()).LastOrDefault(l => l != "") : null;
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return null;
-		}
-	}
+	string? CutOffAt() => Files.Or(null, () => File.Exists(CutOffNote) ? File.ReadAllLines(CutOffNote).Select(l => l.Trim()).LastOrDefault(l => l != "") : null);
 
 	// What runs its add-ons written in Python keeps such a mark of its own, in the instance's settings, while it starts Python (its
 	// source: ProxyPython::init). The next start asks whether to try again, with "No" chosen - and that No switches every Python add-on
@@ -2116,14 +2098,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// Mod Organizer's own log of this session (beside its ModOrganizer.ini, in "logs")
 	string Mo2Log => Path.Combine(Path.GetDirectoryName(Mo2.IniPath)!, "logs", "mo_interface.log");
 
-	long LogLength()
-	{
-		try {
-			return File.Exists(Mo2Log) ? new FileInfo(Mo2Log).Length : 0;
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return 0;
-		}
-	}
+	long LogLength() => Files.Or(0, () => File.Exists(Mo2Log) ? new FileInfo(Mo2Log).Length : 0);
 
 	// a tool Mod Organizer was asked to start never appeared: what Mod Organizer shows (any window beside its main one) and what it
 	// wrote in its log since the request, so the failure says why - Mod Organizer rotates its logs away
@@ -2167,10 +2142,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			if (!File.Exists(a_file)) {
 				return [];
 			}
-			using var fs = new FileStream(a_file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-			var from = a_from <= fs.Length ? a_from : 0;
-			from = Math.Max(from, fs.Length - 4_000_000);
-			fs.Seek(from, SeekOrigin.Begin);
+			using var fs = Files.Open(a_file);
+			// (at most its last 4 MB: a long session's log can be large)
+			fs.Position = Math.Max(a_from <= fs.Length ? a_from : 0, fs.Length - 4_000_000);
 			using var r = new StreamReader(fs);
 			var lines = r.ReadToEnd().Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l != "").ToList();
 			return lines.Count > a_max ? lines[^a_max..] : lines;
@@ -2202,26 +2176,11 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// error of Mod Organizer's - at most a_max, newest last
 	public static List<string> LogLinesSince(string a_file, long a_from, string a_title, string a_image, int a_max = 6)
 	{
-		try {
-			if (!File.Exists(a_file)) {
-				return [];
-			}
-			// only the part written since the request is read (a long session's log can be large), and at most its last 1 MB
-			using var fs = new FileStream(a_file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-			var from = a_from <= fs.Length ? a_from : 0;
-			from = Math.Max(from, fs.Length - 1024 * 1024);
-			fs.Seek(from, SeekOrigin.Begin);
-			var bytes = new byte[fs.Length - from];
-			fs.ReadExactly(bytes);
-			var text = System.Text.Encoding.UTF8.GetString(bytes);
-			var stem = Path.GetFileNameWithoutExtension(a_image);
-			return text.Split('\n').Select(l => l.TrimEnd('\r').Trim()).Where(l => l != "" &&
-				(l.Contains(a_title, StringComparison.OrdinalIgnoreCase) || l.Contains(stem, StringComparison.OrdinalIgnoreCase) ||
-				 System.Text.RegularExpressions.Regex.IsMatch(l, @"\[(E|W)\]|\b(error|warning|failed)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
-				.TakeLast(a_max).Select(l => l.Length > 240 ? l[..240] + " ..." : l).ToList();
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return [];
-		}
+		var stem = Path.GetFileNameWithoutExtension(a_image);
+		return RawLinesSince(a_file, a_from, int.MaxValue).Select(l => l.Trim()).Where(l => l != "" &&
+			(l.Contains(a_title, StringComparison.OrdinalIgnoreCase) || l.Contains(stem, StringComparison.OrdinalIgnoreCase) ||
+			 System.Text.RegularExpressions.Regex.IsMatch(l, @"\[(E|W)\]|\b(error|warning|failed)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
+			.TakeLast(a_max).Select(l => l.Length > 240 ? l[..240] + " ..." : l).ToList();
 	}
 
 	// hand MO2 one request and wait for the tool's process; a request MO2 lost (its "secondary process" box) is asked again

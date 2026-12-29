@@ -13,12 +13,8 @@ public static class OutputSizes
 
 	public static Dictionary<string, long> Load(Setup a_setup)
 	{
-		try {
-			return Read(a_setup, Files.ReadShared);
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			// a store that does not read is no store: the sizes are measured again
-			return new(StringComparer.OrdinalIgnoreCase);
-		}
+		// a store that does not read is no store: the sizes are measured again
+		return Files.Or(new(StringComparer.OrdinalIgnoreCase), () => Read(a_setup, Files.ReadShared));
 	}
 
 	static Dictionary<string, long> Read(Setup a_setup, Func<string, byte[]> a_read)
@@ -122,14 +118,7 @@ public sealed class DiskForecast
 	}
 
 	// is there anything of an output (its meta.ini is Mod Organizer's)? One that cannot be listed counts as there
-	static bool Stands(string a_dir)
-	{
-		try {
-			return Directory.Exists(a_dir) && Directory.EnumerateFileSystemEntries(a_dir).Any(e => !Path.GetFileName(e).Equals("meta.ini", StringComparison.OrdinalIgnoreCase));
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return true;
-		}
-	}
+	static bool Stands(string a_dir) => Files.Or(true, () => Files.InMod(a_dir).Any());
 
 	public static DiskForecast Build(Setup a_setup, Mo2Instance a_mo2, IReadOnlyList<Setup.StepEntry> a_todo, Probes? a_probes = null)
 	{

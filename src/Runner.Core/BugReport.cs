@@ -72,28 +72,13 @@ public static class BugReport
 		return Regex.Replace(a_text, @"(Mod Organizer v\d[\w.]*) \([^()\r\n]{1,80}\)", "$1 (<Nexus name>)", RegexOptions.CultureInvariant);
 	}
 
-	// only the last MaxBytes are read off the disk (a log of many gigabytes never comes into memory whole)
-	static string ReadTail(string a_path)
-	{
-		using var fs = new FileStream(a_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-		if (fs.Length <= MaxBytes) {
-			var all = new byte[fs.Length];
-			fs.ReadExactly(all);
-			return Files.DecodeText(all);
-		}
-		fs.Seek(-MaxBytes, SeekOrigin.End);
-		var bytes = new byte[MaxBytes];
-		fs.ReadExactly(bytes);
-		var tail = Encoding.UTF8.GetString(bytes);
-		return "(only the last part of this file is here)\n" + tail[(tail.IndexOf('\n') + 1)..];
-	}
-
+	// (only the last MaxBytes are read off the disk: a log of many gigabytes never comes into memory whole)
 	// A file of the report that is there but will not be read (Windows denied it, another program holds it whole): the report is
 	// made without it, and says why in its place - a report about a setup Windows will not let be read is still made
 	static string TailOrWhy(string a_path)
 	{
 		try {
-			return ReadTail(a_path);
+			return Files.ReadSharedTailText(a_path, MaxBytes, "(only the last part of this file is here)\n");
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			return "(this file could not be read: " + e.Message + ")";
 		}
@@ -192,14 +177,8 @@ public static class BugReport
 	public const string ToolOutput = " output.txt";
 
 	// what the tools printed is what tells why one of them failed
-	static List<string> ToolOutputs(string a_folder)
-	{
-		try {
-			return [.. Directory.GetFiles(a_folder, "*" + ToolOutput).Select(f => Path.GetFileName(f)).Order(StringComparer.OrdinalIgnoreCase)];
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return [];
-		}
-	}
+	static List<string> ToolOutputs(string a_folder) =>
+		Files.Or([], () => Directory.GetFiles(a_folder, "*" + ToolOutput).Select(f => Path.GetFileName(f)).Order(StringComparer.OrdinalIgnoreCase).ToList());
 
 	// how many of its own zips stay in the folder (each holds megabytes of log, and nobody empties a folder they never open)
 	public const int Kept = 10;

@@ -301,7 +301,7 @@ public static class Duplicates
 		}
 		var dir = a_mo2.ModDir(mod);
 		try {
-			if (!Directory.Exists(dir) || !Directory.EnumerateFileSystemEntries(dir).Any(e => !Path.GetFileName(e).Equals("meta.ini", StringComparison.OrdinalIgnoreCase)) || Holds(dir, a_step) != null ||
+			if (!Files.InMod(dir).Any() || Holds(dir, a_step) != null ||
 			    (a_step == "xlodgen" && Directory.Exists(Path.Combine(dir, "meshes", "terrain")))) {
 				return null;
 			}
@@ -405,12 +405,8 @@ public static class ToolVersions
 
 	public static Dictionary<string, string> Load(Setup a_setup)
 	{
-		try {
-			return Read(a_setup, Files.ReadShared);
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			// a store that does not read is no store: a notice the check would have added is never what stops a start
-			return [];
-		}
+		// a store that does not read is no store: a notice the check would have added is never what stops a start
+		return Files.Or([], () => Read(a_setup, Files.ReadShared));
 	}
 
 	static Dictionary<string, string> Read(Setup a_setup, Func<string, byte[]> a_read)

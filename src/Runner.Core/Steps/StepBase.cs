@@ -160,11 +160,8 @@ public static class StepKit
 		a_ctx.Journal.Parked.Add(park);
 		a_ctx.Journal.Save();
 		var n = 0;
-		foreach (var e in Directory.EnumerateFileSystemEntries(d).ToList()) {
+		foreach (var e in Files.InMod(d).ToList()) {
 			var name = Path.GetFileName(e);
-			if (name.Equals("meta.ini", StringComparison.OrdinalIgnoreCase)) {
-				continue;
-			}
 			if (Directory.Exists(e)) {
 				Files.MoveDirectory(e, Path.Combine(dst, name));
 			} else {
@@ -212,11 +209,9 @@ public static class StepKit
 	static bool BackupThere(string a_backup)
 	{
 		try {
-			using var s = new FileStream(a_backup, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+			using var s = Files.Open(a_backup);
 			return true;
-		} catch (FileNotFoundException) {
-			return false;
-		} catch (DirectoryNotFoundException) {
+		} catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) {
 			return false;
 		}
 	}

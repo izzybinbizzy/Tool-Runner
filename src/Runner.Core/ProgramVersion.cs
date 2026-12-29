@@ -160,12 +160,6 @@ public static class ProgramVersion
 
 	// the same off the changelog file beside the program; null when it cannot be read (then the version is not marked as seen,
 	// and the next start tries again)
-	public static List<string>? ReadWhatsNew(string a_changelog, string a_before, string a_now)
-	{
-		try {
-			return WhatsNew(Files.ReadSharedText(a_changelog), a_before, a_now);
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return null;
-		}
-	}
+	public static List<string>? ReadWhatsNew(string a_changelog, string a_before, string a_now) =>
+		Files.Or(null, () => WhatsNew(Files.ReadSharedText(a_changelog), a_before, a_now));
 }

@@ -311,14 +311,8 @@ public sealed class LandscapeFixerStep : LauncherStep
 
 	// 2.0.4 and newer (its changelog and source). Their window will not do: 2.0.6 asks a question first where PBR textures lie
 	// loose, 2.0.7 stands a window of its own over a finished run
-	protected override string? WorksAlone(string? a_exe)
-	{
-		try {
-			return a_exe is { Length: > 0 } && KnowsAutostart(System.Diagnostics.FileVersionInfo.GetVersionInfo(a_exe).FileVersion) ? "--autostart" : null;
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return null;
-		}
-	}
+	protected override string? WorksAlone(string? a_exe) =>
+		Files.Or(null, () => a_exe is { Length: > 0 } && KnowsAutostart(System.Diagnostics.FileVersionInfo.GetVersionInfo(a_exe).FileVersion) ? "--autostart" : null);
 
 	public static bool KnowsAutostart(string? a_version) => Version.TryParse(a_version, out var v) && v >= new Version(2, 0, 4);
 
@@ -793,11 +787,7 @@ public sealed class SynthesisStep : IStep
 	static List<string> GroupPlugins(string a_exe)
 	{
 		var file = Path.Combine(Path.GetDirectoryName(a_exe)!, "PipelineSettings.json");
-		try {
-			return File.Exists(file) ? GroupPluginsOf(Files.ReadSharedText(file)) : [];
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return [];
-		}
+		return Files.Or([], () => File.Exists(file) ? GroupPluginsOf(Files.ReadSharedText(file)) : []);
 	}
 
 	public static List<string> GroupPluginsOf(string a_settings)
@@ -1589,7 +1579,7 @@ public sealed class NemesisStep : IStep
 	// a file's content as a fingerprint
 	static string Content(string a_file)
 	{
-		using var s = new FileStream(a_file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+		using var s = Files.Open(a_file);
 		return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(s));
 	}
 

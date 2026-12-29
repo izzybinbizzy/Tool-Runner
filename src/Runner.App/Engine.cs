@@ -138,14 +138,8 @@ public static class Engine
 	// a start the engine refused writes its reason here (no run record exists for it)
 	public static string RefusalFile => Path.Combine(AppPaths.Runs, "last refusal.txt");
 
-	public static string? LastRefusal(DateTime a_since)
-	{
-		try {
-			return File.Exists(RefusalFile) && File.GetLastWriteTimeUtc(RefusalFile) >= a_since.ToUniversalTime().AddSeconds(-5) ? Files.ReadSharedText(RefusalFile).Trim() : null;
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return null;
-		}
-	}
+	public static string? LastRefusal(DateTime a_since) =>
+		Files.Or(null, () => File.Exists(RefusalFile) && File.GetLastWriteTimeUtc(RefusalFile) >= a_since.ToUniversalTime().AddSeconds(-5) ? Files.ReadSharedText(RefusalFile).Trim() : null);
 
 	// One start's own answer, by the number of the process that was started (an AI assistant's start, Mcp): what a run or retry
 	// that was refused before it made a record printed, with its exit code. The shared refusal file is written only by some

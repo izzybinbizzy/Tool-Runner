@@ -586,7 +586,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	// mod-list line goes and the folder moves into a_parkIn (never erased) - so no empty outputs sit in Mod Organizer
 	public static bool IsEmptyOutput(string a_dir) =>
 		Directory.Exists(a_dir) &&
-		Directory.EnumerateFileSystemEntries(a_dir).All(e => Path.GetFileName(e).Equals("meta.ini", StringComparison.OrdinalIgnoreCase)) &&
+		!Files.InMod(a_dir).Any() &&
 		File.Exists(Path.Combine(a_dir, "meta.ini")) &&
 		MadeByUs(File.ReadAllText(Path.Combine(a_dir, "meta.ini")));
 
@@ -1054,11 +1054,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		}
 		var names = a_plugins.Select(p => p.Plugin).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		var needs = a_plugins.Select(p => {
-			try {
-				return Plugins.Masters(p.Path).Where(m => names.Contains(m) && !m.Equals(p.Plugin, StringComparison.OrdinalIgnoreCase)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-				return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-			}
+			return Files.Or(new HashSet<string>(StringComparer.OrdinalIgnoreCase), () => Plugins.Masters(p.Path).Where(m => names.Contains(m) && !m.Equals(p.Plugin, StringComparison.OrdinalIgnoreCase)).ToHashSet(StringComparer.OrdinalIgnoreCase));
 		}).ToList();
 		var left = Enumerable.Range(0, a_plugins.Count).ToList();
 		var placed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

@@ -116,14 +116,7 @@ public static class DataFolder
 		Brand.AllNames.Any(n => Directory.Exists(Path.Combine(a_parent, n + a_suffix)));
 
 	// the folder holds something (a data folder that was only made, and never used, does not count)
-	public static bool HasData(string a_dir)
-	{
-		try {
-			return Directory.Exists(a_dir) && Directory.EnumerateFileSystemEntries(a_dir).Any();
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return false;
-		}
-	}
+	public static bool HasData(string a_dir) => Files.Or(false, () => Directory.Exists(a_dir) && Directory.EnumerateFileSystemEntries(a_dir).Any());
 
 	// The file that says the player chose this folder for every copy of the program. An app-data folder can hold data without it
 	// (a copy that could not write beside itself kept its data there): only the player's choice sends a new copy to it
