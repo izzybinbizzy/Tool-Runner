@@ -266,6 +266,13 @@ public static partial class ConsoleAttach
 #pragma warning restore CA2000
 	}
 
+	// what a window's own start has to say (the pictures; an error with no window of the player's): it never joined that console before
+	public static void Say(string a_text)
+	{
+		ToParent();
+		Console.Error.WriteLine(a_text);
+	}
+
 	// What is printed goes to whoever reads it, and a write fails once that reader is gone (a pipe closed early:
 	// "... | select -first 1"). Left to fail, it would make a finished run end with exit 1, and end the program on an error of its
 	// own from the place that says what went wrong. Nobody is reading any more: what is written from then on is dropped

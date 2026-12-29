@@ -632,34 +632,6 @@ public partial class MainWindow : Window
 		}
 	}
 
-	// the off-screen pictures: that box for a made-up DynDOLOD output with changes since, and tools built again before it
-	public Window DemoOldOutputBox()
-	{
-		var look = new OldOutput.Look("dyndolod", "DynDOLOD", "DynDOLOD Output", true, true, new DateTime(2026, 10, 27, 21, 52, 0, DateTimeKind.Local), true,
-			[("Blubbos Trees", Reasons.Of(Reasons.AddedOn, "Trees")), ("Skyland AIO", Reasons.Ticked), ("Old Town Overhaul", Reasons.Of(Reasons.Removed, "Cities"))], ["xLODGen", "TexGen"], [], null);
-		return Ask.Make(this, "Use DynDOLOD's old output?", _vm.OldOutputText(look), "Use the old output", "Build it again", _ => { });
-	}
-
-	// the off-screen pictures: a step of the made-up setup shown as using its old output, selected so the button reads for it
-	public void DemoUsesOld(string a_key, bool a_on)
-	{
-		if (_vm.Steps.FirstOrDefault(s => s.Key == a_key) is { } row) {
-			row.UsesOld = a_on;
-			_vm.SelectedStep = a_on ? row : null;
-			_vm.DemoRefreshOld();
-		}
-	}
-
-	// the off-screen pictures: a step of the made-up setup hidden, with the list set to show hidden steps or not
-	public void DemoHidden(string a_key, bool a_hidden, bool a_show)
-	{
-		if (_vm.Steps.FirstOrDefault(s => s.Key == a_key) is { } row) {
-			row.Hidden = a_hidden;
-			row.ShowHidden = a_show;
-			_vm.DemoRefreshOld();
-		}
-	}
-
 	void Up_Click(object a_s, RoutedEventArgs a_e) => Move(RowOf(a_s), -1);
 	void Down_Click(object a_s, RoutedEventArgs a_e) => Move(RowOf(a_s), +1);
 
@@ -937,17 +909,6 @@ public partial class MainWindow : Window
 			$"the tabs' line is cut off (at {top:0}, {LogHead.ActualHeight:0} high, its button {LogPop.ActualHeight:0}, in a column of {RightColumn.ActualHeight:0})";
 	}
 
-	// the off-screen pictures only: one of the stage's tabs ("log", "plan", "last"), and a long list of made-up findings
-	public void DemoTab(string a_tab) => (a_tab == "log" ? TabLog : a_tab == "plan" ? TabPlan : TabLast).IsChecked = true;
-
-	public void DemoFindings(int a_count)
-	{
-		_vm.Issues.Clear();
-		for (var i = 1; i <= a_count; ++i) {
-			_vm.Issues.Add($"{Theme.Glyph(i % 4 == 0 ? "IssueBlocks" : "IssueNote")}  A made-up finding, number {i}: long enough to wrap in a narrow window, as a real one about a tool or a setting would");
-		}
-	}
-
 	void LogPop_Click(object a_s, RoutedEventArgs a_e)
 	{
 		if (_logWindow is { } open) {
@@ -1142,53 +1103,6 @@ public partial class MainWindow : Window
 	bool LeaveSettings() =>
 		!_panels.ContainsKey("settings") || !SettingsPanel.HasChanges ||
 		Ask.Show(Over("settings"), "Settings not saved", "Settings were changed and not saved. Leave without saving them?", "Leave without saving", "Keep editing");
-
-	// the off-screen pictures only: the live view stops and a made-up run is shown (a_frame moves it on a minute a frame)
-	public void Demo(bool a_waiting, int a_frame = 0)
-	{
-		StopLooking();
-		_vm.Demo(a_waiting, a_frame);
-	}
-
-	public void DemoAt(string a_step)
-	{
-		StopLooking();
-		_vm.DemoAt(a_step);
-	}
-
-	// the off-screen pictures only: the made-up run ended (its summary), and the window as a first start shows it
-	public void DemoEnded(bool a_failed, string? a_from = null)
-	{
-		StopLooking();
-		_vm.DemoEnded(a_failed, a_from);
-	}
-
-	public void DemoFirstStart()
-	{
-		StopLooking();
-		_vm.DemoFirstStart();
-	}
-
-	public void DemoWaitsOutside()
-	{
-		StopLooking();
-		_vm.DemoWaitsOutside();
-	}
-
-	// the page's pictures only: the dashboard with nothing running, and past runs of the made-up setup
-	public void DemoReady()
-	{
-		StopLooking();
-		_vm.DemoReady();
-	}
-
-	void StopLooking()
-	{
-		_demo = _vm.Still = true;
-		_timer.Stop();
-	}
-
-	public void DemoHistory(IEnumerable<HistoryRow> a_rows) => _vm.DemoHistory(a_rows);
 
 	// History, Settings and Themes each open in a window of their own, resizable. Pressing a panel's button again brings its
 	// window forward as it is; a_fresh builds its content anew (Save, Undo changes). The main window stays usable beside them.
@@ -1430,19 +1344,6 @@ public partial class MainWindow : Window
 		} finally {
 			_toolsAsked = false;
 		}
-	}
-
-	// the off-screen pictures: that box as it shows before a first run, with made-up tools, one of them set up already
-	public Window DemoToolsBox(bool a_beforeFirstRun = true) => ToolsDialog.Make(this, _vm, _vm.Setup ?? Setup.FromJson([], "My Profile.json"), [
-		new("xlodgen", "xLODGen", null), new("texgen", "TexGen", new ToolSettings.Learned { At = new DateTime(2026, 10, 27, 20, 14, 0, DateTimeKind.Local), Files = [new()] }),
-		new("dyndolod", "DynDOLOD", null, false, ["xLODGen"]), new("pandora", "Pandora", null)], a_beforeFirstRun, out _);
-
-	// the page's pictures: that box later on, so many of its tools set up
-	public Window DemoToolsKept(int a_kept)
-	{
-		var at = new DateTime(2026, 10, 27, 20, 14, 0, DateTimeKind.Local);
-		return ToolsDialog.Make(this, _vm, _vm.Setup ?? Setup.FromJson([], "My Profile.json"), [.. MainViewModel.DemoTools
-			.Select((key, i) => new ToolSettings.ToSet(key, StepCatalog.Name(key), i < a_kept ? new ToolSettings.Learned { At = at.AddMinutes(i * 3), Files = [new()] } : null))], false, out _);
 	}
 
 	// ---------------------------------------------------------------- what a new version brings

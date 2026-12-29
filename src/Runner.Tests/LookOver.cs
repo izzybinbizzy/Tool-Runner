@@ -30,7 +30,7 @@ public static partial class Program
 		var found = new SortedDictionary<string, (int Times, string First)>(StringComparer.Ordinal);
 		var (windows, texts, controls, tabs) = (0, 0, 0, 0);
 		void Say(string a_what, string a_where) => found[a_what] = found.TryGetValue(a_what, out var had) ? (had.Times + 1, had.First) : (1, a_where);
-		ToolRunner.App.App.Drawn = (w, name) => {
+		ToolRunner.App.Pictures.Drawn = (w, name) => {
 			++windows;
 			var places = new List<(Rect At, string Words, TextBlock Block)>();
 			var root = (FrameworkElement)w.Content;

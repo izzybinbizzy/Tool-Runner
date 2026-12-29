@@ -258,14 +258,6 @@ public partial class MainWindow
 
 	public void ShowCommands() => CommandBox.Run(this, CommandList(), FindSetting);
 
-	// the off-screen pictures: the box with a few letters typed
-	public Window DemoCommandBox(string a_typed)
-	{
-		var w = CommandBox.Make(this, CommandList(), _ => { }, out var type);
-		type(a_typed);
-		return w;
-	}
-
 	// ---------------------------------------------------------------- the compact view (Ctrl+J)
 	// A small window of its own for a second screen: the step, the clock and the time left, the progress bar, Stop. It is no
 	// panel of the main window (an owned window goes away when its owner is minimized - this one is for exactly that), and it
