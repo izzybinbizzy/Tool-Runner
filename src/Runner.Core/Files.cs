@@ -244,7 +244,7 @@ public static partial class Files
 	}
 
 	// a path as Windows takes one of any length
-	static string AnyLength(string a_path) => Path.GetFullPath(a_path) is var full && full.Length < 248 || full.StartsWith(@"\\?\", StringComparison.Ordinal) ? full :
+	public static string AnyLength(string a_path) => Path.GetFullPath(a_path) is var full && full.Length < 248 || full.StartsWith(@"\\?\", StringComparison.Ordinal) ? full :
 		full.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + full[2..] : @"\\?\" + full;
 
 	// A new copy written through to the disk itself, before what it was made from is deleted: until Windows gets round to it, only
@@ -713,11 +713,17 @@ public static partial class Files
 
 	// The file behind a name, by its disk and its number there (a link is followed): two names with one answer are one file. No right to
 	// read it is asked for, so one another program holds for itself answers too. Null: it is not there, or its disk numbers no files
-	public static (uint Disk, long Number)? Id(string a_file)
+	public static (uint Disk, long Number)? Id(string a_file) =>
+		Told(a_file) is { } info && ((long)info.IndexHigh << 32 | info.IndexLow) is not 0 and var number ? (info.VolumeSerial, number) : null;
+
+	// under how many names a file stands on its disk (1 where the disk does not tell)
+	public static uint Names(string a_file) => Told(a_file)?.Links ?? 1;
+
+	static ByHandleFileInformation? Told(string a_file)
 	{
 		const uint ShareAll = 7, OpenExisting = 3, BackupSemantics = 0x02000000;
 		using var h = CreateFile(AnyLength(a_file), 0, ShareAll, 0, OpenExisting, BackupSemantics, 0);
-		return !h.IsInvalid && GetFileInformationByHandle(h, out var info) && ((long)info.IndexHigh << 32 | info.IndexLow) is not 0 and var number ? (info.VolumeSerial, number) : null;
+		return !h.IsInvalid && GetFileInformationByHandle(h, out var info) ? info : null;
 	}
 
 	// Which file stands behind each name of a folder: its disk and its number there, both 0 where the file system tells none. Two names

@@ -2,7 +2,6 @@
 using System.IO.Enumeration;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using Microsoft.Win32.SafeHandles;
 
 namespace ToolRunner;
 
@@ -44,14 +43,8 @@ public sealed partial class Vortex
 	public static string DefaultData => InUse([Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vortex"),
 		Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "vortex")]);
 
-	public static string InUse(IReadOnlyList<string> a_folders) => a_folders.MaxBy(f => {
-		var db = Path.Combine(f, "state.v2");
-		try {
-			return Directory.Exists(db) ? Files.NewestWrite(db) : DateTime.MinValue;
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return DateTime.MinValue;
-		}
-	})!;
+	public static string InUse(IReadOnlyList<string> a_folders) => a_folders.MaxBy(f =>
+		Files.Or(DateTime.MinValue, () => Path.Combine(f, "state.v2") is var db && Directory.Exists(db) ? Files.NewestWrite(db) : DateTime.MinValue))!;
 
 	// the folder the extension and this program share, and this program's own instance folder in it
 	public string Folder => Path.Combine(_data, "tool runner");
@@ -228,16 +221,22 @@ public sealed partial class Vortex
 				? "Vortex has not written its mod list for Tool Runner yet - open Vortex on Skyrim Special Edition once (restart it when it was open while the extension was added)"
 				: "Tool Runner's extension is not in Vortex yet - add it (New setup, Add to Vortex), then restart Vortex");
 		}
-		State? s;
-		try {
-			s = JsonSerializer.Deserialize<State>(Files.ReadShared(file), Json);
-		} catch (JsonException e) {
-			throw new InvalidDataException("what Vortex wrote for Tool Runner does not read (" + e.Message + ") - restart Vortex", e);
-		}
+		var s = Kept<State>(file, e => throw new InvalidDataException("what Vortex wrote for Tool Runner does not read (" + e.Message + ") - restart Vortex", e));
 		if (s == null || string.IsNullOrEmpty(s.GameDir) || string.IsNullOrEmpty(s.Staging) || string.IsNullOrEmpty(s.Profile)) {
 			throw new InvalidDataException("Vortex manages no Skyrim Special Edition right now - open it and pick the game and a profile");
 		}
 		return s;
+	}
+
+	// What one of the files here holds (null: it is not there). a_damaged: what is done about one that does not read as that
+	static T? Kept<T>(string a_file, Action<JsonException> a_damaged) where T : class
+	{
+		try {
+			return File.Exists(a_file) ? JsonSerializer.Deserialize<T>(Files.ReadShared(a_file), Json) : null;
+		} catch (JsonException e) {
+			a_damaged(e);
+			return null;
+		}
 	}
 
 	// the instance behind a Vortex.exe: its ini and the active profile's lists written as Vortex holds them now, the ini's path given back
@@ -305,12 +304,8 @@ public sealed partial class Vortex
 	Level ReadLevel(State a_s)
 	{
 		static Dictionary<string, bool> Any(Dictionary<string, bool>? a_d) => new(a_d ?? [], StringComparer.OrdinalIgnoreCase);
-		try {
-			var l = File.Exists(LevelFile(a_s)) ? JsonSerializer.Deserialize<Level>(Files.ReadShared(LevelFile(a_s)), Json) : null;
-			return new(Any(l?.Mods), Any(l?.Plugins));
-		} catch (JsonException) {
-			return new(Any(null), Any(null));
-		}
+		var l = Kept<Level>(LevelFile(a_s), _ => { });
+		return new(Any(l?.Mods), Any(l?.Plugins));
 	}
 
 	// One list brought level: a line Vortex changed since both were level is taken from Vortex, one a run changed stays; a mod new
@@ -406,14 +401,14 @@ public sealed partial class Vortex
 
 	// ---- Vortex asks the player about each deployed file whose copy in the mod or in Data changed outside it
 
-	static List<(string Rel, string Own, string InData, bool OwnThere, bool DataThere)> Unlevel(State a_s, List<(string Rel, string Own, DateTime? At)>? a_record = null)
+	static List<(string Rel, string Own, string InData, bool OwnThere, bool DataThere)> Unlevel(State a_s, Dictionary<string, (string Own, DateTime? At)>? a_record = null)
 	{
 		var data = DataOf(a_s);
-		var deployed = ByPlace(a_record ?? Record(a_s));
+		var deployed = a_record ?? Record(a_s);
 		// (nearly every file is level: told by the folders' lists, and only what they do not settle is opened)
 		var lists = new System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<Dictionary<string, (uint Disk, long Number)>>>(StringComparer.OrdinalIgnoreCase);
 		(uint Disk, long Number) Of(string a_file) => lists.GetOrAdd(Path.GetDirectoryName(a_file)!, d => new(() => Files.Numbers(d))).Value.GetValueOrDefault(Path.GetFileName(a_file));
-		return [.. deployed.AsParallel().Select(d => (Rel: d.Key, Own: d.Value, InData: Path.Combine(data, d.Key)))
+		return [.. deployed.AsParallel().Select(d => (Rel: d.Key, d.Value.Own, InData: Path.Combine(data, d.Key)))
 			.Where(d => Of(d.Own) is var own && (own.Number == 0 || own != Of(d.InData)))
 			.Select(d => (d.Rel, d.Own, d.InData, OwnThere: File.Exists(d.Own), DataThere: File.Exists(d.InData)))
 			.Where(d => d.OwnThere != d.DataThere || (d.OwnThere && !SameFile(d.Own, d.InData)))];
@@ -434,9 +429,9 @@ public sealed partial class Vortex
 		if (changed.Count == 0) {
 			return;
 		}
-		var (times, deploy) = (Times(record), DeployedAt(a_s));
+		var deploy = DeployedAt(a_s);
 		foreach (var f in changed) {
-			var replaced = f.DataThere && Replaced(f.InData, times.GetValueOrDefault(f.Rel), deploy);
+			var replaced = f.DataThere && Replaced(f.InData, record[f.Rel].At, deploy);
 			if (replaced && NotOfTheStep(new FileInfo(f.InData), true)) {
 				// (put there once the run was cut off: Vortex's question too)
 				continue;
@@ -468,15 +463,6 @@ public sealed partial class Vortex
 		return a_recorded is { } at ? (f.LastWriteTimeUtc - at).Duration() >= TimeSpan.FromSeconds(1) : f.LastWriteTimeUtc > a_deploy;
 	}
 
-	static Dictionary<string, DateTime?> Times(List<(string Rel, string Own, DateTime? At)> a_record)
-	{
-		var times = new Dictionary<string, DateTime?>(StringComparer.OrdinalIgnoreCase);
-		foreach (var (rel, _, at) in a_record) {
-			times[rel] = at;
-		}
-		return times;
-	}
-
 	static DateTime DeployedAt(State a_s) => File.GetLastWriteTimeUtc(Path.Combine(DataOf(a_s), "vortex.deployment.json"));
 
 	static void TakeOut(string a_file)
@@ -488,13 +474,10 @@ public sealed partial class Vortex
 
 	static void PutLink(string a_new, string a_own)
 	{
-		if (!CreateHardLink(Long(a_new), Long(a_own), 0)) {
+		if (!CreateHardLink(Files.AnyLength(a_new), Files.AnyLength(a_own), 0)) {
 			Files.Copy(a_own, a_new, true);
 		}
 	}
-
-	// (Windows' own calls take a path of 260 characters and more only in this form)
-	static string Long(string a_path) => a_path.StartsWith(@"\\", StringComparison.Ordinal) ? a_path : @"\\?\" + Path.GetFullPath(a_path);
 
 	// the run's end: the next one looks at the files anew, and an answer nobody waited for any more goes
 	public void Ended()
@@ -639,12 +622,7 @@ public sealed partial class Vortex
 	// made only where the sorting has them the other way round. (A master never loads after a plugin that is none)
 	void OrderPlugins(State a_s, CancellationToken a_ct)
 	{
-		List<Order> had;
-		try {
-			had = File.Exists(OrderFile) ? JsonSerializer.Deserialize<List<Order>>(Files.ReadShared(OrderFile), Json) ?? [] : [];
-		} catch (JsonException) {
-			had = [];
-		}
+		var had = Kept<List<Order>>(OrderFile, _ => { }) ?? [];
 		var place = Lines(a_s.PluginsTxt, '*').Select((p, i) => (p.Name, i)).ToDictionary(p => p.Name, p => p.i, StringComparer.OrdinalIgnoreCase);
 		var ours = Outputs.SelectMany((o, i) => Plugins.InMod(Path.Combine(a_s.Staging, o)).Select(p => (Name: p, Step: i, File: Path.Combine(a_s.Staging, o, p))))
 			.DistinctBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
@@ -746,15 +724,9 @@ public sealed partial class Vortex
 	}
 
 	// what the extension says it is at, and when it said so: written anew every two seconds, the same words too
-	static (string Text, DateTime At) Sign(string a_file)
-	{
-		try {
-			return File.Exists(a_file) ? (Files.ReadSharedText(a_file).Trim(), File.GetLastWriteTimeUtc(a_file)) : ("", default);
-		} catch (IOException) {
-			// (written this moment)
-			return ("", default);
-		}
-	}
+	// (none while it is written)
+	static (string Text, DateTime At) Sign(string a_file) =>
+		Files.Or(("", default(DateTime)), () => File.Exists(a_file) ? (Files.ReadSharedText(a_file).Trim(), File.GetLastWriteTimeUtc(a_file)) : ("", default));
 
 	// ---- what a tool writes into the game's Data folder
 
@@ -948,8 +920,7 @@ public sealed partial class Vortex
 		var s = Read();
 		var data = DataOf(s);
 		Unjoin(data);
-		var record = Record(s);
-		var (deployed, times, deploy) = (ByPlace(record), Times(record), DeployedAt(s));
+		var (deployed, deploy) = (Record(s), DeployedAt(s));
 		var moved = 0;
 		var (into, left) = (new List<string>(), new List<string>());
 		var from = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -960,10 +931,11 @@ public sealed partial class Vortex
 			if (IsVortexs(f.Name) || (same && !_given.Contains(rel))) {
 				continue;
 			}
-			if (deployed.TryGetValue(rel, out var own)) {
+			var (own, at) = deployed.TryGetValue(rel, out var its) ? its : (null, null);
+			if (own != null) {
 				if (!File.Exists(own) || SameFile(own, f.FullName)) {
 					// (one that stands as Vortex recorded it was deployed anew meanwhile, by the player)
-					if (known && !same && Replaced(f.FullName, times.GetValueOrDefault(rel), deploy)) {
+					if (known && !same && Replaced(f.FullName, at, deploy)) {
 						into.Add(rel);
 					}
 					continue;
@@ -975,7 +947,7 @@ public sealed partial class Vortex
 			// A deploy of the player's that is not over: Vortex writes its record after the last link. What a program makes has one name on the
 			// disk, a deployed file two at least - more where the player gave the mod's file further names. (A copy that stands for a link that
 			// could not be made has one as well, and is in the list of before as it stands)
-			if (!same && Names(f.FullName) > 1) {
+			if (!same && Files.Names(f.FullName) > 1) {
 				continue;
 			}
 			// (with no put-back asked for, a mod's file replaced since a start nobody saw the end of can be the player's work: Vortex's question)
@@ -1010,16 +982,13 @@ public sealed partial class Vortex
 
 	void LoadBefore()
 	{
-		try {
-			if (!File.Exists(BeforeFile) || JsonSerializer.Deserialize<DataBefore>(Files.ReadShared(BeforeFile)) is not { } was) {
-				return;
-			}
-			_before = was.Files.ToDictionary(f => f.Key, f => (f.Value[0], new DateTime(f.Value[1], DateTimeKind.Utc)), StringComparer.OrdinalIgnoreCase);
-			_dirsBefore = was.Dirs.ToHashSet(StringComparer.OrdinalIgnoreCase);
-			_given.UnionWith(was.Given);
-		} catch (JsonException) {
-			// (cut off as it was written: the start it was for never came)
+		// (one cut off as it was written: the start it was for never came)
+		if (Kept<DataBefore>(BeforeFile, _ => { }) is not { } was) {
+			return;
 		}
+		_before = was.Files.ToDictionary(f => f.Key, f => (f.Value[0], new DateTime(f.Value[1], DateTimeKind.Utc)), StringComparer.OrdinalIgnoreCase);
+		_dirsBefore = was.Dirs.ToHashSet(StringComparer.OrdinalIgnoreCase);
+		_given.UnionWith(was.Given);
 	}
 
 	static IEnumerable<string> Up(string a_dir, string a_root)
@@ -1034,9 +1003,8 @@ public sealed partial class Vortex
 
 	static JsonDocument? Manifest(string a_file)
 	{
-		var f = a_file;
 		try {
-			return File.Exists(f) ? JsonDocument.Parse(Files.ReadShared(f)) : null;
+			return File.Exists(a_file) ? JsonDocument.Parse(Files.ReadShared(a_file)) : null;
 		} catch (JsonException e) {
 			throw new InvalidDataException("what Vortex wrote for Tool Runner does not read (its record of the last deploy: " + e.Message + ") - deploy once in Vortex, it offers its backup of it", e);
 		}
@@ -1049,30 +1017,26 @@ public sealed partial class Vortex
 	}
 
 	// each file of Data that Vortex deployed, with the mod's copy it came from
-	static Dictionary<string, string> Deployed(State a_s) => ByPlace(Record(a_s));
+	static Dictionary<string, string> Deployed(State a_s) => Record(a_s).ToDictionary(r => r.Key, r => r.Value.Own, StringComparer.OrdinalIgnoreCase);
 
-	static Dictionary<string, string> ByPlace(List<(string Rel, string Own, DateTime? At)> a_record)
+	// ... and when that file was written
+	static Dictionary<string, (string Own, DateTime? At)> Record(State a_s)
 	{
-		var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-		foreach (var (rel, own, _) in a_record) {
-			found[rel] = own;
-		}
-		return found;
-	}
-
-	// ... and when that file was written, in milliseconds since 1970 as Vortex keeps it
-	static List<(string Rel, string Own, DateTime? At)> Record(State a_s)
-	{
-		var found = new List<(string Rel, string Own, DateTime? At)>();
+		var found = new Dictionary<string, (string, DateTime?)>(StringComparer.OrdinalIgnoreCase);
 		// (a mod whose files belong beside the game's program - SKSE, ENB - has a record of its own there, its files under Data included)
 		foreach (var other in Directory.Exists(a_s.GameDir) ? Directory.GetFiles(a_s.GameDir).Where(n => Path.GetFileName(n) is var name &&
 			         name.StartsWith("vortex.deployment.", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) : []) {
-			found.AddRange(Record(a_s, Manifest(other)).Where(r => r.Rel.StartsWith(@"Data\", StringComparison.OrdinalIgnoreCase)).Select(r => r with { Rel = r.Rel[5..] }));
+			foreach (var (rel, own, at) in Record(a_s, Manifest(other)).Where(r => r.Rel.StartsWith(@"Data\", StringComparison.OrdinalIgnoreCase))) {
+				found[rel[@"Data\".Length..]] = (own, at);
+			}
 		}
-		found.AddRange(Record(a_s, Manifest(a_s)));
+		foreach (var (rel, own, at) in Record(a_s, Manifest(a_s))) {
+			found[rel] = (own, at);
+		}
 		return found;
 	}
 
+	// (Vortex keeps the time in milliseconds since 1970)
 	static List<(string Rel, string Own, DateTime? At)> Record(State a_s, JsonDocument? a_doc)
 	{
 		var found = new List<(string Rel, string Own, DateTime? At)>();
@@ -1126,23 +1090,6 @@ public sealed partial class Vortex
 	[LibraryImport("kernel32.dll", EntryPoint = "CreateHardLinkW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
 	[return: MarshalAs(UnmanagedType.Bool)]
 	private static partial bool CreateHardLink(string a_new, string a_there, nint a_none);
-
-	[LibraryImport("kernel32.dll", SetLastError = true)]
-	[return: MarshalAs(UnmanagedType.Bool)]
-	private static partial bool GetFileInformationByHandle(SafeFileHandle a_file, [Out] uint[] a_out);
-
-	// under how many names a file stands on its disk (1 where the disk does not tell)
-	static uint Names(string a_file)
-	{
-		// (BY_HANDLE_FILE_INFORMATION: 13 numbers, the names' count is the eleventh)
-		var info = new uint[13];
-		var told = false;
-		Files.Retry(() => {
-			using var h = File.OpenHandle(a_file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-			told = GetFileInformationByHandle(h, info);
-		});
-		return told ? info[10] : 1;
-	}
 
 	// one file under two names (a hard link, or a link that leads to it); by size and time where the disk numbers no files
 	static bool SameFile(string a_a, string a_b)

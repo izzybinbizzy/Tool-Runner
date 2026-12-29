@@ -1222,6 +1222,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		if (RunningProbe?.Invoke() is { } probed) {
 			return probed;
 		}
+		if (Mo2.Vortex != null) {
+			// (Vortex may stay open: nothing of a run writes a file it holds)
+			return false;
+		}
 		var (mine, unreadable) = Settled(Mo2Processes, () => StaysUnreadable().Count > 0);
 		return mine.Count > 0 || unreadable.Count > 0 || Procs.LookFailed || OwnStarting();
 	}
