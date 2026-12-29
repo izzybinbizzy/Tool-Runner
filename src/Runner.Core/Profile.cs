@@ -23,7 +23,6 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	// does a ticked mod bring this SKSE plugin?
 	public bool HasDll(string a_name) => States().Any(s => s.Value == '+' && File.Exists(Path.Combine(Mo2.ModDir(s.Key), "SKSE", "Plugins", a_name)));
 
-
 	// mod folders this run created (an output mod that did not exist); a restore keeps their lines
 	public HashSet<string> Added { get; } = new(StringComparer.OrdinalIgnoreCase);
 

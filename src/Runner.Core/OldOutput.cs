@@ -402,7 +402,6 @@ public static class OldOutput
 		return Plugins.NeededFirst(a_mods.Count, (i, o) => needs[i].Overlaps(has[o]));
 	}
 
-
 	// What using this old output means, in plain lines: what it is, when it was made, what changed since, which of this run's
 	// tools it no longer fits, and what the player then sees in the game. The window's box, START's preview, the command line
 	// and the run's own log all say these same lines (a_say: the window's own words, RunSummary.Of)

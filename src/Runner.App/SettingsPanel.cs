@@ -495,7 +495,6 @@ public static class SettingsPanel
 		findBox.Children.Add(findHint);
 		top.Children.Add(findBox);
 
-
 		// a copy another player can import - its steps and options, nothing of this PC
 		var share = new Button { Content = "Share this setup ...", Style = Ui.Style("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8),
 			ToolTip = "Writes a copy of this setup (as last saved) for another player: every path of this PC and the commands it runs before and after a run are taken out" };
