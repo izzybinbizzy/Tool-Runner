@@ -527,7 +527,8 @@ public static partial class Program
 				}
 				// every shipped theme applies whole (no value left as the default's by a misread), takes its own mode and accent set, and
 				// the default comes back as it was
-				foreach (var name in ToolRunner.App.Theme.Shipped) {
+				// (a light one straight after a light one, too: the accent drawn before does not stay)
+				foreach (var name in ToolRunner.App.Theme.Shipped.Prepend("Paper")) {
 					var problems = ToolRunner.App.Theme.Apply(name, false);
 					Check(problems.Count == 0, $"the theme {name} applies with nothing left out: {string.Join("; ", problems)}");
 					Equal(name, ToolRunner.App.Theme.Current, "the theme in use");

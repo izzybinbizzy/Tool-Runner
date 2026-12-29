@@ -733,23 +733,20 @@ public static class Theme
 			Application.Current.ThemeMode = new ThemeMode(a_mode);
 		}
 		Mode = a_mode;
-		// the Fluent brushes built from the accent (Accent.xaml) LAST among the merged dictionaries: WPF reads them from the last one back, so
-		// ours win over the Fluent theme's own (which takes Windows' accent - blue on most PCs)
-		var merged = Application.Current.Resources.MergedDictionaries;
-		var ours = merged.First(d => d.Source?.OriginalString.EndsWith("/Accent.xaml", StringComparison.Ordinal) == true);
-		if (merged[^1] != ours) {
-			merged.Remove(ours);
-			merged.Add(ours);
-		}
 	}
 
-	// the accent's shades that read on this mode's background, as Accent.xaml names them: light ones on dark, dark ones on light
+	// The accent's shades that read on this mode's background, as Accent.xaml names them: light ones on dark, dark ones on light. Its brushes
+	// are made anew for them (one that was drawn keeps its color), and stand LAST among the merged dictionaries: WPF reads those from the last
+	// one back, so ours win over the Fluent theme's own (which takes Windows' accent - blue on most PCs)
 	static void TakeAccent()
 	{
 		var res = Application.Current.Resources;
 		foreach (var (key, onDark, onLight) in new[] { ("AccentFillColor", "Light2", "Dark1"), ("AccentWordsColor", "Light3", "Dark2"), ("AccentWordsStrongColor", "Light3", "Dark3") }) {
 			res[key] = res[AccentKeys[Mode == "Light" ? onLight : onDark]];
 		}
+		var ours = res.MergedDictionaries.First(d => d.Source?.OriginalString.EndsWith("/Accent.xaml", StringComparison.Ordinal) == true);
+		res.MergedDictionaries.Remove(ours);
+		res.MergedDictionaries.Add(new ResourceDictionary { Source = ours.Source });
 	}
 }
 
