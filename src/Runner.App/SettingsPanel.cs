@@ -551,31 +551,23 @@ public static class SettingsPanel
 		// the character whose saves the game steps load, picked from the characters of the profile's saves (read off the window's thread)
 		CharacterChoice(stack, apply, work, a_vm.Setup!, mo2Boxes);
 		// ---- Game steps (the rest of that page; the rarely changed ones are on Advanced)
-		work["quietGame"] ??= false;
-		Field(gamePage, apply, "Run game steps in the background", work, "quietGame", JsonValueKind.True);
-		work["copySaves"] ??= true;
-		Field(gamePage, apply, "Back up the saves before a game step", work, "copySaves", JsonValueKind.True);
+		Field(gamePage, apply, "Run game steps in the background", work, "quietGame", false);
+		Field(gamePage, apply, "Back up the saves before a game step", work, "copySaves", true);
 		Choice(gamePage, apply, "Rebuild shader caches", work, "shaderRebuild", [("whenChanged", "when the shader mod changed"), ("always", "every run"), ("never", "never")]);
 
 		// ---- Run
 		// the preview before a run
-		work["previewBeforeRun"] ??= true;
-		Field(runPage, apply, "Show the run preview before it starts", work, "previewBeforeRun", JsonValueKind.True);
+		Field(runPage, apply, "Show the run preview before it starts", work, "previewBeforeRun", true);
 		// on by default - the tools after them build on what the skipped tools made
-		work[Runner.KeepEarlierSetting] ??= true;
-		Field(runPage, apply, "When a run starts at a later step, leave the earlier tools' outputs on (they are not run again)", work, Runner.KeepEarlierSetting, JsonValueKind.True);
+		Field(runPage, apply, "When a run starts at a later step, leave the earlier tools' outputs on (they are not run again)", work, Runner.KeepEarlierSetting, true);
 		// the forecast of the room a run takes: on, a run that will not fit is not started; off, it is only told
-		work["diskForecastStops"] ??= true;
-		Field(runPage, apply, "Do not start a run that will not fit on the disk (off: warn only)", work, "diskForecastStops", JsonValueKind.True);
-		work["keepMo2Open"] ??= false;
-		Field(runPage, apply, "Keep MO2 open during a run (fewer restarts; needs the MO2 Tools menu entry)", work, "keepMo2Open", JsonValueKind.True);
+		Field(runPage, apply, "Do not start a run that will not fit on the disk (off: warn only)", work, "diskForecastStops", true);
+		Field(runPage, apply, "Keep MO2 open during a run (fewer restarts; needs the MO2 Tools menu entry)", work, "keepMo2Open", false);
 
 		// ---- Backups: only the last few runs' kept, as a zip, their size and a clean-up
-		work["keepBackups"] ??= 5;
-		Field(backupPage, apply, "Backups to keep (runs; 0 = all)", work, "keepBackups", JsonValueKind.Number);
+		Field(backupPage, apply, "Backups to keep (runs; 0 = all)", work, "keepBackups", 5);
 		BackupsBlock(a_w, a_vm, backupPage);
-		work["zipBackups"] ??= true;
-		Field(backupPage, apply, "Zip old outputs in the backup (much smaller)", work, "zipBackups", JsonValueKind.True);
+		Field(backupPage, apply, "Zip old outputs in the backup (much smaller)", work, "zipBackups", true);
 
 		// ---- Alerts
 		var alerts = work["alerts"] as JsonObject ?? (JsonObject)(work["alerts"] = new JsonObject { ["notification"] = true, ["sound"] = true, ["flash"] = false });
@@ -1047,23 +1039,19 @@ public static class SettingsPanel
 		Field(stack, apply, "LOD output mods switched off before the first step (one per line)", work, "lodOutputs", JsonValueKind.Array);
 		Head("GAME STEPS");
 		// off unless asked for - it changes the game's own saving switch in the run's game
-		work["forceSave"] ??= false;
-		Field(stack, apply, "Force the save when a mod blocks saving (the run's game only)", work, "forceSave", JsonValueKind.True);
-		work["guidedReminderMin"] ??= 0;
-		Field(stack, apply, "Reminder while a game step waits, every (minutes; 0 = off)", work, "guidedReminderMin", JsonValueKind.Number);
+		Field(stack, apply, "Force the save when a mod blocks saving (the run's game only)", work, "forceSave", false);
+		Field(stack, apply, "Reminder while a game step waits, every (minutes; 0 = off)", work, "guidedReminderMin", 0);
 		// a pop-up of the game is closed at once, whatever it is - a setup may leave the ones the run
 		// does not know to the player instead
 		Choice(stack, apply, "A game pop-up the run does not know", work, InGame.UnknownBoxSetting,
 			[("close", "close it at once (named in the log and the notes)"), ("stop", "leave it to the player (unanswered, the step stops)")]);
-		work["boxWaitSeconds"] ??= 60;
-		Field(stack, apply, "Wait for an answer to a game pop-up that is left to the player (seconds)", work, "boxWaitSeconds", JsonValueKind.Number);
+		Field(stack, apply, "Wait for an answer to a game pop-up that is left to the player (seconds)", work, "boxWaitSeconds", 60);
 		Field(stack, apply, "Allow writing into the game folder (only NGIO's grass cache needs it)", work, "gameFolderWrites", JsonValueKind.True);
 		// a mod that puts a window of its own in front of a game start (GameMods.cs); it matters only with that mod ticked
 		Choice(stack, apply, "Faster Archives' repack offer", work, FasterArchives.SettingName,
 			[("ask", "wait for a choice in its window"), ("skip", "skip it during the run (it asks in a normal game)")]);
 		Head("ADD-ONS");
-		work[AddOns.NoAskSetting] ??= false;
-		Field(stack, apply, "Do not ask before adding an add-on, or when its file changes", work, AddOns.NoAskSetting, JsonValueKind.True);
+		Field(stack, apply, "Do not ask before adding an add-on, or when its file changes", work, AddOns.NoAskSetting, false);
 		Head("MO2 CHANGES");
 		// a profile only tests use, or test mods, can be left out of what is told of Mod Organizer's changes (nothing is lost)
 		var changes = work["changes"] as JsonObject ?? (JsonObject)(work["changes"] = new JsonObject());
@@ -1073,8 +1061,7 @@ public static class SettingsPanel
 		Head("AI ASSISTANT");
 		stack.Children.Add(new TextBlock { Text = "An AI app that supports MCP can check this setup, dry-run it, start a run and stop it - only when it is allowed here.",
 			Style = Ui.Style("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
-		work[Mcp.Setting] ??= false;
-		Field(stack, apply, "Let an AI assistant use this setup", work, Mcp.Setting, JsonValueKind.True);
+		Field(stack, apply, "Let an AI assistant use this setup", work, Mcp.Setting, false);
 		var aiNote = new TextBlock { Style = Ui.Style("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
 		var aiCopy = new Button { Content = "Copy the AI app's settings", Style = Ui.Style("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
 		aiCopy.Click += (_, _) => {
@@ -1714,6 +1701,13 @@ public static class SettingsPanel
 	// a wait of 1,500 seconds was one of a second and a half)
 	public static bool Grouped(string a_text) => System.Text.RegularExpressions.Regex.IsMatch(a_text.Trim(), @"^[1-9]\d{0,2}([.,]\d{3})+$");
 
+	// a setting of the setup's own that has a value also where the setup does not name it
+	static void Field(Panel a_host, List<Func<string?>> a_apply, string a_label, JsonObject a_obj, string a_key, JsonNode a_unlessSet)
+	{
+		a_obj[a_key] ??= a_unlessSet;
+		Field(a_host, a_apply, a_label, a_obj, a_key);
+	}
+
 	// one setting: its editor by its kind; the returned function writes it back (or says what is wrong)
 	// a_onUnlessSet: a switch the setup does not hold yet shows on (its default), so saving the page keeps it what it was
 	static FrameworkElement Field(Panel a_host, List<Func<string?>> a_apply, string a_label, JsonObject a_obj, string a_key, JsonValueKind a_kind = JsonValueKind.String, bool a_onUnlessSet = false,
@@ -1770,7 +1764,6 @@ public static class SettingsPanel
 				a_obj[a_key] = d == Math.Floor(d) ? JsonValue.Create((long)d) : JsonValue.Create(d);
 				return null;
 			});
-			t.TextChanged += (_, _) => TypedIn(shownAs);
 			edit = t;
 		} else if (kind == JsonValueKind.Array && (cur == null || (cur as JsonArray)!.All(n => n is JsonValue))) {
 			var t = new TextBox { Text = string.Join("\n", (cur as JsonArray ?? []).Select(n => n?.ToString())), AcceptsReturn = true, MinHeight = 54, TextWrapping = TextWrapping.NoWrap }.Live(Control.FontFamilyProperty, "PlainFont");
@@ -1784,7 +1777,6 @@ public static class SettingsPanel
 				a_obj[a_key] = new JsonArray(t.Text.Replace("\r", "").Split('\n').Select(s => s.Trim()).Where(s => s != "").Select(s => (JsonNode)JsonValue.Create(s)).ToArray());
 				return null;
 			});
-			t.TextChanged += (_, _) => TypedIn(shownAs);
 			edit = t;
 		} else if (kind is JsonValueKind.Object or JsonValueKind.Array) {
 			var t = new TextBox { Text = cur?.ToJsonString(Pretty) ?? "", AcceptsReturn = true, MinHeight = 80 }.Live(Control.FontFamilyProperty, "MonoFont").Live(Control.FontSizeProperty, "SizeLog");
@@ -1801,7 +1793,6 @@ public static class SettingsPanel
 					return WindowWords.Format("{0}: not valid ({1})", WindowWords.Word(a_label), WindowWords.Reason(e.Message));
 				}
 			});
-			t.TextChanged += (_, _) => TypedIn(shownAs);
 			edit = t;
 		} else if (a_step != null && OneOf.TryGetValue(a_key, out var words)) {
 			edit = OneOfBox(a_obj, a_key, words, a_apply);
@@ -1820,8 +1811,10 @@ public static class SettingsPanel
 				a_obj[a_key] = PathKind(a_key, a_step) == null ? t.Text : TypedPath(t.Text);
 				return null;
 			});
-			t.TextChanged += (_, _) => TypedIn(shownAs);
 			edit = t;
+		}
+		if (edit is TextBox typed) {
+			typed.TextChanged += (_, _) => TypedIn(shownAs);
 		}
 		System.Windows.Automation.AutomationProperties.SetName(edit, a_label);
 		// a setting that holds a folder, a file or a program: picked with Windows' own picker, or typed
