@@ -713,14 +713,14 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		_log.Detail($"still running from Mod Organizer's folders: {string.Join(", ", left.Select(l => $"{l.Image} ({l.Pid})"))} - waiting for it to end before Mod Organizer starts");
 		var sw = AwakeClock.Begin();
-		while (left.Count > 0) {
+		while (left.Count > 0 && sw.Elapsed < LeftoverWait) {
 			a_ct.ThrowIfCancellationRequested();
-			if (sw.Elapsed >= LeftoverWait) {
-				throw new StepFailedException($"{string.Join(", ", left.Select(l => $"{l.Image} (process {l.Pid})"))} still runs from Mod Organizer's folders - " +
-					"left over from a game that closed? Let it finish or close it, then start again (Mod Organizer can crash when started beside it)");
-			}
 			a_ct.WaitHandle.WaitOne(Poll);
 			left = probe();
+		}
+		if (left.Count > 0 && (left = probe()).Count > 0) {
+			throw new StepFailedException($"{string.Join(", ", left.Select(l => $"{l.Image} (process {l.Pid})"))} still runs from Mod Organizer's folders - " +
+				"left over from a game that closed? Let it finish or close it, then start again (Mod Organizer can crash when started beside it)");
 		}
 	}
 
