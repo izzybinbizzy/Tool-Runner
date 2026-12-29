@@ -246,11 +246,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	public StartedSet Started { get; } = new();
 
 	// this setup's Mod Organizer (its exe); one whose path cannot be read (started as administrator) is counted apart
-	public List<int> Pids() => Mo2Processes(false);
+	public List<int> Pids() => Mo2Processes().Mine;
 
-	List<int> Unreadable() => Mo2Processes(true);
-
-	public List<int> StaysUnreadable() => StaysUnreadable(Unreadable, Unread, TimeSpan.FromSeconds(3));
+	public List<int> StaysUnreadable() => StaysUnreadable(() => Mo2Processes().Unreadable, Unread, TimeSpan.FromSeconds(3));
 
 	// (what was found to stay unreadable, so the next look does not wait for it again)
 	static readonly HashSet<int> Unread = [];
@@ -276,14 +274,8 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		return now;
 	}
 
-	List<int> Mo2Processes(bool a_unreadable)
-	{
-		var (mine, unreadable) = Mo2ProcessesBoth();
-		return a_unreadable ? unreadable : mine;
-	}
-
 	// both in one look at the process list (IsRunning asks for both, every few hundred milliseconds while a close or a start waits)
-	(List<int> Mine, List<int> Unreadable) Mo2ProcessesBoth()
+	(List<int> Mine, List<int> Unreadable) Mo2Processes()
 	{
 		var want = Path.GetFullPath(Mo2.Exe);
 		var mine = new List<int>();
@@ -328,9 +320,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		var ours = new HashSet<int>(Started.Live().SelectMany(TreeOf));
 		ours.UnionWith(Started.Owned());
-		var mine = Pids();
-		blind |= Procs.LookFailed;
-		var closed = Unreadable();
+		var (mine, closed) = Mo2Processes();
 		blind |= Procs.LookFailed;
 		var mo2 = mine.Concat(closed).ToHashSet();
 		var under = mo2.SelectMany(TreeOf).Distinct().ToList();
@@ -652,9 +642,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			}
 			// (a comparison a Stop cut off is not kept: the next look compares the pair again)
 			return s_same.GetOrAdd((a_a.ToLowerInvariant(), fa.Length, fa.LastWriteTimeUtc, fb.LastWriteTimeUtc), _ => Hash(a_a, a_ct).AsSpan().SequenceEqual(Hash(a_b, a_ct)));
-		} catch (IOException) {
-			return false;
-		} catch (UnauthorizedAccessException) {
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			return false;
 		}
 	}
@@ -725,18 +713,15 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		_log.Detail($"still running from Mod Organizer's folders: {string.Join(", ", left.Select(l => $"{l.Image} ({l.Pid})"))} - waiting for it to end before Mod Organizer starts");
 		var sw = AwakeClock.Begin();
-		while (sw.Elapsed < LeftoverWait) {
+		while (left.Count > 0) {
 			a_ct.ThrowIfCancellationRequested();
-			a_ct.WaitHandle.WaitOne(Poll);
-			if ((left = probe()).Count == 0) {
-				return;
+			if (sw.Elapsed >= LeftoverWait) {
+				throw new StepFailedException($"{string.Join(", ", left.Select(l => $"{l.Image} (process {l.Pid})"))} still runs from Mod Organizer's folders - " +
+					"left over from a game that closed? Let it finish or close it, then start again (Mod Organizer can crash when started beside it)");
 			}
+			a_ct.WaitHandle.WaitOne(Poll);
+			left = probe();
 		}
-		if ((left = probe()).Count == 0) {
-			return;
-		}
-		throw new StepFailedException($"{string.Join(", ", left.Select(l => $"{l.Image} (process {l.Pid})"))} still runs from Mod Organizer's folders - " +
-			"left over from a game that closed? Let it finish or close it, then start again (Mod Organizer can crash when started beside it)");
 	}
 
 	public static readonly string[] GameImages = ["SkyrimSE.exe", "skse64_loader.exe"];
@@ -832,21 +817,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				BeforeStart?.Invoke();
 				ForgetCutOffStart();
 				_log.Detail($"starting Mod Organizer (profile {ProfileName})");
-				var askedAt = Asking();
-				_mo2LaunchedAt = Environment.TickCount64;
-				try {
-					_lastStarted = Launch($"{Quote(Mo2.Exe)}{Instance} {Option("profile", ProfileName)}", Path.GetDirectoryName(Mo2.Exe)!);
-				} catch (StartUnansweredException e) {
-					// Mod Organizer may come up all the same: the start's own answer is waited for before Mod Organizer counts as
-					// closed (LateStartsSettled)
-					Asked(e.Answer, askedAt);
-					throw;
-				} catch {
-					Asked(null, askedAt);
-					throw;
-				}
-				Asked(null, askedAt);
-				_ownMo2.Add(_lastStarted.Value);
+				_lastStarted = Ask($"{Quote(Mo2.Exe)}{Instance} {Option("profile", ProfileName)}");
 			}
 			if (WaitReady(true, a_ct)) {
 				break;
@@ -922,8 +893,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// would leave a put-back that knows nothing of a Mod Organizer still to come
 	public Func<DateTime?, bool>? UnansweredChanged { get; set; }
 
-	// a start about to be asked: on record first (the time it is asked at), or refused
-	DateTime Asking()
+	// A copy of Mod Organizer started: on record first (the time it is asked at), or refused; then asked of Windows. One Windows does not
+	// answer may come up all the same: its answer is still to come, and is waited for before Mod Organizer counts as closed (LateStartsSettled)
+	int Ask(string a_commandLine)
 	{
 		var at = DateTime.UtcNow;
 		_asking = at;
@@ -932,17 +904,18 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			UnansweredChanged.Invoke(UnansweredSince);
 			throw new IOException("the run's record could not be written (is the disk full?), so a start of Mod Organizer could not be put on record - it is not started");
 		}
-		return at;
-	}
-
-	// that start answered (a_late: it was not, and its answer is still to come - waited for before Mod Organizer counts as closed)
-	void Asked(Task<int>? a_late, DateTime a_at)
-	{
-		_asking = null;
-		if (a_late != null) {
-			_lateStarts.Add((a_late, a_at));
+		_mo2LaunchedAt = Environment.TickCount64;
+		try {
+			var pid = Launch(a_commandLine, Path.GetDirectoryName(Mo2.Exe)!);
+			_ownMo2.Add(pid);
+			return pid;
+		} catch (StartUnansweredException e) {
+			_lateStarts.Add((e.Answer, at));
+			throw;
+		} finally {
+			_asking = null;
+			UnansweredChanged?.Invoke(UnansweredSince);
 		}
-		UnansweredChanged?.Invoke(UnansweredSince);
 	}
 
 	// how long a put-back waits for such an answer before it refuses to write the profile (the start may still bring Mod
@@ -1184,15 +1157,9 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			if (answer && now > ReadyLimit) {
 				throw new StepFailedException($"Mod Organizer was not ready after {ReadyLimit.TotalMinutes:0.#} minutes - its box stays open after OK: " + Trim(s.Box!));
 			}
-			if (answer && already) {
-				_log.Detail("a second copy of Mod Organizer, started at the same moment, said one is already running - answered OK (it ends)");
-				PressBox(s.Box!);
-				quietSince = null;
-				a_ct.WaitHandle.WaitOne(Poll);
-				continue;
-			}
 			if (answer) {
-				_log.Detail("Mod Organizer said it lost a request from a second copy of itself - answered OK");
+				_log.Detail(already ? "a second copy of Mod Organizer, started at the same moment, said one is already running - answered OK (it ends)" :
+					"Mod Organizer said it lost a request from a second copy of itself - answered OK");
 				PressBox(s.Box!);
 				quietSince = null;
 				a_ct.WaitHandle.WaitOne(Poll);
@@ -1240,7 +1207,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		if (RunningProbe?.Invoke() is { } probed) {
 			return probed;
 		}
-		var (mine, unreadable) = Settled(Mo2ProcessesBoth, () => StaysUnreadable().Count > 0);
+		var (mine, unreadable) = Settled(Mo2Processes, () => StaysUnreadable().Count > 0);
 		return mine.Count > 0 || unreadable.Count > 0 || Procs.LookFailed || OwnStarting();
 	}
 
@@ -2233,21 +2200,14 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			a_ct.ThrowIfCancellationRequested();
 			_readyAt = null;
 			NoteAsked();
-			var askedTool = Asking();
-			_mo2LaunchedAt = Environment.TickCount64;
 			// the second Mod Organizer that hands the request on is the run's own, never taken for the player's while it lives
 			try {
-				_ownMo2.Add(Launch(a_cmd, Path.GetDirectoryName(Mo2.Exe)!));
-				Asked(null, askedTool);
+				Ask(a_cmd);
 			} catch (StartUnansweredException e) {
 				// the request may have reached the open Mod Organizer all the same: the tool is waited for as always, so one it
 				// starts is on the run's record (a tool left open off the record would hold Mod Organizer, and the put-back, open),
 				// and the second Mod Organizer that carries the request is waited for before Mod Organizer counts as closed
-				Asked(e.Answer, askedTool);
 				_log.Warn(e.Message + " - waiting for the tool all the same");
-			} catch {
-				Asked(null, askedTool);
-				throw;
 			}
 			var waited = AwakeClock.Begin();
 			var lost = false;
