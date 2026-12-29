@@ -822,13 +822,16 @@ public static partial class Program
 		var first = new StepSettings(new JsonObject { ["exe"] = one });
 		var second = new StepSettings(new JsonObject { ["exe"] = two });
 		Equal(0, ToolVersions.Check(setup, mo2, "pandora", first).Count(), "nothing is known yet");
+		var versions = Path.Combine(Path.GetDirectoryName(f.SetupFile)!, "tool versions.json");
+		File.WriteAllText(versions, """{ "pandora": "1.0", "texgen": "3.0" }""");
 		ToolVersions.Remember(setup, mo2, ["pandora"]);
+		var kept = ToolVersions.Load(setup).Keys.ToList();
+		Check(kept.Count == 2 && kept.Contains("texgen") && !kept.Contains("pandora"), "a version kept under the step alone, as an earlier build did, makes way: " + string.Join(", ", kept));
 		Equal(0, ToolVersions.Check(setup, mo2, "pandora", first).Count(), "the same program at the same version");
 		Equal(0, ToolVersions.Check(setup, mo2, "pandora", second).Count(), "another copy of the tool is another program: nothing is known of it");
 		File.SetLastWriteTimeUtc(one, new DateTime(2026, 3, 3, 10, 0, 0, DateTimeKind.Utc));
 		Equal(1, ToolVersions.Check(setup, mo2, "pandora", first).Count(), "the program itself changed: said");
 		// another program holds the two small stores for a moment as the run ends: what they keep of the other setups stays
-		var versions = Path.Combine(Path.GetDirectoryName(f.SetupFile)!, "tool versions.json");
 		OutputSizes.Remember(setup, Path.Combine(f.Mods, "Output A"), 5);
 		foreach (var (store, remember) in new (string, Action)[] { (versions, () => ToolVersions.Remember(setup, mo2, ["pandora"])),
 			         (Path.Combine(Path.GetDirectoryName(f.SetupFile)!, "output sizes.json"), () => OutputSizes.Remember(setup, Path.Combine(f.Mods, "Output B"), 6)) }) {

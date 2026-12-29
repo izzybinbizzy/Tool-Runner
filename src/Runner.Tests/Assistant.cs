@@ -495,6 +495,14 @@ public static partial class Program
 		Check(seen.Contains("iSize W=960", StringComparison.Ordinal), "had them changed");
 		Equal(Prefs, File.ReadAllText(prefs), "and they go back too");
 		Equal(TweaksBefore, File.ReadAllText(tweakFile), "the mod's as well");
+		// a write that failed once the file was changed already: its kept copy goes back at once, and the game starts all the same
+		var half = StepContext(f, "landscapefixer");
+		using (half.Log) {
+			Check(!GameStart.Change(half, gameIni, _ => {
+				File.WriteAllText(gameIni, "half");
+				throw new IOException("held");
+			}, "this game start") && File.ReadAllText(gameIni) == GameIniBefore, "the file is as it was: " + File.ReadAllText(gameIni));
+		}
 	}
 
 	// an add-on file is read and checked in plain words, goes where it says in the order, and a file changed since is asked about

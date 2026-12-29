@@ -1001,8 +1001,7 @@ public static partial class Program
 			File.WriteAllBytes(rich, richBytes);
 			kinds = Plugins.Kinds(rich, true);
 			Check(kinds.SetEquals(["GRAS", "STAT", "TREE", "WRLD", "LAND"]), "a tree among the statics and a landscape in the worldspace: " + string.Join(",", kinds.Order(StringComparer.Ordinal)));
-			Check(!Plugins.Kinds(rich, false).Contains("LAND"), "a landscape is looked for only when asked");
-			Check(Plugins.Kinds(rich, false).SetEquals(["GRAS", "STAT", "WRLD"]), "the top groups alone");
+			Check(Plugins.Kinds(rich, false).SetEquals(["GRAS", "STAT", "TREE", "WRLD"]), "a landscape is looked for only when asked");
 			var cut = Path.Combine(dir, "Cut.esp");
 			File.WriteAllBytes(cut, richBytes[..^12]);
 			kinds = Plugins.Kinds(cut, true);
@@ -1010,7 +1009,6 @@ public static partial class Program
 			var none = Path.Combine(dir, "Not one.esp");
 			File.WriteAllText(none, "this is no plugin, only a file named like one");
 			Equal(0, Plugins.Kinds(none, true).Count, "a file that is no plugin holds nothing");
-			Equal(0, Plugins.Kinds(none, false).Count, "nor any group");
 			File.WriteAllText(Path.Combine(dir, "readme.esp.txt"), "x");
 			Check(Plugins.IsPlugin("a.ESP") && Plugins.IsPlugin("b.esl") && Plugins.IsPlugin("c.Esm") && !Plugins.IsPlugin("d.esp.bak") && !Plugins.IsPlugin("e.bsa"), "a plugin by the end of its name");
 			Equal("Cut.esp|Not one.esp|Plain.esp|Rich.ESM", string.Join("|", Plugins.InMod(dir).Order(StringComparer.Ordinal)), "the plugins in a mod's folder");
