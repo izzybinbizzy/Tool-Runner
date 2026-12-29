@@ -380,7 +380,7 @@ public static class ToolVersions
 		}
 	}
 
-	static string StoreFile(Setup a_setup) => Path.Combine(Path.GetDirectoryName(a_setup.File) ?? "", "tool versions.json");
+	static readonly Store<string> s_store = new("tool versions.json");
 
 	public static IEnumerable<Issue> Check(Setup a_setup, Mo2Instance a_mo2, string a_key, StepSettings a_s)
 	{
@@ -403,27 +403,9 @@ public static class ToolVersions
 	// other's tool having changed
 	static string KeyOf(string a_step, string a_exe) => a_step + " | " + Path.GetFullPath(a_exe).ToUpperInvariant();
 
-	public static Dictionary<string, string> Load(Setup a_setup)
-	{
-		// a store that does not read is no store: a notice the check would have added is never what stops a start
-		return Files.Or([], () => Read(a_setup, Files.ReadShared));
-	}
+	public static Dictionary<string, string> Load(Setup a_setup) => s_store.Load(a_setup);
 
-	static Dictionary<string, string> Read(Setup a_setup, Func<string, byte[]> a_read)
-	{
-		var f = StoreFile(a_setup);
-		try {
-			return File.Exists(f) ? System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(a_read(f)) ?? [] : [];
-		} catch (System.Text.Json.JsonException) {
-			// (a damaged one is made anew)
-			return [];
-		}
-	}
-
-	public static void Remember(Setup a_setup, Mo2Instance a_mo2, IEnumerable<string> a_doneSteps)
-	{
-		// (held by another program it is waited for, and then left as it is: written over unread, every other setup's versions were gone)
-		var known = Read(a_setup, Files.ReadPatiently);
+	public static void Remember(Setup a_setup, Mo2Instance a_mo2, IEnumerable<string> a_doneSteps) => s_store.Change(a_setup, known => {
 		foreach (var k in a_doneSteps) {
 			var s = new StepSettings(a_setup.StepSettings(k) ?? []);
 			if (ProgramOf(a_mo2, s) is { } exe && File.Exists(exe) && Version(exe) is { Length: > 0 } version) {
@@ -432,6 +414,5 @@ public static class ToolVersions
 				known.Remove(k);
 			}
 		}
-		Files.WriteAtomic(StoreFile(a_setup), System.Text.Json.JsonSerializer.Serialize(known, JsonWrite.Indented));
-	}
+	});
 }

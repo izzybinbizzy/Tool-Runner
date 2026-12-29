@@ -603,30 +603,9 @@ public static class DataFolder
 
 	static bool Swap(JsonNode a_node, string a_from, string a_to)
 	{
-		var changed = false;
-		switch (a_node) {
-			case JsonObject o:
-				foreach (var k in o.Select(p => p.Key).ToList()) {
-					if (o[k] is JsonValue v && v.TryGetValue<string>(out var s) && Moved(s, a_from, a_to) is { } n) {
-						o[k] = n;
-						changed = true;
-					} else if (o[k] is { } child) {
-						changed |= Swap(child, a_from, a_to);
-					}
-				}
-				break;
-			case JsonArray a:
-				for (var i = 0; i < a.Count; i++) {
-					if (a[i] is JsonValue v && v.TryGetValue<string>(out var s) && Moved(s, a_from, a_to) is { } n) {
-						a[i] = n;
-						changed = true;
-					} else if (a[i] is { } child) {
-						changed |= Swap(child, a_from, a_to);
-					}
-				}
-				break;
-		}
-		return changed;
+		var moved = JsonRead.Texts(a_node).Select(t => (t.At, To: Moved(t.Text, a_from, a_to))).Where(t => t.To != null).ToList();
+		moved.ForEach(t => t.At.ReplaceWith(t.To));
+		return moved.Count > 0;
 	}
 
 	// A full path, resolved as Windows would before it is compared ("/" or "\\", and ".." taken back): a value that only
