@@ -10,7 +10,7 @@
     <ResourceDictionary>
       <!-- the Fluent brushes that take Windows' accent, taking ours instead; Theme.SetMode swaps in the dark set -->
       <ResourceDictionary.MergedDictionaries>
-        <ResourceDictionary Source="pack://application:,,,/Tool Runner;component/AccentLight.xaml"/>
+        <ResourceDictionary Source="pack://application:,,,/Tool Runner;component/Accent.xaml"/>
       </ResourceDictionary.MergedDictionaries>
       <!-- the default look, Daylight (white and blue); every color is a token a theme may change. These values are
            Themes\Daylight.json's: a test holds the two equal -->

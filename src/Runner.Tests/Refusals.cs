@@ -853,7 +853,7 @@ public static partial class Program
 		if (!Directory.Exists(src)) {
 			throw new NotNowException($"the source is not at {src}");
 		}
-		string[] kinds = [".cs", ".xaml", ".py", ".js", ".sh"], theirs = ["Accent.xaml", "AccentLight.xaml"];
+		string[] kinds = [".cs", ".xaml", ".py", ".js", ".sh"], theirs = ["Accent.xaml"];
 		var files = Directory.EnumerateFiles(src, "*", SearchOption.AllDirectories).Where(f => kinds.Contains(Path.GetExtension(f)) && !theirs.Contains(Path.GetFileName(f)) &&
 			!Path.GetRelativePath(src, f).Split(Path.DirectorySeparatorChar).Any(d => d is "obj" or "bin")).ToList();
 		Check(files.Count > 140, $"the files were found ({files.Count})");

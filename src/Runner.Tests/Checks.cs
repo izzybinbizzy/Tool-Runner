@@ -368,7 +368,7 @@ public static partial class Program
 			var h = max == r ? (g - b) / (max - min) % 6 : max == g ? (b - r) / (max - min) + 2 : (r - g) / (max - min) + 4;
 			return (h * 60 + 360) % 360;
 		}
-		var names = ToolRunner.App.Theme.ShippedNames.Prepend(ToolRunner.App.Theme.Default).ToList();
+		var names = ToolRunner.App.Theme.Shipped.Prepend(ToolRunner.App.Theme.Default).ToList();
 		Check(names.Count >= 10 && names.Distinct().Count() == names.Count, "a real collection of themes, each named once");
 		var light = 0;
 		foreach (var name in names) {
@@ -498,12 +498,14 @@ public static partial class Program
 				Check(System.Windows.Application.Current == null, "no WPF Application made before this test (only one per process)");
 				var app = new ToolRunner.App.App();
 				app.InitializeComponent();
-				// the gold accent brushes over the Fluent theme's (Windows' accent, blue on most PCs): both sets load, and the one for
-				// the mode in use is last, so it wins
+				// the gold accent brushes over the Fluent theme's (Windows' accent, blue on most PCs): they load,
+				// and stand last, so they win
 				Check(app.Resources.MergedDictionaries.Any(d => d.Contains("TextControlElevationBorderFocusedBrush")), "the accent brushes load with App.xaml");
 				ToolRunner.App.Theme.Apply(ToolRunner.App.Theme.Default, false);
-				Equal("AccentLight.xaml", ToolRunner.App.Theme.AccentInUse, "the light set after the built-in look");
-				var ours = app.Resources.MergedDictionaries.Last(d => d.Source?.OriginalString.EndsWith("/AccentLight.xaml", StringComparison.Ordinal) == true);
+				string Accent() => app.Resources["AccentFillColorDefaultBrush"].ToString()!;
+				string Shade() => app.Resources[ToolRunner.App.Theme.Mode == "Light" ? "SystemAccentColorDark1" : "SystemAccentColorLight2"].ToString()!;
+				Equal(Shade(), Accent(), "a dark shade of the program's accent on the light look");
+				var ours = app.Resources.MergedDictionaries.Last(d => d.Source?.OriginalString.EndsWith("/Accent.xaml", StringComparison.Ordinal) == true);
 				Check(ReferenceEquals(app.Resources["TextControlElevationBorderFocusedBrush"], ours["TextControlElevationBorderFocusedBrush"]),
 					"the text box's focus line is the program's own brush, not the Fluent theme's");
 				// the theme draws its arrows, ticks and crosses with an icon font of Windows': each of them is in the program's own for Linux
@@ -525,13 +527,13 @@ public static partial class Program
 				}
 				// every shipped theme applies whole (no value left as the default's by a misread), takes its own mode and accent set, and
 				// the default comes back as it was
-				foreach (var name in ToolRunner.App.Theme.ShippedNames) {
+				foreach (var name in ToolRunner.App.Theme.Shipped) {
 					var problems = ToolRunner.App.Theme.Apply(name, false);
 					Check(problems.Count == 0, $"the theme {name} applies with nothing left out: {string.Join("; ", problems)}");
 					Equal(name, ToolRunner.App.Theme.Current, "the theme in use");
 					var file = System.Text.Json.Nodes.JsonNode.Parse(ToolRunner.App.Theme.ShippedText(name))!;
 					Equal(file["windowsMode"]!["value"]!.ToString(), ToolRunner.App.Theme.Mode, $"{name}'s mode");
-					Equal(ToolRunner.App.Theme.Mode == "Light" ? "AccentLight.xaml" : "Accent.xaml", ToolRunner.App.Theme.AccentInUse, $"{name}'s accent set");
+					Equal(Shade(), Accent(), $"{name}'s accent, in the shade for its background");
 					Equal(((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(file["colors"]!["Bg"]!["value"]!.ToString())).ToString(),
 						((System.Windows.Media.Color)app.Resources["BgColor"]).ToString(), $"{name}'s background reached the window");
 				}

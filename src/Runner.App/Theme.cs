@@ -29,13 +29,10 @@ public static class Theme
 	public const string HighContrast = "High contrast", ColorBlind = "Color-blind safe";
 
 	// the themes shipped inside the program as theme files (Themes\<name>.json), in the gallery's order
-	static readonly string[] Shipped = [BlackAndGold, "Graphite", "Midnight", "Slate", "Paper", "Forest", "Ember", "Orchid", "Carbon", "Chalk"];
+	public static readonly string[] Shipped = [BlackAndGold, "Graphite", "Midnight", "Slate", "Paper", "Forest", "Ember", "Orchid", "Carbon", "Chalk"];
 
-	static readonly string[] BuiltIns = [.. Shipped, HighContrast, ColorBlind];
+	public static readonly string[] BuiltInNames = [.. Shipped, HighContrast, ColorBlind];
 
-	public static IReadOnlyList<string> BuiltInNames => BuiltIns;
-
-	public static IReadOnlyList<string> ShippedNames => Shipped;
 
 	static string Hex(Color a_c) => $"#{a_c.R:X2}{a_c.G:X2}{a_c.B:X2}";
 
@@ -237,7 +234,7 @@ public static class Theme
 	public static List<(string Name, string? File)> List()
 	{
 		var outList = new List<(string, string?)> { (Default, null) };
-		outList.AddRange(BuiltIns.Select(b => (b, (string?)null)));
+		outList.AddRange(BuiltInNames.Select(b => (b, (string?)null)));
 		if (!Directory.Exists(Folder)) {
 			return outList;
 		}
@@ -249,8 +246,8 @@ public static class Theme
 				var o = JsonNode.Parse(Files.ReadSharedText(f), documentOptions: JsonRead.Plain) as JsonObject;
 				var name = (o?["name"] as JsonObject)?["value"]?.ToString() ?? o?["name"]?.ToString();
 				// a theme named like a built-in look (by its name or its file name) gets "(file)" added, so both can be picked
-				var shown = string.IsNullOrWhiteSpace(name) || name == Default || BuiltIns.Contains(name) ? Path.GetFileNameWithoutExtension(f) : name;
-				shown = shown == Default || BuiltIns.Contains(shown) ? shown + " (file)" : shown;
+				var shown = string.IsNullOrWhiteSpace(name) || name == Default || BuiltInNames.Contains(name) ? Path.GetFileNameWithoutExtension(f) : name;
+				shown = shown == Default || BuiltInNames.Contains(shown) ? shown + " (file)" : shown;
 				// two files that carry one name inside: the later one says which file it is, so each can be picked
 				outList.Add((outList.Any(t => t.Item1 == shown) ? $"{shown} ({Path.GetFileName(f)})" : shown, f));
 			} catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) {
@@ -439,7 +436,7 @@ public static class Theme
 
 	static Read ReadTheme(string a_name)
 	{
-		if (BuiltIns.Contains(a_name)) {
+		if (BuiltInNames.Contains(a_name)) {
 			var builtIn = BuiltIn(a_name);
 			return new(builtIn, Folder, null, LoadIcon(builtIn, Folder));
 		}
@@ -498,7 +495,7 @@ public static class Theme
 	public static async Task<List<string>?> AgainAsync()
 	{
 		var name = Current;
-		if (name == Default || BuiltIns.Contains(name)) {
+		if (name == Default || BuiltInNames.Contains(name)) {
 			return null;
 		}
 		var mine = ++s_asked;
@@ -544,6 +541,7 @@ public static class Theme
 				}
 			}
 		}
+		TakeAccent();
 		Current = a_name;
 		WindowFrame.PaintAll();
 		TakeSizes();
@@ -734,28 +732,25 @@ public static class Theme
 		if (Application.Current.ThemeMode.Value != a_mode) {
 			Application.Current.ThemeMode = new ThemeMode(a_mode);
 		}
-		// the Fluent brushes built from the accent (Accent.xaml / AccentLight.xaml), the set made for this mode's background, LAST
-		// among the merged dictionaries: WPF reads them from the last one back, so ours win over the Fluent theme's own (which
-		// takes Windows' accent - blue on most PCs)
-		var merged = Application.Current.Resources.MergedDictionaries;
-		var want = a_mode == "Light" ? "AccentLight.xaml" : "Accent.xaml";
 		Mode = a_mode;
-		var ours = merged.Where(IsAccent).ToList();
-		if (ours.Count == 1 && merged[^1] == ours[0] && AccentFile(ours[0]) == want) {
-			return;
+		// the Fluent brushes built from the accent (Accent.xaml) LAST among the merged dictionaries: WPF reads them from the last one back, so
+		// ours win over the Fluent theme's own (which takes Windows' accent - blue on most PCs)
+		var merged = Application.Current.Resources.MergedDictionaries;
+		var ours = merged.First(d => d.Source?.OriginalString.EndsWith("/Accent.xaml", StringComparison.Ordinal) == true);
+		if (merged[^1] != ours) {
+			merged.Remove(ours);
+			merged.Add(ours);
 		}
-		foreach (var d in ours) {
-			merged.Remove(d);
-		}
-		merged.Add(new ResourceDictionary { Source = new Uri($"pack://application:,,,/{Brand.Name};component/{want}", UriKind.Absolute) });
 	}
 
-	static string AccentFile(ResourceDictionary a_d) => a_d.Source is { } s ? s.OriginalString[(s.OriginalString.LastIndexOf('/') + 1)..] : "";
-
-	static bool IsAccent(ResourceDictionary a_d) => AccentFile(a_d) is "Accent.xaml" or "AccentLight.xaml";
-
-	// the accent set in use (the offline test reads it): the file name of the last merged dictionary that is one of ours
-	public static string AccentInUse => Application.Current.Resources.MergedDictionaries.LastOrDefault(IsAccent) is { } d ? AccentFile(d) : "";
+	// the accent's shades that read on this mode's background, as Accent.xaml names them: light ones on dark, dark ones on light
+	static void TakeAccent()
+	{
+		var res = Application.Current.Resources;
+		foreach (var (key, onDark, onLight) in new[] { ("AccentFillColor", "Light2", "Dark1"), ("AccentWordsColor", "Light3", "Dark2"), ("AccentWordsStrongColor", "Light3", "Dark3") }) {
+			res[key] = res[AccentKeys[Mode == "Light" ? onLight : onDark]];
+		}
+	}
 }
 
 // Windows draws every window's title bar and border itself: each one is painted in the theme's colors (Windows 11 takes them;

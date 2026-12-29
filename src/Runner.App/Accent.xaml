@@ -1,88 +1,62 @@
-<!-- Made from dotnet/wpf's Fluent Dark.xaml (MIT, the .NET Foundation): every Fluent brush built from Windows' accent color,
-     taking the program's own accent instead (SystemAccentColor* in App.xaml, a theme may change them) - so nothing in the
-     window shows Windows' blue. -->
+<!-- Made from dotnet/wpf's Fluent Dark.xaml and Light.xaml (MIT, the .NET Foundation): every Fluent brush of the window's controls that is built
+     from Windows' accent color, taking the program's own accent instead - so nothing in the window shows Windows' blue. Which shade of the
+     accent (SystemAccentColor* in App.xaml, a theme may change them) each of the colors named here is depends on the background: Theme.TakeAccent -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="{DynamicResource SystemAccentColorLight3}"/>
-  <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="{DynamicResource SystemAccentColorLight3}"/>
-  <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="{DynamicResource SystemAccentColorLight2}"/>
+  <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="{DynamicResource AccentWordsColor}"/>
+  <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="{DynamicResource AccentWordsStrongColor}"/>
+  <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="{DynamicResource AccentFillColor}"/>
   <SolidColorBrush x:Key="AccentFillColorSelectedTextBackgroundBrush" Color="{DynamicResource SystemAccentColor}"/>
-  <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Opacity="0.9" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Opacity="0.8" Color="{DynamicResource SystemAccentColorLight2}"/>
+  <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="{DynamicResource AccentFillColor}"/>
+  <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Opacity="0.9" Color="{DynamicResource AccentFillColor}"/>
+  <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Opacity="0.8" Color="{DynamicResource AccentFillColor}"/>
   <SolidColorBrush x:Key="SystemFillColorAttentionBrush" Color="{DynamicResource SystemAccentColor}"/>
   <LinearGradientBrush x:Key="TextControlElevationBorderFocusedBrush" MappingMode="Absolute" StartPoint="0,0" EndPoint="0,2">
         <LinearGradientBrush.RelativeTransform>
           <ScaleTransform ScaleY="-1" CenterY="0.5"/>
         </LinearGradientBrush.RelativeTransform>
         <LinearGradientBrush.GradientStops>
-          <GradientStop Offset="1.0" Color="{DynamicResource SystemAccentColorLight2}"/>
+          <GradientStop Offset="1.0" Color="{DynamicResource AccentFillColor}"/>
           <GradientStop Offset="1.0" Color="{DynamicResource ControlStrokeColorDefault}"/>
         </LinearGradientBrush.GradientStops>
     </LinearGradientBrush>
-  <SolidColorBrush x:Key="AccentButtonBackground" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="{DynamicResource SystemAccentColorLight2}" Opacity="0.9"/>
-  <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="{DynamicResource SystemAccentColorLight2}" Opacity="0.8"/>
-  <SolidColorBrush x:Key="CalendarViewSelectedBackground" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="CalendarViewSelectedBorderBrush" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="CalendarViewTodayBackground" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillIndeterminate" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillIndeterminatePointerOver" Color="{DynamicResource SystemAccentColorLight2}" Opacity="0.9"/>
-  <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillIndeterminatePressed" Color="{DynamicResource SystemAccentColorLight2}" Opacity="0.8"/>
-  <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="{DynamicResource SystemAccentColorLight2}" Opacity="0.9"/>
-  <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="{DynamicResource SystemAccentColorLight2}" Opacity="0.8"/>
-  <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeIndeterminate" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeIndeterminatePointerOver" Color="{DynamicResource SystemAccentColorLight2}" Opacity="0.9"/>
-  <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeIndeterminatePressed" Color="{DynamicResource SystemAccentColorLight2}" Opacity="0.8"/>
-  <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="{DynamicResource SystemAccentColorLight2}" Opacity="0.9"/>
-  <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" Color="{DynamicResource SystemAccentColorLight2}" Opacity="0.8"/>
-  <SolidColorBrush x:Key="ComboBoxBorderBrushFocused" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="ComboBoxItemPillFillBrush" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="DataGridRowSelectedBackgroundThemeBrush" Color="{DynamicResource SystemAccentColorLight3}"/>
-  <SolidColorBrush x:Key="DatePickerBorderBrushFocused" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="HyperlinkForeground" Color="{DynamicResource SystemAccentColorLight3}"/>
-  <SolidColorBrush x:Key="HyperlinkForegroundPointerOver" Color="{DynamicResource SystemAccentColorLight3}"/>
-  <SolidColorBrush x:Key="HyperlinkButtonForeground" Color="{DynamicResource SystemAccentColorLight3}"/>
-  <SolidColorBrush x:Key="HyperlinkButtonForegroundPointerOver" Color="{DynamicResource SystemAccentColorLight3}" Opacity="0.9"/>
-  <SolidColorBrush x:Key="HyperlinkButtonForegroundPressed" Color="{DynamicResource SystemAccentColorLight2}" Opacity="0.8"/>
-  <SolidColorBrush x:Key="InfoBarInformationalSeverityIconBackground" Color="{DynamicResource SystemAccentColor}"/>
-  <SolidColorBrush x:Key="ListBoxItemSelectedBackgroundThemeBrush" Color="{DynamicResource SystemAccentColor}" Opacity="0.6"/>
-  <SolidColorBrush x:Key="ListBoxItemSelectedBackgroundPointerOverThemeBrush" Color="{DynamicResource SystemAccentColor}" Opacity="0.8"/>
-  <SolidColorBrush x:Key="ListBoxItemSelectedBackgroundPressedThemeBrush" Color="{DynamicResource SystemAccentColor}" Opacity="0.9"/>
-  <SolidColorBrush x:Key="ListViewItemPillFillBrush" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="ProgressBarForeground" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="ProgressRingForegroundThemeBrush" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStrokePointerOver" Color="{DynamicResource SystemAccentColorLight2}" Opacity="0.9"/>
-  <SolidColorBrush x:Key="RadioButtonCheckOuterEllipseCheckedStrokePressed" Color="{DynamicResource SystemAccentColorLight2}" Opacity="0.8"/>
-  <SolidColorBrush x:Key="RadioButtonCheckOuterEllipseCheckedFillPointerOver" Color="{DynamicResource SystemAccentColorLight2}" Opacity="0.9"/>
-  <SolidColorBrush x:Key="RadioButtonCheckOuterEllipseCheckedFillPressed" Color="{DynamicResource SystemAccentColorLight2}" Opacity="0.8"/>
-  <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="RatingControlSelectedForeground" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="SliderThumbBackground" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="{DynamicResource SystemAccentColorLight2}" Opacity="0.9"/>
+  <SolidColorBrush x:Key="AccentButtonBackground" Color="{DynamicResource AccentFillColor}"/>
+  <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="{DynamicResource AccentFillColor}" Opacity="0.9"/>
+  <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="{DynamicResource AccentFillColor}" Opacity="0.8"/>
+  <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillIndeterminate" Color="{DynamicResource AccentFillColor}"/>
+  <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillIndeterminatePointerOver" Color="{DynamicResource AccentFillColor}" Opacity="0.9"/>
+  <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillIndeterminatePressed" Color="{DynamicResource AccentFillColor}" Opacity="0.8"/>
+  <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="{DynamicResource AccentFillColor}"/>
+  <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="{DynamicResource AccentFillColor}" Opacity="0.9"/>
+  <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="{DynamicResource AccentFillColor}" Opacity="0.8"/>
+  <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeIndeterminate" Color="{DynamicResource AccentFillColor}"/>
+  <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeIndeterminatePointerOver" Color="{DynamicResource AccentFillColor}" Opacity="0.9"/>
+  <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeIndeterminatePressed" Color="{DynamicResource AccentFillColor}" Opacity="0.8"/>
+  <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="{DynamicResource AccentFillColor}"/>
+  <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="{DynamicResource AccentFillColor}" Opacity="0.9"/>
+  <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" Color="{DynamicResource AccentFillColor}" Opacity="0.8"/>
+  <SolidColorBrush x:Key="ComboBoxBorderBrushFocused" Color="{DynamicResource AccentFillColor}"/>
+  <SolidColorBrush x:Key="ComboBoxItemPillFillBrush" Color="{DynamicResource AccentFillColor}"/>
+  <SolidColorBrush x:Key="HyperlinkForeground" Color="{DynamicResource AccentWordsColor}"/>
+  <SolidColorBrush x:Key="HyperlinkForegroundPointerOver" Color="{DynamicResource AccentWordsColor}"/>
+  <SolidColorBrush x:Key="ProgressBarForeground" Color="{DynamicResource AccentFillColor}"/>
+  <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="{DynamicResource AccentFillColor}"/>
+  <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStrokePointerOver" Color="{DynamicResource AccentFillColor}" Opacity="0.9"/>
+  <SolidColorBrush x:Key="RadioButtonCheckOuterEllipseCheckedStrokePressed" Color="{DynamicResource AccentFillColor}" Opacity="0.8"/>
+  <SolidColorBrush x:Key="RadioButtonCheckOuterEllipseCheckedFillPointerOver" Color="{DynamicResource AccentFillColor}" Opacity="0.9"/>
+  <SolidColorBrush x:Key="RadioButtonCheckOuterEllipseCheckedFillPressed" Color="{DynamicResource AccentFillColor}" Opacity="0.8"/>
+  <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="{DynamicResource AccentFillColor}"/>
   <LinearGradientBrush x:Key="TextControlBorderBrushFocused" MappingMode="Absolute" StartPoint="0,0" EndPoint="0,2">
         <LinearGradientBrush.RelativeTransform>
           <ScaleTransform ScaleY="-1" CenterY="0.5"/>
         </LinearGradientBrush.RelativeTransform>
         <LinearGradientBrush.GradientStops>
-          <GradientStop Offset="1.0" Color="{DynamicResource SystemAccentColorLight2}"/>
+          <GradientStop Offset="1.0" Color="{DynamicResource AccentFillColor}"/>
           <GradientStop Offset="1.0" Color="{DynamicResource ControlStrokeColorDefault}"/>
         </LinearGradientBrush.GradientStops>
     </LinearGradientBrush>
   <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="{DynamicResource SystemAccentColor}"/>
-  <SolidColorBrush x:Key="TextControlFocusedBorderBrush" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="ThumbRateForeground" Color="{DynamicResource SystemAccentColorLight3}"/>
-  <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="{DynamicResource SystemAccentColorLight2}" Opacity="0.9"/>
-  <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="{DynamicResource SystemAccentColorLight2}" Opacity="0.8"/>
-  <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="ToggleSwitchStrokeOnPointerOver" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="{DynamicResource SystemAccentColorLight2}" Opacity="0.9"/>
-  <SolidColorBrush x:Key="TreeViewItemSelectionIndicatorForeground" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="DatePickerFocusedBorderBrush" Color="{DynamicResource SystemAccentColorLight2}"/>
-  <SolidColorBrush x:Key="ListBoxItemBackgroundSelectedPressedThemeBrush" Color="{DynamicResource SystemAccentColor}" Opacity="0.9"/>
+  <SolidColorBrush x:Key="TextControlFocusedBorderBrush" Color="{DynamicResource AccentFillColor}"/>
+  <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="{DynamicResource AccentFillColor}"/>
+  <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="{DynamicResource AccentFillColor}" Opacity="0.9"/>
+  <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="{DynamicResource AccentFillColor}" Opacity="0.8"/>
 </ResourceDictionary>
