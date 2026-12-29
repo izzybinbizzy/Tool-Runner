@@ -81,9 +81,10 @@ public static class StepKit
 		return [mod];
 	}
 
-	// the same as a switch of its own, for a step with no switch around its tool (held until the tool is closed)
-	public static Toggle? ToolModOn(RunContext a_ctx, StepSettings a_s) =>
-		ToolMods(a_ctx, a_s) is { Count: > 0 } mods ? new Toggle(a_ctx, mods, [], a_s.Req("executable") + "'s mod", a_ctx.Cancel) : null;
+	// The mods switched for a tool's run: those the setup names for its step, the tool's own when it lies in one that is off, and what is
+	// switched off with them
+	public static Toggle ModsFor(RunContext a_ctx, StepSettings a_s, string a_what, params IEnumerable<string> a_off) =>
+		new(a_ctx, [.. a_s.List("enable_during"), .. ToolMods(a_ctx, a_s)], [.. a_off, .. a_s.List("disable_during")], a_what, a_ctx.Cancel);
 
 	// Which file a tool installed as a mod reads for a file beside its program: Mod Organizer shows the tool the overwrite's
 	// first, then that of the highest ticked mod that holds one (the tool's own mod counts as ticked: it is on while the tool

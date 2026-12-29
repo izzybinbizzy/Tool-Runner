@@ -289,7 +289,7 @@ public static partial class ToolSettings
 	// app-data folder - the GOG copy's has its own folder name), and every one a log of the tool beside its program names
 	public static List<string> XEditSettings(Mo2Instance a_mo2, string? a_exe)
 	{
-		var game = QuietGame.IsGog(a_mo2.GameDir) ? "Skyrim Special Edition GOG" : "Skyrim Special Edition";
+		var game = Path.GetFileName(QuietGame.MyGames(QuietGame.IsGog(a_mo2.GameDir)));
 		var outList = new List<string> { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), game, "Plugins.sseviewsettings") };
 		var dir = a_exe is { Length: > 0 } ? Path.GetDirectoryName(a_exe) : null;
 		if (dir == null || !Directory.Exists(dir)) {
@@ -386,7 +386,7 @@ public static partial class ToolSettings
 	// a tool of the setup the player can set up in its own window: its step, its name, what is kept of it so far
 	// a_commandLineOnly: the tool reads nothing of its window's file when a run starts it (FasterNGIO): until it is set up here, a
 	// run gives it the step's command-line options alone
-	// a_notBuilt: the earlier tools whose output is not built yet (NotBuiltBefore); a_built: those whose output is built. Both null
+	// a_notBuilt: the earlier tools whose output is not built yet; a_built: those whose output is built. Both null
 	// when Mod Organizer or the profile could not be read: nothing is said of them then
 	public sealed record ToSet(string Step, string Name, Learned? Learned, bool CommandLineOnly = false, IReadOnlyList<string>? NotBuilt = null,
 		IReadOnlyList<string>? Built = null)
@@ -460,12 +460,8 @@ public static partial class ToolSettings
 		return outList;
 	}
 
-	// The earlier tools whose output is not built yet (no such mod in the profile, or an empty one), by their names: the tool's
-	// window cannot offer what needs them until a run has built them
-	public static List<string> NotBuiltBefore(Setup a_setup, string a_step, Mo2Instance a_mo2, Profile a_profile) =>
-		EarlierBuilt(a_setup, a_step, a_mo2, a_profile)?.NotBuilt ?? [];
-
-	// The earlier tools, by their names, split into those whose output is not built yet and those whose output is built; null when
+	// The earlier tools, by their names, split into those whose output is not built yet (no such mod in the profile, or an empty one: the tool's
+	// window cannot offer what needs them until a run has built them) and those whose output is built; null when
 	// the profile cannot be read (what is built is then unknown, never "nothing")
 	public static (List<string> NotBuilt, List<string> Built)? EarlierBuilt(Setup a_setup, string a_step, Mo2Instance a_mo2, Profile a_profile)
 	{

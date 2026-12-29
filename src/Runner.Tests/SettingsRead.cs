@@ -124,15 +124,15 @@ public static partial class Program
 		}
 		// each has words of its own, never the setting's raw name
 		foreach (var step in StepCatalog.DefaultOrder) {
-			var bare = ToolRunner.App.SettingsPanel.OfferedKeys(step).Where(k => !ToolRunner.App.SettingsPanel.StepLabels.Contains(ToolRunner.App.SettingsPanel.LabelOf(k, step))).ToList();
+			var bare = ToolRunner.App.SettingsPanel.OfferedKeys(step).Where(k => !ToolRunner.App.SettingsPanel.StepLabels.Contains(ToolRunner.App.SettingsPanel.Label(k, step))).ToList();
 			Check(bare.Count == 0, $"{step}: no label for {string.Join(", ", bare)}");
 		}
 		// the two save steps have no time limit of their own, so none is offered; every other step's is
 		Check(!ToolRunner.App.SettingsPanel.OfferedKeys("cleansave").Contains("deadline_min") && !ToolRunner.App.SettingsPanel.OfferedKeys("playsave").Contains("deadline_min") &&
 		      ToolRunner.App.SettingsPanel.OfferedKeys("grass").Contains("deadline_min"), "a time limit is offered where one is read");
-		Equal("Wait after the teleport (seconds)", ToolRunner.App.SettingsPanel.LabelOf("settle_s", "playsave"), "the save steps' wait is named for what it is");
-		Equal("Wait before closing (seconds)", ToolRunner.App.SettingsPanel.LabelOf("settle_s", "shaders"), "the shader step's too");
-		Check(ToolRunner.App.SettingsPanel.OfferedKeys("playsave").Contains("save") && ToolRunner.App.SettingsPanel.LabelOf("save", "playsave") != ToolRunner.App.SettingsPanel.LabelOf("save", "cleansave"),
+		Equal("Wait after the teleport (seconds)", ToolRunner.App.SettingsPanel.Label("settle_s", "playsave"), "the save steps' wait is named for what it is");
+		Equal("Wait before closing (seconds)", ToolRunner.App.SettingsPanel.Label("settle_s", "shaders"), "the shader step's too");
+		Check(ToolRunner.App.SettingsPanel.OfferedKeys("playsave").Contains("save") && ToolRunner.App.SettingsPanel.Label("save", "playsave") != ToolRunner.App.SettingsPanel.Label("save", "cleansave"),
 			"the final save's own save is offered, under words of its own");
 	}
 
@@ -550,7 +550,7 @@ public static partial class Program
 			Equal<string?>(Path.Combine(setups, "Their Setup (shared).json"), SetupShare.BringIn(from, null, setups).File, "a file whose own name is none is kept under its file's name");
 			File.WriteAllText(from, """{ "steps": "none" }""");
 			Check(SetupShare.BringIn(from, null, setups).Lines[0].StartsWith("not a setup file", StringComparison.Ordinal), "a file that is no setup");
-			Equal("Example", ToolRunner.App.Cli.ImportName("Example. "), "the command line's name for it is the same one");
+			Equal("Example", SetupShare.PlainNameOf("Example. "), "the command line's name for it is the same one");
 			// the data moved away while the import waited for its turn to write: refused, and the folder it stood in is not made again
 			File.WriteAllText(from, """{ "name": "Late", "mo2": {}, "steps": [] }""");
 			var left = Path.Combine(dir, "left", "Tool Runner Data");

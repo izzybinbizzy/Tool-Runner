@@ -186,9 +186,6 @@ public static class SettingsPanel
 	public static IReadOnlyCollection<string> OfferedKeys(string a_step) =>
 		[.. Offered(a_step, new JsonObject { ["executable"] = "", ["output_mod"] = "" }).Select(k => k.Key)];
 
-	// the label a_step's page shows for a setting
-	public static string LabelOf(string a_key, string a_step) => Label(a_key, a_step);
-
 	// the mods a LOD step builds from and the LOD tool's own help, each a page to open (the runner never guesses their values)
 	static void LodBlock(MainWindow a_w, Setup a_setup, string a_step, Panel a_host)
 	{
@@ -348,7 +345,7 @@ public static class SettingsPanel
 	// (the final save starts from the run's own clean save; the save a setup names is only for a run that made none)
 	const string NoCleanSaveLabel = "Save to start from when the run made no clean save";
 
-	static string Label(string a_key, string a_step) => a_step == "anvillod" && a_key == "preset" ? AnvilPresetLabel :
+	public static string Label(string a_key, string a_step) => a_step == "anvillod" && a_key == "preset" ? AnvilPresetLabel :
 		a_step == "dyndolod" && a_key == "preset" ? UndersidePresetLabel :
 		a_key == "settle_s" && Setup.SaveSteps.Contains(a_step) ? ArriveLabel :
 		a_key == "save" && a_step == "playsave" ? NoCleanSaveLabel : Label(a_key);

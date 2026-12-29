@@ -964,9 +964,9 @@ public static partial class Program
 		Check(problems.FirstOrDefault(p => p.Contains("not a plain name", StringComparison.Ordinal)) is { } said && RunnerErrors.Find(said)?.Code == "TR-120", "refused by the setup's own check: " + string.Join(" | ", problems));
 		Check(!Setup.FromJson(new JsonObject { ["name"] = "My Profile - LOD" }).Problems().Any(p => p.Contains("not a plain name", StringComparison.Ordinal)), "a plain name passes");
 		// a setup brought in is kept under a name that passes the same test
-		Equal("Example", ToolRunner.App.Cli.ImportName("Example. "), "a dot or a space at a brought-in name's end is dropped");
-		Equal("My-Profile", ToolRunner.App.Cli.ImportName(@"C:\Elsewhere\My:Profile"), "folder parts go, and what Windows refuses becomes a dash");
-		Equal<string?>(null, ToolRunner.App.Cli.ImportName(".."), "and a name with nothing plain in it is none");
+		Equal("Example", SetupShare.PlainNameOf("Example. "), "a dot or a space at a brought-in name's end is dropped");
+		Equal("My-Profile", SetupShare.PlainNameOf(@"C:\Elsewhere\My:Profile"), "folder parts go, and what Windows refuses becomes a dash");
+		Equal<string?>(null, SetupShare.PlainNameOf(".."), "and a name with nothing plain in it is none");
 		Check(new[] { "Example", "My-Profile" }.All(Setup.PlainName), "what it gives is a plain name");
 		using var f = new FakeMo2();
 		var setup = f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
@@ -1002,7 +1002,7 @@ public static partial class Program
 			kinds = Plugins.Kinds(rich, true);
 			Check(kinds.SetEquals(["GRAS", "STAT", "TREE", "WRLD", "LAND"]), "a tree among the statics and a landscape in the worldspace: " + string.Join(",", kinds.Order(StringComparer.Ordinal)));
 			Check(!Plugins.Kinds(rich, false).Contains("LAND"), "a landscape is looked for only when asked");
-			Check(Plugins.TopGroups(rich).SetEquals(["GRAS", "STAT", "WRLD"]), "the top groups alone");
+			Check(Plugins.Kinds(rich, false).SetEquals(["GRAS", "STAT", "WRLD"]), "the top groups alone");
 			var cut = Path.Combine(dir, "Cut.esp");
 			File.WriteAllBytes(cut, richBytes[..^12]);
 			kinds = Plugins.Kinds(cut, true);
@@ -1010,7 +1010,7 @@ public static partial class Program
 			var none = Path.Combine(dir, "Not one.esp");
 			File.WriteAllText(none, "this is no plugin, only a file named like one");
 			Equal(0, Plugins.Kinds(none, true).Count, "a file that is no plugin holds nothing");
-			Equal(0, Plugins.TopGroups(none).Count, "nor any group");
+			Equal(0, Plugins.Kinds(none, false).Count, "nor any group");
 			File.WriteAllText(Path.Combine(dir, "readme.esp.txt"), "x");
 			Check(Plugins.IsPlugin("a.ESP") && Plugins.IsPlugin("b.esl") && Plugins.IsPlugin("c.Esm") && !Plugins.IsPlugin("d.esp.bak") && !Plugins.IsPlugin("e.bsa"), "a plugin by the end of its name");
 			Equal("Cut.esp|Not one.esp|Plain.esp|Rich.ESM", string.Join("|", Plugins.InMod(dir).Order(StringComparer.Ordinal)), "the plugins in a mod's folder");

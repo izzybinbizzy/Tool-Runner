@@ -64,12 +64,10 @@ public static partial class InGame
 		if (!string.IsNullOrWhiteSpace(set)) {
 			return set;
 		}
-		var docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-		var gog = Path.Combine(docs, "My Games", "Skyrim Special Edition GOG", "SKSE");
+		var gog = Path.Combine(QuietGame.MyGames(true), "SKSE");
 		// the GOG copy is known by what it ships (QuietGame.IsGog), never by the word "GOG" in a folder's name: a GOG game in
 		// "D:\Games\Skyrim" read as Steam's, a Steam game under "D:\GOG and Steam" as GOG's
-		return QuietGame.IsGog(a_mo2.GameDir) && Directory.Exists(gog) ? gog :
-			Path.Combine(docs, "My Games", "Skyrim Special Edition", "SKSE");
+		return QuietGame.IsGog(a_mo2.GameDir) && Directory.Exists(gog) ? gog : Path.Combine(QuietGame.MyGames(false), "SKSE");
 	}
 
 	// Where the SKSE plugins' logs really are. The game is told My Games\<game>\SKSE, but a Mod Organizer file-mapper plugin (an
@@ -159,8 +157,6 @@ public static partial class InGame
 		CrashReports(a_logFolders, a_overwrite, a_since) is { Count: > 0 } logs ? $" - it crashed; its crash report: {string.Join(" and ", logs)}" :
 			" - no crash report was written (a crash logger such as Crash Logger SSE names the cause of the next one)";
 
-	public static string? CrashLog(string a_skseLogs, string a_overwrite, DateTime a_since) => CrashReports([a_skseLogs], a_overwrite, a_since).FirstOrDefault();
-
 	// A crash logger's own report file, by its name (a dump or a helper's log beside it is not the report a player reads). A report
 	// carries its time in its name ("crash-2026-11-07-23-07-14.log"); the logger's own plugin log ("CrashLogger.log", written at
 	// every start) is none.
@@ -249,10 +245,7 @@ public static partial class InGame
 		return line.Length >= 20 && DateTime.TryParseExact(line[1..20], "yyyy-MM-dd HH:mm:ss", InvariantCulture, System.Globalization.DateTimeStyles.None, out var at) ? at : null;
 	}
 
-	// the newest "remaining=N" a shader log holds (null: it has no ShaderTiming lines - Open Shaders, an older Community Shaders)
-	public static int? LastRemaining(string a_log) => Files.Or(null, () => RemainingIn(Files.ReadSharedText(a_log)));
-
-	// the same, of a log's text - the whole of it, however many lines follow the count. Bottled Shaders writes the line only for
+	// the newest "remaining=N" a shader log's text holds (null: it has no ShaderTiming lines - Open Shaders, an older Community Shaders) - the whole of it, however many lines follow the count. Bottled Shaders writes the line only for
 	// a SLOW shader, so a last count above 0 says nothing about now; only 0 is a verdict (its last line
 	// read remaining=549 five minutes before the compile's real end, and nothing after it said done)
 	public static int? RemainingIn(string a_logText)
@@ -332,9 +325,7 @@ public static partial class InGame
 		if (iniLines.Any(l => QuietGame.IsOn(l, "LocalSaves"))) {
 			return Path.Combine(a_profile.Dir, "saves");
 		}
-		var docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-		var gog = QuietGame.IsGog(a_profile.Mo2.GameDir);
-		var myGames = Path.Combine(docs, "My Games", gog ? "Skyrim Special Edition GOG" : "Skyrim Special Edition");
+		var myGames = QuietGame.MyGames(QuietGame.IsGog(a_profile.Mo2.GameDir));
 		// the game's INIs: the profile's own when it keeps them (LocalSettings), else My Games'; SkyrimCustom.ini wins
 		var localInis = iniLines.Any(QuietGame.IsLocalSettings);
 		var iniDir = localInis ? a_profile.Dir : myGames;
@@ -554,8 +545,7 @@ public static partial class InGame
 	}
 
 	// does the profile tick DynDOLOD's DLL? (the default for switching it off / on in game - a setup that does not say)
-	public static bool HasDynDolod(Profile a_profile) =>
-		a_profile.States().Where(s => s.Value == '+').Any(s => File.Exists(Path.Combine(a_profile.Mo2.ModDir(s.Key), "SKSE", "Plugins", "DynDOLOD.dll")));
+	public static bool HasDynDolod(Profile a_profile) => a_profile.HasDll("DynDOLOD.dll");
 
 	// the clean save's "dyndolod_off" (the final save reads the same one)
 	static bool DynOff(RunContext a_ctx) =>
@@ -598,7 +588,7 @@ public static partial class InGame
 							a_ctx.Log.Detail("that box says another follows - waiting for it (up to 10 minutes)");
 						}
 					}
-				} catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or FormatException or System.Text.Json.JsonException) {
+				} catch (Exception e) when (DevBench.NoAnswer(e)) {
 				}
 			}
 			a_ctx.Pause(TimeSpan.FromSeconds(1));
@@ -633,11 +623,12 @@ public static partial class InGame
 		if (d["messageBoxOpen"]?.GetValue<bool>() == false) {
 			return null;
 		}
-		var body = string.Join(" ", BoxTextKeys.Select(k => d[k]?.ToString() ?? "")).Trim();
 		var labels = (d["buttons"] as JsonArray ?? d["buttonTexts"] as JsonArray ?? [])
 			.Select(b => b is JsonObject bo ? (bo["text"] ?? bo["label"])?.ToString() ?? "" : b?.ToString() ?? "").ToList();
-		return new GameBox(body, labels, d["buttonCount"]?.GetValue<int>(), d["cancelIndex"] is JsonValue c && c.TryGetValue<int>(out var cancel) ? cancel : -1);
+		return new GameBox(TextOf(d), labels, d["buttonCount"]?.GetValue<int>(), d["cancelIndex"] is JsonValue c && c.TryGetValue<int>(out var cancel) ? cancel : -1);
 	}
+
+	static string TextOf(JsonNode a_box) => string.Join(" ", BoxTextKeys.Select(k => a_box[k]?.ToString() ?? "")).Trim();
 
 	// how often the same box is answered before it is taken for one that does not close
 	const int GameBoxTries = 5;
@@ -768,7 +759,7 @@ public static partial class InGame
 	{
 		try {
 			return a_ctx.DevBench.Papyrus("Game", "GetGameSettingString", a_name)?.ToString();
-		} catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or FormatException or System.Text.Json.JsonException or StepFailedException) {
+		} catch (Exception e) when (e is StepFailedException || DevBench.NoAnswer(e)) {
 			// (a game that did not run the call - a load in its way - has no word to give right now)
 			return null;
 		}
@@ -834,10 +825,9 @@ public static partial class InGame
 				parts.Add("the game's open menus: " + string.Join(", ", names));
 			}
 			if (IsTrue(list["messageBoxOpen"])) {
-				var d = a_ctx.DevBench.Call("menu", new { action = "describe" }, 10);
-				parts.Add("a game message: " + string.Join(" ", BoxTextKeys.Select(k => d[k]?.ToString() ?? "")).Trim());
+				parts.Add("a game message: " + TextOf(a_ctx.DevBench.Call("menu", new { action = "describe" }, 10)));
 			}
-		} catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or FormatException or System.Text.Json.JsonException) {
+		} catch (Exception e) when (DevBench.NoAnswer(e)) {
 		}
 		return parts.Count == 0 ? "" : string.Join("; ", parts);
 	}
@@ -902,7 +892,7 @@ public static partial class InGame
 				if (there >= 2) {
 					return;
 				}
-			} catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or System.Text.Json.JsonException or FormatException) {
+			} catch (Exception e) when (DevBench.NoAnswer(e)) {
 				there = 0;
 			}
 			a_ctx.Pause(PlacePoll);
@@ -920,8 +910,7 @@ public static partial class InGame
 
 	// a step that only helps (the horse check, the marker removal, DynDOLOD back on): any DevBench failure is a warning, a real
 	// Stop is not (DevBench.Call never gives .NET's own "cancelled" for an answer that did not come in time)
-	static bool Helps(RunContext a_ctx, Exception a_e) => !a_ctx.Cancel.IsCancellationRequested &&
-		a_e is StepFailedException or HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or InvalidOperationException or FormatException;
+	static bool Helps(RunContext a_ctx, Exception a_e) => !a_ctx.Cancel.IsCancellationRequested && (a_e is StepFailedException || DevBench.NoAnswer(a_e));
 
 	const string Player = "0x00000014";
 
@@ -1217,7 +1206,7 @@ public static partial class InGame
 						return compiled;
 					}
 				}
-			} catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or FormatException or System.Text.Json.JsonException) {
+			} catch (Exception e) when (DevBench.NoAnswer(e)) {
 			}
 			a_ctx.Pause(TimeSpan.FromSeconds(3));
 			// a compile that started under the load is never cut off - the load clock waits while one runs
@@ -1307,7 +1296,7 @@ public static partial class InGame
 				}
 			} catch (HttpRequestException e) when (DevBench.RefusedForGood(e)) {
 				// nobody answers to that name in this game
-			} catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or FormatException or System.Text.Json.JsonException) {
+			} catch (Exception e) when (DevBench.NoAnswer(e)) {
 				// a game that does not answer right now
 				return null;
 			}
@@ -1507,11 +1496,8 @@ public static partial class InGame
 			return;
 		}
 		// through the process in hand (this run's very game, found by its number and start time): never by its number alone
-		try {
-			Procs.KillWhole(g);
-		} catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException) {
-			// it had ended already, or a program under it would not go: the wait below says how it stands
-		}
+		// (one that had ended already, or a program under it that would not go: the wait below says how it stands)
+		Procs.End(g);
 		// Waited for by the process in hand. Listed again, a game that is still going away no longer says when it started and so
 		// reads as not this run's: it would be called closed while it still runs (a big load order lets go slowly)
 		var sw = AwakeClock.Begin();
@@ -1559,6 +1545,21 @@ public static partial class InGame
 		return GameUp(a_ctx) ? new StepFailedException($"the game stopped answering, so it was closed: {a_e.Message}") : GameClosed(a_ctx, "while the run worked in it");
 	}
 
+	// a step's work in the game: whatever ends it early closes the game, and what became of the game is said where that was the reason
+	static void InTheGame(RunContext a_ctx, Action a_work)
+	{
+		try {
+			a_work();
+		} catch (Exception e) {
+			var lost = LostGame(a_ctx, e);
+			CloseGame(a_ctx);
+			if (lost != null) {
+				throw lost;
+			}
+			throw;
+		}
+	}
+
 	public static TimeSpan LostGameWait { get; set; } = TimeSpan.FromSeconds(10);
 
 	static bool Auto(RunContext a_ctx) => DevBench.InProfile(a_ctx.Profile);
@@ -1588,7 +1589,7 @@ public static partial class InGame
 		var save = named ?? NewestPlayerSave(a_ctx.Profile, OurRuns(a_ctx), Character(a_ctx)) ?? throw new StepFailedException(
 			Character(a_ctx) is { } who ? $"the profile has no save of {who} (the character this setup picked) to load" : "the profile has no save to load");
 		a_ctx.Log.Detail($"the save it starts from: \"{save}\"");
-		try {
+		InTheGame(a_ctx, () => {
 			StartAndLoad(a_ctx, "cleansave", a_s, save);
 			Settle(a_ctx, "cleansave", a_s.Int("wait_s", 60), Doings.SaveSettles);
 			const string cls = "SHESON_DynDOLOD_Plugin";
@@ -1623,14 +1624,7 @@ public static partial class InGame
 			a_ctx.Log.Detail(dyn ? $"DynDOLOD off and still off in {cell}" : $"in {cell}");
 			SaveAndQuit(a_ctx, SaveOff);
 			a_ctx.CleanSaveName = SaveOff;
-		} catch (Exception e) {
-			var lost = LostGame(a_ctx, e);
-			CloseGame(a_ctx);
-			if (lost != null) {
-				throw lost;
-			}
-			throw;
-		}
+		});
 	}
 
 	// phase 2, every old output off (Mod Organizer started again by the switch): that save loaded past its warnings, a full
@@ -1646,19 +1640,12 @@ public static partial class InGame
 			a_ctx.CleanSaveName = GuidedSave(a_ctx, "cleansave", a_s, Asks.Lines(Reasons.Of(Asks.LoadNamed, from), Asks.MissingFiles, Asks.Settle, Asks.Save));
 			return;
 		}
-		try {
+		InTheGame(a_ctx, () => {
 			StartAndLoad(a_ctx, "cleansave", a_s, from);
 			Settle(a_ctx, "cleansave", a_s.Int("wait_s", 60), Doings.CleanSaveSettles);
 			SaveAndQuit(a_ctx, SaveClean);
 			a_ctx.CleanSaveName = SaveClean;
-		} catch (Exception e) {
-			var lost = LostGame(a_ctx, e);
-			CloseGame(a_ctx);
-			if (lost != null) {
-				throw lost;
-			}
-			throw;
-		}
+		});
 		a_ctx.Log.Detail($"clean save made: \"{SaveClean}\"");
 	}
 
@@ -1800,7 +1787,7 @@ public static partial class InGame
 			GuidedSave(a_ctx, "playsave", a_s, Asks.Lines(Reasons.Of(Asks.LoadNamed, from), Asks.Settle, Asks.GoBack, Asks.DynDolodOn, Asks.Save));
 			return;
 		}
-		try {
+		InTheGame(a_ctx, () => {
 			var compiled = StartAndLoad(a_ctx, "playsave", a_s, from);
 			if (compiled) {
 				a_ctx.Log.Warn("the game compiled shaders at this start - the shader cache was out of date (a shader mod, its settings or the game changed)");
@@ -1835,13 +1822,6 @@ public static partial class InGame
 				}
 			}
 			SaveAndQuit(a_ctx, SaveReady);
-		} catch (Exception e) {
-			var lost = LostGame(a_ctx, e);
-			CloseGame(a_ctx);
-			if (lost != null) {
-				throw lost;
-			}
-			throw;
-		}
+		});
 	}
 }

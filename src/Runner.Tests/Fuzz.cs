@@ -271,7 +271,7 @@ public static partial class Program
 					Plugins.Masters(file);
 				} catch (IOException) {
 				}
-				_ = (Plugins.IsMaster(file), Plugins.LightOrNot(file), Plugins.TopGroups(file).Count, Plugins.Kinds(file, true).Count);
+				_ = (Plugins.IsMaster(file), Plugins.LightOrNot(file), Plugins.Kinds(file, false).Count, Plugins.Kinds(file, true).Count);
 			}),
 			("a save", () => Bytes([.. "TESV_SAVEGAME"u8, 100, 0, 0, 0, 12, 0, 0, 0, 7, 0, 0, 0, 5, 0, .. "Lydia"u8, .. new byte[64]]), x => {
 				var file = Path.Combine(f.Root, "saves", "a.ess");

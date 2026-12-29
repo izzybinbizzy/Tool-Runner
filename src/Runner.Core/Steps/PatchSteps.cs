@@ -174,7 +174,7 @@ public abstract class LauncherStep : IStep
 		var entry = a_ctx.Mo2.Executable(a_s.Req("executable"));
 		var alone = WorksAlone(entry?.Binary);
 		// (the output mod stays off meanwhile: the tool looks for every mesh in the mods that are on, and would find those it has just made)
-		using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], a_s.List("disable_during"), name, a_ctx.Cancel)) {
+		using (StepKit.ModsFor(a_ctx, a_s, name)) {
 			try {
 				if (alone != null) {
 					RunAlone(a_ctx, a_s, image, $"{a_s.Str("args") ?? entry?.Arguments} {alone}".Trim(), words, outDir, t0);
@@ -515,7 +515,7 @@ public sealed class PgPatcherStep : IStep
 				Files.WriteAtomic(live, conf.ToJsonString(JsonWrite.Indented));
 				a_ctx.Log.Detail($"PGPatcher settings: {a_s.Str("settings") ?? "the ones saved in PGPatcher"} (output {mod})");
 			}
-			using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], [mod, .. a_s.List("disable_during")], "PGPatcher", a_ctx.Cancel)) {
+			using (StepKit.ModsFor(a_ctx, a_s, "PGPatcher", mod)) {
 				try {
 					// PGPatcher.esp is written last, and only when the patches need new texture sets: a run that changed meshes alone,
 					// or records that go into PG_1.esp, has none (its source: PGMutagen's Finalize). So what says that it is over is
@@ -684,7 +684,7 @@ public sealed class SynthesisStep : IStep
 		var asSet = Build(a_ctx, a_s, image, exePath);
 		var before = Runner.OverwriteFiles(a_ctx);
 		var tRun = DateTime.UtcNow;
-		using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], a_s.List("disable_during"), "Synthesis", a_ctx.Cancel)) {
+		using (StepKit.ModsFor(a_ctx, a_s, "Synthesis")) {
 			try {
 				// (its logs folder is made where it is started in: Mod Organizer's entry may name another folder than the program's)
 				var logs = new[] { Path.GetDirectoryName(exePath), a_ctx.Mo2.Executable(a_s.Req("executable"))?.WorkingDirectory }.Where(d => !string.IsNullOrWhiteSpace(d)).Select(d => Path.Combine(d!, "logs")).ToList();
@@ -898,7 +898,6 @@ public sealed class SynthesisStep : IStep
 			return with;
 		}
 
-		public string? FailureWith(string a_unfinished) => With(a_unfinished).Failure;
 	}
 
 	// what the run's log says so far, read by what it gained since the last look
@@ -1303,7 +1302,7 @@ public sealed class PandoraStep : IStep
 		StepKit.KeepFile(a_ctx, settings);
 		try {
 			Files.WriteAtomic(settings, conf.ToJsonString(JsonWrite.Indented));
-			using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], a_s.List("disable_during"), "Pandora", a_ctx.Cancel)) {
+			using (StepKit.ModsFor(a_ctx, a_s, "Pandora")) {
 				try {
 					using var proc = a_ctx.Control.RunToItsEnd(a_s.Req("executable"), image, a_s.Str("args") ?? "--auto_run --auto_close", a_ctx.Cancel);
 					a_ctx.Activity(Key, Reasons.Of(Doings.Behaviours, "Pandora"));
@@ -1707,7 +1706,7 @@ public sealed class NemesisStep : IStep
 		var looseBefore = new Dictionary<string, (DateTime, long)>(StringComparer.OrdinalIgnoreCase);
 		var bytesBefore = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 		try {
-			using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], a_s.List("disable_during"), "Nemesis", a_ctx.Cancel)) {
+			using (StepKit.ModsFor(a_ctx, a_s, "Nemesis")) {
 				// its files loose in the mods it sees - its own mod too, switched on for the run: kept first, so what it writes over
 				// them is taken out of those mods again. Only its old output is not read (moved away above)
 				loose = LooseInMods(a_ctx.Mo2, a_ctx.Profile, [mod]);

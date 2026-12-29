@@ -1124,7 +1124,7 @@ public static partial class Program
 		// a log that Windows refuses to open (here a folder of its name; else one being replaced this moment) is no log, never a failed step
 		var shut = Path.Combine(f.Root, "shut", "CommunityShaders.log");
 		Directory.CreateDirectory(shut);
-		Equal(null, InGame.LastRemaining(shut), "nothing read, nothing thrown");
+		Equal(null, InGame.RemainingIn(Files.ReadSharedText(shut)), "nothing read, nothing thrown");
 
 		// a new setup finds the shader mods of its profile: the ticked one first, each with a cache mod of its own
 		foreach (var shader in new[] { "Shaders Off", "Shaders On" }) {

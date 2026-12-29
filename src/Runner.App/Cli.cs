@@ -574,9 +574,6 @@ public static class Cli
 		return r.State == RunState.Restored ? 0 : 1;
 	}
 
-	// the name a setup from elsewhere is kept under (SetupShare.PlainNameOf)
-	public static string? ImportName(string a_given) => SetupShare.PlainNameOf(a_given);
-
 	// a setup file from elsewhere brought into the Setups folder: import --file <setup json> [--name <setup name>]
 	// (the window does the same from New setup > Import a setup file: SetupShare.BringIn)
 	static int Import(string[] a_args)

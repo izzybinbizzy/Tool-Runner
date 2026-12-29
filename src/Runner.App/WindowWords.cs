@@ -121,7 +121,6 @@ public static class WindowWords
 	// what a row of the step list says of itself: a row is made from a template, which the walk over a window does not reach
 	public static string RowLeftOut => Word("left out: a new game has no save to keep clean");
 	public static string RowUsesOld => Word("not run: its old output is used");
-	public static string RowUsualTip => Word("its usual time");
 
 	// The engine's sentences are keys of the language like any other text, and one that comes as plain text is found again by them. The key that
 	// holds the most words of it is the one it was made from; one that is little more than its places fits everything and is no sentence, but for

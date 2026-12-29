@@ -951,7 +951,7 @@ public static partial class Program
 					BitConverter.GetBytes(flags).CopyTo(bytes, 8);
 					File.WriteAllBytes(p, bytes);
 					File.SetLastWriteTimeUtc(p, recent);
-					Equal($"{(flags & 1) != 0} {(flags & 0x200) != 0}", $"{Plugins.IsMaster(p)} {Plugins.IsLight(p)}", $"flags 0x{flags:X}, written a moment ago: read again");
+					Equal($"{(flags & 1) != 0} {(flags & 0x200) != 0}", $"{Plugins.IsMaster(p)} {Plugins.LightOrNot(p)}", $"flags 0x{flags:X}, written a moment ago: read again");
 				}
 				File.WriteAllBytes(p, Plugin("Skyrim.esm", "B.esm"));
 				File.SetLastWriteTimeUtc(p, recent);

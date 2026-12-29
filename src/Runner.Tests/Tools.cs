@@ -105,7 +105,7 @@ public static partial class Program
 				if (end > from) {
 					digest.Take(whole[from..end]);
 				}
-				Equal(SynthesisStep.Failure(whole), digest.FailureWith(whole[end..]), $"{name}, {whole.Length} letters in: judged by what was added as by the whole log");
+				Equal(SynthesisStep.Failure(whole), digest.With(whole[end..]).Failure, $"{name}, {whole.Length} letters in: judged by what was added as by the whole log");
 			}
 			digest.Restart();
 			Equal<string?>(null, digest.Failure, $"{name}: a log begun anew is judged anew");
@@ -1021,7 +1021,7 @@ public static partial class Program
 		Check(none.StartsWith("TR-315 ", StringComparison.Ordinal) && none.Contains("no DynDOLOD preset file is set", StringComparison.Ordinal), "never an underside, and no file to say so in: " + none);
 		unnamed["no_terrain_underside"] = false;
 		Equal("", Found(new DynDolodStep(), unnamed), "nothing asked, no file needed");
-		Check(ToolRunner.App.SettingsPanel.LabelOf("preset", "dyndolod").Contains(ToolRunner.App.SettingsPanel.LabelOf("no_terrain_underside", "dyndolod"), StringComparison.Ordinal), "its label says what the file is for");
+		Check(ToolRunner.App.SettingsPanel.Label("preset", "dyndolod").Contains(ToolRunner.App.SettingsPanel.Label("no_terrain_underside", "dyndolod"), StringComparison.Ordinal), "its label says what the file is for");
 		var logs = Path.Combine(root, "Logs");
 		Directory.CreateDirectory(logs);
 		File.WriteAllText(Path.Combine(logs, "DynDOLOD_SSE_log.txt"), "an older version's");

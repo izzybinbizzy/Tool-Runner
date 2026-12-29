@@ -1164,16 +1164,16 @@ public static partial class Program
 		var old = Path.Combine(skse, "crash-2026-01-01-00-00-00.log");
 		File.WriteAllText(old, "old");
 		File.SetLastWriteTime(old, since.AddHours(-1));
-		Equal<string?>(null, InGame.CrashLog(skse, f.Overwrite, since), "a crash log from before the run is not this run's");
+		Equal<string?>(null, InGame.CrashReports([skse], f.Overwrite, since).FirstOrDefault(), "a crash log from before the run is not this run's");
 		Check(InGame.CrashNote(skse, f.Overwrite, since).Contains("no crash report", StringComparison.Ordinal), "said when there is none");
 		var tw = Path.Combine(trainwreck, "crash-2026-11-07-21-00-00.log");
 		File.WriteAllText(tw, "x");
 		File.SetLastWriteTime(tw, since.AddMinutes(2));
-		Equal<string?>(tw, InGame.CrashLog(skse, f.Overwrite, since), "Trainwreck's, in its own folder");
+		Equal<string?>(tw, InGame.CrashReports([skse], f.Overwrite, since).FirstOrDefault(), "Trainwreck's, in its own folder");
 		var net = Path.Combine(nsf, "Crash_2026_11_07_21_05_00.txt");
 		File.WriteAllText(net, "x");
 		File.SetLastWriteTime(net, since.AddMinutes(5));
-		Equal<string?>(net, InGame.CrashLog(skse, f.Overwrite, since), "the newest wins (.NET Script Framework's, in overwrite)");
+		Equal<string?>(net, InGame.CrashReports([skse], f.Overwrite, since).FirstOrDefault(), "the newest wins (.NET Script Framework's, in overwrite)");
 		Check(InGame.CrashNote(skse, f.Overwrite, since).Contains(net, StringComparison.Ordinal), "the note names it");
 		Check(InGame.CrashNote(skse, f.Overwrite, since).Contains(tw, StringComparison.Ordinal), "and the other crash logger's beside it");
 	}

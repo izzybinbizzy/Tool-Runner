@@ -20,6 +20,10 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	public string PluginsTxt => Path.Combine(Dir, "plugins.txt");
 	public string LoadOrderTxt => Path.Combine(Dir, "loadorder.txt");
 
+	// does a ticked mod bring this SKSE plugin?
+	public bool HasDll(string a_name) => States().Any(s => s.Value == '+' && File.Exists(Path.Combine(Mo2.ModDir(s.Key), "SKSE", "Plugins", a_name)));
+
+
 	// mod folders this run created (an output mod that did not exist); a restore keeps their lines
 	public HashSet<string> Added { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -1009,7 +1013,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 				return [];
 			}
 		}
-		foreach (var p in new[] { PluginsTxt, Path.Combine(Dir, "loadorder.txt") }.Where(File.Exists)) {
+		foreach (var p in new[] { PluginsTxt, LoadOrderTxt }.Where(File.Exists)) {
 			var (lines, nl, how) = ReadPluginFile(p);
 			int At(string a_plugin) => lines.FindIndex(l => !l.StartsWith('#') && string.Equals(Bare(l), a_plugin, StringComparison.OrdinalIgnoreCase));
 			var before = lines.ToList();

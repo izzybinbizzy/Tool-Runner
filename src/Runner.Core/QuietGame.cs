@@ -84,12 +84,15 @@ public static class QuietGame
 	// GOG's own library ships in its copy of the game, wherever that was installed
 	public static bool IsGog(string a_gameDir) => File.Exists(Path.Combine(a_gameDir, "Galaxy64.dll"));
 
+	// the game's own folder in Documents
+	public static string MyGames(bool a_gog) =>
+		Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "My Games", a_gog ? "Skyrim Special Edition GOG" : "Skyrim Special Edition");
+
 	// where the game's settings files are: the profile's own folder when it keeps them, else My Games
 	public static string IniFolder(Profile a_profile)
 	{
 		var settings = Path.Combine(a_profile.Dir, "settings.ini");
-		return File.Exists(settings) && Files.ReadSharedText(settings).Split('\n').Any(IsLocalSettings) ? a_profile.Dir :
-			Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "My Games", IsGog(a_profile.Mo2.GameDir) ? "Skyrim Special Edition GOG" : "Skyrim Special Edition");
+		return File.Exists(settings) && Files.ReadSharedText(settings).Split('\n').Any(IsLocalSettings) ? a_profile.Dir : MyGames(IsGog(a_profile.Mo2.GameDir));
 	}
 
 	static string PrefsPath(Profile a_profile) => Path.Combine(IniFolder(a_profile), "SkyrimPrefs.ini");

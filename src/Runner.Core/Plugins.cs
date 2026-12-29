@@ -136,27 +136,6 @@ public static class Plugins
 		}
 	}
 
-	// the record types a plugin holds: the labels of its top-level groups, read off their headers only (the file is not parsed)
-	public static HashSet<string> TopGroups(string a_path)
-	{
-		var outSet = new HashSet<string>(StringComparer.Ordinal);
-		using var fs = new FileStream(a_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-		var head = new byte[24];
-		if (fs.ReadAtLeast(head, 24, false) < 24 || Encoding.ASCII.GetString(head, 0, 4) != "TES4") {
-			return outSet;
-		}
-		fs.Seek(BitConverter.ToUInt32(head, 4), SeekOrigin.Current);
-		while (fs.Position + 24 <= fs.Length && fs.ReadAtLeast(head, 24, false) == 24) {
-			var size = BitConverter.ToUInt32(head, 4);
-			if (Encoding.ASCII.GetString(head, 0, 4) != "GRUP" || size < 24) {
-				break;
-			}
-			outSet.Add(Encoding.ASCII.GetString(head, 8, 4));
-			fs.Seek(size - 24, SeekOrigin.Current);
-		}
-		return outSet;
-	}
-
 	// what a plugin holds, read off record and group HEADERS only (nothing decompressed): its top-level group labels, "TREE" also
 	// for a STAT record flagged "Has Tree LOD" (flag 0x40), and with a_land "LAND" when a worldspace group holds a landscape record
 	public static HashSet<string> Kinds(string a_path, bool a_land)
@@ -200,9 +179,7 @@ public static class Plugins
 	}
 
 	// a light plugin takes no full load-order slot: an .esl file, or an .esp / .esm whose TES4 record carries the light flag (0x200)
-	public static bool IsLight(string a_path) => LightOrNot(a_path) == true;
-
-	// light or full; null when the file cannot be read (it is neither said to be light nor counted as full)
+	// Null when the file cannot be read (it is neither said to be light nor counted as full)
 	public static bool? LightOrNot(string a_path) =>
 		a_path.EndsWith(".esl", StringComparison.OrdinalIgnoreCase) ? true : HeaderFlags(a_path) is { } f ? (f & 0x200) != 0 : null;
 

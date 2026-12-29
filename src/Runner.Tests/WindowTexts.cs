@@ -1289,7 +1289,7 @@ public static partial class Program
 				// a time in Japanese: a line with room for the first letter of "hours" alone ends before the time
 				room = Widest("問題のため1 時", 10000) + 1;
 				loose = Widest("問題のため1 時間 27 分", room);
-				joined = Widest(ToolRunner.App.MainViewModel.KeptWhole("問題のため1 時間 27 分"), room);
+				joined = Widest(ToolRunner.App.MainViewModel.Kept("問題のため1 時間 27 分"), room);
 				Check(loose > joined + 1, $"a time stays whole: {loose:0.0} wide without, {joined:0.0} with");
 				// a step's name with a "+" at its end, in a row just too narrow for that
 				var pandora = new ToolRunner.App.StepRow { Key = "pandora", Name = StepCatalog.Name("pandora"), About = "" };

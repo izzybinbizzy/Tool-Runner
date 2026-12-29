@@ -55,8 +55,8 @@ public static partial class Program
 		Equal(9, c.Full, "full plugins");
 		// light: the .esl, the flagged .esp, the flagged .esm, the Creation Club .esl that Skyrim.ccc names
 		Equal(4, c.Light, "light plugins");
-		Check(!Plugins.IsLight(Path.Combine(f.Mods, "Lights", "Big.esp")), "an unflagged .esp is full");
-		Check(Plugins.IsLight(Path.Combine(f.Mods, "Lights", "LightMaster.esm")), "an ESL-flagged .esm is light");
+		Check(Plugins.LightOrNot(Path.Combine(f.Mods, "Lights", "Big.esp")) == false, "an unflagged .esp is full");
+		Check(Plugins.LightOrNot(Path.Combine(f.Mods, "Lights", "LightMaster.esm")) == true, "an ESL-flagged .esm is light");
 		Equal(0, SystemChecks.PluginLimit(c).Count(), "far from both limits");
 		Check(SystemChecks.PluginLimit(new(255, 0)).Single().Blocking, "255 full plugins stop the run");
 		Check(!SystemChecks.PluginLimit(new(254, 0)).Single().Blocking, "254 full plugins only warn (the outputs add more)");
