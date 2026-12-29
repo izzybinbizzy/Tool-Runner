@@ -28,7 +28,7 @@ public sealed class LogTail
 			return (null, reset);
 		}
 		try {
-			using var fs = new FileStream(a_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+			using var fs = Files.Open(a_path);
 			if (fs.Length < _pos || !SameHead(fs)) {
 				Forget(a_path);
 				reset = true;

@@ -28,7 +28,7 @@ public sealed class XLodGenStep : IStep
 		var deadline = a_s.Deadline(120);
 		// one limit for the whole step: the wait for its options and the generation after it share it
 		var clock = AwakeClock.Begin();
-		using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], a_s.List("disable_during"), "xLODGen", a_ctx.Cancel)) {
+		using (StepKit.ModsFor(a_ctx, a_s, "xLODGen")) {
 			try {
 				// xLODGen writes where its -o: says - and that is in Mod Organizer's entry for it, not here: the step puts its own
 				// output folder into the arguments it starts xLODGen with
@@ -323,13 +323,7 @@ public sealed class XLodGenStep : IStep
 					throw new StepFailedException($"{a_what} never came - the tool stopped while it was loading: {error}");
 				}
 			}
-			var gone = false;
-			try {
-				gone = a_proc?.HasExited == true;
-			} catch (InvalidOperationException) {
-				gone = true;
-			}
-			if (gone) {
+			if (a_proc != null && Procs.Ended(a_proc)) {
 				throw new StepFailedException($"the tool closed before {a_what} appeared" + LastSaid(said));
 			}
 			a_ctx.Pause(TimeSpan.FromSeconds(1));
@@ -858,7 +852,7 @@ public abstract class DynDolodFamily : IStep
 		var image = StepKit.Image(a_ctx.Mo2, a_s, Tool, Tool + "x64.exe");
 		StepKit.ParkDir(a_ctx, outDir, Tool + " output");
 		var began = DateTime.UtcNow;
-		using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], [.. ExtraOff(a_s), .. a_s.List("disable_during")], Tool, a_ctx.Cancel)) {
+		using (StepKit.ModsFor(a_ctx, a_s, Tool, ExtraOff(a_s))) {
 			try {
 				var args = XLodGenStep.WithData(a_s.Str("args") ?? a_ctx.Mo2.Executable(a_s.Req("executable"))?.Arguments ?? "", a_ctx.Mo2.GameDir);
 				using var proc = a_ctx.Control.RunExecutable(a_s.Req("executable"), image, args, a_ctx.Cancel);

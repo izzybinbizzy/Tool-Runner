@@ -74,14 +74,8 @@ public static class WindowWords
 
 	// The language picked in Settings; until one is, Windows' where it is shipped. That is not written down: a Windows set to another language takes the
 	// window along. (The off-screen pictures are drawn in the language they are asked for, in English with none named)
-	public static string Picked()
-	{
-		try {
-			return File.Exists(PickedFile) ? File.ReadAllText(PickedFile).Trim() : App.Headless ? English : ShippedFor(WindowsSpeaks());
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return English;
-		}
-	}
+	public static string Picked() =>
+		Files.Or(English, () => File.Exists(PickedFile) ? File.ReadAllText(PickedFile).Trim() : App.Headless ? English : ShippedFor(WindowsSpeaks()));
 
 	public static List<string> Available()
 	{
@@ -227,7 +221,6 @@ public static class WindowWords
 	// what a row of the step list says of itself: a row is made from a template, which the walk over a window does not reach
 	public static string RowLeftOut => Word("left out: a new game has no save to keep clean");
 	public static string RowUsesOld => Word("not run: its old output is used");
-	public static string RowUsualTip => Word("its usual time");
 
 	// The engine's sentences are keys of the language like any other text, and one that comes as plain text is found again by them. The key that
 	// holds the most words of it is the one it was made from; one that is little more than its places fits everything and is no sentence, but for

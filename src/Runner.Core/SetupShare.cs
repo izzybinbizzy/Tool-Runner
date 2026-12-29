@@ -44,7 +44,7 @@ public static partial class SetupShare
 			root.Remove(key);
 		}
 		var before = removed.Count;
-		Scrub(root, "", removed);
+		Scrub(root, removed);
 		NameSteps(root, removed, before);
 		// a PGPatcher settings set is a file beside the setup, not in it: the other player makes their own of that name
 		foreach (var set in a_setup.Steps.Where(s => s.Key == "pgpatcher").Select(s => new StepSettings(s.Settings).Str("settings")).OfType<string>()
@@ -65,27 +65,8 @@ public static partial class SetupShare
 
 	static void MaskValues(JsonNode? a_node, List<(string Name, string Mask)> a_names)
 	{
-		switch (a_node) {
-		case JsonObject o:
-			foreach (var (key, value) in o.ToList()) {
-				if (value is JsonValue v && v.TryGetValue<string>(out var s)) {
-					if (key != "step") {
-						o[key] = BugReport.Mask(s, a_names);
-					}
-				} else {
-					MaskValues(value, a_names);
-				}
-			}
-			break;
-		case JsonArray a:
-			for (var i = 0; i < a.Count; ++i) {
-				if (a[i] is JsonValue v && v.TryGetValue<string>(out var s)) {
-					a[i] = BugReport.Mask(s, a_names);
-				} else {
-					MaskValues(a[i], a_names);
-				}
-			}
-			break;
+		foreach (var (at, text) in JsonRead.Texts(a_node).Where(t => t.At.Parent is not JsonObject || t.At.GetPropertyName() != "step")) {
+			at.ReplaceWith(BugReport.Mask(text, a_names));
 		}
 	}
 
@@ -95,7 +76,7 @@ public static partial class SetupShare
 	public static List<string> TakeOutPaths(JsonObject a_root)
 	{
 		var removed = new List<string>();
-		Scrub(a_root, "", removed, Shares.PathThere);
+		Scrub(a_root, removed, Shares.PathThere);
 		NameSteps(a_root, removed, 0);
 		return removed;
 	}
@@ -114,32 +95,26 @@ public static partial class SetupShare
 	private static partial Regex InStep();
 
 	// every string value that holds a path of this PC is taken out (a list keeps its other items); what went is named
-	static void Scrub(JsonNode a_node, string a_where, List<string> a_removed, string a_whose = Shares.PathHere)
+	static void Scrub(JsonNode a_root, List<string> a_removed, string a_whose = Shares.PathHere)
 	{
-		switch (a_node) {
-		case JsonObject o:
-			foreach (var (key, value) in o.ToList()) {
-				var where = a_where == "" ? key : a_where + "." + key;
-				if (value is JsonValue v && v.TryGetValue<string>(out var s) && HoldsPath(s)) {
-					o.Remove(key);
-					a_removed.Add(Reasons.Of(a_whose, where));
-				} else if (value != null) {
-					Scrub(value, where, a_removed, a_whose);
-				}
+		// (each named by its place in the whole, "steps[2].settings.exe", before any of them goes)
+		var paths = JsonRead.Texts(a_root).Where(t => HoldsPath(t.Text)).Select(t => (t.At, Where: PlaceIn(t.At))).ToList();
+		foreach (var (at, where) in paths) {
+			if (at.Parent is JsonArray list) {
+				list.Remove(at);
+			} else {
+				at.Parent!.AsObject().Remove(at.GetPropertyName());
 			}
-			break;
-		case JsonArray a:
-			for (var i = a.Count - 1; i >= 0; --i) {
-				if (a[i] is JsonValue v && v.TryGetValue<string>(out var s) && HoldsPath(s)) {
-					a.RemoveAt(i);
-					a_removed.Add(Reasons.Of(a_whose, $"{a_where}[{i}]"));
-				} else if (a[i] is { } child) {
-					Scrub(child, a_where + $"[{i}]", a_removed, a_whose);
-				}
-			}
-			break;
+			a_removed.Add(Reasons.Of(a_whose, where));
 		}
 	}
+
+	static string PlaceIn(JsonNode a_at) => a_at.Parent switch {
+		JsonArray list => $"{PlaceIn(list)}[{a_at.GetElementIndex()}]",
+		{ Parent: not null } o => $"{PlaceIn(o)}.{a_at.GetPropertyName()}",
+		not null => a_at.GetPropertyName(),
+		null => "",
+	};
 
 	// writes the shared copy into a_outDir as "<name> (shared).json" - the name masked as the copy is, and never over the setup
 	// itself (a setup already named "... (shared)" shared into its own folder); returns its path and what was taken out
@@ -181,45 +156,12 @@ public static partial class SetupShare
 		string? NamedBare(string a_name) =>
 			a_name.Length > before.Length + after.Length && a_name.StartsWith(before, StringComparison.OrdinalIgnoreCase) && a_name.EndsWith(after, StringComparison.OrdinalIgnoreCase)
 				? SetupMaker.OutputName(pattern, a_name[before.Length..^after.Length], a_profile) : null;
-		int In(JsonArray a_list)
-		{
-			var n = 0;
-			for (var i = 0; i < a_list.Count; ++i) {
-				if (a_list[i] is JsonValue v && v.TryGetValue<string>(out var name) && Named(name) is { } to) {
-					a_list[i] = to;
-					++n;
-				}
-			}
-			return n;
-		}
-		int Under(JsonNode? a_node)
-		{
-			var n = 0;
-			if (a_node is JsonArray list) {
-				n += list.Sum(Under);
-			} else if (a_node is JsonObject o) {
-				foreach (var (key, value) in o.ToList()) {
-					if (!OutputKeys.Contains(key)) {
-						n += Under(value);
-					} else if (value is JsonArray many) {
-						n += In(many);
-					} else if (value is JsonValue v && v.TryGetValue<string>(out var name) && Named(name) is { } to) {
-						o[key] = to;
-						++n;
-					}
-				}
-			}
-			return n;
-		}
-		// (lodOutputs is read as a list or as one name, as Setup.List reads it: either form is named after the profile)
-		var lodOutputs = 0;
-		if (a_setup.Root["lodOutputs"] is JsonArray lod) {
-			lodOutputs = In(lod);
-		} else if (a_setup.Root["lodOutputs"] is JsonValue one && one.TryGetValue<string>(out var single) && Named(single) is { } renamed) {
-			a_setup.Root["lodOutputs"] = renamed;
-			lodOutputs = 1;
-		}
-		return a_setup.Steps.Sum(s => Under(s.Settings)) + lodOutputs;
+		// (each is read as a list or as one name, as Setup.List reads it: either form is named after the profile)
+		static bool IsOutput(JsonValue a_at) => (a_at.Parent is JsonArray list ? list : (JsonNode)a_at) is { Parent: JsonObject } of && OutputKeys.Contains(of.GetPropertyName());
+		var names = a_setup.Steps.SelectMany(s => JsonRead.Texts(s.Settings)).Where(t => IsOutput(t.At)).Concat(JsonRead.Texts(a_setup.Root["lodOutputs"]))
+			.Select(t => (t.At, To: Named(t.Text))).Where(t => t.To != null).ToList();
+		names.ForEach(t => t.At.ReplaceWith(t.To));
+		return names.Count;
 	}
 
 	// what a new setup works out for this PC, a step at a time: the folders a step works in, the programs that are no entry of Mod Organizer's list

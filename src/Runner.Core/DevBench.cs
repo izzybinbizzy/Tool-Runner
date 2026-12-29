@@ -107,7 +107,7 @@ public sealed class DevBench(string a_baseUrl = DevBench.UsualUrl, string? a_por
 	{
 		try {
 			return Call("inspect", new { kind = "health" }, 5)["frame"]?.GetValue<long>();
-		} catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException or FormatException) {
+		} catch (Exception e) when (NoAnswer(e)) {
 			return null;
 		}
 	}
@@ -156,10 +156,11 @@ public sealed class DevBench(string a_baseUrl = DevBench.UsualUrl, string? a_por
 
 	public void Console(string a_command) => Call("console", new { action = "exec", command = a_command });
 
+	// a call that brought nothing: refused, not answered (a game that loads, or has gone), or an answer that is not what was asked for
+	public static bool NoAnswer(Exception a_e) => a_e is HttpRequestException or TaskCanceledException or InvalidOperationException or FormatException or JsonException;
+
 	// is DevBench in this profile (its DLL in a ticked mod)?
-	public static bool InProfile(Profile a_profile) =>
-		a_profile.States().Where(s => s.Value == '+').Any(s =>
-			File.Exists(Path.Combine(a_profile.Mo2.ModDir(s.Key), "SKSE", "Plugins", "devbench.dll")));
+	public static bool InProfile(Profile a_profile) => a_profile.HasDll("devbench.dll");
 
 	// a load box answered by its TEXT and the button's LABEL: a save with missing / inactive plugins first asks "search ...?" /
 	// "Activate now?" -> No (activating a plugin in game can crash it), then "... continue loading?" -> Yes; a one-button notice

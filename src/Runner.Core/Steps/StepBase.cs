@@ -81,16 +81,17 @@ public static class StepKit
 		return [mod];
 	}
 
-	// the same as a switch of its own, for a step with no switch around its tool (held until the tool is closed)
-	public static Toggle? ToolModOn(RunContext a_ctx, StepSettings a_s) =>
-		ToolMods(a_ctx, a_s) is { Count: > 0 } mods ? new Toggle(a_ctx, mods, [], a_s.Req("executable") + "'s mod", a_ctx.Cancel) : null;
+	// The mods switched for a tool's run: those the setup names for its step, the tool's own when it lies in one that is off, and what is
+	// switched off with them
+	public static Toggle ModsFor(RunContext a_ctx, StepSettings a_s, string a_what, params IEnumerable<string> a_off) =>
+		new(a_ctx, [.. a_s.List("enable_during"), .. ToolMods(a_ctx, a_s)], [.. a_off, .. a_s.List("disable_during")], a_what, a_ctx.Cancel);
 
 	// Which file a tool installed as a mod reads for a file beside its program: Mod Organizer shows the tool the overwrite's
 	// first, then that of the highest ticked mod that holds one (the tool's own mod counts as ticked: it is on while the tool
 	// runs). a_file: its place in the tool's own mod - handed back as it is when no mod holds it, or none stands over it
 	public static string Shown(Mo2Instance a_mo2, Profile a_profile, string a_file)
 	{
-		if (!Files.IsUnder(a_file, a_mo2.ModsDir) || Path.GetRelativePath(a_mo2.ModsDir, a_file).Split(Path.DirectorySeparatorChar, 2) is not [var own, var inside]) {
+		if (a_mo2.PlaceOf(a_file) is not (var own, { Length: > 0 } inside)) {
 			return a_file;
 		}
 		// (with Vortex also the one a start by hand left in Data, in no mod)
@@ -161,11 +162,8 @@ public static class StepKit
 		a_ctx.Journal.Parked.Add(park);
 		a_ctx.Journal.Save();
 		var n = 0;
-		foreach (var e in Directory.EnumerateFileSystemEntries(d).ToList()) {
+		foreach (var e in Files.InMod(d).ToList()) {
 			var name = Path.GetFileName(e);
-			if (name.Equals("meta.ini", StringComparison.OrdinalIgnoreCase)) {
-				continue;
-			}
 			if (Directory.Exists(e)) {
 				Files.MoveDirectory(e, Path.Combine(dst, name));
 			} else {
@@ -213,11 +211,9 @@ public static class StepKit
 	static bool BackupThere(string a_backup)
 	{
 		try {
-			using var s = new FileStream(a_backup, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+			using var s = Files.Open(a_backup);
 			return true;
-		} catch (FileNotFoundException) {
-			return false;
-		} catch (DirectoryNotFoundException) {
+		} catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) {
 			return false;
 		}
 	}
@@ -641,8 +637,7 @@ public static class StepKit
 			return null;
 		}
 		static bool Odd(string a_text) => a_text.Any(c => c > '\u00FF');
-		string? Inside(string? a_path) => string.IsNullOrWhiteSpace(a_path) || !Files.IsUnder(a_path, a_mo2.ModsDir) ? null :
-			Path.GetRelativePath(a_mo2.ModsDir, a_path).Split(Path.DirectorySeparatorChar, 2) is [_, var inside] ? inside : "";
+		string? Inside(string? a_path) => string.IsNullOrWhiteSpace(a_path) ? null : a_mo2.PlaceOf(a_path)?.Inside;
 		var (program, cwd) = (Inside(a_program), Inside(a_cwd));
 		if (program == null && cwd == null) {
 			return null;

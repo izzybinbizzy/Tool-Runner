@@ -275,12 +275,16 @@ public static class RunWindows
 			foreach (var dead in _known.Where(p => p.Value.Started == null || Procs.StartTime(p.Key) != p.Value.Started).Select(p => p.Key).ToList()) {
 				_known.Remove(dead);
 			}
-			foreach (var r in a_roots) {
-				if (!_known.ContainsKey(r) && Procs.StartTime(r) is { } at) {
-					var image = Procs.Image(r);
-					_known[r] = new Proc(at, IsGame(image), image, IsSkyrim(image) ? r : null);
+			void Take(IEnumerable<int> a_pids)
+			{
+				foreach (var p in a_pids) {
+					if (!_known.ContainsKey(p) && Procs.StartTime(p) is { } at) {
+						var image = Procs.Image(p);
+						_known[p] = new Proc(at, IsGame(image), image, IsSkyrim(image) ? p : null);
+					}
 				}
 			}
+			Take(a_roots);
 			var parents = Procs.Snapshot();
 			var grew = true;
 			while (grew) {
@@ -298,12 +302,7 @@ public static class RunWindows
 					grew = true;
 				}
 			}
-			foreach (var o in a_orphans ?? []) {
-				if (!_known.ContainsKey(o) && Procs.StartTime(o) is { } at) {
-					var image = Procs.Image(o);
-					_known[o] = new Proc(at, IsGame(image), image, IsSkyrim(image) ? o : null);
-				}
-			}
+			Take(a_orphans ?? []);
 			return _known.ToDictionary(p => p.Key, p => (GameFlag(p.Value.Game, p.Value.GameOf, a_runsGame), p.Value.Image));
 		}
 	}

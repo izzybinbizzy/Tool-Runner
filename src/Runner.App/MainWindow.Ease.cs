@@ -258,14 +258,6 @@ public partial class MainWindow
 
 	public void ShowCommands() => CommandBox.Run(this, CommandList(), FindSetting);
 
-	// the off-screen pictures: the box with a few letters typed
-	public Window DemoCommandBox(string a_typed)
-	{
-		var w = CommandBox.Make(this, CommandList(), _ => { }, out var type);
-		type(a_typed);
-		return w;
-	}
-
 	// ---------------------------------------------------------------- the compact view (Ctrl+J)
 	// A small window of its own for a second screen: the step, the clock and the time left, the progress bar, Stop. It is no
 	// panel of the main window (an owned window goes away when its owner is minimized - this one is for exactly that), and it
@@ -309,11 +301,11 @@ public partial class MainWindow
 		bar.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(MainViewModel.ShowProgress)) { Converter = new BooleanToVisibilityConverter() });
 		System.Windows.Automation.AutomationProperties.SetName(bar, "Run progress");
 		// Stop is there only while a run goes: greyed out with no run, it reads as a button that does nothing
-		var stop = new Button { Content = "Stop _now", Style = (Style)FindResource("Danger"), HorizontalAlignment = HorizontalAlignment.Left, Command = _vm.StopNowCommand,
+		var stop = new Button { Content = "Stop _now", Style = Ui.Style("Danger"), HorizontalAlignment = HorizontalAlignment.Left, Command = _vm.StopNowCommand,
 			ToolTip = "Closes the tool at once and puts the profile back", Margin = new Thickness(0, 0, 8, 0) };
 		stop.SetBinding(IsEnabledProperty, nameof(MainViewModel.IsRunning));
 		stop.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(MainViewModel.IsRunning)) { Converter = new BooleanToVisibilityConverter() });
-		var main = new Button { Content = "Main window", Style = (Style)FindResource("Ghost"), ToolTip = "Closes the compact view and brings the main window back" };
+		var main = new Button { Content = "Main window", Style = Ui.Style("Ghost"), ToolTip = "Closes the compact view and brings the main window back" };
 		main.Click += (_, _) => {
 			w.Close();
 			Front(this);

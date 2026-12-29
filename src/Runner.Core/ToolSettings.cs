@@ -289,7 +289,7 @@ public static partial class ToolSettings
 	// app-data folder - the GOG copy's has its own folder name), and every one a log of the tool beside its program names
 	public static List<string> XEditSettings(Mo2Instance a_mo2, string? a_exe)
 	{
-		var game = QuietGame.IsGog(a_mo2.GameDir) ? "Skyrim Special Edition GOG" : "Skyrim Special Edition";
+		var game = Path.GetFileName(QuietGame.MyGames(QuietGame.IsGog(a_mo2.GameDir)));
 		var outList = new List<string> { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), game, "Plugins.sseviewsettings") };
 		var dir = a_exe is { Length: > 0 } ? Path.GetDirectoryName(a_exe) : null;
 		if (dir == null || !Directory.Exists(dir)) {
@@ -313,7 +313,7 @@ public static partial class ToolSettings
 	public static string? UsedSettingsFile(string a_log)
 	{
 		try {
-			using var fs = new FileStream(a_log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+			using var fs = Files.Open(a_log);
 			// its first 64 KB at most (a log with no line breaks is never read whole)
 			var head = new byte[(int)Math.Min(fs.Length, 1 << 16)];
 			var got = fs.ReadAtLeast(head, head.Length, false);
@@ -332,7 +332,7 @@ public static partial class ToolSettings
 	// Mod Organizer's own record of a mod (meta.ini right inside a mod's folder) is never a tool's setting: Mod Organizer rewrites
 	// it at its update checks while the tool is open, and put back by a run it would undo what Mod Organizer wrote since
 	public static bool IsModRecord(Mo2Instance a_mo2, string a_file) =>
-		Path.GetFileName(a_file).Equals("meta.ini", StringComparison.OrdinalIgnoreCase) &&
+		Files.IsModRecord(a_file) &&
 		Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(a_file))) is { } parent && Files.SamePath(parent, a_mo2.ModsDir);
 
 	// what Learn says of a tool whose window closed with nothing new written, and no settings file of it known
@@ -379,15 +379,14 @@ public static partial class ToolSettings
 		list.AddRange(SavedElsewhere(a_mo2, a_step, a_exe));
 		list.AddRange(NamedByTheStep(a_mo2, a_s, a_step));
 		// what a tool inside a mod saves anew lands in the overwrite, under its path in that mod
-		list.AddRange(list.Where(f => Files.IsUnder(f, a_mo2.ModsDir)).Select(f => Path.GetRelativePath(a_mo2.ModsDir, f).Split(Path.DirectorySeparatorChar, 2))
-			.Where(p => p.Length == 2).Select(p => Path.Combine(a_mo2.OverwriteDir, p[1])).ToList());
+		list.AddRange(list.Select(a_mo2.PlaceOf).OfType<(string Mod, string Inside)>().Where(p => p.Inside != "").Select(p => Path.Combine(a_mo2.OverwriteDir, p.Inside)).ToList());
 		return [.. list.Distinct(StringComparer.OrdinalIgnoreCase).Where(File.Exists)];
 	}
 
 	// a tool of the setup the player can set up in its own window: its step, its name, what is kept of it so far
 	// a_commandLineOnly: the tool reads nothing of its window's file when a run starts it (FasterNGIO): until it is set up here, a
 	// run gives it the step's command-line options alone
-	// a_notBuilt: the earlier tools whose output is not built yet (NotBuiltBefore); a_built: those whose output is built. Both null
+	// a_notBuilt: the earlier tools whose output is not built yet; a_built: those whose output is built. Both null
 	// when Mod Organizer or the profile could not be read: nothing is said of them then
 	public sealed record ToSet(string Step, string Name, Learned? Learned, bool CommandLineOnly = false, IReadOnlyList<string>? NotBuilt = null,
 		IReadOnlyList<string>? Built = null)
@@ -437,14 +436,8 @@ public static partial class ToolSettings
 	}
 
 	// whether a mod's folder holds a plugin (one that cannot be listed counts as holding one: it is never switched on blind)
-	static bool HoldsPlugin(Mo2Instance a_mo2, string a_mod)
-	{
-		try {
-			return Directory.EnumerateFiles(a_mo2.ModDir(a_mod)).Any(f => Plugins.IsPlugin(Path.GetFileName(f)));
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return true;
-		}
-	}
+	static bool HoldsPlugin(Mo2Instance a_mo2, string a_mod) =>
+		Files.Or(true, () => Directory.EnumerateFiles(a_mo2.ModDir(a_mod)).Any(f => Plugins.IsPlugin(Path.GetFileName(f))));
 
 	// The earlier tools' outputs that are there and switched off now, holding no plugin: switched on while a tool's window is open,
 	// so the window sees what the step sees in a run (DynDOLOD offers Grass LOD only with a grass cache and TexGen's grass
@@ -467,12 +460,8 @@ public static partial class ToolSettings
 		return outList;
 	}
 
-	// The earlier tools whose output is not built yet (no such mod in the profile, or an empty one), by their names: the tool's
-	// window cannot offer what needs them until a run has built them
-	public static List<string> NotBuiltBefore(Setup a_setup, string a_step, Mo2Instance a_mo2, Profile a_profile) =>
-		EarlierBuilt(a_setup, a_step, a_mo2, a_profile)?.NotBuilt ?? [];
-
-	// The earlier tools, by their names, split into those whose output is not built yet and those whose output is built; null when
+	// The earlier tools, by their names, split into those whose output is not built yet (no such mod in the profile, or an empty one: the tool's
+	// window cannot offer what needs them until a run has built them) and those whose output is built; null when
 	// the profile cannot be read (what is built is then unknown, never "nothing")
 	public static (List<string> NotBuilt, List<string> Built)? EarlierBuilt(Setup a_setup, string a_step, Mo2Instance a_mo2, Profile a_profile)
 	{
@@ -488,15 +477,7 @@ public static partial class ToolSettings
 	}
 
 	// a mod folder that holds more than its meta.ini (one that cannot be listed counts as built: it is said nothing of)
-	static bool Built(Mo2Instance a_mo2, string a_mod)
-	{
-		try {
-			var dir = a_mo2.ModDir(a_mod);
-			return Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any(e => !Path.GetFileName(e).Equals("meta.ini", StringComparison.OrdinalIgnoreCase));
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return true;
-		}
-	}
+	static bool Built(Mo2Instance a_mo2, string a_mod) => Files.Or(true, () => Files.InMod(a_mo2.ModDir(a_mod)).Any());
 
 	// the tool a player sets up, by its own name: FasterNGIO for the grass step it builds, else the step's
 	public static string ToolName(string a_step, StepSettings a_s) => IsFasterNgio(a_s) ? "FasterNGIO" : StepCatalog.Name(a_step);

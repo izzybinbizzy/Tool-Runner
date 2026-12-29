@@ -32,16 +32,14 @@ public static partial class Program
 	static void T_UnpackAnsiTwoBytesPerChar()
 	{
 		var packed = Encoding.Unicode.GetString(Encoding.ASCII.GetBytes("LOD generation done."));
-		Check(Native.UnpackAnsi(packed).Contains("LOD generation done", StringComparison.Ordinal), "packed ANSI read back");
-		Equal("normal text", Native.UnpackAnsi("normal text"), "plain text untouched");
+		Equal("LOD generation done.", Native.TailOf(packed, int.MaxValue).TrimEnd('\0'), "packed ANSI read back");
+		Equal("normal text", Native.TailOf("normal text", int.MaxValue), "plain text untouched");
 		// the buffer as xLODGen fills it: the packed half, then as many empty characters (its answer counts bytes)
 		var bytes = Encoding.ASCII.GetBytes("[17/17] Tamriel\r\nLOD generation done.");
 		var buf = new char[bytes.Length + 1];
 		var half = Encoding.Unicode.GetString(bytes);
 		half.CopyTo(0, buf, 0, half.Length);
-		Check(Native.FromBuffer(buf, bytes.Length).Contains("LOD generation done", StringComparison.Ordinal), "packed text with an empty tail read back");
-		var plain = "plain log line".ToCharArray();
-		Equal("plain log line", Native.FromBuffer(plain, plain.Length), "a plain buffer untouched");
+		Check(Native.TailOf(buf, int.MaxValue).Contains("LOD generation done", StringComparison.Ordinal), "packed text with an empty tail read back");
 		// only a log's end is made a text: packed or not is told by the whole of it, and its last letters stand in half as many
 		// characters
 		var log = string.Concat(Enumerable.Repeat("[00:01] Tamriel 12 34\r\n", 400)) + "LOD generation done.";

@@ -10,38 +10,16 @@ public static class SaveHeader
 {
 	const string Magic = "TESV_SAVEGAME";
 
-	// the Windows Western code page the game writes names in (Latin-1 only where code page 1252 cannot be had)
-	static readonly Encoding Western = MakeWestern();
-
-	// A game in Russian, Polish, Japanese ... writes the name as UTF-8. A Western name with an accent in the old code page is
-	// never valid UTF-8, so it reads as before
-	static readonly UTF8Encoding StrictUtf8 = new(false, true);
-
-	static string NameOf(byte[] a_bytes)
-	{
-		try {
-			return StrictUtf8.GetString(a_bytes);
-		} catch (DecoderFallbackException) {
-			return Western.GetString(a_bytes);
-		}
-	}
-
-	static Encoding MakeWestern()
-	{
-		try {
-			Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-			return Encoding.GetEncoding(1252);
-		} catch (Exception e) when (e is ArgumentException or NotSupportedException) {
-			return Encoding.Latin1;
-		}
-	}
+	// The Windows Western code page the game writes names in. A game in Russian, Polish, Japanese ... writes them as UTF-8; a Western
+	// name with an accent in the old code page is never valid UTF-8, so the two are told apart
+	static readonly Encoding Western = CodePagesEncodingProvider.Instance.GetEncoding(1252)!;
 
 	// what a power cut or a full disk left of a save as the game wrote it: nothing, or zeros. One that cannot be read right now is not
 	// known to be damaged, and is not called so
 	public static bool Damaged(string a_file)
 	{
 		try {
-			using var fs = new FileStream(a_file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+			using var fs = Files.Open(a_file);
 			var start = new byte[Magic.Length];
 			return !start.AsSpan(0, fs.ReadAtLeast(start, start.Length, false)).ContainsAnyExcept((byte)0);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
@@ -53,7 +31,7 @@ public static class SaveHeader
 	public static string? PlayerName(string a_file)
 	{
 		try {
-			using var fs = new FileStream(a_file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+			using var fs = Files.Open(a_file);
 			using var r = new BinaryReader(fs, Encoding.Latin1);
 			if (fs.Length < Magic.Length + 14 || Encoding.ASCII.GetString(r.ReadBytes(Magic.Length)) != Magic) {
 				return null;
@@ -65,7 +43,7 @@ public static class SaveHeader
 			if (len == 0 || len > 256 || fs.Position + len > fs.Length) {
 				return null;
 			}
-			var name = NameOf(r.ReadBytes(len)).Trim();
+			var name = Files.DecodeName(r.ReadBytes(len), Western).Trim();
 			return name == "" ? null : name;
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or EndOfStreamException) {
 			return null;

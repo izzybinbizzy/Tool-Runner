@@ -352,7 +352,7 @@ public static partial class Program
 		var a = ShaderStep.Fingerprint(mo2, c);
 		File.WriteAllText(dll, "v2");
 		Check(a != ShaderStep.Fingerprint(mo2, c), "a new DLL = a new fingerprint");
-		Check(!ShaderStep.UpToDate(mo2, c), "no cache = not up to date");
+		Check(ShaderStep.WhyStale(mo2, c) != null, "no cache = not up to date");
 		// the shader mod's meta.ini counts by the version it names: what Mod Organizer writes there on its own (an update
 		// check, an endorsement) never makes the cache old - only the old way of reading a stamp counts the whole file
 		var meta = Path.Combine(f.Mods, "Shader Mod", "meta.ini");
@@ -426,7 +426,7 @@ public static partial class Program
 		File.WriteAllText(stamp, new JsonObject { ["fingerprint"] = set, ["files"] = 1, ["verified"] = true, ["winners"] = true, ["settings"] = "boot", ["meta"] = "version" }.ToJsonString());
 		Equal(null, ShaderStep.WhyStale(mo2, c, p), "a cache stamped the new way is current");
 		File.WriteAllText(settings, """{ "Presets": { "activePackId": "another" }, "Disable at Boot": { "Skylighting": true, "Grass Lighting": false } }""");
-		Check(ShaderStep.UpToDate(mo2, c, p), "and stays current when the game rewrites its settings");
+		Check(ShaderStep.WhyStale(mo2, c, p) == null, "and stays current when the game rewrites its settings");
 		File.WriteAllText(settings, """{ "Presets": { "activePackId": "another" }, "Disable at Boot": { "Skylighting": false, "Grass Lighting": false } }""");
 		Check((ShaderStep.WhyStale(mo2, c, p) ?? "").Contains("features switched off at the game's start", StringComparison.Ordinal),
 			"a feature switched at the game's start is another cache, and the reason is said: " + ShaderStep.WhyStale(mo2, c, p));
@@ -885,13 +885,13 @@ public static partial class Program
 		Check(!CheckList.IsTicked(GreyRow(32, 150, 45, 45), 0, 5), "and its empty one is not");
 		// a time or a size is never broken in two, in English or in a shipped language's units; a word that only begins like one is left
 		var nb = "\u00A0";
-		Equal("1" + nb + "h" + nb + "27" + nb + "min, 3.6" + nb + "GB", ToolRunner.App.MainViewModel.KeptWhole("1 h 27 min, 3.6 GB"), "English");
-		Equal("1" + nb + "godz." + nb + "27" + nb + "min", ToolRunner.App.MainViewModel.KeptWhole("1 godz. 27 min"), "Polish");
-		Equal("28" + nb + "мин", ToolRunner.App.MainViewModel.KeptWhole("28 мин"), "Russian");
+		Equal("1" + nb + "h" + nb + "27" + nb + "min, 3.6" + nb + "GB", ToolRunner.App.MainViewModel.Kept("1 h 27 min, 3.6 GB"), "English");
+		Equal("1" + nb + "godz." + nb + "27" + nb + "min", ToolRunner.App.MainViewModel.Kept("1 godz. 27 min"), "Polish");
+		Equal("28" + nb + "мин", ToolRunner.App.MainViewModel.Kept("28 мин"), "Russian");
 		var wj = "\u2060";
-		Equal("問題のため1" + nb + "時" + wj + "間" + nb + "27" + nb + "分で停止しました", ToolRunner.App.MainViewModel.KeptWhole("問題のため1 時間 27 分で停止しました"), "Japanese, the next word right behind it");
-		Equal("1" + nb + "小" + wj + "时" + nb + "27" + nb + "分" + wj + "钟 后", ToolRunner.App.MainViewModel.KeptWhole("1 小时 27 分钟 后"), "Chinese");
-		Equal("時間がかかったもの", ToolRunner.App.MainViewModel.KeptWhole("時間がかかったもの"), "the same word with no number before it");
-		Equal("2 steps, 3 sizes", ToolRunner.App.MainViewModel.KeptWhole("2 steps, 3 sizes"), "no unit inside a word");
+		Equal("問題のため1" + nb + "時" + wj + "間" + nb + "27" + nb + "分で停止しました", ToolRunner.App.MainViewModel.Kept("問題のため1 時間 27 分で停止しました"), "Japanese, the next word right behind it");
+		Equal("1" + nb + "小" + wj + "时" + nb + "27" + nb + "分" + wj + "钟 后", ToolRunner.App.MainViewModel.Kept("1 小时 27 分钟 后"), "Chinese");
+		Equal("時間がかかったもの", ToolRunner.App.MainViewModel.Kept("時間がかかったもの"), "the same word with no number before it");
+		Equal("2 steps, 3 sizes", ToolRunner.App.MainViewModel.Kept("2 steps, 3 sizes"), "no unit inside a word");
 	}
 }

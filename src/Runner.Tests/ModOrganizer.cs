@@ -623,7 +623,7 @@ public static partial class Program
 				using var p = quiet.Start(ping, Path.GetTempPath());
 				Thread.Sleep(800);
 				Check(quiet.Leak == null && !p.HasExited, "a tool that stays hidden was ended");
-				Procs.KillTree(p.Id);
+				Procs.End(p);
 			}
 			HiddenDesktop.OnPlayersDesktop = pids => pids.Count > 0 ? [(nint)1] : [];
 			using (var leaky = new HiddenDesktop("Tool-Runner-test-b")) {
@@ -1402,7 +1402,7 @@ public static partial class Program
 		File.WriteAllText(ml, File.ReadAllText(ml).Replace("+Needs B", "+Grass Mod\r\n+Tree Mod\r\n+Static Trees\r\n+Plain Statics\r\n+Land Mod\r\n+Unticked Plugin\r\n+Needs B", StringComparison.Ordinal));
 		// only plugins switched on count (Off.esp is installed but not ticked in plugins.txt)
 		File.AppendAllText(Path.Combine(f.ProfileDir, "plugins.txt"), "*Grass.esp\r\n*Trees.esp\r\n*StaticTrees.esp\r\n*PlainStatics.esp\r\n*Land.esp\r\nOff.esp\r\n");
-		Equal(new HashSet<string> { "WEAP", "GRAS" }.SetEquals(Plugins.TopGroups(Path.Combine(f.Mods, "Grass Mod", "Grass.esp"))), true, "its record groups read off their headers");
+		Equal(new HashSet<string> { "WEAP", "GRAS" }.SetEquals(Plugins.Kinds(Path.Combine(f.Mods, "Grass Mod", "Grass.esp"), false)), true, "its record groups read off their headers");
 		f.WriteSetup(("grass", new JsonObject { ["output_mod"] = "Output A" }));
 		var setup = Setup.Load(f.SetupFile);
 		var mo2 = Mo2Instance.Load(f.Exe, f.Instance);

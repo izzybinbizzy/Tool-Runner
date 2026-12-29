@@ -119,7 +119,7 @@ public static partial class Program
 		}
 		void EndVortex()
 		{
-			Procs.KillTree(vortex!.Id);
+			Procs.End(vortex!);
 			// (a helper of it that outlived it carries the test's own folder in its command line: the player's own Vortex does not)
 			foreach (var p in Procs.ByImage(Vortex.Program)) {
 				using (p) {

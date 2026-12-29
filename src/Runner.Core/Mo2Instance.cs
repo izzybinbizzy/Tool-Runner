@@ -202,6 +202,24 @@ public sealed partial class Mo2Instance
 	public string ProfileDir(string a_profile) => Path.Combine(ProfilesDir, a_profile);
 	public string ModDir(string a_mod) => Path.Combine(ModsDir, a_mod);
 
+	// The mod a file or a folder is in, and its place in it (its place in the game's Data folder, too). Null: in none
+	public (string Mod, string Inside)? PlaceOf(string a_path)
+	{
+		if (!Files.IsUnder(a_path, ModsDir)) {
+			return null;
+		}
+		var parts = Path.GetRelativePath(ModsDir, a_path).Split(Path.DirectorySeparatorChar, 2);
+		return (parts[0], parts.ElementAtOrDefault(1) ?? "");
+	}
+
+	// what Mod Organizer keeps of a mod in the mod's own meta.ini (null: nothing under that key)
+	public static string? Recorded(string a_modDir, string a_key)
+	{
+		var meta = Path.Combine(a_modDir, "meta.ini");
+		return !File.Exists(meta) ? null : Files.ReadSharedText(meta).Split('\n').Select(l => l.Trim())
+			.FirstOrDefault(l => l.StartsWith(a_key + "=", StringComparison.OrdinalIgnoreCase))?[(a_key.Length + 1)..];
+	}
+
 	public Mo2Executable? Executable(string a_title) =>
 		Executables.FirstOrDefault(e => string.Equals(e.Title, a_title, StringComparison.OrdinalIgnoreCase));
 
@@ -268,12 +286,8 @@ public sealed partial class Mo2Instance
 	public static IEnumerable<string> GlobalInstances()
 	{
 		var root = GlobalRoot();
-		try {
-			return Directory.Exists(root) ? Directory.GetDirectories(root).Where(d => File.Exists(Path.Combine(d, "ModOrganizer.ini"))).ToList() : [];
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			// a folder that cannot be listed holds no instance this program could use
-			return [];
-		}
+		// a folder that cannot be listed holds no instance this program could use
+		return Files.Or([], () => Directory.Exists(root) ? Directory.GetDirectories(root).Where(d => File.Exists(Path.Combine(d, "ModOrganizer.ini"))).ToList() : []);
 	}
 
 	// Qt's INI flavour: [section], key=value, values may be @ByteArray(...) with backslashes doubled, keys may hold %20
@@ -318,14 +332,8 @@ public sealed partial class Mo2Instance
 			return v == "@Invalid()" ? "" : Unescape(v.StartsWith("@@", StringComparison.Ordinal) ? v[1..] : v);
 		}
 		var text = Unescape(m.Groups[1].Value);
-		if (text.Any(c => c > 0x7F) && text.All(c => c <= 0xFF)) {
-			try {
-				return new System.Text.UTF8Encoding(false, true).GetString(System.Text.Encoding.Latin1.GetBytes(text));
-			} catch (System.Text.DecoderFallbackException) {
-				// bytes that are no UTF-8 text (a window's saved place): as they were read
-			}
-		}
-		return text;
+		// (bytes that are no UTF-8 text - a window's saved place - stay as they were read)
+		return text.All(c => c <= 0xFF) ? Files.DecodeName(System.Text.Encoding.Latin1.GetBytes(text), System.Text.Encoding.Latin1) : text;
 	}
 
 	[GeneratedRegex(@"^@ByteArray\((.*)\)$")]

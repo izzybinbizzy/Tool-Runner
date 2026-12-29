@@ -2260,7 +2260,7 @@ public static partial class Program
 			}
 			throw;
 		} finally {
-			ids.ForEach(Procs.KillTree);
+			ids.ForEach(EndTree);
 			foreach (var (name, value) in was) {
 				Environment.SetEnvironmentVariable(name, value);
 			}

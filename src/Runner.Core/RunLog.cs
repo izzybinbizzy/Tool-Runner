@@ -1,5 +1,6 @@
 // Tool Runner by izzydoingit - https://github.com/izzybinbizzy/Tool-Runner - GPL-3.0-or-later. Code taken from here keeps this line (CREDIT.txt)
 using System.Text;
+using System.Threading.Channels;
 
 namespace ToolRunner;
 
@@ -52,10 +53,9 @@ public sealed class RunLog : IDisposable
 	sealed class EchoQueue
 	{
 		readonly Action<string> _to;
-		readonly Queue<string> _lines = new();
-		readonly object _gate = new();
+		readonly Channel<string> _lines = Channel.CreateUnbounded<string>();
+		readonly Lock _gate = new();
 		readonly Thread _thread;
-		bool _closing;
 		int _dropped;
 		const int Most = 2000;
 
@@ -70,35 +70,21 @@ public sealed class RunLog : IDisposable
 		public void Post(string a_line)
 		{
 			lock (_gate) {
-				if (_closing) {
-					return;
-				}
-				if (_lines.Count >= Most) {
+				if (_lines.Reader.Count >= Most) {
 					++_dropped;
 					return;
 				}
 				if (_dropped > 0) {
-					_lines.Enqueue($"({_dropped} line(s) are not shown here: this output was not read fast enough - the run's log has them)");
+					_lines.Writer.TryWrite($"({_dropped} line(s) are not shown here: this output was not read fast enough - the run's log has them)");
 					_dropped = 0;
 				}
-				_lines.Enqueue(a_line);
-				Monitor.Pulse(_gate);
+				_lines.Writer.TryWrite(a_line);
 			}
 		}
 
 		void Pump()
 		{
-			while (true) {
-				string line;
-				lock (_gate) {
-					while (_lines.Count == 0 && !_closing) {
-						Monitor.Wait(_gate);
-					}
-					if (_lines.Count == 0) {
-						return;
-					}
-					line = _lines.Dequeue();
-				}
+			foreach (var line in _lines.Reader.ReadAllAsync().ToBlockingEnumerable()) {
 				// whatever the callback throws stays here: an error that leaves a thread of its own ends the whole program, and a
 				// run that ends that way never puts the profile back
 				try {
@@ -106,10 +92,8 @@ public sealed class RunLog : IDisposable
 				} catch (OutOfMemoryException) {
 					// no memory left for the live copy: it ends here and gives back what it held. The run goes on without it
 					// (the log file has every line) and still reaches its put-back
-					lock (_gate) {
-						_closing = true;
-						// (nothing here may ask for memory: Clear lets the lines go and allocates nothing)
-						_lines.Clear();
+					_lines.Writer.TryComplete();
+					while (_lines.Reader.TryRead(out _)) {
 					}
 					return;
 				} catch (Exception e) when (e is not OutOfMemoryException) {
@@ -120,10 +104,7 @@ public sealed class RunLog : IDisposable
 		// what is queued is still written, for a_wait at most: a reader that has stopped never holds the end of a run
 		public void Close(TimeSpan a_wait)
 		{
-			lock (_gate) {
-				_closing = true;
-				Monitor.PulseAll(_gate);
-			}
+			_lines.Writer.TryComplete();
 			_thread.Join(a_wait);
 		}
 	}
@@ -254,6 +235,13 @@ public sealed class RunLog : IDisposable
 		}
 	}
 
+	// a warning for whoever reads either log
+	public void Note(string a_text)
+	{
+		Warn(a_text);
+		Simple("Note: " + a_text, Level.Warn);
+	}
+
 	public void Detail(string a_text) => Say(a_text, Level.Detail);
 	public void Warn(string a_text) => Say(a_text, Level.Warn);
 	public void Error(string a_text) => Say(a_text, Level.Error);
@@ -265,16 +253,14 @@ public sealed class RunLog : IDisposable
 		_echo = null;
 		// each writer on its own: a last flush the disk refuses for one never leaves the others open
 		lock (_gate) {
+			Close(() => _text?.Dispose());
+			Close(() => _simple?.Dispose());
+			Close(() => _mirror?.Dispose());
+		}
+		static void Close(Action a_writer)
+		{
 			try {
-				_text?.Dispose();
-			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			}
-			try {
-				_simple?.Dispose();
-			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			}
-			try {
-				_mirror?.Dispose();
+				a_writer();
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			}
 		}

@@ -15,26 +15,32 @@ public sealed class RunsWatch : IDisposable
 	// a_changed is called on a pool thread, once per change Windows reports (the caller folds a burst into one look)
 	public RunsWatch(string a_runsDir, Action a_changed)
 	{
+		_watcher = Over(a_runsDir, Followed, true, a_changed);
+		if (_watcher != null) {
+			_watcher.Deleted += (_, _) => a_changed();
+		}
+	}
+
+	// These files of a folder watched, and of the folders in it (a_deep). Null: this folder cannot be. a_changed comes on a pool thread
+	public static FileSystemWatcher? Over(string a_dir, IEnumerable<string> a_files, bool a_deep, Action a_changed)
+	{
 		FileSystemWatcher? w = null;
 		try {
-			Directory.CreateDirectory(a_runsDir);
-			w = new FileSystemWatcher(a_runsDir) {
-				IncludeSubdirectories = true,
-				NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
-			};
-			foreach (var f in Followed) {
+			Directory.CreateDirectory(a_dir);
+			w = new FileSystemWatcher(a_dir) { IncludeSubdirectories = a_deep, NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size };
+			foreach (var f in a_files) {
 				w.Filters.Add(f);
 			}
 			w.Changed += (_, _) => a_changed();
 			w.Created += (_, _) => a_changed();
-			w.Deleted += (_, _) => a_changed();
 			w.Renamed += (_, _) => a_changed();
 			// more changes than its buffer held: what was lost is not known, so look
 			w.Error += (_, _) => a_changed();
 			w.EnableRaisingEvents = true;
-			_watcher = w;
+			return w;
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or PlatformNotSupportedException) {
 			w?.Dispose();
+			return null;
 		}
 	}
 

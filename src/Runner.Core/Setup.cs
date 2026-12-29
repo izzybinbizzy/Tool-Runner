@@ -203,12 +203,8 @@ public sealed class Setup
 	// setup written over it from memory would take that change back out with no word
 	public bool ChangedOutside()
 	{
-		try {
-			return OnFile != null && System.IO.File.Exists(File) && Files.ReadSharedText(File) != OnFile;
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			// (not to be read this moment: the write itself says what is wrong)
-			return false;
-		}
+		// (not to be read this moment: the write itself says what is wrong)
+		return Files.Or(false, () => OnFile != null && System.IO.File.Exists(File) && Files.ReadSharedText(File) != OnFile);
 	}
 
 	public const string ChangedOutsideText = Reasons.SetupChanged;
@@ -567,6 +563,15 @@ public sealed class Setup
 			return null;
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			return e.Message;
+		}
+	}
+
+	// every setting as a_from has it, and none besides
+	public void Become(JsonObject a_from)
+	{
+		Root.Clear();
+		foreach (var (key, value) in a_from) {
+			Root[key] = value?.DeepClone();
 		}
 	}
 

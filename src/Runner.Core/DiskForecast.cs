@@ -9,39 +9,11 @@ namespace ToolRunner;
 // Mod Organizers with an output of the same name never share a size.
 public static class OutputSizes
 {
-	static string StoreFile(Setup a_setup) => Path.Combine(Path.GetDirectoryName(a_setup.File) ?? "", "output sizes.json");
+	static readonly Store<long> s_store = new("output sizes.json");
 
-	public static Dictionary<string, long> Load(Setup a_setup)
-	{
-		try {
-			return Read(a_setup, Files.ReadShared);
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			// a store that does not read is no store: the sizes are measured again
-			return new(StringComparer.OrdinalIgnoreCase);
-		}
-	}
+	public static Dictionary<string, long> Load(Setup a_setup) => s_store.Load(a_setup);
 
-	static Dictionary<string, long> Read(Setup a_setup, Func<string, byte[]> a_read)
-	{
-		var known = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
-		var f = StoreFile(a_setup);
-		try {
-			foreach (var (k, v) in File.Exists(f) ? JsonSerializer.Deserialize<Dictionary<string, long>>(a_read(f)) ?? [] : []) {
-				known[k] = v;
-			}
-		} catch (JsonException) {
-			// (a damaged one is made anew)
-		}
-		return known;
-	}
-
-	public static void Remember(Setup a_setup, string a_modDir, long a_bytes)
-	{
-		// (held by another program it is waited for, and then left as it is: written over unread, every other output's size was gone)
-		var known = Read(a_setup, Files.ReadPatiently);
-		known[Path.GetFullPath(a_modDir)] = a_bytes;
-		Files.WriteAtomic(StoreFile(a_setup), JsonSerializer.Serialize(known, JsonWrite.Indented));
-	}
+	public static void Remember(Setup a_setup, string a_modDir, long a_bytes) => s_store.Change(a_setup, known => known[Path.GetFullPath(a_modDir)] = a_bytes);
 }
 
 // The room a run takes on each disk, worked out before it starts from what it is about to remake: every output is built anew
@@ -122,14 +94,7 @@ public sealed class DiskForecast
 	}
 
 	// is there anything of an output (its meta.ini is Mod Organizer's)? One that cannot be listed counts as there
-	static bool Stands(string a_dir)
-	{
-		try {
-			return Directory.Exists(a_dir) && Directory.EnumerateFileSystemEntries(a_dir).Any(e => !Path.GetFileName(e).Equals("meta.ini", StringComparison.OrdinalIgnoreCase));
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return true;
-		}
-	}
+	static bool Stands(string a_dir) => Files.Or(true, () => Files.InMod(a_dir).Any());
 
 	public static DiskForecast Build(Setup a_setup, Mo2Instance a_mo2, IReadOnlyList<Setup.StepEntry> a_todo, Probes? a_probes = null)
 	{

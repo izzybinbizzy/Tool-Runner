@@ -46,8 +46,8 @@ public sealed class PanelWindow : Window
 			Left = -30000;
 			Top = -30000;
 		}
-		_head = new TextBlock { Style = (Style)a_owner.FindResource("H1") };
-		var close = new Button { Content = "Close", Style = (Style)a_owner.FindResource("Ghost"), ToolTip = "Esc" };
+		_head = new TextBlock { Style = Ui.Style("H1") };
+		var close = new Button { Content = "Close", Style = Ui.Style("Ghost"), ToolTip = "Esc" };
 		close.Click += (_, _) => Close();
 		var top = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
 		DockPanel.SetDock(close, Dock.Right);
@@ -92,7 +92,7 @@ public sealed class PanelWindow : Window
 		{
 			var here = s_front == this && a_vm.Message != "";
 			_said.Text = here ? a_vm.Message : "";
-			if (here && new KindToBrush().Convert(a_vm.MessageKind, typeof(System.Windows.Media.Brush), null!, System.Globalization.CultureInfo.InvariantCulture) is System.Windows.Media.Brush brush) {
+			if (here && new KindToBrush().Convert(a_vm.MessageKind, null!) is System.Windows.Media.Brush brush) {
 				_said.Foreground = brush;
 			}
 			_strip.Visibility = here ? Visibility.Visible : Visibility.Collapsed;

@@ -28,31 +28,6 @@ public static partial class Wine
 	public static bool Here { get; set; } = Version != null;
 
 	const uint CREATE_NEW_CONSOLE = 0x10, CREATE_UNICODE_ENVIRONMENT = 0x400;
-	const int STARTF_USESHOWWINDOW = 1;
-
-	[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-	struct STARTUPINFO
-	{
-		public int cb;
-		public string? lpReserved, lpDesktop, lpTitle;
-		public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
-		public short wShowWindow, cbReserved2;
-		public nint lpReserved2, hStdInput, hStdOutput, hStdError;
-	}
-
-	[StructLayout(LayoutKind.Sequential)]
-	struct PROCESS_INFORMATION
-	{
-		public nint hProcess, hThread;
-		public int dwProcessId, dwThreadId;
-	}
-
-	[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-	static extern bool CreateProcessW(string? a_app, char[] a_cmd, nint a_pa, nint a_ta, bool a_inherit, uint a_flags, nint a_env,
-		string a_cwd, ref STARTUPINFO a_si, out PROCESS_INFORMATION a_pi);
-
-	[DllImport("kernel32.dll")]
-	static extern bool CloseHandle(nint a_h);
 
 	// A program started on its own. Windows' management service, which starts it there, cannot be told how to show a window under
 	// Wine and refuses (0x80041002, measured). It is not needed either: what it is asked for on Windows is a process outside a job
@@ -60,15 +35,12 @@ public static partial class Wine
 	// Organizer that holds the end of one keeps whoever reads this program's output waiting
 	public static int Start(string a_commandLine, string a_cwd, int a_show)
 	{
-		var si = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>(), dwFlags = STARTF_USESHOWWINDOW, wShowWindow = (short)a_show };
-		// (CreateProcessW may write into the command line: a writable, zero-ended buffer)
-		if (!CreateProcessW(null, (a_commandLine + "\0").ToCharArray(), 0, 0, false, CREATE_NEW_CONSOLE | CREATE_UNICODE_ENVIRONMENT, 0, a_cwd, ref si, out var pi)) {
+		if (Native.Start(a_commandLine, a_cwd, CREATE_NEW_CONSOLE | CREATE_UNICODE_ENVIRONMENT, null, a_show) is not var (pid, hold)) {
 			var code = Marshal.GetLastWin32Error();
 			throw new InvalidOperationException($"{Mo2Control.NotStarted(a_commandLine)} (code {code}: {new Win32Exception(code).Message.Replace("%1", "it", StringComparison.Ordinal)})");
 		}
-		CloseHandle(pi.hThread);
-		CloseHandle(pi.hProcess);
-		return pi.dwProcessId;
+		hold.Dispose();
+		return pid;
 	}
 
 	[LibraryImport("ntdll.dll")]

@@ -31,17 +31,9 @@ public static class Mo2Changes
 	// The download a mod was installed from, as Mod Organizer wrote it into the mod's meta.ini. Every install writes it there, also one
 	// over a mod that is there (Replace, Merge: its installationmanager.cpp). The version beside it is no sign of an update: Mod Organizer
 	// writes that anew in its own spelling, and a player may set it by hand
-	static string DownloadOf(string a_modDir)
-	{
-		try {
-			var line = Files.ReadSharedText(Path.Combine(a_modDir, "meta.ini")).Split('\n').Select(l => l.Trim())
-				.FirstOrDefault(l => l.StartsWith("installationFile=", StringComparison.OrdinalIgnoreCase));
-			// (with its folder or without one: the same download)
-			return line == null ? "" : line["installationFile=".Length..].Trim().Trim('"').Replace(@"\\", "/", StringComparison.Ordinal).Split('/')[^1];
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return "";
-		}
-	}
+	// (with its folder or without one: the same download)
+	static string DownloadOf(string a_modDir) =>
+		Files.Or("", () => (Mo2Instance.Recorded(a_modDir, "installationFile") ?? "").Trim().Trim('"').Replace(@"\\", "/", StringComparison.Ordinal).Split('/')[^1]);
 
 	// Every mod's download. A folder whose time has not changed since a_last is as it was then, and its file is not read again: thousands
 	// of them at every look would take a slow disk minutes
@@ -367,7 +359,10 @@ public static class Mo2Changes
 	}
 
 	// what is kept, oldest first; and since when MO2 is watched (null = never looked)
-	public static List<Change> Read(string a_dir)
+	public static List<Change> Read(string a_dir) => Read(a_dir, _ => { });
+
+	// a_damaged: what is done about a kept file that does not read
+	static List<Change> Read(string a_dir, Action<string> a_damaged)
 	{
 		var file = Path.Combine(a_dir, "changes.json");
 		if (!File.Exists(file)) {
@@ -376,6 +371,7 @@ public static class Mo2Changes
 		try {
 			return ParseRows(Files.ReadSharedText(file));
 		} catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) {
+			a_damaged(file);
 			return [];
 		}
 	}
@@ -385,19 +381,8 @@ public static class Mo2Changes
 
 	// the rows to add to: a kept file that does not read is never written over - it is set aside under its own name and a new
 	// one starts
-	static List<Change> ReadKept(string a_dir)
-	{
-		var file = Path.Combine(a_dir, "changes.json");
-		if (!File.Exists(file)) {
-			return [];
-		}
-		try {
-			return ParseRows(Files.ReadSharedText(file));
-		} catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) {
-			Files.Move(file, Path.Combine(a_dir, $"changes unreadable {DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss", InvariantCulture)}.json"));
-			return [];
-		}
-	}
+	static List<Change> ReadKept(string a_dir) =>
+		Read(a_dir, file => Files.Move(file, Path.Combine(a_dir, $"changes unreadable {DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss", InvariantCulture)}.json")));
 
 	public static DateTime? WatchedSince(string a_dir) => ReadLook(Path.Combine(a_dir, "last look.json"))?.Since;
 

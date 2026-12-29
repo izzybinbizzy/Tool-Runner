@@ -116,14 +116,7 @@ public static class DataFolder
 		Brand.AllNames.Any(n => Directory.Exists(Path.Combine(a_parent, n + a_suffix)));
 
 	// the folder holds something (a data folder that was only made, and never used, does not count)
-	public static bool HasData(string a_dir)
-	{
-		try {
-			return Directory.Exists(a_dir) && Directory.EnumerateFileSystemEntries(a_dir).Any();
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return false;
-		}
-	}
+	public static bool HasData(string a_dir) => Files.Or(false, () => Directory.Exists(a_dir) && Directory.EnumerateFileSystemEntries(a_dir).Any());
 
 	// The file that says the player chose this folder for every copy of the program. An app-data folder can hold data without it
 	// (a copy that could not write beside itself kept its data there): only the player's choice sends a new copy to it
@@ -610,30 +603,9 @@ public static class DataFolder
 
 	static bool Swap(JsonNode a_node, string a_from, string a_to)
 	{
-		var changed = false;
-		switch (a_node) {
-			case JsonObject o:
-				foreach (var k in o.Select(p => p.Key).ToList()) {
-					if (o[k] is JsonValue v && v.TryGetValue<string>(out var s) && Moved(s, a_from, a_to) is { } n) {
-						o[k] = n;
-						changed = true;
-					} else if (o[k] is { } child) {
-						changed |= Swap(child, a_from, a_to);
-					}
-				}
-				break;
-			case JsonArray a:
-				for (var i = 0; i < a.Count; i++) {
-					if (a[i] is JsonValue v && v.TryGetValue<string>(out var s) && Moved(s, a_from, a_to) is { } n) {
-						a[i] = n;
-						changed = true;
-					} else if (a[i] is { } child) {
-						changed |= Swap(child, a_from, a_to);
-					}
-				}
-				break;
-		}
-		return changed;
+		var moved = JsonRead.Texts(a_node).Select(t => (t.At, To: Moved(t.Text, a_from, a_to))).Where(t => t.To != null).ToList();
+		moved.ForEach(t => t.At.ReplaceWith(t.To));
+		return moved.Count > 0;
 	}
 
 	// A full path, resolved as Windows would before it is compared ("/" or "\\", and ".." taken back): a value that only

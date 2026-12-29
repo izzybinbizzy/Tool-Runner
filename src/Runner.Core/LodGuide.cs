@@ -53,14 +53,8 @@ public static class LodGuide
 	public static bool RunsCommunityShaders(Setup a_setup, Mo2Instance a_mo2) =>
 		new Profile(a_mo2, a_setup.Profile, () => false).States().Any(kv => kv.Value == '+' && HasShaderDll(Path.Combine(a_mo2.ModDir(kv.Key), "SKSE", "Plugins")));
 
-	static bool HasShaderDll(string a_dir)
-	{
-		try {
-			return Directory.Exists(a_dir) && Directory.EnumerateFiles(a_dir, "*.dll").Any(f => InGame.IsShaderDll(Path.GetFileName(f)));
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return false;
-		}
-	}
+	static bool HasShaderDll(string a_dir) =>
+		Files.Or(false, () => Directory.Exists(a_dir) && Directory.EnumerateFiles(a_dir, "*.dll").Any(f => InGame.IsShaderDll(Path.GetFileName(f))));
 
 	// the step's help pages for THIS setup: on a Community Shaders setup DynDOLOD's own page for it comes first (there the
 	// far grass is made from DynDOLOD's Grass Optimizations assets, not grass LOD billboards)
@@ -91,11 +85,7 @@ public static class LodGuide
 		var byMod = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
 		var winners = profile.PluginPaths();
 		foreach (var name in profile.ActivePlugins()) {
-			if (!winners.TryGetValue(name, out var path) || !Files.IsUnder(path, a_mo2.ModsDir)) {
-				continue;
-			}
-			var mod = Path.GetRelativePath(a_mo2.ModsDir, path).Split(Path.DirectorySeparatorChar)[0];
-			if (ours.Contains(mod)) {
+			if (!winners.TryGetValue(name, out var path) || a_mo2.PlaceOf(path) is not var (mod, _) || ours.Contains(mod)) {
 				continue;
 			}
 			try {
@@ -114,15 +104,7 @@ public static class LodGuide
 	// (Mod Organizer's: meta.ini, its modid and gameName)
 	public static string? NexusPage(string a_modDir)
 	{
-		var meta = Path.Combine(a_modDir, "meta.ini");
-		List<string> lines;
-		try {
-			lines = File.Exists(meta) ? Files.ReadSharedText(meta).Split('\n').Select(l => l.Trim()).ToList() : [];
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return null;
-		}
-		string? Value(string a_key) => lines
-			.FirstOrDefault(l => l.StartsWith(a_key + "=", StringComparison.OrdinalIgnoreCase))?[(a_key.Length + 1)..];
+		string? Value(string a_key) => Files.Or(null, () => Mo2Instance.Recorded(a_modDir, a_key));
 		return PageOf(Value("gameName") ?? "SkyrimSE", Value("modid"));
 	}
 

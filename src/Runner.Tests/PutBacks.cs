@@ -472,9 +472,9 @@ public static partial class Program
 		using var f = new FakeMo2();
 		var log = Path.Combine(f.Root, "BottledShaders.log");
 		File.WriteAllText(log, "[2026-10-26 17:50:34.017] [info] [ShaderTiming] x remaining=2707\n[17:51:00.000] [info] [ShaderTiming] y remaining=0\n");
-		Equal(0, InGame.LastRemaining(log), "the last line wins");
+		Equal(0, InGame.RemainingIn(Files.ReadSharedText(log)), "the last line wins");
 		File.WriteAllText(log, "[info] Shader compilation started\n");
-		Equal(null, InGame.LastRemaining(log), "no ShaderTiming lines = unknown (only then may quiet end it)");
+		Equal(null, InGame.RemainingIn(Files.ReadSharedText(log)), "no ShaderTiming lines = unknown (only then may quiet end it)");
 	}
 
 	// an emptied setting is not set (its default applies); a relative folder is refused (it would follow the starting folder)
@@ -817,7 +817,7 @@ public static partial class Program
 		withPlugin.Clear();
 		ToolSettings.EarlierOff(lod, "dyndolod", lodMo2, lodProfile, withPlugin);
 		Equal("Output A", string.Join(", ", withPlugin), "a switched-off earlier output that holds a plugin is never switched on for the window: it is named");
-		Equal($"{StepCatalog.Name("xlodgen")}, {StepCatalog.Name("acmos")}", string.Join(", ", ToolSettings.NotBuiltBefore(lod, "dyndolod", lodMo2, lodProfile)),
+		Equal($"{StepCatalog.Name("xlodgen")}, {StepCatalog.Name("acmos")}", string.Join(", ", ToolSettings.EarlierBuilt(lod, "dyndolod", lodMo2, lodProfile)!.Value.NotBuilt),
 			"not built yet: an output that is no mod, and one that holds nothing but its meta.ini");
 		var lodTools = ToolSettings.ToSetUp(lod);
 		Check(lodTools.Single(t => t.Step == "dyndolod").NotBuilt is { Count: 2 }, "the box is told what each tool's window cannot see yet");

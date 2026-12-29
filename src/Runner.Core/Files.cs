@@ -5,6 +5,7 @@ using System.IO.Enumeration;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.Win32.SafeHandles;
 
 namespace ToolRunner;
 
@@ -85,20 +86,20 @@ public static partial class Files
 	public static void WriteAtomic(string a_path, string a_text, Encoding? a_encoding = null) =>
 		WriteAtomic(a_path, (a_encoding ?? Utf8).GetBytes(a_text));
 
-	// read a file another program may hold open for writing (logs, MO2's files)
+	// a file to read that another program may hold open for writing (logs, MO2's files)
+	public static FileStream Open(string a_path) => new(a_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
 	public static byte[] ReadShared(string a_path)
 	{
-		using var fs = new FileStream(a_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-		// its length now; a file that grows meanwhile is read to where it stood
-		var buf = new byte[fs.Length];
-		var got = 0;
-		while (got < buf.Length) {
-			var n = fs.Read(buf, got, buf.Length - got);
-			if (n == 0) {
-				break;
-			}
-			got += n;
-		}
+		using var fs = Open(a_path);
+		return Rest(fs);
+	}
+
+	// what follows in it, by its length now; a file that grows meanwhile is read to where it stood
+	static byte[] Rest(FileStream a_fs)
+	{
+		var buf = new byte[a_fs.Length - a_fs.Position];
+		var got = a_fs.ReadAtLeast(buf, buf.Length, false);
 		return got == buf.Length ? buf : buf[..got];
 	}
 
@@ -124,33 +125,38 @@ public static partial class Files
 
 	public static string ReadSharedText(string a_path) => DecodeText(ReadShared(a_path));
 
+	// what a_read finds, or a_else where Windows does not let it read right now
+	public static T Or<T>(T a_else, Func<T> a_read)
+	{
+		try {
+			return a_read();
+		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+			return a_else;
+		}
+	}
+
 	// The end of a text file another program is writing: its last a_most bytes, from the first whole line in them. For a look
 	// that needs a log's last lines every few seconds - a shader log grows to megabytes, and reading all of it at each look, beside
 	// a game that uses every core, was most of what the look cost. A file in UTF-16 (its mark is at its start) is read whole.
-	public static string ReadSharedTailText(string a_path, int a_most)
+	// a_cut: the line said above a text whose start was left out
+	public static string ReadSharedTailText(string a_path, int a_most, string a_cut = "")
 	{
-		using var fs = new FileStream(a_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+		using var fs = Open(a_path);
 		var mark = new byte[2];
-		var utf16 = fs.Length >= 2 && fs.ReadAtLeast(mark, 2, false) == 2 && ((mark[0] == 0xFF && mark[1] == 0xFE) || (mark[0] == 0xFE && mark[1] == 0xFF));
-		if (fs.Length <= a_most || utf16) {
+		fs.ReadAtLeast(mark, 2, false);
+		if (fs.Length <= a_most || mark is [0xFF, 0xFE] or [0xFE, 0xFF]) {
 			fs.Position = 0;
-			var all = new byte[fs.Length];
-			return DecodeText(all[..fs.ReadAtLeast(all, all.Length, false)]);
+			return DecodeText(Rest(fs));
 		}
 		fs.Seek(-a_most, SeekOrigin.End);
-		var tail = new byte[a_most];
-		var got = fs.ReadAtLeast(tail, a_most, false);
-		var line = Array.IndexOf(tail, (byte)'\n', 0, got);
-		var from = line < 0 ? 0 : line + 1;
+		var tail = Rest(fs);
+		var from = Array.IndexOf(tail, (byte)'\n') + 1;
 		// (no line's end in the tail - one very long line: the rest of a letter cut in two at the tail's start is left out, or
 		// the whole tail would no longer read as UTF-8)
-		while (line < 0 && from < got && from < 3 && (tail[from] & 0xC0) == 0x80) {
-			++from;
+		for (var line = from; line == 0 && from < Math.Min(3, tail.Length) && (tail[from] & 0xC0) == 0x80; ++from) {
 		}
-		return DecodeText(tail[from..got]);
+		return a_cut + DecodeText(tail[from..]);
 	}
-
-	static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
 	// UTF-8 as a file is written in it: with no mark, and with one
 	public static readonly UTF8Encoding Utf8 = new(false);
@@ -166,9 +172,7 @@ public static partial class Files
 	public static Encoding AnsiEncoding => Ansi.Value;
 
 	// the bytes begin with a mark that says how they are written (UTF-8 or UTF-16)
-	public static bool HasMark(byte[] a_bytes) =>
-		(a_bytes.Length >= 3 && a_bytes[0] == 0xEF && a_bytes[1] == 0xBB && a_bytes[2] == 0xBF) ||
-		(a_bytes.Length >= 2 && ((a_bytes[0] == 0xFF && a_bytes[1] == 0xFE) || (a_bytes[0] == 0xFE && a_bytes[1] == 0xFF)));
+	public static bool HasMark(byte[] a_bytes) => a_bytes is [0xEF, 0xBB, 0xBF, ..] or [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..];
 
 	public static string DecodeText(byte[] a_bytes) => DecodeText(a_bytes, out _);
 
@@ -177,48 +181,19 @@ public static partial class Files
 	// a_encoding is what to write the text back with, mark included, so a file changed and put back keeps its bytes' meaning
 	public static string DecodeText(byte[] a_bytes, out Encoding a_encoding)
 	{
-		if (a_bytes.Length >= 2 && a_bytes[0] == 0xFF && a_bytes[1] == 0xFE) {
-			a_encoding = Encoding.Unicode;
-			return Encoding.Unicode.GetString(a_bytes, 2, a_bytes.Length - 2);
-		}
-		if (a_bytes.Length >= 2 && a_bytes[0] == 0xFE && a_bytes[1] == 0xFF) {
-			a_encoding = Encoding.BigEndianUnicode;
-			return Encoding.BigEndianUnicode.GetString(a_bytes, 2, a_bytes.Length - 2);
-		}
-		if (a_bytes.Length >= 3 && a_bytes[0] == 0xEF && a_bytes[1] == 0xBB && a_bytes[2] == 0xBF) {
-			a_encoding = Utf8Marked;
-			return Encoding.UTF8.GetString(a_bytes, 3, a_bytes.Length - 3);
-		}
-		try {
-			a_encoding = Utf8;
-			return StrictUtf8.GetString(a_bytes);
-		} catch (DecoderFallbackException) {
-			a_encoding = Ansi.Value;
-			return a_encoding.GetString(a_bytes);
-		}
+		a_encoding = a_bytes switch {
+			[0xFF, 0xFE, ..] => Encoding.Unicode,
+			[0xFE, 0xFF, ..] => Encoding.BigEndianUnicode,
+			[0xEF, 0xBB, 0xBF, ..] => Utf8Marked,
+			_ => IsUtf8(a_bytes) ? Utf8 : Ansi.Value,
+		};
+		return a_encoding.GetString(a_bytes.AsSpan(a_encoding.Preamble.Length));
 	}
 
-	// a name inside a file, with no mark in front: UTF-8 when its bytes are that, else the PC's own code page
-	public static string DecodeName(ReadOnlySpan<byte> a_bytes)
-	{
-		try {
-			return StrictUtf8.GetString(a_bytes);
-		} catch (DecoderFallbackException) {
-			return Ansi.Value.GetString(a_bytes);
-		}
-	}
+	public static bool IsUtf8(ReadOnlySpan<byte> a_bytes) => System.Text.Unicode.Utf8.IsValid(a_bytes);
 
-	// the first a_count bytes as text when they are valid UTF-8 (a_text is "" when they are not)
-	public static bool TryStrictUtf8(byte[] a_bytes, int a_count, out string a_text)
-	{
-		try {
-			a_text = StrictUtf8.GetString(a_bytes, 0, a_count);
-			return true;
-		} catch (DecoderFallbackException) {
-			a_text = "";
-			return false;
-		}
-	}
+	// a name inside a file, with no mark in front: UTF-8 when its bytes are that, else a_else (the PC's own code page)
+	public static string DecodeName(ReadOnlySpan<byte> a_bytes, Encoding? a_else = null) => (IsUtf8(a_bytes) ? Utf8 : a_else ?? Ansi.Value).GetString(a_bytes);
 
 	// a text's bytes for a file, with the mark its encoding writes (UTF-16 and UTF-8-with-mark files keep theirs)
 	public static byte[] EncodeText(string a_text, Encoding a_encoding) => [.. a_encoding.GetPreamble(), .. a_encoding.GetBytes(a_text)];
@@ -512,17 +487,7 @@ public static partial class Files
 	// (A cache step counts its cache at every look, every few seconds for as long as it runs: a grass cache is tens of
 	// thousands of files, a shader cache thousands. Counted through Under, each look made an object and a path for every one
 	// of them, only to throw them away)
-	public static int CountFiles(string a_dir)
-	{
-		if (!Directory.Exists(a_dir)) {
-			return 0;
-		}
-		var n = 0;
-		foreach (var _ in Under<byte>(a_dir, (ref FileSystemEntry a_e) => 0)) {
-			++n;
-		}
-		return n;
-	}
+	public static int CountFiles(string a_dir) => Directory.Exists(a_dir) ? Under<byte>(a_dir, (ref FileSystemEntry a_e) => 0).Count() : 0;
 
 	// Where the game keeps its own kinds of files: a mod's meshes and textures are most of a big modlist's hundreds of thousands
 	// of files, and no program is ever in there
@@ -565,33 +530,20 @@ public static partial class Files
 	[GeneratedRegex(@"^\..+\.(\d+)\.\d+\.tmp$")]
 	private static partial Regex HalfWritten();
 
-	public static long SizeOf(string a_dir)
-	{
-		if (!Directory.Exists(a_dir)) {
-			return 0;
-		}
-		long sum = 0;
-		foreach (var length in Under<long>(a_dir, (ref FileSystemEntry a_e) => a_e.Length)) {
-			sum += length;
-		}
-		return sum;
-	}
+	public static long SizeOf(string a_dir) => Directory.Exists(a_dir) ? Under<long>(a_dir, (ref FileSystemEntry a_e) => a_e.Length).Sum() : 0;
 
 	// when a file under a folder was last written (never: DateTime.MinValue). Mod Organizer's own record of a mod is no file of a
 	// tool's: rewritten while a tool runs, it would read as that tool's output
-	public static DateTime NewestWrite(string a_dir)
-	{
-		if (!Directory.Exists(a_dir)) {
-			return DateTime.MinValue;
-		}
-		var newest = DateTime.MinValue;
-		foreach (var written in Under<DateTime>(a_dir, (ref FileSystemEntry a_e) => a_e.FileName.Equals("meta.ini", StringComparison.OrdinalIgnoreCase) ? DateTime.MinValue : a_e.LastWriteTimeUtc.UtcDateTime)) {
-			if (written > newest) {
-				newest = written;
-			}
-		}
-		return newest;
-	}
+	public static DateTime NewestWrite(string a_dir) => !Directory.Exists(a_dir) ? DateTime.MinValue :
+		Under<DateTime>(a_dir, (ref FileSystemEntry a_e) => a_e.FileName.Equals(ModRecord, StringComparison.OrdinalIgnoreCase) ? DateTime.MinValue : a_e.LastWriteTimeUtc.UtcDateTime).DefaultIfEmpty().Max();
+
+	// Mod Organizer's own record of a mod, in the mod's folder
+	public const string ModRecord = "meta.ini";
+
+	public static bool IsModRecord(string a_path) => Path.GetFileName(a_path.AsSpan()).Equals(ModRecord, StringComparison.OrdinalIgnoreCase);
+
+	// what stands in a mod's folder beside that (nothing where there is no such folder)
+	public static IEnumerable<string> InMod(string a_dir) => Directory.Exists(a_dir) ? Directory.EnumerateFileSystemEntries(a_dir).Where(e => !IsModRecord(e)) : [];
 
 	// a file name nothing has yet at that place: "log.txt", then "log (2).txt", "log (3).txt"
 	public static string FreeFile(string a_path)
@@ -749,34 +701,23 @@ public static partial class Files
 	}
 
 	[LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
-	private static partial nint CreateFile(string a_path, uint a_access, uint a_share, nint a_security, uint a_how, uint a_flags, nint a_template);
+	private static partial SafeFileHandle CreateFile(string a_path, uint a_access, uint a_share, nint a_security, uint a_how, uint a_flags, nint a_template);
 
 	[LibraryImport("kernel32.dll", SetLastError = true)]
 	[return: MarshalAs(UnmanagedType.Bool)]
-	private static partial bool GetFileInformationByHandle(nint a_handle, out ByHandleFileInformation a_info);
-
-	[LibraryImport("kernel32.dll")]
-	[return: MarshalAs(UnmanagedType.Bool)]
-	private static partial bool CloseHandle(nint a_handle);
+	private static partial bool GetFileInformationByHandle(SafeFileHandle a_handle, out ByHandleFileInformation a_info);
 
 	[LibraryImport("kernel32.dll", SetLastError = true)]
 	[return: MarshalAs(UnmanagedType.Bool)]
-	private static partial bool GetFileInformationByHandleEx(nint a_handle, int a_class, byte[] a_out, int a_size);
+	private static partial bool GetFileInformationByHandleEx(SafeFileHandle a_handle, int a_class, byte[] a_out, int a_size);
 
 	// The file behind a name, by its disk and its number there (a link is followed): two names with one answer are one file. No right to
 	// read it is asked for, so one another program holds for itself answers too. Null: it is not there, or its disk numbers no files
 	public static (uint Disk, long Number)? Id(string a_file)
 	{
 		const uint ShareAll = 7, OpenExisting = 3, BackupSemantics = 0x02000000;
-		var h = CreateFile(AnyLength(a_file), 0, ShareAll, 0, OpenExisting, BackupSemantics, 0);
-		if (h == -1) {
-			return null;
-		}
-		try {
-			return GetFileInformationByHandle(h, out var info) && ((long)info.IndexHigh << 32 | info.IndexLow) is not 0 and var number ? (info.VolumeSerial, number) : null;
-		} finally {
-			CloseHandle(h);
-		}
+		using var h = CreateFile(AnyLength(a_file), 0, ShareAll, 0, OpenExisting, BackupSemantics, 0);
+		return !h.IsInvalid && GetFileInformationByHandle(h, out var info) && ((long)info.IndexHigh << 32 | info.IndexLow) is not 0 and var number ? (info.VolumeSerial, number) : null;
 	}
 
 	// Which file stands behind each name of a folder: its disk and its number there, both 0 where the file system tells none. Two names
@@ -787,33 +728,29 @@ public static partial class Files
 		const uint ReadData = 1, ShareAll = 7, OpenExisting = 3, BackupSemantics = 0x02000000;
 		const int FileIdBothDirectoryInfo = 10, Number = 96, Name = 104, NameLength = 60;
 		var found = new Dictionary<string, (uint, long)>(StringComparer.OrdinalIgnoreCase);
-		var h = CreateFile(AnyLength(a_dir), ReadData, ShareAll, 0, OpenExisting, BackupSemantics, 0);
-		if (h == -1) {
+		using var h = CreateFile(AnyLength(a_dir), ReadData, ShareAll, 0, OpenExisting, BackupSemantics, 0);
+		if (h.IsInvalid) {
 			return found;
 		}
-		try {
-			var disk = GetFileInformationByHandle(h, out var folder) ? folder.VolumeSerial : 0;
-			var list = new byte[64 * 1024];
-			while (GetFileInformationByHandleEx(h, FileIdBothDirectoryInfo, list, list.Length)) {
-				for (var at = 0; ;) {
-					var e = list.AsSpan(at);
-					found[System.Text.Encoding.Unicode.GetString(e.Slice(Name, BinaryPrimitives.ReadInt32LittleEndian(e[NameLength..])))] = (disk, BinaryPrimitives.ReadInt64LittleEndian(e[Number..]));
-					var next = BinaryPrimitives.ReadInt32LittleEndian(e);
-					if (next == 0) {
-						break;
-					}
-					at += next;
+		var disk = GetFileInformationByHandle(h, out var folder) ? folder.VolumeSerial : 0;
+		var list = new byte[64 * 1024];
+		while (GetFileInformationByHandleEx(h, FileIdBothDirectoryInfo, list, list.Length)) {
+			for (var at = 0; ;) {
+				var e = list.AsSpan(at);
+				found[System.Text.Encoding.Unicode.GetString(e.Slice(Name, BinaryPrimitives.ReadInt32LittleEndian(e[NameLength..])))] = (disk, BinaryPrimitives.ReadInt64LittleEndian(e[Number..]));
+				var next = BinaryPrimitives.ReadInt32LittleEndian(e);
+				if (next == 0) {
+					break;
 				}
+				at += next;
 			}
-		} finally {
-			CloseHandle(h);
 		}
 		return found;
 	}
 
 	[LibraryImport("kernel32.dll", SetLastError = true)]
 	[return: MarshalAs(UnmanagedType.Bool)]
-	private static partial bool DeviceIoControl(nint a_handle, uint a_code, byte[] a_in, int a_inSize, nint a_out, int a_outSize, out int a_returned, nint a_overlapped);
+	private static partial bool DeviceIoControl(SafeFileHandle a_handle, uint a_code, byte[] a_in, int a_inSize, nint a_out, int a_outSize, out int a_returned, nint a_overlapped);
 
 	// A junction a_link that leads to the folder a_to, by Windows' own call: a command line would read a "%NAME%" in either path as a
 	// variable. False, with nothing left behind, when Windows makes none or none that can be gone through (a folder on a network drive)
@@ -834,14 +771,9 @@ public static partial class Files
 		var made = !Directory.Exists(a_link);
 		Directory.CreateDirectory(a_link);
 		const uint GenericWrite = 0x40000000, ShareAll = 7, OpenExisting = 3, BackupSemantics = 0x02000000, OpenReparsePoint = 0x00200000, SetReparsePoint = 0x000900A4;
-		var h = CreateFile(Path.GetFullPath(a_link), GenericWrite, ShareAll, 0, OpenExisting, BackupSemantics | OpenReparsePoint, 0);
-		var joined = false;
-		if (h != -1) {
-			try {
-				joined = DeviceIoControl(h, SetReparsePoint, data, data.Length, 0, 0, out _, 0);
-			} finally {
-				CloseHandle(h);
-			}
+		bool joined;
+		using (var h = CreateFile(Path.GetFullPath(a_link), GenericWrite, ShareAll, 0, OpenExisting, BackupSemantics | OpenReparsePoint, 0)) {
+			joined = !h.IsInvalid && DeviceIoControl(h, SetReparsePoint, data, data.Length, 0, 0, out _, 0);
 		}
 		if (joined) {
 			try {
@@ -859,32 +791,31 @@ public static partial class Files
 	}
 
 	[DllImport("kernel32.dll", EntryPoint = "GetFinalPathNameByHandleW", CharSet = CharSet.Unicode, SetLastError = true)]
-	static extern uint GetFinalPathNameByHandle(nint a_handle, [Out] char[] a_path, uint a_length, uint a_flags);
+	static extern uint GetFinalPathNameByHandle(SafeFileHandle a_handle, [Out] char[] a_path, uint a_length, uint a_flags);
+
+	// a folder opened to ask Windows about it (invalid: it is not there, or may not be asked)
+	static SafeFileHandle OpenFolder(string a_dir)
+	{
+		const uint ReadAttributes = 0x80, ShareAll = 7, OpenExisting = 3, BackupSemantics = 0x02000000;
+		return CreateFile(Path.GetFullPath(a_dir), ReadAttributes, ShareAll, 0, OpenExisting, BackupSemantics, 0);
+	}
 
 	// Where a folder that is there really is, as Windows itself names it: a junction, a link, a SUBST drive letter or a mapped
 	// network drive followed to the folder behind it (a network folder as \\server\share\...). Null when Windows will not say
 	public static string? FinalPath(string a_dir)
 	{
-		const uint ReadAttributes = 0x80, ShareAll = 7, OpenExisting = 3, BackupSemantics = 0x02000000;
-		var h = CreateFile(Path.GetFullPath(a_dir), ReadAttributes, ShareAll, 0, OpenExisting, BackupSemantics, 0);
-		if (h == -1) {
+		using var h = OpenFolder(a_dir);
+		if (h.IsInvalid) {
 			return null;
 		}
-		try {
-			var name = new char[1024];
-			var n = GetFinalPathNameByHandle(h, name, (uint)name.Length, 0);
-			// (too small: Windows says how much it needs, and it is asked once more with that)
-			if (n >= name.Length) {
-				name = new char[n + 1];
-				n = GetFinalPathNameByHandle(h, name, (uint)name.Length, 0);
-			}
-			if (n == 0 || n >= name.Length) {
-				return null;
-			}
-			return PlainFinalName(new string(name, 0, (int)n));
-		} finally {
-			CloseHandle(h);
+		var name = new char[1024];
+		var n = GetFinalPathNameByHandle(h, name, (uint)name.Length, 0);
+		// (too small: Windows says how much it needs, and it is asked once more with that)
+		if (n >= name.Length) {
+			name = new char[n + 1];
+			n = GetFinalPathNameByHandle(h, name, (uint)name.Length, 0);
 		}
+		return n == 0 || n >= name.Length ? null : PlainFinalName(new string(name, 0, (int)n));
 	}
 
 	// Windows' final name of a folder as a plain path: "\\?\C:\x" is C:\x, a share's "\\?\UNC\server\share\x" is
@@ -895,16 +826,8 @@ public static partial class Files
 	// the volume a folder is really on (a junction is followed to where it leads); null when Windows will not say
 	static uint? VolumeOf(string a_dir)
 	{
-		const uint ReadAttributes = 0x80, ShareAll = 7, OpenExisting = 3, BackupSemantics = 0x02000000;
-		var h = CreateFile(Path.GetFullPath(a_dir), ReadAttributes, ShareAll, 0, OpenExisting, BackupSemantics, 0);
-		if (h == -1) {
-			return null;
-		}
-		try {
-			return GetFileInformationByHandle(h, out var info) ? info.VolumeSerial : null;
-		} finally {
-			CloseHandle(h);
-		}
+		using var h = OpenFolder(a_dir);
+		return !h.IsInvalid && GetFileInformationByHandle(h, out var info) ? info.VolumeSerial : null;
 	}
 
 	// null = not known
@@ -1021,7 +944,7 @@ public sealed class GrowingText
 
 	public string Read(string a_path)
 	{
-		using var fs = new FileStream(a_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+		using var fs = Files.Open(a_path);
 		// its length read once: the file may shrink while it is looked at, and a second reading must never undercut the first
 		var length = fs.Length;
 		var head = new byte[(int)Math.Min(HeadSize, length)];
@@ -1037,9 +960,8 @@ public sealed class GrowingText
 			var end = LineEnd(added, read);
 			// New lines that are no UTF-8, in a file whose lines so far (plain letters only) had passed for it: the file is in
 			// the PC's own code page, and is read from its start again as that
-			string? lines = null;
-			if (_how.CodePage != Utf8 || Files.TryStrictUtf8(added, end, out lines)) {
-				(Added, Unfinished, Restarted) = (lines ?? _how.GetString(added, 0, end), end == read ? "" : _how.GetString(added, end, read - end), false);
+			if (_how.CodePage != Utf8 || Files.IsUtf8(added.AsSpan(0, end))) {
+				(Added, Unfinished, Restarted) = (_how.GetString(added, 0, end), end == read ? "" : _how.GetString(added, end, read - end), false);
 				_pos += end;
 				// (a file that was shorter than the head kept of it has grown past it: the head is filled up, so a replaced file is told)
 				if (_head.Length < HeadSize) {

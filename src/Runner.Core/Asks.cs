@@ -29,7 +29,6 @@ public static class Asks
 	public static readonly IReadOnlyList<string> Forms = [LoadNamed, LoadNewestOf, LoadNewest, MissingFiles, Settle, DynDolodOff, NotePlace, GoToCell, SaveThere, GoBack, DynDolodOn, Save, QuitAndDone,
 		ShadersKept, CarryOn, CarriesOn, CloseTheirs, CloseGame, CloseProgram, Repack];
 
-	public static string Of(string a_form, params object[] a_values) => string.Format(InvariantCulture, a_form, a_values);
 
 	public static string Lines(params string?[] a_lines) => string.Join("\n", a_lines.Where(l => !string.IsNullOrEmpty(l)));
 

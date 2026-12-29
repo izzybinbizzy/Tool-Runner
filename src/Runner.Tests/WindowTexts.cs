@@ -214,7 +214,7 @@ public static partial class Program
 			} else {
 				code = System.Text.RegularExpressions.Regex.Replace(code, a_name.EndsWith(".xaml", StringComparison.Ordinal) ? "(?s)<!--.*?-->" : @"(?m)^\s*(?:#|//).*$", "");
 			}
-			code = System.Text.RegularExpressions.Regex.Replace(code, "\\bSave\\(\"[^\"]*\"", "");
+			code = System.Text.RegularExpressions.Regex.Replace(code, "\\bSave(?:Box)?\\(\"[^\"]*\"", "");
 			// (a verbatim text, a text, a character, a text of Python or JavaScript)
 			return [.. System.Text.RegularExpressions.Regex.Matches(code, "@\"(?:[^\"]|\"\")*\"|\"(?:[^\"\\\\\\n]|\\\\.)*\"|'(?:[^'\\\\\\n]|\\\\.)*'").Select(m => m.Value)
 				.Where(t => System.Text.RegularExpressions.Regex.IsMatch(t, @"\b(?:you|your|yours|yourself|we|our)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).Select(t => $"{a_name}: {t}")];
@@ -705,11 +705,11 @@ public static partial class Program
 	static void T_WhatARunAsksAndHowItEndedAreInTheWindowsLanguage()
 	{
 		foreach (var form in Asks.Forms) {
-			var line = Asks.Of(form, "SkyrimSE.exe (1), \"A\"");
-			Check(Asks.FormOf(line) is { } f && f.Form == form && Asks.Of(f.Form, [.. f.Values]) == line, "found again by its words: " + line);
+			var line = Reasons.Of(form, "SkyrimSE.exe (1), \"A\"");
+			Check(Asks.FormOf(line) is { } f && f.Form == form && Reasons.Of(f.Form, [.. f.Values]) == line, "found again by its words: " + line);
 		}
 		Check(Asks.FormOf("the game CRASHED while it compiled the shaders.") == null, "the run's own words are no such line");
-		var asked = Asks.Lines(Asks.Of(Asks.LoadNewestOf, "Lydia"), null, "the game CRASHED.", Asks.QuitAndDone);
+		var asked = Asks.Lines(Reasons.Of(Asks.LoadNewestOf, "Lydia"), null, "the game CRASHED.", Asks.QuitAndDone);
 		Equal(asked, ToolRunner.App.WindowWords.Asked(asked), "with no language in use it reads as written");
 		var j = new Journal {
 			State = RunState.Failed, Started = DateTime.Now.AddMinutes(-65), Ended = DateTime.Now, SetupName = "One", BackupDir = @"D:\Backups\one",
@@ -1289,7 +1289,7 @@ public static partial class Program
 				// a time in Japanese: a line with room for the first letter of "hours" alone ends before the time
 				room = Widest("問題のため1 時", 10000) + 1;
 				loose = Widest("問題のため1 時間 27 分", room);
-				joined = Widest(ToolRunner.App.MainViewModel.KeptWhole("問題のため1 時間 27 分"), room);
+				joined = Widest(ToolRunner.App.MainViewModel.Kept("問題のため1 時間 27 分"), room);
 				Check(loose > joined + 1, $"a time stays whole: {loose:0.0} wide without, {joined:0.0} with");
 				// a step's name with a "+" at its end, in a row just too narrow for that
 				var pandora = new ToolRunner.App.StepRow { Key = "pandora", Name = StepCatalog.Name("pandora"), About = "" };

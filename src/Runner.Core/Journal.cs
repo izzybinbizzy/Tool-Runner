@@ -261,14 +261,7 @@ public sealed class Journal
 
 	public static long Writes => Interlocked.Read(ref s_writes);
 
-	public void Save()
-	{
-		lock (_gate) {
-			Files.WriteAtomic(File, JsonSerializer.SerializeToUtf8Bytes(this, Options));
-			Interlocked.Increment(ref s_writes);
-			_programsUnwritten = false;
-		}
-	}
+	public void Save() => SaveWith(static () => { });
 
 	// Several fields changed as ONE, then written: a save on another thread (the run's box watch saves the record too) waits
 	// for the whole change, so the record on disk never holds half of it - a crash right after such a save put back half a group
@@ -395,9 +388,7 @@ public sealed class Journal
 			// PID out)
 			using var p = System.Diagnostics.Process.GetProcessById(a_pid);
 			return IsRunnerName(ProductOf(p));
-		} catch (ArgumentException) {
-			return false;
-		} catch (InvalidOperationException) {
+		} catch (Exception e) when (e is ArgumentException or InvalidOperationException) {
 			return false;
 		}
 	}
@@ -442,23 +433,24 @@ public sealed class Journal
 	public bool IsAfter(Journal a_other) =>
 		StampOf(Id) is { } mine && StampOf(a_other.Id) is { } theirs && mine != theirs ? mine > theirs : Started.ToUniversalTime() > a_other.Started.ToUniversalTime();
 
-	public static IEnumerable<Journal> All(string a_runsDir)
+	// (a record that does not read is passed over here - an empty one, "null", too; NewestUnreadable keeps a start from going over the
+	// newest such record)
+	public static IEnumerable<Journal> All(string a_runsDir) => Each(a_runsDir, Load).Select(r => r.Record).OfType<Journal>();
+
+	// each run folder with a record, newest first: the record, or why it does not read
+	static IEnumerable<(string Folder, Journal? Record, Exception? Why)> Each(string a_runsDir, Func<string, Journal> a_load)
 	{
-		if (!Directory.Exists(a_runsDir)) {
-			yield break;
-		}
-		foreach (var d in Directory.GetDirectories(a_runsDir).OrderDescending(StringComparer.Ordinal)) {
-			Journal? j = null;
+		foreach (var d in Directory.Exists(a_runsDir) ? Directory.GetDirectories(a_runsDir).OrderDescending(StringComparer.Ordinal) : Enumerable.Empty<string>()) {
+			(string, Journal?, Exception?)? one = null;
 			try {
-				if (System.IO.File.Exists(Path.Combine(d, "journal.json"))) {
-					j = Load(d);
+				if (HasRecord(d)) {
+					one = (d, a_load(d), null);
 				}
 			} catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or InvalidDataException) {
-				// (a record that does not read is passed over here - an empty one, "null", too; NewestUnreadable keeps a start from
-				// going over the newest such record)
+				one = (d, null, e);
 			}
-			if (j != null) {
-				yield return j;
+			if (one is { } found) {
+				yield return found;
 			}
 		}
 	}
@@ -468,23 +460,8 @@ public sealed class Journal
 	// The newest run's record when it cannot be read, with why (null: there is none, or it reads). An interrupted run is always
 	// the newest one - nothing starts after it - so a newest record that does not read may be exactly the run whose outputs are
 	// still off: a new run must not start over it as if there were none. (Older records that do not read are passed over.)
-	public static (string Folder, Exception Why)? NewestUnreadable(string a_runsDir)
-	{
-		if (!Directory.Exists(a_runsDir)) {
-			return null;
-		}
-		foreach (var d in Directory.GetDirectories(a_runsDir).OrderDescending(StringComparer.Ordinal)) {
-			try {
-				if (HasRecord(d)) {
-					LoadPatiently(d);
-					return null;
-				}
-			} catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or InvalidDataException) {
-				return (d, e);
-			}
-		}
-		return null;
-	}
+	public static (string Folder, Exception Why)? NewestUnreadable(string a_runsDir) =>
+		Each(a_runsDir, LoadPatiently).FirstOrDefault() is { Why: { } why } newest ? (newest.Folder, why) : null;
 
 	// Every run record, each read once, and the first that cannot be read with why (null: every one reads). What deletes on the
 	// strength of the records - removing the program's data, pruning old backups - judges by this one read alone: a record
@@ -494,17 +471,11 @@ public sealed class Journal
 	public static (List<Journal> Runs, (string Folder, Exception Why)? Bad) AllOrUnreadable(string a_runsDir)
 	{
 		var runs = new List<Journal>();
-		if (!Directory.Exists(a_runsDir)) {
-			return (runs, null);
-		}
-		foreach (var d in Directory.GetDirectories(a_runsDir).OrderDescending(StringComparer.Ordinal)) {
-			try {
-				if (HasRecord(d)) {
-					runs.Add(LoadPatiently(d));
-				}
-			} catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or InvalidDataException) {
-				return (runs, (d, e));
+		foreach (var (folder, record, why) in Each(a_runsDir, LoadPatiently)) {
+			if (record == null) {
+				return (runs, (folder, why!));
 			}
+			runs.Add(record);
 		}
 		return (runs, null);
 	}

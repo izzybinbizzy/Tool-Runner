@@ -55,8 +55,8 @@ public static partial class Program
 		Equal(9, c.Full, "full plugins");
 		// light: the .esl, the flagged .esp, the flagged .esm, the Creation Club .esl that Skyrim.ccc names
 		Equal(4, c.Light, "light plugins");
-		Check(!Plugins.IsLight(Path.Combine(f.Mods, "Lights", "Big.esp")), "an unflagged .esp is full");
-		Check(Plugins.IsLight(Path.Combine(f.Mods, "Lights", "LightMaster.esm")), "an ESL-flagged .esm is light");
+		Check(Plugins.LightOrNot(Path.Combine(f.Mods, "Lights", "Big.esp")) == false, "an unflagged .esp is full");
+		Check(Plugins.LightOrNot(Path.Combine(f.Mods, "Lights", "LightMaster.esm")) == true, "an ESL-flagged .esm is light");
 		Equal(0, SystemChecks.PluginLimit(c).Count(), "far from both limits");
 		Check(SystemChecks.PluginLimit(new(255, 0)).Single().Blocking, "255 full plugins stop the run");
 		Check(!SystemChecks.PluginLimit(new(254, 0)).Single().Blocking, "254 full plugins only warn (the outputs add more)");
@@ -368,7 +368,7 @@ public static partial class Program
 			var h = max == r ? (g - b) / (max - min) % 6 : max == g ? (b - r) / (max - min) + 2 : (r - g) / (max - min) + 4;
 			return (h * 60 + 360) % 360;
 		}
-		var names = ToolRunner.App.Theme.ShippedNames.Prepend(ToolRunner.App.Theme.Default).ToList();
+		var names = ToolRunner.App.Theme.Shipped.Prepend(ToolRunner.App.Theme.Default).ToList();
 		Check(names.Count >= 10 && names.Distinct().Count() == names.Count, "a real collection of themes, each named once");
 		var light = 0;
 		foreach (var name in names) {
@@ -498,12 +498,14 @@ public static partial class Program
 				Check(System.Windows.Application.Current == null, "no WPF Application made before this test (only one per process)");
 				var app = new ToolRunner.App.App();
 				app.InitializeComponent();
-				// the gold accent brushes over the Fluent theme's (Windows' accent, blue on most PCs): both sets load, and the one for
-				// the mode in use is last, so it wins
+				// the gold accent brushes over the Fluent theme's (Windows' accent, blue on most PCs): they load,
+				// and stand last, so they win
 				Check(app.Resources.MergedDictionaries.Any(d => d.Contains("TextControlElevationBorderFocusedBrush")), "the accent brushes load with App.xaml");
 				ToolRunner.App.Theme.Apply(ToolRunner.App.Theme.Default, false);
-				Equal("AccentLight.xaml", ToolRunner.App.Theme.AccentInUse, "the light set after the built-in look");
-				var ours = app.Resources.MergedDictionaries.Last(d => d.Source?.OriginalString.EndsWith("/AccentLight.xaml", StringComparison.Ordinal) == true);
+				string Accent() => app.Resources["AccentFillColorDefaultBrush"].ToString()!;
+				string Shade() => app.Resources[ToolRunner.App.Theme.Mode == "Light" ? "SystemAccentColorDark1" : "SystemAccentColorLight2"].ToString()!;
+				Equal(Shade(), Accent(), "a dark shade of the program's accent on the light look");
+				var ours = app.Resources.MergedDictionaries.Last(d => d.Source?.OriginalString.EndsWith("/Accent.xaml", StringComparison.Ordinal) == true);
 				Check(ReferenceEquals(app.Resources["TextControlElevationBorderFocusedBrush"], ours["TextControlElevationBorderFocusedBrush"]),
 					"the text box's focus line is the program's own brush, not the Fluent theme's");
 				// the theme draws its arrows, ticks and crosses with an icon font of Windows': each of them is in the program's own for Linux
@@ -525,13 +527,13 @@ public static partial class Program
 				}
 				// every shipped theme applies whole (no value left as the default's by a misread), takes its own mode and accent set, and
 				// the default comes back as it was
-				foreach (var name in ToolRunner.App.Theme.ShippedNames) {
+				foreach (var name in ToolRunner.App.Theme.Shipped) {
 					var problems = ToolRunner.App.Theme.Apply(name, false);
 					Check(problems.Count == 0, $"the theme {name} applies with nothing left out: {string.Join("; ", problems)}");
 					Equal(name, ToolRunner.App.Theme.Current, "the theme in use");
 					var file = System.Text.Json.Nodes.JsonNode.Parse(ToolRunner.App.Theme.ShippedText(name))!;
 					Equal(file["windowsMode"]!["value"]!.ToString(), ToolRunner.App.Theme.Mode, $"{name}'s mode");
-					Equal(ToolRunner.App.Theme.Mode == "Light" ? "AccentLight.xaml" : "Accent.xaml", ToolRunner.App.Theme.AccentInUse, $"{name}'s accent set");
+					Equal(Shade(), Accent(), $"{name}'s accent, in the shade for its background");
 					Equal(((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(file["colors"]!["Bg"]!["value"]!.ToString())).ToString(),
 						((System.Windows.Media.Color)app.Resources["BgColor"]).ToString(), $"{name}'s background reached the window");
 				}
@@ -595,6 +597,9 @@ public static partial class Program
 		Check(read.Contains("Logo") && read.Any(n => n.EndsWith(".png", StringComparison.OrdinalIgnoreCase)), "the header logo and its file are among them: " + string.Join(", ", read));
 	}
 
+	[System.Runtime.InteropServices.DllImport("user32.dll")]
+	static extern bool GetWindowRect(nint a_hwnd, out Native.RECT a_rect);
+
 	// a start with no window of its own that hits an error ends with exit 1 and its error in crash.txt - no window and no box of
 	// it ever shows (a crash box of a start with no window would sit on the screen and be waited on forever). The real program,
 	// built beside the tests, is started on a hidden desktop so even a broken build never reaches the player's screen; its
@@ -631,7 +636,7 @@ public static partial class Program
 			while (!p.HasExited && sw.Elapsed < TimeSpan.FromMinutes(2)) {
 				foreach (var h in desk.Windows()) {
 					if (!shown.ContainsKey(h) && Native.IsWindowVisible(h) && Native.GetWindowThreadProcessId(h, out var pid) != 0 && pid == p.Id &&
-					    Native.GetWindowRect(h, out var r) && r.Right > r.Left && r.Bottom > r.Top) {
+					    GetWindowRect(h, out var r) && r.Right > r.Left && r.Bottom > r.Top) {
 						var inside = string.Join(" / ", Native.ChildWindows(h).Select(Native.WindowText).Where(t => t.Length > 0));
 						shown[h] = $"{Native.ClassName(h)} '{Native.WindowText(h)}' {r.Right - r.Left}x{r.Bottom - r.Top} [{inside}]";
 					}
@@ -639,7 +644,7 @@ public static partial class Program
 				Thread.Sleep(20);
 			}
 			if (!p.HasExited) {
-				Procs.KillTree(p.Id);
+				Procs.End(p);
 			}
 			Check(desk.Leak == null, "it showed on the player's screen: " + desk.Leak);
 			Check(shown.Count == 0, "it showed " + string.Join("; ", shown.Values));

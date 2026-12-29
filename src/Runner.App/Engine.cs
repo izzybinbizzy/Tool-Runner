@@ -138,14 +138,8 @@ public static class Engine
 	// a start the engine refused writes its reason here (no run record exists for it)
 	public static string RefusalFile => Path.Combine(AppPaths.Runs, "last refusal.txt");
 
-	public static string? LastRefusal(DateTime a_since)
-	{
-		try {
-			return File.Exists(RefusalFile) && File.GetLastWriteTimeUtc(RefusalFile) >= a_since.ToUniversalTime().AddSeconds(-5) ? Files.ReadSharedText(RefusalFile).Trim() : null;
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return null;
-		}
-	}
+	public static string? LastRefusal(DateTime a_since) =>
+		Files.Or(null, () => File.Exists(RefusalFile) && File.GetLastWriteTimeUtc(RefusalFile) >= a_since.ToUniversalTime().AddSeconds(-5) ? Files.ReadSharedText(RefusalFile).Trim() : null);
 
 	// One start's own answer, by the number of the process that was started (an AI assistant's start, Mcp): what a run or retry
 	// that was refused before it made a record printed, with its exit code. The shared refusal file is written only by some
@@ -270,6 +264,13 @@ public static partial class ConsoleAttach
 			Console.SetError(new ReaderGone(Console.IsErrorRedirected ? new StreamWriter(Console.OpenStandardError(), utf8) { AutoFlush = true } : Console.Error));
 		}
 #pragma warning restore CA2000
+	}
+
+	// what a window's own start has to say (the pictures; an error with no window of the player's): it never joined that console before
+	public static void Say(string a_text)
+	{
+		ToParent();
+		Console.Error.WriteLine(a_text);
 	}
 
 	// What is printed goes to whoever reads it, and a write fails once that reader is gone (a pipe closed early:

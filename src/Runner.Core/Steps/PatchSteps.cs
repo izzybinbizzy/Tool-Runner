@@ -149,15 +149,6 @@ public abstract class LauncherStep : IStep
 		return names;
 	}
 
-	static bool Exited(System.Diagnostics.Process a_p)
-	{
-		try {
-			return a_p.HasExited;
-		} catch (InvalidOperationException) {
-			return true;
-		}
-	}
-
 	static string Short(string a_t) => a_t.Length > 400 ? "..." + a_t[^400..] : a_t;
 
 	// what its window says, for a failure: its text boxes (Landscape Fixer's run log) last, the labels before them
@@ -184,7 +175,7 @@ public abstract class LauncherStep : IStep
 		var entry = a_ctx.Mo2.Executable(a_s.Req("executable"));
 		var alone = WorksAlone(entry?.Binary);
 		// (the output mod stays off meanwhile: the tool looks for every mesh in the mods that are on, and would find those it has just made)
-		using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], a_s.List("disable_during"), name, a_ctx.Cancel)) {
+		using (StepKit.ModsFor(a_ctx, a_s, name)) {
 			try {
 				if (alone != null) {
 					RunAlone(a_ctx, a_s, image, $"{a_s.Str("args") ?? entry?.Arguments} {alone}".Trim(), words, outDir, t0);
@@ -249,7 +240,7 @@ public abstract class LauncherStep : IStep
 			a_ctx.Cancel.ThrowIfCancellationRequested();
 			Uia.Up(w);
 			go = Uia.Button(w, a_names) is { } b && Uia.Usable(b) ? b : null;
-			if (go == null && (Exited(proc) || wait.Over())) {
+			if (go == null && (Procs.Ended(proc) || wait.Over())) {
 				throw new StepFailedException($"{name} shows no usable {StartNames[0]} button. Its window shows: {WindowSays(w)}." + OursToFix(name));
 			}
 		}
@@ -264,7 +255,7 @@ public abstract class LauncherStep : IStep
 			if (Files.NewestWrite(a_outDir) > a_since) {
 				break;
 			}
-			if (Exited(proc)) {
+			if (Procs.Ended(proc)) {
 				throw new StepFailedException($"{name} closed when {Uia.Name(go)} was pressed");
 			}
 			if (wait.Over()) {
@@ -276,18 +267,18 @@ public abstract class LauncherStep : IStep
 		// it is named and left for the player (an unknown box is never read as something known)
 		Waits.Tool(a_ctx, Key, proc, a_s.Deadline(60), () => {
 			UnknownBox(name, a_image);
-			return Exited(proc) || Uia.Enabled(go) ? Waits.Poll.Done : Waits.Poll.Wait;
+			return Procs.Ended(proc) || Uia.Enabled(go) ? Waits.Poll.Done : Waits.Poll.Wait;
 		});
 		// a run that ended without writing anything stopped on an error, which its own log box holds
 		if (Files.NewestWrite(a_outDir) <= a_since) {
 			throw new StepFailedException($"{name} ended without writing anything into {Path.GetFileName(a_outDir)}. " +
-				(Exited(proc) ? "It closed." : "Its window shows: " + WindowSays(w)));
+				(Procs.Ended(proc) ? "It closed." : "Its window shows: " + WindowSays(w)));
 		}
 		// its plugin is the last thing it writes: meshes without a fresh plugin are a run that stopped part way (they never
 		// replace the last good output)
 		if (OutputPlugin is { } plugin && !(File.Exists(Path.Combine(a_outDir, plugin)) && File.GetLastWriteTimeUtc(Path.Combine(a_outDir, plugin)) > a_since)) {
 			throw new StepFailedException($"{name} stopped before it wrote {plugin} - its run did not finish. " +
-				(Exited(proc) ? "It closed." : "Its window shows: " + WindowSays(w)));
+				(Procs.Ended(proc) ? "It closed." : "Its window shows: " + WindowSays(w)));
 		}
 	}
 
@@ -312,14 +303,8 @@ public sealed class LandscapeFixerStep : LauncherStep
 
 	// 2.0.4 and newer (its changelog and source). Their window will not do: 2.0.6 asks a question first where PBR textures lie
 	// loose, 2.0.7 stands a window of its own over a finished run
-	protected override string? WorksAlone(string? a_exe)
-	{
-		try {
-			return a_exe is { Length: > 0 } && KnowsAutostart(System.Diagnostics.FileVersionInfo.GetVersionInfo(a_exe).FileVersion) ? "--autostart" : null;
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return null;
-		}
-	}
+	protected override string? WorksAlone(string? a_exe) =>
+		Files.Or(null, () => a_exe is { Length: > 0 } && KnowsAutostart(System.Diagnostics.FileVersionInfo.GetVersionInfo(a_exe).FileVersion) ? "--autostart" : null);
 
 	public static bool KnowsAutostart(string? a_version) => Version.TryParse(a_version, out var v) && v >= new Version(2, 0, 4);
 
@@ -538,7 +523,7 @@ public sealed class PgPatcherStep : IStep
 				Files.WriteAtomic(live, conf.ToJsonString(JsonWrite.Indented));
 				a_ctx.Log.Detail($"PGPatcher settings: {a_s.Str("settings") ?? "the ones saved in PGPatcher"} (output {mod})");
 			}
-			using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], [mod, .. a_s.List("disable_during")], "PGPatcher", a_ctx.Cancel)) {
+			using (StepKit.ModsFor(a_ctx, a_s, "PGPatcher", mod)) {
 				try {
 					// PGPatcher.esp is written last, and only when the patches need new texture sets: a run that changed meshes alone,
 					// or records that go into PG_1.esp, has none (its source: PGMutagen's Finalize). So what says that it is over is
@@ -707,7 +692,7 @@ public sealed class SynthesisStep : IStep
 		var asSet = Build(a_ctx, a_s, image, exePath);
 		var before = Runner.OverwriteFiles(a_ctx);
 		var tRun = DateTime.UtcNow;
-		using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], a_s.List("disable_during"), "Synthesis", a_ctx.Cancel)) {
+		using (StepKit.ModsFor(a_ctx, a_s, "Synthesis")) {
 			try {
 				// (its logs folder is made where it is started in: Mod Organizer's entry may name another folder than the program's)
 				var logs = new[] { Path.GetDirectoryName(exePath), a_ctx.Mo2.Executable(a_s.Req("executable"))?.WorkingDirectory }.Where(d => !string.IsNullOrWhiteSpace(d)).Select(d => Path.Combine(d!, "logs")).ToList();
@@ -724,8 +709,8 @@ public sealed class SynthesisStep : IStep
 						found = true;
 						return first;
 					}
-					return Uia.WaitWindow(StepKit.PidsOf(image), IsWindow, TimeSpan.FromMinutes(Math.Max(5, a_ctx.Setup.IdleMinutes)), a_ctx.Cancel, () => Exited(proc)) ??
-						throw new StepFailedException(Exited(proc) ? "Synthesis's window closed before its patchers ran" : "Synthesis's window stopped answering");
+					return Uia.WaitWindow(StepKit.PidsOf(image), IsWindow, TimeSpan.FromMinutes(Math.Max(5, a_ctx.Setup.IdleMinutes)), a_ctx.Cancel, () => Procs.Ended(proc)) ??
+						throw new StepFailedException(Procs.Ended(proc) ? "Synthesis's window closed before its patchers ran" : "Synthesis's window stopped answering");
 				}
 				Press(a_ctx, Win, proc);
 				a_ctx.Activity(Key, Doings.SynthesisRuns);
@@ -738,7 +723,7 @@ public sealed class SynthesisStep : IStep
 					// (the log before the plugins: what stands on the disk is then never older than what the log says was written)
 					runLog ??= RunLog(logs, tRun);
 					var log = runLog != null ? Read(runLog, grown, said) : null;
-					if (Exited(proc)) {
+					if (Procs.Ended(proc)) {
 						exitedAt ??= DateTime.UtcNow;
 					}
 					var (done, why) = Judge(log, [.. a_ctx.Mo2.ToolWrites("").SelectMany(d => Written(d, t0)), .. Written(modDir, t0)], DateTime.UtcNow, DateTime.UtcNow - exitedAt);
@@ -801,11 +786,7 @@ public sealed class SynthesisStep : IStep
 	static List<string> GroupPlugins(string a_exe)
 	{
 		var file = Path.Combine(Path.GetDirectoryName(a_exe)!, "PipelineSettings.json");
-		try {
-			return File.Exists(file) ? GroupPluginsOf(Files.ReadSharedText(file)) : [];
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return [];
-		}
+		return Files.Or([], () => File.Exists(file) ? GroupPluginsOf(Files.ReadSharedText(file)) : []);
 	}
 
 	public static List<string> GroupPluginsOf(string a_settings)
@@ -925,7 +906,6 @@ public sealed class SynthesisStep : IStep
 			return with;
 		}
 
-		public string? FailureWith(string a_unfinished) => With(a_unfinished).Failure;
 	}
 
 	// what the run's log says so far, read by what it gained since the last look
@@ -966,7 +946,7 @@ public sealed class SynthesisStep : IStep
 		// a window that went away reads as "no buttons, new text" - so a closed Synthesis is caught first, never taken for a start
 		void StillOpen(string a_when)
 		{
-			if (Exited(a_proc)) {
+			if (Procs.Ended(a_proc)) {
 				throw new StepFailedException($"Synthesis's window closed {a_when}");
 			}
 		}
@@ -1133,15 +1113,6 @@ public sealed class SynthesisStep : IStep
 
 	static bool IsWindow(string a_title) => a_title.Contains("Synthesis", StringComparison.Ordinal);
 
-	static bool Exited(System.Diagnostics.Process a_p)
-	{
-		try {
-			return a_p.HasExited;
-		} catch (InvalidOperationException) {
-			return true;
-		}
-	}
-
 	// Synthesis shows a blocking error for a few seconds while it loads its settings ("no enabled groups to run",
 	// then "No global error" 5 s later), so only one that stays 30 s is real
 	public static bool StillBlocked(ref DateTime? a_since, bool a_blockedNow, DateTime a_now)
@@ -1306,9 +1277,8 @@ public sealed class PandoraStep : IStep
 		}
 		var dir = Path.GetDirectoryName(Path.GetFullPath(a_program))!;
 		string Shown(string a_inData) => Path.GetFullPath(Path.Combine(a_mo2.OverwriteDir, a_inData, name));
-		if (Files.IsUnder(dir, a_mo2.ModsDir)) {
-			// (the first part is the mod's own folder: what is inside it stands in Data)
-			return Shown(Path.Combine([.. Path.GetRelativePath(a_mo2.ModsDir, dir).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Skip(1).Prepend(".")]));
+		if (a_mo2.PlaceOf(dir) is var (_, inside)) {
+			return Shown(inside);
 		}
 		foreach (var data in new[] { a_mo2.OverwriteDir, Path.Combine(a_mo2.GameDir, "Data") }) {
 			if (Files.IsUnder(dir, data)) {
@@ -1351,7 +1321,7 @@ public sealed class PandoraStep : IStep
 		try {
 			Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
 			Files.WriteAtomic(settings, conf.ToJsonString(JsonWrite.Indented));
-			using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], a_s.List("disable_during"), "Pandora", a_ctx.Cancel)) {
+			using (StepKit.ModsFor(a_ctx, a_s, "Pandora")) {
 				try {
 					using var proc = a_ctx.Control.RunToItsEnd(a_s.Req("executable"), image, a_s.Str("args") ?? "--auto_run --auto_close", a_ctx.Cancel);
 					a_ctx.Activity(Key, Reasons.Of(Doings.Behaviours, "Pandora"));
@@ -1609,7 +1579,7 @@ public sealed class NemesisStep : IStep
 	// a file's content as a fingerprint
 	static string Content(string a_file)
 	{
-		using var s = new FileStream(a_file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+		using var s = Files.Open(a_file);
 		return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(s));
 	}
 
@@ -1756,7 +1726,7 @@ public sealed class NemesisStep : IStep
 		var looseBefore = new Dictionary<string, (DateTime, long)>(StringComparer.OrdinalIgnoreCase);
 		var bytesBefore = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 		try {
-			using (new Toggle(a_ctx, [.. a_s.List("enable_during"), .. StepKit.ToolMods(a_ctx, a_s)], a_s.List("disable_during"), "Nemesis", a_ctx.Cancel)) {
+			using (StepKit.ModsFor(a_ctx, a_s, "Nemesis")) {
 				// its files loose in the mods it sees - its own mod too, switched on for the run: kept first, so what it writes over
 				// them is taken out of those mods again. Only its old output is not read (moved away above)
 				loose = LooseInMods(a_ctx.Mo2, a_ctx.Profile, [mod]);

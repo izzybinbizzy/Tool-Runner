@@ -713,7 +713,7 @@ public static partial class Program
 		} finally {
 			// whatever became of the checks: nothing this test started is left running
 			ctx.Control.Started.Sweep();
-			ctx.Control.Started.Owned().ForEach(Procs.KillTree);
+			ctx.Control.Started.Owned().ForEach(EndTree);
 		}
 		ctx.Control.Started.Sweep();
 		Check(!ctx.Control.Started.Owned().Contains(mine.FirstOrDefault()), "once it has ended it is no longer on record");

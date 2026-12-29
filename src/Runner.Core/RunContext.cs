@@ -527,21 +527,14 @@ public static class Waits
 			}
 			if (sw.Elapsed - lastSample >= TimeSpan.FromSeconds(5)) {
 				lastSample = sw.Elapsed;
-				bool alive;
-				try {
-					alive = !a_proc.HasExited;
-				} catch (InvalidOperationException) {
-					alive = false;
-				}
-				if (!alive) {
+				if (Procs.Ended(a_proc)) {
 					// closed (or crashed) and still not done by the step's own signs: a short while more, then said - not the
 					// tool's whole limit
 					goneAt ??= sw.Elapsed;
 					if (sw.Elapsed - goneAt > GoneGrace) {
 						throw new StepFailedException($"{StepCatalog.Name(a_step)} closed before it finished");
 					}
-				}
-				if (alive) {
+				} else {
 					// a window whose text cannot be read (empty) is judged by the tool's CPU, so a working tool is never called idle
 					string? seen = null;
 					// at least three reads inside the idle limit, so a window that changes is never taken for an idle one
@@ -585,13 +578,7 @@ public static class Waits
 	// wait for a process to end on its own (with a deadline); the stall rule as above
 	public static int? Exit(RunContext a_ctx, string a_step, Process a_proc, TimeSpan a_deadline)
 	{
-		Tool(a_ctx, a_step, a_proc, a_deadline, () => {
-			try {
-				return a_proc.HasExited ? Poll.Done : Poll.Wait;
-			} catch (InvalidOperationException) {
-				return Poll.Done;
-			}
-		});
+		Tool(a_ctx, a_step, a_proc, a_deadline, () => Procs.Ended(a_proc) ? Poll.Done : Poll.Wait);
 		try {
 			a_proc.WaitForExit(5000);
 			return a_proc.ExitCode;

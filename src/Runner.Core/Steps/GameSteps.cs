@@ -128,14 +128,8 @@ public sealed class GrassStep : IStep
 
 	// What the game does with the cache this step builds is set in No Grass In Objects' file, not here: with the cache switched
 	// off there the game never reads it, and grass LOD shows only in its DynDOLOD mode. Said, never changed
-	static List<string> NgioNotes(Profile a_profile, bool a_dynDolod)
-	{
-		try {
-			return GameStart.Winning(a_profile, NgioIni) is { } file ? NgioNotes(Files.ReadSharedText(file), a_dynDolod) : [];
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return [];
-		}
-	}
+	static List<string> NgioNotes(Profile a_profile, bool a_dynDolod) =>
+		Files.Or([], () => GameStart.Winning(a_profile, NgioIni) is { } file ? NgioNotes(Files.ReadSharedText(file), a_dynDolod) : []);
 
 	public static List<string> NgioNotes(string a_ini, bool a_dynDolod)
 	{
@@ -358,12 +352,18 @@ public sealed class GrassStep : IStep
 		}
 	}
 
+	// where the grass is written, with what stood there before the step moved into the run's backup
+	string OutOfTheWay(RunContext a_ctx)
+	{
+		StepKit.ParkWritten(a_ctx, "grass", "overwrite grass (before)", Key);
+		return OverwriteGrass(a_ctx);
+	}
+
 	void FasterNgio(RunContext a_ctx, StepSettings a_s)
 	{
 		var exe = a_s.Req("fasterngio_exe");
 		var mod = a_s.OutputMod!;
-		var ow = OverwriteGrass(a_ctx);
-		StepKit.ParkWritten(a_ctx, "grass", "overwrite grass (before)", Key);
+		var ow = OutOfTheWay(a_ctx);
 		var (cmd, outFile) = StartFiles("run");
 		if (WrapperRefuses(exe, a_s.Str("fasterngio_args")) is { } refused) {
 			throw new StepFailedException(refused);
@@ -402,14 +402,20 @@ public sealed class GrassStep : IStep
 			}
 			var n = Files.CountFiles(ow);
 			a_ctx.Log.Detail($"FasterNGIO done in {sw.Elapsed.TotalSeconds:0} s: {n} grass file(s)");
-			if (n < a_s.Int("min_files", 100)) {
-				throw new StepFailedException($"the grass cache looks empty ({n} files)");
-			}
-			StepKit.ParkMod(a_ctx, Key, mod);
-			Files.MoveContents(ow, Path.Combine(a_ctx.Mo2.ModDir(mod), "grass"));
-			Files.DeleteDir(ow);
+			IntoItsMod(a_ctx, a_s, ow, n);
 		}
 		a_ctx.SetAfter(mod);
+	}
+
+	// the new cache moved out of the overwrite into its mod, in the old one's place
+	void IntoItsMod(RunContext a_ctx, StepSettings a_s, string a_grass, int a_files)
+	{
+		if (a_files < a_s.Int("min_files", 100)) {
+			throw new StepFailedException($"the grass cache looks empty ({a_files} files)");
+		}
+		StepKit.ParkMod(a_ctx, Key, a_s.OutputMod!);
+		Files.MoveContents(a_grass, Path.Combine(a_ctx.Mo2.ModDir(a_s.OutputMod!), "grass"));
+		Files.DeleteDir(a_grass);
 	}
 
 	// the old route: NGIO's PrecacheGrass.txt in the game folder, the game started until the cache is complete; a crash is resumed
@@ -425,8 +431,7 @@ public sealed class GrassStep : IStep
 		if ((GameBuildsNone(a_ctx.Profile) ?? WouldDelete(a_ctx.Mo2, a_ctx.Profile.States(), off, a_s.List("enable_during"))) is { } refused) {
 			throw new StepFailedException(refused);
 		}
-		var ow = OverwriteGrass(a_ctx);
-		StepKit.ParkWritten(a_ctx, "grass", "overwrite grass (before)", Key);
+		var ow = OutOfTheWay(a_ctx);
 		using (new Toggle(a_ctx, a_s.List("enable_during"), off, "the grass cache", a_ctx.Cancel)) {
 			// the flag in the game folder is in the run record first: a crash leaves no game that precaches at every start
 			StepKit.KeepFile(a_ctx, flag);
@@ -506,13 +511,7 @@ public sealed class GrassStep : IStep
 				StepKit.PutFilesBack(a_ctx, flag);
 				InGame.CloseGame(a_ctx);
 			}
-			var total = a_ctx.Mo2.CountWritten("Grass");
-			if (total < a_s.Int("min_files", 100)) {
-				throw new StepFailedException($"the grass cache looks empty ({total} files)");
-			}
-			StepKit.ParkMod(a_ctx, Key, mod);
-			Files.MoveContents(ow, Path.Combine(a_ctx.Mo2.ModDir(mod), "grass"));
-			Files.DeleteDir(ow);
+			IntoItsMod(a_ctx, a_s, ow, a_ctx.Mo2.CountWritten("Grass"));
 		}
 		a_ctx.SetAfter(mod);
 	}
@@ -600,16 +599,15 @@ public sealed class ShaderStep : IStep
 	public static string Fingerprint(Mo2Instance a_mo2, Cache a_c, Profile? a_profile = null, IReadOnlyCollection<string>? a_otherCaches = null,
 		IReadOnlyCollection<string>? a_layers = null, bool a_winners = true, bool a_bootOnly = true, bool a_metaVersion = true)
 	{
-		using var sha = SHA256.Create();
+		using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+		void Say(string a_text) => sha.AppendData(System.Text.Encoding.UTF8.GetBytes(a_text));
 		void Add(string a_file)
 		{
 			if (!File.Exists(a_file)) {
 				return;
 			}
-			var name = System.Text.Encoding.UTF8.GetBytes(Path.GetFileName(a_file).ToLowerInvariant());
-			sha.TransformBlock(name, 0, name.Length, null, 0);
-			var data = File.ReadAllBytes(a_file);
-			sha.TransformBlock(data, 0, data.Length, null, 0);
+			Say(Path.GetFileName(a_file).ToLowerInvariant());
+			sha.AppendData(File.ReadAllBytes(a_file));
 		}
 		// A settings file counts by the one part of it that says what is built: the features it switches off at the game's start
 		// (BootKey). Its other values are not part of the cache, and the game rewrites some of them by itself at a start: counted,
@@ -641,22 +639,25 @@ public sealed class ShaderStep : IStep
 				Add(a_file);
 				return;
 			}
-			var line = System.Text.Encoding.UTF8.GetBytes(Path.GetFileName(a_file).ToLowerInvariant() + "|boot|" + boot);
-			sha.TransformBlock(line, 0, line.Length, null, 0);
+			Say(Path.GetFileName(a_file).ToLowerInvariant() + "|boot|" + boot);
 		}
 		// Mod Organizer's record of the mod by what says which version is installed: its version, its download's file name, its
 		// Nexus number and file. What Mod Organizer itself writes into it later (update checks, an endorsement, notes) is no part
 		// of what the cache is built from
-		void AddMeta(string a_file)
+		void AddMeta(string a_mod)
 		{
-			if (!File.Exists(a_file)) {
+			var file = Path.Combine(a_mo2.ModDir(a_mod), "meta.ini");
+			if (!a_metaVersion) {
+				Add(file);
 				return;
 			}
-			var keep = Files.ReadSharedText(a_file).Split('\n').Select(l => l.Trim())
+			if (!File.Exists(file)) {
+				return;
+			}
+			var keep = Files.ReadSharedText(file).Split('\n').Select(l => l.Trim())
 				.Where(l => l.StartsWith("version=", StringComparison.OrdinalIgnoreCase) || l.StartsWith("installationFile=", StringComparison.OrdinalIgnoreCase) ||
 					l.StartsWith("modid=", StringComparison.OrdinalIgnoreCase) || l.Contains("\\fileid=", StringComparison.OrdinalIgnoreCase));
-			var line = System.Text.Encoding.UTF8.GetBytes("meta.ini|version|" + string.Join("|", keep));
-			sha.TransformBlock(line, 0, line.Length, null, 0);
+			Say("meta.ini|version|" + string.Join("|", keep));
 		}
 		// each shader file by the mods that ship it: where two do, which one wins is part of what the cache is built from
 		var shippedBy = new Dictionary<string, List<string>>(StringComparer.Ordinal);
@@ -675,10 +676,8 @@ public sealed class ShaderStep : IStep
 				if (!by.Contains(a_mod, StringComparer.OrdinalIgnoreCase)) {
 					by.Add(a_mod);
 				}
-				var rel = System.Text.Encoding.UTF8.GetBytes(a_mod + "|" + Path.GetRelativePath(shaders, f).ToLowerInvariant());
-				sha.TransformBlock(rel, 0, rel.Length, null, 0);
-				var data = File.ReadAllBytes(f);
-				sha.TransformBlock(data, 0, data.Length, null, 0);
+				Say(a_mod + "|" + file);
+				sha.AppendData(File.ReadAllBytes(f));
 			}
 		}
 		var dir = a_mo2.ModDir(a_c.ShaderMod);
@@ -686,11 +685,7 @@ public sealed class ShaderStep : IStep
 			foreach (var f in Directory.EnumerateFiles(dir, "*.dll", SearchOption.AllDirectories).Order(StringComparer.OrdinalIgnoreCase)) {
 				Add(f);
 			}
-			if (a_metaVersion) {
-				AddMeta(Path.Combine(dir, "meta.ini"));
-			} else {
-				Add(Path.Combine(dir, "meta.ini"));
-			}
+			AddMeta(a_c.ShaderMod);
 			foreach (var f in Directory.EnumerateFiles(dir, "Settings*.json", SearchOption.AllDirectories).Order(StringComparer.OrdinalIgnoreCase)) {
 				AddSettings(f);
 			}
@@ -703,8 +698,7 @@ public sealed class ShaderStep : IStep
 		var layers = (a_layers ?? []).Where(l => !l.Equals(a_c.ShaderMod, StringComparison.OrdinalIgnoreCase) && !l.Equals(a_c.SettingsMod, StringComparison.OrdinalIgnoreCase))
 			.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
 		foreach (var layer in layers.Where(l => Directory.Exists(a_mo2.ModDir(l)))) {
-			var name = System.Text.Encoding.UTF8.GetBytes("layer " + layer.ToLowerInvariant());
-			sha.TransformBlock(name, 0, name.Length, null, 0);
+			Say("layer " + layer.ToLowerInvariant());
 			foreach (var f in Directory.EnumerateFiles(a_mo2.ModDir(layer), "*.dll", SearchOption.AllDirectories)
 				         .Concat(Directory.EnumerateFiles(a_mo2.ModDir(layer), "Settings*.json", SearchOption.AllDirectories)).Order(StringComparer.OrdinalIgnoreCase)) {
 				if (f.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) {
@@ -713,11 +707,7 @@ public sealed class ShaderStep : IStep
 					Add(f);
 				}
 			}
-			if (a_metaVersion) {
-				AddMeta(Path.Combine(a_mo2.ModDir(layer), "meta.ini"));
-			} else {
-				Add(Path.Combine(a_mo2.ModDir(layer), "meta.ini"));
-			}
+			AddMeta(layer);
 			AddShaders(layer);
 		}
 		if (a_profile != null) {
@@ -746,18 +736,15 @@ public sealed class ShaderStep : IStep
 				}
 				foreach (var (file, by) in shared) {
 					var winner = by.OrderBy(m => place.GetValueOrDefault(m, int.MaxValue)).ThenBy(m => m, StringComparer.OrdinalIgnoreCase).First();
-					var line = System.Text.Encoding.UTF8.GetBytes("wins|" + file + "|" + winner.ToLowerInvariant());
-					sha.TransformBlock(line, 0, line.Length, null, 0);
+					Say("wins|" + file + "|" + winner.ToLowerInvariant());
 				}
 			}
 			var exe = Path.Combine(a_mo2.GameDir, "SkyrimSE.exe");
 			if (File.Exists(exe)) {
-				var v = System.Text.Encoding.UTF8.GetBytes("game " + System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).FileVersion);
-				sha.TransformBlock(v, 0, v.Length, null, 0);
+				Say("game " + System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).FileVersion);
 			}
 		}
-		sha.TransformFinalBlock([], 0, 0);
-		return Convert.ToHexString(sha.Hash!);
+		return Convert.ToHexString(sha.GetHashAndReset());
 	}
 
 	static string StampFile(Mo2Instance a_mo2, Cache a_c, string a_brand = Brand.Name) => Path.Combine(a_mo2.ModDir(a_c.OutputMod), a_brand + " cache.json");
@@ -766,9 +753,6 @@ public sealed class ShaderStep : IStep
 	static string ReadStampFile(Mo2Instance a_mo2, Cache a_c) =>
 		Brand.AllNames.Select(b => StampFile(a_mo2, a_c, b)).Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc)
 			.FirstOrDefault() ?? StampFile(a_mo2, a_c);
-
-	public static bool UpToDate(Mo2Instance a_mo2, Cache a_c, Profile? a_profile = null, IReadOnlyCollection<string>? a_otherCaches = null,
-		IReadOnlyCollection<string>? a_layers = null) => WhyStale(a_mo2, a_c, a_profile, a_otherCaches, a_layers) == null;
 
 	// why the cache is built again (null: it is current) - said in the run's log, so a rebuild is never a riddle
 	public static string? WhyStale(Mo2Instance a_mo2, Cache a_c, Profile? a_profile = null, IReadOnlyCollection<string>? a_otherCaches = null,
@@ -1111,8 +1095,7 @@ public sealed class ShaderStep : IStep
 			? $"the game CRASHED while it compiled the {a_c.ShaderMod} shaders (start {a_start}, {a_files} shader(s) written so far) - its crash report: {string.Join(" and ", reports)}"
 			: $"the game closed while it compiled the {a_c.ShaderMod} shaders (start {a_start}, {a_files} shader(s) written so far) - no crash report was written (a crash logger such as Crash Logger SSE names the cause of the next one)";
 		what += InGame.LastBox(a_ctx);
-		a_ctx.Log.Warn(what);
-		a_ctx.Log.Simple("Note: " + what, Level.Warn);
+		a_ctx.Log.Note(what);
 		a_ctx.Note(what);
 		var max = a_s.Int("max_restarts", 3);
 		if (a_start > max) {
@@ -1132,13 +1115,12 @@ public sealed class ShaderStep : IStep
 		using var asked = CancellationTokenSource.CreateLinkedTokenSource(a_ctx.Cancel);
 		asked.CancelAfter(wait);
 		try {
-			a_ctx.Guide.Ask("shaders", Asks.Lines(what + ".", Asks.ShadersKept, Asks.CarryOn, Asks.Of(Asks.CarriesOn, wait.TotalMinutes.ToString("0", InvariantCulture))), asked.Token);
+			a_ctx.Guide.Ask("shaders", Asks.Lines(what + ".", Asks.ShadersKept, Asks.CarryOn, Reasons.Of(Asks.CarriesOn, wait.TotalMinutes.ToString("0", InvariantCulture))), asked.Token);
 		} catch (OperationCanceledException) when (!a_ctx.Cancel.IsCancellationRequested) {
 			// (the question is over: left standing, the window would go on asking it)
 			a_ctx.Activity("shaders", "");
 			var alone = $"nobody answered in {wait.TotalMinutes:0} minutes: the game starts again (start {a_start + 1})";
-			a_ctx.Log.Warn(alone);
-			a_ctx.Log.Simple("Note: " + alone, Level.Warn);
+			a_ctx.Log.Note(alone);
 			return;
 		}
 		a_ctx.Log.Detail($"carrying on, as asked - start {a_start + 1}");

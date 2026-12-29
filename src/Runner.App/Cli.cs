@@ -40,6 +40,8 @@ public static class Cli
 		return a_exit;
 	}
 
+	static void Say(IEnumerable<string> a_lines) => a_lines.ToList().ForEach(Console.WriteLine);
+
 	static string? Opt(string[] a_args, string a_name)
 	{
 		var i = Array.IndexOf(a_args, a_name);
@@ -47,27 +49,27 @@ public static class Cli
 	}
 
 	// What each command takes: the options that name something (what they name follows), its switches, and how many words
-	// of its own it takes with no option before them
-	static readonly Dictionary<string, (string[] Named, string[] Switches, int Words)> Takes = new(StringComparer.Ordinal) {
-		["run"] = (["--setup", "--only", "--from", "--until"], ["--json"], 0),
-		["retry"] = (["--setup"], ["--json"], 0),
-		["check"] = (["--setup"], ["--json"], 0),
-		["preview"] = (["--setup", "--only", "--from", "--until"], ["--json"], 0),
-		["dryrun"] = (["--setup", "--only", "--from", "--until"], ["--json"], 0),
-		["status"] = (["--setup"], ["--json"], 0),
-		["catalog"] = ([], ["--json"], 0),
-		["lod"] = (["--setup", "--step"], [], 0),
-		["restore"] = (["--setup"], ["--late-start-settled"], 0),
-		["undo"] = (["--setup"], [], 0),
-		["stop"] = (["--run"], [], 0),
-		["stop-after"] = (["--run"], [], 0),
-		["import"] = (["--file", "--name"], [], 0),
-		["changes"] = (["--setup"], ["--look", "--json"], 0),
-		["bugreport"] = (["--setup"], [], 0),
-		["tools"] = (["--mo2", "--instance"], ["--add", "--json"], 0),
-		["addon-check"] = ([], [], 1),
-		["share"] = (["--setup", "--out"], [], 0),
-		["mcp"] = ([], [], 0),
+	// of its own it takes with no option before them - and what carries it out
+	static readonly Dictionary<string, (string[] Named, string[] Switches, int Words, Func<string[], int> Do)> Known = new(StringComparer.Ordinal) {
+		["run"] = (["--setup", "--only", "--from", "--until"], ["--json"], 0, Run),
+		["retry"] = (["--setup"], ["--json"], 0, RetryCmd),
+		["check"] = (["--setup"], ["--json"], 0, Check),
+		["preview"] = (["--setup", "--only", "--from", "--until"], ["--json"], 0, Preview),
+		["dryrun"] = (["--setup", "--only", "--from", "--until"], ["--json"], 0, DryRunCmd),
+		["status"] = (["--setup"], ["--json"], 0, StatusCmd),
+		["catalog"] = ([], ["--json"], 0, CatalogCmd),
+		["lod"] = (["--setup", "--step"], [], 0, Lod),
+		["restore"] = (["--setup"], ["--late-start-settled"], 0, RestoreCmd),
+		["undo"] = (["--setup"], [], 0, UndoCmd),
+		["stop"] = (["--run"], [], 0, Stop),
+		["stop-after"] = (["--run"], [], 0, Stop),
+		["import"] = (["--file", "--name"], [], 0, Import),
+		["changes"] = (["--setup"], ["--look", "--json"], 0, Changes),
+		["bugreport"] = (["--setup"], [], 0, BugReportCmd),
+		["tools"] = (["--mo2", "--instance"], ["--add", "--json"], 0, ToolsCmd),
+		["addon-check"] = ([], [], 1, AddOnCheckCmd),
+		["share"] = (["--setup", "--out"], [], 0, ShareCmd),
+		["mcp"] = ([], [], 0, _ => Mcp.Serve()),
 	};
 
 	// What was typed that its command does not take, in words (null: all of it is the command's, or the word is no command). Passed
@@ -75,7 +77,7 @@ public static class Cli
 	// both run every step of the setup
 	public static string? NotTaken(string[] a_args)
 	{
-		if (a_args.Length == 0 || !Takes.TryGetValue(a_args[0], out var takes)) {
+		if (a_args.Length == 0 || !Known.TryGetValue(a_args[0], out var takes)) {
 			return null;
 		}
 		var given = new HashSet<string>(StringComparer.Ordinal);
@@ -154,24 +156,7 @@ public static class Cli
 			// (the command goes on: it says itself what it finds missing)
 		}
 		try {
-			return a_args[0] switch {
-				"run" => Run(a_args),
-				"retry" => RetryCmd(a_args),
-				"check" => Check(a_args),
-				"preview" => Preview(a_args),
-				"dryrun" => DryRunCmd(a_args),
-				"status" => StatusCmd(a_args),
-				"catalog" => CatalogCmd(a_args),
-				"lod" => Lod(a_args),
-				"restore" => RestoreCmd(a_args),
-				"undo" => UndoCmd(a_args),
-				"stop" or "stop-after" => Stop(a_args[0], Opt(a_args, "--run")),
-				"import" => Import(a_args),
-				"changes" => Changes(a_args),
-				"bugreport" => BugReportCmd(a_args),
-				"tools" => ToolsCmd(a_args),
-				"addon-check" => AddOnCheckCmd(a_args),
-				"share" => ShareCmd(a_args),
+			return Known.TryGetValue(a_args[0], out var command) ? command.Do(a_args) : a_args[0] switch {
 				"--help" or "-h" or "/?" or "help" => Help(),
 				"--version" or "version" => Version(),
 				_ => Unknown(a_args),
@@ -225,7 +210,7 @@ public static class Cli
 	static int Help()
 	{
 		Console.WriteLine("Tool Runner - run | retry | check | preview | dryrun | status | catalog | lod | restore | undo | stop | stop-after | changes | import | bugreport | share | tools | addon-check | mcp");
-		foreach (var (command, takes) in Takes.Where(t => t.Value.Named.Length + t.Value.Switches.Length + t.Value.Words > 0)) {
+		foreach (var (command, takes) in Known.Where(t => t.Value.Named.Length + t.Value.Switches.Length + t.Value.Words > 0)) {
 			var options = takes.Named.Select(n => $"{n} <{n[2..] switch { "only" or "from" or "until" or "step" => "step", "setup" => "name or file", "run" or "instance" or "out" => "folder", "name" => "name", _ => "file" }}>");
 			Console.WriteLine($"  {command} {string.Join(" ", (takes.Words > 0 ? options.Append("<file>") : options).Concat(takes.Switches))}");
 		}
@@ -301,8 +286,16 @@ public static class Cli
 
 	static int Run(string[] a_args)
 	{
-		var setup = SetupArg(a_args);
-		return RunOne(new RunRequest(setup, AppPaths.Data, Opt(a_args, "--only"), Opt(a_args, "--from"), Opt(a_args, "--until")), Json(a_args));
+		return RunOne(Asked(a_args), Json(a_args));
+	}
+
+	static RunRequest Asked(string[] a_args) => new(SetupArg(a_args), AppPaths.Data, Opt(a_args, "--only"), Opt(a_args, "--from"), Opt(a_args, "--until"));
+
+	// how long each step of a setup took of late
+	static Func<string, TimeSpan?> Usual(string a_file)
+	{
+		var usual = Engine.UsualTimes(a_file);
+		return k => usual.TryGetValue(k, out var t) ? t : null;
 	}
 
 	static int RetryCmd(string[] a_args)
@@ -344,13 +337,9 @@ public static class Cli
 		} else if (ended != null) {
 			// the verdict, then what the run did in a few lines
 			Console.WriteLine(outcome.Verdict);
-			foreach (var line in RunSummary.Of(ended).Lines()) {
-				Console.WriteLine(line);
-			}
+			Say(RunSummary.Of(ended).Lines());
 		} else {
-			foreach (var line in Explain.Lines("", outcome.Verdict)) {
-				Console.WriteLine(line);
-			}
+			Say(Explain.Lines("", outcome.Verdict));
 		}
 		if (outcome.Folder == null) {
 			WriteRefusal(outcome.Verdict);
@@ -396,17 +385,14 @@ public static class Cli
 	// everything a start would meet and then do, and nothing started: exit 0 = it would start, 1 = it would be refused
 	static int DryRunCmd(string[] a_args)
 	{
-		var file = SetupArg(a_args);
-		var report = DryRun.Make(new RunRequest(file, AppPaths.Data, Opt(a_args, "--only"), Opt(a_args, "--from"), Opt(a_args, "--until")));
-		var usual = Engine.UsualTimes(file);
-		TimeSpan? Usual(string a_key) => usual.TryGetValue(a_key, out var t) ? t : null;
+		var asked = Asked(a_args);
+		var report = DryRun.Make(asked);
+		var usual = Usual(asked.SetupFile);
 		if (Json(a_args)) {
-			return Print(Reports.DryRun(report, Usual), report.Starts ? 0 : 1);
+			return Print(Reports.DryRun(report, usual), report.Starts ? 0 : 1);
 		}
 		Console.WriteLine("DRY RUN - nothing is started and nothing is changed.");
-		foreach (var l in report.Lines(Usual)) {
-			Console.WriteLine(l);
-		}
+		Say(report.Lines(usual));
 		return report.Starts ? 0 : 1;
 	}
 
@@ -436,9 +422,7 @@ public static class Cli
 		if (Json(a_args)) {
 			return Print(Reports.Status(s, MainWindow.AppVersion), exit);
 		}
-		foreach (var l in RunStatus.Lines(s)) {
-			Console.WriteLine(l);
-		}
+		Say(RunStatus.Lines(s));
 		return exit;
 	}
 
@@ -446,14 +430,12 @@ public static class Cli
 	{
 		var setup = Loaded(SetupArg(a_args));
 		var mo2 = Mo2Instance.Load(setup.Mo2Exe, setup.Mo2Instance);
-		var usual = Engine.UsualTimes(setup.File);
+		var usual = Usual(setup.File);
 		var p = RunPreview.Build(setup, mo2, Runner.Plan(setup, Opt(a_args, "--only"), Opt(a_args, "--from"), Opt(a_args, "--until")), DryRun.LastOf(setup, mo2, AppPaths.Data));
 		if (Json(a_args)) {
-			return Print(Reports.Preview(setup, p, k => usual.TryGetValue(k, out var t) ? t : null), 0);
+			return Print(Reports.Preview(setup, p, usual), 0);
 		}
-		foreach (var l in p.Lines(k => usual.TryGetValue(k, out var t) ? t : null)) {
-			Console.WriteLine(l);
-		}
+		Say(p.Lines(usual));
 		return 0;
 	}
 
@@ -495,11 +477,12 @@ public static class Cli
 			}
 		}
 		var since = Mo2Changes.WatchedSince(dir);
+		var newestFirst = Enumerable.Reverse(Mo2Changes.Shown(Mo2Changes.Read(dir), setup.ChangesHideProfiles, setup.ChangesHideMods));
 		if (Json(a_args)) {
-			return Print(Reports.Changes(setup, since, looked, Enumerable.Reverse(Mo2Changes.Shown(Mo2Changes.Read(dir), setup.ChangesHideProfiles, setup.ChangesHideMods))), 0);
+			return Print(Reports.Changes(setup, since, looked, newestFirst), 0);
 		}
 		Console.WriteLine(since == null ? "not watched yet - a run or a look starts it" : $"watched since {since.Value.ToString("yyyy-MM-dd HH:mm", InvariantCulture)}");
-		foreach (var r in Enumerable.Reverse(Mo2Changes.Shown(Mo2Changes.Read(dir), setup.ChangesHideProfiles, setup.ChangesHideMods))) {
+		foreach (var r in newestFirst) {
 			Console.WriteLine($"{r.When.ToString("yyyy-MM-dd HH:mm", InvariantCulture)}  {r.Mod}: {r.What}  [{(r.Profiles.Count == 0 ? "Mod Organizer" : string.Join(", ", r.Profiles))}]  {r.Who}");
 		}
 		return 0;
@@ -594,9 +577,6 @@ public static class Cli
 		return r.State == RunState.Restored ? 0 : 1;
 	}
 
-	// the name a setup from elsewhere is kept under (SetupShare.PlainNameOf)
-	public static string? ImportName(string a_given) => SetupShare.PlainNameOf(a_given);
-
 	// a setup file from elsewhere brought into the Setups folder: import --file <setup json> [--name <setup name>]
 	// (the window does the same from New setup > Import a setup file: SetupShare.BringIn)
 	static int Import(string[] a_args)
@@ -609,32 +589,22 @@ public static class Cli
 		if (got.NotASetup) {
 			throw new ArgumentException(got.Lines[0]);
 		}
-		foreach (var line in got.Lines) {
-			Console.WriteLine(line);
-		}
+		Say(got.Lines);
 		return got.File == null ? 1 : 0;
 	}
 
-	// a_run: the folder of the one run to stop (an AI assistant's stop, Mcp): that run, or nothing - never one that started in its
+	// --run: the folder of the one run to stop (an AI assistant's stop, Mcp): that run, or nothing - never one that started in its
 	// place since
-	static int Stop(string a_what, string? a_run = null)
+	static int Stop(string[] a_args)
 	{
-		var j = Engine.Active();
-		if (a_run != null) {
-			if (j == null || !Files.SamePath(j.Folder, a_run)) {
-				Console.WriteLine("that run is no longer going - nothing was asked to stop");
-				return 0;
-			}
-			Commands.Send(j.Folder, a_what == "stop" ? "stop" : "stop after");
-			Console.WriteLine(a_what == "stop" ? "asked to stop now (safely)" : "asked to stop after the running step");
+		var run = Opt(a_args, "--run");
+		if (Engine.Active() is not { } j || run != null && !Files.SamePath(j.Folder, run)) {
+			Console.WriteLine(run != null ? "that run is no longer going - nothing was asked to stop" : "no run is going");
 			return 0;
 		}
-		if (j == null) {
-			Console.WriteLine("no run is going");
-			return 0;
-		}
-		Commands.Send(j.Folder, a_what == "stop" ? "stop" : "stop after");
-		Console.WriteLine(a_what == "stop" ? "asked to stop now (safely)" : "asked to stop after the running step");
+		var now = a_args[0] == "stop";
+		Commands.Send(j.Folder, now ? "stop" : "stop after");
+		Console.WriteLine(now ? "asked to stop now (safely)" : "asked to stop after the running step");
 		return 0;
 	}
 }

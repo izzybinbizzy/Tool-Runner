@@ -143,9 +143,6 @@ public static class RunUndo
 		}
 		// the zip is the whole copy from here on: a folder that will not go only takes room, and Unpack writes over what is left of it
 		try {
-			foreach (var f in Files.Under(dir).Where(f => f.IsReadOnly)) {
-				f.IsReadOnly = false;
-			}
 			Files.DeleteDir(dir);
 			a_log.Detail($"the old outputs in this run's backup packed: {want.Count} file(s), {Mb(want.Values.Sum())} MB into {Mb(new FileInfo(zip).Length)} MB");
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
@@ -195,15 +192,9 @@ public static class RunUndo
 	// not by a second output of the same mod, not by a second press
 	public static void SetAside(string a_from, string a_aside, string a_name)
 	{
-		static bool Meta(string a_n) => a_n.Equals("meta.ini", StringComparison.OrdinalIgnoreCase);
-		if (!Directory.Exists(a_from) || !Directory.EnumerateFileSystemEntries(a_from).Any(e => !Meta(Path.GetFileName(e)))) {
-			return;
+		if (Files.InMod(a_from).Any()) {
+			Files.MoveContents(a_from, Steps.StepKit.FreeFolder(Path.Combine(a_aside, a_name)), Files.IsModRecord);
 		}
-		var dst = Path.Combine(a_aside, a_name);
-		for (var i = 2; Directory.Exists(dst); ++i) {
-			dst = Path.Combine(a_aside, $"{a_name} {i}");
-		}
-		Files.MoveContents(a_from, dst, Meta);
 	}
 
 	// Of the files a run changed in place, the state each one had BEFORE the run: its first record. Two steps that wrote the same

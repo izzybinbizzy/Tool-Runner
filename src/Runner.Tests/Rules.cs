@@ -1124,7 +1124,7 @@ public static partial class Program
 		// a log that Windows refuses to open (here a folder of its name; else one being replaced this moment) is no log, never a failed step
 		var shut = Path.Combine(f.Root, "shut", "CommunityShaders.log");
 		Directory.CreateDirectory(shut);
-		Equal(null, InGame.LastRemaining(shut), "nothing read, nothing thrown");
+		Equal(null, InGame.RemainingIn(Files.ReadSharedText(shut)), "nothing read, nothing thrown");
 
 		// a new setup finds the shader mods of its profile: the ticked one first, each with a cache mod of its own
 		foreach (var shader in new[] { "Shaders Off", "Shaders On" }) {
@@ -2162,7 +2162,7 @@ public static partial class Program
 				var simple = File.ReadAllText(Path.Combine(folder, RunLog.SimpleName));
 				Check(simple.Contains(theirs ? "SSEEdit.exe" : "Faster Archives", StringComparison.Ordinal) && simple.Contains("waiting for it to end", StringComparison.Ordinal), "the simple log: " + simple);
 				var (shown, other) = asked ? (asks, doing) : (doing, asks);
-				Check(shown.Count == 2 && (theirs ? shown[0] == Asks.Of(Asks.CloseProgram, "SSEEdit.exe") : shown[0].Contains("waiting for it to end", StringComparison.Ordinal)) && shown[1] == "" && other.Count == 0,
+				Check(shown.Count == 2 && (theirs ? shown[0] == Reasons.Of(Asks.CloseProgram, "SSEEdit.exe") : shown[0].Contains("waiting for it to end", StringComparison.Ordinal)) && shown[1] == "" && other.Count == 0,
 					"shown while it lasts, and no longer: " + string.Join(" | ", shown) + " / " + string.Join(" | ", other));
 			}
 		} finally {
@@ -2778,7 +2778,7 @@ public static partial class Program
 			Equal("nxmhandler.exe", string.Join(",", c.ForeignChildren(false).Select(p => p.Image).Where(i => i != "conhost.exe")), "one of another folder is not");
 		} finally {
 			Directory.SetCurrentDirectory(AppContext.BaseDirectory);
-			Procs.KillTree(mo2.Id);
+			Procs.End(mo2);
 			mo2.WaitForExit(10_000);
 		}
 	}

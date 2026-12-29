@@ -218,29 +218,18 @@ public sealed class StartedSet : IEnumerable<int>
 	}
 
 	// every recorded process that is still that very process - what the run started itself
-	public List<int> Live()
-	{
-		KeyValuePair<int, DateTime?>[] copy;
-		lock (_gate) {
-			copy = [.. _pids];
-		}
-		return copy.Where(p => p.Value != null && _startOf(p.Key) == p.Value).Select(p => p.Key).ToList();
-	}
+	public List<int> Live() => [.. LiveAt().Keys];
 
 	// the same, each with the start time on its record: who ends one of them names it by both (Procs.KillTree)
-	public Dictionary<int, DateTime> LiveAt()
+	public Dictionary<int, DateTime> LiveAt() => Still(false);
+
+	Dictionary<int, DateTime> Still(bool a_kinToo)
 	{
-		KeyValuePair<int, DateTime?>[] copy;
+		List<(int Pid, DateTime? At)> all;
 		lock (_gate) {
-			copy = [.. _pids];
+			all = [.. _pids.Select(p => (p.Key, p.Value)), .. a_kinToo ? _kin.Select(k => (k.Key, (DateTime?)k.Value)) : []];
 		}
-		var live = new Dictionary<int, DateTime>();
-		foreach (var (pid, at) in copy) {
-			if (at is { } t && _startOf(pid) == t) {
-				live[pid] = t;
-			}
-		}
-		return live;
+		return all.Where(p => p.At != null && _startOf(p.Pid) == p.At).DistinctBy(p => p.Pid).ToDictionary(p => p.Pid, p => p.At!.Value);
 	}
 
 	// those, and what they started that is on record (Sweep) and still that very process - what "the run's own" means for
@@ -249,27 +238,7 @@ public sealed class StartedSet : IEnumerable<int>
 
 	// the same, each with the start time on its record: who ends one of them names it by both (Procs.KillTree), so a number
 	// that changes hands after this look is never taken for it
-	public Dictionary<int, DateTime> OwnedAt()
-	{
-		KeyValuePair<int, DateTime?>[] roots;
-		KeyValuePair<int, DateTime>[] kin;
-		lock (_gate) {
-			roots = [.. _pids];
-			kin = [.. _kin];
-		}
-		var live = new Dictionary<int, DateTime>();
-		foreach (var (pid, at) in roots) {
-			if (at is { } t && _startOf(pid) == t) {
-				live[pid] = t;
-			}
-		}
-		foreach (var (pid, at) in kin) {
-			if (!live.ContainsKey(pid) && _startOf(pid) == at) {
-				live[pid] = at;
-			}
-		}
-		return live;
-	}
+	public Dictionary<int, DateTime> OwnedAt() => Still(true);
 
 	// One look at Windows' process list: the children of everything on record are put on record too. Made every few seconds
 	// by the run's watch, and by whoever is about to ask Owned.

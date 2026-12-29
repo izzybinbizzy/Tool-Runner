@@ -20,6 +20,10 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	public string PluginsTxt => Path.Combine(Dir, "plugins.txt");
 	public string LoadOrderTxt => Path.Combine(Dir, "loadorder.txt");
 
+	// does a ticked mod bring this SKSE plugin?
+	public bool HasDll(string a_name) => States().Any(s => s.Value == '+' && File.Exists(Path.Combine(Mo2.ModDir(s.Key), "SKSE", "Plugins", a_name)));
+
+
 	// mod folders this run created (an output mod that did not exist); a restore keeps their lines
 	public HashSet<string> Added { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -586,7 +590,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 	// mod-list line goes and the folder moves into a_parkIn (never erased) - so no empty outputs sit in Mod Organizer
 	public static bool IsEmptyOutput(string a_dir) =>
 		Directory.Exists(a_dir) &&
-		Directory.EnumerateFileSystemEntries(a_dir).All(e => Path.GetFileName(e).Equals("meta.ini", StringComparison.OrdinalIgnoreCase)) &&
+		!Files.InMod(a_dir).Any() &&
 		File.Exists(Path.Combine(a_dir, "meta.ini")) &&
 		MadeByUs(File.ReadAllText(Path.Combine(a_dir, "meta.ini")));
 
@@ -893,16 +897,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 				int pos;
 				if (rule.Where == "last_master") {
 					masters ??= paths.Where(kv => Plugins.IsMaster(kv.Value)).Select(kv => kv.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-					var last = -1;
-					for (int i = 0; i < lines.Count; ++i) {
-						if (lines[i].StartsWith('#') || ruled.Contains(Bare(lines[i]))) {
-							continue;
-						}
-						if (masters.Contains(Bare(lines[i]))) {
-							last = i;
-						}
-					}
-					pos = last >= 0 ? last + 1 : FirstPlace(lines);
+					pos = AfterMasters(lines, n => !ruled.Contains(n) && masters.Contains(n));
 				} else if (rule.Where.StartsWith("after:", StringComparison.OrdinalIgnoreCase)) {
 					var a = rule.Where[6..].ToLowerInvariant();
 					var j = lines.FindIndex(l => Bare(l) == a);
@@ -919,6 +914,10 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		}
 		return moved;
 	}
+
+	// right behind the last master a list has
+	static int AfterMasters(List<string> a_lines, Predicate<string> a_master) =>
+		a_lines.FindLastIndex(l => !l.StartsWith('#') && a_master(Bare(l))) is >= 0 and var last ? last + 1 : FirstPlace(a_lines);
 
 	// Where the first plugin of a list stands, below its opening comment: a master's place when the list names no other one.
 	// (plugins.txt leaves the game's own masters out: with none of the player's there, a new master would go to its very end, below
@@ -969,13 +968,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 					lastAt[anchor] = pl;
 				} else if (Plugins.IsMaster(path)) {
 					paths ??= PluginPaths();
-					var last = -1;
-					for (int k = 0; k < lines.Count; ++k) {
-						if (!lines[k].StartsWith('#') && paths.TryGetValue(Bare(lines[k]), out var q) && Plugins.IsMaster(q)) {
-							last = k;
-						}
-					}
-					pos = last >= 0 ? last + 1 : FirstPlace(lines);
+					pos = AfterMasters(lines, n => paths.TryGetValue(n, out var q) && Plugins.IsMaster(q));
 				} else {
 					pos = lines.Count;
 				}
@@ -1009,7 +1002,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 				return [];
 			}
 		}
-		foreach (var p in new[] { PluginsTxt, Path.Combine(Dir, "loadorder.txt") }.Where(File.Exists)) {
+		foreach (var p in new[] { PluginsTxt, LoadOrderTxt }.Where(File.Exists)) {
 			var (lines, nl, how) = ReadPluginFile(p);
 			int At(string a_plugin) => lines.FindIndex(l => !l.StartsWith('#') && string.Equals(Bare(l), a_plugin, StringComparison.OrdinalIgnoreCase));
 			var before = lines.ToList();
@@ -1054,11 +1047,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		}
 		var names = a_plugins.Select(p => p.Plugin).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		var needs = a_plugins.Select(p => {
-			try {
-				return Plugins.Masters(p.Path).Where(m => names.Contains(m) && !m.Equals(p.Plugin, StringComparison.OrdinalIgnoreCase)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-				return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-			}
+			return Files.Or(new HashSet<string>(StringComparer.OrdinalIgnoreCase), () => Plugins.Masters(p.Path).Where(m => names.Contains(m) && !m.Equals(p.Plugin, StringComparison.OrdinalIgnoreCase)).ToHashSet(StringComparer.OrdinalIgnoreCase));
 		}).ToList();
 		var left = Enumerable.Range(0, a_plugins.Count).ToList();
 		var placed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
