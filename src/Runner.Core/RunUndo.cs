@@ -143,9 +143,6 @@ public static class RunUndo
 		}
 		// the zip is the whole copy from here on: a folder that will not go only takes room, and Unpack writes over what is left of it
 		try {
-			foreach (var f in Files.Under(dir).Where(f => f.IsReadOnly)) {
-				f.IsReadOnly = false;
-			}
 			Files.DeleteDir(dir);
 			a_log.Detail($"the old outputs in this run's backup packed: {want.Count} file(s), {Mb(want.Values.Sum())} MB into {Mb(new FileInfo(zip).Length)} MB");
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
