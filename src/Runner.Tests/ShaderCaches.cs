@@ -781,18 +781,7 @@ public static partial class Program
 	static void T_RestoreKnowsWhenTheRunDiedAndSaysWhatIsMissing()
 	{
 		using var f = new FakeMo2();
-		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
-			StepKit.ParkMod(ctx, "landscapefixer", "Output A");
-			ctx.Journal.Pid = 999999;
-			ctx.Journal.Save();
-			throw new CrashForTest();
-		}));
-		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
-		try {
-			RunUntilCrash(f);
-		} catch (CrashForTest) {
-		}
-		var j = Journal.Interrupted(Runner.RunsDir(f.Data))!;
+		var j = CutOffRun(f);
 		var died = DateTime.Now.AddHours(-3);
 		File.SetLastWriteTime(j.File, died);
 		File.Move(f.Exe, f.Exe + ".gone");

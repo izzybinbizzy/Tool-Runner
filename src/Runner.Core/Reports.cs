@@ -30,6 +30,8 @@ public static class Reports
 
 	static JsonArray List(IEnumerable<string> a_items) => new([.. a_items.Select(i => (JsonNode?)JsonValue.Create(i))]);
 
+	static JsonArray Rows<T>(IEnumerable<T> a_of, Func<T, JsonObject> a_row) => new([.. a_of.Select(x => (JsonNode?)a_row(x))]);
+
 	// a refusal or a note, with the catalog's answer where there is one
 	static JsonObject Problem(string a_step, string a_text, bool a_blocks)
 	{
@@ -44,25 +46,25 @@ public static class Reports
 	{
 		var o = Head("check", a_setup.Name);
 		o["ready"] = !a_issues.Any(i => i.Blocking);
-		o["issues"] = new JsonArray([.. a_issues.Select(i => (JsonNode?)Problem(i.Step, i.Text, i.Blocking))]);
+		o["issues"] = Rows(a_issues, i => Problem(i.Step, i.Text, i.Blocking));
 		return o;
 	}
 
 	static JsonObject PreviewBody(RunPreview a_p, Func<string, TimeSpan?> a_usual)
 	{
 		var o = new JsonObject {
-			["steps"] = new JsonArray([.. a_p.Steps.Select(s => (JsonNode?)new JsonObject {
+			["steps"] = Rows(a_p.Steps, s => new JsonObject {
 				["key"] = s.Key, ["name"] = s.Name, ["output"] = s.Output, ["outputIsNew"] = s.OutputIsNew,
 				["usualSeconds"] = a_usual(s.Key) is { } t ? (double?)Math.Round(t.TotalSeconds) : null,
-			})]),
-			["usesOldOutput"] = new JsonArray([.. a_p.UsesOld.Select(u => (JsonNode?)new JsonObject {
+			}),
+			["usesOldOutput"] = Rows(a_p.UsesOld, u => new JsonObject {
 				["key"] = u.Step, ["name"] = u.Name, ["output"] = u.Mod, ["usable"] = u.Usable, ["made"] = u.Made is { } made ? Iso(made) : null,
 				["changesSince"] = u.ChangedSince?.Count, ["builtAgainBefore"] = List(u.BuiltAgainBefore), ["builtOnIt"] = List(u.BuiltOnIt), ["missingMaster"] = u.MissingMaster,
 				["masterOffInRun"] = u.OffInRun, ["damaged"] = u.Damaged,
-			})]),
-			["offForTheRun"] = new JsonArray([.. a_p.OffForTheRun.Select(m => (JsonNode?)new JsonObject { ["mod"] = m.Mod, ["why"] = m.Why })]),
+			}),
+			["offForTheRun"] = Rows(a_p.OffForTheRun, m => new JsonObject { ["mod"] = m.Mod, ["why"] = m.Why }),
 			["replacedForGood"] = List(a_p.ReplacedForGood),
-			["leftOffWithThem"] = new JsonArray([.. a_p.LeftOffWithThem.Select(m => (JsonNode?)new JsonObject { ["mod"] = m.Mod, ["why"] = m.Why })]),
+			["leftOffWithThem"] = Rows(a_p.LeftOffWithThem, m => new JsonObject { ["mod"] = m.Mod, ["why"] = m.Why }),
 			["startsTheGame"] = List(a_p.StartsTheGame),
 			["closesMo2"] = a_p.ClosesMo2,
 			["leftOutForNewGame"] = List(a_p.LeftOutForNewGame),
@@ -70,10 +72,10 @@ public static class Reports
 			["commandsAfter"] = List(a_p.CommandsAfter),
 		};
 		if (a_p.Forecast is { } f) {
-			o["disk"] = new JsonArray([.. f.Disks.Select(d => (JsonNode?)new JsonObject {
+			o["disk"] = Rows(f.Disks, d => new JsonObject {
 				["disk"] = d.Shown, ["freeBytes"] = d.Free, ["neededBytes"] = d.Needs, ["wantedBytes"] = d.Wants,
-				["parts"] = new JsonArray([.. d.Parts.Select(p => (JsonNode?)new JsonObject { ["step"] = p.Step, ["what"] = p.What, ["bytes"] = p.Bytes, ["needed"] = p.Needed })]),
-			})]);
+				["parts"] = Rows(d.Parts, p => new JsonObject { ["step"] = p.Step, ["what"] = p.What, ["bytes"] = p.Bytes, ["needed"] = p.Needed }),
+			});
 			o["sizeNotKnown"] = List(f.NotKnown);
 		}
 		return o;
@@ -92,8 +94,8 @@ public static class Reports
 	{
 		var o = Head("dryrun", a_r.SetupName == "" ? Path.GetFileNameWithoutExtension(a_r.SetupFile) : a_r.SetupName);
 		o["wouldStart"] = a_r.Starts;
-		o["refusals"] = new JsonArray([.. a_r.Refusals.Select(r => (JsonNode?)Problem(r.Step, r.Text, true))]);
-		o["notes"] = new JsonArray([.. a_r.Notes.Select(r => (JsonNode?)Problem(r.Step, r.Text, false))]);
+		o["refusals"] = Rows(a_r.Refusals, r => Problem(r.Step, r.Text, true));
+		o["notes"] = Rows(a_r.Notes, r => Problem(r.Step, r.Text, false));
 		o["preview"] = a_r.Preview == null ? null : PreviewBody(a_r.Preview, a_usual);
 		return o;
 	}
@@ -104,20 +106,20 @@ public static class Reports
 		var o = Head("changes", a_setup.Name);
 		o["watchedSince"] = a_since is { } s ? Iso(s) : null;
 		o["newChanges"] = a_looked;
-		o["changes"] = new JsonArray([.. a_newestFirst.Select(r => (JsonNode?)new JsonObject {
+		o["changes"] = Rows(a_newestFirst, r => new JsonObject {
 			["when"] = Iso(r.When), ["mod"] = r.Mod, ["what"] = r.What, ["profiles"] = List(r.Profiles), ["who"] = r.Who,
-		})]);
+		});
 		return o;
 	}
 
 	public static JsonObject Tools(IReadOnlyList<ToolFinder.Row> a_rows, IReadOnlyList<string>? a_added)
 	{
 		var o = Head("tools");
-		o["tools"] = new JsonArray([.. a_rows.Select(r => (JsonNode?)new JsonObject {
+		o["tools"] = Rows(a_rows, r => new JsonObject {
 			["step"] = r.Tool.Step, ["name"] = r.Tool.Name,
 			["state"] = r.State switch { ToolFinder.Found.Listed => "listed", ToolFinder.Found.NotListed => "foundNotListed", _ => "notFound" },
 			["binary"] = r.Binary, ["page"] = r.Tool.Page, ["where"] = r.Tool.Where,
-		})]);
+		});
 		o["added"] = a_added == null ? null : List(a_added);
 		return o;
 	}
@@ -125,7 +127,7 @@ public static class Reports
 	public static JsonObject Catalog()
 	{
 		var o = Head("catalog");
-		o["entries"] = new JsonArray([.. RunnerErrors.Listed.Select(e => (JsonNode?)new JsonObject { ["code"] = e.Code, ["means"] = e.What, ["todo"] = e.Todo })]);
+		o["entries"] = Rows(RunnerErrors.Listed, e => new JsonObject { ["code"] = e.Code, ["means"] = e.What, ["todo"] = e.Todo });
 		return o;
 	}
 
@@ -134,10 +136,10 @@ public static class Reports
 		["started"] = Iso(a_j.Started), ["ended"] = a_j.Ended is { } e ? Iso(e) : null, ["verdict"] = a_j.Verdict, ["folder"] = a_j.Folder, ["backup"] = a_j.BackupDir,
 		["stopAfterStep"] = a_j.StopAfterStep, ["needsRestore"] = a_j.NeedsRestore, ["retryFrom"] = Retry.FromStep(a_j),
 		["notes"] = List(a_j.Notes),
-		["steps"] = new JsonArray([.. a_j.Steps.Select(s => (JsonNode?)new JsonObject {
+		["steps"] = Rows(a_j.Steps, s => new JsonObject {
 			["key"] = s.Key, ["name"] = s.Name, ["state"] = s.State.ToString().ToLowerInvariant(), ["started"] = s.Started is { } a ? Iso(a) : null,
 			["ended"] = s.Ended is { } b ? Iso(b) : null, ["note"] = s.Note, ["activity"] = s.Activity, ["progress"] = s.Progress, ["output"] = s.Output, ["outputBytes"] = s.OutputBytes,
-		})]),
+		}),
 	};
 
 	public static JsonObject Status(RunStatus.Snapshot a_s, string a_version)
@@ -169,7 +171,7 @@ public static class Reports
 		o["code"] = why?.Code;
 		o["todo"] = why?.Todo;
 		o["run"] = a_run == null ? null : Run(a_run);
-		o["summary"] = a_run == null ? null : new JsonArray([.. RunSummary.Of(a_run).Rows.Select(r => (JsonNode?)new JsonObject { ["label"] = r.Label, ["text"] = r.Text })]);
+		o["summary"] = a_run == null ? null : Rows(RunSummary.Of(a_run).Rows, r => new JsonObject { ["label"] = r.Label, ["text"] = r.Text });
 		return o;
 	}
 }

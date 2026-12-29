@@ -637,8 +637,7 @@ public static partial class Program
 	// the rest of its words; a help text a binding fills is the binding's (a step row's own, already in the language)
 	static void T_AScreenReadersWordsAreInTheWindowsLanguage()
 	{
-		Exception? failed = null;
-		var t = new Thread(() => {
+		OnAWindowThread(() => {
 			try {
 				ToolRunner.App.WindowWords.Use(new Dictionary<string, string> {
 					["Restore"] = "Wiederherstellen", ["Puts it back"] = "Stellt es wieder her", ["Restore the run"] = "Den Lauf wiederherstellen", ["Double-click"] = "Doppelklick",
@@ -666,18 +665,10 @@ public static partial class Program
 				Equal("Stellt es wieder her", System.Windows.Automation.AutomationProperties.GetHelpText(button), "and the help text after it");
 				Check(System.Windows.Data.BindingOperations.IsDataBound(bound, System.Windows.Automation.AutomationProperties.HelpTextProperty),
 					"a help text a binding fills keeps its binding");
-			} catch (Exception e) when (e is not OutOfMemoryException) {
-				failed = e;
 			} finally {
 				ToolRunner.App.WindowWords.Use(new Dictionary<string, string>());
 			}
 		});
-		t.SetApartmentState(ApartmentState.STA);
-		t.Start();
-		t.Join();
-		if (failed != null) {
-			throw new InvalidOperationException("the walk over a made-up window failed: " + failed.Message, failed);
-		}
 	}
 
 	// a text with values in it is looked up by its form ("Use {0}'s old output?"), the values put in as they are
@@ -1036,20 +1027,9 @@ public static partial class Program
 	{
 		// (on a single-threaded apartment of its own, as the window reads a theme's picture and as every other test here that
 		// makes WPF objects runs)
-		Exception? failed = null;
-		var t = new Thread(() => {
-			try {
-				ThemesPictureIsKeptSmall();
-			} catch (Exception e) when (e is not OutOfMemoryException) {
-				failed = e;
-			}
+		OnAWindowThread(() => {
+			ThemesPictureIsKeptSmall();
 		});
-		t.SetApartmentState(ApartmentState.STA);
-		t.Start();
-		t.Join();
-		if (failed != null) {
-			throw new InvalidOperationException("a theme's picture: " + failed.Message, failed);
-		}
 	}
 
 	static void ThemesPictureIsKeptSmall()
@@ -1153,20 +1133,7 @@ public static partial class Program
 		var name = "a test " + Guid.NewGuid().ToString("N")[..8];
 		var mine = Path.Combine(ToolRunner.App.WindowWords.Folder, name + ".json");
 		try {
-			Exception? failed = null;
-			var t = new Thread(() => {
-				try {
-					ToolRunner.App.WindowWords.WriteTemplate(new System.Windows.Controls.StackPanel(), name);
-				} catch (Exception e) {
-					failed = e;
-				}
-			});
-			t.SetApartmentState(ApartmentState.STA);
-			t.Start();
-			t.Join();
-			if (failed != null) {
-				throw failed;
-			}
+			OnAWindowThread(() => ToolRunner.App.WindowWords.WriteTemplate(new System.Windows.Controls.StackPanel(), name));
 			var made = ToolRunner.App.WindowWords.Read(File.ReadAllText(mine), out var problem) ?? [];
 			Check(problem == "", "the file made reads: " + problem);
 			var shipped = ToolRunner.App.WindowWords.Read(ToolRunner.App.WindowWords.ShippedText("Deutsch")!, out _)!;
@@ -1193,20 +1160,7 @@ public static partial class Program
 		Directory.CreateDirectory(ToolRunner.App.WindowWords.Folder);
 		File.WriteAllText(mine, "{ broken");
 		try {
-			Exception? failed = null;
-			var t = new Thread(() => {
-				try {
-					Throws<InvalidDataException>(() => ToolRunner.App.WindowWords.WriteTemplate(new System.Windows.Controls.StackPanel(), name), "a file that does not read stops it");
-				} catch (Exception e) {
-					failed = e;
-				}
-			});
-			t.SetApartmentState(ApartmentState.STA);
-			t.Start();
-			t.Join();
-			if (failed != null) {
-				throw failed;
-			}
+			OnAWindowThread(() => Throws<InvalidDataException>(() => ToolRunner.App.WindowWords.WriteTemplate(new System.Windows.Controls.StackPanel(), name), "a file that does not read stops it"));
 			Equal("{ broken", File.ReadAllText(mine), "a translator's file that does not read is left as it is");
 		} finally {
 			File.Delete(mine);
@@ -1217,30 +1171,19 @@ public static partial class Program
 	// Settings' Save greyed. Every switch the window acts on hears the change itself, however it was made
 	static void T_AScreenReadersToggleIsAChange()
 	{
-		Exception? failed = null;
-		var t = new Thread(() => {
-			try {
-				var box = new System.Windows.Controls.CheckBox { IsChecked = false };
-				var (clicks, heard) = (0, 0);
-				box.Click += (_, _) => ++clicks;
-				ToolRunner.App.Switches.OnSwitch(box, () => ++heard);
-				var toggle = (System.Windows.Automation.Provider.IToggleProvider)new System.Windows.Automation.Peers.CheckBoxAutomationPeer(box);
-				toggle.Toggle();
-				Check(box.IsChecked == true, "the toggle switched it on");
-				Equal(0, clicks, "the toggle raised no Click (the cause)");
-				Equal(1, heard, "the switch was heard");
-				toggle.Toggle();
-				Equal(2, heard, "and switched off again, heard again");
-			} catch (Exception e) {
-				failed = e;
-			}
+		OnAWindowThread(() => {
+			var box = new System.Windows.Controls.CheckBox { IsChecked = false };
+			var (clicks, heard) = (0, 0);
+			box.Click += (_, _) => ++clicks;
+			ToolRunner.App.Switches.OnSwitch(box, () => ++heard);
+			var toggle = (System.Windows.Automation.Provider.IToggleProvider)new System.Windows.Automation.Peers.CheckBoxAutomationPeer(box);
+			toggle.Toggle();
+			Check(box.IsChecked == true, "the toggle switched it on");
+			Equal(0, clicks, "the toggle raised no Click (the cause)");
+			Equal(1, heard, "the switch was heard");
+			toggle.Toggle();
+			Equal(2, heard, "and switched off again, heard again");
 		});
-		t.SetApartmentState(ApartmentState.STA);
-		t.Start();
-		t.Join();
-		if (failed != null) {
-			throw failed;
-		}
 		// no check box of the window acts on Click alone
 		var src = Path.Combine(Path.GetDirectoryName(SourceDir())!, "Runner.App");
 		var clickOnly = Directory.GetFiles(src, "*.cs").SelectMany(f => File.ReadLines(f).Select((l, i) => (f, i, l)))
@@ -1272,40 +1215,29 @@ public static partial class Program
 			ToolRunner.App.WindowWords.Use(new Dictionary<string, string>());
 		}
 		// WPF itself: a line just too narrow for both words takes the joined words one to a line, never part of the second on the first
-		Exception? failed = null;
-		var t = new Thread(() => {
-			try {
-				double Widest(string a_text, double a_room)
-				{
-					var f = new System.Windows.Media.FormattedText(a_text, System.Globalization.CultureInfo.GetCultureInfo("ko-KR"), System.Windows.FlowDirection.LeftToRight,
-						new System.Windows.Media.Typeface("Segoe UI"), 14, System.Windows.Media.Brushes.Black, 1) { MaxTextWidth = a_room };
-					return f.Width;
-				}
-				var first = Widest("실행합니다 확", 10000);
-				var room = first + 1;
-				var loose = Widest("실행합니다 확인하세요", room);
-				var joined = Widest(ToolRunner.App.WindowWords.KeepWordsWhole("실행합니다 확인하세요"), room);
-				Check(loose > joined + 1, $"without joiners the first line takes a letter of the next word ({loose:0.0} wide), with them it ends at the space ({joined:0.0})");
-				// a time in Japanese: a line with room for the first letter of "hours" alone ends before the time
-				room = Widest("問題のため1 時", 10000) + 1;
-				loose = Widest("問題のため1 時間 27 分", room);
-				joined = Widest(ToolRunner.App.MainViewModel.Kept("問題のため1 時間 27 分"), room);
-				Check(loose > joined + 1, $"a time stays whole: {loose:0.0} wide without, {joined:0.0} with");
-				// a step's name with a "+" at its end, in a row just too narrow for that
-				var pandora = new ToolRunner.App.StepRow { Key = "pandora", Name = StepCatalog.Name("pandora"), About = "" };
-				room = Widest("Pandora Behaviour Engine", 10000) + 1;
-				loose = Widest(pandora.Name, room);
-				joined = Widest(pandora.Shown, room);
-				Check(loose > joined + 1, $"the plus goes down with its word: {loose:0.0} wide without, {joined:0.0} with");
-			} catch (Exception e) {
-				failed = e;
+		OnAWindowThread(() => {
+			double Widest(string a_text, double a_room)
+			{
+				var f = new System.Windows.Media.FormattedText(a_text, System.Globalization.CultureInfo.GetCultureInfo("ko-KR"), System.Windows.FlowDirection.LeftToRight,
+					new System.Windows.Media.Typeface("Segoe UI"), 14, System.Windows.Media.Brushes.Black, 1) { MaxTextWidth = a_room };
+				return f.Width;
 			}
+			var first = Widest("실행합니다 확", 10000);
+			var room = first + 1;
+			var loose = Widest("실행합니다 확인하세요", room);
+			var joined = Widest(ToolRunner.App.WindowWords.KeepWordsWhole("실행합니다 확인하세요"), room);
+			Check(loose > joined + 1, $"without joiners the first line takes a letter of the next word ({loose:0.0} wide), with them it ends at the space ({joined:0.0})");
+			// a time in Japanese: a line with room for the first letter of "hours" alone ends before the time
+			room = Widest("問題のため1 時", 10000) + 1;
+			loose = Widest("問題のため1 時間 27 分", room);
+			joined = Widest(ToolRunner.App.MainViewModel.Kept("問題のため1 時間 27 分"), room);
+			Check(loose > joined + 1, $"a time stays whole: {loose:0.0} wide without, {joined:0.0} with");
+			// a step's name with a "+" at its end, in a row just too narrow for that
+			var pandora = new ToolRunner.App.StepRow { Key = "pandora", Name = StepCatalog.Name("pandora"), About = "" };
+			room = Widest("Pandora Behaviour Engine", 10000) + 1;
+			loose = Widest(pandora.Name, room);
+			joined = Widest(pandora.Shown, room);
+			Check(loose > joined + 1, $"the plus goes down with its word: {loose:0.0} wide without, {joined:0.0} with");
 		});
-		t.SetApartmentState(ApartmentState.STA);
-		t.Start();
-		t.Join();
-		if (failed != null) {
-			throw failed;
-		}
 	}
 }

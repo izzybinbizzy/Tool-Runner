@@ -1858,36 +1858,18 @@ public sealed partial class MainViewModel : Observable
 		return StartWith(null, req.From, req.Until);
 	}
 
-	void StopAfter()
-	{
-		if (Engine.Active() is { } j) {
-			if (Send(j, "stop after")) {
-				Say(StopAfterSaid, "warn");
-			}
-		} else {
-			Say("No run is going.", "");
-		}
-	}
+	void StopAfter() => AskTheRun("stop after", "No run is going.", () => Say(StopAfterSaid, "warn"));
 
-	void StopNow()
-	{
-		if (Engine.Active() is { } j) {
-			if (Send(j, "stop")) {
-				Say(StopNowSaid, "warn");
-			}
-		} else {
-			Say("No run is going.", "");
-		}
-	}
+	void StopNow() => AskTheRun("stop", "No run is going.", () => Say(StopNowSaid, "warn"));
 
-	void Continue()
+	void Continue() => AskTheRun("continue", "No run is waiting.", () => Waiting = "");
+
+	void AskTheRun(string a_command, string a_none, Action a_asked)
 	{
-		if (Engine.Active() is { } j) {
-			if (Send(j, "continue")) {
-				Waiting = "";
-			}
-		} else {
-			Say("No run is waiting.", "");
+		if (Engine.Active() is not { } j) {
+			Say(a_none, "");
+		} else if (Send(j, a_command)) {
+			a_asked();
 		}
 	}
 

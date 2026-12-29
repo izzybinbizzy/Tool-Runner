@@ -2542,18 +2542,7 @@ public static partial class Program
 	static void T_APutBackWaitsForTheToolLeftBehind()
 	{
 		using var f = new FakeMo2();
-		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
-			StepKit.ParkMod(ctx, "landscapefixer", "Output A");
-			ctx.Journal.Pid = 999999;
-			ctx.Journal.Save();
-			throw new CrashForTest();
-		}));
-		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
-		try {
-			RunUntilCrash(f);
-		} catch (CrashForTest) {
-		}
-		var j = Journal.Interrupted(Runner.RunsDir(f.Data))!;
+		var j = CutOffRun(f);
 		var old = Path.Combine(f.Mods, "Output A", "OutA.esp");
 		var (wasWait, wasPoll, looks, since) = (Mo2Control.BusyWait, Mo2Control.Poll, 0, DateTime.MaxValue);
 		try {
@@ -3607,52 +3596,41 @@ public static partial class Program
 	// the log can be moved sideways as far as its widest line goes, not at all while its lines fit
 	static void T_TheLogIsAsWideAsItsLines()
 	{
-		Exception? failed = null;
-		var t = new Thread(() => {
-			try {
-				var box = new ToolRunner.App.LogView { FontFamily = new("Courier New"), FontSize = 12 };
-				double Beyond()
-				{
-					box.Measure(new(500, 300));
-					box.Arrange(new(0, 0, 500, 300));
-					box.UpdateLayout();
-					return box.ExtentWidth - box.ViewportWidth;
-				}
-				double RowsTall()
-				{
-					Beyond();
-					return box.Document.Blocks.LastBlock.ContentEnd.GetCharacterRect(System.Windows.Documents.LogicalDirection.Backward).Top - box.Document.Blocks.LastBlock.ContentStart.GetCharacterRect(System.Windows.Documents.LogicalDirection.Forward).Top;
-				}
-				Check(Beyond() <= 0, $"empty: nothing beside it ({Beyond()})");
-				box.AppendLines("21:00:00  short\n");
-				Check(Beyond() <= 0, $"a line that fits ({Beyond()})");
-				foreach (var line in new[] { new string('W', 200), "21:00:01  " + new string('\u65E5', 120), new string('x', 400) }) {
-					box.Clear();
-					Check(Beyond() <= 0, "cleared");
-					box.AppendLines("a\n" + line + "\n");
-					var beyond = Beyond();
-					var end = box.Document.Blocks.LastBlock.ContentEnd.GetCharacterRect(System.Windows.Documents.LogicalDirection.Backward).Right;
-					Check(RowsTall() < 2, $"one row for a line of {line.Length}");
-					// (never short of the line's end; past it by the page's step, and where a letter counts as two by what it is drawn narrower than that)
-					Check(beyond > 300 && end - 500 < beyond && beyond < end * (line.Any(c => c >= '\u1100') ? 2 : 1) - 500 + 420, $"as far as the line goes: {beyond:0} beyond the box, the line ends at {end:0}");
-				}
-				box.FontSize = 24;
-				Check(RowsTall() < 2, "one row in a larger font");
-				box.Wrap = true;
-				Check(Beyond() <= 0 && RowsTall() > 100, "wrapped: nothing beside it, more rows");
-				box.Wrap = false;
-				Check(RowsTall() < 2, "and back");
-
-			} catch (Exception e) {
-				failed = e;
+		OnAWindowThread(() => {
+			var box = new ToolRunner.App.LogView { FontFamily = new("Courier New"), FontSize = 12 };
+			double Beyond()
+			{
+				box.Measure(new(500, 300));
+				box.Arrange(new(0, 0, 500, 300));
+				box.UpdateLayout();
+				return box.ExtentWidth - box.ViewportWidth;
 			}
+			double RowsTall()
+			{
+				Beyond();
+				return box.Document.Blocks.LastBlock.ContentEnd.GetCharacterRect(System.Windows.Documents.LogicalDirection.Backward).Top - box.Document.Blocks.LastBlock.ContentStart.GetCharacterRect(System.Windows.Documents.LogicalDirection.Forward).Top;
+			}
+			Check(Beyond() <= 0, $"empty: nothing beside it ({Beyond()})");
+			box.AppendLines("21:00:00  short\n");
+			Check(Beyond() <= 0, $"a line that fits ({Beyond()})");
+			foreach (var line in new[] { new string('W', 200), "21:00:01  " + new string('\u65E5', 120), new string('x', 400) }) {
+				box.Clear();
+				Check(Beyond() <= 0, "cleared");
+				box.AppendLines("a\n" + line + "\n");
+				var beyond = Beyond();
+				var end = box.Document.Blocks.LastBlock.ContentEnd.GetCharacterRect(System.Windows.Documents.LogicalDirection.Backward).Right;
+				Check(RowsTall() < 2, $"one row for a line of {line.Length}");
+				// (never short of the line's end; past it by the page's step, and where a letter counts as two by what it is drawn narrower than that)
+				Check(beyond > 300 && end - 500 < beyond && beyond < end * (line.Any(c => c >= '\u1100') ? 2 : 1) - 500 + 420, $"as far as the line goes: {beyond:0} beyond the box, the line ends at {end:0}");
+			}
+			box.FontSize = 24;
+			Check(RowsTall() < 2, "one row in a larger font");
+			box.Wrap = true;
+			Check(Beyond() <= 0 && RowsTall() > 100, "wrapped: nothing beside it, more rows");
+			box.Wrap = false;
+			Check(RowsTall() < 2, "and back");
+
 		});
-		t.SetApartmentState(ApartmentState.STA);
-		t.Start();
-		t.Join();
-		if (failed != null) {
-			throw failed;
-		}
 	}
 
 	// a Mod Organizer that took its close, shows nothing any more and does nothing is ended; one that still works, or has a
@@ -3785,33 +3763,22 @@ public static partial class Program
 	// the right column: the log keeps three lines while it is shown, the cards take what they need of the rest
 	static void T_TheLogKeepsItsLinesUnderTheCards()
 	{
-		Exception? failed = null;
-		var t = new Thread(() => {
-			try {
-				string Heights(double a_cards, double a_room)
-				{
-					var column = new ToolRunner.App.CardsOverLog();
-					var parts = new[] { new System.Windows.Controls.Border { Child = new System.Windows.Controls.Border { Height = a_cards } }, new() { Height = 30 }, new() }
-						.Select((b, i) => i == 0 ? new System.Windows.Controls.ScrollViewer { Content = b, VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto } : (System.Windows.FrameworkElement)b).ToList();
-					parts.ForEach(p => column.Children.Add(p));
-					column.Measure(new(400, a_room));
-					column.Arrange(new(0, 0, 400, a_room));
-					column.UpdateLayout();
-					return string.Join(" ", parts.Select(p => p.ActualHeight.ToString("0", System.Globalization.CultureInfo.InvariantCulture)));
-				}
-				Equal("200 30 370", Heights(200, 600), "room for all");
-				Equal("440 30 130", Heights(900, 600), "cards that would take it all");
-				Equal("440 30 130", Heights(540, 600), "and those that would leave a strip");
-				Equal("60 30 40", Heights(900, 130), "hardly any room: the larger part is the cards'");
-			} catch (Exception e) {
-				failed = e;
+		OnAWindowThread(() => {
+			string Heights(double a_cards, double a_room)
+			{
+				var column = new ToolRunner.App.CardsOverLog();
+				var parts = new[] { new System.Windows.Controls.Border { Child = new System.Windows.Controls.Border { Height = a_cards } }, new() { Height = 30 }, new() }
+					.Select((b, i) => i == 0 ? new System.Windows.Controls.ScrollViewer { Content = b, VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto } : (System.Windows.FrameworkElement)b).ToList();
+				parts.ForEach(p => column.Children.Add(p));
+				column.Measure(new(400, a_room));
+				column.Arrange(new(0, 0, 400, a_room));
+				column.UpdateLayout();
+				return string.Join(" ", parts.Select(p => p.ActualHeight.ToString("0", System.Globalization.CultureInfo.InvariantCulture)));
 			}
+			Equal("200 30 370", Heights(200, 600), "room for all");
+			Equal("440 30 130", Heights(900, 600), "cards that would take it all");
+			Equal("440 30 130", Heights(540, 600), "and those that would leave a strip");
+			Equal("60 30 40", Heights(900, 130), "hardly any room: the larger part is the cards'");
 		});
-		t.SetApartmentState(ApartmentState.STA);
-		t.Start();
-		t.Join();
-		if (failed != null) {
-			throw failed;
-		}
 	}
 }

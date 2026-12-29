@@ -723,8 +723,7 @@ public static partial class Program
 	// a language file's words reach what no binding fills, what it leaves out stays English, and one that does not read changes nothing
 	static void T_TheWindowCanBeTranslated()
 	{
-		Exception? failed = null;
-		var t = new Thread(() => {
+		OnAWindowThread(() => {
 			try {
 				var bound = new System.Windows.Controls.TextBlock();
 				System.Windows.Data.BindingOperations.SetBinding(bound, System.Windows.Controls.TextBlock.TextProperty, new System.Windows.Data.Binding("Now") { Source = new { Now = "Start" } });
@@ -751,18 +750,10 @@ public static partial class Program
 				ToolRunner.App.WindowWords.Seen(themed);
 				themed.Resources["SomeToken"] = "Another";
 				Equal("Another", themed.Text, "a theme's text still follows its resource after the walk");
-			} catch (Exception e) {
-				failed = e;
 			} finally {
 				ToolRunner.App.WindowWords.Use(new Dictionary<string, string>());
 			}
 		});
-		t.SetApartmentState(ApartmentState.STA);
-		t.Start();
-		t.Join();
-		if (failed != null) {
-			throw new InvalidOperationException("the language test: " + failed.Message, failed);
-		}
 		Check(ToolRunner.App.WindowWords.Read("not json", out var problem) == null && problem != "", "a file that does not read says why");
 		Equal("Starten", ToolRunner.App.WindowWords.Read("{ \"Start\": \"Starten\", }", out _)?["Start"], "a file a person wrote reads");
 	}

@@ -46,6 +46,16 @@ public static class Uia
 	// longer than UI Automation's own limit for an answer
 	static readonly TimeSpan AskLimit = TimeSpan.FromSeconds(30);
 
+	// what a window that is there says, or a_else once it is gone
+	static T Or<T>(T a_else, Func<T> a_ask)
+	{
+		try {
+			return a_ask();
+		} catch (Exception gone) when (Gone(gone)) {
+			return a_else;
+		}
+	}
+
 	public static AutomationElement? FromHandle(nint a_hwnd)
 	{
 		try {
@@ -70,35 +80,12 @@ public static class Uia
 		}
 	}
 
-	public static string ClassName(AutomationElement a_e)
-	{
-		try {
-			return Ask(() => a_e.Current.ClassName) ?? "";
-		} catch (Exception gone) when (Gone(gone)) {
-			return "";
-		}
-	}
+	public static string ClassName(AutomationElement a_e) => Or("", () => Ask(() => a_e.Current.ClassName) ?? "");
 
-	public static string AutomationId(AutomationElement a_e)
-	{
-		try {
-			return Ask(() => a_e.Current.AutomationId) ?? "";
-		} catch (Exception gone) when (Gone(gone)) {
-			return "";
-		}
-	}
+	public static string AutomationId(AutomationElement a_e) => Or("", () => Ask(() => a_e.Current.AutomationId) ?? "");
 
-	public static ControlType? Type(AutomationElement a_e)
-	{
-		try {
-			if (Wine.Here && ControlOf(Ask(() => a_e.Current.NativeWindowHandle)) is { } control) {
-				return control;
-			}
-			return Ask(() => a_e.Current.ControlType);
-		} catch (Exception gone) when (Gone(gone)) {
-			return null;
-		}
-	}
+	public static ControlType? Type(AutomationElement a_e) =>
+		Or(null, () => (Wine.Here ? ControlOf(Ask(() => a_e.Current.NativeWindowHandle)) : null) ?? Ask(() => a_e.Current.ControlType));
 
 	// Windows that draw their parts themselves and tell UI Automation of them (Qt's, WPF's, Avalonia's)
 	static bool DrawsItsOwn(string a_class) => a_class.StartsWith("Qt", StringComparison.Ordinal) || a_class.StartsWith("HwndWrapper[", StringComparison.Ordinal) ||
@@ -137,14 +124,7 @@ public static class Uia
 	public static nint WindowOf(AutomationElement a_e) => Ask(() => (nint)a_e.Current.NativeWindowHandle);
 
 	// 0: it has no window of its own, or is gone
-	static nint HandleOf(AutomationElement a_e)
-	{
-		try {
-			return Ask(() => (nint)a_e.Current.NativeWindowHandle);
-		} catch (Exception gone) when (Gone(gone)) {
-			return 0;
-		}
-	}
+	static nint HandleOf(AutomationElement a_e) => Or(0, () => Ask(() => (nint)a_e.Current.NativeWindowHandle));
 
 	// a window that is no longer there; one that gives no answer in time may be
 	public static bool Closed(AutomationElement a_window)
@@ -348,14 +328,7 @@ public static class Uia
 	}
 
 	// enabled and on screen (a collapsed group's button is neither)
-	public static bool Usable(AutomationElement a_e)
-	{
-		try {
-			return Ask(() => a_e.Current.IsEnabled && !a_e.Current.IsOffscreen);
-		} catch (Exception gone) when (Gone(gone)) {
-			return false;
-		}
-	}
+	public static bool Usable(AutomationElement a_e) => Or(false, () => Ask(() => a_e.Current.IsEnabled && !a_e.Current.IsOffscreen));
 
 	// a Win32 button, under whatever class name, gets a posted click message. Invoke can wait inside a click handler that runs a
 	// modal loop, is refused on a hidden desktop, and first gives the button the focus: that takes the front from what the player

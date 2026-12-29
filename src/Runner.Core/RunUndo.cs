@@ -62,6 +62,15 @@ public static class RunUndo
 			a_doing?.Invoke(Doings.Packing);
 			var said = System.Diagnostics.Stopwatch.StartNew();
 			long done = 0;
+			void Went(int a_bytes, string a_what)
+			{
+				a_ct.ThrowIfCancellationRequested();
+				done += a_bytes;
+				if (a_doing != null && said.Elapsed > TimeSpan.FromSeconds(2)) {
+					said.Restart();
+					a_doing(Reasons.Of(a_what, bytes == 0 ? 100 : done * 100 / bytes));
+				}
+			}
 			var block = new byte[1 << 20];
 			using (var into = new FileStream(part, FileMode.CreateNew, FileAccess.Write, FileShare.None))
 			using (var z = new ZipArchive(into, ZipArchiveMode.Create)) {
@@ -85,13 +94,8 @@ public static class RunUndo
 					entry.ExternalAttributes = (int)(File.GetAttributes(file) & Marks);
 					using var to = entry.Open();
 					for (; n > 0; n = from.Read(block, 0, block.Length)) {
-						a_ct.ThrowIfCancellationRequested();
 						to.Write(block, 0, n);
-						done += n;
-						if (a_doing != null && said.Elapsed > TimeSpan.FromSeconds(2)) {
-							said.Restart();
-							a_doing(Reasons.Of(Doings.PackingAt, bytes == 0 ? 100 : done * 100 / bytes));
-						}
+						Went(n, Doings.PackingAt);
 					}
 				}
 			}
@@ -104,26 +108,12 @@ public static class RunUndo
 				// every file read back out of the zip and held against the one it was packed from, before that one is erased: a
 				// list that matches says nothing of the bytes
 				done = 0;
-				var other = new byte[block.Length];
 				foreach (var e in files) {
 					a_ct.ThrowIfCancellationRequested();
 					using var packed = e.Open();
 					using var from = new FileStream(Path.Combine(dir, e.FullName), FileMode.Open, FileAccess.Read, FileShare.Read, block.Length, FileOptions.SequentialScan);
-					while (true) {
-						a_ct.ThrowIfCancellationRequested();
-						var n = packed.ReadAtLeast(block, block.Length, false);
-						var m = from.ReadAtLeast(other, other.Length, false);
-						if (n != m || !block.AsSpan(0, n).SequenceEqual(other.AsSpan(0, m))) {
-							throw new InvalidDataException($"{e.FullName} did not read back out of the zip as it was packed");
-						}
-						if (n == 0) {
-							break;
-						}
-						done += n;
-						if (a_doing != null && said.Elapsed > TimeSpan.FromSeconds(2)) {
-							said.Restart();
-							a_doing(Reasons.Of(Doings.CheckingAt, bytes == 0 ? 100 : done * 100 / bytes));
-						}
+					if (!Files.SameBytes(packed, from, n => Went(n, Doings.CheckingAt))) {
+						throw new InvalidDataException($"{e.FullName} did not read back out of the zip as it was packed");
 					}
 				}
 			}

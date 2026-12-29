@@ -425,49 +425,46 @@ public static class WindowWords
 	// (a_vortex: the mod manager its window speaks of)
 	static void Walk(DependencyObject a_root, Action<string>? a_seen, bool a_vortex)
 	{
-		// written only where a translation differs: a value set here would end a theme's resource, a style's value or a text's inlines
-		void Do(string a_text, Action<string> a_set)
+		// (a text a binding fills is that one's. Written only where a translation differs: a value set here would end a theme's resource, a
+		// style's value or a text's inlines)
+		void Do(DependencyProperty a_of, object? a_now, Action<string> a_set)
 		{
-			var text = s_own.GetValueOrDefault(a_text, a_text);
-			var english = s_english.GetValueOrDefault(text, text);
+			if (a_now is not string text || string.IsNullOrWhiteSpace(text) || BindingOperations.IsDataBound(a_root, a_of)) {
+				return;
+			}
+			var own = s_own.GetValueOrDefault(text, text);
+			var english = s_english.GetValueOrDefault(own, own);
 			a_seen?.Invoke(english);
-			if (Word(english, a_vortex) is var word && word != a_text) {
+			if (Word(english, a_vortex) is var word && word != text) {
 				a_set(word);
 			}
 		}
-		bool Free(DependencyProperty a_p) => !BindingOperations.IsDataBound(a_root, a_p);
 		switch (a_root) {
-			case TextBlock t when Free(TextBlock.TextProperty) && !MadeOfRuns(t) && !string.IsNullOrWhiteSpace(t.Text):
-				Do(t.Text, w => t.Text = w);
+			case TextBlock t when !MadeOfRuns(t):
+				Do(TextBlock.TextProperty, t.Text, w => t.Text = w);
 				break;
-			case ContentControl c when Free(ContentControl.ContentProperty) && c.Content is string s && !string.IsNullOrWhiteSpace(s):
-				Do(s, w => c.Content = w);
+			case ContentControl c:
+				Do(ContentControl.ContentProperty, c.Content, w => c.Content = w);
 				break;
-			case HeaderedItemsControl h when Free(HeaderedItemsControl.HeaderProperty) && h.Header is string hs && !string.IsNullOrWhiteSpace(hs):
-				Do(hs, w => h.Header = w);
+			case HeaderedItemsControl h:
+				Do(HeaderedItemsControl.HeaderProperty, h.Header, w => h.Header = w);
 				break;
 		}
 		// the words a menu entry shows at its right instead of a key ("Double-click"): a key's name ("Ctrl+N") stays as Windows
 		// writes it, and is in no language file
-		if (a_root is MenuItem item && Free(MenuItem.InputGestureTextProperty) && !string.IsNullOrWhiteSpace(item.InputGestureText)) {
-			Do(item.InputGestureText, w => item.InputGestureText = w);
+		if (a_root is MenuItem item) {
+			Do(MenuItem.InputGestureTextProperty, item.InputGestureText, w => item.InputGestureText = w);
 		}
 		// a window's own title (its title bar and the taskbar's list of windows)
-		if (a_root is Window win && Free(Window.TitleProperty) && !string.IsNullOrWhiteSpace(win.Title)) {
-			Do(win.Title, w => win.Title = w);
+		if (a_root is Window win) {
+			Do(Window.TitleProperty, win.Title, w => win.Title = w);
 		}
 		if (a_root is FrameworkElement fe) {
-			if (Free(FrameworkElement.ToolTipProperty) && fe.ToolTip is string tip && !string.IsNullOrWhiteSpace(tip)) {
-				Do(tip, w => fe.ToolTip = w);
-			}
-			if (Free(AutomationProperties.NameProperty) && AutomationProperties.GetName(fe) is { Length: > 0 } name) {
-				Do(name, w => AutomationProperties.SetName(fe, Plain(w)));
-			}
+			Do(FrameworkElement.ToolTipProperty, fe.ToolTip, w => fe.ToolTip = w);
+			Do(AutomationProperties.NameProperty, AutomationProperties.GetName(fe), w => AutomationProperties.SetName(fe, Plain(w)));
 			// what a screen reader says after the name (the Restore button's, a theme card's): left out, it would stay English in
 			// every language
-			if (Free(AutomationProperties.HelpTextProperty) && AutomationProperties.GetHelpText(fe) is { Length: > 0 } help) {
-				Do(help, w => AutomationProperties.SetHelpText(fe, Plain(w)));
-			}
+			Do(AutomationProperties.HelpTextProperty, AutomationProperties.GetHelpText(fe), w => AutomationProperties.SetHelpText(fe, Plain(w)));
 			// a context menu is no logical child of what it opens on
 			if (fe.ContextMenu is { } menu) {
 				Walk(menu, a_seen, a_vortex);

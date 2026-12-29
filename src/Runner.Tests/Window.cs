@@ -227,31 +227,20 @@ public static partial class Program
 	// Heard on its way up, as it was, it did nothing on a step that had been clicked
 	static void T_SpaceReachesTheStepsBeforeTheirList()
 	{
-		Exception? failed = null;
-		var t = new Thread(() => {
-			try {
-				var list = new System.Windows.Controls.ListBox();
-				var item = new System.Windows.Controls.ListBoxItem { Content = "a step" };
-				list.Items.Add(item);
-				var (down, up) = (0, 0);
-				list.PreviewKeyDown += (_, _) => ++down;
-				list.KeyDown += (_, _) => ++up;
-				using var source = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("a list nobody sees") { WindowStyle = 0 }) { RootVisual = list };
-				list.UpdateLayout();
-				foreach (var e in new[] { System.Windows.Input.Keyboard.PreviewKeyDownEvent, System.Windows.Input.Keyboard.KeyDownEvent }) {
-					item.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, source, 0, System.Windows.Input.Key.Space) { RoutedEvent = e });
-				}
-				Equal("1, 0", $"{down}, {up}", "heard on the way down, kept by the list on the way up");
-			} catch (Exception e) when (e is not OutOfMemoryException) {
-				failed = e;
+		OnAWindowThread(() => {
+			var list = new System.Windows.Controls.ListBox();
+			var item = new System.Windows.Controls.ListBoxItem { Content = "a step" };
+			list.Items.Add(item);
+			var (down, up) = (0, 0);
+			list.PreviewKeyDown += (_, _) => ++down;
+			list.KeyDown += (_, _) => ++up;
+			using var source = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("a list nobody sees") { WindowStyle = 0 }) { RootVisual = list };
+			list.UpdateLayout();
+			foreach (var e in new[] { System.Windows.Input.Keyboard.PreviewKeyDownEvent, System.Windows.Input.Keyboard.KeyDownEvent }) {
+				item.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, source, 0, System.Windows.Input.Key.Space) { RoutedEvent = e });
 			}
+			Equal("1, 0", $"{down}, {up}", "heard on the way down, kept by the list on the way up");
 		});
-		t.SetApartmentState(ApartmentState.STA);
-		t.Start();
-		t.Join();
-		if (failed != null) {
-			throw new InvalidOperationException(failed.Message, failed);
-		}
 		var window = Path.Combine(Path.GetDirectoryName(SourceDir())!, "Runner.App", "MainWindow.xaml");
 		if (File.Exists(window)) {
 			Check(File.ReadAllText(window).Contains(" PreviewKeyDown=\"StepList_KeyDown\"", StringComparison.Ordinal), "the steps' list hears its keys on the way down");
@@ -332,8 +321,7 @@ public static partial class Program
 	// A box's list: each entry in a row of its own, no word lost, and no piece of it put into the window's language alone
 	static void T_ABoxsListKeepsItsWords()
 	{
-		Exception? failed = null;
-		var t = new Thread(() => {
+		OnAWindowThread(() => {
 			try {
 				ToolRunner.App.WindowWords.Use(new Dictionary<string, string> { ["Final save"] = "Letzter Spielstand", ["Nothing has been changed yet."] = "Noch nichts geändert." });
 				static string Of(System.Windows.DependencyObject a_o) => a_o switch {
@@ -365,18 +353,10 @@ public static partial class Program
 				Equal("Plain", Fonts(ToolRunner.App.Ask.Body("It goes:\n  - C:/Backups\nDone.".Replace('/', Path.DirectorySeparatorChar))), "a list with a path");
 				Equal("Picked", Fonts(ToolRunner.App.Ask.Body("It goes:\n  - nothing\nDone.")), "a list without one");
 				Equal("Picked", Fonts(ToolRunner.App.Ask.Body("Nothing.")), "a text without one");
-			} catch (Exception e) when (e is not OutOfMemoryException) {
-				failed = e;
 			} finally {
 				ToolRunner.App.WindowWords.Use(new Dictionary<string, string>());
 			}
 		});
-		t.SetApartmentState(ApartmentState.STA);
-		t.Start();
-		t.Join();
-		if (failed != null) {
-			throw new InvalidOperationException(failed.Message, failed);
-		}
 	}
 
 	// a row a screen reader comes to is said in words, never as "GuideRow { Mark = 2, Title = ..."

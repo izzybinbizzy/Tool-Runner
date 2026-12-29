@@ -1045,22 +1045,8 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		if (a_plugins.Count < 2) {
 			return a_plugins;
 		}
-		var names = a_plugins.Select(p => p.Plugin).ToHashSet(StringComparer.OrdinalIgnoreCase);
-		var needs = a_plugins.Select(p => {
-			return Files.Or(new HashSet<string>(StringComparer.OrdinalIgnoreCase), () => Plugins.Masters(p.Path).Where(m => names.Contains(m) && !m.Equals(p.Plugin, StringComparison.OrdinalIgnoreCase)).ToHashSet(StringComparer.OrdinalIgnoreCase));
-		}).ToList();
-		var left = Enumerable.Range(0, a_plugins.Count).ToList();
-		var placed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-		var order = new List<(string, string)>(a_plugins.Count);
-		while (left.Count > 0) {
-			// the first one given whose masters among them are all placed; none such (they need each other): the first one left
-			var free = left.FirstOrDefault(i => needs[i].All(placed.Contains), -1);
-			var next = free >= 0 ? free : left[0];
-			order.Add(a_plugins[next]);
-			placed.Add(a_plugins[next].Plugin);
-			left.Remove(next);
-		}
-		return order;
+		var needs = a_plugins.Select(p => Files.Or([], () => Plugins.Masters(p.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase)).ToList();
+		return [.. Plugins.NeededFirst(a_plugins.Count, (i, o) => needs[i].Contains(a_plugins[o].Plugin)).Select(i => a_plugins[i])];
 	}
 
 	// plugins.txt's ticks as the file is now (name -> ticked)

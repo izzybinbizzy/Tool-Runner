@@ -188,18 +188,7 @@ public static partial class Program
 	{
 		using var f = new FakeMo2();
 		// a run that "crashed": the record says running, its owner is gone, outputs off, one output parked
-		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
-			StepKit.ParkMod(ctx, "landscapefixer", "Output A");
-			ctx.Journal.Pid = 999999;
-			ctx.Journal.Save();
-			throw new CrashForTest();
-		}));
-		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
-		try {
-			RunUntilCrash(f);
-		} catch (CrashForTest) {
-		}
-		var j = Journal.Interrupted(Runner.RunsDir(f.Data));
+		var j = CutOffRun(f);
 		Check(j != null, "the unfinished run is found");
 		Check(!File.Exists(Path.Combine(f.Mods, "Output A", "OutA.esp")), "(the crash left the output parked)");
 		var refused = Runner.Run(new RunRequest(f.SetupFile, f.Data));
@@ -217,21 +206,11 @@ public static partial class Program
 	static void T_RestoreKeepsThePlayersChanges()
 	{
 		using var f = new FakeMo2();
-		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
-			StepKit.ParkMod(ctx, "landscapefixer", "Output A");
+		var j = CutOffRun(f, ctx => {
 			// the player unticks a mod of theirs in Mod Organizer while the step works
 			var list = Path.Combine(f.ProfileDir, "modlist.txt");
 			File.WriteAllText(list, File.ReadAllText(list).Replace("+Base Mod", "-Base Mod", StringComparison.Ordinal));
-			ctx.Journal.Pid = 999999;
-			ctx.Journal.Save();
-			throw new CrashForTest();
-		}));
-		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
-		try {
-			RunUntilCrash(f);
-		} catch (CrashForTest) {
-		}
-		var j = Journal.Interrupted(Runner.RunsDir(f.Data));
+		});
 		Check(j != null && File.Exists(Path.Combine(j.Folder, Profile.WatchFileName)), "the run kept what it wrote in its folder");
 		// and after the crash, before Restore, the player installs and ticks a new mod
 		f.Mod("Players New");
@@ -856,6 +835,24 @@ public static partial class Program
 
 	sealed class CrashForTest : Exception;
 
+	// a run cut off in its only step, its old output moved away: the record says running, its owner is gone. a_also: what else had happened
+	static Journal CutOffRun(FakeMo2 a_f, Action<RunContext>? a_also = null)
+	{
+		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
+			StepKit.ParkMod(ctx, "landscapefixer", "Output A");
+			a_also?.Invoke(ctx);
+			ctx.Journal.Pid = 999999;
+			ctx.Journal.Save();
+			throw new CrashForTest();
+		}));
+		a_f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
+		try {
+			RunUntilCrash(a_f);
+		} catch (CrashForTest) {
+		}
+		return Journal.Interrupted(Runner.RunsDir(a_f.Data))!;
+	}
+
 	// a crash = the runner process dying mid-step: the exception escapes the step, and nothing after it runs
 	static void RunUntilCrash(FakeMo2 a_f)
 	{
@@ -1416,18 +1413,7 @@ public static partial class Program
 	static void T_APutBackWhoseLogCannotOpenSaysSo()
 	{
 		using var f = new FakeMo2();
-		StepRegistry.Replace(new FakeStep("landscapefixer", (ctx, s) => {
-			StepKit.ParkMod(ctx, "landscapefixer", "Output A");
-			ctx.Journal.Pid = 999999;
-			ctx.Journal.Save();
-			throw new CrashForTest();
-		}));
-		f.WriteSetup(("landscapefixer", new JsonObject { ["output_mod"] = "Output A" }));
-		try {
-			RunUntilCrash(f);
-		} catch (CrashForTest) {
-		}
-		var j = Journal.Interrupted(Runner.RunsDir(f.Data))!;
+		var j = CutOffRun(f);
 		var logFile = Path.Combine(j.Folder, "log.txt");
 		File.Delete(logFile);
 		// (a folder where the log goes: Windows refuses to open it as a file)

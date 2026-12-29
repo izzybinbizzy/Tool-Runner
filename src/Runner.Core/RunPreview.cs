@@ -88,6 +88,11 @@ public sealed class RunPreview
 		var Say = a_say ?? Reasons.English;
 		var Long = a_span ?? Minutes;
 		var l = new List<string> { Say($"The tools that run, in this order:") };
+		// a part of its own, after an empty line
+		void Part(string a_head, IEnumerable<string>? a_lines = null)
+		{
+			l.AddRange(["", a_head, .. a_lines ?? []]);
+		}
 		var total = TimeSpan.Zero;
 		var untimed = 0;
 		for (var i = 0; i < Steps.Count; ++i) {
@@ -102,8 +107,7 @@ public sealed class RunPreview
 			l.Add((total.TotalMinutes < 1 ? Say($"Under a minute in all.") : Say($"About {Long(total)} in all.")) + (untimed > 0 ? " " + Say($"Steps never timed yet: {untimed}.") : ""));
 		}
 		if (UsesOld.Count > 0) {
-			l.Add("");
-			l.Add(Say($"NOT built again - the old output is used, as this setup says (the Steps list: Use old output):"));
+			Part(Say($"NOT built again - the old output is used, as this setup says (the Steps list: Use old output):"));
 			foreach (var u in UsesOld) {
 				l.Add($"  - {u.Name}: \"{u.Mod}\"");
 				l.AddRange(OldOutput.Warning(u, ProfileName, a_say).Select(w => "      " + w));
@@ -114,40 +118,29 @@ public sealed class RunPreview
 			l.AddRange(room);
 		}
 		if (OffForTheRun.Count > 0) {
-			l.Add("");
-			l.Add(Say($"Switched OFF while the run goes, back on when it ends (a remade output as soon as its tool is done):"));
-			l.AddRange(OffForTheRun.Select(o => $"  - {o.Mod} ({Reasons.In(Say, o.Why)})"));
+			Part(Say($"Switched OFF while the run goes, back on when it ends (a remade output as soon as its tool is done):"), OffForTheRun.Select(o => $"  - {o.Mod} ({Reasons.In(Say, o.Why)})"));
 		}
 		if (ReplacedForGood.Count > 0) {
-			l.Add("");
-			l.Add(Say($"Kept off after the run (replaced by what it makes):"));
-			l.AddRange(ReplacedForGood.Select(m => "  - " + m));
+			Part(Say($"Kept off after the run (replaced by what it makes):"), ReplacedForGood.Select(m => "  - " + m));
 			if (LeftOffWithThem.Count > 0) {
-				l.Add("");
-				l.Add(Say($"Left OFF with them, since the game would not start without the plugin each of these needs:"));
-				l.AddRange(LeftOffWithThem.Select(m => $"  - {m.Mod} ({Reasons.In(Say, m.Why)})"));
+				Part(Say($"Left OFF with them, since the game would not start without the plugin each of these needs:"), LeftOffWithThem.Select(m => $"  - {m.Mod} ({Reasons.In(Say, m.Why)})"));
 			}
 		}
 		if (LeftOutForNewGame.Count > 0) {
-			l.Add("");
-			l.Add(Say($"Left out - this setup is set to a new game, so there is no save to keep clean: {string.Join(", ", LeftOutForNewGame)}."));
+			Part(Say($"Left out - this setup is set to a new game, so there is no save to keep clean: {string.Join(", ", LeftOutForNewGame)}."));
 		}
 		if (StartsTheGame.Count > 0) {
-			l.Add("");
-			l.Add(Say($"The game starts for: {string.Join(", ", StartsTheGame)}."));
+			Part(Say($"The game starts for: {string.Join(", ", StartsTheGame)}."));
 		}
 		if (ClosesMo2) {
-			l.Add("");
-			l.Add(Say($"Mod Organizer is open: the run closes it, and opens it again for each tool."));
+			Part(Say($"Mod Organizer is open: the run closes it, and opens it again for each tool."));
 		}
 		if (CommandsBefore.Count + CommandsAfter.Count > 0) {
-			l.Add("");
-			l.Add(Say($"This setup runs these commands on this PC (Settings > Advanced > COMMAND LINE):"));
+			Part(Say($"This setup runs these commands on this PC (Settings > Advanced > COMMAND LINE):"));
 			l.AddRange(CommandsBefore.Select(c => "  - " + Say($"before the first step: {c}")));
 			l.AddRange(CommandsAfter.Select(c => "  - " + Say($"after the run: {c}")));
 		}
-		l.Add("");
-		l.Add(Say($"Nothing has been changed yet."));
+		Part(Say($"Nothing has been changed yet."));
 		return l;
 	}
 
