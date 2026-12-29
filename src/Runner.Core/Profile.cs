@@ -897,16 +897,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 				int pos;
 				if (rule.Where == "last_master") {
 					masters ??= paths.Where(kv => Plugins.IsMaster(kv.Value)).Select(kv => kv.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-					var last = -1;
-					for (int i = 0; i < lines.Count; ++i) {
-						if (lines[i].StartsWith('#') || ruled.Contains(Bare(lines[i]))) {
-							continue;
-						}
-						if (masters.Contains(Bare(lines[i]))) {
-							last = i;
-						}
-					}
-					pos = last >= 0 ? last + 1 : FirstPlace(lines);
+					pos = AfterMasters(lines, n => !ruled.Contains(n) && masters.Contains(n));
 				} else if (rule.Where.StartsWith("after:", StringComparison.OrdinalIgnoreCase)) {
 					var a = rule.Where[6..].ToLowerInvariant();
 					var j = lines.FindIndex(l => Bare(l) == a);
@@ -923,6 +914,10 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 		}
 		return moved;
 	}
+
+	// right behind the last master a list has
+	static int AfterMasters(List<string> a_lines, Predicate<string> a_master) =>
+		a_lines.FindLastIndex(l => !l.StartsWith('#') && a_master(Bare(l))) is >= 0 and var last ? last + 1 : FirstPlace(a_lines);
 
 	// Where the first plugin of a list stands, below its opening comment: a master's place when the list names no other one.
 	// (plugins.txt leaves the game's own masters out: with none of the player's there, a new master would go to its very end, below
@@ -973,13 +968,7 @@ public sealed class Profile(Mo2Instance a_mo2, string a_name, Func<bool> a_mo2Ru
 					lastAt[anchor] = pl;
 				} else if (Plugins.IsMaster(path)) {
 					paths ??= PluginPaths();
-					var last = -1;
-					for (int k = 0; k < lines.Count; ++k) {
-						if (!lines[k].StartsWith('#') && paths.TryGetValue(Bare(lines[k]), out var q) && Plugins.IsMaster(q)) {
-							last = k;
-						}
-					}
-					pos = last >= 0 ? last + 1 : FirstPlace(lines);
+					pos = AfterMasters(lines, n => paths.TryGetValue(n, out var q) && Plugins.IsMaster(q));
 				} else {
 					pos = lines.Count;
 				}

@@ -214,7 +214,7 @@ public static partial class Program
 			} else {
 				code = System.Text.RegularExpressions.Regex.Replace(code, a_name.EndsWith(".xaml", StringComparison.Ordinal) ? "(?s)<!--.*?-->" : @"(?m)^\s*(?:#|//).*$", "");
 			}
-			code = System.Text.RegularExpressions.Regex.Replace(code, "\\bSave\\(\"[^\"]*\"", "");
+			code = System.Text.RegularExpressions.Regex.Replace(code, "\\bSave(?:Box)?\\(\"[^\"]*\"", "");
 			// (a verbatim text, a text, a character, a text of Python or JavaScript)
 			return [.. System.Text.RegularExpressions.Regex.Matches(code, "@\"(?:[^\"]|\"\")*\"|\"(?:[^\"\\\\\\n]|\\\\.)*\"|'(?:[^'\\\\\\n]|\\\\.)*'").Select(m => m.Value)
 				.Where(t => System.Text.RegularExpressions.Regex.IsMatch(t, @"\b(?:you|your|yours|yourself|we|our)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).Select(t => $"{a_name}: {t}")];

@@ -400,14 +400,20 @@ public sealed class GrassStep : IStep
 			}
 			var n = Files.CountFiles(ow);
 			a_ctx.Log.Detail($"FasterNGIO done in {sw.Elapsed.TotalSeconds:0} s: {n} grass file(s)");
-			if (n < a_s.Int("min_files", 100)) {
-				throw new StepFailedException($"the grass cache looks empty ({n} files)");
-			}
-			StepKit.ParkMod(a_ctx, Key, mod);
-			Files.MoveContents(ow, Path.Combine(a_ctx.Mo2.ModDir(mod), "grass"));
-			Files.DeleteDir(ow);
+			IntoItsMod(a_ctx, a_s, ow, n);
 		}
 		a_ctx.SetAfter(mod);
+	}
+
+	// the new cache moved out of the overwrite into its mod, in the old one's place
+	void IntoItsMod(RunContext a_ctx, StepSettings a_s, string a_grass, int a_files)
+	{
+		if (a_files < a_s.Int("min_files", 100)) {
+			throw new StepFailedException($"the grass cache looks empty ({a_files} files)");
+		}
+		StepKit.ParkMod(a_ctx, Key, a_s.OutputMod!);
+		Files.MoveContents(a_grass, Path.Combine(a_ctx.Mo2.ModDir(a_s.OutputMod!), "grass"));
+		Files.DeleteDir(a_grass);
 	}
 
 	// the old route: NGIO's PrecacheGrass.txt in the game folder, the game started until the cache is complete; a crash is resumed
@@ -503,13 +509,7 @@ public sealed class GrassStep : IStep
 				StepKit.PutFilesBack(a_ctx, flag);
 				InGame.CloseGame(a_ctx);
 			}
-			var total = Files.CountFiles(ow);
-			if (total < a_s.Int("min_files", 100)) {
-				throw new StepFailedException($"the grass cache looks empty ({total} files)");
-			}
-			StepKit.ParkMod(a_ctx, Key, mod);
-			Files.MoveContents(ow, Path.Combine(a_ctx.Mo2.ModDir(mod), "grass"));
-			Files.DeleteDir(ow);
+			IntoItsMod(a_ctx, a_s, ow, Files.CountFiles(ow));
 		}
 		a_ctx.SetAfter(mod);
 	}

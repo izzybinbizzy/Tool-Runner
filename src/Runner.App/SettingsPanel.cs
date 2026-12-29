@@ -1713,12 +1713,7 @@ public static class SettingsPanel
 	static FrameworkElement Field(Panel a_host, List<Func<string?>> a_apply, string a_label, JsonObject a_obj, string a_key, JsonValueKind a_kind = JsonValueKind.String, bool a_onUnlessSet = false,
 		string? a_step = null)
 	{
-		var row = new Grid { Margin = new Thickness(0, 0, 0, 10) };
-		row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(230) });
-		row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-		var label = new TextBlock { Text = a_label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) }
-			.Live(TextBlock.ForegroundProperty, "Accent");
-		row.Children.Add(label);
+		var row = RowOf(a_host, a_label);
 		FrameworkElement edit;
 		var cur = a_obj[a_key];
 		var kind = cur?.GetValueKind() ?? a_kind;
@@ -1852,8 +1847,19 @@ public static class SettingsPanel
 		}
 		Grid.SetColumn(shown, 1);
 		row.Children.Add(shown);
-		a_host.Children.Add(row);
 		return edit;
+	}
+
+	// a setting's row on a page: what it is called, and room for what changes it
+	static Grid RowOf(Panel a_host, string a_label)
+	{
+		var row = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+		row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(230) });
+		row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+		row.Children.Add(new TextBlock { Text = a_label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) }
+			.Live(TextBlock.ForegroundProperty, "Accent"));
+		a_host.Children.Add(row);
+		return row;
 	}
 
 	// the settings that take one of a few words: picked from a list, so no slip of the keyboard can choose for the player
@@ -1950,11 +1956,7 @@ public static class SettingsPanel
 	static void CharacterChoice(Panel a_host, List<Func<string?>> a_apply, JsonObject a_obj, Setup a_setup, TextBox[] a_mo2)
 	{
 		const string label = "Character to load";
-		var row = new Grid { Margin = new Thickness(0, 0, 0, 10) };
-		row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(230) });
-		row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-		row.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) }
-			.Live(TextBlock.ForegroundProperty, "Accent"));
+		var row = RowOf(a_host, label);
 		var current = Setup.Str(a_obj, "character");
 		Shown(a_obj, "character", a_obj["character"], label, null);
 		var names = new List<string> { WindowWords.Word(AnyCharacter) };
@@ -1987,7 +1989,6 @@ public static class SettingsPanel
 		});
 		Grid.SetColumn(box, 1);
 		row.Children.Add(box);
-		a_host.Children.Add(row);
 		// what the list was read from: each character with its number of saves, or the folder that holds none
 		var seen = new TextBlock { Style = Ui.Style("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(230, -6, 0, 10),
 			Text = WindowWords.Word("Reading the saves of this profile ...") };
@@ -2082,11 +2083,7 @@ public static class SettingsPanel
 
 	static void Choice(Panel a_host, List<Func<string?>> a_apply, string a_label, JsonObject a_obj, string a_key, (string Value, string Text)[] a_options)
 	{
-		var row = new Grid { Margin = new Thickness(0, 0, 0, 10) };
-		row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(230) });
-		row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-		row.Children.Add(new TextBlock { Text = a_label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) }
-			.Live(TextBlock.ForegroundProperty, "Accent"));
+		var row = RowOf(a_host, a_label);
 		// shown in the window's language; what is saved is each choice's own value, by its place in the list. Each choice is an
 		// item of its own: as plain texts, two choices a language file gives the same words would count as one
 		var box = new ComboBox { ItemsSource = a_options.Select(o => new ComboBoxItem { Content = WindowWords.Word(o.Text) }).ToList() };
@@ -2107,6 +2104,5 @@ public static class SettingsPanel
 		});
 		Grid.SetColumn(box, 1);
 		row.Children.Add(box);
-		a_host.Children.Add(row);
 	}
 }

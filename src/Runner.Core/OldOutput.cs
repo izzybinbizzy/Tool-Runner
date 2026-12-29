@@ -124,12 +124,7 @@ public static class OldOutput
 					if ((damaged = Plugins.Damage(Path.Combine(dir, p))) != null) {
 						break;
 					}
-					List<string> masters;
-					try {
-						masters = Plugins.Masters(Path.Combine(dir, p));
-					} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-						continue;
-					}
+					var masters = Files.Or([], () => Plugins.Masters(Path.Combine(dir, p)));
 					if (masters.Count == 0) {
 						continue;
 					}
@@ -383,13 +378,7 @@ public static class OldOutput
 	{
 		var dir = a_mo2.ModDir(a_mod);
 		foreach (var p in Plugins.InMod(dir)) {
-			List<string> masters;
-			try {
-				masters = Plugins.Masters(Path.Combine(dir, p));
-			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-				continue;
-			}
-			if (masters.Count > 0) {
+			if (Files.Or([], () => Plugins.Masters(Path.Combine(dir, p))) is { Count: > 0 } masters) {
 				yield return (p, masters);
 			}
 		}

@@ -359,7 +359,10 @@ public static class Mo2Changes
 	}
 
 	// what is kept, oldest first; and since when MO2 is watched (null = never looked)
-	public static List<Change> Read(string a_dir)
+	public static List<Change> Read(string a_dir) => Read(a_dir, _ => { });
+
+	// a_damaged: what is done about a kept file that does not read
+	static List<Change> Read(string a_dir, Action<string> a_damaged)
 	{
 		var file = Path.Combine(a_dir, "changes.json");
 		if (!File.Exists(file)) {
@@ -368,6 +371,7 @@ public static class Mo2Changes
 		try {
 			return ParseRows(Files.ReadSharedText(file));
 		} catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) {
+			a_damaged(file);
 			return [];
 		}
 	}
@@ -377,19 +381,8 @@ public static class Mo2Changes
 
 	// the rows to add to: a kept file that does not read is never written over - it is set aside under its own name and a new
 	// one starts
-	static List<Change> ReadKept(string a_dir)
-	{
-		var file = Path.Combine(a_dir, "changes.json");
-		if (!File.Exists(file)) {
-			return [];
-		}
-		try {
-			return ParseRows(Files.ReadSharedText(file));
-		} catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) {
-			Files.Move(file, Path.Combine(a_dir, $"changes unreadable {DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss", InvariantCulture)}.json"));
-			return [];
-		}
-	}
+	static List<Change> ReadKept(string a_dir) =>
+		Read(a_dir, file => Files.Move(file, Path.Combine(a_dir, $"changes unreadable {DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss", InvariantCulture)}.json")));
 
 	public static DateTime? WatchedSince(string a_dir) => ReadLook(Path.Combine(a_dir, "last look.json"))?.Since;
 

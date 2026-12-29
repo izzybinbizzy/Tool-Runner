@@ -339,11 +339,7 @@ public static partial class InGame
 	// a_character: only that character's saves (the setup's "character"); empty = anyone's newest
 	public static string? NewestPlayerSave(Profile a_profile, IReadOnlyList<(DateTime From, DateTime To)>? a_ourRuns = null, string? a_character = null)
 	{
-		var d = SavesDir(a_profile);
-		if (!Directory.Exists(d)) {
-			return null;
-		}
-		var f = new DirectoryInfo(d).EnumerateFiles("*.ess")
+		var f = Saves(a_profile)
 			.Where(x => !Brand.Made(x.Name) && !x.Name.StartsWith("MO2 Updater - ", StringComparison.OrdinalIgnoreCase))
 			.Where(x => !(a_ourRuns ?? []).Any(r => x.LastWriteTimeUtc >= r.From && x.LastWriteTimeUtc <= r.To))
 			.OrderByDescending(x => x.LastWriteTimeUtc)
@@ -1064,16 +1060,11 @@ public static partial class InGame
 		BringFollowers(a_ctx, followers);
 	}
 
-	public static string? NewestSave(Profile a_profile, DateTime? a_after = null)
-	{
-		var d = SavesDir(a_profile);
-		if (!Directory.Exists(d)) {
-			return null;
-		}
-		var f = new DirectoryInfo(d).EnumerateFiles("*.ess").Where(x => a_after == null || x.LastWriteTimeUtc > a_after.Value.ToUniversalTime())
-			.OrderByDescending(x => x.LastWriteTimeUtc).FirstOrDefault();
-		return f == null ? null : Path.GetFileNameWithoutExtension(f.Name);
-	}
+	public static string? NewestSave(Profile a_profile, DateTime? a_after = null) =>
+		Path.GetFileNameWithoutExtension(Saves(a_profile).Where(x => a_after == null || x.LastWriteTimeUtc > a_after.Value.ToUniversalTime()).MaxBy(x => x.LastWriteTimeUtc)?.Name);
+
+	static IEnumerable<FileInfo> Saves(Profile a_profile) =>
+		new DirectoryInfo(SavesDir(a_profile)) is { Exists: true } saves ? saves.EnumerateFiles("*.ess") : [];
 
 	// the offline tests' stand-in for a game start (never set in a run): StartAndLoad's own loop is tested without a game
 	public static Action<RunContext, StepSettings>? LaunchStandIn { get; set; }
