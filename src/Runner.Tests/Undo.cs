@@ -814,6 +814,8 @@ public static partial class Program
 		// (the two on one core, where the busy one goes first)
 		child.ProcessorAffinity = busy.ProcessorAffinity = 1;
 		(busy.PriorityClass, child.PriorityClass) = (ProcessPriorityClass.BelowNormal, ProcessPriorityClass.Idle);
+		// (Windows alone decides when a program that gets no processor is let go of: after eight seconds the busy one makes room)
+		using var room = new Timer(_ => busy.PriorityClass = ProcessPriorityClass.Idle, null, 8000, Timeout.Infinite);
 		Procs.End(parent);
 		Check(!Procs.Alive(pid), "the child is gone too");
 		Check(!busy.HasExited, "(and a program beside them goes on)");
