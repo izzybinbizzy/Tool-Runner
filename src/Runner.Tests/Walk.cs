@@ -411,6 +411,17 @@ public static partial class Program
 		a_w.Is(Walker.Until(() => Order().Contains("-texgen", StringComparison.Ordinal), 5), "off: " + Order());
 		a_w.Press(tick[0]);
 		a_w.Is(Walker.Until(() => Order() == was, 5), "on: " + Order());
+		// a setup's file that cannot be written just now: each edit is taken back whole, and the next one counts
+		bool AsOnFile() => Walker.On(() => JsonNode.DeepEquals(Walker.Model().Setup!.Root, Json(File.ReadAllText(Walker.Model().Setup!.File)))) && Order() == was;
+		var file = Walker.On(() => Walker.Model().Setup!.File);
+		foreach (var (what, edit) in new (string, Func<ToolRunner.App.MainViewModel, ToolRunner.App.StepRow, Task>)[] { ("a tick", (m, r) => m.SetOn(r, false)), ("hidden", (m, r) => m.SetHidden(r, true)),
+			("its old output", (m, r) => m.SetUseOld(r, true)), ("moved", (m, r) => m.MoveTo(r, 0)) }) {
+			using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read)) {
+				var done = Walker.On(() => edit(Walker.Model(), Walker.Model().Steps.Single(s => s.Key == "texgen")));
+				a_w.Is(Walker.Until(() => done.IsCompleted, 60) && Walker.Message().StartsWith("Not saved", StringComparison.Ordinal), $"{what}, not saved: {Walker.Message()}");
+			}
+			a_w.Is(AsOnFile() && Walker.On(() => Walker.Model().Steps.Single(s => s.Key == "texgen")) is { On: true, Hidden: false, UsesOld: false }, $"{what}, taken back: {Order()}");
+		}
 		// moved against the order the tools want: asked, kept, moved, and back without a question
 		Pick("dyndolod");
 		a_w.Choose(StepMenu(), "Move up");

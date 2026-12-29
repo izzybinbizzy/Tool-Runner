@@ -803,6 +803,8 @@ public static partial class Program
 		try {
 			Check(Procs.OnlyItsNumber(Environment.ProcessId, young.Id) && !Procs.OnlyItsNumber(young.Id, Environment.ProcessId), "what began later started nothing that was there before");
 			Check(!Procs.OnlyItsNumber(young.Id, -4), "one that cannot be asked is taken at its word");
+			Equal(0, Procs.Above(Environment.ProcessId, new Dictionary<int, int> { [Environment.ProcessId] = young.Id }).Count(), "on the way up it is no parent");
+			Equal(Environment.ProcessId, Procs.Above(young.Id, new Dictionary<int, int> { [young.Id] = Environment.ProcessId, [Environment.ProcessId] = Environment.ProcessId }).Single(), "what did start it is, and what names itself ends the way");
 		} finally {
 			Procs.End(young);
 		}
@@ -1124,7 +1126,7 @@ public static partial class Program
 		// a log that Windows refuses to open (here a folder of its name; else one being replaced this moment) is no log, never a failed step
 		var shut = Path.Combine(f.Root, "shut", "CommunityShaders.log");
 		Directory.CreateDirectory(shut);
-		Equal(null, InGame.RemainingIn(Files.ReadSharedText(shut)), "nothing read, nothing thrown");
+		Check(!InGame.Compiling(Path.GetDirectoryName(shut)!, f.Overwrite, DateTime.MinValue), "nothing read, nothing thrown");
 
 		// a new setup finds the shader mods of its profile: the ticked one first, each with a cache mod of its own
 		foreach (var shader in new[] { "Shaders Off", "Shaders On" }) {

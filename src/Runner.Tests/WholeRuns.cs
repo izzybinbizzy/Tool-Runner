@@ -878,6 +878,10 @@ public static partial class Program
 		Check(k3Run.NeedsRestore && k3Run.Unfinished, "the put-back stays on offer");
 		Check(ProfileOf(k3).States().ContainsKey("Shared"), "(the line the run wrote is still in the mod list)");
 		Check(Runner.CheckStart(new RunRequest(k3.SetupFile, k3.Data)) is { Starts: false } k3Gate && k3Gate.Why.Contains("did not finish", StringComparison.Ordinal), "and no new run starts over it");
+		using (new FileStream(Path.Combine(k3.ProfileDir, "modlist.txt"), FileMode.Open, FileAccess.Read, FileShare.Read)) {
+			var notYet = Runner.Restore(Journal.Interrupted(Runner.RunsDir(k3.Data))!);
+			Check(notYet.State == RunState.Failed && notYet.Verdict.StartsWith("put back except the line this run gave \"Shared\" in the mod list", StringComparison.Ordinal), "put back while the list is still held, it names the line: " + notYet.Verdict);
+		}
 		var k3Back = Runner.Restore(Journal.Interrupted(Runner.RunsDir(k3.Data))!);
 		Equal(RunState.Restored, k3Back.State, k3Back.Verdict);
 		Equal(k3Before, k3.Text("modlist.txt"), "the list free again, the put-back takes the line out: the mod list is as it was");
