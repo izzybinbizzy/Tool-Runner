@@ -6,34 +6,38 @@ using System.Windows.Media;
 
 namespace ToolRunner.App;
 
-// shown when the value has something in it (text, a count above 0, an object)
-public sealed class NotEmptyToVisibility : IValueConverter
+// a value of the view model as the window shows it: nothing goes the other way
+public abstract class OneWay : IValueConverter
 {
-	public object Convert(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => a_v switch {
+	public abstract object Convert(object? a_v, object? a_p);
+
+	object IValueConverter.Convert(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => Convert(a_v, a_p);
+
+	object IValueConverter.ConvertBack(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => throw new NotSupportedException();
+}
+
+// shown when the value has something in it (text, a count above 0, an object)
+public sealed class NotEmptyToVisibility : OneWay
+{
+	public override object Convert(object? a_v, object? a_p) => a_v switch {
 		null => Visibility.Collapsed,
 		string s => s.Length > 0 ? Visibility.Visible : Visibility.Collapsed,
 		int i => i > 0 ? Visibility.Visible : Visibility.Collapsed,
 		bool b => b ? Visibility.Visible : Visibility.Collapsed,
 		_ => Visibility.Visible,
 	};
-
-	public object ConvertBack(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => throw new NotSupportedException();
 }
 
 // shown when the count is 0 (an empty list's hint)
-public sealed class ZeroToVisibility : IValueConverter
+public sealed class ZeroToVisibility : OneWay
 {
-	public object Convert(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => a_v is 0 ? Visibility.Visible : Visibility.Collapsed;
-
-	public object ConvertBack(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => throw new NotSupportedException();
+	public override object Convert(object? a_v, object? a_p) => a_v is 0 ? Visibility.Visible : Visibility.Collapsed;
 }
 
 // true while the count is above 0 (a button that needs something in the list)
-public sealed class AboveZero : IValueConverter
+public sealed class AboveZero : OneWay
 {
-	public object Convert(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => a_v is > 0;
-
-	public object ConvertBack(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => throw new NotSupportedException();
+	public override object Convert(object? a_v, object? a_p) => a_v is > 0;
 }
 
 public sealed class InvertBool : IValueConverter
@@ -43,23 +47,20 @@ public sealed class InvertBool : IValueConverter
 }
 
 // shown while the value is not true
-public sealed class HideWhenTrue : IValueConverter
+public sealed class HideWhenTrue : OneWay
 {
-	public object Convert(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => a_v is true ? Visibility.Collapsed : Visibility.Visible;
-	public object ConvertBack(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => throw new NotSupportedException();
+	public override object Convert(object? a_v, object? a_p) => a_v is true ? Visibility.Collapsed : Visibility.Visible;
 }
 
 // how the run stands -> the ring's color
-public sealed class KindToRing : IValueConverter
+public sealed class KindToRing : OneWay
 {
-	public object Convert(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => Brushes2.Get((a_v as string) switch {
+	public override object Convert(object? a_v, object? a_p) => Brushes2.Get((a_v as string) switch {
 		"good" => "Good",
 		"bad" => "Bad",
 		"warn" => "Warn",
 		_ => "Accent",
 	});
-
-	public object ConvertBack(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => throw new NotSupportedException();
 }
 
 static class Brushes2
@@ -110,9 +111,9 @@ public sealed class ClickedBox : System.Windows.Controls.CheckBox
 }
 
 // "good" / "bad" / "warn" -> its color
-public sealed class KindToBrush : IValueConverter
+public sealed class KindToBrush : OneWay
 {
-	public object Convert(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => (a_v as string) switch {
+	public override object Convert(object? a_v, object? a_p) => (a_v as string) switch {
 		"good" => Brushes2.Get("Good"),
 		"bad" => Brushes2.Get("Bad"),
 		"warn" => Brushes2.Get("Warn"),
@@ -120,14 +121,12 @@ public sealed class KindToBrush : IValueConverter
 		"accent" => Brushes2.Get("AccentLight"),
 		_ => Brushes2.Get("Text"),
 	};
-
-	public object ConvertBack(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => throw new NotSupportedException();
 }
 
 // a step's state, or a yes / no (with the parameter's color for yes), -> its color
-public sealed class StateToBrush : IValueConverter
+public sealed class StateToBrush : OneWay
 {
-	public object Convert(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => a_v switch {
+	public override object Convert(object? a_v, object? a_p) => a_v switch {
 		bool b => b ? Brushes2.Get(a_p as string == "bad" ? "Bad" : "Warn") : Brushes2.Get("Muted"),
 		StepState.Running => Brushes2.Get("AccentLight"),
 		StepState.Done => Brushes2.Get("Good"),
@@ -135,6 +134,4 @@ public sealed class StateToBrush : IValueConverter
 		StepState.Stopped => Brushes2.Get("Warn"),
 		_ => Brushes2.Get("Muted"),
 	};
-
-	public object ConvertBack(object? a_v, Type a_t, object? a_p, CultureInfo a_c) => throw new NotSupportedException();
 }

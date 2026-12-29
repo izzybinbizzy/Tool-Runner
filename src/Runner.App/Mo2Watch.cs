@@ -137,36 +137,25 @@ public sealed class Mo2Watch : IDisposable
 		return at < 0 ? "" : string.Join("\n", lines.Skip(at + 1).TakeWhile(l => !l.TrimStart().StartsWith('[')));
 	}
 
+	// (a folder that cannot be watched: the window's own looks, on coming to the front, still read the profile again)
 	void Watch(string a_dir, string[] a_files)
 	{
-		if (!Directory.Exists(a_dir)) {
+		var w = Directory.Exists(a_dir) ? RunsWatch.Over(a_dir, a_files, false, () => _settle.Dispatcher.BeginInvoke(Seen)) : null;
+		if (w != null) {
+			_watchers.Add(w);
+		}
+	}
+
+	void Seen()
+	{
+		// (a notice already on its way when the watch ended starts nothing)
+		if (_disposed) {
 			return;
 		}
-		try {
-			var w = new FileSystemWatcher(a_dir) { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size, IncludeSubdirectories = false };
-			foreach (var f in a_files) {
-				w.Filters.Add(f);
-			}
-			void Seen(object? a_s, EventArgs a_e) => _settle.Dispatcher.BeginInvoke(() => {
-				// (a notice already on its way when the watch ended starts nothing)
-				if (_disposed) {
-					return;
-				}
-				// each write starts the wait again: the notice comes once Mod Organizer is done
-				_retries = 0;
-				_settle.Stop();
-				_settle.Start();
-			});
-			w.Changed += Seen;
-			w.Created += Seen;
-			w.Renamed += (s, e) => Seen(s, e);
-			// Windows dropped notices (too many at once): the files are read as after a write, so none is missed
-			w.Error += (s, e) => Seen(s, e);
-			w.EnableRaisingEvents = true;
-			_watchers.Add(w);
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) {
-			// a folder that cannot be watched: the window's own looks (on coming to the front) still read the profile again
-		}
+		// each write starts the wait again: the notice comes once Mod Organizer is done
+		_retries = 0;
+		_settle.Stop();
+		_settle.Start();
 	}
 
 	public bool Watching => _watchers.Count > 0;

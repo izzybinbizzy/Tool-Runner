@@ -92,7 +92,7 @@ public sealed class PanelWindow : Window
 		{
 			var here = s_front == this && a_vm.Message != "";
 			_said.Text = here ? a_vm.Message : "";
-			if (here && new KindToBrush().Convert(a_vm.MessageKind, typeof(System.Windows.Media.Brush), null!, System.Globalization.CultureInfo.InvariantCulture) is System.Windows.Media.Brush brush) {
+			if (here && new KindToBrush().Convert(a_vm.MessageKind, null!) is System.Windows.Media.Brush brush) {
 				_said.Foreground = brush;
 			}
 			_strip.Visibility = here ? Visibility.Visible : Visibility.Collapsed;
