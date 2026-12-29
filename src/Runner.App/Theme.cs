@@ -33,7 +33,6 @@ public static class Theme
 
 	public static readonly string[] BuiltInNames = [.. Shipped, HighContrast, ColorBlind];
 
-
 	static string Hex(Color a_c) => $"#{a_c.R:X2}{a_c.G:X2}{a_c.B:X2}";
 
 	static JsonObject Tokens(params (string Key, string Value)[] a_values)

@@ -315,7 +315,6 @@ public static partial class Native
 	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
 	static extern uint RealGetWindowClassW(nint a_hwnd, [Out] char[] a_text, uint a_max);
 
-
 	[LibraryImport("user32.dll", EntryPoint = "PostMessageW")]
 	[return: MarshalAs(UnmanagedType.Bool)]
 	public static partial bool PostMessage(nint a_hwnd, uint a_msg, nint a_w, nint a_l);

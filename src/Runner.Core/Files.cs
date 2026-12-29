@@ -343,7 +343,6 @@ public static partial class Files
 		}
 	}
 
-
 	// All a folder holds copied into another, for a tool to work on: each file with its time, and open to be written over whatever
 	// mark the one it is a copy of has (a link in it is passed over: what it points at is not the folder's)
 	public static void CopyTree(string a_from, string a_to, CancellationToken a_ct)

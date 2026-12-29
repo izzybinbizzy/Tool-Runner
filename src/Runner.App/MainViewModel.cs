@@ -613,7 +613,6 @@ public sealed partial class MainViewModel : Observable
 		}
 	}
 
-
 	// the setup of this Mod Organizer and profile, selected; false when there is none
 	public async Task<bool> SelectFor(string a_mo2Exe, string a_base, string a_profile)
 	{
