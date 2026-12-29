@@ -65,12 +65,8 @@ public static class Companion
 		try {
 			var sw = System.Diagnostics.Stopwatch.StartNew();
 			while (sw.Elapsed < a_wait) {
-				if (File.Exists(done)) {
-					try {
-						return File.ReadAllText(done).Trim();
-					} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-						// (written by a rename: there and whole, or not there yet)
-					}
+				if (Said(done) is { } said) {
+					return said;
 				}
 				a_ct.WaitHandle.WaitOne(100);
 				if (a_ct.IsCancellationRequested) {
@@ -149,17 +145,16 @@ public static class Companion
 	{
 		var sw = System.Diagnostics.Stopwatch.StartNew();
 		while (sw.Elapsed < LateAnswer) {
-			if (File.Exists(a_done)) {
-				try {
-					return File.ReadAllText(a_done).Trim();
-				} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-					// (written by a rename: there and whole, or not there yet)
-				}
+			if (Said(a_done) is { } said) {
+				return said;
 			}
 			Thread.Sleep(100);
 		}
 		return null;
 	}
+
+	// (written by a rename: there and whole, or not there yet)
+	static string? Said(string a_done) => Files.Or(null, () => File.Exists(a_done) ? File.ReadAllText(a_done).Trim() : null);
 
 	// A mod switched on or off INSIDE the open Mod Organizer, by Mod Organizer itself (its mod list's setActive): nothing is
 	// written into the profile's files under it and nothing has to be read back in, so a change the player makes in it at the

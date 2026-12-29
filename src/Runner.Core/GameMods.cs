@@ -42,27 +42,43 @@ public static class GameStart
 	// one setting of a mod's own file changed for this step's game starts; the file goes back when the step ends (StepKit.KeepFile)
 	public static bool Change(RunContext a_ctx, string a_file, string a_section, string a_key, string a_value, string a_why)
 	{
-		// (read before it is kept: one another program has locked whole is left alone and said, as one that cannot be written is)
+		if (!Change(a_ctx, a_file, ini => QuietGame.Set(ini, a_section, a_key, a_value), "this game start")) {
+			return false;
+		}
+		a_ctx.Log.Detail(a_why);
+		return true;
+	}
+
+	// Written back the way it was written (the game's own files are in the PC's code page: an accented value stays one). A file another
+	// program holds is left as it is and said, with what follows from it (a_then): the game starts with what could be set, never a failed
+	// step over an option. a_for: what it is changed for
+	public static bool Change(RunContext a_ctx, string a_file, Func<string, string> a_change, string a_for, string a_then = "")
+	{
+		var name = Path.GetFileName(a_file);
+		bool Left(Exception a_e)
+		{
+			a_ctx.Log.Warn($"{name} could not be changed for {a_for} ({a_e.Message}){a_then}");
+			return false;
+		}
+		// (read before it is kept: one another program has locked whole is left alone, as one that cannot be written is)
 		string text;
 		System.Text.Encoding how;
 		try {
 			text = Files.DecodeText(Files.ReadShared(a_file), out how);
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			a_ctx.Log.Warn($"{Path.GetFileName(a_file)} could not be changed for this game start ({e.Message})");
-			return false;
+			return Left(e);
 		}
 		StepKit.KeepFile(a_ctx, a_file);
 		try {
-			Files.WriteAtomic(a_file, Files.EncodeText(QuietGame.Set(text, a_section, a_key, a_value), how));
-			a_ctx.Log.Detail(a_why);
+			Files.WriteAtomic(a_file, Files.EncodeText(a_change(text), how));
 			return true;
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			// the write may have landed before it failed: the kept copy goes back now, and stays on record until it has
+			// the write may have landed before it failed (the file is swapped, then its read-only mark put back): the kept copy goes back
+			// now, and stays on record until it has
 			if (StepKit.PutFilesBack(a_ctx, a_file).Count > 0) {
-				throw new StepFailedException($"{Path.GetFileName(a_file)} could not be changed for this game start, nor put back as it was ({e.Message}) - close what holds it, then run again from this step");
+				throw new StepFailedException($"{name} could not be changed for {a_for}, nor put back as it was ({e.Message}) - close what holds it, then run again from this step");
 			}
-			a_ctx.Log.Warn($"{Path.GetFileName(a_file)} could not be changed for this game start ({e.Message})");
-			return false;
+			return Left(e);
 		}
 	}
 }
@@ -153,17 +169,12 @@ public static partial class FasterArchives
 		if (ToolSince(a_started, a_since.ToUniversalTime(), true).Count > 0) {
 			return true;
 		}
-		foreach (var dir in a_logFolders) {
-			var log = Path.Combine(dir, "FasterArchives.log");
-			try {
-				if (File.Exists(log) && File.GetLastWriteTimeUtc(log) >= a_since.ToUniversalTime().AddSeconds(-5) && HandedOff(Files.ReadSharedTailText(log, 64 * 1024))) {
-					return true;
-				}
-			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			}
-		}
-		return false;
+		return Logged(a_logFolders, HandedOff, a_since.ToUniversalTime().AddSeconds(-5));
 	}
+
+	// the end of its log, in one of these folders, says so
+	static bool Logged(IEnumerable<string> a_folders, Func<string, bool> a_says, DateTime a_sinceUtc = default) => a_folders.Select(d => Path.Combine(d, "FasterArchives.log"))
+		.Any(log => Files.Or(false, () => File.Exists(log) && File.GetLastWriteTimeUtc(log) >= a_sinceUtc && a_says(Files.ReadSharedTailText(log, 64 * 1024))));
 
 	// The game closed for the offer (the a_time-th time in this step). While its window is open the run waits and says so; the
 	// time it spends repacking never counts against "nobody chose". Returns when the window has closed: the step then starts
@@ -307,43 +318,20 @@ public static partial class FasterArchives
 	// "skip": no offer at this step's game starts
 	public static void Apply(RunContext a_ctx)
 	{
-		if (!Skip(a_ctx.Setup) || Ini(a_ctx.Profile) is not { } ini) {
-			return;
+		if (Skip(a_ctx.Setup) && Offers(a_ctx.Profile) is { } ini) {
+			GameStart.Change(a_ctx, ini, "Repack", "bOfferRepack", "0", "Faster Archives' offer is switched off for this step's game starts (this setup passes it over during a run) - it goes back after the step");
 		}
-		try {
-			if (!OfferOn(Files.ReadSharedText(ini))) {
-				return;
-			}
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return;
-		}
-		GameStart.Change(a_ctx, ini, "Repack", "bOfferRepack", "0", "Faster Archives' offer is switched off for this step's game starts (this setup passes it over during a run) - it goes back after the step");
 	}
+
+	// its settings file, where the mod is ticked and its offer is on
+	static string? Offers(Profile a_profile) => Ini(a_profile) is { } ini && Files.Or(false, () => OfferOn(Files.ReadSharedText(ini))) ? ini : null;
 
 	// the pre-check's note for a profile that ticks it
 	public static Issue? Check(Setup a_setup, Profile a_profile)
 	{
-		if (Ini(a_profile) is not { } ini) {
-			return null;
-		}
-		try {
-			if (!OfferOn(Files.ReadSharedText(ini))) {
-				return null;
-			}
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return null;
-		}
 		// its own log of the last game start says whether anything is left to offer: with nothing left the note would only be noise
-		foreach (var dir in InGame.LogFolders(a_setup, a_profile.Mo2)) {
-			try {
-				var log = Path.Combine(dir, "FasterArchives.log");
-				if (File.Exists(log) && NothingLeft().IsMatch(Files.ReadSharedTailText(log, 64 * 1024))) {
-					return null;
-				}
-			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			}
-		}
-		return Skip(a_setup) ? null : new Issue("", false, "Faster Archives is ticked: when it finds archives to repack it closes the game at its start and waits for a choice in its window - " +
+		return Offers(a_profile) == null || Skip(a_setup) || Logged(InGame.LogFolders(a_setup, a_profile.Mo2), NothingLeft().IsMatch) ? null :
+			new Issue("", false, "Faster Archives is ticked: when it finds archives to repack it closes the game at its start and waits for a choice in its window - " +
 			"the run then waits for it. For a run nobody watches, let it repack once before the run, or " + HowToPass);
 	}
 }

@@ -113,29 +113,8 @@ public static class QuietGame
 			.SelectMany(d => TweaksFiles.Select(n => Path.Combine(d, "SKSE", "Plugins", n))).Where(File.Exists)
 			.Select(f => (f, (Func<string, string>)DisplayTweaks)));
 		foreach (var (path, change) in files) {
-			// written back the way it was written (the game's own files are in the PC's code page: an accented value stays one).
-			// Read before it is kept: one another program has locked whole is left alone and said, as one that cannot be written is
-			string text;
-			System.Text.Encoding how;
-			try {
-				text = Files.DecodeText(Files.ReadShared(path), out how);
-			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-				a_ctx.Log.Warn($"{Path.GetFileName(path)} could not be changed for the small window ({e.Message}) - the game may start as it usually does");
-				continue;
-			}
-			StepKit.KeepFile(a_ctx, path);
-			try {
-				Files.WriteAtomic(path, Files.EncodeText(change(text), how));
+			if (GameStart.Change(a_ctx, path, change, "the small window", " - the game may start as it usually does")) {
 				a_ctx.QuietFiles.Add(path);
-			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-				// a file another program holds: left as it is and said - the game then starts with what could be set, never a
-				// failed step over an option
-				// the write may have landed before it failed (the file is swapped, then its read-only mark put back): the kept copy
-				// goes back now, and stays on record until it has
-				if (StepKit.PutFilesBack(a_ctx, path).Count > 0) {
-					throw new StepFailedException($"{Path.GetFileName(path)} could not be changed for the small window, nor put back as it was ({e.Message}) - close what holds it, then run again from this step");
-				}
-				a_ctx.Log.Warn($"{Path.GetFileName(path)} could not be changed for the small window ({e.Message}) - the game may start as it usually does");
 			}
 		}
 		a_ctx.Log.Detail($"the game starts in a small, muted window ({Width} x {Height})");

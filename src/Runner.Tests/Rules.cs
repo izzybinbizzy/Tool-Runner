@@ -2162,7 +2162,7 @@ public static partial class Program
 				var simple = File.ReadAllText(Path.Combine(folder, RunLog.SimpleName));
 				Check(simple.Contains(theirs ? "SSEEdit.exe" : "Faster Archives", StringComparison.Ordinal) && simple.Contains("waiting for it to end", StringComparison.Ordinal), "the simple log: " + simple);
 				var (shown, other) = asked ? (asks, doing) : (doing, asks);
-				Check(shown.Count == 2 && (theirs ? shown[0] == Asks.Of(Asks.CloseProgram, "SSEEdit.exe") : shown[0].Contains("waiting for it to end", StringComparison.Ordinal)) && shown[1] == "" && other.Count == 0,
+				Check(shown.Count == 2 && (theirs ? shown[0] == Reasons.Of(Asks.CloseProgram, "SSEEdit.exe") : shown[0].Contains("waiting for it to end", StringComparison.Ordinal)) && shown[1] == "" && other.Count == 0,
 					"shown while it lasts, and no longer: " + string.Join(" | ", shown) + " / " + string.Join(" | ", other));
 			}
 		} finally {

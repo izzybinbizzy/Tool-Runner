@@ -392,8 +392,8 @@ public static partial class InGame
 
 	// what the guided clean save asks the player to load
 	static string LoadWhat(RunContext a_ctx, StepSettings a_s) =>
-		NamedSave(a_s) is { } named ? Asks.Of(Asks.LoadNamed, named) :
-		Character(a_ctx) is { } who ? Asks.Of(Asks.LoadNewestOf, who) : Asks.LoadNewest;
+		NamedSave(a_s) is { } named ? Reasons.Of(Asks.LoadNamed, named) :
+		Character(a_ctx) is { } who ? Reasons.Of(Asks.LoadNewestOf, who) : Asks.LoadNewest;
 
 	// the steps that start the runner's own game (the clean save, the final save, the shader caches, the game-run grass cache)
 	static readonly HashSet<string> GameSteps = ["cleansave", "playsave", "shaders", "grass"];
@@ -1580,7 +1580,7 @@ public static partial class InGame
 			SameCharacter(a_ctx, named, "the save the setup names");
 		}
 		if (!Auto(a_ctx)) {
-			var made = GuidedSave(a_ctx, "cleansave", a_s, Asks.Lines(LoadWhat(a_ctx, a_s), Asks.Settle, dyn ? Asks.DynDolodOff : null, Asks.NotePlace, Asks.Of(Asks.GoToCell, cell), Asks.SaveThere));
+			var made = GuidedSave(a_ctx, "cleansave", a_s, Asks.Lines(LoadWhat(a_ctx, a_s), Asks.Settle, dyn ? Asks.DynDolodOff : null, Asks.NotePlace, Reasons.Of(Asks.GoToCell, cell), Asks.SaveThere));
 			SameCharacter(a_ctx, made, "the save just made");
 			a_ctx.CleanSaveName = made;
 			return;
@@ -1643,7 +1643,7 @@ public static partial class InGame
 		}
 		using var _ = new Toggle(a_ctx, [], a_ctx.CleanSaveExtraOff.Keys, "the clean save", a_ctx.Cancel);
 		if (!Auto(a_ctx)) {
-			a_ctx.CleanSaveName = GuidedSave(a_ctx, "cleansave", a_s, Asks.Lines(Asks.Of(Asks.LoadNamed, from), Asks.MissingFiles, Asks.Settle, Asks.Save));
+			a_ctx.CleanSaveName = GuidedSave(a_ctx, "cleansave", a_s, Asks.Lines(Reasons.Of(Asks.LoadNamed, from), Asks.MissingFiles, Asks.Settle, Asks.Save));
 			return;
 		}
 		try {
@@ -1797,7 +1797,7 @@ public static partial class InGame
 		// a Stop ends this wait too (a download can hold Mod Organizer open for half an hour)
 		a_ctx.Control.Close(null, a_ctx.Cancel);
 		if (!Auto(a_ctx)) {
-			GuidedSave(a_ctx, "playsave", a_s, Asks.Lines(Asks.Of(Asks.LoadNamed, from), Asks.Settle, Asks.GoBack, Asks.DynDolodOn, Asks.Save));
+			GuidedSave(a_ctx, "playsave", a_s, Asks.Lines(Reasons.Of(Asks.LoadNamed, from), Asks.Settle, Asks.GoBack, Asks.DynDolodOn, Asks.Save));
 			return;
 		}
 		try {

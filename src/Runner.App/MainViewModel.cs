@@ -2486,7 +2486,7 @@ public sealed partial class MainViewModel : Observable
 			}
 		}
 		NowTitle = cur >= 0 ? Steps[cur].Name : WindowWords.Word("Getting ready");
-		Waiting = a_waiting ? WindowWords.Asked(Asks.Lines(Asks.LoadNewest, Asks.Settle, Asks.DynDolodOff, Asks.NotePlace, Asks.Of(Asks.GoToCell, "QASmoke"), Asks.SaveThere, Asks.QuitAndDone)) : "";
+		Waiting = a_waiting ? WindowWords.Asked(Asks.Lines(Asks.LoadNewest, Asks.Settle, Asks.DynDolodOff, Asks.NotePlace, Reasons.Of(Asks.GoToCell, "QASmoke"), Asks.SaveThere, Asks.QuitAndDone)) : "";
 		NowActivity = a_waiting || cur < 0 ? "" : DemoDoing(Steps[cur]);
 		ProgressKnown = !a_waiting && cur >= 0;
 		Progress = Math.Min(0.97, now / DemoTook(a_step).TotalMinutes);

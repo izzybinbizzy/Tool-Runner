@@ -169,7 +169,7 @@ public static partial class Program
 
 		ShaderStep.GameEnded(ctx, S("ask"), cache, 2, 900);
 		Check(asked.Count == 1 && asked[0].Contains("CRASHED", StringComparison.Ordinal) && asked[0].Contains("Press Done", StringComparison.Ordinal), "the default asks, and Done carries on");
-		Check(asked[0].Split('\n')[^1] == Asks.Of(Asks.CarriesOn, "30"), "and says what happens with no answer: " + asked[0]);
+		Check(asked[0].Split('\n')[^1] == Reasons.Of(Asks.CarriesOn, "30"), "and says what happens with no answer: " + asked[0]);
 		try {
 			ShaderStep.GameEnded(ctx, S("stop"), cache, 1, 800);
 			Check(false, "\"stop\" went on");
