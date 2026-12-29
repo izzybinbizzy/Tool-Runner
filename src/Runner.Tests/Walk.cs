@@ -873,6 +873,7 @@ public static partial class Program
 		_ = Walker.Until(() => Walker.On(() => model.NowTitle).Contains("DynDOLOD", StringComparison.Ordinal) || !Walker.Model().IsRunning, 60);
 		Thread.Sleep(400);
 		a_w.Press(home, "Stop now");
+		a_w.Is(Walker.Message() == "Stopping now: the tool is closed and the profile put back.", "the press is answered: " + Walker.Message());
 		verdict = Ended();
 		a_w.Is(verdict.Contains("stopped", StringComparison.OrdinalIgnoreCase), "stopped: " + verdict);
 		Start("Run again from DynDOLOD");
@@ -912,6 +913,8 @@ public static partial class Program
 		a_w.Press(Walker.Box("A run is going"), "Keep the window open");
 		Thread.Sleep(300);
 		a_w.Is(Walker.On(() => home.IsVisible) && Walker.Model().IsRunning, "kept open, and the run goes on");
+		a_w.Press(home, "Stop after this step");
+		a_w.Is(Walker.Message() == "It will stop when this step is done, and put the profile back.", "that press too: " + Walker.Message());
 		a_w.Press(home, "Stop now");
 		Ended();
 	}
@@ -1298,10 +1301,19 @@ public static partial class Program
 			}
 			return (p.ExitCode, sw.Elapsed.TotalSeconds);
 		}
-		Walker.On(() => home.WindowState = WindowState.Minimized);
-		Thread.Sleep(300);
-		var (exit, took) = Again("Other");
-		a_w.Is(exit == 0 && Walker.Until(() => Walker.On(() => home.WindowState) != WindowState.Minimized && Walker.Model().Setup?.Profile == "Other", 5), $"the open window comes up on that profile, and the second start ends: {exit}, {took:0.0} s, {Walker.Model().Setup?.Profile}");
+		// (more than once: that a window came up again after one press says little of the next)
+		var (exit, took) = (0, 0.0);
+		for (var round = 0; round < 7; ++round) {
+			var to = round % 2 == 0 ? "Other" : "Test";
+			Walker.On(() => home.WindowState = WindowState.Minimized);
+			Thread.Sleep(300 - 50 * round);
+			(exit, took) = Again(to);
+			var up = exit == 0 && Walker.Until(() => Walker.On(() => home.WindowState) != WindowState.Minimized && Walker.Model().Setup?.Profile == to, 5);
+			a_w.Is(up, $"the open window comes up on that profile, and the second start ends (time {round + 1}): {exit}, {took:0.0} s, {Walker.Model().Setup?.Profile}, {Walker.On(() => home.WindowState)}");
+			if (!up) {
+				break;
+			}
+		}
 		Console.WriteLine($"       the second start took {took:0.0} s");
 		// a box that waits stays where it is
 		a_w.Press(home, "New setup");
