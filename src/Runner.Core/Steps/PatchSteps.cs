@@ -1260,9 +1260,8 @@ public sealed class PandoraStep : IStep
 		}
 		var dir = Path.GetDirectoryName(Path.GetFullPath(a_program))!;
 		string Shown(string a_inData) => Path.GetFullPath(Path.Combine(a_mo2.OverwriteDir, a_inData, name));
-		if (Files.IsUnder(dir, a_mo2.ModsDir)) {
-			// (the first part is the mod's own folder: what is inside it stands in Data)
-			return Shown(Path.Combine([.. Path.GetRelativePath(a_mo2.ModsDir, dir).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Skip(1).Prepend(".")]));
+		if (a_mo2.PlaceOf(dir) is var (_, inside)) {
+			return Shown(inside);
 		}
 		foreach (var data in new[] { a_mo2.OverwriteDir, Path.Combine(a_mo2.GameDir, "Data") }) {
 			if (Files.IsUnder(dir, data)) {

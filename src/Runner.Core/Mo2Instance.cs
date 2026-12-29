@@ -178,6 +178,24 @@ public sealed partial class Mo2Instance
 	public string ProfileDir(string a_profile) => Path.Combine(ProfilesDir, a_profile);
 	public string ModDir(string a_mod) => Path.Combine(ModsDir, a_mod);
 
+	// The mod a file or a folder is in, and its place in it (its place in the game's Data folder, too). Null: in none
+	public (string Mod, string Inside)? PlaceOf(string a_path)
+	{
+		if (!Files.IsUnder(a_path, ModsDir)) {
+			return null;
+		}
+		var parts = Path.GetRelativePath(ModsDir, a_path).Split(Path.DirectorySeparatorChar, 2);
+		return (parts[0], parts.ElementAtOrDefault(1) ?? "");
+	}
+
+	// what Mod Organizer keeps of a mod in the mod's own meta.ini (null: nothing under that key)
+	public static string? Recorded(string a_modDir, string a_key)
+	{
+		var meta = Path.Combine(a_modDir, "meta.ini");
+		return !File.Exists(meta) ? null : Files.ReadSharedText(meta).Split('\n').Select(l => l.Trim())
+			.FirstOrDefault(l => l.StartsWith(a_key + "=", StringComparison.OrdinalIgnoreCase))?[(a_key.Length + 1)..];
+	}
+
 	public Mo2Executable? Executable(string a_title) =>
 		Executables.FirstOrDefault(e => string.Equals(e.Title, a_title, StringComparison.OrdinalIgnoreCase));
 

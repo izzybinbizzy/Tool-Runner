@@ -28,7 +28,7 @@ public static partial class ToolInfo
 	// the player's copy of a step's tool: its program file and the version read off it (or off its MO2 mod's meta.ini)
 	public static (string? Exe, string Version) Yours(Mo2Instance a_mo2, StepSettings a_s)
 	{
-		var exe = a_s.Str("exe") ?? a_s.Str("fasterngio_exe") ?? a_mo2.Executable(a_s.Str("executable") ?? "")?.Binary;
+		var exe = ToolVersions.ProgramOf(a_mo2, a_s);
 		if (string.IsNullOrEmpty(exe) || !File.Exists(exe)) {
 			return (null, "");
 		}
@@ -45,13 +45,8 @@ public static partial class ToolInfo
 			return EasyLod.Version(a_mo2);
 		}
 		// a tool installed as a Mod Organizer mod: MO2's own record of the version it installed
-		if (Files.IsUnder(exe, a_mo2.ModsDir)) {
-			var modDir = Path.Combine(a_mo2.ModsDir, Path.GetRelativePath(a_mo2.ModsDir, exe).Split(Path.DirectorySeparatorChar)[0]);
-			var meta = Path.Combine(modDir, "meta.ini");
-			if (File.Exists(meta) && Files.ReadSharedText(meta).Split('\n').Select(l => l.Trim())
-				    .FirstOrDefault(l => l.StartsWith("version=", StringComparison.OrdinalIgnoreCase)) is { } v && v.Length > "version=".Length) {
-				return v["version=".Length..];
-			}
+		if (a_mo2.PlaceOf(exe) is var (mod, _) && Mo2Instance.Recorded(a_mo2.ModDir(mod), "version") is { Length: > 0 } v) {
+			return v;
 		}
 		var info = FileVersionInfo.GetVersionInfo(exe);
 		return info.FileVersion ?? info.ProductVersion ?? "";
@@ -60,14 +55,12 @@ public static partial class ToolInfo
 	[GeneratedRegex(@"\d+")]
 	private static partial Regex Numbers();
 
-	static List<int> Parts(string a_v) => TrimZeros(Numbers().Matches(a_v).Select(m => int.TryParse(m.Value, out var n) ? n : 0).ToList());
-
-	static List<int> TrimZeros(List<int> a_l)
+	// a version's numbers, the zeros at its end left out ("1.1.0.0" is 1.1). Two of them compare number by number, the shorter one first
+	// where one begins with the other
+	public static int[] Parts(string a_v)
 	{
-		while (a_l.Count > 1 && a_l[^1] == 0) {
-			a_l.RemoveAt(a_l.Count - 1);
-		}
-		return a_l;
+		int[] all = [.. Numbers().Matches(a_v).Select(m => int.TryParse(m.Value, out var n) ? n : 0)];
+		return all[..Math.Min(all.Length, Math.Max(1, Array.FindLastIndex(all, n => n != 0) + 1))];
 	}
 
 	// is "newest" newer than "yours"? Versions are written many ways ("2.3.1.0" / "2.3.1", "3.0.0.217" / "Alpha-217"): equal
@@ -77,22 +70,12 @@ public static partial class ToolInfo
 	{
 		var y = Parts(a_yours);
 		var n = Parts(a_newest);
-		if (y.Count == 0 || n.Count == 0 || y.SequenceEqual(n)) {
+		if (y.Length == 0 || n.Length == 0) {
 			return false;
 		}
 		// One number alone ("Alpha-218") against a full version: the last part decides. Only for a version written as one
 		// number, never one shortened by its zeros ("2.0") - and never for two numbers or more: "1.2" ends "1.1.2"
 		// and is still the newer version
-		if (n.Count == 1 && y.Count > 1 && Numbers().Count(a_newest) == 1) {
-			return n[0] > y[^1];
-		}
-		for (var i = 0; i < Math.Max(y.Count, n.Count); ++i) {
-			var a = i < y.Count ? y[i] : 0;
-			var b = i < n.Count ? n[i] : 0;
-			if (a != b) {
-				return b > a;
-			}
-		}
-		return false;
+		return n.Length == 1 && y.Length > 1 && Numbers().Count(a_newest) == 1 ? n[0] > y[^1] : y.AsSpan().SequenceCompareTo(n) < 0;
 	}
 }

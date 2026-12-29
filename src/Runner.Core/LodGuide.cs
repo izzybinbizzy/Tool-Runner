@@ -85,11 +85,7 @@ public static class LodGuide
 		var byMod = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
 		var winners = profile.PluginPaths();
 		foreach (var name in profile.ActivePlugins()) {
-			if (!winners.TryGetValue(name, out var path) || !Files.IsUnder(path, a_mo2.ModsDir)) {
-				continue;
-			}
-			var mod = Path.GetRelativePath(a_mo2.ModsDir, path).Split(Path.DirectorySeparatorChar)[0];
-			if (ours.Contains(mod)) {
+			if (!winners.TryGetValue(name, out var path) || a_mo2.PlaceOf(path) is not var (mod, _) || ours.Contains(mod)) {
 				continue;
 			}
 			try {
@@ -105,15 +101,7 @@ public static class LodGuide
 	// the mod's Nexus page off MO2's own record of where it came from (meta.ini: modid, gameName)
 	public static string? NexusPage(string a_modDir)
 	{
-		var meta = Path.Combine(a_modDir, "meta.ini");
-		List<string> lines;
-		try {
-			lines = File.Exists(meta) ? Files.ReadSharedText(meta).Split('\n').Select(l => l.Trim()).ToList() : [];
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return null;
-		}
-		string? Value(string a_key) => lines
-			.FirstOrDefault(l => l.StartsWith(a_key + "=", StringComparison.OrdinalIgnoreCase))?[(a_key.Length + 1)..];
+		string? Value(string a_key) => Files.Or(null, () => Mo2Instance.Recorded(a_modDir, a_key));
 		if (!int.TryParse(Value("modid"), System.Globalization.NumberStyles.None, InvariantCulture, out var id) || id <= 0) {
 			return null;
 		}

@@ -90,7 +90,7 @@ public static class StepKit
 	// runs). a_file: its place in the tool's own mod - handed back as it is when no mod holds it, or none stands over it
 	public static string Shown(Mo2Instance a_mo2, Profile a_profile, string a_file)
 	{
-		if (!Files.IsUnder(a_file, a_mo2.ModsDir) || Path.GetRelativePath(a_mo2.ModsDir, a_file).Split(Path.DirectorySeparatorChar, 2) is not [var own, var inside]) {
+		if (a_mo2.PlaceOf(a_file) is not (var own, { Length: > 0 } inside)) {
 			return a_file;
 		}
 		var over = Path.Combine(a_mo2.OverwriteDir, inside);
@@ -610,8 +610,7 @@ public static class StepKit
 	public static string? HelperFails(Mo2Instance a_mo2, string a_program, string? a_cwd, string? a_args)
 	{
 		static bool Odd(string a_text) => a_text.Any(c => c > '\u00FF');
-		string? Inside(string? a_path) => string.IsNullOrWhiteSpace(a_path) || !Files.IsUnder(a_path, a_mo2.ModsDir) ? null :
-			Path.GetRelativePath(a_mo2.ModsDir, a_path).Split(Path.DirectorySeparatorChar, 2) is [_, var inside] ? inside : "";
+		string? Inside(string? a_path) => string.IsNullOrWhiteSpace(a_path) ? null : a_mo2.PlaceOf(a_path)?.Inside;
 		var (program, cwd) = (Inside(a_program), Inside(a_cwd));
 		if (program == null && cwd == null) {
 			return null;

@@ -11,36 +11,13 @@ public static class ProgramVersion
 	// - and never for a value with no version number in it ("unknown", "")
 	// The program's own versions are compared number by number with trailing zeros dropped - never with the tools' rules, which
 	// read a short version as the end of a long one ("0.1.1.0" against "1.1" would be the same)
-	public static bool SameVersion(string a_a, string a_b) => Numbers(a_a) is { Count: > 0 } a && a.SequenceEqual(Numbers(a_b));
+	public static bool SameVersion(string a_a, string a_b) => ToolInfo.Parts(a_a) is { Length: > 0 } a && a.SequenceEqual(ToolInfo.Parts(a_b));
 
 	// Is a_newest a later version of this program than a_yours? Number by number, a number that is not there counting as 0 (the
 	// tools' rule would not do here either: on 1.1.2 it takes a new 1.2 for the same version written short). A value with no number
 	// in it is never newer, and nothing is newer than it
-	public static bool IsNewer(string a_yours, string a_newest)
-	{
-		var yours = Numbers(a_yours);
-		var newest = Numbers(a_newest);
-		if (yours.Count == 0 || newest.Count == 0) {
-			return false;
-		}
-		for (var i = 0; i < Math.Max(yours.Count, newest.Count); ++i) {
-			var have = i < yours.Count ? yours[i] : 0;
-			var latest = i < newest.Count ? newest[i] : 0;
-			if (have != latest) {
-				return latest > have;
-			}
-		}
-		return false;
-	}
-
-	static List<int> Numbers(string a_v)
-	{
-		var parts = System.Text.RegularExpressions.Regex.Matches(a_v, @"\d+").Select(m => int.TryParse(m.Value, out var n) ? n : -1).ToList();
-		while (parts.Count > 1 && parts[^1] == 0) {
-			parts.RemoveAt(parts.Count - 1);
-		}
-		return parts;
-	}
+	public static bool IsNewer(string a_yours, string a_newest) =>
+		ToolInfo.Parts(a_yours) is { Length: > 0 } yours && ToolInfo.Parts(a_newest) is { Length: > 0 } newest && yours.AsSpan().SequenceCompareTo(newest) < 0;
 
 	// ---- what an earlier version left in the data folder
 	// Earlier versions looked for a newer version of the program on the web and could put one in place: their notes are
@@ -75,7 +52,7 @@ public static class ProgramVersion
 			if (File.Exists(record) && JsonSerializer.Deserialize<Installed>(Files.ReadShared(record)) is { } was) {
 				foreach (var f in (was.Old ?? []).Where(f => f != null && Path.GetFileNameWithoutExtension(f).EndsWith(" (old)", StringComparison.Ordinal) &&
 					         Path.GetDirectoryName(f) is { Length: > 0 } dir && OfProgram(dir))) {
-					TryDelete(f);
+					Files.TryDelete(f);
 					allGone &= !File.Exists(f);
 				}
 			}
@@ -93,15 +70,7 @@ public static class ProgramVersion
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			}
 		}
-		TryDelete(notes);
-	}
-
-	static void TryDelete(string a_file)
-	{
-		try {
-			File.Delete(a_file);
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-		}
+		Files.TryDelete(notes);
 	}
 
 	// ---- what is new, shown once at the first start of another version

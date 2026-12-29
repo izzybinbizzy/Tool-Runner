@@ -31,17 +31,9 @@ public static class Mo2Changes
 	// The download a mod was installed from, as Mod Organizer wrote it into the mod's meta.ini. Every install writes it there, also one
 	// over a mod that is there (Replace, Merge: its installationmanager.cpp). The version beside it is no sign of an update: Mod Organizer
 	// writes that anew in its own spelling, and a player may set it by hand
-	static string DownloadOf(string a_modDir)
-	{
-		try {
-			var line = Files.ReadSharedText(Path.Combine(a_modDir, "meta.ini")).Split('\n').Select(l => l.Trim())
-				.FirstOrDefault(l => l.StartsWith("installationFile=", StringComparison.OrdinalIgnoreCase));
-			// (with its folder or without one: the same download)
-			return line == null ? "" : line["installationFile=".Length..].Trim().Trim('"').Replace(@"\\", "/", StringComparison.Ordinal).Split('/')[^1];
-		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-			return "";
-		}
-	}
+	// (with its folder or without one: the same download)
+	static string DownloadOf(string a_modDir) =>
+		Files.Or("", () => (Mo2Instance.Recorded(a_modDir, "installationFile") ?? "").Trim().Trim('"').Replace(@"\\", "/", StringComparison.Ordinal).Split('/')[^1]);
 
 	// Every mod's download. A folder whose time has not changed since a_last is as it was then, and its file is not read again: thousands
 	// of them at every look would take a slow disk minutes
