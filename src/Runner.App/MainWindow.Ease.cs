@@ -301,11 +301,11 @@ public partial class MainWindow
 		bar.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(MainViewModel.ShowProgress)) { Converter = new BooleanToVisibilityConverter() });
 		System.Windows.Automation.AutomationProperties.SetName(bar, "Run progress");
 		// Stop is there only while a run goes: greyed out with no run, it reads as a button that does nothing
-		var stop = new Button { Content = "Stop _now", Style = (Style)FindResource("Danger"), HorizontalAlignment = HorizontalAlignment.Left, Command = _vm.StopNowCommand,
+		var stop = new Button { Content = "Stop _now", Style = Ui.Style("Danger"), HorizontalAlignment = HorizontalAlignment.Left, Command = _vm.StopNowCommand,
 			ToolTip = "Closes the tool at once and puts the profile back", Margin = new Thickness(0, 0, 8, 0) };
 		stop.SetBinding(IsEnabledProperty, nameof(MainViewModel.IsRunning));
 		stop.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(MainViewModel.IsRunning)) { Converter = new BooleanToVisibilityConverter() });
-		var main = new Button { Content = "Main window", Style = (Style)FindResource("Ghost"), ToolTip = "Closes the compact view and brings the main window back" };
+		var main = new Button { Content = "Main window", Style = Ui.Style("Ghost"), ToolTip = "Closes the compact view and brings the main window back" };
 		main.Click += (_, _) => {
 			w.Close();
 			Front(this);

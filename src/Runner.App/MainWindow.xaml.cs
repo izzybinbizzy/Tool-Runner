@@ -942,7 +942,7 @@ public partial class MainWindow : Window
 		detailed.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, new System.Windows.Data.Binding(nameof(MainViewModel.DetailedLog)) { Source = _vm, Mode = System.Windows.Data.BindingMode.TwoWay });
 		var wrap = new CheckBox { Content = "Wrap lines", Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center };
 		wrap.OnSwitch(() => box.Wrap = wrap.IsChecked == true);
-		var copy = new Button { Content = "Copy all", Style = (Style)FindResource("Ghost"), ToolTip = "The whole log shown here, to the clipboard" };
+		var copy = new Button { Content = "Copy all", Style = Ui.Style("Ghost"), ToolTip = "The whole log shown here, to the clipboard" };
 		// a log just switched (simple, detailed) is read on a worker: what is asked of its text waits until it is all in the box, or it
 		// would be asked of the other log, or of half of one
 		async Task LogIn()
@@ -973,9 +973,9 @@ public partial class MainWindow : Window
 		// found stays in view while the run writes on)
 		var find = new TextBox { MinWidth = 200, Margin = new Thickness(0, 0, 8, 0), VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Find in the log (Enter: the next one)" };
 		AutomationPropertiesName(find, "Find in the log");
-		var next = new Button { Content = "Find next", Style = (Style)FindResource("Ghost"), Margin = new Thickness(0, 0, 8, 0) };
-		var problem = new Button { Content = "First problem", Style = (Style)FindResource("Ghost"), ToolTip = "The first line the run marked as a failure, else as a warning" };
-		var found = new TextBlock { Style = (Style)FindResource("MutedText"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+		var next = new Button { Content = "Find next", Style = Ui.Style("Ghost"), Margin = new Thickness(0, 0, 8, 0) };
+		var problem = new Button { Content = "First problem", Style = Ui.Style("Ghost"), ToolTip = "The first line the run marked as a failure, else as a warning" };
+		var found = new TextBlock { Style = Ui.Style("MutedText"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
 		void Reveal(int a_at, int a_length, string a_none)
 		{
 			if (a_at < 0) {
@@ -1195,9 +1195,9 @@ public partial class MainWindow : Window
 		var log = new TextBox { IsReadOnly = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto }
 			.Live(FontFamilyProperty, "MonoFont").Live(FontSizeProperty, "SizeLog").Live(BackgroundProperty, "Panel2").Live(ForegroundProperty, "Text");
 		AutomationPropertiesName(log, "The run's log");
-		var open = new Button { Content = "Open folder", Style = (Style)FindResource("Ghost"), Margin = new Thickness(0, 0, 8, 0), ToolTip = "This run's folder: its logs and its record" };
+		var open = new Button { Content = "Open folder", Style = Ui.Style("Ghost"), Margin = new Thickness(0, 0, 8, 0), ToolTip = "This run's folder: its logs and its record" };
 		// one zip for a bug report, names masked; made on the player's press, never sent anywhere
-		var report = new Button { Content = "Bug report ...", Style = (Style)FindResource("Ghost"),
+		var report = new Button { Content = "Bug report ...", Style = Ui.Style("Ghost"),
 			ToolTip = "Puts this run's logs, its setup and the versions of everything into one zip, with the Windows name and PC name masked - for a GitHub issue" };
 		report.Click += async (_, _) => {
 			var row = list.SelectedItem as HistoryRow;
@@ -1222,7 +1222,7 @@ public partial class MainWindow : Window
 			}
 		};
 		// asked first; the box names what it does, and a run that cannot be undone says why
-		var undo = new Button { Content = "Undo this run ...", Style = (Style)FindResource("Ghost"), Margin = new Thickness(8, 0, 0, 0),
+		var undo = new Button { Content = "Undo this run ...", Style = Ui.Style("Ghost"), Margin = new Thickness(8, 0, 0, 0),
 			ToolTip = "Puts each output and the mod and plugin lists back as they were before this run - only the last run on that profile" };
 		// one press at a time: another run picked while the first press still looks or works switches the button on no sooner
 		var undoing = false;
@@ -1292,7 +1292,7 @@ public partial class MainWindow : Window
 			log.Text = WindowWords.Word("No runs of this setup yet.");
 		}
 		// an empty list says why it is empty (a blank box reads as broken)
-		var empty = new TextBlock { Text = "No runs of this setup yet - its runs show here, newest first, each with its log.", Style = (Style)FindResource("MutedText"),
+		var empty = new TextBlock { Text = "No runs of this setup yet - its runs show here, newest first, each with its log.", Style = Ui.Style("MutedText"),
 			Margin = new Thickness(14), IsHitTestVisible = false, Visibility = _vm.History.Count == 0 ? Visibility.Visible : Visibility.Collapsed };
 		// it follows the list: a first run that ends while History is open takes the hint away (the handler goes with the panel, so
 		// panels opened again and again leave nothing hanging on the list)
@@ -1663,17 +1663,12 @@ public static partial class Ask
 	public static string? Input(Window a_owner, string a_title, string a_text, string a_value, string a_yes, Func<string, string?> a_bad)
 	{
 		string? result = null;
-		var room = Screens.WorkArea(a_owner);
-		var w = new Window {
-			Owner = a_owner, Title = a_title, Width = Math.Min(520, room.Width), SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-			Background = Brushes2.Get("Panel"), Foreground = Brushes2.Get("Text"), ResizeMode = ResizeMode.CanResize, ShowInTaskbar = false, MinWidth = UiState.Least(360, room.Width),
-			FontFamily = (System.Windows.Media.FontFamily)a_owner.FindResource("UiFont"), FontSize = (double)a_owner.FindResource("SizeBody"),
-		};
+		var w = Ui.Box(a_owner, a_title, 520, 360);
 		var box = new TextBox { Text = a_value, Margin = new Thickness(0, 10, 0, 0) };
 		System.Windows.Automation.AutomationProperties.SetName(box, a_title);
 		var why = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Foreground = Brushes2.Get("Bad") };
-		var yes = new Button { Content = a_yes, Style = (Style)a_owner.FindResource("Primary"), Margin = new Thickness(0, 0, 10, 0), IsDefault = true };
-		var no = new Button { Content = "Cancel", Style = (Style)a_owner.FindResource("Ghost"), IsCancel = true };
+		var yes = new Button { Content = a_yes, Style = Ui.Style("Primary"), Margin = new Thickness(0, 0, 10, 0), IsDefault = true };
+		var no = new Button { Content = "Cancel", Style = Ui.Style("Ghost"), IsCancel = true };
 		// The check looks at the disk (a setup of that name there already): never on the window's thread, where a slow folder
 		// would hold the box at every letter typed. Only the newest look's answer is shown; the button looks once more itself
 		var looks = 0;
@@ -1704,7 +1699,7 @@ public static partial class Ask
 		buttons.Children.Add(yes);
 		buttons.Children.Add(no);
 		var body = new StackPanel { Margin = new Thickness(22) };
-		body.Children.Add(new TextBlock { Text = a_title, Style = (Style)a_owner.FindResource("H1"), Margin = new Thickness(0, 0, 0, 12), FontSize = (double)a_owner.FindResource("SizeHeading1") });
+		body.Children.Add(Ui.Heading(a_title, 12));
 		body.Children.Add(new TextBlock { Text = a_text, TextWrapping = TextWrapping.Wrap });
 		body.Children.Add(box);
 		body.Children.Add(why);
@@ -1771,16 +1766,10 @@ public static partial class Ask
 	// the box itself (the off-screen pictures draw it without waiting on it)
 	public static Window Make(Window a_owner, string a_title, string a_text, string a_yes, string? a_no, Action<bool> a_done)
 	{
-		// its sizes held to the screen (a least width above the screen's would win over the width it is given)
-		var room = Screens.WorkArea(a_owner);
-		var w = new Window {
-			Owner = a_owner, Title = a_title, Width = Math.Min(560, room.Width), SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-			Background = Brushes2.Get("Panel"), Foreground = Brushes2.Get("Text"), ResizeMode = ResizeMode.CanResize, ShowInTaskbar = false, MinWidth = UiState.Least(380, room.Width),
-			FontFamily = (System.Windows.Media.FontFamily)a_owner.FindResource("UiFont"), FontSize = (double)a_owner.FindResource("SizeBody"),
-		};
-		var yes = new Button { Content = a_yes, Style = (Style)a_owner.FindResource("Primary"), Margin = new Thickness(0, 0, a_no == null ? 0 : 10, 0) };
+		var w = Ui.Box(a_owner, a_title, 560, 380);
+		var yes = new Button { Content = a_yes, Style = Ui.Style("Primary"), Margin = new Thickness(0, 0, a_no == null ? 0 : 10, 0) };
 		// a notice has only its one button: it is the safe answer too
-		var no = new Button { Content = a_no ?? "", Style = (Style)a_owner.FindResource("Ghost"), IsCancel = a_no != null, IsDefault = a_no != null };
+		var no = new Button { Content = a_no ?? "", Style = Ui.Style("Ghost"), IsCancel = a_no != null, IsDefault = a_no != null };
 		if (a_no == null) {
 			yes.IsCancel = yes.IsDefault = true;
 		}
@@ -1796,7 +1785,7 @@ public static partial class Ask
 		}
 		// its heading on top, its buttons at the bottom, its text in between taking whatever room the box is given
 		var body = new DockPanel { Margin = new Thickness(22) };
-		var head = new TextBlock { Text = a_title, Style = (Style)a_owner.FindResource("H1"), Margin = new Thickness(0, 0, 0, 12), FontSize = (double)a_owner.FindResource("SizeHeading1") };
+		var head = Ui.Heading(a_title, 12);
 		DockPanel.SetDock(head, Dock.Top);
 		DockPanel.SetDock(buttons, Dock.Bottom);
 		body.Children.Add(head);

@@ -46,8 +46,8 @@ public sealed class PanelWindow : Window
 			Left = -30000;
 			Top = -30000;
 		}
-		_head = new TextBlock { Style = (Style)a_owner.FindResource("H1") };
-		var close = new Button { Content = "Close", Style = (Style)a_owner.FindResource("Ghost"), ToolTip = "Esc" };
+		_head = new TextBlock { Style = Ui.Style("H1") };
+		var close = new Button { Content = "Close", Style = Ui.Style("Ghost"), ToolTip = "Esc" };
 		close.Click += (_, _) => Close();
 		var top = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
 		DockPanel.SetDock(close, Dock.Right);

@@ -81,7 +81,7 @@ public static class ThemeGallery
 
 	public static FrameworkElement Build(MainWindow a_w, MainViewModel a_vm)
 	{
-		var note = new TextBlock { Text = "Pick a look: it is used at once and kept for the next start.", Style = (Style)a_w.FindResource("MutedText"),
+		var note = new TextBlock { Text = "Pick a look: it is used at once and kept for the next start.", Style = Ui.Style("MutedText"),
 			TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
 		// (4 px in from the panel's edge, which would cut the frame that shows a card has the keyboard)
 		var cards = new WrapPanel { Margin = new Thickness(-2, 0, 0, 0) };
@@ -121,7 +121,7 @@ public static class ThemeGallery
 		{
 			var name = new TextBlock { Text = a_l.Name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 8, 0, 0) };
 			name.SetResourceReference(TextBlock.ForegroundProperty, "Text");
-			var kind = new TextBlock { Text = a_l.Problem ?? WindowWords.Word(a_l.Dark ? "Dark" : "Light") + (a_l.File == null ? "" : "  ·  " + WindowWords.Word("added file")), Style = (Style)a_w.FindResource("MutedText"),
+			var kind = new TextBlock { Text = a_l.Problem ?? WindowWords.Word(a_l.Dark ? "Dark" : "Light") + (a_l.File == null ? "" : "  ·  " + WindowWords.Word("added file")), Style = Ui.Style("MutedText"),
 				TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, Margin = new Thickness(0, 0, 8, 0) };
 			var inUse = new TextBlock { Text = WindowWords.Word("In use"), FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Right, Visibility = Visibility.Collapsed };
 			inUse.SetResourceReference(TextBlock.FontSizeProperty, "SizeSmall");
@@ -194,7 +194,7 @@ public static class ThemeGallery
 		Theme.Changed += OnChanged;
 		cards.Unloaded += (_, _) => Theme.Changed -= OnChanged;
 
-		var copy = new Button { Content = "New theme from the one in use ...", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 8, 8),
+		var copy = new Button { Content = "New theme from the one in use ...", Style = Ui.Style("Ghost"), Margin = new Thickness(0, 0, 8, 8),
 			ToolTip = "Makes a copy of the look in use as a theme file to change: every color, font, size and corner, each with where it shows" };
 		copy.Click += async (_, _) => {
 			copy.IsEnabled = false;
@@ -215,7 +215,7 @@ public static class ThemeGallery
 				copy.IsEnabled = true;
 			}
 		};
-		var open = new Button { Content = "Open the Themes folder", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 8, 8),
+		var open = new Button { Content = "Open the Themes folder", Style = Ui.Style("Ghost"), Margin = new Thickness(0, 0, 8, 8),
 			ToolTip = "A theme is one file: drop one here and press Look again" };
 		open.Click += async (_, _) => {
 			open.IsEnabled = false;
@@ -230,7 +230,7 @@ public static class ThemeGallery
 				open.IsEnabled = true;
 			}
 		};
-		var again = new Button { Content = "Look again", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 8, 8), ToolTip = "Reads the Themes folder again (a theme just added or changed)" };
+		var again = new Button { Content = "Look again", Style = Ui.Style("Ghost"), Margin = new Thickness(0, 0, 8, 8), ToolTip = "Reads the Themes folder again (a theme just added or changed)" };
 		again.Click += async (_, _) => {
 			// (the look in use too: its cards alone would show the change, and its card is no pick)
 			if (await Theme.AgainAsync() is { } problems) {
@@ -244,7 +244,7 @@ public static class ThemeGallery
 		buttons.Children.Add(again);
 
 		// bigger text for every theme, kept for the next start
-		var sizeLabel = new TextBlock { Text = "TEXT SIZE", Style = (Style)a_w.FindResource("H2"), Margin = new Thickness(0, 14, 0, 6) };
+		var sizeLabel = new TextBlock { Text = "TEXT SIZE", Style = Ui.Style("H2"), Margin = new Thickness(0, 14, 0, 6) };
 		var size = new ComboBox { MinWidth = 220, HorizontalAlignment = HorizontalAlignment.Left, ItemsSource = Theme.TextScales.Select(s => $"{s * 100:0} %").ToList(),
 			SelectedIndex = Math.Max(0, Array.IndexOf(Theme.TextScales, Theme.TextScale)) };
 		System.Windows.Automation.AutomationProperties.SetName(size, "Text size");
@@ -253,7 +253,7 @@ public static class ThemeGallery
 				Theme.SetTextScale(Theme.TextScales[size.SelectedIndex]);
 			}
 		};
-		var about = new TextBlock { Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0),
+		var about = new TextBlock { Style = Ui.Style("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0),
 			Text = WindowWords.Word("\"High contrast\" takes Windows' high-contrast colors, and is used by itself while Windows has high contrast on and no look was picked here. " +
 			       "\"Color-blind safe\" keeps finished, warning and failed apart by more than red and green. Every state also has a mark that tells it apart.") };
 

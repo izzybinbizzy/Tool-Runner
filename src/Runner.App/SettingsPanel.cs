@@ -190,10 +190,10 @@ public static class SettingsPanel
 	static void LodBlock(MainWindow a_w, Setup a_setup, string a_step, Panel a_host)
 	{
 		a_host.Children.Add(new TextBlock { Text = WindowWords.Word("LOD can come out too bright, too dark or missing when its settings do not match the mods it is built from. The Mod Page of each of those mods (and the LOD tool's help) says what it needs - Tool Runner never guesses another author's values."),
-			Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 6) });
+			Style = Ui.Style("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 6) });
 		static Button Link(MainWindow a_win, string a_text, string a_url)
 		{
-			var b = new Button { Content = a_text, Style = (Style)a_win.FindResource("Ghost"), Margin = new Thickness(10, 0, 0, 0), ToolTip = a_url };
+			var b = new Button { Content = a_text, Style = Ui.Style("Ghost"), Margin = new Thickness(10, 0, 0, 0), ToolTip = a_url };
 			b.Click += (_, _) => Opened(a_win, a_url);
 			return b;
 		}
@@ -222,11 +222,11 @@ public static class SettingsPanel
 			note.Visibility = t.Result.Item2 == null ? Visibility.Collapsed : Visibility.Visible;
 		}, TaskScheduler.FromCurrentSynchronizationContext());
 		var rows = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
-		var find = new Button { Content = "Find the mods it is built from", Style = (Style)a_w.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left };
+		var find = new Button { Content = "Find the mods it is built from", Style = Ui.Style("Ghost"), HorizontalAlignment = HorizontalAlignment.Left };
 		find.Click += async (_, _) => {
 			find.IsEnabled = false;
 			rows.Children.Clear();
-			rows.Children.Add(new TextBlock { Text = "Reading the profile's plugins ...", Style = (Style)a_w.FindResource("MutedText") });
+			rows.Children.Add(new TextBlock { Text = "Reading the profile's plugins ...", Style = Ui.Style("MutedText") });
 			try {
 				var hits = await Task.Run(() => LodGuide.Find(a_setup, Mo2Instance.Load(a_setup.Mo2Exe, a_setup.Mo2Instance), a_step));
 				rows.Children.Clear();
@@ -261,10 +261,10 @@ public static class SettingsPanel
 	static void BackupsBlock(MainWindow a_w, MainViewModel a_vm, Panel a_host)
 	{
 		var setup = a_vm.Setup!;
-		var say = new TextBlock { Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0),
+		var say = new TextBlock { Style = Ui.Style("MutedText"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0),
 			Text = "Measuring this setup's run backups ..." };
-		var tidy = new Button { Content = "Keep only the newest now", Style = (Style)a_w.FindResource("Ghost"), IsEnabled = false, Margin = new Thickness(0, 0, 8, 6) };
-		var open = new Button { Content = "Open the backups folder", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 0, 6) };
+		var tidy = new Button { Content = "Keep only the newest now", Style = Ui.Style("Ghost"), IsEnabled = false, Margin = new Thickness(0, 0, 8, 6) };
+		var open = new Button { Content = "Open the backups folder", Style = Ui.Style("Ghost"), Margin = new Thickness(0, 0, 0, 6) };
 		open.Click += (_, _) => {
 			if (MainViewModel.OpenFolder(setup.BackupDir) is { } why) {
 				a_w.Say(WindowWords.Format("The folder did not open: {0}", WindowWords.Reason(why)));
@@ -373,7 +373,7 @@ public static class SettingsPanel
 			return;
 		}
 		var back = new Button { Content = WindowWords.Format("Bring back the copy of {0}", Times.Stamp(copy.At, false)),
-			Style = (Style)a_w.FindResource("Primary"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 8) };
+			Style = Ui.Style("Primary"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 8) };
 		back.Click += async (_, _) => {
 			back.IsEnabled = false;
 			var why = await Task.Run(() => MainViewModel.WriteSetup(AppPaths.Data, a_setup.File, copy.Text, copies)).ConfigureAwait(true);
@@ -428,7 +428,7 @@ public static class SettingsPanel
 		StackPanel Page(string a_name)
 		{
 			var p = new StackPanel();
-			p.Children.Add(new TextBlock { Text = a_name.ToUpperInvariant(), Style = (Style)a_w.FindResource("H2"), Margin = new Thickness(0, 0, 0, 10), Tag = HeadTag });
+			p.Children.Add(new TextBlock { Text = a_name.ToUpperInvariant(), Style = Ui.Style("H2"), Margin = new Thickness(0, 0, 0, 10), Tag = HeadTag });
 			pages.Add((a_name, p));
 			return p;
 		}
@@ -464,13 +464,13 @@ public static class SettingsPanel
 		s_errors = errors;
 		var apply = new List<Func<string?>>();
 
-		void Head(string a_t) => stack.Children.Add(new TextBlock { Text = a_t, Style = (Style)a_w.FindResource("H2"), Margin = new Thickness(0, 18, 0, 8), Tag = HeadTag });
+		void Head(string a_t) => stack.Children.Add(new TextBlock { Text = a_t, Style = Ui.Style("H2"), Margin = new Thickness(0, 18, 0, 8), Tag = HeadTag });
 
 		// a search over every setting (Ctrl+F while Settings is open)
 		var find = new TextBox { Margin = new Thickness(0, 0, 0, 4), ToolTip = "Ctrl+F" };
 		System.Windows.Automation.AutomationProperties.SetName(find, "Find a setting");
 		System.Windows.Automation.AutomationProperties.SetAcceleratorKey(find, "Ctrl+F");
-		var findHint = new TextBlock { Text = "Find a setting - type a word (Ctrl+F)", Style = (Style)a_w.FindResource("MutedText"), Margin = new Thickness(0, 0, 0, 6) };
+		var findHint = new TextBlock { Text = "Find a setting - type a word (Ctrl+F)", Style = Ui.Style("MutedText"), Margin = new Thickness(0, 0, 0, 6) };
 		find.TextChanged += (_, _) => {
 			var hits = FilterAll(find.Text.Trim());
 			findHint.Text = FindHint(hits, find.Text.Trim(), steps, shown);
@@ -497,7 +497,7 @@ public static class SettingsPanel
 
 
 		// a copy another player can import - its steps and options, nothing of this PC
-		var share = new Button { Content = "Share this setup ...", Style = (Style)a_w.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8),
+		var share = new Button { Content = "Share this setup ...", Style = Ui.Style("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8),
 			ToolTip = "Writes a copy of this setup (as last saved) for another player: every path of this PC and the commands it runs before and after a run are taken out" };
 		share.Click += async (_, _) => {
 			if (a_vm.Setup is not { } current || !share.IsEnabled) {
@@ -587,7 +587,7 @@ public static class SettingsPanel
 
 		Head("LANGUAGE");
 		var languageNote = new TextBlock { Text = "The window's language. A language file put in the Languages folder adds to the shipped ones, or corrects one: it holds each English text and its translation, and what it leaves out stays as it was.",
-			Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+			Style = Ui.Style("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
 		var languages = new ComboBox { MinWidth = 220, Margin = new Thickness(0, 0, 10, 0), ItemsSource = WindowWords.Available(), SelectedItem = WindowWords.Picked() };
 		System.Windows.Automation.AutomationProperties.SetName(languages, "The window's language");
 		languages.SelectionChanged += (_, _) => {
@@ -600,7 +600,7 @@ public static class SettingsPanel
 				}
 			}
 		};
-		var makeLanguage = new Button { Content = "Make a language file ...", Style = (Style)a_w.FindResource("Ghost"), ToolTip = "A file with every text of the window, ready to translate." };
+		var makeLanguage = new Button { Content = "Make a language file ...", Style = Ui.Style("Ghost"), ToolTip = "A file with every text of the window, ready to translate." };
 		makeLanguage.Click += (_, _) => {
 			try {
 				var file = WindowWords.WriteTemplate(a_w);
@@ -618,7 +618,7 @@ public static class SettingsPanel
 		// the window's font over the theme's: kept for the whole program, used at once
 		Head("FONT");
 		stack.Children.Add(new TextBlock { Text = "Fonts made for Skyrim mods and pages. The ones Tool Runner ships are free to share; a font installed in Windows is listed too.",
-			Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+			Style = Ui.Style("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
 		var fontNames = new List<string> { WindowWords.Word(FontPick.ThemesFont) };
 		fontNames.AddRange(FontPick.Offered().Select(f => f.Name));
 		var fonts = new ComboBox { MinWidth = 220, HorizontalAlignment = HorizontalAlignment.Left, ItemsSource = fontNames,
@@ -653,18 +653,18 @@ public static class SettingsPanel
 			keyGrid.Children.Add(w);
 		}
 		stack.Children.Add(keyGrid);
-		var openCommands = new Button { Content = "Open the command box", Style = (Style)a_w.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, ToolTip = "Ctrl+K" };
+		var openCommands = new Button { Content = "Open the command box", Style = Ui.Style("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, ToolTip = "Ctrl+K" };
 		openCommands.Click += (_, _) => a_w.ShowCommands();
 		stack.Children.Add(openCommands);
 
 		// add-ons from other modders, each allowed by the player
 		stack = toolPage;
 		Head("ADD-ONS");
-		var addOnNote = new TextBlock { Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
+		var addOnNote = new TextBlock { Style = Ui.Style("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
 			Text = "A modder can add a patcher with one file in their mod. The wiki has the guide and an example." };
 		var addOnRows = new StackPanel();
-		var lookAddOns = new Button { Content = "Look for add-ons in this profile", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(0, 0, 8, 0) };
-		var checkAddOn = new Button { Content = "Check an add-on file ...", Style = (Style)a_w.FindResource("Ghost"), ToolTip = "For modders: says in plain words what is wrong with an add-on file" };
+		var lookAddOns = new Button { Content = "Look for add-ons in this profile", Style = Ui.Style("Ghost"), Margin = new Thickness(0, 0, 8, 0) };
+		var checkAddOn = new Button { Content = "Check an add-on file ...", Style = Ui.Style("Ghost"), ToolTip = "For modders: says in plain words what is wrong with an add-on file" };
 		lookAddOns.Click += async (_, _) => {
 			addOnRows.Children.Clear();
 			if (a_vm.Setup is not { } current) {
@@ -684,7 +684,7 @@ public static class SettingsPanel
 				foreach (var hit in found) {
 					var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
 					if (hit.AddOn is { } addOn && !AddOns.Allowed(current, addOn)) {
-						var allow = new Button { Content = AddOns.InSetup(current, addOn) ? "It changed: allow it again" : "Add it", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(8, 0, 0, 0) };
+						var allow = new Button { Content = AddOns.InSetup(current, addOn) ? "It changed: allow it again" : "Add it", Style = Ui.Style("Ghost"), Margin = new Thickness(8, 0, 0, 0) };
 						allow.Click += async (_, _) => {
 							if (HasChanges) {
 								a_vm.Say("Save or undo the changes first.", "warn");
@@ -780,10 +780,10 @@ public static class SettingsPanel
 		// heading, its note and the button stand at once, and are filled in once the read is back)
 		if (a_vm.Setup is { } menuSetup && Environment.ProcessPath is { } program) {
 			Head("MO2 TOOLS MENU");
-			var menuNote = new TextBlock { Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
+			var menuNote = new TextBlock { Style = Ui.Style("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
 				Text = WindowWords.Word("An entry in Mod Organizer's Tools menu that opens this program on the profile Mod Organizer shows. It is one small file in Mod Organizer's plugins folder.") };
 			stack.Children.Add(menuNote);
-			var addMenu = new Button { Content = "Add it to the Tools menu", Style = (Style)a_w.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, IsEnabled = false };
+			var addMenu = new Button { Content = "Add it to the Tools menu", Style = Ui.Style("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, IsEnabled = false };
 			stack.Children.Add(addMenu);
 			Mo2Instance? menuMo2 = null;
 			addMenu.Click += (_, _) => {
@@ -863,14 +863,14 @@ public static class SettingsPanel
 			var aboutRow = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
 			// help on every step - the tool's own page (its author's instructions), opened in the browser
 			if (HelpPage(aboutKey) is { } help) {
-				var page = new Button { Content = Setup.SaveSteps.Contains(aboutKey) ? "Help page" : "Mod Page", Style = (Style)a_w.FindResource("Ghost"), Margin = new Thickness(10, 0, 0, 0), ToolTip = help.Url,
+				var page = new Button { Content = Setup.SaveSteps.Contains(aboutKey) ? "Help page" : "Mod Page", Style = Ui.Style("Ghost"), Margin = new Thickness(10, 0, 0, 0), ToolTip = help.Url,
 					VerticalAlignment = VerticalAlignment.Top };
 				System.Windows.Automation.AutomationProperties.SetHelpText(page, WindowWords.Word(help.What));
 				page.Click += (_, _) => Opened(a_w, help.Url);
 				DockPanel.SetDock(page, Dock.Right);
 				aboutRow.Children.Add(page);
 			}
-			aboutRow.Children.Add(new TextBlock { Text = StepCatalog.Info(aboutKey).About, Style = (Style)a_w.FindResource("MutedText") });
+			aboutRow.Children.Add(new TextBlock { Text = StepCatalog.Info(aboutKey).About, Style = Ui.Style("MutedText") });
 			stepHost.Children.Add(aboutRow);
 			foreach (var (key, val) in o.ToList()) {
 				// (its command-line settings are on the Advanced page)
@@ -888,7 +888,7 @@ public static class SettingsPanel
 					continue;
 				}
 				if (key.StartsWith('_') || (addOns && key == "file")) {
-					stepHost.Children.Add(new TextBlock { Text = val?.ToString() ?? "", Style = (Style)a_w.FindResource("MutedText"), Margin = new Thickness(0, 0, 0, 8) });
+					stepHost.Children.Add(new TextBlock { Text = val?.ToString() ?? "", Style = Ui.Style("MutedText"), Margin = new Thickness(0, 0, 0, 8) });
 					continue;
 				}
 				Field(stepHost, stepApply, Label(key, aboutKey), o, key, val?.GetValueKind() ?? JsonValueKind.String, a_step: aboutKey);
@@ -900,7 +900,7 @@ public static class SettingsPanel
 			if (ToolSettings.CanLearn(new StepSettings(o)) && a_vm.Setup is { } setupNow && IsFor(setupNow)) {
 				var name = ToolSettings.ToolName(stepKey, new StepSettings(o));
 				var commandLineOnly = ToolSettings.IsFasterNgio(new StepSettings(o));
-				var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)a_w.FindResource("MutedText"), Margin = new Thickness(0, 4, 0, 6) };
+				var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = Ui.Style("MutedText"), Margin = new Thickness(0, 4, 0, 6) };
 				// read off the window's thread: the data folder may stand on a drive that answers slowly. The line is this view's own,
 				// and what a tool being opened says there meanwhile stands
 				async Task SayKept()
@@ -919,7 +919,7 @@ public static class SettingsPanel
 					}
 				}
 				_ = SayKept();
-				var learn = new Button { Content = "Set up the tool (opens it)", Style = (Style)a_w.FindResource("Ghost"),
+				var learn = new Button { Content = "Set up the tool (opens it)", Style = Ui.Style("Ghost"),
 					HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 12) };
 				// while a tool is being opened (or is open) to learn its settings, this button stops that wait instead. The wait
 				// outlives this step's view - another step picked, Save, Undo - so every learn button stops the one that is going,
@@ -1016,7 +1016,7 @@ public static class SettingsPanel
 				Field(stepHost, stepApply, WindowWords.Format("{0} (default {1})", WindowWords.Word(Label(key, stepKey)), WindowWords.Word(def)), o, key, kind, def == "on", stepKey);
 			}
 			if (HasCommandLine(stepKey, o)) {
-				stepHost.Children.Add(new TextBlock { Text = "This step's command-line settings are on the Advanced page.", Style = (Style)a_w.FindResource("MutedText"),
+				stepHost.Children.Add(new TextBlock { Text = "This step's command-line settings are on the Advanced page.", Style = Ui.Style("MutedText"),
 					TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
 			}
 			// drawn after Settings opened (another step picked): into the window's language like the rest of it
@@ -1037,7 +1037,7 @@ public static class SettingsPanel
 		// page it belongs to
 		stack = advancedPage;
 		stack.Children.Add(new TextBlock { Text = "Settings most players never need to change. Their defaults suit most setups.",
-			Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+			Style = Ui.Style("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
 		Head("SETUP");
 		Field(stack, apply, "Scratch folder (emptied after a run)", work, "scratch");
 		Field(stack, apply, "SKSE log folder (empty = My Games)", work, "skseLogs");
@@ -1072,11 +1072,11 @@ public static class SettingsPanel
 		// a player's AI app may drive this setup through the program's MCP connection (Mcp.cs) - only once it is allowed here
 		Head("AI ASSISTANT");
 		stack.Children.Add(new TextBlock { Text = "An AI app that supports MCP can check this setup, dry-run it, start a run and stop it - only when it is allowed here.",
-			Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+			Style = Ui.Style("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
 		work[Mcp.Setting] ??= false;
 		Field(stack, apply, "Let an AI assistant use this setup", work, Mcp.Setting, JsonValueKind.True);
-		var aiNote = new TextBlock { Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
-		var aiCopy = new Button { Content = "Copy the AI app's settings", Style = (Style)a_w.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
+		var aiNote = new TextBlock { Style = Ui.Style("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+		var aiCopy = new Button { Content = "Copy the AI app's settings", Style = Ui.Style("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
 		aiCopy.Click += (_, _) => {
 			try {
 				Clipboard.SetText(Mcp.ClientConfig(AppPaths.StartedBy));
@@ -1089,7 +1089,7 @@ public static class SettingsPanel
 		stack.Children.Add(aiNote);
 		Head("COMMAND LINE");
 		stack.Children.Add(new TextBlock { Text = "Every setting below goes onto a command line: the commands run before and after a run, and the options each tool is started with.",
-			Style = (Style)a_w.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+			Style = Ui.Style("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
 		Field(stack, apply, "Commands before a run (one per line; each must succeed)", work, "beforeRun", JsonValueKind.Array);
 		Field(stack, apply, "Commands after a run (one per line)", work, "afterRun", JsonValueKind.Array);
 		foreach (var step in steps) {
@@ -1113,9 +1113,9 @@ public static class SettingsPanel
 
 		// (the space sits right of and under each, so a row that wraps starts flush left)
 		var gap = new Thickness(0, 0, 10, 8);
-		var save = new Button { Content = "_Save", Style = (Style)a_w.FindResource("Primary"), Margin = gap };
-		var undo = new Button { Content = "_Undo changes", Style = (Style)a_w.FindResource("Ghost"), Margin = gap };
-		var folders = new Button { Content = "Open the data folder", Style = (Style)a_w.FindResource("Ghost"), Margin = gap };
+		var save = new Button { Content = "_Save", Style = Ui.Style("Primary"), Margin = gap };
+		var undo = new Button { Content = "_Undo changes", Style = Ui.Style("Ghost"), Margin = gap };
+		var folders = new Button { Content = "Open the data folder", Style = Ui.Style("Ghost"), Margin = gap };
 		var pressed = false;
 		save.Click += async (_, _) => {
 			if (NotThisSetup(openedFor, openedName, a_vm.Setup) is { } another) {
@@ -1242,7 +1242,7 @@ public static class SettingsPanel
 			}
 		};
 		// a clean removal of everything the program keeps (to the Recycle Bin, never erased)
-		var remove = new Button { Content = "Remove program data ...", Style = (Style)a_w.FindResource("Danger"), Margin = gap,
+		var remove = new Button { Content = "Remove program data ...", Style = Ui.Style("Danger"), Margin = gap,
 			ToolTip = "Moves Tool Runner's data and run backups to the Recycle Bin. The mods the tools created stay in Mod Organizer." };
 		remove.Click += async (_, _) => {
 			remove.IsEnabled = false;
@@ -1261,7 +1261,7 @@ public static class SettingsPanel
 		bar.Children.Add(folders);
 		// the data kept in Windows' own app-data folder, so a new version unzipped anywhere keeps the run history
 		if (!AppPaths.InAppData) {
-			var keep = new Button { Content = "Keep data through updates ...", Style = (Style)a_w.FindResource("Ghost"), Margin = gap,
+			var keep = new Button { Content = "Keep data through updates ...", Style = Ui.Style("Ghost"), Margin = gap,
 				ToolTip = "Moves Tool Runner's data (setups, run history, learned settings) into Windows' app-data folder, where every new version finds it" };
 			keep.Click += async (_, _) => {
 				keep.IsEnabled = false;
@@ -1274,7 +1274,7 @@ public static class SettingsPanel
 			bar.Children.Add(keep);
 		} else if (!AppPaths.AppDataChosen) {
 			// the data is there already (this copy could not write beside itself): only a new copy elsewhere would not find it yet
-			var keep = new Button { Content = "Keep data through updates", Style = (Style)a_w.FindResource("Ghost"), Margin = gap,
+			var keep = new Button { Content = "Keep data through updates", Style = Ui.Style("Ghost"), Margin = gap,
 				ToolTip = "Every copy of Tool Runner on this PC uses this data folder from now on, also a new version unzipped into another folder" };
 			keep.Click += async (_, _) => {
 				keep.IsEnabled = false;
@@ -1291,7 +1291,7 @@ public static class SettingsPanel
 			bar.Children.Add(keep);
 		}
 		bar.Children.Add(remove);
-		var where = new TextBlock { Text = WindowWords.Format("Data folder (setups, runs, backups): {0}", AppPaths.Data), Style = (Style)a_w.FindResource("MutedText"),
+		var where = new TextBlock { Text = WindowWords.Format("Data folder (setups, runs, backups): {0}", AppPaths.Data), Style = Ui.Style("MutedText"),
 			TextWrapping = TextWrapping.Wrap }.Live(TextBlock.FontFamilyProperty, "PlainFont");
 		var dock = new DockPanel();
 		DockPanel.SetDock(where, Dock.Bottom);
@@ -1316,7 +1316,7 @@ public static class SettingsPanel
 		// History and Themes open from here (they are not on the main window): beside the search, so the list of pages has the
 		// whole left column and every page shows without scrolling
 		foreach (var (text, panel, keys) in new[] { ("History", "history", "Ctrl+H"), ("Themes", "themes", "Ctrl+T") }) {
-			var open = new Button { Content = text, Style = (Style)a_w.FindResource("Ghost"), MinWidth = 96, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top,
+			var open = new Button { Content = text, Style = Ui.Style("Ghost"), MinWidth = 96, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top,
 				ToolTip = WindowWords.Word(panel == "history" ? "Past runs and their logs" : "The window's look and text size") + " (" + keys + ")" };
 			open.Click += (_, _) => a_w.ShowPanel(panel);
 			Grid.SetColumn(open, top.ColumnDefinitions.Count);
@@ -1827,7 +1827,7 @@ public static class SettingsPanel
 		// a setting that holds a folder, a file or a program: picked with Windows' own picker, or typed
 		FrameworkElement shown = edit;
 		if (edit is TextBox pathBox && kind == JsonValueKind.String && PathKind(a_key, a_step) is { } pick) {
-			var browse = new Button { Content = WindowWords.Word("Browse ..."), Style = (Style)Application.Current.FindResource("Ghost"), Margin = new Thickness(8, 0, 0, 0),
+			var browse = new Button { Content = WindowWords.Word("Browse ..."), Style = Ui.Style("Ghost"), Margin = new Thickness(8, 0, 0, 0),
 				ToolTip = WindowWords.Word(pick switch { PathPick.Folder => "Choose the folder", PathPick.File => "Choose the file", _ => "Choose the program" }) };
 			// (the five settings of the first page have their own words for it; every other one is named by its label)
 			var browseFor = "Browse for " + a_label;
@@ -1996,7 +1996,7 @@ public static class SettingsPanel
 		row.Children.Add(box);
 		a_host.Children.Add(row);
 		// what the list was read from: each character with its number of saves, or the folder that holds none
-		var seen = new TextBlock { Style = (Style)Application.Current.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(230, -6, 0, 10),
+		var seen = new TextBlock { Style = Ui.Style("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(230, -6, 0, 10),
 			Text = WindowWords.Word("Reading the saves of this profile ...") };
 		a_host.Children.Add(seen);
 		// the Mod Organizer values as typed now (the setup's own where its box is not there) - the two paths as they are saved

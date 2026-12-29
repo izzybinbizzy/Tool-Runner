@@ -25,21 +25,14 @@ public static class NewSetupDialog
 	{
 		string? made = null;
 		List<string>? imported = null;
-		// its sizes held to the screen (a least size above the screen's would win over the size it is given)
-		var room = Screens.WorkArea(a_owner);
-		var w = new Window {
-			Owner = a_owner, Title = "New setup", Width = Math.Min(640, room.Width), SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-			Background = Brushes2.Get("Panel"), Foreground = Brushes2.Get("Text"), ResizeMode = ResizeMode.CanResize, MinWidth = UiState.Least(480, room.Width),
-			MinHeight = UiState.Least(320, room.Height), ShowInTaskbar = false,
-			FontFamily = (System.Windows.Media.FontFamily)a_owner.FindResource("UiFont"), FontSize = (double)a_owner.FindResource("SizeBody"),
-		};
+		var w = Ui.Box(a_owner, "New setup", 640, 480, 0, 320);
 		var stack = new StackPanel { Margin = new Thickness(22, 22, 22, 0) };
-		stack.Children.Add(new TextBlock { Text = "NEW SETUP", Style = (Style)a_owner.FindResource("H1"), Margin = new Thickness(0, 0, 0, 6), FontSize = (double)a_owner.FindResource("SizeHeading1") });
+		stack.Children.Add(Ui.Heading("NEW SETUP", 6));
 		stack.Children.Add(new TextBlock { Text = "One setup = one Mod Organizer profile. The steps are found from MO2's Executables list; any of them can be switched off afterwards.",
-			Style = (Style)a_owner.FindResource("MutedText"), Margin = new Thickness(0, 0, 0, 14) });
+			Style = Ui.Style("MutedText"), Margin = new Thickness(0, 0, 0, 14) });
 
 		var exe = new TextBox().Live(Control.FontFamilyProperty, "PlainFont");
-		var browse = new Button { Content = "Browse ...", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(8, 0, 0, 0) };
+		var browse = new Button { Content = "Browse ...", Style = Ui.Style("Ghost"), Margin = new Thickness(8, 0, 0, 0) };
 		// a portable install keeps its instance beside the program; a normal install keeps one or more in %LOCALAPPDATA%\ModOrganizer
 		// each greyed while it has nothing to pick (no Mod Organizer chosen yet, or one with no instance or profile)
 		var instance = new ComboBox { DisplayMemberPath = "Key", IsEnabled = false };
@@ -47,6 +40,11 @@ public static class NewSetupDialog
 		var name = new TextBox().Live(Control.FontFamilyProperty, "PlainFont");
 		var pattern = new TextBox { Text = "{output} - {profile}" }.Live(Control.FontFamilyProperty, "PlainFont");
 		var note = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+		void Tell(string a_text, string a_color = "Muted")
+		{
+			note.Text = a_text;
+			note.Foreground = Brushes2.Get(a_color);
+		}
 
 		// the program's path as typed or pasted (the quotes of Explorer's "Copy as path" taken off)
 		string Typed() => SettingsPanel.TypedPath(exe.Text);
@@ -72,7 +70,7 @@ public static class NewSetupDialog
 		stack.Children.Add(note);
 
 		// a step exists only for a tool Mod Organizer's list holds, so this comes before the setup is made
-		var findTools = new Button { Content = "Find the tools ...", Style = (Style)a_owner.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0),
+		var findTools = new Button { Content = "Find the tools ...", Style = Ui.Style("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0),
 			ToolTip = "Says which tools Mod Organizer's list holds, which are on this PC but not listed, and where to get the rest" };
 		var toolRows = new StackPanel();
 		stack.Children.Add(findTools);
@@ -157,13 +155,11 @@ public static class NewSetupDialog
 				profile.ItemsSource = list;
 				profile.IsEnabled = list.Count > 0;
 				profile.SelectedItem = list.Contains(mo2.SelectedProfile) ? mo2.SelectedProfile : list.FirstOrDefault();
-				note.Text = a_said ?? WindowWords.F($"Found {list.Count} profile(s), {mo2.Executables.Count} executable(s); game: {mo2.GameDir}");
-				note.Foreground = Brushes2.Get("Muted");
+				Tell(a_said ?? WindowWords.F($"Found {list.Count} profile(s), {mo2.Executables.Count} executable(s); game: {mo2.GameDir}"));
 				return true;
 			} catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) {
 				if (asked == fills) {
-					note.Text = WindowWords.Reason(e.Message);
-					note.Foreground = Brushes2.Get("Bad");
+					Tell(WindowWords.Reason(e.Message), "Bad");
 				}
 				return false;
 			}
@@ -247,25 +243,28 @@ public static class NewSetupDialog
 			}
 		}
 		if (exe.Text == "") {
-			note.Text = WindowWords.Word("No Mod Organizer was found. Press Browse and pick ModOrganizer.exe.");
-			note.Foreground = Brushes2.Get("Muted");
+			Tell(WindowWords.Word("No Mod Organizer was found. Press Browse and pick ModOrganizer.exe."));
 		}
 
-		var create = new Button { Content = "_Make the setup", Style = (Style)a_owner.FindResource("Primary"), Margin = new Thickness(0, 0, 10, 0), IsDefault = true };
-		var cancel = new Button { Content = "Cancel", Style = (Style)a_owner.FindResource("Ghost"), IsCancel = true };
+		var create = new Button { Content = "_Make the setup", Style = Ui.Style("Primary"), Margin = new Thickness(0, 0, 10, 0), IsDefault = true };
+		var cancel = new Button { Content = "Cancel", Style = Ui.Style("Ghost"), IsCancel = true };
 		// a setup another player shared: brought in under its own name, with everything taken out that would start something here
-		var import = new Button { Content = "Import a setup file ...", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(10, 0, 0, 0),
+		var import = new Button { Content = "Import a setup file ...", Style = Ui.Style("Ghost"), Margin = new Thickness(10, 0, 0, 0),
 			ToolTip = "Imports a setup file another player shared, for the Mod Organizer and profile picked above. Everything in it that would start a program on this PC is taken out: what a step still needs is set in Settings afterwards." };
 		// while a setup is being made (or found tools added to Mod Organizer's list) the box stays open: closed then, the setup would be
 		// written all the same and never shown
 		var making = false;
 		w.Closing += (_, e) => e.Cancel = making;
+		void Busy(bool a_on)
+		{
+			making = a_on;
+			create.IsEnabled = cancel.IsEnabled = import.IsEnabled = !a_on;
+		}
 
 		findTools.Click += async (_, _) => {
 			findTools.IsEnabled = false;
 			toolRows.Children.Clear();
-			note.Text = WindowWords.Word("Looking through the mods and the folders beside Mod Organizer ...");
-			note.Foreground = Brushes2.Get("Muted");
+			Tell(WindowWords.Word("Looking through the mods and the folders beside Mod Organizer ..."));
 			try {
 				var (exeText, inst) = (Typed(), InstanceDir());
 				var rows = await Task.Run(() => ToolFinder.Find(Mo2Instance.Load(exeText, inst)));
@@ -278,13 +277,10 @@ public static class NewSetupDialog
 				foreach (var r in rows.OrderBy(r => r.State switch { ToolFinder.Found.NotListed => 0, ToolFinder.Found.Listed => 1, _ => 2 })) {
 					var line = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
 					if (r.State == ToolFinder.Found.Missing) {
-						var page = new Button { Content = "Mod Page", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(8, 0, 0, 0), ToolTip = r.Tool.Page };
+						var page = new Button { Content = "Mod Page", Style = Ui.Style("Ghost"), Margin = new Thickness(8, 0, 0, 0), ToolTip = r.Tool.Page };
 						page.Click += (_, _) => {
-							try {
-								System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(r.Tool.Page) { UseShellExecute = true })?.Dispose();
-							} catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) {
-								note.Text = WindowWords.F($"{r.Tool.Name}'s page did not open ({WindowWords.Reason(e.Message)}): {r.Tool.Page}");
-								note.Foreground = Brushes2.Get("Bad");
+							if (MainViewModel.OpenPage(r.Tool.Page) is { } why) {
+								Tell(WindowWords.F($"{r.Tool.Name}'s page did not open ({WindowWords.Reason(why)}): {r.Tool.Page}"), "Bad");
 							}
 						};
 						DockPanel.SetDock(page, Dock.Right);
@@ -303,7 +299,7 @@ public static class NewSetupDialog
 				note.Text = missing == 0 ? WindowWords.Word("Every tool was found.") : WindowWords.F($"{missing} tool(s) not found. A run only needs the ones in use: a step is made for each tool the list holds. One that is in another folder of this PC: add it in Mod Organizer (the gears button > Executables), then press Find the tools again.");
 				var found = rows.Count(r => r.State == ToolFinder.Found.NotListed);
 				if (found > 0) {
-					var add = new Button { Content = WindowWords.F($"Add the {found} found tool(s) to Mod Organizer's list"), Style = (Style)a_owner.FindResource("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
+					var add = new Button { Content = WindowWords.F($"Add the {found} found tool(s) to Mod Organizer's list"), Style = Ui.Style("Ghost"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
 					add.Click += async (_, _) => {
 						if (making) {
 							return;
@@ -320,8 +316,7 @@ public static class NewSetupDialog
 							}
 						} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or Mo2BusyException) {
 							add.IsEnabled = true;
-							note.Text = WindowWords.Format("Not added: {0}", WindowWords.Reason(e.Message));
-							note.Foreground = Brushes2.Get("Bad");
+							Tell(WindowWords.Format("Not added: {0}", WindowWords.Reason(e.Message)), "Bad");
 						} finally {
 							making = false;
 							create.IsEnabled = import.IsEnabled = true;
@@ -330,8 +325,7 @@ public static class NewSetupDialog
 					toolRows.Children.Insert(0, add);
 				}
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) {
-				note.Text = WindowWords.Reason(e.Message);
-				note.Foreground = Brushes2.Get("Bad");
+				Tell(WindowWords.Reason(e.Message), "Bad");
 			} finally {
 				findTools.IsEnabled = true;
 			}
@@ -346,28 +340,24 @@ public static class NewSetupDialog
 				return;
 			}
 			if (Typed() == "" || profile.SelectedItem is not string p || name.Text.Trim() == "") {
-				note.Text = WindowWords.Word("Pick Mod Organizer, a profile and a name.");
-				note.Foreground = Brushes2.Get("Bad");
+				Tell(WindowWords.Word("Pick Mod Organizer, a profile and a name."), "Bad");
 				return;
 			}
 			// (the name is a folder's name too - a run's records and backups: one no run would take is said here, not at the first run)
 			if (!Setup.PlainName(Safe(name.Text.Trim()))) {
-				note.Text = WindowWords.F($"\"{name.Text.Trim()}\" cannot be a setup's name: Windows takes no folder of that name. Give it another one.");
-				note.Foreground = Brushes2.Get("Bad");
+				Tell(WindowWords.F($"\"{name.Text.Trim()}\" cannot be a setup's name: Windows takes no folder of that name. Give it another one."), "Bad");
 				return;
 			}
 			var file = Path.Combine(AppPaths.Setups, Safe(name.Text.Trim()) + ".json");
 			// (the program keeps files of its own beside the setups: a setup under one of their names is never listed, and would be
 			// written over when a step next finishes)
 			if (Setup.IsStore(file)) {
-				note.Text = WindowWords.Format("\"{0}\" is the name of one of Tool Runner's files. Give the setup another name.", name.Text.Trim());
-				note.Foreground = Brushes2.Get("Bad");
+				Tell(WindowWords.Format("\"{0}\" is the name of one of Tool Runner's files. Give the setup another name.", name.Text.Trim()), "Bad");
 				return;
 			}
 			// (a run started elsewhere while this box stood open reads the setup of that name)
 			if (File.Exists(file) && Engine.Active() is { } going && string.Equals(going.SetupFile, file, StringComparison.OrdinalIgnoreCase)) {
-				note.Text = WindowWords.Word("A run is using the setup of that name right now. Give this one another name, or wait for the run to end.");
-				note.Foreground = Brushes2.Get("Bad");
+				Tell(WindowWords.Word("A run is using the setup of that name right now. Give this one another name, or wait for the run to end."), "Bad");
 				return;
 			}
 			var replacing = File.Exists(file);
@@ -377,18 +367,13 @@ public static class NewSetupDialog
 			// (each tool's output mod is named by this pattern: without {output} every tool is given one and the same mod, and each
 			// run's later tools move the earlier ones' new outputs into the backup)
 			if (pattern.Text.Trim() != "" && !pattern.Text.Contains("{output}", StringComparison.OrdinalIgnoreCase)) {
-				note.Text = WindowWords.Word("The output mod names need {output} in them: without it every tool would write into the same mod.");
-				note.Foreground = Brushes2.Get("Bad");
+				Tell(WindowWords.Word("The output mod names need {output} in them: without it every tool would write into the same mod."), "Bad");
 				return;
 			}
 			// it looks through every mod (thousands on a big list): off the window's thread, the window says so
 			var (exeText, inst, setupName, pat) = (Typed(), InstanceDir(), Safe(name.Text.Trim()), pattern.Text.Trim() == "" ? "{output} - {profile}" : pattern.Text.Trim());
-			create.IsEnabled = false;
-			cancel.IsEnabled = false;
-			import.IsEnabled = false;
-			making = true;
-			note.Text = WindowWords.Word("Looking through the mods for the tools ...");
-			note.Foreground = Brushes2.Get("Muted");
+			Busy(true);
+			Tell(WindowWords.Word("Looking through the mods for the tools ..."));
 			try {
 				var (s, unlisted) = await Task.Run(() => (SetupMaker.Make(exeText, inst, p, setupName, AppPaths.Data, pat), ToolFinder.Unlisted(Mo2Instance.Load(exeText, inst))));
 				if (WithoutTools(s, unlisted) is { } lacks && !Ask.Show(w, lacks.Title, lacks.Text, WindowWords.Word("Make it all the same"), WindowWords.Word("Go back"))) {
@@ -416,13 +401,9 @@ public static class NewSetupDialog
 				}
 				made = file;
 			} catch (Exception e) {
-				note.Text = WindowWords.Format("Not made: {0}", WindowWords.Reason(e.Message));
-				note.Foreground = Brushes2.Get("Bad");
+				Tell(WindowWords.Format("Not made: {0}", WindowWords.Reason(e.Message)), "Bad");
 			} finally {
-				making = false;
-				create.IsEnabled = true;
-				cancel.IsEnabled = true;
-				import.IsEnabled = true;
+				Busy(false);
 			}
 			if (made != null) {
 				w.Close();
@@ -435,10 +416,7 @@ public static class NewSetupDialog
 			}
 			var from = d.FileName;
 			// the box holds from here: no Cancel or close while the import waits, so nothing is brought in for a box that is gone
-			create.IsEnabled = false;
-			cancel.IsEnabled = false;
-			import.IsEnabled = false;
-			making = true;
+			Busy(true);
 			try {
 				// the newest read of Mod Organizer's profiles still on its way ends first, and the pick of the profile the box was
 				// opened for (both looked at again after the wait: another Mod Organizer may have been picked meanwhile)
@@ -461,20 +439,15 @@ public static class NewSetupDialog
 					return SetupShare.BringIn(from, null, AppPaths.Setups, true, AppPaths.Data, mine);
 				});
 				if (got.File == null) {
-					note.Text = WindowWords.Format("Not imported: {0}", string.Join(" ", got.Lines.Select(WindowWords.Share)));
-					note.Foreground = Brushes2.Get("Bad");
+					Tell(WindowWords.Format("Not imported: {0}", string.Join(" ", got.Lines.Select(WindowWords.Share))), "Bad");
 				} else {
 					made = got.File;
 					imported = got.Lines;
 				}
 			} catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or System.Text.Json.JsonException) {
-				note.Text = WindowWords.Format("Not imported: {0}", WindowWords.Reason(e.Message));
-				note.Foreground = Brushes2.Get("Bad");
+				Tell(WindowWords.Format("Not imported: {0}", WindowWords.Reason(e.Message)), "Bad");
 			} finally {
-				making = false;
-				create.IsEnabled = true;
-				cancel.IsEnabled = true;
-				import.IsEnabled = true;
+				Busy(false);
 			}
 			if (made != null) {
 				w.Close();

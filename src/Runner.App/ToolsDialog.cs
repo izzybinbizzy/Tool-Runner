@@ -85,12 +85,8 @@ public static class ToolsDialog
 		var go = false;
 		a_went = () => go;
 		var room = Screens.WorkArea(a_owner);
-		var w = new Window {
-			Owner = a_owner, Title = "Set up the tools", Width = UiState.Fit(UiState.Number("tools.width"), 720, 480, room.Width),
-			Height = UiState.Fit(UiState.Number("tools.height"), 560, 360, room.Height), MinWidth = UiState.Least(480, room.Width), MinHeight = UiState.Least(360, room.Height),
-			WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Brushes2.Get("Panel"), Foreground = Brushes2.Get("Text"), ResizeMode = ResizeMode.CanResize,
-			ShowInTaskbar = false, FontFamily = (System.Windows.Media.FontFamily)a_owner.FindResource("UiFont"), FontSize = (double)a_owner.FindResource("SizeBody"),
-		};
+		var w = Ui.Box(a_owner, "Set up the tools", 720, 480, 560, 360);
+		(w.Width, w.Height) = (UiState.Fit(UiState.Number("tools.width"), 720, 480, room.Width), UiState.Fit(UiState.Number("tools.height"), 560, 360, room.Height));
 		w.Closed += (_, _) => {
 			if (w.WindowState == WindowState.Normal) {
 				UiState.Set("tools.width", w.ActualWidth);
@@ -101,7 +97,7 @@ public static class ToolsDialog
 		var top = new StackPanel();
 		DockPanel.SetDock(top, Dock.Top);
 		dock.Children.Add(top);
-		top.Children.Add(new TextBlock { Text = "SET UP THE TOOLS", Style = (Style)a_owner.FindResource("H1"), Margin = new Thickness(0, 0, 0, 6), FontSize = (double)a_owner.FindResource("SizeHeading1") });
+		top.Children.Add(Ui.Heading("SET UP THE TOOLS", 6));
 		top.Children.Add(new TextBlock {
 			Text = (a_beforeFirstRun ? WindowWords.F($"\"{a_setup.Name}\" has not run yet. ") : "") + WindowWords.Word(
 			       "Every tool has settings - which worlds it builds, presets, options. Open a tool here, set it up the way every run should use it, then save " +
@@ -111,7 +107,7 @@ public static class ToolsDialog
 				(a_tools.Any(t => t.CommandLineOnly && t.Learned == null) ? WindowWords.Word("FasterNGIO left as it is gets the step's command-line options only. ") : "") +
 				// Pandora writes the patches ticked in its window only when a build of it has finished (its LaunchElementViewModel)
 				(a_tools.Any(t => t.Step == "pandora") ? WindowWords.Word("Pandora keeps the ticked patches only once a Launch in it has finished. ") : "") + WindowWords.Word(a_beforeFirstRun ? "Tools, on the left of the window, opens this again any time." : "To change a tool's settings later, set it up again here."),
-			Style = (Style)a_owner.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 14),
+			Style = Ui.Style("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 14),
 		});
 
 		var bottom = new StackPanel();
@@ -121,7 +117,7 @@ public static class ToolsDialog
 		bottom.Children.Add(status);
 		// the folder a tool's window asks for, with a button that copies it: shown while that window is open
 		var asks = new DockPanel { Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
-		var copyAsked = new Button { Content = "Copy the folder", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+		var copyAsked = new Button { Content = "Copy the folder", Style = Ui.Style("Ghost"), Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
 		var asked = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes2.Get("Text") };
 		DockPanel.SetDock(copyAsked, Dock.Right);
 		asks.Children.Add(copyAsked);
@@ -140,9 +136,9 @@ public static class ToolsDialog
 		var list = new StackPanel();
 		foreach (var tool in a_tools) {
 			var name = new TextBlock { Text = tool.Name, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-			var state = new TextBlock { Text = StateOf(tool.Learned, tool.CommandLineOnly) + Waits(tool.NotBuilt, tool.Built, tool.Learned), Style = (Style)a_owner.FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
+			var state = new TextBlock { Text = StateOf(tool.Learned, tool.CommandLineOnly) + Waits(tool.NotBuilt, tool.Built, tool.Learned), Style = Ui.Style("MutedText"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
 				Margin = new Thickness(12, 0, 12, 0) };
-			var open = new Button { Content = WindowWords.Word(tool.Learned == null ? "Set it up" : "Set up again"), Style = (Style)a_owner.FindResource("Ghost"), VerticalAlignment = VerticalAlignment.Center,
+			var open = new Button { Content = WindowWords.Word(tool.Learned == null ? "Set it up" : "Set up again"), Style = Ui.Style("Ghost"), VerticalAlignment = VerticalAlignment.Center,
 				ToolTip = WindowWords.F($"Opens {tool.Name} through Mod Organizer (an open Mod Organizer stays open when it can)") };
 			System.Windows.Automation.AutomationProperties.SetName(open, $"{open.Content}: {tool.Name}");
 			var grid = new Grid { Margin = new Thickness(0, 4, 0, 4) };
@@ -161,14 +157,14 @@ public static class ToolsDialog
 			list.Children.Add(new TextBlock { Text = "None of this setup's switched-on steps has a tool to set up.", TextWrapping = TextWrapping.Wrap });
 		}
 
-		var turn = new Button { Content = "Set up each in _turn", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(0, 0, 10, 0),
+		var turn = new Button { Content = "Set up each in _turn", Style = Ui.Style("Ghost"), Margin = new Thickness(0, 0, 10, 0),
 			ToolTip = "Opens each tool that is not set up yet, one after the other: the next opens when the one before is closed" };
-		var start = new Button { Content = a_beforeFirstRun ? "_Continue to the run" : "Close", Style = (Style)a_owner.FindResource("Primary"), Margin = new Thickness(0, 0, 10, 0), IsDefault = true,
+		var start = new Button { Content = a_beforeFirstRun ? "_Continue to the run" : "Close", Style = Ui.Style("Primary"), Margin = new Thickness(0, 0, 10, 0), IsDefault = true,
 			IsCancel = !a_beforeFirstRun };
-		var notNow = new Button { Content = "Not now", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(0, 0, 10, 0), IsCancel = true };
+		var notNow = new Button { Content = "Not now", Style = Ui.Style("Ghost"), Margin = new Thickness(0, 0, 10, 0), IsCancel = true };
 
 		// stops the wait for a tool (before its window is up, at once; after, on the player's word)
-		var stop = new Button { Content = "_Stop waiting", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(0, 0, 10, 0), Visibility = Visibility.Collapsed,
+		var stop = new Button { Content = "_Stop waiting", Style = Ui.Style("Ghost"), Margin = new Thickness(0, 0, 10, 0), Visibility = Visibility.Collapsed,
 			ToolTip = "Gives up waiting for the tool: one not open yet is not opened; one already open stays open, but nothing it saves is kept" };
 
 		// one tool's own window is open (or being opened), or a walk through several is under way
@@ -337,11 +333,11 @@ public static class ToolsDialog
 		// Check, Dry run and Refresh: what is done with the tools once they are set up (not offered before a first run, which
 		// checks by itself). Each closes the box; what it finds shows in the main window
 		if (!a_beforeFirstRun) {
-			var check = new Button { Content = "_Check", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(0, 0, 10, 0),
+			var check = new Button { Content = "_Check", Style = Ui.Style("Ghost"), Margin = new Thickness(0, 0, 10, 0),
 				ToolTip = "Checks every tool and setting before a run (F5)" };
-			var dry = new Button { Content = "Dr_y run", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(0, 0, 10, 0),
+			var dry = new Button { Content = "Dr_y run", Style = Ui.Style("Ghost"), Margin = new Thickness(0, 0, 10, 0),
 				ToolTip = "Goes through everything a start would do. Nothing is started and nothing is changed (Ctrl+D)" };
-			var refresh = new Button { Content = "_Refresh", Style = (Style)a_owner.FindResource("Ghost"), Margin = new Thickness(0, 0, 10, 0),
+			var refresh = new Button { Content = "_Refresh", Style = Ui.Style("Ghost"), Margin = new Thickness(0, 0, 10, 0),
 				ToolTip = "Reads Mod Organizer again: its profile, its mods and its list of programs" };
 			void CloseThen(Action a_then)
 			{

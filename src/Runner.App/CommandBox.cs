@@ -35,16 +35,10 @@ public static class CommandBox
 	// the box itself (the off-screen pictures draw it without waiting on it); a_type: types into its search box
 	public static Window Make(Window a_owner, IReadOnlyList<Item> a_items, Action<string> a_find, out Action<string> a_type)
 	{
-		var room = Screens.WorkArea(a_owner);
-		var w = new Window {
-			Owner = a_owner, Title = "Commands", Width = Math.Min(560, room.Width), Height = Math.Min(460, room.Height), WindowStartupLocation = WindowStartupLocation.CenterOwner,
-			Background = Brushes2.Get("Panel"), Foreground = Brushes2.Get("Text"), ResizeMode = ResizeMode.CanResize, ShowInTaskbar = false,
-			MinWidth = UiState.Least(360, room.Width), MinHeight = UiState.Least(240, room.Height),
-			FontFamily = (System.Windows.Media.FontFamily)a_owner.FindResource("UiFont"), FontSize = (double)a_owner.FindResource("SizeBody"),
-		};
+		var w = Ui.Box(a_owner, "Commands", 560, 360, 460, 240);
 		var box = new TextBox { Margin = new Thickness(0, 0, 0, 6), VerticalContentAlignment = VerticalAlignment.Center };
 		System.Windows.Automation.AutomationProperties.SetName(box, "Type what to do");
-		var hint = new TextBlock { Text = "Type a few letters - a button, a setup, a step or a setting. Enter does it, Escape closes.", Style = (Style)a_owner.FindResource("MutedText"),
+		var hint = new TextBlock { Text = "Type a few letters - a button, a setup, a step or a setting. Enter does it, Escape closes.", Style = Ui.Style("MutedText"),
 			TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
 		var list = new ListBox();
 		list.SetResourceReference(Control.BackgroundProperty, "Panel2");
