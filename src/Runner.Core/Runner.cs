@@ -413,8 +413,7 @@ public static class Runner
 		foreach (var w in check) {
 			// a finding about the run itself has no step to name
 			var whose = w.Step == "" ? "" : StepCatalog.Name(w.Step) + ": ";
-			log.Warn(whose + w.Text);
-			log.Simple("Note: " + whose + w.Text, Level.Warn);
+			log.Note(whose + w.Text);
 		}
 		// Stop ends this run's own game and tools at once - only a process it started, still the same process (started after
 		// this run began - a PID can be reused), and never Mod Organizer itself (the put-back closes that the normal way)
@@ -650,8 +649,7 @@ public static class Runner
 			// said at the end too - a run's own placement may have just moved them; a look that fails changes nothing
 			Chore("the look at the output plugins' places", () => {
 				foreach (var i in PluginPlaces.Check(profile.ActivePlugins())) {
-					log.Warn(i.Text);
-					log.Simple("Note: " + i.Text, Level.Warn);
+					log.Note(i.Text);
 				}
 			});
 			// a mod that keeps its own list of the game's files must make it again after what this run built (GameMods.cs)
@@ -659,8 +657,7 @@ public static class Runner
 				if (Crdw.AfterRun(Crdw.Read(profile), journal.Built.Count > 0 || journal.SwitchedOff || !listCurrent, journal.FilesChanged == 0, playsave,
 					    listCurrent && setup.AfterRun.Count > 0) is { } note) {
 					journal.Notes.Add(note);
-					log.Warn(note);
-					log.Simple("Note: " + note, Level.Warn);
+					log.Note(note);
 				}
 			});
 			journal.Verdict = Verdicts.Finished(todo.Count, total.Elapsed);
@@ -2617,8 +2614,7 @@ public static class Runner
 		if (stayed.Count > 0) {
 			var text = $"{stayed.Count} file(s) the failed step left in Mod Organizer's overwrite could not be moved out ({why}) - they are still there and win over the output that was put back: " +
 				string.Join(", ", stayed.Take(6)) + (stayed.Count > 6 ? " ..." : "");
-			a_ctx.Log.Warn(text);
-			a_ctx.Log.Simple("Note: " + text, Level.Warn);
+			a_ctx.Log.Note(text);
 			a_ctx.Journal.Notes.Add(text);
 			a_ctx.Journal.TrySave();
 		}

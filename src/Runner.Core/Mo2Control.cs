@@ -1499,13 +1499,12 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				}
 				if (why != told) {
 					var said = Reasons.Of(Doings.Mo2Held, why, $"{BusyWait.TotalMinutes:0}");
-					_log.Warn(said);
-					_log.Simple("Note: " + said, Level.Warn);
+					_log.Note(said);
 					shownBy?.Invoke("");
 					var held = TextForm.Of(why, [Reasons.GameRuns, Reasons.TheirsRuns]);
 					var ask = held?.Form switch { Reasons.GameRuns => Asks.CloseGame, Reasons.TheirsRuns => Asks.CloseProgram, _ => null };
 					shownBy = ask != null ? WaitingForPlayer : NowDoing;
-					shownBy?.Invoke(ask != null ? Asks.Of(ask, held!.Value.Values[0]) : said);
+					shownBy?.Invoke(ask != null ? Reasons.Of(ask, held!.Value.Values[0]) : said);
 					told = why;
 				}
 				Waits.Pause(TimeSpan.FromSeconds(5), a_ct);
@@ -1585,8 +1584,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			while (PlayerUsing(Pids(), Native.ForegroundPid(), Native.SincePlayersInput(), _mo2LaunchedAt is { } at ? TimeSpan.FromMilliseconds(Environment.TickCount64 - at) : null)) {
 				if (!told) {
 					var said = Reasons.Of(Doings.Mo2InUse, $"{PlayerQuiet.TotalSeconds:0}");
-					_log.Warn(said);
-					_log.Simple("Note: " + said, Level.Warn);
+					_log.Note(said);
 					NowDoing?.Invoke(said);
 					told = true;
 				}

@@ -1101,8 +1101,7 @@ public sealed class ShaderStep : IStep
 			? $"the game CRASHED while it compiled the {a_c.ShaderMod} shaders (start {a_start}, {a_files} shader(s) written so far) - its crash report: {string.Join(" and ", reports)}"
 			: $"the game closed while it compiled the {a_c.ShaderMod} shaders (start {a_start}, {a_files} shader(s) written so far) - no crash report was written (a crash logger such as Crash Logger SSE names the cause of the next one)";
 		what += InGame.LastBox(a_ctx);
-		a_ctx.Log.Warn(what);
-		a_ctx.Log.Simple("Note: " + what, Level.Warn);
+		a_ctx.Log.Note(what);
 		a_ctx.Note(what);
 		var max = a_s.Int("max_restarts", 3);
 		if (a_start > max) {
@@ -1122,13 +1121,12 @@ public sealed class ShaderStep : IStep
 		using var asked = CancellationTokenSource.CreateLinkedTokenSource(a_ctx.Cancel);
 		asked.CancelAfter(wait);
 		try {
-			a_ctx.Guide.Ask("shaders", Asks.Lines(what + ".", Asks.ShadersKept, Asks.CarryOn, Asks.Of(Asks.CarriesOn, wait.TotalMinutes.ToString("0", InvariantCulture))), asked.Token);
+			a_ctx.Guide.Ask("shaders", Asks.Lines(what + ".", Asks.ShadersKept, Asks.CarryOn, Reasons.Of(Asks.CarriesOn, wait.TotalMinutes.ToString("0", InvariantCulture))), asked.Token);
 		} catch (OperationCanceledException) when (!a_ctx.Cancel.IsCancellationRequested) {
 			// (the question is over: left standing, the window would go on asking it)
 			a_ctx.Activity("shaders", "");
 			var alone = $"nobody answered in {wait.TotalMinutes:0} minutes: the game starts again (start {a_start + 1})";
-			a_ctx.Log.Warn(alone);
-			a_ctx.Log.Simple("Note: " + alone, Level.Warn);
+			a_ctx.Log.Note(alone);
 			return;
 		}
 		a_ctx.Log.Detail($"carrying on, as asked - start {a_start + 1}");
