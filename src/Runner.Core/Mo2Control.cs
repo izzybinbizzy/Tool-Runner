@@ -364,15 +364,7 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 	// a program of the player's, it holds the close for half an hour, and then ends the run
 	bool IsLinkHelper(int a_pid, string a_image)
 	{
-		if (!a_image.Equals(LinkHelper, StringComparison.OrdinalIgnoreCase)) {
-			return false;
-		}
-		try {
-			using var p = Process.GetProcessById(a_pid);
-			return Procs.ExePath(p) is { } exe && Files.SamePlace(exe, Path.Combine(Path.GetDirectoryName(Mo2.Exe)!, LinkHelper));
-		} catch (Exception e) when (e is ArgumentException or InvalidOperationException) {
-			return false;
-		}
+		return a_image.Equals(LinkHelper, StringComparison.OrdinalIgnoreCase) && Procs.PathOf(a_pid) is { } exe && Files.SamePlace(exe, Path.Combine(Path.GetDirectoryName(Mo2.Exe)!, LinkHelper));
 	}
 
 	// That question, asked by a Mod Organizer this run started, is answered No: everything stays as it is, and it is asked again at
@@ -1071,27 +1063,10 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		}
 		// a Mod Organizer started by one of this run's own (it restarts itself, or a request it was handed starts another) is the
 		// run's too - only one with no such parent is the player's
-		var parent = new Dictionary<int, int>();
-		foreach (var (pid, par) in Procs.Snapshot()) {
-			parent[pid] = par;
-		}
-		var theirs = new List<int>();
-		foreach (var p in others) {
-			var ours = false;
-			for (int at = p, hops = 0; !ours && hops < 8 && parent.TryGetValue(at, out var up) && up != 0 && up != at; at = up, ++hops) {
-				// a real parent of ours: the very process we started, and started before this one
-				if (_ownMo2.SameProcess(up) && Procs.StartTime(up) is { } ut && Procs.StartTime(p) is { } pt && ut <= pt) {
-					ours = true;
-					break;
-				}
-			}
-			if (ours) {
-				_ownMo2.Add(p);
-			} else {
-				theirs.Add(p);
-			}
-		}
-		return theirs;
+		var parents = Procs.Parents();
+		var ours = others.Where(p => Procs.Above(p, parents).Any(_ownMo2.SameProcess)).ToList();
+		ours.ForEach(_ownMo2.Add);
+		return [.. others.Except(ours)];
 	}
 
 	// Told what the run waits on the player for while it waits for their own Mod Organizer to close, and "" once it goes on: the
@@ -1548,24 +1523,13 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 
 	List<(int Pid, string Image)> Orphans(DateTime a_since)
 	{
-		var up = new Dictionary<int, int>();
-		foreach (var (pid, parent) in Procs.Snapshot()) {
-			up[pid] = parent;
-		}
-		bool UnderMo2(int a_pid)
-		{
-			for (int at = a_pid, hops = 0; hops < 16 && up.TryGetValue(at, out var p) && p != 0 && p != at && Procs.StartTime(p) <= Procs.StartTime(at); at = p, ++hops) {
-				if (Procs.Image(p).Equals("ModOrganizer.exe", StringComparison.OrdinalIgnoreCase)) {
-					return true;
-				}
-			}
-			return false;
-		}
+		static bool IsMo2(string a_image) => a_image.Equals("ModOrganizer.exe", StringComparison.OrdinalIgnoreCase);
+		var parents = Procs.Parents();
 		var ours = Path.GetDirectoryName(Mo2.Exe);
 		var found = new List<(int, string)>();
-		foreach (var pid in up.Keys.Where(p => p != Environment.ProcessId)) {
-			if (Procs.StartTime(pid) is not { } began || began < a_since || Procs.Image(pid) is not { Length: > 0 } image || image.Equals("ModOrganizer.exe", StringComparison.OrdinalIgnoreCase) ||
-			    s_idlers.Contains(image, StringComparer.OrdinalIgnoreCase) || !Hooked(pid, ours) || UnderMo2(pid)) {
+		foreach (var pid in parents.Keys.Where(p => p != Environment.ProcessId)) {
+			if (Procs.StartTime(pid) is not { } began || began < a_since || Procs.Image(pid) is not { Length: > 0 } image || IsMo2(image) ||
+			    s_idlers.Contains(image, StringComparer.OrdinalIgnoreCase) || !Hooked(pid, ours) || Procs.Above(pid, parents).Any(p => IsMo2(Procs.Image(p)))) {
 				continue;
 			}
 			_met[pid] = began;
@@ -2075,22 +2039,19 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 		} catch (ArgumentException) {
 			return null;
 		}
-		bool ended;
 		try {
 			_ = p.SafeHandle;
-			ended = p.HasExited;
+			if (!p.HasExited) {
+				return p;
+			}
 		} catch (System.ComponentModel.Win32Exception e) {
 			p.Dispose();
 			throw new StepFailedException($"{a_what} could not be held by this program ({e.Message}) - it may run as administrator while this program does not");
 		} catch (InvalidOperationException) {
-			ended = true;
 		}
-		if (ended) {
-			a_why = EndedAtOnce(a_what, p);
-			p.Dispose();
-			return null;
-		}
-		return p;
+		a_why = EndedAtOnce(a_what, p);
+		p.Dispose();
+		return null;
 	}
 
 	public void Ours(int a_pid) => Started.Add(a_pid);
@@ -2215,31 +2176,17 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 			others = NotAsked();
 			a_blind |= Procs.LookFailed;
 		}
-		var parents = new Dictionary<int, int>();
-		foreach (var (pid, parent) in Procs.Snapshot()) {
-			parents[pid] = parent;
-		}
+		var parents = Procs.Parents();
 		if (a_parent != 0) {
 			parents[a_pid] = a_parent;
 		}
 		a_blind |= Procs.LookFailed;
-		var at = a_pid;
-		for (var up = 0; up < 8 && parents.TryGetValue(at, out var parent) && !Procs.OnlyItsNumber(at, parent); ++up, at = parent) {
-			// (a copy of itself Mod Organizer starts for a program it cannot start straight: whose that one is, its own parent says)
-			if (mo2.Contains(parent) && !others.Contains(parent)) {
-				return true;
-			}
+		// (a copy of itself Mod Organizer starts for a program it cannot start straight: whose that one is, its own parent says)
+		if (Procs.Above(a_pid, parents).Any(p => mo2.Contains(p) && !others.Contains(p))) {
+			return true;
 		}
 		// (they share one hook library: with another one open, or not known, its parent alone says whose it is)
-		if (others.Count > 0 || a_blind && !a_any) {
-			return false;
-		}
-		try {
-			using var p = Process.GetProcessById(a_pid);
-			return InVfs(p, Path.GetDirectoryName(Mo2.Exe));
-		} catch (Exception e) when (e is ArgumentException or InvalidOperationException) {
-			return false;
-		}
+		return others.Count == 0 && (!a_blind || a_any) && Hooked(a_pid, Path.GetDirectoryName(Mo2.Exe));
 	}
 
 	// The command file a tool is started through runs before the tool does: its interpreter goes on the run's record as it appears,

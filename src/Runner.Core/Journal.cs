@@ -395,9 +395,7 @@ public sealed class Journal
 			// PID out)
 			using var p = System.Diagnostics.Process.GetProcessById(a_pid);
 			return IsRunnerName(ProductOf(p));
-		} catch (ArgumentException) {
-			return false;
-		} catch (InvalidOperationException) {
+		} catch (Exception e) when (e is ArgumentException or InvalidOperationException) {
 			return false;
 		}
 	}

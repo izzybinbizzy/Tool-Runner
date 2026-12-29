@@ -1515,20 +1515,10 @@ public static partial class InGame
 		// Waited for by the process in hand. Listed again, a game that is still going away no longer says when it started and so
 		// reads as not this run's: it would be called closed while it still runs (a big load order lets go slowly)
 		var sw = AwakeClock.Begin();
-		while (!Gone(g) && sw.Elapsed < TimeSpan.FromSeconds(30)) {
+		while (!Procs.Ended(g) && sw.Elapsed < TimeSpan.FromSeconds(30)) {
 			Thread.Sleep(500);
 		}
-		a_ctx.Log.Detail(Gone(g) ? "the game is closed" : "the game is closing - it has not let go yet, and Mod Organizer's close waits for it");
-	}
-
-	// has this very process ended? (one Windows no longer lets us ask about is gone)
-	static bool Gone(Process a_p)
-	{
-		try {
-			return a_p.HasExited;
-		} catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) {
-			return true;
-		}
+		a_ctx.Log.Detail(Procs.Ended(g) ? "the game is closed" : "the game is closing - it has not let go yet, and Mod Organizer's close waits for it");
 	}
 
 	// guided: the player does the in-game part; the runner starts the game and checks a NEW save appeared and the game closed

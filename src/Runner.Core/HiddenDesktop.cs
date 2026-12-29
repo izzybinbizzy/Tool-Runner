@@ -17,30 +17,6 @@ public sealed partial class HiddenDesktop : IDisposable
 	[return: MarshalAs(UnmanagedType.Bool)]
 	private static partial bool CloseDesktop(nint a_desk);
 
-	[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-	struct STARTUPINFO
-	{
-		public int cb;
-		public string? lpReserved, lpDesktop, lpTitle;
-		public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
-		public short wShowWindow, cbReserved2;
-		public nint lpReserved2, hStdInput, hStdOutput, hStdError;
-	}
-
-	[StructLayout(LayoutKind.Sequential)]
-	struct PROCESS_INFORMATION
-	{
-		public nint hProcess, hThread;
-		public int dwProcessId, dwThreadId;
-	}
-
-	[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-	static extern bool CreateProcessW(string? a_app, char[] a_cmd, nint a_pa, nint a_ta, bool a_inherit, uint a_flags, nint a_env,
-		string a_cwd, ref STARTUPINFO a_si, out PROCESS_INFORMATION a_pi);
-
-	[DllImport("kernel32.dll")]
-	static extern bool CloseHandle(nint a_h);
-
 	readonly nint _desk;
 	public string Name { get; }
 
@@ -55,14 +31,12 @@ public sealed partial class HiddenDesktop : IDisposable
 
 	public Process Start(string a_commandLine, string a_cwd)
 	{
-		var si = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>(), lpDesktop = Name };
-		// CreateProcessW may write into the command line: a writable, zero-ended buffer. CREATE_NO_WINDOW: a console program gets
-		// no console - Windows Terminal would open one on the player's screen whatever desktop the program is on
-		if (!CreateProcessW(null, (a_commandLine + "\0").ToCharArray(), 0, 0, false, CREATE_NO_WINDOW, 0, a_cwd, ref si, out var pi)) {
+		// CREATE_NO_WINDOW: a console program gets no console - Windows Terminal would open one on the player's screen whatever
+		// desktop the program is on
+		if (Native.Start(a_commandLine, a_cwd, CREATE_NO_WINDOW, Name) is not var (root, hold)) {
 			throw new StepFailedException($"could not start {a_commandLine} (error {Marshal.GetLastWin32Error()})");
 		}
-		CloseHandle(pi.hThread);
-		var root = pi.dwProcessId;
+		using var held = hold;
 		Process p;
 		try {
 			// taken while Windows' own handle still holds the process (a PID could be reused once both are closed), with a handle
@@ -71,8 +45,6 @@ public sealed partial class HiddenDesktop : IDisposable
 			_ = p.SafeHandle;
 		} catch (ArgumentException) {
 			throw new StepFailedException($"{a_commandLine} ended as soon as it started");
-		} finally {
-			CloseHandle(pi.hProcess);
 		}
 		Watch(root);
 		return p;

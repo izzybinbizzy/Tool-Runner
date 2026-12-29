@@ -623,7 +623,7 @@ public static partial class Program
 				using var p = quiet.Start(ping, Path.GetTempPath());
 				Thread.Sleep(800);
 				Check(quiet.Leak == null && !p.HasExited, "a tool that stays hidden was ended");
-				Procs.KillTree(p.Id);
+				Procs.End(p);
 			}
 			HiddenDesktop.OnPlayersDesktop = pids => pids.Count > 0 ? [(nint)1] : [];
 			using (var leaky = new HiddenDesktop("Tool-Runner-test-b")) {

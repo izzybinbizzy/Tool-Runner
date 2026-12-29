@@ -278,7 +278,7 @@ public static partial class Program
 				Console.WriteLine($"HANGS  {t.Name[2..]}, after {sw.Elapsed.TotalMinutes:0} minutes; under it: " + string.Join(", ", under.Select(p => $"{Procs.Image(p)} ({p})")));
 				Console.WriteLine(WhereItWaits());
 				// (a stand-in left open would be taken for the real tool by the next tests)
-				under.ForEach(Procs.KillTree);
+				under.ForEach(EndTree);
 				Console.WriteLine($"=== {t.Name[2..]} HANGS, {s_fail} failed, {s_pass} passed ===");
 				Environment.Exit(1);
 			}, null, TimeSpan.FromMinutes(12), TimeSpan.FromMinutes(1));
@@ -438,6 +438,13 @@ public static partial class Program
 			return e;
 		}
 		throw new InvalidOperationException($"{a_what}: no {typeof(TE).Name}");
+	}
+
+	static void EndTree(int a_pid)
+	{
+		if (Procs.StartTime(a_pid) is { } at) {
+			Procs.KillTree(a_pid, at);
+		}
 	}
 
 	[System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]

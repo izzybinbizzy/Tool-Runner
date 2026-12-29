@@ -323,13 +323,7 @@ public sealed class XLodGenStep : IStep
 					throw new StepFailedException($"{a_what} never came - the tool stopped while it was loading: {error}");
 				}
 			}
-			var gone = false;
-			try {
-				gone = a_proc?.HasExited == true;
-			} catch (InvalidOperationException) {
-				gone = true;
-			}
-			if (gone) {
+			if (a_proc != null && Procs.Ended(a_proc)) {
 				throw new StepFailedException($"the tool closed before {a_what} appeared" + LastSaid(said));
 			}
 			a_ctx.Pause(TimeSpan.FromSeconds(1));

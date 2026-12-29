@@ -595,6 +595,9 @@ public static partial class Program
 		Check(read.Contains("Logo") && read.Any(n => n.EndsWith(".png", StringComparison.OrdinalIgnoreCase)), "the header logo and its file are among them: " + string.Join(", ", read));
 	}
 
+	[System.Runtime.InteropServices.DllImport("user32.dll")]
+	static extern bool GetWindowRect(nint a_hwnd, out Native.RECT a_rect);
+
 	// a start with no window of its own that hits an error ends with exit 1 and its error in crash.txt - no window and no box of
 	// it ever shows (a crash box of a start with no window would sit on the screen and be waited on forever). The real program,
 	// built beside the tests, is started on a hidden desktop so even a broken build never reaches the player's screen; its
@@ -631,7 +634,7 @@ public static partial class Program
 			while (!p.HasExited && sw.Elapsed < TimeSpan.FromMinutes(2)) {
 				foreach (var h in desk.Windows()) {
 					if (!shown.ContainsKey(h) && Native.IsWindowVisible(h) && Native.GetWindowThreadProcessId(h, out var pid) != 0 && pid == p.Id &&
-					    Native.GetWindowRect(h, out var r) && r.Right > r.Left && r.Bottom > r.Top) {
+					    GetWindowRect(h, out var r) && r.Right > r.Left && r.Bottom > r.Top) {
 						var inside = string.Join(" / ", Native.ChildWindows(h).Select(Native.WindowText).Where(t => t.Length > 0));
 						shown[h] = $"{Native.ClassName(h)} '{Native.WindowText(h)}' {r.Right - r.Left}x{r.Bottom - r.Top} [{inside}]";
 					}
@@ -639,7 +642,7 @@ public static partial class Program
 				Thread.Sleep(20);
 			}
 			if (!p.HasExited) {
-				Procs.KillTree(p.Id);
+				Procs.End(p);
 			}
 			Check(desk.Leak == null, "it showed on the player's screen: " + desk.Leak);
 			Check(shown.Count == 0, "it showed " + string.Join("; ", shown.Values));

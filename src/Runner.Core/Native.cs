@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using Microsoft.Win32.SafeHandles;
 
 namespace ToolRunner;
 
@@ -412,13 +413,6 @@ public static partial class Native
 
 	[LibraryImport("user32.dll")]
 	[return: MarshalAs(UnmanagedType.Bool)]
-	public static partial bool GetWindowRect(nint a_hwnd, out RECT a_rect);
-
-	[LibraryImport("kernel32.dll")]
-	public static partial uint GetOEMCP();
-
-	[LibraryImport("user32.dll")]
-	[return: MarshalAs(UnmanagedType.Bool)]
 	public static partial bool GetClientRect(nint a_hwnd, out RECT a_rect);
 
 	[LibraryImport("user32.dll")]
@@ -504,13 +498,10 @@ public static partial class Native
 		return ControlTail(a_hwnd, int.MaxValue, ref buf).Tail;
 	}
 
-	// A tool that packs its ANSI bytes two to a character counts BYTES in its answer, so half the buffer stays empty; the text ends
-	// at the first empty character, or those empties outvote the packed half and it is never unpacked (xLODGen's "LOD generation
-	// done." goes unseen then, and the finished tool is called idle)
-	public static string FromBuffer(char[] a_buf, int a_got) => TailOf(a_buf.AsSpan(0, Math.Clamp(a_got, 0, a_buf.Length)), int.MaxValue);
-
-	// the last a_most letters of a text as a tool's window answered it. Whether it is packed is told by the WHOLE of it (its
-	// last lines alone can be mostly letters of another alphabet); only the end is made a text
+	// The last a_most letters of a text as a tool's window answered it. A tool that packs its ANSI bytes two to a character counts BYTES
+	// in its answer, so half the buffer stays empty; the text ends at the first empty character, or those empties outvote the packed half
+	// and it is never unpacked (xLODGen's "LOD generation done." goes unseen then, and the finished tool is called idle). Whether it is
+	// packed is told by the WHOLE of it (its last lines alone can be mostly letters of another alphabet); only the end is made a text
 	public static string TailOf(ReadOnlySpan<char> a_text, int a_most)
 	{
 		var nul = a_text.IndexOf('\0');
@@ -523,8 +514,6 @@ public static partial class Native
 		// two letters to a character: the last a_most of them stand in half as many characters
 		return Unpack(a_text[^Math.Min(a_most / 2 + 1, a_text.Length)..]);
 	}
-
-	public static string UnpackAnsi(string a_s) => Packed(a_s) ? Unpack(a_s) : a_s;
 
 	static bool Packed(ReadOnlySpan<char> a_s)
 	{
@@ -642,6 +631,44 @@ public static partial class Native
 		var fi = new FLASHWINFO { Size = (uint)Marshal.SizeOf<FLASHWINFO>(), Hwnd = a_hwnd, Flags = a_on ? 3u | 0x0Cu : 0u, Count = 0, Timeout = 0 };
 		FlashWindowEx(ref fi);
 	}
+
+	[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+	struct STARTUPINFO
+	{
+		public int cb;
+		public string? lpReserved, lpDesktop, lpTitle;
+		public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+		public short wShowWindow, cbReserved2;
+		public nint lpReserved2, hStdInput, hStdOutput, hStdError;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	struct PROCESS_INFORMATION
+	{
+		public nint hProcess, hThread;
+		public int dwProcessId, dwThreadId;
+	}
+
+	[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+	static extern bool CreateProcessW(string? a_app, char[] a_cmd, nint a_pa, nint a_ta, bool a_inherit, uint a_flags, nint a_env,
+		string a_cwd, ref STARTUPINFO a_si, out PROCESS_INFORMATION a_pi);
+
+	[DllImport("kernel32.dll")]
+	static extern bool CloseHandle(nint a_h);
+
+	// A program started with what .NET's own start cannot say: the desktop it goes to (null: this one), how its window shows (null: as it
+	// likes). Hold: the process, until the caller lets go. Null: Windows refused it (Marshal.GetLastWin32Error)
+	public static (int Pid, SafeProcessHandle Hold)? Start(string a_commandLine, string a_cwd, uint a_flags, string? a_desktop = null, int? a_show = null)
+	{
+		const int UseShowWindow = 1;
+		var si = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>(), lpDesktop = a_desktop, dwFlags = a_show == null ? 0 : UseShowWindow, wShowWindow = (short)(a_show ?? 0) };
+		// (CreateProcessW may write into the command line: a writable, zero-ended buffer)
+		if (!CreateProcessW(null, (a_commandLine + "\0").ToCharArray(), 0, 0, false, a_flags, 0, a_cwd, ref si, out var pi)) {
+			return null;
+		}
+		CloseHandle(pi.hThread);
+		return (pi.dwProcessId, new SafeProcessHandle(pi.hProcess, true));
+	}
 }
 
 // process helpers: find by image name, CPU of a whole tree, kill a tree by PID (never by name or window title)
@@ -660,18 +687,7 @@ public static partial class Procs
 	static bool Is(ReadOnlySpan<char> a_listed, ReadOnlySpan<char> a_want) => Bare(a_listed).Equals(a_want, StringComparison.OrdinalIgnoreCase);
 
 	// the ids of the processes of an image
-	public static List<int> Pids(string a_image)
-	{
-		var want = Path.GetFileNameWithoutExtension(a_image);
-		var outList = new List<int>();
-		Walk((pid, _, image) => {
-			if (Is(image, want)) {
-				outList.Add(pid);
-			}
-			return true;
-		});
-		return outList;
-	}
+	public static List<int> Pids(string a_image) => [.. Of(a_image).Select(p => p.Pid)];
 
 	// the same, each with its parent's number
 	public static List<(int Pid, int Parent)> Of(string a_image)
@@ -703,13 +719,7 @@ public static partial class Procs
 		return outList;
 	}
 
-	public static bool Running(string a_image)
-	{
-		var want = Path.GetFileNameWithoutExtension(a_image);
-		var found = false;
-		Walk((_, _, image) => !(found = Is(image, want)));
-		return found;
-	}
+	public static bool Running(string a_image) => Of(a_image).Count > 0;
 
 	// which of several images run, from ONE look (the window's poll asks for Mod Organizer and the game together)
 	public static bool[] Running(IReadOnlyList<string> a_images)
@@ -743,10 +753,18 @@ public static partial class Procs
 	{
 		try {
 			return OfTheProgram(a_p.MainModule?.FileName);
-		} catch (Win32Exception) {
+		} catch (Exception e) when (e is Win32Exception or InvalidOperationException) {
 			return null;
-		} catch (InvalidOperationException) {
-			return null;
+		}
+	}
+
+	// has this very process ended? (one Windows no longer lets us ask about is gone)
+	public static bool Ended(Process a_p)
+	{
+		try {
+			return a_p.HasExited;
+		} catch (Exception e) when (e is Win32Exception or InvalidOperationException) {
+			return true;
 		}
 	}
 
@@ -761,6 +779,16 @@ public static partial class Procs
 
 	// a_parent is not what started a_pid: it began later, and only has the number of the one that did
 	public static bool OnlyItsNumber(int a_pid, int a_parent) => Began(a_pid) is { } child && Began(a_parent) is { } parent && child < parent;
+
+	// what started a_pid, what started that, and so on up. a_parents: every process and the number of the one that started it (Parents)
+	public static IEnumerable<int> Above(int a_pid, IReadOnlyDictionary<int, int> a_parents)
+	{
+		for (int at = a_pid, hops = 0; hops < 16 && a_parents.TryGetValue(at, out var up) && up != 0 && up != at && !OnlyItsNumber(at, up); at = up, ++hops) {
+			yield return up;
+		}
+	}
+
+	public static Dictionary<int, int> Parents() => Snapshot().ToDictionary(p => p.Pid, p => p.Parent);
 
 	// a_parents: every process and the number of the one that started it. a_began: when one started, told of one that has ended
 	// too: with no answer for a tool that has just closed, every old process whose own parent, gone long since, had the same number
@@ -788,7 +816,7 @@ public static partial class Procs
 	// place, it no longer stands under the parent it was listed under. The caller lets every hold go.
 	public static List<(int Pid, DateTime Started, IDisposable Hold)> HeldTree(int a_root)
 	{
-		var before = Snapshot().ToDictionary(e => e.Pid, e => e.Parent);
+		var before = Parents();
 		var held = new Dictionary<int, (DateTime Started, IDisposable Hold)>();
 		try {
 			foreach (var pid in Tree(a_root)) {
@@ -796,7 +824,7 @@ public static partial class Procs
 					held[pid] = h;
 				}
 			}
-			var after = Snapshot().ToDictionary(e => e.Pid, e => e.Parent);
+			var after = Parents();
 			var kept = new List<(int, DateTime, IDisposable)>();
 			// the root ended between its listing and its hold: nothing is kept, and no child's hold is left open
 			if (!held.TryGetValue(a_root, out var root)) {
@@ -833,15 +861,30 @@ public static partial class Procs
 	}
 
 	// a process held open with its start time read through the hold (null: gone, ended, or closed to this user)
-	static (DateTime Started, Microsoft.Win32.SafeHandles.SafeProcessHandle Hold)? Hold(int a_pid)
+	static (DateTime Started, SafeProcessHandle Hold)? Hold(int a_pid)
 	{
-		var h = new Microsoft.Win32.SafeHandles.SafeProcessHandle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, false, (uint)a_pid), true);
-		if (!h.IsInvalid && WaitForSingleObject(h.DangerousGetHandle(), 0) != 0 && BeganOf(h.DangerousGetHandle()) is { } at) {
+		var h = Living(a_pid);
+		if (h != null && BeganOf(h) is { } at) {
 			return (at, h);
+		}
+		h?.Dispose();
+		return null;
+	}
+
+	// a process that runs, opened to be asked (null: gone, ended, or closed to this user)
+	static SafeProcessHandle? Living(int a_pid)
+	{
+		var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, false, (uint)a_pid);
+		// (a process that ended stays openable while anyone holds a handle to it: its handle is signalled)
+		if (!h.IsInvalid && WaitForSingleObject(h, 0) != 0) {
+			return h;
 		}
 		h.Dispose();
 		return null;
 	}
+
+	// what .NET says of a process that has ended meanwhile, or may not be touched. (Of several, the first is ended and one under it would not go)
+	static bool Went(Exception a_e) => a_e is ArgumentException or InvalidOperationException or Win32Exception or AggregateException;
 
 	public static TimeSpan Cpu(int a_pid) => CpuOrNull(a_pid) ?? TimeSpan.Zero;
 
@@ -854,11 +897,9 @@ public static partial class Procs
 		try {
 			using var p = Process.GetProcessById(a_pid);
 			return p.TotalProcessorTime;
-		} catch (ArgumentException) {
-		} catch (InvalidOperationException) {
-		} catch (Win32Exception) {
+		} catch (Exception e) when (Went(e)) {
+			return null;
 		}
-		return null;
 	}
 
 	// what a program has used so far: processor time, and the bytes it has read and written
@@ -871,7 +912,7 @@ public static partial class Procs
 	}
 
 	[DllImport("kernel32.dll")]
-	static extern bool GetProcessIoCounters(nint a_process, out IoCounters a_io);
+	static extern bool GetProcessIoCounters(SafeProcessHandle a_process, out IoCounters a_io);
 
 	// (0: gone, or closed to this user)
 	static long Bytes(int a_pid)
@@ -879,8 +920,8 @@ public static partial class Procs
 		if (Wine.Here) {
 			return Wine.BytesOf(Image(a_pid));
 		}
-		using var h = new Microsoft.Win32.SafeHandles.SafeProcessHandle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)a_pid), true);
-		return !h.IsInvalid && GetProcessIoCounters(h.DangerousGetHandle(), out var io) ? (long)(io.ReadBytes + io.WrittenBytes) : 0;
+		using var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)a_pid);
+		return !h.IsInvalid && GetProcessIoCounters(h, out var io) ? (long)(io.ReadBytes + io.WrittenBytes) : 0;
 	}
 
 	// a program and all it started, each by itself: one that ends never makes the whole fall
@@ -910,12 +951,12 @@ public static partial class Procs
 	// the processor for it, its files held: on a full PC a child was still there 8.5 seconds later (measured)
 	public static void KillWhole(Process a_p)
 	{
-		var all = Tree(a_p.Id).Select(Hold).OfType<(DateTime Started, Microsoft.Win32.SafeHandles.SafeProcessHandle Hold)>().Select(h => h.Hold).ToList();
+		var all = Tree(a_p.Id).Select(Living).OfType<SafeProcessHandle>().ToList();
 		try {
 			EndWhole(a_p);
 			var sw = Stopwatch.StartNew();
 			foreach (var h in all) {
-				_ = WaitForSingleObject(h.DangerousGetHandle(), (uint)Math.Max(0, GoesWithin - sw.ElapsedMilliseconds));
+				_ = WaitForSingleObject(h, (uint)Math.Max(0, GoesWithin - sw.ElapsedMilliseconds));
 			}
 		} finally {
 			all.ForEach(h => h.Dispose());
@@ -945,10 +986,7 @@ public static partial class Procs
 	{
 		try {
 			KillWhole(a_p);
-		} catch (InvalidOperationException) {
-		} catch (Win32Exception) {
-		} catch (AggregateException) {
-			// the process itself is ended first; one of the programs under it would not go
+		} catch (Exception e) when (Went(e)) {
 		}
 	}
 
@@ -960,20 +998,7 @@ public static partial class Procs
 		_ => a_code.ToString(InvariantCulture),
 	};
 
-	public static void KillTree(int a_root)
-	{
-		try {
-			using var p = Process.GetProcessById(a_root);
-			KillWhole(p);
-		} catch (ArgumentException) {
-		} catch (InvalidOperationException) {
-		} catch (Win32Exception) {
-		} catch (AggregateException) {
-			// the process itself is ended first; one of the programs under it would not go
-		}
-	}
-
-	// The same for the very process that was put on record: opened once, its start time read and the end made through that
+	// The same for the process that was put on record by its number: opened once, its start time read and the end made through that
 	// one handle. Asked by number twice - "is it still the one?", then "end it" - a number that changed hands in between
 	// would end somebody else's program. False: it was no longer that process (or could not be opened), and nothing was ended.
 	public static bool KillTree(int a_root, DateTime a_startedUtc) => KillVerified(a_root, a_startedUtc, true);
@@ -988,7 +1013,7 @@ public static partial class Procs
 			using var p = Process.GetProcessById(a_root);
 			// (the handle is taken here and kept by the object: what follows speaks of this one process, whatever becomes of its number)
 			// (its start read off that handle, in UTC as StartTime reads it)
-			if (p.HasExited || !GetProcessTimes(p.SafeHandle.DangerousGetHandle(), out var created, out _, out _, out _) || Stamp(created) != a_startedUtc) {
+			if (p.HasExited || !GetProcessTimes(p.SafeHandle, out var created, out _, out _, out _) || Stamp(created) != a_startedUtc) {
 				return false;
 			}
 			if (a_tree) {
@@ -998,14 +1023,9 @@ public static partial class Procs
 			}
 			p.WaitForExit(10000);
 			return true;
-		} catch (ArgumentException) {
-		} catch (InvalidOperationException) {
-		} catch (Win32Exception) {
-		} catch (AggregateException) {
-			// the process itself is ended first; one of the programs under it would not go
-			return true;
+		} catch (Exception e) when (Went(e)) {
+			return e is AggregateException;
 		}
-		return false;
 	}
 
 	// a time as Windows keeps it; null for a number that is none (a process on its way out can carry one, and the run in hand must
@@ -1018,33 +1038,25 @@ public static partial class Procs
 	// local time and back, as Process.StartTime gives it, is an hour out for a process started in the hour a clock change repeats)
 	public static DateTime? StartTime(int a_pid)
 	{
-		var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, false, (uint)a_pid);
-		if (h == 0) {
-			return null;
-		}
-		try {
-			// (a process that ended stays openable while anyone holds a handle to it: its handle is signalled)
-			return WaitForSingleObject(h, 0) != 0 ? BeganOf(h) : null;
-		} finally {
-			CloseHandle(h);
-		}
+		using var h = Living(a_pid);
+		return h == null ? null : BeganOf(h);
 	}
 
 	// whether a process runs as this Windows user (null: Windows would not say, or it is gone)
 	public static bool? Mine(int a_pid)
 	{
-		using var h = new Microsoft.Win32.SafeHandles.SafeProcessHandle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)a_pid), true);
-		if (h.IsInvalid || !OpenProcessToken(h.DangerousGetHandle(), TOKEN_QUERY, out var token)) {
+		using var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)a_pid);
+		if (h.IsInvalid || !OpenProcessToken(h, TOKEN_QUERY, out var token)) {
 			return null;
 		}
-		try {
-			using var its = new System.Security.Principal.WindowsIdentity(token);
-			using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
-			return its.User == me.User;
-		} catch (Exception e) when (e is ArgumentException or System.Security.SecurityException or UnauthorizedAccessException) {
-			return null;
-		} finally {
-			CloseHandle(token);
+		using (token) {
+			try {
+				using var its = new System.Security.Principal.WindowsIdentity(token.DangerousGetHandle());
+				using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+				return its.User == me.User;
+			} catch (Exception e) when (e is ArgumentException or System.Security.SecurityException or UnauthorizedAccessException) {
+				return null;
+			}
 		}
 	}
 
@@ -1052,19 +1064,19 @@ public static partial class Procs
 
 	[LibraryImport("advapi32.dll", SetLastError = true)]
 	[return: MarshalAs(UnmanagedType.Bool)]
-	private static partial bool OpenProcessToken(nint a_process, uint a_access, out nint a_token);
+	private static partial bool OpenProcessToken(SafeProcessHandle a_process, uint a_access, out SafeAccessTokenHandle a_token);
 
 	// when a process started, one that has ended too for as long as anyone holds it open (its number is nobody else's till then)
 	static DateTime? Began(int a_pid)
 	{
-		using var h = new Microsoft.Win32.SafeHandles.SafeProcessHandle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)a_pid), true);
-		return h.IsInvalid ? null : BeganOf(h.DangerousGetHandle());
+		using var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)a_pid);
+		return h.IsInvalid ? null : BeganOf(h);
 	}
 
 	// Wine lists a process before it is loaded, and what stands for its start until then is what an earlier one left in that memory (its source:
 	// the start is set together with the process block, in init_process_done). Taken then, the process would be another one a moment
 	// later: waited for, for the moments that takes. Null: not known
-	static DateTime? BeganOf(nint a_process)
+	static DateTime? BeganOf(SafeProcessHandle a_process)
 	{
 		for (var tries = 0; Wine.Here && !IsLoaded(a_process); ++tries) {
 			if (tries == 200) {
@@ -1076,7 +1088,7 @@ public static partial class Procs
 	}
 
 	// it has its process block
-	static unsafe bool IsLoaded(nint a_process)
+	static unsafe bool IsLoaded(SafeProcessHandle a_process)
 	{
 		var basic = stackalloc byte[48];
 		return NtQueryInformationProcess(a_process, 0, basic, 48, out _) == 0 && *(nint*)(basic + 8) != 0;
@@ -1084,7 +1096,7 @@ public static partial class Procs
 
 	[LibraryImport("kernel32.dll", SetLastError = true)]
 	[return: MarshalAs(UnmanagedType.Bool)]
-	private static partial bool GetProcessTimes(nint a_process, out long a_created, out long a_ended, out long a_kernel, out long a_user);
+	private static partial bool GetProcessTimes(SafeProcessHandle a_process, out long a_created, out long a_ended, out long a_kernel, out long a_user);
 
 	// The process under a_pid held open - when it is the very process that started at a_startedUtc, else null. Windows
 	// frees a process's number only together with the process object, and that object lives for as long as anyone holds a
@@ -1093,8 +1105,8 @@ public static partial class Procs
 	// ended, nothing more.
 	public static IDisposable? Pin(int a_pid, DateTime a_startedUtc)
 	{
-		var pin = new Microsoft.Win32.SafeHandles.SafeProcessHandle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, false, (uint)a_pid), true);
-		if (!pin.IsInvalid && GetProcessTimes(pin.DangerousGetHandle(), out var created, out _, out _, out _) && Stamp(created) == a_startedUtc) {
+		var pin = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, false, (uint)a_pid);
+		if (!pin.IsInvalid && GetProcessTimes(pin, out var created, out _, out _, out _) && Stamp(created) == a_startedUtc) {
 			return pin;
 		}
 		pin.Dispose();
@@ -1137,58 +1149,39 @@ public static partial class Procs
 	const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000, PROCESS_VM_READ = 0x0010, SYNCHRONIZE = 0x00100000;
 
 	[LibraryImport("kernel32.dll", SetLastError = true)]
-	private static partial nint OpenProcess(uint a_access, [MarshalAs(UnmanagedType.Bool)] bool a_inherit, uint a_pid);
+	private static partial SafeProcessHandle OpenProcess(uint a_access, [MarshalAs(UnmanagedType.Bool)] bool a_inherit, uint a_pid);
 
 	[LibraryImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW", SetLastError = true)]
 	[return: MarshalAs(UnmanagedType.Bool)]
-	private static unsafe partial bool QueryFullProcessImageName(nint a_process, uint a_flags, char* a_path, ref uint a_size);
+	private static unsafe partial bool QueryFullProcessImageName(SafeProcessHandle a_process, uint a_flags, char* a_path, ref uint a_size);
 
 	[LibraryImport("kernel32.dll")]
-	private static partial uint WaitForSingleObject(nint a_handle, uint a_ms);
+	private static partial uint WaitForSingleObject(SafeProcessHandle a_handle, uint a_ms);
 
 	// a running process's program file (null: gone, ended, or closed to this user)
 	public static unsafe string? PathOf(int a_pid)
 	{
-		var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, false, (uint)a_pid);
-		if (h == 0) {
-			return null;
-		}
-		try {
-			// a process that ended stays openable while anyone holds a handle to it: its handle is signalled
-			if (WaitForSingleObject(h, 0) == 0) {
-				return null;
-			}
-			const int Max = 1024;
-			var buf = stackalloc char[Max];
-			uint n = Max;
-			return QueryFullProcessImageName(h, 0, buf, ref n) ? new string(buf, 0, (int)n) : null;
-		} finally {
-			CloseHandle(h);
-		}
+		using var h = Living(a_pid);
+		const int Max = 1024;
+		var buf = stackalloc char[Max];
+		uint n = Max;
+		return h != null && QueryFullProcessImageName(h, 0, buf, ref n) ? new string(buf, 0, (int)n) : null;
 	}
 
 	// the command line a process was started with (null: it is gone, or may not be asked)
 	public static unsafe string? CommandLine(int a_pid)
 	{
 		const int ProcessCommandLineInformation = 60;
-		var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, false, (uint)a_pid);
-		if (h == 0) {
+		using var h = Living(a_pid);
+		if (h == null) {
 			return null;
 		}
-		try {
-			// (a process that ended stays openable while anyone holds a handle to it)
-			if (WaitForSingleObject(h, 0) == 0) {
-				return null;
-			}
-			// a UNICODE_STRING with its text behind it: a command line is at most 32,767 characters
-			var room = new byte[16 + 2 * 32768];
-			fixed (byte* at = room) {
-				return NtQueryInformationProcess(h, ProcessCommandLineInformation, at, (uint)room.Length, out _) == 0 ?
-					new string(*(char**)(at + 8), 0, *(ushort*)at / 2) :
-					Wine.Here ? CommandLineInside(a_pid) : null;
-			}
-		} finally {
-			CloseHandle(h);
+		// a UNICODE_STRING with its text behind it: a command line is at most 32,767 characters
+		var room = new byte[16 + 2 * 32768];
+		fixed (byte* at = room) {
+			return NtQueryInformationProcess(h, ProcessCommandLineInformation, at, (uint)room.Length, out _) == 0 ?
+				new string(*(char**)(at + 8), 0, *(ushort*)at / 2) :
+				Wine.Here ? CommandLineInside(a_pid) : null;
 		}
 	}
 
@@ -1198,49 +1191,35 @@ public static partial class Procs
 	static unsafe string? CommandLineInside(int a_pid)
 	{
 		const int ProcessBasicInformation = 0, BlockAt = 8, ParametersAt = 0x20, CommandLineAt = 0x70;
-		var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, false, (uint)a_pid);
-		if (h == 0) {
+		using var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, false, (uint)a_pid);
+		var basic = stackalloc byte[48];
+		if (h.IsInvalid || NtQueryInformationProcess(h, ProcessBasicInformation, basic, 48, out _) != 0 || *(nint*)(basic + BlockAt) is var block && block == 0) {
 			return null;
 		}
-		try {
-			var basic = stackalloc byte[48];
-			if (NtQueryInformationProcess(h, ProcessBasicInformation, basic, 48, out _) != 0 || *(nint*)(basic + BlockAt) is var block && block == 0) {
-				return null;
-			}
-			nint parameters;
-			var text = stackalloc byte[16];
-			if (!ReadProcessMemory(h, block + ParametersAt, &parameters, 8, out _) || parameters == 0 || !ReadProcessMemory(h, parameters + CommandLineAt, text, 16, out _)) {
-				return null;
-			}
-			var line = new char[*(ushort*)text / 2];
-			fixed (char* to = line) {
-				return line.Length == 0 || ReadProcessMemory(h, *(nint*)(text + 8), to, (nuint)(line.Length * 2), out _) ? new string(line) : null;
-			}
-		} finally {
-			CloseHandle(h);
+		nint parameters;
+		var text = stackalloc byte[16];
+		if (!ReadProcessMemory(h, block + ParametersAt, &parameters, 8, out _) || parameters == 0 || !ReadProcessMemory(h, parameters + CommandLineAt, text, 16, out _)) {
+			return null;
+		}
+		var line = new char[*(ushort*)text / 2];
+		fixed (char* to = line) {
+			return line.Length == 0 || ReadProcessMemory(h, *(nint*)(text + 8), to, (nuint)(line.Length * 2), out _) ? new string(line) : null;
 		}
 	}
 
 	[LibraryImport("kernel32.dll")]
 	[return: MarshalAs(UnmanagedType.Bool)]
-	private static unsafe partial bool ReadProcessMemory(nint a_process, nint a_from, void* a_to, nuint a_size, out nuint a_read);
+	private static unsafe partial bool ReadProcessMemory(SafeProcessHandle a_process, nint a_from, void* a_to, nuint a_size, out nuint a_read);
 
 	[LibraryImport("ntdll.dll")]
-	private static unsafe partial int NtQueryInformationProcess(nint a_process, int a_class, void* a_out, uint a_size, out uint a_needed);
+	private static unsafe partial int NtQueryInformationProcess(SafeProcessHandle a_process, int a_class, void* a_out, uint a_size, out uint a_needed);
 
 	// A process this user may not open is never one of ours (a PID reused by a protected one): not ours alive - a leak guard that
 	// kept following it would read that stranger's children as the tool's. Asked through one handle, as StartTime is
 	public static bool Alive(int a_pid)
 	{
-		var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, false, (uint)a_pid);
-		if (h == 0) {
-			return false;
-		}
-		try {
-			return WaitForSingleObject(h, 0) != 0;
-		} finally {
-			CloseHandle(h);
-		}
+		using var h = Living(a_pid);
+		return h != null;
 	}
 
 	const int MaxImage = 260;

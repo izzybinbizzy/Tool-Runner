@@ -148,15 +148,6 @@ public abstract class LauncherStep : IStep
 		return names;
 	}
 
-	static bool Exited(System.Diagnostics.Process a_p)
-	{
-		try {
-			return a_p.HasExited;
-		} catch (InvalidOperationException) {
-			return true;
-		}
-	}
-
 	static string Short(string a_t) => a_t.Length > 400 ? "..." + a_t[^400..] : a_t;
 
 	// what its window says, for a failure: its text boxes (Landscape Fixer's run log) last, the labels before them
@@ -248,7 +239,7 @@ public abstract class LauncherStep : IStep
 			a_ctx.Cancel.ThrowIfCancellationRequested();
 			Uia.Up(w);
 			go = Uia.Button(w, a_names) is { } b && Uia.Usable(b) ? b : null;
-			if (go == null && (Exited(proc) || wait.Over())) {
+			if (go == null && (Procs.Ended(proc) || wait.Over())) {
 				throw new StepFailedException($"{name} shows no usable {StartNames[0]} button. Its window shows: {WindowSays(w)}." + OursToFix(name));
 			}
 		}
@@ -263,7 +254,7 @@ public abstract class LauncherStep : IStep
 			if (Files.NewestWrite(a_outDir) > a_since) {
 				break;
 			}
-			if (Exited(proc)) {
+			if (Procs.Ended(proc)) {
 				throw new StepFailedException($"{name} closed when {Uia.Name(go)} was pressed");
 			}
 			if (wait.Over()) {
@@ -275,18 +266,18 @@ public abstract class LauncherStep : IStep
 		// it is named and left for the player (an unknown box is never read as something known)
 		Waits.Tool(a_ctx, Key, proc, a_s.Deadline(60), () => {
 			UnknownBox(name, a_image);
-			return Exited(proc) || Uia.Enabled(go) ? Waits.Poll.Done : Waits.Poll.Wait;
+			return Procs.Ended(proc) || Uia.Enabled(go) ? Waits.Poll.Done : Waits.Poll.Wait;
 		});
 		// a run that ended without writing anything stopped on an error, which its own log box holds
 		if (Files.NewestWrite(a_outDir) <= a_since) {
 			throw new StepFailedException($"{name} ended without writing anything into {Path.GetFileName(a_outDir)}. " +
-				(Exited(proc) ? "It closed." : "Its window shows: " + WindowSays(w)));
+				(Procs.Ended(proc) ? "It closed." : "Its window shows: " + WindowSays(w)));
 		}
 		// its plugin is the last thing it writes: meshes without a fresh plugin are a run that stopped part way (they never
 		// replace the last good output)
 		if (OutputPlugin is { } plugin && !(File.Exists(Path.Combine(a_outDir, plugin)) && File.GetLastWriteTimeUtc(Path.Combine(a_outDir, plugin)) > a_since)) {
 			throw new StepFailedException($"{name} stopped before it wrote {plugin} - its run did not finish. " +
-				(Exited(proc) ? "It closed." : "Its window shows: " + WindowSays(w)));
+				(Procs.Ended(proc) ? "It closed." : "Its window shows: " + WindowSays(w)));
 		}
 	}
 
@@ -710,8 +701,8 @@ public sealed class SynthesisStep : IStep
 						found = true;
 						return first;
 					}
-					return Uia.WaitWindow(StepKit.PidsOf(image), IsWindow, TimeSpan.FromMinutes(Math.Max(5, a_ctx.Setup.IdleMinutes)), a_ctx.Cancel, () => Exited(proc)) ??
-						throw new StepFailedException(Exited(proc) ? "Synthesis's window closed before its patchers ran" : "Synthesis's window stopped answering");
+					return Uia.WaitWindow(StepKit.PidsOf(image), IsWindow, TimeSpan.FromMinutes(Math.Max(5, a_ctx.Setup.IdleMinutes)), a_ctx.Cancel, () => Procs.Ended(proc)) ??
+						throw new StepFailedException(Procs.Ended(proc) ? "Synthesis's window closed before its patchers ran" : "Synthesis's window stopped answering");
 				}
 				Press(a_ctx, Win, proc);
 				a_ctx.Activity(Key, Doings.SynthesisRuns);
@@ -724,7 +715,7 @@ public sealed class SynthesisStep : IStep
 					// (the log before the plugins: what stands on the disk is then never older than what the log says was written)
 					runLog ??= RunLog(logs, tRun);
 					var log = runLog != null ? Read(runLog, grown, said) : null;
-					if (Exited(proc)) {
+					if (Procs.Ended(proc)) {
 						exitedAt ??= DateTime.UtcNow;
 					}
 					var (done, why) = Judge(log, [.. Written(ow, t0), .. Written(modDir, t0)], DateTime.UtcNow, DateTime.UtcNow - exitedAt);
@@ -948,7 +939,7 @@ public sealed class SynthesisStep : IStep
 		// a window that went away reads as "no buttons, new text" - so a closed Synthesis is caught first, never taken for a start
 		void StillOpen(string a_when)
 		{
-			if (Exited(a_proc)) {
+			if (Procs.Ended(a_proc)) {
 				throw new StepFailedException($"Synthesis's window closed {a_when}");
 			}
 		}
@@ -1114,15 +1105,6 @@ public sealed class SynthesisStep : IStep
 		StepKit.WaitWindow(a_ctx, a_image, IsWindow, a_wait, "Synthesis's window");
 
 	static bool IsWindow(string a_title) => a_title.Contains("Synthesis", StringComparison.Ordinal);
-
-	static bool Exited(System.Diagnostics.Process a_p)
-	{
-		try {
-			return a_p.HasExited;
-		} catch (InvalidOperationException) {
-			return true;
-		}
-	}
 
 	// Synthesis shows a blocking error for a few seconds while it loads its settings ("no enabled groups to run",
 	// then "No global error" 5 s later), so only one that stays 30 s is real
