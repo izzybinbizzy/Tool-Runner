@@ -84,22 +84,15 @@ public static class Runner
 	// another holds it. Released by the thread that took it.
 	public static IDisposable? HoldIfFree()
 	{
-		var held = new List<Mutex>();
+		var held = new List<Turn>();
 		try {
 			foreach (var name in MutexNames) {
-				var m = new Mutex(false, name, out _);
-				bool got;
-				try {
-					got = m.WaitOne(0);
-				} catch (AbandonedMutexException) {
-					got = true;
-				}
-				if (!got) {
-					m.Dispose();
+				var turn = Turn.Take(name, TimeSpan.Zero);
+				if (turn == null) {
 					new Held(held).Dispose();
 					return null;
 				}
-				held.Add(m);
+				held.Add(turn);
 			}
 		} catch (UnauthorizedAccessException) {
 			// a lock made by a copy started as administrator cannot be opened from here: that copy holds it, and the lock is not
@@ -144,15 +137,9 @@ public static class Runner
 
 	static string DataOf(Journal a_j) => Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(a_j.Folder)))!;
 
-	sealed class Held(List<Mutex> a_m) : IDisposable
+	sealed class Held(List<Turn> a_turns) : IDisposable
 	{
-		public void Dispose()
-		{
-			for (var i = a_m.Count - 1; i >= 0; i--) {
-				a_m[i].ReleaseMutex();
-				a_m[i].Dispose();
-			}
-		}
+		public void Dispose() => Enumerable.Reverse(a_turns).ToList().ForEach(t => t.Dispose());
 	}
 
 	static RunOutcome Refuse(string a_why) => new(RunState.Failed, "not started: " + a_why, null);

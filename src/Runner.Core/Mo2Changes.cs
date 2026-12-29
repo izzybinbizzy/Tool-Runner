@@ -242,7 +242,7 @@ public static class Mo2Changes
 	{
 		var dir = Dir(a_dataDir, a_mo2);
 		Directory.CreateDirectory(dir);
-		using var gate = Gate.Take(dir);
+		using var gate = Gate(dir);
 		var lookFile = Path.Combine(dir, "last look.json");
 		var nextFile = Path.Combine(dir, "next look.json");
 		Settle(dir, lookFile, nextFile);
@@ -317,7 +317,7 @@ public static class Mo2Changes
 			return ([], null, null);
 		}
 		try {
-			using var gate = Gate.Take(dir);
+			using var gate = Gate(dir);
 			// a kept file that does not read is no history at all: not known
 			var file = Path.Combine(dir, "changes.json");
 			// (read and parsed once: it holds up to 10,000 rows)
@@ -482,31 +482,7 @@ public static class Mo2Changes
 		public int GetHashCode((string Mod, string What) a_k) => HashCode.Combine(Names.GetHashCode(a_k.Mod), a_k.What.GetHashCode(StringComparison.Ordinal));
 	}
 
-	// the window and a command-line run may look at once: one at a time per instance
-	sealed class Gate : IDisposable
-	{
-		readonly Mutex _m;
-
-		Gate(Mutex a_m) => _m = a_m;
-
-		public static Gate Take(string a_dir)
-		{
-			var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(a_dir).ToUpperInvariant())))[..16];
-			var m = new Mutex(false, "Tool Runner changes " + key);
-			try {
-				if (!m.WaitOne(TimeSpan.FromSeconds(30))) {
-					m.Dispose();
-					throw new IOException("another look at Mod Organizer's changes is still going");
-				}
-			} catch (AbandonedMutexException) {
-			}
-			return new Gate(m);
-		}
-
-		public void Dispose()
-		{
-			_m.ReleaseMutex();
-			_m.Dispose();
-		}
-	}
+	// one look at a time, in every program that has these changes open
+	static Turn Gate(string a_dir) => Turn.Take("Tool Runner changes " + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(a_dir).ToUpperInvariant())))[..16], TimeSpan.FromSeconds(30)) ??
+		throw new IOException("another look at Mod Organizer's changes is still going");
 }

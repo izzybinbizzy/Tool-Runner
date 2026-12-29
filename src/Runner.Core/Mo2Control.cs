@@ -641,24 +641,14 @@ public sealed class Mo2Control(Mo2Instance a_mo2, string a_profile, RunLog a_log
 				s_same.Clear();
 			}
 			// (a comparison a Stop cut off is not kept: the next look compares the pair again)
-			return s_same.GetOrAdd((a_a.ToLowerInvariant(), fa.Length, fa.LastWriteTimeUtc, fb.LastWriteTimeUtc), _ => Hash(a_a, a_ct).AsSpan().SequenceEqual(Hash(a_b, a_ct)));
+			return s_same.GetOrAdd((a_a.ToLowerInvariant(), fa.Length, fa.LastWriteTimeUtc, fb.LastWriteTimeUtc), _ => {
+				using var a = File.OpenRead(a_a);
+				using var b = File.OpenRead(a_b);
+				return Files.SameBytes(a, b, _ => a_ct.ThrowIfCancellationRequested());
+			});
 		} catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
 			return false;
 		}
-	}
-
-	// a file's SHA-256, a Stop looked at between its parts
-	static byte[] Hash(string a_file, CancellationToken a_ct)
-	{
-		using var f = File.OpenRead(a_file);
-		using var h = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
-		var part = new byte[1 << 20];
-		int n;
-		while ((n = f.Read(part, 0, part.Length)) > 0) {
-			a_ct.ThrowIfCancellationRequested();
-			h.AppendData(part, 0, n);
-		}
-		return h.GetHashAndReset();
 	}
 
 	// a program still running from Mod Organizer's own folders while MO2 is closed (a crash dumper of a game that died, kept

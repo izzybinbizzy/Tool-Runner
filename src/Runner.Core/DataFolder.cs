@@ -213,18 +213,7 @@ public static class DataFolder
 	{
 		using var a = new FileStream(a_a, FileMode.Open, FileAccess.Read, FileShare.Read);
 		using var b = new FileStream(a_b, FileMode.Open, FileAccess.Read, FileShare.Read);
-		var x = new byte[1 << 16];
-		var y = new byte[1 << 16];
-		while (true) {
-			var n = a.ReadAtLeast(x, x.Length, false);
-			var m = b.ReadAtLeast(y, y.Length, false);
-			if (n != m || !x.AsSpan(0, n).SequenceEqual(y.AsSpan(0, m))) {
-				return false;
-			}
-			if (n == 0) {
-				return true;
-			}
-		}
+		return Files.SameBytes(a, b);
 	}
 
 	// The data folder moved to a_to (Windows' own app-data folder, so a new version unzipped anywhere finds the run history,
@@ -389,7 +378,7 @@ public static class DataFolder
 
 	// One writer of the program's data at a time, across every copy of the program on this PC: a setup's save and the data's
 	// move both hold it, so no save lands in a folder that is being copied away (the run lock keeps runs out the same way)
-	public static IDisposable HoldWrites() => new WriteHold();
+	public static IDisposable HoldWrites() => Turn.Take(@"Local\" + Brand.Name + " data writes", Timeout.InfiniteTimeSpan)!;
 
 	// Why the data may not be written in a_data now (null: it may) - asked with HoldWrites held: a move that finished meanwhile
 	// left the move mark there, or removed the folder whole, mark and all. A write then would make the old folder again
@@ -399,26 +388,6 @@ public static class DataFolder
 			return MovedTo(a_data) is { } moved ? Reasons.Of(Reasons.DataMoved, moved) : !Directory.Exists(a_data) ? Reasons.Of(Reasons.DataGone, a_data) : null;
 		} catch (DataHeldException) {
 			return Reasons.Of(Reasons.DataMovedOut, a_data);
-		}
-	}
-
-	sealed class WriteHold : IDisposable
-	{
-		readonly Mutex _gate = new(false, @"Local\" + Brand.Name + " data writes");
-
-		public WriteHold()
-		{
-			try {
-				_gate.WaitOne();
-			} catch (AbandonedMutexException) {
-				// a copy that was stopped while it held it: the turn is this one's
-			}
-		}
-
-		public void Dispose()
-		{
-			_gate.ReleaseMutex();
-			_gate.Dispose();
 		}
 	}
 

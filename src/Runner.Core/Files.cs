@@ -486,6 +486,23 @@ public static partial class Files
 	// (A cache step counts its cache at every look, every few seconds for as long as it runs: a grass cache is tens of
 	// thousands of files, a shader cache thousands. Counted through Under, each look made an object and a path for every one
 	// of them, only to throw them away)
+	// two files' bytes held against each other to the end. a_each: told how many of them were just looked at
+	public static bool SameBytes(Stream a_a, Stream a_b, Action<int>? a_each = null)
+	{
+		var (x, y) = (new byte[1 << 16], new byte[1 << 16]);
+		while (true) {
+			var n = a_a.ReadAtLeast(x, x.Length, false);
+			var m = a_b.ReadAtLeast(y, y.Length, false);
+			if (n != m || !x.AsSpan(0, n).SequenceEqual(y.AsSpan(0, m))) {
+				return false;
+			}
+			if (n == 0) {
+				return true;
+			}
+			a_each?.Invoke(n);
+		}
+	}
+
 	public static int CountFiles(string a_dir) => Directory.Exists(a_dir) ? Under<byte>(a_dir, (ref FileSystemEntry a_e) => 0).Count() : 0;
 
 	// Where the game keeps its own kinds of files: a mod's meshes and textures are most of a big modlist's hundreds of thousands

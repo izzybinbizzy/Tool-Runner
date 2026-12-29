@@ -16,10 +16,9 @@ public static class OldOutput
 
 	// nothing of their own to keep: the save steps make no output mod, and the shader caches have their own setting for when they
 	// are built again (the setup's "shaderRebuild")
-	static readonly HashSet<string> s_never = ["shaders", "cleansave", "playsave"];
 
 	// a step that builds into an output mod of its own (every one of these has its own words in the table below)
-	public static bool MakesOutput(string a_step) => !s_never.Contains(a_step);
+	public static bool MakesOutput(string a_step) => !NoOutput.Contains(a_step);
 
 	public static bool CanKeep(string a_step, StepSettings a_s) => MakesOutput(a_step) && a_s.OutputMod != null;
 
@@ -29,7 +28,7 @@ public static class OldOutput
 		var Say = a_say ?? Reasons.English;
 		return a_step switch {
 			"shaders" => Say($"The shader caches have a separate setting for this: Settings > Game steps > Rebuild shader caches (when the shader mod changed, every run, never)."),
-			_ when s_never.Contains(a_step) => Say($"{StepCatalog.Name(a_step)} makes no output mod, so there is nothing old to use."),
+			_ when NoOutput.Contains(a_step) => Say($"{StepCatalog.Name(a_step)} makes no output mod, so there is nothing old to use."),
 			_ when a_s.OutputMod == null => Say($"{StepCatalog.Name(a_step)} has no output mod set (Settings > Steps), so there is nothing old to use."),
 			_ => null,
 		};
@@ -395,20 +394,12 @@ public static class OldOutput
 
 	static List<int> MasterOrder(Mo2Instance a_mo2, IReadOnlyList<string> a_mods)
 	{
-		var left = Enumerable.Range(0, a_mods.Count).ToList();
 		if (a_mods.Count < 2) {
-			return left;
+			return [.. Enumerable.Range(0, a_mods.Count)];
 		}
 		var has = a_mods.Select(m => (m == "" ? [] : Plugins.InMod(a_mo2.ModDir(m))).ToHashSet(StringComparer.OrdinalIgnoreCase)).ToList();
 		var needs = a_mods.Select(m => (m == "" ? [] : MastersIn(a_mo2, m).SelectMany(x => x.Masters)).ToHashSet(StringComparer.OrdinalIgnoreCase)).ToList();
-		var order = new List<int>();
-		while (left.Count > 0) {
-			var free = left.Where(i => !left.Any(o => o != i && needs[i].Overlaps(has[o]))).ToList();
-			var next = free.Count > 0 ? free[0] : left[0];
-			order.Add(next);
-			left.Remove(next);
-		}
-		return order;
+		return Plugins.NeededFirst(a_mods.Count, (i, o) => needs[i].Overlaps(has[o]));
 	}
 
 

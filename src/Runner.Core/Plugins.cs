@@ -223,6 +223,20 @@ public static class Plugins
 		}
 	}
 
+	// Things that need one another, by their numbers: each after what it needs, else in the order given (of two that need each other the
+	// first given goes first)
+	public static List<int> NeededFirst(int a_count, Func<int, int, bool> a_needs)
+	{
+		var left = Enumerable.Range(0, a_count).ToList();
+		var order = new List<int>(a_count);
+		while (left.Count > 0) {
+			var next = left.FirstOrDefault(i => !left.Any(o => o != i && a_needs(i, o)), left[0]);
+			order.Add(next);
+			left.Remove(next);
+		}
+		return order;
+	}
+
 	// ESM-flagged (TES4 record flag bit 0) or an .esm file
 	public static bool IsMaster(string a_path)
 	{
