@@ -464,7 +464,6 @@ public static partial class Program
 	{
 		string[] kinds = [".png", ".ico", ".jpg", ".jpeg", ".bmp", ".gif"];
 		var read = new List<string>();
-		Exception? failed = null;
 		// every pixel copied out, past the size in its header (a PNG merely cut short is NOT refused - WPF draws what it has,
 		// measured - so that is no crash and not what this catches)
 		static void Whole(System.Windows.Media.Imaging.BitmapSource a_b, string a_what)
@@ -473,128 +472,118 @@ public static partial class Program
 			var stride = (a_b.PixelWidth * a_b.Format.BitsPerPixel + 7) / 8;
 			a_b.CopyPixels(new byte[stride * a_b.PixelHeight], stride, 0);
 		}
-		var t = new Thread(() => {
-			try {
-				var asm = typeof(ToolRunner.App.App).Assembly;
-				// each picture compiled into the program
-				using (var s = asm.GetManifestResourceStream(asm.GetName().Name + ".g.resources") ?? throw new InvalidOperationException("the program has no resources")) {
-					using var r = new System.Resources.ResourceReader(s);
-					foreach (System.Collections.DictionaryEntry e in r) {
-						var name = (string)e.Key;
-						if (kinds.Any(k => name.EndsWith(k, StringComparison.OrdinalIgnoreCase)) && e.Value is Stream pic) {
-							using (pic) {
-								foreach (var frame in System.Windows.Media.Imaging.BitmapDecoder.Create(pic, System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat,
-									System.Windows.Media.Imaging.BitmapCacheOption.OnLoad).Frames) {
-									Whole(frame, name);
-								}
+		OnAWindowThread(() => {
+			var asm = typeof(ToolRunner.App.App).Assembly;
+			// each picture compiled into the program
+			using (var s = asm.GetManifestResourceStream(asm.GetName().Name + ".g.resources") ?? throw new InvalidOperationException("the program has no resources")) {
+				using var r = new System.Resources.ResourceReader(s);
+				foreach (System.Collections.DictionaryEntry e in r) {
+					var name = (string)e.Key;
+					if (kinds.Any(k => name.EndsWith(k, StringComparison.OrdinalIgnoreCase)) && e.Value is Stream pic) {
+						using (pic) {
+							foreach (var frame in System.Windows.Media.Imaging.BitmapDecoder.Create(pic, System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat,
+								System.Windows.Media.Imaging.BitmapCacheOption.OnLoad).Frames) {
+								Whole(frame, name);
 							}
-							read.Add(name);
 						}
+						read.Add(name);
 					}
 				}
-				// the program's own resources made as its window makes them (App.xaml names its own assembly in each picture's
-				// address, so they read the same from here), each picture among them read. A process holds one WPF Application:
-				// this test makes it, so no other test may
-				Check(System.Windows.Application.Current == null, "no WPF Application made before this test (only one per process)");
-				var app = new ToolRunner.App.App();
-				app.InitializeComponent();
-				// the gold accent brushes over the Fluent theme's (Windows' accent, blue on most PCs): they load,
-				// and stand last, so they win
-				Check(app.Resources.MergedDictionaries.Any(d => d.Contains("TextControlElevationBorderFocusedBrush")), "the accent brushes load with App.xaml");
+			}
+			// the program's own resources made as its window makes them (App.xaml names its own assembly in each picture's
+			// address, so they read the same from here), each picture among them read. A process holds one WPF Application:
+			// this test makes it, so no other test may
+			Check(System.Windows.Application.Current == null, "no WPF Application made before this test (only one per process)");
+			var app = new ToolRunner.App.App();
+			app.InitializeComponent();
+			// the gold accent brushes over the Fluent theme's (Windows' accent, blue on most PCs): they load,
+			// and stand last, so they win
+			Check(app.Resources.MergedDictionaries.Any(d => d.Contains("TextControlElevationBorderFocusedBrush")), "the accent brushes load with App.xaml");
+			ToolRunner.App.Theme.Apply(ToolRunner.App.Theme.Default, false);
+			string Accent() => app.Resources["AccentFillColorDefaultBrush"].ToString()!;
+			string Shade() => app.Resources[ToolRunner.App.Theme.Mode == "Light" ? "SystemAccentColorDark1" : "SystemAccentColorLight2"].ToString()!;
+			Equal(Shade(), Accent(), "a dark shade of the program's accent on the light look");
+			var ours = app.Resources.MergedDictionaries.Last(d => d.Source?.OriginalString.EndsWith("/Accent.xaml", StringComparison.Ordinal) == true);
+			Check(ReferenceEquals(app.Resources["TextControlElevationBorderFocusedBrush"], ours["TextControlElevationBorderFocusedBrush"]),
+				"the text box's focus line is the program's own brush, not the Fluent theme's");
+			// the theme draws its arrows, ticks and crosses with an icon font of Windows': each of them is in the program's own for Linux
+			// (PresentationFramework.Fluent 10.0: every letter its templates take from that font)
+			var linux = new System.Windows.ResourceDictionary();
+			ToolRunner.App.App.Symbols(linux, false);
+			Equal(0, linux.Count, "on Windows its own font stays");
+			ToolRunner.App.App.Symbols(linux, true);
+			Check(((System.Windows.Media.FontFamily)linux["SymbolThemeFontFamily"]).GetTypefaces().First().TryGetGlyphTypeface(out var symbols), "the font for Linux is read out of the program");
+			const string used = "\uE70D\uE70E\uE72A\uE72B\uE73E\uE76B\uE76C\uE787\uE894\uE915\uE9AE\uEDD9\uEDDA\uEDDB\uEDDC\uF08E\uF090\uF169\u2714\u2716\u25CF\u25A0\u25B6";
+			Equal("", string.Join(" ", used.Where(c => !symbols.CharacterToGlyphMap.ContainsKey(c)).Select(c => ((int)c).ToString("X4", System.Globalization.CultureInfo.InvariantCulture))), "symbols without a drawing");
+			// the default look is App.xaml's own values, and they are its theme file's: the gallery's picture of the default and a
+			// theme started from it show what the window shows
+			var daylight = System.Text.Json.Nodes.JsonNode.Parse(ToolRunner.App.Theme.ShippedText(ToolRunner.App.Theme.Default))!;
+			foreach (var (key, node) in daylight["colors"]!.AsObject()) {
+				var resource = key switch { "Accent" or "AccentLight" or "AccentDim" => key, _ => key } + "Color";
+				Equal(((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(node!["value"]!.ToString())).ToString(),
+					((System.Windows.Media.Color)app.Resources[resource]).ToString(), $"App.xaml's {resource} is the default theme file's {key}");
+			}
+			// every shipped theme applies whole (no value left as the default's by a misread), takes its own mode and accent set, and
+			// the default comes back as it was
+			// (a light one straight after a light one, too: the accent drawn before does not stay)
+			foreach (var name in ToolRunner.App.Theme.Shipped.Prepend("Paper")) {
+				var problems = ToolRunner.App.Theme.Apply(name, false);
+				Check(problems.Count == 0, $"the theme {name} applies with nothing left out: {string.Join("; ", problems)}");
+				Equal(name, ToolRunner.App.Theme.Current, "the theme in use");
+				var file = System.Text.Json.Nodes.JsonNode.Parse(ToolRunner.App.Theme.ShippedText(name))!;
+				Equal(file["windowsMode"]!["value"]!.ToString(), ToolRunner.App.Theme.Mode, $"{name}'s mode");
+				Equal(Shade(), Accent(), $"{name}'s accent, in the shade for its background");
+				Equal(((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(file["colors"]!["Bg"]!["value"]!.ToString())).ToString(),
+					((System.Windows.Media.Color)app.Resources["BgColor"]).ToString(), $"{name}'s background reached the window");
+			}
+			// Windows' own contrast schemes (10's four, 11's four): whatever is written in the accent, or on it, can be read
+			foreach (var scheme in new[] { "000000 FFFF00 008000 FFFFFF", "000000 00FF00 0000FF FFFFFF", "000000 FFFFFF 1AEBFF 000000", "FFFFFF 000000 37006E FFFFFF",
+				"202020 FFFFFF 8EE3F0 263B50", "FFFAEF 3D3D3D 903909 FFF5E3", "2D3236 FFFFFF A1BFDE 212D3B", "000000 FFFFFF D6B4FD 2B2B2B" }) {
+				static System.Windows.Media.Color Of(string a_hex) => (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(a_hex.StartsWith('#') ? a_hex : "#" + a_hex);
+				var c = scheme.Split(' ').Select(Of).ToArray();
+				var made = ToolRunner.App.Theme.FromWindows(c[0], c[1], c[2], c[3])["colors"]!;
+				System.Windows.Media.Color Color(string a_key) => Of(made[a_key]!["value"]!.ToString());
+				Check(ToolRunner.App.Theme.Contrast(Color("Accent"), Color("Bg")) >= 4.5 && ToolRunner.App.Theme.Contrast(Color("OnAccent"), Color("Accent")) >= 4.5, "the headings and the buttons of " + scheme);
+			}
+			Check(ToolRunner.App.Theme.Apply(ToolRunner.App.Theme.ColorBlind, false).Count == 0 && ToolRunner.App.Theme.Apply(ToolRunner.App.Theme.HighContrast, false).Count == 0,
+				"the two looks built in code apply");
+			ToolRunner.App.Theme.Apply(ToolRunner.App.Theme.Default, false);
+			Equal("#FFE9EEF5", ((System.Windows.Media.Color)app.Resources["BgColor"]).ToString(), "the default is back after the others");
+			Equal("Light", ToolRunner.App.Theme.Mode, "and its mode");
+			// a theme file changed while its look is in use: "Look again" brings the change into the window; a look built in has no file
+			static List<string>? Again()
+			{
+				var here = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+				SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(here));
+				var frame = new System.Windows.Threading.DispatcherFrame();
+				var asked = ToolRunner.App.Theme.AgainAsync();
+				asked.ContinueWith(_ => frame.Continue = false, TaskScheduler.Default);
+				System.Windows.Threading.Dispatcher.PushFrame(frame);
+				return asked.GetAwaiter().GetResult();
+			}
+			Equal<List<string>?>(null, Again(), "the built-in look is no file's");
+			Directory.CreateDirectory(ToolRunner.App.Theme.Folder);
+			var mine = Path.Combine(ToolRunner.App.Theme.Folder, "Mine to change.json");
+			try {
+				File.WriteAllText(mine, """{ "colors": { "Bg": { "value": "#102030" } } }""");
+				Equal(0, ToolRunner.App.Theme.Apply("Mine to change", false).Count, "a player's own theme applies");
+				File.WriteAllText(mine, """{ "colors": { "Bg": { "value": "#405060" }, "Panel": { "value": "no color" } } }""");
+				Equal(1, Again()?.Count, "what does not read in it is said");
+				Equal("#FF405060", ((System.Windows.Media.Color)app.Resources["BgColor"]).ToString(), "the changed value is in the window");
+			} finally {
+				File.Delete(mine);
 				ToolRunner.App.Theme.Apply(ToolRunner.App.Theme.Default, false);
-				string Accent() => app.Resources["AccentFillColorDefaultBrush"].ToString()!;
-				string Shade() => app.Resources[ToolRunner.App.Theme.Mode == "Light" ? "SystemAccentColorDark1" : "SystemAccentColorLight2"].ToString()!;
-				Equal(Shade(), Accent(), "a dark shade of the program's accent on the light look");
-				var ours = app.Resources.MergedDictionaries.Last(d => d.Source?.OriginalString.EndsWith("/Accent.xaml", StringComparison.Ordinal) == true);
-				Check(ReferenceEquals(app.Resources["TextControlElevationBorderFocusedBrush"], ours["TextControlElevationBorderFocusedBrush"]),
-					"the text box's focus line is the program's own brush, not the Fluent theme's");
-				// the theme draws its arrows, ticks and crosses with an icon font of Windows': each of them is in the program's own for Linux
-				// (PresentationFramework.Fluent 10.0: every letter its templates take from that font)
-				var linux = new System.Windows.ResourceDictionary();
-				ToolRunner.App.App.Symbols(linux, false);
-				Equal(0, linux.Count, "on Windows its own font stays");
-				ToolRunner.App.App.Symbols(linux, true);
-				Check(((System.Windows.Media.FontFamily)linux["SymbolThemeFontFamily"]).GetTypefaces().First().TryGetGlyphTypeface(out var symbols), "the font for Linux is read out of the program");
-				const string used = "\uE70D\uE70E\uE72A\uE72B\uE73E\uE76B\uE76C\uE787\uE894\uE915\uE9AE\uEDD9\uEDDA\uEDDB\uEDDC\uF08E\uF090\uF169\u2714\u2716\u25CF\u25A0\u25B6";
-				Equal("", string.Join(" ", used.Where(c => !symbols.CharacterToGlyphMap.ContainsKey(c)).Select(c => ((int)c).ToString("X4", System.Globalization.CultureInfo.InvariantCulture))), "symbols without a drawing");
-				// the default look is App.xaml's own values, and they are its theme file's: the gallery's picture of the default and a
-				// theme started from it show what the window shows
-				var daylight = System.Text.Json.Nodes.JsonNode.Parse(ToolRunner.App.Theme.ShippedText(ToolRunner.App.Theme.Default))!;
-				foreach (var (key, node) in daylight["colors"]!.AsObject()) {
-					var resource = key switch { "Accent" or "AccentLight" or "AccentDim" => key, _ => key } + "Color";
-					Equal(((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(node!["value"]!.ToString())).ToString(),
-						((System.Windows.Media.Color)app.Resources[resource]).ToString(), $"App.xaml's {resource} is the default theme file's {key}");
+			}
+			// each theme's card in the gallery reads its own file, never the look in use
+			var midnight = ToolRunner.App.Theme.LookOf("Midnight", null);
+			Check(midnight.Dark && midnight.Problem == null && midnight.Bg.ToString() == "#FF0B1220" && midnight.About.Length > 0, "the gallery reads a theme without applying it");
+			foreach (var k in app.Resources.Keys) {
+				if (app.Resources[k] is System.Windows.Media.Imaging.BitmapSource b) {
+					Whole(b, $"the {k} picture");
+					read.Add(k.ToString() ?? "");
 				}
-				// every shipped theme applies whole (no value left as the default's by a misread), takes its own mode and accent set, and
-				// the default comes back as it was
-				// (a light one straight after a light one, too: the accent drawn before does not stay)
-				foreach (var name in ToolRunner.App.Theme.Shipped.Prepend("Paper")) {
-					var problems = ToolRunner.App.Theme.Apply(name, false);
-					Check(problems.Count == 0, $"the theme {name} applies with nothing left out: {string.Join("; ", problems)}");
-					Equal(name, ToolRunner.App.Theme.Current, "the theme in use");
-					var file = System.Text.Json.Nodes.JsonNode.Parse(ToolRunner.App.Theme.ShippedText(name))!;
-					Equal(file["windowsMode"]!["value"]!.ToString(), ToolRunner.App.Theme.Mode, $"{name}'s mode");
-					Equal(Shade(), Accent(), $"{name}'s accent, in the shade for its background");
-					Equal(((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(file["colors"]!["Bg"]!["value"]!.ToString())).ToString(),
-						((System.Windows.Media.Color)app.Resources["BgColor"]).ToString(), $"{name}'s background reached the window");
-				}
-				// Windows' own contrast schemes (10's four, 11's four): whatever is written in the accent, or on it, can be read
-				foreach (var scheme in new[] { "000000 FFFF00 008000 FFFFFF", "000000 00FF00 0000FF FFFFFF", "000000 FFFFFF 1AEBFF 000000", "FFFFFF 000000 37006E FFFFFF",
-					"202020 FFFFFF 8EE3F0 263B50", "FFFAEF 3D3D3D 903909 FFF5E3", "2D3236 FFFFFF A1BFDE 212D3B", "000000 FFFFFF D6B4FD 2B2B2B" }) {
-					static System.Windows.Media.Color Of(string a_hex) => (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(a_hex.StartsWith('#') ? a_hex : "#" + a_hex);
-					var c = scheme.Split(' ').Select(Of).ToArray();
-					var made = ToolRunner.App.Theme.FromWindows(c[0], c[1], c[2], c[3])["colors"]!;
-					System.Windows.Media.Color Color(string a_key) => Of(made[a_key]!["value"]!.ToString());
-					Check(ToolRunner.App.Theme.Contrast(Color("Accent"), Color("Bg")) >= 4.5 && ToolRunner.App.Theme.Contrast(Color("OnAccent"), Color("Accent")) >= 4.5, "the headings and the buttons of " + scheme);
-				}
-				Check(ToolRunner.App.Theme.Apply(ToolRunner.App.Theme.ColorBlind, false).Count == 0 && ToolRunner.App.Theme.Apply(ToolRunner.App.Theme.HighContrast, false).Count == 0,
-					"the two looks built in code apply");
-				ToolRunner.App.Theme.Apply(ToolRunner.App.Theme.Default, false);
-				Equal("#FFE9EEF5", ((System.Windows.Media.Color)app.Resources["BgColor"]).ToString(), "the default is back after the others");
-				Equal("Light", ToolRunner.App.Theme.Mode, "and its mode");
-				// a theme file changed while its look is in use: "Look again" brings the change into the window; a look built in has no file
-				static List<string>? Again()
-				{
-					var here = System.Windows.Threading.Dispatcher.CurrentDispatcher;
-					SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(here));
-					var frame = new System.Windows.Threading.DispatcherFrame();
-					var asked = ToolRunner.App.Theme.AgainAsync();
-					asked.ContinueWith(_ => frame.Continue = false, TaskScheduler.Default);
-					System.Windows.Threading.Dispatcher.PushFrame(frame);
-					return asked.GetAwaiter().GetResult();
-				}
-				Equal<List<string>?>(null, Again(), "the built-in look is no file's");
-				Directory.CreateDirectory(ToolRunner.App.Theme.Folder);
-				var mine = Path.Combine(ToolRunner.App.Theme.Folder, "Mine to change.json");
-				try {
-					File.WriteAllText(mine, """{ "colors": { "Bg": { "value": "#102030" } } }""");
-					Equal(0, ToolRunner.App.Theme.Apply("Mine to change", false).Count, "a player's own theme applies");
-					File.WriteAllText(mine, """{ "colors": { "Bg": { "value": "#405060" }, "Panel": { "value": "no color" } } }""");
-					Equal(1, Again()?.Count, "what does not read in it is said");
-					Equal("#FF405060", ((System.Windows.Media.Color)app.Resources["BgColor"]).ToString(), "the changed value is in the window");
-				} finally {
-					File.Delete(mine);
-					ToolRunner.App.Theme.Apply(ToolRunner.App.Theme.Default, false);
-				}
-				// each theme's card in the gallery reads its own file, never the look in use
-				var midnight = ToolRunner.App.Theme.LookOf("Midnight", null);
-				Check(midnight.Dark && midnight.Problem == null && midnight.Bg.ToString() == "#FF0B1220" && midnight.About.Length > 0, "the gallery reads a theme without applying it");
-				foreach (var k in app.Resources.Keys) {
-					if (app.Resources[k] is System.Windows.Media.Imaging.BitmapSource b) {
-						Whole(b, $"the {k} picture");
-						read.Add(k.ToString() ?? "");
-					}
-				}
-			} catch (Exception e) when (e is not OutOfMemoryException) {
-				failed = e;
 			}
 		});
-		t.SetApartmentState(ApartmentState.STA);
-		t.Start();
-		t.Join();
-		if (failed != null) {
-			throw new InvalidOperationException(failed.Message, failed);
-		}
 		Check(read.Contains("Logo") && read.Any(n => n.EndsWith(".png", StringComparison.OrdinalIgnoreCase)), "the header logo and its file are among them: " + string.Join(", ", read));
 	}
 

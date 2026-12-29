@@ -440,6 +440,23 @@ public static partial class Program
 		throw new InvalidOperationException($"{a_what}: no {typeof(TE).Name}");
 	}
 
+	// what only a window's own kind of thread may do; what goes wrong there is this test's
+	static void OnAWindowThread(Action a_do)
+	{
+		System.Runtime.ExceptionServices.ExceptionDispatchInfo? failed = null;
+		var t = new Thread(() => {
+			try {
+				a_do();
+			} catch (Exception e) when (e is not OutOfMemoryException) {
+				failed = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e);
+			}
+		});
+		t.SetApartmentState(ApartmentState.STA);
+		t.Start();
+		t.Join();
+		failed?.Throw();
+	}
+
 	static void EndTree(int a_pid)
 	{
 		if (Procs.StartTime(a_pid) is { } at) {

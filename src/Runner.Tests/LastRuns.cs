@@ -345,49 +345,38 @@ public static partial class Program
 	// the test's own time in the log (no limit here but a generous one: a busy PC is no failure)
 	static void T_ALongLogIsAddedAndCutWhole()
 	{
-		Exception? failed = null;
-		var t = new Thread(() => {
-			try {
-				var box = new ToolRunner.App.LogView();
-				var added = 0;
-				var sw = Stopwatch.StartNew();
-				for (var batch = 0; batch < 3000; ++batch) {
-					var lines = string.Join("\n", Enumerable.Range(0, 3).Select(i => $"21:{batch % 60:00}:{i:00}  {(i == 1 ? "! " : i == 2 && batch % 50 == 0 ? "!!! " : "")}line {batch * 3 + i} of a long run's log, about as long as most")) + "\n";
-					box.AppendLines(lines);
-					added += lines.Length;
-					if (added > 200_000) {
-						box.KeepLast(150_000);
-						added = box.Length;
-					}
+		OnAWindowThread(() => {
+			var box = new ToolRunner.App.LogView();
+			var added = 0;
+			var sw = Stopwatch.StartNew();
+			for (var batch = 0; batch < 3000; ++batch) {
+				var lines = string.Join("\n", Enumerable.Range(0, 3).Select(i => $"21:{batch % 60:00}:{i:00}  {(i == 1 ? "! " : i == 2 && batch % 50 == 0 ? "!!! " : "")}line {batch * 3 + i} of a long run's log, about as long as most")) + "\n";
+				box.AppendLines(lines);
+				added += lines.Length;
+				if (added > 200_000) {
+					box.KeepLast(150_000);
+					added = box.Length;
 				}
-				var took = sw.Elapsed;
-				var text = box.Text;
-				Check(text.Length <= 200_000 && text.EndsWith("line 8999 of a long run's log, about as long as most\n", StringComparison.Ordinal), $"the newest lines are kept ({text.Length} characters)");
-				Check(text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length == box.Document.Blocks.Count, "one paragraph for each line kept");
-				Check(text.StartsWith("21:", StringComparison.Ordinal), "the cut falls between whole lines");
-				Check(took < TimeSpan.FromSeconds(60), $"9,000 lines added in {took.TotalSeconds:0.0} s");
-				// a newest line longer than the whole budget: every line before it goes, and it stays whole
-				box.AppendLines(new string('x', 160_000) + "\n");
-				box.KeepLast(150_000);
-				Check(box.Document.Blocks.Count == 1 && box.Text.TrimEnd('\n').Length == 160_000, $"a line over the budget is kept alone and whole ({box.Document.Blocks.Count} lines, {box.Length} characters)");
-				// the widest line gone with the cut: the page is no wider than what is left needs
-				box.Clear();
-				box.AppendLines(new string('w', 5000) + "\n");
-				Check(box.Document.PageWidth > 10_000, $"as wide as its widest line ({box.Document.PageWidth})");
-				box.AppendLines(string.Concat(Enumerable.Repeat("a short line\n", 12_000)));
-				box.KeepLast(150_000);
-				Check(double.IsNaN(box.Document.PageWidth) || box.Document.PageWidth < 1000, $"and back once that line went ({box.Document.PageWidth})");
-				Console.WriteLine($"      9,000 lines added and cut in {took.TotalMilliseconds:0} ms");
-			} catch (Exception e) {
-				failed = e;
 			}
+			var took = sw.Elapsed;
+			var text = box.Text;
+			Check(text.Length <= 200_000 && text.EndsWith("line 8999 of a long run's log, about as long as most\n", StringComparison.Ordinal), $"the newest lines are kept ({text.Length} characters)");
+			Check(text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length == box.Document.Blocks.Count, "one paragraph for each line kept");
+			Check(text.StartsWith("21:", StringComparison.Ordinal), "the cut falls between whole lines");
+			Check(took < TimeSpan.FromSeconds(60), $"9,000 lines added in {took.TotalSeconds:0.0} s");
+			// a newest line longer than the whole budget: every line before it goes, and it stays whole
+			box.AppendLines(new string('x', 160_000) + "\n");
+			box.KeepLast(150_000);
+			Check(box.Document.Blocks.Count == 1 && box.Text.TrimEnd('\n').Length == 160_000, $"a line over the budget is kept alone and whole ({box.Document.Blocks.Count} lines, {box.Length} characters)");
+			// the widest line gone with the cut: the page is no wider than what is left needs
+			box.Clear();
+			box.AppendLines(new string('w', 5000) + "\n");
+			Check(box.Document.PageWidth > 10_000, $"as wide as its widest line ({box.Document.PageWidth})");
+			box.AppendLines(string.Concat(Enumerable.Repeat("a short line\n", 12_000)));
+			box.KeepLast(150_000);
+			Check(double.IsNaN(box.Document.PageWidth) || box.Document.PageWidth < 1000, $"and back once that line went ({box.Document.PageWidth})");
+			Console.WriteLine($"      9,000 lines added and cut in {took.TotalMilliseconds:0} ms");
 		});
-		t.SetApartmentState(ApartmentState.STA);
-		t.Start();
-		t.Join();
-		if (failed != null) {
-			throw failed;
-		}
 	}
 
 	// the log's colors: green as planned, yellow a warning, red a failure or what goes off plan - read off the marks both logs write

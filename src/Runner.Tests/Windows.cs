@@ -322,7 +322,7 @@ public static partial class Program
 		}
 		string? blocked = !what.Contains("no game") ? null : profile?["DataPathOverride"] == null ? "DataFolder: Could not automatically locate Data folder.  Run game once to properly register things." :
 			!inside && !mode ? "The following mods are listed in your load order but could not be found in your data folder." : null;
-		var ui = new Thread(() => {
+		OnAWindowThread(() => {
 			var window = new Window { Title = "Synthesis", Width = 700, Height = 500, ShowActivated = false, Left = 40, Top = 40 };
 			static Button Named(string a_id, object? a_content = null)
 			{
@@ -413,9 +413,6 @@ public static partial class Program
 			}
 			window.ShowDialog();
 		});
-		ui.SetApartmentState(ApartmentState.STA);
-		ui.Start();
-		ui.Join();
 		return 0;
 	}
 
@@ -585,7 +582,7 @@ public static partial class Program
 		var overwrite = what.First(l => l.StartsWith("overwrite ", StringComparison.Ordinal))[10..];
 		// (where Mod Organizer has the real one write them)
 		var logs = Path.Combine(overwrite, "Nemesis_Engine");
-		var ui = new Thread(() => {
+		OnAWindowThread(() => {
 			static Button Named(string a_id, string a_text, bool a_on)
 			{
 				var b = new Button { Content = a_text, IsEnabled = a_on, Margin = new Thickness(4), Padding = new Thickness(8) };
@@ -640,9 +637,6 @@ public static partial class Program
 			});
 			new Application().Run(window);
 		});
-		ui.SetApartmentState(ApartmentState.STA);
-		ui.Start();
-		ui.Join();
 		return 0;
 	}
 
@@ -1159,7 +1153,7 @@ public static partial class Program
 		void Asked(string a_line) => File.AppendAllText(Path.Combine(here, "asked.txt"), a_line + "\n");
 		// the player minimizes it: with its options open, and again while it works (and the PC is busy: the options' button comes late)
 		var small = File.Exists(Path.Combine(here, "minimized.txt"));
-		var ui = new Thread(() => {
+		OnAWindowThread(() => {
 			System.Windows.Forms.Application.EnableVisualStyles();
 			using var main = new System.Windows.Forms.Form { Text = a_name == "xLODGen" ? "xLODGen 4.1.5 x64" : a_name + " 3.00 Alpha-200 x64", Width = 600, Height = 400 };
 			DelphiClass("EDIT", "TMemo");
@@ -1249,9 +1243,6 @@ public static partial class Program
 			main.Shown += (_, _) => Loaded();
 			System.Windows.Forms.Application.Run(main);
 		});
-		ui.SetApartmentState(ApartmentState.STA);
-		ui.Start();
-		ui.Join();
 		return 0;
 	}
 
@@ -1328,7 +1319,7 @@ public static partial class Program
 			File.WriteAllText(Path.Combine(here, "autostart.log"), $"2026-12-24T10:00:00 exit code {code}\r\n{(code == 0 ? "Fertig" : "No game folder")}\r\n\r\nohne PBR generiert\r\nmeshes: 3\r\n{string.Join(' ', a_args)}");
 			return code;
 		}
-		var ui = new Thread(() => {
+		OnAWindowThread(() => {
 			System.Windows.Forms.Application.EnableVisualStyles();
 			using var main = new System.Windows.Forms.Form { Text = "Landscape Fixer 2.0", Width = 500, Height = 300 };
 			var go = new System.Windows.Forms.Button { Text = "Generate", Left = 10, Top = 10 };
@@ -1350,9 +1341,6 @@ public static partial class Program
 			}
 			System.Windows.Forms.Application.Run(main);
 		});
-		ui.SetApartmentState(ApartmentState.STA);
-		ui.Start();
-		ui.Join();
 		return 0;
 	}
 
