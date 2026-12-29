@@ -615,19 +615,24 @@ public static partial class Program
 		var j = new Journal { Folder = Path.Combine(f.Data, "Runs", "busy"), Notes = [.. Enumerable.Range(0, 20000).Select(i => "note " + i)] };
 		Directory.CreateDirectory(j.Folder);
 		using var over = new CancellationTokenSource();
+		string[] all = [.. j.Notes];
 		var run = Task.Run(() => {
 			while (!over.IsCancellationRequested) {
 				j.Notes.Add("one more");
 				j.Notes.RemoveAt(j.Notes.Count - 1);
+				j.Notes.Clear();
+				j.Notes.AddRange(all);
+				// (Wine cannot stop a thread that never waits, and .NET's memory clean-up would wait for this one without end)
+				Thread.Yield();
 			}
 		});
-		for (var pid = 1; pid <= 40; ++pid) {
+		for (var pid = 1; pid <= 400; ++pid) {
 			j.AddProgram(pid, DateTime.UtcNow, "tool.exe");
 		}
 		over.Cancel();
 		run.Wait();
 		j.Save();
-		Equal(40, Journal.Load(j.Folder).Programs.Count, "each one is on record");
+		Equal(400, Journal.Load(j.Folder).Programs.Count, "each one is on record");
 	}
 
 	// what is moved into the place it is in stays there: each folder would be emptied into itself and deleted
